@@ -6,8 +6,8 @@
 //! says; `lib.rs`, the composition root, may use any; a folder of `src/` that is neither in `SLICES` nor `shared` fails.
 //!
 //! `ORDER` ranks the slices, lowest first, as the crates they are to become, which cannot use one above them; `shared`
-//! is below all. The composition root is above all, so no folder may use what it holds. `PENDING` lists the upward uses still to be reversed, whatever `ALLOWED` says of them: one it
-//! does not list fails, and so does an entry nothing matches, so the list only shrinks with the code.
+//! is below all. The composition root is above all, so no folder may use what it holds. No slice uses a higher one, whatever
+//! `ALLOWED` says.
 //!
 //! The layer rules: in the slices of `layout_guard::LAYERED`, the model uses neither the view-model nor the view of its
 //! slice, and the view-model does not use the view; neither takes the slice whole (`use crate::junction`, its glob), which
@@ -94,15 +94,6 @@ const ORDER: &[&str] = &[
     "map",
 ];
 
-/// Each upward use still allowed: the file and the path prefix, component by component, of what it uses.
-const PENDING: &[(&str, &str)] = &[
-    ("place/mod.rs", "i18n_for"),
-    ("place/mod.rs", "project::context"),
-    ("place/mod.rs", "project::getting"),
-    ("place/mod.rs", "project::store"),
-    ("presentation/mod.rs", "project::context"),
-];
-
 /// Any slice of `SLICES`, as an entry's `by` or as the first component of its `uses`.
 const ANY: &str = "*";
 
@@ -160,14 +151,9 @@ const ALLOWED: &[Entry] = &[
     Entry { by: &["share"], uses: &["project::copies"], why: "Opening a share link makes the copy of a shared design." },
     Entry { by: &["shell"], uses: &["sync::SyncVm"], why: "The shell builds the sync's view-model." },
     Entry {
-        by: &["map", "place", "archive"],
+        by: &["map", "archive"],
         uses: &["project::context"],
         why: "These ask which project a page is opened in, and the area that project's record names, which they give the city's store.",
-    },
-    Entry {
-        by: &["presentation/mod.rs"],
-        uses: &["project::context::area_of"],
-        why: "Temporary, until a port gives it to it: it opens the city's store, which is given the area the project's record names.",
     },
     Entry { by: &["account/mod.rs"], uses: &["archive::vm::ArchiveVm"], why: "The account page mounts the archive panel." },
     Entry { by: &["account/mod.rs"], uses: &["archive::view::ArchiveView"], why: "The account page mounts the archive panel." },
@@ -221,9 +207,9 @@ const ALLOWED: &[Entry] = &[
         why: "The home page gets a new project's streets through the loader, the only code that asks for them.",
     },
     Entry {
-        by: &["place/mod.rs"],
-        uses: &["project::getting", "project::store::find"],
-        why: "A map page whose project's data is gone notes it, so that the home page offers the current streets; a project that page does not list is not sent there.",
+        by: &["project/loading.rs"],
+        uses: &["place::loader", "place::set_why_no_roads", "place::show_loading", "place::problem_in_words"],
+        why: "The pages get their project's roads before they open the city: through the place slice's loader, showing and wording it as that slice does, and telling it why there are none, for the map to show.",
     },
     Entry { by: &["project/store.rs"], uses: &["timeline::store"], why: "A project's milestones are among its records, which deleting the project blanks." },
     Entry { by: &["project/store.rs"], uses: &["presentation::store"], why: "A project's deletion reads the presentation as it does the milestones." },
@@ -1091,6 +1077,8 @@ mod tests {
                 ("account/vm.rs", "sync::SyncVm"),
                 ("street/model/mod.rs", "city::scenario::Action"),
                 ("sync/local.rs", "project::store::ProjectStore"),
+                ("presentation/mod.rs", "project::context::area_of"),
+                ("place/mod.rs", "project::context::peek"),
             ],
             &[
                 ("map/vm/mod.rs", "standards::store::activate"),
@@ -1099,7 +1087,6 @@ mod tests {
                 ("junction/model/mod.rs", "street::model::Street"),
                 ("street/view/notes_tray.rs", "shell::tray::Tray"),
                 ("map/vm/report.rs", "street::view::drawing"),
-                ("presentation/mod.rs", "project::context::area_of"),
                 ("project/in_shell.rs", "shell::ports::OpenProject"),
                 ("city/records.rs", "sync::source::RecordSource"),
             ],
@@ -1671,24 +1658,8 @@ mod tests {
     }
 
     #[test]
-    fn no_upward_use_is_left_out_of_pending() {
-        let found = upward(&sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src")));
-        let matches = |(file, prefix): &(&str, &str), u: &Use| {
-            let mut path = u.path.split("::");
-            u.file == *file && prefix.split("::").all(|p| path.next() == Some(p))
-        };
-        let left_out: Vec<String> = found
-            .iter()
-            .filter(|u| !PENDING.iter().any(|entry| matches(entry, u)))
-            .map(|u| format!("src/{}:{}: uses {}, which is above it and not in PENDING", u.file, u.line, u.path))
-            .collect();
-        assert!(left_out.is_empty(), "{}", left_out.join("\n"));
-        let idle: Vec<String> = PENDING
-            .iter()
-            .filter(|entry| !found.iter().any(|u| matches(entry, u)))
-            .map(|(file, prefix)| format!("PENDING: nothing above {file} is used there with {prefix}"))
-            .collect();
-        assert!(idle.is_empty(), "{}", idle.join("\n"));
+    fn no_slice_uses_a_higher_one() {
+        assert_eq!(upward(&sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"))), []);
     }
 
     #[test]

@@ -66,6 +66,26 @@ pub fn say(text: &str) {
     shared::live::say(text);
 }
 
+/// What the roads of a page are got with, from the page's own ports (root storage): the ports of the page's project,
+/// without sending the page anywhere, and the words in the language the page starts in (the stored choice, else the
+/// browser's; `detect` only reads, the page sets `<html lang>` itself later). With no project the root's, so the
+/// default area's roads are got: only the roads are kept (shared by every project), no project's work.
+#[cfg(any(target_arch = "wasm32", test))]
+fn roads_ports_and_words(root: shared::ports::Ports) -> (shared::ports::Ports, std::rc::Rc<shared::i18n::I18n>) {
+    let ports = project::context::peek(root.clone()).unwrap_or(root);
+    let i18n = i18n_for(shared::i18n::detect(&ports));
+    (ports, i18n)
+}
+
+/// Gets the roads of the area of the page's project before the page opens its city (`project::loading::prepare_city`,
+/// which says what the promise resolves with).
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub fn prepare_city() -> js_sys::Promise {
+    let (ports, i18n) = roads_ports_and_words(shared::platform::browser_ports());
+    project::loading::prepare_city(ports, i18n)
+}
+
 /// The street editor on one street of the city of the page's project (`project::context`), which writes what is
 /// made back to the city. Nothing when there is no such street (the page has then gone to its project's map), or
 /// when the project is not here (the page has gone to the list). Put together here, where slices may meet: the project
@@ -313,6 +333,11 @@ fn account_shell_ports(root: &shared::ports::Ports, i18n: std::rc::Rc<shared::i1
     shell_ports_over(root, i18n)
 }
 
+/// The city the presentation panel names its places in: that of the map page's project, in the area its record names.
+fn panel_city(ports: &shared::ports::Ports) -> city::store::CityStore {
+    city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage))
+}
+
 /// The presentation panel as the map reaches it.
 struct PanelOnMap(std::rc::Rc<presentation::vm::PanelVm>);
 
@@ -337,7 +362,8 @@ impl MapPage {
     /// `web/map.js` calls it once the page's shell is bound.
     pub fn bind_presentation(&self) {
         let (ports, i18n) = self.parts();
-        self.set_presentation(std::rc::Rc::new(PanelOnMap(presentation::mount_panel(ports, i18n))));
+        let store = panel_city(&ports);
+        self.set_presentation(std::rc::Rc::new(PanelOnMap(presentation::mount_panel(ports, i18n, store))));
     }
 }
 
@@ -709,6 +735,27 @@ mod tests {
         assert!(city::store::CityStore::for_area(own, area).keep_network_from(&network, Some(&cityloom_model::with_importer("testville"))));
         *t.page.path.borrow_mut() = path.into();
         t
+    }
+
+    #[test]
+    fn the_presentation_panel_is_handed_the_city_of_the_map_page_s_project() {
+        let t = testville_in_p1("/map.html?project=p1");
+        let ports = project::context::peek(t.ports.clone()).expect("p1 is here");
+        let store = panel_city(&ports);
+        assert_eq!(store.area().name, "Testville");
+        assert!(store.has_network());
+    }
+
+    #[test]
+    fn a_page_s_roads_are_got_in_its_project_and_worded_in_the_language_it_starts_in() {
+        use shared::ports::Storage;
+        let t = testville_in_p1("/map.html?project=p1");
+        t.storage.remember(shared::i18n::LANG_KEY, Locale::FrCa.tag());
+        let (ports, i18n) = roads_ports_and_words(t.ports.clone());
+        assert_eq!(ports.storage.project().as_deref(), Some("p1"));
+        assert_eq!(i18n.locale_now(), Locale::FrCa);
+        *t.page.path.borrow_mut() = "/map.html?project=gone".into();
+        assert_eq!(roads_ports_and_words(t.ports.clone()).0.storage.project(), None, "no project: the page's own ports");
     }
 
     #[test]

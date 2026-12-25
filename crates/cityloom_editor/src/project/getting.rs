@@ -3,7 +3,7 @@
 //! Only a place with the date of its data has streets of its own to get (`place::loader`): one in a pre-built city is
 //! read from that city's tiles by its map page. The ids wait under `GETTING_KEY`, so that a page left in the middle is
 //! taken up again by the next visit. A project made here waits from its creation, and one from elsewhere once its map
-//! page finds its data gone (`place::load_for_page`), which is where the current streets are offered.
+//! page finds its data gone (`loading::load_for_page`), which is where the current streets are offered.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -230,7 +230,7 @@ impl Getter {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use cityloom_model::{IMPORTER_VERSION, with_importer_version};
 
     use super::*;
@@ -242,29 +242,29 @@ mod tests {
     use crate::shared::i18n::Locale;
     use crate::shared::ports::{AreaFailure, AreaStreets, MemoryStorage, TestPorts, test_ports_full};
 
-    const NEWER: &str = "2026-10-01";
-    const GONE: &str = "The map data was updated before this project's streets were fetched.";
+    pub(in crate::project) const NEWER: &str = "2026-10-01";
+    pub(in crate::project) const GONE: &str = "The map data was updated before this project's streets were fetched.";
 
     /// The streets the server gives for a place of `LIST` at `lat`, `lon`.
-    fn streets_at(lat: f64, lon: f64, date: &str) -> AreaStreets {
+    pub(in crate::project) fn streets_at(lat: f64, lon: f64, date: &str) -> AreaStreets {
         let frame = cityloom_model::Frame { south: lat - 0.02, west: lon - 0.03, north: lat + 0.02, east: lon + 0.03 };
         let tile = tile(&frame, &[(1, "Rue Saint-Germain", &[(lat, lon - 0.001), (lat, lon + 0.001)])]);
         AreaStreets { tile, checksum: with_importer_version(date, IMPORTER_VERSION) }
     }
 
-    fn rimouski_streets() -> AreaStreets {
+    pub(in crate::project) fn rimouski_streets() -> AreaStreets {
         streets_at(48.4489, -68.524, DATE)
     }
 
-    fn rimouski_area() -> Area {
+    pub(in crate::project) fn rimouski_area() -> Area {
         Area::new("Rimouski", 48.4489, -68.524).dated(DATE)
     }
 
-    fn gone() -> Result<AreaStreets, AreaFailure> {
+    pub(in crate::project) fn gone() -> Result<AreaStreets, AreaFailure> {
         Err(AreaFailure::DataGone { current: NEWER.to_string() })
     }
 
-    fn asked(date: &str) -> Vec<(String, String)> {
+    pub(in crate::project) fn asked(date: &str) -> Vec<(String, String)> {
         vec![("48.4489,-68.5240".to_string(), date.to_string())]
     }
 
@@ -272,12 +272,12 @@ mod tests {
         ProjectStore::new(h.t.ports.storage.clone()).get(id).unwrap()
     }
 
-    fn list_of(storage: &MemoryStorage) -> Vec<String> {
+    pub(in crate::project) fn list_of(storage: &MemoryStorage) -> Vec<String> {
         waiting(storage)
     }
 
     /// Another visit of the home page over the same browser's storage.
-    fn again(h: Home) -> Home {
+    pub(in crate::project) fn again(h: Home) -> Home {
         let mut t: TestPorts = test_ports_full();
         t.ports.storage = h.t.storage.clone();
         t.storage = h.t.storage;
@@ -589,95 +589,8 @@ mod tests {
 
         let ports = crate::shared::scoped::in_project(h.t.ports.clone(), "p2");
         assert_eq!(CityStore::current_area(&*ports.storage, crate::project::context::area_of(&*ports.storage)).key(), "45.4586,-73.5719");
-        crate::place::load_for_page(ports, |_| ());
+        crate::project::loading::load_for_page(ports, |_| ());
         assert_eq!(h.fetcher.asked(), [("data/metro/index.json".to_string(), None)]);
         assert!(h.t.areas.calls().is_empty());
-    }
-
-    /// A project that came from another device (never made here), whose map page is opened: what that page's load
-    /// gives.
-    fn map_page_of(h: &Home, id: &str, answer: Result<AreaStreets, AreaFailure>) -> Result<(), Problem> {
-        let ports = crate::shared::scoped::in_project(h.t.ports.clone(), id);
-        let result = Rc::new(RefCell::new(None));
-        let told = result.clone();
-        crate::place::load_for_page(ports, move |r| *told.borrow_mut() = Some(r));
-        assert!(h.t.areas.answer(answer));
-        result.borrow_mut().take().expect("the load is done")
-    }
-
-    /// A home page over a browser that pulled the project `p9` in Rimouski from the server.
-    fn with_a_pulled_project() -> Home {
-        let t = test_ports_full();
-        let pulled = Project {
-            id: "p9".into(),
-            name: "Elsewhere".into(),
-            area: rimouski_area().to_query(),
-            created_at: crate::sync::model::stamp(0),
-            placeholder: false,
-        };
-        assert!(ProjectStore::new(t.ports.storage.clone()).put_raw(pulled));
-        home_over(Locale::En, t)
-    }
-
-    #[test]
-    fn data_gone_on_the_map_page_is_offered_on_the_home_page() {
-        let h = with_a_pulled_project();
-        assert_eq!(h.vm.streets("p9"), Streets::Settled);
-        assert!(h.t.areas.calls().is_empty(), "a project from another device is not fetched here");
-        let problem = map_page_of(&h, "p9", gone()).unwrap_err();
-        assert_eq!(problem.next, Next::UseCurrent(NEWER.to_string()));
-        assert_eq!(problem.said.key, "place-area-gone", "the home page lists it, so the map sends there");
-        assert_eq!(list_of(&h.t.storage), ["p9"]);
-        let h = again(h);
-        assert_eq!(h.t.areas.calls(), asked(DATE));
-        assert!(h.t.areas.answer(gone()));
-        assert_eq!(h.vm.streets("p9"), Streets::Failed { why: GONE.to_string(), next: Next::UseCurrent(NEWER.to_string()) });
-    }
-
-    #[test]
-    fn the_page_s_load_keeps_why_there_are_no_roads_until_one_goes_well() {
-        let h = with_a_pulled_project();
-        assert_eq!(crate::place::why_no_roads(), None);
-        let problem = map_page_of(&h, "p9", gone()).unwrap_err();
-        assert_eq!(crate::place::why_no_roads(), Some(problem.said));
-        map_page_of(&h, "p9", Ok(rimouski_streets())).unwrap();
-        assert_eq!(crate::place::why_no_roads(), None);
-    }
-
-    #[test]
-    fn a_shared_design_s_copy_whose_data_is_gone_leaves_no_id_behind_and_is_not_sent_to_projects() {
-        let h = home();
-        let copy = crate::project::copies::keep(&h.t.ports.storage, "tok", "Shared", &rimouski_area().to_query(), &[]).unwrap();
-        let problem = map_page_of(&h, &copy, gone()).unwrap_err();
-        assert_eq!(problem.next, Next::UseCurrent(NEWER.to_string()));
-        assert_eq!(h.t.storage.recall(GETTING_KEY), None);
-        // Projects does not list the copy, so there is nothing to do there: the message says only what is so.
-        for (locale, said) in [
-            (Locale::En, "The streets of Rimouski as they were when this project was made are no longer available."),
-            (Locale::FrCa, "Les rues de Rimouski telles qu’elles étaient à la création de ce projet ne sont plus disponibles."),
-        ] {
-            let words = say_now(&crate::i18n_for(locale), Units::Metres, &problem.said);
-            assert_eq!(words.replace(['\u{2068}', '\u{2069}'], ""), said);
-        }
-        assert_eq!(crate::place::why_no_roads(), Some(problem.said), "the map says the same");
-    }
-
-    #[test]
-    fn the_map_page_adds_only_a_project_whose_data_is_gone() {
-        for answer in [Ok(rimouski_streets()), Err(AreaFailure::Busy), Err(AreaFailure::NoRoads)] {
-            let h = with_a_pulled_project();
-            let _ = map_page_of(&h, "p9", answer);
-            assert_eq!(h.t.storage.recall(GETTING_KEY), None);
-        }
-        // and a page in no project adds none
-        let h = with_a_pulled_project();
-        let root = h.t.ports.clone();
-        CityStore::choose(&*root.storage, &rimouski_area());
-        let told = Rc::new(RefCell::new(None));
-        let said = told.clone();
-        crate::place::load_for_page(root, move |r| *said.borrow_mut() = r.err().map(|problem| problem.said.key));
-        assert!(h.t.areas.answer(gone()));
-        assert_eq!(h.t.storage.recall(GETTING_KEY), None);
-        assert_eq!(*told.borrow(), Some("place-area-gone-unlisted".into()));
     }
 }

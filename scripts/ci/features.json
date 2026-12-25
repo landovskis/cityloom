@@ -418,6 +418,7 @@
       "owner": "crates/cityloom_editor/src/place",
       "code": [
         "crates/cityloom_editor/src/place/*.rs",
+        "crates/cityloom_editor/src/project/loading.rs",
         "crates/cityloom_editor/src/shared/area.rs",
         "crates/cityloom_editor/src/city/import.rs",
         "crates/cityloom_editor/src/city/projection.rs",

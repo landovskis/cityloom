@@ -185,6 +185,7 @@ const MIGRATED: &[(&str, &str)] = &[
     ("src/shell/mod.rs", include_str!("shell/mod.rs")),
     ("src/shell/ports.rs", include_str!("shell/ports.rs")),
     ("src/project/in_shell.rs", include_str!("project/in_shell.rs")),
+    ("src/project/loading.rs", include_str!("project/loading.rs")),
     ("src/map/vm/mod.rs", include_str!("map/vm/mod.rs")),
     ("src/map/vm/areas.rs", include_str!("map/vm/areas.rs")),
     ("src/map/view/areas_view.rs", include_str!("map/view/areas_view.rs")),

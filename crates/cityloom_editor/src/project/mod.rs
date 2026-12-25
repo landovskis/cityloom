@@ -4,6 +4,7 @@ pub mod context;
 pub mod copies;
 pub mod getting;
 pub mod in_shell;
+pub mod loading;
 pub mod migrate;
 pub mod model;
 pub mod records;
