@@ -15,12 +15,22 @@ pub use crate::import_rules::{
 };
 
 /// Only the test-writer writes these (`gate.py` `TEST_FILES`).
-pub const TEST_FILES: &[&str] =
-    &["**/tests.rs", "*/**/tests/**", "tests/e2e/tests/**", "tests/e2e/fixtures/**", "tests/e2e/tiers.json", "scripts/ci/spec-map.json"];
+pub const TEST_FILES: &[&str] = &[
+    "**/tests.rs",
+    "crates/*/src/across/**",
+    "crates/*/src/sync/testing.rs",
+    "*/**/tests/**",
+    "tests/e2e/tests/**",
+    "tests/e2e/fixtures/**",
+    "tests/e2e/tiers.json",
+    "scripts/ci/spec-map.json",
+];
 
 /// What the implementer may not change either (`gate.py` `GUARDED`): the test files and the checks.
 pub const GUARDED: &[&str] = &[
     "**/tests.rs",
+    "crates/*/src/across/**",
+    "crates/*/src/sync/testing.rs",
     "*/**/tests/**",
     "tests/e2e/tests/**",
     "tests/e2e/fixtures/**",
@@ -757,6 +767,14 @@ mod tests {
         assert!(!is_guarded("crates/x/src/lib.rs"));
         assert!(is_documentation("a/b/x.md"));
         assert!(!is_documentation("crates/x/src/lib.rs"));
+    }
+
+    #[test]
+    fn the_tests_moved_out_of_their_slices_stay_test_files() {
+        for path in ["crates/cityloom_editor/src/across/mod.rs", "crates/cityloom_editor/src/across/sync_vm.rs", "crates/cityloom_sync/src/sync/testing.rs"] {
+            assert!(is_test_file(path), "{path}");
+            assert!(is_guarded(path), "{path}");
+        }
     }
 
     // ---- drift against gate.py

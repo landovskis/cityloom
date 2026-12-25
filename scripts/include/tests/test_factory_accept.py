@@ -127,7 +127,7 @@ class Scope(unittest.TestCase):
             f"{SRC}/project/migrate.rs",
             f"{SRC}/account/vm.rs",
             f"{SRC}/share/model.rs",
-            f"{SRC}/sync/hub.rs",
+            "crates/cityloom_sync/src/sync/hub.rs",
             "package.json",
             "tests/e2e/package-lock.json",
             "website/package.json",

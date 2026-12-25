@@ -250,9 +250,10 @@ class Selection(unittest.TestCase):
     def test_the_projects_their_copies_and_the_sync_run_the_share_spec(self):
         # The home page's row links to sharing; a shared design opens as a copy (`project/copies.rs`), which the
         # pages' lookup and the sync keep apart from the person's projects (#221).
-        for f in ("project/vm.rs", "project/copies.rs", "project/context.rs", "project/store.rs", "sync/local.rs"):
+        editor = [f"cityloom_editor/src/project/{f}" for f in ("vm.rs", "copies.rs", "context.rs", "store.rs")]
+        for f in (*editor, "cityloom_sync/src/sync/local.rs"):
             with self.subTest(f):
-                self.assertIn("share", pick(f"crates/cityloom_editor/src/{f}").specs)
+                self.assertIn("share", pick(f"crates/{f}").specs)
 
     def test_the_server_and_the_sync_run_the_integration_tier(self):
         self.assertTrue(pick("crates/cityloom_server/src/app.rs").integration)
