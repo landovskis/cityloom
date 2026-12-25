@@ -494,6 +494,25 @@
       "specs": []
     },
     {
+      "id": "data.transit",
+      "en": "Quebec's transit feeds are fetched weekly and kept for 24 months",
+      "fr-CA": "Les flux de transport en commun du Québec sont récupérés chaque semaine et conservés 24 mois",
+      "pages": [],
+      "owner": "crates/transit/cityloom_transitmodel_builder",
+      "code": [
+        "crates/transit/cityloom_transitmodel/src/*.rs",
+        "crates/transit/cityloom_transitmodel_builder/src/*.rs",
+        "crates/transit/cityloom_transitmodel_builder/tests/*.rs",
+        "crates/transit/cityloom_transitmodel_builder/transit_feeds.json",
+        "crates/cityloom_server/src/transit.rs",
+        "crates/cityloom_server/src/db/transit.rs",
+        "crates/cityloom_server/migrations/0010_transit_feeds.sql",
+        "crates/cityloom_server/tests/transit.rs",
+        "crates/cityloom_server/tests/transit_db.rs"
+      ],
+      "specs": []
+    },
+    {
       "id": "projects.list",
       "en": "The home page lists the person's projects; a project is made in a town or city and opens on its map",
       "fr-CA": "La page d’accueil liste les projets de la personne; un projet se crée dans une ville ou un village et s’ouvre sur sa carte",

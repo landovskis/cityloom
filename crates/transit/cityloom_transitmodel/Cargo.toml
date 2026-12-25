@@ -1,0 +1,12 @@
+[package]
+name = "cityloom_transitmodel"
+version = "0.1.0"
+edition = "2024"
+description = "CityLoom's transit data as it is kept: the chosen feeds, their versions and how long they stay."
+
+[dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+time = "0.3.55"
+
+[dev-dependencies]
+time = { version = "0.3.55", features = ["macros"] }

@@ -218,6 +218,8 @@ flowchart LR
   model[cityloom_model]
   builder[cityloom_streetmodel_builder]
   server[cityloom_server]
+  transit[cityloom_transitmodel]
+  fetcher[cityloom_transitmodel_builder]
   editor --> ui
   editor --> model
   editor --> report
@@ -225,6 +227,9 @@ flowchart LR
   builder -. fonctionnalité import .-> model
   server -- fonctionnalité import --> builder
   server --> model
+  fetcher --> transit
+  server --> transit
+  server --> fetcher
 ```
 
 `city/import.rs` transforme un réseau en disposition de la ville : les routes deviennent des rues, et la rencontre de

@@ -21,6 +21,8 @@ cityloom_library(
     deps = [
         "//crates/streets/cityloom_streetmodel_builder:lib",
         "//crates/cityloom_model:lib",
+        "//crates/transit/cityloom_transitmodel:lib",
+        "//crates/transit/cityloom_transitmodel_builder:lib",
         "@crates//:jsonwebtoken",
     ],
 )
@@ -34,6 +36,8 @@ cityloom_library(
     deps = [
         "//crates/streets/cityloom_streetmodel_builder:server",
         "//crates/cityloom_model:server",
+        "//crates/transit/cityloom_transitmodel:server",
+        "//crates/transit/cityloom_transitmodel_builder:server",
     ],
 )
 
@@ -98,6 +102,7 @@ cityloom_integration_tests(
         "data_mount",
         "providers",
         "static_files",
+        "transit",
         "unavailable",
     ],
 )
