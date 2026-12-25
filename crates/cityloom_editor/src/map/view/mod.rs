@@ -21,7 +21,7 @@ use leptos::wasm_bindgen::JsCast;
 use leptos::web_sys::Element;
 use leptos::web_sys::KeyboardEvent;
 
-use cityloom_ui::{RadioGroup, RadioOption};
+use cityloom_ui::{RadioGroup, RadioNaming, RadioOption};
 
 #[cfg(target_arch = "wasm32")]
 use crate::map::vm::camera::Insets;
@@ -88,8 +88,7 @@ pub fn DesignSwitch(vm: Rc<MapVm>) -> impl IntoView {
                     chosen=Signal::derive(move || Some(vm.with(|v| v.design())))
                     draw=draw
                     choose=Callback::new(move |design| vm.with(|v| v.choose_design(design)))
-                    id="map-design"
-                    label=Signal::derive(word(vm, "map-design"))
+                    naming=RadioNaming::default().id("map-design").label(Signal::derive(word(vm, "map-design")))
                     class="design-switch"
                 />
             }

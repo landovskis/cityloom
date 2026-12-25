@@ -105,7 +105,7 @@ pub fn arms(a: &JView, b: &JView) -> Vec<ArmChange> {
         let (was, now) = (a.arms.iter().find(|x| x.uid == uid), b.arms.iter().find(|x| x.uid == uid));
         let street = now.or(was)?.street.clone();
         let (fa, fb) = (facts(was), facts(now));
-        (fa != fb).then(|| ArmChange { uid, street, entering: (fa.0, fb.0), leaving: (fa.1, fb.1), crossing: (fa.2, fb.2), bike_box: (fa.3, fb.3) })
+        (fa != fb).then_some(ArmChange { uid, street, entering: (fa.0, fb.0), leaving: (fa.1, fb.1), crossing: (fa.2, fb.2), bike_box: (fa.3, fb.3) })
     })
     .collect()
 }

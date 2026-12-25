@@ -80,72 +80,23 @@ fn left_half(side: Side) -> usize {
 /// Recognises the measures a section forms. `raw` is the section with its
 /// other-times windows; `now` is the same section as it is at the shown time.
 pub fn detect(raw: &[Segment], now: &[Segment], side: Side, freeway: bool) -> Vec<Found> {
-    let road: Vec<&Segment> = now.iter().filter(|s| is_road(s)).collect();
-    let raw_road: Vec<&Segment> = raw.iter().filter(|s| is_road(s)).collect();
-    let n = road.len();
-    let at = |i: usize| id(road[i]);
-    let bus: Vec<usize> = (0..n).filter(|&i| at(i) == "bus").collect();
-    let general = (0..n).filter(|&i| at(i) == "travel").count();
-    let has = |k: &str| (0..n).any(|i| at(i) == k);
-    let dir_of = |i: usize| road[i].direction;
-    let away = bus.iter().filter(|&&i| dir_of(i) == Some(0)).count();
-    let toward = bus.iter().filter(|&&i| dir_of(i) == Some(1)).count();
-    let both_ways = away >= 1 && toward >= 1;
-    let contiguous = !bus.is_empty() && bus[bus.len() - 1] - bus[0] + 1 == bus.len();
-    let at_edge = |i: usize| i == 0 || i + 1 == n;
-    let offset = |i: usize| (i == 1 && matches!(at(0), "parking" | "loading")) || (i + 2 == n && matches!(at(n - 1), "parking" | "loading"));
-    // A lane runs with the traffic of its half of the street unless it is two-way.
-    let with_flow = |i: usize| dir_of(i).is_none_or(|d| d == if i < n / 2 { left_half(side) } else { 1 - left_half(side) });
-    let dirs: Vec<usize> = (0..n).filter(|&i| at(i) == "travel").filter_map(dir_of).collect();
-    let one_way = general > 0 && !dirs.is_empty() && dirs.iter().all(|&d| d == dirs[0]);
-    let contra = |i: usize| one_way && dir_of(i).is_some_and(|d| d != dirs[0]);
-    let centre_pair = both_ways && contiguous && bus.len() >= 2 && bus[0] > 0 && bus[bus.len() - 1] + 1 < n;
-    let centre_one = bus.len() == 1 && bus[0] > 0 && bus[0] + 1 < n;
-    let no_other = general == 0 && !has("parking");
-    // The first or last roadway piece, as it is at any time of day.
-    let raw_edge = |first: bool| if first { raw_road.first() } else { raw_road.last() };
-    let reversible = |s: Option<&&Segment>, a: &str, b: &str| {
-        s.is_some_and(|s| (id(s) == a && s.variants.iter().any(|v| KINDS[v.kind].id == b)) || (id(s) == b && s.variants.iter().any(|v| KINDS[v.kind].id == a)))
-    };
-    let alternating = centre_one && {
-        let s = raw_road.iter().find(|s| id(s) == "bus");
-        s.is_some_and(|s| s.direction.is_some() && s.variants.iter().any(|v| KINDS[v.kind].id == "bus" && v.direction.is_some() && v.direction != s.direction))
-    };
-    let edge_bus = (0..bus.len()).map(|k| bus[k]).filter(|&i| at_edge(i)).collect::<Vec<_>>();
-
-    let a1 = no_other && !has("loading") && both_ways && !freeway;
-    let present = |code: &str| match code {
-        "A1" => a1,
-        "A2" => a1 && !has("bike"),
-        "A3" => no_other && has("loading") && both_ways && !freeway,
-        "B1" => centre_pair && !freeway,
-        "B2" => centre_pair && freeway,
-        "B3" => alternating && !freeway,
-        "B4" => centre_one && dir_of(bus[0]).is_none() && !freeway,
-        "C1" => general > 0 && bus.len() == 2 && both_ways && contiguous && (bus[0] == 0 || bus[1] + 1 == n) && !freeway,
-        "D1" => general > 0 && bus.iter().any(|&i| offset(i) && !contra(i)) && !freeway,
-        "E1" => general > 0 && edge_bus.iter().any(|&i| !contra(i) && with_flow(i)) && !(bus.len() == 2 && both_ways && contiguous) && !freeway,
-        "E2" => reversible(raw_edge(true), "parking", "bus") || reversible(raw_edge(false), "parking", "bus"),
-        "E3" => freeway && (!edge_bus.is_empty() || reversible(raw_edge(true), "shoulder", "bus") || reversible(raw_edge(false), "shoulder", "bus")),
-        "F1" => bus.iter().any(|&i| at_edge(i) && contra(i)) && !freeway,
-        "F2" => bus.iter().any(|&i| offset(i) && contra(i)) && !freeway,
-        _ => false,
-    };
+    let road = Road::of(raw, now, side);
 
     // What any transit lane needs, and what centre-running lanes need besides.
-    let mut base = Vec::new();
-    for &i in &bus {
-        if road[i].width_mm < MIN_TRANSIT_LANE_MM {
-            base.push(Problem::NarrowTransitLane { width_mm: road[i].width_mm });
-        }
-    }
+    let base: Vec<Problem> = road
+        .bus
+        .iter()
+        .map(|&i| road.pieces[i].width_mm)
+        .filter(|&width_mm| width_mm < MIN_TRANSIT_LANE_MM)
+        .map(|width_mm| Problem::NarrowTransitLane { width_mm })
+        .collect();
     let median_beside =
         now.iter().enumerate().any(|(k, s)| id(s) == "median" && (k > 0 && id(&now[k - 1]) == "bus" || k + 1 < now.len() && id(&now[k + 1]) == "bus"));
     DEFS.iter()
         .map(|d| {
-            let p = present(d.code);
+            let present = road.shows(d.code, freeway);
             let mut problems = Vec::new();
-            if p {
+            if present {
                 for b in &base {
                     if !problems.contains(b) {
                         problems.push(b.clone());
@@ -155,9 +106,137 @@ pub fn detect(raw: &[Segment], now: &[Segment], side: Side, freeway: bool) -> Ve
                     problems.push(Problem::NoPlatform);
                 }
             }
-            Found { code: d.code, present: p, problems }
+            Found { code: d.code, present, problems }
         })
         .collect()
+}
+
+/// The roadway of a section, as the measures look at it.
+struct Road<'a> {
+    pieces: Vec<&'a Segment>,
+    /// The roadway with its other-times windows.
+    raw: Vec<&'a Segment>,
+    side: Side,
+    /// Where the bus lanes are in `pieces`.
+    bus: Vec<usize>,
+    /// How many general traffic lanes there are.
+    general: usize,
+    /// Bus lanes both ways.
+    both_ways: bool,
+    /// The bus lanes are next to each other.
+    contiguous: bool,
+    /// The way all general traffic goes, when it all goes one way.
+    one_way: Option<usize>,
+}
+
+impl<'a> Road<'a> {
+    fn of(raw: &'a [Segment], now: &'a [Segment], side: Side) -> Road<'a> {
+        let pieces: Vec<&Segment> = now.iter().filter(|s| is_road(s)).collect();
+        let n = pieces.len();
+        let bus: Vec<usize> = (0..n).filter(|&i| id(pieces[i]) == "bus").collect();
+        let runs = |d: usize| bus.iter().any(|&i| pieces[i].direction == Some(d));
+        let dirs: Vec<usize> = pieces.iter().filter(|s| id(s) == "travel").filter_map(|s| s.direction).collect();
+        Road {
+            raw: raw.iter().filter(|s| is_road(s)).collect(),
+            side,
+            general: pieces.iter().filter(|s| id(s) == "travel").count(),
+            both_ways: runs(0) && runs(1),
+            contiguous: !bus.is_empty() && bus[bus.len() - 1] - bus[0] + 1 == bus.len(),
+            one_way: dirs.first().copied().filter(|&first| dirs.iter().all(|&d| d == first)),
+            bus,
+            pieces,
+        }
+    }
+
+    fn has(&self, kind: &str) -> bool {
+        self.pieces.iter().any(|s| id(s) == kind)
+    }
+
+    fn at_edge(&self, i: usize) -> bool {
+        i == 0 || i + 1 == self.pieces.len()
+    }
+
+    /// One in from an edge, with parking or loading outside.
+    fn offset(&self, i: usize) -> bool {
+        let n = self.pieces.len();
+        let kerbed = |k: usize| matches!(id(self.pieces[k]), "parking" | "loading");
+        (i == 1 && kerbed(0)) || (i + 2 == n && kerbed(n - 1))
+    }
+
+    /// A lane runs with the traffic of its half of the street unless it is two-way.
+    fn with_flow(&self, i: usize) -> bool {
+        let half = if i < self.pieces.len() / 2 { left_half(self.side) } else { 1 - left_half(self.side) };
+        self.pieces[i].direction.is_none_or(|d| d == half)
+    }
+
+    /// Against the traffic of a one-way street.
+    fn contra(&self, i: usize) -> bool {
+        self.one_way.is_some_and(|way| self.pieces[i].direction.is_some_and(|d| d != way))
+    }
+
+    /// One bus lane, away from both edges.
+    fn centre_one(&self) -> bool {
+        self.bus.len() == 1 && !self.at_edge(self.bus[0])
+    }
+
+    /// Bus lanes both ways side by side, away from both edges.
+    fn centre_pair(&self) -> bool {
+        self.both_ways && self.contiguous && self.bus.len() >= 2 && self.bus[0] > 0 && self.bus[self.bus.len() - 1] + 1 < self.pieces.len()
+    }
+
+    /// A lone centre lane that turns round at other times.
+    fn alternating(&self) -> bool {
+        let lane = self.raw.iter().find(|s| id(s) == "bus");
+        self.centre_one()
+            && lane.is_some_and(|s| {
+                s.direction.is_some() && s.variants.iter().any(|v| KINDS[v.kind].id == "bus" && v.direction.is_some() && v.direction != s.direction)
+            })
+    }
+
+    /// The first or last roadway piece, as it is at any time of day, is `a` at some times and `b` at others.
+    fn edge_turns(&self, a: &str, b: &str) -> bool {
+        let turns =
+            |s: &&Segment| (id(s) == a && s.variants.iter().any(|v| KINDS[v.kind].id == b)) || (id(s) == b && s.variants.iter().any(|v| KINDS[v.kind].id == a));
+        self.raw.first().is_some_and(turns) || self.raw.last().is_some_and(turns)
+    }
+
+    /// Whether the section forms measure `code`.
+    fn shows(&self, code: &str, freeway: bool) -> bool {
+        match code {
+            "A1" | "A2" | "A3" => !freeway && self.shows_transit_only(code),
+            "B2" => freeway && self.centre_pair(),
+            "E2" => self.edge_turns("parking", "bus"),
+            "E3" => freeway && (self.bus.iter().any(|&i| self.at_edge(i)) || self.edge_turns("shoulder", "bus")),
+            _ => !freeway && self.shows_shared(code),
+        }
+    }
+
+    /// The streets given to buses: no general lane and no parking.
+    fn shows_transit_only(&self, code: &str) -> bool {
+        let both = self.general == 0 && !self.has("parking") && self.both_ways;
+        match code {
+            "A1" => both && !self.has("loading"),
+            "A2" => both && !self.has("loading") && !self.has("bike"),
+            _ => both && self.has("loading"),
+        }
+    }
+
+    /// The bus lanes beside other traffic, off a freeway.
+    fn shows_shared(&self, code: &str) -> bool {
+        let mixed = self.general > 0;
+        let pair_at_edge = self.bus.len() == 2 && self.both_ways && self.contiguous;
+        match code {
+            "B1" => self.centre_pair(),
+            "B3" => self.alternating(),
+            "B4" => self.centre_one() && self.pieces[self.bus[0]].direction.is_none(),
+            "C1" => mixed && pair_at_edge && (self.bus[0] == 0 || self.bus[1] + 1 == self.pieces.len()),
+            "D1" => mixed && self.bus.iter().any(|&i| self.offset(i) && !self.contra(i)),
+            "E1" => mixed && !pair_at_edge && self.bus.iter().any(|&i| self.at_edge(i) && !self.contra(i) && self.with_flow(i)),
+            "F1" => self.bus.iter().any(|&i| self.at_edge(i) && self.contra(i)),
+            "F2" => self.bus.iter().any(|&i| self.offset(i) && self.contra(i)),
+            _ => false,
+        }
+    }
 }
 
 // ---- arranging a section --------------------------------------------------------
@@ -270,63 +349,52 @@ pub(super) fn lay_out(
 ) -> Option<Vec<Segment>> {
     let edge: i32 = lead.iter().chain(&trail).map(|s| s.width_mm).sum();
     let room = row_mm - edge;
-
-    let kinds = |s: &Spec| kind_index(s.kind).expect("recipes use catalogue kinds");
-    // Leave out what can go until the minimums fit, from one end and then the
-    // other so the street stays balanced.
-    let mut removed = 0;
-    while specs.iter().map(|s| crate::standards::model::kind_bounds(kinds(s)).0).sum::<i32>() > room {
-        let i = if removed % 2 == 0 { specs.iter().rposition(|s| s.removable)? } else { specs.iter().position(|s| s.removable)? };
-        specs.remove(i);
-        removed += 1;
-    }
-    let mut w: Vec<i32> = specs.iter().map(|s| crate::standards::model::kind_default(kinds(s))).collect();
-    let sum = |w: &[i32]| w.iter().sum::<i32>();
-    // Squeeze other traffic before the transit lanes: a transit lane wants its width.
-    'squeeze: while sum(&w) > room {
-        for pick in ["travel", "parking", "bike", "loading", "shoulder", "planting", "median", "bus", "sidewalk", "terrace"] {
-            if let Some(i) =
-                (0..w.len()).filter(|&i| specs[i].kind == pick && w[i] > crate::standards::model::kind_bounds(kinds(&specs[i])).0).max_by_key(|&i| w[i])
-            {
-                w[i] -= 100;
-                continue 'squeeze;
-            }
-        }
-        return None;
-    }
-    'grow: while sum(&w) + 100 <= room {
-        for pick in ["bus", "travel", "median", "planting", "bike", "shoulder", "loading", "parking", "sidewalk", "terrace"] {
-            if let Some(i) = (0..w.len()).filter(|&i| specs[i].kind == pick && w[i] + 100 <= KINDS[kinds(&specs[i])].max_mm).min_by_key(|&i| w[i]) {
-                w[i] += 100;
-                continue 'grow;
-            }
-        }
-        break;
-    }
+    leave_out(&mut specs, room)?;
+    let widths = fit_widths(&specs, room)?;
 
     // Which half a lane is in is counted among roadway pieces only.
     let on_road = |s: &Spec| {
-        if by_lane { KINDS[kinds(s)].direction != DirectionRule::None } else { !matches!(s.kind, "median" | "planting" | "sidewalk" | "terrace") }
+        if by_lane { KINDS[s.index()].direction != DirectionRule::None } else { !matches!(s.kind, "median" | "planting" | "sidewalk" | "terrace") }
     };
     let count = specs.iter().filter(|s| on_road(s)).count();
     let mut out: Vec<Segment> = lead;
     let mut idx = 0;
-    for (s, width) in specs.iter().zip(w) {
-        let k = kinds(s);
+    for (s, width) in specs.iter().zip(widths) {
         let half = if idx < count / 2 { left_half(side) } else { 1 - left_half(side) };
+        out.push(s.segment(*next_uid, width, half));
+        *next_uid += 1;
+        if on_road(s) {
+            idx += 1;
+        }
+    }
+    out.extend(trail);
+    Some(out)
+}
+
+impl Spec {
+    fn index(&self) -> usize {
+        kind_index(self.kind).expect("recipes use catalogue kinds")
+    }
+
+    fn min_mm(&self) -> i32 {
+        crate::standards::model::kind_bounds(self.index()).0
+    }
+
+    /// The piece this asks for, `width` wide, in the half of the street whose traffic runs `half`.
+    fn segment(&self, uid: u32, width: i32, half: usize) -> Segment {
+        let k = self.index();
         let dir = |d: Dir| match d {
             Dir::None => None,
             Dir::Half => Some(half),
             Dir::Fixed(x) => Some(x),
         };
-        let mut seg = Segment::new(*next_uid, k, width);
-        *next_uid += 1;
+        let mut seg = Segment::new(uid, k, width);
         match KINDS[k].direction {
             DirectionRule::None => {}
-            DirectionRule::Required => seg.direction = Some(dir(s.dir).unwrap_or(0)),
-            DirectionRule::Optional => seg.direction = dir(s.dir),
+            DirectionRule::Required => seg.direction = Some(dir(self.dir).unwrap_or(0)),
+            DirectionRule::Optional => seg.direction = dir(self.dir),
         }
-        for &(vk, from, to, flip) in &s.other {
+        for &(vk, from, to, flip) in &self.other {
             let vk = kind_index(vk).expect("catalogue kind");
             let vdir = match KINDS[vk].direction {
                 DirectionRule::None => None,
@@ -334,11 +402,43 @@ pub(super) fn lay_out(
             };
             seg.variants.push(Variant { kind: vk, material: KINDS[vk].materials[0], direction: vdir, from_min: from, to_min: to, days: None });
         }
-        if on_road(s) {
-            idx += 1;
-        }
-        out.push(seg);
+        seg
     }
-    out.extend(trail);
-    Some(out)
+}
+
+/// Leaves out what can go until the minimums fit, from one end and then the other so the street stays balanced. None
+/// when the minimums of what cannot go do not fit.
+fn leave_out(specs: &mut Vec<Spec>, room: i32) -> Option<()> {
+    let mut removed = 0;
+    while specs.iter().map(Spec::min_mm).sum::<i32>() > room {
+        let i = if removed % 2 == 0 { specs.iter().rposition(|s| s.removable)? } else { specs.iter().position(|s| s.removable)? };
+        specs.remove(i);
+        removed += 1;
+    }
+    Some(())
+}
+
+/// The width of each piece in `room`, squeezed or grown from its default 100 mm at a time.
+fn fit_widths(specs: &[Spec], room: i32) -> Option<Vec<i32>> {
+    let mut w: Vec<i32> = specs.iter().map(|s| crate::standards::model::kind_default(s.index())).collect();
+    // Squeeze other traffic before the transit lanes: a transit lane wants its width.
+    'squeeze: while w.iter().sum::<i32>() > room {
+        for pick in ["travel", "parking", "bike", "loading", "shoulder", "planting", "median", "bus", "sidewalk", "terrace"] {
+            if let Some(i) = (0..w.len()).filter(|&i| specs[i].kind == pick && w[i] > specs[i].min_mm()).max_by_key(|&i| w[i]) {
+                w[i] -= 100;
+                continue 'squeeze;
+            }
+        }
+        return None;
+    }
+    'grow: while w.iter().sum::<i32>() + 100 <= room {
+        for pick in ["bus", "travel", "median", "planting", "bike", "shoulder", "loading", "parking", "sidewalk", "terrace"] {
+            if let Some(i) = (0..w.len()).filter(|&i| specs[i].kind == pick && w[i] + 100 <= KINDS[specs[i].index()].max_mm).min_by_key(|&i| w[i]) {
+                w[i] += 100;
+                continue 'grow;
+            }
+        }
+        break;
+    }
+    Some(w)
 }

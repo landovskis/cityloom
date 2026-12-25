@@ -210,7 +210,7 @@ impl Editor {
         }
         let held = |boundary: Option<usize>| transitions.iter().find(|t| Some(t.boundary) == boundary && t.host == z);
         // A boundary past the road's end has no transition on this road.
-        let (first, last) = (held(z.checked_sub(1)), held(Some(z).filter(|_| ends_at <= length_mm)));
+        let (first, last) = (held(z.checked_sub(1)), held((ends_at <= length_mm).then_some(z)));
         // Two that would overlap share the zone.
         let room = if first.is_some() && last.is_some() { (to - from) / 2 } else { to - from };
         let own_from = from + first.map_or(0, |t| t.length_mm.min(room));

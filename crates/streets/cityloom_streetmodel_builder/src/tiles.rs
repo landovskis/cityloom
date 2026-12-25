@@ -173,7 +173,7 @@ pub struct TilesJob<'a> {
 /// The osmium command with arguments that are strings and paths alike.
 pub(crate) fn command(osmium: &str, args: &[&dyn AsRef<std::ffi::OsStr>]) -> Command {
     let mut command = Command::new(osmium);
-    command.args(args.iter().map(|a| a.as_ref()));
+    command.args(args.iter().map(AsRef::as_ref));
     command
 }
 

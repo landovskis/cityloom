@@ -108,9 +108,9 @@ pub fn cell_text<C: StripCell>(key: &str, side: &SideView<C>, cell: usize, i18n:
     let Some(c) = side.cells.get(cell) else { return String::new() };
     let args = Args::new()
         .str("name", say_now(i18n, units, c.label()))
-        .str("from", units.length_in(c.from_mm(), locale))
-        .str("to", units.length_in(c.to_mm(), locale))
-        .str("length", units.length_in(c.to_mm() - c.from_mm(), locale))
+        .str("from", units.length_in(c.start_mm(), locale))
+        .str("to", units.length_in(c.end_mm(), locale))
+        .str("length", units.length_in(c.end_mm() - c.start_mm(), locale))
         .num("n", cell as i64 + 1)
         .num("total", side.cells.len() as i64);
     i18n.tr_now(key, &args)

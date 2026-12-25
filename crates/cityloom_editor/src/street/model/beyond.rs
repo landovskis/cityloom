@@ -10,6 +10,9 @@ use crate::shared::catalogue::is_roadway;
 use crate::shared::said::{Arg, Said};
 use cityloom_model::street::same_pieces;
 
+/// A kind, and its span across each of the two sections a taper joins, where it has one.
+type SpanChange = (usize, Option<(i32, i32)>, Option<(i32, i32)>);
+
 /// The first boundary met going out from an arm's end, and what is across it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Beyond {
@@ -92,7 +95,7 @@ pub(super) fn beyond(street: &Street, first_end: bool, frame: Option<ZoneFrame>)
         let (from_mm, to_mm) = out(interval.0, interval.1);
         // `before` is the nearer-the-anchor zone's side: the end zone's when that is zone `b`.
         let end_is_near = end == b;
-        let mut changes: Vec<(usize, Option<(i32, i32)>, Option<(i32, i32)>)> =
+        let mut changes: Vec<SpanChange> =
             t.changes.iter().map(|c| if end_is_near { (c.kind, c.before, c.after) } else { (c.kind, c.after, c.before) }).collect();
         if mirrored {
             // Each side flips by its own section's total: the view lays a section's pieces out from 0.

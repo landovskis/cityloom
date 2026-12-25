@@ -13,8 +13,8 @@ use serde::Serialize;
 
 use super::curb::{CurbRefusal, Failure, check_rows};
 use super::stop::{bus_lane, stand};
-use super::{Arg, Check, Editor, SNAP_MM, Said, Segment, ZoneEnd, ZoneFrame, snap, total};
-use crate::shared::catalogue::{KINDS, REGIONS, is_roadway};
+use super::{Arg, Check, Editor, SNAP_MM, Said, Segment, Stop, ZoneEnd, ZoneFrame, snap, total};
+use crate::shared::catalogue::{KINDS, REGIONS, Side, is_roadway};
 
 use crate::standards::model::{Field, TREE_SPACING_MM, figure_mm, figure_mm2};
 
@@ -848,133 +848,191 @@ impl Editor {
     /// Every rule each element breaks, element by element in order: `rule` indexes the rows of `green_checks` (the seventh, `green-stop`, only when the street has a stop).
     fn green_failures(&self) -> Vec<Failure> {
         let content = &self.states[self.cursor].content;
-        let length_mm = self.street_length_mm().unwrap_or(i32::MAX);
-        let (near, far) = match content.from_end {
+        let mut judging = Judging { out: Vec::new(), element: 0 };
+        for (k, g) in content.green.iter().enumerate() {
+            judging.element = k;
+            let host_kinds = self.judge_hosts(&mut judging, k, g);
+            if let (GreenKind::Tree, Some(size)) = (g.kind, g.size) {
+                self.judge_spacing(&mut judging, k, g, size);
+                judge_soil(&mut judging, g, size);
+            }
+            if matches!(g.kind, GreenKind::Tree | GreenKind::Bed) {
+                self.judge_sightline(&mut judging, g);
+                self.judge_platform(&mut judging, g);
+            }
+            if g.kind == GreenKind::Bioswale {
+                judge_continuity(&mut judging, g, &host_kinds);
+            }
+        }
+        judging.out
+    }
+
+    fn green_length_mm(&self) -> i32 {
+        self.street_length_mm().unwrap_or(i32::MAX)
+    }
+
+    /// The sections element `g` lies over.
+    fn sections_of(&self, g: &Green) -> Vec<&[Segment]> {
+        self.states[self.cursor].content.sections_over(g.from_mm, g.to_mm(), self.green_length_mm())
+    }
+
+    /// Judges what element `k` stands on in every section it lies over, and the walkway left beside it; returns the kind
+    /// of piece under it in each.
+    fn judge_hosts(&self, judging: &mut Judging, k: usize, g: &Green) -> Vec<&'static str> {
+        let mut host_kinds = Vec::new();
+        for segs in self.sections_of(g) {
+            let Some(h) = host_at(segs, g.offset_mm) else {
+                judging.fail(0, Said::new("check-detail-green-host-off"));
+                continue;
+            };
+            let host_id = KINDS[segs[h].kind].id;
+            host_kinds.push(host_id);
+            if let Some(detail) = host_fault(segs, h, g) {
+                judging.fail(0, detail);
+            }
+            if host_id == "sidewalk" {
+                self.judge_clear_path(judging, segs, h, k, g);
+            }
+        }
+        host_kinds
+    }
+
+    /// Every other element on this piece over the same stretch narrows the walkway too.
+    fn judge_clear_path(&self, judging: &mut Judging, segs: &[Segment], h: usize, k: usize, g: &Green) {
+        let others: Vec<&Green> = self.states[self.cursor]
+            .content
+            .green
+            .iter()
+            .enumerate()
+            .filter(|&(j, o)| j != k && o.from_mm < g.to_mm() && g.from_mm < o.to_mm() && host_at(segs, o.offset_mm) == Some(h))
+            .map(|(_, o)| o)
+            .collect();
+        let clear_path_mm = figure_mm(Field::ClearPath);
+        let have = walkway_beside_mm(segs, h, g, &others, true).max(walkway_beside_mm(segs, h, g, &others, false));
+        if have < clear_path_mm {
+            judging.fail(1, Said::new("check-detail-green-clear-path").with("have", Arg::Length(have)).with("need", Arg::Length(clear_path_mm)));
+        }
+    }
+
+    /// Tree `k` stands clear of every other tree. The pair is recorded against the one nearer the anchored end.
+    fn judge_spacing(&self, judging: &mut Judging, k: usize, g: &Green, size: TreeSize) {
+        let content = &self.states[self.cursor].content;
+        let named = |tree: &Green| tree.named(self.sections_of(tree).first().copied().unwrap_or(&content.segments));
+        for (j, o) in content.green.iter().enumerate() {
+            let Some(o_size) = o.size.filter(|_| o.kind == GreenKind::Tree && j != k) else { continue };
+            if (g.centre_mm(), k) > (o.centre_mm(), j) {
+                continue;
+            }
+            let gap = centre_gap_mm(g, o);
+            let need = spacing_mm(size).max(spacing_mm(o_size));
+            if gap < need {
+                judging.fail(
+                    2,
+                    Said::new("check-detail-green-spacing")
+                        .with("tree", Arg::Said(Box::new(named(g))))
+                        .with("gap", Arg::Length(gap))
+                        .with("other", Arg::Said(Box::new(named(o))))
+                        .with("need", Arg::Length(need)),
+                );
+            }
+        }
+    }
+
+    /// Far enough from a junction at either end to see round the corner.
+    fn judge_sightline(&self, judging: &mut Judging, g: &Green) {
+        let (near, far) = match self.states[self.cursor].content.from_end {
             ZoneEnd::First => (self.ends[0], self.ends[1]),
             ZoneEnd::Last => (self.ends[1], self.ends[0]),
         };
-        let driving = REGIONS[self.region].drive_side;
-        let (clear_path_mm, sightline_mm, bioswale_min_mm) = (figure_mm(Field::ClearPath), figure_mm(Field::Sightline), figure_mm(Field::BioswaleMin));
-        let mut out: Vec<Failure> = Vec::new();
-        for (k, g) in content.green.iter().enumerate() {
-            let mut fail = |rule: usize, detail: Said| Failure::record(&mut out, k, rule, detail);
-            let sections = content.sections_over(g.from_mm, g.to_mm(), length_mm);
-            let mut host_kinds: Vec<&'static str> = Vec::new();
-            for segs in &sections {
-                let Some(h) = host_at(segs, g.offset_mm) else {
-                    fail(0, Said::new("check-detail-green-host-off"));
-                    continue;
-                };
-                let host = &segs[h];
-                let host_id = KINDS[host.kind].id;
-                host_kinds.push(host_id);
-                if is_roadway(host.kind) {
-                    fail(0, Said::new("check-detail-green-host-roadway").with("host", Arg::KindLower(host_id)));
-                } else if g.width_mm > host.width_mm {
-                    fail(
-                        0,
-                        Said::new("check-detail-green-host-wide")
-                            .with("width", Arg::Length(g.width_mm))
-                            .with("host", Arg::KindLower(host_id))
-                            .with("have", Arg::Length(host.width_mm)),
-                    );
-                } else {
-                    // Position, not only width: the whole span across has to lie within the piece.
-                    let (from, to) = fills(segs, h);
-                    let over2 = (2 * from - (2 * g.offset_mm - g.width_mm)).max(2 * g.offset_mm + g.width_mm - 2 * to);
-                    if over2 > 0 {
-                        fail(0, Said::new("check-detail-green-host-overhang").with("over", Arg::Length((over2 + 1) / 2)).with("host", Arg::KindLower(host_id)));
-                    }
-                }
-                if host_id == "sidewalk" {
-                    // Every other element on this piece over the same stretch narrows the walkway too.
-                    let others: Vec<&Green> = content
-                        .green
-                        .iter()
-                        .enumerate()
-                        .filter(|&(j, o)| j != k && o.from_mm < g.to_mm() && g.from_mm < o.to_mm() && host_at(segs, o.offset_mm) == Some(h))
-                        .map(|(_, o)| o)
-                        .collect();
-                    let have = walkway_beside_mm(segs, h, g, &others, true).max(walkway_beside_mm(segs, h, g, &others, false));
-                    if have < clear_path_mm {
-                        fail(1, Said::new("check-detail-green-clear-path").with("have", Arg::Length(have)).with("need", Arg::Length(clear_path_mm)));
-                    }
-                }
-            }
-            if let (GreenKind::Tree, Some(size)) = (g.kind, g.size) {
-                for (j, o) in content.green.iter().enumerate() {
-                    let Some(o_size) = o.size.filter(|_| o.kind == GreenKind::Tree && j != k) else { continue };
-                    // The pair is recorded against the one nearer the anchored end.
-                    if (g.centre_mm(), k) > (o.centre_mm(), j) {
-                        continue;
-                    }
-                    let gap = centre_gap_mm(g, o);
-                    let need = spacing_mm(size).max(spacing_mm(o_size));
-                    if gap < need {
-                        let osegs = content.sections_over(o.from_mm, o.to_mm(), length_mm);
-                        let named = o.named(osegs.first().copied().unwrap_or(&content.segments));
-                        let gsegs = content.sections_over(g.from_mm, g.to_mm(), length_mm);
-                        let this = g.named(gsegs.first().copied().unwrap_or(&content.segments));
-                        fail(
-                            2,
-                            Said::new("check-detail-green-spacing")
-                                .with("tree", Arg::Said(Box::new(this)))
-                                .with("gap", Arg::Length(gap))
-                                .with("other", Arg::Said(Box::new(named)))
-                                .with("need", Arg::Length(need)),
-                        );
-                    }
-                }
-                if i64::from(g.length_mm) * i64::from(g.width_mm) < size.min_pit_mm2() {
-                    fail(
-                        3,
-                        Said::new("check-detail-green-soil")
-                            .with("length", Arg::Length(g.length_mm))
-                            .with("width", Arg::Length(g.width_mm))
-                            .with("tree", Arg::Said(Box::new(Said::new(size.tree_key())))),
-                    );
-                }
-            }
-            if matches!(g.kind, GreenKind::Tree | GreenKind::Bed) {
-                let ends = [(near, g.from_mm), (far, length_mm.saturating_sub(g.to_mm()))];
-                for (end, gap) in ends {
-                    if end.junction && gap < sightline_mm {
-                        fail(4, Said::new("check-detail-green-sightline").with("gap", Arg::Length(gap.max(0))).with("need", Arg::Length(sightline_mm)));
-                    }
-                }
-            }
-            if matches!(g.kind, GreenKind::Tree | GreenKind::Bed) {
-                // Left and right of twice the span across, to compare with the pieces' edges.
-                let (left2, right2) = (2 * i64::from(g.offset_mm) - i64::from(g.width_mm), 2 * i64::from(g.offset_mm) + i64::from(g.width_mm));
-                for stop in content.stops.iter().filter(|s| s.from_mm < g.to_mm() && g.from_mm < s.to_mm()) {
-                    let (from_mm, to_mm) = (stop.from_mm.max(g.from_mm), stop.to_mm().min(g.to_mm()));
-                    let on_platform = content.sections_over(from_mm, to_mm, length_mm).into_iter().any(|segs| {
-                        let found = bus_lane(segs, stop.side, driving).and_then(|lane| stand(segs, lane, stop.side, stop.kind));
-                        found.is_some_and(|f| {
-                            f.raised.iter().chain(f.stand.iter()).any(|&p| {
-                                let (from, to) = fills(segs, p);
-                                left2 < 2 * i64::from(to) && 2 * i64::from(from) < right2
-                            })
-                        })
-                    });
-                    if on_platform {
-                        fail(6, Said::new("check-detail-green-stop").with("stop", Arg::Said(Box::new(stop.named()))));
-                    }
-                }
-            }
-            if g.kind == GreenKind::Bioswale {
-                if g.length_mm < bioswale_min_mm {
-                    fail(
-                        5,
-                        Said::new("check-detail-green-continuity-short").with("length", Arg::Length(g.length_mm)).with("min", Arg::Length(bioswale_min_mm)),
-                    );
-                }
-                if host_kinds.windows(2).any(|w| w[0] != w[1]) {
-                    fail(5, Said::new("check-detail-green-continuity-host"));
-                }
+        let sightline_mm = figure_mm(Field::Sightline);
+        for (end, gap) in [(near, g.from_mm), (far, self.green_length_mm().saturating_sub(g.to_mm()))] {
+            if end.junction && gap < sightline_mm {
+                judging.fail(4, Said::new("check-detail-green-sightline").with("gap", Arg::Length(gap.max(0))).with("need", Arg::Length(sightline_mm)));
             }
         }
-        out
+    }
+
+    /// Off the platform of every stop it lies along.
+    fn judge_platform(&self, judging: &mut Judging, g: &Green) {
+        let content = &self.states[self.cursor].content;
+        let driving = REGIONS[self.region].drive_side;
+        // Left and right of twice the span across, to compare with the pieces' edges.
+        let across = (2 * i64::from(g.offset_mm) - i64::from(g.width_mm), 2 * i64::from(g.offset_mm) + i64::from(g.width_mm));
+        for stop in content.stops.iter().filter(|s| s.from_mm < g.to_mm() && g.from_mm < s.to_mm()) {
+            let (from_mm, to_mm) = (stop.from_mm.max(g.from_mm), stop.to_mm().min(g.to_mm()));
+            let sections = content.sections_over(from_mm, to_mm, self.green_length_mm());
+            if sections.into_iter().any(|segs| on_platform(segs, stop, driving, across)) {
+                judging.fail(6, Said::new("check-detail-green-stop").with("stop", Arg::Said(Box::new(stop.named()))));
+            }
+        }
+    }
+}
+
+/// The failures found so far, and the element being judged.
+struct Judging {
+    out: Vec<Failure>,
+    element: usize,
+}
+
+impl Judging {
+    fn fail(&mut self, rule: usize, detail: Said) {
+        Failure::record(&mut self.out, self.element, rule, detail);
+    }
+}
+
+/// What is wrong with piece `h` of `segs` as the ground element `g` stands on, if anything.
+fn host_fault(segs: &[Segment], h: usize, g: &Green) -> Option<Said> {
+    let host = &segs[h];
+    let host_id = KINDS[host.kind].id;
+    if is_roadway(host.kind) {
+        return Some(Said::new("check-detail-green-host-roadway").with("host", Arg::KindLower(host_id)));
+    }
+    if g.width_mm > host.width_mm {
+        return Some(
+            Said::new("check-detail-green-host-wide")
+                .with("width", Arg::Length(g.width_mm))
+                .with("host", Arg::KindLower(host_id))
+                .with("have", Arg::Length(host.width_mm)),
+        );
+    }
+    // Position, not only width: the whole span across has to lie within the piece.
+    let (from, to) = fills(segs, h);
+    let over2 = (2 * from - (2 * g.offset_mm - g.width_mm)).max(2 * g.offset_mm + g.width_mm - 2 * to);
+    (over2 > 0).then(|| Said::new("check-detail-green-host-overhang").with("over", Arg::Length((over2 + 1) / 2)).with("host", Arg::KindLower(host_id)))
+}
+
+/// Whether the span `across` (twice its left and right edges) reaches onto what `stop` has people stand on.
+fn on_platform(segs: &[Segment], stop: &Stop, driving: Side, across: (i64, i64)) -> bool {
+    let found = bus_lane(segs, stop.side, driving).and_then(|lane| stand(segs, lane, stop.side, stop.kind));
+    found.is_some_and(|f| {
+        f.raised.iter().chain(f.stand.iter()).any(|&p| {
+            let (from, to) = fills(segs, p);
+            across.0 < 2 * i64::from(to) && 2 * i64::from(from) < across.1
+        })
+    })
+}
+
+/// A pit big enough for the tree's roots.
+fn judge_soil(judging: &mut Judging, g: &Green, size: TreeSize) {
+    if i64::from(g.length_mm) * i64::from(g.width_mm) < size.min_pit_mm2() {
+        judging.fail(
+            3,
+            Said::new("check-detail-green-soil")
+                .with("length", Arg::Length(g.length_mm))
+                .with("width", Arg::Length(g.width_mm))
+                .with("tree", Arg::Said(Box::new(Said::new(size.tree_key())))),
+        );
+    }
+}
+
+/// A bioswale long enough, on one kind of ground.
+fn judge_continuity(judging: &mut Judging, g: &Green, host_kinds: &[&'static str]) {
+    let bioswale_min_mm = figure_mm(Field::BioswaleMin);
+    if g.length_mm < bioswale_min_mm {
+        judging.fail(5, Said::new("check-detail-green-continuity-short").with("length", Arg::Length(g.length_mm)).with("min", Arg::Length(bioswale_min_mm)));
+    }
+    if host_kinds.windows(2).any(|w| w[0] != w[1]) {
+        judging.fail(5, Said::new("check-detail-green-continuity-host"));
     }
 }
 
