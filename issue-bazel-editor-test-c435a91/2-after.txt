@@ -1,0 +1,45 @@
+$ bazel test --config=ci //crates/...   # c435a914, with the change
+//crates/cityloom_report:unit                                   (cached) PASSED in 0.2s
+//crates/cityloom_report_pdf:pdf                                (cached) PASSED in 1.9s
+//crates/cityloom_report_pdf:unit                               (cached) PASSED in 0.2s
+//crates/transit/cityloom_transitmodel:unit                     (cached) PASSED in 0.3s
+//crates/transit/cityloom_transitmodel_builder:refresh          (cached) PASSED in 0.2s
+//crates/transit/cityloom_transitmodel_builder:unit             (cached) PASSED in 0.2s
+//crates/cityloom_editor:unit                                            PASSED in 52.3s
+//crates/cityloom_model:unit                                             PASSED in 0.3s
+//crates/cityloom_server:api                                             PASSED in 2.2s
+//crates/cityloom_server:area_api                                        PASSED in 6.4s
+//crates/cityloom_server:area_db                                         PASSED in 0.9s
+//crates/cityloom_server:areas                                           PASSED in 0.5s
+//crates/cityloom_server:auth_flow                                       PASSED in 3.9s
+//crates/cityloom_server:data_mount                                      PASSED in 0.4s
+//crates/cityloom_server:db                                              PASSED in 0.9s
+//crates/cityloom_server:no_plaintext                                    PASSED in 1.9s
+//crates/cityloom_server:providers                                       PASSED in 0.3s
+//crates/cityloom_server:rotate                                          PASSED in 2.3s
+//crates/cityloom_server:share_api                                       PASSED in 10.4s
+//crates/cityloom_server:share_db                                        PASSED in 5.0s
+//crates/cityloom_server:static_files                                    PASSED in 0.3s
+//crates/cityloom_server:transit                                         PASSED in 0.1s
+//crates/cityloom_server:transit_db                                      PASSED in 1.0s
+//crates/cityloom_server:unavailable                                     PASSED in 0.8s
+//crates/cityloom_server:unit                                            PASSED in 1.0s
+//crates/cityloom_server:unit_main                                       PASSED in 0.2s
+//crates/cityloom_server:work_api                                        PASSED in 4.2s
+//crates/cityloom_server:work_db                                         PASSED in 43.2s
+//crates/cityloom_ui:unit                                                PASSED in 0.3s
+//crates/streets/cityloom_streetmodel_builder:archive                    PASSED in 0.2s
+//crates/streets/cityloom_streetmodel_builder:city                       PASSED in 7.7s
+//crates/streets/cityloom_streetmodel_builder:commands                   PASSED in 0.7s
+//crates/streets/cityloom_streetmodel_builder:ctrl_c                     PASSED in 0.2s
+//crates/streets/cityloom_streetmodel_builder:download                   PASSED in 0.3s
+//crates/streets/cityloom_streetmodel_builder:fake_tool                  PASSED in 8.3s
+//crates/streets/cityloom_streetmodel_builder:importer                   PASSED in 53.8s
+//crates/streets/cityloom_streetmodel_builder:network_parity             PASSED in 28.4s
+//crates/streets/cityloom_streetmodel_builder:places                     PASSED in 1.1s
+//crates/streets/cityloom_streetmodel_builder:prepare                    PASSED in 0.7s
+//crates/streets/cityloom_streetmodel_builder:progress                   PASSED in 0.4s
+//crates/streets/cityloom_streetmodel_builder:replication                PASSED in 0.2s
+//crates/streets/cityloom_streetmodel_builder:tiles                      PASSED in 0.8s
+//crates/streets/cityloom_streetmodel_builder:unit                       PASSED in 0.5s
+Executed 37 out of 43 tests: 43 tests pass.
