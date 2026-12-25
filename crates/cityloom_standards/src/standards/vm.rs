@@ -12,7 +12,9 @@ use crate::shared::ports::Ports;
 use crate::shared::ports::Storage;
 use crate::shared::said::{Arg, Said};
 use crate::shared::units::{Units, parse_area_mm2, parse_length_mm, parse_number};
-use crate::standards::model::{Field, Group, MAX_NAME, Measure, Refusal, SPEED_RANGE_KMH, Standards, WidthRange};
+#[cfg(any(test, feature = "testing"))]
+use crate::standards::model::SPEED_RANGE_KMH;
+use crate::standards::model::{Field, Group, MAX_NAME, Measure, Refusal, Standards, WidthRange};
 use crate::standards::per_project::{self, Kept, OwnCopy, Read};
 use crate::standards::shipped::{SHIPPED, shipped};
 use crate::standards::store::{MAX_PROFILES, Profile, StandardsStore};
@@ -152,6 +154,7 @@ pub struct StandardsVm {
 
 impl StandardsVm {
     /// The section over `ports.storage` (the key is the browser's, whichever project the storage is scoped to).
+    #[cfg(any(test, feature = "testing"))]
     pub fn new(ports: Ports, i18n: Rc<I18n>, units: Rc<dyn Fn() -> Units>, on_change: Rc<dyn Fn()>) -> Rc<StandardsVm> {
         let root = ports.storage.clone();
         StandardsVm::new_in(ports, root, Rc::new(|_: &str| true), i18n, units, on_change)
@@ -331,6 +334,7 @@ impl StandardsVm {
     }
 
     /// The profile being edited; tracked.
+    #[cfg(any(test, feature = "testing"))]
     pub fn editing(&self) -> Option<String> {
         self.editing.get()
     }
@@ -609,6 +613,7 @@ impl StandardsVm {
     }
 
     /// Whether the form just opened should take the focus (a copy opens it unasked); true once.
+    #[cfg(any(target_arch = "wasm32", test, feature = "testing"))]
     pub fn take_form_focus(&self) -> bool {
         self.form_focus.replace(false)
     }
@@ -788,6 +793,7 @@ impl StandardsVm {
     }
 
     /// The range of speeds a target or a choice may take, for a hint.
+    #[cfg(any(test, feature = "testing"))]
     pub fn speed_range(&self) -> (u16, u16) {
         SPEED_RANGE_KMH
     }

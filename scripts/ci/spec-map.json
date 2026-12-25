@@ -22,7 +22,7 @@
     { "paths": ["**/tests.rs", "crates/cityloom_editor/src/dependency_guard.rs", "crates/cityloom_editor/src/figures_guard.rs", "crates/cityloom_editor/src/guard_sources.rs", "crates/cityloom_editor/src/i18n_guard.rs", "crates/cityloom_editor/src/layout_guard.rs", "crates/cityloom_editor/src/manifest_guard.rs", "crates/cityloom_editor/src/ui_guard.rs", "scripts/include/tests/**", "crates/*/tests/**", "crates/streets/*/tests/**", "crates/transit/*/tests/**", ".github/ISSUE_TEMPLATE/**", ".github/labels.yml", ".github/issue-labeler.yml", ".github/issue-flow.json", ".github/dependabot.yml", "sonar-project.properties"], "specs": "none" },
     { "paths": ["MODULE.bazel", "MODULE.bazel.lock", ".bazelversion", ".bazelrc", ".bazelignore", "BUILD.bazel", "bazel/**", "scripts/bazel/**", "crates/**/BUILD.bazel", ".github/workflows/bazel.yml"], "specs": "none" },
     { "paths": ["crates/cityloom_editor/src/street/**"], "specs": ["@street", "@junction", "@map", "@cross"] },
-    { "paths": ["crates/cityloom_editor/src/standards/**"], "specs": ["@standards", "@street", "@cross"] },
+    { "paths": ["crates/cityloom_standards/src/standards/**", "crates/cityloom_standards/src/lib.rs"], "specs": ["@standards", "@street", "@cross"] },
     { "paths": ["crates/cityloom_editor/src/junction/**"], "specs": ["@junction", "@cross"] },
     { "paths": ["crates/cityloom_editor/src/map/**", "crates/cityloom_editor/src/place/**"], "specs": ["@map", "@presentation", "@home", "@cross"] },
     { "paths": ["crates/cityloom_editor/src/presentation/**"], "specs": ["@presentation", "@offline", "@map", "@share", "@archive", "@sync", "@cross"] },

@@ -33,7 +33,11 @@ struct Dependency {
 }
 
 /// The dependencies between the slices' crates, by slice names: stage 3 adds one with each crate it moves.
-const DEPENDS: &[Dependency] = &[];
+const DEPENDS: &[Dependency] = &[Dependency {
+    of: "standards",
+    on: "sync",
+    why: "A project's standards profile is a record that syncs: it is marked, and the sync reads it through `records`.",
+}];
 
 /// The features only the tests may turn on: what opens a crate's private parts, and Leptos's server-side rendering.
 const TEST_FEATURES: &[&str] = &["testing", "ssr"];

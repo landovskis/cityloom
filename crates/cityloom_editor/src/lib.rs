@@ -16,11 +16,11 @@ pub mod project;
 pub mod restriction;
 pub mod share;
 pub mod shell;
-pub mod standards;
 pub mod street;
 pub mod timeline;
 
 pub use cityloom_shared::shared;
+pub use cityloom_standards::standards;
 pub use cityloom_sync::sync;
 
 use shared::{atlas, json, symbols};

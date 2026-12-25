@@ -1,4 +1,6 @@
-# Standards slice (`src/standards/`; #79)
+# Standards slice (`crates/cityloom_standards/src/standards/`; #79)
+
+A crate of its own, `cityloom_standards`, which `cityloom_editor` re-exports (`crate::standards::…` there). Its `testing` feature, a dev-dependency only, opens `view` and `vm`.
 
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 

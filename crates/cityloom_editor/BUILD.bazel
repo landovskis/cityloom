@@ -8,6 +8,7 @@ cityloom_library(
         "//crates/cityloom_model:lib",
         "//crates/cityloom_report:lib",
         "//crates/cityloom_shared:lib",
+        "//crates/cityloom_standards:lib",
         "//crates/cityloom_sync:lib",
         "//crates/cityloom_ui:lib",
     ],
@@ -21,6 +22,7 @@ cityloom_library(
         "//crates/cityloom_model:web",
         "//crates/cityloom_report:web",
         "//crates/cityloom_shared:web",
+        "//crates/cityloom_standards:web",
         "//crates/cityloom_sync:web",
         "//crates/cityloom_ui:web",
     ],
@@ -47,6 +49,8 @@ cityloom_unit_test(
         "//crates/cityloom_server:guard_inputs",
         "//crates/cityloom_shared:guard_inputs",
         "//crates/cityloom_shared:sources",
+        "//crates/cityloom_standards:guard_inputs",
+        "//crates/cityloom_standards:sources",
         "//crates/cityloom_sync:guard_inputs",
         "//crates/cityloom_sync:sources",
         "//crates/cityloom_ui:guard_inputs",
@@ -57,6 +61,7 @@ cityloom_unit_test(
     lib = ":lib",
     replaced = {
         "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",
+        "//crates/cityloom_standards:lib": "//crates/cityloom_standards:testing",
         "//crates/cityloom_sync:lib": "//crates/cityloom_sync:testing",
     },
     # One to two minutes on a laptop, within the five that "medium" allows.

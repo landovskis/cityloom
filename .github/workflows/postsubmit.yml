@@ -113,8 +113,8 @@ jobs:
       fail-fast: false
       matrix:
         part:
-          - { name: editor, args: -p cityloom_editor -p cityloom_shared -p cityloom_sync }
-          - { name: others, args: --workspace --exclude cityloom_editor --exclude cityloom_shared --exclude cityloom_sync }
+          - { name: editor, args: -p cityloom_editor -p cityloom_shared -p cityloom_sync -p cityloom_standards }
+          - { name: others, args: --workspace --exclude cityloom_editor --exclude cityloom_shared --exclude cityloom_sync --exclude cityloom_standards }
     # From inside the container the service is reached by its name. Only the others' part has it: the editor's tests use no
     # database, and an empty image starts no service (`just test-host` asks for the variable all the same).
     env:

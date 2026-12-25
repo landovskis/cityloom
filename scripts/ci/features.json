@@ -157,8 +157,8 @@
       "en": "A standards profile replaces the built-in thresholds that the street, junction and map checks read",
       "fr-CA": "Un profil de normes remplace les seuils intégrés que lisent les vérifications des rues, des jonctions et de la carte",
       "pages": ["street.html", "intersection.html", "map.html"],
-      "owner": "crates/cityloom_editor/src/standards",
-      "code": ["crates/cityloom_editor/src/standards/*.rs"],
+      "owner": "crates/cityloom_standards/src/standards",
+      "code": ["crates/cityloom_standards/src/standards/*.rs"],
       "specs": ["standards"]
     },
     {
@@ -611,6 +611,7 @@
         "crates/cityloom_sync/src/sync/*.rs",
         "crates/cityloom_editor/src/across/sync_*.rs",
         "crates/cityloom_editor/src/*/records.rs",
+        "crates/cityloom_standards/src/*/records.rs",
         "crates/cityloom_shared/src/shared/time.rs",
         "crates/cityloom_server/src/work.rs",
         "crates/cityloom_server/src/db/work.rs"
