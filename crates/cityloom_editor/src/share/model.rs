@@ -41,10 +41,10 @@ use serde_json::{Map, Value};
 
 use crate::archive::model::{ArchiveError, read_edits, read_rules};
 use crate::city::edits::EDITS_KEY;
-use crate::place::area::Area;
 use crate::presentation::model::{carried_photo, keep_photos, named_photos, read_photos};
 use crate::presentation::store::{PRESENTATION_KEY, PresentationStore};
 use crate::restriction::store::RESTRICTIONS_KEY;
+use crate::shared::area::Area;
 use crate::shared::ports::{Photo, ShareFailure, Storage};
 use crate::shared::said::{Arg, Said};
 use crate::standards::per_project::{self, Kept, Read};

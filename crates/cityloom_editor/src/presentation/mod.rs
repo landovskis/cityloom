@@ -9,6 +9,7 @@ pub mod offline_vm;
 pub mod photos;
 pub mod present;
 pub mod present_view;
+pub mod records;
 pub mod store;
 pub mod text;
 pub mod view;
@@ -31,6 +32,7 @@ use crate::shared::ports::Ports;
 /// What the presentation says, in both languages.
 pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
 
+/// Draws the presentation panel into `#presentation-slot` in the words of `i18n`, over the city of `store`.
 /// Draws the present page into `#stage` and has the document's keys step through it. The page's entry point (`lib.rs`,
 /// `mount_present`) makes `vm`.
 pub fn mount_present(vm: Rc<present::PresentVm>) {
@@ -92,9 +94,9 @@ pub fn mount_canvases(vm: &Rc<present::PresentVm>, before: MapCanvas, after: Map
 /// Draws the presentation panel into `#presentation-slot` in the words of `i18n`, over the city `ports.storage` keeps.
 /// The panel draws nothing until its level is shown (`PanelVm::shown`). The page's entry point (`lib.rs`) puts it
 /// together.
-pub fn mount_panel(ports: Ports, i18n: Rc<I18n>) -> Rc<vm::PanelVm> {
-    let store = CityStore::current(ports.storage.clone());
-    let panel = vm::PanelVm::new(ports, i18n, Rc::new(move || store.has_network().then(|| store.open())));
+pub fn mount_panel(ports: Ports, i18n: Rc<I18n>, store: CityStore, copied: vm::Copied) -> Rc<vm::PanelVm> {
+    let area = store.area().clone();
+    let panel = vm::PanelVm::new(ports, i18n, Rc::new(move || store.has_network().then(|| store.open())), area, copied);
     // the map is where a presentation is made ready: a new build's worker is installed as the page is opened
     panel.offline().register();
     let slot_id = "presentation-slot";

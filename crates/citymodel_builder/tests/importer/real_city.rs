@@ -129,7 +129,7 @@ mod kept {
     use std::rc::Rc;
 
     use cityloom_editor::city::store::CityStore;
-    use cityloom_editor::place::area::{Area, default_area};
+    use cityloom_editor::shared::area::{Area, default_area};
     use cityloom_editor::shared::ports::MemoryStorage;
     use citymodel_builder::importer;
 
@@ -227,7 +227,7 @@ mod two_way_track {
     use std::rc::Rc;
 
     use cityloom_editor::city::store::CityStore;
-    use cityloom_editor::place::area::Area;
+    use cityloom_editor::shared::area::Area;
     use cityloom_editor::shared::ports::{MemoryStorage, Storage};
     use citymodel_builder::importer;
 

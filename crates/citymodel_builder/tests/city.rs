@@ -506,7 +506,7 @@ fn a_margin_is_measured_at_the_grids_most_poleward_edge() {
 
 #[test]
 fn the_reach_is_the_editors() {
-    assert_eq!(tiles::AREA_REACH_M, cityloom_editor::place::area::HALF_M);
+    assert_eq!(tiles::AREA_REACH_M, cityloom_editor::shared::area::HALF_M);
 }
 
 // ---- each city's own files ----

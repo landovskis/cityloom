@@ -215,7 +215,7 @@ sequenceDiagram
   end
 ```
 
-- `prepare_city` (`place/mod.rs`) lit le projet de la page sans envoyer la page ailleurs (`project::context::peek`). Il
+- `prepare_city` (`lib.rs`, qui passe à `project::loading` les ports et les mots de la page) lit le projet de la page sans envoyer la page ailleurs (`project::context::peek`). Il
   construit `CityStore::current` et exécute `place::loader::Loader::load` (par `load_for_page`), puis se résout avec une
   chaîne vide, ou avec le problème en mots. Quand les données de la date du projet ne sont plus là, `load_for_page` note
   aussi le projet pour que la page d’accueil propose les rues actuelles. Il garde aussi ce qui a été dit pour la page

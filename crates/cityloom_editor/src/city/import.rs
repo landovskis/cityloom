@@ -948,7 +948,7 @@ mod tests {
     #[test]
     fn an_unchanged_zoned_street_is_not_saved() {
         use crate::city::store::CityStore;
-        use crate::place::area::Area;
+        use crate::shared::area::Area;
         use crate::shared::ports::test_ports;
         let (ports, ..) = test_ports();
         let store = CityStore::for_area(ports.storage, Area::new("Testville", 1.0, 2.0));

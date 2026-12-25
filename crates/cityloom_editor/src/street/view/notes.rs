@@ -334,15 +334,15 @@ pub fn Checks(vm: Rc<StreetVm>) -> impl IntoView {
             }
         };
         let (editor_bad, editor_ok) = (bad.into_iter().map(row).collect_view(), ok.into_iter().map(row).collect_view());
-        let (bad_areas, ok_areas): (Vec<_>, Vec<_>) = w.area_checks().into_iter().partition(|f| !f.ok());
-        let area_row = |f: crate::restriction::model::Finding| {
-            let state = if f.ok() { "check-passes" } else { "check-fails" };
-            let detail = f.detail().iter().map(|s| say(&i18n, units, s)).collect::<Vec<_>>().join(" ");
+        let (bad_areas, ok_areas): (Vec<_>, Vec<_>) = w.area_checks().into_iter().partition(|f| !f.ok);
+        let area_row = |f: crate::street::vm::areas::AreaCheck| {
+            let state = if f.ok { "check-passes" } else { "check-fails" };
+            let detail = f.detail.iter().map(|s| say(&i18n, units, s)).collect::<Vec<_>>().join(" ");
             view! {
-                <li class=if f.ok() { "ok" } else { "bad" } hidden=f.ok() && folded>
-                    {icon(f.ok())}
+                <li class=if f.ok { "ok" } else { "bad" } hidden=f.ok && folded>
+                    {icon(f.ok)}
                     <div>
-                        <b>{say(&i18n, units, &f.label())}<span class="sr-only">{plain(&i18n, state)}</span></b>
+                        <b>{say(&i18n, units, &f.label)}<span class="sr-only">{plain(&i18n, state)}</span></b>
                         <span>{detail}</span>
                     </div>
                 </li>
@@ -363,7 +363,7 @@ pub fn PassingChecks(vm: Rc<StreetVm>) -> impl IntoView {
         let checks = &w.view().checks;
         let areas = w.area_checks();
         let all = checks.len() + areas.len();
-        let passing = checks.iter().filter(|c| c.ok).count() + areas.iter().filter(|f| f.ok()).count();
+        let passing = checks.iter().filter(|c| c.ok).count() + areas.iter().filter(|f| f.ok).count();
         crate::shared::check_fold::passing_toggle(w.passes(), passing, all, &w.i18n())
     }
 }
@@ -389,7 +389,7 @@ pub fn AtlasSource(vm: Rc<StreetVm>) -> impl IntoView {
 }
 
 pub fn failing(w: &SheetWatch) -> usize {
-    w.view().checks.iter().filter(|c| !c.ok).count() + w.area_checks().iter().filter(|f| !f.ok()).count()
+    w.view().checks.iter().filter(|c| !c.ok).count() + w.area_checks().iter().filter(|f| !f.ok).count()
 }
 
 /// The button under the drawing that says how many checks fail and goes to them.

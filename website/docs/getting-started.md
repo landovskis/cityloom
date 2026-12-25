@@ -66,7 +66,7 @@ downloading anything.
 
 A city is one configuration file, `cities/<id>.toml`, checked in. `just prepare <id>` reads it, and
 `cities/toronto.toml` is an example. The app offers the city once it is also in the catalogue of
-`crates/cityloom_editor/src/place/area.rs`, with its name in both languages, and has its cache step in
+`crates/cityloom_editor/src/shared/area.rs`, with its name in both languages, and has its cache step in
 `.github/workflows/postsubmit.yml`, which prepares its tiles for the deploy. Its keys:
 
 - `id`: the file's name, which is also the archive's area name: 1 to 64 lower-case letters, digits and hyphens.

@@ -2,6 +2,7 @@
 //! reaches the browser through (and the browser's side of them), the reactive
 //! core a view-model is built on, and the helpers a view binds with.
 
+pub mod area;
 pub mod atlas;
 pub mod bind;
 pub mod catalogue;
@@ -17,6 +18,7 @@ pub mod compare_view;
 pub mod contrast;
 pub mod core;
 pub mod diagram;
+pub mod ends;
 pub mod eye_view;
 pub mod flat;
 pub mod focus;
@@ -25,6 +27,7 @@ pub mod goals_view;
 pub mod i18n;
 pub mod iso;
 pub mod keeper;
+pub mod keys;
 pub mod live;
 pub mod locked;
 pub mod offline;
@@ -47,4 +50,11 @@ pub mod symbols;
 #[cfg(test)]
 pub mod testing;
 pub mod tick;
+pub mod tiles;
+pub mod time;
 pub mod units;
+
+/// `v` as the JSON a page script reads.
+pub(crate) fn json<T: serde::Serialize>(v: &T) -> String {
+    serde_json::to_string(v).expect("view serialises")
+}

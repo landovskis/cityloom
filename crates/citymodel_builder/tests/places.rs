@@ -6,7 +6,7 @@ use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
 
-use cityloom_editor::place::Bounds;
+use cityloom_editor::shared::area::Bounds;
 use cityloom_model::Frame;
 use citymodel_builder::importer::import_whole;
 use citymodel_builder::metro_index::Grid;
@@ -350,7 +350,7 @@ fn two_places_at_one_position_share_a_cut() {
 
 #[test]
 fn half_is_the_editors() {
-    assert_eq!(HALF_M, cityloom_editor::place::area::HALF_M);
+    assert_eq!(HALF_M, cityloom_editor::shared::area::HALF_M);
     let at = Position::of(48.448_89, -68.524_02).unwrap();
     assert_eq!(at, Position { lat_e4: 484_489, lon_e4: -685_240 });
     assert_eq!(at.file(), "48.4489,-68.5240.osm.gz");

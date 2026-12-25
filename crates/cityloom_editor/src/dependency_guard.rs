@@ -5,6 +5,10 @@
 //! nothing uses, so the table says neither less nor more than the code does. `shared` uses no slice, whatever the table
 //! says; `lib.rs`, the composition root, may use any; a folder of `src/` that is neither in `SLICES` nor `shared` fails.
 //!
+//! `ORDER` ranks the slices, lowest first, as the crates they are to become, which cannot use one above them; `shared`
+//! is below all. The composition root is above all, so no folder may use what it holds. No slice uses a higher one, whatever
+//! `ALLOWED` says.
+//!
 //! The layer rules: in the slices of `layout_guard::LAYERED`, the model uses neither the view-model nor the view of its
 //! slice, and the view-model does not use the view; neither takes the slice whole (`use crate::junction`, its glob), which
 //! would open them. The library rules, in every slice: the model names neither Leptos nor the browser's crates, whether in
@@ -19,7 +23,7 @@
 //!
 //! Its limits:
 //! - It reads names, not resolved items: an item one slice re-exports counts as that slice's.
-//! - A root module that is not a slice, or a function such as `crate::json`, passes as a target.
+//! - `ALLOWED` lets a root module that is not a slice, or a function of the root, pass as a target; `ORDER` does not.
 //! - It does not see a path in a string (`#[serde(with = "..")]`), a path through the crate's own name, or what a macro
 //!   builds.
 //! - Only exactly `cfg(test)` is test code: what is under `cfg(any(.., test))` is production.
@@ -29,7 +33,6 @@
 //! - Under `#[cfg(test)]`, a `<` with no space before it opens generic arguments, so a comparison or a shift rustfmt has
 //!   not spaced may hide the elements after it, up to a `>`.
 //! - In a macro whose elements end at anything but a `;`, a comma or braces, one under `#[cfg(test)]` may hide the next.
-//! - Cycles between slices are accepted.
 //! - An item of a layer that the slice's root, or another module, re-exports passes as theirs.
 //! - The layer is the file's: an inline `mod model { .. }` elsewhere is in none.
 //! - A bare `document()` or `window()` in a view-model counts as Leptos's, even when it is the file's own function.
@@ -71,6 +74,25 @@ const SLICES: &[&str] = &[
     "timeline",
 ];
 
+/// The slices, lowest first: each is to be a crate that uses only those before it, and `shared`.
+const ORDER: &[&str] = &[
+    "sync",
+    "standards",
+    "shell",
+    "street",
+    "junction",
+    "city",
+    "restriction",
+    "presentation",
+    "timeline",
+    "place",
+    "project",
+    "archive",
+    "share",
+    "account",
+    "map",
+];
+
 /// Any slice of `SLICES`, as an entry's `by` or as the first component of its `uses`.
 const ANY: &str = "*";
 
@@ -100,65 +122,50 @@ const ALLOWED: &[Entry] = &[
     Entry { by: &[ANY], uses: &["*::model"], why: "A slice may use another slice's model." },
     Entry {
         by: &[ANY],
-        uses: &["city::store", "city::binding", "city::projection", "city::edits"],
-        why: "Any slice may use the city's documents, their binding to a page, the projection and the edits.",
+        uses: &["city::store", "city::projection", "city::edits"],
+        why: "Any slice may use the city's documents, the projection and the edits.",
+    },
+    Entry {
+        by: &["city/binding.rs"],
+        uses: &["street::vm::home::StreetHome", "junction::vm::home::JunctionHome"],
+        why: "The city's binding is the street and junction pages' home: it implements the ports their view-models reach their city through.",
     },
     Entry { by: &[ANY], uses: &["restriction::store"], why: "Any slice may use the kept restrictions." },
-    Entry { by: &[ANY], uses: &["place::area", "place::Bounds"], why: "Any slice may use a place's area and Bounds, the box Area::bounds gives." },
+    Entry {
+        by: &["restriction/on_street.rs"],
+        uses: &["street::vm::areas::AreaCheck", "street::vm::areas::StreetAreas"],
+        why: "The areas a street lies in are the street page's checks: it implements the port the street's view-models judge a design through.",
+    },
     Entry { by: &[ANY], uses: &["sync::hub"], why: "A slice reaches the sync only through its hub and its model." },
     Entry {
-        by: &["street", "junction", "map"],
+        by: &["map"],
         uses: &["standards::store"],
-        why: "The street, junction and map pages activate and read the standards profile that is kept, so the three agree on a design's figures.",
+        why: "The map page activates and reads the standards profile that is kept, so it agrees with the street and junction pages, which the composition root opens, on a design's figures.",
     },
     Entry {
-        by: &["sync", "project", "share", "archive", "timeline"],
+        by: &["project", "share", "archive", "timeline"],
         uses: &["standards::per_project"],
-        why: "A project's standards profile is one of its records (CLM-113): the sync reads, checks and writes it, the project lists and tombstones it with the project's other records, a share link and a design archive carry it with the design, and a milestone records which one it was made under.",
+        why: "A project's standards profile is one of its records (CLM-113): the project lists and tombstones it with the project's other records, a share link and a design archive carry it with the design, and a milestone records which one it was made under.",
     },
     Entry { by: &["share"], uses: &["project::copies"], why: "Opening a share link makes the copy of a shared design." },
-    Entry {
-        by: &["shell"],
-        uses: &["project::copies::is_copy", "project::copies::fork", "project::copies::Unforked", "project::copies::Overtaken"],
-        why: "The shell makes a copy one of the person's projects; Unforked is what fork refuses with, Overtaken what cost a fork its photos.",
-    },
-    Entry {
-        by: &["presentation/vm.rs"],
-        uses: &["project::copies::is_copy"],
-        why: "In a copy of a shared design, a photo that is not there was not carried by the link, and the panel says so.",
-    },
-    Entry { by: &["shell"], uses: &["project::context::read_only"], why: "The shell says whether the page shows its project read-only." },
     Entry { by: &["shell"], uses: &["sync::SyncVm"], why: "The shell builds the sync's view-model." },
     Entry {
-        by: &["map", "street", "junction", "place", "archive", "city/store.rs"],
+        by: &["map", "archive"],
         uses: &["project::context"],
-        why: "These ask which project a page is opened in, and the city's store the area that project's record names.",
+        why: "These ask which project a page is opened in, and the area that project's record names, which they give the city's store.",
     },
-    Entry {
-        by: &["account/mod.rs", "shell/view.rs"],
-        uses: &["archive::vm::ArchiveVm"],
-        why: "The account page mounts the archive panel, and the shell's Share menu exports with it.",
-    },
+    Entry { by: &["account/mod.rs"], uses: &["archive::vm::ArchiveVm"], why: "The account page mounts the archive panel." },
     Entry { by: &["account/mod.rs"], uses: &["archive::view::ArchiveView"], why: "The account page mounts the archive panel." },
-    Entry {
-        by: &["account/mod.rs"],
-        uses: &["project::migrate::move_legacy_work"],
-        why: "The account page is in no project and syncs, so it first moves the work from before projects.",
-    },
     Entry {
         by: &["street/view/notes_tray.rs", "junction/view/notes_tray.rs"],
         uses: &["shell::tray"],
         why: "The notes trays of the street and junction pages use the shell's helper functions (checks_page, changes_page, tr) but not Tray itself, which is now in cityloom_ui.",
     },
-    Entry {
-        by: &["junction/mod.rs", "map/mod.rs", "account/mod.rs"],
-        uses: &["shell::mount", "shell::NotesAtStart"],
-        why: "These pages mount the shell around themselves.",
-    },
+    Entry { by: &["map/mod.rs", "account/mod.rs"], uses: &["shell::mount", "shell::NotesAtStart"], why: "These pages mount the shell around themselves." },
     Entry {
         by: &["street/mod.rs", "junction/mod.rs"],
-        uses: &["shell::mount_with_notes", "shell::NotesAtStart", "shell::tray::chosen_tab"],
-        why: "The two pages with a notes' tray hold which of its tabs is shown, and hand it to the tray and to the shell, which remembers it.",
+        uses: &["shell::mount_with_notes", "shell::NotesAtStart"],
+        why: "The two pages with a notes' tray hand which of its tabs is shown to the tray and to the shell, which remembers it.",
     },
     Entry {
         by: &["street/vm/mod.rs", "junction/vm/mod.rs", "map/vm/mod.rs"],
@@ -166,10 +173,13 @@ const ALLOWED: &[Entry] = &[
         why: "A page's view-model is the target of the shell's commands.",
     },
     Entry {
-        by: &["account/mod.rs", "junction/mod.rs"],
-        uses: &["shell::Bare"],
-        why: "The account page and a junction that cannot be drawn give the shell no target.",
+        by: &["account/mod.rs", "map/mod.rs", "street/mod.rs", "junction/mod.rs"],
+        uses: &["shell::ShellPorts"],
+        why: "A page keeps what its shell is handed, which the composition root makes, until the shell is mounted.",
     },
+    Entry { by: &["project/in_shell.rs"], uses: &["shell::ports"], why: "The projects are what the shell asks about the page's own: they implement its port." },
+    Entry { by: &["archive/vm.rs"], uses: &["shell::ports::Export"], why: "The archive is what the shell's Share menu exports with." },
+    Entry { by: &["account/mod.rs"], uses: &["shell::Bare"], why: "The account page gives the shell no target." },
     Entry {
         by: &["map/vm/mod.rs", "map/vm/areas.rs", "map/view/mod.rs", "map/view/areas_view.rs"],
         uses: &["restriction::draw"],
@@ -196,48 +206,26 @@ const ALLOWED: &[Entry] = &[
         why: "The home page gets a new project's streets through the loader, the only code that asks for them.",
     },
     Entry {
-        by: &["place/mod.rs"],
-        uses: &["project::getting", "project::store::find"],
-        why: "A map page whose project's data is gone notes it, so that the home page offers the current streets; a project that page does not list is not sent there.",
+        by: &["project/loading.rs"],
+        uses: &["place::loader", "place::set_why_no_roads", "place::show_loading", "place::problem_in_words"],
+        why: "The pages get their project's roads before they open the city: through the place slice's loader, showing and wording it as that slice does, and telling it why there are none, for the map to show.",
+    },
+    Entry { by: &["project/store.rs"], uses: &["timeline::store"], why: "A project's milestones are among its records, which deleting the project blanks." },
+    Entry { by: &["project/store.rs"], uses: &["presentation::store"], why: "A project's deletion reads the presentation as it does the milestones." },
+    Entry {
+        by: &["city/records.rs", "restriction/records.rs", "timeline/records.rs", "presentation/records.rs", "standards/records.rs", "project/records.rs"],
+        uses: &["sync::source"],
+        why: "Each slice that keeps records gives the sync their source: it implements the sync's port.",
     },
     Entry {
-        by: &["sync/local.rs"],
-        uses: &["project::store", "project::migrate::legacy_waiting", "project::migrate::legacy_kept", "project::migrate::area_moved"],
-        why: "The sync carries every project's records and the projects' own; the places wait while work from before projects waits to be moved.",
+        by: &["map/vm/plan.rs"],
+        uses: &["presentation::present::PlanMap", "presentation::present::CityDrawn", "presentation::present::CityMaps", "presentation::present::MapData"],
+        why: "The present page draws a place in plan exactly as the map does: the map implements the port it is painted through.",
     },
-    Entry {
-        by: &["project/store.rs", "sync/local.rs"],
-        uses: &["timeline::store"],
-        why: "A project's milestones are among its records, which the sync carries and deleting the project blanks.",
-    },
-    Entry {
-        by: &["project/store.rs", "sync/local.rs"],
-        uses: &["presentation::store"],
-        why: "The sync and a project's deletion read and write the presentation as they do the milestones.",
-    },
+    Entry { by: &["shell/ports.rs"], uses: &["sync::source::Sources"], why: "The shell is handed the sources its sync reads through." },
     Entry { by: &["share", "project/copies.rs", "archive"], uses: &["presentation::store"], why: "A presentation travels with the design it presents." },
-    Entry {
-        by: &["sync/local.rs"],
-        uses: &["presentation::model::read_photo"],
-        why: "A pulled photo is trusted no further than one a link or a file carries.",
-    },
-    Entry {
-        by: &["presentation"],
-        uses: &["map::vm::overlay", "map::vm::style", "map::vm::Design"],
-        why: "The present page draws a place in plan exactly as the map does.",
-    },
-    Entry {
-        by: &["presentation/text.rs"],
-        uses: &["timeline::text::when_text"],
-        why: "The time a presentation was made ready is written as the timeline writes when a milestone was made.",
-    },
     Entry { by: &["presentation"], uses: &["junction::view::figure"], why: "A junction step shows the report's 2.5D figure." },
     Entry { by: &["presentation"], uses: &["street::view::drawing"], why: "A street step shows the report's 2.5D figures where the browser can draw no map." },
-    Entry {
-        by: &["presentation/offline.rs", "presentation/offline_vm.rs"],
-        uses: &["place::tiles"],
-        why: "Offline keeps the tiles of the presentation's area.",
-    },
 ];
 
 /// The breaks of a layer's rules that are let pass, if any.
@@ -316,6 +304,26 @@ impl Reading {
 /// Every use of another slice by production code, sorted, each once.
 fn uses(sources: &Sources) -> Vec<Use> {
     sorted(readings(sources).iter().filter_map(use_of_another))
+}
+
+/// The uses of what ranks above their file: a slice later in `ORDER`, or what the composition root holds, which ranks
+/// above them all. A file in no ranked folder, as `shared`'s are, is below every slice.
+fn upward(sources: &Sources) -> Vec<Use> {
+    let rank = |slice: &str| ORDER.iter().position(|ranked| *ranked == slice);
+    let mut found = sorted(readings(sources).iter().filter_map(|reading| use_of_another(reading).or_else(|| use_of_root(reading))));
+    found.retain(|u| {
+        let used = u.path.split("::").next().and_then(rank).unwrap_or(ORDER.len());
+        folder(&u.file).and_then(rank).is_none_or(|own| used > own)
+    });
+    found
+}
+
+/// The use `reading` is, if it is from a folder of `src/` of what is in neither a slice nor `shared`, so in the
+/// composition root: an item, an import or a module of its own.
+fn use_of_root(reading: &Reading) -> Option<Use> {
+    folder(&reading.file)?;
+    let first = reading.path.first().filter(|_| matches!(reading.kind, Kind::Crate | Kind::Visibility))?;
+    (first != SHARED && !SLICES.contains(&first.as_str())).then(|| reading.used(reading.path.join("::")))
 }
 
 /// Every path production code holds.
@@ -1004,6 +1012,7 @@ mod tests {
                 ("junction/vm.rs", "street::*"),
                 ("street/view/notes.rs", "shell::tray::Tray"),
                 ("shell/vm.rs", "project::copies::keep"),
+                ("shell/vm.rs", "project::context::read_only"),
                 ("glue.rs", "city::store::CityStore"),
             ],
             &[
@@ -1075,23 +1084,27 @@ mod tests {
                 ("share/vm.rs", "project::context::open_page"),
                 ("shell/vm.rs", "project::context::open_page"),
                 ("city/binding.rs", "project::context::area_of"),
+                ("city/store.rs", "project::context::area_of"),
                 ("account/vm.rs", "standards::store::activate"),
+                ("junction/mod.rs", "standards::store::activate"),
                 ("shell/vm.rs", "project::copies::keep"),
+                ("shell/vm.rs", "project::context::read_only"),
+                ("account/mod.rs", "project::migrate::move_legacy_work"),
                 ("account/vm.rs", "sync::SyncVm"),
                 ("street/model/mod.rs", "city::scenario::Action"),
+                ("sync/local.rs", "project::store::ProjectStore"),
+                ("presentation/mod.rs", "project::context::area_of"),
+                ("place/mod.rs", "project::context::peek"),
             ],
             &[
-                ("junction/mod.rs", "standards::store::activate"),
                 ("map/vm/mod.rs", "standards::store::activate"),
                 ("timeline/work.rs", "city::edits::Draft"),
                 ("share/model.rs", "archive::model::read_edits"),
                 ("junction/model/mod.rs", "street::model::Street"),
                 ("street/view/notes_tray.rs", "shell::tray::Tray"),
                 ("map/vm/report.rs", "street::view::drawing"),
-                ("city/store.rs", "project::context::area_of"),
-                ("shell/vm.rs", "project::context::read_only"),
-                ("sync/local.rs", "project::store::ProjectStore"),
-                ("account/mod.rs", "project::migrate::move_legacy_work"),
+                ("project/in_shell.rs", "shell::ports::OpenProject"),
+                ("city/records.rs", "sync::source::RecordSource"),
             ],
         );
     }
@@ -1616,6 +1629,53 @@ mod tests {
             "EXCEPTIONS: no reason for what [\"map\", \"street\"] may use: [\"js_sys\"]",
         ];
         assert_eq!(faulty(&breaks, &unsound), expected);
+    }
+
+    #[test]
+    fn the_order_names_every_slice_once() {
+        let mut order = ORDER.to_vec();
+        order.sort_unstable();
+        assert_eq!(order, SLICES);
+    }
+
+    #[test]
+    fn an_upward_use_is_found() {
+        let sources = Sources::from([
+            ("lib.rs".into(), "mod sync; mod city;".into()),
+            ("sync/mod.rs".into(), "use crate::city::store::CityStore;".into()),
+            ("city/mod.rs".into(), "use crate::sync::model::Kind;".into()),
+        ]);
+        let found: Vec<_> = upward(&sources).into_iter().map(|u| (u.file, u.path)).collect();
+        assert_eq!(found, [("sync/mod.rs".to_string(), "city::store::CityStore".to_string())]);
+    }
+
+    #[test]
+    fn what_shared_uses_of_a_slice_is_upward_and_what_a_slice_uses_of_shared_is_not() {
+        let sources = tree(&[
+            ("lib.rs", "mod shared; mod sync; fn f() { crate::map::open(); }"),
+            ("shared/mod.rs", "use crate::sync::model::Kind;"),
+            ("sync/mod.rs", "use crate::shared::units::Units;"),
+        ]);
+        assert_eq!(upward(&sources), [used("shared/mod.rs", 1, "sync::model::Kind")]);
+    }
+
+    #[test]
+    fn what_the_composition_root_holds_is_above_every_slice_and_shared() {
+        let sources = tree(&[
+            ("lib.rs", "mod shared; mod map; mod sync; pub fn json() {} fn f() { crate::json(); }"),
+            ("shared/mod.rs", "use super::json;\nuse crate::shared::units::Units;\n"),
+            ("map/mod.rs", "#[cfg(target_arch = \"wasm32\")]\nfn f() { let i = crate::i18n_browser(&p); }\n#[cfg(test)]\nfn g() { crate::i18n_for(l); }\n"),
+            ("sync/mod.rs", "use crate::{i18n_for, shared::units::Units};\nfn f() { super::json(); }\n"),
+        ]);
+        let expected =
+            [used("map/mod.rs", 2, "i18n_browser"), used("shared/mod.rs", 1, "json"), used("sync/mod.rs", 1, "i18n_for"), used("sync/mod.rs", 2, "json")];
+        assert_eq!(upward(&sources), expected);
+        assert_eq!(uses(&sources), []);
+    }
+
+    #[test]
+    fn no_slice_uses_a_higher_one() {
+        assert_eq!(upward(&sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"))), []);
     }
 
     #[test]

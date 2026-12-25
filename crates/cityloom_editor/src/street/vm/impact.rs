@@ -10,10 +10,10 @@
 //! single step of the history, so it is a single `Impact`. Undo and Redo are the same comparison made across the
 //! step they moved over, so the summary of an undo is the reverse of the summary of the edit.
 
-use crate::restriction::model::Finding;
 use crate::shared::catalogue::{Mode, StreetClass, mode_key};
 use crate::shared::said::{Arg, Said};
 use crate::street::model::View;
+use crate::street::vm::areas::AreaCheck;
 use crate::street::vm::text::check_label;
 
 /// One check as the Checks tab lists it: whether it passes, and what it is called.
@@ -40,9 +40,9 @@ pub struct Input {
 
 impl Input {
     /// The street's view, with how it stands against each area it is inside (the rows the Checks tab adds).
-    pub fn of(view: &View, areas: &[Finding]) -> Input {
+    pub fn of(view: &View, areas: &[AreaCheck]) -> Input {
         let design = view.checks.iter().map(|c| CheckState { key: c.id.to_string(), ok: c.ok, label: check_label(c) });
-        let areas = areas.iter().enumerate().map(|(i, f)| CheckState { key: format!("area-{i}"), ok: f.ok(), label: f.label() });
+        let areas = areas.iter().enumerate().map(|(i, f)| CheckState { key: format!("area-{i}"), ok: f.ok, label: f.label.clone() });
         Input {
             class: view.class,
             name: view.name.clone(),
