@@ -22,7 +22,7 @@ The code is organised by feature, one folder per slice, not by layer. New code g
 | `map/`          | The city map drawn by MapLibre, the Area rules panel, the network checks, the design review report, and the About page's city.                                                                                                                                                                                                               |
 | `place/`        | Where a city comes from: the places a project can be made in and their search, the tile index, and getting and cutting out the roads of the place a project opens on, from the tiles or from the server.                                                                                                                                     |
 | `presentation/` | Presentation mode: the project's presentation (its words, places and photos), its storage and its panel on the map.                                                                                                                                                                                                                          |
-| `project/`      | The projects: the list on the home page, which project a page is opened in (`context.rs`), the copies of shared designs (`copies.rs`) the move of the work from before projects (`migrate.rs`) and getting a page’s roads before it opens the city (`loading.rs`).                                                                           |
+| `project/`      | The projects: the list on the home page, which project a page is opened in (`context.rs`), the copies of shared designs (`copies.rs`), the move of the work from before projects (`migrate.rs`) and getting a page’s roads before it opens the city (`loading.rs`).                                                                          |
 | `restriction/`  | The rules declared over an area of the map.                                                                                                                                                                                                                                                                                                  |
 | `share/`        | Sharing a project by a link: the share format, the share page (making a project's links, opening one) and its calls to the server.                                                                                                                                                                                                           |
 | `shared/`       | The kernel: catalogue, units, ports, a city’s area and the metropolitan areas (`area.rs`), translations, `Said`, the comparison page's frame (`compare.rs`, `compare_view.rs`), a place's scenarios (`scenarios.rs`), a project's storage (`scoped.rs`) and the disabled controls of a read-only page (`locked.rs`). It depends on no slice. |
@@ -49,8 +49,9 @@ The guard fails on a use of another slice that no entry allows, on an entry that
 blank reason, and on a folder of `src/` that is not in its `SLICES` list: a new slice goes into `SLICES`. Test code is
 exempt: an item under `#[cfg(test)]`, and a file whose `mod` declaration is under it.
 
-The guard reads names, not resolved items: an item that a slice re-exports counts as that slice's. It accepts cycles
-between slices. Its header comment lists every limit. It does not hold two narrower habits either. `sync::model` uses
+The guard reads names, not resolved items: an item that a slice re-exports counts as that slice's. The slices also have
+an order, and none uses one later in it, so no two slices use each other (the root `CLAUDE.md` lists the order). Its
+header comment lists every limit. It does not hold two narrower habits either. `sync::model` uses
 no other slice, only `shared` and the sync's own hub; the stores and the editors use it (`Id`, `Kind`, `Change`,
 `Origin`, `Report`, `mark`). The sync itself uses no
 slice: it reads and writes each kind of record through a port (`sync::source`), which the slice that keeps the records

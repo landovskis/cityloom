@@ -1250,7 +1250,7 @@ impl MapVm {
     }
 
     /// Whether a screen reader has yet to be told what the note says: the page's load announces its own reason
-    /// (`place::prepare_city`), so the note that shows it is not a live region.
+    /// (`project::loading::prepare_city`), so the note that shows it is not a live region.
     pub fn canvas_note_is_news(&self) -> bool {
         self.shown_reason().is_none()
     }
