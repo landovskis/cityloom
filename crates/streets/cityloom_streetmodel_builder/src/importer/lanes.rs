@@ -41,7 +41,7 @@ use cityloom_model::{BufferType, Direction};
 pub(super) use carriageway::lists_disagree;
 pub use rules::rules_of;
 
-/// What a lane is for. Finer than the network's `LaneKind`: the outline of a junction depends on some of these.
+/// What a lane is for. Finer than the network's `LaneKind`: how streets are cut back at a junction depends on some of these.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
     Driving,

@@ -557,7 +557,7 @@ plan never changes, and a scenario an `id` unique in its place.
 
 The network and the edits document each have a version:
 
-- `IMPORTER_VERSION` (17, in `cityloom_model`'s `importer.rs`) is the version of what the importer makes of a tile. It
+- `IMPORTER_VERSION` (18, in `cityloom_model`'s `importer.rs`) is the version of what the importer makes of a tile. It
   is raised when the importer's output changes for the same data, so that the areas kept from a tile are read again.
   An area is kept with its tile's checksum as `<checksum>+i<N>` (`with_importer`, `importer_of`). The network's types
   are kept as they are written, so a change to one is a decision about `IMPORTER_VERSION`.

@@ -55,7 +55,7 @@ test("an area is made again when the checksum of its tile changes, and not other
   });
   const key = "cityloom-checksum:45.5261,-73.5978";
   // what is kept is the tile's checksum and the version of the importer (`IMPORTER_VERSION` in crates/cityloom_model/src/importer.rs)
-  const IMPORTER = "+i17";
+  const IMPORTER = "+i18";
   const stored = () => page.evaluate((k) => localStorage.getItem(k), key);
 
   await page.goto("/map.html");

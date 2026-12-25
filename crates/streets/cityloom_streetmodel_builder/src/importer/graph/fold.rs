@@ -20,7 +20,7 @@ impl Graph {
     /// Takes a road out and makes its two junctions one, which keeps the number of the one it starts at.
     fn fold_road(&mut self, id: RoadNo) {
         let (kept, other) = (self.roads[&id].from, self.roads[&id].to);
-        // the outline of the junction is drawn through where its roads end now
+        // each road of the junction ends where it does now
         let ends: Vec<_> = [kept, other].into_iter().flat_map(|at| self.ends_at(at)).collect();
         self.junction_mut(kept).kept_ends.extend(ends);
         self.remove(id);
@@ -55,6 +55,8 @@ impl Graph {
 
 #[cfg(test)]
 mod tests {
+    use geom::Distance;
+
     use super::super::testing::{Map, assert_whole, at, between, laid_out, two_crossings};
     use super::*;
 
@@ -79,7 +81,8 @@ mod tests {
         let ways: Vec<i64> = junction.roads.iter().map(|road| graph.roads[road].ways[0].0).collect();
         assert_eq!(ways, [10, 11, 12, 10, 12, 11]);
         assert_eq!(junction.kept_ends.len(), 6, "each road that is left keeps where it ended");
-        assert!(junction.outline.area() > laid_out(&two_crossings(5.0)).junctions[&first].outline.area());
+        let middle = laid_out(&two_crossings(5.0)).roads[&between(&laid_out(&two_crossings(5.0)), 2, 3)].line.middle();
+        assert!(junction.place.dist_to(middle) < Distance::meters(0.01), "it lies halfway between the two");
     }
 
     #[test]

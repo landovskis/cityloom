@@ -2,12 +2,13 @@
 //!
 //! The ways are cut into roads and junctions (`graph`) whose lanes are read from their tags (`lanes`), and handed on
 //! as a small, stable shape, so the editor depends on that shape and not on the importer. osm2streets still gives the
-//! reader of the file and the outline of a junction, and its projection and shapes (`geom`).
+//! reader of the file, and its projection and shapes (`geom`).
 
 mod blocks;
 mod graph;
 mod lanes;
 mod merge;
+mod middle;
 mod signs;
 mod their_lanes;
 
@@ -468,7 +469,7 @@ fn convert(graph: &Graph, height: f64, doc: &Document, tracks: &BTreeMap<(i64, &
         net.junctions.push(Junction {
             id: node_id(j.id),
             provenance: Provenance::of_nodes(j.nodes.iter().map(|n| NodeRef { id: n.0, version: doc.nodes.get(n).and_then(|node| node.version) })),
-            position: point(&j.outline.center()),
+            position: point(&j.place),
             junction: graph.is_junction(j.id),
             control: match (j.signals, j.edge) {
                 (true, _) => Control::Signals,
