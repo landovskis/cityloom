@@ -22,9 +22,13 @@ use crate::shell::ShellPorts;
 /// What the map page says, in both languages.
 pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
 
-/// The map page as the script sees it: what the pages around it ask of it.
+/// Makes the presentation panel the map leads to, from the page's ports and words: the composition root's, since what
+/// the panel reads belongs to slices the map does not put together.
+pub type MakePanel = Box<dyn Fn(Ports, Rc<crate::shared::i18n::I18n>) -> Rc<dyn vm::PresentationPanel>>;
+
+/// The map page as the script sees it: what the pages around it ask of it. The About page's has no presentation panel.
 #[wasm_bindgen]
-pub struct MapPage(Rc<vm::MapVm>, Rc<crate::shared::i18n::I18n>, ShellPorts);
+pub struct MapPage(Rc<vm::MapVm>, Rc<crate::shared::i18n::I18n>, ShellPorts, Option<MakePanel>);
 
 #[wasm_bindgen]
 impl MapPage {
@@ -46,6 +50,14 @@ impl MapPage {
         cb.forget();
     }
 
+    /// Draws the presentation panel into the map's details and lets the map lead to it and add the place shown.
+    /// `web/map.js` calls it once the page's shell is bound.
+    pub fn bind_presentation(&self) {
+        if let Some(make) = &self.3 {
+            self.0.set_presentation(make(self.0.ports(), self.1.clone()));
+        }
+    }
+
     /// The About page's city: its roads have been got (`prepare_city`), so the city behind the About card and the
     /// line saying how it stands are drawn. Until then the page shows its words and no city, so they are not kept
     /// waiting for the roads.
@@ -63,22 +75,10 @@ impl MapPage {
     }
 }
 
-impl MapPage {
-    /// Gives the map the presentation panel the page made (`lib.rs`, `MapPage::bind_presentation`).
-    pub(crate) fn set_presentation(&self, panel: Rc<dyn vm::PresentationPanel>) {
-        self.0.set_presentation(panel);
-    }
-
-    /// The map's ports and words, for what the composition root puts beside it.
-    pub(crate) fn parts(&self) -> (Ports, Rc<crate::shared::i18n::I18n>) {
-        (self.0.ports(), self.1.clone())
-    }
-}
-
 /// Draws the city map page into the elements it keeps for it and hands back what the script needs to reach it.
-/// `ports` are the page's project's, with its map, and `i18n` its words; `shell` is what its shell is handed. The
-/// page's entry point (`lib.rs`, `mount_map`) calls it, having run `any_spawner::Executor::init_wasm_bindgen()`.
-pub fn draw_page(ports: Ports, i18n: Rc<crate::shared::i18n::I18n>, shell: ShellPorts) -> MapPage {
+/// `ports` are the page's project's, with its map, and `i18n` its words; `shell` is what its shell is handed, and
+/// `panel` what `MapPage::bind_presentation` makes the presentation panel with. The page's entry point (`lib.rs`, `mount_map`) calls it, having run `any_spawner::Executor::init_wasm_bindgen()`.
+pub fn draw_page(ports: Ports, i18n: Rc<crate::shared::i18n::I18n>, shell: ShellPorts, panel: MakePanel) -> MapPage {
     // The roads around the place, as kept with its roads, fetched only when they are not; drawn as context.
     let store = crate::city::store::CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage));
     let context = Loader::new(ports.clone());
@@ -120,7 +120,7 @@ pub fn draw_page(ports: Ports, i18n: Rc<crate::shared::i18n::I18n>, shell: Shell
             vm.show_context(lines);
         }
     });
-    MapPage(vm, i18n, shell)
+    MapPage(vm, i18n, shell, Some(panel))
 }
 
 /// Draws the About page's window title and hands back what the page needs to reach it. The city behind the card and
@@ -136,5 +136,5 @@ pub fn mount_about(i18n: std::rc::Rc<crate::shared::i18n::I18n>, shell: ShellPor
     // The window title is the page's own and does not wait for the city; it renders nothing.
     let title = vm.clone();
     leptos::mount::mount_to(at("hero-facts-slot"), move || view! { <view::home::AboutTitle vm=title.clone()/> }.into_any()).forget();
-    MapPage(vm, i18n, shell)
+    MapPage(vm, i18n, shell, None)
 }

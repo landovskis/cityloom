@@ -319,7 +319,7 @@ pub fn mount_map(canvas: shared::platform::MapCanvas) -> Option<MapPage> {
     // One instance for the page: the shell switches it and the map's words follow.
     let i18n = i18n_browser(&ports);
     let shell = shell_ports(i18n.clone());
-    Some(map::draw_page(ports, i18n, shell))
+    Some(map::draw_page(ports, i18n, shell, Box::new(presentation_panel)))
 }
 
 /// Draws the Account page and loads the account (`account::draw_page`). It is in no project.
@@ -371,16 +371,11 @@ impl map::vm::PresentationPanel for PanelOnMap {
     }
 }
 
-#[wasm_bindgen]
-impl MapPage {
-    /// Draws the presentation panel into the map's details and lets the map lead to it and add the place shown.
-    /// `web/map.js` calls it once the page's shell is bound.
-    pub fn bind_presentation(&self) {
-        let (ports, i18n) = self.parts();
-        let store = panel_city(&ports);
-        let copied = copy_check(&ports);
-        self.set_presentation(std::rc::Rc::new(PanelOnMap(presentation::mount_panel(ports, i18n, store, copied))));
-    }
+/// The presentation panel the map page makes (`map::MakePanel`), drawn into the map's details.
+fn presentation_panel(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>) -> std::rc::Rc<dyn map::vm::PresentationPanel> {
+    let store = panel_city(&ports);
+    let copied = copy_check(&ports);
+    std::rc::Rc::new(PanelOnMap(presentation::mount_panel(ports, i18n, store, copied)))
 }
 
 /// The timeline page as its script sees it: the milestones of the project it is opened in (`timeline`).
