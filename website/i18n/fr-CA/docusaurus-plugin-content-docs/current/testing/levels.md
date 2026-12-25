@@ -78,7 +78,7 @@ Les tests du serveur sont dans `crates/cityloom_server/tests/` : `api`, `area_a
 
 `crates/streets/cityloom_streetmodel_builder/tests/` contient les tests de la chaîne (`archive`, `city`, `commands`, `ctrl_c`, `download`,
 `places`, `prepare`, `progress`, `replication` et `tiles`) et ceux de l’importateur, qui forment une seule caisse de tests, `tests/importer/` :
-`import.rs`, `real_city.rs`, `clip_agrees.rs` et `projection.rs`, avec de petits extraits OpenStreetMap comme
+`import.rs`, `real_city.rs`, `signs.rs`, `sources.rs` et `projection.rs`, avec de petits extraits OpenStreetMap comme
 `boulevard.osm` et `split_block.osm`. Les tests de `cityloom_model` sont dans le code (voir
 [Tests unitaires du modèle](#tests-unitaires-du-modèle)). `cityloom_model::IMPORTER_VERSION` augmente chaque fois que
 ce que produit l’importateur change pour les mêmes données.

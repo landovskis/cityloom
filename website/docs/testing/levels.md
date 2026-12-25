@@ -72,7 +72,7 @@ The server's tests are `crates/cityloom_server/tests/`: `api`, `area_api`, `area
 
 `crates/streets/cityloom_streetmodel_builder/tests/` holds the pipeline's tests (`archive`, `city`, `commands`, `ctrl_c`, `download`,
 `places`, `prepare`, `progress`, `replication` and `tiles`) and the importer's, which are one test crate, `tests/importer/`:
-`import.rs`, `real_city.rs`, `clip_agrees.rs` and `projection.rs`, with small OpenStreetMap extracts such as `boulevard.osm` and `split_block.osm`.
+`import.rs`, `real_city.rs`, `signs.rs`, `sources.rs` and `projection.rs`, with small OpenStreetMap extracts such as `boulevard.osm` and `split_block.osm`.
 `cityloom_model`'s tests are inline (see [Model unit tests](#model-unit-tests)). `cityloom_model::IMPORTER_VERSION` is
 raised whenever the importer's output changes for the same data.
 

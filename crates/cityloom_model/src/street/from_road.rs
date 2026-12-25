@@ -19,13 +19,11 @@ pub fn class_of(road_type: RoadType) -> StreetClass {
 }
 
 /// The catalogue kind that stands for a lane. A buffer is planting only when its type says it is planted or grass
-/// (`Planters`, `Verge`); a curb, paint, posts, a barrier, a shoulder or a buffer of no known type is the neutral
+/// (`Planters`, `Verge`); a curb, paint, posts, a barrier or a buffer of no known type is the neutral
 /// `buffer`, a strip of concrete that is not green (a curb between a bike lane or sidewalk and a road lane is that
 /// piece's own: see `pieces`).
 /// Anything else (a turn lane, a rail track, the median between two carriageways) is a median: what is left of the
-/// road when no lane uses it. A shoulder is not the catalogue's `shoulder`: that kind is a motor kind, and osm2streets,
-/// whose lanes the importer takes for a way whose own lists disagree, gives a lane anything may use that name, a shared
-/// path's included, which would make a footpath a street for cars.
+/// road when no lane uses it.
 fn kind_of(lane: &Lane) -> &'static str {
     match lane.kind {
         LaneKind::Buffer if matches!(lane.buffer_type, Some(BufferType::Planters | BufferType::Verge)) => "planting",
