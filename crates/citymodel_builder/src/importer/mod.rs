@@ -6,17 +6,22 @@
 //! depends on that shape and not on osm2streets.
 
 mod blocks;
+mod graph;
 mod lanes;
 mod merge;
+mod signs;
+mod their_graph;
 mod their_lanes;
 
 use abstutil::{Tags, Timer};
 pub use cityloom_model::*;
+pub use graph::Step;
 use osm2streets::{
     Direction as StreetsDirection, DrivingSide, IntersectionControl, IntersectionID, IntersectionKind, LaneType, MapConfig, RoadID, StreetNetwork,
     TrafficInterruption, Transformation,
 };
 use std::collections::{BTreeMap, HashSet};
+pub use their_graph::{GraphCheck, GraphDifference, GraphKind, JoinDifference, graph_differences};
 pub use their_lanes::{LaneCheck, LaneDifference, lane_differences};
 
 use osm2streets::osm::WayID;
@@ -61,6 +66,8 @@ fn read_network(osm: &[u8], bounds: Option<[f64; 4]>) -> Result<(Network, geom::
     // counted on osm2streets' roads, those with no name too, so a node an alley meets keeps its roads apart
     let through = through_nodes(&streets, &doc);
     merge_streets(&mut network, through);
+    // which streets stop, now that the roads a junction's control names are the ones that stay
+    signs::read_signs(&mut network, &doc, streets.gps_bounds.to_bounds().max_y);
     // merging changes a road's lanes, so their shapes are laid out last
     network.roads.iter_mut().for_each(Road::lay_out_lanes);
     // and the corridors, which name the roads that are left

@@ -175,6 +175,11 @@ impl<T: Clone> Scenarios<T> {
         Ok(())
     }
 
+    /// The design of each scenario, to read what an earlier build kept.
+    pub(super) fn designs_mut(&mut self) -> impl Iterator<Item = &mut T> {
+        self.0.iter_mut().map(|s| &mut s.design)
+    }
+
     /// Replaces the design of scenario `id` (an edit made within it).
     pub fn set_design(&mut self, id: u32, design: T) -> Result<(), Refusal> {
         self.0.iter_mut().find(|s| s.id == id).ok_or(Refusal::Missing)?.design = design;

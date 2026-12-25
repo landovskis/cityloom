@@ -118,6 +118,18 @@ peintes le long des voies cyclables (`cycleway:right:buffer`) sont laissées de 
 zones tampons, osm2streets comme des voies fermées. Sans fichier, la commande lit les données d’essai du dépôt, ce que
 `cargo test` fait aussi.
 
+L’importateur a aussi son propre code pour le graphe des rues, soit les routes et les jonctions où elles se
+rencontrent (`src/importer/graph/`), qu’il n’utilise pas encore. Ce graphe est comparé à celui d’osm2streets après
+chacune de ses étapes :
+
+```sh
+just graph-check data/metro-work/montreal/roads.osm.pbf
+```
+
+La commande échoue lorsqu’une route ou une jonction diffère et indique à quelle étape. Une différence se répète aux
+étapes suivantes : il faut donc lire la première étape qui la montre. Quatre rues connues de Montréal et de Toronto
+diffèrent. Sans fichier, la commande lit les données d’essai du dépôt, ce que `cargo test` fait aussi.
+
 ## Tests du rapport et du PDF
 
 - `cityloom_report` a ses tests dans le code, dans `crates/cityloom_report/src/lib.rs`.

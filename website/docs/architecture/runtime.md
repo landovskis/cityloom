@@ -59,15 +59,19 @@ Who uses what the steps make:
 
 - The editor reads the tiles from `/data/metro/`, or `/data/metro-<id>/` for another city than Montréal (see [A page opening](#a-page-opening)).
 - The `deploy-build` job of `.github/workflows/postsubmit.yml` runs on a push to main once every check passed. It keeps
-  each city's tiles in a cache of their own, whose key hashes the city's config (`cities/montreal.toml`) and the sources
-  that make the tiles. For the cities whose cache misses, it installs osmium-tool and runs `just prepare <id>`, one city
-  after another. It keeps the places of Canada's metropolitan areas and their cuts, `data/metro-areas`, in a cache of
-  their own too, whose key hashes what decides them; on a miss it runs `just places metro-areas` before the cities.
-  That reads the extracts of the nine provinces that have a metropolitan area, one at a time, and leaves those a city
-  is made from, so that each is downloaded once. The job then runs `scripts/deploy-build.sh` and passes what that
-  stages, `web/` with the tiles in it and not the archive, and the places, to the `deploy` job. That job publishes each
-  city's tiles, and the places, as public container images with `scripts/deploy-tiles.sh`, and uploads the rest with
-  `scripts/deploy-upload.sh`. Only its upload step is given the Railway token.
+  each city's tiles, and the places of Canada's metropolitan areas and their cuts (`data/metro-areas`), as workflow artifacts, not in the Actions cache, which
+  the Rust caches fill. An artifact's name hashes what the data is made from: for tiles, the city's config
+  (`cities/montreal.toml`) and the sources that make the tiles. `scripts/ci/city_data.py` restores the newest artifact of
+  that name that a run on main uploaded. For the cities that have none, the job installs osmium-tool and runs
+  `just prepare <id>`, one city after another; without the places, it runs `just places metro-areas` before the cities.
+  That reads the extracts of the nine provinces that have a metropolitan area, one at a time, and leaves those a city is
+  made from, so that each is downloaded once. It tries each of the two again when it fails. It then uploads all of the
+  data again, so none expires while deploys go on: it takes
+  90 days without a deploy to lose it. It then runs `scripts/deploy-build.sh` and passes what that stages,
+  `web/` with the tiles in it and not the archive, and the places, to the `deploy` job. That job publishes each city's
+  tiles, and the places, as public container images with `scripts/deploy-tiles.sh`, and uploads the rest with
+  `scripts/deploy-upload.sh`.
+  Only its upload step is given the Railway token.
 - A server reads the archives only when `CITYLOOM_AREAS` names a folder of `.citymodel` files, one per city, Montréal's
   among them when there are several. At start-up it checks each archive and unpacks it into `DATA_ROOT/<area>/` (`lib.rs::unpack_areas` in `cityloom_server`), and serves
   `/data/metro/` and `/data/metro-<area>/` from there. Without it, they come from `web/data/`.

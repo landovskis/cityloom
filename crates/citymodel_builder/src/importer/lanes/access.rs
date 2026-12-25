@@ -107,7 +107,7 @@ const CONDITION_WORDS: &str = "Mo Tu We Th Fr Sa Su PH SH Jan Feb Mar Apr May Ju
     sunrise sunset dawn dusk winter summer spring autumn wet dry snow weight length width height axles axleload stay maxweight";
 
 /// Whether a value says when it holds, in words osm2streets knows: `no @ (Mo-Fr 07:00-09:00)`, but not `no @ level=1`.
-fn is_condition(value: &str) -> bool {
+pub(super) fn is_condition(value: &str) -> bool {
     let Some((_, when)) = value.split_once('@') else { return false };
     let when = when.split('@').next().unwrap_or_default();
     // the first condition alone, without the value that starts the next

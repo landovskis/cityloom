@@ -61,15 +61,20 @@ Qui se sert de ce que produisent les étapes :
 
 - L’éditeur lit les tuiles à `/data/metro/`, ou à `/data/metro-<id>/` pour une autre ville que Montréal (voir [Ouverture d’une page](#ouverture-dune-page)).
 - La tâche `deploy-build` de `.github/workflows/postsubmit.yml` s’exécute lors d’un envoi sur main, une fois toutes les
-  vérifications réussies. Elle garde les tuiles de chaque ville dans leur propre cache, dont la clé est un hachage de la
-  configuration de la ville (`cities/montreal.toml`) et des sources qui font les tuiles. Pour les villes dont le cache
-  manque, elle installe osmium-tool et exécute `just prepare <id>`, une ville après l’autre. Elle garde aussi les lieux
-  des régions métropolitaines du Canada et leurs découpes, `data/metro-areas`, dans leur propre cache, dont la clé est
-  un hachage de ce qui les détermine; si ce cache manque, elle exécute `just places metro-areas` avant les villes.
+  vérifications réussies. Elle conserve les tuiles de chaque ville, ainsi que les lieux des régions métropolitaines du Canada et leurs découpes (`data/metro-areas`),
+  comme artéfacts du flux de travail, et non dans le cache d’Actions, que les caches de Rust remplissent. Le nom d’un
+  artéfact contient un hachage de ce qui sert à produire les données : pour les tuiles, la configuration de la ville
+  (`cities/montreal.toml`) et les sources qui font les tuiles. `scripts/ci/city_data.py` restaure le plus récent
+  artéfact de ce nom téléversé par une exécution sur main. Pour les villes qui n’en ont pas, la tâche installe
+  osmium-tool et exécute `just prepare <id>`, une ville après l’autre; sans les lieux, elle exécute
+  `just places metro-areas` avant les villes.
   Cette commande lit un à un les extraits des neuf provinces qui ont une région métropolitaine et garde ceux dont une
-  ville est faite, pour que chacun soit téléchargé une seule fois. La tâche exécute ensuite `scripts/deploy-build.sh`
-  et transmet ce que ce script prépare, `web/` avec les tuiles mais pas l’archive, et les lieux, à la tâche `deploy`.
-  Celle-ci publie les tuiles de chaque ville, et les lieux, dans des images de conteneur publiques avec
+  ville est faite, pour que chacun soit téléchargé une seule fois. Elle relance
+  chacune de ces deux commandes quand elle échoue. Elle téléverse ensuite de nouveau toutes les données, qui
+  n’expirent donc pas tant que les déploiements se poursuivent : il faut 90 jours sans déploiement pour les perdre.
+  Elle exécute enfin `scripts/deploy-build.sh` et transmet ce que ce script
+  prépare, `web/` avec les tuiles mais pas l’archive, et les lieux, à la tâche `deploy`. Celle-ci publie les tuiles de
+  chaque ville, et les lieux, dans des images de conteneur publiques avec
   `scripts/deploy-tiles.sh`, puis téléverse le reste avec `scripts/deploy-upload.sh`. Seule son étape de téléversement
   reçoit le jeton de Railway.
 - Un serveur ne lit les archives que si `CITYLOOM_AREAS` désigne un dossier de fichiers `.citymodel`, un par ville, dont

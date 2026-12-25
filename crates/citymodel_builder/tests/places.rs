@@ -114,6 +114,20 @@ fn a_cut_holds_whole_ways_that_reach_the_box() {
     );
 }
 
+#[test]
+fn a_cut_keeps_the_stop_signs() {
+    let dir = tempfile::tempdir().unwrap();
+    let sign: &[(&str, &str)] = &[("direction", "forward"), ("highway", "stop"), ("stop", "minor")];
+    let roads = node(1, 48.45, -68.52, &[])
+        + &node(2, 48.4501, -68.52, sign)
+        + &node(3, 48.4502, -68.52, &[])
+        + &way(10, &[1, 2, 3], &[("highway", "residential"), ("name", "Rue A")]);
+    make(dir.path(), &roads, &place(100, "Ville", "town", 48.45, -68.52), &[]);
+    let (nodes, _) = elements(&cut(dir.path(), "48.4500,-68.5200.osm.gz"));
+    let kept = nodes.iter().find(|n| n.0 == 2).expect("the sign's node");
+    assert_eq!(kept.2, sign.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<Tags>());
+}
+
 /// Equal, numbers within 1e-9.
 fn assert_close(a: &Value, b: &Value, at: &str) {
     match (a, b) {

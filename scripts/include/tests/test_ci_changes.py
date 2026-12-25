@@ -1163,11 +1163,11 @@ class Pipelines(unittest.TestCase):
         self.assertNotIn("RAILWAY", given[0])
 
     def places_key(self) -> list[str]:
-        key = re.search(r"key: places-metro-areas-\$\{\{ hashFiles\(([^)]*)\)", self.text("postsubmit.yml"))
-        self.assertIsNotNone(key, "the places have no cache of their own")
+        key = re.search(r"NAME: places-metro-areas-\$\{\{ hashFiles\(([^)]*)\)", self.text("postsubmit.yml"))
+        self.assertIsNotNone(key, "the places are kept under no name of their own")
         return re.findall(r"'([^']*)'", key.group(1))
 
-    def test_the_places_cache_key_hashes_what_decides_the_places(self):
+    def test_the_places_name_hashes_what_decides_the_places(self):
         patterns = self.places_key()
         for pattern in patterns:
             with self.subTest(pattern):
@@ -1232,15 +1232,18 @@ class Pipelines(unittest.TestCase):
         source = "//! `crate::download` is not used.\n#[cfg(test)]\nmod tests {\n    use super::*;\n    use crate::download;\n}\n"
         self.assertEqual(unhashed([self.KNOWN + source]), [])
 
-    def test_the_places_are_cached_and_made_on_a_miss(self):
+    def test_the_places_are_kept_and_made_when_no_run_kept_them(self):
         steps = self.steps(self.jobs("postsubmit.yml")["deploy-build"])
-        cached = [s for s in steps if s.startswith("id: places-metro-areas\n")]
-        self.assertEqual(len(cached), 1)
-        self.assertIn("actions/cache@", cached[0])
-        self.assertRegex(cached[0], r"path: \|\n +data/metro-areas\n")
+        restored = [s for s in steps if s.startswith("id: places-metro-areas\n")]
+        self.assertEqual(len(restored), 1)
+        self.assertIn('run: scripts/ci/city_data.py "$NAME" data/metro-areas >> "$GITHUB_OUTPUT"', restored[0])
+        kept = [s for s in steps if "name: ${{ steps.places-metro-areas.outputs.name }}" in s]
+        self.assertEqual(len(kept), 1)
+        self.assertIn("actions/upload-artifact@", kept[0])
+        self.assertRegex(kept[0], r"path: data/metro-areas\n")
         made = [s for s in steps if "just places" in s]
         self.assertEqual(len(made), 1)
-        self.assertIn("PLACES: ${{ steps.places-metro-areas.outputs.cache-hit != 'true' && 'metro-areas' || '' }}", made[0])
+        self.assertIn("PLACES: ${{ steps.places-metro-areas.outputs.found != 'true' && 'metro-areas' || '' }}", made[0])
 
     def test_the_step_finds_the_extract_of_every_city(self):
         step = next(s for s in self.steps(self.jobs("postsubmit.yml")["deploy-build"]) if "just places" in s)
@@ -1251,41 +1254,76 @@ class Pipelines(unittest.TestCase):
                                       capture_output=True, text=True, check=True)
                 self.assertRegex(done.stdout.strip(), r"^[a-z-]+-latest\.osm\.pbf$")
 
-    def prepared(self, cities: str, places: str) -> list[str]:
-        """What the step that prepares what was not cached does, run with stand-ins for what installs, makes and packs.
-        Each line is what was asked for, and whether the extract it reads was there (Québec's, for the places); the
-        last ones are what it leaves in data/."""
+    def run_preparation(self, cities: str, places: str, failures: int = 0) -> tuple[subprocess.CompletedProcess, list[str], list[str]]:
+        """The step that prepares what no run kept, run with stand-ins for what installs, makes, packs and waits, and the
+        real scripts/retry.sh. `just` fails its first `failures` times. Returns the run, the log and the pauses. Each
+        log line is what was asked for, and whether the extract it reads was there (Québec's, for the places); the last
+        ones are what it leaves in data/."""
         step = next(s for s in self.steps(self.jobs("postsubmit.yml")["deploy-build"]) if "just places" in s)
         script = "\n".join(line[10:] for line in step.split("run: |\n", 1)[1].splitlines())
         with tempfile.TemporaryDirectory() as tmp:
             run = Path(tmp) / "run.sh"
             shutil.copytree(ROOT / "cities", Path(tmp) / "cities")
+            (Path(tmp) / "scripts").mkdir()
+            shutil.copy(ROOT / "scripts" / "retry.sh", Path(tmp) / "scripts" / "retry.sh")
+            tools = Path(tmp) / "bin"
+            tools.mkdir()
+            # The extract of a city, and Québec's for anything else.
+            of = 'of() { case "$1" in toronto) n=ontario ;; vancouver) n=british-columbia ;; *) n=quebec ;; esac; echo "data/$n-latest.osm.pbf"; }\n'
+            there = '$([ -f "$(of "$2")" ] && echo kept || echo none)'
             # Each recipe leaves what the real one does: a download unless it is there, and its work files. The places
             # leave the extracts that a city is made from.
-            run.write_text(
-                f'''set -e
-of() {{ case "$1" in toronto) echo data/ontario ;; vancouver) echo data/british-columbia ;; *) echo data/quebec ;; esac; echo -latest.osm.pbf; }}
-log() {{ echo "$* $([ -f "$(of "$2" | tr -d '\\n')" ] && echo kept || echo none)" >> log; }}
-sudo() {{ echo "$*" >> log; }}
-just() {{
-  log "$@"; mkdir -p data
-  if [ "$1" = places ]; then
-    mkdir -p data/places-work data/metro-areas
-    : > data/quebec-latest.osm.pbf; : > data/ontario-latest.osm.pbf; : > data/british-columbia-latest.osm.pbf
-  else
-    : > "$(of "$2" | tr -d '\\n')"
-  fi
-}}
-{script}
-ls data >> log 2>/dev/null || :
-''',
-                encoding="utf-8",
-            )
-            done = subprocess.run(["bash", "run.sh"], cwd=tmp, env={"PATH": "/usr/bin:/bin", "CITIES": cities, "PLACES": places},
-                                  capture_output=True, text=True, check=False)
-            self.assertEqual(done.returncode, 0, done.stderr)
-            log = Path(tmp) / "log"
-            return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+            for name, body in (
+                ("sudo", 'echo "$*" >> log'),
+                ("just", of + f'echo "$* {there}" >> log\n'
+                         'echo . >> tries\n[ "$(wc -l < tries)" -gt "$FAILURES" ] || exit 1\n'
+                         'mkdir -p data\n'
+                         'if [ "$1" = places ]; then\n'
+                         '  mkdir -p data/places-work data/metro-areas\n'
+                         '  : > "$(of montreal)"; : > "$(of toronto)"; : > "$(of vancouver)"\n'
+                         'else\n  : > "$(of "$2")"\nfi'),
+                ("sleep", 'echo "$1" >> pauses'),
+            ):
+                (tools / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+                (tools / name).chmod(0o755)
+            run.write_text(f"{script}\nls data >> log 2>/dev/null || :\n", encoding="utf-8")
+            env = {"PATH": f"{tools}:/usr/bin:/bin", "CITIES": cities, "PLACES": places, "FAILURES": str(failures)}
+            # As the runner runs a step.
+            done = subprocess.run(["bash", "-e", "run.sh"], cwd=tmp, env=env, capture_output=True, text=True, check=False)
+            read = lambda name: (Path(tmp) / name).read_text(encoding="utf-8").splitlines() if (Path(tmp) / name).exists() else []
+            return done, read("log"), read("pauses")
+
+    def prepared(self, cities: str, places: str) -> list[str]:
+        done, log, _ = self.run_preparation(cities, places)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return log
+
+    def test_a_download_that_fails_is_tried_again(self):
+        done, log, pauses = self.run_preparation("montreal", "", failures=2)
+        self.assertEqual((done.returncode, pauses), (0, ["30", "60"]), done.stderr)
+        self.assertEqual(sum(line.startswith("prepare montreal") for line in log), 3)
+
+    def test_a_download_that_keeps_failing_fails_the_step(self):
+        done, log, pauses = self.run_preparation("", "metro-areas", failures=9)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(pauses, ["30", "60", "120"])
+        self.assertEqual(sum(line.startswith("places metro-areas") for line in log), 4)
+
+    def test_the_kept_city_data_can_be_found_and_is_kept_before_the_build(self):
+        build = self.jobs("postsubmit.yml")["deploy-build"]
+        # Without it every look-up fails quietly, and every deploy makes everything again.
+        self.assertIn("      actions: read\n", build)
+        steps = self.steps(build)
+        restores = [at for at, s in enumerate(steps) if "city_data.py" in s]
+        uploads = [at for at, s in enumerate(steps) if "actions/upload-artifact@" in s and "outputs.name" in s]
+        self.assertEqual((len(restores), len(uploads)), (4, 4))
+        for at in restores:
+            self.assertIn("GH_TOKEN: ${{ github.token }}", steps[at])
+        for at in uploads:
+            for setting in ("if-no-files-found: error", "retention-days: 90", "overwrite: true", "include-hidden-files: true"):
+                self.assertIn(setting, steps[at])
+        deploy_build = next(at for at, s in enumerate(steps) if "scripts/deploy-build.sh" in s)
+        self.assertLess(max(uploads), deploy_build)
 
     def test_the_places_are_made_before_the_cities_and_each_extract_is_downloaded_once(self):
         installed = ["apt-get update", "apt-get install --yes --no-install-recommends osmium-tool"]
@@ -1415,10 +1453,10 @@ class Deploy(unittest.TestCase):
         ]
         self.assertEqual(both, [])
 
-    def test_the_tile_cache_key_reads_only_inputs(self):
-        # Every file the deploy job's tile cache hashes is a deploy input.
+    def test_the_tiles_name_reads_only_inputs(self):
+        # Every file the name of the deploy job's tiles hashes is a deploy input.
         workflow = (ROOT / ".github" / "workflows" / "postsubmit.yml").read_text(encoding="utf-8")
-        key = re.search(r"key: tiles-\$\{\{ hashFiles\(([^)]*)\)", workflow)
+        key = re.search(r"NAME: tiles-montreal-\$\{\{ hashFiles\(([^)]*)\)", workflow)
         self.assertIsNotNone(key)
         for pattern in [p for p in re.findall(r"'([^']*)'", key.group(1)) if not p.startswith("!")]:
             with self.subTest(pattern):

@@ -20,7 +20,6 @@ pub use network_read::{ArmRead, EndRead, NetworkRead, NodeRead, StreetRead};
 use super::edits::{ArmStreet, Edits, Ids, JunctionRecord, SAME_WAY_DEG, StreetRecord, assign, degrees_apart, is_stale_record};
 use super::scenario::{Scenario, Scenarios};
 use crate::junction::model::{self as junction, Arm, Junction, State};
-#[cfg(test)]
 use crate::junction::model::{ALL_WAY_STOP, PRIORITY, SIGNAL};
 use crate::shared::catalogue::{DEFAULT_CURB, KINDS, REGIONS, Side, StreetClass};
 use crate::shared::claims::Choice;
@@ -629,6 +628,18 @@ impl Layout {
         }
     }
 
+    /// Whether, where side streets stop, the junction at `node` stops exactly the streets that do: of `stops`, the
+    /// streets traffic arrives by, each with whether it stops. The editor frees the two arms nearest a straight line,
+    /// so it cannot say that a main street turns, or that one street alone goes free.
+    pub(super) fn side_streets_stop(&self, node: usize, stops: &[(usize, bool)]) -> bool {
+        let streets = self.edges_at(node).into_iter().map(|e| (e as u32 + 1, self.edges[e].section.clone())).collect();
+        let state = State { control: PRIORITY, ..self.state_of(node, self.arms_at(node, &streets)) };
+        stops.iter().all(|&(edge, stop)| {
+            let arm = state.arms.iter().position(|a| a.edge == edge as u32 + 1);
+            arm.is_some_and(|arm| stop == (junction::read_model::control_role(&state, arm) == "stop"))
+        })
+    }
+
     /// The junction at `node` as first laid out from `arms`, their corners tuned.
     fn tuned(&self, node: usize, mut arms: Vec<Arm>) -> State {
         tune_corners(&mut arms, self.nodes[node].control, self.nodes[node].corner_mm);
@@ -645,6 +656,20 @@ impl Layout {
         let mut s = self.tuned(node, self.arms_at(node, streets));
         forget_streets(&mut s);
         s
+    }
+
+    /// The junction at `node` as a build before `SIGNS_READ_SINCE` first laid it out, an all-way stop; None where it is
+    /// one now, or has signals.
+    fn before_signs(&self, node: usize, streets: &BTreeMap<u32, Street>) -> Option<State> {
+        let def = &self.nodes[node];
+        if matches!(def.control, ALL_WAY_STOP | SIGNAL) {
+            return None;
+        }
+        let mut arms = self.arms_at(node, streets);
+        tune_corners(&mut arms, ALL_WAY_STOP, def.corner_mm);
+        let mut state = State { control: ALL_WAY_STOP, ..self.state_of(node, arms) };
+        forget_streets(&mut state);
+        Some(state)
     }
 
     /// Whether a saved junction can stand for this node: the same streets, with
@@ -745,6 +770,10 @@ fn forget_streets(s: &mut State) {
         a.curb_near.clear();
     }
 }
+
+/// The importer version since which a junction without signals has the control its stop signs say. Before it, every one
+/// was an all-way stop.
+const SIGNS_READ_SINCE: u32 = 17;
 
 fn same_junction(a: &State, b: &State) -> bool {
     State { label: junction::unlabelled(), ..a.clone() } == State { label: junction::unlabelled(), ..b.clone() }
@@ -899,17 +928,45 @@ impl City {
             });
             if on_streets && self.layout.junction_fits(&state, n) {
                 let uid = node_uid(n);
-                let state = self.read_state(n, state);
+                let mut state = self.read_state(n, state);
+                let mut scenarios = record.scenarios.clone();
+                if record.import.is_some_and(|i| i < SIGNS_READ_SINCE) {
+                    self.follow_signs(n, &mut state, &mut scenarios);
+                }
                 self.edited_junctions.insert(uid, state);
                 self.took_junctions.insert(uid, records[ri].0.clone());
-                if !record.scenarios.is_empty() {
-                    self.junction_scenarios.insert(uid, record.scenarios.clone());
+                if !scenarios.is_empty() {
+                    self.junction_scenarios.insert(uid, scenarios);
                 }
                 if let Some(claims) = &record.claims {
                     self.junction_claims.insert(uid, claims.clone());
                 }
             }
         }
+    }
+
+    /// Makes a junction kept before stop signs were read today's, where it is the all-way stop every one was first laid
+    /// out as then: nobody chose it. So is each scenario still the same as it. Beside a baseline a person changed, a
+    /// scenario stays as it is: what it says differs from that baseline is theirs.
+    fn follow_signs(&self, node: usize, state: &mut State, scenarios: &mut Scenarios<State>) {
+        if state.control != ALL_WAY_STOP {
+            return;
+        }
+        let Some(before) = self.layout.before_signs(node, &self.today_streets).filter(|before| same_junction(state, before)) else { return };
+        let Some(today) = self.today_junction(node_uid(node)).cloned() else { return };
+        // a scenario's arms are kept with no street
+        let as_kept = |s: &State| {
+            let mut s = s.clone();
+            s.arms.iter_mut().for_each(|a| a.edge = 0);
+            s
+        };
+        let (kept_before, kept_today) = (as_kept(&before), as_kept(&today));
+        for design in scenarios.designs_mut() {
+            if same_junction(&self.read_state(node, design.clone()), &kept_before) {
+                *design = kept_today.clone();
+            }
+        }
+        *state = self.read_state(node, today);
     }
 
     /// Which of the streets at the junction at `node` is the one a record's arm names: the one with its key, or
@@ -2675,6 +2732,91 @@ mod tests {
         let back = City::load(&edits);
         assert!(same_junction(back.junction(node_uid(1)).unwrap(), back.today_junction(node_uid(1)).unwrap()));
         assert!(back.took_junction(node_uid(1)).is_none());
+    }
+
+    const CROSSROADS: usize = 1;
+
+    /// The sample city with the junction at `CROSSROADS` run by `control`.
+    fn crossroads_with(control: usize) -> Layout {
+        let mut layout = Layout::sample();
+        layout.nodes[CROSSROADS].control = control;
+        layout
+    }
+
+    /// A record of the junction at `CROSSROADS`, first laid out as an all-way stop, that a build of importer `import`
+    /// kept once `change` was made to it.
+    fn kept_as_all_way_stop(import: u32, change: impl FnOnce(&mut JunctionRecord)) -> Edits {
+        let (key, mut record) = City::on(crossroads_with(ALL_WAY_STOP)).junction_record(node_uid(CROSSROADS)).unwrap();
+        record.import = Some(import);
+        change(&mut record);
+        let mut edits = Edits::new();
+        edits.junctions.insert(key, record);
+        edits
+    }
+
+    /// The control the crossroads have in a city first laid out with side streets stopping, and whether they are edited.
+    fn now_with(edits: &Edits) -> (City, usize, bool) {
+        let city = City::load_on(crossroads_with(PRIORITY), edits);
+        let uid = node_uid(CROSSROADS);
+        assert!(city.took_junction(uid).is_some(), "the record is the junction's still");
+        let (control, edited) = (city.junction(uid).unwrap().control, city.view(0).nodes.iter().find(|n| n.uid == uid).unwrap().edited);
+        (city, control, edited)
+    }
+
+    #[test]
+    fn a_junction_only_looked_at_before_signs_were_read_is_not_an_edit() {
+        let (city, control, edited) = now_with(&kept_as_all_way_stop(16, |_| {}));
+        assert_eq!((control, edited), (PRIORITY, false));
+        let uid = node_uid(CROSSROADS);
+        assert!(same_junction(city.junction(uid).unwrap(), city.today_junction(uid).unwrap()), "its corners too");
+    }
+
+    #[test]
+    fn a_junction_edited_before_signs_were_read_keeps_its_all_way_stop() {
+        let (_, control, edited) = now_with(&kept_as_all_way_stop(16, |r| r.state.raised = true));
+        assert_eq!((control, edited), (ALL_WAY_STOP, true));
+    }
+
+    #[test]
+    fn an_all_way_stop_chosen_since_signs_are_read_stays() {
+        let (_, control, edited) = now_with(&kept_as_all_way_stop(SIGNS_READ_SINCE, |_| {}));
+        assert_eq!((control, edited), (ALL_WAY_STOP, true));
+    }
+
+    #[test]
+    fn a_junction_that_is_an_all_way_stop_or_has_signals_now_is_as_it_was_kept() {
+        for control in [ALL_WAY_STOP, SIGNAL] {
+            let city = City::load_on(crossroads_with(control), &kept_as_all_way_stop(16, |_| {}));
+            assert_eq!(city.junction(node_uid(CROSSROADS)).unwrap().control, ALL_WAY_STOP);
+        }
+    }
+
+    #[test]
+    fn a_scenario_only_created_before_signs_were_read_follows_them_and_an_edited_one_does_not() {
+        let edits = kept_as_all_way_stop(16, |r| {
+            r.scenarios.create("As it is", r.state.clone()).unwrap();
+            let mut raised = r.state.clone();
+            raised.raised = true;
+            r.scenarios.create("Raised", raised).unwrap();
+        });
+        let (city, ..) = now_with(&edits);
+        let uid = node_uid(CROSSROADS);
+        let designs: Vec<&State> = city.junction_scenarios(uid).unwrap().iter().map(|s| &s.design).collect();
+        assert_eq!(designs.iter().map(|d| d.control).collect::<Vec<_>>(), [PRIORITY, ALL_WAY_STOP]);
+        assert!(designs.iter().all(|d| d.arms.iter().all(|a| a.edge == 0)), "as a record keeps them");
+        let baseline = city.junction_record(uid).unwrap().1.state;
+        assert!(same_junction(designs[0], &baseline), "still the same as the baseline");
+    }
+
+    #[test]
+    fn a_scenario_beside_a_baseline_a_person_changed_keeps_its_all_way_stop() {
+        let edits = kept_as_all_way_stop(16, |r| {
+            r.scenarios.create("All stop", r.state.clone()).unwrap();
+            r.state.control = PRIORITY;
+        });
+        let (city, control, _) = now_with(&edits);
+        assert_eq!(control, PRIORITY);
+        assert_eq!(city.junction_scenarios(node_uid(CROSSROADS)).unwrap().iter().next().unwrap().design.control, ALL_WAY_STOP);
     }
 
     #[test]

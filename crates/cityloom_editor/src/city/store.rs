@@ -273,8 +273,12 @@ impl CityStore {
 
     /// As `put_street`, for the junction at `node`.
     fn put_junction(&self, city: &City, node: u32, key: String, mut record: JunctionRecord) -> bool {
-        record.import = self.importer();
         let took = city.took_junction(node).filter(|&k| k != key).map(str::to_string);
+        // stamped with the importer of the network kept, but never an older one than it had: an all-way stop chosen since
+        // signs are read would pass for one nobody chose (`City::follow_signs`)
+        let kept = self.edits();
+        let had = kept.junctions.get(took.as_ref().unwrap_or(&key)).and_then(|r| r.import);
+        record.import = self.importer().map(|now| had.map_or(now, |had| had.max(now)));
         let unedited = self
             .unedited()
             .junction_record(node)
@@ -1923,6 +1927,72 @@ mod tests {
         assert_eq!(state(store.open().junction_editor(node, 0).unwrap()), baseline, "the baseline is as it was");
         let kept = store.open().junction_scenarios(node).unwrap().get(id).unwrap().design.clone();
         assert!(kept.arms.iter().all(|a| a.edge == 0), "kept as the record keeps its state");
+    }
+
+    /// Three streets that meet at one junction, run by `control`.
+    fn meeting_network(control: cityloom_model::Control) -> Network {
+        let mut n = tiny_network();
+        let road = n.roads[0].clone();
+        for (id, x, y) in [(3, -100.0, 0.0), (4, 0.0, -100.0)] {
+            let mut end = n.junctions[1].clone();
+            end.id = cityloom_model::NodeId(id);
+            end.provenance = cityloom_model::Provenance::of_nodes([cityloom_model::NodeRef::new(id as i64)]);
+            end.position = cityloom_model::Point::new(x, y);
+            n.junctions.push(end);
+            let mut arm = road.clone();
+            arm.edge = cityloom_model::Edge { id: cityloom_model::RoadId(id), to: cityloom_model::NodeId(id), ..road.edge };
+            arm.provenance = cityloom_model::Provenance::of_ways([cityloom_model::WayRef::new(id as i64 * 10)]);
+            arm.points[1] = cityloom_model::Point::new(x, y);
+            n.roads.push(arm);
+        }
+        n.junctions[0].junction = true;
+        n.junctions[0].control = control;
+        n
+    }
+
+    #[test]
+    fn a_junction_read_as_today_s_is_written_as_today_s() {
+        use crate::junction::model::{ALL_WAY_STOP, PRIORITY};
+        let (ports, _, _storage) = test_ports();
+        let area = CityStore::for_area(ports.storage, Area::new("Testville", 1.0, 2.0));
+        assert!(area.keep_network_from(&meeting_network(cityloom_model::Control::Signs), Some("ab12+i16")));
+        let node = area.open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
+        let id = area.change_junction_scenarios(node, |s, base| s.create("Raised", base.clone())).unwrap();
+        let controls = || {
+            let city = area.open();
+            let of = |scenario| city.junction_editor_in(node, 0, scenario).unwrap().snapshot().control;
+            (of(None), of(Some(id)), city.view(0).edited)
+        };
+        assert_eq!(controls(), (ALL_WAY_STOP, ALL_WAY_STOP, 0));
+
+        assert!(fresh(&area, &meeting_network(cityloom_model::Control::None)));
+        assert_eq!(controls(), (PRIORITY, PRIORITY, 0));
+        area.change_junction_scenarios(node, |s, _| s.rename(id, "Raised crossing")).unwrap();
+        assert_eq!(controls(), (PRIORITY, PRIORITY, 0), "written with this build's stamp, it is today's in both designs");
+    }
+
+    #[test]
+    fn an_all_way_stop_chosen_over_newer_roads_stays_once_written_over_older_ones() {
+        use crate::junction::model::ALL_WAY_STOP;
+        let (ports, _, storage) = test_ports();
+        let area = CityStore::for_area(ports.storage, Area::new("Testville", 1.0, 2.0));
+        let edited = || {
+            let v = area.open().view(0);
+            let n = v.nodes.iter().find(|n| n.junction).unwrap();
+            (n.uid, n.edited, n.control)
+        };
+        assert!(fresh(&area, &meeting_network(cityloom_model::Control::None)));
+        let node = edited().0;
+        let mut j = area.open().junction_editor(node, 0).unwrap();
+        assert!(j.set_control(ALL_WAY_STOP));
+        assert!(area.write_junction(node, j.snapshot()));
+        assert!(edited().1);
+        // the record comes to a device that still has the roads of importer 16, where a scenario is added to it
+        assert!(area.keep_network_from(&meeting_network(cityloom_model::Control::Signs), Some("ab12+i16")));
+        area.change_junction_scenarios(node, |s, base| s.create("Raised", base.clone())).unwrap();
+        assert_eq!(document(&storage).junctions.values().next().unwrap().import, Some(cityloom_model::IMPORTER_VERSION));
+        assert!(fresh(&area, &meeting_network(cityloom_model::Control::None)));
+        assert_eq!(edited(), (node, true, Some("jn-control-stop")));
     }
 
     #[test]
