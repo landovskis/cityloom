@@ -1,8 +1,7 @@
 //! The city's records as the sync carries them (`sync::source`): the streets and the junctions of a project's edits
 //! document, and the area it chose.
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use std::collections::BTreeSet;
 
 use serde_json::{Value, json};
 
@@ -22,31 +21,15 @@ fn edits_draft(scoped: &Shared) -> Option<Draft> {
 /// One section of the edits document.
 pub struct EditRecords {
     section: &'static str,
-    /// The document `stale_kept` read last, as kept and as read: the sync asks it of every record of a project, and
-    /// the document is read once for them all.
-    last: RefCell<Option<(String, Rc<Draft>)>>,
 }
 
 impl EditRecords {
     pub fn streets() -> EditRecords {
-        EditRecords { section: STREETS, last: RefCell::new(None) }
+        EditRecords { section: STREETS }
     }
 
     pub fn junctions() -> EditRecords {
-        EditRecords { section: JUNCTIONS, last: RefCell::new(None) }
-    }
-
-    /// The project's document to look in; none where it keeps none or it cannot be read.
-    fn kept(&self, scoped: &Shared) -> Option<Rc<Draft>> {
-        let text = scoped.recall(EDITS_KEY)?;
-        if let Some((read, draft)) = self.last.borrow().as_ref()
-            && *read == text
-        {
-            return Some(draft.clone());
-        }
-        let draft = Rc::new(edits::draft(Some(&text)).ok()?);
-        *self.last.borrow_mut() = Some((text, draft.clone()));
-        Some(draft)
+        EditRecords { section: JUNCTIONS }
     }
 }
 
@@ -86,8 +69,14 @@ impl RecordSource for EditRecords {
         edits::is_stale(body)
     }
 
-    fn stale_kept(&self, scoped: &Shared, key: &str) -> bool {
-        self.kept(scoped).is_some_and(|draft| draft.get_raw(self.section, key).is_some_and(edits::is_stale))
+    fn stale_keys(&self, scoped: &Shared) -> BTreeSet<String> {
+        // a project with no document, or one that cannot be read, holds no stale record
+        let Some(draft) = scoped.recall(EDITS_KEY).and_then(|text| edits::draft(Some(&text)).ok()) else {
+            return BTreeSet::new();
+        };
+        let mut keys = draft.raw_keys(self.section);
+        keys.retain(|key| draft.get_raw(self.section, key).is_some_and(edits::is_stale));
+        keys.into_iter().collect()
     }
 }
 
@@ -123,7 +112,7 @@ impl RecordSource for AreaRecords {
         false
     }
 
-    fn stale_kept(&self, _scoped: &Shared, _key: &str) -> bool {
-        false
+    fn stale_keys(&self, _scoped: &Shared) -> BTreeSet<String> {
+        BTreeSet::new()
     }
 }

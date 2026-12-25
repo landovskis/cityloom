@@ -1,5 +1,7 @@
 //! The restrictions as the sync carries them (`sync::source`): one record to a rule.
 
+use std::collections::BTreeSet;
+
 use serde_json::Value;
 
 use crate::restriction::store::RestrictionStore;
@@ -36,7 +38,7 @@ impl RecordSource for RuleRecords {
         false
     }
 
-    fn stale_kept(&self, _scoped: &Shared, _key: &str) -> bool {
-        false
+    fn stale_keys(&self, _scoped: &Shared) -> BTreeSet<String> {
+        BTreeSet::new()
     }
 }

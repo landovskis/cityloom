@@ -1,6 +1,8 @@
 //! A project's standards profile as the sync carries it (`sync::source`): the project's one document
 //! (`per_project`), checked by `per_project::parse`.
 
+use std::collections::BTreeSet;
+
 use serde_json::Value;
 
 use crate::standards::per_project;
@@ -40,7 +42,7 @@ impl RecordSource for StandardsRecords {
         false
     }
 
-    fn stale_kept(&self, _scoped: &Shared, _key: &str) -> bool {
-        false
+    fn stale_keys(&self, _scoped: &Shared) -> BTreeSet<String> {
+        BTreeSet::new()
     }
 }

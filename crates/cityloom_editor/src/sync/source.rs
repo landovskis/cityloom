@@ -2,6 +2,7 @@
 //! the set of projects. The composition root puts them together (`Sources`). A source reads and writes raw JSON with
 //! nothing added or dropped, and never marks (`local`).
 
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use serde_json::Value;
@@ -29,8 +30,8 @@ pub trait RecordSource {
     fn remove(&self, scoped: &Shared, key: &str) -> bool;
     /// Whether `body` is one made against a network this build has left behind: neither kept nor sent.
     fn stale_body(&self, body: &Value) -> bool;
-    /// Whether the record kept under `key` is such a one.
-    fn stale_kept(&self, scoped: &Shared, key: &str) -> bool;
+    /// The keys of the records kept that are such ones.
+    fn stale_keys(&self, scoped: &Shared) -> BTreeSet<String>;
 }
 
 /// The projects, over the root storage, which the list belongs to.

@@ -59,8 +59,12 @@ pub fn ids(sources: &Sources, storage: &Shared) -> Vec<Id> {
     let mut out = Vec::new();
     for project in projects(sources, storage) {
         let own = scoped(storage, &project);
-        let stale = |kind: Kind, key: &str| sources.of(kind).is_some_and(|source| source.stale_kept(&own, key));
-        let records = sources.projects.records(storage, &project).into_iter().filter(|(kind, key)| !stale(*kind, key));
+        // each kind's source is asked once, so that its document is read once for all of the project's records
+        let mut stale = BTreeMap::new();
+        let records = sources.projects.records(storage, &project).into_iter().filter(|(kind, key)| {
+            let keys = stale.entry(*kind).or_insert_with(|| sources.of(*kind).map(|source| source.stale_keys(&own)));
+            !keys.as_ref().is_some_and(|keys| keys.contains(key))
+        });
         out.extend(records.map(|(kind, key)| Id { kind, key: wire_key(&project, &key) }));
     }
     out.extend(sources.projects.synced(storage).iter().map(|id| Id::new(Kind::Project, id)));
@@ -70,7 +74,7 @@ pub fn ids(sources: &Sources, storage: &Shared) -> Vec<Id> {
 
 /// The record as kept. A placeholder project is not one, nor a copy of a shared design (`project::copies`, which the
 /// list does not hold): neither leaves the device; nor is a stale street or junction record
-/// (`RecordSource::stale_kept`), which the project's discard removes when it is next opened.
+/// (`RecordSource::stale_keys`), which the project's discard removes when it is next opened.
 pub fn read(sources: &Sources, storage: &Shared, id: &Id) -> Option<Value> {
     if id.kind == Kind::Project {
         return sources.projects.read(storage, &id.key);

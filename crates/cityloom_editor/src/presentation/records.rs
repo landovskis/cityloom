@@ -1,6 +1,8 @@
 //! The presentation as the sync carries it (`sync::source`): a project's one record, `store::RECORD`, and what its
 //! photos are.
 
+use std::collections::BTreeSet;
+
 use serde_json::Value;
 
 use crate::presentation::model::read_photo;
@@ -35,8 +37,8 @@ impl RecordSource for PresentationRecords {
         false
     }
 
-    fn stale_kept(&self, _scoped: &Shared, _key: &str) -> bool {
-        false
+    fn stale_keys(&self, _scoped: &Shared) -> BTreeSet<String> {
+        BTreeSet::new()
     }
 }
 
