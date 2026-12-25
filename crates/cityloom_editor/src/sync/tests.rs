@@ -1738,3 +1738,410 @@ fn a_profile_this_build_cannot_read_is_left_alone_and_the_rest_still_syncs() {
     d.vm.refresh();
     assert_eq!(d.vm.status(), Status::NotSynced);
 }
+
+// ---- what the sync does with each kind of record ----
+
+// A body here is stamped with the importer of the cutoff (11), and the edits document it goes in is written as
+// version 17: both stand in the stored texts below.
+const STAMP: &str = "2027-01-15T08:00:00.000Z";
+const HOME: &str = "area=45.5000,-73.6000&name=Home";
+const RING: [[f64; 2]; 3] = [[-73.6, 45.52], [-73.59, 45.52], [-73.59, 45.53]];
+const NO_PROJECT: &str = r#"{"projects":[],"version":1}"#;
+/// The edits document once its one street is removed: a section no record was ever kept in is not written.
+const NO_STREETS: &str = r#"{"streets":{},"version":17}"#;
+
+/// The list holding `id`, a project named Plateau.
+fn list_of(id: &str) -> String {
+    format!(r#"{{"projects":[{{"area":"{HOME}","created_at":"{STAMP}","id":"{id}","name":"Plateau"}}],"version":1}}"#)
+}
+
+fn browser() -> (Rc<dyn Storage>, Rc<MemoryStorage>) {
+    let (ports, _, storage, _) = test_ports_with_time();
+    storage.set_now(T0);
+    (ports.storage, storage)
+}
+
+/// Everything the browser keeps, by key.
+fn all_kept(storage: &MemoryStorage) -> BTreeMap<String, String> {
+    storage.keys().into_iter().filter_map(|key| storage.recall(&key).map(|value| (key, value))).collect()
+}
+
+fn with(before: &BTreeMap<String, String>, key: &str, value: &str) -> BTreeMap<String, String> {
+    let mut after = before.clone();
+    after.insert(key.to_string(), value.to_string());
+    after
+}
+
+/// The key of `project`'s record of `kind` (not its wire key).
+fn key_of(kind: Kind, project: &str) -> &str {
+    match kind {
+        Kind::Street => "w1~n1~n2",
+        Kind::Junction => "n7",
+        Kind::Rule => "r-abc",
+        Kind::Milestone => "m-abc",
+        Kind::Area | Kind::Presentation | Kind::Standards => "current",
+        Kind::Project => project,
+        Kind::Photo => "photo-1",
+    }
+}
+
+fn id_of(kind: Kind, project: &str) -> Id {
+    let key = key_of(kind, project);
+    if kind == Kind::Project { Id::new(kind, key) } else { Id::new(kind, &crate::shared::project_id::wire_key(project, key)) }
+}
+
+fn body_of(kind: Kind) -> Value {
+    match kind {
+        Kind::Street => json!({"ways": [1], "import": 11}),
+        Kind::Junction => json!({"nodes": [7], "import": 11}),
+        Kind::Rule => json!({"name": "R", "rule": {"kind": "car_free"}, "ring": RING}),
+        Kind::Milestone => json!({"name": "One"}),
+        Kind::Presentation => json!({"version": 1, "title": "T"}),
+        Kind::Area => json!({"query": HOME}),
+        Kind::Standards => json!({"version": 1, "profile": "builtin"}),
+        Kind::Project => json!({"name": "Plateau", "area": HOME, "created_at": STAMP}),
+        Kind::Photo => json!({"bytes": "..."}),
+    }
+}
+
+/// Where `project` keeps a record of `kind`, the text kept once `body_of` is written, and once it is removed again.
+/// None for a photo, which is not kept.
+fn kept_as(kind: Kind, project: &str) -> Option<(String, String, String)> {
+    let rules =
+        r#"{"next_id":1,"restrictions":{"r-abc":{"name":"R","ring":[[-73.6,45.52],[-73.59,45.52],[-73.59,45.53]],"rule":{"kind":"car_free"}}},"version":1}"#;
+    let (base, written, removed): (&str, String, &str) = match kind {
+        Kind::Street => ("cityloom-edits", r#"{"streets":{"w1~n1~n2":{"import":11,"ways":[1]}},"version":17}"#.into(), NO_STREETS),
+        Kind::Junction => ("cityloom-edits", r#"{"junctions":{"n7":{"import":11,"nodes":[7]}},"version":17}"#.into(), r#"{"junctions":{},"version":17}"#),
+        Kind::Rule => ("cityloom-restrictions", rules.into(), r#"{"next_id":1,"restrictions":{},"version":1}"#),
+        Kind::Milestone => ("cityloom-milestones", r#"{"milestones":{"m-abc":{"name":"One"}},"version":1}"#.into(), r#"{"milestones":{},"version":1}"#),
+        Kind::Presentation => ("cityloom-presentation", r#"{"title":"T","version":1}"#.into(), ""),
+        // The chosen area is never removed.
+        Kind::Area => ("cityloom-area", HOME.into(), HOME),
+        Kind::Standards => ("cityloom-project-standards", r#"{"profile":"builtin","version":1}"#.into(), ""),
+        Kind::Project => return Some(("cityloom-projects".into(), list_of(project), NO_PROJECT.into())),
+        Kind::Photo => return None,
+    };
+    Some((format!("{base}@{project}"), written, removed.into()))
+}
+
+#[test]
+fn every_kind_round_trips() {
+    for project in ["first", "p1"] {
+        for kind in Kind::ALL {
+            let case = format!("{project} {kind:?}");
+            let (s, memory) = browser();
+            let mut listed = Vec::new();
+            // every project but the one the record is of: that one is what is written
+            if kind != Kind::Project {
+                memory.remember("cityloom-projects", &list_of(project));
+                listed.push(Id::new(Kind::Project, project));
+            }
+            let (id, body) = (id_of(kind, project), body_of(kind));
+            let before = all_kept(&memory);
+            let kept = kept_as(kind, project);
+            assert!(local::usable(&s, kind), "{case}");
+            assert_eq!(local::ids(&s), listed, "{case}");
+            assert_eq!(local::read(&s, &id), None, "{case}");
+            assert_eq!(local::keeps(&id, &body), kind != Kind::Photo, "{case}");
+            assert_eq!(local::write(&s, &id, &body), kind != Kind::Photo, "{case}");
+            let written = kept.as_ref().map_or_else(|| before.clone(), |(key, written, _)| with(&before, key, written));
+            assert_eq!(all_kept(&memory), written, "{case}");
+            let mut holds = listed.clone();
+            if kind != Kind::Photo {
+                holds.insert(0, id.clone());
+            }
+            assert_eq!(local::ids(&s), holds, "{case}");
+            let read = match kind {
+                Kind::Photo => None,
+                Kind::Project => Some(json!({"id": project, "name": "Plateau", "area": HOME, "created_at": STAMP})),
+                _ => Some(body.clone()),
+            };
+            assert_eq!(local::read(&s, &id), read, "{case}");
+            assert!(local::remove(&s, &id), "{case}");
+            let removed = kept.as_ref().map_or_else(|| before.clone(), |(key, _, removed)| with(&before, key, removed));
+            assert_eq!(all_kept(&memory), removed, "{case}");
+            assert_eq!(local::ids(&s), if kind == Kind::Area { holds } else { listed }, "{case}");
+        }
+    }
+}
+
+#[test]
+fn every_record_is_listed_by_project_and_kind_and_then_the_projects_that_are_the_persons() {
+    let (s, memory) = browser();
+    let entry = |id: &str, more: &str| format!(r#"{{"area":"{HOME}","created_at":"{STAMP}","id":"{id}","name":"N"{more}}}"#);
+    let list = format!(r#"{{"projects":[{},{},{}],"version":1}}"#, entry("p1", ""), entry("first", ""), entry("p2", r#","placeholder":true"#));
+    memory.remember("cityloom-projects", &list);
+    let kinds = [Kind::Street, Kind::Junction, Kind::Rule, Kind::Milestone, Kind::Presentation, Kind::Area, Kind::Standards];
+    for project in ["p2", "p1", "first"] {
+        for kind in kinds.iter().rev() {
+            assert!(local::write(&s, &id_of(*kind, project), &body_of(*kind)), "{project} {kind:?}");
+        }
+    }
+    assert!(local::write(&s, &Id::new(Kind::Street, "has space"), &body_of(Kind::Street)), "kept, though the server would refuse it");
+    let mut expected: Vec<Id> = ["first", "p1", "p2"].into_iter().flat_map(|project| kinds.iter().map(move |kind| id_of(*kind, project))).collect();
+    expected.extend([Id::new(Kind::Project, "p1"), Id::new(Kind::Project, "first")]);
+    assert_eq!(local::ids(&s), expected);
+    assert_eq!(local::read(&s, &Id::new(Kind::Project, "p2")), None, "a placeholder is not sent");
+    assert_eq!(local::read(&s, &Id::new(Kind::Project, "p9")), None);
+    assert_eq!(local::read(&s, &Id::new(Kind::Project, "first")), Some(json!({"id": "first", "name": "N", "area": HOME, "created_at": STAMP})));
+}
+
+#[test]
+fn legacy_work_is_held() {
+    let (s, memory) = browser();
+    assert!(local::legacy_hold(&s).is_none());
+    let old_edits = r#"{"junctions":{"n7":{"import":11,"nodes":[7]}},"streets":{"w1~n1~n2":{"import":11,"ways":[1]},"w2":{"import":11}},"version":17}"#;
+    let old_rules =
+        r#"{"next_id":1,"restrictions":{"r-abc":{"name":"R","ring":[[-73.6,45.52],[-73.59,45.52],[-73.59,45.53]],"rule":{"kind":"car_free"}}},"version":1}"#;
+    memory.remember("cityloom-edits", old_edits);
+    memory.remember("cityloom-restrictions", old_rules);
+    memory.remember("cityloom-area", HOME);
+    // while the move can still run, no place is sent or changed; the projects are
+    for kind in Kind::ALL {
+        assert_eq!(local::usable(&s, kind), kind == Kind::Project, "{kind:?}");
+    }
+    memory.remember("cityloom-projects", &list_of("p1"));
+    for kind in Kind::ALL {
+        assert!(local::usable(&s, kind), "another project is listed, so nothing waits: {kind:?}");
+    }
+    assert!(local::write(&s, &Id::new(Kind::Street, "w2"), &body_of(Kind::Street)), "`first` holds w2");
+    let holds = |hold: &local::LegacyHold, held: &[Kind]| {
+        for project in ["first", "p1"] {
+            for kind in Kind::ALL {
+                assert_eq!(hold.holds(&id_of(kind, project)), project == "first" && held.contains(&kind), "{project} {kind:?}");
+            }
+        }
+    };
+    let hold = local::legacy_hold(&s).expect("a move is unfinished");
+    holds(&hold, &[Kind::Street, Kind::Junction, Kind::Rule, Kind::Area]);
+    assert!(!hold.holds(&Id::new(Kind::Street, "w2")), "`first` holds it");
+    assert!(!hold.holds(&Id::new(Kind::Street, "w9")), "neither does: a removal");
+    assert!(!hold.holds(&Id::new(Kind::Junction, "n9")));
+    assert!(!hold.holds(&Id::new(Kind::Rule, "r-9")));
+    for kind in [Kind::Street, Kind::Junction, Kind::Rule, Kind::Area] {
+        assert!(local::write(&s, &id_of(kind, "first"), &body_of(kind)), "{kind:?}");
+    }
+    holds(&hold, &[Kind::Street, Kind::Junction, Kind::Rule, Kind::Area]);
+    holds(&local::legacy_hold(&s).unwrap(), &[]);
+}
+
+#[test]
+fn a_stale_edit_is_neither_listed_nor_written() {
+    for project in ["first", "p1"] {
+        let (s, memory) = browser();
+        memory.remember("cityloom-projects", &list_of(project));
+        let mut listed = vec![Id::new(Kind::Project, project)];
+        let edits_key = format!("cityloom-edits@{project}");
+        let stored = r#"{"junctions":{"n7":{"import":10,"nodes":[7]}},"streets":{"w1~n1~n2":{"ways":[1]},"w2":{"import":11}},"version":17}"#;
+        memory.remember(&edits_key, stored);
+        let (street, junction) = (id_of(Kind::Street, project), id_of(Kind::Junction, project));
+        let fresh = Id::new(Kind::Street, &crate::shared::project_id::wire_key(project, "w2"));
+        listed.insert(0, fresh.clone());
+        assert_eq!(local::ids(&s), listed, "{project}");
+        assert_eq!((local::read(&s, &street), local::read(&s, &junction)), (None, None), "{project}");
+        assert_eq!(local::read(&s, &fresh), Some(json!({"import": 11})), "{project}");
+        let before = all_kept(&memory);
+        for (id, body) in [(&street, json!({"ways": [1]})), (&junction, json!({"import": 10})), (&fresh, json!({"import": 10, "new": true}))] {
+            assert!(local::keeps(id, &body), "{project} {id:?}");
+            assert!(local::write(&s, id, &body), "done with: {project} {id:?}");
+        }
+        assert_eq!(all_kept(&memory), before, "{project}");
+        assert!(local::remove(&s, &street) && local::remove(&s, &junction), "{project}");
+        assert_eq!(memory.recall(&edits_key).as_deref(), Some(r#"{"junctions":{},"streets":{"w2":{"import":11}},"version":17}"#), "{project}");
+    }
+    // the answer yes also lets a project the list lacks be added
+    let (s, memory) = browser();
+    assert!(local::write(&s, &Id::new(Kind::Street, "p9:w1"), &json!({"import": 10})));
+    let area = crate::shared::area::default_area().to_query();
+    let list = format!(r#"{{"projects":[{{"area":"{area}","created_at":"{STAMP}","id":"p9","name":"Project","placeholder":true}}],"version":1}}"#);
+    assert_eq!(all_kept(&memory), BTreeMap::from([("cityloom-projects".to_string(), list)]));
+}
+
+#[test]
+fn an_unreadable_document_pauses_its_kind() {
+    let cases: [(&str, &[Kind]); 5] = [
+        ("cityloom-edits", &[Kind::Street, Kind::Junction]),
+        ("cityloom-restrictions", &[Kind::Rule]),
+        ("cityloom-milestones", &[Kind::Milestone]),
+        ("cityloom-presentation", &[Kind::Presentation]),
+        ("cityloom-project-standards", &[Kind::Standards]),
+    ];
+    for (base, paused) in cases {
+        for bad in ["{broken", r#"{"version":99}"#] {
+            for project in ["first", "p1"] {
+                let case = format!("{base}@{project} {bad}");
+                let (s, memory) = browser();
+                memory.remember("cityloom-projects", &list_of("p1"));
+                memory.remember(&format!("{base}@{project}"), bad);
+                for kind in Kind::ALL {
+                    assert_eq!(local::usable(&s, kind), !paused.contains(&kind), "{case} {kind:?}");
+                }
+                let before = all_kept(&memory);
+                assert_eq!(local::ids(&s), [Id::new(Kind::Project, "p1")], "{case}");
+                for &kind in paused {
+                    let id = id_of(kind, project);
+                    assert_eq!(local::read(&s, &id), None, "{case} {kind:?}");
+                    assert!(!local::write(&s, &id, &body_of(kind)), "{case} {kind:?}");
+                    assert!(!local::remove(&s, &id), "{case} {kind:?}");
+                }
+                assert_eq!(all_kept(&memory), before, "not written over, nor copied aside: {case}");
+                // the kind is paused, yet a write for the project whose document is sound is still a write
+                let other = if project == "first" { "p1" } else { "first" };
+                for &kind in paused {
+                    assert!(local::write(&s, &id_of(kind, other), &body_of(kind)), "{case} {kind:?}");
+                }
+            }
+        }
+    }
+    for bad in ["{broken", r#"{"version":99,"projects":[]}"#] {
+        let (s, memory) = browser();
+        assert!(local::write(&s, &id_of(Kind::Street, "first"), &body_of(Kind::Street)));
+        memory.remember("cityloom-projects", bad);
+        for kind in Kind::ALL {
+            assert_eq!(local::usable(&s, kind), kind != Kind::Project, "{bad} {kind:?}");
+        }
+        assert_eq!(local::ids(&s), [id_of(Kind::Street, "first")], "{bad}");
+        let before = all_kept(&memory);
+        for project in ["first", "p1"] {
+            for kind in Kind::ALL {
+                assert!(!local::write(&s, &id_of(kind, project), &body_of(kind)), "no list, no write: {bad} {project} {kind:?}");
+            }
+        }
+        assert_eq!(local::read(&s, &Id::new(Kind::Project, "p1")), None, "{bad}");
+        assert!(!local::remove(&s, &Id::new(Kind::Project, "p1")), "{bad}");
+        assert_eq!(all_kept(&memory), before, "{bad}");
+        assert!(local::remove(&s, &id_of(Kind::Street, "first")), "a removal does not read the list: {bad}");
+        assert_eq!(memory.recall("cityloom-edits@first").as_deref(), Some(NO_STREETS), "{bad}");
+    }
+}
+
+#[test]
+fn what_is_not_a_record_is_refused_and_what_is_not_there_is_removed_already() {
+    let (s, memory) = browser();
+    let empty = BTreeMap::new();
+    for kind in Kind::ALL {
+        assert!(local::remove(&s, &id_of(kind, "first")), "{kind:?}");
+        assert!(local::remove(&s, &id_of(kind, "p8")), "{kind:?}");
+    }
+    assert_eq!(all_kept(&memory), empty, "nothing is written for them");
+
+    let project = Id::new(Kind::Project, "p1");
+    for body in [json!("text"), json!({"name": "No area"}), json!({"name": "X", "area": "area=nonsense", "created_at": STAMP})] {
+        assert!(local::keeps(&project, &body), "{body}");
+        assert!(!local::write(&s, &project, &body), "{body}");
+    }
+    assert!(!local::write(&s, &Id::new(Kind::Project, "Not An Id"), &body_of(Kind::Project)));
+    for body in [json!({"query": "area=nonsense"}), json!({"query": 1}), json!({})] {
+        assert!(local::keeps(&id_of(Kind::Area, "first"), &body), "{body}");
+        assert!(!local::write(&s, &id_of(Kind::Area, "first"), &body), "{body}");
+    }
+    for (id, body) in [
+        (Id::new(Kind::Presentation, "other"), body_of(Kind::Presentation)),
+        (id_of(Kind::Presentation, "first"), json!({"version": 9})),
+        (id_of(Kind::Standards, "first"), json!({"version": 1, "profile": "nothing"})),
+        (id_of(Kind::Photo, "first"), body_of(Kind::Photo)),
+    ] {
+        assert!(!local::keeps(&id, &body), "{id:?}");
+        assert!(!local::write(&s, &id, &body), "{id:?}");
+        assert_eq!(local::read(&s, &id), None, "{id:?}");
+    }
+    assert_eq!(all_kept(&memory), empty);
+    for kind in [Kind::Street, Kind::Junction, Kind::Rule, Kind::Milestone] {
+        assert!(local::keeps(&id_of(kind, "first"), &json!({"anything": 1})), "{kind:?}");
+    }
+
+    // only the project's one presentation is the record, for reading, writing and removing
+    let presentation = id_of(Kind::Presentation, "first");
+    assert!(local::write(&s, &presentation, &body_of(Kind::Presentation)));
+    let other = Id::new(Kind::Presentation, "other");
+    let before = all_kept(&memory);
+    assert_eq!(local::read(&s, &other), None);
+    assert!(local::remove(&s, &other));
+    assert_eq!(all_kept(&memory), before);
+
+    // the key names the project, and a project the server sent is no placeholder
+    let (s, memory) = browser();
+    let body = json!({"id": "other", "name": "Plateau", "area": HOME, "created_at": STAMP, "placeholder": true});
+    assert!(local::write(&s, &project, &body));
+    assert_eq!(all_kept(&memory), BTreeMap::from([("cityloom-projects".to_string(), list_of("p1"))]));
+}
+
+#[test]
+fn a_record_of_a_project_the_list_lacks_adds_a_placeholder_except_a_profile() {
+    let area = crate::shared::area::default_area().to_query();
+    let placeholder =
+        |id: &str| format!(r#"{{"projects":[{{"area":"{area}","created_at":"{STAMP}","id":"{id}","name":"Project","placeholder":true}}],"version":1}}"#);
+    // the first project is one the list may lack, like any other
+    for project in ["first", "p9"] {
+        for kind in Kind::ALL {
+            if matches!(kind, Kind::Project | Kind::Photo) {
+                continue;
+            }
+            let (s, memory) = browser();
+            assert!(local::write(&s, &id_of(kind, project), &body_of(kind)), "{project} {kind:?}");
+            let (key, written, _) = kept_as(kind, project).unwrap();
+            let mut expected = BTreeMap::from([(key, written)]);
+            if kind != Kind::Standards {
+                expected.insert("cityloom-projects".into(), placeholder(project));
+            }
+            assert_eq!(all_kept(&memory), expected, "{project} {kind:?}");
+        }
+    }
+    // a browser that will not keep the placeholder keeps the record and says no
+    let (s, memory) = browser();
+    memory.refuse("cityloom-projects");
+    assert!(!local::write(&s, &id_of(Kind::Street, "p9"), &body_of(Kind::Street)));
+    let (key, written, _) = kept_as(Kind::Street, "p9").unwrap();
+    assert_eq!(all_kept(&memory), BTreeMap::from([(key, written)]));
+    // one that will not keep the record adds no placeholder
+    let (s, memory) = browser();
+    memory.refuse("cityloom-edits@p9");
+    assert!(!local::write(&s, &id_of(Kind::Street, "p9"), &body_of(Kind::Street)));
+    assert_eq!(all_kept(&memory), BTreeMap::new());
+}
+
+#[test]
+fn numbered_rules_are_renamed_in_every_readable_project_and_one_already_sent_is_removed_there() {
+    let (work, storage, vm) = pulling();
+    let root: Rc<dyn Storage> = storage.clone();
+    let projects = ProjectStore::new(root.clone());
+    let (one, two) = (projects.create("One").unwrap().id, projects.create("Two").unwrap().id);
+    assert_eq!((one.as_str(), two.as_str()), ("p1", "p2"));
+    let in_project = |id: &str| -> Rc<dyn Storage> { Rc::new(crate::shared::scoped::ScopedStorage::new(root.clone(), id)) };
+    for project in ["first", "p1"] {
+        assert_eq!(RestrictionStore::new(in_project(project)).add("Zone", Rule::CarFree, RING.to_vec()).unwrap().id, "r1");
+    }
+    storage.remember("cityloom-restrictions@p2", "{broken");
+    let mut doc = model::open(&*storage).unwrap();
+    doc.user = Some("ada".into());
+    doc.records
+        .insert("rule/p1:r1".into(), model::Entry { edited_at: "2027-01-15T07:00:00.000Z".into(), pending: false, deleted: false, rev: 5, blocked: false });
+    model::save(&*storage, &doc);
+    storage.with_randomness(true);
+    storage.set_now(T0 + 1_000);
+    vm.known(&ada());
+    assert_eq!(work.calls().len(), 1, "the pull");
+    let renamed = |project: &str| {
+        let ids = RestrictionStore::new(in_project(project)).raw_ids();
+        assert!(ids.len() == 1 && ids[0].starts_with("r-"), "{project}: {ids:?}");
+        ids[0].clone()
+    };
+    let (first_new, one_new) = (renamed("first"), renamed("p1"));
+    assert_ne!(first_new, one_new);
+    assert_eq!(storage.recall("cityloom-restrictions@p2").as_deref(), Some("{broken"), "left as it is");
+    let doc = model::open(&*storage).unwrap();
+    let rules: Vec<(String, bool, bool, i64, String)> = doc
+        .records
+        .iter()
+        .filter(|(name, _)| name.starts_with("rule/"))
+        .map(|(name, e)| (name.clone(), e.pending, e.deleted, e.rev, e.edited_at.clone()))
+        .collect();
+    let now = model::stamp(T0 + 1_000);
+    let mut expected = vec![
+        (format!("rule/{first_new}"), true, false, 0, now.clone()),
+        (format!("rule/p1:{one_new}"), true, false, 0, now.clone()),
+        ("rule/p1:r1".to_string(), true, true, 5, now),
+    ];
+    expected.sort();
+    assert_eq!(rules, expected, "an old id never sent is forgotten");
+}
