@@ -58,7 +58,7 @@
 /// joined to it.
 ///
 /// 20: where a way's lists of its lanes disagree on how many there are, those that miscount the way's own `lanes` are
-/// left out; such a way had osm2streets' lanes, often one too few.
+/// left out if the way then has as many as it counts; some of these ways had osm2streets' lanes, often one too few.
 ///
 /// The e2e test `world.spec.ts` names the version in what it expects to be kept: raise it there too.
 ///

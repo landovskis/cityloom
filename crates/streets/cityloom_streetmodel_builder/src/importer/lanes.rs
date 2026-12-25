@@ -4,7 +4,7 @@
 //! lanes osm2streets gave when the importer changed over, on every way of Montréal, Toronto and Vancouver, so that saved
 //! edits kept their streets, but for two things: the painted buffer beside a bike lane is a buffer, and one of no width
 //! is not there, where osm2streets has a lane for nobody; and where a way's lists of lanes disagree on how many there
-//! are, those that miscount them are left out (`without_miscounts`).
+//! are, those that miscount them are left out if the way then has as many as it counts (`without_miscounts`).
 //!
 //! Some of osm2streets' answers are plainly mistakes. They are given all the same, each said to be osm2streets' answer
 //! where it is, and can go, each with a new `IMPORTER_VERSION`:
@@ -92,8 +92,18 @@ pub fn text(lanes: &[WayLane]) -> String {
 
 /// The lanes of a way with these tags, left to right looking along it. `left_hand`: traffic drives on the left.
 pub fn lanes_of(tags: &BTreeMap<String, String>, left_hand: bool) -> Vec<WayLane> {
-    let counted = carriageway::without_miscounts(tags);
-    Way::new(counted.as_ref().unwrap_or(tags), left_hand).lanes()
+    if let Some(counted) = carriageway::without_miscounts(tags) {
+        let lanes = Way::new(&counted, left_hand).lanes();
+        if tags.get("lanes").and_then(|n| n.parse().ok()) == Some(lanes.iter().filter(|lane| is_counted(lane.kind)).count()) {
+            return lanes;
+        }
+    }
+    Way::new(tags, left_hand).lanes()
+}
+
+/// Whether `lanes` counts such a lane.
+fn is_counted(kind: Kind) -> bool {
+    matches!(kind, Kind::Driving | Kind::Bus | Kind::TurnBothWays | Kind::Construction)
 }
 
 fn reversed(direction: Direction) -> Direction {

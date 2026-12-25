@@ -44,7 +44,8 @@ pub(super) fn has_lists(tags: &BTreeMap<String, String>) -> bool {
 
 /// The tags without the lists that miscount the lanes, where lists of the same lanes (`bus:lanes` and `turn:lanes`, or
 /// both of `:forward`) have different lengths and one is as long as the way's own count (`lanes`, `lanes:forward`).
-/// None where every list is read.
+/// Lists that name a bike lane stay, with the others of their direction: `lanes` does not count those. None where every
+/// list is read.
 pub(super) fn without_miscounts(tags: &BTreeMap<String, String>) -> Option<BTreeMap<String, String>> {
     if !has_lists(tags) {
         return None;
@@ -52,6 +53,10 @@ pub(super) fn without_miscounts(tags: &BTreeMap<String, String>) -> Option<BTree
     let mut wrong: Vec<String> = Vec::new();
     for rest in ["", ":forward", ":backward", ":both_ways"] {
         let Some(count) = tags.get(&format!("lanes{rest}")).and_then(|n| n.parse::<usize>().ok()) else { continue };
+        let names = |key: &str, bike: &[&str]| tags.get(&format!("{key}:lanes{rest}")).is_some_and(|list| list.split('|').any(|lane| bike.contains(&lane)));
+        if names("bicycle", &["designated"]) || names("cycleway", &["lane", "track"]) {
+            continue;
+        }
         let keys = ACCESS_LISTS.iter().chain(&OTHER_LISTS).chain(&["cycleway"]).map(|key| format!("{key}:lanes{rest}"));
         let (right, others): (Vec<_>, Vec<_>) = keys.filter(|key| tags.contains_key(key)).partition(|key| tags[key].split('|').count() == count);
         if !right.is_empty() {

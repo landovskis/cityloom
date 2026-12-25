@@ -736,3 +736,31 @@ fn each_direction_has_its_own_count_and_lists() {
 fn lists_that_agree_are_read_whatever_the_count() {
     assert_eq!(road(&["oneway=yes", "lanes=2", "bus:lanes=yes|yes|designated", "turn:lanes=left||"]), "ddB/^^^");
 }
+
+#[test]
+fn a_list_that_names_a_bike_lane_is_read_whatever_the_count() {
+    // `lanes` does not count bike lanes, so the list of three is right; Quebec Street in Vancouver
+    let listed = ["oneway=yes", "bicycle:lanes=yes|designated|yes", "motor_vehicle:lanes=yes|no|yes"];
+    let with = |more: &[&'static str]| road(&[&listed[..], more].concat());
+    assert_eq!(with(&["lanes=2", "turn:lanes=none|right"]), with(&[]));
+    let tracks = ["oneway=yes", "cycleway:lanes=no|lane|no", "vehicle:lanes=yes|no|yes"];
+    let with = |more: &[&'static str]| road(&[&tracks[..], more].concat());
+    assert_eq!(with(&["lanes=2", "turn:lanes=none|right"]), with(&[]));
+}
+
+#[test]
+fn a_bike_lane_listed_one_way_does_not_keep_the_lists_of_the_other() {
+    let both = ["lanes=4", "lanes:forward=2", "lanes:backward=2", "bicycle:lanes:forward=yes|yes|designated", "vehicle:lanes:forward=yes|yes|no"];
+    let with = |more: &[&'static str]| road(&[&both[..], more].concat());
+    let backward = "bus:lanes:backward=yes|designated";
+    assert_eq!(with(&["access:lanes:backward=yes", backward]), with(&[backward]));
+}
+
+#[test]
+fn lists_are_left_out_only_where_the_street_then_has_the_lanes_it_counts() {
+    // with no list of the bus lanes the busway is one more than the four; Boulevard Henri-Bourassa Ouest in Montréal
+    let listed = ["oneway=yes", "lanes=4", "lanes:psv=1", "busway:right=lane", "turn:lanes=left|through|through|through;right"];
+    let with = |more: &[&'static str]| road(&[&listed[..], more].concat());
+    assert_eq!(with(&[]), "dddBB/^^^^^");
+    assert_eq!(with(&["psv:lanes=yes|yes|designated"]), "ddB/^^^");
+}
