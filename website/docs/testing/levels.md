@@ -79,7 +79,7 @@ raised whenever the importer's output changes for the same data.
 ### Comparing the importer with itself
 
 The importer's tests check chosen cases. To know that a change leaves everything the importer makes as it was, such as a
-new version of osm2streets, compare whole networks. Before the change:
+part of it rewritten, compare whole networks. Before the change:
 
 ```sh
 just importer-snapshot

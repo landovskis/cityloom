@@ -26,8 +26,8 @@ Les types se trouvent dans deux caisses :
   enregistrements du document des modifications et leurs scénarios sont dans `city/` (`city/edits.rs`,
   `city/scenario.rs`).
 
-Le réseau se tient entre l’importateur et l’éditeur pour que l’éditeur ne dépende pas d’osm2streets : seul
-`cityloom_streetmodel_builder` s’en sert. `city/import.rs` lit chaque route du réseau comme une rue avec
+Le réseau se tient entre l’importateur et l’éditeur pour que l’éditeur ne dépende pas de l’importateur.
+`city/import.rs` lit chaque route du réseau comme une rue avec
 `cityloom_model::street::{class_of, pieces, refs}` (`street/from_road.rs`).
 
 ## Le réseau routier

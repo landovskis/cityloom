@@ -93,7 +93,7 @@ avec lui.
 ```mermaid
 flowchart TD
   start((Début)) --> read[Lire le fichier OpenStreetMap]
-  read --> bounds{Lisible, avec des limites?}
+  read --> bounds{Entier, et situé quelque part?}
   bounds -- non --> failed(((Erreur)))
   bounds -- oui --> country["Trouver le pays, pour le côté où l’on conduit"]
 
@@ -135,7 +135,9 @@ flowchart TD
   used --> stop(((Réseau et cadre)))
 ```
 
-- osm2streets lit le fichier et trouve le pays. Toutes les étapes suivantes sont propres à CityLoom.
+- `osm.rs`, à côté de `importer/`, lit le fichier, XML ou PBF. Un fichier endommagé, ou sans limites ni nœuds qui disent où
+  il se trouve, arrête l’importation avec une erreur. Seul un fichier PBF coupé exactement entre deux de ses blocs passe pour entier.
+- Le pays est celui qui contient le coin sud-ouest des données (`importer/country.rs`).
 - Les deux questions du groupe du réseau sont posées pour chaque route; chaque étape parcourt tout le réseau avant la
   suivante.
 - Le dernier groupe vient après la fusion parce qu’elle change les routes qui existent et les voies qu’elles ont.

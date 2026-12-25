@@ -1,6 +1,6 @@
 //! Which ways of OpenStreetMap are streets.
 
-use abstutil::Tags;
+use crate::osm::Tags;
 
 /// Whether a way is taken into the graph: something people travel along, whether by car, on foot, by bike or by tram.
 /// A sidewalk or a crossing mapped as a way of its own is part of the street beside it.
@@ -49,7 +49,7 @@ mod tests {
     use super::*;
 
     fn street(pairs: &[(&str, &str)]) -> bool {
-        is_street(&Tags::new(pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()))
+        is_street(&pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect())
     }
 
     #[test]

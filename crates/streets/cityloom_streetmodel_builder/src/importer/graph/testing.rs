@@ -1,9 +1,7 @@
 //! What the tests of the graph share: small maps written by hand.
 
-use osm2streets::MapConfig;
-use streets_reader::osm_reader::Document;
-
-use crate::importer::{open, prepare_ways};
+use crate::importer::document::Document;
+use crate::importer::{is_left_hand, prepare_ways};
 
 /// A map being written: nodes by their place in metres east and north of a corner, and ways through them.
 #[derive(Default)]
@@ -56,18 +54,19 @@ impl Map {
         format!(r#"<?xml version="1.0" encoding="UTF-8"?><osm version="0.6">{}{}</osm>"#, self.nodes, self.ways)
     }
 
-    /// The map as the graph reads it.
-    pub fn read(&self) -> (Document, MapConfig) {
-        let (config, _, mut doc) = open(self.osm().as_bytes()).expect("a map of a test can be read");
+    /// The map as the graph reads it, and whether traffic drives on the left there.
+    pub fn read(&self) -> (Document, bool) {
+        let mut doc = Document::read(self.osm().as_bytes()).expect("a map of a test can be read");
         prepare_ways(&mut doc);
-        (doc, config)
+        let left_hand = is_left_hand(&doc);
+        (doc, left_hand)
     }
 }
 
 /// The graph of a map with every junction laid out.
 pub fn laid_out(map: &Map) -> super::Graph {
-    let (doc, config) = map.read();
-    let (mut graph, _) = super::cut::cut(&doc, &config);
+    let (doc, left_hand) = map.read();
+    let (mut graph, _) = super::cut::cut(&doc, left_hand);
     graph.lay_out_all();
     graph
 }

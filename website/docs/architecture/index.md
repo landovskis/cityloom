@@ -185,9 +185,8 @@ The browser runs two WebAssembly modules, both driven by `wasm-bindgen`:
 A city's street network is prepared ahead of time, not in the browser: `cityloom_streetmodel_builder` imports the whole
 metropolitan area once and cuts the network (`cityloom_model`) into JSON tiles that the editor fetches and cuts a place
 out of. A town's streets are imported by the server when first asked for, with the same importer. The importer has its
-own rules for lanes and for how streets meet; [osm2streets](https://github.com/a-b-street/osm2streets) reads the file.
-Only `cityloom_streetmodel_builder` depends on it, behind its `import` feature, which the
-server uses, so osm2streets never reaches the browser. The server, `cityloom_server`, is not built to WebAssembly.
+own reader and its own rules for lanes and for how streets meet. It is behind the `import` feature of
+`cityloom_streetmodel_builder`, which the server uses, and never reaches the browser. The server, `cityloom_server`, is not built to WebAssembly.
 The transit data has two crates of its own, in `crates/transit/`: `cityloom_transitmodel` (the feeds and their versions
 as they are kept) and `cityloom_transitmodel_builder` (which fetches them).
 [Project layout](../project-layout.md#the-crates) lists every crate.

@@ -14,12 +14,11 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use geom::{Distance, PolyLine, Pt2D, Speed};
-use osm2streets::MapConfig;
-use osm2streets::osm::{NodeID, WayID};
-use streets_reader::osm_reader::Document;
 
 use super::Direction;
+use super::document::Document;
 use super::lanes::{Kind, WayLane};
+use crate::osm::{NodeID, WayID};
 
 pub use placement::Placement;
 
@@ -88,8 +87,8 @@ pub struct Graph {
 
 impl Graph {
     /// The graph of the document's streets, once the tags their lanes are read from are explicit (`prepare_ways`).
-    pub fn build(doc: &Document, config: &MapConfig) -> Graph {
-        let (mut graph, points) = cut::cut(doc, config);
+    pub fn build(doc: &Document, left_hand: bool) -> Graph {
+        let (mut graph, points) = cut::cut(doc, left_hand);
         signals::place(&mut graph, doc, &points);
         graph.lay_out_all();
         signals::carry(&mut graph, doc);

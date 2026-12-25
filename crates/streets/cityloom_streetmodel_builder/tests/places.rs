@@ -10,10 +10,10 @@ use cityloom_editor::shared::area::Bounds;
 use cityloom_model::Frame;
 use cityloom_streetmodel_builder::importer::import_whole;
 use cityloom_streetmodel_builder::metro_index::Grid;
+use cityloom_streetmodel_builder::osm::{self, Element};
 use cityloom_streetmodel_builder::places::{self, HALF_M, Place, Places, Position};
 use cityloom_streetmodel_builder::progress::StepError;
 use cityloom_streetmodel_builder::region;
-use osm_reader::Element;
 use serde_json::Value;
 use support::{TESTVILLE, calls, city_named, fake_tool, quiet_progress, write_city};
 
@@ -76,10 +76,10 @@ type Tags = BTreeMap<String, String>;
 /// An OSM file's nodes (id, version, tags) and ways (id, version, node ids, tags), in the file's order.
 fn elements(osm: &[u8]) -> (Vec<(i64, Option<i32>, Tags)>, Vec<(i64, Option<i32>, Vec<i64>, Tags)>) {
     let (mut nodes, mut ways) = (Vec::new(), Vec::new());
-    osm_reader::parse(osm, |element| match element {
-        Element::Node { id, version, tags, .. } => nodes.push((id.0, version, tags.into_iter().collect())),
-        Element::Way { id, version, node_ids, tags } => ways.push((id.0, version, node_ids.iter().map(|n| n.0).collect(), tags.into_iter().collect())),
-        _ => {}
+    osm::read(osm, |element| match element {
+        Element::Node { id, version, tags, .. } => nodes.push((id.0, version, tags.0)),
+        Element::Way { id, version, nodes, tags } => ways.push((id.0, version, nodes.iter().map(|n| n.0).collect(), tags.0)),
+        Element::Bounds { .. } => {}
     })
     .unwrap();
     (nodes, ways)
@@ -381,10 +381,20 @@ fn two_parts_make_one_list_each_place_with_its_province() {
 fn nothing_listed_is_an_error() {
     let dir = tempfile::tempdir().unwrap();
     let settlements = document(&place(100, "Ville", "town", 48.45, -68.52));
-    // a file cut short is read as far as it goes, which can be to nothing
-    let error = places::make_part(b"not a file of roads", settlements.as_bytes(), "QC", &EVERYWHERE, &[], &dir.path().join("cuts")).unwrap_err();
-    assert_eq!(error, "no named place has a road near it");
+    let make = |roads: &[u8]| places::make_part(roads, settlements.as_bytes(), "QC", &EVERYWHERE, &[], &dir.path().join("cuts")).unwrap_err();
+    assert_eq!(make(document("").as_bytes()), "no named place has a road near it");
     assert!(!dir.path().join("places.json").exists());
+}
+
+#[test]
+fn a_damaged_file_is_an_error_that_says_which() {
+    let dir = tempfile::tempdir().unwrap();
+    let (roads, settlements) = (document(&street(1, 48.45, -68.52)), document(&place(100, "Ville", "town", 48.45, -68.52)));
+    let make = |roads: &[u8], settlements: &[u8]| places::make_part(roads, settlements, "QC", &EVERYWHERE, &[], &dir.path().join("cuts")).unwrap_err();
+    let cut = |osm: &str| osm.as_bytes()[..osm.len() - 5].to_vec();
+    assert!(make(&cut(&roads), settlements.as_bytes()).starts_with("cannot read the roads: the XML"));
+    assert!(make(roads.as_bytes(), &cut(&settlements)).starts_with("cannot read the places: the XML"));
+    assert!(!dir.path().join("cuts").exists());
 }
 
 const HIGHWAYS: &str = "motorway,motorway_link,trunk,trunk_link,primary,primary_link,secondary,secondary_link,tertiary,tertiary_link,unclassified,residential,living_street,service,pedestrian";

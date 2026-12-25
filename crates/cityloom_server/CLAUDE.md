@@ -7,7 +7,7 @@ Workspace binary and library, not built to wasm (`just test` type-checks wasm wi
 ## Modules
 
 - `static_files`: static site (`403` for a path leaving `web/`, `400` for a bad escape, ranges, `index.html`).
-- `main.rs`: without `RUST_LOG` the filter is `info,osm2streets=off,streets_reader=off` (the importer's own WARN and ERROR lines are noise; a failed import is logged by `area`).
+- `main.rs`: without `RUST_LOG` the filter is `info`; a failed import is logged by `area`.
 - `config`: env into `Config` (`.env.example`); key fields `Zeroizing`. `AccountSide::Off(OffReason)` when `DATABASE_URL` or a key variable is missing/invalid: `/auth/*` and `/api/*` answer 503, site still served. A database down at start-up is not `Off`: lazy pool, `require_ready` answers 503 until a background task has migrated.
 - `crypto`: versioned master keys; per-user data key wrapped under the current master key; AES-256-GCM as `version ‖ nonce ‖ ciphertext ‖ tag`, AD `table.column.<row id>`; identity lookup HMAC.
 - `accounts` (rules over a `Repo` trait; `MemoryRepo`), `db` (`PgRepo` seals on write, opens on read; migrations in `cityloom_server/migrations`).
