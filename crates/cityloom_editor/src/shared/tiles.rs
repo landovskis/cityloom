@@ -226,7 +226,8 @@ mod tests {
 
     #[test]
     fn an_index_that_is_not_one_is_an_error() {
-        let en = |s: Said| crate::shared::said::say_now(&crate::i18n_for(crate::shared::i18n::Locale::En), crate::shared::units::Units::Metres, &s);
+        let en =
+            |s: Said| crate::shared::said::say_now(&crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), crate::shared::units::Units::Metres, &s);
         assert!(en(Index::parse(b"<html>", "data/metro").unwrap_err()).starts_with("The tile index was not understood (expected value"));
         assert_eq!(en(Index::parse(br#"{"lon0":0,"lat0":0,"dlon":0,"dlat":0.1,"tiles":[]}"#, "data/metro").unwrap_err()), "The tile index has no tile size");
     }

@@ -354,7 +354,7 @@ mod tests {
         use crate::shared::said::say_now;
         use crate::shared::units::Units;
         for locale in [Locale::En, Locale::FrCa] {
-            let names: Vec<_> = metros().iter().map(|m| say_now(&crate::i18n_for(locale), Units::Metres, &m.name())).collect();
+            let names: Vec<_> = metros().iter().map(|m| say_now(&crate::shared::testing::i18n_for(locale), Units::Metres, &m.name())).collect();
             assert_eq!(names, ["Montréal", "Toronto", "Vancouver"], "{locale:?}");
         }
     }

@@ -19,12 +19,14 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Callable
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / ".claude" / "factory"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import accept  # noqa: E402
+import ci_changes  # noqa: E402
 import gate  # noqa: E402
 from test_factory_gate import commit, git  # noqa: E402
 
@@ -44,6 +46,31 @@ def problems(files: dict) -> list:
 
 def edited(path: str) -> dict:
     return {path: ("before\n", "after\n")}
+
+
+class EditorCrates(unittest.TestCase):
+    """What is refused by its place in the editor is refused in whichever crate of the editor it is."""
+
+    TWO = ("crates/cityloom_editor", "crates/group/cityloom_records")
+
+    def test_the_factory_reads_the_editor_crates_from_the_manifests(self) -> None:
+        self.assertEqual(sorted(accept.EDITORS), sorted({EDITOR, *ci_changes.EDITOR_FOLDERS}))
+
+    def test_a_second_editor_crate_is_judged_as_the_first_is(self) -> None:
+        second = "crates/group/cityloom_records/src/"
+        with mock.patch.object(accept, "PROTECTED", accept.protected(self.TWO)), mock.patch.object(accept, "RISKY", accept.risky(self.TWO)):
+            for name in ("shared/contrast.rs", "guard_sources.rs", "manifest_guard.rs", "i18n_guard.rs"):
+                with self.subTest(name):
+                    self.assertEqual(problems(edited(second + name)), [f"{second}{name}: protected: a guard"])
+            self.assertEqual(problems(edited(second + "city/store.rs")), [f"{second}city/store.rs: risky: stored data or its migration"])
+            self.assertEqual(problems(edited(second + "sync/model.rs")), [f"{second}sync/model.rs: risky: accounts, sign-in, sharing or sync"])
+
+    def test_each_pattern_is_built_for_every_editor_crate(self) -> None:
+        rows = (("src/**/store.rs", "stored"), ("src/sync/**", "accounts"))
+        self.assertEqual(
+            accept.in_editor_crates(rows, ("a", "b")),
+            (("a/src/**/store.rs", "stored"), ("b/src/**/store.rs", "stored"), ("a/src/sync/**", "accounts"), ("b/src/sync/**", "accounts")),
+        )
 
 
 class Scope(unittest.TestCase):
@@ -74,6 +101,8 @@ class Scope(unittest.TestCase):
             f"{SRC}/i18n_guard.rs",
             f"{SRC}/layout_guard.rs",
             f"{SRC}/dependency_guard.rs",
+            f"{SRC}/guard_sources.rs",
+            f"{SRC}/manifest_guard.rs",
             f"{SRC}/shared/contrast.rs",
             "PRODUCT.md",
             "CLAUDE.md",

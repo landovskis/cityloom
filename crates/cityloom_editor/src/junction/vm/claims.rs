@@ -113,7 +113,7 @@ mod tests {
         let node = store.open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
         let junction = store.open().junction_editor(node, 0).unwrap();
         let binding = CityBinding::junction(store, node);
-        Rig { vm: JunctionVm::new(ports, crate::i18n_for(Locale::En), junction, Some(Rc::new(binding.clone()))), said, time, storage, binding }
+        Rig { vm: JunctionVm::new(ports, crate::shared::testing::i18n_for(Locale::En), junction, Some(Rc::new(binding.clone()))), said, time, storage, binding }
     }
 
     fn rig() -> Rig {
@@ -302,7 +302,7 @@ mod tests {
         let store = CityStore::sample(storage.clone());
         let junction = store.open().junction_editor(node, 0).unwrap();
         let binding = CityBinding::junction(store, node);
-        let vm = JunctionVm::new(Ports { storage, ..ports }, crate::i18n_for(Locale::En), junction, Some(Rc::new(binding.clone())));
+        let vm = JunctionVm::new(Ports { storage, ..ports }, crate::shared::testing::i18n_for(Locale::En), junction, Some(Rc::new(binding.clone())));
         let corners = ClaimKey::of(ClaimKind::Corners);
         assert!(chosen(&vm).contains(&ClaimKind::Corners), "the claims can be read");
         let before = root.recall("cityloom-edits@p1");
@@ -320,7 +320,7 @@ mod tests {
     #[test]
     fn a_junction_of_no_city_offers_nothing() {
         let (ports, said, _, time) = test_ports_with_time();
-        let vm = JunctionVm::new(ports, crate::i18n_for(Locale::En), Junction::new(0), None);
+        let vm = JunctionVm::new(ports, crate::shared::testing::i18n_for(Locale::En), Junction::new(0), None);
         let uids: Vec<u32> = vm.read(|j| j.current().arms.iter().map(|a| a.uid).collect());
         assert!(vm.apply(|j| j.set_corner(uids[0], 3_000)));
         assert_eq!(vm.shown(), Default::default(), "no Before, no claim");
@@ -337,7 +337,7 @@ mod tests {
         let binding = CityBinding::junction(store, node);
         assert!(binding.junction_editor_today().is_none(), "a meeting the editor cannot draw has no Before to claim against");
         let (ports, ..) = test_ports();
-        let vm = JunctionVm::new(ports, crate::i18n_for(Locale::En), Junction::new(0), Some(Rc::new(binding)));
+        let vm = JunctionVm::new(ports, crate::shared::testing::i18n_for(Locale::En), Junction::new(0), Some(Rc::new(binding)));
         assert_eq!(vm.shown(), Default::default(), "so its page offers nothing");
     }
 }

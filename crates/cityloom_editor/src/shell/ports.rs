@@ -66,4 +66,6 @@ pub struct ShellPorts {
     pub export: Rc<dyn Export>,
     /// Where the sync, which the shell builds, reads and writes each kind of record.
     pub records: Rc<Sources>,
+    /// The product's version, as the footer says it. A slice's own crate version is not the product's.
+    pub version: &'static str,
 }

@@ -219,7 +219,7 @@ mod tests {
         let state = CompareState::default();
         state.list(vec![(1, "Wider".into()), (2, "Greener".into())]);
         state.set(Pick::B, Some(1));
-        Rc::new(Fake { i18n: crate::i18n_for(locale), state, summary, units: leptos::prelude::ArcRwSignal::new(Units::Metres) })
+        Rc::new(Fake { i18n: crate::shared::testing::i18n_for(locale), state, summary, units: leptos::prelude::ArcRwSignal::new(Units::Metres) })
     }
 
     fn one_group() -> Summary {

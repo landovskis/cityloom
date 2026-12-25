@@ -319,7 +319,7 @@ mod tests {
     const WIDTH: f64 = 600.0;
 
     fn en() -> Rc<I18n> {
-        crate::i18n_for(Locale::En)
+        crate::shared::testing::i18n_for(Locale::En)
     }
 
     fn band(uid: u32, kind: &str, material: &str, width_mm: i32) -> PlanBand {

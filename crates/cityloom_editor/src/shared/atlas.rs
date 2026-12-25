@@ -95,7 +95,7 @@ mod tests {
     fn every_measure_is_named_and_every_note_is_said_in_both_languages() {
         use crate::shared::i18n::{Args, Locale};
         for locale in [Locale::En, Locale::FrCa] {
-            let i = crate::i18n_for(locale);
+            let i = crate::shared::testing::i18n_for(locale);
             for m in MEASURES.iter() {
                 let name = i.tr_now(&name_key(m.code), &Args::new());
                 assert!(!name.is_empty(), "{}", m.code);

@@ -451,7 +451,7 @@ mod tests {
         assert!(iso_label(&e.view(), &en(), Units::Metres).ends_with(" One transit stop is shown (curb extension)."));
         e.add_stop(Side::Right, 24_000, 12_000, StopKind::Bulb).unwrap();
         assert!(iso_label(&e.view(), &en(), Units::Metres).ends_with(" 2 transit stops are shown (curb extension)."));
-        let fr = crate::i18n_for(crate::shared::i18n::Locale::FrCa);
+        let fr = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa);
         assert!(iso_label(&e.view(), &fr, Units::Metres).ends_with(" 2 arrêts d’autobus sont montrés (avancée de trottoir)."));
         e.remove_stop(1).unwrap();
         assert!(iso_label(&e.view(), &fr, Units::Metres).ends_with(" Un arrêt d’autobus est montré (avancée de trottoir)."));

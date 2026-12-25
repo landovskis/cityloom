@@ -4,10 +4,15 @@
 //! `ALLOWED` is the rule. A use of another slice by production code that no entry allows fails, and so does an entry
 //! nothing uses, so the table says neither less nor more than the code does. `shared` uses no slice, whatever the table
 //! says; `lib.rs`, the composition root, may use any; a folder of `src/` that is neither in `SLICES` nor `shared` fails.
+//! All of it holds for every editor crate (`guard_sources`), a slice split between two being one slice: a path that
+//! starts with an editor crate's name, a leading `::` or not, reads as if it started with `crate`, the crate's own name
+//! included, and so does that name after `crate`, where a re-export of the whole crate would put it. So a crate or slice
+//! given another name (`use cityloom_records as r;`) is held as `use crate as r;` is, and a `pub use` of another crate's
+//! item is a use of it by the file that holds it; a composition root's are its own business, as all its paths are.
 //!
 //! `ORDER` ranks the slices, lowest first, as the crates they are to become, which cannot use one above them; `shared`
-//! is below all. The composition root is above all, so no folder may use what it holds. No slice uses a higher one, whatever
-//! `ALLOWED` says.
+//! is below all. A composition root, of whichever crate, is above all, so no folder may use what it holds. No slice uses a
+//! higher one, whatever `ALLOWED` says.
 //!
 //! The layer rules: in the slices of `layout_guard::LAYERED`, the model uses neither the view-model nor the view of its
 //! slice, and the view-model does not use the view; neither takes the slice whole (`use crate::junction`, its glob), which
@@ -17,15 +22,17 @@
 //! what is under its `model/` are the model, `vm.rs` and what is under `vm/` the view-model; no other file is held to these
 //! rules. `EXCEPTIONS` lets a break pass, with the reason; an entry no break matches fails, and so does a blank reason.
 //!
-//! The files are read from disk with Rust's own lexer (`proc_macro2`), from `lib.rs` down the `mod` declarations, so a
+//! The files are read from disk with Rust's own lexer (`proc_macro2`), from each crate's `lib.rs` down the `mod` declarations, so a
 //! path in a macro's body (`view!`, `vec!`) counts and one in a comment or a string does not. Test code is exempt: an
-//! item under `#[cfg(test)]`, and a file whose `mod` declaration is, whatever the file's name.
+//! item under `#[cfg(test)]`, and a file whose `mod` declaration is, whatever the file's name. A file that several
+//! declarations of production code name, one for a crate's `testing` feature and one for its absence, is read once.
 //!
 //! Its limits:
-//! - It reads names, not resolved items: an item one slice re-exports counts as that slice's.
+//! - It reads names, not resolved items: an item one slice re-exports counts as that slice's. A root's `pub use` of a
+//!   slice's item under a name of the root's own counts as that name, whichever crate the slice is in.
 //! - `ALLOWED` lets a root module that is not a slice, or a function of the root, pass as a target; `ORDER` does not.
-//! - It does not see a path in a string (`#[serde(with = "..")]`), a path through the crate's own name, or what a macro
-//!   builds.
+//! - It does not see a path in a string (`#[serde(with = "..")]`), a path through a name `Cargo.toml` gives an editor
+//!   crate (`package = ".."`), or what a macro builds.
 //! - Only exactly `cfg(test)` is test code: what is under `cfg(any(.., test))` is production.
 //! - After the first braces of an item, a statement or a list's element under `#[cfg(test)]`, the rest of it (an `else`,
 //!   a method call) is production.
@@ -40,16 +47,17 @@
 //!   Leptos (`prelude::window()`), passes.
 //! - A name of the code's own that begins as a library's does (`leptos_rules`, a field `web_sys`) counts as the library.
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::str::FromStr;
 
 use proc_macro2::{Delimiter, Group, Ident, Spacing, TokenStream, TokenTree};
 
+use crate::guard_sources::{self, Sources};
 use crate::i18n_guard::{is_cfg_test, is_punct};
 use crate::layout_guard::LAYERED;
 
-/// The composition root, which may use any slice.
+/// A crate's composition root, which may use any slice.
 const ROOT: &str = "lib.rs";
 
 /// The kernel every slice may use, and which may use no slice.
@@ -75,7 +83,7 @@ const SLICES: &[&str] = &[
 ];
 
 /// The slices, lowest first: each is to be a crate that uses only those before it, and `shared`.
-const ORDER: &[&str] = &[
+pub(crate) const ORDER: &[&str] = &[
     "sync",
     "standards",
     "shell",
@@ -231,9 +239,6 @@ const ALLOWED: &[Entry] = &[
 /// The breaks of a layer's rules that are let pass, if any.
 const EXCEPTIONS: &[Entry] = &[];
 
-/// The text of each file, by its path from `src/` with `/` between the folders.
-type Sources = BTreeMap<String, String>;
-
 /// A use of another slice. Their order is by file, then line, then path.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Use {
@@ -249,26 +254,6 @@ struct Break {
     used: Use,
     /// `model` or `view-model`.
     layer: &'static str,
-}
-
-/// Every `.rs` file under `src`.
-fn sources(src: &Path) -> Sources {
-    let mut out = Sources::new();
-    add_sources(src, "", &mut out);
-    out
-}
-
-/// Adds the `.rs` files under `dir`, whose own path from `src/` is `prefix`: empty, or ending in `/`.
-fn add_sources(dir: &Path, prefix: &str, out: &mut Sources) {
-    for entry in std::fs::read_dir(dir).unwrap() {
-        let entry = entry.unwrap();
-        let path = format!("{prefix}{}", entry.file_name().into_string().unwrap());
-        if entry.file_type().unwrap().is_dir() {
-            add_sources(&entry.path(), &format!("{path}/"), out);
-        } else if path.ends_with(".rs") {
-            out.insert(path, std::fs::read_to_string(entry.path()).unwrap());
-        }
-    }
 }
 
 /// What a path is.
@@ -328,9 +313,27 @@ fn use_of_root(reading: &Reading) -> Option<Use> {
 
 /// Every path production code holds.
 fn readings(sources: &Sources) -> Vec<Reading> {
-    let mut found = Vec::new();
-    read(sources, ROOT, &[], &mut found);
-    found
+    read_all(sources).1
+}
+
+/// The files of `sources` that production code is read from, and every path they hold.
+fn read_all(sources: &Sources) -> (BTreeSet<&str>, Vec<Reading>) {
+    let crates = editor_crates(sources);
+    let (mut files, mut found) = (BTreeSet::new(), Vec::new());
+    for root in sources.keys().filter(|file| is_root(file)) {
+        read(sources, &crates, root, &[], &mut files, &mut found);
+    }
+    (files, found)
+}
+
+/// The names of the editor's crates, from their roots: in production `guard_sources::CRATES`, each of which has one.
+fn editor_crates(sources: &Sources) -> Vec<&str> {
+    sources.keys().filter(|file| is_root(file)).filter_map(|file| file.split_once('/')).map(|(krate, _)| krate).collect()
+}
+
+/// Whether `file` is a crate's composition root: `lib.rs`, or `<crate>/lib.rs` as `guard_sources` keys it.
+fn is_root(file: &str) -> bool {
+    file == ROOT || file.split_once('/').is_some_and(|(krate, rest)| rest == ROOT && krate != SHARED && !SLICES.contains(&krate))
 }
 
 /// `found` in order, each once.
@@ -342,9 +345,9 @@ fn sorted<T: Ord>(found: impl Iterator<Item = T>) -> Vec<T> {
 }
 
 /// The use `reading` is, if it is of another slice, or of the crate's root itself when it opens it to other names. The
-/// composition root's are its own business.
+/// composition roots' are their own business.
 fn use_of_another(reading: &Reading) -> Option<Use> {
-    if reading.file == ROOT || !matches!(reading.kind, Kind::Crate | Kind::Visibility) {
+    if is_root(&reading.file) || !matches!(reading.kind, Kind::Crate | Kind::Visibility) {
         return None;
     }
     let path = match reading.path.as_slice() {
@@ -386,20 +389,27 @@ fn reaches_browser(path: &[String]) -> bool {
     path.iter().any(|name| is_browser(name)) || path.last().is_some_and(|name| BROWSER_CALLS.contains(&name.as_str()))
 }
 
-/// Adds to `found` the paths in `file`, which is `module`, and in the files of the modules it declares.
-fn read(sources: &Sources, file: &str, module: &[String], found: &mut Vec<Reading>) {
-    let stream = TokenStream::from_str(&sources[file]).unwrap_or_else(|e| panic!("src/{file} does not lex: {e}"));
-    Reader { sources, file, found }.walk(stream, module);
+/// Adds `file`, which is `module`, to `files` and its paths to `found`, and so on for the files of the modules it
+/// declares. A file already in `files` is left as it is.
+fn read<'a>(sources: &'a Sources, crates: &[&str], file: &'a str, module: &[String], files: &mut BTreeSet<&'a str>, found: &mut Vec<Reading>) {
+    if !files.insert(file) {
+        return;
+    }
+    let stream = TokenStream::from_str(&sources[file]).unwrap_or_else(|e| panic!("{} does not lex: {e}", guard_sources::path(file)));
+    Reader { sources, crates, file, files, found }.walk(stream, module);
 }
 
 /// What reads one file.
-struct Reader<'a> {
+struct Reader<'a, 'b> {
     sources: &'a Sources,
+    /// The editor crates' names.
+    crates: &'b [&'b str],
     file: &'a str,
-    found: &'a mut Vec<Reading>,
+    files: &'b mut BTreeSet<&'a str>,
+    found: &'b mut Vec<Reading>,
 }
 
-impl Reader<'_> {
+impl Reader<'_, '_> {
     /// Reads the production code of `stream`, which stands in `module`.
     fn walk(&mut self, stream: TokenStream, module: &[String]) {
         let t: Vec<TokenTree> = stream.into_iter().collect();
@@ -417,7 +427,7 @@ impl Reader<'_> {
         if let Some(end) = self.declaration(t, i, module) {
             return end;
         }
-        if starts_path(t, i) {
+        if starts_path(t, i) || self.starts_crate(t, i) {
             let kind = if i >= 1 && is_word(&t[i - 1], "in") { Kind::Visibility } else { Kind::Crate };
             return self.path(t, i, module, kind, false);
         }
@@ -455,10 +465,22 @@ impl Reader<'_> {
     fn declared(&mut self, module: &[String]) {
         let path = module.join("/");
         let files = [format!("{path}.rs"), format!("{path}/mod.rs")];
-        let Some(file) = files.iter().find(|file| self.sources.contains_key(*file)) else {
-            panic!("src/{} declares the module {}, which has no file", self.file, module.join("::"));
+        let Some((file, _)) = files.iter().find_map(|file| self.sources.get_key_value(file)) else {
+            panic!("{} declares the module {}, which has no file", guard_sources::path(self.file), module.join("::"));
         };
-        read(self.sources, file, module, self.found);
+        read(self.sources, self.crates, file, module, self.files, self.found);
+    }
+
+    /// Whether `name` is an editor crate's.
+    fn is_editor_crate(&self, name: &Ident) -> bool {
+        self.crates.iter().any(|krate| name == krate)
+    }
+
+    /// Whether `t[i]` is an editor crate's name that begins a path or is given an alias. A `::` before it does not matter:
+    /// a path that holds the name further on is read as the crate's too, which can only refuse more.
+    fn starts_crate(&self, t: &[TokenTree], i: usize) -> bool {
+        let TokenTree::Ident(name) = &t[i] else { return false };
+        self.is_editor_crate(name) && !follows_dot(t, i) && (is_separator(t, i + 1) || t.get(i + 1).is_some_and(|next| is_word(next, "as")))
     }
 
     /// Finds what the path of `kind` at `t[i]` names, from `from` (a group's names are `grouped`), and gives where the path
@@ -468,7 +490,7 @@ impl Reader<'_> {
         while let Some(part) = t.get(i) {
             let mut opens = false;
             match part {
-                TokenTree::Ident(name) if name == "crate" => at.clear(),
+                TokenTree::Ident(name) if name == "crate" || self.is_editor_crate(name) => at.clear(),
                 TokenTree::Ident(name) if name == "self" => opens = grouped,
                 TokenTree::Ident(name) if name == "super" => {
                     at.pop();
@@ -652,9 +674,10 @@ fn bare(name: &Ident) -> String {
     name.to_string().trim_start_matches("r#").to_string()
 }
 
-/// The folder of `src/` that `file` is in: its slice's, or `shared`. A root file is in none.
+/// The folder of `src/` that `file` is in: its slice's, or `shared`. A file at the top of `src/`, a crate's root among
+/// them, is in none.
 fn folder(file: &str) -> Option<&str> {
-    file.split_once('/').map(|(folder, _)| folder)
+    file.split_once('/').filter(|_| !is_root(file)).map(|(folder, _)| folder)
 }
 
 /// The layer of its slice that `file` is in, if it is in one the rules hold.
@@ -738,6 +761,15 @@ fn faulty(breaks: &[Break], exceptions: &[Entry]) -> Vec<String> {
         .map(|(by, pattern)| format!("EXCEPTIONS: nothing in {by} breaks a rule with {pattern}"));
     let unexplained = exceptions.iter().filter(|e| e.why.trim().is_empty()).map(|e| format!("EXCEPTIONS: no reason for what {:?} may use: {:?}", e.by, e.uses));
     idle.chain(unexplained).collect()
+}
+
+/// `messages` as lines, the file a line starts with (`src/<path>:`) by its path from the repository's root.
+fn located(messages: &[String]) -> String {
+    let locate = |message: &String| match message.strip_prefix("src/").and_then(|rest| rest.split_once(':')) {
+        Some((file, rest)) => format!("{}:{rest}", guard_sources::path(file)),
+        None => message.clone(),
+    };
+    messages.iter().map(locate).collect::<Vec<_>>().join("\n")
 }
 
 /// The folders of `src` that are neither a slice nor `shared`, sorted. A hidden one is the system's or an editor's.
@@ -991,6 +1023,135 @@ mod tests {
     }
 
     #[test]
+    fn every_crate_is_read_from_its_own_root() {
+        let two = tree(&[
+            ("cityloom_domain/lib.rs", "pub mod street {\n    pub mod model;\n}\nfn f() { crate::street::model::open(); }\n"),
+            ("street/model/mod.rs", "use crate::street::vm::StreetVm;\nuse crate::junction::vm::JunctionVm;\n"),
+            ("cityloom_editor/lib.rs", "mod junction;\nfn f() { crate::junction::vm::open(); }\n"),
+            ("junction/mod.rs", "use crate::street::vm::StreetVm;"),
+        ]);
+        let expected = [used("junction/mod.rs", 1, "street::vm::StreetVm"), used("street/model/mod.rs", 2, "junction::vm::JunctionVm")];
+        assert_eq!(uses(&two), expected);
+        assert_eq!(broken(&two), [model_breaks("street/model/mod.rs", "street::vm::StreetVm")]);
+    }
+
+    #[test]
+    fn an_upward_use_across_crates_is_found() {
+        let two = two_crates(&[
+            ("cityloom_records/lib.rs", "pub mod city;\npub mod sync;\npub fn json() {}\n"),
+            ("sync/mod.rs", "use cityloom_editor::junction::model::Junction;\nfn f() { cityloom_editor::say(); }\n"),
+            ("street/mod.rs", "use cityloom_records::json;\nuse cityloom_records::sync::model::Kind;\n"),
+        ]);
+        let expected = [used("street/mod.rs", 1, "json"), used("sync/mod.rs", 1, "junction::model::Junction"), used("sync/mod.rs", 2, "say")];
+        assert_eq!(upward(&two), expected);
+    }
+
+    #[test]
+    fn a_crate_s_re_export_is_not_a_use() {
+        let two = tree(&[("cityloom_editor/lib.rs", "pub use cityloom_sync::sync;\n"), ("cityloom_sync/lib.rs", "pub mod sync;\n"), ("sync/mod.rs", "")]);
+        assert_eq!(uses(&two), []);
+        assert_eq!(upward(&two), []);
+    }
+
+    #[test]
+    fn a_message_names_the_real_path_of_its_file() {
+        let messages = ["src/shared/units.rs:3: uses x".to_string(), "src/none/such.rs:1: uses y".to_string(), "ALLOWED: nothing".to_string()];
+        assert_eq!(located(&messages), "crates/cityloom_editor/src/shared/units.rs:3: uses x\nsrc/none/such.rs:1: uses y\nALLOWED: nothing");
+    }
+
+    #[test]
+    fn a_module_declared_for_tests_and_not_is_read_once() {
+        let declared = "#[cfg(any(test, feature = \"testing\"))]\npub mod vm;\n#[cfg(not(any(test, feature = \"testing\")))]\nmod vm;\n";
+        let twice = tree(&[("lib.rs", "mod junction;"), ("junction/mod.rs", declared), ("junction/vm.rs", "use crate::street::vm::StreetVm;")]);
+        let paths: Vec<String> = readings(&twice).into_iter().filter(|r| r.file == "junction/vm.rs").map(|r| r.path.join("::")).collect();
+        assert_eq!(paths, ["street::vm::StreetVm"]);
+    }
+
+    /// Two editor crates, `cityloom_editor` with `files` and `cityloom_records` holding a store.
+    fn two_crates(files: &[(&str, &str)]) -> Sources {
+        let mut two = tree(&[
+            ("cityloom_records/lib.rs", "pub mod city;\npub mod sync;\n"),
+            ("city/mod.rs", "pub mod store;\n"),
+            ("city/store.rs", ""),
+            ("sync/mod.rs", ""),
+            ("cityloom_editor/lib.rs", "mod junction;\nmod street;\n"),
+            ("junction/mod.rs", ""),
+            ("street/mod.rs", ""),
+        ]);
+        two.extend(tree(files));
+        two
+    }
+
+    #[test]
+    fn another_editor_crates_name_reads_as_crate_and_the_table_holds() {
+        let code = "use cityloom_records::city::store::CityStore;\nuse cityloom_records::sync::vm::SyncVm;\n";
+        let two = two_crates(&[("street/mod.rs", code)]);
+        assert_eq!(uses(&two), [used("street/mod.rs", 1, "city::store::CityStore"), used("street/mod.rs", 2, "sync::vm::SyncVm")]);
+        assert_eq!(refused(&uses(&two), ALLOWED), ["src/street/mod.rs:2: uses sync::vm::SyncVm, which ALLOWED does not let it use"]);
+    }
+
+    #[test]
+    fn another_editor_crates_name_is_read_wherever_it_stands() {
+        let samples: &[(&str, &[&str])] = &[
+            ("use cityloom_records::sync::vm::SyncVm;", &["sync::vm::SyncVm"]),
+            ("use ::cityloom_records::sync::vm::SyncVm;", &["sync::vm::SyncVm"]),
+            ("fn f(v: &cityloom_records::sync::vm::SyncVm) {}", &["sync::vm::SyncVm"]),
+            ("fn f() { let n = ::cityloom_records::sync::vm::open::<u32>(); }", &["sync::vm::open"]),
+            ("fn f() { view! { <cityloom_records::sync::view::Panel/> } }", &["sync::view::Panel"]),
+            ("use cityloom_records::{sync::{self, vm::SyncVm}, city::store};", &["city::store", "sync", "sync::vm::SyncVm"]),
+            ("use {cityloom_records::sync::vm, std::rc::Rc};", &["sync::vm"]),
+            ("pub use cityloom_records::sync::vm::SyncVm;", &["sync::vm::SyncVm"]),
+            ("pub(crate) use cityloom_records::sync::*;", &["sync::*"]),
+            ("use cityloom_records::*;", &["crate::*"]),
+            ("use cityloom_records as records;", &["crate"]),
+            ("extern crate cityloom_records as records;", &["crate"]),
+            ("use cityloom_records::{self as records};", &["crate"]),
+            ("use cityloom_records::sync as s;", &["sync"]),
+            ("use cityloom_editor::junction::vm::JunctionVm;", &["junction::vm::JunctionVm"]),
+            // Not an editor crate's name: another crate of the workspace, a field, a comment, a string, test code.
+            ("use cityloom_ui::tray::Tray;", &[]),
+            ("fn f(a: &A) { a.cityloom_records.sync(); }", &[]),
+            ("// cityloom_records::sync::vm\nfn f() { \"cityloom_records::sync::vm\"; }", &[]),
+            ("#[cfg(test)]\nuse cityloom_records::sync::vm::SyncVm;", &[]),
+        ];
+        let mut wrong = Vec::new();
+        for (code, expected) in samples {
+            let found: Vec<String> = uses(&two_crates(&[("street/mod.rs", code)])).into_iter().map(|u| u.path).collect();
+            if found != *expected {
+                wrong.push(format!("{code}: found {found:?}, not {expected:?}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{} of {} samples:\n{}", wrong.len(), samples.len(), wrong.join("\n"));
+    }
+
+    #[test]
+    fn a_model_that_names_another_crates_view_model_breaks_a_rule() {
+        let two = two_crates(&[
+            ("street/mod.rs", "mod model;"),
+            ("street/model/mod.rs", "use cityloom_editor::street::vm::StreetVm;\nfn f() { ::cityloom_records::street::view::draw(); }"),
+        ]);
+        let expected =
+            [model_breaks("street/model/mod.rs", "street::vm::StreetVm"), Break { used: used("street/model/mod.rs", 2, "street::view::draw"), layer: "model" }];
+        assert_eq!(broken(&two), expected);
+    }
+
+    #[test]
+    fn re_exporting_what_a_lower_crate_holds_neither_breaks_a_rule_nor_opens_a_way_round_one() {
+        let two = two_crates(&[
+            ("cityloom_editor/lib.rs", "pub use cityloom_shared::shared;\nmod junction;\nmod street;\n"),
+            ("cityloom_shared/lib.rs", "pub mod shared;\n"),
+            ("shared/mod.rs", ""),
+            ("street/mod.rs", "pub use cityloom_domain::street::model;\nuse crate::shared::units::Units;\nuse crate::street::model::Street;\n"),
+            ("cityloom_domain/lib.rs", "pub mod street {\n    pub mod model;\n}\n"),
+            ("street/model/mod.rs", ""),
+            ("junction/mod.rs", "pub use cityloom_records::sync::vm;\nuse crate::street::model::Street;\n"),
+        ]);
+        assert_eq!(uses(&two), [used("junction/mod.rs", 1, "sync::vm"), used("junction/mod.rs", 2, "street::model::Street")]);
+        assert_eq!(broken(&two), []);
+        assert_eq!(refused(&uses(&two), ALLOWED), ["src/junction/mod.rs:1: uses sync::vm, which ALLOWED does not let it use"]);
+    }
+
+    #[test]
     fn a_use_not_allowed_is_refused_with_its_file_line_and_path() {
         let allowed = [
             Entry { by: &["*"], uses: &["*::model", "city::store"], why: "A sample." },
@@ -1054,13 +1215,25 @@ mod tests {
     }
 
     #[test]
+    fn the_guard_reaches_no_fewer_files_than_before() {
+        let sources = guard_sources::sources();
+        let (files, _) = read_all(&sources);
+        assert!(files.len() >= 320, "only {} of the editor crates' files are read from their roots", files.len());
+    }
+
+    #[test]
     fn production_code_uses_only_what_the_table_allows() {
-        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let unknown = unknown_folders(&src);
+        let unknown: Vec<String> = guard_sources::CRATES
+            .iter()
+            .flat_map(|krate| {
+                let src = guard_sources::crates_dir().join(krate).join("src");
+                unknown_folders(&src).into_iter().map(move |folder| format!("crates/{krate}/src/{folder}/"))
+            })
+            .collect();
         assert!(unknown.is_empty(), "folders of src/ that are neither in SLICES nor {SHARED}:\n{}", unknown.join("\n"));
-        let uses = uses(&sources(&src));
+        let uses = uses(&guard_sources::sources());
         let refused = refused(&uses, ALLOWED);
-        assert!(refused.is_empty(), "{}", refused.join("\n"));
+        assert!(refused.is_empty(), "{}", located(&refused));
         let dead = dead(&uses, ALLOWED);
         assert!(dead.is_empty(), "{}", dead.join("\n"));
         for entry in ALLOWED {
@@ -1675,14 +1848,14 @@ mod tests {
 
     #[test]
     fn no_slice_uses_a_higher_one() {
-        assert_eq!(upward(&sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"))), []);
+        assert_eq!(upward(&guard_sources::sources()), []);
     }
 
     #[test]
     fn production_code_keeps_to_its_layer() {
-        let breaks = broken(&sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src")));
+        let breaks = broken(&guard_sources::sources());
         let refused = unexcepted(&breaks, EXCEPTIONS);
-        assert!(refused.is_empty(), "{}", refused.join("\n"));
+        assert!(refused.is_empty(), "{}", located(&refused));
         let faulty = faulty(&breaks, EXCEPTIONS);
         assert!(faulty.is_empty(), "{}", faulty.join("\n"));
     }

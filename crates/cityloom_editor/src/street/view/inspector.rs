@@ -466,7 +466,7 @@ mod pure_tests {
     use crate::street::model::Editor;
 
     fn en() -> Rc<I18n> {
-        crate::i18n_for(Locale::En)
+        crate::shared::testing::i18n_for(Locale::En)
     }
 
     #[test]
@@ -480,7 +480,7 @@ mod pure_tests {
     fn the_allowed_width_is_written_to_a_hundredth_in_the_units_shown() {
         let v = Editor::new(0).view();
         let s = &v.segments[0];
-        let i18n = crate::i18n_for(Locale::En);
+        let i18n = crate::shared::testing::i18n_for(Locale::En);
         let said = |min: String, max: String, unit: &str| i18n.tr_now("inspector-allowed", &Args::new().str("min", min).str("max", max).str("unit", unit));
         assert_eq!(width_range(s, &i18n, Units::Metres), said(format!("{:.2}", s.min_mm as f64 / 1000.0), format!("{:.2}", s.max_mm as f64 / 1000.0), "m"));
         assert_eq!(width_range(s, &i18n, Units::Metres), format!("Allowed {:.2} to {:.2} m", s.min_mm as f64 / 1000.0, s.max_mm as f64 / 1000.0));

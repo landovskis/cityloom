@@ -231,7 +231,7 @@ mod tests {
     }
 
     fn words(said: &Said, locale: Locale) -> String {
-        crate::place::say_now(&crate::i18n_for(locale), said)
+        crate::place::say_now(&crate::shared::testing::i18n_for(locale), said)
     }
 
     fn names(found: &[Found]) -> Vec<String> {

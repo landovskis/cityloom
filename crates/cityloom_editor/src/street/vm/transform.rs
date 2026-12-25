@@ -300,7 +300,7 @@ mod tests {
 
     fn rig(sample: usize) -> Rig {
         let (ports, said, _, time) = test_ports_with_time();
-        Rig { vm: StreetVm::new(ports, crate::i18n_for(Locale::En), Editor::new(sample), None, std::rc::Rc::new(NoAreas)), said, time }
+        Rig { vm: StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), Editor::new(sample), None, std::rc::Rc::new(NoAreas)), said, time }
     }
 
     fn street(pieces: &[(&str, i32, Option<usize>)]) -> Street {
@@ -313,7 +313,7 @@ mod tests {
         let region = REGIONS.iter().position(|r| r.drive_side == Side::Right).unwrap();
         let (ports, said, _, time) = test_ports_with_time();
         let editor = Editor::from_street(street, street, region).with_frame(frame_mm.map(|length_mm| ZoneFrame { length_mm, from_end: ZoneEnd::First }));
-        Rig { vm: StreetVm::new(ports, crate::i18n_for(locale), editor, None, std::rc::Rc::new(NoAreas)), said, time }
+        Rig { vm: StreetVm::new(ports, crate::shared::testing::i18n_for(locale), editor, None, std::rc::Rc::new(NoAreas)), said, time }
     }
 
     fn sidewalk() -> usize {

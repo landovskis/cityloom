@@ -62,7 +62,7 @@ mod tests {
     }
 
     fn drawn(fold: &PassFold, passing: usize, all: usize, locale: Locale) -> String {
-        let (fold, i18n) = (fold.clone(), crate::i18n_for(locale));
+        let (fold, i18n) = (fold.clone(), crate::shared::testing::i18n_for(locale));
         html(move || passing_toggle(fold.clone(), passing, all, &i18n).into_any())
     }
 

@@ -543,7 +543,7 @@ mod tests {
     #[test]
     fn a_note_is_worded_in_both_languages_and_a_placeholder_says_so() {
         for locale in [crate::shared::i18n::Locale::En, crate::shared::i18n::Locale::FrCa] {
-            let i18n = crate::i18n_for(locale);
+            let i18n = crate::shared::testing::i18n_for(locale);
             let placeholder = note("green-spacing", &[], &i18n, Units::Metres);
             assert!(placeholder.sources.is_empty() && !placeholder.summary.is_empty() && !placeholder.applies.is_empty());
             let cited = note("lane-drop", &[], &i18n, Units::Metres);
@@ -552,7 +552,7 @@ mod tests {
             assert!(cited.sources[0].open.contains("Design Standard DS-100"));
             assert!(i18n.missing().is_empty(), "{:?}", i18n.missing());
         }
-        let en = crate::i18n_for(crate::shared::i18n::Locale::En);
+        let en = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En);
         assert_eq!(note("green-spacing", &[], &en, Units::Metres).summary, "Source: placeholder, no source");
     }
 
@@ -676,7 +676,7 @@ mod tests {
     fn called_placeholders(figures: &[Figure]) -> Vec<&'static str> {
         use crate::shared::i18n::Locale;
         let says = |rule, locale, word: &str| {
-            let n = note_from(figures, rule, &[], &crate::i18n_for(locale), Units::Metres);
+            let n = note_from(figures, rule, &[], &crate::shared::testing::i18n_for(locale), Units::Metres);
             n.confidence == Confidence::Verified && n.applies.to_lowercase().contains(word)
         };
         cited().map(|(rule, _)| rule).filter(|&rule| says(rule, Locale::En, "placeholder") || says(rule, Locale::FrCa, "provisoire")).collect()
@@ -694,7 +694,7 @@ mod tests {
     fn a_verified_note_gives_the_value_the_document_the_section_and_the_day_in_both_languages() {
         let figures = checked(&["door-buffer"], "mtq-t1-c15", Value::Length(500));
         let words = |locale| {
-            let i18n = crate::i18n_for(locale);
+            let i18n = crate::shared::testing::i18n_for(locale);
             let n = note_from(&figures, "curb-bike", &[], &i18n, Units::Metres);
             assert!(i18n.missing().is_empty(), "{:?}", i18n.missing());
             (n.summary, n.figures)
@@ -715,7 +715,7 @@ mod tests {
             (crate::shared::i18n::Locale::En, "table 8.10–1", "standard drawing 002"),
             (crate::shared::i18n::Locale::FrCa, "tableau 8.10–1", "dessin normalisé 002"),
         ] {
-            let i18n = crate::i18n_for(locale);
+            let i18n = crate::shared::testing::i18n_for(locale);
             let line = |place, value| {
                 let mut figures = checked(&["door-buffer"], "mtq-t1-c15", value);
                 figures.iter_mut().filter_map(|f| f.verified.as_mut()).for_each(|v| v.place = place);
@@ -738,7 +738,7 @@ mod tests {
         for (locale, status) in
             [(crate::shared::i18n::Locale::En, "set by the standards profile"), (crate::shared::i18n::Locale::FrCa, "fixés par le profil de normes")]
         {
-            let i18n = crate::i18n_for(locale);
+            let i18n = crate::shared::testing::i18n_for(locale);
             let n = note("calming-length", &["ramp", "table-min"], &i18n, Units::Metres);
             assert!(n.summary.contains(status), "{}", n.summary);
             assert_eq!(n.figures.len(), 2);
@@ -754,7 +754,7 @@ mod tests {
         for (i, f) in FIGURES.iter().enumerate() {
             assert!(FIGURES[..i].iter().all(|o| o.id != f.id), "{} is listed twice", f.id);
             for locale in [crate::shared::i18n::Locale::En, crate::shared::i18n::Locale::FrCa] {
-                let i18n = crate::i18n_for(locale);
+                let i18n = crate::shared::testing::i18n_for(locale);
                 i18n.tr(f.label, &Args::new());
                 assert!(i18n.missing().is_empty(), "{}: {:?}", f.id, i18n.missing());
             }
