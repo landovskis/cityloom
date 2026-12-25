@@ -93,14 +93,25 @@ pub(crate) mod tests {
         lines.by_ref().take_while(|line| !line.starts_with('[')).any(|line| line.split_whitespace().collect::<String>() == "editor=true")
     }
 
+    /// Each crate under `dir`, the workspace's `crates/`: its folder's name, its folder and its manifest. A folder with no
+    /// manifest of its own groups crates (`crates/streets/`).
+    pub(crate) fn crates_under(dir: &Path) -> Vec<(String, PathBuf, String)> {
+        let mut out = Vec::new();
+        for entry in std::fs::read_dir(dir).into_iter().flatten() {
+            let krate = entry.unwrap().path();
+            match std::fs::read_to_string(krate.join("Cargo.toml")) {
+                Ok(manifest) => out.push((krate.file_name().unwrap().to_str().unwrap().to_string(), krate, manifest)),
+                Err(_) if krate.is_dir() => out.extend(crates_under(&krate)),
+                Err(_) => {}
+            }
+        }
+        out
+    }
+
     #[test]
     fn the_guards_see_every_editor_crate() {
-        let mut marked: Vec<String> = std::fs::read_dir(crates_dir())
-            .unwrap()
-            .map(|entry| entry.unwrap().path())
-            .filter(|krate| std::fs::read_to_string(krate.join("Cargo.toml")).is_ok_and(|toml| marks_an_editor_crate(&toml)))
-            .map(|krate| krate.file_name().unwrap().to_str().unwrap().to_string())
-            .collect();
+        let mut marked: Vec<String> =
+            crates_under(&crates_dir()).into_iter().filter(|(_, _, manifest)| marks_an_editor_crate(manifest)).map(|(name, ..)| name).collect();
         marked.sort();
         let mut listed = CRATES.to_vec();
         listed.sort_unstable();
@@ -144,16 +155,11 @@ pub(crate) mod tests {
     /// The crates under `dir` that are not marked as the editor's but look it: with words of their own (`src/*/i18n/`),
     /// or depending on a marked one other than for their tests. Sorted.
     ///
-    /// A dependency for the tests does not count: `citymodel_builder` has one on the editor, to hold what it imports to
+    /// A dependency for the tests does not count: `cityloom_streetmodel_builder` has one on the editor, to hold what it imports to
     /// what the editor reads, and is no part of the editor. Were it to need the editor to build, it would be listed here.
     fn unmarked_editor_crates(dir: &Path) -> Vec<String> {
         let entries = |dir: &Path| std::fs::read_dir(dir).into_iter().flatten().map(|entry| entry.unwrap().path());
-        let manifests: Vec<(String, std::path::PathBuf, String)> = entries(dir)
-            .filter_map(|krate| {
-                let manifest = std::fs::read_to_string(krate.join("Cargo.toml")).ok()?;
-                Some((krate.file_name().unwrap().to_str().unwrap().to_string(), krate, manifest))
-            })
-            .collect();
+        let manifests = crates_under(dir);
         let marked: Vec<&str> = manifests.iter().filter(|(_, _, manifest)| marks_an_editor_crate(manifest)).map(|(name, ..)| name.as_str()).collect();
         let mut unmarked: Vec<String> = manifests
             .iter()
@@ -211,9 +217,13 @@ pub(crate) mod tests {
                 ("dependent/Cargo.toml", user),
                 ("tester/Cargo.toml", tester),
                 ("tester/src/sync/store.rs", ""),
+                ("group/deep_dependent/Cargo.toml", user),
+                ("group/deep_worded/Cargo.toml", ""),
+                ("group/deep_worded/src/sync/i18n/en.ftl", ""),
+                ("group/deep_tester/Cargo.toml", tester),
             ],
         );
-        assert_eq!(unmarked_editor_crates(&dir), ["dependent", "worded"]);
+        assert_eq!(unmarked_editor_crates(&dir), ["deep_dependent", "deep_worded", "dependent", "worded"]);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
