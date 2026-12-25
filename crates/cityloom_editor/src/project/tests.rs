@@ -498,13 +498,14 @@ mod migration {
 
     use super::super::migrate_legacy;
     use super::*;
+    use crate::across::sync_vm::device;
     use crate::city::store::CityStore;
     use crate::shared::area::{Area, default_area};
     use crate::shared::ports::Ports;
     use crate::shared::project_id::FIRST;
     use crate::shared::scoped::SCOPED_KEYS;
     use crate::sync::model::stamp;
-    use crate::sync::tests::{ServerSim, T0, ada, device};
+    use crate::sync::testing::{ServerSim, T0, ada};
 
     const NAME: &str = "My first project";
 
@@ -931,7 +932,7 @@ mod migration {
         assert_eq!(storage2.recall("cityloom-edits").as_deref(), Some("{}"));
     }
 
-    fn legacy_street(d: &crate::sync::tests::Device, by: i32) -> String {
+    fn legacy_street(d: &crate::sync::testing::Device, by: i32) -> String {
         let store = CityStore::sample(d.ports.storage.clone());
         let mut s = store.open().street_editor(1, 0).unwrap().snapshot();
         s.segments[0].width_mm -= by;
@@ -941,7 +942,7 @@ mod migration {
     }
 
     /// Edits street `edge` as an editor of a build from before projects did: under the bare keys, marked pending.
-    fn legacy_edit(d: &crate::sync::tests::Device, edge: u32, by: i32) -> String {
+    fn legacy_edit(d: &crate::sync::testing::Device, edge: u32, by: i32) -> String {
         let store = CityStore::sample(d.ports.storage.clone());
         let mut s = store.open().street_editor(edge, 0).unwrap().snapshot();
         s.segments[0].width_mm -= by;
@@ -997,7 +998,7 @@ mod migration {
     }
 
     /// Work of each kind an older build kept under the bare keys and marked: a street, a junction, a rule and the area.
-    fn legacy_kinds(d: &crate::sync::tests::Device) -> Vec<Id> {
+    fn legacy_kinds(d: &crate::sync::testing::Device) -> Vec<Id> {
         let street = legacy_edit(d, 1, 100);
         let mut draft = crate::city::edits::draft(d.storage.recall("cityloom-edits").as_deref()).unwrap();
         assert!(draft.put_raw(crate::city::edits::JUNCTIONS, "n7", serde_json::json!({ "v": "legacy" })));
@@ -1099,7 +1100,7 @@ mod migration {
         phone.vm.known(&ada());
         let pulled = ProjectStore::new(phone.ports.storage.clone()).get(FIRST).expect("the project came down");
         assert!(!pulled.placeholder);
-        let places = |d: &crate::sync::tests::Device| crate::project::store::records(&d.ports.storage, FIRST);
+        let places = |d: &crate::sync::testing::Device| crate::project::store::records(&d.ports.storage, FIRST);
         assert!(!places(&phone).contains(&(Kind::Street, laptop_key.clone())), "the places wait for the move");
         assert!(migrate_legacy(&phone.ports.storage, NAME), "a real first project does not strand the old work");
         assert!(places(&phone).contains(&(Kind::Street, phone_key.clone())), "{:?}", places(&phone));
@@ -1112,7 +1113,7 @@ mod migration {
         assert_eq!(server.tombstones(), 0);
     }
 
-    fn first_width(d: &crate::sync::tests::Device) -> i32 {
+    fn first_width(d: &crate::sync::testing::Device) -> i32 {
         let scoped: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(d.ports.storage.clone(), FIRST));
         CityStore::sample(scoped).open().street_editor(1, 0).unwrap().snapshot().segments[0].width_mm
     }
@@ -1248,7 +1249,7 @@ mod migration {
             assert!(d.storage.recall("cityloom-edits").is_none_or(|v| v.is_empty()));
         }
         // the later edit won on both
-        let w = |d: &crate::sync::tests::Device| {
+        let w = |d: &crate::sync::testing::Device| {
             let scoped: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(d.ports.storage.clone(), FIRST));
             CityStore::sample(scoped).open().street_editor(1, 0).unwrap().snapshot().segments[0].width_mm
         };

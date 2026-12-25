@@ -9,7 +9,9 @@ pub mod local;
 pub mod model;
 pub mod source;
 #[cfg(test)]
-pub(crate) mod tests;
+pub(crate) mod testing;
+#[cfg(test)]
+mod tests;
 pub mod text;
 pub mod vm;
 

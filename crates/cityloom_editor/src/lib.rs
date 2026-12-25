@@ -738,6 +738,9 @@ mod ui_guard;
 mod atlas_contract;
 
 #[cfg(test)]
+mod across;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use shared::i18n::Locale;
