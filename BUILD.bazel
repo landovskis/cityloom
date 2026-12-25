@@ -7,12 +7,6 @@ exports_files(
     visibility = ["//crates/cityloom_editor:__pkg__"],
 )
 
-# A test of the editor's presentation slice reads which MapLibre files the build copies.
-exports_files(
-    ["scripts/build.sh"],
-    visibility = ["//crates/cityloom_editor:__pkg__"],
-)
-
 # The pages as the deploy copies them, less what a build makes or fetches.
 filegroup(
     name = "web_pages",
@@ -56,5 +50,12 @@ filegroup(
         "tests/e2e/fixtures/*.osm",
         "tests/e2e/fixtures/*.osm.pbf",
     ]),
+    visibility = ["//visibility:public"],
+)
+
+# The script that builds the site, which a test holds to copying every file of the map's library.
+filegroup(
+    name = "build_script",
+    srcs = ["scripts/build.sh"],
     visibility = ["//visibility:public"],
 )
