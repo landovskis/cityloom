@@ -132,7 +132,7 @@ pub fn piece_sources(road: &Road, lanes: &[Lane], ways: &[SourceWay]) -> Vec<Pie
 }
 
 /// The OSM keys that decide a kind of lane and give its width. `{side}` stands for the way's own side, `left` or `right`.
-/// A key is listed only where osm2streets or the importer reads it; the comment above each table says where.
+/// A key is listed only where the importer reads it; the comment above each table says where.
 struct Keys {
     /// What decides whether the lane is there and what it is, in the order they are shown.
     kind: &'static [&'static str],
@@ -186,7 +186,7 @@ const PARKING: Keys = Keys {
 
 // Sidewalks: `parse_sidewalk_lanes` (muv-osm `highway/side_lanes.rs`) reads `sidewalk` (as a whole), `sidewalk:both`
 // and `sidewalk:<side>`, with `segregated` and `width` as for bike lanes; the importer rewrites `separate`
-// (`explicit_sidewalks`). Where none is tagged osm2streets infers a sidewalk (`infer_sidewalk_tags`, switched on by
+// (`explicit_sidewalks`). Where none is tagged the importer infers a sidewalk (`infer_sidewalk_tags`, switched on by
 // the importer's `MapConfig`) from `highway`, `foot`, `junction`, `oneway` and `dual_carriageway`.
 const SIDEWALK: Keys = Keys {
     kind: &["sidewalk", "sidewalk:both", "sidewalk:{side}", "sidewalk:both:segregated", "sidewalk:{side}:segregated"],

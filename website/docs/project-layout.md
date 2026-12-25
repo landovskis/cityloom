@@ -64,7 +64,7 @@ The workspace has seven crates, all in `crates/`. Those that run in the browser 
 | `cityloom_report`     | The browser               | The design-review report as plain data (serde only). The editor fills it and hands it to the PDF writer.                                                                                                                                                     |
 | `cityloom_report_pdf` | The browser               | The PDF writer. It is a module of its own, `web/pkg/cityloom_report_pdf*`, that `web/report.js` loads the first time a report is asked for, so its large dependency (krilla) stays out of the editor's module. The build fails if the editor links it.       |
 | `cityloom_server`     | The server                | The server: it sends `web/`, signs people in and keeps accounts and stored work in Postgres. `migrations/` holds the database schema, `tests/` its integration tests.                                                                                        |
-| `citymodel_builder`   | A developer's machine, CI | The data preparation behind `just prepare` and `just pack`: it downloads the extract, imports it once with osm2streets (`src/importer/`), cuts the network into tiles and packs them into a `.citymodel` archive (`src/archive/`), which the server unpacks. |
+| `citymodel_builder`   | A developer's machine, CI | The data preparation behind `just prepare` and `just pack`: it downloads the extract, imports it once (`src/importer/`), cuts the network into tiles and packs them into a `.citymodel` archive (`src/archive/`), which the server unpacks. |
 
 ## The editor's folders
 

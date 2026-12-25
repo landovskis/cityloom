@@ -23,7 +23,7 @@ pub fn class_of(road_type: RoadType) -> StreetClass {
 /// `buffer`, a strip of concrete that is not green (a curb between a bike lane or sidewalk and a road lane is that
 /// piece's own: see `pieces`).
 /// Anything else (a turn lane, a rail track, the median between two carriageways) is a median: what is left of the
-/// road when no lane uses it. A shoulder is not the catalogue's `shoulder`: that kind is a motor kind, and osm2streets
+/// road when no lane uses it. A shoulder is not the catalogue's `shoulder`: that kind is a motor kind, and the importer
 /// gives a lane anything may use that name, a shared path's included, which would make a footpath a street for cars.
 fn kind_of(lane: &Lane) -> &'static str {
     match lane.kind {

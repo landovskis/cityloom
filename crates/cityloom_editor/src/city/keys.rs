@@ -16,7 +16,7 @@ const OPEN_END: &str = "x";
 /// The way a street leaves an end, in four words: each a quarter of the compass centred on north, east, south or
 /// west, so that the two pieces of a way through a junction (they leave it more than a quarter apart) differ. The
 /// bearing is not fixed by OpenStreetMap alone (`Layout::leaving_deg`): it is measured from the junction's point
-/// and along the trimmed centreline, which osm2streets moves when the junction's cluster changes with the box, by up
+/// and along the trimmed centreline, which moves when the junction's cluster changes with the box, by up
 /// to 60 degrees measured on the Plateau. So a street's word can flip far from 45 degrees off a compass point. Where
 /// the key then differs, matching by the ways and nodes and the bearing finds the street again (`edits::assign`);
 /// the residual risk is an exact key, which outranks the bearing check, naming another piece after a flip (none

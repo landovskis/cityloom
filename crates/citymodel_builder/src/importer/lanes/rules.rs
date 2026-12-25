@@ -1,7 +1,7 @@
 //! What a way's tags say of its lanes beyond what they are for: who may use them, the turns, the speed, the surface.
 //!
 //! Two ways with the same lanes are one street that goes on only where these are the same too. Written from
-//! osm2streets' answers, as the lanes are (`graph_differences` compares the two), so what it does not read is left out.
+//! osm2streets' answers, as the lanes are, so what it does not read is left out.
 
 use std::collections::BTreeMap;
 

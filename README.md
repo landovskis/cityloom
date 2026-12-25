@@ -71,7 +71,7 @@ Each city keeps its own extract, its own work folder, `data/metro-work/<id>`, it
 
 ## Montréal metro tiles
 
-The roads of the whole Montréal metropolitan area are imported once, with osm2streets, and the network is cut into JSON tiles that are served with the pages (1,718 tiles, about 570 MB of JSON, in `web/data/metro`; the server compresses them on the fly), so that
+The roads of the whole Montréal metropolitan area are imported once, and the network is cut into JSON tiles that are served with the pages (1,718 tiles, about 570 MB of JSON, in `web/data/metro`; the server compresses them on the fly), so that
 a place there is read from the tile that holds it and cut out of it in the browser.
 
 Toronto (2,240 tiles, about 700 MB, 7.1 GB of memory to import) and Vancouver (755 tiles, about 350 MB) are made the same way, by `just prepare toronto` and `just prepare vancouver`, in `web/data/metro-toronto` and `web/data/metro-vancouver`.

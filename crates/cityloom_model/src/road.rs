@@ -16,7 +16,7 @@ pub struct Road {
     /// The OSM ways it was made from, each with its version when known; the key an edit is kept under.
     pub provenance: Provenance,
     /// The ways of `provenance` drawn against the road (from `edge.to` towards `edge.from`), by their positions in
-    /// it, in order: osm2streets makes one road of ways that meet head on, and a way's `:left` and `:right` tags
+    /// it, in order: the importer makes one road of ways that meet head on, and a way's `:left` and `:right` tags
     /// name the road's other side. Empty, and not written, for a road whose ways all run with it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub against: Vec<u32>,

@@ -25,7 +25,7 @@ The types are in two crates:
   in `city/` (`city/edits.rs`, `city/scenario.rs`).
 
 The network stands between the importer and the editor so that the editor does not depend on osm2streets: only
-`citymodel_builder` runs it. `city/import.rs` reads each road of the network as a street with
+`citymodel_builder` uses it. `city/import.rs` reads each road of the network as a street with
 `cityloom_model::street::{class_of, pieces, refs}` (`street/from_road.rs`).
 
 ## The street network
@@ -122,7 +122,7 @@ erDiagram
   road with no name. `road_type` is `Motorway`, `Highway`, `Arterial`, `Collector` or `Local`, folded from OSM's
   `highway` by `RoadType::from_osm` (`road_type.rs`). `points` is the road's centre line. `against` names, as positions
   in its `provenance`, the ways drawn against the road (from its `to` end towards its `from` end), whose `:left` and
-  `:right` tags name the road's other side: osm2streets makes one road of ways that meet head on, and the second
+  `:right` tags name the road's other side: the importer makes one road of ways that meet head on, and the second
   carriageway of a divided street runs against the road the two become. It is empty, and not written, for most roads.
 - `Edge` (`graph.rs`): the road's id, a `RoadId` that is not an OpenStreetMap way, and the nodes it joins, from the first
   to the last. `Network::nodes` and `Network::edges` give the bare graph of `Node`s and `Edge`s.

@@ -53,7 +53,7 @@ impl Map {
     }
 
     /// The map as a file of OpenStreetMap.
-    pub fn osm(&self) -> String {
+    fn osm(&self) -> String {
         format!(r#"<?xml version="1.0" encoding="UTF-8"?><osm version="0.6">{}{}</osm>"#, self.nodes, self.ways)
     }
 
