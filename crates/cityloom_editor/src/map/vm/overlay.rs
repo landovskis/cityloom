@@ -649,6 +649,69 @@ fn across_line(shape: &[[i32; 2]], along_mm: f64, lo_mm: f64, hi_mm: f64) -> Vec
 /// The most zebra bars a raised crossing is given on the map: as many as an 80 m roadway takes, more than any road.
 const MAX_ZEBRA_BARS: i32 = 100;
 
+/// The stretch of one street a calming element is drawn over, `from` to `to` along it and `lo` to `hi` across.
+struct CalmingPart<'a> {
+    e: &'a EdgeView,
+    p: &'a Projection,
+    from: i32,
+    to: i32,
+    lo: f64,
+    hi: f64,
+}
+
+impl CalmingPart<'_> {
+    /// To seven decimals: a bar is narrower than `position`'s step twice over.
+    fn coordinates(&self, points: &[[f64; 2]]) -> Vec<[f64; 2]> {
+        points.iter().map(|q| self.p.lon_lat(q[0].round() as i32, q[1].round() as i32).map(r7)).collect()
+    }
+
+    fn polygon(&self, from: f64, to: f64, lo: f64, hi: f64) -> Option<Value> {
+        let ring = offset_ring(&self.e.shape_mm, from, to, lo, hi);
+        (!ring.is_empty()).then(|| json!({ "type": "Polygon", "coordinates": [self.coordinates(&ring)] }))
+    }
+
+    /// A line across the element `along` the street, where that is inside this stretch.
+    fn line(&self, along: i32) -> Option<Value> {
+        let points = across_line(&self.e.shape_mm, along as f64, self.lo, self.hi);
+        (along > self.from && along < self.to && !points.is_empty()).then(|| json!({ "type": "LineString", "coordinates": self.coordinates(&points) }))
+    }
+
+    /// The slab of element `c` and its marks, each with the name of its part.
+    fn shapes(&self, c: &crate::street::model::MapCalming) -> Vec<(&'static str, Value)> {
+        let Some(slab) = self.polygon(self.from as f64, self.to as f64, self.lo, self.hi) else { return Vec::new() };
+        let mut shapes = vec![("slab", slab)];
+        match c.kind {
+            CalmingKind::Table => {
+                shapes.extend([c.plateau_mm.0, c.plateau_mm.1].into_iter().filter_map(|at| self.line(at)).map(|ramp| ("ramp", ramp)));
+            }
+            CalmingKind::Crossing => shapes.extend(self.zebra(c).into_iter().map(|bar| ("bar", bar))),
+            // at the element's middle, so only the part holding it draws them when a zone cuts it
+            CalmingKind::ModalFilter => shapes.extend(self.line((c.element_mm.0 + c.element_mm.1) / 2).map(|bollards| ("bollards", bollards))),
+            CalmingKind::Chicane => {}
+        }
+        shapes
+    }
+
+    /// The bars of a raised crossing, along its plateau.
+    fn zebra(&self, c: &crate::street::model::MapCalming) -> Vec<Value> {
+        let (from, to) = (c.plateau_mm.0.max(self.from), c.plateau_mm.1.min(self.to));
+        if from >= to {
+            return Vec::new();
+        }
+        // as many bars as fit with a gap at least at each edge, centred across; never more than the widest road takes
+        // (a saved piece's width needs only be positive)
+        let (span, zebra) = (i64::from(c.hi_mm) - i64::from(c.lo_mm), i64::from(ZEBRA_MM));
+        let count = ((span - zebra) / (2 * zebra)).clamp(0, i64::from(MAX_ZEBRA_BARS));
+        let first = i64::from(c.lo_mm) + (span - (2 * count - 1) * zebra) / 2;
+        (0..count)
+            .filter_map(|k| {
+                let lo = (first + 2 * k * zebra) as i32;
+                self.polygon(from as f64, to as f64, lo as f64, (lo + ZEBRA_MM) as f64)
+            })
+            .collect()
+    }
+}
+
 /// The traffic calming of every street in `design` as GeoJSON (`EdgeView::calming_mm` after the change,
 /// `EdgeView::imported_calming_mm` before it), each part of an element told apart by its
 /// shape as well as its colour: a `slab` (Polygon) over the part, and on it, for a raised table, a `ramp` line across
@@ -666,56 +729,13 @@ pub fn calming(v: &CityView, p: &Projection, design: Design) -> String {
             if from >= to {
                 continue;
             }
-            let (lo, hi) = (c.lo_mm as f64, c.hi_mm as f64);
-            let mut push = |part: &str, geometry: Value| {
+            let part = CalmingPart { e, p, from, to, lo: c.lo_mm as f64, hi: c.hi_mm as f64 };
+            for (name, geometry) in part.shapes(c) {
                 features.push(json!({
                     "type": "Feature",
-                    "properties": { "hot": format!("s-{}", e.uid), "kind": c.kind.id(), "element": c.element, "part": part },
+                    "properties": { "hot": format!("s-{}", e.uid), "kind": c.kind.id(), "element": c.element, "part": name },
                     "geometry": geometry,
                 }));
-            };
-            let polygon = |from: f64, to: f64, lo: f64, hi: f64| {
-                let ring = offset_ring(&e.shape_mm, from, to, lo, hi);
-                (!ring.is_empty()).then(|| json!({ "type": "Polygon", "coordinates": [ring.iter().map(|q| p.lon_lat(q[0].round() as i32, q[1].round() as i32).map(r7)).collect::<Vec<_>>()] }))
-            };
-            let line = |along: i32| {
-                let points = across_line(&e.shape_mm, along as f64, lo, hi);
-                (along > from && along < to && !points.is_empty())
-                    .then(|| json!({ "type": "LineString", "coordinates": points.iter().map(|q| p.lon_lat(q[0].round() as i32, q[1].round() as i32).map(r7)).collect::<Vec<_>>() }))
-            };
-            let Some(slab) = polygon(from as f64, to as f64, lo, hi) else { continue };
-            push("slab", slab);
-            match c.kind {
-                CalmingKind::Table => {
-                    for at in [c.plateau_mm.0, c.plateau_mm.1] {
-                        if let Some(ramp) = line(at) {
-                            push("ramp", ramp);
-                        }
-                    }
-                }
-                CalmingKind::Crossing => {
-                    let (bar_from, bar_to) = (c.plateau_mm.0.max(from), c.plateau_mm.1.min(to));
-                    // as many bars as fit with a gap at least at each edge, centred across; never more than the
-                    // widest road takes (a saved piece's width needs only be positive)
-                    let (span, zebra) = (i64::from(c.hi_mm) - i64::from(c.lo_mm), i64::from(ZEBRA_MM));
-                    let count = ((span - zebra) / (2 * zebra)).clamp(0, i64::from(MAX_ZEBRA_BARS));
-                    let first = i64::from(c.lo_mm) + (span - (2 * count - 1) * zebra) / 2;
-                    for k in 0..count {
-                        let lo = (first + 2 * k * zebra) as i32;
-                        if bar_from < bar_to
-                            && let Some(bar) = polygon(bar_from as f64, bar_to as f64, lo as f64, (lo + ZEBRA_MM) as f64)
-                        {
-                            push("bar", bar);
-                        }
-                    }
-                }
-                CalmingKind::ModalFilter => {
-                    // at the element's middle, so only the part holding it draws them when a zone cuts it
-                    if let Some(bollards) = line((c.element_mm.0 + c.element_mm.1) / 2) {
-                        push("bollards", bollards);
-                    }
-                }
-                CalmingKind::Chicane => {}
             }
         }
     }
@@ -1394,7 +1414,36 @@ mod tests {
         let n = ring.len() - 1;
         assert!(n >= 3, "{case}");
         let edges: Vec<([f64; 2], [f64; 2])> = (0..n).map(|i| (ring[i], ring[i + 1])).collect();
-        let cross = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+        assert_simple(&edges, &case);
+        assert_no_doubling(&ring[..n], &edges, &case);
+        let area: f64 = edges.iter().map(|(a, b)| a[0] * b[1] - b[0] * a[1]).sum::<f64>() / 2.0;
+        assert!(area > 0.0, "anticlockwise, with area: {area} {case}");
+        assert!(holds(&ring, [0.0, 0.0], 0.0) && !holds_near_edge(&ring, [0.0, 0.0], 1.0), "the node is inside: {case}");
+        assert_corners_under(&ring, arms, &case);
+        // nothing past a kerb: every point of the outline is on a street, or between two streets next to each other
+        // round the node, up to where their kerbs meet (no further than the cap), or across the outside of a bend
+        let widest = arms.iter().map(|a| a.0).max().unwrap() as f64 / 2.0;
+        let by_bearing = arms_by_bearing(arms);
+        for (a, b) in &edges {
+            for k in 0..=8 {
+                let f = k as f64 / 8.0;
+                let q = [a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])];
+                assert!(allowed(&by_bearing, widest, q), "{q:?} of the outline is past a kerb: {case}");
+            }
+        }
+        let far = (2.0 * widest).hypot(widest) + 2.0;
+        assert!(ring.iter().all(|q| q[0].hypot(q[1]) <= far), "no further than {far}: {case}");
+        Some(ring)
+    }
+
+    /// Twice the signed area of the triangle `o`, `a`, `b`.
+    fn turn(o: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
+        (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    }
+
+    /// No two edges of the ring cross.
+    fn assert_simple(edges: &[([f64; 2], [f64; 2])], case: &str) {
+        let n = edges.len();
         for i in 0..n {
             for j in i + 2..n {
                 if i == 0 && j == n - 1 {
@@ -1403,15 +1452,19 @@ mod tests {
                 let ((p, q), (r, t)) = (edges[i], edges[j]);
                 // a sign change counts only past float noise: the outline has runs of points in a line
                 let side = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| {
-                    let v = cross(o, a, b);
+                    let v = turn(o, a, b);
                     if v.abs() <= 1e-6 * (a[0] - o[0]).hypot(a[1] - o[1]) * (b[0] - o[0]).hypot(b[1] - o[1]) { 0.0 } else { v.signum() }
                 };
                 let crosses = side(p, q, r) * side(p, q, t) < 0.0 && side(r, t, p) * side(r, t, q) < 0.0;
                 assert!(!crosses, "simple: edges {i} and {j} cross: {case}");
             }
         }
-        // and does not double back: no point lies on an edge it is not an end of
-        for (k, q) in ring[..n].iter().enumerate() {
+    }
+
+    /// The ring does not double back: no point lies on an edge it is not an end of.
+    fn assert_no_doubling(points: &[[f64; 2]], edges: &[([f64; 2], [f64; 2])], case: &str) {
+        let n = points.len();
+        for (k, q) in points.iter().enumerate() {
             for (i, &(a, b)) in edges.iter().enumerate() {
                 if i == k || (i + 1) % n == k {
                     continue;
@@ -1422,10 +1475,10 @@ mod tests {
                 assert!(d > 0.01, "point {k} lies on edge {i}: {case}");
             }
         }
-        let area: f64 = edges.iter().map(|(a, b)| a[0] * b[1] - b[0] * a[1]).sum::<f64>() / 2.0;
-        assert!(area > 0.0, "anticlockwise, with area: {area} {case}");
-        assert!(holds(&ring, [0.0, 0.0], 0.0) && !holds_near_edge(&ring, [0.0, 0.0], 1.0), "the node is inside: {case}");
-        let widest = arms.iter().map(|a| a.0).max().unwrap() as f64 / 2.0;
+    }
+
+    /// Every corner of every street's square end is under the ring.
+    fn assert_corners_under(ring: &[[f64; 2]], arms: &[(i32, f64)], case: &str) {
         for &(row_mm, deg) in arms {
             let (s, c) = deg.to_radians().sin_cos();
             let h = row_mm as f64 / 2.0;
@@ -1445,11 +1498,13 @@ mod tests {
                 })
             };
             for q in [[-s * h, c * h], [s * h, -c * h]] {
-                assert!(holds(&ring, q, 2.0) || taken(q), "the corner {q:?} of the street at {deg} degrees is under it: {case}");
+                assert!(holds(ring, q, 2.0) || taken(q), "the corner {q:?} of the street at {deg} degrees is under it: {case}");
             }
         }
-        // nothing past a kerb: every point of the outline is on a street, or between two streets next to each other
-        // round the node, up to where their kerbs meet (no further than the cap), or across the outside of a bend
+    }
+
+    /// The streets in order of bearing, those leaving within half a degree of each other one, as wide as the widest.
+    fn arms_by_bearing(arms: &[(i32, f64)]) -> Vec<(f64, [f64; 2], f64)> {
         let mut by_bearing: Vec<(f64, [f64; 2], f64)> = arms
             .iter()
             .map(|&(row_mm, deg)| {
@@ -1479,45 +1534,37 @@ mod tests {
                 one[0] = last;
             }
         }
-        let by_bearing = one;
+        one
+    }
+
+    /// Whether `q` is on a street of `by_bearing`, or between two next to each other round the node.
+    fn allowed(by_bearing: &[(f64, [f64; 2], f64)], widest: f64, q: [f64; 2]) -> bool {
         let kerb = |(_, d, h): (f64, [f64; 2], f64), side: f64, t: f64| [side * h * -d[1] + t * d[0], side * h * d[0] + t * d[1]];
         let x = |a: [f64; 2], b: [f64; 2]| a[0] * b[1] - a[1] * b[0];
         let in_triangle = |q: [f64; 2], a: [f64; 2], b: [f64; 2], c: [f64; 2]| {
-            let (d1, d2, d3) = (cross(a, b, q), cross(b, c, q), cross(c, a, q));
+            let (d1, d2, d3) = (turn(a, b, q), turn(b, c, q), turn(c, a, q));
             let slack = 2.0 * ((b[0] - a[0]).hypot(b[1] - a[1]) + (c[0] - b[0]).hypot(c[1] - b[1]) + (a[0] - c[0]).hypot(a[1] - c[1]));
             !((d1 < -slack || d2 < -slack || d3 < -slack) && (d1 > slack || d2 > slack || d3 > slack))
         };
-        let allowed = |q: [f64; 2]| {
-            let on_street = by_bearing.iter().any(|&(_, d, h)| q[0] * d[0] + q[1] * d[1] >= -2.0 && x(d, q).abs() <= h + 2.0);
-            on_street
-                || (0..by_bearing.len()).any(|i| {
-                    // between two streets next to each other round the node, no further along either kerb than twice
-                    // the widest half-width; across the outside of a bend, the triangle to their ends' corners
-                    let (ai, aj) = (by_bearing[i], by_bearing[(i + 1) % by_bearing.len()]);
-                    let o = [0.0, 0.0];
-                    if x(ai.1, aj.1) > 0.0 {
-                        let r = 2.0 * widest;
-                        let (l0, l, rr, r0) = (kerb(ai, 1.0, 0.0), kerb(ai, 1.0, r), kerb(aj, -1.0, r), kerb(aj, -1.0, 0.0));
-                        // in order round the node: a narrower street's corner can lie inside a wider one's band
-                        let mut fan = [l0, l, rr, r0];
-                        let from_i = |p: &[f64; 2]| (p[1].atan2(p[0]) - ai.0).rem_euclid(std::f64::consts::TAU);
-                        fan.sort_by(|a, b| from_i(a).total_cmp(&from_i(b)));
-                        fan.windows(2).any(|w| in_triangle(q, o, w[0], w[1]))
-                    } else {
-                        in_triangle(q, o, kerb(ai, 1.0, 0.0), kerb(aj, -1.0, 0.0))
-                    }
-                })
-        };
-        for (a, b) in &edges {
-            for k in 0..=8 {
-                let f = k as f64 / 8.0;
-                let q = [a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])];
-                assert!(allowed(q), "{q:?} of the outline is past a kerb: {case}");
-            }
-        }
-        let far = (2.0 * widest).hypot(widest) + 2.0;
-        assert!(ring.iter().all(|q| q[0].hypot(q[1]) <= far), "no further than {far}: {case}");
-        Some(ring)
+        let on_street = by_bearing.iter().any(|&(_, d, h)| q[0] * d[0] + q[1] * d[1] >= -2.0 && x(d, q).abs() <= h + 2.0);
+        on_street
+            || (0..by_bearing.len()).any(|i| {
+                // between two streets next to each other round the node, no further along either kerb than twice
+                // the widest half-width; across the outside of a bend, the triangle to their ends' corners
+                let (ai, aj) = (by_bearing[i], by_bearing[(i + 1) % by_bearing.len()]);
+                let o = [0.0, 0.0];
+                if x(ai.1, aj.1) > 0.0 {
+                    let r = 2.0 * widest;
+                    let (l0, l, rr, r0) = (kerb(ai, 1.0, 0.0), kerb(ai, 1.0, r), kerb(aj, -1.0, r), kerb(aj, -1.0, 0.0));
+                    // in order round the node: a narrower street's corner can lie inside a wider one's band
+                    let mut fan = [l0, l, rr, r0];
+                    let from_i = |p: &[f64; 2]| (p[1].atan2(p[0]) - ai.0).rem_euclid(std::f64::consts::TAU);
+                    fan.sort_by(|a, b| from_i(a).total_cmp(&from_i(b)));
+                    fan.windows(2).any(|w| in_triangle(q, o, w[0], w[1]))
+                } else {
+                    in_triangle(q, o, kerb(ai, 1.0, 0.0), kerb(aj, -1.0, 0.0))
+                }
+            })
     }
 
     /// Whether `q` is within `slack` of an edge of the closed `ring`.
