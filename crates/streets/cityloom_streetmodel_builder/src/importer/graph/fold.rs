@@ -10,7 +10,7 @@ pub fn fold(graph: &mut Graph) {
     let swallowed: Vec<RoadNo> = graph.roads.values().filter(|road| road.swallowed).map(|road| road.id).collect();
     for id in swallowed {
         // an earlier fold may have taken it
-        if graph.roads.get(&id).is_some_and(|road| [road.from, road.to].iter().all(|end| !graph.junctions[end].edge)) {
+        if graph.roads.contains_key(&id) {
             graph.fold_road(id);
         }
     }
@@ -92,14 +92,6 @@ mod tests {
     }
 
     #[test]
-    fn a_road_to_the_edge_is_not_folded() {
-        let mut graph = laid_out(&two_crossings(5.0));
-        let edge = at(&graph, 3);
-        graph.junction_mut(edge).edge = true;
-        assert_eq!(folded(graph).roads.len(), 7);
-    }
-
-    #[test]
     fn a_second_road_between_the_two_goes_too() {
         let map = two_crossings(5.0).node(9, 102.0, 103.0).way(13, &[2, 9, 3], &[]);
         let graph = folded(laid_out(&map));
@@ -128,13 +120,12 @@ mod tests {
     fn the_ends_of_an_earlier_fold_are_kept() {
         let mut graph = folded(laid_out(&two_crossings(5.0)));
         let first = graph.junctions[&at(&graph, 2)].kept_ends.clone();
-        // the road west is nothing now, but goes on out of the area; the one east is folded
-        let (west, east, edge) = (between(&graph, 1, 2), between(&graph, 2, 4), at(&graph, 1));
-        graph.junction_mut(edge).edge = true;
+        // the road west is nothing now, and still there when the one east is folded
+        let (west, east) = (between(&graph, 1, 2), between(&graph, 2, 4));
         for road in [west, east] {
             graph.road_mut(road).swallowed = true;
         }
-        let graph = folded(graph);
+        graph.fold_road(east);
         assert!(!graph.roads.contains_key(&east));
         let kept = &graph.junctions[&at(&graph, 2)].kept_ends;
         assert!(first.keys().any(|(road, _)| *road == west));

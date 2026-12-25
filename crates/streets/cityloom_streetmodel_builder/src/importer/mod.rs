@@ -24,33 +24,12 @@ use streets_reader::osm_reader::Way as OsmWay;
 
 /// Reads OSM XML (or PBF) into a network.
 pub fn import(osm: &[u8]) -> Result<Network, String> {
-    import_in(osm, None)
+    import_whole(osm).map(|(network, _)| network)
 }
 
-/// The same, keeping only what lies in a box (south, west, north, east, in degrees): a road that
-/// crosses its edge is cut there and ends in a street running off the map.
-pub fn import_in(osm: &[u8], bounds: Option<[f64; 4]>) -> Result<Network, String> {
-    read_network(osm, bounds).map(|(network, _)| network)
-}
-
-/// The whole of what is read, with the frame its positions are in: the box of the data, whose south-west corner is
-/// the network's origin.
+/// The same, with the frame its positions are in: the box of the data, whose south-west corner is the network's origin.
 pub fn import_whole(osm: &[u8]) -> Result<(Network, Frame), String> {
-    read_network(osm, None).map(|(network, gps)| (network, frame_of(&gps)))
-}
-
-/// The box the network's positions are in, as a frame.
-fn frame_of(gps: &geom::GPSBounds) -> Frame {
-    Frame { south: gps.min_lat, west: gps.min_lon, north: gps.max_lat, east: gps.max_lon }
-}
-
-/// `import_in`, with the box the network's positions are in.
-fn read_network(osm: &[u8], bounds: Option<[f64; 4]>) -> Result<(Network, geom::GPSBounds), String> {
-    let mut timer = Timer::throwaway();
-    let clip = bounds.map(|[south, west, north, east]| {
-        [(west, south), (east, south), (east, north), (west, north), (west, south)].into_iter().map(|(lon, lat)| geom::LonLat::new(lon, lat)).collect()
-    });
-    let (config, gps, mut doc) = open(osm, clip, config(), &mut timer)?;
+    let (config, gps, mut doc) = open(osm)?;
     let sources = prepare_ways(&mut doc);
     let graph = Graph::build(&doc, &config);
     let height = gps.to_bounds().max_y;
@@ -67,14 +46,12 @@ fn read_network(osm: &[u8], bounds: Option<[f64; 4]>) -> Result<(Network, geom::
     // the tags of the ways the roads and their lanes were read from, as OSM has them
     network.ways = sources.ways.into_values().collect();
     network.keep_used_ways();
-    Ok((network, gps))
+    Ok((network, frame_of(&gps)))
 }
 
-/// How streets are read; the country of the data adds the side traffic drives on.
-fn config() -> MapConfig {
-    // for the ways that take osm2streets' lanes (`their_lanes`): most streets carry no sidewalk tags, and without
-    // inference they would have none, where our own rules always infer them
-    MapConfig { inferred_sidewalks: true, ..MapConfig::default() }
+/// The box the network's positions are in, as a frame.
+fn frame_of(gps: &geom::GPSBounds) -> Frame {
+    Frame { south: gps.min_lat, west: gps.min_lon, north: gps.max_lat, east: gps.max_lon }
 }
 
 /// The farthest the signals put on a split of a way are carried to the junction they face, in metres. Measured on
@@ -103,40 +80,29 @@ fn merge_streets(network: &mut Network, mut through: HashSet<NodeId>) {
     blocks::merge_blocks(network, &through);
 }
 
-/// Reads the OSM file, clipped to `clip`, into a document, how its streets are read there, and the box its positions are in.
-fn open(osm: &[u8], clip: Option<Vec<geom::LonLat>>, config: MapConfig, timer: &mut Timer) -> Result<(MapConfig, geom::GPSBounds, Document), String> {
-    let err = |e: &dyn std::fmt::Display| e.to_string();
+/// Reads the OSM file into a document, how its streets are read there (the country of the data says which side traffic
+/// drives on), and the box its positions are in.
+fn open(osm: &[u8]) -> Result<(MapConfig, geom::GPSBounds, Document), String> {
     let mut streets = StreetNetwork::blank();
-    streets.config = config;
-    let mut doc = Document::read(osm, clip.as_ref().map(|pts| geom::GPSBounds::from(pts.clone())), timer).map_err(|e| err(&e))?;
+    let doc = Document::read(osm, None, &mut Timer::throwaway()).map_err(|e| e.to_string())?;
     streets.gps_bounds = doc.gps_bounds.clone().ok_or("the OSM input has no GPS bounds")?;
-    if let Some(pts) = clip {
-        streets.boundary_polygon = geom::Ring::deduping_new(streets.gps_bounds.convert(&pts)).map_err(|e| err(&e))?.into_polygon();
-        doc.clip(&streets.boundary_polygon, timer);
-    } else {
-        streets.boundary_polygon = streets.gps_bounds.to_bounds().get_rectangle();
-    }
     streets_reader::detect_country_code(&mut streets);
     Ok((streets.config, streets.gps_bounds, doc))
 }
 
 /// Makes explicit in the ways' tags what the lanes are read from (sidewalks, bike tracks), and gives what they said before.
 fn prepare_ways(doc: &mut Document) -> Sources {
-    let as_read: BTreeMap<i64, SourceWay> = doc
-        .ways
-        .iter()
-        .chain(doc.clipped_copied_ways.iter().map(|(id, way)| (id, way)))
-        .map(|(id, way)| (id.0, SourceWay { id: id.0, version: way.version, tags: way.tags.inner().clone() }))
-        .collect();
+    let as_read: BTreeMap<i64, SourceWay> =
+        doc.ways.iter().map(|(id, way)| (id.0, SourceWay { id: id.0, version: way.version, tags: way.tags.inner().clone() })).collect();
     // which road side each track belongs to, worked out once for both readings of it
     let (tracks, two_way) = {
-        let ways = pieces_of_ways(doc);
+        let ways: Vec<_> = doc.ways.iter().map(|(id, way)| (*id, way)).collect();
         let owned = track_owners(&ways);
         (separate_tracks(&ways, &owned), two_way_tracks(&ways, &owned))
     };
     let sources = Sources { ways: as_read, tracks };
-    for (piece, way) in doc.ways.values_mut().chain(doc.clipped_copied_ways.iter_mut().map(|(_, way)| way)).enumerate() {
-        for key in two_way.get(&piece).into_iter().flatten() {
+    for (i, way) in doc.ways.values_mut().enumerate() {
+        for key in two_way.get(&i).into_iter().flatten() {
             way.tags.insert(key.clone(), "no");
         }
         explicit_sidewalks(&mut way.tags);
@@ -215,8 +181,7 @@ const TRACK_SHARE: f64 = 0.6;
 const TRACK_SAMPLES: usize = 5;
 
 /// The `cycleway:<side>:oneway` tags (`=no`) to give the roads whose bike track is mapped as ways of its own and runs
-/// both ways, by the index of the piece of way (the ways of the document in order, then the pieces the clip cut, each
-/// its own). The lane rules read a road's own tags only, so the road's side is tied to
+/// both ways, by the index of the way (the ways of the document in order). The lane rules read a road's own tags only, so the road's side is tied to
 /// its track's ways here, before they do. A track is a `highway=cycleway` way, or a `path` or `footway` designated for
 /// bicycles, that is not a crossing.
 ///
@@ -253,8 +218,8 @@ fn two_way_tracks(ways: &[(WayID, &OsmWay)], owned: &[(usize, &'static str, usiz
 }
 
 /// The tracks mapped as ways of their own that the side of a road says it uses (`cycleway:<side>=separate`), by the
-/// road's way and the side: the OSM ids of the tracks `track_owners` gives that side (`owned`, over `ways`, the
-/// `pieces_of_ways`), each once, in order. Read before the importer makes the `separate` tags explicit.
+/// road's way and the side: the OSM ids of the tracks `track_owners` gives that side (`owned`, over `ways`),
+/// each once, in order. Read before the importer makes the `separate` tags explicit.
 fn separate_tracks(ways: &[(WayID, &OsmWay)], owned: &[(usize, &'static str, usize)]) -> BTreeMap<(i64, &'static str), Vec<i64>> {
     let mut found: BTreeMap<(i64, &'static str), Vec<i64>> = BTreeMap::new();
     for &(road, side, track) in owned {
@@ -267,11 +232,6 @@ fn separate_tracks(ways: &[(WayID, &OsmWay)], owned: &[(usize, &'static str, usi
         ids.dedup();
     });
     found
-}
-
-/// The ways of the document in order, then the pieces the clip cut, each its own.
-fn pieces_of_ways(doc: &Document) -> Vec<(WayID, &OsmWay)> {
-    doc.ways.iter().map(|(id, w)| (*id, w)).chain(doc.clipped_copied_ways.iter().map(|(id, w)| (*id, w))).collect()
 }
 
 /// Whether the road says its `side` (`left` or `right`) has a track mapped apart: `separate` in the most precise of
@@ -291,8 +251,8 @@ fn wanted(road: &OsmWay, side: &str) -> bool {
     separate(road, side) && !has_oneway(road, side)
 }
 
-/// Each track (`is_track`) with the road and side it belongs to, as `two_way_tracks` chooses them: (the road's piece,
-/// the side, the track's piece), by their index in `ways`. None when no carriageway says `separate` on a side.
+/// Each track (`is_track`) with the road and side it belongs to, as `two_way_tracks` chooses them: (the road, the
+/// side, the track), the two by their index in `ways`. None when no carriageway says `separate` on a side.
 fn track_owners(ways: &[(WayID, &OsmWay)]) -> Vec<(usize, &'static str, usize)> {
     let roads: Vec<usize> = (0..ways.len()).filter(|&i| is_carriageway(&ways[i].1.tags)).collect();
     if !roads.iter().any(|&r| ["left", "right"].iter().any(|side| separate(ways[r].1, side))) {
@@ -469,11 +429,7 @@ fn convert(graph: &Graph, height: f64, doc: &Document, tracks: &BTreeMap<(i64, &
             provenance: Provenance::of_nodes(j.nodes.iter().map(|n| NodeRef { id: n.0, version: doc.nodes.get(n).and_then(|node| node.version) })),
             position: point(&j.place),
             junction: graph.is_junction(j.id),
-            control: match (j.signals, j.edge) {
-                (true, _) => Control::Signals,
-                (false, true) => Control::None,
-                (false, false) => Control::Signs,
-            },
+            control: if j.signals { Control::Signals } else { Control::Signs },
         });
     }
     for r in graph.roads.values() {
@@ -547,7 +503,7 @@ fn other_side(side: &'static str) -> &'static str {
 /// road: the way's segment nearest the middle of the road points away from the road's
 /// direction there. A way not in the document is taken to run with the road.
 fn way_runs_against(doc: &Document, id: WayID, road: &[geom::Pt2D]) -> bool {
-    let Some(way) = doc.ways.get(&id).or_else(|| doc.clipped_copied_ways.iter().find(|(w, _)| *w == id).map(|(_, w)| w)) else { return false };
+    let Some(way) = doc.ways.get(&id) else { return false };
     let Some((mid, (rx, ry))) = middle(road) else { return false };
     way.pts
         .windows(2)
