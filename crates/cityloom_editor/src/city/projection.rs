@@ -1,4 +1,4 @@
-//! Layout millimetres to longitude and latitude, the way osm2streets lays a box of the earth out in
+//! Layout millimetres to longitude and latitude, the way the importer (`geom`) lays a box of the earth out in
 //! metres: linearly over the box, scaled to its size on the ground.
 
 use crate::city::store::CityStore;
