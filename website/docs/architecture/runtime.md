@@ -58,17 +58,18 @@ Who uses what the steps make:
 
 - The editor reads the tiles from `/data/metro/`, or `/data/metro-<id>/` for another city than Montréal (see [A page opening](#a-page-opening)).
 - The `deploy-build` job of `.github/workflows/postsubmit.yml` runs on a push to main once every check passed. It keeps
-  each city's tiles, and Quebec's places and cuts (`data/quebec`), as workflow artifacts, not in the Actions cache, which
+  each city's tiles, and the places of Canada's metropolitan areas and their cuts (`data/metro-areas`), as workflow artifacts, not in the Actions cache, which
   the Rust caches fill. An artifact's name hashes what the data is made from: for tiles, the city's config
   (`cities/montreal.toml`) and the sources that make the tiles. `scripts/ci/city_data.py` restores the newest artifact of
   that name that a run on main uploaded. For the cities that have none, the job installs osmium-tool and runs
-  `just prepare <id>`, one city after another; without the places, it runs `just places quebec` before the cities, so
-  that Montréal and Quebec share one download. It tries each of the two again when it fails. It then uploads all of the
+  `just prepare <id>`, one city after another; without the places, it runs `just places metro-areas` before the cities.
+  That reads the extracts of the nine provinces that have a metropolitan area, one at a time, and leaves those a city is
+  made from, so that each is downloaded once. It tries each of the two again when it fails. It then uploads all of the
   data again, so none expires while deploys go on: it takes
   90 days without a deploy to lose it. It then runs `scripts/deploy-build.sh` and passes what that stages,
   `web/` with the tiles in it and not the archive, and the places, to the `deploy` job. That job publishes each city's
-  tiles as a public
-  container image with `scripts/deploy-tiles.sh`, and uploads the rest with `scripts/deploy-upload.sh`.
+  tiles, and the places, as public container images with `scripts/deploy-tiles.sh`, and uploads the rest with
+  `scripts/deploy-upload.sh`.
   Only its upload step is given the Railway token.
 - A server reads the archives only when `CITYLOOM_AREAS` names a folder of `.citymodel` files, one per city, Montréal's
   among them when there are several. At start-up it checks each archive and unpacks it into `DATA_ROOT/<area>/` (`lib.rs::unpack_areas` in `cityloom_server`), and serves
@@ -94,7 +95,7 @@ flowchart LR
     subgraph image [Alpine image]
       server[cityloom_server]
       web["web/, the tiles included"]
-      places["places/, Quebec's cuts"]
+      places["places/, the metropolitan areas' cuts"]
     end
     postgres[("Postgres")]
   end
@@ -122,17 +123,17 @@ flowchart LR
   reaches it through `globalThis.cityloomReportPdf`. `createMapCanvas` in `web/mapcanvas.js` makes the MapLibre map,
   from the copy `scripts/build.sh` puts in `web/vendor`.
 - `just deploy` (`scripts/deploy.sh`) runs `scripts/deploy-build.sh`, `scripts/deploy-tiles.sh`, then `scripts/deploy-upload.sh`. The build
-  refuses to run unless every city of `cities/` has its tiles (`web/data/metro/index.json` for Montréal) and Quebec's
-  places are made (`data/quebec/places.json` and `data/quebec/cuts/`, by `just places quebec`). It runs
-  `scripts/build.sh`, builds `cityloom_server` for `x86_64-unknown-linux-musl` and checks it holds no fake provider
-  (`scripts/check-no-fake.sh`). It then copies `web/`, `places.json` and `cuts/` as `places/` (beside `web/`, which is
-  public), the server and `deploy/Dockerfile` into a folder of their own, which the upload sends with `railway up` to
-  the `cityloom` service. The build is not given the Railway token.
-- Railway refuses an upload that holds the tiles of three cities. `scripts/deploy-tiles.sh` takes them out of the folder
-  first. It publishes each city's tiles as an image, `ghcr.io/landovskis/cityloom-tiles:<folder>-<hash>`, where `<hash>`
-  is made from the files, so tiles that have not changed are not published again. It adds a `COPY --from` line for each
-  image to the uploaded `Dockerfile`. The package must be public, because Railway pulls it without an account: the script
-  stops the deploy when it is not.
+  refuses to run unless every pre-built city of `cities/` has its tiles (`web/data/metro/index.json` for Montréal) and the
+  metropolitan areas' places are made (`data/metro-areas/places.json` and `data/metro-areas/cuts/`, by
+  `just places metro-areas`). It runs `scripts/build.sh`, builds `cityloom_server` for `x86_64-unknown-linux-musl` and
+  checks it holds no fake provider (`scripts/check-no-fake.sh`). It then copies `web/`, `places.json` and `cuts/` as
+  `places/` (beside `web/`, which is public), the server and `deploy/Dockerfile` into a folder of their own, which the
+  upload sends with `railway up` to the `cityloom` service. The build is not given the Railway token.
+- Railway refuses an upload that holds the tiles of three cities, and the places are too large for it as well.
+  `scripts/deploy-tiles.sh` takes both out of the folder first. It publishes each city's tiles, and the places, as
+  images, `ghcr.io/landovskis/cityloom-tiles:<folder>-<hash>`, where `<hash>` is made from the files, so what has not
+  changed is not published again. It adds a `COPY --from` line for each image to the uploaded `Dockerfile`. The package
+  must be public, because Railway pulls it without an account: the script stops the deploy when it is not.
 - The image, `deploy/Dockerfile`, is `alpine:3` with `ca-certificates`. Nothing is compiled in it. It holds `places/`
   and runs `./cityloom_server` with `WEB_ROOT=/app/web`, `CITYLOOM_PLACES=/app/places` and `CACHE_CONTROL=no-cache`,
   on the port Railway gives in `PORT`.
