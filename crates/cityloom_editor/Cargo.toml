@@ -3,6 +3,10 @@ name = "cityloom_editor"
 version = "2.0.0"
 edition = "2024"
 
+# An editor crate: one the guards read (`src/guard_sources.rs`).
+[package.metadata.cityloom]
+editor = true
+
 [dependencies]
 cityloom_model = { path = "../cityloom_model" }
 cityloom_report = { path = "../cityloom_report" }

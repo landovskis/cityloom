@@ -64,6 +64,15 @@ def cityloom_library(name, crate_name, hub, deps = [], crate_features = [], comp
         crate_features: Its own features.
         compile_data: What it reads at compile time from outside its src/.
     """
+    # What the editor's guards read of every crate of crates/ (cityloom_editor/src/guard_sources.rs): its manifest,
+    # and whether it has words of its own.
+    if name == "lib":
+        native.filegroup(
+            name = "guard_inputs",
+            srcs = ["Cargo.toml"] + native.glob(["src/*/i18n/**"], allow_empty = True),
+            visibility = ["//crates/cityloom_editor:__pkg__"],
+        )
+
     rust_library(
         srcs = native.glob(["src/**/*.rs"], exclude = _TEST_ONLY),
         # What the sources include_str!: translations and the like. Not the notes.

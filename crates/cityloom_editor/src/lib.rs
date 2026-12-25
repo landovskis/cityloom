@@ -715,6 +715,9 @@ mod dependency_guard;
 mod figures_guard;
 
 #[cfg(test)]
+mod guard_sources;
+
+#[cfg(test)]
 mod i18n_guard;
 
 #[cfg(test)]
