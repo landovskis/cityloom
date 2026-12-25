@@ -2,7 +2,7 @@
 
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 
-The city the junction is in: the view-models reach it through `vm/home.rs`'s `JunctionHome` (a `shared::scenarios::ScenarioStore`: the designs, keeping them, claims, the sync's name and the junction's uid), which `city::binding::CityBinding` implements; the junction slice uses nothing of the city. `lib.rs` (`enter_junction`, `open_junction`, `mount_bare_shell`, `compare_junction`) opens the city's store and gives the home; this slice mounts the views (`mount_page`, `mount_stuck`, `mount_compare_junction`).
+The city the junction is in: the view-models reach it through `vm/home.rs`'s `JunctionHome` (a `shared::scenarios::ScenarioStore`: the designs, keeping them, claims, the sync's name and the junction's uid), which `city::binding::CityBinding` implements; the junction slice uses nothing of the city. `cityloom_editor`'s `lib.rs` (`enter_junction`, `open_junction`, `mount_bare_shell`, `compare_junction`) opens the city's store and gives the home; this slice mounts the views (`mount_page`, `mount_stuck`, `mount_compare_junction`).
 
 The slice is the crate `cityloom_junction`: `view` and `vm` are private outside test builds, and the crates over it name `junction::{Editor, JunctionVm, JunctionCompareVm, JunctionHome, figure}`, `model` and `mod.rs`. Its tests that need a later slice (a real city, the composition root) are in `cityloom_editor/src/across/junction_*.rs`.
 

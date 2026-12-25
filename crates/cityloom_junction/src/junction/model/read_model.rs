@@ -81,11 +81,7 @@ const CORE_BIKE_MM: f64 = 5_000.0;
 /// How deep a bike box is.
 const BIKE_BOX_MM: f64 = 3_000.0;
 /// How long the ramp up to a raised table is: 160 mm in 15.
-#[cfg(any(test, feature = "testing"))]
 pub const RAMP_MM: f64 = 2_400.0;
-/// How long the ramp up to a raised table is: 160 mm in 15.
-#[cfg(not(any(test, feature = "testing")))]
-pub(crate) const RAMP_MM: f64 = 2_400.0;
 
 pub fn speed_kmh(radius_mm: i32) -> f64 {
     (127.0 * (radius_mm as f64 / 1000.0) * 0.3).sqrt()
