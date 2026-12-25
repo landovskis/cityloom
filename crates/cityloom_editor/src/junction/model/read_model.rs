@@ -1805,6 +1805,13 @@ struct ArmBuild<'a> {
     arrow_t: f64,
 }
 
+/// The arm's pieces, the gaps the pavement leaves and the curb extensions.
+struct Surfaces {
+    pieces: Vec<PieceView>,
+    gaps: Vec<Vec<Value>>,
+    bulbs: [Option<Vec<Value>>; 2],
+}
+
 /// The street's curbside uses and stops, as drawn.
 struct Kerbside {
     stops: Vec<StopView>,
@@ -1884,8 +1891,7 @@ impl<'a> ArmBuild<'a> {
         }
     }
 
-    /// The arm's pieces, the gaps the pavement leaves and the curb extensions.
-    fn pieces(&self) -> (Vec<PieceView>, Vec<Vec<Value>>, [Option<Vec<Value>>; 2]) {
+    fn surfaces(&self) -> Surfaces {
         let l = self.l;
         let mut pieces = Vec::new();
         let mut gaps = Vec::new();
@@ -1917,7 +1923,7 @@ impl<'a> ArmBuild<'a> {
                 taper: false,
             });
         }
-        (pieces, gaps, bulbs)
+        Surfaces { pieces, gaps, bulbs }
     }
 
     /// The bike lanes' stubs into the middle of a junction that is not a roundabout.
@@ -2156,7 +2162,7 @@ impl<'a> ArmBuild<'a> {
 
     fn view(mut self) -> ArmView {
         let (a, l, s) = (self.a, self.l, self.scene.s);
-        let (pieces, gaps, bulbs) = self.pieces();
+        let Surfaces { pieces, gaps, bulbs } = self.surfaces();
         let Kerbside { mut stops, curb_uses, curb_near } = self.kerbside();
         let lanes = self.lanes();
         let classes = classes_of(&s.arms, self.i);
