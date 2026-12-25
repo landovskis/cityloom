@@ -8,6 +8,11 @@
 //! shipped, so only the tests may turn either on: not a dependency of the crate or of its build, and not a feature of
 //! its own other than `testing`. And every editor crate asks for the same `wasm-bindgen`.
 //!
+//! Cargo turns a feature on for a crate if anything in the build asks for it, so the rule on `testing` and `ssr` holds for
+//! every crate of the workspace that an editor crate is shipped with: what it depends on, or builds with, and what those
+//! do. None of them may depend on an editor crate. A crate from a registry or a git
+//! repository is not read; one named by a path and not found under `crates/` is a fault.
+//!
 //! The manifests are read with a TOML parser, `[workspace.dependencies]` standing for `workspace = true`. What it cannot
 //! make out is a fault, not a pass.
 
@@ -17,6 +22,7 @@ use std::path::{Path, PathBuf};
 use toml::{Table, Value};
 
 use crate::dependency_guard::ORDER;
+use crate::guard_sources::tests::crates_under;
 use crate::guard_sources::{CRATES, crates_dir};
 
 /// A slice's crate that another's may depend on.
@@ -35,9 +41,9 @@ const TEST_FEATURES: &[&str] = &["testing", "ssr"];
 /// What is wrong with the manifests of `crates`, each by its name under `crates/`, in a workspace whose root manifest is
 /// `workspace`.
 fn faults(workspace: &str, crates: &[(&str, &str)], depends: &[Dependency]) -> Vec<String> {
-    let inherited = match toml::from_str::<Table>(workspace) {
-        Ok(root) => root.get("workspace").and_then(|workspace| workspace.get("dependencies")).and_then(Value::as_table).cloned().unwrap_or_default(),
-        Err(error) => return vec![format!("the workspace: its manifest is not TOML: {error}")],
+    let inherited = match workspace_dependencies(workspace) {
+        Ok(inherited) => inherited,
+        Err(fault) => return vec![fault],
     };
     let mut faults = Vec::new();
     let mut used = vec![false; depends.len()];
@@ -59,10 +65,9 @@ fn faults(workspace: &str, crates: &[(&str, &str)], depends: &[Dependency]) -> V
         if slice.is_none() {
             found.insert("not named for a slice of ORDER, shared or editor".to_string());
         }
-        for Declared { package, features, version, for_tests } in declared(&manifest, &inherited, &mut found) {
-            for feature in features.iter().filter(|feature| !for_tests && TEST_FEATURES.contains(&feature.as_str())) {
-                found.insert(format!("turns on the {feature} feature of {package} outside [dev-dependencies]"));
-            }
+        for dependency in declared(&manifest, &inherited, &mut found) {
+            turned_on(&dependency, &mut found);
+            let Declared { package, version, .. } = dependency;
             if package == "wasm-bindgen" {
                 match version {
                     Some(version) => {
@@ -109,6 +114,19 @@ fn faults(workspace: &str, crates: &[(&str, &str)], depends: &[Dependency]) -> V
     faults
 }
 
+/// `[workspace.dependencies]` of the root manifest `workspace`.
+fn workspace_dependencies(workspace: &str) -> Result<Table, String> {
+    let root = toml::from_str::<Table>(workspace).map_err(|error| format!("the workspace: its manifest is not TOML: {error}"))?;
+    Ok(root.get("workspace").and_then(|workspace| workspace.get("dependencies")).and_then(Value::as_table).cloned().unwrap_or_default())
+}
+
+/// Adds to `found` the test features that `dependency` turns on, unless it is for the tests.
+fn turned_on(Declared { package, features, for_tests, .. }: &Declared, found: &mut BTreeSet<String>) {
+    for feature in features.iter().filter(|feature| !for_tests && TEST_FEATURES.contains(&feature.as_str())) {
+        found.insert(format!("turns on the {feature} feature of {package} outside [dev-dependencies]"));
+    }
+}
+
 /// The slice, `shared` or `editor` that the crate `package` is named for, if it is named as such a crate is.
 fn slice_of(package: &str) -> Option<&str> {
     package.strip_prefix("cityloom_")
@@ -130,6 +148,8 @@ struct Declared {
     package: String,
     features: Vec<String>,
     version: Option<String>,
+    path: bool,
+    git: bool,
     /// Whether it is in a table of dev-dependencies.
     for_tests: bool,
 }
@@ -183,7 +203,7 @@ fn declared(manifest: &Table, inherited: &Table, found: &mut BTreeSet<String>) -
 /// The dependency written `name = value`, or `None` if that cannot be made out. One with `workspace = true` is the
 /// workspace's, with any features of its own added.
 fn dependency(name: &str, value: &Value, inherited: &Table, for_tests: bool) -> Option<Declared> {
-    let mut out = Declared { package: name.to_string(), features: Vec::new(), version: None, for_tests };
+    let mut out = Declared { package: name.to_string(), features: Vec::new(), version: None, path: false, git: false, for_tests };
     let table = match value {
         Value::String(version) => {
             out.version = Some(version.clone());
@@ -197,6 +217,8 @@ fn dependency(name: &str, value: &Value, inherited: &Table, for_tests: bool) -> 
         let entry = inherited.get(name).filter(|entry| workspace.as_bool() == Some(true) && entry.get("workspace").is_none())?;
         out = dependency(name, entry, inherited, for_tests)?;
     }
+    out.path |= table.contains_key("path");
+    out.git |= table.contains_key("git");
     if let Some(package) = table.get("package") {
         out.package = package.as_str()?.to_string();
     }
@@ -231,12 +253,76 @@ fn own_test_features(manifest: &Table, found: &mut BTreeSet<String>) {
     }
 }
 
-/// `faults` of the manifests of `crates` under `dir`, the workspace's `crates/`.
+/// What is wrong with the crates that are shipped with the editor's `editor` crates, `others` being the workspace's
+/// other crates, each by its folder's name.
+fn shipped_faults(workspace: &str, editor: &[(&str, &str)], others: &[(&str, &str)]) -> Vec<String> {
+    // `faults` says what is wrong with the root's manifest, and with the editor crates' own.
+    let Ok(inherited) = workspace_dependencies(workspace) else { return Vec::new() };
+    let mut faults = Vec::new();
+    let mut by_package = BTreeMap::new();
+    for &(folder, text) in others {
+        match toml::from_str::<Table>(text) {
+            Ok(manifest) => match manifest.get("package").and_then(|package| package.get("name")).and_then(Value::as_str) {
+                Some(package) => {
+                    by_package.insert(package.to_string(), manifest);
+                }
+                None => faults.push(format!("{folder}: cannot read its package name")),
+            },
+            Err(error) => faults.push(format!("{folder}: its manifest is not TOML: {error}")),
+        }
+    }
+    let editors: BTreeSet<&str> = editor.iter().map(|(krate, _)| *krate).collect();
+    // The crates still to be looked at, each with its manifest; the editor's, which `faults` holds, first.
+    let mut next: Vec<(String, Table)> = editor.iter().filter_map(|&(krate, text)| Some((krate.to_string(), toml::from_str(text).ok()?))).collect();
+    // Each crate reached, with what is wrong with it.
+    let mut shipped: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    while let Some((krate, manifest)) = next.pop() {
+        let own = editors.contains(krate.as_str());
+        let mut found = BTreeSet::new();
+        let mut unreadable = BTreeSet::new();
+        let dependencies = declared(&manifest, &inherited, &mut unreadable);
+        if !own {
+            found = unreadable;
+            own_test_features(&manifest, &mut found);
+        }
+        for dependency in dependencies {
+            if !own {
+                turned_on(&dependency, &mut found);
+            }
+            // A crate from a git repository is not the workspace's, whatever its name.
+            if dependency.for_tests || dependency.git {
+                continue;
+            }
+            let package = dependency.package.as_str();
+            if editors.contains(package) {
+                if !own {
+                    found.insert(format!("depends on {package}, an editor crate"));
+                }
+            } else if let Some(manifest) = by_package.remove(package) {
+                shipped.entry(package.to_string()).or_default();
+                next.push((package.to_string(), manifest));
+            } else if dependency.path && !shipped.contains_key(package) {
+                found.insert(format!("depends on {package} by a path, and no crate of crates/ has that name"));
+            }
+        }
+        shipped.entry(krate).or_default().extend(found);
+    }
+    faults.extend(shipped.into_iter().flat_map(|(krate, found)| found.into_iter().map(move |fault| format!("{krate}: {fault}"))));
+    faults
+}
+
+/// `faults` of the manifests of `crates` under `dir`, the workspace's `crates/`, and `shipped_faults` of what is shipped
+/// with them.
 fn broken(dir: &Path, crates: &[&str], depends: &[Dependency]) -> Vec<String> {
     let read = |path: PathBuf| std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let manifests: Vec<(&str, String)> = crates.iter().map(|&krate| (krate, read(dir.join(krate).join("Cargo.toml")))).collect();
     let manifests: Vec<(&str, &str)> = manifests.iter().map(|(krate, text)| (*krate, text.as_str())).collect();
-    faults(&read(dir.join("..").join("Cargo.toml")), &manifests, depends)
+    let workspace = read(dir.join("..").join("Cargo.toml"));
+    let others: Vec<(String, PathBuf, String)> = crates_under(dir).into_iter().filter(|(name, ..)| !crates.contains(&name.as_str())).collect();
+    let others: Vec<(&str, &str)> = others.iter().map(|(name, _, manifest)| (name.as_str(), manifest.as_str())).collect();
+    let mut out = faults(&workspace, &manifests, depends);
+    out.extend(shipped_faults(&workspace, &manifests, &others));
+    out
 }
 
 #[cfg(test)]
@@ -408,6 +494,71 @@ cityloom_street = { path = "crates/cityloom_street", features = ["testing"] }
         }
     }
 
+    /// `shipped_faults` with `cityloom_editor`'s manifest ending in `editor`, beside the crates `others`, each with the
+    /// rest of its manifest.
+    fn shipped(editor: &str, others: &[(&str, &str)]) -> Vec<String> {
+        let editor = manifest("cityloom_editor", editor);
+        let others: Vec<(&str, String)> = others.iter().map(|&(name, rest)| (name, manifest(name, rest))).collect();
+        let others: Vec<(&str, &str)> = others.iter().map(|(name, text)| (*name, text.as_str())).collect();
+        shipped_faults(WORKSPACE, &[("cityloom_editor", &editor)], &others)
+    }
+
+    const SSR: &str = "[dependencies]\nleptos = { version = \"1\", features = [\"ssr\"] }\n";
+
+    #[test]
+    fn what_ships_with_the_editor_turns_on_no_test_feature() {
+        let ssr = "model: turns on the ssr feature of leptos outside [dev-dependencies]";
+        for editor in [
+            "[dependencies]\nmodel = { path = \"../model\" }\n",
+            "[dependencies]\nother = { package = \"model\", path = \"../model\" }\n",
+            "[build-dependencies]\nmodel.path = \"../model\"\n",
+            "[target.'cfg(unix)'.dependencies.model]\npath = \"../model\"\n",
+        ] {
+            assert_eq!(shipped(editor, &[("model", SSR)]), [ssr], "{editor}");
+        }
+        let editor = "[dependencies]\nupper = { path = \"../upper\" }\n";
+        let upper = "[build-dependencies]\nlower = { path = \"../lower\" }\n[dependencies]\nupper = { path = \".\" }\n";
+        let lower = "[features]\ndefault = [\"cityloom_city/testing\"]\n[dependencies]\nrenamed.workspace = true\n";
+        let city = "[dependencies]\nupper = { path = \"../upper\" }\nleptos = { features = [\"testing\"] }\n";
+        assert_eq!(
+            shipped(editor, &[("cityloom_city", city), ("lower", lower), ("upper", upper)]),
+            ["cityloom_city: turns on the testing feature of leptos outside [dev-dependencies]", "lower: the feature default turns on cityloom_city/testing",]
+        );
+    }
+
+    #[test]
+    fn what_does_not_ship_with_the_editor_is_left_alone() {
+        for editor in ["", "[dev-dependencies]\nmodel = { path = \"../model\" }\n", "[dependencies]\nmodel = { git = \"https://example.com/model\" }\n"] {
+            assert_eq!(shipped(editor, &[("model", SSR)]), Vec::<String>::new(), "{editor}");
+        }
+        let server = "[dependencies]\ncityloom_editor = { path = \"../cityloom_editor\" }\n";
+        let model = "[dev-dependencies]\ncityloom_editor = { path = \"../cityloom_editor\" }\nserver = { path = \"../server\" }\n";
+        assert_eq!(shipped("[dependencies]\nmodel = { path = \"../model\" }\n", &[("model", model), ("server", server)]), Vec::<String>::new());
+    }
+
+    #[test]
+    fn what_ships_with_the_editor_does_not_depend_on_it() {
+        let editor = "[dependencies]\nmodel = { path = \"../model\" }\n";
+        for model in [
+            "[dependencies]\ncityloom_editor = { path = \"../cityloom_editor\" }\n",
+            "[build-dependencies]\nother = { package = \"cityloom_editor\", path = \"..\" }\n",
+        ] {
+            assert_eq!(shipped(editor, &[("model", model)]), ["model: depends on cityloom_editor, an editor crate"], "{model}");
+        }
+    }
+
+    #[test]
+    fn a_shipped_crate_that_cannot_be_read_is_a_fault() {
+        let editor = "[dependencies]\nmodel = { path = \"../model\" }\n";
+        assert_eq!(shipped(editor, &[]), ["cityloom_editor: depends on model by a path, and no crate of crates/ has that name"]);
+        assert_eq!(shipped(editor, &[("model", "[dependencies]\na = 1\n")]), ["model: cannot read the dependency a"]);
+        let editor = manifest("cityloom_editor", "");
+        for (broken, fault) in [("[package\n", "broken: its manifest is not TOML"), ("[workspace]\n", "broken: cannot read its package name")] {
+            let found = shipped_faults(WORKSPACE, &[("cityloom_editor", &editor)], &[("broken", broken)]);
+            assert!(found.len() == 1 && found[0].starts_with(fault), "{broken}: {found:?}");
+        }
+    }
+
     #[test]
     fn two_editor_crates_ask_for_the_same_wasm_bindgen() {
         let both = |upper: &str, lower: &str| {
@@ -457,9 +608,22 @@ cityloom_street = { path = "crates/cityloom_street", features = ["testing"] }
 
     #[test]
     fn the_manifests_are_read_from_disk() {
-        let marked = manifest("cityloom_place", "[dependencies]\nrenamed.workspace = true\n");
-        let dir = crates_with("manifests", &[("Cargo.toml", WORKSPACE), ("crates/cityloom_place/Cargo.toml", &marked)]);
-        assert_eq!(broken(&dir.join("crates"), &["cityloom_place"], &[]), ["cityloom_place: depends on cityloom_city, which DEPENDS does not list"]);
+        let marked = manifest("cityloom_place", "[dependencies]\nrenamed.workspace = true\nmodel = { path = \"../group/model\" }\n");
+        let city = manifest("cityloom_city", "");
+        let model = manifest("model", SSR);
+        let dir = crates_with(
+            "manifests",
+            &[
+                ("Cargo.toml", WORKSPACE),
+                ("crates/cityloom_place/Cargo.toml", &marked),
+                ("crates/cityloom_city/Cargo.toml", &city),
+                ("crates/group/model/Cargo.toml", &model),
+            ],
+        );
+        assert_eq!(
+            broken(&dir.join("crates"), &["cityloom_place"], &[]),
+            ["cityloom_place: depends on cityloom_city, which DEPENDS does not list", "model: turns on the ssr feature of leptos outside [dev-dependencies]",]
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
