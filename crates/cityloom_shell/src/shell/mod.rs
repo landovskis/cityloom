@@ -10,8 +10,14 @@ pub mod share_view;
 #[cfg(test)]
 mod tests;
 pub mod tray;
+#[cfg(any(test, feature = "testing"))]
 pub mod view;
+#[cfg(not(any(test, feature = "testing")))]
+mod view;
+#[cfg(any(test, feature = "testing"))]
 pub mod vm;
+#[cfg(not(any(test, feature = "testing")))]
+mod vm;
 
 use crate::shared::i18n::Resources;
 

@@ -37,6 +37,7 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("standards/tests.rs", "test-only"),
     ("archive/tests.rs", "test-only"),
     ("sync/tests.rs", "test-only"),
+    ("sync/testing.rs", "test-only"),
     ("map/view/tests.rs", "test-only"),
     ("junction/view/tests.rs", "test-only"),
     ("junction/model/fixtures.rs", "test-only"),

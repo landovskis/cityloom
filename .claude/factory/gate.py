@@ -130,6 +130,8 @@ WASM_BUILD = [
 # Only the test-writer writes these: the tests, their fixtures, which tier runs a spec and which specs a change runs.
 TEST_FILES = (
     "**/tests.rs",
+    "crates/*/src/across/**",  # the tests that need more than one slice's crate
+    "crates/*/src/sync/testing.rs",  # the sync tests' fake server
     "*/**/tests/**",  # a tests/ folder below the root; the root's tests/e2e/ is named entry by entry
     "tests/e2e/tests/**",
     "tests/e2e/fixtures/**",

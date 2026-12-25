@@ -188,6 +188,7 @@ impl ShellVm {
 
     /// The shell of a page whose notes have `tabs`, by id. What was chosen on an
     /// earlier visit is restored; the region is given to the page's model.
+    #[cfg(any(test, feature = "testing"))]
     pub fn new(
         features: ShellPorts,
         ports: Ports,
@@ -540,6 +541,7 @@ impl ShellVm {
 
     // ---- the notes tabs ----
 
+    #[cfg(any(test, feature = "testing"))]
     pub fn tabs(&self) -> &[String] {
         &self.tabs
     }
@@ -550,6 +552,7 @@ impl ShellVm {
         self.tab.get_untracked()
     }
 
+    #[cfg(any(test, feature = "testing"))]
     pub fn tab(&self) -> String {
         self.tab.get()
     }

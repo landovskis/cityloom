@@ -172,6 +172,9 @@ class TestFiles(unittest.TestCase):
     def test_what_only_the_test_writer_may_change(self):
         for path in [
             "crates/cityloom_editor/src/street/view/tests.rs",
+            "crates/cityloom_editor/src/across/mod.rs",
+            "crates/cityloom_editor/src/across/sync_vm.rs",
+            "crates/cityloom_sync/src/sync/testing.rs",
             "crates/cityloom_model/tests/import.rs",
             "crates/cityloom_server/tests/fixtures/a.json",
             "tests/e2e/tests/street.spec.ts",
@@ -208,6 +211,9 @@ class TestFiles(unittest.TestCase):
             "crates/cityloom_editor/src/guard_sources.rs",
             "crates/cityloom_editor/src/manifest_guard.rs",
             "crates/cityloom_editor/src/shared/contrast.rs",
+            "crates/cityloom_shared/src/shared/contrast.rs",
+            "crates/cityloom_editor/src/across/shell_page.rs",
+            "crates/cityloom_sync/src/sync/testing.rs",
         ]:
             with self.subTest(path):
                 self.assertTrue(gate.is_guarded(path))

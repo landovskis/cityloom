@@ -1,5 +1,5 @@
-//! The sync view-model against a stand-in for the server that keeps the server's rules (revisions, accept or
-//! supersede, tombstones, a floor for 410), and against the manual fake for the order of calls.
+//! The sync view-model over the records that the later slices keep: the tests of `sync` that need those slices, or
+//! `record_sources`, which the composition root puts together.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -12,14 +12,15 @@ use crate::presentation::store::PresentationStore;
 use crate::project::ProjectStore;
 use crate::restriction::model::Rule;
 use crate::restriction::store::RestrictionStore;
-use crate::shared::i18n::{Args, Locale};
+use crate::shared::i18n::Locale;
 use crate::shared::ports::{
-    FakeWorkSync, ManualScheduler, Me, MemoryPhotos, MemoryStorage, Photo, PhotoError, PhotoStore, Ports, RecordingAnnouncer, Storage, WorkAnswer, WorkAsk,
-    WorkCall, WorkError, WorkPage, WorkPushed, WorkPut, WorkRecord, WorkReply, WorkResult, WorkStatus, WorkSync, test_ports_with_time,
+    FakeWorkSync, ManualScheduler, Me, MemoryPhotos, MemoryStorage, Photo, PhotoError, PhotoStore, Ports, RecordingAnnouncer, Storage, WorkAsk, WorkCall,
+    WorkError, WorkPage, WorkPushed, WorkRecord, WorkReply, WorkResult, WorkStatus, test_ports_with_time,
 };
 use crate::sync::model::{self, Change, Id, Kind, Origin, Report};
+use crate::sync::testing::{Device, ServerSim, T0, ada, page};
 use crate::sync::vm::{Status, SyncVm};
-use crate::sync::{RESOURCES, hub, local, text};
+use crate::sync::{hub, local};
 
 /// Where the first project keeps its edits: the sync reads every project's records from its own documents.
 const FIRST_EDITS: &str = "cityloom-edits@first";
@@ -27,196 +28,6 @@ const FIRST_EDITS: &str = "cityloom-edits@first";
 /// The first project's view of a device's storage, where its stores keep its places.
 fn first(storage: &Rc<dyn Storage>) -> Rc<dyn Storage> {
     Rc::new(crate::shared::scoped::ScopedStorage::new(storage.clone(), crate::shared::project_id::FIRST))
-}
-
-#[derive(Clone)]
-pub(crate) struct Row {
-    pub(crate) rev: i64,
-    pub(crate) edited_at: String,
-    deleted: bool,
-    body: Option<Value>,
-    /// The server could not open the body: it comes with `error: "corrupt"` and none.
-    corrupt: bool,
-}
-
-/// The server's rules in memory: one account.
-pub(crate) struct ServerSim {
-    rows: RefCell<BTreeMap<(String, String), Row>>,
-    rev: Cell<i64>,
-    floor: Cell<i64>,
-    storing: Cell<bool>,
-    down: Cell<bool>,
-    /// Pushes fail as `down` does; pulls still answer.
-    fail_pushes: Cell<bool>,
-    /// The copy of the account's work: another one after `cycle`.
-    epoch: RefCell<String>,
-    /// The server's clock, as a stamp; None means no time is ahead of it.
-    now: RefCell<Option<String>>,
-    calls: RefCell<Vec<String>>,
-    /// The account the session cookie in this browser belongs to, as a pull says it; None says nothing.
-    user: RefCell<Option<String>>,
-}
-
-impl ServerSim {
-    pub(crate) fn new() -> Rc<ServerSim> {
-        Rc::new(ServerSim {
-            rows: RefCell::new(BTreeMap::new()),
-            rev: Cell::new(0),
-            floor: Cell::new(0),
-            storing: Cell::new(true),
-            down: Cell::new(false),
-            fail_pushes: Cell::new(false),
-            epoch: RefCell::new("e1".into()),
-            now: RefCell::new(None),
-            calls: RefCell::new(Vec::new()),
-            user: RefCell::new(None),
-        })
-    }
-
-    /// Another device turned storage off and on again: the copy is a new one, with its counter back at 0.
-    fn cycle(&self) {
-        self.rows.borrow_mut().clear();
-        self.rev.set(0);
-        self.floor.set(0);
-        let next = format!("{}+", self.epoch.borrow());
-        *self.epoch.borrow_mut() = next;
-    }
-
-    fn record(key: &(String, String), row: &Row) -> WorkRecord {
-        WorkRecord {
-            kind: key.0.clone(),
-            key: key.1.clone(),
-            rev: row.rev,
-            edited_at: row.edited_at.clone(),
-            deleted: row.deleted,
-            body: row.body.clone(),
-            error: row.corrupt.then(|| "corrupt".to_string()),
-        }
-    }
-
-    /// The live records as `kind/key`.
-    pub(crate) fn live(&self) -> Vec<String> {
-        self.rows.borrow().iter().filter(|(_, r)| !r.deleted).map(|((k, key), _)| format!("{k}/{key}")).collect()
-    }
-
-    pub(crate) fn tombstones(&self) -> usize {
-        self.rows.borrow().values().filter(|r| r.deleted).count()
-    }
-
-    pub(crate) fn row(&self, kind: &str, key: &str) -> Option<Row> {
-        self.rows.borrow().get(&(kind.to_string(), key.to_string())).cloned()
-    }
-
-    fn seed(&self, kind: &str, key: &str, body: Value, at: &str) {
-        self.rev.set(self.rev.get() + 1);
-        self.rows
-            .borrow_mut()
-            .insert((kind.into(), key.into()), Row { rev: self.rev.get(), edited_at: at.into(), deleted: false, body: Some(body), corrupt: false });
-    }
-
-    /// A record whose body the server cannot open (a key that was lost).
-    fn seed_corrupt(&self, kind: &str, key: &str, at: &str) {
-        self.rev.set(self.rev.get() + 1);
-        self.rows.borrow_mut().insert((kind.into(), key.into()), Row { rev: self.rev.get(), edited_at: at.into(), deleted: false, body: None, corrupt: true });
-    }
-
-    /// A tombstone that was purged: the row is gone and a device from before it must resync.
-    fn purge(&self, kind: &str, key: &str) {
-        self.rows.borrow_mut().remove(&(kind.to_string(), key.to_string()));
-        self.rev.set(self.rev.get() + 1);
-        self.floor.set(self.rev.get());
-    }
-
-    fn pulled(&self, ask: WorkAsk) -> Result<WorkPage, WorkError> {
-        if self.down.get() {
-            return Err(WorkError::Unavailable);
-        }
-        if !self.storing.get() {
-            return Err(WorkError::StorageOff);
-        }
-        if ask.epoch.as_ref().is_some_and(|epoch| *epoch != *self.epoch.borrow()) {
-            return Err(WorkError::Reset);
-        }
-        if (ask.start > 0 && ask.start < self.floor.get()) || ask.since > self.rev.get() {
-            return Err(WorkError::Resync);
-        }
-        let mut records: Vec<WorkRecord> =
-            self.rows.borrow().iter().filter(|(_, r)| r.rev > ask.since && (!r.deleted || ask.start > 0)).map(|(k, r)| ServerSim::record(k, r)).collect();
-        records.sort_by_key(|r| r.rev);
-        let more = records.len() > 500;
-        records.truncate(500);
-        let rev = if more { records.last().map_or(self.rev.get(), |r| r.rev) } else { self.rev.get() };
-        Ok(WorkPage { epoch: self.epoch.borrow().clone(), rev, more, records, user: self.user.borrow().clone() })
-    }
-
-    fn pushed(&self, batch: Vec<WorkPut>) -> Result<WorkPushed, WorkError> {
-        if self.down.get() || self.fail_pushes.get() {
-            return Err(WorkError::Unavailable);
-        }
-        if !self.storing.get() {
-            return Err(WorkError::StorageOff);
-        }
-        let mut results = Vec::new();
-        for put in batch {
-            let key = (put.kind.clone(), put.key.clone());
-            let existing = self.rows.borrow().get(&key).cloned();
-            // a time ahead of the server's clock counts as the clock
-            let at = match &*self.now.borrow() {
-                Some(now) if put.edited_at > *now => now.clone(),
-                _ => put.edited_at.clone(),
-            };
-            let accept = existing.as_ref().is_none_or(|row| row.rev == put.base_rev || at > row.edited_at);
-            if accept {
-                self.rev.set(self.rev.get() + 1);
-                let row = Row { rev: self.rev.get(), edited_at: at, deleted: put.deleted, body: put.body.clone(), corrupt: false };
-                self.rows.borrow_mut().insert(key, row.clone());
-                results.push(WorkResult { kind: put.kind, key: put.key, status: WorkStatus::Accepted, rev: row.rev, record: None });
-            } else {
-                let row = existing.expect("superseded means there is a row");
-                results.push(WorkResult {
-                    kind: put.kind,
-                    key: put.key,
-                    status: WorkStatus::Superseded,
-                    rev: row.rev,
-                    record: Some(ServerSim::record(&key, &row)),
-                });
-            }
-        }
-        Ok(WorkPushed { rev: self.rev.get(), results })
-    }
-}
-
-impl WorkSync for ServerSim {
-    fn pull(&self, ask: WorkAsk, done: WorkAnswer<WorkPage>) {
-        let call = if ask.since == ask.start { format!("pull {}", ask.since) } else { format!("pull {} from {}", ask.since, ask.start) };
-        self.calls.borrow_mut().push(call);
-        done(self.pulled(ask));
-    }
-    fn push(&self, batch: Vec<WorkPut>, keepalive: bool, done: WorkAnswer<WorkPushed>) {
-        self.calls.borrow_mut().push(format!("push {} keepalive={keepalive}", batch.len()));
-        done(self.pushed(batch));
-    }
-    fn clear(&self, done: WorkAnswer<()>) {
-        self.calls.borrow_mut().push("clear".into());
-        self.rows.borrow_mut().clear();
-        self.rev.set(0);
-        self.floor.set(0);
-        done(Ok(()));
-    }
-}
-
-/// A page of the server's answer with nothing in it.
-fn page(rev: i64) -> WorkPage {
-    WorkPage { epoch: "e1".into(), rev, more: false, records: vec![], user: None }
-}
-
-/// A browser: its storage, its clock, and a sync view-model talking to `server`.
-pub(crate) struct Device {
-    pub(crate) ports: Ports,
-    pub(crate) storage: Rc<MemoryStorage>,
-    scheduler: Rc<ManualScheduler>,
-    announcer: Rc<RecordingAnnouncer>,
-    pub(crate) vm: Rc<SyncVm>,
 }
 
 /// The sync carries every project: given a project's storage it would prefix that project's wire keys a second time,
@@ -234,13 +45,6 @@ pub(crate) fn device(server: &Rc<ServerSim>, now: u64) -> Device {
     ports.work = server.clone();
     let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     Device { ports, storage, scheduler, announcer, vm }
-}
-
-/// The time the tests start from: 2027-01-15T08:00:00Z.
-pub(crate) const T0: u64 = 1_800_000_000_000;
-
-pub(crate) fn ada() -> Me {
-    Me { id: "ada".into(), display_name: "Ada".into(), store_on_server: Some(true), identities: vec![] }
 }
 
 /// Moves `by` mm from the first piece of street `edge` to the second and writes it, as the editor does. Gives the key.
@@ -270,11 +74,6 @@ fn street_id(key: &str) -> Id {
 
 fn record_of(d: &Device, id: &Id) -> Option<Value> {
     local::read(&crate::record_sources(), &d.ports.storage, id)
-}
-
-#[test]
-fn the_ftl_files_have_the_same_messages_and_variables() {
-    assert_eq!(crate::shared::testing::parity_problems(RESOURCES.en, RESOURCES.fr), Vec::<String>::new());
 }
 
 #[test]
@@ -749,39 +548,6 @@ fn a_device_that_missed_an_off_and_on_again_merges_keeps_its_own_records_and_rem
 }
 
 #[test]
-fn the_server_stand_in_decides_as_the_shared_truth_table_says() {
-    // The file the server's own unit test reads (cityloom_server/src/work.rs): the stand-in cannot drift from the rule.
-    let cases: Vec<Value> = serde_json::from_str(include_str!("../../../cityloom_server/tests/data/accept_rules.json")).unwrap();
-    assert!(cases.len() >= 7, "the table is not empty");
-    let secs = |v: &Value| model::stamp(T0 + v.as_i64().unwrap() as u64 * 1000);
-    for case in cases {
-        let name = case["name"].as_str().unwrap();
-        let server = ServerSim::new();
-        if let Some(row) = case["row"].as_object() {
-            let rev = row["rev"].as_i64().unwrap();
-            server.rev.set(rev);
-            server.rows.borrow_mut().insert(
-                ("street".into(), "a".into()),
-                Row { rev, edited_at: secs(&row["edited_at"]), deleted: false, body: Some(json!({"was": true})), corrupt: false },
-            );
-        }
-        *server.now.borrow_mut() = Some(secs(&case["now"]));
-        let put = WorkPut {
-            kind: "street".into(),
-            key: "a".into(),
-            base_rev: case["put"]["base_rev"].as_i64().unwrap(),
-            edited_at: secs(&case["put"]["edited_at"]),
-            deleted: false,
-            body: Some(json!({"is": true})),
-        };
-        let got = server.pushed(vec![put]).unwrap();
-        let verdict = if got.results[0].status == WorkStatus::Accepted { "accepted" } else { "superseded" };
-        assert_eq!((verdict, got.results[0].rev), (case["verdict"].as_str().unwrap(), case["rev"].as_i64().unwrap()), "{name}");
-        assert_eq!(server.row("street", "a").unwrap().edited_at, secs(&case["at"]), "{name}");
-    }
-}
-
-#[test]
 fn a_failed_apply_does_not_advance_the_revision_and_nothing_is_sent_over_it() {
     hub::reset();
     let server = ServerSim::new();
@@ -1061,20 +827,6 @@ fn a_person_who_never_chose_server_storage_is_never_synced() {
 }
 
 #[test]
-fn the_status_and_the_announcements_are_said_in_both_languages() {
-    let en = crate::shared::testing::i18n_for(Locale::En);
-    let fr = crate::shared::testing::i18n_for(Locale::FrCa);
-    assert_eq!(text::status_text(&en, Status::Off), None);
-    assert_eq!(text::status_text(&en, Status::Synced).as_deref(), Some("Synced"));
-    assert_eq!(text::status_text(&fr, Status::NotSynced).as_deref(), Some("Pas encore synchronisé"));
-    let merged = |i: &crate::shared::i18n::I18n, sent, received| i.tr_now("sync-merged", &Args::new().num("sent", sent).num("received", received));
-    assert_eq!(merged(&en, 1, 0), "Your work was merged with your account: 1 place sent, 0 places received.");
-    assert_eq!(merged(&en, 3, 2), "Your work was merged with your account: 3 places sent, 2 places received.");
-    assert_eq!(merged(&fr, 0, 1), "Votre travail a été fusionné avec votre compte\u{a0}: 0 lieu envoyé, 1 lieu reçu.");
-    assert!(en.missing().is_empty() && fr.missing().is_empty());
-}
-
-#[test]
 fn a_record_the_server_superseded_is_published_so_an_open_editor_reloads_and_is_told_its_change_lost() {
     let (work, _, _, _, _, _) = two_waiting_places();
     let told = Rc::new(RefCell::new(Vec::new()));
@@ -1167,17 +919,6 @@ fn enabling_during_a_run_waits_for_the_run_it_triggers() {
     scheduler.advance(10_000);
     assert!(work.answer(WorkReply::Page(Ok(page(0)))));
     assert_eq!(reports.borrow().len(), 1);
-}
-
-#[test]
-fn the_numbers_and_units_of_the_french_messages_do_not_break_across_lines() {
-    let fr = crate::shared::testing::i18n_for(Locale::FrCa);
-    assert_eq!(
-        fr.tr_now("sync-too-large-bytes", &Args::new()),
-        "Le serveur conserve au plus 16\u{a0}Mo de travail par compte; le reste demeure sur cet appareil seulement."
-    );
-    assert!(fr.tr_now("sync-too-large-records", &Args::new()).contains("5\u{a0}000\u{a0}enregistrements"));
-    assert!(fr.tr_now("sync-too-large-record", &Args::new()).contains("64\u{a0}Ko"));
 }
 
 #[test]
@@ -1322,43 +1063,6 @@ fn a_tab_that_still_believes_in_the_previous_account_does_not_sync_under_the_new
     tab2.vm.refresh();
     assert_eq!(server.calls.borrow().iter().filter(|c| c.starts_with("push")).count(), 1, "the store is not sent again");
     assert_eq!(model::open(&*tab2.storage).unwrap().user.as_deref(), Some("bob"));
-}
-
-#[test]
-fn a_mark_through_a_project_scoped_storage_carries_the_project_in_its_key() {
-    let inner = Rc::new(MemoryStorage::default());
-    let scoped = crate::shared::scoped::ScopedStorage::new(inner.clone(), "p1");
-    assert!(model::mark(&scoped, Kind::Street, "w1", false));
-    let doc = model::open(&scoped).unwrap();
-    assert!(doc.entry(&Id::new(Kind::Street, "p1:w1")).is_some());
-    assert!(doc.entry(&Id::new(Kind::Street, "w1")).is_none());
-
-    let plain = MemoryStorage::default();
-    assert!(model::mark(&plain, Kind::Street, "w1", false));
-    let doc = model::open(&plain).unwrap();
-    assert!(doc.entry(&Id::new(Kind::Street, "w1")).is_some());
-    assert!(doc.entry(&Id::new(Kind::Street, "p1:w1")).is_none());
-}
-
-#[test]
-fn a_mark_whose_wire_key_would_name_another_project_is_not_kept() {
-    let inner = Rc::new(MemoryStorage::default());
-    let first = crate::shared::scoped::ScopedStorage::new(inner.clone(), "first");
-    assert!(!model::mark(&first, Kind::Street, "p-abc:w1", false), "it would travel as project p-abc's w1");
-    assert!(model::open(&first).unwrap().records.is_empty());
-    let other = crate::shared::scoped::ScopedStorage::new(inner.clone(), "p1");
-    assert!(model::mark(&other, Kind::Street, "p-abc:w1", false), "p1:p-abc:w1 comes back as p1's");
-}
-
-#[test]
-fn a_mark_whose_wire_key_the_server_would_refuse_is_not_kept() {
-    // Review Focus 1: a record the server answers 400 for would stop every batch it is in.
-    let inner = Rc::new(MemoryStorage::default());
-    let scoped = crate::shared::scoped::ScopedStorage::new(inner.clone(), "p-0123456789ab");
-    let long = format!("w{}", "1".repeat(189));
-    assert!(!model::mark(&scoped, Kind::Street, &long, false), "p-0123456789ab:{long} is 205 characters");
-    assert!(model::open(&scoped).unwrap().records.is_empty());
-    assert!(model::mark(&*inner, Kind::Street, &long, false), "bare, the same key fits");
 }
 
 /// The project `project`'s own view of the device's storage, as its pages will have it.
@@ -1701,18 +1405,6 @@ fn the_catch_up_pull_keeps_pending_work() {
     d.vm.refresh();
     assert!(record_of(&d, &street_id(&key)).is_some(), "what waited is kept");
     assert!(server.live().contains(&format!("street/{key}")), "and sent");
-}
-
-/// The six kinds every build has known since the sync began; each kind after them raised `KINDS` (CLM-113), so a
-/// device an older build stepped over catches up. A new kind without a raised `KINDS` fails here.
-#[test]
-fn each_kind_after_the_first_six_raises_kinds() {
-    assert_eq!(Kind::ALL.len(), 6 + model::KINDS as usize);
-}
-
-#[test]
-fn a_new_document_needs_no_catch_up() {
-    assert_eq!(model::SyncDoc::new().kinds, model::KINDS);
 }
 
 #[test]
@@ -3069,28 +2761,6 @@ fn a_presentation_takes_back_only_its_own_project_s_removals_of_photos_it_names(
     assert_eq!(held(&*theirs, "p1:p-1"), Some(shot("p-1")));
     assert!(server.row("photo", "p-1").is_some_and(|r| r.deleted));
     assert_eq!(held(&*theirs, "first:p-1"), None);
-}
-
-#[test]
-fn a_removal_waits_only_for_a_server_and_can_be_taken_back_until_sent() {
-    let id = Id::new(Kind::Photo, "p-1");
-    let entry = |pending, deleted, rev| model::Entry { edited_at: model::stamp(T0), pending, deleted, rev, blocked: false };
-    let mut doc = model::SyncDoc::new();
-    doc.records.insert(id.name(), entry(true, true, 3));
-    assert!(!doc.removal_waits(&id), "nothing is synced");
-    doc.user = Some("ada".into());
-    assert!(doc.removal_waits(&id));
-    for (rev, pending) in [(3, false), (0, true)] {
-        doc.records.insert(id.name(), entry(true, true, rev));
-        doc.withdraw_removal(&id);
-        assert_eq!(doc.entry(&id), Some(&entry(pending, false, rev)), "rev {rev}");
-    }
-    for (pending, deleted) in [(false, true), (true, false), (false, false)] {
-        doc.records.insert(id.name(), entry(pending, deleted, 3));
-        assert!(!doc.removal_waits(&id));
-        doc.withdraw_removal(&id);
-        assert_eq!(doc.entry(&id), Some(&entry(pending, deleted, 3)), "not a waiting removal: left as it is");
-    }
 }
 
 #[test]

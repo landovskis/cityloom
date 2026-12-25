@@ -15,13 +15,13 @@ pub mod presentation;
 pub mod project;
 pub mod restriction;
 pub mod share;
-pub mod shell;
-pub mod standards;
 pub mod street;
-pub mod sync;
 pub mod timeline;
 
 pub use cityloom_shared::shared;
+pub use cityloom_shell::shell;
+pub use cityloom_standards::standards;
+pub use cityloom_sync::sync;
 
 use shared::{atlas, json, symbols};
 use wasm_bindgen::prelude::*;
@@ -736,6 +736,9 @@ mod ui_guard;
 
 #[cfg(test)]
 mod atlas_contract;
+
+#[cfg(test)]
+mod across;
 
 #[cfg(test)]
 mod tests {

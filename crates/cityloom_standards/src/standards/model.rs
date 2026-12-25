@@ -1259,10 +1259,10 @@ pub fn note_speeds() -> Option<Said> {
 }
 
 /// Puts the built-in figures back when dropped (a test that activates a profile holds one).
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub struct Restore;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 impl Drop for Restore {
     fn drop(&mut self) {
         set_active(None);
@@ -1270,7 +1270,7 @@ impl Drop for Restore {
 }
 
 /// Activates a profile for the rest of the test.
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub fn activate_for_test(name: &str, standards: Standards) -> Restore {
     set_active(Some(Active { name: Arg::Text(name.to_string()), standards, shipped: None }));
     Restore

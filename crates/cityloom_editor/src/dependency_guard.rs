@@ -782,13 +782,16 @@ fn located(messages: &[String]) -> String {
     messages.iter().map(locate).collect::<Vec<_>>().join("\n")
 }
 
-/// The folders of `src` that are neither a slice nor `shared`, sorted. A hidden one is the system's or an editor's.
+/// The composition root's tests of what spans several slices, a folder of its `src/` that is no slice.
+const ACROSS: &str = "across";
+
+/// The folders of `src` that are neither a slice, `shared` nor `across`, sorted. A hidden one is the system's or an editor's.
 fn unknown_folders(src: &Path) -> Vec<String> {
     let mut unknown = Vec::new();
     for entry in std::fs::read_dir(src).unwrap() {
         let entry = entry.unwrap();
         let name = entry.file_name().into_string().unwrap();
-        if entry.file_type().unwrap().is_dir() && !name.starts_with('.') && name != SHARED && !SLICES.contains(&name.as_str()) {
+        if entry.file_type().unwrap().is_dir() && !name.starts_with('.') && name != SHARED && name != ACROSS && !SLICES.contains(&name.as_str()) {
             unknown.push(name);
         }
     }

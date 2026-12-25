@@ -1,4 +1,6 @@
-# Sync slice (`src/sync/`)
+# Sync slice (`crates/cityloom_sync/src/sync/`)
+
+A crate of its own, `cityloom_sync`, which `cityloom_editor` re-exports (`crate::sync::…` there); paths below that start with `src/` are the editor's. Its `testing` feature, a dev-dependency only, opens `vm`, `testing.rs` (the server stand-in and the browser that syncs with it) and `hub::reset`. The tests that run the view-model over the real records are the editor's, in `src/across/`.
 
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 

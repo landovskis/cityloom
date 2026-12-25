@@ -115,7 +115,7 @@ pub fn stop() {
 }
 
 /// Forgets every listener (tests).
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub fn reset() {
     HUB.with(|h| *h.borrow_mut() = Hub::default());
 }

@@ -157,8 +157,8 @@
       "en": "A standards profile replaces the built-in thresholds that the street, junction and map checks read",
       "fr-CA": "Un profil de normes remplace les seuils intégrés que lisent les vérifications des rues, des jonctions et de la carte",
       "pages": ["street.html", "intersection.html", "map.html"],
-      "owner": "crates/cityloom_editor/src/standards",
-      "code": ["crates/cityloom_editor/src/standards/*.rs"],
+      "owner": "crates/cityloom_standards/src/standards",
+      "code": ["crates/cityloom_standards/src/standards/*.rs"],
       "specs": ["standards"]
     },
     {
@@ -586,7 +586,7 @@
       "owner": "crates/cityloom_server",
       "code": [
         "crates/cityloom_editor/src/account/*.rs",
-        "crates/cityloom_editor/src/shell/session*.rs",
+        "crates/cityloom_shell/src/shell/session*.rs",
         "crates/cityloom_server/src/accounts.rs",
         "crates/cityloom_server/src/auth.rs",
         "crates/cityloom_server/src/flow.rs",
@@ -606,10 +606,12 @@
       "en": "A signed-in person's work is kept on the server and merged between devices, also after working offline",
       "fr-CA": "Le travail d’une personne connectée est conservé sur le serveur et fusionné entre ses appareils, même après un travail hors ligne",
       "pages": ["street.html", "intersection.html", "map.html", "account.html"],
-      "owner": "crates/cityloom_editor/src/sync",
+      "owner": "crates/cityloom_sync/src/sync",
       "code": [
-        "crates/cityloom_editor/src/sync/*.rs",
+        "crates/cityloom_sync/src/sync/*.rs",
+        "crates/cityloom_editor/src/across/sync_*.rs",
         "crates/cityloom_editor/src/*/records.rs",
+        "crates/cityloom_standards/src/*/records.rs",
         "crates/cityloom_shared/src/shared/time.rs",
         "crates/cityloom_server/src/work.rs",
         "crates/cityloom_server/src/db/work.rs"
@@ -621,9 +623,10 @@
       "en": "Every page has the top bar, the settings menu (theme, units, region, keyboard shortcuts), the details panel and the notes tray",
       "fr-CA": "Chaque page a la barre du haut, le menu des réglages (thème, unités, région, raccourcis clavier), le panneau des détails et le tiroir des notes",
       "pages": ["index.html", "about.html", "map.html", "street.html", "intersection.html", "account.html", "timeline.html", "share.html", "compare.html"],
-      "owner": "crates/cityloom_editor/src/shell",
+      "owner": "crates/cityloom_shell/src/shell",
       "code": [
-        "crates/cityloom_editor/src/shell/*.rs",
+        "crates/cityloom_shell/src/shell/*.rs",
+        "crates/cityloom_editor/src/across/shell_*.rs",
         "crates/cityloom_shared/src/shared/units.rs",
         "crates/cityloom_shared/src/shared/shortcut.rs"
       ],
@@ -641,7 +644,7 @@
         "crates/cityloom_editor/src/manifest_guard.rs",
         "crates/cityloom_shared/src/shared/i18n.rs",
         "crates/cityloom_shared/src/shared/said.rs",
-        "crates/cityloom_editor/src/shell/i18n/*.ftl"
+        "crates/cityloom_shell/src/shell/i18n/*.ftl"
       ],
       "specs": ["language"]
     },
