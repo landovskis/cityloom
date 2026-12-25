@@ -3,9 +3,11 @@
 //! send it what the person does.
 
 pub mod add_menu;
+pub mod areas;
 pub mod claims;
 pub mod compare;
 pub mod eye;
+pub mod home;
 pub mod impact;
 pub mod keys;
 pub mod level;
@@ -21,9 +23,6 @@ use std::rc::{Rc, Weak};
 
 use leptos::prelude::*;
 
-use crate::city::binding::{CityBinding, Place, ScenarioPage, scenario_actions};
-use crate::restriction::model::{Finding, Restriction};
-use crate::restriction::store::RestrictionStore;
 use crate::shared::catalogue::Side;
 use crate::shared::catalogue::{KINDS, StreetClass};
 use crate::shared::core::{Core, Presents};
@@ -31,7 +30,7 @@ use crate::shared::i18n::{Args, I18n};
 use crate::shared::keeper::Keeper;
 use crate::shared::ports::Ports;
 use crate::shared::said::{Said, say_now};
-use crate::shared::scenarios::{ScenarioHost, ScenarioState};
+use crate::shared::scenarios::{ScenarioHost, ScenarioPage, ScenarioState, ScenarioStore, scenario_actions};
 use crate::shared::units::Units;
 use crate::street::model::CalmingKindExt;
 use crate::street::model::{
@@ -39,6 +38,8 @@ use crate::street::model::{
     View, ZoneEnd, ZoneRefusal,
 };
 use crate::street::vm::add_menu::{Entry, Item, Topic};
+use crate::street::vm::areas::{AreaCheck, StreetAreas};
+use crate::street::vm::home::StreetHome;
 use crate::street::vm::impact::{Cause, Impact, Input};
 use crate::street::vm::level::Level;
 use crate::street::vm::osm_source::{OsmSource, osm_source};
@@ -76,9 +77,9 @@ pub struct StreetVm {
     ports: Ports,
     i18n: Rc<I18n>,
     keeper: Option<Rc<Keeper>>,
-    binding: Option<CityBinding>,
+    home: Option<Rc<dyn StreetHome>>,
     /// The areas whose outline holds the street, read when the page opened.
-    areas: Vec<Restriction>,
+    areas: Rc<dyn StreetAreas>,
     /// The kind picked for the free stretch (side, start) chosen on a stops row; another stretch starts from the kind
     /// that fits there.
     stop_pick: ArcRwSignal<Option<(Side, i32, StopKind)>>,
@@ -114,7 +115,7 @@ pub struct StreetVm {
     /// The design shown as last opened or kept: a write of the same design changes nothing (choosing a piece asks the
     /// keeper to write too), so where it finds the scenario gone no change was lost.
     kept_design: RefCell<Street>,
-    /// The ways of the kept network, read through the binding the first time the OpenStreetMap section is asked.
+    /// The ways of the kept network, read from the home the first time the OpenStreetMap section is asked.
     source_ways: RefCell<Option<Rc<Vec<SourceWay>>>>,
     /// The street as imported, worked out once when the page opened: the Before its claims are made against. None for a
     /// street that is not of the city, which offers no claim.
@@ -136,33 +137,22 @@ struct Before {
     pick: Pick,
 }
 
-/// The areas whose outline holds the midpoint of the street a page edits, read once when the page opens: none for
-/// a street that is not of the city, or a city that does not say where it lies.
-fn areas_holding(ports: &Ports, binding: Option<&CityBinding>) -> Vec<Restriction> {
-    let Some(CityBinding { store, place: Place::Street(edge) }) = binding else { return Vec::new() };
-    let city = store.open();
-    let (Some(shape), Some(projection)) = (city.street_shape(*edge), crate::city::projection::for_store(store, city.origin_m())) else {
-        return Vec::new();
-    };
-    RestrictionStore::new(ports.storage.clone()).all().into_iter().filter(|r| r.holds(&shape, &projection)).collect()
-}
-
 impl StreetVm {
     /// A street to edit, saying what it says in the language of `i18n` (the one
-    /// instance the shell switches). Bound to a place in the city, what is made
-    /// is written back to it; otherwise it is a sandbox.
-    pub fn new(ports: Ports, i18n: Rc<I18n>, street: Editor, binding: Option<CityBinding>) -> Rc<StreetVm> {
-        let areas = areas_holding(&ports, binding.as_ref());
-        let offers_scenarios = binding.as_ref().is_some_and(|b| b.record().is_some());
+    /// instance the shell switches). With a `home` in the city, what is made
+    /// is written back to it; otherwise it is a sandbox. `areas` are the areas
+    /// whose outline holds the street.
+    pub fn new(ports: Ports, i18n: Rc<I18n>, street: Editor, home: Option<Rc<dyn StreetHome>>, areas: Rc<dyn StreetAreas>) -> Rc<StreetVm> {
+        let offers_scenarios = home.as_ref().is_some_and(|h| h.record().is_some());
         let scenarios = ScenarioState::default();
-        if let Some(b) = &binding {
-            scenarios.list(b.scenarios());
+        if let Some(h) = &home {
+            scenarios.list(h.scenarios());
         }
         let goal = crate::shared::goals::GoalChoice::new(ports.storage.clone());
-        let today_editor = binding.as_ref().and_then(|b| b.street_editor_today());
+        let today_editor = home.as_ref().and_then(|h| h.street_editor_today());
         let today = today_editor.as_ref().map(|e| (e.view(), e.snapshot()));
         let vm = Rc::new_cyclic(|me: &std::rc::Weak<StreetVm>| {
-            let keeper = binding.is_some().then(|| {
+            let keeper = home.is_some().then(|| {
                 let (keep, told) = (me.clone(), me.clone());
                 Keeper::new(
                     ports.scheduler.clone(),
@@ -180,7 +170,7 @@ impl StreetVm {
                 ports,
                 i18n,
                 keeper,
-                binding,
+                home,
                 areas,
                 stop_pick: ArcRwSignal::new(None),
                 calming_pick: ArcRwSignal::new(CalmingKind::Table),
@@ -259,29 +249,20 @@ impl StreetVm {
     }
 
     /// How the street stands against each area it is inside, as it is now: drawn again when the street is edited.
-    pub fn area_checks(&self) -> Vec<Finding> {
-        if self.areas.is_empty() {
-            return Vec::new();
-        }
+    pub fn area_checks(&self) -> Vec<AreaCheck> {
         self.core.version().track();
         self.findings()
     }
 
     /// The same, for a command: nothing is watched.
-    fn findings(&self) -> Vec<Finding> {
-        if self.areas.is_empty() {
-            return Vec::new();
-        }
+    fn findings(&self) -> Vec<AreaCheck> {
         self.findings_for(&self.core.read(|e| e.snapshot()))
     }
 
     /// How `street` (this one, or a copy of it with an edit tried on it) stands against each area the page's street
     /// is inside.
-    fn findings_for(&self, street: &Street) -> Vec<Finding> {
-        if self.areas.is_empty() {
-            return Vec::new();
-        }
-        self.areas.iter().map(|r| Finding::of(r, street)).collect()
+    fn findings_for(&self, street: &Street) -> Vec<AreaCheck> {
+        self.areas.checks(street)
     }
 
     pub fn units(&self) -> Units {
@@ -302,14 +283,13 @@ impl StreetVm {
 
     /// What the OpenStreetMap section says of piece `uid` of the design shown: the piece of the selected stretch's
     /// section, else of the base, as the street is shown. None for a piece it has none of. The kept network's ways
-    /// are read once per page load; without a binding (the sample street) there are none.
+    /// are read once per page load; without a home (the sample street) there are none.
     pub fn osm_source(&self, uid: u32) -> Option<OsmSource> {
         let (street, zone) = self.core.read(|e| (e.snapshot(), e.zone()));
         let holds = |section: &[Segment]| section.iter().any(|p| p.uid == uid);
         let sections = street.sections();
         let section = sections.get(zone).copied().filter(|s| holds(s)).or_else(|| Some(street.segments.as_slice()).filter(|s| holds(s)))?;
-        let ways =
-            Rc::clone(self.source_ways.borrow_mut().get_or_insert_with(|| Rc::new(self.binding.as_ref().map(CityBinding::source_ways).unwrap_or_default())));
+        let ways = Rc::clone(self.source_ways.borrow_mut().get_or_insert_with(|| Rc::new(self.home.as_ref().map(|h| h.source_ways()).unwrap_or_default())));
         let piece = section.iter().find(|p| p.uid == uid)?;
         Some(osm_source(piece, &street, &ways))
     }
@@ -1509,12 +1489,12 @@ impl StreetVm {
     /// under way (a drag was flushed before the sync read the stores, so it is lost only when the city's street
     /// differs from it).
     fn on_synced(&self, changes: &[Change]) {
-        let Some(binding) = &self.binding else { return };
-        if !matches!(binding.place, Place::Street(_)) {
+        let Some(home) = &self.home else { return };
+        if home.edge().is_none() {
             return;
         }
         // Only news of this very street is about it.
-        let Some(own) = binding.record() else { return };
+        let Some(own) = home.record() else { return };
         if !changes.iter().any(|c| c.id == own) {
             return;
         }
@@ -1543,11 +1523,16 @@ impl StreetVm {
         self.ports.announcer.say(&self.with_pick_note(said, pick));
     }
 
+    /// The page's place where it keeps scenarios.
+    fn scenario_home(&self) -> Option<&Rc<dyn StreetHome>> {
+        self.home.as_ref().filter(|_| self.offers_scenarios)
+    }
+
     /// Design `id` (None: the baseline) as the city keeps it now, its history begun there: undo goes back to it and no
     /// further (not to the street as imported, which Start over still gives, as one step undo takes back). What both a
     /// switch and a sync reload show.
     fn open_design(&self, id: Option<u32>) -> Option<Editor> {
-        let mut fresh = self.binding.as_ref()?.street_editor(id)?;
+        let mut fresh = self.home.as_ref()?.street_editor(id)?;
         fresh.begin_history();
         Some(fresh)
     }
@@ -1575,10 +1560,10 @@ impl StreetVm {
 
     /// Writes the street as it now is back to its place in the city.
     fn keep_now(&self) -> bool {
-        let Some(binding) = &self.binding else { return true };
+        let Some(home) = &self.home else { return true };
         let street = self.core.read(|e| e.snapshot());
         let changed = *self.kept_design.borrow() != street;
-        let kept = binding.keep_street_in(street.clone(), self.scenarios.active_now());
+        let kept = home.keep_street_in(street.clone(), self.scenarios.active_now());
         if kept.is_ok() {
             *self.kept_design.borrow_mut() = street;
         }
@@ -1696,7 +1681,7 @@ impl ScenarioHost for StreetVm {
     }
 
     fn compare_href(&self) -> Option<String> {
-        let Some(Place::Street(edge)) = self.binding().map(|b| b.place) else { return None };
+        let edge = self.scenario_home()?.edge()?;
         let b = self.scenarios.active().map(|id| format!("&b={id}")).unwrap_or_default();
         Some(self.link(&format!("compare.html?street={edge}{b}")))
     }
@@ -1723,8 +1708,8 @@ impl ScenarioHost for StreetVm {
 }
 
 impl ScenarioPage for StreetVm {
-    fn binding(&self) -> Option<&CityBinding> {
-        self.binding.as_ref().filter(|_| self.offers_scenarios)
+    fn store(&self) -> Option<&dyn ScenarioStore> {
+        self.scenario_home().map(|h| &**h as &dyn ScenarioStore)
     }
 
     fn flush(&self) {
@@ -1770,11 +1755,12 @@ impl crate::shell::Target for StreetVm {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::city::binding::Place;
+    use crate::city::binding::CityBinding;
     use crate::city::store::CityStore;
     use crate::shared::i18n::Locale;
     use crate::shared::ports::{ManualScheduler, MemoryStorage, RecordingAnnouncer, test_ports_with_time};
     use crate::street::model::StreetExt;
+    use crate::street::vm::areas::NoAreas;
 
     struct Rig {
         vm: Rc<StreetVm>,
@@ -1785,12 +1771,17 @@ mod tests {
 
     fn rig(sample: usize) -> Rig {
         let (ports, said, storage, time) = test_ports_with_time();
-        Rig { vm: StreetVm::new(ports, crate::i18n_for(Locale::En), Editor::new(sample), None), said, time, storage }
+        Rig { vm: StreetVm::new(ports, crate::i18n_for(Locale::En), Editor::new(sample), None, std::rc::Rc::new(NoAreas)), said, time, storage }
     }
 
     fn rig_on(street: crate::street::model::Street) -> Rig {
         let (ports, said, storage, time) = test_ports_with_time();
-        Rig { vm: StreetVm::new(ports, crate::i18n_for(Locale::En), Editor::from_street(&street, &street, 0), None), said, time, storage }
+        Rig {
+            vm: StreetVm::new(ports, crate::i18n_for(Locale::En), Editor::from_street(&street, &street, 0), None, std::rc::Rc::new(NoAreas)),
+            said,
+            time,
+            storage,
+        }
     }
 
     #[test]
@@ -1843,8 +1834,16 @@ mod tests {
         let store = CityStore::sample(ports.storage.clone());
         let edge = store.open().view(0).edges[0].uid;
         let street = store.open().street_editor(edge, 0).unwrap();
-        let binding = CityBinding { store, place: Place::Street(edge) };
-        (Rig { vm: StreetVm::new(ports, crate::i18n_for(Locale::En), street, Some(binding.clone())), said, time, storage }, binding)
+        let binding = CityBinding::street(store, edge);
+        (
+            Rig {
+                vm: StreetVm::new(ports, crate::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding.clone())), std::rc::Rc::new(NoAreas)),
+                said,
+                time,
+                storage,
+            },
+            binding,
+        )
     }
 
     /// The width of the rig's first piece, as the editor holds it.
@@ -1927,7 +1926,13 @@ mod tests {
         assert!(r.vm.apply(|e| e.nudge_width(uid, 100)));
         // this page, and a page opened again on the same street (a reload), each switching to a scenario
         let (ports, _, _, _) = test_ports_with_time();
-        let again = StreetVm::new(ports, crate::i18n_for(Locale::En), binding.street_editor(None).unwrap(), Some(binding.clone()));
+        let again = StreetVm::new(
+            ports,
+            crate::i18n_for(Locale::En),
+            binding.street_editor(None).unwrap(),
+            Some(std::rc::Rc::new(binding.clone())),
+            std::rc::Rc::new(NoAreas),
+        );
         for vm in [&r.vm, &again] {
             assert!(vm.switch_scenario(Some(wider)));
             assert!(!vm.view_now().can_undo, "nothing was done in it since it was shown");
@@ -1977,9 +1982,9 @@ mod tests {
         }
         let way = SourceWay { id: 7, version: Some(3), tags: [("name".to_string(), tag.to_string())].into() };
         assert!(store.keep_network(&Network { ways: vec![way], ..Network::default() }));
-        let binding = CityBinding { store, place: Place::Street(edge) };
+        let binding = CityBinding::street(store, edge);
         let editor = Editor::from_street(&street, &street, 0);
-        let vm = StreetVm::new(ports, crate::i18n_for(Locale::En), editor, Some(binding.clone()));
+        let vm = StreetVm::new(ports, crate::i18n_for(Locale::En), editor, Some(std::rc::Rc::new(binding.clone())), std::rc::Rc::new(NoAreas));
         let uid = street.segments[0].uid;
         (Rig { vm, said, time, storage }, binding, uid)
     }
@@ -2019,7 +2024,7 @@ mod tests {
         street = crate::street::model::zoned(street, &[0, 50_000], 100_000);
         street.zones[1].segments = Some(own);
         let editor = Editor::from_street(&street, &street, 0);
-        let vm = StreetVm::new(r.vm.ports.clone(), crate::i18n_for(Locale::En), editor, r.vm.binding.clone());
+        let vm = StreetVm::new(r.vm.ports.clone(), crate::i18n_for(Locale::En), editor, r.vm.home.clone(), std::rc::Rc::new(NoAreas));
         let way_of = |vm: &StreetVm| match vm.osm_source(uid) {
             Some(OsmSource::AsRead(read) | OsmSource::Edited { read, .. }) => read.ways[0].id,
             other => panic!("{other:?}"),
@@ -2048,7 +2053,7 @@ mod tests {
     }
 
     fn binding_edge(binding: &CityBinding) -> u32 {
-        let Place::Street(edge) = binding.place else { unreachable!() };
+        let edge = binding.edge().unwrap();
         edge
     }
 
@@ -2115,7 +2120,7 @@ mod tests {
 
     #[test]
     fn a_sync_reloads_the_scenario_shown_and_falls_back_to_the_baseline_when_it_is_gone() {
-        use crate::city::scenario::Action;
+        use crate::shared::scenarios::Action;
         use crate::shared::scenarios::ScenarioHost;
         use crate::sync::hub;
         hub::reset();
@@ -2149,7 +2154,7 @@ mod tests {
 
     #[test]
     fn an_edit_of_a_scenario_deleted_elsewhere_shows_the_baseline_says_so_and_leaves_the_storage_warning_for_real_failures() {
-        use crate::city::scenario::Action;
+        use crate::shared::scenarios::Action;
         use crate::shared::scenarios::ScenarioHost;
         let (r, binding) = city_rig();
         let baseline = width(&r);
@@ -2180,7 +2185,7 @@ mod tests {
 
     #[test]
     fn an_action_whose_flush_finds_the_scenario_gone_stops_there_with_the_baseline_shown() {
-        use crate::city::scenario::Action;
+        use crate::shared::scenarios::Action;
         use crate::shared::scenarios::ScenarioHost;
         let actions: [(&str, fn(&StreetVm) -> bool); 5] = [
             ("switch", |vm| vm.switch_scenario(None)),
@@ -2210,7 +2215,7 @@ mod tests {
 
     #[test]
     fn a_scenario_deleted_elsewhere_while_only_a_piece_was_chosen_in_it_says_no_change_was_lost() {
-        use crate::city::scenario::Action;
+        use crate::shared::scenarios::Action;
         use crate::shared::scenarios::ScenarioHost;
         let (r, binding) = city_rig();
         assert!(r.vm.create_scenario("Wider bike lane"));
@@ -2227,7 +2232,7 @@ mod tests {
 
     #[test]
     fn the_baseline_shown_for_a_scenario_deleted_elsewhere_keeps_the_piece_chosen() {
-        use crate::city::scenario::Action;
+        use crate::shared::scenarios::Action;
         use crate::shared::scenarios::ScenarioHost;
         let (r, binding) = city_rig();
         assert!(r.vm.create_scenario("Wider bike lane"));
@@ -2255,8 +2260,9 @@ mod tests {
         let storage: Rc<dyn Storage> = Rc::new(ScopedStorage::new(root.clone(), "p1").only_to_read());
         let store = CityStore::sample(storage.clone());
         let street = store.open().street_editor(edge, 0).unwrap();
-        let binding = CityBinding { store, place: Place::Street(edge) };
-        let vm = StreetVm::new(Ports { storage, ..ports }, crate::i18n_for(Locale::En), street, Some(binding.clone()));
+        let binding = CityBinding::street(store, edge);
+        let vm =
+            StreetVm::new(Ports { storage, ..ports }, crate::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding.clone())), std::rc::Rc::new(NoAreas));
         assert!(vm.scenarios_offered());
         assert!(vm.switch_scenario(Some(id)), "looking at a scenario is choosing, which goes on");
         said.take();
@@ -2278,7 +2284,7 @@ mod tests {
 
     /// Another device's edit of the rig's street, applied to the city.
     fn remote_edit(binding: &CityBinding) {
-        let Place::Street(edge) = binding.place else { unreachable!() };
+        let edge = binding.edge().unwrap();
         let mut s = binding.store.open().street_editor(edge, 0).unwrap().snapshot();
         s.segments[0].width_mm -= 100;
         s.segments[1].width_mm += 100;
@@ -2712,7 +2718,7 @@ mod tests {
     fn what_is_announced_after_an_edit_and_a_refusal_is_said_in_the_language_of_the_page() {
         let (ports, said, _storage, _time) = test_ports_with_time();
         let i18n = crate::i18n_for(Locale::En);
-        let vm = StreetVm::new(ports, i18n.clone(), Editor::new(1), None);
+        let vm = StreetVm::new(ports, i18n.clone(), Editor::new(1), None, std::rc::Rc::new(NoAreas));
         i18n.set(Locale::FrCa);
         let uid = first(&vm);
         assert!(vm.apply(|e| e.remove(uid)));
@@ -2817,6 +2823,7 @@ mod tests {
 
     use crate::restriction::fixtures::{bent_midpoint, bent_store, square};
     use crate::restriction::model::Rule;
+    use crate::restriction::on_street::HeldAreas;
     use crate::restriction::store::RestrictionStore;
 
     /// Bendville's street on its page, with the areas kept first.
@@ -2828,8 +2835,9 @@ mod tests {
             RestrictionStore::new(storage.clone()).add(name, *rule, square([mid[0] + east, mid[1]], 0.0005)).unwrap();
         }
         let street = store.open().street_editor(1, 0).unwrap();
-        let binding = CityBinding { store, place: Place::Street(1) };
-        Rig { vm: StreetVm::new(ports, crate::i18n_for(Locale::En), street, Some(binding)), said, time, storage }
+        let binding = CityBinding::street(store, 1);
+        let areas = Rc::new(HeldAreas::holding(&ports, &binding.store, 1));
+        Rig { vm: StreetVm::new(ports, crate::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding)), areas), said, time, storage }
     }
 
     #[test]
@@ -2837,11 +2845,11 @@ mod tests {
         let r = bendville_rig(&[("Car zone", Rule::CarFree, 0.0), ("Elsewhere", Rule::CarFree, 0.05)]);
         let checks = r.vm.area_checks();
         assert_eq!(checks.len(), 1, "only the area that holds the street's midpoint");
-        assert!(!checks[0].ok());
-        assert_eq!(crate::shared::testing::en(&checks[0].label()), "Area rule: Car zone");
+        assert!(!checks[0].ok);
+        assert_eq!(crate::shared::testing::en(&checks[0].label), "Area rule: Car zone");
         let uid = first(&r.vm);
         assert!(r.vm.apply(|e| e.remove(uid)));
-        assert_eq!(crate::shared::testing::en(&r.vm.area_checks()[0].detail()[1]), "It has a driving lane.");
+        assert_eq!(crate::shared::testing::en(&r.vm.area_checks()[0].detail[1]), "It has a driving lane.");
     }
 
     #[test]
@@ -2860,8 +2868,9 @@ mod tests {
         assert!(store.has_network() && store.open().origin_m().is_none());
         let edge = store.open().view(0).edges[0].uid;
         let street = store.open().street_editor(edge, 0).unwrap();
-        let binding = CityBinding { store, place: Place::Street(edge) };
-        assert!(StreetVm::new(ports, crate::i18n_for(Locale::En), street, Some(binding)).area_checks().is_empty());
+        let binding = CityBinding::street(store, edge);
+        let areas = Rc::new(HeldAreas::holding(&ports, &binding.store, edge));
+        assert!(StreetVm::new(ports, crate::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding)), areas).area_checks().is_empty());
     }
 
     #[test]
@@ -2890,7 +2899,7 @@ mod tests {
         let street = zoned(street, starts, LENGTH);
         let (ports, said, storage, time) = test_ports_with_time();
         let editor = Editor::from_street(&street, &street, 0).with_frame(frame());
-        Rig { vm: StreetVm::new(ports, crate::i18n_for(Locale::En), editor, None), said, time, storage }
+        Rig { vm: StreetVm::new(ports, crate::i18n_for(Locale::En), editor, None, std::rc::Rc::new(NoAreas)), said, time, storage }
     }
 
     fn sample_rig(starts: &[i32]) -> Rig {
@@ -2900,7 +2909,7 @@ mod tests {
     #[test]
     fn splitting_announces_the_edit_and_selects_the_new_section() {
         let (ports, said, _, _) = test_ports_with_time();
-        let vm = StreetVm::new(ports, crate::i18n_for(Locale::En), Editor::new(0).with_frame(frame()), None);
+        let vm = StreetVm::new(ports, crate::i18n_for(Locale::En), Editor::new(0).with_frame(frame()), None, std::rc::Rc::new(NoAreas));
         assert!(vm.split_zone(None));
         assert_eq!(said.take(), ["Step 1. Every metre of the street is used."]);
         let v = vm.view_now();
@@ -2917,8 +2926,8 @@ mod tests {
         let store = CityStore::sample(ports.storage.clone());
         let edge = store.open().view(0).edges[0].uid;
         let street = store.open().street_editor(edge, 0).unwrap().with_frame(None);
-        let binding = CityBinding { store, place: Place::Street(edge) };
-        let vm = StreetVm::new(ports, crate::i18n_for(Locale::En), street, Some(binding.clone()));
+        let binding = CityBinding::street(store, edge);
+        let vm = StreetVm::new(ports, crate::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding.clone())), std::rc::Rc::new(NoAreas));
         assert!(!vm.split_zone(None));
         assert_eq!(said.take(), ["Both ends of this street are cut by the edge of the map, so it can only be changed along its whole length."]);
         assert!(vm.view_now().revisions.is_empty());
@@ -3091,7 +3100,7 @@ mod tests {
     #[test]
     fn a_zone_edit_is_kept_in_the_city_after_the_debounce() {
         let (r, binding) = city_rig();
-        let Place::Street(edge) = binding.place else { unreachable!() };
+        let edge = binding.edge().unwrap();
         assert!(r.vm.split_zone(None));
         r.said.take();
         assert_eq!(binding.store.open().view(0).edited, 0, "not yet");
@@ -3108,7 +3117,7 @@ mod tests {
         hub::reset();
         let (r, binding) = city_rig();
         r.vm.watch_sync();
-        let Place::Street(edge) = binding.place else { unreachable!() };
+        let edge = binding.edge().unwrap();
         assert!(r.vm.split_zone(None));
         assert!(r.vm.split_zone(None));
         r.vm.select_zone(1);
@@ -3141,7 +3150,7 @@ mod tests {
         hub::reset();
         let (r, binding) = city_rig();
         r.vm.watch_sync();
-        let Place::Street(edge) = binding.place else { unreachable!() };
+        let edge = binding.edge().unwrap();
         r.vm.select_calming(0);
         assert_eq!(r.vm.level(), Level::Calming);
         r.vm.flush();
@@ -3162,7 +3171,7 @@ mod tests {
         hub::reset();
         let (r, binding) = city_rig();
         r.vm.watch_sync();
-        let Place::Street(edge) = binding.place else { unreachable!() };
+        let edge = binding.edge().unwrap();
         assert!(r.vm.split_zone(None));
         r.vm.select_zone(1);
         let uid = first(&r.vm);
@@ -3185,7 +3194,7 @@ mod tests {
         hub::reset();
         let (r, binding) = city_rig();
         r.vm.watch_sync();
-        let Place::Street(edge) = binding.place else { unreachable!() };
+        let edge = binding.edge().unwrap();
         let frame = r.vm.read(|e| e.frame()).expect("the city's street has an end to measure from");
         let length = frame.length_mm;
         let (from, to) = (length / 4 / 1_000 * 1_000, length * 3 / 4 / 1_000 * 1_000);
@@ -3218,6 +3227,81 @@ mod tests {
 }
 
 #[cfg(test)]
+mod home_tests {
+    use super::*;
+    use crate::shared::i18n::Locale;
+    use crate::shared::ports::{Storage, test_ports};
+    use crate::shared::scenarios::{Action, ScenarioFailure};
+    use crate::shared::scoped::ScopedStorage;
+    use crate::street::vm::areas::NoAreas;
+
+    /// A home in memory: it holds the streets given to it to keep, and nothing else.
+    #[derive(Default)]
+    struct FakeHome {
+        kept: RefCell<Vec<Street>>,
+    }
+
+    impl ScenarioStore for FakeHome {
+        fn scenarios(&self) -> Vec<(u32, String)> {
+            Vec::new()
+        }
+        fn act(&self, _: Action) -> Result<Option<u32>, ScenarioFailure> {
+            Err(ScenarioFailure::NotKept)
+        }
+    }
+
+    impl StreetHome for FakeHome {
+        fn edge(&self) -> Option<u32> {
+            Some(1)
+        }
+        fn street_editor(&self, _: Option<u32>) -> Option<Editor> {
+            None
+        }
+        fn street_editor_today(&self) -> Option<Editor> {
+            None
+        }
+        fn keep_street(&self, street: Street) -> bool {
+            self.kept.borrow_mut().push(street);
+            true
+        }
+        fn keep_street_in(&self, street: Street, _: Option<u32>) -> Result<(), ScenarioFailure> {
+            self.kept.borrow_mut().push(street);
+            Ok(())
+        }
+        fn claims(&self, _: Option<u32>) -> Option<crate::shared::claims::Choice> {
+            None
+        }
+        fn keep_claims(&self, _: Option<u32>, _: Option<crate::shared::claims::Choice>) -> bool {
+            false
+        }
+        fn source_ways(&self) -> Vec<SourceWay> {
+            Vec::new()
+        }
+        fn record(&self) -> Option<crate::sync::model::Id> {
+            None
+        }
+    }
+
+    #[test]
+    fn an_edit_is_kept_in_the_street_s_home_and_a_read_only_page_keeps_none() {
+        for read_only in [false, true] {
+            let (mut ports, _, root) = test_ports();
+            if read_only {
+                let storage: Rc<dyn Storage> = Rc::new(ScopedStorage::new(root, "p1").only_to_read());
+                ports.storage = storage;
+            }
+            let home = Rc::new(FakeHome::default());
+            let vm = StreetVm::new(ports, crate::i18n_for(Locale::En), Editor::new(0), Some(home.clone()), std::rc::Rc::new(NoAreas));
+            let uid = vm.view_now().segments[0].uid;
+            assert_eq!(vm.apply(|e| e.nudge_width(uid, 100)), !read_only);
+            vm.flush();
+            let kept = if read_only { Vec::new() } else { vec![vm.read(|e| e.snapshot())] };
+            assert_eq!(*home.kept.borrow(), kept, "read only: {read_only}");
+        }
+    }
+}
+
+#[cfg(test)]
 mod curb_tests {
     use super::*;
     use crate::shared::catalogue::Side;
@@ -3225,6 +3309,7 @@ mod curb_tests {
     use crate::shared::ports::{RecordingAnnouncer, test_ports_with_time};
     use crate::street::model::StreetExt;
     use crate::street::model::{Street, Use, ZoneEnd, ZoneFrame};
+    use crate::street::vm::areas::NoAreas;
 
     const LENGTH: i32 = 60_000;
 
@@ -3238,7 +3323,7 @@ mod curb_tests {
         let street = Street::sample(0, Side::Right);
         let (ports, said, _, _) = test_ports_with_time();
         let editor = Editor::from_street(&street, &street, 0).with_frame(Some(ZoneFrame { length_mm: LENGTH, from_end: ZoneEnd::First }));
-        Rig { vm: StreetVm::new(ports, crate::i18n_for(Locale::En), editor, None), said }
+        Rig { vm: StreetVm::new(ports, crate::i18n_for(Locale::En), editor, None, std::rc::Rc::new(NoAreas)), said }
     }
 
     fn side(r: &Rig, s: Side) -> Vec<(Option<usize>, i32, i32)> {
@@ -3264,7 +3349,7 @@ mod curb_tests {
         assert!(v.curb.sides.iter().all(|s| s.selected.is_none()));
         let street = Street::sample(3, Side::Right);
         let (ports, _, _, _) = test_ports_with_time();
-        let vm = StreetVm::new(ports, crate::i18n_for(Locale::En), Editor::from_street(&street, &street, 0).with_frame(None), None);
+        let vm = StreetVm::new(ports, crate::i18n_for(Locale::En), Editor::from_street(&street, &street, 0).with_frame(None), None, std::rc::Rc::new(NoAreas));
         assert!(vm.view_now().curb.sides.is_empty(), "no parking or loading lane: no strip");
     }
 
@@ -3470,6 +3555,7 @@ mod stop_tests {
     use crate::shared::ports::{RecordingAnnouncer, test_ports_with_time};
     use crate::street::model::StreetExt;
     use crate::street::model::{Piece, Street, Use, ZoneEnd, ZoneFrame};
+    use crate::street::vm::areas::NoAreas;
 
     const LENGTH: i32 = 60_000;
 
@@ -3494,7 +3580,7 @@ mod stop_tests {
         let region = REGIONS.iter().position(|r| r.drive_side == Side::Right).unwrap();
         let (ports, said, _, _) = test_ports_with_time();
         let editor = Editor::from_street(street, street, region).with_frame(frame_mm.map(|length_mm| ZoneFrame { length_mm, from_end: ZoneEnd::First }));
-        Rig { vm: StreetVm::new(ports, crate::i18n_for(locale), editor, None), said }
+        Rig { vm: StreetVm::new(ports, crate::i18n_for(locale), editor, None, std::rc::Rc::new(NoAreas)), said }
     }
 
     fn rig(pieces: &[(&str, i32, Option<usize>)]) -> Rig {
@@ -3929,6 +4015,7 @@ mod calming_tests {
     use crate::street::model::CalmingKindExt;
     use crate::street::model::StreetExt;
     use crate::street::model::{Street, ZoneEnd, ZoneFrame};
+    use crate::street::vm::areas::NoAreas;
 
     const LENGTH: i32 = 60_000;
 
@@ -3941,7 +4028,7 @@ mod calming_tests {
         let street = Street::sample(0, Side::Right);
         let (ports, said, _, _) = test_ports_with_time();
         let editor = Editor::from_street(&street, &street, 0).with_frame(Some(ZoneFrame { length_mm: LENGTH, from_end: ZoneEnd::First }));
-        Rig { vm: StreetVm::new(ports, crate::i18n_for(locale), editor, None), said }
+        Rig { vm: StreetVm::new(ports, crate::i18n_for(locale), editor, None, std::rc::Rc::new(NoAreas)), said }
     }
 
     fn rig() -> Rig {
@@ -3966,7 +4053,7 @@ mod calming_tests {
         assert_eq!(cells(&rig()), [(None, 0, LENGTH)]);
         let street = Street::sample(0, Side::Right);
         let (ports, _, _, _) = test_ports_with_time();
-        let vm = StreetVm::new(ports, crate::i18n_for(Locale::En), Editor::from_street(&street, &street, 0), None);
+        let vm = StreetVm::new(ports, crate::i18n_for(Locale::En), Editor::from_street(&street, &street, 0), None, std::rc::Rc::new(NoAreas));
         assert!(vm.view_now().calming_strip.cells.is_empty());
     }
 
@@ -4195,6 +4282,7 @@ mod green_tests {
     use crate::shared::ports::{RecordingAnnouncer, test_ports_with_time};
     use crate::street::model::StreetExt;
     use crate::street::model::{GreenForm, GreenKind, Piece, Street, TreeSize, ZoneEnd, ZoneFrame};
+    use crate::street::vm::areas::NoAreas;
 
     const LENGTH: i32 = 60_000;
 
@@ -4213,7 +4301,7 @@ mod green_tests {
         let region = REGIONS.iter().position(|r| r.drive_side == Side::Right).unwrap();
         let (ports, said, _, _) = test_ports_with_time();
         let editor = Editor::from_street(&street, &street, region).with_frame(length_mm.map(|length_mm| ZoneFrame { length_mm, from_end: ZoneEnd::First }));
-        Rig { vm: StreetVm::new(ports, crate::i18n_for(Locale::En), editor, None), said }
+        Rig { vm: StreetVm::new(ports, crate::i18n_for(Locale::En), editor, None, std::rc::Rc::new(NoAreas)), said }
     }
 
     fn rig() -> Rig {
@@ -4591,6 +4679,7 @@ mod level_tests {
     use crate::shared::ports::test_ports_with_time;
     use crate::street::model::StreetExt;
     use crate::street::model::{CalmingKind, GreenForm, GreenKind, StopKind, Street, Use, ZoneEnd, ZoneFrame};
+    use crate::street::vm::areas::NoAreas;
     use crate::street::vm::level::Level;
 
     /// The sample street (parking on both sides), 60 m long and anchored, so its strips can hold things.
@@ -4598,7 +4687,7 @@ mod level_tests {
         let street = Street::sample(0, Side::Right);
         let (ports, _, _, _) = test_ports_with_time();
         let editor = Editor::from_street(&street, &street, 0).with_frame(Some(ZoneFrame { length_mm: 60_000, from_end: ZoneEnd::First }));
-        StreetVm::new(ports, crate::i18n_for(locale), editor, None)
+        StreetVm::new(ports, crate::i18n_for(locale), editor, None, std::rc::Rc::new(NoAreas))
     }
 
     fn vm() -> Rc<StreetVm> {
@@ -4721,7 +4810,7 @@ mod level_tests {
                 let street = Street::sample(sample, Side::Right);
                 let (ports, _, _, _) = test_ports_with_time();
                 let editor = Editor::from_street(&street, &street, 0).with_frame(Some(ZoneFrame { length_mm: 60_000, from_end: ZoneEnd::First }));
-                let vm = StreetVm::new(ports, crate::i18n_for(Locale::En), editor, None);
+                let vm = StreetVm::new(ports, crate::i18n_for(Locale::En), editor, None, std::rc::Rc::new(NoAreas));
                 vm.select_stop(side, 0);
                 vm.select_curb(side, 0);
                 vm.select_calming(0);
@@ -4773,6 +4862,7 @@ mod add_menu_tests {
     use crate::shared::ports::{RecordingAnnouncer, test_ports_with_time};
     use crate::street::model::{CalmingKindExt, GreenKind, Piece, Street, StreetExt, ZoneEnd, ZoneFrame};
     use crate::street::vm::add_menu::{Entry, Item, Topic, insert_index};
+    use crate::street::vm::areas::NoAreas;
 
     struct Rig {
         vm: Rc<StreetVm>,
@@ -4783,7 +4873,7 @@ mod add_menu_tests {
         let region = REGIONS.iter().position(|r| r.drive_side == Side::Right).unwrap();
         let (ports, said, _, _) = test_ports_with_time();
         let editor = Editor::from_street(street, street, region).with_frame(Some(ZoneFrame { length_mm: 60_000, from_end: ZoneEnd::First }));
-        Rig { vm: StreetVm::new(ports, crate::i18n_for(locale), editor, None), said }
+        Rig { vm: StreetVm::new(ports, crate::i18n_for(locale), editor, None, std::rc::Rc::new(NoAreas)), said }
     }
 
     /// The sample street (parking on both sides), 60 m long and anchored, so its strips can hold things.
@@ -4970,13 +5060,14 @@ mod add_menu_tests {
 #[cfg(test)]
 mod read_only_tests {
     use super::*;
-    use crate::city::binding::Place;
+    use crate::city::binding::CityBinding;
     use crate::city::store::CityStore;
     use crate::shared::catalogue::{Side, kind_index};
     use crate::shared::i18n::Locale;
     use crate::shared::ports::{ManualScheduler, MemoryStorage, RecordingAnnouncer, Storage, test_ports_with_time};
     use crate::shared::scoped::ScopedStorage;
     use crate::street::model::{GreenKind, Template};
+    use crate::street::vm::areas::NoAreas;
 
     struct Rig {
         vm: Rc<StreetVm>,
@@ -5005,8 +5096,8 @@ mod read_only_tests {
         let view: Rc<dyn Storage> = Rc::new(ScopedStorage::new(storage.clone(), "p1").only_to_read());
         let store = CityStore::sample(view.clone());
         let street = store.open().street_editor(edge, 0).unwrap();
-        let binding = CityBinding { store, place: Place::Street(edge) };
-        let vm = StreetVm::new(Ports { storage: view, ..ports }, crate::i18n_for(locale), street, Some(binding));
+        let binding = CityBinding::street(store, edge);
+        let vm = StreetVm::new(Ports { storage: view, ..ports }, crate::i18n_for(locale), street, Some(std::rc::Rc::new(binding)), std::rc::Rc::new(NoAreas));
         Rig { vm, said, time, storage }
     }
 
@@ -5035,7 +5126,7 @@ mod read_only_tests {
     fn the_street_says_it_is_read_only_and_one_opened_to_edit_is_not() {
         assert!(rig().vm.read_only());
         let (ports, ..) = test_ports_with_time();
-        assert!(!StreetVm::new(ports, crate::i18n_for(Locale::En), Editor::new(0), None).read_only());
+        assert!(!StreetVm::new(ports, crate::i18n_for(Locale::En), Editor::new(0), None, std::rc::Rc::new(NoAreas)).read_only());
     }
 
     /// The hint under the drawing names only the keys that work: shown read-only, the arrows that choose.
@@ -5043,7 +5134,7 @@ mod read_only_tests {
     fn the_focus_hint_names_only_what_the_keys_still_do() {
         assert_eq!(rig().vm.focus_hint_key(), "st-focus-hint-read-only");
         let (ports, ..) = test_ports_with_time();
-        assert_eq!(StreetVm::new(ports, crate::i18n_for(Locale::En), Editor::new(0), None).focus_hint_key(), "st-focus-hint");
+        assert_eq!(StreetVm::new(ports, crate::i18n_for(Locale::En), Editor::new(0), None, std::rc::Rc::new(NoAreas)).focus_hint_key(), "st-focus-hint");
         let tr = |locale| crate::i18n_for(locale).tr_now("st-focus-hint-read-only", &crate::shared::i18n::Args::new());
         assert_eq!(tr(Locale::En), "Arrows select.");
         assert_eq!(tr(Locale::FrCa), "Les flèches sélectionnent.");

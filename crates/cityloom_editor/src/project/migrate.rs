@@ -17,10 +17,10 @@ use serde_json::Value;
 
 use crate::city::edits::{self, EDITS_KEY, JUNCTIONS, STREETS};
 use crate::city::store::AREA_KEY;
-use crate::place::area::{Area, default_area, is_montreal};
 use crate::project::model::{Project, clean_name};
 use crate::project::store::ProjectStore;
 use crate::restriction::store::{RESTRICTIONS_KEY, RestrictionStore};
+use crate::shared::area::{Area, default_area, is_montreal};
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::ports::Storage;
 use crate::shared::project_id::{FIRST, round_trips};

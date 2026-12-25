@@ -298,7 +298,7 @@ mod tests {
         use crate::shared::ports::{WorkAsk, WorkCall, WorkPage, WorkReply};
         crate::sync::hub::reset();
         let (vm, t) = vm(Locale::En);
-        vm.set_sync(crate::sync::SyncVm::new(t.ports.clone(), crate::i18n_for(Locale::En)));
+        vm.set_sync(crate::sync::SyncVm::new(t.ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources())));
         vm.start();
         assert_eq!(vm.sync_status(), None, "nothing is synced before it is known");
         t.account.answer(AccountReply::Me(Ok(Me { store_on_server: Some(true), ..me("Ada") })));
@@ -316,7 +316,7 @@ mod tests {
         use crate::shared::ports::{WorkAsk, WorkCall, WorkPage, WorkReply};
         crate::sync::hub::reset();
         let (vm, t) = vm(Locale::En);
-        vm.set_sync(crate::sync::SyncVm::new(t.ports.clone(), crate::i18n_for(Locale::En)));
+        vm.set_sync(crate::sync::SyncVm::new(t.ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources())));
         vm.start();
         t.account.answer(AccountReply::Me(Ok(Me { id: "ada".into(), store_on_server: Some(true), ..me("Ada") })));
         // signed in as Bob in another tab meanwhile: the server answers for Bob
@@ -333,7 +333,7 @@ mod tests {
         crate::sync::hub::reset();
         for choice in [None, Some(false)] {
             let (vm, t) = vm(Locale::En);
-            vm.set_sync(crate::sync::SyncVm::new(t.ports.clone(), crate::i18n_for(Locale::En)));
+            vm.set_sync(crate::sync::SyncVm::new(t.ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources())));
             vm.start();
             t.account.answer(AccountReply::Me(Ok(Me { store_on_server: choice, ..me("Ada") })));
             assert_eq!((t.work.calls(), vm.sync_status()), (vec![], None), "{choice:?}");

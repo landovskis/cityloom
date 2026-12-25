@@ -7,13 +7,12 @@ use std::rc::{Rc, Weak};
 
 use leptos::prelude::*;
 
-use crate::city::store::CityStore;
-use crate::place::area::{Area, tiles_of};
-use crate::place::tiles::{Index, index_url};
 use crate::presentation::offline::{Readiness, files_to_keep, readiness};
 use crate::presentation::text::readiness_text;
+use crate::shared::area::{Area, tiles_of};
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::ports::{KeepFailure, Ports};
+use crate::shared::tiles::{Index, index_url};
 
 #[derive(Clone, PartialEq)]
 struct State {
@@ -51,9 +50,8 @@ pub struct OfflineVm {
 }
 
 impl OfflineVm {
-    /// Over the project `ports.storage` keeps, in the words of `i18n`.
-    pub fn new(ports: Ports, i18n: Rc<I18n>) -> Rc<OfflineVm> {
-        let area = CityStore::current(ports.storage.clone()).area().clone();
+    /// Over the project `ports.storage` keeps, whose area is `area`, in the words of `i18n`.
+    pub fn new(ports: Ports, i18n: Rc<I18n>, area: Area) -> Rc<OfflineVm> {
         let build = ports.page.build();
         // a page that names no build has no worker
         let readiness = match !build.is_empty() && ports.offline.available() {

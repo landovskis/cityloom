@@ -13,27 +13,27 @@ pages beside it. The paths of the editor's files are relative to `crates/cityloo
 
 The code is organised by feature, one folder per slice, not by layer. New code goes in the slice that owns the feature.
 
-| Slice           | What it holds                                                                                                                                                                                                                                                                          |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `account/`      | The Account page: linked sign-ins, where the work is kept, deleting the account.                                                                                                                                                                                                       |
-| `archive/`      | The design archive: export and import of a project's edits, area rules and presentation, photos included, as one file.                                                                                                                                                                 |
-| `city/`         | The city: its layout, its storage, its projection onto the earth, the edits document and the import of a network.                                                                                                                                                                      |
-| `junction/`     | The junction editor, with its geometry, its 2.5D drawing, stops and signals, and its half of the comparison page.                                                                                                                                                                      |
-| `map/`          | The city map drawn by MapLibre, the Area rules panel, the network checks, the design review report, and the About page's city.                                                                                                                                                         |
-| `place/`        | Where a city comes from: the metropolitan areas, the places a project can be made in and their search, the tile index, and getting and cutting out the roads of the place a project opens on, from the tiles or from the server.                                                       |
-| `presentation/` | Presentation mode: the project's presentation (its words, places and photos), its storage and its panel on the map.                                                                                                                                                                    |
-| `project/`      | The projects: the list on the home page, which project a page is opened in (`context.rs`), the copies of shared designs (`copies.rs`) and the move of the work from before projects (`migrate.rs`).                                                                                    |
-| `restriction/`  | The rules declared over an area of the map.                                                                                                                                                                                                                                            |
-| `share/`        | Sharing a project by a link: the share format, the share page (making a project's links, opening one) and its calls to the server.                                                                                                                                                     |
-| `shared/`       | The kernel: catalogue, units, ports, translations, `Said`, the comparison page's frame (`compare.rs`, `compare_view.rs`), a place's scenarios (`scenarios.rs`), a project's storage (`scoped.rs`) and the disabled controls of a read-only page (`locked.rs`). It depends on no slice. |
-| `shell/`        | What every page shares: the settings menu, the details and notes panels, the language switch, the Sign in menu (`session.rs`), the header's Share menu (`share.rs`) and making a copy of a shared design one of the person's projects.                                                 |
-| `standards/`    | Standards profiles: local thresholds that the street, junction and map checks and the report read in place of the built-in ones.                                                                                                                                                       |
-| `street/`       | The street editor, and its half of the comparison page.                                                                                                                                                                                                                                |
-| `sync/`         | Keeps a signed-in person's work on the server, when they chose it, and merges it between devices.                                                                                                                                                                                      |
-| `timeline/`     | A project's milestones and their page, `timeline.html`.                                                                                                                                                                                                                                |
+| Slice           | What it holds                                                                                                                                                                                                                                                                                                                                |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `account/`      | The Account page: linked sign-ins, where the work is kept, deleting the account.                                                                                                                                                                                                                                                             |
+| `archive/`      | The design archive: export and import of a project's edits, area rules and presentation, photos included, as one file.                                                                                                                                                                                                                       |
+| `city/`         | The city: its layout, its storage, its projection onto the earth, the edits document and the import of a network.                                                                                                                                                                                                                            |
+| `junction/`     | The junction editor, with its geometry, its 2.5D drawing, stops and signals, and its half of the comparison page.                                                                                                                                                                                                                            |
+| `map/`          | The city map drawn by MapLibre, the Area rules panel, the network checks, the design review report, and the About page's city.                                                                                                                                                                                                               |
+| `place/`        | Where a city comes from: the places a project can be made in and their search, the tile index, and getting and cutting out the roads of the place a project opens on, from the tiles or from the server.                                                                                                                                     |
+| `presentation/` | Presentation mode: the project's presentation (its words, places and photos), its storage and its panel on the map.                                                                                                                                                                                                                          |
+| `project/`      | The projects: the list on the home page, which project a page is opened in (`context.rs`), the copies of shared designs (`copies.rs`), the move of the work from before projects (`migrate.rs`) and getting a page’s roads before it opens the city (`loading.rs`).                                                                          |
+| `restriction/`  | The rules declared over an area of the map.                                                                                                                                                                                                                                                                                                  |
+| `share/`        | Sharing a project by a link: the share format, the share page (making a project's links, opening one) and its calls to the server.                                                                                                                                                                                                           |
+| `shared/`       | The kernel: catalogue, units, ports, a city’s area and the metropolitan areas (`area.rs`), translations, `Said`, the comparison page's frame (`compare.rs`, `compare_view.rs`), a place's scenarios (`scenarios.rs`), a project's storage (`scoped.rs`) and the disabled controls of a read-only page (`locked.rs`). It depends on no slice. |
+| `shell/`        | What every page shares: the settings menu, the details and notes panels, the language switch, the Sign in menu (`session.rs`), the header's Share menu (`share.rs`) and making a copy of a shared design one of the person's projects.                                                                                                       |
+| `standards/`    | Standards profiles: local thresholds that the street, junction and map checks and the report read in place of the built-in ones.                                                                                                                                                                                                             |
+| `street/`       | The street editor, and its half of the comparison page.                                                                                                                                                                                                                                                                                      |
+| `sync/`         | Keeps a signed-in person's work on the server, when they chose it, and merges it between devices.                                                                                                                                                                                                                                            |
+| `timeline/`     | A project's milestones and their page, `timeline.html`.                                                                                                                                                                                                                                                                                      |
 
-A slice may use another slice's `model`, the modules open to every slice (`city::store`, `city::binding`,
-`city::projection`, `city::edits`, `restriction::store`, `place::area` and `place::Bounds`, and `sync::hub`) and
+A slice may use another slice's `model`, the modules open to every slice (`city::store`,
+`city::projection`, `city::edits`, `restriction::store` and `sync::hub`) and
 `shared`. It never uses another slice's view-model, views or text, nor its other modules, except where
 [`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/cityloom_editor/src/dependency_guard.rs) allows it (see [The guards](../testing/levels.md#the-guards)). `shared` uses no slice.
 `lib.rs` is the composition root: it may use any slice, and a page made of several slices is put together there (see
@@ -49,10 +49,13 @@ The guard fails on a use of another slice that no entry allows, on an entry that
 blank reason, and on a folder of `src/` that is not in its `SLICES` list: a new slice goes into `SLICES`. Test code is
 exempt: an item under `#[cfg(test)]`, and a file whose `mod` declaration is under it.
 
-The guard reads names, not resolved items: an item that a slice re-exports counts as that slice's. It accepts cycles
-between slices. Its header comment lists every limit. It does not hold two narrower habits either. `sync::model` uses
+The guard reads names, not resolved items: an item that a slice re-exports counts as that slice's. The slices also have
+an order, and none uses one later in it, so no two slices use each other (the root `CLAUDE.md` lists the order). Its
+header comment lists every limit. It does not hold two narrower habits either. `sync::model` uses
 no other slice, only `shared` and the sync's own hub; the stores and the editors use it (`Id`, `Kind`, `Change`,
-`Origin`, `Report`, `mark`). The street, junction, city and map slices use
+`Origin`, `Report`, `mark`). The sync itself uses no
+slice: it reads and writes each kind of record through a port (`sync::source`), which the slice that keeps the records
+implements in its `records.rs`; `lib.rs` puts the sources together. The street, junction, city and map slices use
 `standards::model`.
 
 ## Layers inside a slice
@@ -90,24 +93,24 @@ machines with tests. The map page is the exception: it draws with MapLibre and n
 
 Each page of `web/` has a script that loads the editor's module and calls its entry point:
 
-| Page                | Script        | Entry point                                                                                  |
-| ------------------- | ------------- | -------------------------------------------------------------------------------------------- |
-| `index.html`        | `home.js`     | `mount_projects` (`lib.rs`): the person's projects.                                          |
-| `about.html`        | `about.js`    | `mount_about` (`lib.rs`), then `prepare_city` and `mount_city`: About CityLoom.              |
-| `map.html`          | `map.js`      | `mount_map` (`map/mod.rs`).                                                                  |
-| `street.html`       | `app.js`      | `open_street` and `mount_street_page` (`street/mod.rs`), `mount_standards` (`lib.rs`).       |
-| `intersection.html` | `junction.js` | `enter_junction`, `open_junction` and `mount_page` (`junction/mod.rs`).                      |
-| `account.html`      | `account.js`  | `mount_account` (`account/mod.rs`).                                                          |
-| `timeline.html`     | `timeline.js` | `mount_timeline` (`lib.rs`): a project's milestones.                                         |
-| `share.html`        | `share.js`    | `mount_share` (`lib.rs`): a project's share links, or a share link being opened.             |
-| `compare.html`      | `compare.js`  | `mount_compare` (`lib.rs`): two designs of one street or junction.                           |
-| `present.html`      | `present.js`  | `prepare_present`, then `mount_present` (`lib.rs`): the project's presentation, full screen. |
+| Page                | Script        | Entry point                                                                                       |
+| ------------------- | ------------- | ------------------------------------------------------------------------------------------------- |
+| `index.html`        | `home.js`     | `mount_projects` (`lib.rs`): the person's projects.                                               |
+| `about.html`        | `about.js`    | `mount_about` (`lib.rs`), then `prepare_city` and `mount_city`: About CityLoom.                   |
+| `map.html`          | `map.js`      | `mount_map` (`lib.rs`).                                                                           |
+| `street.html`       | `app.js`      | `open_street` (`lib.rs`), `mount_street_page` (`street/mod.rs`) and `mount_standards` (`lib.rs`). |
+| `intersection.html` | `junction.js` | `enter_junction`, `open_junction` (`lib.rs`) and `mount_page` (`junction/mod.rs`).                |
+| `account.html`      | `account.js`  | `mount_account` (`lib.rs`).                                                                       |
+| `timeline.html`     | `timeline.js` | `mount_timeline` (`lib.rs`): a project's milestones.                                              |
+| `share.html`        | `share.js`    | `mount_share` (`lib.rs`): a project's share links, or a share link being opened.                  |
+| `compare.html`      | `compare.js`  | `mount_compare` (`lib.rs`): two designs of one street or junction.                                |
+| `present.html`      | `present.js`  | `prepare_present`, then `mount_present` (`lib.rs`): the project's presentation, full screen.      |
 
 `credits.html` loads no module. Each script but `present.js` (the presentation has no top bar) then mounts the shell (`mount_shell`). Its target is a `shell::Target`, which
 `StreetVm`, `JunctionVm` and `MapVm` implement; the About page hands it its city's `MapVm`. The home, timeline, share
 and Account pages, and a junction that cannot be drawn, hand it a `shell::Bare`; the comparison page hands it a
 `CompareTarget` over one. The pages that open the city
-(`about.js`, `map.js`, `app.js`, `junction.js`, `compare.js` and `present.js`) call `prepare_city` (`place/mod.rs`; `present.js`
+(`about.js`, `map.js`, `app.js`, `junction.js`, `compare.js` and `present.js`) call `prepare_city` (`lib.rs`, which runs `project/loading.rs`; `present.js`
 calls `prepare_present`, `lib.rs`, the same in the presentation's language) before they open it: it
 gets the roads of the area the person is working in, unless they are already kept.
 
@@ -119,7 +122,7 @@ comparison pages are put together there too, and `i18n_for` registers every slic
 
 A page in no project that syncs first runs `project::migrate::move_legacy_work`, which moves the work from before
 projects into the first project: the home page (through `ProjectsVm::new_with`), the About page, the Account page
-(`account/mod.rs`) and the share page when it opens a link.
+(`lib.rs`, `mount_account`) and the share page when it opens a link.
 
 A page of a project opens inside it (`project::context::open_page`): the project its address names with
 `?project=<id>`, else the one opened last. Where there is none, the page goes to `index.html?missing=1`. The links to

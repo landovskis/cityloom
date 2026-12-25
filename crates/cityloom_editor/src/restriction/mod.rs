@@ -1,9 +1,11 @@
 //! Area restrictions: a traffic rule over an outline the resident draws on the map, kept in its own document, and
 //! the streets inside checked against it. The model, the drawing and the document live here; the map page's tab
-//! is the map slice's (`map::vm::areas`), and the street page reads the model and the store.
+//! is the map slice's (`map::vm::areas`), and the street page is given its area checks (`on_street`).
 
 pub mod draw;
 pub mod model;
+pub mod on_street;
+pub mod records;
 pub mod store;
 
 use crate::shared::i18n::Resources;
@@ -23,8 +25,8 @@ pub(crate) mod fixtures {
 
     use crate::city::projection::{self, Projection};
     use crate::city::store::CityStore;
-    use crate::place::area::Area;
     use crate::restriction::model::{LonLat, midpoint};
+    use crate::shared::area::Area;
     use crate::shared::ports::Storage;
 
     /// One street of two driving lanes that bends: east for 80 m, then north-east to 100 m east and 50 m north.

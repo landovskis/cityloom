@@ -16,7 +16,7 @@ use crate::presentation::offline_vm::OfflineVm;
 use crate::presentation::photos::photo_id;
 use crate::presentation::store::{PresentationStore, RECORD};
 use crate::presentation::text::{gone_name, language_code, unread_name};
-use crate::project::copies::is_copy;
+use crate::shared::area::Area;
 use crate::shared::i18n::{Args, I18n, Locale};
 use crate::shared::ports::{Photo, PhotoError, Ports};
 use crate::shared::project_id::photo_key;
@@ -117,6 +117,9 @@ fn held(p: &Presentation, id: &str) -> bool {
 /// Where the city the places are in comes from; none where its roads cannot be read.
 type CitySource = Rc<dyn Fn() -> Option<City>>;
 
+/// Whether the project is a copy of a shared design, asked when it matters.
+pub type Copied = Rc<dyn Fn() -> bool>;
+
 pub struct PanelVm {
     ports: Ports,
     i18n: Rc<I18n>,
@@ -138,6 +141,7 @@ pub struct PanelVm {
     /// For the answers of the photo ports, which may come later.
     me: Weak<PanelVm>,
     offline: Rc<OfflineVm>,
+    copied: Copied,
 }
 
 impl PanelVm {
@@ -157,14 +161,15 @@ impl PanelVm {
     }
 
     /// The panel of the project whose storage `ports` has, over the city `city` gives.
-    pub fn new(ports: Ports, i18n: Rc<I18n>, city: CitySource) -> Rc<PanelVm> {
+    pub fn new(ports: Ports, i18n: Rc<I18n>, city: CitySource, area: Area, copied: Copied) -> Rc<PanelVm> {
         let vm = Rc::new_cyclic(|me| PanelVm {
             photos: RefCell::default(),
             asked: RefCell::default(),
             pending: RefCell::new(None),
             trouble: RefCell::new(None),
             me: me.clone(),
-            offline: OfflineVm::new(ports.clone(), i18n.clone()),
+            offline: OfflineVm::new(ports.clone(), i18n.clone(), area),
+            copied,
             store: PresentationStore::new(ports.storage.clone()),
             ports,
             i18n,
@@ -429,8 +434,7 @@ impl PanelVm {
     /// What stands for a photo that is not on this device; tracked.
     pub fn missing_photo(&self) -> String {
         // A copy of a shared design has what its link carried and no more.
-        let copied = self.ports.storage.project().is_some_and(|id| is_copy(&*self.ports.storage, &id));
-        self.word(if copied { "presentation-photo-not-carried" } else { "presentation-photo-missing" })
+        self.word(if (self.copied)() { "presentation-photo-not-carried" } else { "presentation-photo-missing" })
     }
 
     /// What went wrong with the last photo asked of the step `step`; tracked.

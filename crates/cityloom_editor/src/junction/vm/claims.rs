@@ -1,6 +1,6 @@
 //! The junction page's headline claims (CLM-121): `JunctionVm` as a `shared::claims_page::ClaimsPage`, so the claims
 //! panel's host, as the street's (`street::vm::claims`). The claims are the design shown against the junction as
-//! imported (`junction::model::claims`); the choice is kept beside the design through the page's binding, never in
+//! imported (`junction::model::claims`); the choice is kept beside the design through the junction's home, never in
 //! the junction's history.
 
 use std::rc::{Rc, Weak};
@@ -16,7 +16,7 @@ impl JunctionVm {
     /// Reads the choice of design `scenario` (None: the baseline) as the city keeps it: when the page opens, shows
     /// another design or the sync brings the place's record.
     pub(super) fn reload_claims(&self, scenario: Option<u32>) {
-        claims_page::reload(self, self.binding.as_ref().and_then(|b| b.claims(scenario)));
+        claims_page::reload(self, self.home.as_ref().and_then(|h| h.claims(scenario)));
     }
 
     /// After an edit kept: says, once the edits have settled, which chosen claims it hid or brought back.
@@ -66,7 +66,7 @@ impl ClaimsPage for JunctionVm {
     fn keep_choice(&self, choice: &Choice) -> bool {
         // the design's own record must hold what waits to be kept before its choice is written beside it
         self.flush();
-        self.binding.as_ref().is_some_and(|b| b.keep_claims(self.scenarios.active_now(), Some(choice.clone())))
+        self.home.as_ref().is_some_and(|h| h.keep_claims(self.scenarios.active_now(), Some(choice.clone())))
     }
 
     fn announce(&self, text: &str) {
@@ -86,7 +86,7 @@ impl ClaimsPage for JunctionVm {
 mod tests {
     use std::rc::Rc;
 
-    use crate::city::binding::{CityBinding, Place};
+    use crate::city::binding::CityBinding;
     use crate::city::store::CityStore;
     use crate::junction::model::Junction;
     use crate::junction::model::{ALL_WAY_STOP, SIGNAL};
@@ -112,8 +112,8 @@ mod tests {
         let store = CityStore::sample(ports.storage.clone());
         let node = store.open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
         let junction = store.open().junction_editor(node, 0).unwrap();
-        let binding = CityBinding { store, place: Place::Junction(node) };
-        Rig { vm: JunctionVm::new(ports, crate::i18n_for(Locale::En), junction, Some(binding.clone())), said, time, storage, binding }
+        let binding = CityBinding::junction(store, node);
+        Rig { vm: JunctionVm::new(ports, crate::i18n_for(Locale::En), junction, Some(Rc::new(binding.clone()))), said, time, storage, binding }
     }
 
     fn rig() -> Rig {
@@ -301,8 +301,8 @@ mod tests {
         let storage: Rc<dyn Storage> = Rc::new(ScopedStorage::new(root.clone(), "p1").only_to_read());
         let store = CityStore::sample(storage.clone());
         let junction = store.open().junction_editor(node, 0).unwrap();
-        let binding = CityBinding { store, place: Place::Junction(node) };
-        let vm = JunctionVm::new(Ports { storage, ..ports }, crate::i18n_for(Locale::En), junction, Some(binding.clone()));
+        let binding = CityBinding::junction(store, node);
+        let vm = JunctionVm::new(Ports { storage, ..ports }, crate::i18n_for(Locale::En), junction, Some(Rc::new(binding.clone())));
         let corners = ClaimKey::of(ClaimKind::Corners);
         assert!(chosen(&vm).contains(&ClaimKind::Corners), "the claims can be read");
         let before = root.recall("cityloom-edits@p1");
@@ -334,10 +334,10 @@ mod tests {
     fn a_place_that_is_no_drawable_junction_has_no_before() {
         let store = CityStore::sample(test_ports().0.storage.clone());
         let node = store.open().view(0).nodes.iter().find(|n| !n.junction).map(|n| n.uid).expect("the sample city has a meeting that is no junction");
-        let binding = CityBinding { store, place: Place::Junction(node) };
+        let binding = CityBinding::junction(store, node);
         assert!(binding.junction_editor_today().is_none(), "a meeting the editor cannot draw has no Before to claim against");
         let (ports, ..) = test_ports();
-        let vm = JunctionVm::new(ports, crate::i18n_for(Locale::En), Junction::new(0), Some(binding));
+        let vm = JunctionVm::new(ports, crate::i18n_for(Locale::En), Junction::new(0), Some(Rc::new(binding)));
         assert_eq!(vm.shown(), Default::default(), "so its page offers nothing");
     }
 }

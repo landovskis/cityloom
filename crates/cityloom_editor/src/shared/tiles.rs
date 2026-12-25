@@ -13,7 +13,7 @@ use serde::Deserialize;
 
 use cityloom_model::with_importer;
 
-use super::Bounds;
+use crate::shared::area::Bounds;
 use crate::shared::said::{Arg, Said};
 
 /// The index of the tiles there are in `dir`, one city's folder (`Metro::tiles`).
