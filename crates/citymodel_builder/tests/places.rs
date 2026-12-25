@@ -494,7 +494,8 @@ fn each_province_is_read_and_lists_the_places_in_the_cities_rectangles() {
         let extract = repository.path(extract);
         let (streets, designated, tracks, roads) =
             (work("streets.osm.pbf"), work("designated.osm.pbf"), work("designated-tracks.osm.pbf"), work("roads.osm.pbf"));
-        let (boundary, named, inside) = (work("boundary.osm.pbf"), work("named.osm.pbf"), work("places.osm.pbf"));
+        let (boundary, outline) = (work("boundary.osm.pbf"), work("boundary.geojson"));
+        let (named, inside) = (work("named.osm.pbf"), work("places.osm.pbf"));
         expected.extend([
             format!("fileinfo -g header.option.osmosis_replication_timestamp {extract}"),
             format!("tags-filter {extract} w/highway={HIGHWAYS},cycleway -o {streets} --overwrite"),
@@ -504,7 +505,9 @@ fn each_province_is_read_and_lists_the_places_in_the_cities_rectangles() {
             // the province's own boundary: an extract holds places a little past it
             format!("tags-filter {extract} r/ISO3166-2=ZZ-{code} -t -o {boundary} --overwrite"),
             format!("tags-filter {extract} n/place=city,town,village,hamlet,suburb,neighbourhood,quarter,municipality -R -o {named} --overwrite"),
-            format!("extract -p {boundary} {named} -o {inside} --overwrite"),
+            // as GeoJSON: clipping to an OSM boundary file left real places out (Halifax)
+            format!("export {boundary} -f geojson --geometry-types=polygon -o {outline} --overwrite"),
+            format!("extract -p {outline} {named} -o {inside} --overwrite"),
         ]);
     }
     assert_eq!(calls(repository.dir.path(), "osmium"), expected);

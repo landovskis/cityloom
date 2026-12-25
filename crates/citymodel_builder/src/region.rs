@@ -192,7 +192,8 @@ fn run_province(p: &Progress, job: &PlacesJob, province: &Province, cuts: &Path)
         Ok(day(time))
     })?;
     let roads = tiles::keep_roads(p, osmium, &extract, &work)?;
-    let (boundary, named, inside) = (work.join("boundary.osm.pbf"), work.join("named.osm.pbf"), work.join("places.osm.pbf"));
+    let (boundary, outline) = (work.join("boundary.osm.pbf"), work.join("boundary.geojson"));
+    let (named, inside) = (work.join("named.osm.pbf"), work.join("places.osm.pbf"));
     let overwrite = "--overwrite";
     p.step("boundary", |s| {
         let tag = format!("r/ISO3166-2={}", province.iso);
@@ -204,7 +205,11 @@ fn run_province(p: &Progress, job: &PlacesJob, province: &Province, cuts: &Path)
         s.run(tiles::command(osmium, &[&"tags-filter", &extract, &kinds, &"-R", &"-o", &named, &overwrite]))
     })?;
     // an extract reaches a little past its province: without this a place near the border is listed in both
-    p.step("inside", |s| s.run(tiles::command(osmium, &[&"extract", &"-p", &boundary, &named, &"-o", &inside, &overwrite])))?;
+    p.step("inside", |s| {
+        // through GeoJSON: `extract -p` on the OSM boundary itself leaves out places inside it (Halifax)
+        s.run(tiles::command(osmium, &[&"export", &boundary, &"-f", &"geojson", &"--geometry-types=polygon", &"-o", &outline, &overwrite]))?;
+        s.run(tiles::command(osmium, &[&"extract", &"-p", &outline, &named, &"-o", &inside, &overwrite]))
+    })?;
     let listed = p.step("cuts", |s| {
         let listed = places::make_part(&read(&roads)?, &read(&inside)?, &province.code, &job.listed, &job.grids, cuts).map_err(|e| StepError::new([e]))?;
         s.update(None, Some(&format!("{} places, data of {date}", thousands(listed.len()))), None);
