@@ -1,0 +1,2 @@
+$ cargo check --workspace --all-targets --features cityloom_server/test-provider
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.63s

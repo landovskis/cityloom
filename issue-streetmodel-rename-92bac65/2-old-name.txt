@@ -1,0 +1,5 @@
+$ git grep -c citymodel_builder -- . ':!docs/superpowers'
+(no matches)
+$ git diff -M --stat origin/main...HEAD (renames)
+  76 M
+  93 R

@@ -1,0 +1,8 @@
+$ cargo metadata --no-deps  (package, folder)
+cityloom_editor crates/cityloom_editor
+cityloom_model crates/cityloom_model
+cityloom_report crates/cityloom_report
+cityloom_report_pdf crates/cityloom_report_pdf
+cityloom_server crates/cityloom_server
+cityloom_streetmodel_builder crates/streets/cityloom_streetmodel_builder
+cityloom_ui crates/cityloom_ui

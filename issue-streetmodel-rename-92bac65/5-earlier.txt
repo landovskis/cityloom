@@ -1,0 +1,5 @@
+Run at c5e1ce69 (before main was merged in and before the membership test was added); not rerun since:
+cargo test --workspace --exclude cityloom_server: 27 suites ok, 5980 tests passed
+python3 -m unittest discover -s scripts/include/tests: Ran 825 tests, OK
+just format-check: passed
+just test-wasm: Finished

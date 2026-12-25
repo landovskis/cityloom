@@ -1,0 +1,7 @@
+$ python3 -m unittest discover -s scripts/include/tests -k test_every_crate_is_a_member -v
+test_every_crate_is_a_member_of_the_workspace (test_ci_changes.Crates.test_every_crate_is_a_member_of_the_workspace) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.001s
+
+OK
