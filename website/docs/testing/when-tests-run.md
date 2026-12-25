@@ -23,7 +23,7 @@ Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from 
 - Which browser specs its files can affect: the first rule of `scripts/ci/spec-map.json` that matches a file
   decides, by group. A file no rule matches runs every spec.
   A page's own files in `web/` run that page's group and `@cross`, the cross-page specs. What every page loads
-  (`app.css`, `boot.js`, `city.js`), the server and `crates/citymodel_builder/**`, which makes the fixtures' tiles, run
+  (`app.css`, `boot.js`, `city.js`), the server and `crates/streets/cityloom_streetmodel_builder/**`, which makes the fixtures' tiles, run
   every spec.
 - Each chosen spec runs in its tier, and a tier with no chosen spec does not run. There is no E2E job. The UI
   and integration tiers run their smoke tests, whichever of their specs were chosen: the tests tagged `@smoke`, at most

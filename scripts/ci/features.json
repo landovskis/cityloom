@@ -449,11 +449,11 @@
       "en": "OpenStreetMap's roads become the street network the editor reads",
       "fr-CA": "Les routes d’OpenStreetMap deviennent le réseau de rues que lit l’éditeur",
       "pages": [],
-      "owner": "crates/citymodel_builder",
+      "owner": "crates/streets/cityloom_streetmodel_builder",
       "code": [
-        "crates/citymodel_builder/src/importer/**/*.rs",
-        "crates/citymodel_builder/tests/importer/*.rs",
-        "crates/citymodel_builder/examples/network_parity/*.rs",
+        "crates/streets/cityloom_streetmodel_builder/src/importer/**/*.rs",
+        "crates/streets/cityloom_streetmodel_builder/tests/importer/*.rs",
+        "crates/streets/cityloom_streetmodel_builder/examples/network_parity/*.rs",
         "crates/cityloom_model/src/*.rs"
       ],
       "specs": []
@@ -463,12 +463,12 @@
       "en": "The network is cut into tiles and packed into the city archive, which the server serves",
       "fr-CA": "Le réseau est découpé en tuiles et regroupé dans l’archive de la ville, que le serveur sert",
       "pages": [],
-      "owner": "crates/citymodel_builder",
+      "owner": "crates/streets/cityloom_streetmodel_builder",
       "code": [
-        "crates/citymodel_builder/src/*.rs",
-        "crates/citymodel_builder/src/archive/**/*.rs",
-        "crates/citymodel_builder/src/progress/**/*.rs",
-        "crates/citymodel_builder/tests/*.rs"
+        "crates/streets/cityloom_streetmodel_builder/src/*.rs",
+        "crates/streets/cityloom_streetmodel_builder/src/archive/**/*.rs",
+        "crates/streets/cityloom_streetmodel_builder/src/progress/**/*.rs",
+        "crates/streets/cityloom_streetmodel_builder/tests/*.rs"
       ],
       "specs": ["archive"]
     },
@@ -485,11 +485,11 @@
         "crates/cityloom_server/src/api/area.rs",
         "crates/cityloom_server/tests/area_api.rs",
         "crates/cityloom_server/tests/area_db.rs",
-        "crates/citymodel_builder/src/places.rs",
-        "crates/citymodel_builder/src/region.rs",
-        "crates/citymodel_builder/src/replication.rs",
-        "crates/citymodel_builder/tests/places.rs",
-        "crates/citymodel_builder/tests/replication.rs"
+        "crates/streets/cityloom_streetmodel_builder/src/places.rs",
+        "crates/streets/cityloom_streetmodel_builder/src/region.rs",
+        "crates/streets/cityloom_streetmodel_builder/src/replication.rs",
+        "crates/streets/cityloom_streetmodel_builder/tests/places.rs",
+        "crates/streets/cityloom_streetmodel_builder/tests/replication.rs"
       ],
       "specs": []
     },

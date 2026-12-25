@@ -37,6 +37,8 @@ _EDITOR = "crates/cityloom_editor"
 ALLOWED = (
     ("crates/*/src/**", ("rs", "ftl", "md")),
     ("crates/*/tests/**", ("rs", "json", "osm")),
+    ("crates/streets/*/src/**", ("rs", "ftl", "md")),
+    ("crates/streets/*/tests/**", ("rs", "json", "osm")),
     ("web/**", ("html", "css", "js", "svg", "png", "ttf", "pbf", "txt")),
     ("tests/e2e/tests/**", ("ts",)),
     ("tests/e2e/fixtures/**", ("osm", "pbf")),
@@ -60,6 +62,7 @@ PROTECTED = (
     (f"{_EDITOR}/src/dependency_guard.rs", "a guard"),
     (f"{_EDITOR}/src/shared/contrast.rs", "a guard"),
     ("crates/*/src/**/*_guard.rs", "a guard"),
+    ("crates/streets/*/src/**/*_guard.rs", "a guard"),
     ("PRODUCT.md", "the standard a feature is judged by"),
     ("**/CLAUDE.md", "the rules the code is written by"),
     ("DESIGN.md", "the rules of the design"),
@@ -103,7 +106,7 @@ RISKY = (
     (f"{_EDITOR}/src/share/**", _ACCOUNTS),
     (f"{_EDITOR}/src/sync/**", _ACCOUNTS),
     # Their code runs in the deploy job, while it holds RAILWAY_TOKEN.
-    ("crates/citymodel_builder/**", _DEPLOYMENT),
+    ("crates/streets/cityloom_streetmodel_builder/**", _DEPLOYMENT),
     ("crates/cityloom_model/**", _DEPLOYMENT),
     ("**/node_modules/**", _DEPENDENCIES),
     ("web/vendor/**", _DEPENDENCIES),

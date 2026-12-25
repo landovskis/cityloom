@@ -46,7 +46,7 @@ routes de compte répondent 503 et les pages n’ont pas de session ouverte.
 just prepare montreal
 ```
 
-La recette exécute `citymodel_builder`, l’outil Rust du dépôt (`cargo run -p citymodel_builder -- prepare`; ses arguments
+La recette exécute `cityloom_streetmodel_builder`, l’outil Rust du dépôt (`cargo run -p cityloom_streetmodel_builder -- prepare`; ses arguments
 sont ceux de la recette), pour la ville de `cities/montreal.toml`. Elle télécharge dans `data/` l’extrait OpenStreetMap
 de la ville, l’extrait du Québec de Geofabrik, s’il n’y est pas déjà (environ 1,2 Go; `just prepare montreal --refresh`
 en prend un plus récent, et `just prepare montreal --extract <path>` lit un autre fichier à sa place). Elle conserve
@@ -98,7 +98,7 @@ d’avance, retirez cette ligne et ajoutez le reste de ce qu’une nouvelle vill
 Chaque ville garde son propre extrait, son propre dossier de travail, `data/metro-work/<id>`, ses propres tuiles,
 `web/data/metro-<id>`, et sa propre archive de zone, `data/<id>.citymodel`. Un fichier auquel il
 manque une clé, qui en a une inconnue ou qui échoue à une vérification est refusé avant tout téléchargement, avec le
-fichier et la clé nommés. Le test `every_city_file_loads` de l’outil (`cargo test -p citymodel_builder --test city`)
+fichier et la clé nommés. Le test `every_city_file_loads` de l’outil (`cargo test -p cityloom_streetmodel_builder --test city`)
 charge chaque fichier de `cities/`, de sorte qu’une nouvelle ville est vérifiée avec les autres tests.
 
 L’ouverture d’un lieu exige les tuiles de routes : sans elles, aucun lieu ne s’ouvre, y compris celui par défaut, et la page qui l’ouvre indique que le lieu n’est pas couvert.

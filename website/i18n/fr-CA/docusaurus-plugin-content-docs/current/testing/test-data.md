@@ -11,7 +11,7 @@ Cette page décrit les données d’essai. Les paliers qui s’en servent sont d
 Les données routières des tests dans le navigateur sont `tests/e2e/fixtures/plateau.osm.pbf`, `turbo.osm.pbf` et
 `open-ends.osm.pbf`. `open-ends.osm` est la source OSM XML de `open-ends.osm.pbf`, avec son élément `<bounds>`; les
 tests ne le lisent pas. `just e2e-fixtures` importe chaque `.osm.pbf` en une tuile du réseau,
-`tests/e2e/fixtures/generated/<nom>.json` (`citymodel_builder fixture`; ignorée par Git). C’est une recette privée, que
+`tests/e2e/fixtures/generated/<nom>.json` (`cityloom_streetmodel_builder fixture`; ignorée par Git). C’est une recette privée, que
 `just` n’énumère donc pas; chaque recette de navigateur l’exécute d’abord. Dans l’intégration continue, la tâche
 `build` l’exécute une fois et transmet les tuiles dans l’artefact `browser-build`, avec le wasm, `web/vendor` et le
 serveur figé.
@@ -62,6 +62,6 @@ serveur des tests dans le navigateur le sert aussi (`CITYLOOM_PLACES` dans `test
 ## L’archive e2e
 
 `scripts/e2e-archive.sh` copie `tests/e2e/fixtures/generated/plateau.json` comme seule tuile métropolitaine, `0_0`,
-l’empaquette avec `citymodel_builder pack` dans `target/e2e-archive/areas/plateau.citymodel`, et exécute
+l’empaquette avec `cityloom_streetmodel_builder pack` dans `target/e2e-archive/areas/plateau.citymodel`, et exécute
 `E2E_ARCHIVE=1 npx playwright test --project=e2e`. Le serveur extrait l’archive par `CITYLOOM_AREAS` et `DATA_ROOT`,
 tous deux dans `target/e2e-archive`.

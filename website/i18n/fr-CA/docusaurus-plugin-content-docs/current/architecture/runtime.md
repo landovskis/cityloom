@@ -12,7 +12,7 @@ l’éditeur sont relatifs à `crates/cityloom_editor/src/`.
 
 ## D’OpenStreetMap aux tuiles
 
-Le réseau de rues est préparé à l’avance par `citymodel_builder`, jamais dans le navigateur, une ville à la fois. Une
+Le réseau de rues est préparé à l’avance par `cityloom_streetmodel_builder`, jamais dans le navigateur, une ville à la fois. Une
 ville est un fichier de configuration, `cities/<id>.toml`, qui donne l’adresse de son extrait OpenStreetMap, sa grille
 de tuiles et leur marge. `just prepare montreal` exécute toutes les étapes pour Montréal : il télécharge dans `data/`
 l’extrait de la ville, l’extrait du Québec de Geofabrik, s’il n’y est pas déjà, garde les routes avec osmium-tool, les
@@ -25,12 +25,12 @@ flowchart LR
   config["La configuration de la ville<br/>cities/&lt;id&gt;.toml"]
   subgraph prepare [just prepare &lt;id&gt;]
     extract["L’extrait de la ville<br/>data/quebec-latest.osm.pbf pour Montréal"]
-    subgraph tiles [citymodel_builder tiles]
+    subgraph tiles [cityloom_streetmodel_builder tiles]
       roads["Les routes de la région<br/>data/metro-work/&lt;id&gt;"]
       network["Le réseau de toute la région<br/>en mémoire"]
       metro["Tuiles du réseau et index.json<br/>web/data/metro"]
     end
-    subgraph pack [citymodel_builder pack, just pack &lt;id&gt;]
+    subgraph pack [cityloom_streetmodel_builder pack, just pack &lt;id&gt;]
       archive["Archive de zone<br/>data/&lt;id&gt;.citymodel"]
     end
   end
@@ -45,7 +45,7 @@ flowchart LR
 - osmium-tool est un programme à part, qui ne fait pas partie du dépôt. Il garde les routes de la région métropolitaine
   (les étapes `area`, `highways`, `tracks` et `merge`), dans `data/metro-work/<id>`, de sorte que les villes
   n’écrasent pas les fichiers les unes des autres.
-- L’importateur, `citymodel_builder::importer` (fonctionnalité `import`), lit les routes filtrées de toute la région en
+- L’importateur, `cityloom_streetmodel_builder::importer` (fonctionnalité `import`), lit les routes filtrées de toute la région en
   une seule importation.
 - Le réseau est découpé selon la grille de la ville, chaque tuile étant son cœur élargi de la marge de la ville (pour
   Montréal : 51 sur 34 tuiles, une marge de 0,5 km), écrites sous la forme `<x>_<y>.json`.
@@ -55,7 +55,7 @@ flowchart LR
   SHA-256), puis `networks/<x>_<y>.json`.
 
 `just pack <id>` n’exécute que la dernière étape, et refuse les tuiles d’une autre grille que celle de la ville.
-`cargo run -p citymodel_builder --release -- tiles <id>` ou `-- pack <id>` exécute une seule étape. Les étapes écrivent leurs journaux dans `data/logs`.
+`cargo run -p cityloom_streetmodel_builder --release -- tiles <id>` ou `-- pack <id>` exécute une seule étape. Les étapes écrivent leurs journaux dans `data/logs`.
 
 Qui se sert de ce que produisent les étapes :
 
@@ -81,7 +81,7 @@ Qui se sert de ce que produisent les étapes :
   celui de Montréal quand il y en a plusieurs. Au démarrage, il vérifie chaque archive, l’extrait dans `DATA_ROOT/<area>/` (`lib.rs::unpack_areas` dans `cityloom_server`)
   et sert `/data/metro/` et `/data/metro-<area>/` à partir de là. Sans cette variable, ils viennent de `web/data/`.
 - Le niveau E2E des tests dans le navigateur (`just e2e-archive`) empaquette `tests/e2e/fixtures/generated/plateau.json` avec
-  `citymodel_builder pack`, sans ville mais avec `--area`, `--out`, `--metro` et `--source`, dans `target/e2e-archive`, et s’exécute contre un serveur qui l’extrait.
+  `cityloom_streetmodel_builder pack`, sans ville mais avec `--area`, `--out`, `--metro` et `--source`, dans `target/e2e-archive`, et s’exécute contre un serveur qui l’extrait.
 
 ## Le système déployé
 

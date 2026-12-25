@@ -161,8 +161,8 @@ class Selection(unittest.TestCase):
 
     def test_the_builder_runs_every_spec(self):
         # it packs the archive the E2E tier serves, and makes the fixtures' network tiles every UI and integration spec
-        # is served (`citymodel_builder fixture`, `just e2e-fixtures`)
-        for path in ("crates/citymodel_builder/src/archive.rs", "crates/citymodel_builder/src/commands.rs"):
+        # is served (`cityloom_streetmodel_builder fixture`, `just e2e-fixtures`)
+        for path in ("crates/streets/cityloom_streetmodel_builder/src/archive.rs", "crates/streets/cityloom_streetmodel_builder/src/commands.rs"):
             with self.subTest(path):
                 s = pick(path)
                 self.assertTrue(s.all)
@@ -241,7 +241,7 @@ class Crates(unittest.TestCase):
         d = ci_changes.crate_dependents()
         self.assertEqual(
             d["cityloom_model"],
-            {"cityloom_editor", "cityloom_server", "citymodel_builder"},
+            {"cityloom_editor", "cityloom_server", "cityloom_streetmodel_builder"},
             "the crates that name it as a path dependency",
         )
         self.assertEqual(d["cityloom_server"], set(), "nothing depends on the server")
@@ -252,11 +252,20 @@ class Crates(unittest.TestCase):
         self.assertTrue(pick("crates/cityloom_ui/src/radio.rs").all)
 
     def test_a_crate_runs_with_what_depends_on_it_however_far(self):
-        # report -> report_pdf and editor; editor -> citymodel_builder; builder -> server
+        # report -> report_pdf and editor; editor -> cityloom_streetmodel_builder; builder -> server
         self.assertEqual(
             pick("crates/cityloom_report/src/lib.rs").crates,
-            ["cityloom_editor", "cityloom_report", "cityloom_report_pdf", "cityloom_server", "citymodel_builder"],
+            ["cityloom_editor", "cityloom_report", "cityloom_report_pdf", "cityloom_server", "cityloom_streetmodel_builder"],
         )
+
+    def test_every_crate_is_a_member_of_the_workspace(self):
+        # Cargo says nothing about a crate that no pattern of `members` names: it is never built or tested.
+        manifest = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
+        patterns = re.findall(r'"([^"]+)"', re.search(r"(?m)^members = \[(.*)\]$", manifest).group(1))
+        for folder in ci_changes.crate_dirs().values():
+            path = folder.relative_to(ROOT).as_posix()
+            with self.subTest(path):
+                self.assertTrue(any(ci_changes.glob(p, path) for p in patterns), f"no pattern of `members` names {path}")
 
     def test_the_server_alone_runs_alone(self):
         s = pick("crates/cityloom_server/src/app.rs")
@@ -365,7 +374,7 @@ class Crates(unittest.TestCase):
         self.assertIsNotNone(recipe)
         for name in ci_changes.NOT_WASM:
             self.assertIn(f"--exclude {name}", recipe.group(0))
-        crates = {d.name for d in (ROOT / "crates").iterdir() if (d / "Cargo.toml").is_file()}
+        crates = set(ci_changes.crate_dirs())
         self.assertLessEqual(set(ci_changes.NOT_WASM), crates)
 
     def test_the_server_feature_is_only_asked_when_the_server_is_tested(self):
@@ -626,7 +635,7 @@ def unhashed(sources: list[str]) -> list[str]:
     }
     new = [name for name in used if name not in hashed | decides_no_place]
     # Of the importer only its mod.rs is hashed: what is taken from it is defined there, not in another of its files.
-    importer = (ROOT / "crates" / "citymodel_builder" / "src" / "importer" / "mod.rs").read_text(encoding="utf-8")
+    importer = (ROOT / "crates" / "streets" / "cityloom_streetmodel_builder" / "src" / "importer" / "mod.rs").read_text(encoding="utf-8")
     definition = r"(?m)^(?:pub(?:\([^)]*\))?\s+)?(?:const|static|fn|struct|enum|type|trait)\s+{}\b"
     new += [f"importer::{item}" for item in used.get("importer", ()) if not re.search(definition.format(re.escape(item)), importer)]
     new += [f"commands::{item}" for item in used.get("commands", set()) - {"repo_root", "absolute"}]
@@ -1173,20 +1182,20 @@ class Pipelines(unittest.TestCase):
             with self.subTest(pattern):
                 self.assertTrue(list(ROOT.glob(pattern)), "matches no file")
                 self.assertTrue(ci_changes.served(pattern.replace("*", "x")))
-        for needed in ("crates/citymodel_builder/src/places.rs", "crates/citymodel_builder/src/region.rs",
-                       "crates/citymodel_builder/src/tiles.rs", "crates/citymodel_builder/src/replication.rs",
+        for needed in ("crates/streets/cityloom_streetmodel_builder/src/places.rs", "crates/streets/cityloom_streetmodel_builder/src/region.rs",
+                       "crates/streets/cityloom_streetmodel_builder/src/tiles.rs", "crates/streets/cityloom_streetmodel_builder/src/replication.rs",
                        "regions/metro-areas.toml", "cities/*.toml"):
             self.assertIn(needed, patterns)
         # The road test places.rs shares with the importer: the file that defines each half of it.
         for definition in (r"const OFF_ROAD_HIGHWAYS\b", r"fn is_name\("):
             with self.subTest(definition):
-                found = [p.relative_to(ROOT).as_posix() for p in ROOT.glob("crates/*/src/**/*.rs")
+                found = [p.relative_to(ROOT).as_posix() for p in ROOT.glob("crates/**/src/**/*.rs")
                          if re.search(definition, p.read_text(encoding="utf-8"))]
                 self.assertEqual(len(found), 1, found)
                 self.assertIn(found[0], patterns)
 
     def test_what_the_places_are_made_with_is_hashed_or_known_to_decide_none(self):
-        src = ROOT / "crates" / "citymodel_builder" / "src"
+        src = ROOT / "crates" / "streets" / "cityloom_streetmodel_builder" / "src"
         self.assertEqual(unhashed([(src / name).read_text(encoding="utf-8") for name in ("places.rs", "region.rs")]), [])
 
     # What places.rs and region.rs use today, in one made-up source that each case below adds to.
@@ -1355,7 +1364,7 @@ class Deploy(unittest.TestCase):
                 [
                     "tests/e2e/tests/map.spec.ts",
                     "crates/cityloom_editor/src/street/view/tests.rs",
-                    "crates/citymodel_builder/tests/tiles.rs",
+                    "crates/streets/cityloom_streetmodel_builder/tests/tiles.rs",
                     "crates/cityloom_editor/src/ui_guard.rs",
                 ]
             )

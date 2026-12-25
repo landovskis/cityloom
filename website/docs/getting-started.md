@@ -45,7 +45,7 @@ the pages are signed out.
 just prepare montreal
 ```
 
-This runs `citymodel_builder`, the repository's Rust tool (`cargo run -p citymodel_builder -- prepare`; its arguments are
+This runs `cityloom_streetmodel_builder`, the repository's Rust tool (`cargo run -p cityloom_streetmodel_builder -- prepare`; its arguments are
 the recipe's), for the city of `cities/montreal.toml`. It downloads the city's OpenStreetMap extract, Geofabrik's Quebec
 extract, into `data/` if it is not there (about 1.2 GB; `just prepare montreal --refresh` takes a newer one, and
 `just prepare montreal --extract <path>` reads another file instead). It then keeps the metropolitan area's roads (needs
@@ -92,7 +92,7 @@ that line and add the rest of what a new city needs, above.
 Each city keeps its own extract, its own work folder, `data/metro-work/<id>`, its own tiles, `web/data/metro-<id>`, and its own
 archive, `data/<id>.citymodel`. A file that misses a key, has one it does not know or fails a
 check is refused before anything is downloaded, with the file and the key named. The builder's test
-`every_city_file_loads` (`cargo test -p citymodel_builder --test city`) loads every file of `cities/`, so a new city is
+`every_city_file_loads` (`cargo test -p cityloom_streetmodel_builder --test city`) loads every file of `cities/`, so a new city is
 checked with the other tests.
 
 Opening a place needs the road tiles: without them no place opens, the default one included, and the page that opens it says the place is not covered.

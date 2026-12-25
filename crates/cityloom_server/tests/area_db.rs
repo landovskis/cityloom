@@ -2,7 +2,7 @@ use cityloom_server::accounts::{self, Claims, Repo, RepoError};
 use cityloom_server::area::{AreaRepo, Kept};
 use cityloom_server::crypto::{LookupKey, MasterKeys};
 use cityloom_server::db::PgRepo;
-use citymodel_builder::places::Position;
+use cityloom_streetmodel_builder::places::Position;
 use sqlx::PgPool;
 use time::macros::date;
 use time::{Date, OffsetDateTime};

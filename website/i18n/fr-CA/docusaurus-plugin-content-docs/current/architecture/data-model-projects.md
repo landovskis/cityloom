@@ -190,7 +190,7 @@ somme de contrôle de la tuile, version de l’importeur), le document `cityloom
 le `source` qui nomme son navigateur; absent pour un projet qui n’en garde aucun) et, dans un objet facultatif `photos` `{<id> : {alt, mime, data}}` (`data` en base64), les photos que la présentation nomme et que l’appareil a. Il ne contient ni les jalons du
 projet, ni le document de synchronisation, ni rien du compte, ni la langue et le thème, ni les réseaux de rues
 téléchargés. Le fichier se nomme `*.cityloom-design.json`, jamais un simple `.citymodel`, qui est l’archive de zone que
-construit `citymodel_builder`.
+construit `cityloom_streetmodel_builder`.
 
 Les champs `area` et `source` de l’archive disent sur quel lieu la conception a été faite (`CityStore::current_area`).
 Ils sont là à titre d’information : une importation ne change jamais le lieu.

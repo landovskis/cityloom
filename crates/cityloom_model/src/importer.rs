@@ -26,7 +26,7 @@
 /// 9: the network is kept in its own shape (junctions with a provenance and a position, lanes with a direction and
 /// shape, corridors), which an earlier network cannot be read as.
 ///
-/// 10: the importer runs once over the whole area at pack time (`citymodel_builder`), and the editor cuts a place out
+/// 10: the importer runs once over the whole area at pack time (`cityloom_streetmodel_builder`), and the editor cuts a place out
 /// of the tile.
 ///
 /// 11: the roads of one block, split where nothing but their lanes or speed changes (a plain connection between two
