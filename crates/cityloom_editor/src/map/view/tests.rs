@@ -136,7 +136,7 @@ fn the_note_of_a_map_with_a_known_reason_shows_it_and_is_not_announced_again() {
 fn a_map_page_whose_area_s_roads_were_not_had_names_the_area() {
     let (ports, _, _) = test_ports(); // the default area, whose roads are not kept
     let vm = MapVm::new(ports, crate::i18n_for(Locale::En));
-    let area = crate::place::area::default_area().name;
+    let area = crate::shared::area::default_area().name;
     let h = map_html(|| view! { <map_ui::Status vm=vm.clone()/> });
     assert!(h.contains("class=\"fit bad\"") && h.contains("No roads to show.") && !h.contains("tick"), "{h}");
     let h = map_html(|| view! { <map_ui::TitleBlock vm=vm.clone()/> });
@@ -149,8 +149,8 @@ fn a_map_page_whose_area_s_roads_were_not_had_names_the_area() {
 
 #[test]
 fn the_map_opens_the_area_of_its_project_and_offers_no_way_to_change_it() {
-    use crate::place::area::Area;
     use crate::project::ProjectStore;
+    use crate::shared::area::Area;
     use crate::shared::ports::Storage;
     let (ports, page, storage) = crate::shared::ports::test_ports_with_page();
     let p = ProjectStore::new(ports.storage.clone()).create("Here").unwrap();
@@ -158,7 +158,7 @@ fn the_map_opens_the_area_of_its_project_and_offers_no_way_to_change_it() {
     *page.path.borrow_mut() = format!("/map.html?project={}", p.id);
     let before: Vec<(String, Option<String>)> = storage.keys().into_iter().map(|k| (k.clone(), storage.recall(&k))).collect();
     let ports = crate::project::context::peek(ports).expect("the page's project");
-    assert_eq!(CityStore::current_area(&*ports.storage), area);
+    assert_eq!(CityStore::current_area(&*ports.storage, crate::project::context::area_of(&*ports.storage)), area);
     let vm = MapVm::new(ports, crate::i18n_for(Locale::En));
     assert_eq!(vm.title(), area.name);
     let h = map_html(|| view! { <map_ui::TitleBlock vm=vm.clone()/><map_ui::SearchBox vm=vm.clone()/><map_ui::MapTools vm=vm.clone()/> });
@@ -928,7 +928,7 @@ fn a_city_whose_roads_arrive_after_the_page_was_made_is_drawn_and_fitted_on_reop
             points: vec![Point::new(0.0, 0.0), Point::new(100.0, 0.0)],
         }],
     };
-    assert!(CityStore::current(storage.clone()).keep_network_from(&network, None));
+    assert!(CityStore::current(storage.clone(), crate::project::context::area_of(&*storage)).keep_network_from(&network, None));
     vm.zoom_in();
     vm.reopen();
     assert_eq!(vm.view().edges.len(), 1);

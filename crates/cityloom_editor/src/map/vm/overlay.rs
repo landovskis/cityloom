@@ -815,8 +815,8 @@ mod tests {
     use super::*;
     use crate::city::model::{City, PieceStretch, PieceView};
     use crate::city::projection::Projection;
-    use crate::place::area::Area;
     use crate::restriction::model::{Restriction, Rule};
+    use crate::shared::area::Area;
 
     /// One street that bends: east for 80 m, then north-east to a point 100 m east and 50 m north.
     fn bent_road() -> Network {

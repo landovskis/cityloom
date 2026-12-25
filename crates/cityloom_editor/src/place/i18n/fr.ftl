@@ -1,4 +1,4 @@
-# Pourquoi les rues d’un lieu n’ont pas pu être obtenues (src/place/loader.rs, src/place/tiles.rs).
+# Pourquoi les rues d’un lieu n’ont pas pu être obtenues (src/place/loader.rs, src/shared/tiles.rs).
 # `e` est l’erreur d’origine, telle que la formule le navigateur ou une bibliothèque (non traduite). `area` est le nom du lieu.
 place-fetch-failed = Les rues de { $area } n’ont pas pu être obtenues ({ $e })
 place-no-streets = OpenStreetMap n’a aucune rue autour de { $area }
@@ -17,7 +17,7 @@ place-area-unavailable = Les rues ne peuvent pas être obtenues pour le moment. 
 place-area-offline = Impossible de joindre CityLoom. Vérifiez votre connexion, puis réessayez.
 # Pendant qu’elles sont obtenues (src/place/view.rs).
 place-roads-loading = Chargement des rues…
-# Le nom d’une région métropolitaine du catalogue (src/place/area.rs), tel que l’affiche la liste des projets.
+# Le nom d’une région métropolitaine du catalogue (src/shared/area.rs), tel que l’affiche la liste des projets.
 place-metro-montreal = Montréal
 place-metro-toronto = Toronto
 place-metro-vancouver = Vancouver

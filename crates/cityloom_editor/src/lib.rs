@@ -22,14 +22,10 @@ pub mod street;
 pub mod sync;
 pub mod timeline;
 
-use shared::{atlas, symbols};
+use shared::{atlas, json, symbols};
 use wasm_bindgen::prelude::*;
 
 use shared::catalogue::{CURBS, DIRECTIONS, KINDS, MATERIALS, REGIONS};
-
-pub(crate) fn json<T: serde::Serialize>(v: &T) -> String {
-    serde_json::to_string(v).expect("view serialises")
-}
 
 /// Runs as the module loads. The design system's menus listen on the window, before anything a page mounts does, so that
 /// Escape in an open menu closes it alone; a menu opens once the shell has bound what is in it (`shell::view`).
@@ -68,6 +64,186 @@ pub fn atlas() -> String {
 #[wasm_bindgen]
 pub fn say(text: &str) {
     shared::live::say(text);
+}
+
+/// What the roads of a page are got with, from the page's own ports (root storage): the ports of the page's project,
+/// without sending the page anywhere, and the words in the language the page starts in (the stored choice, else the
+/// browser's; `detect` only reads, the page sets `<html lang>` itself later). With no project the root's, so the
+/// default area's roads are got: only the roads are kept (shared by every project), no project's work.
+#[cfg(any(target_arch = "wasm32", test))]
+fn roads_ports_and_words(root: shared::ports::Ports) -> (shared::ports::Ports, std::rc::Rc<shared::i18n::I18n>) {
+    let ports = project::context::peek(root.clone()).unwrap_or(root);
+    let i18n = i18n_for(shared::i18n::detect(&ports));
+    (ports, i18n)
+}
+
+/// `roads_ports_and_words` for the present page: the words are the presentation's, and the document says so.
+#[cfg(any(target_arch = "wasm32", test))]
+fn present_ports_and_words(root: shared::ports::Ports) -> (shared::ports::Ports, std::rc::Rc<shared::i18n::I18n>) {
+    let ports = project::context::peek(root.clone()).unwrap_or(root);
+    let locale = presentation::present::page_language(&ports);
+    ports.page.set_lang(locale.tag());
+    (ports, i18n_for(locale))
+}
+
+/// Gets the roads of the area of the page's project before the page opens its city (`project::loading::prepare_city`,
+/// which says what the promise resolves with).
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub fn prepare_city() -> js_sys::Promise {
+    let (ports, i18n) = roads_ports_and_words(shared::platform::browser_ports());
+    project::loading::prepare_city(ports, i18n)
+}
+
+/// The street editor on one street of the city of the page's project (`project::context`), which writes what is
+/// made back to the city. Nothing when there is no such street (the page has then gone to its project's map), or
+/// when the project is not here (the page has gone to the list). Put together here, where slices may meet: the project
+/// slice says which project, the city holds the street (`CityBinding`, its `StreetHome`), the street slice edits it.
+#[wasm_bindgen]
+pub fn open_street(edge: u32) -> Option<street::Sheet> {
+    open_street_in(shared::platform::browser_ports(), edge)
+}
+
+/// `open_street` from the page's own ports (root storage).
+pub fn open_street_in(ports: shared::ports::Ports, edge: u32) -> Option<street::Sheet> {
+    open_street_with_store(ports, edge).map(|(sheet, _)| sheet)
+}
+
+/// `open_street_in`, giving also the store the sheet's street reads and writes (tests read its area).
+fn open_street_with_store(ports: shared::ports::Ports, edge: u32) -> Option<(street::Sheet, city::store::CityStore)> {
+    let root = ports.clone();
+    let ports = project::context::open_page(ports)?;
+    // The standards the browser chose are in force before the street is read: the checks and the widths a piece may
+    // take follow them (none chosen: the built-in standards).
+    standards::store::activate(ports.storage.clone());
+    let store = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage));
+    // No street is numbered 0: the page's script gives 0 for an address with no street.
+    let found = (edge != 0).then(|| store.open()).and_then(|city| {
+        let editor = city.street_editor(edge, store.region())?;
+        let ends = street::vm::home::StreetEnds { ends: city.street_ends(edge), neighbours: city.street_neighbours(edge) };
+        Some((editor, ends))
+    });
+    let Some((editor, ends)) = found else {
+        ports.navigator.replace(&shared::project_id::link_for("map.html", &*ports.storage));
+        return None;
+    };
+    // One instance for the page: the shell switches it and the street's words follow.
+    let i18n = i18n_browser(&ports);
+    let shell = shell_ports_over(&root, i18n.clone());
+    let areas = restriction::on_street::HeldAreas::holding(&ports, &store, edge);
+    let binding = city::binding::CityBinding::street(store.clone(), edge);
+    let vm = street::vm::StreetVm::new(ports, i18n, editor, Some(std::rc::Rc::new(binding)), std::rc::Rc::new(areas));
+    vm.watch_sync();
+    Some((street::Sheet::new(vm, ends, shell::tray::chosen_tab(), shell), store))
+}
+
+/// The street half of the comparison page: the designs of street `edge` of the city of the page's project, read-only.
+/// `ports` are already scoped to the project (`project::context::peek`); nothing is written. None when the street cannot
+/// be opened (not a street of the city), and nothing is mounted.
+fn compare_street(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>, edge: u32) -> Option<std::rc::Rc<dyn shared::compare::CompareHost>> {
+    street::mount_compare_street(compare_street_vm(ports, i18n, edge)?)
+}
+
+/// `compare_street`'s view-model, before it is mounted (tests read it on the host).
+fn compare_street_vm(
+    ports: shared::ports::Ports,
+    i18n: std::rc::Rc<shared::i18n::I18n>,
+    edge: u32,
+) -> Option<std::rc::Rc<street::vm::compare::StreetCompareVm>> {
+    standards::store::activate(ports.storage.clone());
+    let store = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage));
+    let areas = restriction::on_street::HeldAreas::holding(&ports, &store, edge);
+    let binding = city::binding::CityBinding::street(store, edge);
+    street::vm::compare::StreetCompareVm::new(ports, i18n, std::rc::Rc::new(binding), std::rc::Rc::new(areas))
+}
+
+/// Whether the city of the page's project (`project::context`) has junction `node`. Where it has not, the page has
+/// gone to that project's map; where the project is not here, to the list.
+#[wasm_bindgen]
+pub fn enter_junction(node: u32) -> bool {
+    enter_junction_in(shared::platform::browser_ports(), node)
+}
+
+/// `enter_junction` from the page's own ports (root storage).
+pub fn enter_junction_in(ports: shared::ports::Ports, node: u32) -> bool {
+    let Some(ports) = project::context::enter(ports) else { return false };
+    // No junction is numbered 0: the page's script gives 0 for an address with no junction.
+    let here =
+        node != 0 && city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage)).open().junction_name(node).is_some();
+    if !here {
+        ports.navigator.replace(&shared::project_id::link_for("map.html", &*ports.storage));
+    }
+    here
+}
+
+/// The page of junction `node` when the streets that meet there can no longer be drawn as a junction: it says
+/// so under the junction's name, and keeps the shell every page shares (the settings menu and the sidebars). Put
+/// together here, where slices may meet: the city names the junction, the junction slice says it cannot be drawn.
+#[wasm_bindgen]
+pub fn mount_bare_shell(node: u32) {
+    // Components create effects as they are built, before any is mounted.
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    // `open_junction` already watches for the project's removal.
+    let Some(ports) = project::context::enter(shared::platform::browser_ports()) else { return };
+    let project = ports.storage.project();
+    let map = shared::project_id::link_for("map.html", &*ports.storage);
+    let i18n = i18n_browser(&ports);
+    let name = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage)).open().junction_name(node);
+    junction::mount_stuck(i18n.clone(), name, map);
+    shell::mount(shell_ports(i18n.clone()), i18n, std::rc::Rc::new(shell::Bare::in_project(project)), "details-details", shell::NotesAtStart::Closed);
+}
+
+/// The junction editor on one junction of the city of the page's project, which writes what is made back to the
+/// city. Nothing when there is no such junction or it cannot be drawn with the streets as they now are, or when the
+/// project is not here (the page has then gone to the list). Put together here, where slices may meet: the project
+/// slice says which project, the city holds the junction (`CityBinding`, its `JunctionHome`), the junction slice
+/// edits it.
+#[wasm_bindgen]
+pub fn open_junction(node: u32) -> Option<junction::Editor> {
+    open_junction_in(shared::platform::browser_ports(), node)
+}
+
+/// `open_junction` from the page's own ports (root storage).
+pub fn open_junction_in(ports: shared::ports::Ports, node: u32) -> Option<junction::Editor> {
+    open_junction_with_store(ports, node).map(|(editor, _)| editor)
+}
+
+/// `open_junction_in`, giving also the store the editor's junction reads and writes (tests read its area).
+fn open_junction_with_store(ports: shared::ports::Ports, node: u32) -> Option<(junction::Editor, city::store::CityStore)> {
+    let root = ports.clone();
+    let ports = project::context::open_page(ports)?;
+    // The standards profile the street page uses, in force before any junction is read, so both pages agree.
+    standards::store::activate(ports.storage.clone());
+    let store = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage));
+    let junction = store.open().junction_editor(node, store.region())?;
+    let i18n = i18n_browser(&ports);
+    let shell = shell_ports_over(&root, i18n.clone());
+    let binding = city::binding::CityBinding::junction(store.clone(), node);
+    let vm = junction::vm::JunctionVm::new(ports, i18n, junction, Some(std::rc::Rc::new(binding)));
+    vm.watch_sync();
+    Some((junction::Editor::new(vm, shell::tray::chosen_tab(), shell), store))
+}
+
+/// The junction half of the comparison page: the designs of junction `node` of the city of the page's project, side by
+/// side and read-only. `ports` are already scoped to the project (`project::context::peek`); nothing is written. None
+/// when the junction cannot be opened (not a junction of the city, or not drawable with its streets as they now are),
+/// and nothing is mounted.
+fn compare_junction(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>, node: u32) -> Option<std::rc::Rc<dyn shared::compare::CompareHost>> {
+    junction::mount_compare_junction(compare_junction_vm(ports, i18n, node)?)
+}
+
+/// `compare_junction`'s view-model, before it is mounted (tests read it on the host). The project's standards profile
+/// is activated first, as for the street's comparison, so both designs are checked under the figures the project's
+/// other pages use.
+fn compare_junction_vm(
+    ports: shared::ports::Ports,
+    i18n: std::rc::Rc<shared::i18n::I18n>,
+    node: u32,
+) -> Option<std::rc::Rc<junction::vm::compare::JunctionCompareVm>> {
+    standards::store::activate(ports.storage.clone());
+    let store = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage));
+    let binding = city::binding::CityBinding::junction(store, node);
+    junction::vm::compare::JunctionCompareVm::new(ports, i18n, std::rc::Rc::new(binding))
 }
 
 /// Draws the Profiles section into the street page's `#standards-slot`: the browser's standards profiles, to create,
@@ -110,7 +286,7 @@ pub struct HomePage(std::rc::Rc<shared::i18n::I18n>);
 impl HomePage {
     /// Binds the shell every page shares (settings menu, sign-in menu, language) to this page.
     pub fn mount_shell(&self) {
-        shell::mount(self.0.clone(), std::rc::Rc::new(shell::Bare::default()), "details-details", shell::NotesAtStart::Open);
+        shell::mount(shell_ports(self.0.clone()), self.0.clone(), std::rc::Rc::new(shell::Bare::default()), "details-details", shell::NotesAtStart::Open);
     }
 }
 
@@ -130,6 +306,53 @@ pub fn mount_projects() -> HomePage {
 
 use map::MapPage;
 
+/// Draws the city map page of the page's project (`project::context`) into the elements it keeps for it, on the map
+/// the script made, and hands back what the script needs to reach it. Nothing where the project is not here: the page
+/// has then gone to the list. Put together here, where slices may meet: the project slice says which project, the map
+/// slice draws it.
+#[wasm_bindgen]
+pub fn mount_map(canvas: shared::platform::MapCanvas) -> Option<MapPage> {
+    // Components create effects as they are built, before any is mounted.
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let ports = project::context::open_page(shared::platform::browser_ports())?;
+    let ports = shared::ports::Ports { mapper: std::rc::Rc::new(shared::platform::BrowserMapper::new(canvas)), ..ports };
+    // One instance for the page: the shell switches it and the map's words follow.
+    let i18n = i18n_browser(&ports);
+    let shell = shell_ports(i18n.clone());
+    Some(map::draw_page(ports, i18n, shell, Box::new(presentation_panel)))
+}
+
+/// Draws the Account page and loads the account (`account::draw_page`). It is in no project.
+#[wasm_bindgen]
+pub fn mount_account() -> account::AccountPage {
+    // Components create effects as they are built, before any is mounted.
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let ports = shared::platform::browser_ports();
+    let i18n = i18n_browser(&ports);
+    let shell = account_shell_ports(&ports, i18n.clone());
+    account::draw_page(ports, i18n, shell)
+}
+
+/// What the Account page's shell is handed, after moving the work from before projects into the first project. The page
+/// is in no project and syncs as soon as its shell knows who is signed in, and a sign-in comes back here: so the work is
+/// moved first, as on the home page, before the ports (the export is of the project found then) or anything else of the
+/// page is built.
+fn account_shell_ports(root: &shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>) -> shell::ShellPorts {
+    project::migrate::move_legacy_work(&root.storage, &i18n);
+    shell_ports_over(root, i18n)
+}
+
+/// The city the presentation panel names its places in: that of the map page's project, in the area its record names.
+fn panel_city(ports: &shared::ports::Ports) -> city::store::CityStore {
+    city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage))
+}
+
+/// Whether the page's project is a copy of a shared design, which the presentation panel words a missing photo by.
+fn copy_check(ports: &shared::ports::Ports) -> presentation::vm::Copied {
+    let storage = ports.storage.clone();
+    std::rc::Rc::new(move || storage.project().is_some_and(|id| project::copies::is_copy(&*storage, &id)))
+}
+
 /// The presentation panel as the map reaches it.
 struct PanelOnMap(std::rc::Rc<presentation::vm::PanelVm>);
 
@@ -148,14 +371,11 @@ impl map::vm::PresentationPanel for PanelOnMap {
     }
 }
 
-#[wasm_bindgen]
-impl MapPage {
-    /// Draws the presentation panel into the map's details and lets the map lead to it and add the place shown.
-    /// `web/map.js` calls it once the page's shell is bound.
-    pub fn bind_presentation(&self) {
-        let (ports, i18n) = self.parts();
-        self.set_presentation(std::rc::Rc::new(PanelOnMap(presentation::mount_panel(ports, i18n))));
-    }
+/// The presentation panel the map page makes (`map::MakePanel`), drawn into the map's details.
+fn presentation_panel(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>) -> std::rc::Rc<dyn map::vm::PresentationPanel> {
+    let store = panel_city(&ports);
+    let copied = copy_check(&ports);
+    std::rc::Rc::new(PanelOnMap(presentation::mount_panel(ports, i18n, store, copied)))
 }
 
 /// The timeline page as its script sees it: the milestones of the project it is opened in (`timeline`).
@@ -169,7 +389,13 @@ pub struct TimelinePage {
 impl TimelinePage {
     /// Binds the shell every page shares (settings menu, sign-in menu, language) to this page, in its project.
     pub fn mount_shell(&self) {
-        shell::mount(self.i18n.clone(), std::rc::Rc::new(shell::Bare::in_project(self.project.clone())), "details-details", shell::NotesAtStart::Open);
+        shell::mount(
+            shell_ports(self.i18n.clone()),
+            self.i18n.clone(),
+            std::rc::Rc::new(shell::Bare::in_project(self.project.clone())),
+            "details-details",
+            shell::NotesAtStart::Open,
+        );
     }
 }
 
@@ -204,6 +430,7 @@ impl ComparePage {
     /// (`view=1`).
     pub fn mount_shell(&self) {
         shell::mount(
+            shell_ports(self.i18n.clone()),
             self.i18n.clone(),
             std::rc::Rc::new(CompareTarget::new(self.project.clone(), self.host.clone())),
             "details-details",
@@ -262,8 +489,8 @@ pub fn mount_compare() -> Option<ComparePage> {
     let place = |name: &str| compared_place(&path, name);
     let i18n = i18n_browser(&ports);
     let mounted = match (place("street"), place("junction")) {
-        (Some(edge), _) => street::mount_compare_street(ports.clone(), i18n.clone(), edge),
-        (None, Some(node)) => junction::mount_compare_junction(ports.clone(), i18n.clone(), node),
+        (Some(edge), _) => compare_street(ports.clone(), i18n.clone(), edge),
+        (None, Some(node)) => compare_junction(ports.clone(), i18n.clone(), node),
         (None, None) => None,
     };
     let Some(host) = mounted else {
@@ -291,15 +518,13 @@ impl PresentPage {
     }
 }
 
-/// `place::prepare_city` for the present page, which waits in the presentation's language, not the browser's: someone
-/// who opens a share link has no roads kept, and sees this first.
+/// `prepare_city` for the present page, which waits in the presentation's language, not the browser's: someone who
+/// opens a share link has no roads kept, and sees this first.
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 pub fn prepare_present() -> js_sys::Promise {
-    let ports = place::page_ports();
-    let locale = presentation::present::page_language(&ports);
-    ports.page.set_lang(locale.tag());
-    place::prepare_in(ports, locale)
+    let (ports, i18n) = present_ports_and_words(shared::platform::browser_ports());
+    project::loading::prepare_city(ports, i18n)
 }
 
 /// Draws the present page of the page's project (`project::context::open_page`), in the presentation's language, over
@@ -312,14 +537,15 @@ pub fn mount_present() -> Option<PresentPage> {
     let ports = project::context::open_page(shared::platform::browser_ports())?;
     let locale = presentation::present::page_language(&ports);
     ports.page.set_lang(locale.tag());
-    let store = city::store::CityStore::current(ports.storage.clone());
+    let store = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage));
     let region = store.region();
     let city = store.open();
     // without the area's roads there is no place in the city, so nothing is ever projected
     let projection =
         city::projection::for_store(&store, city.view(region).origin_m).unwrap_or_else(|| city::projection::Projection::new(store.area().bounds(), [0.0, 0.0]));
     let back = shared::project_id::link_for("map.html", &*ports.storage);
-    let vm = presentation::present::PresentVm::new(ports, i18n_for(locale), city, region, projection, store.context(), back);
+    let surroundings = presentation::present::Surroundings { back, area: store.area().clone(), plan: std::rc::Rc::new(map::vm::plan::MapPlan) };
+    let vm = presentation::present::PresentVm::new(ports, i18n_for(locale), city, region, projection, store.context(), surroundings);
     presentation::mount_present(vm.clone());
     Some(PresentPage(vm))
 }
@@ -335,7 +561,13 @@ pub struct SharePage {
 impl SharePage {
     /// Binds the shell every page shares (settings menu, sign-in menu, language) to this page.
     pub fn mount_shell(&self) {
-        shell::mount(self.i18n.clone(), std::rc::Rc::new(shell::Bare::in_project(self.project.clone())), "details-details", shell::NotesAtStart::Open);
+        shell::mount(
+            shell_ports(self.i18n.clone()),
+            self.i18n.clone(),
+            std::rc::Rc::new(shell::Bare::in_project(self.project.clone())),
+            "details-details",
+            shell::NotesAtStart::Open,
+        );
     }
 }
 
@@ -362,7 +594,7 @@ pub fn mount_share() -> Option<SharePage> {
     let record = project.as_deref().and_then(|id| project::context::find(&*ports.storage, id));
     let context = share::vm::Context {
         project_name: record.as_ref().map(|p| p.name.clone()).unwrap_or_default(),
-        project_area: record.map(|p| p.area).unwrap_or_else(|| place::area::default_area().to_query()),
+        project_area: record.map(|p| p.area).unwrap_or_else(|| shared::area::default_area().to_query()),
         app_version: env!("CARGO_PKG_VERSION").to_string(),
     };
     share::mount_share(ports, i18n.clone(), context);
@@ -398,7 +630,51 @@ pub fn mount_about() -> AboutPage {
     let ports = shared::platform::browser_ports();
     let i18n = i18n_browser(&ports);
     project::migrate::move_legacy_work(&ports.storage, &i18n);
-    AboutPage(map::mount_about(i18n))
+    let shell = shell_ports(i18n.clone());
+    AboutPage(map::mount_about(i18n, shell))
+}
+
+/// The edits of a project the importer has left behind, as the shell reaches them. Put together here: the project slice
+/// says where the project is and its documents are, the city holds the edits. Takes the root storage.
+struct StaleEdits(std::rc::Rc<dyn shared::ports::Storage>);
+
+impl shell::ports::Stale for StaleEdits {
+    fn discard(&self, project: &str) -> usize {
+        let storage: std::rc::Rc<dyn shared::ports::Storage> = std::rc::Rc::new(shared::scoped::ScopedStorage::new(self.0.clone(), project));
+        city::store::CityStore::current(storage.clone(), project::context::area_of(&*storage)).discard_stale()
+    }
+}
+
+/// The records the sync carries, each kind from the slice that keeps it.
+fn record_sources() -> sync::source::Sources {
+    sync::source::Sources {
+        street: Box::new(city::records::EditRecords::streets()),
+        junction: Box::new(city::records::EditRecords::junctions()),
+        rule: Box::new(restriction::records::RuleRecords),
+        area: Box::new(city::records::AreaRecords),
+        milestone: Box::new(timeline::records::MilestoneRecords),
+        presentation: Box::new(presentation::records::PresentationRecords),
+        standards: Box::new(standards::records::StandardsRecords),
+        photos: Box::new(presentation::records::PresentationPhotos),
+        projects: Box::new(project::records::ProjectRecords),
+    }
+}
+
+/// What a page's shell is handed: the projects, the city's stale edits, the archive of the page's project and the
+/// records the sync carries, over the page's root ports.
+fn shell_ports_over(root: &shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>) -> shell::ShellPorts {
+    shell::ShellPorts {
+        project: std::rc::Rc::new(project::in_shell::ShellProjects::new(root.storage.clone())),
+        stale: std::rc::Rc::new(StaleEdits(root.storage.clone())),
+        // The archive holds the work of the page's project (the sync keeps the root storage); with none it does nothing.
+        export: archive::vm::ArchiveVm::for_page(root.clone(), i18n),
+        records: std::rc::Rc::new(record_sources()),
+    }
+}
+
+/// `shell_ports_over` the browser's ports.
+fn shell_ports(i18n: std::rc::Rc<shared::i18n::I18n>) -> shell::ShellPorts {
+    shell_ports_over(&shared::platform::browser_ports(), i18n)
 }
 
 /// Every slice's messages, in one place: a slice's `.ftl` files are registered here.
@@ -466,6 +742,144 @@ mod tests {
         assert_eq!(*page.lang.borrow(), "fr-CA");
     }
 
+    /// A browser holding project `p1`, whose record names Testville and whose storage has no area of its own, with the
+    /// roads of a T junction (node 2) whose first arm is street 1, and the page at `path`.
+    fn testville_in_p1(path: &str) -> shared::ports::TestPorts {
+        use cityloom_model::{
+            Control, Direction, Edge, Junction, Lane, LaneKind, Network, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone,
+        };
+        let node = |id: u32, x_m, y_m, junction| Junction {
+            id: NodeId(id),
+            provenance: Provenance::of_nodes([NodeRef::new(id as i64)]),
+            position: Point::new(x_m, y_m),
+            junction,
+            control: Control::None,
+        };
+        let lane = |way| Lane {
+            tracks: Vec::new(),
+            ways: Vec::new(),
+            kind: LaneKind::Driving,
+            direction: way,
+            width_m: 3.0,
+            buffer_type: None,
+            windows: vec![],
+            shape: vec![],
+        };
+        let road = |id: u32, from: u32, to: u32, a: (f64, f64), b: (f64, f64)| Road {
+            edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
+            provenance: Provenance::of_ways([WayRef::new(id as i64)]),
+            against: Vec::new(),
+            name: format!("Street {id}"),
+            road_type: RoadType::Local,
+            zones: vec![Zone::whole(vec![lane(Direction::Forward), lane(Direction::Backward)])],
+            points: vec![Point::new(a.0, a.1), Point::new(b.0, b.1)],
+        };
+        let network = Network {
+            ways: Vec::new(),
+            left_hand: false,
+            corridors: vec![],
+            junctions: vec![node(1, 0.0, 0.0, false), node(2, 100.0, 0.0, true), node(3, 200.0, 0.0, false), node(4, 100.0, 100.0, false)],
+            roads: vec![road(1, 1, 2, (0.0, 0.0), (100.0, 0.0)), road(2, 2, 3, (100.0, 0.0), (200.0, 0.0)), road(3, 2, 4, (100.0, 0.0), (100.0, 100.0))],
+        };
+        let t = shared::ports::test_ports_full();
+        let projects = project::ProjectStore::new(t.ports.storage.clone());
+        let p = projects.create("Testville").unwrap();
+        assert_eq!(p.id, "p1");
+        let area = shared::area::Area::new("Testville", 1.0, 2.0);
+        assert!(projects.put_raw(project::model::Project { area: area.to_query(), ..p }));
+        let own = shared::scoped::in_project(t.ports.clone(), "p1").storage;
+        // kept with the importer's version, so that a record written over these roads is read again
+        assert!(city::store::CityStore::for_area(own, area).keep_network_from(&network, Some(&cityloom_model::with_importer("testville"))));
+        *t.page.path.borrow_mut() = path.into();
+        t
+    }
+
+    #[test]
+    fn the_presentation_panel_is_handed_the_city_of_the_map_page_s_project() {
+        let t = testville_in_p1("/map.html?project=p1");
+        let ports = project::context::peek(t.ports.clone()).expect("p1 is here");
+        let store = panel_city(&ports);
+        assert_eq!(store.area().name, "Testville");
+        assert!(store.has_network());
+    }
+
+    #[test]
+    fn a_page_s_roads_are_got_in_its_project_and_worded_in_the_language_it_starts_in() {
+        use shared::ports::Storage;
+        let t = testville_in_p1("/map.html?project=p1");
+        t.storage.remember(shared::i18n::LANG_KEY, Locale::FrCa.tag());
+        let (ports, i18n) = roads_ports_and_words(t.ports.clone());
+        assert_eq!(ports.storage.project().as_deref(), Some("p1"));
+        assert_eq!(i18n.locale_now(), Locale::FrCa);
+        *t.page.path.borrow_mut() = "/map.html?project=gone".into();
+        assert_eq!(roads_ports_and_words(t.ports.clone()).0.storage.project(), None, "no project: the page's own ports");
+    }
+
+    #[test]
+    fn the_present_page_waits_for_its_roads_in_the_presentation_s_language_not_the_browser_s() {
+        use shared::ports::Storage;
+        let t = testville_in_p1("/present.html?project=p1");
+        let own = shared::scoped::in_project(t.ports.clone(), "p1").storage;
+        t.storage.remember(shared::i18n::LANG_KEY, Locale::En.tag());
+        assert!(own.remember(presentation::store::PRESENTATION_KEY, r#"{"version":1,"title":"T","language":"fr-CA"}"#));
+        let (ports, i18n) = present_ports_and_words(t.ports.clone());
+        assert_eq!(ports.storage.project().as_deref(), Some("p1"), "the project's area is the one got");
+        assert_eq!(i18n.locale_now(), Locale::FrCa);
+        assert_eq!(*t.page.lang.borrow(), "fr-CA");
+    }
+
+    #[test]
+    fn a_street_sheet_opened_in_a_project_has_the_store_of_the_project_s_area() {
+        sync::hub::reset();
+        let t = testville_in_p1("/street.html?street=1&project=p1");
+        let (_, store) = open_street_with_store(t.ports.clone(), 1).expect("street 1, in p1");
+        assert_eq!(store.area().name, "Testville");
+        sync::hub::reset();
+    }
+
+    #[test]
+    fn a_junction_editor_opened_in_a_project_has_the_store_of_the_project_s_area() {
+        sync::hub::reset();
+        let t = testville_in_p1("/intersection.html?junction=2&project=p1");
+        let (_, store) = open_junction_with_store(t.ports.clone(), 2).expect("junction 2, in p1");
+        assert_eq!(store.area().name, "Testville");
+        sync::hub::reset();
+    }
+
+    #[test]
+    fn an_edit_on_a_junction_opened_in_a_project_is_kept_in_that_project_s_city() {
+        sync::hub::reset();
+        let t = testville_in_p1("/intersection.html?junction=2&project=p1");
+        let (editor, store) = open_junction_with_store(t.ports.clone(), 2).expect("junction 2, in p1");
+        let vm = editor.vm();
+        let arm = vm.read(|j| j.current().arms[0].uid);
+        assert!(vm.apply(|j| j.set_corner(arm, 7_000)));
+        editor.flush();
+        let kept = store.open().junction_editor(2, store.region()).unwrap();
+        assert_eq!(kept.current().arms[0].corner_mm, 7_000);
+        sync::hub::reset();
+    }
+
+    #[test]
+    fn a_junction_s_compared_designs_are_those_the_project_s_city_keeps() {
+        use shared::compare::{CompareHost, Pick};
+        use shared::scenarios::{Action, ScenarioStore};
+        sync::hub::reset();
+        let t = testville_in_p1("/compare.html?junction=2&project=p1");
+        let own = shared::scoped::in_project(t.ports.clone(), "p1").storage;
+        let area = project::context::area_of(&*own);
+        let binding = city::binding::CityBinding::junction(city::store::CityStore::current(own, area), 2);
+        let id = binding.act(Action::Create("Raised".into())).unwrap().unwrap();
+        let mut j = binding.junction_editor(Some(id)).unwrap();
+        assert!(j.set_raised(true));
+        binding.keep_junction_in(j.snapshot(), Some(id)).unwrap();
+        let ports = project::context::peek(t.ports.clone()).expect("p1 is here");
+        let vm = compare_junction_vm(ports, i18n_for(Locale::En), 2).expect("junction 2, compared");
+        assert_eq!(vm.compare_state().pick_now(Pick::B), Some(id));
+        assert_eq!(vm.summary().also, [shared::said::Said::new("cmp-other-raised")]);
+        sync::hub::reset();
+    }
+
     #[test]
     fn the_compared_place_is_read_from_the_query_alone() {
         assert_eq!(compared_place("/compare.html?street=7&b=2", "street"), Some(7));
@@ -489,8 +903,10 @@ mod tests {
         let edge = store.open().view(0).edges[0].uid;
         *page.path.borrow_mut() = format!("/compare.html?street={edge}");
         ports.storage = own;
-        let binding = city::binding::CityBinding { store, place: city::binding::Place::Street(edge) };
-        let vm = street::vm::compare::StreetCompareVm::new(ports, i18n_for(Locale::En), binding).unwrap();
+        let binding = city::binding::CityBinding::street(store, edge);
+        let vm =
+            street::vm::compare::StreetCompareVm::new(ports, i18n_for(Locale::En), std::rc::Rc::new(binding), std::rc::Rc::new(street::vm::areas::NoAreas))
+                .unwrap();
         let target = CompareTarget::new(Some("p1".into()), vm.clone());
         assert_eq!(vm.units(), Units::Metres, "the shell starts in metres, as every page does");
         target.set_units(Units::Feet);
@@ -498,5 +914,211 @@ mod tests {
         assert_eq!(target.project().as_deref(), Some("p1"));
         assert!(target.apply_region(0));
         assert_eq!(target.region_id(), shared::catalogue::REGIONS[0].id);
+    }
+
+    // ---- what the shell is handed -------------------------------------------------------------
+
+    /// A browser holding `testville_in_p1`'s city and a copy of a shared design of the same place, its street page open.
+    fn on_a_copy() -> (shared::ports::TestPorts, String) {
+        let t = testville_in_p1("/street.html?street=1&project=p1");
+        let area = shared::area::Area::new("Testville", 1.0, 2.0).to_query();
+        let copy = project::copies::keep(&t.ports.storage, "tok", "Shared", &area, &[]).unwrap();
+        *t.page.path.borrow_mut() = format!("/street.html?street=1&project={copy}");
+        (t, copy)
+    }
+
+    /// What the shell's projects answer to a fork; the tests' photo store answers at once.
+    fn fork_through(shell: &shell::ShellPorts, t: &shared::ports::TestPorts, copy: &str) -> Result<shell::ports::Forked, shell::ports::Unforked> {
+        let answer = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let told = answer.clone();
+        shell.project.fork(&t.ports.photos, copy, Box::new(move |forked| *told.borrow_mut() = Some(forked)));
+        answer.take().expect("answered at once")
+    }
+
+    /// The copy is read-only, is known for a copy, and is forked into a project listed among the person's own.
+    fn assert_real_projects(shell: &shell::ShellPorts, t: &shared::ports::TestPorts, copy: &str) {
+        assert!(shell.project.read_only(Some(copy), ""));
+        assert!(!shell.project.read_only(Some("p1"), ""));
+        assert!(shell.project.read_only(Some("p1"), "view=1"));
+        assert!(shell.project.is_copy(copy) && !shell.project.is_copy("p1"));
+        let forked = fork_through(shell, t, copy).expect("forked");
+        let listed = project::ProjectStore::new(t.ports.storage.clone()).list();
+        assert!(listed.iter().any(|p| p.id == forked.id && p.name == forked.name), "{listed:?}");
+        assert_eq!(fork_through(shell, t, "p1"), Err(shell::ports::Unforked::Gone));
+    }
+
+    #[test]
+    fn a_street_sheet_hands_its_shell_the_person_s_projects_even_on_a_copy_it_only_reads() {
+        sync::hub::reset();
+        let (t, copy) = on_a_copy();
+        let (sheet, _) = open_street_with_store(t.ports.clone(), 1).expect("street 1, in the copy");
+        assert_real_projects(sheet.shell_ports(), &t, &copy);
+        sync::hub::reset();
+    }
+
+    #[test]
+    fn a_junction_editor_hands_its_shell_the_person_s_projects_even_on_a_copy_it_only_reads() {
+        sync::hub::reset();
+        let (t, copy) = on_a_copy();
+        *t.page.path.borrow_mut() = format!("/intersection.html?junction=2&project={copy}");
+        let (editor, _) = open_junction_with_store(t.ports.clone(), 2).expect("junction 2, in the copy");
+        assert_real_projects(editor.shell_ports(), &t, &copy);
+        sync::hub::reset();
+    }
+
+    #[test]
+    fn the_shell_is_handed_the_discard_of_a_project_s_stale_edits() {
+        use shared::ports::Storage;
+        sync::hub::reset();
+        let t = shared::ports::test_ports_full();
+        let stale = serde_json::json!({"version": city::edits::IMPORT_STAMP_VERSION, "streets": {"w1~n1~n2": {"ways": [1]}}, "junctions": {}});
+        t.storage.remember("cityloom-edits@p1", &stale.to_string());
+        let shell = shell_ports_over(&t.ports, i18n_for(Locale::En));
+        assert_eq!(shell.stale.discard("p2"), 0, "another project's edits are left");
+        assert_eq!(shell.stale.discard("p1"), 1);
+        assert_eq!(shell.stale.discard("p1"), 0, "and none is found again");
+        sync::hub::reset();
+    }
+
+    #[test]
+    fn the_shell_is_handed_the_export_of_the_page_s_project() {
+        sync::hub::reset();
+        let t = testville_in_p1("/street.html?street=1&project=p1");
+        let (sheet, _) = open_street_with_store(t.ports.clone(), 1).expect("street 1, in p1");
+        let vm = sheet.view_model();
+        assert!(vm.apply(|e| e.set_speed(Some(30))));
+        sheet.flush();
+        sheet.shell_ports().export.clone().export();
+        assert_holds_p1_s_work(&t, &t.files.take_saved());
+        sync::hub::reset();
+    }
+
+    /// `saved` is one archive, of the area and the street work of project p1.
+    fn assert_holds_p1_s_work(t: &shared::ports::TestPorts, saved: &[(String, String)]) {
+        use shared::ports::Storage;
+        let [(_, text)] = saved else { panic!("one file is offered: {saved:?}") };
+        let file: serde_json::Value = serde_json::from_str(text).unwrap();
+        let kept: serde_json::Value = serde_json::from_str(&t.storage.recall("cityloom-edits@p1").expect("p1's edits")).unwrap();
+        assert!(!kept["streets"].as_object().unwrap().is_empty());
+        assert_eq!(file["edits"], kept);
+        assert!(file["area"].as_str().unwrap().contains("Testville"), "{}", file["area"]);
+    }
+
+    /// The street work of `testville_in_p1`, as a browser from before projects keeps it: under the bare keys, with no
+    /// project listed.
+    fn work_from_before_projects() -> shared::ports::TestPorts {
+        use shared::ports::Storage;
+        let old = testville_in_p1("/street.html?street=1&project=p1");
+        let (sheet, _) = open_street_with_store(old.ports.clone(), 1).expect("street 1, in p1");
+        assert!(sheet.view_model().apply(|e| e.set_speed(Some(30))));
+        sheet.flush();
+        let t = shared::ports::test_ports_full();
+        t.storage.remember("cityloom-edits", &old.storage.recall("cityloom-edits@p1").expect("p1's edits"));
+        t.storage.remember("cityloom-area", &shared::area::Area::new("Testville", 1.0, 2.0).to_query());
+        *t.page.path.borrow_mut() = "/account.html".into();
+        t
+    }
+
+    #[test]
+    fn the_account_page_s_shell_exports_the_work_from_before_projects() {
+        sync::hub::reset();
+        let t = work_from_before_projects();
+        account_shell_ports(&t.ports, i18n_for(Locale::En)).export.export();
+        let saved = t.files.take_saved();
+        let [(_, text)] = &saved[..] else { panic!("the work moved into p1 is offered as a file: {saved:?}") };
+        let file: serde_json::Value = serde_json::from_str(text).unwrap();
+        assert!(!file["edits"]["streets"].as_object().unwrap().is_empty(), "{text}");
+        sync::hub::reset();
+    }
+
+    /// The Account page syncs as soon as it knows who is signed in (its shell builds the sync), and a sign-in comes back
+    /// here: the work from before projects must be in the first project before anything of the page is built, as on the
+    /// home page, so the archive finds it and the sync carries it.
+    #[test]
+    fn the_page_moves_the_work_from_before_projects_before_it_builds_anything() {
+        let source = include_str!("lib.rs");
+        let body_of = |start: &str| source.split_once(start).expect(start).1.split_once("\n}\n").expect("the end of its body").0;
+        let mount = body_of("pub fn mount_account()");
+        let ports = mount.find("account_shell_ports(").expect("the page moves the work and makes its ports");
+        assert!(ports < mount.find("account::draw_page(").expect("the page is drawn"), "the move comes before the view-model");
+        let made = body_of("fn account_shell_ports(");
+        let moved = made.find("project::migrate::move_legacy_work(").expect("the work is moved");
+        assert!(moved < made.find("shell_ports_over(").expect("the ports are made"), "the move comes first");
+    }
+
+    #[test]
+    fn a_fork_the_browser_or_a_newer_list_refuses_says_which() {
+        use shared::ports::Storage;
+        use shell::ports::Unforked;
+        let t = shared::ports::test_ports_full();
+        let copy = project::copies::keep(&t.ports.storage, "tok", "Shared", "area=45.5,-73.5&name=A", &[("cityloom-restrictions", "{}")]).unwrap();
+        let shell = shell_ports_over(&t.ports, i18n_for(Locale::En));
+        t.storage.refuse("cityloom-restrictions@p1");
+        assert_eq!(fork_through(&shell, &t, &copy), Err(Unforked::NotKept));
+        t.storage.refuse_nothing();
+        t.storage.remember(project::store::PROJECTS_KEY, "{\"version\":99,\"projects\":[]}");
+        assert_eq!(fork_through(&shell, &t, &copy), Err(Unforked::Newer));
+    }
+
+    /// Each kind's source is the slice that keeps it: what it writes lands in that slice's document.
+    #[test]
+    fn each_kind_of_record_comes_from_the_slice_that_keeps_it() {
+        use serde_json::json;
+        use shared::ports::Storage;
+        let area = "area=45.5000,-73.6000&name=Home";
+        let ring = json!([[-73.6, 45.52], [-73.59, 45.52], [-73.59, 45.53]]);
+        let sources = record_sources();
+        let cases = [
+            (&sources.street, "w1", json!({"import": 11}), "cityloom-edits", r#"{"streets":{"w1":{"import":11}},"version":17}"#),
+            (&sources.junction, "n7", json!({"import": 11}), "cityloom-edits", r#"{"junctions":{"n7":{"import":11}},"version":17}"#),
+            (
+                &sources.rule,
+                "r-1",
+                json!({"name": "R", "rule": {"kind": "car_free"}, "ring": ring}),
+                "cityloom-restrictions",
+                r#"{"next_id":1,"restrictions":{"r-1":{"name":"R","ring":[[-73.6,45.52],[-73.59,45.52],[-73.59,45.53]],"rule":{"kind":"car_free"}}},"version":1}"#,
+            ),
+            (&sources.area, "current", json!({"query": area}), "cityloom-area", area),
+            (&sources.milestone, "m-1", json!({"name": "One"}), "cityloom-milestones", r#"{"milestones":{"m-1":{"name":"One"}},"version":1}"#),
+            (&sources.presentation, "current", json!({"version": 1, "title": "T"}), "cityloom-presentation", r#"{"title":"T","version":1}"#),
+            (&sources.standards, "current", json!({"version": 1, "profile": "builtin"}), "cityloom-project-standards", r#"{"profile":"builtin","version":1}"#),
+        ];
+        for (source, key, body, kept_under, kept) in cases {
+            let t = shared::ports::test_ports_full();
+            assert!(source.write(&t.ports.storage, key, &body), "{kept_under}");
+            assert_eq!(t.storage.recall(kept_under).as_deref(), Some(kept), "{kept_under}");
+            assert_eq!(t.storage.keys(), [kept_under], "{kept_under}");
+        }
+        let t = shared::ports::test_ports_full();
+        let project = json!({"name": "Plateau", "area": area, "created_at": "2027-01-15T08:00:00.000Z"});
+        assert!(sources.projects.write(&t.ports.storage, "p1", &project));
+        assert_eq!(t.storage.keys(), [project::store::PROJECTS_KEY]);
+        assert_eq!(sources.projects.synced(&t.ports.storage), ["p1"]);
+
+        // a photo: the presentation says what one is and whether it is wanted, the projects whose they are
+        let photo = sources.photos.photo("p-1", &json!({"alt": "A crossing", "mime": "image/jpeg", "data": "AQID"})).expect("a photo");
+        assert_eq!((photo.id.as_str(), photo.alt.as_str(), photo.mime.as_str(), &photo.bytes[..]), ("p-1", "A crossing", "image/jpeg", &[1, 2, 3][..]));
+        assert!(sources.photos.photo("p-1", &json!({"data": "AQID"})).is_none());
+        let t = shared::ports::test_ports_full();
+        assert!(!sources.photos.named(&t.ports.storage, "p-1"), "no presentation names it");
+        assert!(sources.presentation.write(&t.ports.storage, "current", &json!({"version": 1, "steps": [{"place": "w1", "photos": ["p-1"]}]})));
+        assert!(sources.photos.named(&t.ports.storage, "p-1") && !sources.photos.named(&t.ports.storage, "p-2"));
+        assert!(t.storage.remember("cityloom-presentation", r#"{"version":99}"#));
+        assert!(sources.photos.named(&t.ports.storage, "p-2"), "one that cannot be read may name any");
+        for key in ["p1:p-1", "p10:p-1"] {
+            t.ports.photos.put(key, photo.clone(), Box::new(|_| {}));
+        }
+        sources.projects.forget_photos(&t.ports.photos, "p1");
+        let left = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let answer = left.clone();
+        t.ports.photos.keys("", Box::new(move |keys| *answer.borrow_mut() = keys));
+        assert_eq!(left.take(), ["p10:p-1"]);
+    }
+
+    #[test]
+    fn the_shell_s_export_does_nothing_on_a_page_in_no_project() {
+        let t = shared::ports::test_ports_full();
+        shell_ports_over(&t.ports, i18n_for(Locale::En)).export.export();
+        assert!(t.files.take_saved().is_empty());
     }
 }

@@ -5,11 +5,11 @@ use std::rc::Rc;
 
 use cityloom_model::{IMPORTER_VERSION, NetworkTile, importer_of};
 
-use super::area::{Area, tiles_of};
-use super::tiles;
 use crate::city::store::CityStore;
+use crate::shared::area::{Area, tiles_of};
 use crate::shared::ports::{AreaFailure, Fetched, Ports};
 use crate::shared::said::{Arg, Said};
+use crate::shared::tiles;
 
 /// The roads that were fetched could not be read; `e` says what was wrong with them.
 fn not_understood(e: String) -> Said {
@@ -294,9 +294,9 @@ mod tests {
 
     use super::*;
     use crate::city::store::{CONTEXT_KEY, NETWORK_KEY};
-    use crate::place::area::default_area;
-    use crate::place::tiles::testing::{AREA, INDEX, covering, tile};
+    use crate::shared::area::default_area;
     use crate::shared::ports::{AreaFailure, AreaStreets, FakeAreas, FakeFetcher, MemoryStorage, Ports, test_ports_full, test_ports_with_fetcher};
+    use crate::shared::tiles::testing::{AREA, INDEX, covering, tile};
 
     type Seen<T> = Rc<RefCell<Option<T>>>;
 
@@ -382,7 +382,7 @@ mod tests {
 
     #[test]
     fn a_toronto_place_reads_torontos_tiles_and_no_other() {
-        let area = crate::place::area::metro("toronto").expect("Toronto is in the catalogue").start();
+        let area = crate::shared::area::metro("toronto").expect("Toronto is in the catalogue").start();
         let (index, tile) = covering(area.lat, area.lon, Some("t"), "Augusta Avenue");
         let (ports, fetcher, store, result) = loading(area.clone());
         assert_eq!(urls(&fetcher), ["data/metro-toronto/index.json"]);
@@ -404,7 +404,7 @@ mod tests {
 
     #[test]
     fn a_toronto_place_whose_index_cannot_be_had_is_not_covered() {
-        let area = crate::place::area::metro("toronto").expect("Toronto is in the catalogue").start();
+        let area = crate::shared::area::metro("toronto").expect("Toronto is in the catalogue").start();
         let (_, fetcher, _, result) = loading(area);
         fetcher.answer(Err("404".into()));
         let said = result.borrow_mut().take().expect("it is answered").unwrap_err().said;
@@ -1002,7 +1002,7 @@ mod tests {
     #[test]
     fn a_dated_place_inside_montreals_box_still_asks_the_server() {
         let area = in_one_tile().dated("2026-04-23");
-        assert!(crate::place::area::is_montreal(&area));
+        assert!(crate::shared::area::is_montreal(&area));
         let (_, areas, fetcher, ..) = dated(area, None);
         assert_eq!(areas.calls().len(), 1);
         assert!(fetcher.asked().is_empty());

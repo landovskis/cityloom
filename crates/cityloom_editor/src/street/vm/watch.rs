@@ -47,7 +47,7 @@ impl SheetWatch {
     }
 
     /// How the street stands against each area it is inside, drawing again when the street is edited.
-    pub fn area_checks(&self) -> Vec<crate::restriction::model::Finding> {
+    pub fn area_checks(&self) -> Vec<crate::street::vm::areas::AreaCheck> {
         self.vm.with_value(|v| v.area_checks())
     }
 

@@ -4,7 +4,7 @@
 use crate::presentation::offline::Readiness;
 use crate::shared::i18n::{Args, I18n, Locale};
 use crate::shared::said::Said;
-use crate::timeline::text::when_text;
+use crate::shared::time::when_text;
 
 /// The value of the language list's option for `locale`, which is also how the document names it.
 pub fn language_code(locale: Locale) -> &'static str {

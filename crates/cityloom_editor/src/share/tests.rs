@@ -5,9 +5,9 @@ use serde_json::{Value, json};
 use super::model::{self, ShareError, compose, parse_and_validate};
 use super::vm::{Account, Context, Focus, OpenVm, Opening, ShareVm};
 use crate::city::edits::EDITS_KEY;
-use crate::place::area::default_area;
 use crate::presentation::store::{PRESENTATION_KEY, PresentationStore};
 use crate::restriction::store::RESTRICTIONS_KEY;
+use crate::shared::area::default_area;
 use crate::shared::i18n::Locale;
 use crate::shared::ports::{
     FAKE_ORIGIN, MemoryStorage, Photo, PhotoError, PhotoStore, ShareCall, ShareFailure, ShareMade, ShareReply, Storage, TestPorts, test_ports_full,
@@ -926,8 +926,8 @@ mod profile {
     use serde_json::{Value, json};
 
     use super::{project_storage, share_text, with};
-    use crate::place::area::default_area;
     use crate::share::model::{ShareError, compose, parse_and_validate};
+    use crate::shared::area::default_area;
     use crate::shared::ports::{MemoryStorage, Storage};
     use crate::standards::model::{self, Standards};
     use crate::standards::per_project::{KEY, Kept, OwnCopy, keep};

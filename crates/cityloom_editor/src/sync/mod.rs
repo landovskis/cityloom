@@ -7,6 +7,7 @@ use crate::shared::i18n::Resources;
 pub mod hub;
 pub mod local;
 pub mod model;
+pub mod source;
 #[cfg(test)]
 pub(crate) mod tests;
 pub mod text;

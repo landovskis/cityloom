@@ -13,8 +13,8 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use cityloom_editor::city::model::City;
-use cityloom_editor::place::Bounds;
-use cityloom_editor::place::area::Area;
+use cityloom_editor::shared::area::Area;
+use cityloom_editor::shared::area::Bounds;
 use cityloom_editor::shared::ports::MemoryStorage;
 use citymodel_builder::importer::{Frame, Network, import_in, import_whole};
 use common::{document, edit_everything, followed, shifted_from, store_with};

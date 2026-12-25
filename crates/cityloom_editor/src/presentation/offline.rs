@@ -4,9 +4,9 @@
 
 use std::collections::HashSet;
 
-use crate::place::tiles;
 use crate::shared::offline::site_path;
 use crate::shared::ports::Kept;
+use crate::shared::tiles;
 use crate::sync::model::stamp;
 
 /// What `web/present.html` loads under `/v/<build>/`, itself or through what it loads (a test holds the list to the
@@ -51,8 +51,8 @@ pub enum Readiness {
 /// Every file to keep, relative to the site's root: the page (without its query), `boot.js`, so that a page that
 /// cannot load says so offline too, what the page loads under `build`, the
 /// glyphs of `glyph_ranges` (`<first>-<last>`), and the index of the tiles in `tiles_dir` (the folder of the
-/// presentation's metropolitan area, `place::area::tiles_of`) with `tiles` (those the area touches, as
-/// `place::tiles::Index::tiles_touching` names them).
+/// presentation's metropolitan area, `shared::area::tiles_of`) with `tiles` (those the area touches, as
+/// `shared::tiles::Index::tiles_touching` names them).
 pub fn files_to_keep(build: &str, tiles_dir: &str, tiles: &[String], glyph_ranges: &[&str]) -> Vec<String> {
     let mut files = vec!["present.html".to_string(), "boot.js".to_string()];
     files.extend(PRESENT_ASSETS.iter().map(|asset| format!("v/{build}/{asset}")));

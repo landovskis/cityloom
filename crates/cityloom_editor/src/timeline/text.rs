@@ -11,33 +11,12 @@ use crate::sync::model::Kind;
 use crate::timeline::model::{Milestone, Refused, Summary};
 use crate::timeline::work::{Aspect, How};
 
-/// The parts of a sync stamp (`2026-11-12T15:04:00.000Z`, UTC): year, month, day, hour, minute. None for what is not
-/// a time, and for the epoch, which only says the time is not known.
-fn parts(stamp: &str) -> Option<(String, i64, i64, String)> {
-    if stamp == crate::sync::model::stamp(0) {
-        return None;
-    }
-    let (date, time) = stamp.get(..16)?.split_once('T')?;
-    let mut d = date.split('-');
-    let (year, month, day) = (d.next()?, d.next()?.parse::<i64>().ok()?, d.next()?.parse::<i64>().ok()?);
-    let known = year.len() == 4 && year.bytes().all(|b| b.is_ascii_digit()) && (1..=12).contains(&month) && (1..=31).contains(&day);
-    let clock = time.len() == 5 && time.as_bytes()[2] == b':';
-    (known && clock).then(|| (year.to_string(), month, day, time.to_string()))
-}
-
 /// "Made under Québec (MTQ)": the profile a milestone was made under (tracked).
 pub fn made_under_text(i18n: &I18n, tag: &ProfileTag) -> String {
     match tag.name() {
         None => i18n.tr("timeline-made-under-builtin", &Args::new()),
         Some(name) => say(i18n, Units::default(), &Said::new("timeline-made-under").with("name", name)),
     }
-}
-
-/// When a milestone was made, in the page's language (tracked); empty where the time is not known.
-pub fn when_text(i18n: &I18n, stamp: &str) -> String {
-    let Some((year, month, day, time)) = parts(stamp) else { return String::new() };
-    let date = i18n.tr("timeline-date", &Args::new().str("year", year).num("month", month).num("day", day));
-    i18n.tr("timeline-when", &Args::new().str("date", date).str("time", time))
 }
 
 /// What a milestone holds, as a compact line (tracked).

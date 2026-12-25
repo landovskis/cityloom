@@ -1,6 +1,6 @@
 //! The street page's headline claims (CLM-121): `StreetVm` as a `shared::claims_page::ClaimsPage`, so the claims
 //! panel's host. The claims are the design shown against the street as imported (`street::model::claims`); the
-//! advocate's choice is kept with the design through the page's binding (`CityBinding::keep_claims`), never in the
+//! advocate's choice is kept with the design through the page's home (`StreetHome::keep_claims`), never in the
 //! street's history, so choosing a claim is no edit Undo takes back.
 
 use std::rc::{Rc, Weak};
@@ -16,7 +16,7 @@ impl StreetVm {
     /// Reads the choice of design `scenario` (None: the baseline) as the city keeps it: when the page opens, shows
     /// another design or the sync brings the place's record.
     pub(super) fn reload_claims(&self, scenario: Option<u32>) {
-        claims_page::reload(self, self.binding.as_ref().and_then(|b| b.claims(scenario)));
+        claims_page::reload(self, self.home.as_ref().and_then(|h| h.claims(scenario)));
     }
 
     /// After an edit kept: says, once the edits have settled, which chosen claims it hid or brought back.
@@ -65,7 +65,7 @@ impl ClaimsPage for StreetVm {
     fn keep_choice(&self, choice: &Choice) -> bool {
         // the design's own record must hold what waits to be kept before its choice is written beside it
         self.flush();
-        self.binding.as_ref().is_some_and(|b| b.keep_claims(self.scenarios.active_now(), Some(choice.clone())))
+        self.home.as_ref().is_some_and(|h| h.keep_claims(self.scenarios.active_now(), Some(choice.clone())))
     }
 
     fn announce(&self, text: &str) {
@@ -83,9 +83,10 @@ impl ClaimsPage for StreetVm {
 
 #[cfg(test)]
 mod tests {
+    use crate::street::vm::areas::NoAreas;
     use std::rc::Rc;
 
-    use crate::city::binding::{CityBinding, Place};
+    use crate::city::binding::CityBinding;
     use crate::city::store::CityStore;
     use crate::shared::catalogue::kind_index;
     use crate::shared::claims::{ClaimKey, ClaimKind, ClaimsHost};
@@ -94,6 +95,7 @@ mod tests {
     use crate::shared::scenarios::ScenarioHost;
     use crate::shared::scoped::ScopedStorage;
     use crate::street::vm::StreetVm;
+    use crate::street::vm::home::StreetHome;
 
     struct Rig {
         vm: Rc<StreetVm>,
@@ -107,8 +109,14 @@ mod tests {
         let store = CityStore::sample(ports.storage.clone());
         let edge = store.open().view(0).edges[0].uid;
         let street = store.open().street_editor(edge, 0).unwrap();
-        let binding = CityBinding { store, place: Place::Street(edge) };
-        Rig { vm: StreetVm::new(ports, crate::i18n_for(Locale::En), street, Some(binding.clone())), said, time, storage, binding }
+        let binding = CityBinding::street(store, edge);
+        Rig {
+            vm: StreetVm::new(ports, crate::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding.clone())), std::rc::Rc::new(NoAreas)),
+            said,
+            time,
+            storage,
+            binding,
+        }
     }
 
     fn rig() -> Rig {
@@ -266,8 +274,9 @@ mod tests {
         let storage: Rc<dyn Storage> = Rc::new(ScopedStorage::new(root.clone(), "p1").only_to_read());
         let store = CityStore::sample(storage.clone());
         let street = store.open().street_editor(edge, 0).unwrap();
-        let binding = CityBinding { store, place: Place::Street(edge) };
-        let vm = StreetVm::new(Ports { storage, ..ports }, crate::i18n_for(Locale::En), street, Some(binding.clone()));
+        let binding = CityBinding::street(store, edge);
+        let vm =
+            StreetVm::new(Ports { storage, ..ports }, crate::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding.clone())), std::rc::Rc::new(NoAreas));
         assert_eq!(chosen(&vm), [ClaimKind::Speed], "the claims can be read");
         let before = root.recall("cityloom-edits@p1");
         let refused = "This design is open read-only: nothing can be changed.";
@@ -370,7 +379,7 @@ mod tests {
         assert!(r.vm.create_scenario("Car-free"));
         let id = r.vm.scenario_state().active_now().unwrap();
         // deleted in another tab
-        let Place::Street(edge) = r.binding.place else { unreachable!() };
+        let edge = r.binding.edge().unwrap();
         assert!(r.binding.store.change_street_scenarios(edge, |s, _| s.delete(id)).is_ok());
         r.said.take();
         assert!(!r.vm.drop_claim(key(ClaimKind::Walking)));

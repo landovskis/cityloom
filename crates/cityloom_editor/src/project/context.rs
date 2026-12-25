@@ -4,9 +4,9 @@
 
 use std::rc::Rc;
 
-use crate::place::area::Area;
 use crate::project::model::Project;
 use crate::project::store::ProjectStore;
+use crate::shared::area::Area;
 use crate::shared::ports::{Ports, Storage};
 use crate::shared::scoped::ScopedStorage;
 use crate::sync::hub;

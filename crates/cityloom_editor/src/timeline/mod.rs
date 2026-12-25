@@ -1,6 +1,7 @@
 //! The design timeline: named milestones of a project's work (see `CLAUDE.md`).
 
 pub mod model;
+pub mod records;
 pub mod store;
 pub mod text;
 pub mod view;
