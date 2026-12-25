@@ -37,6 +37,7 @@ impl Graph {
                 Some(vec![(id, rule(length(id), self.roads[&id].width()))])
             }
             [a, b] => going_on([length(a), length(b)]).map(|[of_a, of_b]| vec![(a, of_a), (b, of_b)]),
+            _ if !junction.kept_ends.is_empty() => Some(self.to_kept_ends(at)),
             _ => Some(self.to_corners(at)),
         }
     }
@@ -69,6 +70,18 @@ impl Graph {
             }
         }
         cuts.into_iter().collect()
+    }
+
+    /// The cuts of a junction that others were folded into: each road ends where it did before.
+    fn to_kept_ends(&self, at: NodeNo) -> Vec<(RoadNo, Distance)> {
+        let junction = &self.junctions[&at];
+        let cut = |id: RoadNo| {
+            let end = junction.kept_ends.get(&(id, self.roads[&id].from == at))?;
+            let middle = self.middle_from(id, at);
+            // one at the very far end, or no longer on the road, would leave nothing of it
+            if middle.last_pt() == *end { None } else { middle.dist_along_of_point(*end).map(|(cut, _)| cut) }
+        };
+        junction.roads.iter().map(|id| (*id, cut(*id).unwrap_or(Distance::ZERO))).collect()
     }
 
     /// The whole middle of a road, from one of its junctions on.
@@ -239,5 +252,36 @@ mod tests {
         let graph = laid_out(&map);
         assert_near(cut_of(&graph, 1, 10), half_width(&graph, 12));
         assert_near(cut_of(&graph, 1, 11), half_width(&graph, 12));
+    }
+
+    /// Two crossings 5 m apart folded into one junction, and where each road that is left ended there before.
+    fn folded() -> (Graph, NodeNo, BTreeMap<RoadNo, Pt2D>) {
+        let mut graph = laid_out(&two_crossings(5.0));
+        let near = [at(&graph, 2), at(&graph, 3)];
+        let end = |road: &Road| if near.contains(&road.from) { road.middle.first_pt() } else { road.middle.last_pt() };
+        let ends = graph.roads.values().filter(|road| !road.swallowed).map(|road| (road.id, end(road))).collect();
+        super::super::fold::fold(&mut graph);
+        let kept = at(&graph, 2);
+        (graph, kept, ends)
+    }
+
+    #[test]
+    fn after_a_fold_streets_are_cut_where_they_ended() {
+        let (graph, kept, ends) = folded();
+        let cuts = graph.cuts_at(kept).expect("an answer");
+        assert_eq!(cuts.len(), 6);
+        for (id, cut) in cuts {
+            let (is, _) = graph.middle_from(id, kept).dist_along(cut).expect("the cut is on the road");
+            assert!(is.dist_to(ends[&id]) < m(0.001), "{is} is not {}", ends[&id]);
+        }
+    }
+
+    #[test]
+    fn a_road_with_no_kept_end_is_not_cut_after_a_fold() {
+        let (mut graph, kept, _) = folded();
+        let (road, _) = *graph.junctions[&kept].kept_ends.keys().next().expect("ends are kept");
+        graph.junction_mut(kept).kept_ends.retain(|(id, _), _| *id != road);
+        let uncut: Vec<_> = graph.cuts_at(kept).expect("an answer").into_iter().filter(|(_, cut)| *cut == m(0.0)).collect();
+        assert_eq!(uncut, [(road, m(0.0))]);
     }
 }
