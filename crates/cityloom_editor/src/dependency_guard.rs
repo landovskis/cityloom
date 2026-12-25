@@ -183,11 +183,6 @@ const ALLOWED: &[Entry] = &[
     Entry { by: &["account/mod.rs"], uses: &["archive::vm::ArchiveVm"], why: "The account page mounts the archive panel." },
     Entry { by: &["account/mod.rs"], uses: &["archive::view::ArchiveView"], why: "The account page mounts the archive panel." },
     Entry {
-        by: &["account/mod.rs"],
-        uses: &["project::migrate::move_legacy_work"],
-        why: "The account page is in no project and syncs, so it first moves the work from before projects.",
-    },
-    Entry {
         by: &["street/view/notes_tray.rs", "junction/view/notes_tray.rs"],
         uses: &["shell::tray"],
         why: "The notes trays of the street and junction pages use the shell's helper functions (checks_page, changes_page, tr) but not Tray itself, which is now in cityloom_ui.",
@@ -1110,6 +1105,7 @@ mod tests {
                 ("junction/mod.rs", "standards::store::activate"),
                 ("shell/vm.rs", "project::copies::keep"),
                 ("shell/vm.rs", "project::context::read_only"),
+                ("account/mod.rs", "project::migrate::move_legacy_work"),
                 ("account/vm.rs", "sync::SyncVm"),
                 ("street/model/mod.rs", "city::scenario::Action"),
             ],
@@ -1123,7 +1119,6 @@ mod tests {
                 ("presentation/mod.rs", "project::context::area_of"),
                 ("project/in_shell.rs", "shell::ports::OpenProject"),
                 ("sync/local.rs", "project::store::ProjectStore"),
-                ("account/mod.rs", "project::migrate::move_legacy_work"),
             ],
         );
     }

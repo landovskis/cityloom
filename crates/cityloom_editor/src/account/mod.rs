@@ -33,11 +33,9 @@ impl AccountPage {
 
 /// Draws the Account page into `#account-slot` and loads the account. `ports` are the page's root ports and `i18n` its
 /// words; `shell` is what its shell is handed. The page's entry point (`lib.rs`, `mount_account`) calls it, having run
-/// `any_spawner::Executor::init_wasm_bindgen()`.
+/// `any_spawner::Executor::init_wasm_bindgen()` and moved the work from before projects into the first project (so the
+/// archive below finds it).
 pub fn draw_page(ports: Ports, i18n: Rc<I18n>, shell: ShellPorts) -> AccountPage {
-    // This page syncs as soon as its shell knows who is signed in, and a sign-in comes back here: the work from before
-    // projects is moved into the first project first, as on the home page (the archive below then finds it too).
-    crate::project::migrate::move_legacy_work(&ports.storage, &i18n);
     let vm = vm::AccountVm::new(ports.clone(), i18n.clone());
     let slot_id = "account-slot";
     let slot = leptos::prelude::document().get_element_by_id(slot_id).unwrap_or_else(|| panic!("the page has no #{slot_id}"));

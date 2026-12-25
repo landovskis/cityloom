@@ -300,8 +300,17 @@ pub fn mount_account() -> account::AccountPage {
     let _ = any_spawner::Executor::init_wasm_bindgen();
     let ports = shared::platform::browser_ports();
     let i18n = i18n_browser(&ports);
-    let shell = shell_ports(i18n.clone());
+    let shell = account_shell_ports(&ports, i18n.clone());
     account::draw_page(ports, i18n, shell)
+}
+
+/// What the Account page's shell is handed, after moving the work from before projects into the first project. The page
+/// is in no project and syncs as soon as its shell knows who is signed in, and a sign-in comes back here: so the work is
+/// moved first, as on the home page, before the ports (the export is of the project found then) or anything else of the
+/// page is built.
+fn account_shell_ports(root: &shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>) -> shell::ShellPorts {
+    project::migrate::move_legacy_work(&root.storage, &i18n);
+    shell_ports_over(root, i18n)
 }
 
 /// The presentation panel as the map reaches it.
@@ -840,8 +849,61 @@ mod tests {
         assert!(vm.apply(|e| e.set_speed(Some(30))));
         sheet.flush();
         sheet.shell_ports().export.export();
-        assert_eq!(t.files.take_saved().len(), 1, "the design is offered as a file");
+        assert_holds_p1_s_work(&t, &t.files.take_saved());
         sync::hub::reset();
+    }
+
+    /// `saved` is one archive, of the area and the street work of project p1.
+    fn assert_holds_p1_s_work(t: &shared::ports::TestPorts, saved: &[(String, String)]) {
+        use shared::ports::Storage;
+        let [(_, text)] = saved else { panic!("one file is offered: {saved:?}") };
+        let file: serde_json::Value = serde_json::from_str(text).unwrap();
+        let kept: serde_json::Value = serde_json::from_str(&t.storage.recall("cityloom-edits@p1").expect("p1's edits")).unwrap();
+        assert!(!kept["streets"].as_object().unwrap().is_empty());
+        assert_eq!(file["edits"], kept);
+        assert!(file["area"].as_str().unwrap().contains("Testville"), "{}", file["area"]);
+    }
+
+    /// The street work of `testville_in_p1`, as a browser from before projects keeps it: under the bare keys, with no
+    /// project listed.
+    fn work_from_before_projects() -> shared::ports::TestPorts {
+        use shared::ports::Storage;
+        let old = testville_in_p1("/street.html?street=1&project=p1");
+        let (sheet, _) = open_street_with_store(old.ports.clone(), 1).expect("street 1, in p1");
+        assert!(sheet.view_model().apply(|e| e.set_speed(Some(30))));
+        sheet.flush();
+        let t = shared::ports::test_ports_full();
+        t.storage.remember("cityloom-edits", &old.storage.recall("cityloom-edits@p1").expect("p1's edits"));
+        t.storage.remember("cityloom-area", &shared::area::Area::new("Testville", 1.0, 2.0).to_query());
+        *t.page.path.borrow_mut() = "/account.html".into();
+        t
+    }
+
+    #[test]
+    fn the_account_page_s_shell_exports_the_work_from_before_projects() {
+        sync::hub::reset();
+        let t = work_from_before_projects();
+        account_shell_ports(&t.ports, i18n_for(Locale::En)).export.export();
+        let saved = t.files.take_saved();
+        let [(_, text)] = &saved[..] else { panic!("the work moved into p1 is offered as a file: {saved:?}") };
+        let file: serde_json::Value = serde_json::from_str(text).unwrap();
+        assert!(!file["edits"]["streets"].as_object().unwrap().is_empty(), "{text}");
+        sync::hub::reset();
+    }
+
+    /// The Account page syncs as soon as it knows who is signed in (its shell builds the sync), and a sign-in comes back
+    /// here: the work from before projects must be in the first project before anything of the page is built, as on the
+    /// home page, so the archive finds it and the sync carries it.
+    #[test]
+    fn the_page_moves_the_work_from_before_projects_before_it_builds_anything() {
+        let source = include_str!("lib.rs");
+        let body_of = |start: &str| source.split_once(start).expect(start).1.split_once("\n}\n").expect("the end of its body").0;
+        let mount = body_of("pub fn mount_account()");
+        let ports = mount.find("account_shell_ports(").expect("the page moves the work and makes its ports");
+        assert!(ports < mount.find("account::draw_page(").expect("the page is drawn"), "the move comes before the view-model");
+        let made = body_of("fn account_shell_ports(");
+        let moved = made.find("project::migrate::move_legacy_work(").expect("the work is moved");
+        assert!(moved < made.find("shell_ports_over(").expect("the ports are made"), "the move comes first");
     }
 
     #[test]

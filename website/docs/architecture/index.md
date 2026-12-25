@@ -117,7 +117,7 @@ comparison pages are put together there too, and `i18n_for` registers every slic
 
 A page in no project that syncs first runs `project::migrate::move_legacy_work`, which moves the work from before
 projects into the first project: the home page (through `ProjectsVm::new_with`), the About page, the Account page
-(`account/mod.rs`) and the share page when it opens a link.
+(`lib.rs`, `mount_account`) and the share page when it opens a link.
 
 A page of a project opens inside it (`project::context::open_page`): the project its address names with
 `?project=<id>`, else the one opened last. Where there is none, the page goes to `index.html?missing=1`. The links to

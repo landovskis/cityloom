@@ -129,7 +129,7 @@ comparaison y sont aussi assemblées, et `i18n_for` y inscrit les messages de ch
 
 Une page qui n’est dans aucun projet et qui synchronise exécute d’abord `project::migrate::move_legacy_work`, qui
 déplace le travail d’avant les projets dans le premier projet : la page d’accueil (par `ProjectsVm::new_with`), la page
-À propos, la page Compte (`account/mod.rs`) et la page de partage quand elle ouvre un lien.
+À propos, la page Compte (`lib.rs`, `mount_account`) et la page de partage quand elle ouvre un lien.
 
 Une page d’un projet s’ouvre dans celui-ci (`project::context::open_page`) : le projet que son adresse nomme avec
 `?project=<id>`, sinon celui ouvert en dernier. S’il n’y en a aucun, la page va à `index.html?missing=1`. Les liens
