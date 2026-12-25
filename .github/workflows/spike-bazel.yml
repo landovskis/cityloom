@@ -1,0 +1,57 @@
+name: Spike - time presubmit under Bazel
+
+# Throwaway: never to be merged. Saves no Actions cache.
+on:
+  push:
+    branches: [alex/spike-presubmit-bazel]
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  images:
+    uses: ./.github/workflows/images.yml
+    permissions:
+      contents: read
+      packages: write
+
+  time:
+    name: Time the cases
+    needs: images
+    runs-on: ubuntu-26.04
+    container:
+      image: ${{ needs.images.outputs.registry }}cityloom-rust:${{ needs.images.outputs.tag }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    env:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/cityloom
+      RUSTC_WRAPPER: ""
+      BAZELISK_VERSION: v1.31.0
+      BAZELISK_SHA256: 37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: cityloom
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    timeout-minutes: 240
+    steps:
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl g++ git python3 zstd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install bazelisk
+        run: |
+          curl -fsSL --proto '=https' --retry 3 -o /usr/local/bin/bazel \
+            "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/bazelisk-linux-amd64"
+          echo "$BAZELISK_SHA256  /usr/local/bin/bazel" | sha256sum -c -
+          chmod +x /usr/local/bin/bazel
+      - name: Time the cases
+        shell: bash
+        run: spike/time.sh
