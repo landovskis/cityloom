@@ -78,7 +78,7 @@ Les tests du serveur sont dans `crates/cityloom_server/tests/` : `api`, `area_a
 
 `crates/streets/cityloom_streetmodel_builder/tests/` contient les tests de la chaîne (`archive`, `city`, `commands`, `ctrl_c`, `download`,
 `places`, `prepare`, `progress`, `replication` et `tiles`) et ceux de l’importateur, qui forment une seule caisse de tests, `tests/importer/` :
-`import.rs`, `real_city.rs`, `clip_agrees.rs` et `projection.rs`, avec de petits extraits OpenStreetMap comme
+`import.rs`, `real_city.rs`, `signs.rs`, `sources.rs` et `projection.rs`, avec de petits extraits OpenStreetMap comme
 `boulevard.osm` et `split_block.osm`. Les tests de `cityloom_model` sont dans le code (voir
 [Tests unitaires du modèle](#tests-unitaires-du-modèle)). `cityloom_model::IMPORTER_VERSION` augmente chaque fois que
 ce que produit l’importateur change pour les mêmes données.
@@ -104,19 +104,6 @@ jonction, une source, l’emplacement sur la Terre ou une clé sous laquelle des
 positions, les longueurs et les largeurs peuvent différer de 1 cm (`--tolerance-m` change cet écart). Le code est
 dans `crates/streets/cityloom_streetmodel_builder/examples/network_parity/`; ses propres tests s’exécutent avec `cargo test`, mais
 aucune tâche de CI ne fait la comparaison.
-
-L’importateur a ses propres règles pour lire les voies d’une rue dans ses étiquettes
-(`src/importer/lanes.rs`). Elles sont comparées à celles d’osm2streets sur chaque chemin des fichiers donnés :
-
-```sh
-just lanes-check data/metro-work/montreal/roads.osm.pbf
-```
-
-La commande échoue lorsque les voies d’un chemin diffèrent et réunit en un groupe les chemins qui diffèrent de la même
-façon. Les rues dont les étiquettes se contredisent sur le nombre de voies sont comptées à part. Les zones tampons
-peintes le long des voies cyclables (`cycleway:right:buffer`) sont laissées de côté : l’importateur les lit comme des
-zones tampons, osm2streets comme des voies fermées. Sans fichier, la commande lit les données d’essai du dépôt, ce que
-`cargo test` fait aussi.
 
 ## Tests du rapport et du PDF
 

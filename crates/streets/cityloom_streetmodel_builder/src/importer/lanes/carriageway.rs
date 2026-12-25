@@ -42,14 +42,29 @@ pub(super) fn has_lists(tags: &BTreeMap<String, String>) -> bool {
     tags.keys().any(|key| key.contains(":lanes"))
 }
 
-/// Whether two lists of the same lanes (`bus:lanes` and `turn:lanes`, or both of `:forward`) have different lengths.
-pub(in crate::importer) fn lists_disagree(tags: &BTreeMap<String, String>) -> bool {
-    has_lists(tags)
-        && ["", ":forward", ":backward", ":both_ways"].iter().any(|rest| {
-            let lists = ACCESS_LISTS.iter().chain(&OTHER_LISTS).chain(&["cycleway"]).filter_map(|key| tags.get(&format!("{key}:lanes{rest}")));
-            let mut lengths = lists.map(|list| list.split('|').count());
-            lengths.next().is_some_and(|first| lengths.any(|other| other != first))
-        })
+/// The tags without the lists that miscount the lanes, where lists of the same lanes (`bus:lanes` and `turn:lanes`, or
+/// both of `:forward`) have different lengths and one is as long as the way's own count (`lanes`, `lanes:forward`).
+/// Lists that name a bike lane stay, with the others of their direction: `lanes` does not count those. None where every
+/// list is read.
+pub(super) fn without_miscounts(tags: &BTreeMap<String, String>) -> Option<BTreeMap<String, String>> {
+    if !has_lists(tags) {
+        return None;
+    }
+    let mut wrong: Vec<String> = Vec::new();
+    for rest in ["", ":forward", ":backward", ":both_ways"] {
+        let Some(count) = tags.get(&format!("lanes{rest}")).and_then(|n| n.parse::<usize>().ok()) else { continue };
+        let names =
+            |key: &str, bike: &[&str]| tags.get(&format!("{key}:lanes{rest}")).is_some_and(|list| list.split('|').any(|lane| bike.contains(&lane.trim())));
+        if names("bicycle", &["designated", "official"]) || names("cycleway", &["lane", "track"]) {
+            continue;
+        }
+        let keys = ACCESS_LISTS.iter().chain(&OTHER_LISTS).chain(&["cycleway"]).map(|key| format!("{key}:lanes{rest}"));
+        let (right, others): (Vec<_>, Vec<_>) = keys.filter(|key| tags.contains_key(key)).partition(|key| tags[key].split('|').count() == count);
+        if !right.is_empty() {
+            wrong.extend(others);
+        }
+    }
+    (!wrong.is_empty()).then(|| tags.iter().filter(|(key, _)| !wrong.contains(key)).map(|(key, value)| (key.clone(), value.clone())).collect())
 }
 
 /// The lanes that run one way, or both.

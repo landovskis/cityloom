@@ -84,7 +84,7 @@ sequenceDiagram
 
 ## What the importer does
 
-`read_network` in `importer/mod.rs` runs these steps in this order. Each group is a part of the code, named with it.
+`import_whole` in `importer/mod.rs` runs these steps in this order. Each group is a part of the code, named with it.
 
 ```mermaid
 flowchart TD

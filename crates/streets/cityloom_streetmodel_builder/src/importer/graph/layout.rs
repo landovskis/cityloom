@@ -46,9 +46,8 @@ impl Graph {
         if let [id] = junction.roads[..] {
             let road = &self.roads[&id];
             let (middle, cut) = if road.from == at { (road.middle.reversed(), road.cut_start) } else { (road.middle.clone(), road.cut_end) };
-            // the street goes on past its end, out of the area or over half of what a dead end takes
-            let past = if junction.edge { road.width() / 2.0 } else { cut / 2.0 };
-            return Some(middle.last_pt().project_away(past, middle.last_line().angle()));
+            // the street goes on past its end, over half of what a dead end takes
+            return Some(middle.last_pt().project_away(cut / 2.0, middle.last_line().angle()));
         }
         let ends = junction.roads.iter().map(|id| {
             let road = &self.roads[id];
@@ -243,20 +242,6 @@ mod tests {
             let on_line = road.uncut_middle(false).must_dist_along(along).0;
             assert!(place.dist_to(on_line) < m(0.01), "{place} is not {on_line}");
         }
-    }
-
-    #[test]
-    fn a_street_that_leaves_the_area_ends_half_its_width_past_its_middle() {
-        let map = one_street().way(10, &[1, 2, 3, 4], &[]);
-        let (doc, config) = map.read(Some([(-10.0, -10.0), (200.0, 90.0)]));
-        let (mut graph, _) = super::super::cut::cut(&doc, &config);
-        graph.lay_out_all();
-        let edge = graph.junctions.values().find(|junction| junction.edge).expect("the area cuts the street");
-        let road = &graph.roads[&edge.roads[0]];
-        assert_eq!(edge.id, road.to);
-        let last = road.middle.last_pt();
-        assert!((edge.place.dist_to(last) - road.width() / 2.0).abs() < m(0.01));
-        assert!((edge.place.x() - last.x() - road.width().inner_meters() / 2.0).abs() < 0.01, "it goes on to the east");
     }
 
     #[test]

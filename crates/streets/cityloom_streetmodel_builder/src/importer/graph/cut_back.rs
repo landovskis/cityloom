@@ -25,12 +25,6 @@ fn dead_end(length: Distance, width: Distance) -> Distance {
     if length > width + Distance::meters(1.0) { width } else { 0.4 * length }
 }
 
-/// The same where the street leaves the area: one shorter than three times its width is made that long first, so the cut
-/// can be below zero.
-fn edge_of_area(length: Distance, width: Distance) -> Distance {
-    length - length.max(3.0 * width) + width
-}
-
 /// How far two streets that go on into each other are cut back; none where one is too short for it.
 fn going_on(lengths: [Distance; 2]) -> Option<[Distance; 2]> {
     let (much, little) = (Distance::meters(1.0), Distance::meters(0.1));
@@ -46,10 +40,7 @@ impl Graph {
         let length = |id: RoadNo| self.roads[&id].uncut_middle(self.left_hand).length();
         match junction.roads[..] {
             [] => Some(Vec::new()),
-            [id] => {
-                let rule = if junction.edge { edge_of_area } else { dead_end };
-                Some(vec![(id, rule(length(id), self.roads[&id].width()))])
-            }
+            [id] => Some(vec![(id, dead_end(length(id), self.roads[&id].width()))]),
             [a, b] => going_on([length(a), length(b)]).map(|[of_a, of_b]| vec![(a, of_a), (b, of_b)]),
             _ if !junction.kept_ends.is_empty() => Some(self.to_kept_ends(at)),
             _ => Some(self.beside_a_ramp(at).unwrap_or_else(|| self.to_corners(at))),
@@ -233,12 +224,6 @@ mod tests {
     }
 
     #[test]
-    fn a_street_that_leaves_the_area_is_first_made_three_widths_long() {
-        assert_eq!(edge_of_area(m(100.0), m(6.0)), m(6.0));
-        assert_eq!(edge_of_area(m(5.0), m(6.0)), m(-7.0), "18 m long, then 12 m");
-    }
-
-    #[test]
     fn two_streets_are_cut_back_a_little() {
         assert_eq!(going_on([m(50.0), m(2.0)]), Some([m(1.0), m(0.1)]));
         assert_eq!(going_on([m(50.0), m(0.19)]), None);
@@ -332,18 +317,6 @@ mod tests {
         let map = round_one().node(6, 100.1, 100.0);
         let graph = laid_out(&map.way(10, &[2, 1], &[]).way(11, &[1, 6], &[]));
         assert_eq!(graph.cuts_at(at(&graph, 1)), None);
-    }
-
-    #[test]
-    fn a_short_street_that_leaves_the_area_is_made_longer() {
-        // the area ends 5 m west of the crossing at node 1
-        let map = round_one().way(10, &[2, 1, 3], &[]).way(11, &[4, 1, 5], &[]);
-        let (doc, config) = map.read(Some([(95.0, 0.0), (200.0, 200.0)]));
-        let (mut graph, _) = super::super::cut::cut(&doc, &config);
-        graph.lay_out_all();
-        let short = graph.roads.values().find(|road| road.line.length() < m(6.0)).expect("the street is cut at the area");
-        let edge = if graph.junctions[&short.from].edge { short.from } else { short.to };
-        assert_near(graph.cuts_at(edge).expect("an answer")[0].1, short.line.length() - short.width() * 2.0);
     }
 
     #[test]

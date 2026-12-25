@@ -57,12 +57,15 @@
 /// 19: a street with a piece so short that its junctions leave nothing of it is no longer lost whole when the piece is
 /// joined to it.
 ///
+/// 20: where a way's lists of its lanes disagree on how many there are, those that miscount the way's own `lanes` are
+/// left out if the way then has as many as it counts; some of these ways had osm2streets' lanes, often one too few.
+///
 /// The e2e test `world.spec.ts` names the version in what it expects to be kept: raise it there too.
 ///
 /// CI keeps the tiles until the sources that make them change, and does not count this crate's `street` and
 /// `catalogue` modules among them (`.github/workflows/postsubmit.yml`, the `tiles` cache key): the importer and the tile code
 /// must not use them, or the key must count them again.
-pub const IMPORTER_VERSION: u32 = 19;
+pub const IMPORTER_VERSION: u32 = 20;
 
 /// A tile's checksum as an area made from it is kept: with the version of the importer that read it.
 pub fn with_importer(checksum: &str) -> String {
@@ -86,8 +89,8 @@ mod tests {
 
     #[test]
     fn a_checksum_is_kept_with_the_importer_version() {
-        assert_eq!(with_importer("ab12"), "ab12+i19");
-        assert_eq!(IMPORTER_VERSION, 19);
+        assert_eq!(with_importer("ab12"), "ab12+i20");
+        assert_eq!(IMPORTER_VERSION, 20);
     }
 
     #[test]

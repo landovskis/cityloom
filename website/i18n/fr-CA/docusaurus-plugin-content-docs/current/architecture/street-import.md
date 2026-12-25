@@ -87,7 +87,7 @@ sequenceDiagram
 
 ## Ce que fait l’importateur
 
-`read_network`, dans `importer/mod.rs`, exécute ces étapes dans cet ordre. Chaque groupe est une partie du code, nommée
+`import_whole`, dans `importer/mod.rs`, exécute ces étapes dans cet ordre. Chaque groupe est une partie du code, nommée
 avec lui.
 
 ```mermaid

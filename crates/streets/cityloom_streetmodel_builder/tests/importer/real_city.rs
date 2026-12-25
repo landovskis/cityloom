@@ -138,9 +138,9 @@ mod kept {
     const TILE: &[u8] = include_bytes!("../../../../../tests/e2e/fixtures/plateau.osm.pbf");
 
     fn store(storage: &Rc<MemoryStorage>, area: Area) -> CityStore {
-        let b = area.bounds();
-        let network = importer::import_in(TILE, Some([b.south, b.west, b.north, b.east])).expect("the tile reads");
-        store_with(storage, area, &network)
+        let (network, frame) = importer::import_whole(TILE).expect("the tile reads");
+        let place = network.clip_to(&frame, &area.bounds().frame());
+        store_with(storage, area, &place)
     }
 
     /// The default area moved `dx_m` metres east and `dy_m` north.

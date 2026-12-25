@@ -1,10 +1,9 @@
 //! What the tests of the graph share: small maps written by hand.
 
-use abstutil::Timer;
 use osm2streets::MapConfig;
 use streets_reader::osm_reader::Document;
 
-use crate::importer::{config, open, prepare_ways};
+use crate::importer::{open, prepare_ways};
 
 /// A map being written: nodes by their place in metres east and north of a corner, and ways through them.
 #[derive(Default)]
@@ -57,13 +56,9 @@ impl Map {
         format!(r#"<?xml version="1.0" encoding="UTF-8"?><osm version="0.6">{}{}</osm>"#, self.nodes, self.ways)
     }
 
-    /// The map as the graph reads it, cut to the area between two corners when they are given.
-    pub fn read(&self, area: Option<[(f64, f64); 2]>) -> (Document, MapConfig) {
-        let area = area.map(|[(west, south), (east, north)]| {
-            let corners = [(west, south), (east, south), (east, north), (west, north), (west, south)];
-            corners.map(|(x, y)| place(x, y)).map(|(lon, lat)| geom::LonLat::new(lon, lat)).to_vec()
-        });
-        let (config, _, mut doc) = open(self.osm().as_bytes(), area, config(), &mut Timer::throwaway()).expect("a map of a test can be read");
+    /// The map as the graph reads it.
+    pub fn read(&self) -> (Document, MapConfig) {
+        let (config, _, mut doc) = open(self.osm().as_bytes()).expect("a map of a test can be read");
         prepare_ways(&mut doc);
         (doc, config)
     }
@@ -71,7 +66,7 @@ impl Map {
 
 /// The graph of a map with every junction laid out.
 pub fn laid_out(map: &Map) -> super::Graph {
-    let (doc, config) = map.read(None);
+    let (doc, config) = map.read();
     let (mut graph, _) = super::cut::cut(&doc, &config);
     graph.lay_out_all();
     graph

@@ -69,8 +69,6 @@ pub struct Junction {
     pub nodes: Vec<NodeID>,
     /// Clockwise.
     pub roads: Vec<RoadNo>,
-    /// Not a node of OpenStreetMap, but a point where the area cuts a way.
-    pub edge: bool,
     pub signals: bool,
     pub crossing: bool,
     /// Where it lies: in the middle of its roads' ends.

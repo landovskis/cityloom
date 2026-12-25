@@ -177,10 +177,6 @@ importer-snapshot *inputs:
 importer-check *args:
     cargo run --release -q -p cityloom_streetmodel_builder --example network_parity -- check data/importer-snapshot {{args}}
 
-# Read the lanes of every way of OSM files (XML or PBF, or folders of them) by the importer's own rules and by osm2streets', and say where they differ, in groups; fails when any does. `--show 5` shows fewer groups.
-lanes-check *inputs:
-    cargo run --release -q -p cityloom_streetmodel_builder --example network_parity -- lanes {{ if inputs == "" { "crates/streets/cityloom_streetmodel_builder/tests/importer tests/e2e/fixtures" } else { inputs } }}
-
 # Serve the pages at http://127.0.0.1:8137/ (build first). The server answers range requests, as the map's tiles need.
 serve:
     cargo run -p cityloom_server
