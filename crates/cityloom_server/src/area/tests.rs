@@ -68,6 +68,7 @@ fn place(at: Position, city: Option<&str>) -> Place {
         near: None,
         city: city.map(str::to_string),
         names: Vec::new(),
+        province: "QC".into(),
     }
 }
 

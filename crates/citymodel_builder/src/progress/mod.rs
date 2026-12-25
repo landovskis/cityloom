@@ -325,6 +325,17 @@ pub fn exit_on_ctrl_c(progress: &Arc<Progress>) -> Result<(), ctrlc::Error> {
     })
 }
 
+/// As `exit_on_ctrl_c`, where a run has one display after another: `current` holds the one that is showing.
+pub fn exit_on_ctrl_c_current(current: &Arc<Mutex<Option<Arc<Progress>>>>) -> Result<(), ctrlc::Error> {
+    let current = Arc::clone(current);
+    ctrlc::set_handler(move || {
+        if let Some(progress) = current.lock().unwrap().as_ref() {
+            progress.interrupt();
+        }
+        std::process::exit(130);
+    })
+}
+
 /// What a step does with its row and its tools.
 pub struct StepCtx<'a> {
     progress: &'a Progress,

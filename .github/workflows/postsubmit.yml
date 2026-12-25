@@ -470,23 +470,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NAME: tiles-vancouver-${{ hashFiles('crates/citymodel_builder/src/tiles.rs', 'crates/citymodel_builder/src/metro_index.rs', 'crates/citymodel_builder/src/network_tiles.rs', 'crates/citymodel_builder/src/importer/**', 'cities/vancouver.toml', 'crates/cityloom_model/src/**', '!crates/cityloom_model/src/street/**', '!crates/cityloom_model/src/catalogue.rs') }}
         run: scripts/ci/city_data.py "$NAME" web/data/metro-vancouver >> "$GITHUB_OUTPUT"
-      # Quebec's places and the roads near each, from the extract Montréal is cut from: about 30 MB, kept the same way.
+      # The places of Canada's metropolitan areas and the roads near each, from nine provinces' extracts, kept the same way.
       # Its name hashes what decides them: the places, region, tiles and replication modules (the list and the cuts, the
       # roads osmium keeps, the date of the data, which keys every kept area), the road test the places share with the importer (OFF_ROAD_HIGHWAYS in its
       # module, Road::is_name in cityloom_model's road module), the region's config and every city's, whose grid says
-      # which places have no cut. The importer's other modules decide none of this: the server imports the cuts itself.
-      - id: places-quebec
+      # which places are listed and which of them have no cut. The importer's other modules decide none of this: the server imports the cuts itself.
+      - id: places-metro-areas
         env:
           GH_TOKEN: ${{ github.token }}
-          NAME: places-quebec-${{ hashFiles('crates/citymodel_builder/src/places.rs', 'crates/citymodel_builder/src/region.rs', 'crates/citymodel_builder/src/tiles.rs', 'crates/citymodel_builder/src/replication.rs', 'crates/citymodel_builder/src/importer/mod.rs', 'crates/cityloom_model/src/road.rs', 'regions/quebec.toml', 'cities/*.toml') }}
-        run: scripts/ci/city_data.py "$NAME" data/quebec >> "$GITHUB_OUTPUT"
+          NAME: places-metro-areas-${{ hashFiles('crates/citymodel_builder/src/places.rs', 'crates/citymodel_builder/src/region.rs', 'crates/citymodel_builder/src/tiles.rs', 'crates/citymodel_builder/src/replication.rs', 'crates/citymodel_builder/src/importer/mod.rs', 'crates/cityloom_model/src/road.rs', 'regions/metro-areas.toml', 'cities/*.toml') }}
+        run: scripts/ci/city_data.py "$NAME" data/metro-areas >> "$GITHUB_OUTPUT"
       - name: Prepare the cities and places that no run kept
         env:
           CITIES: >-
             ${{ steps.tiles-montreal.outputs.found != 'true' && 'montreal' || '' }}
             ${{ steps.tiles-toronto.outputs.found != 'true' && 'toronto' || '' }}
             ${{ steps.tiles-vancouver.outputs.found != 'true' && 'vancouver' || '' }}
-          PLACES: ${{ steps.places-quebec.outputs.found != 'true' && 'quebec' || '' }}
+          PLACES: ${{ steps.places-metro-areas.outputs.found != 'true' && 'metro-areas' || '' }}
         run: |
           # shellcheck disable=SC2086 # one argument per city
           set -- $CITIES
@@ -495,21 +495,29 @@ jobs:
           sudo apt-get install --yes --no-install-recommends osmium-tool
           # Geofabrik refuses or drops a connection now and then, which has failed deploys: try again after a pause. A
           # download cut off half way goes on from where it stopped.
-          # Before the cities, which delete the extracts, so that Montréal and Quebec share one download. When Montréal
-          # is not being prepared nothing else reads it: delete it, for the disk.
+          extract_of() { sed -n 's|^extract_url *= *".*/\([^/"]*\)"$|\1|p' "cities/$1.toml"; }
+          # The places are made first and leave the extracts the cities are made from, so that each is downloaded once.
+          # Nothing else reads the extract of a city that is not being prepared: delete it, for the disk.
           if [ -n "$PLACES" ]; then
-            ./scripts/retry.sh 4 30 just places "$PLACES"
+            ./scripts/retry.sh 4 30 just places "$PLACES" --discard-extracts
             rm -rf data/places-work
-            case " $* " in
-              *" montreal "*) ;;
-              *) rm -f data/*-latest.osm.pbf ;;
-            esac
+            for config in cities/*.toml; do
+              # Only a pre-built city's extract is read again, and only a pre-built one has tiles to prepare.
+              if grep -q '^prebuilt *= *false' "$config"; then continue; fi
+              city=$(basename "$config" .toml)
+              case " $* " in
+                *" $city "*) ;;
+                *) extract=$(extract_of "$city")
+                  rm -f "data/${extract:?no extract_url in cities/$city.toml}" ;;
+              esac
+            done
           fi
           # osmium keeps the area's roads; the importer then reads them whole (several GB of the runner's 16 GB) and
           # the network is cut into tiles. One city at a time, for the memory, and only its tiles are kept, for the disk.
           for city in "$@"; do
             ./scripts/retry.sh 4 30 just prepare "$city"
-            rm -rf data/*-latest.osm.pbf "data/metro-work/$city" "data/$city.citymodel"
+            extract=$(extract_of "$city")
+            rm -rf "data/${extract:?no extract_url in cities/$city.toml}" "data/metro-work/$city" "data/$city.citymodel"
           done
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -538,8 +546,8 @@ jobs:
           overwrite: true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ steps.places-quebec.outputs.name }}
-          path: data/quebec
+          name: ${{ steps.places-metro-areas.outputs.name }}
+          path: data/metro-areas
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 90

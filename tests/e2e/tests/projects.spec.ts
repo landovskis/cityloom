@@ -363,9 +363,9 @@ test.describe("the list of projects", () => {
 });
 
 // A project in a town of the server's list: its streets are asked of `/api/area`, and the person sees the wait in its
-// row. The list and the streets are stubbed; the town is Rimouski, far from every pre-built city.
+// row. The list and the streets are stubbed; the town is Bedford, near Halifax, far from every pre-built city.
 test.describe("a project in any town", () => {
-  const RIMOUSKI = { lat: 48.4489, lon: -68.524 };
+  const BEDFORD = { lat: 44.7311, lon: -63.6556 };
   const DATE = "2026-04-23";
   const NEWER = "2026-10-01";
   const IMPORTER = /IMPORTER_VERSION: u32 = (\d+);/.exec(
@@ -379,8 +379,8 @@ test.describe("a project in any town", () => {
         json: {
           data: DATE,
           places: [
-            { name: "Rimouski", kind: "city", ...RIMOUSKI },
-            { name: "Rimouski-Est", kind: "village", lat: 48.47, lon: -68.49, near: "Rimouski" },
+            { name: "Bedford", kind: "city", province: "NS", ...BEDFORD },
+            { name: "Bedford South", kind: "village", province: "NS", lat: 44.75, lon: -63.69, near: "Bedford" },
           ],
         },
       }),
@@ -400,24 +400,24 @@ test.describe("a project in any town", () => {
   }
 
   const streets = (route: Route, date = DATE) =>
-    route.fulfill({ headers: { "area-checksum": `${date}+i${IMPORTER}` }, json: plateauTileAt(RIMOUSKI) });
+    route.fulfill({ headers: { "area-checksum": `${date}+i${IMPORTER}` }, json: plateauTileAt(BEDFORD) });
 
-  /** By the keyboard, from the name field: names the project, chooses Rimouski and creates it. */
+  /** By the keyboard, from the name field: names the project, chooses Bedford and creates it. */
   async function createByKeyboard(page: Page, name: string) {
     await page.getByLabel("Project name").focus();
     await page.keyboard.type(name);
     await page.keyboard.press("Tab");
     await expect(placeField(page)).toBeFocused();
-    await page.keyboard.type("rimou");
+    await page.keyboard.type("bedf");
     await expect(page.getByRole("option")).toHaveCount(2);
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
-    await expect(placeField(page)).toHaveValue("Rimouski");
+    await expect(placeField(page)).toHaveValue("Bedford");
     await expect(rows(page)).toHaveCount(1);
     await page.keyboard.press("Enter");
   }
 
-  const rowOf = (page: Page, name: string) => page.getByRole("listitem", { name: `${name} Rimouski` });
+  const rowOf = (page: Page, name: string) => page.getByRole("listitem", { name: `${name} Bedford` });
   const statusOf = (row: Locator) => row.getByRole("status");
   const GETTING = "Getting the streets… You can leave this page.";
 
@@ -436,7 +436,7 @@ test.describe("a project in any town", () => {
     await expect(live(page)).toHaveText("Project Fleuve created.");
     const status = await statusOf(row).elementHandle();
     const request = await server.request();
-    expect(request.request().postDataJSON()).toEqual({ lat: RIMOUSKI.lat, lon: RIMOUSKI.lon, data: DATE });
+    expect(request.request().postDataJSON()).toEqual({ lat: BEDFORD.lat, lon: BEDFORD.lon, data: DATE });
     await streets(request);
     await expect(live(page)).toHaveText("The map of Fleuve is ready.");
     await expect(statusOf(row)).toHaveText("");
@@ -445,7 +445,7 @@ test.describe("a project in any town", () => {
     await page.getByRole("link", { name: "Fleuve", exact: true }).focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/map\.html\?project=p-[0-9a-f]{12}$/);
-    await expect(page.locator("#title-block")).toContainText("Rimouski");
+    await expect(page.locator("#title-block")).toContainText("Bedford");
     expect((await placesOnMap(page)).streets.length).toBeGreaterThan(0);
     expect(server.unanswered(), "the streets are kept: not asked again").toBe(0);
     // Every page preloads Montréal's index, before it knows its project's place; no tile is fetched.
@@ -516,13 +516,15 @@ test.describe("a project in any town", () => {
     const names: Record<string, string> = { [DATE]: "Rue du Printemps", [NEWER]: "Rue de l’Automne" };
     let listedDate = DATE;
     await page.route("**/data/places.json", (route) =>
-      route.fulfill({ json: { data: listedDate, places: [{ name: "Rimouski", kind: "city", ...RIMOUSKI }] } }),
+      route.fulfill({
+        json: { data: listedDate, places: [{ name: "Bedford", kind: "city", province: "NS", ...BEDFORD }] },
+      }),
     );
     const asked: string[] = [];
     await page.route("**/api/area", (route) => {
       const { data } = route.request().postDataJSON();
       asked.push(data);
-      const tile = plateauTileAt(RIMOUSKI);
+      const tile = plateauTileAt(BEDFORD);
       // every road of the answer for a date is named after it
       for (const road of Object.values<{ name: string }>(tile.network.roads)) road.name = names[data];
       return route.fulfill({ headers: { "area-checksum": `${data}+i${IMPORTER}` }, json: tile });
@@ -533,7 +535,7 @@ test.describe("a project in any town", () => {
       ["Autumn", NEWER],
     ]) {
       listedDate = date;
-      projects.push([await createProject(page, name, "Rimouski"), names[date]]);
+      projects.push([await createProject(page, name, "Bedford"), names[date]]);
       await expect(live(page)).toHaveText(`The map of ${name} is ready.`);
     }
 
@@ -565,7 +567,7 @@ test.describe("a project in any town", () => {
     const project = {
       id: "p9",
       name: "Elsewhere",
-      area: `area=${RIMOUSKI.lat},${RIMOUSKI.lon}&name=Rimouski&data=${DATE}`,
+      area: `area=${BEDFORD.lat},${BEDFORD.lon}&name=Bedford&data=${DATE}`,
       created_at: "2026-05-01T00:00:00.000Z",
     };
     const seed = { "cityloom-projects": JSON.stringify({ version: 1, projects: [project] }) };
@@ -575,7 +577,7 @@ test.describe("a project in any town", () => {
     );
     await page.goto("/map.html?project=p9");
     const why =
-      "The streets of Rimouski as they were when this project was made are no longer available. Open Projects to use the current ones.";
+      "The streets of Bedford as they were when this project was made are no longer available. Open Projects to use the current ones.";
     const note = page.locator(".map-canvas-note");
     await expect(note).toHaveText(why);
     await expect(note).toBeVisible();
@@ -623,28 +625,28 @@ test.describe("a project in any town", () => {
     // What another page did while this one was kept aside fires no storage event when it comes back.
     await page.evaluate((date) => {
       const list = JSON.parse(localStorage.getItem("cityloom-projects")!);
-      const area = `area=48.4700,-68.4900&name=Rimouski-Est&data=${date}`;
+      const area = `area=44.7500,-63.6900&name=Bedford South&data=${date}`;
       list.projects.push({ id: "p9", name: "Est", area, created_at: "2026-05-01T00:00:00.000Z" });
       localStorage.setItem("cityloom-projects", JSON.stringify(list));
       localStorage.setItem("cityloom-getting", JSON.stringify(["p9"]));
     }, DATE);
-    const added = page.getByRole("listitem", { name: "Est Rimouski-Est" });
+    const added = page.getByRole("listitem", { name: "Est Bedford South" });
     // A page only shown, not restored, has read nothing again.
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false })));
     await expect(added).toHaveCount(0);
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
     await expect(statusOf(added)).toHaveText(GETTING);
-    expect((await server.request()).request().postDataJSON().lat).toBe(48.47);
+    expect((await server.request()).request().postDataJSON().lat).toBe(44.75);
   });
 
-  test("a town elsewhere is not covered yet", async ({ page }) => {
+  test("a town outside every metropolitan area is not covered", async ({ page }) => {
     await town(page);
     await page.goto("/");
     await listed(page);
     await page.getByLabel("Project name").fill("Acadie");
-    await placeField(page).fill("Moncton");
+    await placeField(page).fill("Rimouski");
     await expect(page.locator(".combo-status")).toHaveText(
-      "No place matches. CityLoom covers places in Quebec with named streets, and Toronto and Vancouver, each by the city's name only.",
+      "No place matches. CityLoom covers places with named streets in Canada's metropolitan areas, as Statistics Canada defines them.",
     );
     await expect(placeField(page)).toHaveAttribute("aria-expanded", "false");
     await page.keyboard.press("Enter");
@@ -661,13 +663,13 @@ test.describe("a project in any town", () => {
     await page.getByLabel("Nom du projet").fill("Fleuve");
     const field = page.getByRole("combobox", { name: "Ville ou village" });
     await expect(field).toHaveAccessibleDescription(
-      "Un lieu au Québec qui a des rues nommées, ou Toronto ou Vancouver. Le lieu ne peut plus être changé une fois le projet créé.",
+      "Un lieu qui a des rues nommées dans une région métropolitaine du Canada. Le lieu ne peut plus être changé une fois le projet créé.",
     );
-    await field.fill("rimou");
+    await field.fill("bedf");
     await expect(page.locator(".combo-status")).toHaveText("2 lieux correspondent, 2 affichés");
-    await page.getByRole("option", { name: "Rimouski, Ville", exact: true }).click();
+    await page.getByRole("option", { name: "Bedford, Ville, NS", exact: true }).click();
     await page.getByRole("button", { name: "Créer le projet" }).click();
-    const row = page.getByRole("listitem", { name: "Fleuve Rimouski" });
+    const row = page.getByRole("listitem", { name: "Fleuve Bedford" });
     await expect(statusOf(row)).toHaveText("Chargement des rues… Vous pouvez quitter cette page.");
     await streets(await server.request());
     await expect(live(page)).toHaveText("La carte du projet Fleuve est prête.");
@@ -679,13 +681,13 @@ test.describe("a project in any town", () => {
     await page.goto("/");
     await listed(page);
     await page.getByLabel("Project name").fill("Fleuve");
-    await placeField(page).fill("rimou");
+    await placeField(page).fill("bedf");
     await page.keyboard.press("ArrowDown");
     await page.keyboard.down("Enter");
     await page.keyboard.down("Enter"); // a repeat
     await page.keyboard.down("Enter");
     await page.keyboard.up("Enter");
-    await expect(placeField(page)).toHaveValue("Rimouski");
+    await expect(placeField(page)).toHaveValue("Bedford");
     await expect(placeField(page)).toHaveAttribute("aria-expanded", "false");
     await expect(rows(page)).toHaveCount(1);
     await expect(page.locator("#project-name")).toHaveValue("Fleuve");
@@ -700,12 +702,12 @@ test.describe("a project in any town", () => {
     await listed(page);
     await page.getByLabel("Project name").fill("Fleuve");
     await placeField(page).focus();
-    await page.keyboard.type("rimou");
+    await page.keyboard.type("bedf");
     await expect(page.locator("#project-place-list")).toBeVisible();
     await expect(placeField(page)).not.toHaveAttribute("aria-activedescendant", /./);
     await page.keyboard.press("Enter");
     await expect(page.locator("#project-place-error")).toHaveText("Choose a place from the list.");
-    await expect(placeField(page)).toHaveValue("rimou");
+    await expect(placeField(page)).toHaveValue("bedf");
     await expect(rows(page)).toHaveCount(1);
   });
 
@@ -714,7 +716,7 @@ test.describe("a project in any town", () => {
     await page.goto("/");
     await listed(page);
     const list = page.locator("#project-place-list");
-    await placeField(page).fill("rimou");
+    await placeField(page).fill("bedf");
     await expect(list).toBeVisible();
     // A press on the list itself (its padding, as on its scrollbar) leaves it open, the focus in the field.
     const box = (await list.boundingBox())!;
@@ -723,18 +725,18 @@ test.describe("a project in any town", () => {
     await expect(placeField(page)).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(list).toBeHidden();
-    await expect(placeField(page)).toHaveValue("rimou");
+    await expect(placeField(page)).toHaveValue("bedf");
     await page.keyboard.press("Escape");
     await expect(placeField(page)).toHaveValue("");
 
-    await placeField(page).fill("rimou");
+    await placeField(page).fill("bedf");
     await page.keyboard.press("Tab");
     await expect(list).toBeHidden();
     await expect(page.getByRole("button", { name: "Create project" })).toBeFocused();
 
     await placeField(page).click();
-    await page.getByRole("option", { name: "Rimouski-Est, Village, near Rimouski", exact: true }).click();
-    await expect(placeField(page)).toHaveValue("Rimouski-Est");
+    await page.getByRole("option", { name: "Bedford South, Village, near Bedford, NS", exact: true }).click();
+    await expect(placeField(page)).toHaveValue("Bedford South");
     await expect(list).toBeHidden();
   });
 
@@ -757,7 +759,7 @@ test.describe("a project in any town", () => {
       await (await server.request()).fulfill({ status: 503, json: { error: "busy" } });
       await expect(rowOf(page, "Fleuve").getByRole("button", { name: "Try again Fleuve" })).toBeVisible();
       await scan();
-      await placeField(page).fill("rimou");
+      await placeField(page).fill("bedf");
       await page.keyboard.press("ArrowDown");
       await expect(page.locator("#project-place-list")).toBeVisible();
       await scan();
@@ -770,7 +772,7 @@ test.describe("a project in any town", () => {
     await town(page);
     await page.goto("/");
     await listed(page);
-    await placeField(page).fill("rimou");
+    await placeField(page).fill("bedf");
     const list = page.locator("#project-place-list");
     await expect(list).toBeVisible();
     const onTop = await list.evaluate((list) => {
@@ -796,7 +798,8 @@ test.describe("a project in any town", () => {
           places: Array.from({ length: 8 }, (_, i) => ({
             name: `Saint-Exemple-de-la-Longue-Appellation-${i + 1}`,
             kind: "municipality",
-            ...RIMOUSKI,
+            province: "QC",
+            ...BEDFORD,
             near: "Saint-Germain-de-Kamouraska",
           })),
         },

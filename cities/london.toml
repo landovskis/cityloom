@@ -1,0 +1,28 @@
+# The London metropolitan area. Its tiles are not built ahead of time: a place in it has its streets fetched when it
+# is first asked for, and the places listed are those inside the grid below.
+
+# The city's id: this file's name, and the area name of its archive.
+id = "london"
+# The OpenStreetMap extract it is cut from; its file name in data/ follows from this.
+extract_url = "https://download.geofabrik.de/north-america/canada/ontario/ontario-latest.osm.pbf"
+# The folder of its tiles in web/data, should they be made.
+tiles = "metro-london"
+# Whether the deploy makes its tiles and serves them.
+prebuilt = false
+
+# The rectangle round Statistics Canada's census metropolitan area of 2021.
+[grid]
+# The south-west corner of tile 0_0, in degrees.
+west = -81.796
+south = 42.648
+# The size of a tile's core, in degrees: about 2 km square at this latitude.
+tile_width = 0.0246
+tile_height = 0.018
+# The number of tiles, west to east and south to north.
+columns = 37
+rows = 33
+
+# The margin round a tile's core, in degrees: 0.5 km, wider than the 0.4 km an area reaches from its centre.
+[margin]
+lon = 0.0062
+lat = 0.0045

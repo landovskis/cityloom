@@ -161,7 +161,7 @@ sonar-reports:
 prepare *args:
     cargo run --release -q -p citymodel_builder -- prepare {{args}}
 
-# Make a region's list of places and the roads near each, in data/<region>, as its config regions/<region>.toml says (`just places quebec`; needs osmium-tool). A place in a pre-built city's grid (cities/) gets no roads of its own: its tiles hold them. `--extract <path>` reads another file than data/<the extract's name>, which is downloaded if it is not there; `--refresh` downloads a newer one. Runs `citymodel_builder places`; arguments go to it.
+# Make a region's list of places and the roads near each, in data/<region>, as its config regions/<region>.toml says (`just places metro-areas`, Canada's metropolitan areas; needs osmium-tool). One province at a time: its extract (data/<its name>, downloaded if it is not there; `--refresh` downloads a newer one), listing the places inside a city's metropolitan area (the grid, or `listed`, of cities/). A place in a pre-built city's grid gets no roads of its own: its tiles hold them. `--discard-extracts` deletes each extract once read, but those a city is made from. Runs `citymodel_builder places`; arguments go to it.
 places *args:
     cargo run --release -q -p citymodel_builder -- places {{args}}
 
@@ -197,7 +197,7 @@ docs *args:
 docs-build:
     cd website && npm run build
 
-# Build, then upload the site to Railway (the cityloom project; needs the Railway CLI, logged in, `just prepare`'s tiles and `just places quebec`'s places).
+# Build, then upload the site to Railway (the cityloom project; needs the Railway CLI, logged in, `just prepare`'s tiles and `just places metro-areas`'s places).
 deploy:
     ./scripts/deploy.sh
 
