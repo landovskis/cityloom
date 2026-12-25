@@ -679,9 +679,9 @@ dependencies = [
  "cityloom_model",
  "cityloom_report",
  "cityloom_report_pdf",
+ "cityloom_shared",
  "cityloom_ui 0.1.0",
  "cityloom_ui 0.6.0",
- "fluent-bundle",
  "fluent-syntax",
  "js-sys",
  "leptos",
@@ -690,7 +690,6 @@ dependencies = [
  "serde",
  "serde_json",
  "toml",
- "unic-langid",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -769,6 +768,26 @@ dependencies = [
  "url",
  "uuid",
  "zeroize",
+]
+
+[[package]]
+name = "cityloom_shared"
+version = "0.0.0"
+dependencies = [
+ "cityloom_model",
+ "cityloom_report",
+ "cityloom_ui 0.6.0",
+ "fluent-bundle",
+ "fluent-syntax",
+ "js-sys",
+ "leptos",
+ "serde",
+ "serde_json",
+ "toml",
+ "unic-langid",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]

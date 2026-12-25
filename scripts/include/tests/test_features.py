@@ -25,6 +25,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts" / "ci"))
@@ -103,7 +104,7 @@ def editor_slices(root: Path, editors: tuple[str, ...]) -> dict[str, set[str]]:
     return slices
 
 
-def problems(root: Path, editors: tuple[str, ...] = EDITOR_FOLDERS) -> list[str]:
+def problems(root: Path, editors: tuple[str, ...] | None = None) -> list[str]:
     """Everything wrong with the feature list of the tree at `root`, one line each; empty when it is whole."""
     try:
         listed = json.loads((root / FEATURES).read_text(encoding="utf-8"))
@@ -111,7 +112,7 @@ def problems(root: Path, editors: tuple[str, ...] = EDITOR_FOLDERS) -> list[str]
     except (OSError, ValueError, KeyError, TypeError) as error:
         return [f"{FEATURES}: cannot be read as {{\"features\": [...]}} ({error})"]
 
-    slices = editor_slices(root, editors)
+    slices = editor_slices(root, editors or EDITOR_FOLDERS)
     folders = set().union(*slices.values())
     crates = {crate.relative_to(root).as_posix() for entry in (root / CRATES).iterdir() if entry.is_dir()
               for crate in crates_in(entry) if crate.name != "cityloom_editor"}
@@ -241,6 +242,10 @@ class Case(unittest.TestCase):
     def setUp(self) -> None:
         self._dir = tempfile.TemporaryDirectory()
         self.root = Path(self._dir.name)
+        # A fixture's editor is one crate, unless its test names the crates.
+        one = mock.patch.object(sys.modules[__name__], "EDITOR_FOLDERS", ("crates/cityloom_editor",))
+        one.start()
+        self.addCleanup(one.stop)
 
     def tearDown(self) -> None:
         self._dir.cleanup()

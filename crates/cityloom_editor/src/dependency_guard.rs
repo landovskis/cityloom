@@ -1170,7 +1170,7 @@ mod tests {
     #[test]
     fn a_message_names_the_real_path_of_its_file() {
         let messages = ["src/shared/units.rs:3: uses x".to_string(), "src/none/such.rs:1: uses y".to_string(), "ALLOWED: nothing".to_string()];
-        assert_eq!(located(&messages), "crates/cityloom_editor/src/shared/units.rs:3: uses x\nsrc/none/such.rs:1: uses y\nALLOWED: nothing");
+        assert_eq!(located(&messages), "crates/cityloom_shared/src/shared/units.rs:3: uses x\nsrc/none/such.rs:1: uses y\nALLOWED: nothing");
     }
 
     #[test]

@@ -1580,10 +1580,10 @@ pub(crate) mod page {
     use crate::project::view::ProjectsView;
     use crate::project::vm::{Focus, ProjectsVm, Row};
     use crate::project::{LAST_KEY, PROJECTS_KEY, ProjectStore, RESOURCES};
-    use crate::shared::i18n::tests::parity_problems;
     use crate::shared::i18n::{Args, Locale};
     use crate::shared::ports::{Storage, TestPorts, test_ports_full};
     use crate::shared::testing::html;
+    use crate::shared::testing::parity_problems;
     use crate::sync::model::stamp;
 
     /// 2026-11-12, 15:00 UTC.

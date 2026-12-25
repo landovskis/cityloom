@@ -43,6 +43,7 @@ shipped_workspace(
         "cityloom_model",
         "cityloom_report",
         "cityloom_report_pdf",
+        "cityloom_shared",
         "cityloom_ui",
     ],
 )
@@ -77,6 +78,7 @@ crate.from_cargo(
         "//:crates/cityloom_report/Cargo.toml",
         "//:crates/cityloom_report_pdf/Cargo.toml",
         "//:crates/cityloom_server/Cargo.toml",
+        "//:crates/cityloom_shared/Cargo.toml",
         "//:crates/cityloom_ui/Cargo.toml",
         "//:crates/transit/cityloom_transitmodel/Cargo.toml",
         "//:crates/transit/cityloom_transitmodel_builder/Cargo.toml",
@@ -96,6 +98,7 @@ crate.from_cargo(
         "@web_workspace//:crates/cityloom_model/Cargo.toml",
         "@web_workspace//:crates/cityloom_report/Cargo.toml",
         "@web_workspace//:crates/cityloom_report_pdf/Cargo.toml",
+        "@web_workspace//:crates/cityloom_shared/Cargo.toml",
         "@web_workspace//:crates/cityloom_ui/Cargo.toml",
     ],
     skip_cargo_lockfile_overwrite = True,

@@ -205,7 +205,7 @@ pub(crate) fn judged_in(figures: &[Figure], key: ClaimKey, said: Said, rules: Ve
 
 /// The standard the claim resting on `rules` meets, read against `figures`: `after` holds each check of After by id
 /// with whether it passes, `overridden` the figures the standards profile in force sets.
-pub(crate) fn meets_in(figures: &[Figure], rules: &[&'static str], after: &[(&'static str, bool)], overridden: &[&'static str]) -> Option<Meets> {
+pub fn meets_in(figures: &[Figure], rules: &[&'static str], after: &[(&'static str, bool)], overridden: &[&'static str]) -> Option<Meets> {
     if rules.is_empty() {
         return None;
     }

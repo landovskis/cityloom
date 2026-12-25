@@ -1215,31 +1215,31 @@ impl MemoryStorage {
     }
 
     /// Refuses to keep anything under `key` from now on, as a storage near its quota refuses a large value.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn refuse(&self, key: &str) {
         self.refused.borrow_mut().insert(key.to_string());
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn refuse_nothing(&self) {
         self.refused.borrow_mut().clear();
     }
 
     /// Refuses, from now on, any write that would make what it holds (`held`) more than `chars`, as a browser's
     /// storage refuses a write past its quota.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn hold_at_most(&self, chars: usize) {
         self.capacity.set(Some(chars));
     }
 
     /// How much text it holds: the length of every value kept.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn held(&self) -> usize {
         self.kept.borrow().values().map(String::len).sum()
     }
 
     /// Removes what is kept under `key`, as clearing a browser's site data would.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn forget(&self, key: &str) {
         self.kept.borrow_mut().remove(key);
     }

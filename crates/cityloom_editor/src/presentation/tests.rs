@@ -769,7 +769,7 @@ fn the_list_keeps_its_role_and_read_only_locks_the_controls() {
 
 #[test]
 fn both_languages_have_the_same_messages() {
-    assert_eq!(crate::shared::i18n::tests::parity_problems(super::RESOURCES.en, super::RESOURCES.fr), Vec::<String>::new());
+    assert_eq!(crate::shared::testing::parity_problems(super::RESOURCES.en, super::RESOURCES.fr), Vec::<String>::new());
 }
 
 // ---- the panel ------------------------------------------------------------------------------

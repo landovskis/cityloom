@@ -14,7 +14,7 @@ pub mod claims_view;
 pub mod column_room;
 pub mod compare;
 pub mod compare_view;
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub mod contrast;
 pub mod core;
 pub mod diagram;
@@ -47,7 +47,7 @@ pub mod sources;
 pub mod sources_view;
 pub mod store;
 pub mod symbols;
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod tick;
 pub mod tiles;
@@ -55,6 +55,6 @@ pub mod time;
 pub mod units;
 
 /// `v` as the JSON a page script reads.
-pub(crate) fn json<T: serde::Serialize>(v: &T) -> String {
+pub fn json<T: serde::Serialize>(v: &T) -> String {
     serde_json::to_string(v).expect("view serialises")
 }

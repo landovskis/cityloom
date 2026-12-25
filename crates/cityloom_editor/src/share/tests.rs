@@ -244,7 +244,7 @@ fn the_server_s_refusals_become_the_slice_s_errors() {
 
 #[test]
 fn the_messages_are_the_same_in_both_languages() {
-    let problems = crate::shared::i18n::tests::parity_problems(include_str!("i18n/en.ftl"), include_str!("i18n/fr.ftl"));
+    let problems = crate::shared::testing::parity_problems(include_str!("i18n/en.ftl"), include_str!("i18n/fr.ftl"));
     assert!(problems.is_empty(), "{problems:?}");
 }
 

@@ -7,6 +7,7 @@ cityloom_library(
     deps = [
         "//crates/cityloom_model:lib",
         "//crates/cityloom_report:lib",
+        "//crates/cityloom_shared:lib",
         "//crates/cityloom_ui:lib",
     ],
 )
@@ -18,6 +19,7 @@ cityloom_library(
     deps = [
         "//crates/cityloom_model:web",
         "//crates/cityloom_report:web",
+        "//crates/cityloom_shared:web",
         "//crates/cityloom_ui:web",
     ],
 )
@@ -41,12 +43,15 @@ cityloom_unit_test(
         "//crates/cityloom_report:guard_inputs",
         "//crates/cityloom_report_pdf:guard_inputs",
         "//crates/cityloom_server:guard_inputs",
+        "//crates/cityloom_shared:guard_inputs",
+        "//crates/cityloom_shared:sources",
         "//crates/cityloom_ui:guard_inputs",
         "//crates/streets/cityloom_streetmodel_builder:guard_inputs",
         "//crates/transit/cityloom_transitmodel:guard_inputs",
         "//crates/transit/cityloom_transitmodel_builder:guard_inputs",
     ],
     lib = ":lib",
+    replaced = {"//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing"},
     # One to two minutes on a laptop, within the five that "medium" allows.
     size = "medium",
     deps = ["//crates/cityloom_report_pdf:lib"],

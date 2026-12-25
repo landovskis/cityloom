@@ -389,7 +389,7 @@ fn a_stale_milestone_has_its_own_refusal_in_both_languages() {
 
 #[test]
 fn the_ftl_files_have_the_same_messages_and_variables() {
-    assert_eq!(crate::shared::i18n::tests::parity_problems(super::RESOURCES.en, super::RESOURCES.fr), Vec::<String>::new());
+    assert_eq!(crate::shared::testing::parity_problems(super::RESOURCES.en, super::RESOURCES.fr), Vec::<String>::new());
 }
 
 /// A timeline page whose account can be answered.

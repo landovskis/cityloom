@@ -396,7 +396,7 @@ fn the_places_list_and_the_status_follow_a_switch_of_language_without_a_new_view
 
 #[test]
 fn the_map_ftl_files_have_the_same_messages_and_variables() {
-    use crate::shared::i18n::tests::parity_problems;
+    use crate::shared::testing::parity_problems;
     assert_eq!(parity_problems(crate::map::RESOURCES.en, crate::map::RESOURCES.fr), Vec::<String>::new());
 }
 

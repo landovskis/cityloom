@@ -98,7 +98,7 @@ impl Index {
 }
 
 /// Small hand-made tiles and the indexes that name them, for the tests of what reads them.
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub mod testing {
     use cityloom_model::Frame;
 

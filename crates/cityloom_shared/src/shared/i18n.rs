@@ -193,94 +193,12 @@ pub fn typography(locale: Locale, text: &str) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::shared::testing::parity_problems;
 
     const R: Resources = Resources {
         en: "hello = Hello, { $name }.\nchecks = { $n ->\n    [one] One check\n   *[other] { $n } checks\n}\nonly-en = English only\nland = Langue : français\n",
         fr: "hello = Bonjour, { $name }.\nchecks = { $n ->\n    [one] { $n } vérification\n   *[other] { $n } vérifications\n}\nland = Langue : français\n",
     };
-
-    use fluent_syntax::ast::{Entry, Expression, InlineExpression, Pattern, PatternElement};
-    use fluent_syntax::parser::parse;
-    use std::collections::BTreeMap;
-
-    fn variables_in_inline(e: &InlineExpression<&str>, out: &mut BTreeSet<String>) {
-        match e {
-            InlineExpression::VariableReference { id } => {
-                out.insert(id.name.to_string());
-            }
-            InlineExpression::Placeable { expression } => variables_in_expression(expression, out),
-            InlineExpression::FunctionReference { arguments, .. } | InlineExpression::TermReference { arguments: Some(arguments), .. } => {
-                for p in &arguments.positional {
-                    variables_in_inline(p, out);
-                }
-                for n in &arguments.named {
-                    variables_in_inline(&n.value, out);
-                }
-            }
-            _ => {}
-        }
-    }
-
-    fn variables_in_expression(e: &Expression<&str>, out: &mut BTreeSet<String>) {
-        match e {
-            Expression::Inline(i) => variables_in_inline(i, out),
-            Expression::Select { selector, variants } => {
-                variables_in_inline(selector, out);
-                for v in variants {
-                    variables_in_pattern(&v.value, out);
-                }
-            }
-        }
-    }
-
-    fn variables_in_pattern(p: &Pattern<&str>, out: &mut BTreeSet<String>) {
-        for el in &p.elements {
-            if let PatternElement::Placeable { expression } = el {
-                variables_in_expression(expression, out);
-            }
-        }
-    }
-
-    fn messages(text: &str, lang: &str, problems: &mut Vec<String>) -> BTreeMap<String, BTreeSet<String>> {
-        let resource = match parse(text) {
-            Ok(r) => r,
-            Err((r, errors)) => {
-                problems.push(format!("{lang} does not parse: {errors:?}"));
-                r
-            }
-        };
-        let mut map = BTreeMap::new();
-        for entry in &resource.body {
-            if let Entry::Message(m) = entry {
-                let mut vars = BTreeSet::new();
-                if let Some(p) = &m.value {
-                    variables_in_pattern(p, &mut vars);
-                }
-                map.insert(m.id.name.to_string(), vars);
-            }
-        }
-        map
-    }
-
-    /// What differs between the two languages of one slice: ids in one only, variables that differ,
-    /// and a file that does not parse.
-    pub(crate) fn parity_problems(en: &str, fr: &str) -> Vec<String> {
-        let mut problems = Vec::new();
-        let (e, f) = (messages(en, "en", &mut problems), messages(fr, "fr", &mut problems));
-        for id in e.keys().filter(|k| !f.contains_key(*k)) {
-            problems.push(format!("{id}: missing in fr"));
-        }
-        for id in f.keys().filter(|k| !e.contains_key(*k)) {
-            problems.push(format!("{id}: missing in en"));
-        }
-        for (id, ev) in &e {
-            if let Some(fv) = f.get(id).filter(|fv| *fv != ev) {
-                let join = |s: &BTreeSet<String>| s.iter().cloned().collect::<Vec<_>>().join(", ");
-                problems.push(format!("{id}: variables differ (en: {}; fr: {})", join(ev), join(fv)));
-            }
-        }
-        problems
-    }
 
     #[test]
     fn has_message_looks_in_the_one_language_without_falling_back() {

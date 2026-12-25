@@ -1,8 +1,8 @@
 //! The shell's words and the markup that carries them.
 
-use crate::shared::i18n::tests::parity_problems;
 use crate::shared::i18n::{Args, Locale};
 use crate::shared::ports::PhotoStore;
+use crate::shared::testing::parity_problems;
 use crate::shell::ports::{Export, Forked, OpenProject, ShellPorts, Stale, Unforked};
 use crate::shell::view::i18n_keys;
 use crate::shell::vm::ShellVm;

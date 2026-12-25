@@ -20,7 +20,7 @@ import verify  # noqa: E402
 
 class Steps(unittest.TestCase):
     def test_a_change_to_shared_code_runs_the_three_tiers_whole(self):
-        steps = verify.steps(verify.selection(["crates/cityloom_editor/src/shared/ports.rs"]))
+        steps = verify.steps(verify.selection(["crates/cityloom_shared/src/shared/ports.rs"]))
         self.assertEqual([s.tier for s in steps], ["ui", "integration", "e2e"])
         self.assertEqual(steps[0].command, ["npx", "playwright", "test", "--project=ui"])
         self.assertEqual(steps[2].command, ["scripts/e2e-archive.sh"])

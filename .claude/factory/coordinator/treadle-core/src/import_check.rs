@@ -29,12 +29,19 @@ pub const GUARDED: &[&str] = &[
     ".github/**",
     "scripts/**",
     ".claude/**",
+    // The checks, of every editor crate, as `gate.py` builds them from the crates' manifests.
     "crates/cityloom_editor/src/i18n_guard.rs",
+    "crates/cityloom_shared/src/i18n_guard.rs",
     "crates/cityloom_editor/src/layout_guard.rs",
+    "crates/cityloom_shared/src/layout_guard.rs",
     "crates/cityloom_editor/src/dependency_guard.rs",
+    "crates/cityloom_shared/src/dependency_guard.rs",
     "crates/cityloom_editor/src/guard_sources.rs",
+    "crates/cityloom_shared/src/guard_sources.rs",
     "crates/cityloom_editor/src/manifest_guard.rs",
+    "crates/cityloom_shared/src/manifest_guard.rs",
     "crates/cityloom_editor/src/shared/contrast.rs",
+    "crates/cityloom_shared/src/shared/contrast.rs",
 ];
 
 /// The documentation site's configuration, code and dependencies (`gate.py` `SITE_CONFIGURATION`).
@@ -42,8 +49,13 @@ pub const SITE_CONFIGURATION: &[&str] =
     &["website/docusaurus.config.ts", "website/package.json", "website/package-lock.json", "website/tsconfig.json", "website/src/**"];
 
 /// What the tests flow may change besides test files (`gate.py` `TESTS_FLOW_FILES`).
-pub const TESTS_FLOW_FILES: &[&str] =
-    &["scripts/ci/features.json", "scripts/ci/spec-map.json", "tests/e2e/tiers.json", "crates/cityloom_editor/src/shared/contrast.rs"];
+pub const TESTS_FLOW_FILES: &[&str] = &[
+    "scripts/ci/features.json",
+    "scripts/ci/spec-map.json",
+    "tests/e2e/tiers.json",
+    "crates/cityloom_editor/src/shared/contrast.rs",
+    "crates/cityloom_shared/src/shared/contrast.rs",
+];
 
 /// The paths of the first rule of `scripts/ci/spec-map.json`, the one marked `docs`: documentation as CI counts it.
 pub const DOCUMENTATION: &[&str] = &["website/**", "docs/**", "**/*.md", "LICENSE*"];
