@@ -22,6 +22,9 @@
 //! what is under its `model/` are the model, `vm.rs` and what is under `vm/` the view-model; no other file is held to these
 //! rules. `EXCEPTIONS` lets a break pass, with the reason; an entry no break matches fails, and so does a blank reason.
 //!
+//! The product's version is `cityloom_editor`'s, so only that crate's `lib.rs` reads `CARGO_PKG_VERSION`: another crate
+//! would get its own.
+//!
 //! The files are read from disk with Rust's own lexer (`proc_macro2`), from each crate's `lib.rs` down the `mod` declarations, so a
 //! path in a macro's body (`view!`, `vec!`) counts and one in a comment or a string does not. Test code is exempt: an
 //! item under `#[cfg(test)]`, and a file whose `mod` declaration is, whatever the file's name. A file that several
@@ -59,6 +62,9 @@ use crate::layout_guard::LAYERED;
 
 /// A crate's composition root, which may use any slice.
 const ROOT: &str = "lib.rs";
+
+/// The one file that reads the product's version, which is its own crate's: a slice's crate has another.
+const VERSION_ROOT: &str = "cityloom_editor/lib.rs";
 
 /// The kernel every slice may use, and which may use no slice.
 const SHARED: &str = "shared";
@@ -784,6 +790,36 @@ fn unknown_folders(src: &Path) -> Vec<String> {
     }
     unknown.sort();
     unknown
+}
+
+/// Where `sources` read the version of the crate that holds them, other than in the root that hands it on: test code
+/// too, which would expect the wrong one.
+fn version_readers(sources: &Sources) -> Vec<String> {
+    let mut found = Vec::new();
+    for (file, text) in sources.iter().filter(|(file, _)| *file != VERSION_ROOT) {
+        let stream = TokenStream::from_str(text).unwrap_or_else(|e| panic!("{} does not lex: {e}", guard_sources::path(file)));
+        let mut lines = Vec::new();
+        version_lines(stream, &mut lines);
+        found.extend(lines.into_iter().map(|line| format!("src/{file}:{line}: reads the version of its own crate; only {VERSION_ROOT} does, and hands it on")));
+    }
+    found
+}
+
+/// Adds to `lines` the line of each `env!` or `option_env!` of a variable of the package's version in `stream`.
+fn version_lines(stream: TokenStream, lines: &mut Vec<usize>) {
+    let t: Vec<TokenTree> = stream.into_iter().collect();
+    for (i, token) in t.iter().enumerate() {
+        if let TokenTree::Group(group) = token {
+            version_lines(group.stream(), lines);
+        }
+        let [TokenTree::Ident(name), bang, TokenTree::Group(arguments), ..] = &t[i..] else { continue };
+        if (name == "env" || name == "option_env")
+            && is_punct(bang, '!')
+            && arguments.stream().into_iter().next().is_some_and(|first| first.to_string().contains("CARGO_PKG_VERSION"))
+        {
+            lines.push(name.span().start().line);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1858,5 +1894,20 @@ mod tests {
         assert!(refused.is_empty(), "{}", located(&refused));
         let faulty = faulty(&breaks, EXCEPTIONS);
         assert!(faulty.is_empty(), "{}", faulty.join("\n"));
+    }
+
+    #[test]
+    fn only_the_editor_s_root_reads_a_crate_s_version() {
+        let read = "const V: &str = env!(\"CARGO_PKG_VERSION\");\n";
+        let others = "// env!(\"CARGO_PKG_VERSION\")\nconst S: &str = \"env!(CARGO_PKG_VERSION)\";\nfn f() { g(env!(\"CARGO_PKG_VERSION\")); }\n#[cfg(test)]\nmod tests {\n    fn t() { option_env!(\"CARGO_PKG_VERSION_MAJOR\"); }\n}\nconst N: &str = env!(\"CARGO_PKG_NAME\");\n";
+        let sources = tree(&[("cityloom_editor/lib.rs", read), ("cityloom_shared/lib.rs", read), ("shell/mod.rs", others)]);
+        let found: Vec<String> = version_readers(&sources).iter().map(|m| m.split_once(": ").unwrap().0.to_string()).collect();
+        assert_eq!(found, ["src/cityloom_shared/lib.rs:1", "src/shell/mod.rs:3", "src/shell/mod.rs:6"]);
+    }
+
+    #[test]
+    fn no_slice_reads_its_own_crate_s_version() {
+        let found = version_readers(&guard_sources::sources());
+        assert!(found.is_empty(), "{}", located(&found));
     }
 }
