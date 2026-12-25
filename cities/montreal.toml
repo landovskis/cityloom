@@ -22,7 +22,7 @@ rows = 34
 [listed]
 west = -74.4
 south = 45.2
-east = -73.09
+east = -73.089
 north = 45.97
 
 # The margin round a tile's core, in degrees: 0.5 km, wider than the 0.4 km an area reaches from its centre.

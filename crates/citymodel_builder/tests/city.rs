@@ -731,6 +731,66 @@ fn the_repository_has_a_file_for_each_metro_area_and_builds_three() {
     assert_eq!(built, ["montreal", "toronto", "vancouver"]);
 }
 
+/// A rectangle in the wrong place would drop an area's places with nothing else failing: each holds its downtown.
+#[test]
+fn each_metro_areas_rectangle_holds_its_downtown() {
+    let downtowns = [
+        ("abbotsford-mission", 49.050, -122.305),
+        ("barrie", 44.389, -79.690),
+        ("belleville-quinte-west", 44.163, -77.383),
+        ("brantford", 43.139, -80.264),
+        ("calgary", 51.046, -114.066),
+        ("chilliwack", 49.168, -121.951),
+        ("drummondville", 45.884, -72.484),
+        ("edmonton", 53.546, -113.494),
+        ("fredericton", 45.963, -66.643),
+        ("greater-sudbury", 46.492, -80.993),
+        ("guelph", 43.545, -80.248),
+        ("halifax", 44.649, -63.575),
+        ("hamilton", 43.256, -79.869),
+        ("kamloops", 50.676, -120.341),
+        ("kelowna", 49.888, -119.496),
+        ("kingston", 44.231, -76.481),
+        ("kitchener-cambridge-waterloo", 43.450, -80.483),
+        ("lethbridge", 49.694, -112.833),
+        ("london", 42.984, -81.245),
+        ("moncton", 46.089, -64.778),
+        ("montreal", 45.503, -73.570),
+        ("nanaimo", 49.166, -123.940),
+        ("oshawa", 43.897, -78.866),
+        ("ottawa-gatineau", 45.421, -75.697),
+        ("ottawa-gatineau", 45.429, -75.713),
+        ("peterborough", 44.304, -78.320),
+        ("quebec", 46.814, -71.208),
+        ("red-deer", 52.269, -113.811),
+        ("regina", 50.445, -104.619),
+        ("saguenay", 48.428, -71.068),
+        ("saint-john", 45.273, -66.063),
+        ("saskatoon", 52.133, -106.670),
+        ("sherbrooke", 45.404, -71.892),
+        ("st-catharines-niagara", 43.159, -79.246),
+        ("st-johns", 47.562, -52.713),
+        ("thunder-bay", 48.382, -89.246),
+        ("toronto", 43.653, -79.383),
+        ("trois-rivieres", 46.343, -72.543),
+        ("vancouver", 49.283, -123.121),
+        ("victoria", 48.428, -123.365),
+        ("windsor", 42.314, -83.036),
+        ("winnipeg", 49.895, -97.138),
+    ];
+    let mut seen: Vec<&str> = downtowns.iter().map(|d| d.0).collect();
+    seen.dedup();
+    assert_eq!(seen, city::known(&repository()), "a downtown for each file");
+    for (id, lat, lon) in downtowns {
+        let city = city::load(&repository(), id).unwrap();
+        let (frame, grid) = (city.listed_frame(), city.grid.grid());
+        assert!(frame.south <= lat && lat < frame.north && frame.west <= lon && lon < frame.east, "{id}: {lat},{lon} is outside {frame:?}");
+        // places are listed everywhere tiles are
+        let (east, north) = (grid.lon0 + f64::from(grid.nx) * grid.dlon, grid.lat0 + f64::from(grid.ny) * grid.dlat);
+        assert!(frame.west <= grid.lon0 && frame.south <= grid.lat0 && frame.east >= east && frame.north >= north, "{id}: {frame:?} does not hold its grid");
+    }
+}
+
 // ---- no city in the source ----
 
 /// Rust source without its comments and its `#[cfg(test)]` items.
