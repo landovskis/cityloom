@@ -1,6 +1,6 @@
 //! The plain street network that the importer of `cityloom_streetmodel_builder` (`cityloom_streetmodel_builder::importer`) produces and
 //! the editor reads.
-//! It stands between them so that the editor does not depend on osm2streets.
+//! It stands between them so that the editor does not depend on the importer.
 //!
 //! It also holds the street as the city keeps it (`street`) and the catalogue its pieces name (`catalogue`): what
 //! OpenStreetMap can say of a street, without the editor's rules for changing it.

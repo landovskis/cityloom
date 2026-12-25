@@ -126,8 +126,8 @@ mod tests {
         let map = Map::default().node(1, 0.0, 100.0).node(2, 60.0, 120.0).node(3, 120.0, 100.0).node(4, 180.0, 120.0).node(5, 188.0, 100.0);
         let map = map.node(6, 0.0, 0.0).node(7, 0.0, 200.0).node(8, 188.0, 0.0).node(9, 188.0, 200.0);
         let street = (1..5).fold(map, |map, n| map.way(10 + n, &[n, n + 1], &[("name", "Long")]));
-        let (doc, config) = street.way(20, &[6, 1, 7], &[("name", "West")]).way(21, &[8, 5, 9], &[("name", "East")]).read();
-        let graph = Graph::build(&doc, &config);
+        let (doc, left_hand) = street.way(20, &[6, 1, 7], &[("name", "West")]).way(21, &[8, 5, 9], &[("name", "East")]).read();
+        let graph = Graph::build(&doc, left_hand);
         let long: Vec<_> = graph.roads.values().filter(|road| road.name.as_deref() == Some("Long")).collect();
         assert_eq!(long.iter().map(|road| road.ways.len()).collect::<Vec<_>>(), [4]);
     }

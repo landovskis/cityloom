@@ -1,10 +1,10 @@
 //! Which junctions have signals, and which ends of the roads stop for them.
 
 use geom::Pt2D;
-use streets_reader::osm_reader::{Document, Node};
 
 use super::cut::Points;
 use super::{Graph, NodeNo, Road, RoadNo};
+use crate::importer::document::{Document, Node};
 use crate::importer::{Direction, SIGNAL_CARRY_M, own_signals};
 
 /// How far along a road, of its length, a crossing may lie and still be the one at its end.
@@ -147,8 +147,8 @@ mod tests {
     const CROSSING: (&str, &str) = ("highway", "crossing");
 
     fn placed(map: &Map) -> (Graph, Document) {
-        let (doc, config) = map.read();
-        let (mut graph, points) = cut(&doc, &config);
+        let (doc, left_hand) = map.read();
+        let (mut graph, points) = cut(&doc, left_hand);
         place(&mut graph, &doc, &points);
         (graph, doc)
     }
@@ -178,8 +178,8 @@ mod tests {
     fn a_ring_with_a_signal_on_it_is_dropped() {
         let map = Map::default().node(1, 0.0, 0.0).node(2, 100.0, 0.0).node_with(3, 100.0, 80.0, &[("highway", "traffic_signals")]);
         let map = map.node(4, -100.0, -50.0).way(10, &[1, 2, 3, 1], &[("oneway", "yes")]).way(11, &[4, 1], &[]);
-        let (doc, config) = map.read();
-        let graph = Graph::build(&doc, &config);
+        let (doc, left_hand) = map.read();
+        let graph = Graph::build(&doc, left_hand);
         assert_whole(&graph);
         assert_eq!((graph.roads.len(), graph.junctions.values().filter(|j| j.signals).count()), (1, 0));
     }

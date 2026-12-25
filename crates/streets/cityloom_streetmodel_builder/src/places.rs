@@ -11,11 +11,11 @@ use std::path::Path;
 use cityloom_model::{Frame, Road};
 use flate2::Compression;
 use flate2::write::GzEncoder;
-use osm_reader::Element;
 use serde::{Deserialize, Serialize};
 
 use crate::importer::OFF_ROAD_HIGHWAYS;
 use crate::metro_index::Grid;
+use crate::osm::{self, Element, NodeID, Tags};
 
 /// How far an area reaches either way of its centre, in metres: the editor's `place::area::HALF_M`.
 pub const HALF_M: f64 = 400.0;
@@ -108,8 +108,6 @@ struct Settlement {
     at: Position,
 }
 
-type Tags = Vec<(String, String)>;
-
 struct Node {
     lat: f64,
     lon: f64,
@@ -130,22 +128,16 @@ struct Roads {
     ways: Vec<Way>,
 }
 
-fn sorted(tags: impl IntoIterator<Item = (String, String)>) -> Tags {
-    let mut tags: Tags = tags.into_iter().collect();
-    tags.sort();
-    tags
-}
-
 fn read_roads(osm: &[u8]) -> Result<Roads, String> {
     let mut roads = Roads { nodes: HashMap::new(), ways: Vec::new() };
-    osm_reader::parse(osm, |element| match element {
+    osm::read(osm, |element| match element {
         Element::Node { id, lon, lat, tags, version } => {
-            roads.nodes.insert(id.0, Node { lat, lon, version, tags: sorted(tags) });
+            roads.nodes.insert(id.0, Node { lat, lon, version, tags });
         }
-        Element::Way { id, node_ids, tags, version } => {
-            roads.ways.push(Way { id: id.0, nodes: node_ids.into_iter().map(|n| n.0).collect(), version, tags: sorted(tags) });
+        Element::Way { id, nodes, tags, version } => {
+            roads.ways.push(Way { id: id.0, nodes: nodes.into_iter().map(|NodeID(n)| n).collect(), version, tags });
         }
-        _ => {}
+        Element::Bounds { .. } => {}
     })
     .map_err(|e| format!("cannot read the roads: {e}"))?;
     roads.ways.sort_by_key(|way| way.id);
@@ -154,7 +146,7 @@ fn read_roads(osm: &[u8]) -> Result<Roads, String> {
 
 fn read_settlements(osm: &[u8]) -> Result<Vec<Settlement>, String> {
     let mut settlements = Vec::new();
-    osm_reader::parse(osm, |element| {
+    osm::read(osm, |element| {
         let Element::Node { lon, lat, mut tags, .. } = element else { return };
         let (Some(name), Some(kind), Some(at)) = (tags.remove("name"), tags.remove("place"), Position::of(lat, lon)) else { return };
         let name = name.trim();
@@ -207,7 +199,7 @@ fn ways_near(roads: &Roads, positions: &BTreeSet<(i32, i32)>) -> HashMap<Positio
 
 /// Whether the importer makes a road of the way: a `highway` that is a street, with a name.
 fn is_road(way: &Way) -> bool {
-    let tag = |wanted: &str| way.tags.iter().find(|(key, _)| key == wanted).map(|(_, value)| value.as_str());
+    let tag = |key: &str| way.tags.get(key).map(String::as_str);
     tag("highway").is_some_and(|highway| !OFF_ROAD_HIGHWAYS.contains(&highway)) && Road::is_name(tag("name"))
 }
 
@@ -277,7 +269,7 @@ fn version_attribute(version: Option<i32>) -> String {
 }
 
 fn write_tags(xml: &mut String, tags: &Tags) {
-    for (key, value) in tags {
+    for (key, value) in tags.iter() {
         let _ = write!(xml, "<tag k=\"{}\" v=\"{}\"/>", escape(key), escape(value));
     }
 }
@@ -360,7 +352,7 @@ pub fn make_part(roads: &[u8], places: &[u8], province: &str, listed_in: &[Frame
             province: province.to_string(),
         });
     }
-    // what cannot be read may be read as empty, which must not replace a list
+    // data with nothing in it must not replace a list
     if listed.is_empty() {
         return Err("no named place has a road near it".to_string());
     }

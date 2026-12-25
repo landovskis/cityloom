@@ -461,6 +461,8 @@
       "owner": "crates/streets/cityloom_streetmodel_builder",
       "code": [
         "crates/streets/cityloom_streetmodel_builder/src/importer/**/*.rs",
+        "crates/streets/cityloom_streetmodel_builder/src/osm.rs",
+        "crates/streets/cityloom_streetmodel_builder/src/osm/**/*.rs",
         "crates/streets/cityloom_streetmodel_builder/tests/importer/*.rs",
         "crates/streets/cityloom_streetmodel_builder/examples/network_parity/*.rs",
         "crates/cityloom_model/src/*.rs"
