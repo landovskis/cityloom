@@ -2020,6 +2020,15 @@ mod tests {
     }
 
     #[test]
+    fn each_item_of_a_root_is_read_to_its_end() {
+        let root = "fn a() {}\nconst B: S = S { x: 0 };\nstruct C;\nuse x::{y, z};\nextern crate w as v;\nmod d {}\nmod e;\nfn f() {}\n";
+        let expected = [1, 2, 3, 5, 6, 8].map(|line| format!("src/cityloom_shared/lib.rs:{line}"));
+        assert_eq!(root_lines(&[("cityloom_shared/lib.rs", root)]), expected);
+        let nested = "mod inner {\n    pub extern crate cityloom_sync as sync;\n}\n";
+        assert_eq!(root_lines(&[("cityloom_editor/lib.rs", nested)]), ["src/cityloom_editor/lib.rs:2"]);
+    }
+
+    #[test]
     fn no_root_re_exports_a_crate_under_another_name() {
         let logic = "fn f() {}\nextern crate std as s;\npub extern crate core;\n";
         assert_eq!(root_lines(&[("cityloom_editor/lib.rs", logic)]), Vec::<String>::new());
