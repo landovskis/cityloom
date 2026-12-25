@@ -3,8 +3,10 @@
 
 # The city's id: this file's name, and the area name of its archive.
 id = "ottawa-gatineau"
-# The OpenStreetMap extract it is cut from; its file name in data/ follows from this.
+# The OpenStreetMap extracts it is cut from; its file name in data/ follows from this.
 extract_url = "https://download.geofabrik.de/north-america/canada/ontario/ontario-latest.osm.pbf"
+# The Gatineau side lies in Quebec's extract; the two are merged.
+more_extract_urls = ["https://download.geofabrik.de/north-america/canada/quebec/quebec-latest.osm.pbf"]
 # The folder of its tiles in web/data, should they be made.
 tiles = "metro-ottawa-gatineau"
 # Whether the deploy makes its tiles and serves them.

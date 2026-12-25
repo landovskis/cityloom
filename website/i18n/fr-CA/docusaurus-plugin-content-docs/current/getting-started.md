@@ -76,6 +76,8 @@ Une ville est un seul fichier de configuration, `cities/<id>.toml`, versionné. 
 - `extract_url` : l’adresse `http://` ou `https://` de l’extrait OpenStreetMap de la ville. Sa dernière partie, un
   simple nom de fichier qui se termine par `.osm.pbf`, est le nom de l’extrait dans `data/`. Deux villes partagent un
   extrait seulement si elles donnent la même adresse.
+- `more_extract_urls` : facultatif. D’autres extraits, pour une ville qui s’étend sur plus d’une province, comme
+  Ottawa-Gatineau. Chacun est découpé selon le rectangle de la ville et les morceaux sont fusionnés.
 - `tiles` : le dossier de ses tuiles dans `web/data`, `metro-<id>`. Le fichier de Montréal n’a pas cette clé : son
   dossier est `metro`.
 - `[grid]` : les tuiles, en degrés. `west` et `south` sont le coin sud-ouest de la tuile `0_0`; `tile_width` et

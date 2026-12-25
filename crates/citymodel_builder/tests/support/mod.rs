@@ -26,6 +26,7 @@ pub fn montreal() -> City {
         margin: MONTREAL_MARGIN,
         prebuilt: true,
         listed: None,
+        more_extract_urls: Vec::new(),
     }
 }
 

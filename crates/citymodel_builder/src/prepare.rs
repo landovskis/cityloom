@@ -10,7 +10,7 @@ use crate::city::{self, City};
 use crate::commands::{self, PackJob};
 use crate::download::download;
 use crate::progress::{Progress, Spec, StepCtx, StepError, exit_on_ctrl_c};
-use crate::tiles::{self, TilesJob};
+use crate::tiles::{self, Extract, TilesJob};
 
 pub use crate::progress::megabytes;
 
@@ -25,6 +25,8 @@ pub struct PrepareArgs {
 pub struct PrepareJob {
     pub city: City,
     pub extract: PathBuf,
+    /// The city's further extracts.
+    pub more: Vec<Extract>,
     pub refresh: bool,
     pub osmium: String,
     /// osmium's intermediate files.
@@ -35,9 +37,16 @@ pub struct PrepareJob {
     pub archive: PathBuf,
 }
 
+/// The extracts' file names.
+fn source_name(job: &PrepareJob) -> String {
+    let paths = std::iter::once(&job.extract).chain(job.more.iter().map(|e| &e.path));
+    let names: Vec<_> = paths.map(|path| path.file_name().unwrap_or_default().to_string_lossy()).collect();
+    names.join(" + ")
+}
+
 /// What the run does, in order: the script's steps and the archive last.
 pub fn steps(job: &PrepareJob) -> Vec<Spec> {
-    let name = job.extract.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let name = source_name(job);
     let mut all = vec![Spec { key: "extract", group: "extract", subject: name }];
     all.extend(tiles::steps(&job.city.grid.grid()));
     all.extend(commands::pack_steps(&job.archive));
@@ -60,9 +69,13 @@ pub fn get_extract(ctx: &StepCtx, extract: &Path, refresh: bool, url: &str) -> R
 
 /// The whole pipeline through `p`, whose steps are `steps(job)`.
 pub fn run_job(p: &Progress, job: &PrepareJob) -> Result<(), StepError> {
-    p.step("extract", |ctx| get_extract(ctx, &job.extract, job.refresh, &job.city.extract_url))?;
+    p.step("extract", |ctx| {
+        get_extract(ctx, &job.extract, job.refresh, &job.city.extract_url)?;
+        job.more.iter().try_for_each(|e| get_extract(ctx, &e.path, job.refresh, &e.url))
+    })?;
     let tiles_job = TilesJob {
         source: &job.extract,
+        more: &job.more,
         work: &job.work,
         out: &job.metro,
         osmium: &job.osmium,
@@ -76,8 +89,13 @@ pub fn run_job(p: &Progress, job: &PrepareJob) -> Result<(), StepError> {
         out: job.archive.clone(),
         area: job.city.id.clone(),
         metro: job.metro.clone(),
-        source: job.extract.file_name().unwrap_or_default().to_string_lossy().into_owned(),
-        source_time: commands::source_time(&job.extract, &job.osmium),
+        source: source_name(job),
+        // the oldest of the extracts' dates
+        source_time: std::iter::once(&job.extract)
+            .chain(job.more.iter().map(|e| &e.path))
+            .map(|path| commands::source_time(path, &job.osmium))
+            .min()
+            .unwrap_or_default(),
         created: commands::now(),
         grid: Some(job.city.grid.grid()),
     };
@@ -88,9 +106,12 @@ pub fn run_job(p: &Progress, job: &PrepareJob) -> Result<(), StepError> {
 pub fn job(root: &Path, args: PrepareArgs) -> Result<PrepareJob, String> {
     let city = city::choose(root, args.city.as_deref())?;
     // An absolute path, so it cannot be read by a tool it is handed to as an option.
+    // an extract given on the command line is the whole source
+    let more = if args.extract.is_some() { Vec::new() } else { city.more_extracts(root) };
     let extract = args.extract.map_or_else(|| city.extract(root), |given| commands::absolute(&given));
     Ok(PrepareJob {
         extract,
+        more,
         refresh: args.refresh,
         osmium: "osmium".into(),
         work: city.work(root),

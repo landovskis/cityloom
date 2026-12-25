@@ -63,6 +63,7 @@ A city is one file, `cities/<id>.toml`, checked in. `just prepare <id>` reads it
 
 - `id`: the file's name, which is also the archive's area name: 1 to 64 lower-case letters, digits and hyphens.
 - `extract_url`: the `http://` or `https://` address of the city's OpenStreetMap extract. Its last part, a plain file name ending in `.osm.pbf`, is the extract's name in `data/`. Two cities share an extract only by giving the same address.
+- `more_extract_urls`: optional; further extracts, for a city in more than one province. Each is cut to the city's box and the pieces merged.
 - `tiles`: the folder of its tiles in `web/data`, `metro-<id>`. Montréal's file has no such key: its folder is `metro`.
 - `[grid]`: the tiles, in degrees. `west` and `south` are the south-west corner of tile `0_0`; `tile_width` and `tile_height` the size of a tile's core; `columns` and `rows` the number of tiles, west to east and south to north. The grid must lie on the earth and hold at least one tile.
 - `[margin]`: how far a tile reaches past its core, in degrees, `lon` and `lat`. Each must be at least the 400 m an area reaches from its centre, measured at the grid's edge nearest a pole.

@@ -15,7 +15,7 @@ use crate::prepare::{self, PrepareArgs};
 use crate::progress::{Progress, Spec, StepError, exit_on_ctrl_c, megabytes};
 use crate::region;
 use crate::replication::replication_time;
-use crate::tiles::{self, TilesJob};
+use crate::tiles::{self, Extract, TilesJob};
 
 #[derive(Parser, Debug)]
 #[command(name = "citymodel_builder", about = "Prepares CityLoom's area data: tiles and the .citymodel archive")]
@@ -146,6 +146,8 @@ pub fn pack_job(root: &Path, args: PackArgs) -> Result<PackJob, String> {
 pub struct TilesRun {
     pub city: City,
     pub source: PathBuf,
+    /// The city's further extracts; none when `--extract` names the source.
+    pub more: Vec<Extract>,
     pub work: PathBuf,
     /// The folder the tiles are written to.
     pub out: PathBuf,
@@ -154,10 +156,11 @@ pub struct TilesRun {
 /// What `tiles <city>` reads, works in and writes to: the city's extract, work folder and tiles folder, unless given.
 pub fn tiles_run(root: &Path, city: &str, extract: Option<PathBuf>, workdir: Option<PathBuf>, out: Option<PathBuf>) -> Result<TilesRun, String> {
     let city = city::load(root, city)?;
+    let more = if extract.is_some() { Vec::new() } else { city.more_extracts(root) };
     let source = extract.map_or_else(|| city.extract(root), |extract| absolute(&extract));
     let work = workdir.map_or_else(|| city.work(root), |work| absolute(&work));
     let out = out.map_or_else(|| city.metro(root), |out| absolute(&out));
-    Ok(TilesRun { city, source, work, out })
+    Ok(TilesRun { city, source, more, work, out })
 }
 
 fn fail(line: impl Into<String>) -> StepError {
@@ -291,13 +294,14 @@ pub fn dispatch(cli: Cli) -> Result<(), i32> {
         }
         Command::Tiles { city, workdir, extract, out } => {
             let root = repo_root();
-            let TilesRun { city, source, work, out } = tiles_run(&root, &city, extract, workdir, out).map_err(|error| {
+            let TilesRun { city, source, more, work, out } = tiles_run(&root, &city, extract, workdir, out).map_err(|error| {
                 eprintln!("{error}");
                 1
             })?;
             let grid = city.grid.grid();
             let job = TilesJob {
                 source: &source,
+                more: &more,
                 work: &work,
                 out: &out,
                 osmium: "osmium",

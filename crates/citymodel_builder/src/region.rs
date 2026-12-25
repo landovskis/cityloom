@@ -12,6 +12,7 @@ use serde::Deserialize;
 
 use crate::archive::is_area;
 use crate::city;
+use crate::city::last_segment;
 use crate::commands;
 use crate::metro_index::Grid;
 use crate::places::{self, KINDS, Place, Places, Position};
@@ -106,7 +107,7 @@ pub fn job(root: &Path, region: &str, refresh: bool, discard_extracts: bool) -> 
     let cities = city::known(root).into_iter().map(|id| city::load(root, &id).map(|city| (id, city))).collect::<Result<Vec<_>, _>>()?;
     let listed = cities.iter().map(|(_, city)| city.listed_frame()).collect();
     let built = || cities.iter().filter(|(_, city)| city.prebuilt);
-    let cities_extracts = built().map(|(_, city)| city.extract_name().to_string()).collect();
+    let cities_extracts = built().flat_map(|(_, city)| city.extract_urls().map(|url| last_segment(url).to_string())).collect();
     let grids = built().map(|(id, city)| (id.clone(), city.grid.grid())).collect();
     let data = root.join("data");
     let work = data.join("places-work").join(&region.id);

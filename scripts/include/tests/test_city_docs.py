@@ -18,7 +18,7 @@ BOTH = (EN, FR)
 BUILDER = "crates/citymodel_builder/CLAUDE.md"
 PLACE = "crates/cityloom_editor/src/place/CLAUDE.md"
 # Every key of a city's file, the sections among them.
-KEYS = ("id", "extract_url", "tiles", "grid", "west", "south", "tile_width", "tile_height", "columns", "rows", "margin", "lon", "lat", "prebuilt", "listed")
+KEYS = ("id", "extract_url", "more_extract_urls", "tiles", "grid", "west", "south", "tile_width", "tile_height", "columns", "rows", "margin", "lon", "lat", "prebuilt", "listed")
 EVERY_FILE = (
     "README.md",
     "CLAUDE.md",

@@ -9,7 +9,7 @@ use cityloom_model::Frame;
 use serde::Deserialize;
 
 use crate::archive::is_area;
-use crate::tiles::{self, CityGrid, Margin};
+use crate::tiles::{self, CityGrid, Extract, Margin};
 
 /// The folder of the cities' configs, under the repository's root.
 const CITIES: &str = "cities";
@@ -27,6 +27,9 @@ pub struct City {
     /// The file's name, and the area name of its archive.
     pub id: String,
     pub extract_url: String,
+    /// Further extracts, for a city that lies in more than one: each is cut to the city's box and the pieces merged.
+    #[serde(default)]
+    pub more_extract_urls: Vec<String>,
     /// The folder of its tiles in `web/data`, from which they are served: `metro`, or `metro-<id>`.
     #[serde(default = "main_tiles")]
     pub tiles: String,
@@ -92,6 +95,17 @@ impl City {
     /// Where the extract is kept.
     pub fn extract(&self, root: &Path) -> PathBuf {
         root.join("data").join(self.extract_name())
+    }
+
+    /// Every extract's address: `extract_url`, then `more_extract_urls`.
+    pub fn extract_urls(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(&self.extract_url).chain(&self.more_extract_urls).map(String::as_str)
+    }
+
+    /// The further extracts and where each is kept.
+    pub fn more_extracts(&self, root: &Path) -> Vec<Extract> {
+        let kept = |url: &String| Extract { path: root.join("data").join(last_segment(url)), url: url.clone() };
+        self.more_extract_urls.iter().map(kept).collect()
     }
 
     /// The folder of osmium's intermediate files.
@@ -190,6 +204,15 @@ pub fn load(root: &Path, id: &str) -> Result<City, String> {
     if let Some(fault) = url_fault(&city.extract_url) {
         return Err(said("extract_url", fault));
     }
+    if let Some(fault) = city.more_extract_urls.iter().find_map(|url| url_fault(url)) {
+        return Err(said("more_extract_urls", fault));
+    }
+    let clash = |a: &str, b: &str| a != b && last_segment(a).eq_ignore_ascii_case(last_segment(b));
+    for (i, url) in city.extract_urls().enumerate() {
+        if city.extract_urls().take(i).any(|before| before == url || clash(before, url)) {
+            return Err(said("more_extract_urls", "names an extract, or its file name, a second time"));
+        }
+    }
     let own = format!("{TILES}-{id}");
     if city.tiles != TILES && city.tiles != own {
         return Err(said("tiles", &format!("must be \"{TILES}\" or \"{own}\"")));
@@ -209,14 +232,14 @@ pub fn load(root: &Path, id: &str) -> Result<City, String> {
             let reason = format!("is \"{}\", as in {}; one city's tiles would overwrite the other's", city.tiles, other_path.display());
             return Err(said("tiles", &reason));
         }
-        if them.extract_url != city.extract_url && them.extract_name().eq_ignore_ascii_case(city.extract_name()) {
+        for (i, url) in city.extract_urls().enumerate() {
+            let Some(theirs) = them.extract_urls().find(|theirs| clash(theirs, url)) else { continue };
             let reason = format!(
-                "gives the extract name {}, as {} does from another address ({}); one would overwrite the other in data/",
-                city.extract_name(),
+                "gives the extract name {}, as {} does from another address ({theirs}); one would overwrite the other in data/",
+                last_segment(url),
                 other_path.display(),
-                them.extract_url
             );
-            return Err(said("extract_url", &reason));
+            return Err(said(if i == 0 { "extract_url" } else { "more_extract_urls" }, &reason));
         }
     }
     Ok(city)

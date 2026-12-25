@@ -182,6 +182,7 @@ fn montreals_config_makes_the_tiles_and_index_of_the_literal_grid_and_margin() {
     let grid = city.grid.grid();
     let job = TilesJob {
         source: &source,
+        more: &[],
         work: &work,
         out: &out,
         osmium: &osmium,
@@ -1015,4 +1016,30 @@ const Z: &str = "i";"##;
         }
     }
     assert!(found.is_empty(), "{found:#?}");
+}
+
+#[test]
+fn a_city_may_name_more_than_one_extract() {
+    let dir = testville();
+    let second = "http://127.0.0.1:1/extracts/otherland-latest.osm.pbf";
+    write_city(dir.path(), "testville", &TESTVILLE.replace("\n[grid]", &format!("more_extract_urls = [\"{second}\"]\n\n[grid]")));
+    let job = job(dir.path(), "testville").unwrap();
+    assert_eq!(job.extract, dir.path().join("data/testville-latest.osm.pbf"));
+    let more: Vec<_> = job.more.iter().map(|e| (e.path.clone(), e.url.clone())).collect();
+    assert_eq!(more, [(dir.path().join("data/otherland-latest.osm.pbf"), second.to_string())]);
+}
+
+#[test]
+fn a_further_extract_that_is_not_one_is_named() {
+    let with = |url: &str| TESTVILLE.replace("\n[grid]", &format!("more_extract_urls = [\"{url}\"]\n\n[grid]"));
+    refused(&with("ftp://127.0.0.1/otherland-latest.osm.pbf"), "more_extract_urls");
+    // the file of the first extract, from another address: one would overwrite the other
+    refused(&with("http://127.0.0.1:1/elsewhere/testville-latest.osm.pbf"), "more_extract_urls");
+}
+
+#[test]
+fn ottawa_gatineau_is_cut_from_both_its_provinces() {
+    let city = city::load(&repository(), "ottawa-gatineau").unwrap();
+    let names: Vec<_> = std::iter::once(city.extract_name()).chain(city.more_extract_urls.iter().filter_map(|u| u.rsplit('/').next())).collect();
+    assert_eq!(names, ["ontario-latest.osm.pbf", "quebec-latest.osm.pbf"]);
 }
