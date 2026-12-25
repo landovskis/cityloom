@@ -6,6 +6,20 @@ use geom::{Distance, InfiniteLine, PolyLine, Pt2D};
 
 use super::{Graph, NodeNo, Road, RoadNo};
 
+/// The roads that part from another, or join it, at a small angle.
+const RAMPS: [&str; 6] = ["motorway", "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link"];
+
+/// How long the place is where a ramp and its road part, in metres.
+const MERGE_M: f64 = 5.0;
+
+/// A road that ends at a junction, with its two edges.
+struct Sides {
+    id: RoadNo,
+    half: Distance,
+    middle: PolyLine,
+    edges: [PolyLine; 2],
+}
+
 /// How far a dead end reaches into its street: as far as the street is wide, less where the street is short.
 fn dead_end(length: Distance, width: Distance) -> Distance {
     if length > width + Distance::meters(1.0) { width } else { 0.4 * length }
@@ -38,7 +52,7 @@ impl Graph {
             }
             [a, b] => going_on([length(a), length(b)]).map(|[of_a, of_b]| vec![(a, of_a), (b, of_b)]),
             _ if !junction.kept_ends.is_empty() => Some(self.to_kept_ends(at)),
-            _ => Some(self.to_corners(at)),
+            _ => Some(self.beside_a_ramp(at).unwrap_or_else(|| self.to_corners(at))),
         }
     }
 }
@@ -82,6 +96,50 @@ impl Graph {
             if middle.last_pt() == *end { None } else { middle.dist_along_of_point(*end).map(|(cut, _)| cut) }
         };
         junction.roads.iter().map(|id| (*id, cut(*id).unwrap_or(Distance::ZERO))).collect()
+    }
+
+    /// The cuts of three roads of which one is a ramp: at a small angle their corner lies far along, so only the narrow
+    /// road and the one it leaves are cut back to it, and the third road goes on to where they part. None where that
+    /// does not work out.
+    fn beside_a_ramp(&self, at: NodeNo) -> Option<Vec<(RoadNo, Distance)>> {
+        let roads: [RoadNo; 3] = self.junctions[&at].roads[..].try_into().ok()?;
+        if !roads.iter().any(|id| RAMPS.contains(&self.roads[id].highway.as_str())) {
+            return None;
+        }
+        let mut sides = Vec::new();
+        for id in roads {
+            // each line ends at the junction, to find the corner that is the farthest from it
+            let middle = self.middle_from(id, at).reversed();
+            let half = self.roads[&id].width() / 2.0;
+            sides.push(Sides { id, half, edges: [middle.shift_left(half).ok()?, middle.shift_right(half).ok()?], middle });
+        }
+        // the narrowest; of two as narrow, one that leaves the junction
+        sides.sort_by_key(|side| (side.half, self.roads[&side.id].to == at));
+        let [thin, others @ ..] = &sides[..] else { return None };
+        let mut best: Option<(Distance, Distance, &Sides)> = None;
+        for edge in &thin.edges {
+            for wide in others.iter().rev() {
+                for wide_edge in &wide.edges {
+                    if edge == wide_edge {
+                        return None;
+                    }
+                    let Some((corner, _)) = edge.intersection(wide_edge) else { continue };
+                    let cut = cut_square(&thin.middle.reversed(), edge, corner)?;
+                    let past = cut_square(&wide.middle.reversed(), wide_edge, corner)?;
+                    if best.is_none_or(|(farthest, _, _)| cut > farthest) {
+                        best = Some((cut, past, wide));
+                    }
+                }
+            }
+        }
+        let (cut, past, beside) = best?;
+        let third = others.iter().find(|side| side.id != beside.id)?;
+        let longer = past - Distance::meters(MERGE_M);
+        // the third road can only go on along the other where the two are in line
+        if longer <= Distance::ZERO || third.middle.last_pt() != beside.middle.last_pt() {
+            return None;
+        }
+        Some(vec![(thin.id, cut), (beside.id, past), (third.id, -longer)])
     }
 
     /// The whole middle of a road, from one of its junctions on.
@@ -283,5 +341,50 @@ mod tests {
         graph.junction_mut(kept).kept_ends.retain(|(id, _), _| *id != road);
         let uncut: Vec<_> = graph.cuts_at(kept).expect("an answer").into_iter().filter(|(_, cut)| *cut == m(0.0)).collect();
         assert_eq!(uncut, [(road, m(0.0))]);
+    }
+
+    #[test]
+    fn a_kept_end_counts_where_it_is_on_the_road_and_leaves_some_of_it() {
+        let (mut graph, kept, _) = folded();
+        let (road, start) = *graph.junctions[&kept].kept_ends.keys().next().expect("ends are kept");
+        let middle = graph.middle_from(road, kept);
+        let twenty = middle.dist_along(m(20.0)).expect("the road is longer").0;
+        for (end, want) in [(twenty, 20.0), (twenty.offset(5.0, 5.0), 0.0), (middle.last_pt(), 0.0)] {
+            graph.junction_mut(kept).kept_ends.insert((road, start), end);
+            let cuts = graph.cuts_at(kept).expect("an answer");
+            assert_near(cuts.iter().find(|(id, _)| *id == road).expect("the road is told").1, m(want));
+        }
+    }
+
+    /// A one-way motorway from 2 through 1 to 3, and a way that leaves it at 1 to go back beside it at an angle.
+    fn motorway(ramp: &str, degrees: f64) -> Graph {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let map = Map::default().node(1, 300.0, 100.0).node(2, 0.0, 100.0).node(3, 600.0, 100.0).node(4, 300.0 - 250.0 * cos, 100.0 + 250.0 * sin);
+        let wide = [("highway", "motorway"), ("lanes", "3"), ("oneway", "yes")];
+        laid_out(&map.way(10, &[2, 1], &wide).way(11, &[1, 3], &wide).way(12, &[1, 4], &[("highway", ramp), ("lanes", "1"), ("oneway", "yes")]))
+    }
+
+    #[test]
+    fn a_ramp_is_cut_where_it_leaves_the_motorway() {
+        let graph = motorway("motorway_link", 20.0);
+        let (sin, cos) = 20.0_f64.to_radians().sin_cos();
+        let (wide, thin) = (half_width(&graph, 10), half_width(&graph, 12));
+        let past = (thin + wide * cos) / sin;
+        assert_near(cut_of(&graph, 1, 12), (wide + thin * cos) / sin);
+        assert_near(cut_of(&graph, 1, 10), past);
+        assert_near(cut_of(&graph, 1, 11), m(5.0) - past);
+    }
+
+    #[test]
+    fn a_ramp_that_leaves_at_a_right_angle_is_a_crossing() {
+        let graph = motorway("motorway_link", 90.0);
+        assert_eq!(graph.cuts_at(at(&graph, 1)).map(BTreeMap::from_iter), Some(graph.to_corners(at(&graph, 1)).into_iter().collect()));
+    }
+
+    #[test]
+    fn a_road_that_is_no_ramp_does_not_make_the_next_one_longer() {
+        let map = round_one().node(6, 20.0, 130.0);
+        let graph = laid_out(&map.way(10, &[2, 1], &[]).way(11, &[1, 3], &[("name", "B")]).way(12, &[1, 6], &[]));
+        assert!(graph.cuts_at(at(&graph, 1)).expect("an answer").iter().all(|(_, cut)| *cut >= m(0.0)));
     }
 }
