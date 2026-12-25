@@ -315,7 +315,7 @@ impl StandardsVm {
 
     fn foreign_copy(&self) -> Option<OwnCopy> {
         match self.project_read() {
-            Some(Read::Kept(Kept::Own(copy))) if self.source_profile(&copy).is_none() => Some(copy),
+            Some(Read::Kept(Kept::Own(copy))) if self.source_profile(&copy).is_none() => Some(*copy),
             _ => None,
         }
     }
@@ -466,7 +466,7 @@ impl StandardsVm {
         let kept = match id {
             None => Kept::Builtin,
             Some(id) if shipped(id).is_some() => Kept::Shipped(id.to_string()),
-            Some(id) => Kept::Own(self.own_copy(id)?),
+            Some(id) => Kept::Own(Box::new(self.own_copy(id)?)),
         };
         self.keep_kept(&kept)?;
         Ok(added)
@@ -504,7 +504,7 @@ impl StandardsVm {
         let outcome = self.add_foreign(&copy).and_then(|(id, added)| {
             let own = self.own_copy(&id)?;
             let name = own.name.clone();
-            self.keep_kept(&Kept::Own(own))?;
+            self.keep_kept(&Kept::Own(Box::new(own)))?;
             Ok((name, added))
         });
         match outcome {

@@ -15,7 +15,7 @@ use crate::prepare::{self, PrepareArgs};
 use crate::progress::{Progress, Spec, StepError, exit_on_ctrl_c, megabytes};
 use crate::region;
 use crate::replication::replication_time;
-use crate::tiles::{self, TilesJob};
+use crate::tiles::{self, Extract, TilesJob};
 
 #[derive(Parser, Debug)]
 #[command(name = "cityloom_streetmodel_builder", about = "Prepares CityLoom's area data: tiles and the .citymodel archive")]
@@ -41,12 +41,12 @@ pub enum Command {
     Places {
         /// The region: the name of its config, regions/<region>.toml.
         region: String,
-        /// The extract to read instead of the region's (data/<its file name>).
-        #[arg(long)]
-        extract: Option<PathBuf>,
-        /// Download a newer extract.
+        /// Download newer extracts.
         #[arg(long)]
         refresh: bool,
+        /// Delete each province's extract once it is read, but those a city is made from.
+        #[arg(long)]
+        discard_extracts: bool,
     },
     /// Keep a city's roads from its extract, import them and cut the network into its tiles.
     Tiles {
@@ -101,7 +101,7 @@ pub fn source_time(extract: &Path, osmium: &str) -> i64 {
 }
 
 pub fn pack_steps(out: &Path) -> Vec<Spec> {
-    let name = out.file_name().and_then(|n| n.to_str()).unwrap_or("archive");
+    let name = out.file_name().and_then(std::ffi::OsStr::to_str).unwrap_or("archive");
     vec![Spec { key: "pack", group: "archive", subject: name.to_string() }]
 }
 
@@ -146,6 +146,8 @@ pub fn pack_job(root: &Path, args: PackArgs) -> Result<PackJob, String> {
 pub struct TilesRun {
     pub city: City,
     pub source: PathBuf,
+    /// The city's further extracts; none when `--extract` names the source.
+    pub more: Vec<Extract>,
     pub work: PathBuf,
     /// The folder the tiles are written to.
     pub out: PathBuf,
@@ -154,10 +156,11 @@ pub struct TilesRun {
 /// What `tiles <city>` reads, works in and writes to: the city's extract, work folder and tiles folder, unless given.
 pub fn tiles_run(root: &Path, city: &str, extract: Option<PathBuf>, workdir: Option<PathBuf>, out: Option<PathBuf>) -> Result<TilesRun, String> {
     let city = city::load(root, city)?;
+    let more = if extract.is_some() { Vec::new() } else { city.more_extracts(root) };
     let source = extract.map_or_else(|| city.extract(root), |extract| absolute(&extract));
     let work = workdir.map_or_else(|| city.work(root), |work| absolute(&work));
     let out = out.map_or_else(|| city.metro(root), |out| absolute(&out));
-    Ok(TilesRun { city, source, work, out })
+    Ok(TilesRun { city, source, more, work, out })
 }
 
 fn fail(line: impl Into<String>) -> StepError {
@@ -173,8 +176,11 @@ fn number(index: &serde_json::Value, key: &str) -> Result<f64, StepError> {
     index[key].as_f64().ok_or_else(|| fail(format!("index.json has no number {key:?}")))
 }
 
+/// The city's grid, and each network tile with its cell.
+type Inputs = (Grid, Vec<(u16, u16, PathBuf)>);
+
 /// The pieces of `run_pack` that read the folders: the grid, the network tiles.
-fn read_inputs(job: &PackJob) -> Result<(Grid, Vec<(u16, u16, PathBuf)>), StepError> {
+fn read_inputs(job: &PackJob) -> Result<Inputs, StepError> {
     let index_path = job.metro.join("index.json");
     let text = fs::read_to_string(&index_path).map_err(|e| fail(format!("cannot read {}: {e}", index_path.display())))?;
     let index: serde_json::Value = serde_json::from_str(&text).map_err(|e| fail(format!("{} is not JSON: {e}", index_path.display())))?;
@@ -291,13 +297,14 @@ pub fn dispatch(cli: Cli) -> Result<(), i32> {
         }
         Command::Tiles { city, workdir, extract, out } => {
             let root = repo_root();
-            let TilesRun { city, source, work, out } = tiles_run(&root, &city, extract, workdir, out).map_err(|error| {
+            let TilesRun { city, source, more, work, out } = tiles_run(&root, &city, extract, workdir, out).map_err(|error| {
                 eprintln!("{error}");
                 1
             })?;
             let grid = city.grid.grid();
             let job = TilesJob {
                 source: &source,
+                more: &more,
                 work: &work,
                 out: &out,
                 osmium: "osmium",
@@ -313,7 +320,7 @@ pub fn dispatch(cli: Cli) -> Result<(), i32> {
             result.map_err(|_| 1)
         }
         Command::Prepare { city, extract, refresh } => prepare::run(PrepareArgs { city, extract, refresh }),
-        Command::Places { region, extract, refresh } => region::run(&region, extract, refresh),
+        Command::Places { region, refresh, discard_extracts } => region::run(&region, refresh, discard_extracts),
         Command::Fixture { input, out } => fixture(&input, &out).map_err(|error| {
             eprintln!("{error}");
             1

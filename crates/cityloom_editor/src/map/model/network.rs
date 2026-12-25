@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use crate::city::model::{EndRead, NetworkRead, NodeRead};
+use crate::city::model::{EndRead, NetworkRead, NodeRead, StreetRead};
 use crate::shared::said::{Arg, Said};
 use crate::standards::model::{Field, access_lane_mm, figure_count, figure_mm};
 
@@ -370,27 +370,23 @@ fn walking_ends(ctx: &Ctx) -> Vec<NetworkFinding> {
 /// could not be read, or an arm of no known street, is given the benefit of the doubt. A route that is not the biggest
 /// is cut off from the rest, by a freeway, a street with no sidewalk or an arm with no crossing.
 fn walking_islands(ctx: &Ctx) -> Vec<NetworkFinding> {
+    let (groups, cut_at) = walking_routes(ctx);
+    let main = (0..groups.len()).max_by_key(|&g| (groups[g].len(), std::cmp::Reverse(groups[g][0])));
+    (0..groups.len()).filter(|&g| Some(g) != main).filter_map(|g| island(ctx, &groups[g], &cut_at)).collect()
+}
+
+/// The walkable streets joined into routes, and at each junction the walkable streets that end there and cannot be
+/// crossed to.
+fn walking_routes(ctx: &Ctx) -> (Vec<Vec<usize>>, BTreeMap<u32, Vec<usize>>) {
     let streets = &ctx.read.streets;
     let mut parent: Vec<usize> = (0..streets.len()).collect();
     // junction uid -> the walkable streets that end there and cannot be crossed to
     let mut cut_at: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
     for (&node_uid, ends) in &ctx.at {
-        let walkable: Vec<(usize, usize)> = ends.iter().copied().filter(|&(i, _)| streets[i].walkable).collect();
-        let junction = ctx.node(node_uid).filter(|n| n.junction && !n.unreadable && !n.arms.is_empty());
-        let mut joined = Vec::new();
-        for &(i, _) in &walkable {
-            let passable = match junction {
-                None => true,
-                Some(n) => match n.arms.iter().find(|a| a.street == streets[i].uid) {
-                    None => true,
-                    Some(arm) => streets[i].pedestrian || arm.crossing_mm.is_some(),
-                },
-            };
-            if passable {
-                joined.push(i);
-            } else {
-                cut_at.entry(node_uid).or_default().push(i);
-            }
+        let (joined, stranded): (Vec<usize>, Vec<usize>) =
+            ends.iter().map(|&(i, _)| i).filter(|&i| streets[i].walkable).partition(|&i| passable(ctx, node_uid, &streets[i]));
+        if !stranded.is_empty() {
+            cut_at.entry(node_uid).or_default().extend(stranded);
         }
         if let Some((&first, rest)) = joined.split_first() {
             for &i in rest {
@@ -404,39 +400,43 @@ fn walking_islands(ctx: &Ctx) -> Vec<NetworkFinding> {
         let r = root(&mut parent, i);
         groups.entry(r).or_default().push(i);
     }
-    let groups: Vec<Vec<usize>> = groups.into_values().collect();
-    let main = (0..groups.len()).max_by_key(|&g| (groups[g].len(), std::cmp::Reverse(groups[g][0])));
-    (0..groups.len())
-        .filter(|&g| Some(g) != main)
-        .filter_map(|g| {
-            let mut cut = false;
-            let mut places: Vec<Place> = groups[g].iter().map(|&i| ctx.street_place(i)).collect();
-            // the junctions where the route ends against an arm with no crossing: its own, or a neighbour's
-            // (or against a freeway or a street with no sidewalk)
-            for (&node, ends) in &ctx.at {
-                let cuts = cut_at.contains_key(&node) || ends.iter().any(|&(i, _)| !streets[i].walkable);
-                if cuts && ends.iter().any(|(i, _)| groups[g].contains(i)) {
-                    cut = true;
-                    places.extend(ctx.junction_place(node));
-                    // and the streets that walking stops at, since adding a sidewalk to one is a way to join the route
-                    for &(i, _) in ends {
-                        let at_end = &streets[i];
-                        let place = ctx.street_place(i);
-                        if !at_end.walkable && !at_end.freeway && !places.contains(&place) {
-                            places.push(place);
-                        }
-                    }
+    (groups.into_values().collect(), cut_at)
+}
+
+/// Whether people walking `street` can get past node `node_uid`.
+fn passable(ctx: &Ctx, node_uid: u32, street: &StreetRead) -> bool {
+    let Some(n) = ctx.node(node_uid).filter(|n| n.junction && !n.unreadable && !n.arms.is_empty()) else { return true };
+    n.arms.iter().find(|a| a.street == street.uid).is_none_or(|arm| street.pedestrian || arm.crossing_mm.is_some())
+}
+
+/// The finding for the route `group`, unless nothing cuts it off.
+fn island(ctx: &Ctx, group: &[usize], cut_at: &BTreeMap<u32, Vec<usize>>) -> Option<NetworkFinding> {
+    let streets = &ctx.read.streets;
+    let mut cut = false;
+    let mut places: Vec<Place> = group.iter().map(|&i| ctx.street_place(i)).collect();
+    // the junctions where the route ends against an arm with no crossing: its own, or a neighbour's
+    // (or against a freeway or a street with no sidewalk)
+    for (&node, ends) in &ctx.at {
+        let cuts = cut_at.contains_key(&node) || ends.iter().any(|&(i, _)| !streets[i].walkable);
+        if cuts && ends.iter().any(|(i, _)| group.contains(i)) {
+            cut = true;
+            places.extend(ctx.junction_place(node));
+            // and the streets that walking stops at, since adding a sidewalk to one is a way to join the route
+            for &(i, _) in ends {
+                let place = ctx.street_place(i);
+                if !streets[i].walkable && !streets[i].freeway && !places.contains(&place) {
+                    places.push(place);
                 }
             }
-            // a route that touches nothing that cuts it is a fragment of the area's box, not a gap
-            cut.then(|| NetworkFinding {
-                rule: Check::Walking,
-                severity: Severity::Problem,
-                said: Said::new("net-walking-island").with("n", Arg::Num(groups[g].len() as i64)),
-                places,
-            })
-        })
-        .collect()
+        }
+    }
+    // a route that touches nothing that cuts it is a fragment of the area's box, not a gap
+    cut.then(|| NetworkFinding {
+        rule: Check::Walking,
+        severity: Severity::Problem,
+        said: Said::new("net-walking-island").with("n", Arg::Num(group.len() as i64)),
+        places,
+    })
 }
 
 /// Streets longer than a block should be, with the junctions at their ends. A freeway is not a block.

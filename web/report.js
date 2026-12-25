@@ -5,8 +5,12 @@
 // failed to load, for the address it was asked by, so a retry asks by another one.
 let writer;
 let attempts = 0;
+const address = () => {
+  const retry = attempts++ ? `?retry=${attempts}` : "";
+  return `./pkg/cityloom_report_pdf.js${retry}`;
+};
 const load = () =>
-  (writer ??= import(`./pkg/cityloom_report_pdf.js${attempts++ ? `?retry=${attempts}` : ""}`)
+  (writer ??= import(address())
     .then(async (m) => {
       await m.default();
       return m;

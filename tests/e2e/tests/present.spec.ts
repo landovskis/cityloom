@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, mapReady, test } from "./fixtures";
+import { expect, mapReady, test, installClock } from "./fixtures";
 import { counter, expectMaps, heading, JUNCTION, keep, stage, STREET } from "./present-helpers";
 
 // The present page (CLM-126), where only the built page can show it: the keys a clicker sends, Escape back to the map,
@@ -150,6 +150,7 @@ test("Start leaves the focus on the stage", async ({ page }) => {
 });
 
 test("nothing moves by itself", async ({ page }) => {
+  await installClock(page);
   await open(page);
   await page.keyboard.press("PageDown");
   await page.keyboard.press("PageDown");
@@ -160,8 +161,9 @@ test("nothing moves by itself", async ({ page }) => {
   await page.waitForLoadState("networkidle");
 
   const first = await page.screenshot();
-  // the pause is what is tested: nothing changes over it
-  await page.waitForTimeout(2000);
+  // time passing is what is tested: no timer and no animation changes anything
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+  await page.clock.runFor(2000);
   const second = await page.screenshot();
 
   expect(second.equals(first), "the page changed by itself").toBe(true);

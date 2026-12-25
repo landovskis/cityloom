@@ -119,18 +119,17 @@ mod tests {
     #[test]
     fn the_boundaries_of_the_pieces_are_3_to_1_against_the_plate_and_every_lane_fill_in_both_themes() {
         let (app, editor) = (app_css(), editor_css());
-        for rule in ["#drawing .iso-flat,\n#drawing .iso-top,\n#drawing .iso-side {"] {
-            let at = editor.find(rule).unwrap_or_else(|| panic!("{rule}"));
-            let body = &editor[at..at + editor[at..].find('}').unwrap()];
-            let alpha: f64 = body.split("stroke-opacity: ").nth(1).unwrap().split(';').next().unwrap().parse().unwrap();
-            let (ink_l, ink_d) = token(app, "ink");
-            for (theme, ink, pick) in [("light", ink_l.unwrap(), 0), ("dark", ink_d.unwrap(), 1)] {
-                for name in ["panel", "k-sidewalk", "k-planting", "k-bike", "k-travel", "k-bus", "k-parking", "k-median", "k-loading", "k-shoulder"] {
-                    let t = token(app, name);
-                    let under = if pick == 0 { t.0 } else { t.1 }.unwrap();
-                    let seen = contrast(&blend(&ink, &under, alpha), &under);
-                    assert!(seen >= 3.0, "{rule} {name} {theme}: {seen:.2}");
-                }
+        let rule = "#drawing .iso-flat,\n#drawing .iso-top,\n#drawing .iso-side {";
+        let at = editor.find(rule).unwrap_or_else(|| panic!("{rule}"));
+        let body = &editor[at..at + editor[at..].find('}').unwrap()];
+        let alpha: f64 = body.split("stroke-opacity: ").nth(1).unwrap().split(';').next().unwrap().parse().unwrap();
+        let (ink_l, ink_d) = token(app, "ink");
+        for (theme, ink, pick) in [("light", ink_l.unwrap(), 0), ("dark", ink_d.unwrap(), 1)] {
+            for name in ["panel", "k-sidewalk", "k-planting", "k-bike", "k-travel", "k-bus", "k-parking", "k-median", "k-loading", "k-shoulder"] {
+                let t = token(app, name);
+                let under = if pick == 0 { t.0 } else { t.1 }.unwrap();
+                let seen = contrast(&blend(&ink, &under, alpha), &under);
+                assert!(seen >= 3.0, "{rule} {name} {theme}: {seen:.2}");
             }
         }
     }
@@ -811,8 +810,8 @@ mod tests {
         declares(app, ".maplibregl-ctrl-attrib a:focus-visible", &["outline: 2px solid var(--attrib-ring);", "box-shadow: 0 0 0 4px var(--attrib-halo);"]);
     }
 
-    /// The vendored files are the design system's at the release `Cargo.toml` pins: after moving that `tag`, run
-    /// `scripts/sync-design-system.sh`.
+    /// The vendored files are the design system's at the release `Cargo.toml` pins: after moving that `tag`, copy
+    /// them again from the design system's `styles/` at it.
     #[test]
     fn the_vendored_design_system_is_the_pinned_release_s() {
         use design_system_cityloom as release;
@@ -827,7 +826,10 @@ mod tests {
         files.extend(fonts.iter().map(|(name, bytes)| (name.as_str(), *bytes)));
         for (name, bytes) in files {
             let ours = std::fs::read(dir.join(name)).unwrap_or_else(|e| panic!("web/design-system/{name}: {e}"));
-            assert!(ours == bytes, "web/design-system/{name} differs from the pinned design system: run scripts/sync-design-system.sh");
+            assert!(
+                ours == bytes,
+                "web/design-system/{name} differs from the pinned design system: copy it from the design system's styles/ at the tag in Cargo.toml"
+            );
         }
     }
 

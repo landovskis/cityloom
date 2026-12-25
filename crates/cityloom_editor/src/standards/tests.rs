@@ -892,7 +892,7 @@ mod per_project_in_force {
     fn own(uid: &str, access: i32) -> Kept {
         let mut standards = Standards::default();
         standards.access_lane_mm = access;
-        Kept::Own(OwnCopy { uid: uid.into(), name: format!("Own {access}"), standards, source: None })
+        Kept::Own(Box::new(OwnCopy { uid: uid.into(), name: format!("Own {access}"), standards, source: None }))
     }
 
     /// The root storage with the browser's own profile `s1` (access 3500) chosen.
@@ -1003,14 +1003,14 @@ mod project_choice {
 
     fn own_of(root: &Rc<dyn Storage>, id: &str) -> OwnCopy {
         match in_project(root, id) {
-            Read::Kept(Kept::Own(copy)) => copy,
+            Read::Kept(Kept::Own(copy)) => *copy,
             other => panic!("{id} keeps {other:?}"),
         }
     }
 
     fn foreign(root: &Rc<dyn Storage>, project: &str, name: &str) {
         let copy = OwnCopy { uid: "u3".into(), name: name.into(), standards: Standards::default(), source: Some("other:s1".into()) };
-        keep(&ScopedStorage::new(root.clone(), project), &Kept::Own(copy)).unwrap();
+        keep(&ScopedStorage::new(root.clone(), project), &Kept::Own(Box::new(copy))).unwrap();
     }
 
     #[test]
@@ -1121,7 +1121,7 @@ mod project_choice {
         assert!(p1.vm.create("Mine"));
         assert!(p1.vm.select(Some("s1")));
         let copy = own_of(&root, "p1");
-        keep(&ScopedStorage::new(root.clone(), "s-abc"), &Kept::Own(copy.clone())).unwrap();
+        keep(&ScopedStorage::new(root.clone(), "s-abc"), &Kept::Own(Box::new(copy.clone()))).unwrap();
         assert!(p1.vm.set_widths("s1", "travel", "3.2", "4.0"));
         assert_eq!(own_of(&root, "s-abc"), copy, "a shared design stays as it was shared");
     }
@@ -1308,7 +1308,7 @@ mod project_choice {
         let mut changed = Standards::default();
         changed.access_lane_mm += 100;
         let copy = OwnCopy { uid: "u3".into(), name: "City of Y".into(), standards: changed, source: Some("other:s1".into()) };
-        keep(&ScopedStorage::new(root.clone(), "p2"), &Kept::Own(copy)).unwrap();
+        keep(&ScopedStorage::new(root.clone(), "p2"), &Kept::Own(Box::new(copy))).unwrap();
         assert!(open(&root, "p2", false).vm.select(None));
         assert_eq!(StandardsStore::new(root.clone()).list().len(), 2, "its own figures are kept too");
     }

@@ -727,6 +727,12 @@ pub fn draft(stored: Option<&str>) -> Result<Draft, Document> {
     object(stored).map(|doc| Draft { doc })
 }
 
+impl Default for Draft {
+    fn default() -> Draft {
+        Draft::new()
+    }
+}
+
 impl Draft {
     /// An empty document of this version.
     pub fn new() -> Draft {

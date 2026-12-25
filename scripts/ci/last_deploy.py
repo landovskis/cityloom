@@ -43,7 +43,7 @@ def gh_api(path: str) -> dict:
     return json.loads(done.stdout)
 
 
-def main() -> int:
+def main() -> None:
     repo, run = os.environ.get("GITHUB_REPOSITORY", ""), os.environ.get("GITHUB_RUN_ID", "")
     try:
         runs = gh_api(RUNS.format(repo=repo))["workflow_runs"]
@@ -56,13 +56,12 @@ def main() -> int:
     except (subprocess.CalledProcessError, OSError, ValueError, KeyError, TypeError) as err:
         detail = err.stderr.strip() if isinstance(err, subprocess.CalledProcessError) else str(err)
         print(f"last_deploy.py: GitHub could not be asked ({detail}): no base, the push deploys", file=sys.stderr)
-        return 0
+        return
     if sha:
         print(sha)
     else:
         print("last_deploy.py: no earlier deploy found: no base, the push deploys", file=sys.stderr)
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
