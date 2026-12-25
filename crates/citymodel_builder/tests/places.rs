@@ -502,7 +502,7 @@ fn each_province_is_read_and_lists_the_places_in_the_cities_rectangles() {
             format!("tags-filter {designated} w/highway=path,footway -o {tracks} --overwrite"),
             format!("merge {streets} {tracks} -o {roads} --overwrite"),
             // the province's own boundary: an extract holds places a little past it
-            format!("tags-filter {extract} r/ISO3166-2=ZZ-{code} -o {boundary} --overwrite"),
+            format!("tags-filter {extract} r/ISO3166-2=ZZ-{code} -t -o {boundary} --overwrite"),
             format!("tags-filter {extract} n/place=city,town,village,hamlet,suburb,neighbourhood,quarter,municipality -R -o {named} --overwrite"),
             format!("extract -p {boundary} {named} -o {inside} --overwrite"),
         ]);

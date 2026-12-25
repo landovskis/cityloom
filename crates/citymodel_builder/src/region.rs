@@ -195,7 +195,8 @@ fn run_province(p: &Progress, job: &PlacesJob, province: &Province, cuts: &Path)
     let overwrite = "--overwrite";
     p.step("boundary", |s| {
         let tag = format!("r/ISO3166-2={}", province.iso);
-        s.run(tiles::command(osmium, &[&"tags-filter", &extract, &tag, &"-o", &boundary, &overwrite]))
+        // `-t`: the parts of a province are boundaries of their own, which would be clipped to instead
+        s.run(tiles::command(osmium, &[&"tags-filter", &extract, &tag, &"-t", &"-o", &boundary, &overwrite]))
     })?;
     p.step("names", |s| {
         let kinds = format!("n/place={}", KINDS.join(","));
