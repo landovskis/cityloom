@@ -611,6 +611,18 @@ impl Run {
         self.skipped.set(Some(self.skipped.get().map_or(rev, |low| low.min(rev))));
     }
 
+    /// A record made against a network from before the cutoff: a stamped copy here replaces it, else any copy here goes.
+    fn apply_stale(&self, doc: &mut SyncDoc, id: Id, remote: &WorkRecord) -> Applied {
+        let storage = &self.vm.ports.storage;
+        let stamped = local::read(storage, &id).is_some();
+        if !stamped && !local::remove(storage, &id) {
+            return Applied::Failed;
+        }
+        let entry = Entry { edited_at: model::stamp(storage.now_ms()), pending: true, deleted: !stamped, rev: remote.rev, blocked: false };
+        doc.records.insert(id.name(), entry);
+        Applied::Done
+    }
+
     /// Applies a record from the server to the stores and the document.
     fn apply(self: &Rc<Self>, doc: &mut SyncDoc, remote: &WorkRecord) -> Applied {
         let Some(id) = Id::of_record(remote) else { return Applied::Done };
@@ -641,13 +653,7 @@ impl Run {
         // top of the server's revision, replacing the stale record there; otherwise any stale copy here goes and the
         // removal goes up. The entry is written on the document the caller saves (a mark would be overwritten by it).
         if matches!(id.kind, Kind::Street | Kind::Junction) && !remote.deleted && remote.body.as_ref().is_some_and(crate::city::edits::is_stale) {
-            let stamped = local::read(storage, &id).is_some();
-            if !stamped && !local::remove(storage, &id) {
-                return Applied::Failed;
-            }
-            let entry = Entry { edited_at: model::stamp(storage.now_ms()), pending: true, deleted: !stamped, rev: remote.rev, blocked: false };
-            doc.records.insert(id.name(), entry);
-            return Applied::Done;
+            return self.apply_stale(doc, id, remote);
         }
         let here = local::read(storage, &id);
         match model::decide(doc.entry(&id), remote, here.as_ref()) {
@@ -845,6 +851,50 @@ impl Run {
         hub::publish(&self.changes.borrow()[before..]);
     }
 
+    /// After a full pull: what this device holds as synced that the server did not list goes.
+    fn drop_unlisted(self: &Rc<Self>, doc: &mut SyncDoc, listed: &BTreeSet<String>) {
+        let storage = self.vm.ports.storage.clone();
+        // The server listed everything it has: a place this device holds as synced that is not among them is gone.
+        let ghosts: Vec<Id> = doc
+            .records
+            .iter()
+            .filter(|(name, e)| !e.pending && !e.deleted && e.rev > 0 && !listed.contains(*name))
+            .filter_map(|(name, _)| Id::from_name(name))
+            .filter(|id| id.kind != Kind::Area && local::usable(&storage, id.kind))
+            .collect();
+        for id in ghosts {
+            if id.kind == Kind::Photo && local::named(&storage, &id.key) {
+                // A removal (a full pull lists no tombstone) of a photo the presentation kept here still names.
+                let rev = doc.entry(&id).map_or(0, |e| e.rev);
+                self.ask_photo(id, move |id, has| Answer::Named { id, rev, tombstone: None, has });
+                continue;
+            }
+            if id.kind == Kind::Photo {
+                // Whether the store has it is not known yet: removing what is not there does nothing. One it cannot
+                // remove is left with no entry, and the panel's sweep takes it.
+                self.vm.photos.remove(&id, Box::new(|_| {}));
+                self.changes.borrow_mut().push(Change { id: id.clone(), origin: Origin::Remote });
+                doc.forget(&id);
+                continue;
+            }
+            let here = local::read(&storage, &id).is_some();
+            if here && !local::remove(&storage, &id) {
+                self.failed_apply.set(true);
+                continue;
+            }
+            if here {
+                if id.kind == Kind::Project {
+                    self.vm.photos.forget_project(&id.key);
+                }
+                if id.kind.is_place() {
+                    self.received.set(self.received.get() + 1);
+                }
+                self.changes.borrow_mut().push(Change { id: id.clone(), origin: Origin::Remote });
+            }
+            doc.forget(&id);
+        }
+    }
+
     fn merge(self: &Rc<Self>) {
         let storage = self.vm.ports.storage.clone();
         // Read again: another tab may have written since the run began.
@@ -870,45 +920,7 @@ impl Run {
             }
         }
         if self.full.get() {
-            // The server listed everything it has: a place this device holds as synced that is not among them is gone.
-            let ghosts: Vec<Id> = doc
-                .records
-                .iter()
-                .filter(|(name, e)| !e.pending && !e.deleted && e.rev > 0 && !listed.contains(*name))
-                .filter_map(|(name, _)| Id::from_name(name))
-                .filter(|id| id.kind != Kind::Area && local::usable(&storage, id.kind))
-                .collect();
-            for id in ghosts {
-                if id.kind == Kind::Photo && local::named(&storage, &id.key) {
-                    // A removal (a full pull lists no tombstone) of a photo the presentation kept here still names.
-                    let rev = doc.entry(&id).map_or(0, |e| e.rev);
-                    self.ask_photo(id, move |id, has| Answer::Named { id, rev, tombstone: None, has });
-                    continue;
-                }
-                if id.kind == Kind::Photo {
-                    // Whether the store has it is not known yet: removing what is not there does nothing. One it cannot
-                    // remove is left with no entry, and the panel's sweep takes it.
-                    self.vm.photos.remove(&id, Box::new(|_| {}));
-                    self.changes.borrow_mut().push(Change { id: id.clone(), origin: Origin::Remote });
-                    doc.forget(&id);
-                    continue;
-                }
-                let here = local::read(&storage, &id).is_some();
-                if here && !local::remove(&storage, &id) {
-                    self.failed_apply.set(true);
-                    continue;
-                }
-                if here {
-                    if id.kind == Kind::Project {
-                        self.vm.photos.forget_project(&id.key);
-                    }
-                    if id.kind.is_place() {
-                        self.received.set(self.received.get() + 1);
-                    }
-                    self.changes.borrow_mut().push(Change { id: id.clone(), origin: Origin::Remote });
-                }
-                doc.forget(&id);
-            }
+            self.drop_unlisted(&mut doc, &listed);
         }
         if self.failed_apply.get() {
             // The revision stays where it was, so the page is pulled again; nothing is sent over what could not be kept.
