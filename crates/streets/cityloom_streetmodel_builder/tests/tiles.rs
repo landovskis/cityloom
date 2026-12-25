@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use cityloom_model::NetworkTile;
 use cityloom_streetmodel_builder::metro_index::{Grid, index_json, short_checksum};
-use cityloom_streetmodel_builder::tiles::{self, Margin, TilesJob};
+use cityloom_streetmodel_builder::tiles::{self, Extract, Margin, TilesJob};
 use sha2::{Digest, Sha256};
 use support::{MONTREAL_GRID, MONTREAL_MARGIN, calls, fake_tool, quiet_progress};
 
@@ -83,6 +83,7 @@ impl Setup {
         let out = self.dir.path().join("out");
         let job = TilesJob {
             source: &source,
+            more: &[],
             work: &work,
             out: &out,
             osmium: osmium.to_str().unwrap(),
@@ -211,4 +212,38 @@ fn a_failing_osmium_fails_the_step_with_its_log() {
     assert!(error.lines.iter().any(|l| l.starts_with("full log:")));
     assert!(text.contains("FAIL roads metro area"), "{text}");
     assert_eq!(calls(s.dir.path(), "osmium").len(), 1);
+}
+
+#[test]
+fn a_city_of_two_extracts_is_cut_from_each_and_merged() {
+    let s = Setup::new();
+    let osmium = fake_tool(s.dir.path(), "osmium", &merge_writes(&plateau()));
+    let (progress, _) = quiet_progress(tiles::steps(&MONTREAL_GRID), s.dir.path());
+    let (source, other) = (s.dir.path().join("quebec.osm.pbf"), s.dir.path().join("ontario.osm.pbf"));
+    fs::write(&other, b"x").unwrap();
+    let (work, out) = (s.dir.path().join("work"), s.dir.path().join("out"));
+    let more = [Extract { path: other, url: "http://127.0.0.1:1/ontario.osm.pbf".to_string() }];
+    let job = TilesJob {
+        source: &source,
+        more: &more,
+        work: &work,
+        out: &out,
+        osmium: osmium.to_str().unwrap(),
+        grid: MONTREAL_GRID,
+        margin: MONTREAL_MARGIN,
+        url: "http://127.0.0.1:1/quebec.osm.pbf",
+        extract_name: "quebec.osm.pbf",
+    };
+    tiles::run(&progress, &job).unwrap();
+    progress.close();
+    let (dir, work) = (s.dir.path().display(), work.display());
+    let bounds = "-74.4064,45.1955,-73.08290000000001,45.816500000000005";
+    assert_eq!(
+        calls(s.dir.path(), "osmium")[..3],
+        [
+            format!("extract -b {bounds} {dir}/quebec.osm.pbf -o {work}/area-0.osm.pbf --overwrite"),
+            format!("extract -b {bounds} {dir}/ontario.osm.pbf -o {work}/area-1.osm.pbf --overwrite"),
+            format!("merge {work}/area-0.osm.pbf {work}/area-1.osm.pbf -o {work}/metro.osm.pbf --overwrite"),
+        ]
+    );
 }

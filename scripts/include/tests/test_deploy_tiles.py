@@ -57,11 +57,13 @@ class DeployTiles(unittest.TestCase):
         }
 
     def fill_stage(self) -> None:
-        """The stage folder as a deploy's build leaves it: two cities' tiles and a Dockerfile to copy them at."""
+        """The stage folder as a deploy's build leaves it: two cities' tiles, the places and a Dockerfile to copy them at."""
         for city in ("metro", "metro-quebec"):
             folder = self.stage / "web" / "data" / city
             folder.mkdir(parents=True)
             (folder / "index.json").write_text(f'"{city}"', encoding="utf-8")
+        (self.stage / "places" / "cuts").mkdir(parents=True)
+        (self.stage / "places" / "places.json").write_text("[]", encoding="utf-8")
         (self.stage / "Dockerfile").write_text(f"FROM x\n{MARKER}\nCMD y\n", encoding="utf-8")
 
     def deploy(self, **env: str) -> subprocess.CompletedProcess:
@@ -73,17 +75,19 @@ class DeployTiles(unittest.TestCase):
         path = self.dir / name
         return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
 
-    def test_each_citys_folder_is_published_and_the_dockerfile_copies_it(self) -> None:
+    def test_each_citys_folder_and_the_places_are_published_and_the_dockerfile_copies_them(self) -> None:
         done = self.deploy()
         self.assertEqual(done.returncode, 0, done.stderr)
         builds = [line.split(" ", 1) for line in self.recorded("builds")]
-        self.assertEqual([Path(folder).name for _, folder in builds], ["metro-quebec", "metro"])
-        copies = [f"COPY --from={ref}@{DIGEST} / web/data/{Path(folder).name}/" for ref, folder in builds]
+        self.assertEqual([Path(folder).name for _, folder in builds], ["metro-quebec", "metro", "places"])
+        targets = ["web/data/metro-quebec/", "web/data/metro/", "places/"]
+        copies = [f"COPY --from={ref}@{DIGEST} / {target}" for (ref, _), target in zip(builds, targets)]
         dockerfile = (self.stage / "Dockerfile").read_text(encoding="utf-8").splitlines()
         self.assertEqual(dockerfile, ["FROM x", MARKER, *copies, "CMD y"])
         for ref, folder in builds:
             self.assertRegex(ref, rf"^{IMAGES}:{Path(folder).name}-[0-9a-f]{{64}}$")
         self.assertEqual(list((self.stage / "web" / "data").iterdir()), [])
+        self.assertFalse((self.stage / "places").exists())
 
     def test_tiles_already_published_are_not_published_again(self) -> None:
         self.assertEqual(self.deploy().returncode, 0)
