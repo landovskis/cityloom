@@ -5,25 +5,48 @@ use web_sys::{HtmlInputElement, KeyboardEvent};
 
 use crate::keys::{FieldEnd, field_end, step_key};
 
+/// One of the two buttons of a [`Stepper`]. A signal of its words is one with no id and no end.
+#[derive(Clone)]
+pub struct StepButton {
+    /// What the button says it does.
+    pub label: Signal<String>,
+    pub id: Option<String>,
+    /// Whether the value is at its end: the button is said to be disabled and steps nothing.
+    pub off: Option<Signal<bool>>,
+}
+
+impl From<Signal<String>> for StepButton {
+    fn from(label: Signal<String>) -> Self {
+        StepButton { label, id: None, off: None }
+    }
+}
+
+impl StepButton {
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    pub fn off(mut self, off: Signal<bool>) -> Self {
+        self.off = Some(off);
+        self
+    }
+}
+
 /// A button that steps down, the value (`children`), a button that steps up.
 #[component]
 pub fn Stepper(
-    /// What the buttons say they do.
-    less: Signal<String>,
-    more: Signal<String>,
+    #[prop(into)] less: StepButton,
+    #[prop(into)] more: StepButton,
     /// Told -1 or 1.
     on_step: Callback<i32>,
-    #[prop(optional, into)] less_id: Option<String>,
-    #[prop(optional, into)] more_id: Option<String>,
-    /// Whether the value is at its end: the button is said to be disabled and steps nothing.
-    #[prop(optional)]
-    less_off: Option<Signal<bool>>,
-    #[prop(optional)] more_off: Option<Signal<bool>>,
     /// The id of the heading that names it: it is then a group.
     #[prop(optional, into)]
     group: Option<String>,
     children: Children,
 ) -> impl IntoView {
+    let StepButton { label: less, id: less_id, off: less_off } = less;
+    let StepButton { label: more, id: more_id, off: more_off } = more;
     let is = |off: Option<Signal<bool>>| off.is_some_and(|off| off.get());
     let step = move |dir: i32, off: Option<Signal<bool>>| {
         if !off.is_some_and(|off| off.get_untracked()) {
@@ -58,24 +81,60 @@ pub fn Stepper(
     }
 }
 
+/// The unit written after a [`NumberField`]. A signal of its word is one never marked as long.
+#[derive(Clone, Copy)]
+pub struct Unit {
+    pub word: Signal<String>,
+    /// Whether a unit of more than two characters is marked as long.
+    pub marks_long: bool,
+}
+
+impl From<Signal<String>> for Unit {
+    fn from(word: Signal<String>) -> Self {
+        Unit { word, marks_long: false }
+    }
+}
+
+/// What ties a [`NumberField`] to the rest of the page.
+#[derive(Clone, Default)]
+pub struct FieldNames {
+    pub id: Option<String>,
+    pub labelled_by: Option<String>,
+    pub described_by: Option<Signal<Option<String>>>,
+}
+
+impl FieldNames {
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    pub fn labelled_by(mut self, id: impl Into<String>) -> Self {
+        self.labelled_by = Some(id.into());
+        self
+    }
+
+    pub fn described_by(mut self, ids: Signal<Option<String>>) -> Self {
+        self.described_by = Some(ids);
+        self
+    }
+}
+
 /// A number and its unit. An arrow key steps it; a change is handed to `commit`, which says whether it was taken, and the
 /// field then shows `value`. With `on_end`, Enter commits and Escape puts the value back, and either ends the typing,
 /// unless what was typed was refused.
 #[component]
 pub fn NumberField(
     value: Signal<String>,
-    unit: Signal<String>,
+    #[prop(into)] unit: Unit,
     commit: Callback<String, bool>,
     on_step: Callback<i32>,
     #[prop(default = "decimal")] inputmode: &'static str,
-    #[prop(optional, into)] id: Option<String>,
-    #[prop(optional, into)] labelled_by: Option<String>,
-    #[prop(optional)] described_by: Option<Signal<Option<String>>>,
-    /// Whether a unit of more than two characters is marked as long.
-    #[prop(optional)]
-    long_unit: bool,
+    #[prop(optional)] names: FieldNames,
     #[prop(optional)] on_end: Option<Callback<()>>,
 ) -> impl IntoView {
+    let FieldNames { id, labelled_by, described_by } = names;
+    let Unit { word: unit, marks_long } = unit;
     // A field taken off the page while it is typed in may still be told it changed: there is then nothing to ask.
     let commit = move |input: &HtmlInputElement| commit.try_run(input.value()).unwrap_or(false);
     let show = move |input: &HtmlInputElement| {
@@ -119,7 +178,7 @@ pub fn NumberField(
                     show(&input);
                 }
             />
-            <span class="unit-tag" class:unit-long=move || long_unit && unit.with(|u| u.chars().count() > 2) aria-hidden="true">{move || unit.get()}</span>
+            <span class="unit-tag" class:unit-long=move || marks_long && unit.with(|u| u.chars().count() > 2) aria-hidden="true">{move || unit.get()}</span>
         </span>
     }
 }
@@ -147,9 +206,7 @@ mod tests {
                         unit=word("m")
                         commit=refused()
                         on_step=nothing()
-                        id="width"
-                        labelled_by="i-h-width"
-                        described_by=Signal::derive(move || described_by.map(str::to_string))
+                        names=FieldNames::default().id("width").labelled_by("i-h-width").described_by(Signal::derive(move || described_by.map(str::to_string)))
                     />
                 </Stepper>
             }
@@ -202,11 +259,9 @@ mod tests {
         let h = html(|| {
             view! {
                 <Stepper
-                    less=word("Smaller")
-                    more=word("Larger")
+                    less=StepButton::from(word("Smaller")).off(Signal::derive(|| true))
+                    more=StepButton::from(word("Larger")).off(Signal::derive(|| false))
                     on_step=nothing()
-                    less_off=Signal::derive(|| true)
-                    more_off=Signal::derive(|| false)
                     group="h"
                 >
                     <span class="wfield turbo-size">"Mini"</span>
@@ -228,8 +283,8 @@ mod tests {
         for (unit, long_unit, marked) in [("m across", true, true), ("m across", false, false), ("m", true, false), ("m", false, false)] {
             let h = html(move || {
                 view! {
-                    <Stepper less=word("Less") more=word("More") on_step=nothing() less_id="less" more_id="more">
-                        <NumberField value=word("3") unit=word(unit) commit=refused() on_step=nothing() inputmode="numeric" long_unit=long_unit/>
+                    <Stepper less=StepButton::from(word("Less")).id("less") more=StepButton::from(word("More")).id("more") on_step=nothing()>
+                        <NumberField value=word("3") unit=Unit { word: word(unit), marks_long: long_unit } commit=refused() on_step=nothing() inputmode="numeric"/>
                     </Stepper>
                 }
                 .into_any()

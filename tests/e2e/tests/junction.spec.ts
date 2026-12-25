@@ -15,11 +15,19 @@ import {
   tileFrom,
   transform,
   TURBO_TILE,
+  installClock,
 } from "./fixtures";
 
 import type { Locator, Page } from "@playwright/test";
 
 const turns = (page: Page) => page.locator("#turns button.turn");
+
+// A press where the pointer is, for what is aria-disabled: `click` would wait for it to be enabled.
+async function pressAt(page: Page, target: Locator) {
+  await target.scrollIntoViewIfNeeded();
+  const box = (await target.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
 
 // The editor is reached from the map: a junction of the Plateau, the first the map lists.
 test.describe("the junction editor on a junction of the city", () => {
@@ -242,8 +250,9 @@ test.describe("the junction editor on a junction of the city", () => {
 
     // V does nothing here: the drawing stays the 2.5D and nothing is announced.
     const said = await live(page).innerText();
+    await installClock(page);
     await page.keyboard.press("v");
-    await page.waitForTimeout(250);
+    await page.clock.runFor(250);
     await expect(page.locator("#drawing .iso")).toHaveCount(1);
     expect(await live(page).innerText()).toBe(said);
 
@@ -667,7 +676,7 @@ test.describe("signal timing on a junction of the city", () => {
     await expect(group.locator('[role=radio][tabindex="0"]')).toHaveCount(1);
     await expect(group.getByRole("radio", { name: /Through only/ })).toHaveAttribute("aria-checked", "false");
     // Pressing Custom chooses nothing; an arrow key from it goes to a real pattern.
-    await custom.click({ force: true });
+    await pressAt(page, custom); // aria-disabled, so `click` would wait for it to be enabled
     await expect(custom).toHaveCount(1);
     await custom.focus();
     await page.keyboard.press("Home");
@@ -1855,8 +1864,9 @@ test("the turbo layouts are a radio group: one tab stop, the arrow keys choose, 
   // (The live region fills 40 ms after a change, so wait for the first choice's words and again before comparing.)
   await expect(live(page)).toContainText("basic turbo");
   const said = await live(page).innerText();
+  await installClock(page);
   await page.keyboard.press("Enter");
-  await page.waitForTimeout(250);
+  await page.clock.runFor(250);
   await expect(basic).toHaveAttribute("aria-checked", "true");
   expect(await live(page).innerText()).toBe(said);
   await page.locator("#undo").click();
@@ -1958,9 +1968,10 @@ test.describe("the approach of an arm whose street is divided", () => {
     const { junction, street } = await junctionWithStreet(page, "Rue Saint-Viateur Ouest", "Rue Saint-Urbain");
     // The street's second half loses its first piece, so its section differs from the first half's.
     await pickToEnd(page, Math.floor((await streetLength(page)) / 2));
+    await installClock(page);
     await changeZone(page);
     await expect(planBoundaries(page)).toHaveCount(1);
-    await page.waitForTimeout(500); // the debounced write (250 ms) has nothing observable to await
+    await page.clock.runFor(500); // past the debounced write (250 ms)
 
     await page.goto("/" + junction);
     await expect(page.locator("#drawing")).toBeVisible();
@@ -1997,7 +2008,7 @@ test.describe("the approach of an arm whose street is divided", () => {
       for (let i = 0; i < presses; i++) await page.keyboard.press(key);
       // The presses are handled synchronously; the boundary's place on the plan shows they took effect.
       await expect(line(page)).not.toHaveAttribute("x1", before!);
-      await page.waitForTimeout(500); // the debounced write (250 ms) has nothing observable to await
+      await page.clock.runFor(500); // past the debounced write (250 ms)
       await page.goto("/" + junction);
       await expect(page.locator("#drawing")).toBeVisible();
       await page.locator("#t-checks").click();

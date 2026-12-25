@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, live, openStreet, showStreetLevel, test, transform } from "./fixtures";
+import { expect, live, openStreet, showStreetLevel, test, transform, installClock } from "./fixtures";
 
 // The Impact tab's "Last change" card (#64): what the last edit did to the street's space and checks.
 
@@ -98,12 +98,16 @@ test.describe("the summary of the last change", () => {
 
   test("the card waits for the edits to settle: it does not change while a run of keys goes on", async ({ page }) => {
     await selectSidewalk(page);
+    await installClock(page);
+    // Time moves only when this test moves it, so a busy machine cannot settle the card between two keys.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
     for (let i = 0; i < 4; i++) {
       await page.keyboard.press("+");
-      await page.waitForTimeout(100);
+      await page.clock.runFor(100);
       await expect(body(page)).toContainText("No change yet.");
     }
-    // Only the last key's change is summarized.
+    // Only the last key's change is summarized, once the edits have settled.
+    await page.clock.runFor(600);
     await expect(body(page).locator(".impact-uses li").first()).toContainText("(0.1 m more)");
   });
 

@@ -8,8 +8,8 @@ usage() { echo "usage: $0 ATTEMPTS DELAY command [arg...] (ATTEMPTS >= 1 and DEL
 attempts=$1
 delay=$2
 shift 2
-case "$attempts" in '' | *[!0-9]*) usage ;; esac
-case "$delay" in '' | *[!0-9]*) usage ;; esac
+case "$attempts" in '' | *[!0-9]*) usage ;; *) ;; esac
+case "$delay" in '' | *[!0-9]*) usage ;; *) ;; esac
 [ "$attempts" -ge 1 ] || usage
 attempt=1
 while :; do

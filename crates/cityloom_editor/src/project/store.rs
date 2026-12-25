@@ -180,7 +180,14 @@ impl ProjectStore {
         }
         // Read before the record goes.
         let area = self.get(id).map(|p| p.area);
-        if area.is_some() && self.write(|projects| Ok(projects.retain(|p| p.id != id))).is_err() {
+        if area.is_some()
+            && self
+                .write(|projects| {
+                    projects.retain(|p| p.id != id);
+                    Ok(())
+                })
+                .is_err()
+        {
             return false;
         }
         self.forget(id);

@@ -989,9 +989,9 @@ mod profile {
     #[test]
     fn an_export_holds_the_project_profile() {
         let copy = OwnCopy { uid: "u1".into(), name: "Mine".into(), standards: Standards::default(), source: Some("b1:s1".into()) };
-        let text = archive(Some(&Kept::Own(copy.clone())));
+        let text = archive(Some(&Kept::Own(Box::new(copy.clone()))));
         let v: Value = serde_json::from_str(&text).unwrap();
-        let bare = Kept::Own(OwnCopy { source: None, ..copy });
+        let bare = Kept::Own(Box::new(OwnCopy { source: None, ..copy }));
         assert_eq!(v["standards"], document(&bare), "the sharer's browser stays behind");
         assert_eq!(model::parse_and_validate(&text).unwrap().standards, Some(bare));
     }

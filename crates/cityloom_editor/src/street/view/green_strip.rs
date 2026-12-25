@@ -87,6 +87,22 @@ fn green_cell(w: SheetWatch, i: usize, on_down: impl Fn(leptos::ev::PointerEvent
     }
 }
 
+/// Brings the chosen cell into view inside the strip (the strip's own scroll, never the page's).
+#[cfg(target_arch = "wasm32")]
+fn reveal_green_cell(id: &str) {
+    let doc = document();
+    if let (Some(cell), Some(strip)) = (doc.get_element_by_id(id), doc.get_element_by_id("green-strip"))
+        && let (Ok(cell), Ok(strip)) = (cell.dyn_into::<HtmlElement>(), strip.dyn_into::<HtmlElement>())
+    {
+        let (top, height) = (cell.offset_top(), strip.client_height());
+        if top < strip.scroll_top() {
+            strip.set_scroll_top(top);
+        } else if top + TRACK_PX as i32 > strip.scroll_top() + height {
+            strip.set_scroll_top(top + TRACK_PX as i32 - height);
+        }
+    }
+}
+
 /// The Green row. Nothing for a street with no trees or planting.
 #[component]
 pub fn GreenStrip(vm: Rc<crate::street::vm::StreetVm>) -> impl IntoView {
@@ -154,20 +170,10 @@ pub fn GreenStrip(vm: Rc<crate::street::vm::StreetVm>) -> impl IntoView {
         }
         w.drag_green_to(dragged_green_from_mm(dx, p.from_mm, p.span_mm, p.mm_per_px, p.length_mm));
     };
-    // The chosen cell is brought into view inside the strip (its own scroll, never the page's).
     #[cfg(target_arch = "wasm32")]
     Effect::new(move |_| {
-        let Some(id) = active() else { return };
-        let doc = document();
-        if let (Some(cell), Some(strip)) = (doc.get_element_by_id(&id), doc.get_element_by_id("green-strip"))
-            && let (Ok(cell), Ok(strip)) = (cell.dyn_into::<HtmlElement>(), strip.dyn_into::<HtmlElement>())
-        {
-            let (top, height) = (cell.offset_top(), strip.client_height());
-            if top < strip.scroll_top() {
-                strip.set_scroll_top(top);
-            } else if top + TRACK_PX as i32 > strip.scroll_top() + height {
-                strip.set_scroll_top(top + TRACK_PX as i32 - height);
-            }
+        if let Some(id) = active() {
+            reveal_green_cell(&id);
         }
     });
     let on_key = move |ev: leptos::ev::KeyboardEvent| {

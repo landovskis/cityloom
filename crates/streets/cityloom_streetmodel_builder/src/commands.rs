@@ -101,7 +101,7 @@ pub fn source_time(extract: &Path, osmium: &str) -> i64 {
 }
 
 pub fn pack_steps(out: &Path) -> Vec<Spec> {
-    let name = out.file_name().and_then(|n| n.to_str()).unwrap_or("archive");
+    let name = out.file_name().and_then(std::ffi::OsStr::to_str).unwrap_or("archive");
     vec![Spec { key: "pack", group: "archive", subject: name.to_string() }]
 }
 
@@ -173,8 +173,11 @@ fn number(index: &serde_json::Value, key: &str) -> Result<f64, StepError> {
     index[key].as_f64().ok_or_else(|| fail(format!("index.json has no number {key:?}")))
 }
 
+/// The city's grid, and each network tile with its cell.
+type Inputs = (Grid, Vec<(u16, u16, PathBuf)>);
+
 /// The pieces of `run_pack` that read the folders: the grid, the network tiles.
-fn read_inputs(job: &PackJob) -> Result<(Grid, Vec<(u16, u16, PathBuf)>), StepError> {
+fn read_inputs(job: &PackJob) -> Result<Inputs, StepError> {
     let index_path = job.metro.join("index.json");
     let text = fs::read_to_string(&index_path).map_err(|e| fail(format!("cannot read {}: {e}", index_path.display())))?;
     let index: serde_json::Value = serde_json::from_str(&text).map_err(|e| fail(format!("{} is not JSON: {e}", index_path.display())))?;

@@ -37,10 +37,10 @@ pub fn badge(state: State, color: bool) -> String {
 pub fn row(step: &Step, color: bool) -> String {
     let subject = if color { format!("\x1b[1m{}\x1b[22m", step.subject) } else { step.subject.clone() };
     let mut parts = vec![format!("{} {}", badge(step.state, color), step.group), subject, step.detail.clone()];
-    if step.state == State::Passed {
-        if let Some(took) = step.took {
-            parts.push(duration(took));
-        }
+    if step.state == State::Passed
+        && let Some(took) = step.took
+    {
+        parts.push(duration(took));
     }
     parts.into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join("  ")
 }
@@ -64,7 +64,7 @@ pub fn summary(steps: &[Step], color: bool) -> String {
 }
 
 pub fn blink_on(elapsed: f64) -> bool {
-    (elapsed / BLINK_SECONDS) as u64 % 2 == 0
+    ((elapsed / BLINK_SECONDS) as u64).is_multiple_of(2)
 }
 
 /// 40 columns of coloured blanks: failed, passed, running (grey while it blinks off), then grey.

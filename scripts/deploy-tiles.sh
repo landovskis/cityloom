@@ -25,13 +25,18 @@ if [ -n "${GHCR_TOKEN:-}" ]; then
 fi
 
 publish() { # REF FOLDER
+  publish_ref=$1
+  publish_folder=$2
   printf 'FROM scratch\nCOPY . /\n' | docker buildx build --platform linux/amd64 --provenance=false --push \
     --label org.opencontainers.image.source=https://github.com/landovskis/cityloom \
     --label org.opencontainers.image.description="CityLoom's map tiles, made from OpenStreetMap data" \
     --label org.opencontainers.image.licenses=ODbL-1.0 \
-    --file - --tag "$1" "$2"
+    --file - --tag "$publish_ref" "$publish_folder"
 }
-digest() { docker buildx imagetools inspect "$1" --format '{{.Manifest.Digest}}' 2>/dev/null; }
+digest() { # REF
+  digest_ref=$1
+  docker buildx imagetools inspect "$digest_ref" --format '{{.Manifest.Digest}}' 2>/dev/null
+}
 
 : > "$work/copies"
 for folder in "$stage"/web/data/metro*/; do

@@ -1,9 +1,8 @@
 //! The sample streets the tests are written against. They are not part of the app: a street in the
 //! app is a road of the network, with the lanes and name OpenStreetMap gives it.
 
-use super::*;
-use super::{Segment, Speed, Street, StreetExt, Zone, ZoneEnd};
-use crate::shared::catalogue::kind_index;
+use super::{Choice, Content, Editor, EndInfo, Pick, Said, Segment, Speed, State, Street, StreetExt, Zone, ZoneEnd, default_directions};
+use crate::shared::catalogue::{KINDS, REGIONS, Side, StreetClass, kind_index};
 
 pub struct Sample {
     pub name: &'static str,

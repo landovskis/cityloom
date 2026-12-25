@@ -69,7 +69,7 @@ pub(in crate::street::view::iso) fn objects(
         .chain(green::blocks(segs, trees, p))
         .map(|b| (b.bounds(), block(p, &b)));
     let mut things: Vec<(Bx, Shape)> = solids.chain(signs).collect();
-    let far = |b: &Bx| b.from_eye(p.centre_mm, p.eye);
+    let far = |b: &Bx| b.distance_from_eye(p.centre_mm, p.eye);
     things.sort_by(|(a, _), (b, _)| far(b).total_cmp(&far(a)).then(a.y.0.total_cmp(&b.y.0)));
     let boxes: Vec<(Bx, bool)> = things.iter().map(|(b, _)| (*b, false)).collect();
     let mut shapes: Vec<Option<Shape>> = things.into_iter().map(|(_, s)| Some(s)).collect();
