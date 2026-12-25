@@ -64,12 +64,12 @@ test-host *crates:
         *) exec cargo test {{crates}} ;;
     esac
 
-# A type-check of the wasm-only code that the host tests do not compile: the workspace without the server and `citymodel_builder`, or the crates given as `-p <crate>`.
+# A type-check of the wasm-only code that the host tests do not compile: the workspace without the server, `cityloom_streetmodel_builder` and `cityloom_transitmodel_builder`, or the crates given as `-p <crate>`.
 test-wasm *crates:
     #!/usr/bin/env sh
     set -eu
     if [ -z "{{crates}}" ]; then
-        exec cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_server --exclude citymodel_builder
+        exec cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_server --exclude cityloom_streetmodel_builder --exclude cityloom_transitmodel_builder
     fi
     exec cargo build --target wasm32-unknown-unknown {{crates}}
 
@@ -96,7 +96,7 @@ server:
     cargo build -p cityloom_server --features test-provider
     ./scripts/pin-server.sh
 
-# The browser tests' road data: each OSM fixture of tests/e2e/fixtures imported (`citymodel_builder fixture`) into one network
+# The browser tests' road data: each OSM fixture of tests/e2e/fixtures imported (`cityloom_streetmodel_builder fixture`) into one network
 # tile, tests/e2e/fixtures/generated/<name>.json (gitignored), which the specs serve as a metro tile and the E2E tier packs.
 [private]
 e2e-fixtures:
@@ -104,7 +104,7 @@ e2e-fixtures:
     set -eu
     mkdir -p tests/e2e/fixtures/generated
     for name in plateau turbo open-ends; do
-        cargo run -q -p citymodel_builder -- fixture "tests/e2e/fixtures/$name.osm.pbf" "tests/e2e/fixtures/generated/$name.json"
+        cargo run -q -p cityloom_streetmodel_builder -- fixture "tests/e2e/fixtures/$name.osm.pbf" "tests/e2e/fixtures/generated/$name.json"
     done
 
 # All three tiers of browser tests (tests/e2e/tiers.json) after one build; with arguments, just those specs whatever their tier, `archive.spec.ts` skipping itself: `just e2e tests/street.spec.ts`. The integration tier needs `DATABASE_URL`.
@@ -126,7 +126,7 @@ e2e-ui *args: build server e2e-fixtures
 e2e-integration *args: build server e2e-fixtures
     cd tests/e2e && npx playwright test --project=integration {{args}}
 
-# E2E tier: the whole path from data to page. Packs the e2e fixtures (`citymodel_builder pack`) into target/e2e-archive and runs `archive.spec.ts` and the delivery specs, and the map and street specs again, against a fresh server that unpacks it (E2E_ARCHIVE=1). Builds first, like `e2e`.
+# E2E tier: the whole path from data to page. Packs the e2e fixtures (`cityloom_streetmodel_builder pack`) into target/e2e-archive and runs `archive.spec.ts` and the delivery specs, and the map and street specs again, against a fresh server that unpacks it (E2E_ARCHIVE=1). Builds first, like `e2e`.
 e2e-archive *args: build server e2e-fixtures
     scripts/e2e-archive.sh {{args}}
 
@@ -157,29 +157,29 @@ sonar-reports:
     cargo llvm-cov --workspace --exclude cityloom_server --lcov --output-path target/sonar/lcov.info
     cargo clippy --workspace --message-format=json -- --cap-lints warn > target/sonar/clippy.json
 
-# Make a city's data, as its config cities/<city>.toml says (`just prepare montreal`; without a city, the known ones are listed): download its extract into data/ if it is not there, keep its roads (needs osmium-tool), import them once into the whole area's network, cut that along the city's grid into network tiles (`<x>_<y>.json`) in the city's folder of web/data (`metro` for Montréal, else `metro-<city>`) and pack them into data/<city>.citymodel. `--refresh` downloads a newer extract; `--extract <path>` reads another file instead. Runs `citymodel_builder prepare`; arguments go to it.
+# Make a city's data, as its config cities/<city>.toml says (`just prepare montreal`; without a city, the known ones are listed): download its extract into data/ if it is not there, keep its roads (needs osmium-tool), import them once into the whole area's network, cut that along the city's grid into network tiles (`<x>_<y>.json`) in the city's folder of web/data (`metro` for Montréal, else `metro-<city>`) and pack them into data/<city>.citymodel. `--refresh` downloads a newer extract; `--extract <path>` reads another file instead. Runs `cityloom_streetmodel_builder prepare`; arguments go to it.
 prepare *args:
-    cargo run --release -q -p citymodel_builder -- prepare {{args}}
+    cargo run --release -q -p cityloom_streetmodel_builder -- prepare {{args}}
 
-# Make a region's list of places and the roads near each, in data/<region>, as its config regions/<region>.toml says (`just places quebec`; needs osmium-tool). A place in a pre-built city's grid (cities/) gets no roads of its own: its tiles hold them. `--extract <path>` reads another file than data/<the extract's name>, which is downloaded if it is not there; `--refresh` downloads a newer one. Runs `citymodel_builder places`; arguments go to it.
+# Make a region's list of places and the roads near each, in data/<region>, as its config regions/<region>.toml says (`just places quebec`; needs osmium-tool). A place in a pre-built city's grid (cities/) gets no roads of its own: its tiles hold them. `--extract <path>` reads another file than data/<the extract's name>, which is downloaded if it is not there; `--refresh` downloads a newer one. Runs `cityloom_streetmodel_builder places`; arguments go to it.
 places *args:
-    cargo run --release -q -p citymodel_builder -- places {{args}}
+    cargo run --release -q -p cityloom_streetmodel_builder -- places {{args}}
 
-# Pack a city's network tiles, in its folder of web/data, into data/<city>.citymodel (`just pack montreal`; `just prepare` does it as its last step): one tar with a SHA-256 index that the server unpacks at start-up (CITYLOOM_AREAS). Tiles of another grid than the city's are refused. Arguments go to `citymodel_builder pack`; without a city it needs --area, --out, --metro and --source.
+# Pack a city's network tiles, in its folder of web/data, into data/<city>.citymodel (`just pack montreal`; `just prepare` does it as its last step): one tar with a SHA-256 index that the server unpacks at start-up (CITYLOOM_AREAS). Tiles of another grid than the city's are refused. Arguments go to `cityloom_streetmodel_builder pack`; without a city it needs --area, --out, --metro and --source.
 pack *args:
-    cargo run --release -q -p citymodel_builder -- pack {{args}}
+    cargo run --release -q -p cityloom_streetmodel_builder -- pack {{args}}
 
 # Keep what the importer makes now of OSM files (XML or PBF, or folders of them; the repository's own by default) in data/importer-snapshot, for `just importer-check` to compare with after a change of the importer. A snapshot is not written over: remove the folder first.
 importer-snapshot *inputs:
-    cargo run --release -q -p citymodel_builder --example network_parity -- save data/importer-snapshot {{ if inputs == "" { "crates/citymodel_builder/tests/importer tests/e2e/fixtures" } else { inputs } }}
+    cargo run --release -q -p cityloom_streetmodel_builder --example network_parity -- save data/importer-snapshot {{ if inputs == "" { "crates/streets/cityloom_streetmodel_builder/tests/importer tests/e2e/fixtures" } else { inputs } }}
 
 # Import the files of data/importer-snapshot again and say what differs (roads, lanes, junctions, the keys of the edits); fails when anything does. `--tolerance-m 0.05` allows positions to be farther apart than 1 cm, `--show 20` shows more of each kind.
 importer-check *args:
-    cargo run --release -q -p citymodel_builder --example network_parity -- check data/importer-snapshot {{args}}
+    cargo run --release -q -p cityloom_streetmodel_builder --example network_parity -- check data/importer-snapshot {{args}}
 
 # Read the lanes of every way of OSM files (XML or PBF, or folders of them) by the importer's own rules and by osm2streets', and say where they differ, in groups; fails when any does. `--show 5` shows fewer groups.
 lanes-check *inputs:
-    cargo run --release -q -p citymodel_builder --example network_parity -- lanes {{ if inputs == "" { "crates/citymodel_builder/tests/importer tests/e2e/fixtures" } else { inputs } }}
+    cargo run --release -q -p cityloom_streetmodel_builder --example network_parity -- lanes {{ if inputs == "" { "crates/streets/cityloom_streetmodel_builder/tests/importer tests/e2e/fixtures" } else { inputs } }}
 
 # Serve the pages at http://127.0.0.1:8137/ (build first). The server answers range requests, as the map's tiles need.
 serve:

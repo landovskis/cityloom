@@ -2,7 +2,7 @@
 
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 
-Workspace binary and library, not built to wasm (`just test` type-checks wasm with `--exclude cityloom_server --exclude citymodel_builder`).
+Workspace binary and library, not built to wasm (`just test` type-checks wasm with `--exclude cityloom_server --exclude cityloom_streetmodel_builder`).
 
 ## Modules
 
@@ -17,6 +17,7 @@ Workspace binary and library, not built to wasm (`just test` type-checks wasm wi
 - `work`: rules over metadata, no I/O (`Put`, `plan_batch`, `Ask`); `db/work.rs` is `WorkRepo`. Migration `0002_work.sql`: `users.work_rev`, `users.work_epoch` (new each time storage is turned on), `work` table (row per `(user, kind, key)`, tombstone flag, purged after 90 days). Migration `0003_work_project_kind.sql` lets `work.kind` be `project` (`Kind::Project`; the key is the project id; other kinds' keys may carry a `<project>:` prefix, bare ones are the `first` project's; no row is rewritten, the AD stays `work.<kind>.<key>.<user_id>`). Migration `0004_work_milestone_kind.sql` adds `milestone` (`Kind::Milestone`, a design milestone: one record holding a snapshot of a project's work, key `<id>` for the first project, `<project>:<id>` otherwise; a record may be up to `MAX_RECORD_BYTES`, 1 MiB, and an account holds `MAX_SEALED_BYTES`, 16 MiB). Migration `0007_work_presentation_photo_kinds.sql` adds `presentation` and `photo` (CLM-125). Migration `0008_work_standards_kind.sql` adds `standards` (`Kind::Standards`, a project's standards profile, CLM-113: key `current` for the first project, `<project>:current` otherwise).
 - `share`: shared designs (#221), rules over the token and metadata, no I/O; `db/share.rs` is `ShareRepo`; `api/share.rs` the routes (see below).
 - `area`: the streets of a place, kept for good (`Kept`, `AreaRepo`); `db/area.rs` is `AreaRepo`; `api/area.rs` is the route (see below). Migration `0009_areas.sql`: `areas`, a row per position and data date, the first one kept wins, `tile` remade only by a newer importer. Public OpenStreetMap data: not sealed, no account, and nothing of a person's in the table or its logs.
+- `transit`: the weekly run of the transit feeds' refresh (CLM-137); see below. The feeds and versions are `cityloom_transitmodel`, the fetching is `cityloom_transitmodel_builder` (both in `crates/transit/`), and `db/transit.rs` is its `TransitRepo`. Migration `0010_transit_feeds.sql`: `transit_feed_versions`, a row per feed and Transitland version, the zip in `body` (`bytea`). Public data: not sealed, no account.
 - `app`: router, Origin check on changes, `require_ready`, request logs without queries (and without a share's token: `loggable_path`). Rate limits keyed on the rightmost `X-Forwarded-For` (Railway's proxy appends it; `client_address`): `/auth` `AUTH_RATE_PERIOD_SECS`/`AUTH_RATE_BURST` (6 s, 20); `/api/work` own limiter `WORK_RATE_PERIOD_SECS`/`WORK_RATE_BURST` (1 s, 60); `/api/share` own limiter `SHARE_RATE_PERIOD_SECS`/`SHARE_RATE_BURST` (1 s, 30); `/api/area` own limiter `AREA_RATE_PERIOD_SECS`/`AREA_RATE_BURST` (2 s, 20). `tests/e2e/playwright.config.ts` raises the bursts.
 - `fake_provider`: feature `test-provider` only, never in a release (`scripts/check-no-fake.sh`); tests pick who signs in with the `fake-login` cookie.
 
@@ -34,6 +35,13 @@ Workspace binary and library, not built to wasm (`just test` type-checks wasm wi
 - Errors `{"error": …}`: `400 bad-request`, `403 origin`, `404 not-covered`, `410 data-gone` (with `current`, the date of the data there is), `422 no-roads`, `429 too-many` (with the limiter's `Retry-After`), `503 busy`, `503 unavailable`, `504 timeout`; without the database or before the migrations, `503 account-unavailable`, not counted against the limit.
 - `CITYLOOM_PLACES` (the folder of `places.json` and `cuts/`, `area::Source`): unset or empty, only kept areas are answered; set and unreadable, the server does not start, even with the account side off. `/data/places.json` is that folder's `places.json` (`static_files`), for anyone, with or without the account side; without the variable it is a 404, never a file of `web/data/`, and nothing else of the folder is served. The deploy ships the folder as the image's `/app/places` and `deploy/Dockerfile` sets the variable, so a deploy needs `just places quebec`, and a folder the user `app` cannot read takes the site down. A request answered with a current or newly made area logs no position, and no request logs who asked; a failure's line may name the position, and so does the warning when a kept area cannot be remade, though that request succeeds.
 
+## Transit feeds (`transit.rs`)
+
+- Schedule: an in-server task, `transit::spawn_refresh` (started by `build_account_with_transit` once the migrations have run, `ready`), not Railway's cron, which would need a second service. It sleeps until `next_run` (Monday 04:00 America/Toronto, the daylight-time rule written out in `transit.rs`: no tz database), refreshes, then purges, and repeats. No pass at start-up: a deploy fetches nothing.
+- A refresh makes one Transitland call per feed (`feed_versions?feed_onestop_id=<id>&limit=1`, the key in an `apikey` header), 25 a week. A version whose `sha1` is kept is skipped; any other is downloaded from the agency's address (never Transitland's own download, which needs a paid plan), capped at `MAX_FEED_BYTES`, hashed with SHA-256 and kept. A feed that fails keeps the version before it and is logged by its feed id and an error kind; the others go on.
+- Retention: 24 calendar months (`cityloom_transitmodel::retention_cutoff`); the purge after each refresh keeps each feed's newest version, however old.
+- Key: `TRANSITLAND_API_KEY` (`config::transit_key`), a `TransitKey` whose `Debug` is redacted; `TransitError` holds kinds only, never an address or the key. Without a key the server starts and logs that transit data is off; without the account side (no database) it is off too.
+
 ## Auth rules
 
 - Logs never hold a token, code, cookie, email, `sub` or label.
@@ -47,7 +55,7 @@ Workspace binary and library, not built to wasm (`just test` type-checks wasm wi
 
 ## Area archive
 
-- With `CITYLOOM_AREAS` (folder of `.citymodel` files, one per area; several must include `montreal`, `static_files::ROOT_AREA`) and `DATA_ROOT` (writable; both in `.env.example`), start-up unpacks each (`lib.rs::unpack_areas`, `citymodel_builder::archive::unpack_folder`): verifies index trailer and each member's size and SHA-256 (no path taken from the tar), writes to `DATA_ROOT/.unpack-*`, renames to `DATA_ROOT/<area>/` (`metro/` with the `index.json` it writes).
+- With `CITYLOOM_AREAS` (folder of `.citymodel` files, one per area; several must include `montreal`, `static_files::ROOT_AREA`) and `DATA_ROOT` (writable; both in `.env.example`), start-up unpacks each (`lib.rs::unpack_areas`, `cityloom_streetmodel_builder::archive::unpack_folder`): verifies index trailer and each member's size and SHA-256 (no path taken from the tar), writes to `DATA_ROOT/.unpack-*`, renames to `DATA_ROOT/<area>/` (`metro/` with the `index.json` it writes).
 - Marker `.index-sha256` with the same trailer and every file at its size skips the unpack on restart. Any failure (no archive, two of one area, several without `montreal`, bad index, wrong checksum, unwritable folder) is fatal.
 - `/data/metro-<area>/` is served from that area's folder, and `/data/metro/` from the only area's or, of several, `montreal`'s, by `static_files::router_with_data` with the existing rules; an area with no archive is a 404, never `web/data/`. Without the variable `web/data/` is served.
 - Limits: the deploy still ships the folders, from a public image of each city (`scripts/deploy-tiles.sh`), not this archive; files verified when written, only sizes on restart; bytes after the tar end marker ignored.
@@ -74,4 +82,4 @@ Workspace binary and library, not built to wasm (`just test` type-checks wasm wi
 
 ## Tests
 
-`cityloom_server/tests/`: `auth_flow`, `api`, `db`, `no_plaintext`, `rotate`, `providers`, `static_files`, `unavailable`, `work_api`, `work_db`, `share_api`, `share_db`, `area_api` (with `data/places/`, a one-place folder), `area_db`, `areas`, `data_mount`.
+`cityloom_server/tests/`: `auth_flow`, `api`, `db`, `no_plaintext`, `rotate`, `providers`, `static_files`, `unavailable`, `work_api`, `work_db`, `share_api`, `share_db`, `area_api` (with `data/places/`, a one-place folder), `area_db`, `areas`, `data_mount`, `transit` (no database: when the refresh runs), `transit_db`.

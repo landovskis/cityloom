@@ -15,6 +15,7 @@ use crate::crypto::{self, Key, LookupKey, MasterKeys};
 mod area;
 pub mod rotate;
 mod share;
+mod transit;
 mod work;
 
 pub async fn connect(database_url: &str) -> Result<PgPool, sqlx::Error> {

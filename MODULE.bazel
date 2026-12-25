@@ -52,12 +52,14 @@ shipped_workspace(
     lockfile = "//:Cargo.lock",
     manifest = "//:Cargo.toml",
     members = [
-        "citymodel_builder",
+        "streets/cityloom_streetmodel_builder",
         "cityloom_model",
         "cityloom_server",
+        "transit/cityloom_transitmodel",
+        "transit/cityloom_transitmodel_builder",
     ],
     # The server takes the importer's library alone, without the command line's crates.
-    no_default_features = ["citymodel_builder"],
+    no_default_features = ["streets/cityloom_streetmodel_builder"],
 )
 
 crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
@@ -69,13 +71,15 @@ crate.from_cargo(
     # The members' manifests are listed to be watched: a change to a feature alone leaves Cargo.lock as it was.
     manifests = [
         "//:Cargo.toml",
-        "//:crates/citymodel_builder/Cargo.toml",
+        "//:crates/streets/cityloom_streetmodel_builder/Cargo.toml",
         "//:crates/cityloom_editor/Cargo.toml",
         "//:crates/cityloom_model/Cargo.toml",
         "//:crates/cityloom_report/Cargo.toml",
         "//:crates/cityloom_report_pdf/Cargo.toml",
         "//:crates/cityloom_server/Cargo.toml",
         "//:crates/cityloom_ui/Cargo.toml",
+        "//:crates/transit/cityloom_transitmodel/Cargo.toml",
+        "//:crates/transit/cityloom_transitmodel_builder/Cargo.toml",
     ],
     skip_cargo_lockfile_overwrite = True,
     supported_platform_triples = [
@@ -107,9 +111,11 @@ crate.from_cargo(
     cargo_lockfile = "@server_workspace//:Cargo.lock",
     manifests = [
         "@server_workspace//:Cargo.toml",
-        "@server_workspace//:crates/citymodel_builder/Cargo.toml",
+        "@server_workspace//:crates/streets/cityloom_streetmodel_builder/Cargo.toml",
         "@server_workspace//:crates/cityloom_model/Cargo.toml",
         "@server_workspace//:crates/cityloom_server/Cargo.toml",
+        "@server_workspace//:crates/transit/cityloom_transitmodel/Cargo.toml",
+        "@server_workspace//:crates/transit/cityloom_transitmodel_builder/Cargo.toml",
     ],
     skip_cargo_lockfile_overwrite = True,
     supported_platform_triples = [

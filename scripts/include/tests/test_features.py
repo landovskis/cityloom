@@ -50,6 +50,13 @@ def rust_tests(root: Path) -> dict[str, int]:
     return {path: count for path, count in counts.items() if count}
 
 
+def crates_in(entry: Path) -> list[Path]:
+    """The crate a folder of crates/ is, or those it groups: a group has no manifest or sources of its own."""
+    if (entry / "Cargo.toml").is_file() or (entry / "src").is_dir():
+        return [entry]
+    return [inside for inside in entry.iterdir() if (inside / "Cargo.toml").is_file()]
+
+
 def is_percentage(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 100
 
@@ -89,8 +96,8 @@ def problems(root: Path) -> list[str]:
         return [f"{FEATURES}: cannot be read as {{\"features\": [...]}} ({error})"]
 
     slices = {entry.relative_to(root).as_posix() for entry in (root / EDITOR_SRC).iterdir() if entry.is_dir()}
-    crates = {entry.relative_to(root).as_posix() for entry in (root / CRATES).iterdir()
-              if entry.is_dir() and entry.name != "cityloom_editor"}
+    crates = {crate.relative_to(root).as_posix() for entry in (root / CRATES).iterdir() if entry.is_dir()
+              for crate in crates_in(entry) if crate.name != "cityloom_editor"}
     pages = {entry.name for entry in (root / WEB).glob("*.html")}
     tiers = json.loads((root / TIERS).read_text(encoding="utf-8"))
     tiered = {spec for tier in ("ui", "integration", "e2e") for spec in tiers.get(tier, [])}
@@ -304,6 +311,11 @@ class Coverage(Case):
         other = feature(id="timeline.milestones", owner="crates/cityloom_editor/src/street",
                         code=["crates/cityloom_editor/src/timeline/*.rs"], specs=[])
         self.assertEqual(problems(tree(self.root, [feature(), other], slices=("street", "timeline"))), [])
+
+    def test_a_crate_in_a_group_folder_is_a_crate_of_its_own(self) -> None:
+        root = tree(self.root, crates=("cityloom_editor", "transit/feeds"))
+        write(root, CRATES / "transit" / "feeds" / "Cargo.toml", "")
+        self.assertOneProblem(root, "the crate crates/transit/feeds belongs to no feature")
 
     def test_a_crate_no_feature_reaches_is_named(self) -> None:
         self.assertOneProblem(tree(self.root, crates=("cityloom_editor", "cityloom_server")), "cityloom_server")

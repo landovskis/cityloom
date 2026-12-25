@@ -11,7 +11,7 @@ on the [overview](./index.md). The paths of the editor's files are relative to `
 
 ## From OpenStreetMap to tiles
 
-The street network is prepared ahead of time by `citymodel_builder`, never in the browser, one city at a time. A city
+The street network is prepared ahead of time by `cityloom_streetmodel_builder`, never in the browser, one city at a time. A city
 is a configuration file, `cities/<id>.toml`, that gives its OpenStreetMap extract's address, its grid of tiles and their
 margin. `just prepare montreal` runs every step for Montréal: it downloads the city's extract, Geofabrik's Quebec
 extract, into `data/` unless it is already there, keeps the roads with osmium-tool, imports them once,
@@ -23,12 +23,12 @@ flowchart LR
   config["The city's config<br/>cities/&lt;id&gt;.toml"]
   subgraph prepare [just prepare &lt;id&gt;]
     extract["The city's extract<br/>data/quebec-latest.osm.pbf for Montréal"]
-    subgraph tiles [citymodel_builder tiles]
+    subgraph tiles [cityloom_streetmodel_builder tiles]
       roads["The area's roads<br/>data/metro-work/&lt;id&gt;"]
       network["The whole area's network<br/>in memory"]
       metro["Network tiles and index.json<br/>web/data/metro"]
     end
-    subgraph pack [citymodel_builder pack, just pack &lt;id&gt;]
+    subgraph pack [cityloom_streetmodel_builder pack, just pack &lt;id&gt;]
       archive["Area archive<br/>data/&lt;id&gt;.citymodel"]
     end
   end
@@ -43,7 +43,7 @@ flowchart LR
 - osmium-tool is a program of its own, not part of the repository. It keeps the roads of the metropolitan area (the
   steps `area`, `highways`, `tracks` and `merge`), in `data/metro-work/<id>`, so cities do not overwrite each other's
   files.
-- The importer, `citymodel_builder::importer` (feature `import`), reads the whole area's filtered roads in one import.
+- The importer, `cityloom_streetmodel_builder::importer` (feature `import`), reads the whole area's filtered roads in one import.
 - The network is cut along the city's grid, each tile its core widened by the city's margin (Montréal's: 51 by 34
   tiles, a margin of 0.5 km), written as `<x>_<y>.json`. `index.json` lists them with their checksums.
   Montréal's are in `web/data/metro`, another city's in `web/data/metro-<id>`, the folder its config names (`tiles`).
@@ -51,8 +51,10 @@ flowchart LR
   `networks/<x>_<y>.json`.
 
 `just pack <id>` runs only the last step, and refuses tiles of another grid than the city's.
-`cargo run -p citymodel_builder --release -- tiles <id>` or `-- pack <id>` runs one step.
+`cargo run -p cityloom_streetmodel_builder --release -- tiles <id>` or `-- pack <id>` runs one step.
 The steps write their logs in `data/logs`.
+
+[Importing the streets](./street-import.md) shows what the importer does, step by step.
 
 Who uses what the steps make:
 
@@ -74,7 +76,7 @@ Who uses what the steps make:
   among them when there are several. At start-up it checks each archive and unpacks it into `DATA_ROOT/<area>/` (`lib.rs::unpack_areas` in `cityloom_server`), and serves
   `/data/metro/` and `/data/metro-<area>/` from there. Without it, they come from `web/data/`.
 - The E2E tier of the browser tests (`just e2e-archive`) packs `tests/e2e/fixtures/generated/plateau.json` with
-  `citymodel_builder pack`, given no city but `--area`, `--out`, `--metro` and `--source`, into `target/e2e-archive`, and runs against a server that unpacks it.
+  `cityloom_streetmodel_builder pack`, given no city but `--area`, `--out`, `--metro` and `--source`, into `target/e2e-archive`, and runs against a server that unpacks it.
 
 ## The deployed system
 

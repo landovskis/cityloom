@@ -13,7 +13,7 @@ use cityloom_model::{IMPORTER_VERSION, NetworkTile};
 use cityloom_server::area::{AreaError, AreaRepo, Import, Kept, Limits, Source, import_tile};
 use cityloom_server::clock::SystemClock;
 use cityloom_server::config::{AccountSide, Config, RateLimit};
-use citymodel_builder::places::{Places, Position};
+use cityloom_streetmodel_builder::places::{Places, Position};
 use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
