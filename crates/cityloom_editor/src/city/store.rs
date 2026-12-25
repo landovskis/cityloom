@@ -9,11 +9,12 @@ use cityloom_model::{Network, SourceWay};
 
 use crate::city::edits::{self, DAMAGED_KEY, Document, Draft, EDITS_KEY, Edits, JUNCTIONS, JunctionRecord, STREETS, StreetRecord};
 use crate::city::model::{City, Layout};
-use crate::city::scenario::{Refusal, Scenarios};
+use crate::city::scenario::Scenarios;
 use crate::junction::model::State;
-use crate::place::area::{Area, default_area};
+use crate::shared::area::{Area, default_area};
 use crate::shared::claims::Choice;
 use crate::shared::ports::Storage;
+use crate::shared::scenarios::{Refusal, ScenarioFailure};
 use crate::street::model::Street;
 use crate::sync::model::Kind;
 
@@ -26,16 +27,7 @@ pub const CHECKSUM_KEY: &str = "cityloom-checksum";
 /// The roads around an area, outside its box, that the map draws as context, with the checksum of the roads they were
 /// made with; the area's key follows. The person's cache, like the network: one per area, never synced.
 pub const CONTEXT_KEY: &str = "cityloom-context";
-pub const REGION_KEY: &str = "cityloom-region";
-
-/// Why a scenario action of a place was not done.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ScenarioFailure {
-    /// The action itself was refused, for this reason.
-    Refused(Refusal),
-    /// The place has no key of its own, or what was made could not be written.
-    NotKept,
-}
+pub use crate::shared::keys::REGION_KEY;
 
 /// The roads around an area as kept under `CONTEXT_KEY`, with the checksum of the roads they were made with.
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -83,10 +75,10 @@ impl CityStore {
         }
     }
 
-    /// The store of the area of the storage's project (`current_area`). Until that area's roads are kept (the page
-    /// loads them before it opens the city) its city has no places.
-    pub fn current(storage: Rc<dyn Storage>) -> CityStore {
-        let area = CityStore::current_area(&*storage);
+    /// The store of the area of the storage's project (`current_area`, which says what `project_area` is). Until that
+    /// area's roads are kept (the page loads them before it opens the city) its city has no places.
+    pub fn current(storage: Rc<dyn Storage>, project_area: Option<Area>) -> CityStore {
+        let area = CityStore::current_area(&*storage, project_area);
         CityStore::for_area(storage, area)
     }
 
@@ -95,12 +87,12 @@ impl CityStore {
         self.storage.project()
     }
 
-    /// The area `current` would open, whether or not its roads are kept yet: the one the project's record names
-    /// (`project::context::area_of`), fixed when the project was made; where there is no such record (the root
-    /// storage, a project not listed, a placeholder, an area that cannot be read), the one kept under `AREA_KEY`, and
-    /// the default one when none was or what was kept is not an area.
-    pub fn current_area(storage: &dyn Storage) -> Area {
-        crate::project::context::area_of(storage).or_else(|| storage.recall(AREA_KEY).and_then(|v| Area::from_query(&v))).unwrap_or_else(default_area)
+    /// The area `current` would open, whether or not its roads are kept yet: `project_area`, the one the record of
+    /// `storage`'s project names (`project::context::area_of`, which the caller asks), fixed when the project was made;
+    /// where there is no such record (the root storage, a project not listed, a placeholder, an area that cannot be
+    /// read), the one kept under `AREA_KEY`, and the default one when none was or what was kept is not an area.
+    pub fn current_area(storage: &dyn Storage, project_area: Option<Area>) -> Area {
+        project_area.or_else(|| storage.recall(AREA_KEY).and_then(|v| Area::from_query(&v))).unwrap_or_else(default_area)
     }
 
     /// Makes `area` the one every page opens. Says whether that was kept.
@@ -273,8 +265,12 @@ impl CityStore {
 
     /// As `put_street`, for the junction at `node`.
     fn put_junction(&self, city: &City, node: u32, key: String, mut record: JunctionRecord) -> bool {
-        record.import = self.importer();
         let took = city.took_junction(node).filter(|&k| k != key).map(str::to_string);
+        // stamped with the importer of the network kept, but never an older one than it had: an all-way stop chosen since
+        // signs are read would pass for one nobody chose (`City::follow_signs`)
+        let kept = self.edits();
+        let had = kept.junctions.get(took.as_ref().unwrap_or(&key)).and_then(|r| r.import);
+        record.import = self.importer().map(|now| had.map_or(now, |had| had.max(now)));
         let unedited = self
             .unedited()
             .junction_record(node)
@@ -1521,55 +1517,65 @@ mod tests {
         // The record names Mile End and the project's own area key was never written: Mile End, not the default.
         let (root, scoped) = listed(&mile_end().to_query(), false);
         assert_eq!(scoped.recall(AREA_KEY), None);
-        assert_eq!(CityStore::current_area(&*scoped), mile_end());
-        assert_eq!(CityStore::current(scoped.clone()).area(), &mile_end());
+        assert_eq!(CityStore::current_area(&*scoped, crate::project::context::area_of(&*scoped)), mile_end());
+        assert_eq!(CityStore::current(scoped.clone(), crate::project::context::area_of(&*scoped)).area(), &mile_end());
         // the record wins over an area key that says something else
         assert!(scoped.remember(AREA_KEY, &Area::new("Elsewhere", 45.4, -73.7).to_query()));
-        assert_eq!(CityStore::current_area(&*scoped), mile_end());
+        assert_eq!(CityStore::current_area(&*scoped, crate::project::context::area_of(&*scoped)), mile_end());
         // the root storage belongs to no project: it reads its own key, as before
         let root: Rc<dyn Storage> = root;
-        assert_eq!(CityStore::current_area(&*root), default_area());
+        assert_eq!(CityStore::current_area(&*root, crate::project::context::area_of(&*root)), default_area());
     }
 
     #[test]
     fn a_project_whose_record_is_a_placeholder_unreadable_or_gone_opens_its_area_key_else_the_default() {
         for (area, placeholder) in [(mile_end().to_query(), true), ("area=nonsense".to_string(), false)] {
             let (_, scoped) = listed(&area, placeholder);
-            assert_eq!(CityStore::current_area(&*scoped), default_area(), "{area} {placeholder}");
+            assert_eq!(CityStore::current_area(&*scoped, crate::project::context::area_of(&*scoped)), default_area(), "{area} {placeholder}");
             let kept = Area::new("Verdun", 45.45, -73.57);
             assert!(scoped.remember(AREA_KEY, &kept.to_query()));
-            assert_eq!(CityStore::current_area(&*scoped), kept, "{area} {placeholder}");
+            assert_eq!(CityStore::current_area(&*scoped, crate::project::context::area_of(&*scoped)), kept, "{area} {placeholder}");
         }
         // a project that is not listed (deleted since)
         let (_, _, root) = test_ports();
         let scoped: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(root, "gone"));
-        assert_eq!(CityStore::current_area(&*scoped), default_area());
+        assert_eq!(CityStore::current_area(&*scoped, crate::project::context::area_of(&*scoped)), default_area());
     }
 
     #[test]
     fn pages_open_the_area_that_was_chosen_and_the_default_before_one_is() {
         let (ports, _, storage) = test_ports();
-        assert_eq!(CityStore::current_area(&*storage), default_area());
+        assert_eq!(CityStore::current_area(&*storage, crate::project::context::area_of(&*storage)), default_area());
         let chosen = Area::new("Testville", 1.0, 2.0);
         assert!(CityStore::choose(&*storage, &chosen));
-        assert_eq!(CityStore::current_area(&*storage), chosen);
+        assert_eq!(CityStore::current_area(&*storage, crate::project::context::area_of(&*storage)), chosen);
         // its roads are not kept yet: the pages have its city, with no places in it
-        let store = CityStore::current(ports.storage.clone());
+        let store = CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage));
         assert_eq!(store.area(), &chosen);
         assert!(!store.has_network());
         assert_eq!(store.open().view(0).places, 0);
         fresh(&store, &tiny_network());
-        assert_eq!(CityStore::current(ports.storage.clone()).open().view(0).name, "Testville");
+        assert_eq!(CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage)).open().view(0).name, "Testville");
         storage.remember(AREA_KEY, "area=nonsense");
-        assert_eq!(CityStore::current_area(&*storage), default_area());
+        assert_eq!(CityStore::current_area(&*storage, crate::project::context::area_of(&*storage)), default_area());
     }
 
     #[test]
     fn what_an_older_visit_kept_as_the_sample_city_is_the_default_area_now() {
         let (ports, _, storage) = test_ports();
         storage.remember(AREA_KEY, "sample");
-        assert_eq!(CityStore::current_area(&*storage), default_area());
-        assert_eq!(CityStore::current(ports.storage).area(), &default_area());
+        assert_eq!(CityStore::current_area(&*storage, crate::project::context::area_of(&*storage)), default_area());
+        assert_eq!(CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage)).area(), &default_area());
+    }
+
+    #[test]
+    fn the_area_given_for_the_project_wins_over_the_kept_one_and_none_kept_is_the_default() {
+        let (_, _, storage) = test_ports();
+        assert!(CityStore::choose(&*storage, &Area::new("Elsewhere", 45.4, -73.7)));
+        let area = Area::new("Testville", 1.0, 2.0);
+        assert_eq!(CityStore::current_area(&*storage, Some(area.clone())), area);
+        let (_, _, empty) = test_ports();
+        assert_eq!(CityStore::current_area(&*empty, None), default_area());
     }
 
     #[test]
@@ -1923,6 +1929,72 @@ mod tests {
         assert_eq!(state(store.open().junction_editor(node, 0).unwrap()), baseline, "the baseline is as it was");
         let kept = store.open().junction_scenarios(node).unwrap().get(id).unwrap().design.clone();
         assert!(kept.arms.iter().all(|a| a.edge == 0), "kept as the record keeps its state");
+    }
+
+    /// Three streets that meet at one junction, run by `control`.
+    fn meeting_network(control: cityloom_model::Control) -> Network {
+        let mut n = tiny_network();
+        let road = n.roads[0].clone();
+        for (id, x, y) in [(3, -100.0, 0.0), (4, 0.0, -100.0)] {
+            let mut end = n.junctions[1].clone();
+            end.id = cityloom_model::NodeId(id);
+            end.provenance = cityloom_model::Provenance::of_nodes([cityloom_model::NodeRef::new(id as i64)]);
+            end.position = cityloom_model::Point::new(x, y);
+            n.junctions.push(end);
+            let mut arm = road.clone();
+            arm.edge = cityloom_model::Edge { id: cityloom_model::RoadId(id), to: cityloom_model::NodeId(id), ..road.edge };
+            arm.provenance = cityloom_model::Provenance::of_ways([cityloom_model::WayRef::new(id as i64 * 10)]);
+            arm.points[1] = cityloom_model::Point::new(x, y);
+            n.roads.push(arm);
+        }
+        n.junctions[0].junction = true;
+        n.junctions[0].control = control;
+        n
+    }
+
+    #[test]
+    fn a_junction_read_as_today_s_is_written_as_today_s() {
+        use crate::junction::model::{ALL_WAY_STOP, PRIORITY};
+        let (ports, _, _storage) = test_ports();
+        let area = CityStore::for_area(ports.storage, Area::new("Testville", 1.0, 2.0));
+        assert!(area.keep_network_from(&meeting_network(cityloom_model::Control::Signs), Some("ab12+i16")));
+        let node = area.open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
+        let id = area.change_junction_scenarios(node, |s, base| s.create("Raised", base.clone())).unwrap();
+        let controls = || {
+            let city = area.open();
+            let of = |scenario| city.junction_editor_in(node, 0, scenario).unwrap().snapshot().control;
+            (of(None), of(Some(id)), city.view(0).edited)
+        };
+        assert_eq!(controls(), (ALL_WAY_STOP, ALL_WAY_STOP, 0));
+
+        assert!(fresh(&area, &meeting_network(cityloom_model::Control::None)));
+        assert_eq!(controls(), (PRIORITY, PRIORITY, 0));
+        area.change_junction_scenarios(node, |s, _| s.rename(id, "Raised crossing")).unwrap();
+        assert_eq!(controls(), (PRIORITY, PRIORITY, 0), "written with this build's stamp, it is today's in both designs");
+    }
+
+    #[test]
+    fn an_all_way_stop_chosen_over_newer_roads_stays_once_written_over_older_ones() {
+        use crate::junction::model::ALL_WAY_STOP;
+        let (ports, _, storage) = test_ports();
+        let area = CityStore::for_area(ports.storage, Area::new("Testville", 1.0, 2.0));
+        let edited = || {
+            let v = area.open().view(0);
+            let n = v.nodes.iter().find(|n| n.junction).unwrap();
+            (n.uid, n.edited, n.control)
+        };
+        assert!(fresh(&area, &meeting_network(cityloom_model::Control::None)));
+        let node = edited().0;
+        let mut j = area.open().junction_editor(node, 0).unwrap();
+        assert!(j.set_control(ALL_WAY_STOP));
+        assert!(area.write_junction(node, j.snapshot()));
+        assert!(edited().1);
+        // the record comes to a device that still has the roads of importer 16, where a scenario is added to it
+        assert!(area.keep_network_from(&meeting_network(cityloom_model::Control::Signs), Some("ab12+i16")));
+        area.change_junction_scenarios(node, |s, base| s.create("Raised", base.clone())).unwrap();
+        assert_eq!(document(&storage).junctions.values().next().unwrap().import, Some(cityloom_model::IMPORTER_VERSION));
+        assert!(fresh(&area, &meeting_network(cityloom_model::Control::None)));
+        assert_eq!(edited(), (node, true, Some("jn-control-stop")));
     }
 
     #[test]

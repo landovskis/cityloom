@@ -355,3 +355,9 @@ impl ArchiveVm {
         self.finish(Outcome::Cancelled, Focus::Import);
     }
 }
+
+impl crate::shell::ports::Export for ArchiveVm {
+    fn export(self: std::rc::Rc<Self>) {
+        ArchiveVm::export(&self);
+    }
+}

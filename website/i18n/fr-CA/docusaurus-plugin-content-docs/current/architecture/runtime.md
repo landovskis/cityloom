@@ -16,7 +16,7 @@ Le réseau de rues est préparé à l’avance par `citymodel_builder`, jamais d
 ville est un fichier de configuration, `cities/<id>.toml`, qui donne l’adresse de son extrait OpenStreetMap, sa grille
 de tuiles et leur marge. `just prepare montreal` exécute toutes les étapes pour Montréal : il télécharge dans `data/`
 l’extrait de la ville, l’extrait du Québec de Geofabrik, s’il n’y est pas déjà, garde les routes avec osmium-tool, les
-importe en une fois avec osm2streets, découpe le réseau en tuiles selon la grille de la ville et empaquette les tuiles
+importe en une fois, découpe le réseau en tuiles selon la grille de la ville et empaquette les tuiles
 dans l’archive de zone de la ville.
 
 ```mermaid
@@ -45,8 +45,8 @@ flowchart LR
 - osmium-tool est un programme à part, qui ne fait pas partie du dépôt. Il garde les routes de la région métropolitaine
   (les étapes `area`, `highways`, `tracks` et `merge`), dans `data/metro-work/<id>`, de sorte que les villes
   n’écrasent pas les fichiers les unes des autres.
-- L’importateur, `citymodel_builder::importer` (fonctionnalité `import`), exécute osm2streets sur les routes filtrées de
-  toute la région, en une seule importation.
+- L’importateur, `citymodel_builder::importer` (fonctionnalité `import`), lit les routes filtrées de toute la région en
+  une seule importation.
 - Le réseau est découpé selon la grille de la ville, chaque tuile étant son cœur élargi de la marge de la ville (pour
   Montréal : 51 sur 34 tuiles, une marge de 0,5 km), écrites sous la forme `<x>_<y>.json`.
   `index.json` les énumère avec leurs sommes de contrôle. Celles de Montréal sont dans `web/data/metro`,
@@ -61,12 +61,16 @@ Qui se sert de ce que produisent les étapes :
 
 - L’éditeur lit les tuiles à `/data/metro/`, ou à `/data/metro-<id>/` pour une autre ville que Montréal (voir [Ouverture d’une page](#ouverture-dune-page)).
 - La tâche `deploy-build` de `.github/workflows/postsubmit.yml` s’exécute lors d’un envoi sur main, une fois toutes les
-  vérifications réussies. Elle garde les tuiles de chaque ville dans leur propre cache, dont la clé est un hachage de la
-  configuration de la ville (`cities/montreal.toml`) et des sources qui font les tuiles. Pour les villes dont le cache
-  manque, elle installe osmium-tool et exécute `just prepare <id>`, une ville après l’autre. Elle garde aussi les lieux
-  du Québec et leurs découpes, `data/quebec`, dans leur propre cache, dont la clé est un hachage de ce qui les
-  détermine; si ce cache manque, elle exécute `just places quebec` avant les villes, pour que Montréal et le Québec
-  partagent un seul téléchargement. Elle exécute ensuite `scripts/deploy-build.sh` et transmet ce que ce script
+  vérifications réussies. Elle conserve les tuiles de chaque ville, ainsi que les lieux du Québec et leurs découpes (`data/quebec`),
+  comme artéfacts du flux de travail, et non dans le cache d’Actions, que les caches de Rust remplissent. Le nom d’un
+  artéfact contient un hachage de ce qui sert à produire les données : pour les tuiles, la configuration de la ville
+  (`cities/montreal.toml`) et les sources qui font les tuiles. `scripts/ci/city_data.py` restaure le plus récent
+  artéfact de ce nom téléversé par une exécution sur main. Pour les villes qui n’en ont pas, la tâche installe
+  osmium-tool et exécute `just prepare <id>`, une ville après l’autre; sans les lieux, elle exécute
+  `just places quebec` avant les villes, pour que Montréal et le Québec partagent un seul téléchargement. Elle relance
+  chacune de ces deux commandes quand elle échoue. Elle téléverse ensuite de nouveau toutes les données, qui
+  n’expirent donc pas tant que les déploiements se poursuivent : il faut 90 jours sans déploiement pour les perdre.
+  Elle exécute enfin `scripts/deploy-build.sh` et transmet ce que ce script
   prépare, `web/` avec les tuiles mais pas l’archive, et les lieux, à la tâche `deploy`. Celle-ci publie les tuiles de
   chaque ville dans une image de conteneur publique avec
   `scripts/deploy-tiles.sh`, puis téléverse le reste avec `scripts/deploy-upload.sh`. Seule son étape de téléversement
@@ -208,7 +212,7 @@ sequenceDiagram
   end
 ```
 
-- `prepare_city` (`place/mod.rs`) lit le projet de la page sans envoyer la page ailleurs (`project::context::peek`). Il
+- `prepare_city` (`lib.rs`, qui passe à `project::loading` les ports et les mots de la page) lit le projet de la page sans envoyer la page ailleurs (`project::context::peek`). Il
   construit `CityStore::current` et exécute `place::loader::Loader::load` (par `load_for_page`), puis se résout avec une
   chaîne vide, ou avec le problème en mots. Quand les données de la date du projet ne sont plus là, `load_for_page` note
   aussi le projet pour que la page d’accueil propose les rues actuelles. Il garde aussi ce qui a été dit pour la page

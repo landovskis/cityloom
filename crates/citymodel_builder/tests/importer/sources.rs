@@ -129,7 +129,7 @@ fn against_ids(road: &importer::Road) -> Vec<i64> {
     road.against.iter().map(|&i| ways[i as usize]).collect()
 }
 
-/// The way drawn against a road of ways 100 (east) and 200 (west), whichever way osm2streets runs the road.
+/// The way drawn against a road of ways 100 (east) and 200 (west), whichever way the importer runs the road.
 fn drawn_against(road: &importer::Road) -> i64 {
     let east = road.points.last().unwrap().x_m() > road.points[0].x_m();
     if east { 200 } else { 100 }

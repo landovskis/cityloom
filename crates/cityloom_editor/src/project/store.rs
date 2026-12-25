@@ -9,11 +9,11 @@ use serde_json::{Value, json};
 
 use crate::city::edits::{self, EDITS_KEY, JUNCTIONS, STREETS};
 use crate::city::store::{AREA_KEY, CHECKSUM_KEY, CONTEXT_KEY, NETWORK_KEY};
-use crate::place::area::{Area, default_area, default_metro};
 use crate::presentation::store::{PresentationStore, RECORD};
 use crate::project::model::{Project, Refused, clean_name};
 use crate::project::{copies, getting};
 use crate::restriction::store::RestrictionStore;
+use crate::shared::area::{Area, default_area, default_metro};
 use crate::shared::ports::{PhotoStore, Storage};
 use crate::shared::project_id::{photo_key, round_trips, split_key, valid, wire_key};
 use crate::shared::scoped::{SCOPED_KEYS, ScopedStorage};

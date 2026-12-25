@@ -1615,14 +1615,14 @@ fn a_junction_page_for_a_project_not_here_goes_to_the_list_and_for_no_junction_t
     let t = crate::shared::ports::test_ports_full();
     assert_eq!(crate::project::ProjectStore::new(t.ports.storage.clone()).create("P").unwrap().id, "p1");
     *t.page.path.borrow_mut() = "/intersection.html?junction=3&project=gone".into();
-    assert!(!crate::junction::enter_junction_in(t.ports.clone(), 3));
-    assert!(crate::junction::open_junction_in(t.ports.clone(), 3).is_none());
+    assert!(!crate::enter_junction_in(t.ports.clone(), 3));
+    assert!(crate::open_junction_in(t.ports.clone(), 3).is_none());
     assert_eq!(t.navigator.take_replaced(), [crate::project::context::MISSING_HREF, crate::project::context::MISSING_HREF]);
     assert!(t.storage.keys().iter().all(|k| !k.ends_with("@gone")), "{:?}", t.storage.keys());
     // a junction the project's city does not have (no roads are kept here): back to that project's map
     *t.page.path.borrow_mut() = "/intersection.html?junction=999&project=p1".into();
-    assert!(!crate::junction::enter_junction_in(t.ports.clone(), 999));
-    assert!(!crate::junction::enter_junction_in(t.ports.clone(), 0));
+    assert!(!crate::enter_junction_in(t.ports.clone(), 999));
+    assert!(!crate::enter_junction_in(t.ports.clone(), 0));
     assert_eq!(t.navigator.take_replaced(), ["map.html?project=p1", "map.html?project=p1"]);
     crate::sync::hub::reset();
 }
@@ -2352,11 +2352,11 @@ fn a_junction_that_cannot_be_drawn_follows_a_switch_of_language() {
 
 #[test]
 fn the_junction_page_and_the_page_of_one_that_cannot_be_drawn_start_in_the_stored_language() {
-    // open_junction and mount_bare_shell both take their words from page_i18n.
+    // open_junction and mount_bare_shell both take their words from i18n_browser.
     use crate::shared::i18n::{LANG_KEY, Locale};
     let (ports, page, _) = crate::shared::ports::test_ports_with_page();
     ports.storage.remember(LANG_KEY, "fr-CA");
-    let i18n = crate::junction::page_i18n(&ports);
+    let i18n = crate::i18n_browser(&ports);
     assert_eq!(i18n.locale_now(), Locale::FrCa);
     assert_eq!(*page.lang.borrow(), "fr-CA", "the document says the language the page is in");
     let h = html(|| view! { <page::Stuck i18n=i18n.clone() map="map.html"/> }.into_any());
@@ -4163,7 +4163,7 @@ fn opening_the_junction_page_puts_the_stored_profile_in_force() {
     assert!(profiles.select(Some(&id)).is_ok());
     crate::standards::model::set_active(None);
     *t.page.path.borrow_mut() = "/intersection.html?junction=999&project=p1".into();
-    let _ = crate::junction::open_junction_in(t.ports.clone(), 999);
+    let _ = crate::open_junction_in(t.ports.clone(), 999);
     assert_eq!(crate::standards::model::active_name(), Some(crate::shared::said::Arg::Text("Clear".into())), "in force before any junction is read");
 }
 
@@ -4378,7 +4378,7 @@ fn city_junction() -> Rc<JunctionVm> {
     let store = crate::city::store::CityStore::sample(ports.storage.clone());
     let node = store.open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
     let junction = store.open().junction_editor(node, 0).unwrap();
-    let binding = crate::city::binding::CityBinding { store, place: crate::city::binding::Place::Junction(node) };
+    let binding = Rc::new(crate::city::binding::CityBinding::junction(store, node));
     JunctionVm::new(ports, crate::i18n_for(crate::shared::i18n::Locale::En), junction, Some(binding))
 }
 
@@ -4414,7 +4414,7 @@ fn junction_in(storage: Rc<dyn crate::shared::ports::Storage>) -> (Rc<JunctionVm
     let store = crate::city::store::CityStore::sample(storage.clone());
     let node = store.open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
     let junction = store.open().junction_editor(node, 0).unwrap();
-    let binding = crate::city::binding::CityBinding { store, place: crate::city::binding::Place::Junction(node) };
+    let binding = Rc::new(crate::city::binding::CityBinding::junction(store, node));
     (JunctionVm::new(crate::shared::ports::Ports { storage, ..ports }, crate::i18n_for(crate::shared::i18n::Locale::En), junction, Some(binding)), node)
 }
 
@@ -4452,7 +4452,7 @@ fn compare_draws_an_iso_for_each_design_and_the_summary() {
     let (ports, ..) = crate::shared::ports::test_ports();
     let store = crate::city::store::CityStore::sample(ports.storage.clone());
     let node = store.open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
-    let binding = crate::city::binding::CityBinding { store, place: crate::city::binding::Place::Junction(node) };
+    let binding = Rc::new(crate::city::binding::CityBinding::junction(store, node));
     let vm = JunctionCompareVm::new(ports, crate::i18n_for(crate::shared::i18n::Locale::En), binding).unwrap();
     let h = html(move || view! { <crate::junction::view::compare::JunctionCompare vm=vm/> }.into_any());
     assert_eq!(count(&h, "class=\"compare-iso\""), 2, "{h}");

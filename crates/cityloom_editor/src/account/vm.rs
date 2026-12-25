@@ -679,7 +679,7 @@ mod tests {
 
     fn sync_for(t: &TestPorts) -> Rc<crate::sync::SyncVm> {
         crate::sync::hub::reset();
-        crate::sync::SyncVm::new(t.ports.clone(), crate::i18n_for(Locale::En))
+        crate::sync::SyncVm::new(t.ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()))
     }
 
     #[test]

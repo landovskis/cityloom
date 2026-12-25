@@ -11,24 +11,32 @@ use leptos::prelude::*;
 use leptos::web_sys::HtmlElement;
 use wasm_bindgen::prelude::*;
 
-use crate::city::binding::{CityBinding, Place};
-use crate::city::store::CityStore;
 use crate::shared::i18n::Resources;
 use crate::shared::locked::locked;
-use crate::shared::platform::browser_ports;
-use crate::shared::ports::Ports;
-use crate::shared::project_id::link_for;
+use crate::shell::ShellPorts;
+use crate::street::vm::home::StreetEnds;
 
 /// What the street page says, in both languages.
 pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
 
 /// One street being edited. The page drives it through the components the
 /// module mounts; the script only starts it up and hands it what the shell
-/// chooses (units, region).
+/// chooses (units, region). `lib.rs` opens it (`open_street`).
 #[wasm_bindgen]
-pub struct Sheet(Rc<vm::StreetVm>, CityStore, RwSignal<String>);
+pub struct Sheet(Rc<vm::StreetVm>, StreetEnds, RwSignal<String>, ShellPorts);
 
 impl Sheet {
+    /// The sheet of the street `vm` edits, running between `ends`, its notes on the tab `tab`.
+    pub(crate) fn new(vm: Rc<vm::StreetVm>, ends: StreetEnds, tab: RwSignal<String>, shell: ShellPorts) -> Sheet {
+        Sheet(vm, ends, tab, shell)
+    }
+
+    /// What the page's shell is handed (tests).
+    #[cfg(test)]
+    pub(crate) fn shell_ports(&self) -> &ShellPorts {
+        &self.3
+    }
+
     /// The view-model behind the page (tests).
     #[cfg(test)]
     pub fn vm(&self) -> Rc<vm::StreetVm> {
@@ -47,7 +55,7 @@ impl Sheet {
     /// Binds the shell every page shares (settings menu, sidebars, notes tabs)
     /// to this page.
     pub fn mount_shell(&self) {
-        crate::shell::mount_with_notes(self.0.i18n().clone(), self.0.clone(), "details-details", crate::shell::NotesAtStart::Closed, self.2);
+        crate::shell::mount_with_notes(self.3.clone(), self.0.i18n().clone(), self.0.clone(), "details-details", crate::shell::NotesAtStart::Closed, self.2);
     }
 
     /// The page is being left: what is waiting to be kept in the city is kept now.
@@ -57,15 +65,15 @@ impl Sheet {
 
     /// The whole drawable state as JSON.
     pub fn view(&self) -> String {
-        crate::json(&*self.0.view_now())
+        crate::shared::json(&*self.0.view_now())
     }
 }
 
 /// Draws the street page into the elements it keeps for them: the section, its
 /// heading and status, undo and redo, the menu to add a piece, the time of day,
-/// the details of the selected piece, and the notes beside it. `edge`, for a
-/// street of the city kept in this browser, is the street: its header names the
-/// places it runs between.
+/// the details of the selected piece, and the notes beside it. Given `edge`,
+/// the street of the city the sheet was opened on, its header names the places
+/// it runs between.
 #[wasm_bindgen]
 pub fn mount_street_page(sheet: &Sheet, edge: Option<u32>) {
     // Components create effects as they are built, before any is mounted.
@@ -73,9 +81,9 @@ pub fn mount_street_page(sheet: &Sheet, edge: Option<u32>) {
     let at =
         |id: &str| -> HtmlElement { leptos::prelude::document().get_element_by_id(id).unwrap_or_else(|| panic!("the page has no #{id}")).unchecked_into() };
     let vm = sheet.0.clone();
-    let city = edge.map(|edge| (edge, sheet.1.open()));
-    let ends = city.as_ref().map(|(edge, city)| city.street_ends(*edge));
-    let neighbours = city.as_ref().map(|(edge, city)| city.street_neighbours(*edge));
+    let between = edge.map(|_| &sheet.1);
+    let ends = between.map(|b| b.ends.clone());
+    let neighbours = between.map(|b| b.neighbours);
     // A street shown read-only offers its editing panels disabled; the strips, the drawing and the path still choose.
     let read_only = vm.read_only();
     // The hint under the drawing names only the keys that work; the shell words it (`data-i18n`) in either language.
@@ -127,43 +135,11 @@ pub fn mount_street_page(sheet: &Sheet, edge: Option<u32>) {
     mount("revs", view! { <view::notes::Revisions vm=vm.clone()/> }.into_any());
 }
 
-/// The street editor on one street of the city of the page's project (`project::context`), which writes what is
-/// made back to the city. Nothing when there is no such street (the page has then gone to its project's map), or
-/// when the project is not here (the page has gone to the list).
-#[wasm_bindgen]
-pub fn open_street(edge: u32) -> Option<Sheet> {
-    open_street_in(browser_ports(), edge)
-}
-
-/// `open_street` from the page's own ports (root storage).
-pub fn open_street_in(ports: Ports, edge: u32) -> Option<Sheet> {
-    let ports = crate::project::context::open_page(ports)?;
-    // The standards the browser chose are in force before the street is read: the checks and the widths a piece may
-    // take follow them (none chosen: the built-in standards).
-    crate::standards::store::activate(ports.storage.clone());
-    let store = CityStore::current(ports.storage.clone());
-    // No street is numbered 0: the page's script gives 0 for an address with no street.
-    let Some(street) = (edge != 0).then(|| store.open().street_editor(edge, store.region())).flatten() else {
-        ports.navigator.replace(&link_for("map.html", &*ports.storage));
-        return None;
-    };
-    let place = Place::Street(edge);
-    // One instance for the page: the shell switches it and the street's words follow.
-    let i18n = crate::i18n_browser(&ports);
-    let vm = vm::StreetVm::new(ports, i18n, street, Some(CityBinding { store: store.clone(), place }));
-    vm.watch_sync();
-    Some(Sheet(vm, store, crate::shell::tray::chosen_tab()))
-}
-
-/// The street comparison page's street half (`street/view/compare.rs`), mounted into `#compare-slot`: the designs
-/// of street `edge` of the city of the page's project, side by side and read-only. `ports` are already scoped to the
-/// project (`project::context::peek`); nothing is written. Gives the view-model, for the shell to tell it the units
-/// chosen; none when the street cannot be opened (not a street of the city), and nothing is mounted. The caller (`lib.rs::mount_compare`) runs `any_spawner::Executor::init_wasm_bindgen()`
-/// first, as every `mount_*` must.
-pub fn mount_compare_street(ports: Ports, i18n: Rc<crate::shared::i18n::I18n>, edge: u32) -> Option<Rc<dyn crate::shared::compare::CompareHost>> {
-    crate::standards::store::activate(ports.storage.clone());
-    let binding = CityBinding { store: CityStore::current(ports.storage.clone()), place: Place::Street(edge) };
-    let vm = vm::compare::StreetCompareVm::new(ports, i18n, binding)?;
+/// The street comparison page's street half (`street/view/compare.rs`), mounted into `#compare-slot`: the two designs
+/// of `vm`, side by side and read-only. Gives the view-model, for the shell to tell it the units chosen; none where the
+/// page has no slot, and nothing is mounted. The caller (`lib.rs::mount_compare`) runs
+/// `any_spawner::Executor::init_wasm_bindgen()` first, as every `mount_*` must.
+pub fn mount_compare_street(vm: Rc<vm::compare::StreetCompareVm>) -> Option<Rc<dyn crate::shared::compare::CompareHost>> {
     let slot = leptos::prelude::document().get_element_by_id("compare-slot")?;
     let host: Rc<dyn crate::shared::compare::CompareHost> = vm.clone();
     let slot: HtmlElement = slot.unchecked_into();

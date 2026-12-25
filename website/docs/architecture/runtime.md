@@ -14,7 +14,7 @@ on the [overview](./index.md). The paths of the editor's files are relative to `
 The street network is prepared ahead of time by `citymodel_builder`, never in the browser, one city at a time. A city
 is a configuration file, `cities/<id>.toml`, that gives its OpenStreetMap extract's address, its grid of tiles and their
 margin. `just prepare montreal` runs every step for Montréal: it downloads the city's extract, Geofabrik's Quebec
-extract, into `data/` unless it is already there, keeps the roads with osmium-tool, imports them once with osm2streets,
+extract, into `data/` unless it is already there, keeps the roads with osmium-tool, imports them once,
 cuts the network along the city's grid into tiles, and packs the tiles into the city's area archive.
 
 ```mermaid
@@ -43,8 +43,7 @@ flowchart LR
 - osmium-tool is a program of its own, not part of the repository. It keeps the roads of the metropolitan area (the
   steps `area`, `highways`, `tracks` and `merge`), in `data/metro-work/<id>`, so cities do not overwrite each other's
   files.
-- The importer, `citymodel_builder::importer` (feature `import`), runs osm2streets over the whole area's filtered roads
-  in one import.
+- The importer, `citymodel_builder::importer` (feature `import`), reads the whole area's filtered roads in one import.
 - The network is cut along the city's grid, each tile its core widened by the city's margin (Montréal's: 51 by 34
   tiles, a margin of 0.5 km), written as `<x>_<y>.json`. `index.json` lists them with their checksums.
   Montréal's are in `web/data/metro`, another city's in `web/data/metro-<id>`, the folder its config names (`tiles`).
@@ -59,11 +58,14 @@ Who uses what the steps make:
 
 - The editor reads the tiles from `/data/metro/`, or `/data/metro-<id>/` for another city than Montréal (see [A page opening](#a-page-opening)).
 - The `deploy-build` job of `.github/workflows/postsubmit.yml` runs on a push to main once every check passed. It keeps
-  each city's tiles in a cache of their own, whose key hashes the city's config (`cities/montreal.toml`) and the sources
-  that make the tiles. For the cities whose cache misses, it installs osmium-tool and runs `just prepare <id>`, one city
-  after another. It keeps Quebec's places and cuts, `data/quebec`, in a cache of their own too, whose key hashes what
-  decides them; on a miss it runs `just places quebec` before the cities, so that Montréal and Quebec share one
-  download. It then runs `scripts/deploy-build.sh` and passes what that stages,
+  each city's tiles, and Quebec's places and cuts (`data/quebec`), as workflow artifacts, not in the Actions cache, which
+  the Rust caches fill. An artifact's name hashes what the data is made from: for tiles, the city's config
+  (`cities/montreal.toml`) and the sources that make the tiles. `scripts/ci/city_data.py` restores the newest artifact of
+  that name that a run on main uploaded. For the cities that have none, the job installs osmium-tool and runs
+  `just prepare <id>`, one city after another; without the places, it runs `just places quebec` before the cities, so
+  that Montréal and Quebec share one download. It tries each of the two again when it fails. It then uploads all of the
+  data again, so none expires while deploys go on: it takes
+  90 days without a deploy to lose it. It then runs `scripts/deploy-build.sh` and passes what that stages,
   `web/` with the tiles in it and not the archive, and the places, to the `deploy` job. That job publishes each city's
   tiles as a public
   container image with `scripts/deploy-tiles.sh`, and uploads the rest with `scripts/deploy-upload.sh`.
@@ -203,7 +205,7 @@ sequenceDiagram
   end
 ```
 
-- `prepare_city` (`place/mod.rs`) reads the page's project without sending the page anywhere
+- `prepare_city` (`lib.rs`, which hands `project::loading` the page’s ports and words) reads the page's project without sending the page anywhere
   (`project::context::peek`). It builds `CityStore::current` and runs `place::loader::Loader::load` (through
   `load_for_page`), then resolves with an empty string, or with the problem in words. When the data of the project's date
   is gone, `load_for_page` also notes the project for the home page to offer the current streets. It keeps what was said

@@ -34,6 +34,9 @@ const OTHER_LISTS: [&str; 16] = [
     "maxaxleload",
 ];
 
+/// The turns a lane may have. osm2streets does not know `slight_left`.
+pub(super) const TURNS: [&str; 9] = ["left", "sharp_left", "through", "right", "slight_right", "sharp_right", "reverse", "merge_to_left", "merge_to_right"];
+
 /// Whether any tag lists the lanes (`turn:lanes`). Few ways have one, and looking for each kind takes long.
 pub(super) fn has_lists(tags: &BTreeMap<String, String>) -> bool {
     tags.keys().any(|key| key.contains(":lanes"))
@@ -95,6 +98,18 @@ impl Layout {
             0 => Layout { backward: 1, ..Layout::default() },
             1 => Layout { both_ways: 1, ..Layout::default() },
             n => Layout { forward: n.div_ceil(2), backward: n / 2, ..Layout::default() },
+        }
+    }
+
+    /// How many lanes a list with this at its end (`:forward`, or nothing) has one value for each of.
+    pub(super) fn counted_by(&self, rest: &str) -> Option<usize> {
+        match rest {
+            "" => Some(self.total()),
+            ":forward" | ":backward" if self.one_way => Some(self.total()),
+            ":forward" => Some(self.forward),
+            ":backward" => Some(self.backward),
+            ":both_ways" => Some(self.both_ways),
+            _ => None,
         }
     }
 
@@ -332,8 +347,6 @@ impl Way<'_> {
     /// Whether both directions turn from a lane. osm2streets also says so of every lane whose turns name no direction on
     /// a two-way street.
     fn both_ways_turn(&self, lane: &TrafficLane) -> bool {
-        // osm2streets does not know `slight_left`
-        const TURNS: [&str; 9] = ["left", "sharp_left", "through", "right", "slight_right", "sharp_right", "reverse", "merge_to_left", "merge_to_right"];
         let is_turn = |turns: &str| turns.split(';').any(|t| TURNS.contains(&t.trim()));
         let in_middle = lane.group == Group::BothWays;
         if in_middle && (self.has_centre_turn_lane() || self.get("turn:both_ways").is_some_and(is_turn)) {

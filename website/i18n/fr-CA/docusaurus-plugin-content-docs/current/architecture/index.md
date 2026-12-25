@@ -15,27 +15,27 @@ contiendra d’autres pages à côté d’elle. Les chemins des fichiers de l’
 Le code est organisé par fonctionnalité, un dossier par tranche, et non par couche. Le nouveau code va dans la tranche
 qui possède la fonctionnalité.
 
-| Tranche         | Contenu                                                                                                                                                                                                                                                                                                                |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `account/`      | La page Compte : connexions associées, lieu de conservation du travail, suppression du compte.                                                                                                                                                                                                                         |
-| `archive/`      | L’archive de conception : exportation et importation des modifications, des règles de zone et de la présentation d’un projet, photos comprises, dans un seul fichier.                                                                                                                                                  |
-| `city/`         | La ville : sa disposition, son stockage, sa projection sur la Terre, le document des modifications et l’importation d’un réseau.                                                                                                                                                                                       |
-| `junction/`     | L’éditeur de jonction, avec sa géométrie, son dessin en 2,5D, ses arrêts et ses feux, et sa moitié de la page de comparaison.                                                                                                                                                                                          |
-| `map/`          | La carte de la ville dessinée par MapLibre, le panneau Règles de zone, les vérifications du réseau, le rapport de revue de conception et la ville de la page À propos.                                                                                                                                                 |
-| `place/`        | L’origine d’une ville : les régions métropolitaines, les lieux où un projet peut être créé et leur recherche, l’index des tuiles, ainsi que l’obtention et le découpage des routes du lieu sur lequel s’ouvre un projet, des tuiles ou du serveur.                                                                     |
-| `presentation/` | Le mode présentation : la présentation du projet (ses mots, ses lieux et ses photos), son stockage et son panneau sur la carte.                                                                                                                                                                                        |
-| `project/`      | Les projets : la liste de la page d’accueil, le projet dans lequel une page est ouverte (`context.rs`), les copies des aménagements partagés (`copies.rs`) et le déplacement du travail d’avant les projets (`migrate.rs`).                                                                                            |
-| `restriction/`  | Les règles déclarées sur une zone de la carte.                                                                                                                                                                                                                                                                         |
-| `share/`        | Le partage d’un projet par un lien : le format de partage, la page de partage (créer les liens d’un projet, en ouvrir un) et ses appels au serveur.                                                                                                                                                                    |
-| `shared/`       | Le noyau : catalogue, unités, ports, traductions, `Said`, le cadre de la page de comparaison (`compare.rs`, `compare_view.rs`), les scénarios d’un lieu (`scenarios.rs`), le stockage d’un projet (`scoped.rs`) et les commandes désactivées d’une page en lecture seule (`locked.rs`). Il ne dépend d’aucune tranche. |
-| `shell/`        | Ce que partagent toutes les pages : le menu des réglages, les panneaux des détails et des notes, le changement de langue, le menu Se connecter (`session.rs`), le menu Partager de l’en-tête (`share.rs`) et la transformation de la copie d’un aménagement partagé en projet de la personne.                          |
-| `standards/`    | Les profils de normes : des seuils locaux que les vérifications des pages de rue, de jonction et de carte, et le rapport, lisent à la place des seuils de base.                                                                                                                                                        |
-| `street/`       | L’éditeur de rue, et sa moitié de la page de comparaison.                                                                                                                                                                                                                                                              |
-| `sync/`         | Conserve le travail d’une personne connectée sur le serveur, quand elle l’a choisi, et le fusionne entre ses appareils.                                                                                                                                                                                                |
-| `timeline/`     | Les jalons d’un projet et leur page, `timeline.html`.                                                                                                                                                                                                                                                                  |
+| Tranche         | Contenu                                                                                                                                                                                                                                                                                                                                                                                |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `account/`      | La page Compte : connexions associées, lieu de conservation du travail, suppression du compte.                                                                                                                                                                                                                                                                                         |
+| `archive/`      | L’archive de conception : exportation et importation des modifications, des règles de zone et de la présentation d’un projet, photos comprises, dans un seul fichier.                                                                                                                                                                                                                  |
+| `city/`         | La ville : sa disposition, son stockage, sa projection sur la Terre, le document des modifications et l’importation d’un réseau.                                                                                                                                                                                                                                                       |
+| `junction/`     | L’éditeur de jonction, avec sa géométrie, son dessin en 2,5D, ses arrêts et ses feux, et sa moitié de la page de comparaison.                                                                                                                                                                                                                                                          |
+| `map/`          | La carte de la ville dessinée par MapLibre, le panneau Règles de zone, les vérifications du réseau, le rapport de revue de conception et la ville de la page À propos.                                                                                                                                                                                                                 |
+| `place/`        | L’origine d’une ville : les lieux où un projet peut être créé et leur recherche, l’index des tuiles, ainsi que l’obtention et le découpage des routes du lieu sur lequel s’ouvre un projet, des tuiles ou du serveur.                                                                                                                                                                  |
+| `presentation/` | Le mode présentation : la présentation du projet (ses mots, ses lieux et ses photos), son stockage et son panneau sur la carte.                                                                                                                                                                                                                                                        |
+| `project/`      | Les projets : la liste de la page d’accueil, le projet dans lequel une page est ouverte (`context.rs`), les copies des aménagements partagés (`copies.rs`), le déplacement du travail d’avant les projets (`migrate.rs`) et l’obtention des routes d’une page avant qu’elle ouvre la ville (`loading.rs`).                                                                             |
+| `restriction/`  | Les règles déclarées sur une zone de la carte.                                                                                                                                                                                                                                                                                                                                         |
+| `share/`        | Le partage d’un projet par un lien : le format de partage, la page de partage (créer les liens d’un projet, en ouvrir un) et ses appels au serveur.                                                                                                                                                                                                                                    |
+| `shared/`       | Le noyau : catalogue, unités, ports, la zone d’une ville et les régions métropolitaines (`area.rs`), traductions, `Said`, le cadre de la page de comparaison (`compare.rs`, `compare_view.rs`), les scénarios d’un lieu (`scenarios.rs`), le stockage d’un projet (`scoped.rs`) et les commandes désactivées d’une page en lecture seule (`locked.rs`). Il ne dépend d’aucune tranche. |
+| `shell/`        | Ce que partagent toutes les pages : le menu des réglages, les panneaux des détails et des notes, le changement de langue, le menu Se connecter (`session.rs`), le menu Partager de l’en-tête (`share.rs`) et la transformation de la copie d’un aménagement partagé en projet de la personne.                                                                                          |
+| `standards/`    | Les profils de normes : des seuils locaux que les vérifications des pages de rue, de jonction et de carte, et le rapport, lisent à la place des seuils de base.                                                                                                                                                                                                                        |
+| `street/`       | L’éditeur de rue, et sa moitié de la page de comparaison.                                                                                                                                                                                                                                                                                                                              |
+| `sync/`         | Conserve le travail d’une personne connectée sur le serveur, quand elle l’a choisi, et le fusionne entre ses appareils.                                                                                                                                                                                                                                                                |
+| `timeline/`     | Les jalons d’un projet et leur page, `timeline.html`.                                                                                                                                                                                                                                                                                                                                  |
 
 Une tranche peut utiliser le `model` d’une autre tranche, les modules ouverts à toute tranche (`city::store`,
-`city::binding`, `city::projection`, `city::edits`, `restriction::store`, `place::area` et `place::Bounds`, et
+`city::projection`, `city::edits`, `restriction::store` et
 `sync::hub`) et `shared`. Elle n’utilise jamais le modèle de vue, les vues ni les textes d’une autre tranche, ni ses
 autres modules, sauf là où [`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/cityloom_editor/src/dependency_guard.rs) le permet (voir [Les gardes](../testing/levels.md#les-gardes)).
 `shared` n’utilise aucune tranche. `lib.rs` est la racine de composition : il peut utiliser toute tranche, et une page
@@ -55,10 +55,14 @@ tranche va dans `SLICES`. Le code des tests en est exempté : un élément sous
 déclaration `mod` s’y trouve.
 
 La garde lit des noms, et non des éléments résolus : un élément qu’une tranche réexporte compte comme un élément de
-cette tranche. Elle accepte les cycles entre tranches. Son commentaire d’en-tête énumère toutes ses limites. Elle ne
+cette tranche. Les tranches ont
+aussi un ordre, et aucune n’en utilise une qui vient plus loin, si bien que deux tranches ne s’utilisent jamais l’une
+l’autre (le `CLAUDE.md` à la racine donne l’ordre). Son commentaire d’en-tête énumère toutes ses limites. Elle ne
 tient pas non plus deux habitudes plus étroites. `sync::model` n’utilise aucune autre tranche, seulement `shared` et le
 `hub` de sa propre tranche; les magasins et les éditeurs l’utilisent (`Id`, `Kind`, `Change`, `Origin`, `Report`,
-`mark`). Les tranches de la rue, de la jonction, de la ville et de la carte utilisent
+`mark`). La synchronisation elle-même n’utilise aucune
+tranche : elle lit et écrit chaque sorte d’enregistrement par un port (`sync::source`), que la tranche qui garde ces
+enregistrements implémente dans son `records.rs`; `lib.rs` réunit les sources. Les tranches de la rue, de la jonction, de la ville et de la carte utilisent
 `standards::model`.
 
 ## Couches dans une tranche
@@ -100,24 +104,24 @@ MapLibre, sans SVG.
 
 Chaque page de `web/` a un script qui charge le module de l’éditeur et appelle son point d’entrée :
 
-| Page                | Script        | Point d’entrée                                                                                  |
-| ------------------- | ------------- | ----------------------------------------------------------------------------------------------- |
-| `index.html`        | `home.js`     | `mount_projects` (`lib.rs`) : les projets de la personne.                                       |
-| `about.html`        | `about.js`    | `mount_about` (`lib.rs`), puis `prepare_city` et `mount_city` : À propos de CityLoom.           |
-| `map.html`          | `map.js`      | `mount_map` (`map/mod.rs`).                                                                     |
-| `street.html`       | `app.js`      | `open_street` et `mount_street_page` (`street/mod.rs`), `mount_standards` (`lib.rs`).           |
-| `intersection.html` | `junction.js` | `enter_junction`, `open_junction` et `mount_page` (`junction/mod.rs`).                          |
-| `account.html`      | `account.js`  | `mount_account` (`account/mod.rs`).                                                             |
-| `timeline.html`     | `timeline.js` | `mount_timeline` (`lib.rs`) : les jalons d’un projet.                                           |
-| `share.html`        | `share.js`    | `mount_share` (`lib.rs`) : les liens de partage d’un projet, ou un lien de partage qu’on ouvre. |
-| `compare.html`      | `compare.js`  | `mount_compare` (`lib.rs`) : deux conceptions d’une même rue ou jonction.                       |
-| `present.html`      | `present.js`  | `prepare_present`, puis `mount_present` (`lib.rs`) : la présentation du projet, en plein écran. |
+| Page                | Script        | Point d’entrée                                                                                   |
+| ------------------- | ------------- | ------------------------------------------------------------------------------------------------ |
+| `index.html`        | `home.js`     | `mount_projects` (`lib.rs`) : les projets de la personne.                                        |
+| `about.html`        | `about.js`    | `mount_about` (`lib.rs`), puis `prepare_city` et `mount_city` : À propos de CityLoom.            |
+| `map.html`          | `map.js`      | `mount_map` (`lib.rs`).                                                                          |
+| `street.html`       | `app.js`      | `open_street` (`lib.rs`), `mount_street_page` (`street/mod.rs`) et `mount_standards` (`lib.rs`). |
+| `intersection.html` | `junction.js` | `enter_junction`, `open_junction` (`lib.rs`) et `mount_page` (`junction/mod.rs`).                |
+| `account.html`      | `account.js`  | `mount_account` (`lib.rs`).                                                                      |
+| `timeline.html`     | `timeline.js` | `mount_timeline` (`lib.rs`) : les jalons d’un projet.                                            |
+| `share.html`        | `share.js`    | `mount_share` (`lib.rs`) : les liens de partage d’un projet, ou un lien de partage qu’on ouvre.  |
+| `compare.html`      | `compare.js`  | `mount_compare` (`lib.rs`) : deux conceptions d’une même rue ou jonction.                        |
+| `present.html`      | `present.js`  | `prepare_present`, puis `mount_present` (`lib.rs`) : la présentation du projet, en plein écran.  |
 
 `credits.html` ne charge aucun module. Chaque script, sauf `present.js` (la présentation n’a pas de barre supérieure), monte ensuite le shell (`mount_shell`). Sa cible est un
 `shell::Target`, que mettent en œuvre `StreetVm`, `JunctionVm` et `MapVm`; la page À propos lui donne le `MapVm` de sa
 ville. Les pages d’accueil, de la chronologie, du partage et Compte, et une jonction qui ne peut pas être dessinée, lui
 donnent un `shell::Bare`; la page de comparaison lui donne un `CompareTarget` qui en enveloppe un. Les pages qui ouvrent la
-ville (`about.js`, `map.js`, `app.js`, `junction.js`, `compare.js` et `present.js`) appellent `prepare_city` (`place/mod.rs`; `present.js` appelle `prepare_present`, dans `lib.rs`, qui fait de même dans la langue de la présentation) avant de
+ville (`about.js`, `map.js`, `app.js`, `junction.js`, `compare.js` et `present.js`) appellent `prepare_city` (`lib.rs`, qui exécute `project/loading.rs`; `present.js` appelle `prepare_present`, dans `lib.rs`, qui fait de même dans la langue de la présentation) avant de
 l’ouvrir : cette fonction obtient les routes de la zone où la personne travaille, à moins qu’elles ne soient déjà
 conservées.
 
@@ -130,7 +134,7 @@ comparaison y sont aussi assemblées, et `i18n_for` y inscrit les messages de ch
 
 Une page qui n’est dans aucun projet et qui synchronise exécute d’abord `project::migrate::move_legacy_work`, qui
 déplace le travail d’avant les projets dans le premier projet : la page d’accueil (par `ProjectsVm::new_with`), la page
-À propos, la page Compte (`account/mod.rs`) et la page de partage quand elle ouvre un lien.
+À propos, la page Compte (`lib.rs`, `mount_account`) et la page de partage quand elle ouvre un lien.
 
 Une page d’un projet s’ouvre dans celui-ci (`project::context::open_page`) : le projet que son adresse nomme avec
 `?project=<id>`, sinon celui ouvert en dernier. S’il n’y en a aucun, la page va à `index.html?missing=1`. Les liens
@@ -192,13 +196,14 @@ Le navigateur exécute deux modules WebAssembly, tous deux pilotés par `wasm-bi
   lourde dépendance (krilla) reste hors du module de l’éditeur. L’éditeur lui remet le rapport sous forme de données
   simples (`cityloom_report`).
 
-Le réseau de rues d’une ville préparée l’est à l’avance, et non dans le navigateur : `citymodel_builder` exécute
-[osm2streets](https://github.com/a-b-street/osm2streets) une seule fois sur toute la région métropolitaine et découpe le
-réseau (`cityloom_model`) en tuiles JSON que l’éditeur télécharge et dans lesquelles il découpe un lieu. Les rues d’une autre
-ville sont importées par le serveur à la première demande, avec le même importeur. Seul `citymodel_builder` dépend
-d’osm2streets, derrière sa fonctionnalité `import`, que le serveur utilise : osm2streets n’atteint donc jamais le
-navigateur. Le serveur, `cityloom_server`, n’est pas construit en WebAssembly.
-[Organisation du dépôt](../project-layout.md#les-caisses) énumère toutes les caisses.
+Le réseau de rues d’une ville préparée l’est à l’avance, et non dans le navigateur : `citymodel_builder` importe une
+seule fois toute la région métropolitaine et découpe le réseau (`cityloom_model`) en tuiles JSON que l’éditeur
+télécharge et dans lesquelles il découpe un lieu. Les rues d’une autre ville sont importées par le serveur à la première
+demande, avec le même importeur. L’importateur a ses propres règles pour les voies et pour la rencontre des rues;
+[osm2streets](https://github.com/a-b-street/osm2streets) lit le fichier et trace le contour de chaque jonction. Seul
+`citymodel_builder` en dépend, derrière sa fonctionnalité `import`, que le serveur utilise : osm2streets n’atteint donc
+jamais le navigateur. Le serveur, `cityloom_server`, n’est pas construit en WebAssembly. [Organisation du
+dépôt](../project-layout.md#les-caisses) énumère toutes les caisses.
 
 Comment les caisses dépendent les unes des autres, hors de leurs tests (une flèche se lit « dépend de ») :
 

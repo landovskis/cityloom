@@ -1,7 +1,7 @@
-//! The editor's projection must agree with the one osm2streets laid the network out with.
+//! The editor's projection must agree with the one the importer laid the network out with.
 
 use cityloom_editor::city::projection::Projection;
-use cityloom_editor::place::area::Area;
+use cityloom_editor::shared::area::Area;
 use geom::{GPSBounds, LonLat};
 
 #[test]

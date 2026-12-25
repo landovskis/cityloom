@@ -49,7 +49,7 @@ This runs `citymodel_builder`, the repository's Rust tool (`cargo run -p citymod
 the recipe's), for the city of `cities/montreal.toml`. It downloads the city's OpenStreetMap extract, Geofabrik's Quebec
 extract, into `data/` if it is not there (about 1.2 GB; `just prepare montreal --refresh` takes a newer one, and
 `just prepare montreal --extract <path>` reads another file instead). It then keeps the metropolitan area's roads (needs
-`osmium-tool`), imports them once with osm2streets and cuts the resulting street network along the city's grid into JSON
+`osmium-tool`), imports them once and cuts the resulting street network along the city's grid into JSON
 tiles in `web/data/metro` (about 1,700 tiles, about 570 MB). Last, it packs them into one archive,
 `data/montreal.citymodel`, a tar with a SHA-256 index that the server unpacks at start-up. The tiles, the archive are
 ignored by git. `just pack montreal` packs the tiles again without the rest.
@@ -66,7 +66,7 @@ downloading anything.
 
 A city is one configuration file, `cities/<id>.toml`, checked in. `just prepare <id>` reads it, and
 `cities/toronto.toml` is an example. The app offers the city once it is also in the catalogue of
-`crates/cityloom_editor/src/place/area.rs`, with its name in both languages, and has its cache step in
+`crates/cityloom_editor/src/shared/area.rs`, with its name in both languages, and has its cache step in
 `.github/workflows/postsubmit.yml`, which prepares its tiles for the deploy. Its keys:
 
 - `id`: the file's name, which is also the archive's area name: 1 to 64 lower-case letters, digits and hyphens.

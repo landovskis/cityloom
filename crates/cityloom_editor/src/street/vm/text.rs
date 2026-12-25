@@ -33,7 +33,7 @@ pub fn say_now(i18n: &I18n, units: Units, said: &Said) -> String {
     crate::shared::said::say_now(i18n, units, said)
 }
 
-/// What a scenario action did, or why it did nothing (`city::binding::scenario_actions`).
+/// What a scenario action did, or why it did nothing (`shared::scenarios::scenario_actions`).
 pub fn scenario_text(said: &Said, i18n: &I18n, units: Units) -> String {
     say_now(i18n, units, said)
 }

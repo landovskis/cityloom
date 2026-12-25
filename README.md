@@ -3,7 +3,7 @@
 # CityLoom
 
 Streetmix at city scale: residents compose and compare whole-city scenarios.
-This repository holds three surfaces: a city map (`map.html`), the street cross-section editor (`street.html`) and the intersection editor (`intersection.html`). The home page lists your projects, each tied to one metropolitan area, and an About page (`about.html`) says what CityLoom is for; every page's top bar links the two, and a map is opened from its project; its streets come from OpenStreetMap (read from network tiles that osm2streets made) and become a city that the map opens the other two surfaces on, a street or junction at a time. What is edited is kept in browser storage.
+This repository holds three surfaces: a city map (`map.html`), the street cross-section editor (`street.html`) and the intersection editor (`intersection.html`). The home page lists your projects, each tied to one metropolitan area, and an About page (`about.html`) says what CityLoom is for; every page's top bar links the two, and a map is opened from its project; its streets come from OpenStreetMap (read from network tiles that the importer made) and become a city that the map opens the other two surfaces on, a street or junction at a time. What is edited is kept in browser storage.
 
 - `crates/`: every crate. `crates/cityloom_editor/src/`: one folder per feature (a vertical slice), each holding its own model, view-model and views, plus a small kernel:
   - `street/`, `junction/`: the editors. `model.rs` has the editing rules (`junction/` also has `geometry.rs` and `read_model.rs`); `vm.rs` is the view-model; `text.rs` the words said to a screen reader; the rest are the Leptos views, with tests beside them.
@@ -59,7 +59,7 @@ It also imports them and cuts the network into tiles, and packs the tiles into o
 
 ### Add a city
 
-A city is one file, `cities/<id>.toml`, checked in. `just prepare <id>` reads it; `cities/toronto.toml` is an example. The app offers the city once it is also in the catalogue of `crates/cityloom_editor/src/place/area.rs`, with its name in both languages, and `.github/workflows/postsubmit.yml` caches and prepares its tiles. Its keys:
+A city is one file, `cities/<id>.toml`, checked in. `just prepare <id>` reads it; `cities/toronto.toml` is an example. The app offers the city once it is also in the catalogue of `crates/cityloom_editor/src/shared/area.rs`, with its name in both languages, and `.github/workflows/postsubmit.yml` caches and prepares its tiles. Its keys:
 
 - `id`: the file's name, which is also the archive's area name: 1 to 64 lower-case letters, digits and hyphens.
 - `extract_url`: the `http://` or `https://` address of the city's OpenStreetMap extract. Its last part, a plain file name ending in `.osm.pbf`, is the extract's name in `data/`. Two cities share an extract only by giving the same address.
@@ -71,7 +71,7 @@ Each city keeps its own extract, its own work folder, `data/metro-work/<id>`, it
 
 ## Montréal metro tiles
 
-The roads of the whole Montréal metropolitan area are imported once, with osm2streets, and the network is cut into JSON tiles that are served with the pages (1,718 tiles, about 570 MB of JSON, in `web/data/metro`; the server compresses them on the fly), so that
+The roads of the whole Montréal metropolitan area are imported once, and the network is cut into JSON tiles that are served with the pages (1,718 tiles, about 570 MB of JSON, in `web/data/metro`; the server compresses them on the fly), so that
 a place there is read from the tile that holds it and cut out of it in the browser.
 
 Toronto (2,240 tiles, about 700 MB, 7.1 GB of memory to import) and Vancouver (755 tiles, about 350 MB) are made the same way, by `just prepare toronto` and `just prepare vancouver`, in `web/data/metro-toronto` and `web/data/metro-vancouver`.

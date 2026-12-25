@@ -4,6 +4,7 @@
 
 pub mod model;
 pub mod per_project;
+pub mod records;
 pub mod shipped;
 pub mod store;
 #[cfg(test)]
