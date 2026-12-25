@@ -2,291 +2,294 @@
 //!
 //! The files are read with Rust's own lexer (`proc_macro2`), so char literals, raw and multi-line
 //! strings and comments are what the compiler sees, and `view! { … }` is walked like any group.
+//! A file is named by its path under its crate's `src/`, whichever editor crate holds it (`guard_sources`).
 
 use std::str::FromStr;
 
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
+use crate::guard_sources;
+
 /// The `.rs` files of `account`, `archive`, `map`, `place`, `junction`, `city`, `restriction`, `sync`, `project`, `timeline`, `standards`, `share` and `presentation` that are not in `MIGRATED`, and why. Every other
 /// one is, and a test fails on a file of these slices that is in neither list, so a new file is scanned from
 /// the day it is added.
 const LEFT_OUT: &[(&str, &str)] = &[
-    ("src/shared/keys.rs", "storage keys more than one slice uses; it holds no wording (its keys are kebab-case, but not messages)"),
-    ("src/city/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
-    ("src/restriction/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
-    ("src/map/vm/style.rs", "MapLibre style JSON (layer ids, paint property names): data for the map library, not text"),
-    ("src/account/tests.rs", "test-only"),
+    ("shared/keys.rs", "storage keys more than one slice uses; it holds no wording (its keys are kebab-case, but not messages)"),
+    ("city/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
+    ("restriction/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
+    ("map/vm/style.rs", "MapLibre style JSON (layer ids, paint property names): data for the map library, not text"),
+    ("account/tests.rs", "test-only"),
     (
-        "src/project/store.rs",
+        "project/store.rs",
         "storage keys and persistence; its one word, the placeholder name the sync gives a project, is data replaced by the project's own record",
     ),
-    ("src/project/tests.rs", "test-only"),
-    ("src/share/store.rs", "storage keys and persistence of the links made on a device; it holds no wording (its keys are kebab-case, but not messages)"),
-    ("src/share/tests.rs", "test-only"),
-    ("src/project/copies.rs", "storage keys and persistence of the copies of shared designs; it holds no wording (its keys are kebab-case, but not messages)"),
-    ("src/timeline/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
-    ("src/timeline/tests.rs", "test-only"),
-    ("src/presentation/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
-    ("src/presentation/offline.rs", "the paths of the files a presentation keeps to run offline (the font names are folders); it holds no wording"),
-    ("src/presentation/tests.rs", "test-only"),
-    ("src/standards/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
-    ("src/standards/per_project.rs", "a project's profile document and its storage keys; it holds no wording (its keys are kebab-case, but not messages)"),
-    ("src/standards/tests.rs", "test-only"),
-    ("src/archive/tests.rs", "test-only"),
-    ("src/sync/tests.rs", "test-only"),
-    ("src/map/view/tests.rs", "test-only"),
-    ("src/junction/view/tests.rs", "test-only"),
-    ("src/junction/model/fixtures.rs", "test-only"),
+    ("project/tests.rs", "test-only"),
+    ("share/store.rs", "storage keys and persistence of the links made on a device; it holds no wording (its keys are kebab-case, but not messages)"),
+    ("share/tests.rs", "test-only"),
+    ("project/copies.rs", "storage keys and persistence of the copies of shared designs; it holds no wording (its keys are kebab-case, but not messages)"),
+    ("timeline/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
+    ("timeline/tests.rs", "test-only"),
+    ("presentation/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
+    ("presentation/offline.rs", "the paths of the files a presentation keeps to run offline (the font names are folders); it holds no wording"),
+    ("presentation/tests.rs", "test-only"),
+    ("standards/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
+    ("standards/per_project.rs", "a project's profile document and its storage keys; it holds no wording (its keys are kebab-case, but not messages)"),
+    ("standards/tests.rs", "test-only"),
+    ("archive/tests.rs", "test-only"),
+    ("sync/tests.rs", "test-only"),
+    ("map/view/tests.rs", "test-only"),
+    ("junction/view/tests.rs", "test-only"),
+    ("junction/model/fixtures.rs", "test-only"),
     (
-        "src/shared/atlas.rs",
+        "shared/atlas.rs",
         "the Atlas's English names and notes are source data; what a person reads goes through `name_key` / `note_key`, and a test holds the English .ftl names and notes equal to them",
     ),
 ];
 
-const MIGRATED: &[(&str, &str)] = &[
+const MIGRATED: &[&str] = &[
     // Files are added here as their task completes.
-    ("src/presentation/mod.rs", include_str!("presentation/mod.rs")),
-    ("src/presentation/figure_svg.rs", include_str!("presentation/figure_svg.rs")),
-    ("src/presentation/keys.rs", include_str!("presentation/keys.rs")),
-    ("src/presentation/model.rs", include_str!("presentation/model.rs")),
-    ("src/presentation/offline_view.rs", include_str!("presentation/offline_view.rs")),
-    ("src/presentation/offline_vm.rs", include_str!("presentation/offline_vm.rs")),
-    ("src/presentation/photos.rs", include_str!("presentation/photos.rs")),
-    ("src/presentation/present.rs", include_str!("presentation/present.rs")),
-    ("src/presentation/present_view.rs", include_str!("presentation/present_view.rs")),
-    ("src/presentation/text.rs", include_str!("presentation/text.rs")),
-    ("src/presentation/view.rs", include_str!("presentation/view.rs")),
-    ("src/presentation/vm.rs", include_str!("presentation/vm.rs")),
-    ("src/archive/mod.rs", include_str!("archive/mod.rs")),
-    ("src/archive/model.rs", include_str!("archive/model.rs")),
-    ("src/archive/text.rs", include_str!("archive/text.rs")),
-    ("src/archive/view.rs", include_str!("archive/view.rs")),
-    ("src/archive/vm.rs", include_str!("archive/vm.rs")),
-    ("src/standards/mod.rs", include_str!("standards/mod.rs")),
-    ("src/standards/model.rs", include_str!("standards/model.rs")),
-    ("src/standards/shipped.rs", include_str!("standards/shipped.rs")),
-    ("src/standards/text.rs", include_str!("standards/text.rs")),
-    ("src/standards/view.rs", include_str!("standards/view.rs")),
-    ("src/standards/vm.rs", include_str!("standards/vm.rs")),
-    ("src/street/model/profile.rs", include_str!("street/model/profile.rs")),
-    ("src/account/mod.rs", include_str!("account/mod.rs")),
-    ("src/account/text.rs", include_str!("account/text.rs")),
-    ("src/account/view.rs", include_str!("account/view.rs")),
-    ("src/account/vm.rs", include_str!("account/vm.rs")),
-    ("src/restriction/draw.rs", include_str!("restriction/draw.rs")),
-    ("src/restriction/mod.rs", include_str!("restriction/mod.rs")),
-    ("src/restriction/model.rs", include_str!("restriction/model.rs")),
-    ("src/restriction/on_street.rs", include_str!("restriction/on_street.rs")),
-    ("src/street/model/claims.rs", include_str!("street/model/claims.rs")),
-    ("src/junction/model/claims.rs", include_str!("junction/model/claims.rs")),
-    ("src/street/model/calming.rs", include_str!("street/model/calming.rs")),
-    ("src/street/model/curb.rs", include_str!("street/model/curb.rs")),
-    ("src/street/model/green.rs", include_str!("street/model/green.rs")),
-    ("src/street/model/stop.rs", include_str!("street/model/stop.rs")),
-    ("src/street/model/stop_end.rs", include_str!("street/model/stop_end.rs")),
-    ("src/street/model/zones.rs", include_str!("street/model/zones.rs")),
-    ("src/street/model/pick.rs", include_str!("street/model/pick.rs")),
-    ("src/street/vm/text.rs", include_str!("street/vm/text.rs")),
-    ("src/sync/local.rs", include_str!("sync/local.rs")),
-    ("src/city/records.rs", include_str!("city/records.rs")),
-    ("src/restriction/records.rs", include_str!("restriction/records.rs")),
-    ("src/timeline/records.rs", include_str!("timeline/records.rs")),
-    ("src/presentation/records.rs", include_str!("presentation/records.rs")),
-    ("src/standards/records.rs", include_str!("standards/records.rs")),
-    ("src/project/records.rs", include_str!("project/records.rs")),
-    ("src/sync/source.rs", include_str!("sync/source.rs")),
-    ("src/sync/hub.rs", include_str!("sync/hub.rs")),
-    ("src/sync/mod.rs", include_str!("sync/mod.rs")),
-    ("src/sync/text.rs", include_str!("sync/text.rs")),
-    ("src/sync/vm.rs", include_str!("sync/vm.rs")),
-    ("src/sync/model.rs", include_str!("sync/model.rs")),
-    ("src/street/view/notes.rs", include_str!("street/view/notes.rs")),
-    ("src/street/view/notes_tray.rs", include_str!("street/view/notes_tray.rs")),
-    ("src/street/view/osm_source.rs", include_str!("street/view/osm_source.rs")),
-    ("src/junction/view/notes_tray.rs", include_str!("junction/view/notes_tray.rs")),
-    ("src/junction/view/signal_folds.rs", include_str!("junction/view/signal_folds.rs")),
-    ("src/street/vm/impact.rs", include_str!("street/vm/impact.rs")),
-    ("src/street/vm/compare.rs", include_str!("street/vm/compare.rs")),
-    ("src/street/vm/claims.rs", include_str!("street/vm/claims.rs")),
-    ("src/street/view/compare.rs", include_str!("street/view/compare.rs")),
-    ("src/street/model/walk.rs", include_str!("street/model/walk.rs")),
-    ("src/street/vm/eye.rs", include_str!("street/vm/eye.rs")),
-    ("src/street/view/eye.rs", include_str!("street/view/eye.rs")),
-    ("src/shared/eye_view.rs", include_str!("shared/eye_view.rs")),
-    ("src/street/view/page.rs", include_str!("street/view/page.rs")),
-    ("src/street/view/add_menu.rs", include_str!("street/view/add_menu.rs")),
-    ("src/street/view/transform.rs", include_str!("street/view/transform.rs")),
-    ("src/street/model/compare.rs", include_str!("street/model/compare.rs")),
-    ("src/junction/model/compare.rs", include_str!("junction/model/compare.rs")),
-    ("src/junction/vm/compare.rs", include_str!("junction/vm/compare.rs")),
-    ("src/junction/vm/claims.rs", include_str!("junction/vm/claims.rs")),
-    ("src/junction/view/compare.rs", include_str!("junction/view/compare.rs")),
-    ("src/junction/model/eye.rs", include_str!("junction/model/eye.rs")),
-    ("src/junction/vm/eye.rs", include_str!("junction/vm/eye.rs")),
-    ("src/junction/vm/home.rs", include_str!("junction/vm/home.rs")),
-    ("src/junction/view/eye.rs", include_str!("junction/view/eye.rs")),
-    ("src/junction/view/iso/eye.rs", include_str!("junction/view/iso/eye.rs")),
-    ("src/street/model/pieces.rs", include_str!("street/model/pieces.rs")),
-    ("src/street/view/mod.rs", include_str!("street/view/mod.rs")),
-    ("src/street/model/measures.rs", include_str!("street/model/measures.rs")),
-    ("src/street/view/inspector.rs", include_str!("street/view/inspector.rs")),
-    ("src/street/model/mod.rs", include_str!("street/model/mod.rs")),
-    ("src/shared/said.rs", include_str!("shared/said.rs")),
-    ("src/shared/time.rs", include_str!("shared/time.rs")),
-    ("src/shared/sources_view.rs", include_str!("shared/sources_view.rs")),
-    ("src/shared/goals.rs", include_str!("shared/goals.rs")),
-    ("src/shared/goals_view.rs", include_str!("shared/goals_view.rs")),
-    ("src/shared/claims.rs", include_str!("shared/claims.rs")),
-    ("src/shared/claims_page.rs", include_str!("shared/claims_page.rs")),
-    ("src/shared/claims_view.rs", include_str!("shared/claims_view.rs")),
-    ("src/shared/scenarios.rs", include_str!("shared/scenarios.rs")),
-    ("src/shared/scenarios_view.rs", include_str!("shared/scenarios_view.rs")),
-    ("src/shared/compare.rs", include_str!("shared/compare.rs")),
-    ("src/shared/compare_view.rs", include_str!("shared/compare_view.rs")),
-    ("src/street/vm/mod.rs", include_str!("street/vm/mod.rs")),
-    ("src/street/vm/keys.rs", include_str!("street/vm/keys.rs")),
-    ("src/street/view/calming_strip.rs", include_str!("street/view/calming_strip.rs")),
-    ("src/street/view/calming_tools.rs", include_str!("street/view/calming_tools.rs")),
-    ("src/street/view/curb_strip.rs", include_str!("street/view/curb_strip.rs")),
-    ("src/street/view/drawing.rs", include_str!("street/view/drawing.rs")),
-    ("src/street/view/curb_tools.rs", include_str!("street/view/curb_tools.rs")),
-    ("src/street/vm/row.rs", include_str!("street/vm/row.rs")),
-    ("src/street/vm/transform.rs", include_str!("street/vm/transform.rs")),
-    ("src/street/view/stop_tools.rs", include_str!("street/view/stop_tools.rs")),
-    ("src/street/view/green_strip.rs", include_str!("street/view/green_strip.rs")),
-    ("src/street/view/green_tools.rs", include_str!("street/view/green_tools.rs")),
-    ("src/street/view/speed_view.rs", include_str!("street/view/speed_view.rs")),
-    ("src/street/view/piece_list.rs", include_str!("street/view/piece_list.rs")),
-    ("src/street/view/panel_path.rs", include_str!("street/view/panel_path.rs")),
-    ("src/street/vm/add_menu.rs", include_str!("street/vm/add_menu.rs")),
-    ("src/street/vm/level.rs", include_str!("street/vm/level.rs")),
-    ("src/street/vm/plan.rs", include_str!("street/vm/plan.rs")),
-    ("src/city/mod.rs", include_str!("city/mod.rs")),
-    ("src/street/vm/watch.rs", include_str!("street/vm/watch.rs")),
-    ("src/street/mod.rs", include_str!("street/mod.rs")),
-    ("src/street/vm/home.rs", include_str!("street/vm/home.rs")),
-    ("src/street/vm/areas.rs", include_str!("street/vm/areas.rs")),
-    ("src/shared/ends.rs", include_str!("shared/ends.rs")),
-    ("src/shared/iso/format.rs", include_str!("shared/iso/format.rs")),
-    ("src/shared/iso/shading.rs", include_str!("shared/iso/shading.rs")),
-    ("src/shared/iso/paint.rs", include_str!("shared/iso/paint.rs")),
-    ("src/street/view/iso/mod.rs", include_str!("street/view/iso/mod.rs")),
-    ("src/street/view/iso/green.rs", include_str!("street/view/iso/green.rs")),
-    ("src/street/view/iso/markings.rs", include_str!("street/view/iso/markings.rs")),
-    ("src/street/view/iso/paint.rs", include_str!("street/view/iso/paint.rs")),
-    ("src/street/view/iso/symbols.rs", include_str!("street/view/iso/symbols.rs")),
-    ("src/street/view/iso/projection.rs", include_str!("street/view/iso/projection.rs")),
-    ("src/street/view/iso/raised.rs", include_str!("street/view/iso/raised.rs")),
-    ("src/street/view/iso/sign.rs", include_str!("street/view/iso/sign.rs")),
-    ("src/street/view/iso/solids.rs", include_str!("street/view/iso/solids.rs")),
-    ("src/street/view/iso/surface.rs", include_str!("street/view/iso/surface.rs")),
-    ("src/street/view/plan/mod.rs", include_str!("street/view/plan/mod.rs")),
-    ("src/street/view/plan/scale.rs", include_str!("street/view/plan/scale.rs")),
-    ("src/street/view/plan/component.rs", include_str!("street/view/plan/component.rs")),
-    ("src/street/view/plan/hit.rs", include_str!("street/view/plan/hit.rs")),
-    ("src/street/view/scroll.rs", include_str!("street/view/scroll.rs")),
-    ("src/shell/vm.rs", include_str!("shell/vm.rs")),
-    ("src/shell/view.rs", include_str!("shell/view.rs")),
-    ("src/shell/share_view.rs", include_str!("shell/share_view.rs")),
-    ("src/shell/tray.rs", include_str!("shell/tray.rs")),
-    ("src/shell/session.rs", include_str!("shell/session.rs")),
-    ("src/shell/session_view.rs", include_str!("shell/session_view.rs")),
-    ("src/shell/mod.rs", include_str!("shell/mod.rs")),
-    ("src/shell/ports.rs", include_str!("shell/ports.rs")),
-    ("src/project/in_shell.rs", include_str!("project/in_shell.rs")),
-    ("src/project/loading.rs", include_str!("project/loading.rs")),
-    ("src/map/vm/mod.rs", include_str!("map/vm/mod.rs")),
-    ("src/map/vm/areas.rs", include_str!("map/vm/areas.rs")),
-    ("src/map/view/areas_view.rs", include_str!("map/view/areas_view.rs")),
-    ("src/map/view/mod.rs", include_str!("map/view/mod.rs")),
-    ("src/map/vm/overlay.rs", include_str!("map/vm/overlay.rs")),
-    ("src/map/model/mod.rs", include_str!("map/model/mod.rs")),
-    ("src/map/model/editable.rs", include_str!("map/model/editable.rs")),
-    ("src/map/model/corridor.rs", include_str!("map/model/corridor.rs")),
-    ("src/map/vm/selection.rs", include_str!("map/vm/selection.rs")),
-    ("src/map/view/selection_view.rs", include_str!("map/view/selection_view.rs")),
-    ("src/map/model/network.rs", include_str!("map/model/network.rs")),
-    ("src/map/vm/report.rs", include_str!("map/vm/report.rs")),
-    ("src/map/vm/report_review.rs", include_str!("map/vm/report_review.rs")),
-    ("src/map/view/network_view.rs", include_str!("map/view/network_view.rs")),
-    ("src/map/view/details.rs", include_str!("map/view/details.rs")),
-    ("src/map/view/goal_view.rs", include_str!("map/view/goal_view.rs")),
-    ("src/map/mod.rs", include_str!("map/mod.rs")),
-    ("src/map/vm/plan.rs", include_str!("map/vm/plan.rs")),
-    ("src/map/view/home.rs", include_str!("map/view/home.rs")),
-    ("src/map/view/svg.rs", include_str!("map/view/svg.rs")),
-    ("src/place/mod.rs", include_str!("place/mod.rs")),
-    ("src/shared/area.rs", include_str!("shared/area.rs")),
-    ("src/place/gazetteer.rs", include_str!("place/gazetteer.rs")),
-    ("src/place/loader.rs", include_str!("place/loader.rs")),
-    ("src/shared/tiles.rs", include_str!("shared/tiles.rs")),
-    ("src/place/view.rs", include_str!("place/view.rs")),
-    ("src/junction/model/mod.rs", include_str!("junction/model/mod.rs")),
-    ("src/junction/model/read_model.rs", include_str!("junction/model/read_model.rs")),
-    ("src/junction/view/phase_svg.rs", include_str!("junction/view/phase_svg.rs")),
-    ("src/junction/model/actuation.rs", include_str!("junction/model/actuation.rs")),
-    ("src/junction/model/bicycles.rs", include_str!("junction/model/bicycles.rs")),
-    ("src/junction/model/calls.rs", include_str!("junction/model/calls.rs")),
-    ("src/junction/model/control.rs", include_str!("junction/model/control.rs")),
-    ("src/junction/model/signal.rs", include_str!("junction/model/signal.rs")),
-    ("src/junction/model/plans.rs", include_str!("junction/model/plans.rs")),
-    ("src/junction/model/preemption.rs", include_str!("junction/model/preemption.rs")),
-    ("src/junction/model/transit.rs", include_str!("junction/model/transit.rs")),
-    ("src/junction/vm/text.rs", include_str!("junction/vm/text.rs")),
-    ("src/junction/view/turns.rs", include_str!("junction/view/turns.rs")),
-    ("src/junction/model/turbo.rs", include_str!("junction/model/turbo.rs")),
-    ("src/junction/model/turbo_ring.rs", include_str!("junction/model/turbo_ring.rs")),
-    ("src/junction/model/turbo_spiral.rs", include_str!("junction/model/turbo_spiral.rs")),
-    ("src/junction/vm/mod.rs", include_str!("junction/vm/mod.rs")),
-    ("src/junction/vm/watch.rs", include_str!("junction/vm/watch.rs")),
-    ("src/junction/vm/keys.rs", include_str!("junction/vm/keys.rs")),
-    ("src/junction/mod.rs", include_str!("junction/mod.rs")),
-    ("src/junction/view/mod.rs", include_str!("junction/view/mod.rs")),
-    ("src/junction/view/page.rs", include_str!("junction/view/page.rs")),
-    ("src/junction/view/notes.rs", include_str!("junction/view/notes.rs")),
-    ("src/junction/view/drawing.rs", include_str!("junction/view/drawing.rs")),
-    ("src/junction/view/iso/mod.rs", include_str!("junction/view/iso/mod.rs")),
-    ("src/junction/view/iso/build.rs", include_str!("junction/view/iso/build.rs")),
-    ("src/junction/view/iso/scene.rs", include_str!("junction/view/iso/scene.rs")),
-    ("src/junction/view/iso_marks.rs", include_str!("junction/view/iso_marks.rs")),
-    ("src/junction/view/inspector.rs", include_str!("junction/view/inspector.rs")),
-    ("src/city/binding.rs", include_str!("city/binding.rs")),
-    ("src/city/import.rs", include_str!("city/import.rs")),
-    ("src/city/keys.rs", include_str!("city/keys.rs")),
-    ("src/city/model.rs", include_str!("city/model.rs")),
-    ("src/city/model/neighbours.rs", include_str!("city/model/neighbours.rs")),
-    ("src/city/model/network_read.rs", include_str!("city/model/network_read.rs")),
-    ("src/city/edits.rs", include_str!("city/edits.rs")),
-    ("src/junction/model/beyond.rs", include_str!("junction/model/beyond.rs")),
-    ("src/junction/model/curbside.rs", include_str!("junction/model/curbside.rs")),
-    ("src/junction/view/figure.rs", include_str!("junction/view/figure.rs")),
-    ("src/junction/model/stops.rs", include_str!("junction/model/stops.rs")),
-    ("src/junction/view/frame.rs", include_str!("junction/view/frame.rs")),
-    ("src/junction/model/geometry.rs", include_str!("junction/model/geometry.rs")),
-    ("src/junction/model/paths.rs", include_str!("junction/model/paths.rs")),
-    ("src/map/vm/camera.rs", include_str!("map/vm/camera.rs")),
-    ("src/project/context.rs", include_str!("project/context.rs")),
-    ("src/project/getting.rs", include_str!("project/getting.rs")),
-    ("src/project/migrate.rs", include_str!("project/migrate.rs")),
-    ("src/project/mod.rs", include_str!("project/mod.rs")),
-    ("src/project/model.rs", include_str!("project/model.rs")),
-    ("src/project/text.rs", include_str!("project/text.rs")),
-    ("src/project/view.rs", include_str!("project/view.rs")),
-    ("src/project/vm.rs", include_str!("project/vm.rs")),
-    ("src/share/links.rs", include_str!("share/links.rs")),
-    ("src/share/mod.rs", include_str!("share/mod.rs")),
-    ("src/share/model.rs", include_str!("share/model.rs")),
-    ("src/share/text.rs", include_str!("share/text.rs")),
-    ("src/share/view.rs", include_str!("share/view.rs")),
-    ("src/share/vm.rs", include_str!("share/vm.rs")),
-    ("src/timeline/mod.rs", include_str!("timeline/mod.rs")),
-    ("src/timeline/model.rs", include_str!("timeline/model.rs")),
-    ("src/timeline/text.rs", include_str!("timeline/text.rs")),
-    ("src/timeline/view.rs", include_str!("timeline/view.rs")),
-    ("src/timeline/vm.rs", include_str!("timeline/vm.rs")),
-    ("src/timeline/work.rs", include_str!("timeline/work.rs")),
-    ("src/city/projection.rs", include_str!("city/projection.rs")),
-    ("src/city/scenario.rs", include_str!("city/scenario.rs")),
+    "presentation/mod.rs",
+    "presentation/figure_svg.rs",
+    "presentation/keys.rs",
+    "presentation/model.rs",
+    "presentation/offline_view.rs",
+    "presentation/offline_vm.rs",
+    "presentation/photos.rs",
+    "presentation/present.rs",
+    "presentation/present_view.rs",
+    "presentation/text.rs",
+    "presentation/view.rs",
+    "presentation/vm.rs",
+    "archive/mod.rs",
+    "archive/model.rs",
+    "archive/text.rs",
+    "archive/view.rs",
+    "archive/vm.rs",
+    "standards/mod.rs",
+    "standards/model.rs",
+    "standards/shipped.rs",
+    "standards/text.rs",
+    "standards/view.rs",
+    "standards/vm.rs",
+    "street/model/profile.rs",
+    "account/mod.rs",
+    "account/text.rs",
+    "account/view.rs",
+    "account/vm.rs",
+    "restriction/draw.rs",
+    "restriction/mod.rs",
+    "restriction/model.rs",
+    "restriction/on_street.rs",
+    "street/model/claims.rs",
+    "junction/model/claims.rs",
+    "street/model/calming.rs",
+    "street/model/curb.rs",
+    "street/model/green.rs",
+    "street/model/stop.rs",
+    "street/model/stop_end.rs",
+    "street/model/zones.rs",
+    "street/model/pick.rs",
+    "street/vm/text.rs",
+    "sync/local.rs",
+    "city/records.rs",
+    "restriction/records.rs",
+    "timeline/records.rs",
+    "presentation/records.rs",
+    "standards/records.rs",
+    "project/records.rs",
+    "sync/source.rs",
+    "sync/hub.rs",
+    "sync/mod.rs",
+    "sync/text.rs",
+    "sync/vm.rs",
+    "sync/model.rs",
+    "street/view/notes.rs",
+    "street/view/notes_tray.rs",
+    "street/view/osm_source.rs",
+    "junction/view/notes_tray.rs",
+    "junction/view/signal_folds.rs",
+    "street/vm/impact.rs",
+    "street/vm/compare.rs",
+    "street/vm/claims.rs",
+    "street/view/compare.rs",
+    "street/model/walk.rs",
+    "street/vm/eye.rs",
+    "street/view/eye.rs",
+    "shared/eye_view.rs",
+    "street/view/page.rs",
+    "street/view/add_menu.rs",
+    "street/view/transform.rs",
+    "street/model/compare.rs",
+    "junction/model/compare.rs",
+    "junction/vm/compare.rs",
+    "junction/vm/claims.rs",
+    "junction/view/compare.rs",
+    "junction/model/eye.rs",
+    "junction/vm/eye.rs",
+    "junction/vm/home.rs",
+    "junction/view/eye.rs",
+    "junction/view/iso/eye.rs",
+    "street/model/pieces.rs",
+    "street/view/mod.rs",
+    "street/model/measures.rs",
+    "street/view/inspector.rs",
+    "street/model/mod.rs",
+    "shared/said.rs",
+    "shared/time.rs",
+    "shared/sources_view.rs",
+    "shared/goals.rs",
+    "shared/goals_view.rs",
+    "shared/claims.rs",
+    "shared/claims_page.rs",
+    "shared/claims_view.rs",
+    "shared/scenarios.rs",
+    "shared/scenarios_view.rs",
+    "shared/compare.rs",
+    "shared/compare_view.rs",
+    "street/vm/mod.rs",
+    "street/vm/keys.rs",
+    "street/view/calming_strip.rs",
+    "street/view/calming_tools.rs",
+    "street/view/curb_strip.rs",
+    "street/view/drawing.rs",
+    "street/view/curb_tools.rs",
+    "street/vm/row.rs",
+    "street/vm/transform.rs",
+    "street/view/stop_tools.rs",
+    "street/view/green_strip.rs",
+    "street/view/green_tools.rs",
+    "street/view/speed_view.rs",
+    "street/view/piece_list.rs",
+    "street/view/panel_path.rs",
+    "street/vm/add_menu.rs",
+    "street/vm/level.rs",
+    "street/vm/plan.rs",
+    "city/mod.rs",
+    "street/vm/watch.rs",
+    "street/mod.rs",
+    "street/vm/home.rs",
+    "street/vm/areas.rs",
+    "shared/ends.rs",
+    "shared/iso/format.rs",
+    "shared/iso/shading.rs",
+    "shared/iso/paint.rs",
+    "street/view/iso/mod.rs",
+    "street/view/iso/green.rs",
+    "street/view/iso/markings.rs",
+    "street/view/iso/paint.rs",
+    "street/view/iso/symbols.rs",
+    "street/view/iso/projection.rs",
+    "street/view/iso/raised.rs",
+    "street/view/iso/sign.rs",
+    "street/view/iso/solids.rs",
+    "street/view/iso/surface.rs",
+    "street/view/plan/mod.rs",
+    "street/view/plan/scale.rs",
+    "street/view/plan/component.rs",
+    "street/view/plan/hit.rs",
+    "street/view/scroll.rs",
+    "shell/vm.rs",
+    "shell/view.rs",
+    "shell/share_view.rs",
+    "shell/tray.rs",
+    "shell/session.rs",
+    "shell/session_view.rs",
+    "shell/mod.rs",
+    "shell/ports.rs",
+    "project/in_shell.rs",
+    "project/loading.rs",
+    "map/vm/mod.rs",
+    "map/vm/areas.rs",
+    "map/view/areas_view.rs",
+    "map/view/mod.rs",
+    "map/vm/overlay.rs",
+    "map/model/mod.rs",
+    "map/model/editable.rs",
+    "map/model/corridor.rs",
+    "map/vm/selection.rs",
+    "map/view/selection_view.rs",
+    "map/model/network.rs",
+    "map/vm/report.rs",
+    "map/vm/report_review.rs",
+    "map/view/network_view.rs",
+    "map/view/details.rs",
+    "map/view/goal_view.rs",
+    "map/mod.rs",
+    "map/vm/plan.rs",
+    "map/view/home.rs",
+    "map/view/svg.rs",
+    "place/mod.rs",
+    "shared/area.rs",
+    "place/gazetteer.rs",
+    "place/loader.rs",
+    "shared/tiles.rs",
+    "place/view.rs",
+    "junction/model/mod.rs",
+    "junction/model/read_model.rs",
+    "junction/view/phase_svg.rs",
+    "junction/model/actuation.rs",
+    "junction/model/bicycles.rs",
+    "junction/model/calls.rs",
+    "junction/model/control.rs",
+    "junction/model/signal.rs",
+    "junction/model/plans.rs",
+    "junction/model/preemption.rs",
+    "junction/model/transit.rs",
+    "junction/vm/text.rs",
+    "junction/view/turns.rs",
+    "junction/model/turbo.rs",
+    "junction/model/turbo_ring.rs",
+    "junction/model/turbo_spiral.rs",
+    "junction/vm/mod.rs",
+    "junction/vm/watch.rs",
+    "junction/vm/keys.rs",
+    "junction/mod.rs",
+    "junction/view/mod.rs",
+    "junction/view/page.rs",
+    "junction/view/notes.rs",
+    "junction/view/drawing.rs",
+    "junction/view/iso/mod.rs",
+    "junction/view/iso/build.rs",
+    "junction/view/iso/scene.rs",
+    "junction/view/iso_marks.rs",
+    "junction/view/inspector.rs",
+    "city/binding.rs",
+    "city/import.rs",
+    "city/keys.rs",
+    "city/model.rs",
+    "city/model/neighbours.rs",
+    "city/model/network_read.rs",
+    "city/edits.rs",
+    "junction/model/beyond.rs",
+    "junction/model/curbside.rs",
+    "junction/view/figure.rs",
+    "junction/model/stops.rs",
+    "junction/view/frame.rs",
+    "junction/model/geometry.rs",
+    "junction/model/paths.rs",
+    "map/vm/camera.rs",
+    "project/context.rs",
+    "project/getting.rs",
+    "project/migrate.rs",
+    "project/mod.rs",
+    "project/model.rs",
+    "project/text.rs",
+    "project/view.rs",
+    "project/vm.rs",
+    "share/links.rs",
+    "share/mod.rs",
+    "share/model.rs",
+    "share/text.rs",
+    "share/view.rs",
+    "share/vm.rs",
+    "timeline/mod.rs",
+    "timeline/model.rs",
+    "timeline/text.rs",
+    "timeline/view.rs",
+    "timeline/vm.rs",
+    "timeline/work.rs",
+    "city/projection.rs",
+    "city/scenario.rs",
 ];
 
 /// Attributes whose value is text a person reads (also as `attr:<name>`).
@@ -587,11 +590,23 @@ fn offenders(src: &str) -> Vec<(usize, String)> {
     out
 }
 
+/// The files of `list`, each with its text in `sources`. One that no editor crate has is a panic.
+fn listed_in<'a>(list: &[&'a str], sources: &guard_sources::Sources) -> Vec<(&'a str, String)> {
+    let text = |file: &&'a str| (*file, sources.get(*file).unwrap_or_else(|| panic!("MIGRATED names {file}, which no editor crate has")).clone());
+    list.iter().map(text).collect()
+}
+
+/// The files of `MIGRATED`, each with its text.
+fn migrated() -> Vec<(&'static str, String)> {
+    listed_in(MIGRATED, &guard_sources::sources())
+}
+
 #[test]
 fn migrated_files_have_no_hardcoded_text() {
     let mut found = Vec::new();
-    for (path, src) in MIGRATED {
-        found.extend(offenders(src).into_iter().map(|(line, lit)| format!("{path}:{line}: {lit:?}")));
+    for (file, src) in migrated() {
+        let path = guard_sources::path(file);
+        found.extend(offenders(&src).into_iter().map(|(line, lit)| format!("{path}:{line}: {lit:?}")));
     }
     assert!(found.is_empty(), "text still in the code:\n{}", found.join("\n"));
 }
@@ -907,7 +922,6 @@ const NOT_MESSAGE_IDS: &[(&str, &str)] = &[
     ("transform-slot", "the id of the element of the street page the Transform dialog mounts into"),
     ("transform-btn", "the id of the street page's Transform button, which the focus returns to when the dialog closes"),
     ("transform-choices", "the id of the Transform dialog's list of choices, which takes the focus when the dialog opens"),
-    ("h-drawing", "the id of the street drawing's heading"),
     ("iso-ground", "the CSS class of the 2.5D's ground polygon (street/view/iso/mod.rs)"),
     ("iso-section", "the CSS class of a section of the 2.5D (street/view/iso/mod.rs)"),
     ("iso-sign-panel", "the CSS class of a sign's panel in the 2.5D (street/view/iso/sign.rs)"),
@@ -1019,11 +1033,13 @@ fn every_message_id_used_in_a_migrated_file_exists_in_both_languages() {
     use crate::shared::i18n::Locale;
     let mut found = Vec::new();
     // The scan must be seeing the keys (a scan that finds none passes for nothing).
-    let seen: usize = MIGRATED.iter().map(|(_, src)| message_ids(src).len()).sum();
+    let migrated = migrated();
+    let seen: usize = migrated.iter().map(|(_, src)| message_ids(src).len()).sum();
     assert!(seen > 450, "only {seen} message ids seen in the migrated files");
     for locale in [Locale::En, Locale::FrCa] {
         let i18n = crate::i18n_for(locale);
-        for (path, src) in MIGRATED {
+        for (file, src) in &migrated {
+            let path = guard_sources::path(file);
             found.extend(unknown_ids(src, &i18n, locale).into_iter().map(|(line, id)| format!("{path}:{line}: {id:?} is not a message in {}", locale.tag())));
         }
     }
@@ -1046,40 +1062,42 @@ fn dead_entries<'a>(entries: &'a [(&'a str, &'a str)], sources: &[&str]) -> Vec<
     entries.iter().map(|(l, _)| *l).filter(|l| !seen.contains(*l)).collect()
 }
 
-fn migrated_sources() -> Vec<&'static str> {
-    MIGRATED.iter().map(|(_, src)| *src).collect()
+/// The slices whose every file is in `MIGRATED` or `LEFT_OUT`.
+const TRANSLATED: &[&str] =
+    &["account", "archive", "map", "place", "junction", "city", "restriction", "sync", "project", "timeline", "standards", "share", "presentation"];
+
+/// The files of `slices` in `sources` that are in neither list. A slice that no editor crate has a file of is a panic.
+fn unlisted<'a>(sources: &'a guard_sources::Sources, slices: &[&str], migrated: &[&str], left_out: &[(&str, &str)]) -> Vec<&'a str> {
+    let listed = |file: &str| migrated.contains(&file) || left_out.iter().any(|(name, _)| *name == file);
+    let mut out = Vec::new();
+    for &slice in slices {
+        let mut files = sources.keys().filter(|file| file.split_once('/').is_some_and(|(folder, _)| folder == slice)).peekable();
+        assert!(files.peek().is_some(), "no editor crate has a file of {slice}/");
+        out.extend(files.map(String::as_str).filter(|file| !listed(file)));
+    }
+    out
 }
 
-/// Every `.rs` file under `dir` (relative to the crate root), as `src/...` paths.
-fn rust_files(dir: &std::path::Path, out: &mut Vec<String>) {
-    for entry in std::fs::read_dir(dir).unwrap() {
-        let path = entry.unwrap().path();
-        if path.is_dir() {
-            rust_files(&path, out);
-        } else if path.extension().is_some_and(|e| e == "rs") {
-            let rel = path.strip_prefix(env!("CARGO_MANIFEST_DIR")).unwrap();
-            out.push(rel.to_string_lossy().replace('\\', "/"));
-        }
-    }
+/// The files of `left_out` that no editor crate has.
+fn gone<'a>(left_out: &[(&'a str, &str)], sources: &guard_sources::Sources) -> Vec<&'a str> {
+    left_out.iter().map(|(name, _)| *name).filter(|name| !sources.contains_key(*name)).collect()
 }
 
 #[test]
 fn every_file_of_the_translated_slices_is_scanned_or_left_out_with_a_reason() {
-    let mut files = Vec::new();
-    for slice in ["account", "archive", "map", "place", "junction", "city", "restriction", "sync", "project", "timeline", "standards", "share", "presentation"]
-    {
-        rust_files(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(slice), &mut files);
-    }
-    let unlisted: Vec<_> = files.iter().filter(|f| !MIGRATED.iter().chain(LEFT_OUT).any(|(name, _)| name == f)).collect();
+    let sources = guard_sources::sources();
+    let unlisted: Vec<String> = unlisted(&sources, TRANSLATED, MIGRATED, LEFT_OUT).into_iter().map(guard_sources::path).collect();
     assert!(unlisted.is_empty(), "add to MIGRATED, or to LEFT_OUT with a reason: {unlisted:?}");
-    let gone: Vec<_> = LEFT_OUT.iter().filter(|(name, _)| !std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(name).exists()).collect();
+    let gone = gone(LEFT_OUT, &sources);
     assert!(gone.is_empty(), "LEFT_OUT names files that do not exist: {gone:?}");
 }
 
 #[test]
 fn no_allowed_literal_or_non_message_id_is_dead() {
-    assert_eq!(dead_entries(ALLOWED_LITERALS, &migrated_sources()), Vec::<&str>::new(), "ALLOWED_LITERALS entries that no migrated file has");
-    assert_eq!(dead_entries(NOT_MESSAGE_IDS, &migrated_sources()), Vec::<&str>::new(), "NOT_MESSAGE_IDS entries that no migrated file has");
+    let migrated = migrated();
+    let sources: Vec<&str> = migrated.iter().map(|(_, src)| src.as_str()).collect();
+    assert_eq!(dead_entries(ALLOWED_LITERALS, &sources), Vec::<&str>::new(), "ALLOWED_LITERALS entries that no migrated file has");
+    assert_eq!(dead_entries(NOT_MESSAGE_IDS, &sources), Vec::<&str>::new(), "NOT_MESSAGE_IDS entries that no migrated file has");
     for (l, reason) in ALLOWED_LITERALS.iter().chain(NOT_MESSAGE_IDS) {
         assert!(!reason.trim().is_empty(), "{l:?} has no reason");
     }
@@ -1205,5 +1223,58 @@ mod tests {
     #[test]
     fn it_leaves_test_items_alone_when_collecting_keys() {
         assert_eq!(message_ids("#[cfg(test)]\nmod t { fn f() { let a = \"made-up\"; } }").len(), 0);
+    }
+
+    /// Two crates of fixtures: a slice split between `upper` and `lower`, as a feature crate would hold one.
+    fn two_crates(test: &str) -> crate::guard_sources::Sources {
+        let dir = crate::guard_sources::tests::crates_with(
+            test,
+            &[
+                ("upper/src/lib.rs", ""),
+                ("upper/src/map/mod.rs", "upper"),
+                ("lower/src/lib.rs", ""),
+                ("lower/src/map/model.rs", "lower"),
+                ("lower/src/map/fresh.rs", ""),
+            ],
+        );
+        let sources = crate::guard_sources::read(&dir, &["upper", "lower"]);
+        std::fs::remove_dir_all(dir).unwrap();
+        sources
+    }
+
+    #[test]
+    fn a_listed_file_is_found_in_whichever_crate_holds_it() {
+        let found = listed_in(&["map/mod.rs", "map/model.rs"], &two_crates("i18n-listed"));
+        assert_eq!(found, [("map/mod.rs", "upper".to_string()), ("map/model.rs", "lower".to_string())]);
+    }
+
+    #[test]
+    fn a_new_file_of_a_translated_slice_in_a_second_crate_is_in_neither_list() {
+        let sources = two_crates("i18n-unlisted");
+        assert_eq!(unlisted(&sources, &["map"], &["map/mod.rs"], &[("map/model.rs", "reason")]), ["map/fresh.rs"]);
+    }
+
+    #[test]
+    #[should_panic(expected = "no editor crate has a file of sync/")]
+    fn a_translated_slice_no_crate_has_fails() {
+        unlisted(&two_crates("i18n-slice"), &["sync"], &[], &[]);
+    }
+
+    #[test]
+    #[should_panic(expected = "MIGRATED names map/gone.rs, which no editor crate has")]
+    fn a_listed_file_no_crate_has_fails() {
+        listed_in(&["map/mod.rs", "map/gone.rs"], &two_crates("i18n-gone"));
+    }
+
+    #[test]
+    fn a_left_out_file_no_crate_has_is_found() {
+        let sources = two_crates("i18n-left-out");
+        assert_eq!(gone(&[("map/model.rs", "r"), ("map/gone.rs", "r")], &sources), ["map/gone.rs"]);
+    }
+
+    #[test]
+    fn the_guard_scans_as_many_files_as_before() {
+        let files: std::collections::BTreeSet<&str> = migrated().into_iter().map(|(file, _)| file).collect();
+        assert!(files.len() >= 242, "only {} files are scanned for wording", files.len());
     }
 }

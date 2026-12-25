@@ -190,23 +190,39 @@ fn field(
     .into_any()
 }
 
+/// The words round a [`Combobox`]'s field.
+#[derive(Clone, Copy)]
+pub struct ComboWords {
+    pub label: Signal<String>,
+    pub hint: Signal<String>,
+    pub error: Signal<Option<String>>,
+}
+
+/// What a [`Combobox`] tells its caller.
+#[derive(Clone, Copy)]
+pub struct ComboEvents {
+    /// What was typed (the empty text when Escape clears the field).
+    pub on_input: Callback<String>,
+    /// The id of the option chosen, which closes the list.
+    pub on_pick: Callback<String>,
+    /// Asks for the options as the list is opened (focus, press, Down or typing), and may ask again while it is open.
+    pub on_open: Callback<()>,
+}
+
 /// A labelled text field with a list of options under it. The options are the caller's, already filtered; `status` says
-/// what there is to say about them, such as why there are none. `text` is the caller's too: `on_input` tells what was
-/// typed (the empty text when Escape clears the field) and `on_pick` the id of the option chosen, which closes the list.
-/// `on_open` asks for the options as the list is opened (focus, press, Down or typing), and may ask again while it is open.
+/// what there is to say about them, such as why there are none. `text` is the caller's too: `events` tells what was
+/// typed and picked.
 #[component]
 pub fn Combobox(
     id: &'static str,
-    label: Signal<String>,
-    hint: Signal<String>,
-    error: Signal<Option<String>>,
+    words: ComboWords,
     text: Signal<String>,
     options: Signal<Vec<ComboOption>>,
     status: Signal<String>,
-    on_input: Callback<String>,
-    on_pick: Callback<String>,
-    on_open: Callback<()>,
+    events: ComboEvents,
 ) -> impl IntoView {
+    let ComboWords { label, hint, error } = words;
+    let ComboEvents { on_input, on_pick, on_open } = events;
     field(id, label, hint, error, text, status, Combo::new(options, on_input, on_pick, on_open))
 }
 

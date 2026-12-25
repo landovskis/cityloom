@@ -1,7 +1,9 @@
 //! The large slices keep their files in `model/`, `vm/` and `view/`: at a slice's root only `mod.rs`, `i18n/` and
-//! `CLAUDE.md`.
+//! `CLAUDE.md`, in every editor crate that has a folder of the slice.
 
 use std::path::{Path, PathBuf};
+
+use crate::guard_sources::{self, tests::crates_with};
 
 pub(crate) const LAYERED: &[&str] = &["street", "junction", "map"];
 const ROOT_DIRS: &[&str] = &["model", "vm", "view", "i18n"];
@@ -26,11 +28,26 @@ fn strays(dir: &Path) -> Vec<String> {
     stray
 }
 
+/// The strays at the root of each of `folders`, the folders of `slice` (`guard_sources::slice_dirs`), that has any, each
+/// with its path from the repository's root. No folder at all is a panic.
+fn stray_folders(folders: Vec<PathBuf>, slice: &str) -> Vec<(String, Vec<String>)> {
+    assert!(!folders.is_empty(), "no editor crate has {slice}/");
+    folders
+        .into_iter()
+        .map(|folder| {
+            // `<dir>/<crate>/src/<slice>`
+            let krate = folder.ancestors().nth(2).and_then(Path::file_name).unwrap().to_str().unwrap();
+            (format!("crates/{krate}/src/{slice}/"), strays(&folder))
+        })
+        .filter(|(_, stray)| !stray.is_empty())
+        .collect()
+}
+
 #[test]
 fn layered_slices_keep_their_files_in_model_vm_and_view() {
     for slice in LAYERED {
-        let stray = strays(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(slice));
-        assert!(stray.is_empty(), "{slice}/ holds {stray:?} at its root; each belongs in model/, vm/ or view/");
+        let found = stray_folders(guard_sources::slice_dirs(slice), slice);
+        assert!(found.is_empty(), "{found:?} at a slice's root; each belongs in model/, vm/ or view/");
     }
 }
 
@@ -60,4 +77,21 @@ fn a_hidden_file_at_a_slice_root_is_not_a_stray() {
     let dir = slice_with("hidden", &["mod.rs", "model/", ".DS_Store", ".mod.rs.swp"]);
     assert_eq!(strays(&dir), Vec::<String>::new(), "files the system or an editor leaves are not the slice's");
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_stray_is_found_in_whichever_crate_holds_the_slice() {
+    let dir = crates_with(
+        "layout",
+        &[("upper/src/street/vm/mod.rs", ""), ("lower/src/street/model/mod.rs", ""), ("lower/src/street/pieces.rs", ""), ("other/src/lib.rs", "")],
+    );
+    let found = stray_folders(guard_sources::slice_dirs_in(&dir, &["upper", "lower", "other"], "street"), "street");
+    assert_eq!(found, [("crates/lower/src/street/".to_string(), vec!["pieces.rs".to_string()])]);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+#[should_panic(expected = "no editor crate has map/")]
+fn a_layered_slice_no_crate_has_is_a_panic() {
+    stray_folders(guard_sources::slice_dirs("nothing"), "map");
 }

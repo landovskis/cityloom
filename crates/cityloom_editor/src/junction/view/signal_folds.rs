@@ -119,7 +119,7 @@ mod tests {
     use crate::shared::i18n::Locale;
 
     fn en() -> std::rc::Rc<crate::shared::i18n::I18n> {
-        crate::i18n_for(Locale::En)
+        crate::shared::testing::i18n_for(Locale::En)
     }
 
     fn at(j: &Junction, bearing: i32) -> u32 {
@@ -261,7 +261,7 @@ mod tests {
 
     #[test]
     fn the_folds_speak_french() {
-        let fr = crate::i18n_for(Locale::FrCa);
+        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
         let mut j = Junction::new(0);
         let v = j.view();
         let none = set_line(SignalFold::Calls, &v, &fr);

@@ -5,7 +5,7 @@
 
 use std::rc::Rc;
 
-use cityloom_ui::{NumberField, RadioGroup, RadioOption, Section, Stepper, tick};
+use cityloom_ui::{FieldNames, NumberField, RadioGroup, RadioNaming, RadioOption, Section, StepButton, Stepper, Unit, tick};
 use design_system_cityloom::{DataTable, Fold};
 use leptos::prelude::*;
 use leptos::web_sys::{HtmlElement, HtmlInputElement, HtmlSelectElement};
@@ -216,7 +216,7 @@ fn num_view(w: Watch, n: Num, on_step: Rc<dyn Fn(i32)>, on_set: Box<dyn Fn(f64)>
     let described_by = Signal::derive(move || (!note.get().is_empty()).then(|| described.clone()));
     let field = view! {
         <Stepper less=minus more=plus on_step=step>
-            <NumberField value=value unit=tag commit=commit on_step=step labelled_by=id described_by=described_by long_unit=true/>
+            <NumberField value=value unit=Unit { word: tag, marks_long: true } commit=commit on_step=step names=FieldNames::default().labelled_by(id).described_by(described_by)/>
         </Stepper>
         {hint_with_id(note, hint_id)}
     };
@@ -327,7 +327,7 @@ fn turbo_layout(w: Watch) -> impl IntoView {
                 choose=Callback::new(move |(layout, _): Choice| {
                     w.choose_turbo(layout);
                 })
-                labelled_by="i-h-turbo"
+                naming=RadioNaming::default().labelled_by("i-h-turbo")
             />
         },
     )
@@ -344,10 +344,8 @@ fn turbo_size(w: Watch) -> impl IntoView {
         "jn-insp-turbo-size",
         view! {
             <Stepper
-                less=Signal::derive(words(w, "jn-insp-turbo-smaller"))
-                more=Signal::derive(words(w, "jn-insp-turbo-larger"))
-                less_off=Signal::derive(move || !can_smaller())
-                more_off=Signal::derive(move || !can_larger())
+                less=StepButton::from(Signal::derive(words(w, "jn-insp-turbo-smaller"))).off(Signal::derive(move || !can_smaller()))
+                more=StepButton::from(Signal::derive(words(w, "jn-insp-turbo-larger"))).off(Signal::derive(move || !can_larger()))
                 on_step=Callback::new(move |dir| {
                     w.edit(|j| j.step_turbo_size(dir));
                 })
@@ -688,11 +686,14 @@ fn focus_current() {
     crate::shared::focus::after_press(PATH_CURRENT);
 }
 
+/// A step of the path: what it says, and where its button goes; none for the last.
+type PathStep = (Box<dyn Fn() -> String + Send + Sync>, Option<Target>);
+
 /// The path from the junction to what is chosen: Junction › a street › its crossing or one of its lanes, or Junction ›
 /// a corner, the bus lane or the cycle track. Each step before the last is a button to that level.
 fn path(w: Watch, kind: Option<&'static str>, uid: u32, lane: usize) -> AnyView {
     let street = move || w.arm(uid, |a| w.say(&a.street)).unwrap_or_default();
-    let mut steps: Vec<(Box<dyn Fn() -> String + Send + Sync>, Option<Target>)> = vec![(Box::new(move || w.tr("jn-path-junction")), Some(Target::None))];
+    let mut steps: Vec<PathStep> = vec![(Box::new(move || w.tr("jn-path-junction")), Some(Target::None))];
     match kind {
         Some("arm") => steps.push((Box::new(street), None)),
         Some("crossing") => {
@@ -1066,17 +1067,23 @@ fn coded(w: Watch, code: &str, key: &str) -> String {
     if code.is_empty() { w.tr(key) } else { tr(w, "jn-insp-coded", Args::new().str("code", code.to_string()).str("name", w.tr(key))) }
 }
 
-/// A list of items to choose one from, by position in a catalogue; `label` is the message of its name.
-fn choice(
-    w: Watch,
+/// A list of measures: the key its name's id is made of, the message of its name, and the catalogue's items.
+struct MeasureList {
     key: &'static str,
     label: &'static str,
     items: &'static [Item],
+}
+
+/// A list of items to choose one from, by position in a catalogue.
+fn choice(
+    w: Watch,
+    list: MeasureList,
     current: impl Fn(&crate::junction::model::read_model::TransitView) -> usize + Send + Sync + Copy + 'static,
     out: impl Fn(&crate::junction::model::read_model::TransitView, usize) -> bool + Send + Sync + Copy + 'static,
     set: impl Fn(&mut Junction, usize) -> bool + Copy + 'static,
     uid: u32,
 ) -> impl IntoView {
+    let MeasureList { key, label, items } = list;
     let id = format!("i-h-{key}");
     let labelled = id.clone();
     view! {
@@ -1201,9 +1208,9 @@ fn transit_section(w: Watch, uid: u32) -> impl IntoView {
                     move || { w.edit(|j| j.set_bus_lane(uid, !bus_lane())); },
                 )}
             </ul>
-            {choice(w, "approach", "jn-insp-approach", &APPROACHES, |t| t.approach, |t, i| t.approaches_out.contains(&i), move |j, i| j.set_approach(uid, i), uid)}
-            {choice(w, "stop", "jn-insp-stop", &STOPS, |t| t.stop, |_, _| false, move |j, i| j.set_stop(uid, i), uid)}
-            {choice(w, "rule", "jn-insp-rule", &RULES, |t| t.rule, |_, _| false, move |j, i| j.set_rule(uid, i), uid)}
+            {choice(w, MeasureList { key: "approach", label: "jn-insp-approach", items: &APPROACHES }, |t| t.approach, |t, i| t.approaches_out.contains(&i), move |j, i| j.set_approach(uid, i), uid)}
+            {choice(w, MeasureList { key: "stop", label: "jn-insp-stop", items: &STOPS }, |t| t.stop, |_, _| false, move |j, i| j.set_stop(uid, i), uid)}
+            {choice(w, MeasureList { key: "rule", label: "jn-insp-rule", items: &RULES }, |t| t.rule, |_, _| false, move |j, i| j.set_rule(uid, i), uid)}
             <ul class="opts">
                 {option_btn(
                     filter,
@@ -1445,8 +1452,7 @@ fn pattern_group(w: Watch, i: usize) -> impl IntoView {
                     focus_after_swap(pattern_id(i, pattern));
                 }
             })
-            id=format!("sig-pattern-{i}")
-            label=Signal::derive(label)
+            naming=RadioNaming::default().id(format!("sig-pattern-{i}")).label(Signal::derive(label))
             class="opts phase-patterns"
         />
     }
@@ -2010,9 +2016,7 @@ fn calls_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
                         choose=Callback::new(move |choice| {
                             w.set_detection(uid, choice);
                         })
-                        id=group
-                        labelled_by=named_by
-                        described_by=described_by
+                        naming=RadioNaming::default().id(group).labelled_by(named_by).described_by(described_by)
                         class="opts call-detect"
                     />
                     <p class="insp-range" id=help>{help_text}</p>
@@ -2220,9 +2224,7 @@ fn actuation_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
                         choose=Callback::new(move |on| {
                             w.set_actuated(uid, on);
                         })
-                        id=group
-                        labelled_by=named_by
-                        described_by=described_by
+                        naming=RadioNaming::default().id(group).labelled_by(named_by).described_by(described_by)
                         class="opts act-mode"
                     />
                     <p class="insp-range" id=status_id>{status}</p>
@@ -2525,9 +2527,7 @@ fn bikes_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
                         choose=Callback::new(move |detection| {
                             w.set_bike_detection(uid, detection);
                         })
-                        id=group
-                        labelled_by=named_by
-                        described_by=described_by
+                        naming=RadioNaming::default().id(group).labelled_by(named_by).described_by(described_by)
                         class="opts bike-mode"
                     />
                     <p class="insp-range" id=status_id>{status}</p>
@@ -2708,9 +2708,7 @@ fn priority_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
                         choose=Callback::new(move |choice| {
                             w.set_transit_priority(uid, choice);
                         })
-                        id=group
-                        labelled_by=named_by
-                        described_by=described_by
+                        naming=RadioNaming::default().id(group).labelled_by(named_by).described_by(described_by)
                         class="opts transit-mode"
                     />
                     <p class="insp-range" id=status_id>{status}</p>
@@ -2887,9 +2885,7 @@ fn preemption_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
                         choose=Callback::new(move |choice| {
                             w.set_preemption(uid, choice);
                         })
-                        id=group
-                        labelled_by=named_by
-                        described_by=described_by
+                        naming=RadioNaming::default().id(group).labelled_by(named_by).described_by(described_by)
                         class="opts preempt-mode"
                     />
                     <p class="insp-range" id=status_id>{status}</p>
@@ -3017,15 +3013,14 @@ fn act_field(w: Watch, uid: u32, field: Field, settings: impl Fn() -> Option<Act
     view! {
         <div class="act-field">
             <label for=label_for>{words(w, field.key())}</label>
-            <Stepper less=stepper("jn-act-less") more=stepper("jn-act-more") on_step=step less_id=format!("{id}-less") more_id=format!("{id}-more")>
+            <Stepper less=StepButton::from(stepper("jn-act-less")).id(format!("{id}-less")) more=StepButton::from(stepper("jn-act-more")).id(format!("{id}-more")) on_step=step>
                 <NumberField
-                    id=id
+                    names=FieldNames::default().id(id).described_by(Signal::derive(move || Some(described_by.clone())))
                     value=Signal::derive(value)
                     unit=Signal::derive(words(w, unit_key))
                     commit=Callback::new(move |typed: String| commit_typed(&typed, &set))
                     on_step=step
                     inputmode="numeric"
-                    described_by=Signal::derive(move || Some(described_by.clone()))
                 />
             </Stepper>
             <span class="insp-range" id=range_id>{move || tr(w, range_key, Args::new().num("min", i64::from(lo)).num("max", i64::from(hi)))}</span>
@@ -3288,7 +3283,12 @@ mod tests {
 
     #[test]
     fn a_number_field_with_an_empty_hint_is_not_described_by_one() {
-        let vm = crate::junction::vm::JunctionVm::new(crate::shared::platform::browser_ports(), crate::i18n_for(Locale::En), Junction::new(0), None);
+        let vm = crate::junction::vm::JunctionVm::new(
+            crate::shared::platform::browser_ports(),
+            crate::shared::testing::i18n_for(Locale::En),
+            Junction::new(0),
+            None,
+        );
         let w = Watch::new(vm);
         let field = |hint: &'static str| Num {
             id: "f",
@@ -3314,7 +3314,7 @@ mod tests {
 
     #[test]
     fn a_crossing_in_stages_is_described_by_its_stages() {
-        let (en, fr) = (crate::i18n_for(Locale::En), crate::i18n_for(Locale::FrCa));
+        let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
         let j = Junction::new(0);
         assert_eq!(crossing_range(&crossing(&j, 0), &en, Units::Metres), "2 stages of 9.0 m");
         assert_eq!(crossing_range(&crossing(&j, 0), &en, Units::Feet), "2 stages of 29.5 ft");
@@ -3323,7 +3323,7 @@ mod tests {
 
     #[test]
     fn a_crossing_in_one_go_is_described_by_its_length() {
-        let (en, fr) = (crate::i18n_for(Locale::En), crate::i18n_for(Locale::FrCa));
+        let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
         let j = Junction::new(0);
         assert_eq!(crossing_range(&crossing(&j, 90), &en, Units::Metres), "11.4 m to cross");
         assert_eq!(crossing_range(&crossing(&j, 90), &fr, Units::Metres), "11,4\u{a0}m à traverser");
@@ -3333,12 +3333,12 @@ mod tests {
     fn a_crossing_that_is_too_far_says_so() {
         let mut c = crossing(&Junction::new(0), 90);
         c.too_far = true;
-        assert_eq!(crossing_range(&c, &crate::i18n_for(Locale::En), Units::Metres), "11.4 m to cross. Too far in one go.");
+        assert_eq!(crossing_range(&c, &crate::shared::testing::i18n_for(Locale::En), Units::Metres), "11.4 m to cross. Too far in one go.");
     }
 
     #[test]
     fn a_range_is_written_in_the_units_shown() {
-        let (en, fr) = (crate::i18n_for(Locale::En), crate::i18n_for(Locale::FrCa));
+        let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
         assert_eq!(range_text(&en, Units::Metres, 1_000, 15_000), "1.0 m to 15.0 m");
         assert_eq!(range_text(&en, Units::Feet, 3_048, 6_096), "10.0 ft to 20.0 ft");
         assert_eq!(range_text(&fr, Units::Metres, 1_000, 15_000), "De 1,0\u{a0}m à 15,0\u{a0}m");
@@ -3346,7 +3346,7 @@ mod tests {
 
     #[test]
     fn each_class_of_turn_has_its_own_words() {
-        let en = crate::i18n_for(Locale::En);
+        let en = crate::shared::testing::i18n_for(Locale::En);
         let words = |key: &str| en.tr_now(key, &Args::new().num("n", 1).str("street", "X"));
         assert_eq!([LEFT, THROUGH, RIGHT].map(|c| words(dest_key(c))), ["Lane 1 to X, left", "Lane 1 to X, straight on", "Lane 1 to X, right"]);
         assert_eq!([LEFT, THROUGH, RIGHT].map(|c| words(goes_key(c))), ["Left to X", "Straight on to X", "Right to X"]);

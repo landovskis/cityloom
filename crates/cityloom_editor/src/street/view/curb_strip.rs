@@ -68,22 +68,22 @@ pub struct DragSpan {
 /// gap, a cell that is not there or a strip with no width. It may move into the gap before it and the gap after it, never over a neighbouring thing.
 pub fn drag_span<C: StripCell>(cells: &[C], cell: usize, strip_px: f64) -> Option<DragSpan> {
     let c = cells.get(cell).filter(|c| c.instance().is_some())?;
-    let length = c.to_mm() - c.from_mm();
-    let street_mm = cells.last().map_or(0, |l| l.to_mm()) - cells.first().map_or(0, |f| f.from_mm());
+    let length = c.end_mm() - c.start_mm();
+    let street_mm = cells.last().map_or(0, |l| l.end_mm()) - cells.first().map_or(0, |f| f.start_mm());
     if strip_px <= 0.0 || length <= 0 || street_mm <= 0 {
         return None;
     }
     let low_mm = match cell.checked_sub(1).and_then(|p| cells.get(p)) {
-        Some(p) if p.instance().is_none() => p.from_mm(),
-        _ => c.from_mm(),
+        Some(p) if p.instance().is_none() => p.start_mm(),
+        _ => c.start_mm(),
     };
     let reach = match cells.get(cell + 1) {
-        Some(n) if n.instance().is_none() => n.to_mm(),
-        _ => c.to_mm(),
+        Some(n) if n.instance().is_none() => n.end_mm(),
+        _ => c.end_mm(),
     };
     // The highest start is the last multiple of the grid at which it still fits.
     let high_mm = (reach - length).div_euclid(SNAP_MM) * SNAP_MM;
-    Some(DragSpan { from_mm: c.from_mm(), mm_per_px: f64::from(street_mm) / strip_px, low_mm, high_mm: high_mm.max(c.from_mm()) })
+    Some(DragSpan { from_mm: c.start_mm(), mm_per_px: f64::from(street_mm) / strip_px, low_mm, high_mm: high_mm.max(c.start_mm()) })
 }
 
 /// Where the thing starts when the pointer is `dx_px` from where it was pressed: snapped, and kept within the span.
@@ -145,7 +145,7 @@ fn strip_cell<R: Row>(w: SheetWatch, side: Side, i: usize, on_down: impl Fn(lept
             style=move || {
                 let v = w.view();
                 let lengths: Vec<i32> =
-                    R::strips(&v).sides.iter().find(|s| s.side == side).map(|s| s.cells.iter().map(|c| c.to_mm() - c.from_mm()).collect()).unwrap_or_default();
+                    R::strips(&v).sides.iter().find(|s| s.side == side).map(|s| s.cells.iter().map(|c| c.end_mm() - c.start_mm()).collect()).unwrap_or_default();
                 format!("flex-grow: {:.4}", basis_by_length(&lengths).get(i).copied().unwrap_or(0.0))
             }
             on:pointerdown=move |e| on_down(e, i)
@@ -153,6 +153,19 @@ fn strip_cell<R: Row>(w: SheetWatch, side: Side, i: usize, on_down: impl Fn(lept
         >
             <span class=format!("{}-name", R::ID)>{name}</span>
         </div>
+    }
+}
+
+/// Brings the chosen cell into view inside its strip (the strip's own scroll, never the page's).
+#[cfg(target_arch = "wasm32")]
+fn reveal_cell(cell_id: &str, strip_id: &str) {
+    let doc = document();
+    if let (Some(cell), Some(strip)) = (doc.get_element_by_id(cell_id), doc.get_element_by_id(strip_id)) {
+        let (c, s) = (cell.get_bounding_client_rect(), strip.get_bounding_client_rect());
+        let by = crate::street::view::scroll::scroll_into_view_px(c.left(), c.right(), s.left(), s.right());
+        if by != 0.0 {
+            strip.set_scroll_left(strip.scroll_left() + by.round() as i32);
+        }
     }
 }
 
@@ -215,17 +228,10 @@ fn strip<R: Row>(w: SheetWatch, side: Side) -> impl IntoView {
         }
         w.drag_cell_to::<R>(dragged_from_mm(dx, &p.span));
     };
-    // The chosen cell is brought into view inside the strip (its own scroll, never the page's).
     #[cfg(target_arch = "wasm32")]
     Effect::new(move |_| {
-        let Some(cell_id) = active() else { return };
-        let doc = document();
-        if let (Some(cell), Some(strip)) = (doc.get_element_by_id(&cell_id), doc.get_element_by_id(&strip_id::<R>(side))) {
-            let (c, s) = (cell.get_bounding_client_rect(), strip.get_bounding_client_rect());
-            let by = crate::street::view::scroll::scroll_into_view_px(c.left(), c.right(), s.left(), s.right());
-            if by != 0.0 {
-                strip.set_scroll_left(strip.scroll_left() + by.round() as i32);
-            }
+        if let Some(cell_id) = active() {
+            reveal_cell(&cell_id, &strip_id::<R>(side));
         }
     });
     let on_key = move |ev: leptos::ev::KeyboardEvent| {

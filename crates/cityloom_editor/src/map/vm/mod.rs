@@ -459,12 +459,17 @@ struct Worded {
     rows: Rc<WordedRows>,
 }
 
+/// The shapes where streets meet, each with the streets that meet there.
+type Meetings = Rc<Vec<(String, Vec<String>)>>;
+
 pub struct MapVm {
     me: Weak<MapVm>,
     core: Core<CityModel>,
     store: CityStore,
     ports: Ports,
     i18n: Rc<I18n>,
+    /// The product's version, which the report names.
+    version: &'static str,
     camera: ArcRwSignal<Camera>,
     canvas: ArcRwSignal<CanvasState>,
     why_no_roads: ArcRwSignal<Option<Said>>,
@@ -475,7 +480,7 @@ pub struct MapVm {
     editable: RefCell<Option<Vec<String>>>,
     /// The shapes where streets meet and their streets (`overlay::meetings`), for the city view they were made from:
     /// the view changes with the city, not with every move of the map.
-    meetings: RefCell<Option<(Rc<CityView>, Rc<Vec<(String, Vec<String>)>>)>>,
+    meetings: RefCell<Option<(Rc<CityView>, Meetings)>>,
     /// The curbside uses and the stops as last sent to the map, as (layers, data): they are sent only when they change.
     sent_curbside: RefCell<(String, String)>,
     /// The same for the streets' pieces and traffic calming: the city view and the design they were made for.
@@ -530,19 +535,20 @@ pub struct MapVm {
 impl MapVm {
     /// The city of the area chosen, saying what it says in the language of `i18n` (the one the shell
     /// switches). When that area's roads could not be had it is a city of no places, named after the area.
-    pub fn new(ports: Ports, i18n: Rc<I18n>) -> Rc<MapVm> {
+    /// `version` is the product's, which the report names.
+    pub fn new(ports: Ports, i18n: Rc<I18n>, version: &'static str) -> Rc<MapVm> {
         let store = CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage));
-        MapVm::over(store, ports, i18n)
+        MapVm::over(store, ports, i18n, version)
     }
 
     /// In the tests: the page over the hand-made city they are written against.
     #[cfg(test)]
     pub fn on_sample(ports: Ports, i18n: Rc<I18n>) -> Rc<MapVm> {
         let store = CityStore::sample(ports.storage.clone());
-        MapVm::over(store, ports, i18n)
+        MapVm::over(store, ports, i18n, "9.9.9")
     }
 
-    fn over(store: CityStore, ports: Ports, i18n: Rc<I18n>) -> Rc<MapVm> {
+    fn over(store: CityStore, ports: Ports, i18n: Rc<I18n>, version: &'static str) -> Rc<MapVm> {
         // Everything the map, its selection and its area rules say goes through one announcer that keeps the last.
         let said = Rc::new(LastSaid { inner: ports.announcer.clone(), last: RefCell::new(None) });
         let ports = Ports { announcer: said.clone(), ..ports };
@@ -563,6 +569,7 @@ impl MapVm {
             goal: crate::shared::goals::GoalChoice::new(ports.storage.clone()),
             ports,
             i18n,
+            version,
             camera: ArcRwSignal::new(Camera::new(world, 800.0, 520.0)),
             canvas: ArcRwSignal::new(canvas),
             why_no_roads: ArcRwSignal::new(None),
@@ -924,7 +931,7 @@ impl MapVm {
         let network_and_areas = [report_review::network_page(&network, &self.i18n, units), report_review::area_page(&areas, &self.i18n, units)].concat();
         let review_pages = vec![network_and_areas];
         let facts = report::Facts { place_pages, left_out, review_pages, ..facts };
-        report::build(&facts, env!("CARGO_PKG_VERSION"), self.ports.storage.now_ms(), &self.i18n)
+        report::build(&facts, self.version, self.ports.storage.now_ms(), &self.i18n)
     }
 
     /// Writes the report as a PDF and gives it to the person to keep; says so when it cannot. A request made while
@@ -1599,7 +1606,7 @@ impl MapVm {
     }
 
     /// The shapes where streets meet in `city` and their streets, made once for each city view.
-    fn meetings_of(&self, city: &Rc<CityView>) -> Rc<Vec<(String, Vec<String>)>> {
+    fn meetings_of(&self, city: &Rc<CityView>) -> Meetings {
         if let Some((at, made)) = &*self.meetings.borrow()
             && Rc::ptr_eq(at, city)
         {
@@ -2142,7 +2149,7 @@ mod tests {
 
     fn vm_in(locale: Locale) -> (Rc<MapVm>, Rc<RecordingAnnouncer>, Rc<MemoryStorage>) {
         let (ports, said, storage) = test_ports();
-        (MapVm::on_sample(ports, crate::i18n_for(locale)), said, storage)
+        (MapVm::on_sample(ports, crate::shared::testing::i18n_for(locale)), said, storage)
     }
 
     /// What the page shows of a place's name or small print, in its language now.
@@ -2588,7 +2595,7 @@ mod tests {
         let (ports, _, storage) = test_ports();
         keep_profile(&storage, "Opened", 4_000);
         crate::standards::model::set_active(None);
-        let vm = MapVm::on_sample(ports, crate::i18n_for(Locale::En));
+        let vm = MapVm::on_sample(ports, crate::shared::testing::i18n_for(Locale::En));
         assert_eq!(crate::standards::model::active_name(), Some(crate::shared::said::Arg::Text("Opened".into())));
         assert_eq!(vm.standard_in_force(), "The checks use the standard \"Opened\".");
     }
@@ -2686,7 +2693,7 @@ mod tests {
     #[test]
     fn a_city_with_no_places_has_no_network_checks_only_its_lead() {
         let (ports, ..) = test_ports();
-        let vm = MapVm::new(ports, crate::i18n_for(Locale::En)); // the default area, whose roads are not kept: no places
+        let vm = MapVm::new(ports, crate::shared::testing::i18n_for(Locale::En), "9.9.9"); // the default area, whose roads are not kept: no places
         assert!(vm.network_rules().is_empty());
         assert_eq!(vm.network_lead(), "There is no network to check.");
     }
@@ -2713,7 +2720,7 @@ mod tests {
     fn the_region_is_read_from_storage_and_can_be_changed() {
         let (ports, ..) = test_ports();
         ports.storage.remember(crate::city::store::REGION_KEY, "united-kingdom");
-        let vm = MapVm::on_sample(ports, crate::i18n_for(Locale::En));
+        let vm = MapVm::on_sample(ports, crate::shared::testing::i18n_for(Locale::En));
         assert_eq!(vm.region(), 3);
         vm.set_region(0);
         assert_eq!(vm.region(), 0);
@@ -2796,7 +2803,7 @@ mod tests {
         assert!(CityStore::choose(&*storage, &area));
         let (mapper, navigator) = (Rc::new(FakeMapper::default()), Rc::new(RecordingNavigator::default()));
         let ports = Ports { mapper: mapper.clone(), navigator: navigator.clone(), ..ports };
-        let vm = MapVm::new(ports, crate::i18n_for(Locale::En));
+        let vm = MapVm::new(ports, crate::shared::testing::i18n_for(Locale::En), "9.9.9");
         vm.attach();
         mapper.take(); // the scale's units, said when it attached
         (vm, mapper, navigator, said, storage)
@@ -2913,7 +2920,7 @@ mod tests {
         let navigator = Rc::new(RecordingNavigator::default());
         let mapper = Rc::new(FakeMapper::default());
         let ports = crate::shared::scoped::in_project(Ports { navigator: navigator.clone(), mapper: mapper.clone(), ..ports }, "p1");
-        let vm = MapVm::on_sample(ports, crate::i18n_for(Locale::En));
+        let vm = MapVm::on_sample(ports, crate::shared::testing::i18n_for(Locale::En));
         let (streets, junctions) = (vm.street_rows(), vm.junction_rows());
         assert!(!streets.is_empty() && !junctions.is_empty());
         for row in streets.iter().chain(&junctions) {
@@ -3006,7 +3013,7 @@ mod tests {
     fn roadless_map_vm() -> (Rc<MapVm>, Rc<FakeMapper>, Rc<MemoryStorage>) {
         let (ports, _, storage) = test_ports();
         let mapper = Rc::new(FakeMapper::default());
-        let vm = MapVm::new(Ports { mapper: mapper.clone(), ..ports }, crate::i18n_for(Locale::En));
+        let vm = MapVm::new(Ports { mapper: mapper.clone(), ..ports }, crate::shared::testing::i18n_for(Locale::En), "9.9.9");
         vm.attach();
         mapper.take();
         (vm, mapper, storage)
@@ -3386,7 +3393,7 @@ mod tests {
 
     fn sample_vm() -> (Rc<MapVm>, Rc<RecordingAnnouncer>) {
         let (ports, said, _) = test_ports();
-        (MapVm::on_sample(ports, crate::i18n_for(Locale::En)), said)
+        (MapVm::on_sample(ports, crate::shared::testing::i18n_for(Locale::En)), said)
     }
 
     /// A street of the sample city that takes the Greenway; the freeway (23) takes no template.
@@ -4606,7 +4613,8 @@ mod read_only_tests {
         let (ports, said, storage) = test_ports();
         let (navigator, mapper) = (Rc::new(RecordingNavigator::default()), Rc::new(FakeMapper::default()));
         let view: Rc<dyn Storage> = Rc::new(ScopedStorage::new(storage.clone(), "p1").only_to_read());
-        let vm = MapVm::on_sample(Ports { storage: view, navigator: navigator.clone(), mapper: mapper.clone(), ..ports }, crate::i18n_for(locale));
+        let vm =
+            MapVm::on_sample(Ports { storage: view, navigator: navigator.clone(), mapper: mapper.clone(), ..ports }, crate::shared::testing::i18n_for(locale));
         Rig { vm, said, storage, navigator, mapper }
     }
 
@@ -4622,14 +4630,14 @@ mod read_only_tests {
     fn the_map_says_it_is_read_only_and_one_opened_to_edit_is_not() {
         assert!(rig_in(Locale::En).vm.read_only());
         let (ports, ..) = test_ports();
-        assert!(!MapVm::on_sample(ports, crate::i18n_for(Locale::En)).read_only());
+        assert!(!MapVm::on_sample(ports, crate::shared::testing::i18n_for(Locale::En)).read_only());
     }
 
     #[test]
     fn a_read_only_map_sends_and_lists_the_same_pieces() {
         let r = rig_in(Locale::En);
         let (ports, ..) = test_ports();
-        let editing = MapVm::on_sample(ports, crate::i18n_for(Locale::En));
+        let editing = MapVm::on_sample(ports, crate::shared::testing::i18n_for(Locale::En));
         for vm in [&r.vm, &editing] {
             vm.pick(Some("s-1"));
         }
@@ -4674,7 +4682,7 @@ mod read_only_tests {
         r.vm.reload();
         let (ports, _, storage) = test_ports();
         assert_eq!(calm(storage), uid);
-        let editing = MapVm::on_sample(ports, crate::i18n_for(Locale::En));
+        let editing = MapVm::on_sample(ports, crate::shared::testing::i18n_for(Locale::En));
         for vm in [&r.vm, &editing] {
             vm.pick(Some(&format!("s-{uid}")));
         }

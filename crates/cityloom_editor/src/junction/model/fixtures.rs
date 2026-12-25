@@ -1,7 +1,9 @@
 //! The sample junctions the tests are written against. They are not part of the app: a junction
 //! in the app is a place in a city, with the streets and name the network gives it.
 
-use super::*;
+use super::{ALL_WAY_STOP, Arm, Junction, Lane, PRIORITY, ROUNDABOUT, SIGNAL, State, Target, normalize, plans, today};
+use crate::shared::catalogue::Side;
+use crate::street::model::{Street, StreetExt, named_said};
 
 pub struct SampleArm {
     pub street: usize,

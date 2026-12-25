@@ -168,7 +168,7 @@ impl StreetVm {
     fn choose_at<R: Row>(&self, side: Side, at_mm: i32) -> bool {
         let v = self.view_now();
         let Some(strip) = R::strips(&v).sides.iter().find(|s| s.side == side) else { return false };
-        let Some(cell) = strip.cells.iter().position(|c| c.from_mm() <= at_mm && at_mm < c.to_mm()) else { return false };
+        let Some(cell) = strip.cells.iter().position(|c| c.start_mm() <= at_mm && at_mm < c.end_mm()) else { return false };
         self.select_cell::<R>(side, cell);
         true
     }
@@ -540,7 +540,7 @@ mod pick_tests {
         let region = REGIONS.iter().position(|r| r.drive_side == Side::Right).unwrap();
         let (ports, said, _, _) = test_ports_with_time();
         let editor = Editor::from_street(street, street, region).with_frame(Some(ZoneFrame { length_mm: LEN, from_end }));
-        Rig { vm: StreetVm::new(ports, crate::i18n_for(locale), editor, None, std::rc::Rc::new(NoAreas)), said }
+        Rig { vm: StreetVm::new(ports, crate::shared::testing::i18n_for(locale), editor, None, std::rc::Rc::new(NoAreas)), said }
     }
 
     fn sample() -> Street {

@@ -22,7 +22,7 @@ use crate::street::vm::watch::SheetWatch;
 // ---- what the keys do on the street ---------------------------------------------------
 
 fn street_watch() -> (Rc<StreetVm>, SheetWatch) {
-    let s = StreetVm::new(crate::shared::platform::browser_ports(), crate::i18n_for(Locale::En), Editor::new(0), None, Rc::new(NoAreas));
+    let s = StreetVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(Locale::En), Editor::new(0), None, Rc::new(NoAreas));
     let w = SheetWatch::new(s.clone());
     live::take_said();
     (s, w)
@@ -135,7 +135,7 @@ fn the_piece_pane_says_where_the_piece_is_counted_from_and_where_its_width_sits_
 }
 
 fn street_shared(sample: usize) -> Rc<StreetVm> {
-    StreetVm::new(crate::shared::platform::browser_ports(), crate::i18n_for(Locale::En), Editor::new(sample), None, Rc::new(NoAreas))
+    StreetVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(Locale::En), Editor::new(sample), None, Rc::new(NoAreas))
 }
 
 fn street_html<V: IntoView + 'static>(f: impl FnOnce() -> V) -> String {
@@ -157,7 +157,7 @@ fn street_ends() -> Vec<EndView> {
 
 fn street_in(locale: Locale) -> Rc<StreetVm> {
     let (ports, _, _) = crate::shared::ports::test_ports();
-    StreetVm::new(ports, crate::i18n_for(locale), Editor::new(0), None, Rc::new(NoAreas))
+    StreetVm::new(ports, crate::shared::testing::i18n_for(locale), Editor::new(0), None, Rc::new(NoAreas))
 }
 
 #[test]
@@ -195,11 +195,11 @@ fn in_french_the_group_is_named_for_the_2_5d() {
 }
 
 #[test]
-fn the_drawing_s_heading_names_the_street_in_2_5d_in_each_language() {
-    for (locale, iso) in [(Locale::En, "Street in 2.5D"), (Locale::FrCa, "Rue en 2,5D")] {
-        let s = street_in(locale);
-        assert_eq!(street_html(|| view! { <page::DrawingHeading vm=s.clone()/> }), iso);
-    }
+fn the_page_s_drawing_heading_is_worded_and_the_shell_translates_it() {
+    let page = include_str!("../../../../../web/street.html");
+    assert!(page.contains(r#"<h2 id="h-drawing" class="sr-only" data-i18n="st-street-2-5d">Street in 2.5D</h2>"#));
+    let french = street_in(Locale::FrCa);
+    assert_eq!(french.i18n().tr_now("st-street-2-5d", &Args::new()), "Rue en 2,5D");
 }
 
 #[test]
@@ -243,7 +243,7 @@ fn a_street_without_a_name_is_headed_by_its_class_in_the_language_of_the_page() 
     let unnamed = Street { name: None, ..Street::sample(0, Side::Right) };
     let s = StreetVm::new(
         crate::shared::platform::browser_ports(),
-        crate::i18n_for(Locale::En),
+        crate::shared::testing::i18n_for(Locale::En),
         Editor::from_street(&unnamed, &unnamed, 0),
         None,
         Rc::new(NoAreas),
@@ -271,7 +271,7 @@ fn a_city_street_s_heading_links_to_the_junctions_it_runs_between() {
 #[test]
 fn in_a_project_the_heading_s_links_open_the_places_of_that_project() {
     let (ports, ..) = crate::shared::ports::test_ports();
-    let s = StreetVm::new(crate::shared::scoped::in_project(ports, "p1"), crate::i18n_for(Locale::En), Editor::new(1), None, Rc::new(NoAreas));
+    let s = StreetVm::new(crate::shared::scoped::in_project(ports, "p1"), crate::shared::testing::i18n_for(Locale::En), Editor::new(1), None, Rc::new(NoAreas));
     let h = street_html(|| view! { <page::StreetHeader vm=s.clone() ends=Some(street_ends()) neighbours=Some([Some(7), Some(3)])/> });
     assert!(h.contains("href=\"intersection.html?junction=2&amp;project=p1\""), "{h}");
     assert!(h.contains("href=\"street.html?street=7&amp;project=p1\"") && h.contains("href=\"street.html?street=3&amp;project=p1\""), "{h}");
@@ -333,7 +333,7 @@ fn a_street_s_compared_designs_are_checked_against_the_areas_it_lies_in() {
     assert!(editor.make_pedestrian(crate::shared::catalogue::kind_index("sidewalk").unwrap()));
     binding.keep_street_in(editor.snapshot(), Some(id)).unwrap();
     let ports = crate::project::context::peek(t.ports.clone()).expect("p1 is here");
-    let vm = crate::compare_street_vm(ports, crate::i18n_for(Locale::En), 1).expect("Bendville's street, compared");
+    let vm = crate::compare_street_vm(ports, crate::shared::testing::i18n_for(Locale::En), 1).expect("Bendville's street, compared");
     let label = Finding::of(&area, &editor.snapshot()).label();
     let passes = Said::new("cmp-only-passes").with("check", Arg::Said(Box::new(label)));
     let summary = vm.summary();
@@ -483,7 +483,7 @@ fn read_only_street() -> Rc<StreetVm> {
     use crate::shared::ports::Storage;
     let (ports, ..) = crate::shared::ports::test_ports();
     let storage: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
-    StreetVm::new(crate::shared::ports::Ports { storage, ..ports }, crate::i18n_for(Locale::En), Editor::new(0), None, Rc::new(NoAreas))
+    StreetVm::new(crate::shared::ports::Ports { storage, ..ports }, crate::shared::testing::i18n_for(Locale::En), Editor::new(0), None, Rc::new(NoAreas))
 }
 
 #[test]
@@ -1168,7 +1168,7 @@ fn the_days_of_a_window_are_said_in_its_row_and_a_window_of_every_day_says_none(
             Street::imported(StreetClass::Local, Side::Right, &[Piece { kind: kind("parking"), width_mm: 3000, direction: Some(0), variants: vec![window] }]);
         let s = StreetVm::new(
             crate::shared::platform::browser_ports(),
-            crate::i18n_for(Locale::En),
+            crate::shared::testing::i18n_for(Locale::En),
             Editor::from_street(&street, &street, 0),
             None,
             Rc::new(NoAreas),
@@ -1189,7 +1189,13 @@ fn osm_street_shared(locale: Locale) -> Rc<StreetVm> {
     let travel = kind_index("travel").unwrap();
     let mut street = Street::imported(StreetClass::Local, Side::Right, &[Piece { kind: travel, width_mm: 3200, direction: Some(0), variants: Vec::new() }]);
     street.source = vec![OsmRef { id: 4687530, version: Some(49) }, OsmRef { id: 7, version: None }];
-    StreetVm::new(crate::shared::platform::browser_ports(), crate::i18n_for(locale), Editor::from_street(&street, &street, 0), None, Rc::new(NoAreas))
+    StreetVm::new(
+        crate::shared::platform::browser_ports(),
+        crate::shared::testing::i18n_for(locale),
+        Editor::from_street(&street, &street, 0),
+        None,
+        Rc::new(NoAreas),
+    )
 }
 
 #[test]
@@ -1256,7 +1262,7 @@ fn the_panel_s_lengths_and_steps_follow_the_units() {
 // ---- the notes in French ----------------------------------------------------------------
 
 fn street_shared_in(sample: usize, locale: Locale) -> Rc<StreetVm> {
-    StreetVm::new(crate::shared::platform::browser_ports(), crate::i18n_for(locale), Editor::new(sample), None, Rc::new(NoAreas))
+    StreetVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(locale), Editor::new(sample), None, Rc::new(NoAreas))
 }
 
 #[test]
@@ -1387,8 +1393,8 @@ fn the_clock_and_the_welcome_are_in_french() {
 
 #[test]
 fn the_clock_note_names_the_days_in_each_language() {
-    let en = crate::i18n_for(Locale::En);
-    let fr = crate::i18n_for(Locale::FrCa);
+    let en = crate::shared::testing::i18n_for(Locale::En);
+    let fr = crate::shared::testing::i18n_for(Locale::FrCa);
     let mut e = Editor::new(1);
     assert!(e.apply_measure("B3"));
     let mut seg = e.view().segments.into_iter().find(|x| !x.variants.is_empty()).unwrap();
@@ -1404,8 +1410,8 @@ fn the_clock_note_names_the_days_in_each_language() {
 
 #[test]
 fn the_window_title_names_the_street_and_where_it_runs_in_each_language() {
-    let en = crate::i18n_for(Locale::En);
-    let fr = crate::i18n_for(Locale::FrCa);
+    let en = crate::shared::testing::i18n_for(Locale::En);
+    let fr = crate::shared::testing::i18n_for(Locale::FrCa);
     let ends = ["Rue A".to_string(), "Rue B".to_string()];
     assert_eq!(page::page_title(&en, "Main St", &ends), "Main St between Rue A and Rue B \u{b7} CityLoom");
     assert_eq!(page::page_title(&fr, "Main St", &ends), "Main St entre Rue A et Rue B \u{b7} CityLoom");
@@ -1573,7 +1579,7 @@ fn bendville_street(areas: &[(&str, crate::restriction::model::Rule)], locale: L
     let street = store.open().street_editor(1, 0).unwrap();
     let binding = crate::city::binding::CityBinding::street(store, 1);
     let areas = Rc::new(crate::restriction::on_street::HeldAreas::holding(&ports, &binding.store, 1));
-    StreetVm::new(ports, crate::i18n_for(locale), street, Some(std::rc::Rc::new(binding)), areas)
+    StreetVm::new(ports, crate::shared::testing::i18n_for(locale), street, Some(std::rc::Rc::new(binding)), areas)
 }
 
 #[test]
@@ -1617,7 +1623,7 @@ fn a_street_in_no_area_has_no_area_row() {
 fn the_pedestrian_street_messages_exist_in_both_languages() {
     use crate::shared::i18n::{Args, Locale};
     for locale in Locale::ALL {
-        let i18n = crate::i18n_for(locale);
+        let i18n = crate::shared::testing::i18n_for(locale);
         for id in [
             "make-pedestrian-button",
             "make-pedestrian-hint",
@@ -1631,7 +1637,7 @@ fn the_pedestrian_street_messages_exist_in_both_languages() {
             assert!(i18n.has_message(id, locale), "{id} in {}", locale.tag());
         }
     }
-    let (en, fr) = (crate::i18n_for(Locale::En), crate::i18n_for(Locale::FrCa));
+    let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
     let none = Args::new();
     assert_eq!(
         (en.tr_now("rev-made-pedestrian", &none), fr.tr_now("rev-made-pedestrian", &none)),
@@ -1728,7 +1734,7 @@ fn the_transit_choices_are_grouped_by_family() {
     let choices = s.transform_choices();
     let h = choices_html(&s, Group::Transit, None);
     assert_eq!(count(&h, "role=\"group\""), choices.transit.len(), "{h}");
-    let i18n = crate::i18n_for(Locale::En);
+    let i18n = crate::shared::testing::i18n_for(Locale::En);
     for (family, codes) in &choices.transit {
         let heading = format!("transform-family-{family}-h");
         assert!(h.contains(&format!("role=\"group\" aria-labelledby=\"{heading}\"")), "{family}: {h}");
@@ -1764,12 +1770,12 @@ fn the_transit_choices_are_grouped_by_family() {
 #[test]
 fn every_family_has_a_heading_in_both_languages() {
     for locale in Locale::ALL {
-        let i18n = crate::i18n_for(locale);
+        let i18n = crate::shared::testing::i18n_for(locale);
         for family in 'a'..='f' {
             assert!(i18n.has_message(&format!("transform-family-{family}"), locale), "{family} in {}", locale.tag());
         }
     }
-    let fr = crate::i18n_for(Locale::FrCa);
+    let fr = crate::shared::testing::i18n_for(Locale::FrCa);
     assert_eq!(fr.tr_now("transform-family-a", &Args::new()), "Rues de transport en commun");
 }
 
@@ -1882,7 +1888,7 @@ fn the_preview_is_empty_until_a_choice_is_shown() {
     assert_eq!(count(&h, "role=\"img\""), 2, "{h}");
     let preview = s.preview(sidewalk);
     let Outcome::Changed { after, .. } = &preview.outcome else { panic!("the sample can be made pedestrian") };
-    let i18n = crate::i18n_for(Locale::En);
+    let i18n = crate::shared::testing::i18n_for(Locale::En);
     for v in [&preview.before, after] {
         let alt = view::drawing::alt(v, &i18n, Units::Metres);
         assert!(h.contains(&format!("aria-label=\"{alt}\"")), "{alt}: {h}");
@@ -2026,7 +2032,7 @@ fn the_left_panel_holds_the_inspector_and_no_transit_table() {
 
 #[test]
 fn the_transform_messages_exist_in_both_languages() {
-    let (en, fr) = (crate::i18n_for(Locale::En), crate::i18n_for(Locale::FrCa));
+    let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
     for id in [
         "transform-button",
         "transform-dialog-title",
@@ -2066,7 +2072,7 @@ fn zoned_street(starts: &[i32], frame_mm: Option<i32>, locale: Locale) -> Rc<Str
     let street = zoned(Street::sample(0, Side::Right), starts, 40_000);
     let frame = frame_mm.map(|length_mm| ZoneFrame { length_mm, from_end: ZoneEnd::First });
     let (ports, _, _) = crate::shared::ports::test_ports();
-    StreetVm::new(ports, crate::i18n_for(locale), Editor::from_street(&street, &street, 0).with_frame(frame), None, Rc::new(NoAreas))
+    StreetVm::new(ports, crate::shared::testing::i18n_for(locale), Editor::from_street(&street, &street, 0).with_frame(frame), None, Rc::new(NoAreas))
 }
 
 // ---- the plan: the whole street from above, in place of the zone strip ----------------------------------------
@@ -2336,7 +2342,7 @@ fn speed_html(locale: Locale) -> String {
     let mut street = Street::sample(0, Side::Right);
     street.speed = Speed::Kmh(50);
     let (ports, _, _) = crate::shared::ports::test_ports();
-    let s = StreetVm::new(ports, crate::i18n_for(locale), Editor::from_street(&street, &street, 0), None, Rc::new(NoAreas));
+    let s = StreetVm::new(ports, crate::shared::testing::i18n_for(locale), Editor::from_street(&street, &street, 0), None, Rc::new(NoAreas));
     street_html(|| view! { <crate::street::view::speed_view::SpeedLimit vm=s.clone()/> })
 }
 
@@ -2503,7 +2509,7 @@ fn stop_street(pieces: &[(&str, i32, Option<usize>)], locale: Locale) -> Rc<Stre
     let region = REGIONS.iter().position(|r| r.drive_side == Side::Right).unwrap();
     let frame = Some(ZoneFrame { length_mm: 40_000, from_end: ZoneEnd::First });
     let (ports, _, _) = crate::shared::ports::test_ports();
-    StreetVm::new(ports, crate::i18n_for(locale), Editor::from_street(&street, &street, region).with_frame(frame), None, Rc::new(NoAreas))
+    StreetVm::new(ports, crate::shared::testing::i18n_for(locale), Editor::from_street(&street, &street, region).with_frame(frame), None, Rc::new(NoAreas))
 }
 
 const PARKED: [(&str, i32, Option<usize>); 6] =
@@ -2714,7 +2720,7 @@ fn the_green_tools_show_only_while_an_element_is_chosen() {
     let street = crate::street::model::Street::sample(0, crate::shared::catalogue::Side::Right);
     let unknown = StreetVm::new(
         crate::shared::platform::browser_ports(),
-        crate::i18n_for(Locale::En),
+        crate::shared::testing::i18n_for(Locale::En),
         Editor::from_street(&street, &street, 0).with_frame(None),
         None,
         Rc::new(NoAreas),
@@ -2814,7 +2820,7 @@ fn the_piece_list_is_worded_in_french_with_the_glossary_s_word() {
 /// A street page whose clock the test holds, so the summary can be left to settle.
 fn timed_street(locale: Locale) -> (Rc<StreetVm>, Rc<crate::shared::ports::ManualScheduler>) {
     let (ports, _, _, time) = crate::shared::ports::test_ports_with_time();
-    (StreetVm::new(ports, crate::i18n_for(locale), Editor::new(0), None, Rc::new(NoAreas)), time)
+    (StreetVm::new(ports, crate::shared::testing::i18n_for(locale), Editor::new(0), None, Rc::new(NoAreas)), time)
 }
 
 fn last_change(s: &Rc<StreetVm>) -> String {
@@ -2930,8 +2936,8 @@ fn the_card_is_a_polite_live_region_in_the_page_and_the_first_tab_is_called_impa
     assert!(page.contains("<span>Impact</span>"), "{page}");
     // The card is in the first tab's panel, above the width table.
     assert!(page.find("id=\"impact-card\"").unwrap() < page.find("id=\"h-space\"").unwrap());
-    let en = crate::i18n_for(Locale::En);
-    let fr = crate::i18n_for(Locale::FrCa);
+    let en = crate::shared::testing::i18n_for(Locale::En);
+    let fr = crate::shared::testing::i18n_for(Locale::FrCa);
     let say = |i: &crate::shared::i18n::I18n| i.tr_now("ui-tab-impact", &crate::shared::i18n::Args::new());
     assert_eq!((say(&en).as_str(), say(&fr).as_str()), ("Impact", "Incidence"));
 }
@@ -3102,7 +3108,7 @@ fn the_calming_tools_follow_the_language_and_the_units() {
 // ---- the flat figure of the 2.5D --------------------------------------------------------
 
 fn en() -> std::rc::Rc<crate::shared::i18n::I18n> {
-    crate::i18n_for(Locale::En)
+    crate::shared::testing::i18n_for(Locale::En)
 }
 
 fn in_box(f: &cityloom_report::Figure, w: f32, h: f32) -> bool {
@@ -3143,8 +3149,8 @@ fn two_streets_with_different_widths_give_different_figures() {
 fn the_street_alt_text_names_what_is_drawn() {
     let v = Editor::new(0).view();
     let (en, fr) = (
-        crate::street::view::drawing::alt(&v, &crate::i18n_for(Locale::En), crate::shared::units::Units::Metres),
-        crate::street::view::drawing::alt(&v, &crate::i18n_for(Locale::FrCa), crate::shared::units::Units::Metres),
+        crate::street::view::drawing::alt(&v, &crate::shared::testing::i18n_for(Locale::En), crate::shared::units::Units::Metres),
+        crate::street::view::drawing::alt(&v, &crate::shared::testing::i18n_for(Locale::FrCa), crate::shared::units::Units::Metres),
     );
     assert!(!en.is_empty() && !fr.is_empty() && en != fr, "{en} / {fr}");
 }
@@ -3308,7 +3314,7 @@ fn city_street() -> Rc<StreetVm> {
     let edge = store.open().view(0).edges[0].uid;
     let street = store.open().street_editor(edge, 0).unwrap();
     let binding = crate::city::binding::CityBinding::street(store, edge);
-    StreetVm::new(ports, crate::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding)), Rc::new(NoAreas))
+    StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding)), Rc::new(NoAreas))
 }
 
 fn scenarios_drawn(s: &Rc<StreetVm>) -> String {
@@ -3397,8 +3403,13 @@ fn shown_read_only_the_scenarios_menu_is_offered_and_the_name_and_actions_are_lo
     let edge = store.open().view(0).edges[0].uid;
     let street = store.open().street_editor(edge, 0).unwrap();
     let binding = crate::city::binding::CityBinding::street(store, edge);
-    let s =
-        StreetVm::new(crate::shared::ports::Ports { storage, ..ports }, crate::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding)), Rc::new(NoAreas));
+    let s = StreetVm::new(
+        crate::shared::ports::Ports { storage, ..ports },
+        crate::shared::testing::i18n_for(Locale::En),
+        street,
+        Some(std::rc::Rc::new(binding)),
+        Rc::new(NoAreas),
+    );
     let h = scenarios_drawn(&s);
     let picker = h.find(r#"<select id="scenario-pick""#).expect("the menu of designs is offered");
     let locked = h.find(r#"<fieldset disabled class="read-only-controls""#).expect("the editing controls are locked");
@@ -3417,7 +3428,13 @@ fn street_kept_in(storage: Rc<dyn crate::shared::ports::Storage>) -> (Rc<StreetV
     let street = store.open().street_editor(edge, 0).unwrap();
     let binding = crate::city::binding::CityBinding::street(store, edge);
     (
-        StreetVm::new(crate::shared::ports::Ports { storage, ..ports }, crate::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding)), Rc::new(NoAreas)),
+        StreetVm::new(
+            crate::shared::ports::Ports { storage, ..ports },
+            crate::shared::testing::i18n_for(Locale::En),
+            street,
+            Some(std::rc::Rc::new(binding)),
+            Rc::new(NoAreas),
+        ),
         edge,
     )
 }
@@ -3476,7 +3493,7 @@ fn compare_draws_a_plan_and_an_iso_for_each_design_and_the_summary() {
     let store = crate::city::store::CityStore::sample(ports.storage.clone());
     let edge = store.open().view(0).edges[0].uid;
     let binding = crate::city::binding::CityBinding::street(store, edge);
-    let vm = StreetCompareVm::new(ports, crate::i18n_for(Locale::En), std::rc::Rc::new(binding), Rc::new(NoAreas)).unwrap();
+    let vm = StreetCompareVm::new(ports, crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(binding), Rc::new(NoAreas)).unwrap();
     let h = html(move || view! { <view::compare::StreetCompare vm=vm/> }.into_any());
     assert_eq!(count(&h, "class=\"compare-plan\""), 2, "{h}");
     assert_eq!(count(&h, "class=\"compare-iso\""), 2, "{h}");
@@ -3565,7 +3582,16 @@ fn sourced_street(locale: Locale, tags: Option<&[(&str, &str)]>, edit: impl FnOn
     }
     let binding = crate::city::binding::CityBinding::street(store, edge);
     let uid = street.segments[0].uid;
-    (StreetVm::new(ports, crate::i18n_for(locale), Editor::from_street(&street, &street, 0), Some(std::rc::Rc::new(binding)), Rc::new(NoAreas)), uid)
+    (
+        StreetVm::new(
+            ports,
+            crate::shared::testing::i18n_for(locale),
+            Editor::from_street(&street, &street, 0),
+            Some(std::rc::Rc::new(binding)),
+            Rc::new(NoAreas),
+        ),
+        uid,
+    )
 }
 
 /// The piece of a street kept before sources were, on a page that is `read_only` or not.
@@ -3578,7 +3604,7 @@ fn saved_before_street(locale: Locale, read_only: bool) -> (Rc<StreetVm>, u32) {
     (
         StreetVm::new(
             crate::shared::ports::Ports { storage, ..ports },
-            crate::i18n_for(locale),
+            crate::shared::testing::i18n_for(locale),
             Editor::from_street(&street, &street, 0),
             None,
             Rc::new(NoAreas),

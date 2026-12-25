@@ -21,7 +21,7 @@ fn setup() -> T {
     let (ports, said, storage) = test_ports();
     let changes = Rc::new(Cell::new(0));
     let seen = changes.clone();
-    let vm = StandardsVm::new(ports, crate::i18n_for(Locale::En), Rc::new(|| Units::Metres), Rc::new(move || seen.set(seen.get() + 1)));
+    let vm = StandardsVm::new(ports, crate::shared::testing::i18n_for(Locale::En), Rc::new(|| Units::Metres), Rc::new(move || seen.set(seen.get() + 1)));
     T { vm, said, storage, changes, _restore: model::activate_for_test("", model::Standards::default()) }
 }
 
@@ -355,7 +355,7 @@ fn the_refusals_have_reasons_in_both_languages() {
     for r in refusals {
         let said: Said = r.said();
         for locale in Locale::ALL {
-            let i18n = crate::i18n_for(locale);
+            let i18n = crate::shared::testing::i18n_for(locale);
             assert!(i18n.has_message(said.key, locale), "{} in {}", said.key, locale.tag());
         }
         assert!(!crate::shared::testing::en(&said).is_empty());
@@ -504,7 +504,7 @@ fn setup_in(locale: Locale, units: Units) -> T {
     let (ports, said, storage) = test_ports();
     let changes = Rc::new(Cell::new(0));
     let seen = changes.clone();
-    let vm = StandardsVm::new(ports, crate::i18n_for(locale), Rc::new(move || units), Rc::new(move || seen.set(seen.get() + 1)));
+    let vm = StandardsVm::new(ports, crate::shared::testing::i18n_for(locale), Rc::new(move || units), Rc::new(move || seen.set(seen.get() + 1)));
     T { vm, said, storage, changes, _restore: model::activate_for_test("", model::Standards::default()) }
 }
 
@@ -833,7 +833,7 @@ fn under_a_shipped_profile_a_widths_note_names_where_its_narrowest_was_checked()
     let t = setup();
     assert!(t.vm.select(Some(super::shipped::QUEBEC_MTQ)));
     let note = |locale, kind: &str| {
-        let i18n = crate::i18n_for(locale);
+        let i18n = crate::shared::testing::i18n_for(locale);
         let said = model::note_width(kind_index(kind).unwrap()).unwrap();
         let text = crate::shared::said::say_now(&i18n, Units::Metres, &said);
         assert!(i18n.missing().is_empty(), "{:?}", i18n.missing());
@@ -892,7 +892,7 @@ mod per_project_in_force {
     fn own(uid: &str, access: i32) -> Kept {
         let mut standards = Standards::default();
         standards.access_lane_mm = access;
-        Kept::Own(OwnCopy { uid: uid.into(), name: format!("Own {access}"), standards, source: None })
+        Kept::Own(Box::new(OwnCopy { uid: uid.into(), name: format!("Own {access}"), standards, source: None }))
     }
 
     /// The root storage with the browser's own profile `s1` (access 3500) chosen.
@@ -989,7 +989,7 @@ mod project_choice {
         let scoped = ScopedStorage::new(root.clone(), id);
         ports.storage = Rc::new(if read_only { scoped.only_to_read() } else { scoped });
         let owned: Rc<dyn Fn(&str) -> bool> = Rc::new(|p: &str| !p.starts_with("s-"));
-        let vm = StandardsVm::new_in(ports, root.clone(), owned, crate::i18n_for(Locale::En), Rc::new(|| Units::Metres), Rc::new(|| {}));
+        let vm = StandardsVm::new_in(ports, root.clone(), owned, crate::shared::testing::i18n_for(Locale::En), Rc::new(|| Units::Metres), Rc::new(|| {}));
         P { vm, said }
     }
 
@@ -1003,14 +1003,14 @@ mod project_choice {
 
     fn own_of(root: &Rc<dyn Storage>, id: &str) -> OwnCopy {
         match in_project(root, id) {
-            Read::Kept(Kept::Own(copy)) => copy,
+            Read::Kept(Kept::Own(copy)) => *copy,
             other => panic!("{id} keeps {other:?}"),
         }
     }
 
     fn foreign(root: &Rc<dyn Storage>, project: &str, name: &str) {
         let copy = OwnCopy { uid: "u3".into(), name: name.into(), standards: Standards::default(), source: Some("other:s1".into()) };
-        keep(&ScopedStorage::new(root.clone(), project), &Kept::Own(copy)).unwrap();
+        keep(&ScopedStorage::new(root.clone(), project), &Kept::Own(Box::new(copy))).unwrap();
     }
 
     #[test]
@@ -1121,7 +1121,7 @@ mod project_choice {
         assert!(p1.vm.create("Mine"));
         assert!(p1.vm.select(Some("s1")));
         let copy = own_of(&root, "p1");
-        keep(&ScopedStorage::new(root.clone(), "s-abc"), &Kept::Own(copy.clone())).unwrap();
+        keep(&ScopedStorage::new(root.clone(), "s-abc"), &Kept::Own(Box::new(copy.clone()))).unwrap();
         assert!(p1.vm.set_widths("s1", "travel", "3.2", "4.0"));
         assert_eq!(own_of(&root, "s-abc"), copy, "a shared design stays as it was shared");
     }
@@ -1308,7 +1308,7 @@ mod project_choice {
         let mut changed = Standards::default();
         changed.access_lane_mm += 100;
         let copy = OwnCopy { uid: "u3".into(), name: "City of Y".into(), standards: changed, source: Some("other:s1".into()) };
-        keep(&ScopedStorage::new(root.clone(), "p2"), &Kept::Own(copy)).unwrap();
+        keep(&ScopedStorage::new(root.clone(), "p2"), &Kept::Own(Box::new(copy))).unwrap();
         assert!(open(&root, "p2", false).vm.select(None));
         assert_eq!(StandardsStore::new(root.clone()).list().len(), 2, "its own figures are kept too");
     }

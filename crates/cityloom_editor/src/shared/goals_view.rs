@@ -109,7 +109,7 @@ mod tests {
     fn drawn(goal: Option<Goal>, place: Place, locale: Locale) -> String {
         let choice = GoalChoice::new(Rc::new(MemoryStorage::default()));
         choice.set(goal);
-        let i18n = crate::i18n_for(locale);
+        let i18n = crate::shared::testing::i18n_for(locale);
         html(move || view! { {goal_picker(choice.clone(), &i18n)}{goal_guidance(goal, place, &i18n, None)} }.into_any())
     }
 
@@ -140,10 +140,11 @@ mod tests {
     fn on_the_map_a_change_is_named_and_offered_only_where_streets_are_selected() {
         let choice = GoalChoice::new(Rc::new(MemoryStorage::default()));
         choice.set(Some(Goal::SchoolRoute));
-        let without = html(move || goal_guidance(choice.get(), Place::Map, &crate::i18n_for(Locale::En), None).into_any());
+        let without = html(move || goal_guidance(choice.get(), Place::Map, &crate::shared::testing::i18n_for(Locale::En), None).into_any());
         assert!(without.contains("School street") && without.contains("Select streets on the map"), "{without}");
         assert!(!without.contains("goal-use"));
-        let with = html(move || goal_guidance(Some(Goal::SchoolRoute), Place::Map, &crate::i18n_for(Locale::En), Some(Rc::new(|_| {}))).into_any());
+        let with =
+            html(move || goal_guidance(Some(Goal::SchoolRoute), Place::Map, &crate::shared::testing::i18n_for(Locale::En), Some(Rc::new(|_| {}))).into_any());
         assert!(with.contains("class=\"btn btn--quiet goal-use\"") && with.contains("data-op=\"school\"") && with.contains("Review School street"), "{with}");
     }
 

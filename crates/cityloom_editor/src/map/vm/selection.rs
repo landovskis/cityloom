@@ -84,7 +84,7 @@ mod tests {
 
     fn selection(locale: Locale) -> (Rc<SelectionVm>, Rc<crate::shared::ports::RecordingAnnouncer>) {
         let (ports, said, _) = test_ports();
-        (SelectionVm::new(ports, crate::i18n_for(locale)), said)
+        (SelectionVm::new(ports, crate::shared::testing::i18n_for(locale)), said)
     }
 
     #[test]

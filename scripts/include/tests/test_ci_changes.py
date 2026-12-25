@@ -56,6 +56,108 @@ def pick(*files: str) -> ci_changes.Selection:
     return ci_changes.select(MAP, SPECS, list(files), tiers=TIERS)
 
 
+TWO_EDITORS = ("cityloom_editor", "cityloom_records")
+MARKED = "[package.metadata.cityloom]\neditor = true\n"
+
+
+def manifests(root: Path, crates: dict) -> Path:
+    """A crates/ tree with a Cargo.toml of the given text at each path under it."""
+    for path, text in crates.items():
+        (root / "crates" / path).mkdir(parents=True)
+        (root / "crates" / path / "Cargo.toml").write_text(text, encoding="utf-8")
+    return root
+
+
+def without_rule(root: Path, folders: tuple) -> list:
+    """What of the editor crates' src/ no rule of the spec map names: each folder by its mod.rs, each file."""
+    found = []
+    for folder in folders:
+        for entry in sorted((root / folder / "src").iterdir()):
+            path = entry.relative_to(root).as_posix() + ("/mod.rs" if entry.is_dir() else "")
+            if not ci_changes.matched(MAP, path):
+                found.append(path)
+    return found
+
+
+def missing_sonar_sources(properties: str, folders: tuple) -> list:
+    """The editor crates' src/ folders that `sonar.sources` does not name."""
+    (line,) = re.findall(r"(?m)^sonar\.sources=(.*)$", properties)
+    named = {entry.strip() for entry in line.split(",")}
+    return [f"{folder}/src" for folder in folders if f"{folder}/src" not in named]
+
+
+class EditorCrates(unittest.TestCase):
+    """The editor's crates are those whose manifest marks them, however deep in crates/."""
+
+    def test_they_are_read_from_the_manifests_at_any_depth_and_sorted(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = manifests(Path(d), {"cityloom_records": MARKED, "a/group/cityloom_editor": MARKED, "cityloom_model": "[package]\n"})
+            self.assertEqual(ci_changes.editor_crates(root), ["cityloom_editor", "cityloom_records"])
+            self.assertEqual(
+                ci_changes.editor_crate_folders(root),
+                {"cityloom_editor": "crates/a/group/cityloom_editor", "cityloom_records": "crates/cityloom_records"},
+            )
+
+    def test_a_manifest_marks_its_crate_only_in_its_own_table(self):
+        self.assertTrue(ci_changes.marks_an_editor_crate('[package]\nname = "a"\n\n' + MARKED + "\n[dependencies]\n"))
+        self.assertTrue(ci_changes.marks_an_editor_crate("  [package.metadata.cityloom]\n# why\n  editor=true\n"))
+        for manifest in (
+            "",
+            "[package.metadata.cityloom]\neditor = false\n",
+            "[package.metadata.cityloom]\n[features]\neditor = true\n",
+            "editor = true\n",
+        ):
+            with self.subTest(manifest):
+                self.assertFalse(ci_changes.marks_an_editor_crate(manifest))
+
+    def test_the_editor_is_among_them(self):
+        self.assertIn("cityloom_editor", ci_changes.editor_crates(ROOT))
+
+    def test_the_editor_part_is_every_editor_crate_and_the_others_leave_each_out(self):
+        s = ci_changes.Selection(editors=TWO_EDITORS, tiers=TIERS)
+        self.assertEqual(
+            s.rust_parts,
+            [
+                {"name": "editor", "args": "-p cityloom_editor -p cityloom_records"},
+                {"name": "others", "args": "--workspace --exclude cityloom_editor --exclude cityloom_records"},
+            ],
+        )
+        s = ci_changes.Selection(editors=TWO_EDITORS, crates=["cityloom_model", "cityloom_records"], tiers=TIERS)
+        self.assertEqual(
+            s.rust_parts, [{"name": "editor", "args": "-p cityloom_records"}, {"name": "others", "args": "-p cityloom_model"}]
+        )
+
+    def test_a_message_file_of_an_editor_crate_selects_every_editor_crate(self):
+        # The tests of every editor crate read all the words from disk, whichever crate holds them.
+        dependents = {"cityloom_editor": set(), "cityloom_records": set(), "cityloom_server": set()}
+        for f in ("crates/cityloom_editor/src/street/i18n/en.ftl", "crates/cityloom_records/src/shared/i18n/fr.ftl"):
+            with self.subTest(f):
+                self.assertEqual(ci_changes.rust_crates(MAP, [f], dependents, TWO_EDITORS), list(TWO_EDITORS))
+        for f, crate in (("crates/cityloom_records/src/shared/units.rs", "cityloom_records"), ("crates/cityloom_server/i18n/en.ftl", "cityloom_server")):
+            with self.subTest(f):
+                self.assertEqual(ci_changes.rust_crates(MAP, [f], dependents, TWO_EDITORS), [crate])
+
+    def test_a_second_editor_crates_files_are_served_as_the_firsts_are(self):
+        carved = ci_changes.carved_out(("crates/cityloom_editor", "crates/cityloom_records"))
+        with mock.patch.object(ci_changes, "CARVED_OUT", carved):
+            for name in ("shared/contrast.rs", "city/store.rs", "sync/model.rs"):
+                with self.subTest(name):
+                    self.assertTrue(ci_changes.served("crates/cityloom_records/src/" + name))
+            for name in ("guard_sources.rs", "manifest_guard.rs", "ui_guard.rs"):
+                with self.subTest(name):
+                    self.assertFalse(ci_changes.served("crates/cityloom_records/src/" + name))
+
+    def test_sonar_analyses_every_editor_crate(self):
+        # sonar.sources names its folders one by one: a new editor crate needs its line.
+        properties = (ROOT / "sonar-project.properties").read_text(encoding="utf-8")
+        self.assertEqual(missing_sonar_sources(properties, ci_changes.EDITOR_FOLDERS), [])
+
+    def test_an_editor_crate_sonar_does_not_name_is_found(self):
+        folders = ("crates/cityloom_editor", "crates/cityloom_records")
+        properties = "sonar.sources=crates/cityloom_editor/src,web\nsonar.tests=crates/cityloom_records/src\n"
+        self.assertEqual(missing_sonar_sources(properties, folders), ["crates/cityloom_records/src"])
+
+
 class Selection(unittest.TestCase):
     def test_a_coordinator_change_runs_no_product_test(self):
         # Treadle is a Cargo workspace of its own, which no CI job builds: its tests are run by hand.
@@ -333,7 +435,7 @@ class Crates(unittest.TestCase):
         # The builder's tests load every file of cities/ and regions/; the specs' road data is the e2e fixtures', not theirs.
         files = sorted(p.relative_to(ROOT).as_posix() for folder in ("cities", "regions") for p in (ROOT / folder).glob("*.toml"))
         self.assertIn("cities/montreal.toml", files, "cities/ has no config of Montréal")
-        self.assertIn("regions/quebec.toml", files, "regions/ has no config of Quebec")
+        self.assertIn("regions/metro-areas.toml", files, "regions/ has no config of the metropolitan areas")
         for f in files:
             with self.subTest(f):
                 s = pick(f)
@@ -428,7 +530,7 @@ class PageFiles(unittest.TestCase):
     def test_the_map_runtime_runs_the_map_and_the_about_page(self):
         # The About page draws a city of the project opened last with the same map code.
         s = pick("web/mapcanvas.js")
-        self.assertTrue({"map", "about", "a11y"} <= set(s.specs))
+        self.assertLessEqual({"map", "about", "a11y"}, set(s.specs))
         self.assertFalse(s.all)
 
     def test_a_helper_runs_the_specs_that_import_it(self):
@@ -535,10 +637,17 @@ class Coverage(unittest.TestCase):
         self.assertGreater(checked, 0)
 
     def test_every_source_folder_has_a_rule(self):
-        for entry in sorted((ROOT / "crates/cityloom_editor" / "src").iterdir()):
-            path = f"crates/cityloom_editor/src/{entry.name}/mod.rs" if entry.is_dir() else f"crates/cityloom_editor/src/{entry.name}"
-            with self.subTest(path):
-                self.assertTrue(ci_changes.matched(MAP, path), f"no rule in scripts/ci/spec-map.json names {path}")
+        self.assertEqual(without_rule(ROOT, ci_changes.EDITOR_FOLDERS), [], "no rule in scripts/ci/spec-map.json names these")
+
+    def test_a_folder_of_any_editor_crate_needs_a_rule(self):
+        folders = ("crates/cityloom_editor", "crates/cityloom_records")
+        with tempfile.TemporaryDirectory() as d:
+            for path in ("crates/cityloom_editor/src/street/mod.rs", "crates/cityloom_records/src/bikeshare/mod.rs"):
+                (Path(d) / path).parent.mkdir(parents=True)
+                (Path(d) / path).write_text("", encoding="utf-8")
+            self.assertEqual(without_rule(Path(d), folders), ["crates/cityloom_records/src/bikeshare/mod.rs"])
+            with self.assertRaises(FileNotFoundError):
+                without_rule(Path(d), ("crates/cityloom_editor", "crates/cityloom_gone"))
 
     def test_every_crate_has_a_rule(self):
         for entry in sorted((ROOT / "crates").iterdir()):
@@ -581,7 +690,7 @@ class Coverage(unittest.TestCase):
         for workflow, started_by in events.items():
             with self.subTest(workflow):
                 lists = paths_ignore(ROOT / ".github" / "workflows" / workflow)
-                self.assertTrue(started_by <= set(lists), f"{workflow}: {sorted(lists)}")
+                self.assertLessEqual(started_by, set(lists), f"{workflow}: {sorted(lists)}")
                 for event, paths in lists.items():
                     if event != "workflow_dispatch":
                         self.assertEqual(sorted(paths or []), docs, f"{workflow} {event}")
@@ -967,10 +1076,10 @@ class Pipelines(unittest.TestCase):
         step = re.compile(r"- uses: Swatinem/rust-cache@.*\n((?:        .*\n)*)")
         pre, post = self.jobs("presubmit.yml"), self.jobs("postsubmit.yml")
         cached = {job: step.findall(text) for job, text in pre.items() if "Swatinem/rust-cache" in text}
-        self.assertEqual({"test", "wasm", "server-release", "build"}, set(cached))
+        self.assertEqual(set(cached), {"test", "wasm", "server-release", "build"})
         for job, steps in cached.items():
             with self.subTest(job):
-                self.assertEqual(1, len(steps))
+                self.assertEqual(len(steps), 1)
                 self.assertIn("          save-if: false\n", steps[0])
                 saver = post["presubmit-cache" if job == "build" else job]
                 self.assertIn("Swatinem/rust-cache", saver)
@@ -1028,7 +1137,7 @@ class Pipelines(unittest.TestCase):
         self.assertRegex(images, r"uses: landovskis/build/\.github/workflows/images\.yml@[0-9a-f]{40} # v\d+\.\d+\.\d+")
         self.assertIn("versions-script: scripts/ci/image_versions.py\n", images)
         # The versions are read in the called job: every run would wait for the start of one more here.
-        self.assertEqual(["images"], list(self.jobs("images.yml")))
+        self.assertEqual(list(self.jobs("images.yml")), ["images"])
         self.assertIn("prefix: cityloom-", images)
 
     # The jobs that build or test run in the toolchain images, and which image each takes: Format and the browser build
@@ -1181,7 +1290,7 @@ class Pipelines(unittest.TestCase):
         self.assertNotIn("RAILWAY", given[0])
 
     def places_key(self) -> list[str]:
-        key = re.search(r"NAME: places-quebec-\$\{\{ hashFiles\(([^)]*)\)", self.text("postsubmit.yml"))
+        key = re.search(r"NAME: places-metro-areas-\$\{\{ hashFiles\(([^)]*)\)", self.text("postsubmit.yml"))
         self.assertIsNotNone(key, "the places are kept under no name of their own")
         return re.findall(r"'([^']*)'", key.group(1))
 
@@ -1193,7 +1302,7 @@ class Pipelines(unittest.TestCase):
                 self.assertTrue(ci_changes.served(pattern.replace("*", "x")))
         for needed in ("crates/streets/cityloom_streetmodel_builder/src/places.rs", "crates/streets/cityloom_streetmodel_builder/src/region.rs",
                        "crates/streets/cityloom_streetmodel_builder/src/tiles.rs", "crates/streets/cityloom_streetmodel_builder/src/replication.rs",
-                       "regions/quebec.toml", "cities/*.toml"):
+                       "regions/metro-areas.toml", "cities/*.toml"):
             self.assertIn(needed, patterns)
         # The road test places.rs shares with the importer: the file that defines each half of it.
         for definition in (r"const OFF_ROAD_HIGHWAYS\b", r"fn is_name\("):
@@ -1252,41 +1361,57 @@ class Pipelines(unittest.TestCase):
 
     def test_the_places_are_kept_and_made_when_no_run_kept_them(self):
         steps = self.steps(self.jobs("postsubmit.yml")["deploy-build"])
-        restored = [s for s in steps if s.startswith("id: places-quebec\n")]
+        restored = [s for s in steps if s.startswith("id: places-metro-areas\n")]
         self.assertEqual(len(restored), 1)
-        self.assertIn('run: scripts/ci/city_data.py "$NAME" data/quebec >> "$GITHUB_OUTPUT"', restored[0])
-        kept = [s for s in steps if "name: ${{ steps.places-quebec.outputs.name }}" in s]
+        self.assertIn('run: scripts/ci/city_data.py "$NAME" data/metro-areas >> "$GITHUB_OUTPUT"', restored[0])
+        kept = [s for s in steps if "name: ${{ steps.places-metro-areas.outputs.name }}" in s]
         self.assertEqual(len(kept), 1)
         self.assertIn("actions/upload-artifact@", kept[0])
-        self.assertRegex(kept[0], r"path: data/quebec\n")
+        self.assertRegex(kept[0], r"path: data/metro-areas\n")
         made = [s for s in steps if "just places" in s]
         self.assertEqual(len(made), 1)
-        self.assertIn("PLACES: ${{ steps.places-quebec.outputs.found != 'true' && 'quebec' || '' }}", made[0])
+        self.assertIn("PLACES: ${{ steps.places-metro-areas.outputs.found != 'true' && 'metro-areas' || '' }}", made[0])
+
+    def test_the_step_finds_the_extract_of_every_city(self):
+        step = next(s for s in self.steps(self.jobs("postsubmit.yml")["deploy-build"]) if "just places" in s)
+        extract_of = next(line.strip() for line in step.splitlines() if line.strip().startswith("extract_of()"))
+        for config in sorted((ROOT / "cities").glob("*.toml")):
+            with self.subTest(config.stem):
+                done = subprocess.run(["sh", "-c", f'{extract_of}\nextract_of "$1"', "sh", config.stem], cwd=ROOT,
+                                      capture_output=True, text=True, check=True)
+                self.assertRegex(done.stdout.strip(), r"^[a-z-]+-latest\.osm\.pbf$")
 
     def run_preparation(self, cities: str, places: str, failures: int = 0) -> tuple[subprocess.CompletedProcess, list[str], list[str]]:
         """The step that prepares what no run kept, run with stand-ins for what installs, makes, packs and waits, and the
         real scripts/retry.sh. `just` fails its first `failures` times. Returns the run, the log and the pauses. Each
-        log line is what was asked for, and whether the extract Montréal and Quebec are cut from was there; the last
+        log line is what was asked for, and whether the extract it reads was there (Québec's, for the places); the last
         ones are what it leaves in data/."""
         step = next(s for s in self.steps(self.jobs("postsubmit.yml")["deploy-build"]) if "just places" in s)
         script = "\n".join(line[10:] for line in step.split("run: |\n", 1)[1].splitlines())
         with tempfile.TemporaryDirectory() as tmp:
             run = Path(tmp) / "run.sh"
-            extract = "data/quebec-latest.osm.pbf"
+            shutil.copytree(ROOT / "cities", Path(tmp) / "cities")
             (Path(tmp) / "scripts").mkdir()
             shutil.copy(ROOT / "scripts" / "retry.sh", Path(tmp) / "scripts" / "retry.sh")
             tools = Path(tmp) / "bin"
             tools.mkdir()
-            # Each recipe leaves what the real one does: a download unless it is there, and its work files.
+            # The extract of a city, and Québec's for anything else.
+            of = 'of() { case "$1" in toronto) n=ontario ;; vancouver) n=british-columbia ;; *) n=quebec ;; esac; echo "data/$n-latest.osm.pbf"; }\n'
+            there = '$([ -f "$(of "$2")" ] && echo kept || echo none)'
+            # Each recipe leaves what the real one does: a download unless it is there, and its work files. The places
+            # leave the extracts that a city is made from.
             for name, body in (
-                ("sudo", 'echo "$* $([ -f EXTRACT ] && echo kept || echo none)" | sed "s/ [a-z]*$//" >> log'),
-                ("just", 'echo "$* $([ -f EXTRACT ] && echo kept || echo none)" >> log\n'
+                ("sudo", 'echo "$*" >> log'),
+                ("just", of + f'echo "$* {there}" >> log\n'
                          'echo . >> tries\n[ "$(wc -l < tries)" -gt "$FAILURES" ] || exit 1\n'
-                         'mkdir -p data; [ "$1" != places ] || mkdir -p data/places-work data/quebec\n'
-                         '[ "$2" = toronto ] || : > EXTRACT'),
+                         'mkdir -p data\n'
+                         'if [ "$1" = places ]; then\n'
+                         '  mkdir -p data/places-work data/metro-areas\n'
+                         '  : > "$(of montreal)"; : > "$(of toronto)"; : > "$(of vancouver)"\n'
+                         'else\n  : > "$(of "$2")"\nfi'),
                 ("sleep", 'echo "$1" >> pauses'),
             ):
-                (tools / name).write_text(f"#!/bin/sh\n{body}\n".replace("EXTRACT", extract), encoding="utf-8")
+                (tools / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
                 (tools / name).chmod(0o755)
             run.write_text(f"{script}\nls data >> log 2>/dev/null || :\n", encoding="utf-8")
             env = {"PATH": f"{tools}:/usr/bin:/bin", "CITIES": cities, "PLACES": places, "FAILURES": str(failures)}
@@ -1306,10 +1431,10 @@ class Pipelines(unittest.TestCase):
         self.assertEqual(sum(line.startswith("prepare montreal") for line in log), 3)
 
     def test_a_download_that_keeps_failing_fails_the_step(self):
-        done, log, pauses = self.run_preparation("", "quebec", failures=9)
+        done, log, pauses = self.run_preparation("", "metro-areas", failures=9)
         self.assertNotEqual(done.returncode, 0)
         self.assertEqual(pauses, ["30", "60", "120"])
-        self.assertEqual(sum(line.startswith("places quebec") for line in log), 4)
+        self.assertEqual(sum(line.startswith("places metro-areas") for line in log), 4)
 
     def test_the_kept_city_data_can_be_found_and_is_kept_before_the_build(self):
         build = self.jobs("postsubmit.yml")["deploy-build"]
@@ -1327,14 +1452,15 @@ class Pipelines(unittest.TestCase):
         deploy_build = next(at for at, s in enumerate(steps) if "scripts/deploy-build.sh" in s)
         self.assertLess(max(uploads), deploy_build)
 
-    def test_the_places_are_made_before_the_cities_delete_the_extract(self):
+    def test_the_places_are_made_before_the_cities_and_each_extract_is_downloaded_once(self):
         installed = ["apt-get update", "apt-get install --yes --no-install-recommends osmium-tool"]
-        # Montréal and Quebec share one download: the places leave it for Montréal, whose turn deletes it.
-        self.assertEqual(self.prepared("montreal toronto", "quebec"),
-                         [*installed, "places quebec none", "prepare montreal kept", "prepare toronto none", "quebec"])
-        # Montréal's tiles are cached: nothing else reads the extract, so it goes, for the disk, with the work files.
-        self.assertEqual(self.prepared("toronto", "quebec"), [*installed, "places quebec none", "prepare toronto none", "quebec"])
-        self.assertEqual(self.prepared("", "quebec"), [*installed, "places quebec none", "quebec"])
+        made = "places metro-areas --discard-extracts none"
+        # The places leave the cities their extracts, and each city deletes only its own.
+        self.assertEqual(self.prepared("montreal toronto vancouver", "metro-areas"),
+                         [*installed, made, "prepare montreal kept", "prepare toronto kept", "prepare vancouver kept", "metro-areas"])
+        # Nothing reads the extracts of the cities whose tiles are cached: they go, for the disk, with the work files.
+        self.assertEqual(self.prepared("toronto", "metro-areas"), [*installed, made, "prepare toronto kept", "metro-areas"])
+        self.assertEqual(self.prepared("", "metro-areas"), [*installed, made, "metro-areas"])
         self.assertEqual(self.prepared("montreal", ""), [*installed, "prepare montreal none"])
         self.assertEqual(self.prepared("  ", ""), [])
 
@@ -1358,6 +1484,8 @@ class Deploy(unittest.TestCase):
                     "crates/cityloom_editor/src/street/view/tests.rs",
                     "crates/streets/cityloom_streetmodel_builder/tests/tiles.rs",
                     "crates/cityloom_editor/src/ui_guard.rs",
+                    "crates/cityloom_editor/src/guard_sources.rs",
+                    "crates/cityloom_editor/src/manifest_guard.rs",
                 ]
             )
         )
@@ -1379,7 +1507,7 @@ class Deploy(unittest.TestCase):
             "web/map.html",
             "deploy/Dockerfile",
             "cities/montreal.toml",
-            "regions/quebec.toml",
+            "regions/metro-areas.toml",
             "Cargo.lock",
             "package-lock.json",
             "justfile",
@@ -1427,11 +1555,7 @@ class Deploy(unittest.TestCase):
         self.assertTrue(ci_changes.deploys(["rust-toolchain.toml"]))
         self.assertFalse(ci_changes.deploys([".github/workflows/images.yml"]))
 
-    def test_the_design_system_sync_is_no_input(self):
-        # sync-design-system.sh is run by hand to copy the brand stylesheets into web/design-system/, which is served;
-        # no deploy step runs the script itself, so a change to it alone deploys nothing.
-        self.assertFalse(ci_changes.served("scripts/sync-design-system.sh"))
-        self.assertTrue(any(ci_changes.glob(p, "scripts/sync-design-system.sh") for p in ci_changes.NOT_SERVED))
+    def test_the_vendored_design_system_is_deployed(self):
         self.assertTrue(ci_changes.deploys(["web/design-system/cityloom.css"]))
 
     def test_the_kiln_hooks_are_no_input(self):

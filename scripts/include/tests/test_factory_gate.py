@@ -204,10 +204,37 @@ class TestFiles(unittest.TestCase):
             "crates/cityloom_editor/src/i18n_guard.rs",
             "crates/cityloom_editor/src/layout_guard.rs",
             "crates/cityloom_editor/src/dependency_guard.rs",
+            "crates/cityloom_editor/src/guard_sources.rs",
+            "crates/cityloom_editor/src/manifest_guard.rs",
             "crates/cityloom_editor/src/shared/contrast.rs",
         ]:
             with self.subTest(path):
                 self.assertTrue(gate.is_guarded(path))
+
+
+class SecondEditorCrate(unittest.TestCase):
+    """A second editor crate's files are guarded, and the tests flow held to them, as the first crate's are."""
+
+    FOLDERS = ("crates/cityloom_editor", "crates/group/cityloom_records")
+    CONTRAST, STORE, SYNC = (
+        f"crates/group/cityloom_records/src/{name}" for name in ("shared/contrast.rs", "city/store.rs", "sync/model.rs")
+    )
+
+    def test_its_guards_are_guarded_and_its_code_is_not(self):
+        with mock.patch.object(gate, "GUARDED", gate.guarded(self.FOLDERS)):
+            self.assertEqual([gate.is_guarded(p) for p in (self.CONTRAST, self.STORE, self.SYNC)], [True, False, False])
+            for name in ("guard_sources.rs", "manifest_guard.rs", "i18n_guard.rs"):
+                self.assertTrue(gate.is_guarded(f"crates/group/cityloom_records/src/{name}"))
+
+    def test_the_tests_flow_may_change_its_contrast_measures_alone(self):
+        repo = mock.Mock()
+        repo._show.side_effect = lambda rev, path: f"pub fn {rev}() {{}}\n"
+        with mock.patch.object(gate, "GUARDED", gate.guarded(self.FOLDERS)), mock.patch.object(
+            gate, "TESTS_FLOW_FILES", gate.tests_flow_files(self.FOLDERS)
+        ):
+            found = gate.Gate._only_tests(repo, "base", "head", [self.CONTRAST, self.STORE, self.SYNC])
+        product = "product code changed, and only test code (#[cfg(test)]) may"
+        self.assertEqual(found, [f"{self.STORE}: {product}", f"{self.SYNC}: {product}"])
 
 
 class CfgTestBlocks(unittest.TestCase):
@@ -817,18 +844,21 @@ class Gates(unittest.TestCase):
         later = commit(self.repo, {"crates/m/src/x.rs": "\n"}, "later")
         g = gate.Gate(self.repo)
         index_lock = self.repo / ".git" / "index.lock"
+        checked_out = g._checked_out(head)
         with self.assertRaisesRegex(gate.Refused, "could not be put back"):
-            with g._checked_out(head):
+            with checked_out:
                 index_lock.write_text("", encoding="utf-8")
         index_lock.unlink()
         git(self.repo, "checkout", "-q", "-f", "work")
+        checked_out = g._checked_out(head)
         with self.assertRaisesRegex(gate.Refused, "left changes"):
-            with g._checked_out(head):
+            with checked_out:
                 (self.repo / "made.txt").write_text("x", encoding="utf-8")
         self.assertEqual(git(self.repo, "rev-parse", "HEAD"), later)
         (self.repo / "made.txt").unlink()
+        checked_out = g._checked_out("no-such-rev")
         with self.assertRaisesRegex(gate.Refused, "cannot check out"):
-            with g._checked_out("no-such-rev"):
+            with checked_out:
                 pass
 
     # ---- red: no test of the base is newly ignored ----------------------------------------------------------------
@@ -874,8 +904,9 @@ class Gates(unittest.TestCase):
                     code, out = plain(cmd, cwd, env)
                     return (101, "error: could not compile `m`\n") if cmd[-1] == failing else (code, out)
 
+                judge = gate.Gate(self.repo, listing_that_fails)
                 with self.assertRaisesRegex(gate.Refused, "list the tests"):
-                    gate.Gate(self.repo, listing_that_fails).red(self.base)
+                    judge.red(self.base)
                 self.assert_back_and_clean(red)
 
     # ---- green: every test of the red commit is still there, whatever the text says ---------------------------------
@@ -952,8 +983,9 @@ class Gates(unittest.TestCase):
                         code, out = plain(cmd, cwd, env)
                         return answer if cmd[-1] == failing else (code, out)
 
+                    judge = gate.Gate(self.repo, listing_that)
                     with self.assertRaisesRegex(gate.Refused, "list the tests"):
-                        gate.Gate(self.repo, listing_that).green(self.base, red)
+                        judge.green(self.base, red)
                     self.assertEqual(git(self.repo, "rev-parse", "--abbrev-ref", "HEAD"), "work")
 
     def test_a_missing_tool_is_the_environment_not_the_change(self):
@@ -1504,7 +1536,7 @@ class TestsGate(unittest.TestCase):
         full = Path(self.tmp.name) / "full.txt"
         printed = io.StringIO()
         built = self.gate(runner)
-        with mock.patch.object(gate, "Gate", lambda repo: built), redirect_stdout(printed):
+        with mock.patch.object(gate, "Gate", return_value=built), redirect_stdout(printed):
             code = gate.main(["tests", "--repo", str(self.repo), "--base", self.base, "--faults", str(self.spec), "--brief", "--report", str(full)])
         self.assertEqual(code, 1)
         self.assertNotIn("replace", printed.getvalue())
@@ -1674,8 +1706,9 @@ class TestsGate(unittest.TestCase):
         head = self.tests_commit()
         for version in ("cargo-mutants 26.0.0", ""):
             with self.subTest(version):
+                judge = self.gate(self.runner(head, version=version))
                 with self.assertRaises(gate.Refused) as caught:
-                    self.gate(self.runner(head, version=version)).tests(self.base, self.spec)
+                    judge.tests(self.base, self.spec)
                 self.assertIn("cargo install cargo-mutants --version 27.1.0", str(caught.exception))
 
     def test_a_note_left_by_a_killed_gate_is_refused_naming_its_fault(self):
@@ -1762,8 +1795,9 @@ class TestsGate(unittest.TestCase):
 
     def test_a_new_browser_test_that_fails_at_level_one_with_no_fault_is_refused(self):
         head = self.browser_commit()
+        judge = self.gate(self.browser_case(head, lambda repo: "unexpected"))
         with self.assertRaises(gate.Refused) as caught:
-            self.gate(self.browser_case(head, lambda repo: "unexpected")).tests(self.base, self.spec)
+            judge.tests(self.base, self.spec)
         self.assertIn("optimisation level 1", str(caught.exception))
         self.assertEqual((self.repo / "web/pkg/cityloom_editor.js").read_text(), "release\n")
         self.assertFalse(gate.Gate(self.repo).note_path().exists())
@@ -1846,8 +1880,9 @@ class FaultsCheck(unittest.TestCase):
 
     def test_a_malformed_spec_is_refused(self):
         self.spec.write_text("{}")
+        judge = gate.Gate(self.repo, self.runner)
         with self.assertRaises(gate.Refused):
-            gate.Gate(self.repo, self.runner).faults(self.spec)
+            judge.faults(self.spec)
 
 
 TOML = "crates/cityloom_editor/Cargo.toml"
@@ -2130,6 +2165,104 @@ class ResolvedGate(unittest.TestCase):
         )
         self.assert_problem(found, self.differs(SHARED))
 
+    # ---- test code built for the testing feature too ----------------------------------------------------------------
+
+    TESTING = '#[cfg(any(test, feature = "testing"))]\n'
+    SPELLINGS = (
+        TESTING,
+        '#[cfg(any(feature = "testing", test))]\n',
+        '#[cfg( any (\n    test ,\n    feature="testing",\n) )]\n',
+    )
+    NOT_TEST_CODE = (
+        '#[cfg(any(test, feature = "other"))]\n',
+        '#[cfg(not(any(test, feature = "testing")))]\n',
+        '#[cfg(any(test, feature = "testing", unix))]\n',
+        '#[cfg(any(feature = "testing"))]\n',
+    )
+
+    @staticmethod
+    def sample(attribute: str = "", size: int = 3, name: str = "a") -> str:
+        return (
+            f"pub fn model() {{}}\n\n{attribute}pub fn sample() -> (u8, &'static str) {{\n"
+            f'    let size = {size};\n    (size, "{name}")\n}}\n'
+        )
+
+    def resolution_of_sample(self, attribute: str, resolved: str) -> list[str]:
+        """Neither side touches the helper under `attribute`; the resolution writes `resolved` for it."""
+        self.old_base = self.side(self.old_base, {STREET: self.sample(attribute)}, "a helper")
+        return self.problems({"web/app.css": "b {}\n"}, {"web/other.css": "c {}\n"}, {STREET: resolved, "web/app.css": "b {}\n"})
+
+    def resolution_of_fixtures(self, attribute: str) -> list[str]:
+        """Neither side touches the file its parent declares under `attribute`; the resolution changes it."""
+        parent = f"{attribute}mod fixtures;\npub fn model() {{}}\n"
+        self.old_base = self.side(self.old_base, {MODEL: parent, SHARED: self.sample()}, "a fixtures file")
+        return self.problems(
+            {"web/app.css": "b {}\n"}, {"web/other.css": "c {}\n"}, {SHARED: self.sample(size=0), "web/app.css": "b {}\n"}
+        )
+
+    def test_a_changed_helper_built_for_the_testing_feature_fails(self):
+        start = self.old_base
+        for attribute in self.SPELLINGS:
+            with self.subTest(attribute):
+                self.old_base = start
+                found = self.resolution_of_sample(attribute, self.sample(attribute, size=0))
+                self.assertEqual(found, [self.differs(STREET)])
+
+    def test_a_changed_file_declared_for_the_testing_feature_fails(self):
+        start = self.old_base
+        for attribute in self.SPELLINGS:
+            with self.subTest(attribute):
+                self.old_base = start
+                self.assertEqual(self.resolution_of_fixtures(attribute), [self.differs(SHARED)])
+
+    def test_a_faithful_resolution_of_a_helper_built_for_the_testing_feature_passes(self):
+        start = self.old_base
+        for before, mine, theirs in (
+            (self.TESTING, self.TESTING, self.TESTING),
+            ("#[cfg(test)]\n", "#[cfg(test)]\n", self.TESTING),  # an older branch rebased over the attribute's change
+            ("#[cfg(test)]\n", self.TESTING, "#[cfg(test)]\n"),
+        ):
+            with self.subTest(mine=mine, theirs=theirs):
+                self.old_base = self.side(start, {STREET: self.sample(before)}, "a helper")
+                merged = mine if mine != before else theirs
+                branch, main = self.sample(mine, size=4), self.sample(theirs, name="b")
+                both = self.sample(merged, size=4, name="b")
+                self.assertEqual(self.problems({STREET: branch}, {STREET: main}, {STREET: both}), [])
+                for weakened in (self.sample(merged, size=0, name="b"), self.sample(merged, name="b")):
+                    self.assertEqual(self.problems({STREET: branch}, {STREET: main}, {STREET: weakened}), [self.differs(STREET)])
+
+    def test_a_faithful_resolution_of_a_file_declared_for_the_testing_feature_passes(self):
+        def parent(attribute: str) -> str:
+            return f"{attribute}mod fixtures;\npub fn model() {{}}\n"
+
+        before = "#[cfg(test)]\n"
+        self.old_base = self.side(self.old_base, {MODEL: parent(before), SHARED: self.sample()}, "a fixtures file")
+        branch = {SHARED: self.sample(size=4)}
+        main = {MODEL: parent(self.TESTING), SHARED: self.sample(name="b")}
+        both = {MODEL: parent(self.TESTING), SHARED: self.sample(size=4, name="b")}
+        self.assertEqual(self.problems(branch, main, both), [])
+        weakened = dict(both, **{SHARED: self.sample(name="b")})
+        self.assertEqual(self.problems(branch, main, weakened), [self.differs(SHARED)])
+
+    def test_other_conditions_naming_test_or_testing_are_product_code(self):
+        start = self.old_base
+        for attribute in self.NOT_TEST_CODE:
+            with self.subTest(attribute):
+                self.old_base = start
+                self.assertEqual(self.resolution_of_sample(attribute, self.sample(attribute, size=0)), [])
+                self.old_base = start
+                self.assertEqual(self.resolution_of_fixtures(attribute), [])
+
+    def test_the_tests_flow_still_takes_the_testing_feature_for_product_code(self):
+        parent = f"{self.TESTING}mod fixtures;\n"
+        before = self.side(self.old_base, {MODEL: parent, SHARED: self.sample(), STREET: self.sample(self.TESTING)}, "helpers")
+        after = self.side(before, {SHARED: self.sample(size=0), STREET: self.sample(self.TESTING, size=0)}, "changed")
+        flow = gate.Gate(self.repo)
+        self.assertFalse(flow._declared_for_tests(after, SHARED))
+        self.assertIn("pub fn sample", gate.without_test_code(self.sample(self.TESTING)))
+        product = "product code changed, and only test code (#[cfg(test)]) may"
+        self.assertEqual(flow._only_tests(before, after, [SHARED, STREET]), [f"{SHARED}: {product}", f"{STREET}: {product}"])
+
     def test_a_guarded_file_only_main_changed_must_equal_mains(self):
         found = self.problems(
             {"web/app.css": "b {}\n"},
@@ -2311,8 +2444,9 @@ class ResolvedGate(unittest.TestCase):
         self.build(branch, main, resolution)
         with redirect_stderr(io.StringIO()):
             if gate.tomllib is None:
+                judge = gate.Gate(self.repo)
                 with self.assertRaisesRegex(gate.Refused, "tomllib"):
-                    gate.Gate(self.repo).resolved(self.base, self.old)
+                    judge.resolved(self.base, self.old)
             else:
                 self.assertEqual(gate.Gate(self.repo).resolved(self.base, self.old).problems, [self.differs(self.MANIFEST)])
 
@@ -2727,8 +2861,9 @@ class ResolvedGate(unittest.TestCase):
     # ---- what is refused ------------------------------------------------------------------------------------------
 
     def assert_refused(self, base: str, old: str, why: str) -> None:
+        judge = gate.Gate(self.repo)
         with self.assertRaisesRegex(gate.Refused, why):
-            gate.Gate(self.repo).resolved(base, old)
+            judge.resolved(base, old)
 
     def usual(self) -> None:
         self.build({STREET: street(KEEPS, SPLITS)}, {"web/app.css": "c {}\n"}, {STREET: street(KEEPS, SPLITS)})
@@ -2767,8 +2902,9 @@ class ResolvedGate(unittest.TestCase):
 
     def test_a_check_script_that_cannot_run_is_refused(self):
         self.usual()
+        judge = gate.Gate(self.repo, lambda cmd, cwd, env=None: (127, "sh: not found"))
         with self.assertRaisesRegex(gate.Refused, "could not run a tool"):
-            gate.Gate(self.repo, lambda cmd, cwd, env=None: (127, "sh: not found")).resolved(self.base, self.old)
+            judge.resolved(self.base, self.old)
 
     def test_the_command_reports_and_needs_no_database(self):
         self.usual()

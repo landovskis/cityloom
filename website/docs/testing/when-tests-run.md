@@ -17,7 +17,8 @@ Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from 
 
 - The Rust tests of the crates it touches and of the crates that depend on them. A change to something every crate
   reads, such as `web/`, `Cargo.lock`, the `justfile` or a workflow, runs every crate. The wasm check and the
-  release-server check follow the same crates.
+  release-server check follow the same crates. A changed message file (`i18n/*.ftl`) of a crate of the editor also
+  runs every other crate of the editor, whose tests read all the words.
   A version bump alone (the version line of `crates/cityloom_editor/Cargo.toml` and its entry in `Cargo.lock`) is not a
   change to those files.
 - Which browser specs its files can affect: the first rule of `scripts/ci/spec-map.json` that matches a file
@@ -38,7 +39,8 @@ Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from 
 The jobs are Format, Unit tests, Wasm type-check, Release server has no fake provider, Build for the
 browser tests, UI tests, Integration tests and Version bump, and `CI`, which gathers them.
 
-Unit tests is two jobs that run at once, in presubmit and in postsubmit: the editor's tests, and every other crate's. CI
+Unit tests is two jobs that run at once, in presubmit and in postsubmit: the tests of the editor's crates (those whose
+`Cargo.toml` has `editor = true` under `[package.metadata.cityloom]`), and every other crate's. CI
 builds them with Leptos's `--cfg erase_components`, which compiles the editor's tests in a third of the time. The site is
 built without it, and so are the tests that `just test` and the SonarCloud analysis run. Leptos then puts more empty
 comments (`<!>`) in the HTML, so the tests' `html` helper removes them.

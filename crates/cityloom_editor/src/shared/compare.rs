@@ -369,7 +369,7 @@ mod tests {
         ports.page = page;
         let items = items.iter().map(|id| (*id, format!("Scenario {id}"))).collect();
         let open = move |id: Option<u32>| id.is_none_or(|id| opens.contains(&id)).then_some(id);
-        (Compare::open(ports, crate::i18n_for(crate::shared::i18n::Locale::En), items, open), said)
+        (Compare::open(ports, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), items, open), said)
     }
 
     #[test]

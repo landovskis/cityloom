@@ -19,12 +19,14 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Callable
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / ".claude" / "factory"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import accept  # noqa: E402
+import ci_changes  # noqa: E402
 import gate  # noqa: E402
 from test_factory_gate import commit, git  # noqa: E402
 
@@ -44,6 +46,31 @@ def problems(files: dict) -> list:
 
 def edited(path: str) -> dict:
     return {path: ("before\n", "after\n")}
+
+
+class EditorCrates(unittest.TestCase):
+    """What is refused by its place in the editor is refused in whichever crate of the editor it is."""
+
+    TWO = ("crates/cityloom_editor", "crates/group/cityloom_records")
+
+    def test_the_factory_reads_the_editor_crates_from_the_manifests(self) -> None:
+        self.assertEqual(sorted(accept.EDITORS), sorted({EDITOR, *ci_changes.EDITOR_FOLDERS}))
+
+    def test_a_second_editor_crate_is_judged_as_the_first_is(self) -> None:
+        second = "crates/group/cityloom_records/src/"
+        with mock.patch.object(accept, "PROTECTED", accept.protected(self.TWO)), mock.patch.object(accept, "RISKY", accept.risky(self.TWO)):
+            for name in ("shared/contrast.rs", "guard_sources.rs", "manifest_guard.rs", "i18n_guard.rs"):
+                with self.subTest(name):
+                    self.assertEqual(problems(edited(second + name)), [f"{second}{name}: protected: a guard"])
+            self.assertEqual(problems(edited(second + "city/store.rs")), [f"{second}city/store.rs: risky: stored data or its migration"])
+            self.assertEqual(problems(edited(second + "sync/model.rs")), [f"{second}sync/model.rs: risky: accounts, sign-in, sharing or sync"])
+
+    def test_each_pattern_is_built_for_every_editor_crate(self) -> None:
+        rows = (("src/**/store.rs", "stored"), ("src/sync/**", "accounts"))
+        self.assertEqual(
+            accept.in_editor_crates(rows, ("a", "b")),
+            (("a/src/**/store.rs", "stored"), ("b/src/**/store.rs", "stored"), ("a/src/sync/**", "accounts"), ("b/src/sync/**", "accounts")),
+        )
 
 
 class Scope(unittest.TestCase):
@@ -74,6 +101,8 @@ class Scope(unittest.TestCase):
             f"{SRC}/i18n_guard.rs",
             f"{SRC}/layout_guard.rs",
             f"{SRC}/dependency_guard.rs",
+            f"{SRC}/guard_sources.rs",
+            f"{SRC}/manifest_guard.rs",
             f"{SRC}/shared/contrast.rs",
             "PRODUCT.md",
             "CLAUDE.md",
@@ -464,8 +493,9 @@ class Repository(unittest.TestCase):
         saved = os.environ.pop("DATABASE_URL", None)
         self.addCleanup(lambda: saved is None or os.environ.__setitem__("DATABASE_URL", saved))
 
-    def blob(self) -> str:
-        return git(self.repo, "rev-parse", f"{self.base}:web/app.css")
+
+def blob(case: Repository) -> str:
+    return git(case.repo, "rev-parse", f"{case.base}:web/app.css")
 
 
 class ChangedPaths(Repository):
@@ -477,23 +507,24 @@ class ChangedPaths(Repository):
     def test_the_first_path_keeps_its_leading_space_or_newline(self) -> None:
         for path in [" scripts/a.py", "\nscripts/a.py"]:
             with self.subTest(repr(path)):
-                made = tree_commit(self.repo, [("100644", self.blob(), path.encode())])
+                made = tree_commit(self.repo, [("100644", blob(self), path.encode())])
                 self.assertEqual(self.changed(made), [path])
                 self.assertEqual(list(gate.Gate(self.repo)._modes(self.base, made)), [path])
 
     def test_each_path_has_its_own_modes(self) -> None:
-        made = tree_commit(self.repo, [("100755", self.blob(), b"web/a.sh"), ("120000", self.blob(), b"web/b")])
+        made = tree_commit(self.repo, [("100755", blob(self), b"web/a.sh"), ("120000", blob(self), b"web/b")])
         self.assertEqual(
             gate.Gate(self.repo)._modes(self.base, made),
             {"web/a.sh": ("000000", "100755"), "web/b": ("000000", "120000")},
         )
 
     def test_a_path_that_is_not_utf8_is_refused(self) -> None:
-        made = tree_commit(self.repo, [("100644", self.blob(), b"scripts/\xff.py")])
+        made = tree_commit(self.repo, [("100644", blob(self), b"scripts/\xff.py")])
         with self.assertRaisesRegex(gate.Refused, "not UTF-8"):
             self.changed(made)
+        reader = gate.Gate(self.repo)
         with self.assertRaisesRegex(gate.Refused, "not UTF-8"):
-            gate.Gate(self.repo)._modes(self.base, made)
+            reader._modes(self.base, made)
 
     def test_a_submodule_set_to_be_ignored_is_listed(self) -> None:
         ignored = '[submodule "s"]\n\tpath = web/s\n\turl = ./s\n\tignore = all\n'
@@ -718,8 +749,9 @@ class Verdict(unittest.TestCase):
         return accept.verdict_problems(verdict, HEAD, self.folder, self.file)
 
     def test_the_verdict_file_must_be_named(self) -> None:
+        verdict = accepted()
         with self.assertRaises(TypeError):
-            accept.verdict_problems(accepted(), HEAD, self.folder)
+            accept.verdict_problems(verdict, HEAD, self.folder)
 
     def assert_refused(self, made: Callable[[], dict], change: Callable[[dict], object], says: str) -> None:
         """`made()` passes, and with `change` has the one problem, which names `says`."""

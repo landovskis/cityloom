@@ -52,10 +52,9 @@ mod tests {
         let css = crate::shared::contrast::editor_css();
         // A halo of the panel's colour keeps the junction's selection box seen on any material (the street's hover is the
         // press target's tint, measured in shared/contrast.rs).
-        for rule in ["#drawing .iso .sel-box {"] {
-            let at = css.find(rule).unwrap_or_else(|| panic!("{rule}"));
-            assert!(css[at..at + css[at..].find('}').unwrap()].contains("drop-shadow(0 0 1px var(--panel))"), "{rule}");
-        }
+        let rule = "#drawing .iso .sel-box {";
+        let at = css.find(rule).unwrap_or_else(|| panic!("{rule}"));
+        assert!(css[at..at + css[at..].find('}').unwrap()].contains("drop-shadow(0 0 1px var(--panel))"), "{rule}");
     }
 
     #[test]

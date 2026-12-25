@@ -95,10 +95,8 @@ pub fn StopTools(vm: Rc<StreetVm>) -> impl IntoView {
                             aria-disabled=move || (!is_stop()).then_some("true")
                             on:click=move |_| {
                                 let side = strip_to_focus(w);
-                                if w.remove_stop() {
-                                    if let Some(id) = side {
-                                        focus_later(id);
-                                    }
+                                if w.remove_stop() && let Some(id) = side {
+                                    focus_later(id);
                                 }
                             }
                         >

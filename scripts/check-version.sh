@@ -14,6 +14,7 @@ mode=higher
 case "${1:-}" in
   --unchanged) mode=unchanged; shift ;;
   --pull-request) mode=pull-request; shift ;;
+  *) ;;
 esac
 base_ref="${1:-origin/main}"
 if [ "$mode" = pull-request ]; then

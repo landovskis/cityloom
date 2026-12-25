@@ -472,9 +472,11 @@ class Make(unittest.TestCase):
     def test_a_fault_is_put_back_when_the_run_fails(self):
         before = (self.repo / "src/a.rs").read_bytes()
         made, _ = faults.make(self.repo, {"rust": [{"file": "src/a.rs", "functions": ["word"]}]}, self.lister)
+        applied = faults.applied(self.repo, made[0][1][0])
+        broken = RuntimeError("the build broke")
         with self.assertRaises(RuntimeError):
-            with faults.applied(self.repo, made[0][1][0]):
-                raise RuntimeError("the build broke")
+            with applied:
+                raise broken
         self.assertEqual((self.repo / "src/a.rs").read_bytes(), before)
 
     def test_a_file_changed_since_the_faults_were_made_is_refused(self):

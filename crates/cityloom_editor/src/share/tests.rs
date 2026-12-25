@@ -254,7 +254,7 @@ fn opening(locale: Locale, hash: &str) -> (Rc<OpenVm>, TestPorts) {
     let t = test_ports_full();
     *t.page.fragment.borrow_mut() = Some(hash.to_string());
     t.storage.set_now(1_800_000_000_000);
-    (OpenVm::new(t.ports.clone(), crate::i18n_for(locale)), t)
+    (OpenVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale)), t)
 }
 
 fn everything(storage: &MemoryStorage) -> Vec<(String, Option<String>)> {
@@ -278,7 +278,7 @@ fn a_link_opens_its_design_as_a_copy_and_goes_to_its_map_read_only() {
     assert!(crate::project::ProjectStore::new(t.ports.storage.clone()).list().is_empty(), "not one of the person's projects");
     assert_eq!(t.storage.recall(crate::sync::model::SYNC_KEY), None, "nothing marked for the sync");
     // The same link again replaces its copy.
-    let again = OpenVm::new(t.ports.clone(), crate::i18n_for(Locale::En));
+    let again = OpenVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En));
     again.start();
     assert!(t.share.answer(ShareReply::Opened(Ok(share_text()))));
     assert_eq!(t.navigator.take_replaced(), ["map.html?project=s1&view=1"]);
@@ -357,7 +357,7 @@ fn sharing(locale: Locale) -> (Rc<ShareVm>, TestPorts) {
     t.storage.remember(RESTRICTIONS_KEY, &rules().to_string());
     t.storage.set_now(1_800_000_000_000); // 2027-01-15T08:00:00Z
     let context = Context { project_name: "Plateau".into(), project_area: default_area().to_query(), app_version: "0.97.0".into() };
-    (ShareVm::new(t.ports.clone(), crate::i18n_for(locale), context), t)
+    (ShareVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale), context), t)
 }
 
 fn signed_in(vm: &Rc<ShareVm>, t: &TestPorts, yes: bool) {
@@ -424,7 +424,7 @@ fn signed_in_a_link_is_made_of_the_project_kept_here_said_and_focused() {
     // A later page of the project lists it, from this device's storage.
     let again = ShareVm::new(
         t.ports.clone(),
-        crate::i18n_for(Locale::FrCa),
+        crate::shared::testing::i18n_for(Locale::FrCa),
         Context { project_name: "P".into(), project_area: String::new(), app_version: String::new() },
     );
     assert_eq!(again.links()[0].expiry, "Fonctionne jusqu’au 15 avril 2027");
@@ -618,7 +618,7 @@ fn a_design_shown_read_only_is_not_shared_from_its_page() {
     let storage: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(t.ports.storage.clone(), "p1").only_to_read());
     let ports = crate::shared::ports::Ports { storage, ..t.ports.clone() };
     let context = Context { project_name: "P".into(), project_area: default_area().to_query(), app_version: "v".into() };
-    let vm = ShareVm::new(ports, crate::i18n_for(Locale::En), context);
+    let vm = ShareVm::new(ports, crate::shared::testing::i18n_for(Locale::En), context);
     signed_in(&vm, &t, true);
     assert_eq!(vm.blocked().as_deref(), Some("This design is open read-only: it cannot be shared from here."));
     vm.create();
@@ -951,10 +951,10 @@ mod profile {
     #[test]
     fn an_own_profile_travels_without_its_source() {
         let copy = OwnCopy { uid: "u1".into(), name: "Mine".into(), standards: Standards::default(), source: Some("b1:s1".into()) };
-        let text = shared_with(&Kept::Own(copy.clone()));
+        let text = shared_with(&Kept::Own(Box::new(copy.clone())));
         let v: Value = serde_json::from_str(&text).unwrap();
         assert!(v["standards"]["profile"]["own"].get("source").is_none(), "{v}");
-        assert_eq!(parse_and_validate(&text).unwrap().standards, Some(Kept::Own(OwnCopy { source: None, ..copy })));
+        assert_eq!(parse_and_validate(&text).unwrap().standards, Some(Kept::Own(Box::new(OwnCopy { source: None, ..copy }))));
     }
 
     #[test]
@@ -1294,7 +1294,7 @@ fn held(t: &TestPorts, prefix: &str) -> Vec<String> {
 
 fn opened(t: &TestPorts, token: &str, text: String) -> Rc<OpenVm> {
     *t.page.fragment.borrow_mut() = Some(token.to_string());
-    let vm = OpenVm::new(t.ports.clone(), crate::i18n_for(Locale::En));
+    let vm = OpenVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En));
     vm.start();
     assert!(t.share.answer(ShareReply::Opened(Ok(text))));
     vm
@@ -1420,7 +1420,7 @@ fn a_copy_listed_while_the_sweep_waits_keeps_its_photos() {
     let mut ports = t.ports.clone();
     ports.photos = store.clone();
     *t.page.fragment.borrow_mut() = Some(TOKEN.to_string());
-    let vm = OpenVm::new(ports, crate::i18n_for(Locale::En));
+    let vm = OpenVm::new(ports, crate::shared::testing::i18n_for(Locale::En));
     vm.start();
     assert!(t.share.answer(ShareReply::Opened(Ok(pictured_share(&five(10)[3..]).text))));
     let storage: Rc<dyn Storage> = t.storage.clone();
@@ -1442,7 +1442,7 @@ fn a_copy_listed_while_the_sweep_waits_keeps_its_photos() {
 fn a_share_counts_the_profile_against_the_limit_and_drops_only_photos() {
     use crate::standards::per_project::{self, Kept, OwnCopy, Read};
 
-    let profile = Kept::Own(OwnCopy { uid: "u1".into(), name: "n".repeat(60), standards: Default::default(), source: None });
+    let profile = Kept::Own(Box::new(OwnCopy { uid: "u1".into(), name: "n".repeat(60), standards: Default::default(), source: None }));
     let photos = [("p-1".to_string(), picture("p-1", 1_000)), ("p-2".to_string(), picture("p-2", 100_000))];
     let area = default_area().to_query();
     let composed = |kept: Option<&Kept>, pad: usize| {
