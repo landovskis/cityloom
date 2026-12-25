@@ -63,9 +63,9 @@ impl Map {
             let corners = [(west, south), (east, south), (east, north), (west, north), (west, south)];
             corners.map(|(x, y)| place(x, y)).map(|(lon, lat)| geom::LonLat::new(lon, lat)).to_vec()
         });
-        let (streets, mut doc) = open(self.osm().as_bytes(), area, config(), &mut Timer::throwaway()).expect("a map of a test can be read");
+        let (config, _, mut doc) = open(self.osm().as_bytes(), area, config(), &mut Timer::throwaway()).expect("a map of a test can be read");
         prepare_ways(&mut doc);
-        (doc, streets.config)
+        (doc, config)
     }
 }
 

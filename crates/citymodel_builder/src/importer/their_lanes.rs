@@ -4,12 +4,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use abstutil::{Tags, Timer};
 use osm2streets::osm::WayID;
-use osm2streets::{DrivingSide, IntersectionID, LaneSpec, LaneType, MapConfig, StreetNetwork, get_lane_specs_ltr};
+use osm2streets::{Direction as StreetsDirection, DrivingSide, IntersectionID, LaneSpec, LaneType, MapConfig, StreetNetwork, get_lane_specs_ltr};
 use streets_reader::OsmExtract;
 use streets_reader::osm_reader::{Document, Way as OsmWay};
 
 use super::lanes::{Angle, Kind, WayLane, lanes_of, lists_disagree, text};
-use super::{BufferType, Direction, StreetsDirection, buffer_type, config, distance_to_line, is_off_road, middle, open, pieces_of_ways, prepare_ways};
+use super::{BufferType, Direction, config, distance_to_line, is_off_road, middle, open, pieces_of_ways, prepare_ways};
 
 /// A way whose lanes are not the ones osm2streets gives it.
 #[derive(Clone, Debug)]
@@ -35,17 +35,17 @@ pub struct LaneCheck {
 /// Reads the lanes of every way the importer gives osm2streets, by our rules and by theirs. The painted buffers are left
 /// out: osm2streets has a lane for nobody there, of no width too, and we do not on purpose.
 pub fn lane_differences(osm: &[u8]) -> Result<LaneCheck, String> {
-    let (streets, mut doc) = open(osm, None, config(), &mut Timer::throwaway())?;
+    let (config, _, mut doc) = open(osm, None, config(), &mut Timer::throwaway())?;
     prepare_ways(&mut doc);
     doc.ways.values_mut().for_each(|way| way.tags = without_buffers(&way.tags));
     let mut check = LaneCheck { ways: 0, undecided: Vec::new(), differences: Vec::new() };
     let mut extract = OsmExtract::new();
     for (id, way) in &doc.ways {
-        if is_off_road(&way.tags) || !extract.handle_way(*id, way, &streets.config) {
+        if is_off_road(&way.tags) || !extract.handle_way(*id, way, &config) {
             continue;
         }
         check.ways += 1;
-        let Some((ours, theirs)) = differs(&way.tags, &streets.config) else { continue };
+        let Some((ours, theirs)) = differs(&way.tags, &config) else { continue };
         if lists_disagree(way.tags.inner()) {
             check.undecided.push(id.0);
         } else {
@@ -175,7 +175,14 @@ pub(super) fn ours_from(lane: &LaneSpec) -> WayLane {
         LaneType::Parking(osm2streets::ParkingType::Diagonal) => Kind::Parking(Angle::Diagonal),
         LaneType::Parking(osm2streets::ParkingType::Perpendicular) => Kind::Parking(Angle::Perpendicular),
         LaneType::Shoulder => Kind::Shoulder,
-        LaneType::Buffer(_) => Kind::Buffer(buffer_type(lane.lt).expect("a buffer has a type")),
+        LaneType::Buffer(of) => Kind::Buffer(match of {
+            osm2streets::BufferType::Stripes => BufferType::Stripes,
+            osm2streets::BufferType::FlexPosts => BufferType::FlexPosts,
+            osm2streets::BufferType::Planters => BufferType::Planters,
+            osm2streets::BufferType::JerseyBarrier => BufferType::JerseyBarrier,
+            osm2streets::BufferType::Curb => BufferType::Curb,
+            osm2streets::BufferType::Verge => BufferType::Verge,
+        }),
         LaneType::SharedLeftTurn => Kind::TurnBothWays,
         LaneType::Construction => Kind::Construction,
         LaneType::LightRail => Kind::Rail,

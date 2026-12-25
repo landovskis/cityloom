@@ -102,6 +102,17 @@ pub enum Step {
 }
 
 impl Graph {
+    /// The graph of the document's streets, once the tags its lanes are read from are explicit (`prepare_ways`).
+    pub fn build(doc: &Document, config: &MapConfig) -> Graph {
+        let mut graph = None;
+        Graph::steps(doc, config, &mut |step, made| {
+            if step == Step::LastFold {
+                graph = Some(made.clone());
+            }
+        });
+        graph.expect("the last step is always taken")
+    }
+
     /// Makes the graph of the document's streets, showing it to `seen` after each step.
     pub fn steps(doc: &Document, config: &MapConfig, seen: &mut dyn FnMut(Step, &Graph)) {
         let (mut graph, points) = cut::cut(doc, config);

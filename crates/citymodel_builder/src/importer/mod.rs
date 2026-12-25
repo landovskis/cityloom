@@ -16,10 +16,9 @@ mod their_lanes;
 use abstutil::{Tags, Timer};
 pub use cityloom_model::*;
 pub use graph::Step;
-use osm2streets::{
-    Direction as StreetsDirection, DrivingSide, IntersectionControl, IntersectionID, IntersectionKind, LaneType, MapConfig, RoadID, StreetNetwork,
-    TrafficInterruption, Transformation,
-};
+use graph::{Graph, NodeNo};
+use lanes::{Kind, WayLane};
+use osm2streets::{IntersectionControl, IntersectionID, MapConfig, RoadID, StreetNetwork, TrafficInterruption};
 use std::collections::{BTreeMap, HashSet};
 pub use their_graph::{GraphCheck, GraphDifference, GraphKind, JoinDifference, graph_differences};
 pub use their_lanes::{LaneCheck, LaneDifference, lane_differences};
@@ -56,18 +55,16 @@ fn read_network(osm: &[u8], bounds: Option<[f64; 4]>) -> Result<(Network, geom::
     let clip = bounds.map(|[south, west, north, east]| {
         [(west, south), (east, south), (east, north), (west, north), (west, south)].into_iter().map(|(lon, lat)| geom::LonLat::new(lon, lat)).collect()
     });
-    let (mut streets, doc, sources) = read_streets(osm, clip, config(), &mut timer)?;
-    // osm2streets reads the lanes as it makes the roads, so ours take their place here, before anything looks at them
-    their_lanes::use_our_lanes(&mut streets, &doc);
-    // before osm2streets collapses the splits of a way, and the signals with them
-    carry_signals_past_splits(&mut streets, &doc);
-    streets.apply_transformations(Transformation::standard_for_clipped_areas(), &mut timer);
-    let mut network = convert(&streets, &doc, &sources.tracks);
-    // counted on osm2streets' roads, those with no name too, so a node an alley meets keeps its roads apart
-    let through = through_nodes(&streets, &doc);
+    let (config, gps, mut doc) = open(osm, clip, config(), &mut timer)?;
+    let sources = prepare_ways(&mut doc);
+    let graph = Graph::build(&doc, &config);
+    let height = gps.to_bounds().max_y;
+    let mut network = convert(&graph, height, &doc, &sources.tracks);
+    // counted on the graph's roads, those with no name too, so a node an alley meets keeps its roads apart
+    let through = through_nodes(&graph, &doc);
     merge_streets(&mut network, through);
     // which streets stop, now that the roads a junction's control names are the ones that stay
-    signs::read_signs(&mut network, &doc, streets.gps_bounds.to_bounds().max_y);
+    signs::read_signs(&mut network, &doc, height);
     // merging changes a road's lanes, so their shapes are laid out last
     network.roads.iter_mut().for_each(Road::lay_out_lanes);
     // and the corridors, which name the roads that are left
@@ -75,7 +72,7 @@ fn read_network(osm: &[u8], bounds: Option<[f64; 4]>) -> Result<(Network, geom::
     // the tags of the ways the roads and their lanes were read from, as OSM has them
     network.ways = sources.ways.into_values().collect();
     network.keep_used_ways();
-    Ok((network, streets.gps_bounds))
+    Ok((network, gps))
 }
 
 /// How osm2streets is asked to read streets.
@@ -200,7 +197,7 @@ fn merge_streets(network: &mut Network, mut through: HashSet<NodeId>) {
 }
 
 /// Reads the OSM file, clipped to `clip`, into a document and a network with nothing in it but where it lies.
-fn open(osm: &[u8], clip: Option<Vec<geom::LonLat>>, config: MapConfig, timer: &mut Timer) -> Result<(StreetNetwork, Document), String> {
+fn open(osm: &[u8], clip: Option<Vec<geom::LonLat>>, config: MapConfig, timer: &mut Timer) -> Result<(MapConfig, geom::GPSBounds, Document), String> {
     let err = |e: &dyn std::fmt::Display| e.to_string();
     let mut streets = StreetNetwork::blank();
     streets.config = config;
@@ -213,14 +210,17 @@ fn open(osm: &[u8], clip: Option<Vec<geom::LonLat>>, config: MapConfig, timer: &
         streets.boundary_polygon = streets.gps_bounds.to_bounds().get_rectangle();
     }
     streets_reader::detect_country_code(&mut streets);
-    Ok((streets, doc))
+    Ok((streets.config, streets.gps_bounds, doc))
 }
 
 /// `streets_reader::osm_to_street_network`, with the sidewalk tags made explicit before the lanes are worked out
 /// from them. That function does not let anything in between, and its reading step is private, so the steps are
 /// repeated here as it takes them. Also gives what the lanes are read from, before the tags are made explicit.
 fn read_streets(osm: &[u8], clip: Option<Vec<geom::LonLat>>, config: MapConfig, timer: &mut Timer) -> Result<(StreetNetwork, Document, Sources), String> {
-    let (mut streets, mut doc) = open(osm, clip, config, timer)?;
+    let (config, gps_bounds, mut doc) = open(osm, clip, config, timer)?;
+    let mut streets = StreetNetwork::blank();
+    streets.boundary_polygon = gps_bounds.to_bounds().get_rectangle();
+    (streets.config, streets.gps_bounds) = (config, gps_bounds);
     let mut extract = OsmExtract::new();
     for (id, node) in &doc.nodes {
         extract.handle_node(*id, node);
@@ -566,84 +566,72 @@ fn distance_to_segment(p: geom::Pt2D, a: geom::Pt2D, b: geom::Pt2D) -> f64 {
     (p.x() - (a.x() + t * dx)).hypot(p.y() - (a.y() + t * dy))
 }
 
-/// The nodes where a street only goes on: exactly two of osm2streets' roads meet there (named or not), it is not
-/// signalled, and none of its OSM nodes is tagged as a stop, a give-way or signals. osm2streets' own kind for such a
-/// node (two two-way roads meeting make an `Intersection`) and its control (every OSM node is `Signed` unless it is
-/// signalled) do not tell it from a junction.
-fn through_nodes(streets: &StreetNetwork, doc: &Document) -> HashSet<NodeId> {
+/// The nodes where a street only goes on: exactly two of the graph's roads meet there (named or not), it is not
+/// signalled, and none of its OSM nodes is tagged as a stop, a give-way or signals. Whether ways of driving cross
+/// there (`Graph::is_junction`) does not tell it from a junction.
+fn through_nodes(graph: &Graph, doc: &Document) -> HashSet<NodeId> {
     let controlled =
         |n: &osm2streets::osm::NodeID| doc.nodes.get(n).is_some_and(|node| ["stop", "give_way", "traffic_signals"].iter().any(|v| node.tags.is("highway", v)));
-    streets
-        .intersections
-        .iter()
-        .filter(|(_, i)| i.roads.len() == 2 && i.control != IntersectionControl::Signalled && !i.osm_ids.iter().any(controlled))
-        .map(|(id, _)| NodeId(id.0 as u32))
-        .collect()
+    let goes_on = |j: &&graph::Junction| j.roads.len() == 2 && !j.signals && !j.nodes.iter().any(controlled);
+    graph.junctions.values().filter(goes_on).map(|j| node_id(j.id)).collect()
 }
 
-fn convert(streets: &StreetNetwork, doc: &Document, tracks: &BTreeMap<(i64, &'static str), Vec<i64>>) -> Network {
-    let bounds = streets.gps_bounds.to_bounds();
-    let height = bounds.max_y;
-    let mut net = Network { left_hand: streets.config.driving_side == DrivingSide::Left, ..Network::default() };
-    for (id, i) in &streets.intersections {
-        let c = i.polygon.center();
+fn node_id(NodeNo(no): NodeNo) -> NodeId {
+    NodeId(no as u32)
+}
+
+/// The network of a graph; `height`: how far its south lies from its north, as positions are measured from the south.
+fn convert(graph: &Graph, height: f64, doc: &Document, tracks: &BTreeMap<(i64, &'static str), Vec<i64>>) -> Network {
+    let point = |p: &geom::Pt2D| Point::new(p.x(), height - p.y());
+    let mut net = Network { left_hand: graph.left_hand, ..Network::default() };
+    for j in graph.junctions.values() {
         net.junctions.push(Junction {
-            id: NodeId(id.0 as u32),
-            provenance: Provenance::of_nodes(i.osm_ids.iter().map(|n| NodeRef { id: n.0, version: doc.nodes.get(n).and_then(|node| node.version) })),
-            position: Point::new(c.x(), height - c.y()),
-            junction: i.kind == IntersectionKind::Intersection,
-            control: match i.control {
-                IntersectionControl::Signalled => Control::Signals,
-                IntersectionControl::Signed => Control::Signs,
-                _ => Control::None,
+            id: node_id(j.id),
+            provenance: Provenance::of_nodes(j.nodes.iter().map(|n| NodeRef { id: n.0, version: doc.nodes.get(n).and_then(|node| node.version) })),
+            position: point(&j.outline.center()),
+            junction: graph.is_junction(j.id),
+            control: match (j.signals, j.edge) {
+                (true, _) => Control::Signals,
+                (false, true) => Control::None,
+                (false, false) => Control::Signs,
             },
         });
     }
-    for (id, r) in &streets.roads {
-        // osm2streets leaves a way's conditional tags behind, so they are read from the way itself
+    for r in graph.roads.values() {
         // a road needs a name: a way with none, or a blank one, is not one
         let Some(name) = r.name.clone().filter(|n| Road::is_name(Some(n))) else { continue };
-        let hours = r.osm_ids.iter().find_map(|w| doc.ways.get(w).and_then(|w| bus_hours(&w.tags)));
-        // each way with whether it is drawn against the road, as osm2streets joins ways that meet head on
-        let runs: Vec<(WayID, bool)> = r.osm_ids.iter().map(|w| (*w, way_runs_against(doc, *w, r.reference_line.points()))).collect();
+        // the lanes say nothing of a way's conditional tags, so they are read from the way itself
+        let hours = r.ways.iter().find_map(|w| doc.ways.get(w).and_then(|w| bus_hours(&w.tags)));
+        // each way with whether it is drawn against the road, as ways that meet head on may be one road
+        let runs: Vec<(WayID, bool)> = r.ways.iter().map(|w| (*w, way_runs_against(doc, *w, r.line.points()))).collect();
+        let lane = |l: &WayLane| {
+            let mut lane = Lane {
+                kind: lane_kind(l.kind),
+                buffer_type: if let Kind::Buffer(of) = l.kind { Some(of) } else { None },
+                direction: l.direction,
+                width_m: l.width_m,
+                windows: Vec::new(),
+                // a road made of several ways is read from all of them
+                ways: (0..r.ways.len() as u32).collect(),
+                tracks: Vec::new(),
+                shape: Vec::new(),
+            };
+            // a bus lane that is one only at certain hours is parking the rest of the time; hours that cannot be read
+            // leave it a bus lane all day
+            if let (Kind::Bus, Some(hours)) = (l.kind, &hours) {
+                lane.only_during(hours, LaneKind::Parking);
+            }
+            lane
+        };
+        let lanes = join_two_way_bike_lanes(r.lanes.iter().map(lane).collect());
         net.roads.push(Road {
-            edge: Edge { id: RoadId(id.0 as u32), from: NodeId(r.src_i.0 as u32), to: NodeId(r.dst_i.0 as u32) },
-            provenance: Provenance::of_ways(r.osm_ids.iter().map(|w| WayRef { id: w.0, version: doc.ways.get(w).and_then(|way| way.version) })),
+            edge: Edge { id: RoadId(r.id.0 as u32), from: node_id(r.from), to: node_id(r.to) },
+            provenance: Provenance::of_ways(r.ways.iter().map(|w| WayRef { id: w.0, version: doc.ways.get(w).and_then(|way| way.version) })),
             against: runs.iter().enumerate().filter(|(_, (_, against))| *against).map(|(i, _)| i as u32).collect(),
             name,
-            road_type: RoadType::from_osm(&r.highway_type),
-            zones: vec![Zone {
-                speed_kmh: speed_kmh(r.speed_limit),
-                ..Zone::whole(with_tracks(
-                    join_two_way_bike_lanes(
-                        r.lane_specs_ltr
-                            .iter()
-                            .map(|l| {
-                                let mut lane = Lane {
-                                    kind: lane_kind(l.lt),
-                                    buffer_type: buffer_type(l.lt),
-                                    direction: if l.dir == StreetsDirection::Forward { Direction::Forward } else { Direction::Backward },
-                                    width_m: l.width.inner_meters(),
-                                    windows: Vec::new(),
-                                    // a road osm2streets made of several ways is read from all of them
-                                    ways: (0..r.osm_ids.len() as u32).collect(),
-                                    tracks: Vec::new(),
-                                    shape: Vec::new(),
-                                };
-                                // a bus lane that is one only at certain hours is parking the rest of the time; hours that
-                                // cannot be read leave it a bus lane all day
-                                if let (LaneType::Bus, Some(hours)) = (l.lt, &hours) {
-                                    lane.only_during(hours, LaneKind::Parking);
-                                }
-                                lane
-                            })
-                            .collect(),
-                    ),
-                    &runs,
-                    tracks,
-                ))
-            }],
-            points: r.center_line.points().iter().map(|p| Point::new(p.x(), height - p.y())).collect(),
+            road_type: RoadType::from_osm(&r.highway),
+            zones: vec![Zone { speed_kmh: speed_kmh(r.speed), ..Zone::whole(with_tracks(lanes, &runs, tracks)) }],
+            points: r.middle.points().iter().map(point).collect(),
         });
     }
     net
@@ -730,29 +718,16 @@ fn join_two_way_bike_lanes(lanes: Vec<Lane>) -> Vec<Lane> {
     joined
 }
 
-/// What a buffer lane is made of, osm2streets' own types. A shoulder has none: see `lane_kind`.
-fn buffer_type(lt: LaneType) -> Option<BufferType> {
-    let LaneType::Buffer(t) = lt else { return None };
-    Some(match t {
-        osm2streets::BufferType::Stripes => BufferType::Stripes,
-        osm2streets::BufferType::FlexPosts => BufferType::FlexPosts,
-        osm2streets::BufferType::Planters => BufferType::Planters,
-        osm2streets::BufferType::JerseyBarrier => BufferType::JerseyBarrier,
-        osm2streets::BufferType::Curb => BufferType::Curb,
-        osm2streets::BufferType::Verge => BufferType::Verge,
-    })
-}
-
 /// A shoulder is not somewhere to walk: it is a buffer between the road and what lies beside it.
-fn lane_kind(lt: LaneType) -> LaneKind {
-    match lt {
-        LaneType::Driving => LaneKind::Driving,
-        LaneType::Parking(_) => LaneKind::Parking,
-        LaneType::Sidewalk | LaneType::Footway => LaneKind::Sidewalk,
-        LaneType::Biking => LaneKind::Bike,
-        LaneType::Bus => LaneKind::Bus,
-        LaneType::Buffer(_) | LaneType::Shoulder => LaneKind::Buffer,
-        _ => LaneKind::Other,
+fn lane_kind(kind: Kind) -> LaneKind {
+    match kind {
+        Kind::Driving => LaneKind::Driving,
+        Kind::Parking(_) => LaneKind::Parking,
+        Kind::Sidewalk | Kind::Footway => LaneKind::Sidewalk,
+        Kind::Bike => LaneKind::Bike,
+        Kind::Bus => LaneKind::Bus,
+        Kind::Buffer(_) | Kind::Shoulder => LaneKind::Buffer,
+        Kind::SharedPath | Kind::TurnBothWays | Kind::Construction | Kind::Rail => LaneKind::Other,
     }
 }
 
@@ -963,29 +938,10 @@ mod tests {
     }
 
     #[test]
-    fn a_buffer_keeps_the_type_osm2streets_gave_it() {
-        use osm2streets::BufferType as B;
-        let types = [
-            (B::Stripes, BufferType::Stripes),
-            (B::FlexPosts, BufferType::FlexPosts),
-            (B::Planters, BufferType::Planters),
-            (B::JerseyBarrier, BufferType::JerseyBarrier),
-            (B::Curb, BufferType::Curb),
-            (B::Verge, BufferType::Verge),
-        ];
-        for (from, to) in types {
-            assert_eq!(lane_kind(LaneType::Buffer(from)), LaneKind::Buffer);
-            assert_eq!(buffer_type(LaneType::Buffer(from)), Some(to));
-        }
-        assert_eq!(buffer_type(LaneType::Shoulder), None);
-        assert_eq!(buffer_type(LaneType::Driving), None);
-    }
-
-    #[test]
     fn a_shoulder_is_a_buffer_and_not_a_sidewalk() {
-        assert_eq!(lane_kind(LaneType::Shoulder), LaneKind::Buffer);
-        assert_eq!(lane_kind(LaneType::Sidewalk), LaneKind::Sidewalk);
-        assert_eq!(lane_kind(LaneType::Footway), LaneKind::Sidewalk);
+        assert_eq!(lane_kind(Kind::Shoulder), LaneKind::Buffer);
+        assert_eq!(lane_kind(Kind::Sidewalk), LaneKind::Sidewalk);
+        assert_eq!(lane_kind(Kind::Footway), LaneKind::Sidewalk);
     }
 
     fn sidewalks(tags: &[(&str, &str)]) -> Vec<(String, String)> {
