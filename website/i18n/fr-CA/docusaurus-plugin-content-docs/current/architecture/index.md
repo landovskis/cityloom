@@ -200,7 +200,7 @@ Le réseau de rues d’une ville préparée l’est à l’avance, et non dans l
 seule fois toute la région métropolitaine et découpe le réseau (`cityloom_model`) en tuiles JSON que l’éditeur
 télécharge et dans lesquelles il découpe un lieu. Les rues d’une autre ville sont importées par le serveur à la première
 demande, avec le même importeur. L’importateur a ses propres règles pour les voies et pour la rencontre des rues;
-[osm2streets](https://github.com/a-b-street/osm2streets) lit le fichier et trace le contour de chaque jonction. Seul
+[osm2streets](https://github.com/a-b-street/osm2streets) lit le fichier. Seul
 `cityloom_streetmodel_builder` en dépend, derrière sa fonctionnalité `import`, que le serveur utilise : osm2streets n’atteint donc
 jamais le navigateur. Le serveur, `cityloom_server`, n’est pas construit en WebAssembly. [Organisation du
 dépôt](../project-layout.md#les-caisses) énumère toutes les caisses.
