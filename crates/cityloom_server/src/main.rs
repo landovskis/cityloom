@@ -7,9 +7,8 @@ fn fail(code: i32, message: impl std::fmt::Display) -> ! {
     std::process::exit(code)
 }
 
-/// What is logged when `RUST_LOG` is not set. The importer's crates are off: they warn and report errors by the dozen
-/// on ordinary data, and a failed import is logged by `area`.
-const DEFAULT_LOG_FILTER: &str = "info,osm2streets=off,streets_reader=off";
+/// What is logged when `RUST_LOG` is not set.
+const DEFAULT_LOG_FILTER: &str = "info";
 
 #[tokio::main]
 async fn main() {
@@ -62,18 +61,16 @@ mod tests {
     }
 
     #[test]
-    fn by_default_the_importers_crates_are_silent_and_our_own_failures_are_logged() {
+    fn by_default_requests_and_our_own_failures_are_logged() {
         let sink = Sink::default();
         let written = sink.clone();
         let subscriber = tracing_subscriber::fmt().with_env_filter(DEFAULT_LOG_FILTER).with_writer(move || written.clone()).finish();
         tracing::subscriber::with_default(subscriber, || {
-            tracing::error!(target: "osm2streets::geometry", "of the importer");
-            tracing::warn!(target: "streets_reader::split_ways", "of the reader");
             tracing::error!(target: "cityloom_server::area", "an area is unavailable");
             tracing::info!(target: "cityloom_server::app", "request");
+            tracing::debug!(target: "cityloom_server::app", "a detail");
         });
         let log = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
-        assert!(!log.contains("of the importer") && !log.contains("of the reader"), "{log}");
-        assert!(log.contains("an area is unavailable") && log.contains("request"), "{log}");
+        assert!(log.contains("an area is unavailable") && log.contains("request") && !log.contains("a detail"), "{log}");
     }
 }
