@@ -25,6 +25,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / ".claude" / "factory"))
 
+import ci_changes  # noqa: E402
 import gate  # noqa: E402
 
 CARGO_LIST_BASE = """\
@@ -495,7 +496,7 @@ class Gates(unittest.TestCase):
         # It lists the tests at the base, comes back to the branch it started on, and leaves no change behind.
         self.assertEqual(git(self.repo, "rev-parse", "--abbrev-ref", "HEAD"), "work")
         self.assertEqual(git(self.repo, "status", "--porcelain"), "")
-        self.assertIn(("cargo", "build", "--target", "wasm32-unknown-unknown", "--workspace", "--exclude", "cityloom_server", "--exclude", "cityloom_streetmodel_builder"), runner.commands)
+        self.assertIn(tuple(gate.WASM_BUILD), runner.commands)
 
     def test_the_red_gate_refuses_a_red_commit_that_does_not_compile(self):
         red = self.red_commit()
@@ -2938,6 +2939,11 @@ class Commands(unittest.TestCase):
         for command in (gate.CARGO_TEST, gate.WASM_BUILD):
             with self.subTest(command):
                 self.assertIn(" ".join(command), justfile)
+
+    def test_the_wasm_build_leaves_out_the_crates_ci_does_and_no_browser_test_runs_them(self):
+        excluded = {crate for flag, crate in zip(gate.WASM_BUILD, gate.WASM_BUILD[1:]) if flag == "--exclude"}
+        self.assertEqual(excluded, set(ci_changes.NOT_WASM))
+        self.assertLessEqual(excluded, gate.NOT_BROWSER)
 
 
 class SetupRecipe(unittest.TestCase):
