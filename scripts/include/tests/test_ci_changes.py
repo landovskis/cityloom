@@ -745,7 +745,7 @@ def unhashed(sources: list[str]) -> list[str]:
         # A module of its own would be a file that the key does not name.
         for child in re.findall(r"(?m)^[ \t]*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;", text):
             used.setdefault(child, set())
-    hashed = {"places", "tiles", "importer", "replication"}
+    hashed = {"places", "tiles", "importer", "replication", "osm"}
     decides_no_place = {
         "archive",  # checks the region's id
         "city",  # reads cities/*.toml, which the key hashes
@@ -1292,6 +1292,14 @@ class Pipelines(unittest.TestCase):
         self.assertIn('run: scripts/deploy-tiles.sh "$RUNNER_TEMP/deploy-stage"', given[0])
         self.assertNotIn("RAILWAY", given[0])
 
+    def test_each_citys_tiles_are_named_by_all_that_reads_and_imports_the_roads(self):
+        names = re.findall(r"NAME: tiles-([\w-]+)-\$\{\{ hashFiles\(([^)]*)\)", self.text("postsubmit.yml"))
+        self.assertTrue(names)
+        for city, key in names:
+            for needed in ("osm.rs", "osm/*.rs", "importer/**"):
+                with self.subTest(city=city, needed=needed):
+                    self.assertIn(f"crates/streets/cityloom_streetmodel_builder/src/{needed}", re.findall(r"'([^']*)'", key))
+
     def places_key(self) -> list[str]:
         key = re.search(r"NAME: places-metro-areas-\$\{\{ hashFiles\(([^)]*)\)", self.text("postsubmit.yml"))
         self.assertIsNotNone(key, "the places are kept under no name of their own")
@@ -1305,6 +1313,7 @@ class Pipelines(unittest.TestCase):
                 self.assertTrue(ci_changes.served(pattern.replace("*", "x")))
         for needed in ("crates/streets/cityloom_streetmodel_builder/src/places.rs", "crates/streets/cityloom_streetmodel_builder/src/region.rs",
                        "crates/streets/cityloom_streetmodel_builder/src/tiles.rs", "crates/streets/cityloom_streetmodel_builder/src/replication.rs",
+                       "crates/streets/cityloom_streetmodel_builder/src/osm.rs", "crates/streets/cityloom_streetmodel_builder/src/osm/*.rs",
                        "regions/metro-areas.toml", "cities/*.toml"):
             self.assertIn(needed, patterns)
         # The road test places.rs shares with the importer: the file that defines each half of it.
