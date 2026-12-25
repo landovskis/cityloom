@@ -1308,7 +1308,7 @@ mod tests {
         e.add_stop(Side::Right, 27_000, 9_000, StopKind::Curb).unwrap();
         let checks = e.view().checks;
         for locale in [Locale::En, Locale::FrCa] {
-            let i18n = crate::i18n_for(locale);
+            let i18n = crate::shared::testing::i18n_for(locale);
             for c in checks.iter().filter(|c| c.id.starts_with("calming-")) {
                 let units = Units::default();
                 for said in [&c.label, &c.detail] {
@@ -1320,8 +1320,8 @@ mod tests {
                 assert!(!text.contains("calming-"), "{text}");
             }
         }
-        let en = crate::i18n_for(Locale::En);
-        let fr = crate::i18n_for(Locale::FrCa);
+        let en = crate::shared::testing::i18n_for(Locale::En);
+        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
         let stop = check(&e, "calming-stop");
         let junction = check(&e, "calming-junction");
         assert!(!stop.ok && !junction.ok);
@@ -1336,7 +1336,7 @@ mod tests {
     fn an_unnamed_stop_of_every_kind_reads_right_in_both_languages() {
         use crate::shared::i18n::Locale;
         use crate::shared::units::Units;
-        let say = |locale, s: &Said| crate::shared::said::say_now(&crate::i18n_for(locale), Units::default(), s);
+        let say = |locale, s: &Said| crate::shared::said::say_now(&crate::shared::testing::i18n_for(locale), Units::default(), s);
         let mut got = Vec::new();
         for kind in StopKind::ALL {
             // Overlapping: the table 20 000 to 27 000, the stop from 22 000. Near: the stop from 31 900.

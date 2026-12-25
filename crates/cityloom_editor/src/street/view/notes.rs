@@ -461,11 +461,11 @@ mod tests {
     use crate::street::vm::text::say_now;
 
     fn en() -> Rc<I18n> {
-        crate::i18n_for(Locale::En)
+        crate::shared::testing::i18n_for(Locale::En)
     }
 
     fn fr() -> Rc<I18n> {
-        crate::i18n_for(Locale::FrCa)
+        crate::shared::testing::i18n_for(Locale::FrCa)
     }
 
     #[test]

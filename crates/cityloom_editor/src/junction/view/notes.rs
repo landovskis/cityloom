@@ -257,16 +257,16 @@ mod tests {
 
     #[test]
     fn a_crossing_check_names_its_length_in_the_units_shown() {
-        let en = crate::i18n_for(crate::shared::i18n::Locale::En);
+        let en = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En);
         assert_eq!(check_detail(&check("crossing", 9_000), &en, Units::Metres), "Longest crossing in one go: 9.0 m");
         assert_eq!(check_detail(&check("crossing", 9_000), &en, Units::Feet), "Longest crossing in one go: 29.5 ft");
-        let fr = crate::i18n_for(Locale::FrCa);
+        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
         assert_eq!(check_detail(&check("crossing", 9_000), &fr, Units::Metres), "Plus longue traversée d’un seul coup\u{a0}: 9,0\u{a0}m");
     }
 
     #[test]
     fn other_checks_and_a_crossing_check_without_a_length_say_only_their_detail() {
-        let en = crate::i18n_for(crate::shared::i18n::Locale::En);
+        let en = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En);
         assert_eq!(check_detail(&check("turning-speed", 9_000), &en, Units::Metres), "Longest crossing in one go");
         assert_eq!(check_detail(&check("crossing", 0), &en, Units::Metres), "Longest crossing in one go");
     }

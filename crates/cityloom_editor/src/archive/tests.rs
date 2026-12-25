@@ -57,7 +57,7 @@ fn snapshot(storage: &MemoryStorage) -> BTreeMap<String, String> {
 }
 
 fn archive_of(t: &TestPorts) -> String {
-    model::export(&t.ports.storage, &[]).expect("exports")
+    model::export(&t.ports.storage, &[], "9.9.9").expect("exports")
 }
 
 fn raw(edits: Value, rules: Value) -> String {
@@ -161,7 +161,7 @@ fn an_export_holds_the_design_and_what_made_it_and_nothing_of_the_account_or_the
     assert_eq!(keys, ["app_version", "area", "created_at", "edits", "format_version", "kind", "restrictions", "source"]);
     assert_eq!((doc["kind"].as_str(), doc["format_version"].as_u64()), (Some("cityloom-design"), Some(1)));
     assert_eq!(doc["created_at"], "2001-09-09T01:46:40.000Z");
-    assert_eq!(doc["app_version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(doc["app_version"], "9.9.9");
     assert_eq!(doc["source"]["importer_version"], cityloom_model::IMPORTER_VERSION);
     assert!(!doc.to_string().contains("fr-CA") && !doc.to_string().contains("big"));
 }
@@ -194,7 +194,7 @@ fn conflict() -> (TestPorts, String, BTreeMap<String, String>) {
 #[test]
 fn a_place_that_differs_is_a_conflict_and_nothing_is_written_until_the_person_chooses() {
     let (b, text, before) = conflict();
-    let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(Locale::En));
+    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
     vm.import_text(&text);
     assert!(!vm.detail_text().unwrap().contains("presentation"), "nothing is said of one where there is none");
     assert!(vm.confirming());
@@ -209,7 +209,7 @@ fn a_place_that_differs_is_a_conflict_and_nothing_is_written_until_the_person_ch
 #[test]
 fn keeping_mine_adds_only_what_is_new_and_leaves_the_place_that_differs() {
     let (b, text, before) = conflict();
-    let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(Locale::En));
+    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
     vm.import_text(&text);
     vm.choose(Choice::KeepMine);
     assert_eq!(b.storage.recall(EDITS_KEY), before.get(EDITS_KEY).cloned(), "the street here is as it was");
@@ -292,7 +292,7 @@ fn every_kind_of_bad_archive_gets_its_own_error_and_leaves_storage_byte_identica
         let t = device();
         design(&t.ports.storage);
         let before = snapshot(&t.storage);
-        let vm = ArchiveVm::new(t.ports.clone(), crate::i18n_for(Locale::En));
+        let vm = ArchiveVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
         t.announcer.take();
         vm.import_text(&text);
         assert_eq!(snapshot(&t.storage), before, "{name}");
@@ -305,7 +305,7 @@ fn every_kind_of_bad_archive_gets_its_own_error_and_leaves_storage_byte_identica
 
 #[test]
 fn the_errors_say_what_is_wrong_in_both_languages() {
-    let said = |locale, e: ArchiveError| crate::shared::said::say_now(&crate::i18n_for(locale), Default::default(), &e.said());
+    let said = |locale, e: ArchiveError| crate::shared::said::say_now(&crate::shared::testing::i18n_for(locale), Default::default(), &e.said());
     assert!(said(Locale::En, ArchiveError::FutureFormat(2)).contains("format version 2, made by a newer CityLoom"));
     assert!(said(Locale::FrCa, ArchiveError::FutureFormat(2)).contains("version 2 du format"));
     assert!(said(Locale::En, ArchiveError::Damaged(model::PART_RULES)).contains("its area rules cannot be read"));
@@ -332,7 +332,7 @@ fn refused_by_local_work(key: &str, bad: &str, locale: Locale, expected: &str) {
     let b = device();
     b.storage.remember(key, bad);
     let before = snapshot(&b.storage);
-    let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(locale));
+    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(locale), "9.9.9");
     b.announcer.take();
     vm.import_text(&text);
     assert_eq!(vm.result_text().as_deref(), Some(expected), "{locale:?}");
@@ -411,7 +411,7 @@ fn the_panel_says_the_browser_would_not_keep_the_import_in_both_languages() {
     ] {
         let b = device();
         b.storage.refuse(EDITS_KEY);
-        let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(locale));
+        let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(locale), "9.9.9");
         b.announcer.take();
         vm.import_text(&text);
         assert_eq!(vm.result_text().as_deref(), Some(expected), "{locale:?}");
@@ -428,7 +428,7 @@ fn the_panel_says_the_browser_would_not_keep_the_import_in_both_languages() {
 fn a_refusal_after_the_person_chooses_is_said_in_both_languages() {
     for (locale, expected) in LOCAL_EDITS_DAMAGED {
         let (b, text, _) = conflict();
-        let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(locale));
+        let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(locale), "9.9.9");
         vm.import_text(&text);
         assert!(vm.confirming(), "{locale:?}: the import waits on the person's choice");
         b.storage.remember(EDITS_KEY, "{ not json");
@@ -520,7 +520,7 @@ fn a_minimal_version_1_archive_is_read() {
     let done = model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap();
     assert_eq!(done, Applied::default());
     assert!(b.storage.keys().is_empty());
-    let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(Locale::En));
+    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
     vm.import_text(r#"{"kind":"cityloom-design","format_version":1}"#);
     assert_eq!(vm.result_text().unwrap(), "Nothing to import: everything in this archive is already on this device.");
 }
@@ -544,7 +544,7 @@ const STALE_ONLY: &str =
 
 fn import_text_of(text: &str, locale: Locale) -> String {
     let b = device();
-    let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(locale));
+    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(locale), "9.9.9");
     vm.import_text(text);
     vm.result_text().unwrap()
 }
@@ -565,7 +565,7 @@ fn an_archive_of_stale_and_current_records_that_are_already_here_keeps_the_usual
     let mut doc = valid();
     doc["edits"]["streets"]["w9~n8~n7"] = json!({"street": {}});
     let text = doc.to_string();
-    let vm = ArchiveVm::new(a.ports.clone(), crate::i18n_for(Locale::En));
+    let vm = ArchiveVm::new(a.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
     vm.import_text(&text);
     assert_eq!(vm.result_text().unwrap(), "Nothing to import: everything in this archive is already on this device.");
 }
@@ -701,7 +701,7 @@ fn new_records_join_a_document_that_holds_others_and_the_others_are_not_touched(
 #[test]
 fn export_offers_a_file_and_says_so_and_with_no_work_makes_none() {
     let t = device();
-    let vm = ArchiveVm::new(t.ports.clone(), crate::i18n_for(Locale::En));
+    let vm = ArchiveVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
     vm.export();
     assert_eq!(t.files.take_saved(), vec![]);
     assert_eq!(vm.result_text().unwrap(), "You have no design work to export yet, so no file was made.");
@@ -734,7 +734,7 @@ fn with_no_project_open_the_archive_of_the_page_does_nothing_and_with_one_it_wor
             assert!(ProjectStore::new(b.ports.storage.clone()).delete(&p.id));
         }
         let before = snapshot(&b.storage);
-        let vm = ArchiveVm::for_page(b.ports.clone(), crate::i18n_for(Locale::En));
+        let vm = ArchiveVm::for_page(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
         b.files.stage("x.cityloom-design.json", &text);
         vm.import();
         vm.import_text(&text);
@@ -747,7 +747,7 @@ fn with_no_project_open_the_archive_of_the_page_does_nothing_and_with_one_it_wor
     // the page's project: the import goes into it
     let p = ProjectStore::new(b.ports.storage.clone()).create("Here").unwrap();
     *b.page.path.borrow_mut() = format!("/account.html?project={}", p.id);
-    let vm = ArchiveVm::for_page(b.ports.clone(), crate::i18n_for(Locale::En));
+    let vm = ArchiveVm::for_page(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
     vm.import_text(&text);
     assert!(b.storage.recall(&format!("{EDITS_KEY}@{}", p.id)).is_some_and(|v| !v.is_empty()));
     assert_eq!(b.storage.recall(EDITS_KEY), None);
@@ -778,7 +778,7 @@ fn two_projects() -> (TestPorts, String) {
 #[test]
 fn an_export_from_a_project_holds_that_project_s_work_and_none_of_another_s() {
     let (t, p1) = two_projects();
-    let vm = ArchiveVm::for_page(t.ports.clone(), crate::i18n_for(Locale::En));
+    let vm = ArchiveVm::for_page(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
     vm.export();
     let saved = t.files.take_saved();
     assert_eq!(saved.len(), 1);
@@ -817,7 +817,7 @@ fn an_import_into_a_project_writes_only_that_project_s_documents_and_marks_only_
     let text = doc.to_string();
 
     let before = snapshot(&t.storage);
-    let vm = ArchiveVm::for_page(t.ports.clone(), crate::i18n_for(Locale::En));
+    let vm = ArchiveVm::for_page(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
     vm.import_text(&text);
     assert!(vm.confirming(), "{:?}", vm.result_text());
     let plan = model::plan_import(&model::parse_and_validate(&text).unwrap(), &crate::shared::scoped::in_project(t.ports.clone(), &p1).storage).unwrap();
@@ -857,7 +857,7 @@ fn an_import_into_a_project_writes_only_that_project_s_documents_and_marks_only_
 fn export_refuses_work_it_cannot_read_rather_than_make_an_archive_that_lacks_it() {
     let t = device();
     t.storage.remember(EDITS_KEY, "damaged");
-    let vm = ArchiveVm::new(t.ports.clone(), crate::i18n_for(Locale::En));
+    let vm = ArchiveVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
     vm.export();
     assert_eq!(t.files.take_saved(), vec![]);
     assert!(vm.result_is_error());
@@ -870,7 +870,7 @@ fn import_reads_the_file_the_person_picked_and_a_cancelled_chooser_does_nothing(
     design(&a.ports.storage);
     let text = archive_of(&a);
     let b = device();
-    let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(Locale::En));
+    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
     vm.import();
     assert_eq!((vm.result_text(), b.storage.keys().len()), (None, 0), "no file chosen: nothing happens");
     b.files.stage("mine.cityloom-design.json", &text);
@@ -882,8 +882,8 @@ fn import_reads_the_file_the_person_picked_and_a_cancelled_chooser_does_nothing(
 #[test]
 fn the_result_follows_a_language_switch() {
     let a = device();
-    let i18n = crate::i18n_for(Locale::En);
-    let vm = ArchiveVm::new(a.ports.clone(), i18n.clone());
+    let i18n = crate::shared::testing::i18n_for(Locale::En);
+    let vm = ArchiveVm::new(a.ports.clone(), i18n.clone(), "9.9.9");
     vm.import_text("nonsense");
     let english = vm.result_text().unwrap();
     i18n.set(Locale::FrCa);
@@ -907,7 +907,7 @@ fn view_of(vm: Rc<ArchiveVm>) -> leptos::prelude::AnyView {
 #[test]
 fn the_section_has_labelled_buttons_and_shows_the_question_and_the_result() {
     let (b, text, _) = conflict();
-    let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(Locale::En));
+    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
     let idle = section(&vm);
     for id in ["archive-export", "archive-import"] {
         assert!(idle.contains(&format!("id=\"{id}\"")), "{id}");
@@ -943,7 +943,7 @@ fn the_ftl_files_have_the_same_messages_and_variables() {
 #[test]
 fn the_french_section_is_in_french() {
     let t = device();
-    let vm = ArchiveVm::new(t.ports.clone(), crate::i18n_for(Locale::FrCa));
+    let vm = ArchiveVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::FrCa), "9.9.9");
     let page = section(&vm);
     assert!(page.contains("Archive de conception") && page.contains("Exporter la conception"));
 }
@@ -971,7 +971,7 @@ mod profile {
     }
 
     fn archive(kept: Option<&Kept>) -> String {
-        model::export(&with_profile(kept).ports.storage, &[]).unwrap()
+        model::export(&with_profile(kept).ports.storage, &[], "9.9.9").unwrap()
     }
 
     fn device_keeping(kept: Option<&Kept>) -> TestPorts {
@@ -1002,7 +1002,7 @@ mod profile {
         let b = device_keeping(Some(&qc()));
         let plan = model::plan_import(&model::parse_and_validate(&text).unwrap(), &b.ports.storage).unwrap();
         assert_eq!(plan.profile, Some(Status::Same));
-        let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(Locale::En));
+        let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
         vm.import_text(&text);
         assert!(!vm.confirming());
     }
@@ -1027,7 +1027,7 @@ mod profile {
         let text = archive(Some(&qc()));
         let b = device_keeping(None);
         assert_eq!(model::plan_import(&model::parse_and_validate(&text).unwrap(), &b.ports.storage).unwrap().profile, Some(Status::Conflict));
-        let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(Locale::En));
+        let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
         vm.import_text(&text);
         assert!(vm.confirming());
         vm.choose(Choice::UseArchive);
@@ -1049,12 +1049,12 @@ mod profile {
     fn the_question_names_both_profiles() {
         let text = archive(Some(&qc()));
         let b = device_keeping(None);
-        let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(Locale::En));
+        let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
         vm.import_text(&text);
         let summary = vm.summary_text().unwrap();
         assert!(summary.contains("this browser's choice") && summary.contains("Québec (MTQ)"), "{summary}");
         let fr = device_keeping(Some(&Kept::Builtin));
-        let vm = ArchiveVm::new(fr.ports.clone(), crate::i18n_for(Locale::FrCa));
+        let vm = ArchiveVm::new(fr.ports.clone(), crate::shared::testing::i18n_for(Locale::FrCa), "9.9.9");
         vm.import_text(&text);
         let summary = vm.summary_text().unwrap();
         assert!(summary.contains("normes de base") && summary.contains("Québec (MTQ)"), "{summary}");
@@ -1063,7 +1063,7 @@ mod profile {
     #[test]
     fn when_places_differ_too_the_profile_is_named_beside_them() {
         let a = with_profile(Some(&qc()));
-        let text = model::export(&a.ports.storage, &[]).unwrap();
+        let text = model::export(&a.ports.storage, &[], "9.9.9").unwrap();
         let b = with_profile(Some(&Kept::Builtin));
         // the same places, made differently: every one differs
         let mut s: Value = serde_json::from_str(&b.storage.recall(crate::city::edits::EDITS_KEY).unwrap()).unwrap();
@@ -1071,7 +1071,7 @@ mod profile {
             street["street"]["name"] = json!("Elsewhere");
         }
         b.storage.remember(crate::city::edits::EDITS_KEY, &s.to_string());
-        let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(Locale::En));
+        let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
         vm.import_text(&text);
         assert!(vm.confirming());
         assert!(vm.profile_text().is_some_and(|t| t.contains("Québec (MTQ)")), "{:?}", vm.profile_text());
@@ -1099,7 +1099,7 @@ mod profile {
     fn an_import_that_only_changes_the_profile_says_so() {
         let text = archive(Some(&qc()));
         let b = with_profile(Some(&Kept::Builtin));
-        let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(Locale::En));
+        let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
         vm.import_text(&text);
         assert!(vm.confirming() && vm.detail_text().is_none() && vm.profile_text().is_none(), "the summary says it alone");
         vm.choose(Choice::UseArchive);
@@ -1185,7 +1185,7 @@ fn a_presentation_that_differs_follows_the_choice_made_for_the_import() {
     assert!(!pending(&b.storage, &current()));
 
     // The person is asked, rather than theirs being kept without a word.
-    let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(Locale::En));
+    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
     vm.import_text(&text);
     assert!(vm.summary_text().is_some());
     assert_eq!(vm.detail_text().unwrap(), "Streets: 0. Junctions: 0. Area rules: 0. The presentation differs.");
@@ -1200,7 +1200,7 @@ fn a_presentation_that_differs_is_said_in_french() {
     let (a, b) = (device(), device());
     a.storage.remember(PRESENTATION_KEY, &presentation("Theirs").to_string());
     b.storage.remember(PRESENTATION_KEY, &presentation("Mine").to_string());
-    let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(Locale::FrCa));
+    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::FrCa), "9.9.9");
     vm.import_text(&archive_of(&a));
     let detail = vm.detail_text().unwrap();
     assert!(detail.ends_with(" La présentation diffère."), "{detail}");
@@ -1210,7 +1210,7 @@ fn a_presentation_that_differs_is_said_in_french() {
 fn a_project_with_only_a_presentation_is_exported() {
     let t = device();
     t.storage.remember(PRESENTATION_KEY, &presentation("Rachel").to_string());
-    let vm = ArchiveVm::new(t.ports.clone(), crate::i18n_for(Locale::En));
+    let vm = ArchiveVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
     vm.export();
     assert_eq!(t.files.take_saved().len(), 1, "{:?}", vm.result_text());
 }
@@ -1268,7 +1268,7 @@ fn a_local_presentation_that_cannot_be_changed_stops_an_import_that_has_one() {
         assert_eq!(snapshot(&b.storage), before, "{bad}: nothing written");
         assert!(model::apply(&without, &b.ports.storage, Choice::KeepMine).is_ok(), "nothing of it to import: no matter");
         assert_eq!(b.storage.recall(PRESENTATION_KEY).as_deref(), Some(bad));
-        assert_eq!(model::export(&b.ports.storage, &[]), Err(ArchiveError::ExportUnreadable), "{bad}: never exported without it");
+        assert_eq!(model::export(&b.ports.storage, &[], "9.9.9"), Err(ArchiveError::ExportUnreadable), "{bad}: never exported without it");
         let said = crate::shared::testing::en(&expected.said());
         assert!(said.contains("presentation") && said.contains("Nothing"), "{said}");
     }
@@ -1348,7 +1348,7 @@ fn named(t: &TestPorts) -> Value {
 }
 
 fn archive_vm(t: &TestPorts) -> Rc<ArchiveVm> {
-    ArchiveVm::new(t.ports.clone(), crate::i18n_for(Locale::En))
+    ArchiveVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9")
 }
 
 /// The archive `t` offers, with what it then says.
@@ -1560,7 +1560,7 @@ fn an_export_or_import_asked_while_one_waits_is_said_to_be_busy() {
         let t = pictured(&["p-1"], &[]);
         let mut ports = t.ports.clone();
         ports.photos = Rc::new(SilentPhotos);
-        let vm = ArchiveVm::new(ports, crate::i18n_for(locale));
+        let vm = ArchiveVm::new(ports, crate::shared::testing::i18n_for(locale), "9.9.9");
         vm.export();
         assert_eq!(vm.result_text(), None, "waiting");
         t.files.stage("x.cityloom-design.json", "{}");
@@ -1608,7 +1608,7 @@ fn an_export_asked_while_an_import_removes_the_replaced_photos_is_told_it_is_bus
     store.put("first:p-old", picture("p-old", 10), Box::new(|_| {}));
     let mut ports = b.ports.clone();
     ports.photos = store.clone();
-    let vm = ArchiveVm::new(ports, crate::i18n_for(Locale::En));
+    let vm = ArchiveVm::new(ports, crate::shared::testing::i18n_for(Locale::En), "9.9.9");
     vm.import_text(&text);
     vm.choose(Choice::UseArchive);
     assert_eq!(vm.result_text(), None, "the removal has not answered");

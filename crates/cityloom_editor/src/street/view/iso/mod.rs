@@ -874,7 +874,7 @@ mod tests {
         let v = Editor::new(0).view();
         assert_eq!(iso_label(&v, &en(), Units::Metres), "Sample Street 1 in 2.5D, along a 40 m stretch. 6 segments.");
         assert_eq!(iso_label(&v, &en(), Units::Feet), "Sample Street 1 in 2.5D, along a 131 ft stretch. 6 segments.");
-        let fr = crate::i18n_for(Locale::FrCa);
+        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
         assert_eq!(iso_label(&v, &fr, Units::Metres), "Sample Street 1 en 2,5D, sur un tronçon de 40\u{a0}m. 6 éléments.");
     }
 
@@ -900,7 +900,7 @@ mod tests {
     fn a_street_of_one_zone_has_the_same_2_5d_label_as_before() {
         let v = Editor::new(0).view();
         assert_eq!(iso_label(&v, &en(), Units::Metres), "Sample Street 1 in 2.5D, along a 40 m stretch. 6 segments.");
-        let fr = crate::i18n_for(Locale::FrCa);
+        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
         assert_eq!(iso_label(&v, &fr, Units::Metres), "Sample Street 1 en 2,5D, sur un tronçon de 40\u{a0}m. 6 éléments.");
     }
 
@@ -911,7 +911,7 @@ mod tests {
         let v = e.view();
         assert!(v.zones.joint.is_none());
         assert_eq!(iso_label(&v, &en(), Units::Metres), "Sample Street 1 in 2.5D, from 0.0 m to 100.0 m, along a 40 m stretch. 6 segments.");
-        let fr = crate::i18n_for(Locale::FrCa);
+        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
         assert_eq!(iso_label(&v, &fr, Units::Metres), "Sample Street 1 en 2,5D, de 0,0\u{a0}m à 100,0\u{a0}m, sur un tronçon de 40\u{a0}m. 6 éléments.");
     }
 
@@ -922,7 +922,7 @@ mod tests {
             iso_label(&v, &en(), Units::Metres),
             "Sample Street 1 in 2.5D, along a 40 m stretch centred on 50.0 m, where the section changes abruptly: the stretch from 0.0 m to 50.0 m is in front and the one from 50.0 m to 100.0 m beyond. The stretch from 50.0 m to 100.0 m has 5 segments. A transition of 53 m leads into the stretch from 0.0 m to 50.0 m."
         );
-        let fr = crate::i18n_for(Locale::FrCa);
+        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
         assert_eq!(
             iso_label(&v, &fr, Units::Metres),
             "Sample Street 1 en 2,5D, sur un tronçon de 40\u{a0}m centré sur 50,0\u{a0}m, là où la coupe change brusquement\u{a0}: le tronçon de 0,0\u{a0}m à 50,0\u{a0}m est au premier plan et celui de 50,0\u{a0}m à 100,0\u{a0}m, au-delà. Le tronçon de 50,0\u{a0}m à 100,0\u{a0}m compte 5 éléments. Une transition de 53\u{a0}m mène au tronçon de 0,0\u{a0}m à 50,0\u{a0}m."
@@ -1515,7 +1515,7 @@ mod tests {
         let v = joined(true, 1);
         let en_label = iso_label(&v, &en(), Units::Metres);
         assert!(en_label.ends_with("has 5 segments. A transition of 53 m leads into the stretch from 0.0 m to 50.0 m."), "{en_label}");
-        let fr = crate::i18n_for(Locale::FrCa);
+        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
         let fr_label = iso_label(&v, &fr, Units::Metres);
         assert!(fr_label.ends_with("compte 5 éléments. Une transition de 53\u{a0}m mène au tronçon de 0,0\u{a0}m à 50,0\u{a0}m."), "{fr_label}");
         // Seen from zone 1, zone 2 (across the boundary) hosts it and it leads into zone 1.

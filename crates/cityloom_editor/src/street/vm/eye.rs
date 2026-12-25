@@ -80,8 +80,8 @@ impl StreetVm {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::i18n_for as i18n;
     use crate::shared::i18n::Locale;
+    use crate::shared::testing::i18n_for as i18n;
     use crate::street::model::{Editor, Street, StreetExt, Use, ZoneEnd, ZoneFrame};
 
     fn editor(length_mm: i32) -> Editor {

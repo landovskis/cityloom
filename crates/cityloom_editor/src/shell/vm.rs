@@ -181,6 +181,11 @@ fn capitalised(s: &str) -> String {
 }
 
 impl ShellVm {
+    /// The product's version, which the footer shows.
+    pub fn version(&self) -> &'static str {
+        self.features.version
+    }
+
     /// The shell of a page whose notes have `tabs`, by id. What was chosen on an
     /// earlier visit is restored; the region is given to the page's model.
     pub fn new(

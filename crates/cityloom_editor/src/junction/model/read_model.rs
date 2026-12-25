@@ -3029,7 +3029,7 @@ mod tests {
         assert!(walk.pedestrian && !walk.enters && !walk.leaves && walk.lanes.is_empty());
         assert_eq!(v.arms.iter().filter(|a| a.pedestrian).count(), 1);
         assert_eq!(v.traffic_arms, 3);
-        let i18n = crate::i18n_for(crate::shared::i18n::Locale::En);
+        let i18n = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En);
         let iso = crate::junction::view::iso::iso_svg(&v, &i18n, 640.0, 640.0, crate::shared::units::Units::Metres);
         assert!(iso.markup.contains("iso-"));
         assert!(iso.markup.matches("data-role=\"arm\"").count() >= 4, "every street can be pressed");
@@ -3155,7 +3155,7 @@ mod tests {
             v.arms.iter().find(|a| !a.pedestrian).unwrap().lanes.iter().all(|l| !l.bad),
             "a lane with nowhere to go is not a lane that points at a banned turn"
         );
-        let i18n = crate::i18n_for(crate::shared::i18n::Locale::En);
+        let i18n = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En);
         let units = crate::shared::units::Units::Metres;
         assert!(!crate::junction::view::iso::iso_svg(&v, &i18n, 640.0, 640.0, units).markup.is_empty());
     }
@@ -3166,7 +3166,7 @@ mod tests {
         let v = junction_with_walkways(&[0, 90, 180, 270], &WALKWAY).view();
         assert_eq!((v.traffic_arms, v.arms.iter().filter(|a| a.pedestrian).count()), (0, 4));
         assert_eq!(v.control, "uncontrolled");
-        let i18n = crate::i18n_for(crate::shared::i18n::Locale::En);
+        let i18n = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En);
         let units = crate::shared::units::Units::Metres;
         assert!(!crate::junction::view::iso::iso_svg(&v, &i18n, 640.0, 640.0, units).markup.is_empty());
     }

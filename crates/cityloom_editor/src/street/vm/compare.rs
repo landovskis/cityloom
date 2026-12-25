@@ -168,7 +168,8 @@ mod tests {
         let scoped: Rc<dyn Storage> = if read_only { Rc::new(ScopedStorage::new(storage.clone(), "p1").only_to_read()) } else { own };
         ports.storage = scoped.clone();
         let binding = CityBinding::street(CityStore::sample(scoped), edge);
-        let vm = StreetCompareVm::new(ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(binding.clone()), std::rc::Rc::new(NoAreas));
+        let vm =
+            StreetCompareVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(binding.clone()), std::rc::Rc::new(NoAreas));
         Rig { vm, binding, page, said, storage, ports }
     }
 
@@ -195,7 +196,8 @@ mod tests {
         *page.path.borrow_mut() = format!("/compare.html?street={edge}");
         ports.storage = own.clone();
         let binding = CityBinding::street(CityStore::sample(own), edge);
-        let vm = StreetCompareVm::new(ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(binding.clone()), std::rc::Rc::new(NoAreas));
+        let vm =
+            StreetCompareVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(binding.clone()), std::rc::Rc::new(NoAreas));
         Rig { vm, binding, page, said, storage, ports }
     }
 
@@ -390,7 +392,9 @@ mod tests {
     fn opening_and_choosing_write_nothing() {
         let r = rig(&[500, 900], "", false);
         let before = stored(&r.storage);
-        let again = StreetCompareVm::new(r.ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(r.binding.clone()), std::rc::Rc::new(NoAreas)).unwrap();
+        let again =
+            StreetCompareVm::new(r.ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(r.binding.clone()), std::rc::Rc::new(NoAreas))
+                .unwrap();
         let ids: Vec<u32> = r.binding.scenarios().iter().map(|(id, _)| *id).collect();
         again.choose(Pick::A, Some(ids[1]));
         again.choose(Pick::B, None);

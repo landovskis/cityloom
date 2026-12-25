@@ -9,7 +9,7 @@ use crate::street::model::{Editor, View, ZoneEnd, two_zones};
 use super::iso_svg;
 
 pub fn en() -> Rc<I18n> {
-    crate::i18n_for(Locale::En)
+    crate::shared::testing::i18n_for(Locale::En)
 }
 
 /// The drawing without its press targets, the invisible layer that ends the markup (#139): the pins and comparisons

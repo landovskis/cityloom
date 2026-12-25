@@ -120,9 +120,9 @@ impl JunctionVm {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::i18n_for;
     use crate::junction::model::{CONTROLS, Junction};
     use crate::shared::i18n::Locale;
+    use crate::shared::testing::i18n_for;
 
     fn control(id: &str) -> usize {
         CONTROLS.iter().position(|c| c.id == id).unwrap()

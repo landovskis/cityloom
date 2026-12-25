@@ -155,7 +155,7 @@ mod tests {
         *page.path.borrow_mut() = format!("/compare.html?junction={node}{query}");
         ports.storage = own.clone();
         let binding = CityBinding::junction(CityStore::sample(own), node);
-        let vm = JunctionCompareVm::new(ports.clone(), crate::i18n_for(Locale::En), Rc::new(binding.clone()));
+        let vm = JunctionCompareVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(binding.clone()));
         Rig { vm, binding, page, said, storage, ports }
     }
 
@@ -176,7 +176,7 @@ mod tests {
         *page.path.borrow_mut() = format!("/compare.html?junction={node}");
         ports.storage = own.clone();
         let binding = CityBinding::junction(CityStore::sample(own), node);
-        let vm = JunctionCompareVm::new(ports.clone(), crate::i18n_for(Locale::En), Rc::new(binding.clone()));
+        let vm = JunctionCompareVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(binding.clone()));
         Rig { vm, binding, page, said, storage, ports }
     }
 
@@ -272,7 +272,7 @@ mod tests {
     fn opening_and_choosing_write_nothing() {
         let r = rig(2, "");
         let before = stored(&r.storage);
-        let again = JunctionCompareVm::new(r.ports.clone(), crate::i18n_for(Locale::En), Rc::new(r.binding.clone())).unwrap();
+        let again = JunctionCompareVm::new(r.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(r.binding.clone())).unwrap();
         let ids: Vec<u32> = r.binding.scenarios().iter().map(|(id, _)| *id).collect();
         again.choose(Pick::A, Some(ids[1]));
         again.choose(Pick::B, None);
@@ -294,7 +294,7 @@ mod tests {
         let store = CityStore::sample(ports.storage.clone());
         let edge = store.open().view(0).edges[0].uid;
         let binding = CityBinding::street(store, edge);
-        assert!(JunctionCompareVm::new(ports, crate::i18n_for(Locale::En), Rc::new(binding)).is_none());
+        assert!(JunctionCompareVm::new(ports, crate::shared::testing::i18n_for(Locale::En), Rc::new(binding)).is_none());
     }
 
     #[test]
@@ -317,7 +317,7 @@ mod tests {
         let mut b = a.clone();
         assert!(b.set_turbo(Some(0)));
         let label = b.view().turbo.as_ref().unwrap().label_key;
-        let (en, fr) = (crate::i18n_for(Locale::En), crate::i18n_for(Locale::FrCa));
+        let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
 
         let summary = JunctionCompareVm::summary_of(&side(&a), &side(&b));
         let lines = &group(&summary, "cmp-h-control").lines;
@@ -343,8 +343,8 @@ mod tests {
         let summary = r.vm().summary();
         assert_eq!(summary.also, [Said::new("cmp-other-raised")], "{summary:?}");
         assert!(no_lines(&summary), "{summary:?}");
-        assert_eq!(say_now(&crate::i18n_for(Locale::En), Units::default(), &summary.also[0]), "the raised table");
-        assert_eq!(say_now(&crate::i18n_for(Locale::FrCa), Units::default(), &summary.also[0]), "le carrefour surélevé");
+        assert_eq!(say_now(&crate::shared::testing::i18n_for(Locale::En), Units::default(), &summary.also[0]), "the raised table");
+        assert_eq!(say_now(&crate::shared::testing::i18n_for(Locale::FrCa), Units::default(), &summary.also[0]), "le carrefour surélevé");
     }
 
     #[test]
@@ -357,7 +357,7 @@ mod tests {
         let summary = r.vm().summary();
         assert_eq!(summary.also, [Said::new("cmp-other-corners")], "{summary:?}");
         assert!(no_lines(&summary), "{summary:?}");
-        assert_eq!(say_now(&crate::i18n_for(Locale::En), Units::default(), &summary.also[0]), "corners");
-        assert_eq!(say_now(&crate::i18n_for(Locale::FrCa), Units::default(), &summary.also[0]), "les coins");
+        assert_eq!(say_now(&crate::shared::testing::i18n_for(Locale::En), Units::default(), &summary.also[0]), "corners");
+        assert_eq!(say_now(&crate::shared::testing::i18n_for(Locale::FrCa), Units::default(), &summary.also[0]), "les coins");
     }
 }

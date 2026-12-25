@@ -4270,7 +4270,7 @@ mod tests {
     #[test]
     fn every_refusal_has_a_message_in_both_languages() {
         for locale in Locale::ALL {
-            let i18n = crate::i18n_for(locale);
+            let i18n = crate::shared::testing::i18n_for(locale);
             for r in Refusal::ALL {
                 assert!(i18n.has_message(r.key(), locale), "{r:?} in {}", locale.tag());
                 assert!(i18n.tr_now(r.key(), &crate::shared::i18n::Args::new()).ends_with('.'), "{r:?} in {}", locale.tag());
@@ -4282,7 +4282,7 @@ mod tests {
     #[test]
     fn every_control_and_compass_point_has_a_message_in_both_languages() {
         for locale in Locale::ALL {
-            let i18n = crate::i18n_for(locale);
+            let i18n = crate::shared::testing::i18n_for(locale);
             for i in 0..CONTROLS.len() {
                 assert!(i18n.has_message(control_key(i), locale), "{} in {}", control_key(i), locale.tag());
             }

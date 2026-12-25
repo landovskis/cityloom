@@ -1967,7 +1967,7 @@ mod tests {
 
     /// What a message of the model says in English, as the page shows it.
     fn says(said: &Said) -> String {
-        crate::street::vm::text::say_now(&crate::i18n_for(crate::shared::i18n::Locale::En), crate::shared::units::Units::Metres, said)
+        crate::street::vm::text::say_now(&crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), crate::shared::units::Units::Metres, said)
     }
 
     #[test]
@@ -2234,7 +2234,7 @@ mod tests {
         use crate::shared::said::say_now;
         use crate::shared::units::Units;
         let s = street_of(StreetClass::Local, &["sidewalk", "sidewalk"]);
-        let say = |locale| say_now(&crate::i18n_for(locale), Units::Metres, &s.title());
+        let say = |locale| say_now(&crate::shared::testing::i18n_for(locale), Units::Metres, &s.title());
         assert_eq!((say(Locale::En), say(Locale::FrCa)), ("Unnamed pedestrian street".to_string(), "Rue piétonne sans nom".to_string()));
     }
 
@@ -2418,7 +2418,7 @@ mod tests {
         use crate::shared::i18n::Locale;
         use crate::shared::said::say_now;
         use crate::shared::units::Units;
-        let say = |locale, s: &Street| say_now(&crate::i18n_for(locale), Units::Metres, &s.title());
+        let say = |locale, s: &Street| say_now(&crate::shared::testing::i18n_for(locale), Units::Metres, &s.title());
         let local = Street::imported(StreetClass::Local, Side::Right, &[travel_lane()]);
         assert_eq!((say(Locale::En, &local), say(Locale::FrCa, &local)), ("Unnamed local street".into(), "Rue locale sans nom".into()));
         let motorway = Street::imported(StreetClass::Motorway, Side::Right, &[travel_lane()]);

@@ -253,7 +253,7 @@ mod tests {
     #[test]
     fn lengths_follow_the_units_chosen() {
         let c = claims_of(&wider_sidewalk());
-        let i18n = crate::i18n_for(crate::shared::i18n::Locale::En);
+        let i18n = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En);
         let feet = crate::shared::said::say_now(&i18n, crate::shared::units::Units::Feet, &said(&c, ClaimKind::Walking));
         assert_eq!(feet, "Space for walking: 21.7 ft (37 %) before, 24.9 ft (42 %) after.");
     }

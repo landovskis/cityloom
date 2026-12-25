@@ -365,7 +365,7 @@ mod tests {
     use crate::shared::units::Units;
 
     fn svg(j: &Junction) -> String {
-        iso_svg(&j.view(), &crate::i18n_for(crate::shared::i18n::Locale::En), 1000.0, 1000.0, Units::Metres).markup
+        iso_svg(&j.view(), &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), 1000.0, 1000.0, Units::Metres).markup
     }
 
     fn count(s: &str, needle: &str) -> usize {
@@ -487,7 +487,7 @@ mod tests {
         let uid = j.current().arms[0].uid;
         j.select(Target::Arm(uid));
         let v = j.view();
-        let s = iso_svg(&v, &crate::i18n_for(crate::shared::i18n::Locale::En), 1000.0, 1000.0, Units::Metres);
+        let s = iso_svg(&v, &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), 1000.0, 1000.0, Units::Metres);
         let m = v.movements.iter().find(|m| m.from == uid && m.allowed).unwrap();
         let path = flatten(&m.path);
         let (x, y) = s.frame.at(path[0], 0.0);
@@ -647,7 +647,7 @@ mod tests {
             for sample in 0..4 {
                 let j = Junction::new(sample);
                 let v = j.view();
-                let m = iso_svg(&v, &crate::i18n_for(crate::shared::i18n::Locale::En), width, 800.0, Units::Metres).markup;
+                let m = iso_svg(&v, &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), width, 800.0, Units::Metres).markup;
                 let texts = dimension_texts(&m);
                 for (i, a) in texts.iter().enumerate() {
                     assert!(texts[i + 1..].iter().all(|b| !overlap(a, b)), "sample {sample} at {width}: {a:?} meets another in {texts:?}");

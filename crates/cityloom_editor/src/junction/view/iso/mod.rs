@@ -315,7 +315,7 @@ mod tests {
     use crate::junction::model::*;
 
     fn render(v: &JView) -> IsoSvg {
-        iso_svg(v, &crate::i18n_for(crate::shared::i18n::Locale::En), 1000.0, 1000.0, Units::Metres)
+        iso_svg(v, &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), 1000.0, 1000.0, Units::Metres)
     }
 
     fn svg(j: &Junction) -> IsoSvg {
@@ -324,7 +324,7 @@ mod tests {
 
     #[test]
     fn a_junction_drawn_in_a_frame_is_drawn_to_that_frame_and_the_window_formula_gives_the_frame_it_gave_before() {
-        let (j, en) = (Junction::new(0), crate::i18n_for(crate::shared::i18n::Locale::En));
+        let (j, en) = (Junction::new(0), crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En));
         let short = Frame::in_room(1000.0, 250.0, 800.0);
         let s = iso_svg_framed(&j.view(), &en, short, Units::Metres);
         assert_eq!((s.frame.width, s.frame.height), (1000.0, 250.0));
@@ -386,7 +386,7 @@ mod tests {
     #[test]
     fn the_2_5d_picture_names_the_turbo_layout_and_size() {
         let j = turbo(0);
-        let (en, fr) = (crate::i18n_for(crate::shared::i18n::Locale::En), crate::i18n_for(crate::shared::i18n::Locale::FrCa));
+        let (en, fr) = (crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa));
         assert_eq!(iso_label(&j.view(), &en), "2.5D view of the junction. 4 streets. Basic turbo roundabout, mini size.");
         assert_eq!(iso_label(&j.view(), &fr), "Vue en 2,5D de la jonction. 4 rues. Giratoire turbo de base, taille mini.");
     }
@@ -467,7 +467,7 @@ mod tests {
     fn the_picture_is_a_diagram_of_layers_bottom_to_top_with_what_stands_far_to_near() {
         use crate::shared::diagram::{LayerKind, Shape};
         let v = Junction::new(0).view();
-        let (_, d) = build::build(&v, &crate::i18n_for(crate::shared::i18n::Locale::En), Frame::fit(1000.0, 800.0), Units::Metres);
+        let (_, d) = build::build(&v, &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), Frame::fit(1000.0, 800.0), Units::Metres);
         assert_eq!(d.ground.kind, LayerKind::Ground);
         assert_eq!(d.sections.len(), 1);
         let kinds: Vec<LayerKind> = d.sections[0].layers.iter().map(|l| l.kind).collect();
@@ -863,7 +863,7 @@ mod tests {
     fn a_name_is_drawn_whole_inside_the_drawing_on_a_wide_and_a_narrow_screen() {
         for (width, sample) in [(1000.0, 0), (1000.0, 1), (1000.0, 2), (1000.0, 3), (360.0, 0), (360.0, 3)] {
             let v = Junction::new(sample).view();
-            let s = iso_svg(&v, &crate::i18n_for(crate::shared::i18n::Locale::En), width, 800.0, Units::Metres);
+            let s = iso_svg(&v, &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), width, 800.0, Units::Metres);
             for (x, y, anchor, text) in names(&s.markup) {
                 let w = text.chars().count() as f64 * NAME_CHAR_PX;
                 let (lo, hi) = match anchor.as_str() {
@@ -1001,7 +1001,7 @@ mod tests {
     fn on_a_narrow_drawing_the_places_to_press_that_are_thinner_than_a_finger_say_how_much_to_grow() {
         let growing = |width: f64| {
             let j = Junction::new(0);
-            let m = iso_svg(&j.view(), &crate::i18n_for(crate::shared::i18n::Locale::En), width, 800.0, Units::Metres).markup;
+            let m = iso_svg(&j.view(), &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), width, 800.0, Units::Metres).markup;
             let tags: Vec<&str> = m.split("<path class=\"lane-hit\"").skip(1).map(|t| &t[..t.find('>').unwrap()]).collect();
             (tags.len(), tags.iter().filter(|t| t.contains("stroke-width=")).count())
         };
@@ -1170,7 +1170,7 @@ mod tests {
     }
 
     fn pair(a: &Junction, b: &Junction, width: f64) -> (IsoSvg, IsoSvg) {
-        iso_pair(&a.view(), &b.view(), &crate::i18n_for(crate::shared::i18n::Locale::En), width, 1000.0, Units::Metres)
+        iso_pair(&a.view(), &b.view(), &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), width, 1000.0, Units::Metres)
     }
 
     #[test]

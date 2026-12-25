@@ -21,7 +21,7 @@ fn setup() -> T {
     let (ports, said, storage) = test_ports();
     let changes = Rc::new(Cell::new(0));
     let seen = changes.clone();
-    let vm = StandardsVm::new(ports, crate::i18n_for(Locale::En), Rc::new(|| Units::Metres), Rc::new(move || seen.set(seen.get() + 1)));
+    let vm = StandardsVm::new(ports, crate::shared::testing::i18n_for(Locale::En), Rc::new(|| Units::Metres), Rc::new(move || seen.set(seen.get() + 1)));
     T { vm, said, storage, changes, _restore: model::activate_for_test("", model::Standards::default()) }
 }
 
@@ -355,7 +355,7 @@ fn the_refusals_have_reasons_in_both_languages() {
     for r in refusals {
         let said: Said = r.said();
         for locale in Locale::ALL {
-            let i18n = crate::i18n_for(locale);
+            let i18n = crate::shared::testing::i18n_for(locale);
             assert!(i18n.has_message(said.key, locale), "{} in {}", said.key, locale.tag());
         }
         assert!(!crate::shared::testing::en(&said).is_empty());
@@ -504,7 +504,7 @@ fn setup_in(locale: Locale, units: Units) -> T {
     let (ports, said, storage) = test_ports();
     let changes = Rc::new(Cell::new(0));
     let seen = changes.clone();
-    let vm = StandardsVm::new(ports, crate::i18n_for(locale), Rc::new(move || units), Rc::new(move || seen.set(seen.get() + 1)));
+    let vm = StandardsVm::new(ports, crate::shared::testing::i18n_for(locale), Rc::new(move || units), Rc::new(move || seen.set(seen.get() + 1)));
     T { vm, said, storage, changes, _restore: model::activate_for_test("", model::Standards::default()) }
 }
 
@@ -833,7 +833,7 @@ fn under_a_shipped_profile_a_widths_note_names_where_its_narrowest_was_checked()
     let t = setup();
     assert!(t.vm.select(Some(super::shipped::QUEBEC_MTQ)));
     let note = |locale, kind: &str| {
-        let i18n = crate::i18n_for(locale);
+        let i18n = crate::shared::testing::i18n_for(locale);
         let said = model::note_width(kind_index(kind).unwrap()).unwrap();
         let text = crate::shared::said::say_now(&i18n, Units::Metres, &said);
         assert!(i18n.missing().is_empty(), "{:?}", i18n.missing());
@@ -989,7 +989,7 @@ mod project_choice {
         let scoped = ScopedStorage::new(root.clone(), id);
         ports.storage = Rc::new(if read_only { scoped.only_to_read() } else { scoped });
         let owned: Rc<dyn Fn(&str) -> bool> = Rc::new(|p: &str| !p.starts_with("s-"));
-        let vm = StandardsVm::new_in(ports, root.clone(), owned, crate::i18n_for(Locale::En), Rc::new(|| Units::Metres), Rc::new(|| {}));
+        let vm = StandardsVm::new_in(ports, root.clone(), owned, crate::shared::testing::i18n_for(Locale::En), Rc::new(|| Units::Metres), Rc::new(|| {}));
         P { vm, said }
     }
 

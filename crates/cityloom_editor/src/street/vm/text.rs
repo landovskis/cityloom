@@ -245,11 +245,11 @@ mod tests {
     use crate::street::model::StreetExt;
 
     fn en() -> std::rc::Rc<I18n> {
-        crate::i18n_for(Locale::En)
+        crate::shared::testing::i18n_for(Locale::En)
     }
 
     fn fr() -> std::rc::Rc<I18n> {
-        crate::i18n_for(Locale::FrCa)
+        crate::shared::testing::i18n_for(Locale::FrCa)
     }
 
     fn uid(e: &Editor, i: usize) -> u32 {
@@ -479,7 +479,7 @@ mod tests {
         let u = piece(&e, "parking");
         e.remove(u);
         let v = e.view();
-        let i18n = crate::i18n_for(Locale::En);
+        let i18n = crate::shared::testing::i18n_for(Locale::En);
         let en_said = edit_text(&v, &i18n, Units::Metres).unwrap();
         assert!(en_said.starts_with("Remove parking. "), "{en_said}");
         i18n.set(Locale::FrCa);
@@ -619,7 +619,7 @@ mod tests {
         keys.dedup();
         assert!(keys.len() >= 20, "{keys:?}");
         for locale in Locale::ALL {
-            let i18n = crate::i18n_for(locale);
+            let i18n = crate::shared::testing::i18n_for(locale);
             // Every argument any of them takes, so that a message is found whatever it is about.
             let args = [
                 "kind",
@@ -703,7 +703,7 @@ mod tests {
         }
         let mut offending = Vec::new();
         for (locale, source) in [(Locale::En, crate::street::RESOURCES.en), (Locale::FrCa, crate::street::RESOURCES.fr)] {
-            let i18n = crate::i18n_for(locale);
+            let i18n = crate::shared::testing::i18n_for(locale);
             let resource = fluent_syntax::parser::parse(source).expect("the street's messages parse");
             for entry in &resource.body {
                 let Entry::Message(m) = entry else { continue };

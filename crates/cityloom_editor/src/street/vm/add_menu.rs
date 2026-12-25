@@ -243,7 +243,7 @@ mod tests {
     use crate::street::model::Editor;
 
     fn en(key: &str) -> String {
-        crate::i18n_for(Locale::En).tr_now(key, &Args::new())
+        crate::shared::testing::i18n_for(Locale::En).tr_now(key, &Args::new())
     }
 
     #[test]

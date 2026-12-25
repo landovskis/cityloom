@@ -45,7 +45,7 @@ pub fn draw_page(ports: Ports, i18n: Rc<I18n>, shell: ShellPorts) -> AccountPage
     // work of the project opened last (the page is in none of its own), and does nothing when there is none; the
     // account stays the root storage's.
     if let Some(slot) = leptos::prelude::document().get_element_by_id("archive-slot") {
-        let archive = crate::archive::vm::ArchiveVm::for_page(ports, i18n.clone());
+        let archive = crate::archive::vm::ArchiveVm::for_page(ports, i18n.clone(), shell.version);
         leptos::mount::mount_to(slot.unchecked_into(), move || view! { <crate::archive::view::ArchiveView vm=archive/> }).forget();
     }
     AccountPage(i18n, shell)

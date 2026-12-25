@@ -225,14 +225,14 @@ pub(crate) struct Device {
 #[should_panic(expected = "the sync is given the root storage, not a project's")]
 fn the_sync_refuses_a_project_s_storage() {
     let (ports, ..) = test_ports_with_time();
-    SyncVm::new(crate::shared::scoped::in_project(ports, "p1"), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    SyncVm::new(crate::shared::scoped::in_project(ports, "p1"), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
 }
 
 pub(crate) fn device(server: &Rc<ServerSim>, now: u64) -> Device {
     let (mut ports, announcer, storage, scheduler) = test_ports_with_time();
     storage.set_now(now);
     ports.work = server.clone();
-    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     Device { ports, storage, scheduler, announcer, vm }
 }
 
@@ -371,7 +371,11 @@ fn a_second_account_on_the_same_browser_starts_at_revision_zero_and_sends_no_del
         bob_server.seed("street", key, stamped(json!({"bob": key})), "2027-01-15T07:00:00.000Z");
     }
     let calls_before = ada_server.calls.borrow().len();
-    let bobs = SyncVm::new(Ports { work: bob_server.clone(), ..d.ports.clone() }, crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    let bobs = SyncVm::new(
+        Ports { work: bob_server.clone(), ..d.ports.clone() },
+        crate::shared::testing::i18n_for(Locale::En),
+        std::rc::Rc::new(crate::record_sources()),
+    );
     bobs.known(&Me { id: "bob".into(), ..ada() });
     assert_eq!(bob_server.calls.borrow()[0], "pull 0", "Ada's revision 2 is not Bob's");
     assert_eq!(bob_server.tombstones(), 0);
@@ -546,7 +550,7 @@ fn leaving_the_page_pushes_what_waits_with_keepalive_and_pulls_nothing() {
     let work = Rc::new(FakeWorkSync::default());
     ports.work = work.clone();
     storage.set_now(T0);
-    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     vm.known(&ada());
     assert_eq!(work.calls(), [WorkCall::Pull(WorkAsk::first(0))]);
     assert!(work.answer(WorkReply::Page(Ok(page(0)))));
@@ -578,7 +582,7 @@ fn a_413_is_retried_one_record_at_a_time_and_the_refused_record_is_blocked_and_s
         s.segments[1].width_mm += 100;
         assert!(store.write_street(edge, s));
     }
-    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     vm.known(&ada());
     assert!(work.answer(WorkReply::Page(Ok(page(0)))));
     let sent = |work: &FakeWorkSync| match work.calls().as_slice() {
@@ -623,7 +627,7 @@ fn two_waiting_places() -> (Rc<FakeWorkSync>, Rc<RecordingAnnouncer>, Rc<MemoryS
         s.segments[1].width_mm += 100;
         assert!(store.write_street(edge, s));
     }
-    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     vm.known(&ada());
     assert!(work.answer(WorkReply::Page(Ok(page(0)))));
     (work, announcer, storage, scheduler, vm, ports)
@@ -969,7 +973,7 @@ fn signed_out_from_the_server_on_a_pull_stops_syncing_and_keeps_the_work_waiting
         store.open().street_record(1).unwrap().0
     };
     let key = widen(100);
-    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     vm.known(&ada());
     // the session ended meanwhile: the server says nobody is signed in
     assert!(work.answer(WorkReply::Page(Err(WorkError::SignedOut))));
@@ -1033,7 +1037,7 @@ fn stopping_releases_a_request_queued_behind_a_run_that_is_going() {
     use crate::shared::ports::test_ports_full;
     hub::reset();
     let t = test_ports_full();
-    let vm = SyncVm::new(t.ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     vm.known(&ada()); // a run starts and waits for the server
     let told = Rc::new(Cell::new(false));
     let c = told.clone();
@@ -1058,8 +1062,8 @@ fn a_person_who_never_chose_server_storage_is_never_synced() {
 
 #[test]
 fn the_status_and_the_announcements_are_said_in_both_languages() {
-    let en = crate::i18n_for(Locale::En);
-    let fr = crate::i18n_for(Locale::FrCa);
+    let en = crate::shared::testing::i18n_for(Locale::En);
+    let fr = crate::shared::testing::i18n_for(Locale::FrCa);
     assert_eq!(text::status_text(&en, Status::Off), None);
     assert_eq!(text::status_text(&en, Status::Synced).as_deref(), Some("Synced"));
     assert_eq!(text::status_text(&fr, Status::NotSynced).as_deref(), Some("Pas encore synchronisé"));
@@ -1129,7 +1133,7 @@ fn a_batch_413_does_not_send_the_rest_of_the_backlog_one_record_per_call() {
         s.segments[1].width_mm += 100;
         assert!(store.write_street(edge, s));
     }
-    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     vm.known(&ada());
     assert!(work.answer(WorkReply::Page(Ok(page(0)))));
     assert!(work.answer(WorkReply::Pushed(Err(WorkError::TooLarge("batch".into())))));
@@ -1153,7 +1157,7 @@ fn enabling_during_a_run_waits_for_the_run_it_triggers() {
     let work = Rc::new(FakeWorkSync::default());
     ports.work = work.clone();
     storage.set_now(T0);
-    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     vm.known(&ada()); // a run is going: its pull is not answered yet
     let reports = Rc::new(RefCell::new(Vec::new()));
     let r = reports.clone();
@@ -1167,7 +1171,7 @@ fn enabling_during_a_run_waits_for_the_run_it_triggers() {
 
 #[test]
 fn the_numbers_and_units_of_the_french_messages_do_not_break_across_lines() {
-    let fr = crate::i18n_for(Locale::FrCa);
+    let fr = crate::shared::testing::i18n_for(Locale::FrCa);
     assert_eq!(
         fr.tr_now("sync-too-large-bytes", &Args::new()),
         "Le serveur conserve au plus 16\u{a0}Mo de travail par compte; le reste demeure sur cet appareil seulement."
@@ -1304,7 +1308,7 @@ fn a_tab_that_still_believes_in_the_previous_account_does_not_sync_under_the_new
     let bob = Me { id: "bob".into(), display_name: "Bob".into(), store_on_server: Some(true), identities: vec![] };
     tab2.vm.known(&bob);
     // tab 1 was open as Ada and is shown again
-    let tab1 = SyncVm::new(tab2.ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    let tab1 = SyncVm::new(tab2.ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     let asked = Rc::new(Cell::new(0));
     let a = asked.clone();
     tab1.on_account_changed(Box::new(move || a.set(a.get() + 1)));
@@ -1407,7 +1411,7 @@ fn two_projects_records_go_up_and_come_down_on_another_device_each_in_its_projec
 fn the_sync_refuses_a_projects_storage() {
     let (mut ports, _, storage, _) = test_ports_with_time();
     ports.storage = Rc::new(crate::shared::scoped::ScopedStorage::new(storage, "p1"));
-    SyncVm::new(ports, crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    SyncVm::new(ports, crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
 }
 
 #[test]
@@ -1539,7 +1543,7 @@ fn pulling() -> (Rc<FakeWorkSync>, Rc<MemoryStorage>, Rc<SyncVm>) {
     let work = Rc::new(FakeWorkSync::default());
     ports.work = work.clone();
     storage.set_now(T0);
-    let vm = SyncVm::new(ports, crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(ports, crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     (work, storage, vm)
 }
 
@@ -2202,7 +2206,7 @@ fn device_with(server: &Rc<ServerSim>, now: u64, photos: Rc<dyn PhotoStore>) -> 
     storage.set_now(now);
     ports.work = server.clone();
     ports.photos = photos;
-    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En), Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
     Device { ports, storage, scheduler, announcer, vm }
 }
 
@@ -2407,7 +2411,7 @@ fn a_photo_refused_as_too_large_is_blocked_alone() {
         ports.photos = photos.clone();
         storage.set_now(T0);
         add_shot(&ports.storage, &*photos, "first", "p-1");
-        let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En), Rc::new(crate::record_sources()));
+        let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
         vm.known(&ada());
         assert!(work.answer(WorkReply::Page(Ok(page(0)))));
         let kinds = |work: &FakeWorkSync| match work.calls().as_slice() {
@@ -2444,7 +2448,7 @@ fn the_keepalive_push_carries_no_photo() {
     ports.photos = photos.clone();
     storage.set_now(T0);
     add_shot(&ports.storage, &*photos, "first", "p-1");
-    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En), Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
     vm.known(&ada());
     assert!(work.answer(WorkReply::Page(Ok(page(0)))));
     // the first push is still unanswered, so both are listed
@@ -2528,7 +2532,7 @@ fn a_pulled_photo_the_store_refuses_is_brought_again_by_the_next_page() {
     assert!(record_of(&d, &street_id("w2~n1~n2")).is_some(), "the other kinds arrive");
     assert_eq!((photo_entry(&d.storage, "p-1"), model::open(&*d.storage).unwrap().rev), (None, 0));
     photos.set_full(false);
-    SyncVm::new(d.ports.clone(), crate::i18n_for(Locale::En), Rc::new(crate::record_sources())).known(&ada());
+    SyncVm::new(d.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources())).known(&ada());
     assert_eq!(held(&*photos, "first:p-1"), Some(shot("p-1")));
     assert_eq!(model::open(&*d.storage).unwrap().rev, 2);
 }
@@ -2548,7 +2552,7 @@ fn the_revision_moves_past_a_photo_only_once_the_store_has_it() {
     assert_eq!((photo_entry(&d.storage, "p-1"), rev()), (None, 0), "it failed");
     late.refusing.set(false);
     // the next page open tries again
-    let next = SyncVm::new(d.ports.clone(), crate::i18n_for(Locale::En), Rc::new(crate::record_sources()));
+    let next = SyncVm::new(d.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
     next.known(&ada());
     assert_eq!(rev(), 0);
     late.answer();
@@ -2602,7 +2606,7 @@ fn a_photo_the_server_supersedes_with_a_removal_goes_from_the_store_and_one_that
         storage.set_now(T0);
         photos.put("first:p-1", shot("p-1"), Box::new(|_| {}));
         model::mark(&*first(&ports.storage), Kind::Photo, "p-1", false);
-        let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En), Rc::new(crate::record_sources()));
+        let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
         vm.known(&ada());
         assert!(work.answer(WorkReply::Page(Ok(page(0)))));
         work.calls();
@@ -2653,7 +2657,7 @@ fn deleting_a_project_takes_its_photos_from_the_store_here_and_on_another_device
         found.take()
     };
     laptop.storage.set_now(T0 + 3_000);
-    let projects = crate::project::vm::ProjectsVm::new(laptop.ports.clone(), crate::i18n_for(Locale::En));
+    let projects = crate::project::vm::ProjectsVm::new(laptop.ports.clone(), crate::shared::testing::i18n_for(Locale::En));
     projects.ask_delete("p1");
     assert!(projects.confirm_delete());
     assert_eq!(keys(&mine), ["p10:p-other"]);
@@ -2716,7 +2720,7 @@ fn a_photo_lost_in_a_full_pull_brings_the_revision_back_to_the_start() {
     d.vm.refresh();
     assert_eq!(model::open(&*d.storage).unwrap().rev, 0, "not left at the old revision, above the photo");
     photos.set_full(false);
-    SyncVm::new(d.ports.clone(), crate::i18n_for(Locale::En), Rc::new(crate::record_sources())).known(&ada());
+    SyncVm::new(d.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources())).known(&ada());
     assert_eq!(model::open(&*d.storage).unwrap().rev, server.rev.get());
 }
 
@@ -2794,7 +2798,7 @@ fn open_and_fork(d: &Device, text: String) {
     let mut ports = d.ports.clone();
     ports.share = share.clone();
     ports.page = page;
-    let open = crate::share::vm::OpenVm::new(ports, crate::i18n_for(Locale::En));
+    let open = crate::share::vm::OpenVm::new(ports, crate::shared::testing::i18n_for(Locale::En));
     open.start();
     assert!(share.answer(ShareReply::Opened(Ok(text))));
     assert_eq!(open.message(), "Opening the shared design…");
@@ -2840,7 +2844,7 @@ fn an_archive_that_lacks_a_photo_reaches_synced() {
     // The pages give the archive the project's storage, here the first one's.
     let mut ports = d.ports.clone();
     ports.storage = first(&d.ports.storage);
-    crate::archive::vm::ArchiveVm::new(ports, crate::i18n_for(Locale::En)).import_text(&archive.to_string());
+    crate::archive::vm::ArchiveVm::new(ports, crate::shared::testing::i18n_for(Locale::En), "9.9.9").import_text(&archive.to_string());
     d.vm.known(&ada());
     assert_eq!(pending_names(&d.storage), Vec::<String>::new());
     assert_eq!(server.live(), ["photo/p-2", "presentation/current"]);
@@ -2965,7 +2969,7 @@ fn a_removal_is_not_sent_where_the_answer_to_the_presentation_supersedes_it() {
     ports.photos = photos.clone();
     storage.set_now(T0);
     add_shot(&ports.storage, &*photos, "first", "p-1");
-    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En), Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
     vm.known(&ada());
     let naming = PresentationStore::new(first(&ports.storage)).raw().unwrap();
     assert!(work.answer(WorkReply::Page(Ok(page(0)))));
@@ -3033,7 +3037,7 @@ fn a_photo_the_store_cannot_take_is_asked_for_again_by_the_next_page_and_not_by_
     }
     assert_eq!(model::open(&*d.storage).unwrap().rev, 0, "the saved revision still waits for the photo");
     photos.set_full(false);
-    SyncVm::new(d.ports.clone(), crate::i18n_for(Locale::En), Rc::new(crate::record_sources())).known(&ada());
+    SyncVm::new(d.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources())).known(&ada());
     assert_eq!(last(), "pull 0", "the next page asks for everything again");
     assert_eq!(held(&*photos, "first:p-1"), Some(shot("p-1")));
     assert_eq!(model::open(&*d.storage).unwrap().rev, above);
@@ -3201,7 +3205,7 @@ fn a_removal_taken_back_without_the_bytes_pulls_the_photo_again() {
     server.seed("presentation", "current", stands, &model::stamp(T0 + 4_000));
     phone.vm.refresh();
     assert!(server.row("photo", "p-1").is_some_and(|r| !r.deleted), "the removal is never sent");
-    let next = SyncVm::new(phone.ports.clone(), crate::i18n_for(Locale::En), Rc::new(crate::record_sources()));
+    let next = SyncVm::new(phone.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
     next.known(&ada());
     assert_eq!(held(&*theirs, "first:p-1"), Some(shot("p-1")));
     assert!(photo_entry(&phone.storage, "p-1").is_some_and(|e| !e.pending && !e.deleted && e.rev > 0));
@@ -3232,7 +3236,7 @@ fn a_removal_awaiting_the_store(bytes: bool) -> (Rc<ServerSim>, Device, Rc<LateS
 
 /// The next page of `d`, its store answering whatever is asked.
 fn next_page(d: &Device, late: &LateStore) -> Rc<SyncVm> {
-    let next = SyncVm::new(d.ports.clone(), crate::i18n_for(Locale::En), Rc::new(crate::record_sources()));
+    let next = SyncVm::new(d.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
     next.known(&ada());
     late.answer();
     next
@@ -3304,7 +3308,7 @@ fn a_superseding_presentation_without_the_bytes_forgets_the_removal_and_pulls_ev
     ports.photos = photos.clone();
     storage.set_now(T0);
     add_shot(&ports.storage, &*photos, "first", "p-1");
-    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En), Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
     vm.known(&ada());
     let naming = PresentationStore::new(first(&ports.storage)).raw().unwrap();
     assert!(work.answer(WorkReply::Page(Ok(page(0)))));
@@ -3331,7 +3335,7 @@ fn a_superseding_presentation_without_the_bytes_forgets_the_removal_and_pulls_ev
     assert!(work.answer(WorkReply::Pushed(Ok(WorkPushed { rev: 3, results: vec![lost] }))));
     assert!(work.calls().is_empty(), "the removal is not sent");
     assert_eq!((photo_entry(&storage, "p-1"), model::open(&*storage).unwrap().rev), (None, 0));
-    SyncVm::new(ports.clone(), crate::i18n_for(Locale::En), Rc::new(crate::record_sources())).known(&ada());
+    SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources())).known(&ada());
     assert!(matches!(&work.calls()[..], [WorkCall::Pull(ask)] if ask.since == 0 && ask.start == 0), "everything is pulled");
 }
 

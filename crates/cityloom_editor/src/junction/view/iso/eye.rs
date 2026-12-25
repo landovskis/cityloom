@@ -252,11 +252,11 @@ pub fn eye_svg(v: &JView, i18n: &I18n, units: Units, eye: &EyePoint) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::i18n_for;
     use crate::junction::model::eye::{Corner, corners};
     use crate::junction::model::{CONTROLS, Junction};
     use crate::shared::i18n::Locale;
     use crate::shared::iso::person::SIDEWALK_MM;
+    use crate::shared::testing::i18n_for;
     use std::rc::Rc;
 
     fn count(markup: &str, what: &str) -> usize {

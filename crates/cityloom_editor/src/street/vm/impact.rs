@@ -256,7 +256,11 @@ mod tests {
         let uid = first(&e);
         let i = change(&mut e, |e| e.set_width(uid, 3_000));
         assert_eq!(fr(&i.uses[0].said()), "Marche\u{a0}: 6,6\u{a0}m \u{2192} 6,3\u{a0}m (0,3\u{a0}m de moins)");
-        let feet = crate::shared::said::say_now(&crate::i18n_for(crate::shared::i18n::Locale::En), crate::shared::units::Units::Feet, &i.uses[0].said());
+        let feet = crate::shared::said::say_now(
+            &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En),
+            crate::shared::units::Units::Feet,
+            &i.uses[0].said(),
+        );
         assert!(feet.contains("ft"), "{feet}");
     }
 

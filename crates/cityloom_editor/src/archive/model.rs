@@ -233,13 +233,13 @@ impl Archive {
 
 // ---- export ----
 
-/// The archive of this browser's work as text, with those of the presentation's `photos` (by id) it names. Fails only where the edits, the rules or the presentation cannot be
+/// The archive of this browser's work, made by the product's `version`, as text, with those of the presentation's `photos` (by id) it names. Fails only where the edits, the rules or the presentation cannot be
 /// read (damaged, or from a newer build): an archive made then would not hold the work.
-pub fn export(storage: &Rc<dyn Storage>, photos: &[(String, Photo)]) -> Result<String, ArchiveError> {
+pub fn export(storage: &Rc<dyn Storage>, photos: &[(String, Photo)], version: &str) -> Result<String, ArchiveError> {
     let mut doc = Map::new();
     doc.insert("kind".into(), MAGIC.into());
     doc.insert("format_version".into(), FORMAT_VERSION.into());
-    doc.insert("app_version".into(), env!("CARGO_PKG_VERSION").into());
+    doc.insert("app_version".into(), version.into());
     doc.insert("created_at".into(), iso(storage.now_ms()).into());
     let area = CityStore::current_area(&**storage, crate::project::context::area_of(&**storage));
     let mut source = Map::new();

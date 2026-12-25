@@ -465,7 +465,7 @@ mod tests {
 
     impl ScenarioHost for FakePage {
         fn i18n(&self) -> Rc<I18n> {
-            crate::i18n_for(Locale::En)
+            crate::shared::testing::i18n_for(Locale::En)
         }
         fn scenario_state(&self) -> &ScenarioState {
             &self.state
@@ -513,7 +513,7 @@ mod tests {
     }
 
     fn said(said: &Said, locale: crate::shared::i18n::Locale) -> String {
-        crate::shared::said::say_now(&crate::i18n_for(locale), crate::shared::units::Units::Metres, said)
+        crate::shared::said::say_now(&crate::shared::testing::i18n_for(locale), crate::shared::units::Units::Metres, said)
     }
 
     #[test]

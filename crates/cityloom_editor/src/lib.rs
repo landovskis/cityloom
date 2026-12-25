@@ -27,6 +27,9 @@ use wasm_bindgen::prelude::*;
 
 use shared::catalogue::{CURBS, DIRECTIONS, KINDS, MATERIALS, REGIONS};
 
+/// The product's version, which this crate's is. It is handed to the slices: a slice's own crate has another.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 /// Runs as the module loads. The design system's menus listen on the window, before anything a page mounts does, so that
 /// Escape in an open menu closes it alone; a menu opens once the shell has bound what is in it (`shell::view`).
 #[cfg(target_arch = "wasm32")]
@@ -410,7 +413,7 @@ pub fn mount_timeline() -> Option<TimelinePage> {
     let i18n = i18n_browser(&ports);
     let project = ports.storage.project();
     let name = project.as_deref().and_then(|id| project::context::find(&*ports.storage, id)).map(|p| p.name).unwrap_or_default();
-    let context = timeline::vm::Context { project_name: name, app_version: env!("CARGO_PKG_VERSION").to_string() };
+    let context = timeline::vm::Context { project_name: name, app_version: VERSION.to_string() };
     timeline::mount_timeline(ports, i18n.clone(), context);
     Some(TimelinePage { i18n, project })
 }
@@ -595,7 +598,7 @@ pub fn mount_share() -> Option<SharePage> {
     let context = share::vm::Context {
         project_name: record.as_ref().map(|p| p.name.clone()).unwrap_or_default(),
         project_area: record.map(|p| p.area).unwrap_or_else(|| shared::area::default_area().to_query()),
-        app_version: env!("CARGO_PKG_VERSION").to_string(),
+        app_version: VERSION.to_string(),
     };
     share::mount_share(ports, i18n.clone(), context);
     Some(SharePage { i18n, project })
@@ -667,8 +670,9 @@ fn shell_ports_over(root: &shared::ports::Ports, i18n: std::rc::Rc<shared::i18n:
         project: std::rc::Rc::new(project::in_shell::ShellProjects::new(root.storage.clone())),
         stale: std::rc::Rc::new(StaleEdits(root.storage.clone())),
         // The archive holds the work of the page's project (the sync keeps the root storage); with none it does nothing.
-        export: archive::vm::ArchiveVm::for_page(root.clone(), i18n),
+        export: archive::vm::ArchiveVm::for_page(root.clone(), i18n, VERSION),
         records: std::rc::Rc::new(record_sources()),
+        version: VERSION,
     }
 }
 
@@ -737,6 +741,25 @@ mod tests {
     use super::*;
     use shared::i18n::Locale;
     use shared::ports::test_ports_with_page;
+
+    #[test]
+    fn the_registry_holds_every_slice_s_words() {
+        let folders = shared::testing::word_folders();
+        for (folder, words) in &folders {
+            let held = RESOURCES.iter().filter(|r| r.en == words.en && r.fr == words.fr).count();
+            assert_eq!(held, 1, "{} in RESOURCES", folder.display());
+        }
+        assert_eq!(folders.len(), RESOURCES.len(), "an entry of RESOURCES with no i18n folder of an editor crate");
+    }
+
+    #[test]
+    fn the_slices_are_handed_the_product_s_version() {
+        let t = shared::ports::test_ports_full();
+        let projects = project::ProjectStore::new(t.ports.storage.clone());
+        projects.create("Testville").unwrap();
+        let shell = shell_ports_over(&t.ports, i18n_for(Locale::En));
+        assert_eq!(shell.version, env!("CARGO_PKG_VERSION"));
+    }
 
     #[test]
     fn the_page_is_told_the_language_it_starts_in() {
@@ -1034,6 +1057,7 @@ mod tests {
         let [(_, text)] = &saved[..] else { panic!("the work moved into p1 is offered as a file: {saved:?}") };
         let file: serde_json::Value = serde_json::from_str(text).unwrap();
         assert!(!file["edits"]["streets"].as_object().unwrap().is_empty(), "{text}");
+        assert_eq!(file["app_version"], env!("CARGO_PKG_VERSION"), "the product's version");
         sync::hub::reset();
     }
 

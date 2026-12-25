@@ -58,7 +58,7 @@ mod tests {
 
     #[test]
     fn a_placeholder_rule_is_marked_and_lists_no_reference() {
-        let h = html(|| source_note("green-spacing", "Check", &crate::i18n_for(Locale::En), Units::Metres).into_any());
+        let h = html(|| source_note("green-spacing", "Check", &crate::shared::testing::i18n_for(Locale::En), Units::Metres).into_any());
         assert!(
             h.contains("class=\"src placeholder\"")
                 && h.contains("Source: placeholder, no source")
@@ -69,7 +69,7 @@ mod tests {
 
     #[test]
     fn a_cited_rule_says_its_status_and_names_its_references() {
-        let h = html(|| source_note("transition-room", "Check", &crate::i18n_for(Locale::En), Units::Metres).into_any());
+        let h = html(|| source_note("transition-room", "Check", &crate::shared::testing::i18n_for(Locale::En), Units::Metres).into_any());
         assert!(h.contains("class=\"src\"") && h.contains("Source: named, figures not checked"));
         assert!(h.contains("Regional Municipality of York"));
     }
@@ -109,7 +109,8 @@ mod tests {
 
     #[test]
     fn a_rule_the_profile_sets_says_so_and_names_the_figure() {
-        let h = html(|| source_note_under("green-spacing", &["tree-spacing-s"], "Check", &crate::i18n_for(Locale::En), Units::Metres).into_any());
+        let h =
+            html(|| source_note_under("green-spacing", &["tree-spacing-s"], "Check", &crate::shared::testing::i18n_for(Locale::En), Units::Metres).into_any());
         assert!(h.contains("class=\"src\"") && h.contains("set by the standards profile"), "{h}");
         assert!(h.contains("<ul aria-label=\"Figures the profile sets\" class=\"src-figures\">"), "{h}");
     }
@@ -127,7 +128,7 @@ mod tests {
                 "Le profil de normes en vigueur fixe des chiffres de cette règle. Ce qui suit porte sur les chiffres de base de CityLoom, et non sur ceux du profil. ",
             ),
         ] {
-            let i18n = crate::i18n_for(locale);
+            let i18n = crate::shared::testing::i18n_for(locale);
             let under = note("curb-bike", &["door-buffer"], &i18n, Units::Metres).applies;
             assert!(under.starts_with(lead), "{under}");
             assert!(under.ends_with(&note("curb-bike", &[], &i18n, Units::Metres).applies), "{under}");
@@ -136,7 +137,7 @@ mod tests {
 
     #[test]
     fn a_rule_with_nothing_checked_and_no_profile_has_no_list_of_figures() {
-        let h = html(|| source_note("curb-sidewalk", "Check", &crate::i18n_for(Locale::En), Units::Metres).into_any());
+        let h = html(|| source_note("curb-sidewalk", "Check", &crate::shared::testing::i18n_for(Locale::En), Units::Metres).into_any());
         assert!(!h.contains("src-figures"));
     }
 }

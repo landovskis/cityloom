@@ -478,7 +478,7 @@ mod freed_streets {
         let project = made(&t, &store, "A", &rimouski());
         assert!(store.open(&project.id));
         let page = enter(t.ports.clone()).unwrap();
-        let vm = MapVm::new(page.clone(), crate::i18n_for(crate::shared::i18n::Locale::En));
+        let vm = MapVm::new(page.clone(), crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), "9.9.9");
         assert!(store.delete(&project.id));
         let after = everything(&t.storage);
         // As after the Back button, or another tab's write.
@@ -1593,7 +1593,7 @@ pub(crate) mod page {
     const LEGACY_EDITS: &str = r#"{"version":5,"streets":{},"junctions":{}}"#;
 
     fn page_in(locale: Locale, t: &TestPorts) -> Rc<ProjectsVm> {
-        ProjectsVm::new(t.ports.clone(), crate::i18n_for(locale))
+        ProjectsVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale))
     }
 
     fn page() -> (Rc<ProjectsVm>, TestPorts) {
@@ -2047,7 +2047,7 @@ pub(crate) mod page {
         let t = test_ports_full();
         let links = Rc::new(Links::default());
         links.live.set(live);
-        (ProjectsVm::new_with(t.ports.clone(), crate::i18n_for(Locale::En), links.clone()), t, links)
+        (ProjectsVm::new_with(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), links.clone()), t, links)
     }
 
     /// The links made of a project stop working with it, so that their maker can still end them: they are deleted on the
@@ -2120,7 +2120,7 @@ pub(crate) mod page {
         let t = test_ports_full();
         t.storage.set_now(1_800_000_000_000); // 2027-01-15T08:00:00Z
         let links = Rc::new(crate::share::links::ProjectShares::new(t.ports.clone()));
-        let vm = ProjectsVm::new_with(t.ports.clone(), crate::i18n_for(Locale::En), links);
+        let vm = ProjectsVm::new_with(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), links);
         create(&vm, "Plateau");
         let id = id_of(&vm, "Plateau");
         let store = crate::share::store::ShareStore::new(Rc::new(crate::shared::scoped::ScopedStorage::new(t.ports.storage.clone(), &id)));
@@ -2228,7 +2228,7 @@ pub(crate) mod page {
         links.step(Ending::Going);
         assert!(vm.ending_status().unwrap().starts_with("Deleting its share links on the server…"));
         assert!(vm.delete_question().unwrap().contains("Its share link made on this device stops"));
-        let fr = crate::i18n_for(Locale::FrCa);
+        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
         assert!(fr.tr_now("project-delete-waiting", &Args::new()).starts_with("Le serveur a demandé d’attendre un instant"));
     }
 
@@ -2247,7 +2247,7 @@ pub(crate) mod page {
         assert!(status.starts_with(words), "{status}");
         links.answer(Ok(()));
         assert_eq!(vm.ending_status(), None);
-        let fr = crate::i18n_for(Locale::FrCa);
+        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
         assert!(fr.tr_now("project-delete-ending", &Args::new()).starts_with("Suppression de ses liens de partage sur le serveur…"));
     }
 
@@ -2355,7 +2355,7 @@ pub(crate) mod page {
     fn moving_the_work_from_before_projects_opens_the_first_project_once_and_says_so() {
         use crate::project::migrate::move_legacy_work;
         let t = test_ports_full();
-        let en = crate::i18n_for(Locale::En);
+        let en = crate::shared::testing::i18n_for(Locale::En);
         assert!(!move_legacy_work(&t.ports.storage, &en), "nothing to move");
         t.storage.remember(EDITS_KEY, LEGACY_EDITS);
         assert!(move_legacy_work(&t.ports.storage, &en));
@@ -2369,13 +2369,13 @@ pub(crate) mod page {
         other.ensure("first");
         t.storage.remember(LAST_KEY, "first");
         t.storage.remember(EDITS_KEY, LEGACY_EDITS);
-        assert!(move_legacy_work(&t.ports.storage, &crate::i18n_for(Locale::FrCa)));
+        assert!(move_legacy_work(&t.ports.storage, &crate::shared::testing::i18n_for(Locale::FrCa)));
         assert_eq!(other.get("first").unwrap().name, "Premier projet");
     }
 
     #[test]
     fn a_change_is_dated_in_the_page_s_language_and_an_unknown_one_is_not() {
-        let (en, fr) = (crate::i18n_for(Locale::En), crate::i18n_for(Locale::FrCa));
+        let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
         assert_eq!(changed_text(&en, &stamp(NOV_12)), "Changed November 12, 2026");
         assert_eq!(changed_text(&fr, &stamp(NOV_12)), "Modifié le 12 novembre 2026");
         assert_eq!(changed_text(&en, &stamp(MAR_1)), "Changed March 1, 2026");
@@ -2762,7 +2762,7 @@ pub(crate) mod page {
     #[test]
     fn every_data_i18n_key_in_index_html_exists_in_both_languages_and_its_english_is_the_message() {
         use crate::shell::view::i18n_keys;
-        let (en, fr) = (crate::i18n_for(Locale::En), crate::i18n_for(Locale::FrCa));
+        let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
         let keys = i18n_keys(INDEX_HTML);
         assert!(keys.len() >= 12, "the page should have been converted: {}", keys.len());
         for (key, fallback) in keys {
@@ -2784,11 +2784,11 @@ pub(crate) mod page {
     #[test]
     fn the_window_title_of_the_home_page_is_its_message_in_english_and_says_projects_in_french() {
         // mount_list sets the title in the language of the page; the markup's own is the English message.
-        let en = crate::i18n_for(Locale::En);
+        let en = crate::shared::testing::i18n_for(Locale::En);
         assert!(INDEX_HTML.contains(&format!("<title>{}</title>", en.tr_now("project-page-title", &Args::new()))));
         assert!(!INDEX_HTML.contains("<title data-i18n"), "the shell does not write the title");
         assert_eq!(en.tr_now("project-page-title", &Args::new()), "CityLoom projects");
-        assert_eq!(crate::i18n_for(Locale::FrCa).tr_now("project-page-title", &Args::new()), "Projets CityLoom");
+        assert_eq!(crate::shared::testing::i18n_for(Locale::FrCa).tr_now("project-page-title", &Args::new()), "Projets CityLoom");
     }
 }
 

@@ -503,7 +503,7 @@ mod tests {
         let figures: Vec<Figure> = FIGURES.iter().map(|f| Figure { verified: ids.contains(&f.id).then_some(checked), ..*f }).collect();
         let said = Said::new("claim-text").with("text", crate::shared::said::Arg::Text("Crossing: 11.4 m before, 9.0 m after.".into()));
         let mut claim = Claim { key: ClaimKey::of(ClaimKind::Crossing), said, rules: vec!["crossing"], meets: None };
-        let en = crate::i18n_for(Locale::En);
+        let en = crate::shared::testing::i18n_for(Locale::En);
         assert_eq!(claim_item(&claim, "", &en, Units::Metres), "Crossing: 11.4 m before, 9.0 m after.");
         assert_eq!(claim_item(&claim, "  Shorter  ", &en, Units::Metres), "Crossing: 11.4 m before, 9.0 m after. — Shorter");
         assert_eq!(claim_item(&claim, "   ", &en, Units::Metres), "Crossing: 11.4 m before, 9.0 m after.", "blank words add nothing");
@@ -512,7 +512,7 @@ mod tests {
         assert!(item.starts_with("Crossing: 11.4 m before, 9.0 m after. Meets "), "{item}");
         assert!(item.contains("§ 8.10.2") && item.contains("2026"), "the section and the day it was checked: {item}");
         assert!(item.ends_with(") — Shorter"), "the figures in brackets, then the advocate's words: {item}");
-        let fr = claim_item(&claim, "Plus court", &crate::i18n_for(Locale::FrCa), Units::Metres);
+        let fr = claim_item(&claim, "Plus court", &crate::shared::testing::i18n_for(Locale::FrCa), Units::Metres);
         assert!(fr.contains("Conforme à\u{a0}:") && fr.contains("§ 8.10.2"), "{fr}");
         assert!(fr.ends_with(") — Plus court"), "{fr}");
     }
@@ -527,10 +527,10 @@ mod tests {
 
     #[test]
     fn the_time_is_written_in_utc() {
-        assert_eq!(utc(0, &crate::i18n_for(Locale::En)), "1970-01-01 00:00");
-        assert_eq!(utc(1_793_966_400_000, &crate::i18n_for(Locale::En)), "2026-11-06 12:00");
-        assert_eq!(utc(951_782_400_000 + 86_399_000, &crate::i18n_for(Locale::En)), "2000-02-29 23:59");
-        assert_eq!(utc(1_793_966_400_000, &crate::i18n_for(Locale::FrCa)), "2026-11-06 12\u{a0}h\u{a0}00");
+        assert_eq!(utc(0, &crate::shared::testing::i18n_for(Locale::En)), "1970-01-01 00:00");
+        assert_eq!(utc(1_793_966_400_000, &crate::shared::testing::i18n_for(Locale::En)), "2026-11-06 12:00");
+        assert_eq!(utc(951_782_400_000 + 86_399_000, &crate::shared::testing::i18n_for(Locale::En)), "2000-02-29 23:59");
+        assert_eq!(utc(1_793_966_400_000, &crate::shared::testing::i18n_for(Locale::FrCa)), "2026-11-06 12\u{a0}h\u{a0}00");
     }
 
     #[test]
@@ -568,7 +568,7 @@ mod tests {
     #[test]
     fn the_real_sources_pages_fit_their_budget_in_both_languages_and_name_every_cited_rule() {
         for locale in [Locale::En, Locale::FrCa] {
-            let i18n = crate::i18n_for(locale);
+            let i18n = crate::shared::testing::i18n_for(locale);
             let pages = sources(&i18n, &[]);
             for page in &pages {
                 assert!(page.iter().map(lines_of).sum::<usize>() <= PAGE_LINES, "a Sources page is over the budget in {locale:?}: {page:?}");
@@ -582,7 +582,7 @@ mod tests {
 
     #[test]
     fn the_cover_names_the_standard_and_a_rule_whose_figure_the_profile_sets_says_so() {
-        let i18n = crate::i18n_for(Locale::En);
+        let i18n = crate::shared::testing::i18n_for(Locale::En);
         let text = |pages: &[Vec<Block>]| format!("{pages:?}");
         let facts = Facts { places: 1, standard: "The checks use the standard \"Plateau\".".into(), ..Default::default() };
         let plain = build(&facts, "1.0.0", 0, &i18n).pages;
@@ -607,7 +607,7 @@ mod tests {
 
     #[test]
     fn a_rule_of_the_sources_pages_lists_its_checked_figures_after_its_status() {
-        let i18n = crate::i18n_for(Locale::En);
+        let i18n = crate::shared::testing::i18n_for(Locale::En);
         let note = Note {
             confidence: Confidence::Verified,
             summary: "Source: verified".into(),
@@ -626,7 +626,7 @@ mod tests {
         for (locale, denials) in
             [(Locale::En, ["not been checked", "not yet checked"]), (Locale::FrCa, ["n’ont pas été vérifiés", "n’ont pas encore été vérifiés"])]
         {
-            let i18n = crate::i18n_for(locale);
+            let i18n = crate::shared::testing::i18n_for(locale);
             for key in ["map-report-sources-intro", "src-applies-transition"] {
                 let words = i18n.tr_now(key, &Args::new());
                 assert!(denials.iter().all(|d| !words.contains(d)), "{key}: {words}");

@@ -153,7 +153,7 @@ mod tests {
         let over = Said::new("check-fits-over").with("amount", Arg::Length(1_800));
         assert_eq!(en(&over), "1.8 m too wide. Narrow or remove a piece.");
         assert_eq!(fr(&over), "1,8\u{a0}m de trop. Rétrécissez ou retirez un élément.");
-        assert_eq!(say_now(&crate::i18n_for(Locale::En), Units::Feet, &over), "5.9 ft too wide. Narrow or remove a piece.");
+        assert_eq!(say_now(&crate::shared::testing::i18n_for(Locale::En), Units::Feet, &over), "5.9 ft too wide. Narrow or remove a piece.");
     }
 
     #[test]
@@ -179,6 +179,6 @@ mod tests {
         let hint = Said::new("standards-builtin-hint").with("value", Arg::Area(2_250_000));
         assert_eq!(en(&hint), "Built-in: 2.25 m²");
         assert_eq!(fr(&hint), "De base\u{a0}: 2,25\u{a0}m²");
-        assert_eq!(say_now(&crate::i18n_for(Locale::En), Units::Feet, &hint), "Built-in: 24.2 ft²");
+        assert_eq!(say_now(&crate::shared::testing::i18n_for(Locale::En), Units::Feet, &hint), "Built-in: 24.2 ft²");
     }
 }
