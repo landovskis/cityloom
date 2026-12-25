@@ -1,15 +1,18 @@
-//! What the sync's tests and those of the slices over it share: a stand-in for the server and a browser to sync with it.
+//! What the sync's tests and those of the slices over it share: a stand-in for the server, a browser to sync with it,
+//! and sources that no test may read.
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use serde_json::Value;
 
 use crate::shared::ports::{
-    ManualScheduler, Me, MemoryStorage, Ports, RecordingAnnouncer, WorkAnswer, WorkAsk, WorkError, WorkPage, WorkPushed, WorkPut, WorkRecord, WorkResult,
-    WorkStatus, WorkSync,
+    ManualScheduler, Me, MemoryStorage, Photo, PhotoStore, Ports, RecordingAnnouncer, WorkAnswer, WorkAsk, WorkError, WorkPage, WorkPushed, WorkPut,
+    WorkRecord, WorkResult, WorkStatus, WorkSync,
 };
+use crate::sync::model::{Id, Kind};
+use crate::sync::source::{PhotoRecords, ProjectSet, RecordSource, Shared, Sources};
 use crate::sync::vm::SyncVm;
 
 #[derive(Clone)]
@@ -207,4 +210,96 @@ pub const T0: u64 = 1_800_000_000_000;
 
 pub fn ada() -> Me {
     Me { id: "ada".into(), display_name: "Ada".into(), store_on_server: Some(true), identities: vec![] }
+}
+
+/// Sources for a test that keeps no record: every method panics, so that a test which comes to read one says so.
+pub fn untouched_sources() -> Sources {
+    Sources {
+        street: Box::new(Untouched),
+        junction: Box::new(Untouched),
+        rule: Box::new(Untouched),
+        area: Box::new(Untouched),
+        milestone: Box::new(Untouched),
+        presentation: Box::new(Untouched),
+        standards: Box::new(Untouched),
+        photos: Box::new(Untouched),
+        projects: Box::new(Untouched),
+    }
+}
+
+struct Untouched;
+
+impl RecordSource for Untouched {
+    fn usable(&self, _: &Shared) -> bool {
+        unreachable!("no test here reads a record")
+    }
+    fn read(&self, _: &Shared, _: &str) -> Option<Value> {
+        unreachable!("no test here reads a record")
+    }
+    fn keeps(&self, _: &str, _: &Value) -> bool {
+        unreachable!("no test here reads a record")
+    }
+    fn write(&self, _: &Shared, _: &str, _: &Value) -> bool {
+        unreachable!("no test here reads a record")
+    }
+    fn remove(&self, _: &Shared, _: &str) -> bool {
+        unreachable!("no test here reads a record")
+    }
+    fn stale_body(&self, _: &Value) -> bool {
+        unreachable!("no test here reads a record")
+    }
+    fn stale_keys(&self, _: &Shared) -> BTreeSet<String> {
+        unreachable!("no test here reads a record")
+    }
+}
+
+impl ProjectSet for Untouched {
+    fn usable(&self, _: &Shared) -> bool {
+        unreachable!("no test here reads a record")
+    }
+    fn ids(&self, _: &Shared) -> Vec<String> {
+        unreachable!("no test here reads a record")
+    }
+    fn records(&self, _: &Shared, _: &str) -> Vec<(Kind, String)> {
+        unreachable!("no test here reads a record")
+    }
+    fn synced(&self, _: &Shared) -> Vec<String> {
+        unreachable!("no test here reads a record")
+    }
+    fn read(&self, _: &Shared, _: &str) -> Option<Value> {
+        unreachable!("no test here reads a record")
+    }
+    fn write(&self, _: &Shared, _: &str, _: &Value) -> bool {
+        unreachable!("no test here reads a record")
+    }
+    fn remove(&self, _: &Shared, _: &str) -> bool {
+        unreachable!("no test here reads a record")
+    }
+    fn listed(&self, _: &Shared, _: &str) -> bool {
+        unreachable!("no test here reads a record")
+    }
+    fn ensure(&self, _: &Shared, _: &str) -> bool {
+        unreachable!("no test here reads a record")
+    }
+    fn forget_photos(&self, _: &Rc<dyn PhotoStore>, _: &str) {
+        unreachable!("no test here reads a record")
+    }
+    fn legacy_waiting(&self, _: &Shared) -> bool {
+        unreachable!("no test here reads a record")
+    }
+    fn legacy_hold(&self, _: &Shared) -> Option<Box<dyn Fn(&Id) -> bool>> {
+        unreachable!("no test here reads a record")
+    }
+    fn rename_rules(&self, _: &Shared) -> Vec<(String, String, String)> {
+        unreachable!("no test here reads a record")
+    }
+}
+
+impl PhotoRecords for Untouched {
+    fn photo(&self, _: &str, _: &Value) -> Option<Photo> {
+        unreachable!("no test here reads a record")
+    }
+    fn named(&self, _: &Shared, _: &str) -> bool {
+        unreachable!("no test here reads a record")
+    }
 }
