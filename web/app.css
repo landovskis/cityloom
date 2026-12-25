@@ -401,7 +401,6 @@ kbd {
   margin-top: 0.4rem;
 }
 
-/* The header's menus: the design system's menu button panel, which shell/view.rs opens and closes. */
 /* The menus and switches of the pages' markup are fieldsets (a group by their element): without its frame. */
 fieldset.menu-button__panel {
   margin: 0;
@@ -411,6 +410,8 @@ fieldset.choice-switch {
   margin: 0;
   border: 0;
 }
+
+/* The header's menus: the design system's menu button panel, which shell/view.rs opens and closes. */
 .top-end .menu-button__panel {
   width: 300px;
 }
