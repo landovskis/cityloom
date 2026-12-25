@@ -1,8 +1,10 @@
 //! How far a junction cuts back its roads, so that none lies over another.
 
-use geom::Distance;
+use std::collections::BTreeMap;
 
-use super::{Graph, NodeNo, RoadNo};
+use geom::{Distance, InfiniteLine, PolyLine, Pt2D};
+
+use super::{Graph, NodeNo, Road, RoadNo};
 
 /// How far a dead end reaches into its street: as far as the street is wide, less where the street is short.
 fn dead_end(length: Distance, width: Distance) -> Distance {
@@ -24,31 +26,86 @@ fn going_on(lengths: [Distance; 2]) -> Option<[Distance; 2]> {
 
 impl Graph {
     /// How far a junction cuts back each of its roads, below zero where it makes one longer; none where there is no
-    /// answer. A road that starts and ends there is told once.
+    /// answer.
     pub(super) fn cuts_at(&self, at: NodeNo) -> Option<Vec<(RoadNo, Distance)>> {
         let junction = &self.junctions[&at];
-        let mut roads: Vec<RoadNo> = Vec::new();
-        for id in &junction.roads {
-            if !roads.contains(id) {
-                roads.push(*id);
-            }
-        }
         let length = |id: RoadNo| self.roads[&id].uncut_middle(self.left_hand).length();
-        match roads[..] {
+        match junction.roads[..] {
             [] => Some(Vec::new()),
             [id] => {
                 let rule = if junction.edge { edge_of_area } else { dead_end };
                 Some(vec![(id, rule(length(id), self.roads[&id].width()))])
             }
-            [a, b] => going_on([length(a), length(b)]).map(|cuts| vec![(a, cuts[0]), (b, cuts[1])]),
-            _ => None,
+            [a, b] => going_on([length(a), length(b)]).map(|[of_a, of_b]| vec![(a, of_a), (b, of_b)]),
+            _ => Some(self.to_corners(at)),
         }
     }
 }
 
+impl Graph {
+    /// The cuts of three roads or more: where the edges of two neighbours meet, nearest the junction, is the corner
+    /// between them, and both are cut back to it. Of the two sides of a road the one that is cut farther counts.
+    fn to_corners(&self, at: NodeNo) -> Vec<(RoadNo, Distance)> {
+        let roads = &self.junctions[&at].roads;
+        let places = self.rough_places(at);
+        let middles: BTreeMap<RoadNo, PolyLine> = roads.iter().map(|id| (*id, self.middle_from(*id, at))).collect();
+        let mut cuts: BTreeMap<RoadNo, Distance> = roads.iter().map(|id| (*id, Distance::ZERO)).collect();
+        for (i, one) in roads.iter().enumerate() {
+            let two = &roads[(i + 1) % roads.len()];
+            // clockwise, the right side of a road seen from the junction faces the next one
+            let half = |id: &RoadNo| self.roads[id].width() / 2.0;
+            let (Ok(edge), Ok(next_edge)) = (middles[one].shift_right(half(one)), middles[two].shift_left(half(two))) else { continue };
+            let Some(corner) = corner_of(&edge, &next_edge) else { continue };
+            // two roads between the same junctions meet at the other one as well
+            let other = self.roads[one].other_end(at);
+            if other == self.roads[two].other_end(at) && places[&other].dist_to(corner) < places[&at].dist_to(corner) {
+                continue;
+            }
+            for (id, edge) in [(one, &edge), (two, &next_edge)] {
+                if let Some(cut) = cut_square(&middles[id], edge, corner) {
+                    let farthest = cuts.get_mut(id).expect("each road has a cut");
+                    *farthest = cut.max(*farthest);
+                }
+            }
+        }
+        cuts.into_iter().collect()
+    }
+
+    /// The whole middle of a road, from one of its junctions on.
+    fn middle_from(&self, id: RoadNo, at: NodeNo) -> PolyLine {
+        let road: &Road = &self.roads[&id];
+        let middle = road.uncut_middle(self.left_hand);
+        if road.from == at { middle } else { middle.reversed() }
+    }
+
+    /// About where a junction and its neighbours are: where the last of the roads there ends.
+    fn rough_places(&self, at: NodeNo) -> BTreeMap<NodeNo, Pt2D> {
+        let ends = self.junctions[&at].roads.iter().flat_map(|id| {
+            let middle = self.middle_from(*id, at);
+            [(at, middle.first_pt()), (self.roads[id].other_end(at), middle.last_pt())]
+        });
+        ends.collect()
+    }
+}
+
+/// Where two edges that start at a junction meet first.
+fn corner_of(edge: &PolyLine, other: &PolyLine) -> Option<Pt2D> {
+    let (corner, _) = edge.intersection(other)?;
+    Some(if edge.first_pt() == other.first_pt() { edge.first_pt() } else { corner })
+}
+
+/// How much of a road's middle, from the junction on, lies before the line through a corner and square to the road's
+/// edge there.
+fn cut_square(middle: &PolyLine, edge: &PolyLine, corner: Pt2D) -> Option<Distance> {
+    let (_, along) = edge.dist_along_of_point(corner)?;
+    let square = InfiniteLine::from_pt_angle(corner, along.rotate_degs(90.0));
+    let hits = middle.lines().filter_map(|line| line.intersection_infinite(&square));
+    hits.filter_map(|hit| middle.dist_along_of_point(hit)).map(|(cut, _)| cut).min()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::super::testing::{Map, at, laid_out};
+    use super::super::testing::{Map, at, laid_out, two_crossings};
     use super::*;
 
     fn m(metres: f64) -> Distance {
@@ -83,5 +140,104 @@ mod tests {
             assert_eq!(cuts.len(), roads);
             assert!(cuts.iter().all(|(_, cut)| (*cut - want).abs() < m(0.001)), "{cuts:?} at {node}");
         }
+    }
+
+    /// How far the junction at a node cuts back the first road of a way that ends there.
+    fn cut_of(graph: &Graph, node: i64, way: i64) -> Distance {
+        let cuts = graph.cuts_at(at(graph, node)).expect("the junction has an answer");
+        cuts.iter().find(|(id, _)| graph.roads[id].ways[0].0 == way).unwrap_or_else(|| panic!("way {way} does not end at {node}")).1
+    }
+
+    fn half_width(graph: &Graph, way: i64) -> Distance {
+        graph.roads.values().find(|road| road.ways[0].0 == way).expect("the way has a road").width() / 2.0
+    }
+
+    #[track_caller]
+    fn assert_near(is: Distance, want: Distance) {
+        assert!((is - want).abs() < m(0.005), "{is} is not {want}");
+    }
+
+    /// Node 1 with others round it, 100 m off.
+    fn round_one() -> Map {
+        Map::default().node(1, 100.0, 100.0).node(2, 0.0, 100.0).node(3, 200.0, 100.0).node(4, 100.0, 200.0).node(5, 100.0, 0.0)
+    }
+
+    #[test]
+    fn a_square_crossing_cuts_each_street_by_half_the_other() {
+        let graph = laid_out(&two_crossings(100.0));
+        let cuts = graph.cuts_at(at(&graph, 2)).expect("a crossing has an answer");
+        assert_eq!(cuts.len(), 4);
+        for (_, cut) in cuts {
+            assert_near(cut, half_width(&graph, 10));
+        }
+    }
+
+    #[test]
+    fn a_slanted_street_is_cut_farther() {
+        let map = round_one().node(6, 180.0, 180.0);
+        let graph = laid_out(&map.way(10, &[2, 1], &[]).way(11, &[1, 3], &[]).way(12, &[1, 6], &[]));
+        let (half, eighth) = (half_width(&graph, 10), 22.5_f64.to_radians().tan());
+        assert_near(cut_of(&graph, 1, 12), half / eighth);
+        assert_near(cut_of(&graph, 1, 11), half / eighth);
+        assert_near(cut_of(&graph, 1, 10), half * eighth);
+    }
+
+    #[test]
+    fn a_wider_street_cuts_the_others_farther() {
+        let graph = laid_out(&round_one().way(10, &[2, 1, 3], &[("lanes", "4")]).way(11, &[4, 1, 5], &[]));
+        assert!(half_width(&graph, 10) > half_width(&graph, 11) + m(1.0));
+        assert_near(cut_of(&graph, 1, 11), half_width(&graph, 10));
+        assert_near(cut_of(&graph, 1, 10), half_width(&graph, 11));
+    }
+
+    #[test]
+    fn the_longer_of_the_cuts_from_its_two_sides_counts() {
+        // a wide street to the north, a narrow one to the south
+        let graph = laid_out(&round_one().way(10, &[2, 1, 3], &[]).way(11, &[1, 4], &[("lanes", "4")]).way(12, &[1, 5], &[]));
+        assert_near(cut_of(&graph, 1, 10), half_width(&graph, 11));
+    }
+
+    #[test]
+    fn a_hairpin_tighter_than_its_street_does_not_panic() {
+        let map = round_one().node(6, 40.0, 100.0).node(7, 99.0, 100.5);
+        let graph = laid_out(&map.way(10, &[1, 6, 7], &[]).way(11, &[1, 4], &[]).way(12, &[1, 5], &[]));
+        assert_eq!(graph.cuts_at(at(&graph, 1)).expect("an answer").len(), 3);
+    }
+
+    #[test]
+    fn streets_too_short_to_be_cut_have_no_answer() {
+        let map = round_one().node(6, 100.1, 100.0);
+        let graph = laid_out(&map.way(10, &[2, 1], &[]).way(11, &[1, 6], &[]));
+        assert_eq!(graph.cuts_at(at(&graph, 1)), None);
+    }
+
+    #[test]
+    fn a_short_street_that_leaves_the_area_is_made_longer() {
+        // the area ends 5 m west of the crossing at node 1
+        let map = round_one().way(10, &[2, 1, 3], &[]).way(11, &[4, 1, 5], &[]);
+        let (doc, config) = map.read(Some([(95.0, 0.0), (200.0, 200.0)]));
+        let (mut graph, _) = super::super::cut::cut(&doc, &config);
+        graph.lay_out_all();
+        let short = graph.roads.values().find(|road| road.line.length() < m(6.0)).expect("the street is cut at the area");
+        let edge = if graph.junctions[&short.from].edge { short.from } else { short.to };
+        assert_near(graph.cuts_at(edge).expect("an answer")[0].1, short.line.length() - short.width() * 2.0);
+    }
+
+    #[test]
+    fn streets_over_each_other_have_finite_cuts() {
+        let map = round_one().way(10, &[2, 1], &[]).way(11, &[2, 1], &[]).way(12, &[1, 4], &[]).way(13, &[1, 4], &[]);
+        let graph = laid_out(&map);
+        let cuts = graph.cuts_at(at(&graph, 1)).expect("an answer");
+        assert!(cuts.len() == 4 && cuts.iter().all(|(_, cut)| *cut >= m(0.0) && *cut < m(100.0)), "{cuts:?}");
+    }
+
+    #[test]
+    fn a_collision_at_the_far_end_of_a_ring_does_not_count() {
+        // two streets from 1 to 4 that leave 1 in line, to the west and the east, and come together at 4; a third leaves 1
+        // to the south
+        let map = round_one().way(10, &[1, 2, 4], &[]).way(11, &[1, 3, 4], &[]).way(12, &[1, 5], &[]);
+        let graph = laid_out(&map);
+        assert_near(cut_of(&graph, 1, 10), half_width(&graph, 12));
+        assert_near(cut_of(&graph, 1, 11), half_width(&graph, 12));
     }
 }
