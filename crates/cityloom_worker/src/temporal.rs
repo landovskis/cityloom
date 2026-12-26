@@ -20,9 +20,7 @@ use time::format_description::well_known::Rfc3339;
 use tokio::time::Instant;
 use url::Url;
 
-use crate::session_cleanup::SessionCleanupWorkflow;
-use crate::share_purge::SharePurgeWorkflow;
-use crate::transit::TransitRefreshWorkflow;
+use crate::jobs::{Job, Schedule};
 
 pub const NAMESPACE: &str = "cityloom";
 pub const TASK_QUEUE: &str = "cityloom-jobs";
@@ -30,7 +28,6 @@ pub const TASK_QUEUE: &str = "cityloom-jobs";
 /// Who the server records as having asked.
 const IDENTITY: &str = "cityloom_worker";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-const HOUR: Duration = Duration::from_secs(60 * 60);
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 const RETENTION: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 /// A run missed while the server was down is still started when it comes back this soon.
@@ -103,111 +100,78 @@ pub async fn ensure_namespace(client: &Client) -> Result<(), ConnectError> {
     }
 }
 
-#[derive(Clone, Copy)]
-enum Job {
-    TransitRefresh,
-    SharePurge,
-    SessionCleanup,
-}
-
-const JOBS: [Job; 3] = [Job::TransitRefresh, Job::SharePurge, Job::SessionCleanup];
-
-impl Job {
-    /// The schedule's id, and the id its runs' ids start with.
-    fn id(self) -> &'static str {
-        match self {
-            Job::TransitRefresh => "transit-refresh",
-            Job::SharePurge => "share-purge",
-            Job::SessionCleanup => "session-cleanup",
-        }
-    }
-
-    fn action(self) -> ScheduleAction {
-        let id = self.id();
-        match self {
-            Job::TransitRefresh => ScheduleAction::start_workflow(TransitRefreshWorkflow::run, (), TASK_QUEUE, id),
-            Job::SharePurge => ScheduleAction::start_workflow(SharePurgeWorkflow::run, (), TASK_QUEUE, id),
-            Job::SessionCleanup => ScheduleAction::start_workflow(SessionCleanupWorkflow::run, (), TASK_QUEUE, id),
-        }
-    }
-
-    fn spec(self) -> ScheduleSpec {
-        match self {
-            // Monday 04:00 in Toronto: the server knows its daylight time.
-            Job::TransitRefresh => ScheduleSpec::builder().cron_strings(vec!["0 4 * * MON".to_string()]).timezone_name("America/Toronto").build(),
-            Job::SharePurge | Job::SessionCleanup => ScheduleSpec::from_interval(DAY),
-        }
-    }
-
-    /// How long one run may take before the server ends it as failed. A run that never ends (a workflow task that
-    /// fails is tried for ever) would otherwise have every later one skipped, with nothing reported.
-    fn run_timeout(self) -> Duration {
-        match self {
-            // Every feed, one at a time, each with its retries; well inside the week to the next.
-            Job::TransitRefresh => 2 * DAY,
-            Job::SharePurge | Job::SessionCleanup => 2 * HOUR,
-        }
-    }
-
-    /// Creates the schedule, then updates it in either case: a release may change one that is there already, and
-    /// only an update can set its catch-up window. Whether it is paused stays as the operator left it.
-    async fn ensure(self, client: &Client) -> Result<(), ScheduleError> {
-        let options = CreateScheduleOptions::builder().action(self.action()).spec(self.spec()).overlap_policy(ScheduleOverlapPolicy::Skip).build();
-        match client.create_schedule(self.id(), options).await {
-            Ok(_) => {}
-            Err(ScheduleError::Rpc(status)) if status.code() == Code::AlreadyExists => {}
-            Err(error) => return Err(error),
-        }
-        self.update(client).await
-    }
-
-    /// Writes the raw schedule: the SDK's action cannot say a run timeout, and its own update would drop one. The rest
-    /// of the action stays as it was created.
-    async fn update(self, client: &Client) -> Result<(), ScheduleError> {
-        let description = client.get_schedule_handle(self.id()).describe(Default::default()).await?;
-        let mut update = description.into_update();
-        update.set_spec(self.spec()).set_overlap_policy(ScheduleOverlapPolicy::Skip).set_catchup_window(CATCHUP_WINDOW);
-        let mut schedule = update.into_raw();
-        let ScheduleAction::StartWorkflow { workflow_type, task_queue, workflow_id, .. } = self.action() else { unreachable!("every job starts a workflow") };
-        let mut start = match schedule.action.take().and_then(|action| action.action) {
-            Some(Action::StartWorkflow(start)) => start,
-            None => Default::default(),
-        };
-        start.workflow_type = Some(WorkflowType { name: workflow_type });
-        start.task_queue = Some(TaskQueue { name: task_queue, ..Default::default() });
-        start.workflow_id = workflow_id;
-        start.workflow_run_timeout = Some(self.run_timeout().try_into().expect("days fit"));
-        schedule.action = Some(ActionProto { action: Some(Action::StartWorkflow(start)) });
-        // No conflict token, as in the SDK's own update: the server drops a write with a stale one without saying so.
-        // So a pause made between the describe and this write is lost.
-        let request = UpdateScheduleRequest {
-            namespace: client.namespace(),
-            schedule_id: self.id().to_string(),
-            schedule: Some(schedule),
-            identity: IDENTITY.to_string(),
-            ..Default::default()
-        };
-        WorkflowService::update_schedule(&mut client.clone(), request.into_request()).await.map_err(ScheduleError::Rpc)?;
-        Ok(())
+fn schedule_spec(schedule: Schedule) -> ScheduleSpec {
+    match schedule {
+        Schedule::Daily => ScheduleSpec::from_interval(DAY),
+        // The server knows the zone's daylight time.
+        Schedule::Cron { expression, timezone } => ScheduleSpec::builder().cron_strings(vec![expression.to_string()]).timezone_name(timezone).build(),
     }
 }
 
-/// Makes the three schedules of the client's namespace what this release says they are.
-pub async fn ensure_schedules(client: &Client) -> Result<(), ConnectError> {
-    for job in JOBS {
-        until_known(|| job.ensure(client)).await.map_err(|error| schedule_error(ConnectErrorKind::Schedule, error))?;
+/// Creates the schedule, then updates it in either case: a release may change one that is there already, and
+/// only an update can set its catch-up window. Whether it is paused stays as the operator left it.
+async fn ensure(job: &dyn Job, client: &Client) -> Result<(), ScheduleError> {
+    let spec = job.spec();
+    let options =
+        CreateScheduleOptions::builder().action(job.action(TASK_QUEUE)).spec(schedule_spec(spec.schedule)).overlap_policy(ScheduleOverlapPolicy::Skip).build();
+    match client.create_schedule(spec.id, options).await {
+        Ok(_) => {}
+        Err(ScheduleError::Rpc(status)) if status.code() == Code::AlreadyExists => {}
+        Err(error) => return Err(error),
+    }
+    update(job, client).await
+}
+
+/// Writes the raw schedule: the SDK's action cannot say a run timeout, and its own update would drop one. The rest
+/// of the action stays as it was created.
+async fn update(job: &dyn Job, client: &Client) -> Result<(), ScheduleError> {
+    let spec = job.spec();
+    let description = client.get_schedule_handle(spec.id).describe(Default::default()).await?;
+    let mut update = description.into_update();
+    update.set_spec(schedule_spec(spec.schedule)).set_overlap_policy(ScheduleOverlapPolicy::Skip).set_catchup_window(CATCHUP_WINDOW);
+    let mut schedule = update.into_raw();
+    let ScheduleAction::StartWorkflow { workflow_type, task_queue, workflow_id, .. } = job.action(TASK_QUEUE) else {
+        unreachable!("every job starts a workflow")
+    };
+    let mut start = match schedule.action.take().and_then(|action| action.action) {
+        Some(Action::StartWorkflow(start)) => start,
+        None => Default::default(),
+    };
+    start.workflow_type = Some(WorkflowType { name: workflow_type });
+    start.task_queue = Some(TaskQueue { name: task_queue, ..Default::default() });
+    start.workflow_id = workflow_id;
+    start.workflow_run_timeout = Some(spec.run_timeout.try_into().expect("days fit"));
+    schedule.action = Some(ActionProto { action: Some(Action::StartWorkflow(start)) });
+    // No conflict token, as in the SDK's own update: the server drops a write with a stale one without saying so.
+    // So a pause made between the describe and this write is lost.
+    let request = UpdateScheduleRequest {
+        namespace: client.namespace(),
+        schedule_id: spec.id.to_string(),
+        schedule: Some(schedule),
+        identity: IDENTITY.to_string(),
+        ..Default::default()
+    };
+    WorkflowService::update_schedule(&mut client.clone(), request.into_request()).await.map_err(ScheduleError::Rpc)?;
+    Ok(())
+}
+
+/// Makes the jobs' schedules of the client's namespace what this release says they are.
+pub async fn ensure_schedules(client: &Client, jobs: &[Box<dyn Job>]) -> Result<(), ConnectError> {
+    for job in jobs {
+        until_known(|| ensure(job.as_ref(), client)).await.map_err(|error| schedule_error(ConnectErrorKind::Schedule, error))?;
     }
     Ok(())
 }
 
-/// Runs both purges now, as each start does: a day's schedule fires at midnight UTC, whenever the program started.
-/// One the operator paused is left alone (a trigger would run it all the same). The weekly refresh is left to its day, so a deploy fetches nothing.
-pub async fn trigger_purges(client: &Client) -> Result<(), ConnectError> {
-    for job in [Job::SharePurge, Job::SessionCleanup] {
-        let handle = client.get_schedule_handle(job.id());
+/// Runs now, as each start does, the jobs that ask for it: a day's schedule fires at midnight UTC, whenever the
+/// program started. One the operator paused is left alone (a trigger would run it all the same). The weekly refresh
+/// does not ask, so a deploy fetches nothing.
+pub async fn trigger_at_start(client: &Client, jobs: &[Box<dyn Job>]) -> Result<(), ConnectError> {
+    for spec in jobs.iter().map(|job| job.spec()).filter(|spec| spec.run_at_start) {
+        let handle = client.get_schedule_handle(spec.id);
         let failed = |error| schedule_error(ConnectErrorKind::Schedule, error);
         if handle.describe(Default::default()).await.map_err(failed)?.paused() {
-            tracing::info!(job = job.id(), "paused: not run at start");
+            tracing::info!(job = spec.id, "paused: not run at start");
             continue;
         }
         handle.trigger(Default::default(), Default::default()).await.map_err(failed)?;
@@ -228,13 +192,13 @@ fn rfc3339(time: SystemTime) -> String {
 }
 
 /// Each job's last run and next one.
-pub async fn job_statuses(client: &Client) -> Result<Vec<JobStatus>, ConnectError> {
-    let mut statuses = Vec::with_capacity(JOBS.len());
-    for job in JOBS {
-        let handle = client.get_schedule_handle(job.id());
+pub async fn job_statuses(client: &Client, jobs: &[Box<dyn Job>]) -> Result<Vec<JobStatus>, ConnectError> {
+    let mut statuses = Vec::with_capacity(jobs.len());
+    for spec in jobs.iter().map(|job| job.spec()) {
+        let handle = client.get_schedule_handle(spec.id);
         let description = handle.describe(Default::default()).await.map_err(|error| schedule_error(ConnectErrorKind::Status, error))?;
         let next_run = description.future_action_times().first().filter(|_| !description.paused()).copied().map(rfc3339);
-        statuses.push(JobStatus { id: job.id(), last_run: last_run(client, &description).await?, next_run });
+        statuses.push(JobStatus { id: spec.id, last_run: last_run(client, &description).await?, next_run });
     }
     Ok(statuses)
 }

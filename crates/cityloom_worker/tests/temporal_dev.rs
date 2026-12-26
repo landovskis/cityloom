@@ -15,10 +15,11 @@ use cityloom_transitmodel::{Feed, LatestVersion, NewVersion, VersionMeta};
 use cityloom_transitmodel_builder::spool::{Download, Spool};
 use cityloom_transitmodel_builder::{TransitError, TransitRepo, TransitlandApi};
 use cityloom_worker::Settings;
-use cityloom_worker::session_cleanup::{SessionActivities, SessionCleanupWorkflow};
-use cityloom_worker::share_purge::{ShareActivities, SharePurgeWorkflow};
+use cityloom_worker::jobs::{self, Job};
+use cityloom_worker::session_cleanup::SessionCleanupWorkflow;
+use cityloom_worker::share_purge::SharePurgeWorkflow;
 use cityloom_worker::temporal::{self, JobStatus, NAMESPACE, TASK_QUEUE};
-use cityloom_worker::transit::{Summary, TransitActivities, TransitRefreshWorkflow};
+use cityloom_worker::transit::{Summary, TransitJob, TransitRefreshWorkflow};
 use futures::StreamExt;
 use temporalio_client::grpc::WorkflowService;
 use temporalio_client::schedules::ScheduleDescription;
@@ -47,11 +48,16 @@ fn address() -> Option<url::Url> {
     address
 }
 
+/// The jobs, over fakes, for what only schedules them.
+fn listed() -> Vec<Box<dyn Job>> {
+    jobs::all(Arc::new(Fakes(Arc::new(Asked::default()))), None, Vec::new())
+}
+
 /// A client of `namespace`, with the namespace and its schedules there.
 async fn ensured(address: &url::Url, namespace: &str) -> Client {
     let client = temporal::connect_to(address, namespace).await.expect("a connection");
     temporal::ensure_namespace(&client).await.expect("the namespace");
-    temporal::ensure_schedules(&client).await.expect("the schedules");
+    temporal::ensure_schedules(&client, &listed()).await.expect("the schedules");
     client
 }
 
@@ -71,7 +77,7 @@ async fn eventually<T, F: Future<Output = Option<T>>>(mut look: impl FnMut() -> 
 }
 
 async fn status(client: &Client, id: &str) -> JobStatus {
-    let jobs = temporal::job_statuses(client).await.expect("the statuses");
+    let jobs = temporal::job_statuses(client, &listed()).await.expect("the statuses");
     jobs.into_iter().find(|job| job.id == id).expect("the job")
 }
 
@@ -82,7 +88,7 @@ async fn ensuring_twice_leaves_three_schedules() {
     assert_eq!(client.namespace(), NAMESPACE);
     for _ in 0..2 {
         temporal::ensure_namespace(&client).await.expect("the namespace");
-        temporal::ensure_schedules(&client).await.expect("the schedules");
+        temporal::ensure_schedules(&client, &listed()).await.expect("the schedules");
     }
     let expected: BTreeSet<String> = SCHEDULES.iter().map(|(id, _)| id.to_string()).collect();
     eventually(|| async {
@@ -126,7 +132,7 @@ async fn a_paused_schedule_stays_paused() {
         .await
         .expect("drifted");
 
-    temporal::ensure_schedules(&client).await.expect("the schedules");
+    temporal::ensure_schedules(&client, &listed()).await.expect("the schedules");
 
     let description = describe(&client, "share-purge").await;
     assert!(description.paused(), "the operator's pause was lost");
@@ -165,7 +171,7 @@ async fn schedules_asked_for_before_the_namespace_is_known_are_asked_for_again()
     let client = temporal::connect_to(&address, &format!("cityloom-test-{}", Uuid::new_v4())).await.expect("a connection");
     let schedules = tokio::spawn({
         let client = client.clone();
-        async move { temporal::ensure_schedules(&client).await }
+        async move { temporal::ensure_schedules(&client, &listed()).await }
     });
     tokio::time::sleep(Duration::from_secs(1)).await;
     temporal::ensure_namespace(&client).await.expect("the namespace");
@@ -208,7 +214,7 @@ async fn each_scheduled_workflow_has_a_run_timeout() {
     let Some(address) = address() else { return };
     let client = ensured(&address, &format!("cityloom-test-{}", Uuid::new_v4())).await;
     // As at the next start, when the schedules are there already.
-    temporal::ensure_schedules(&client).await.expect("the schedules");
+    temporal::ensure_schedules(&client, &listed()).await.expect("the schedules");
 
     for ((id, workflow), seconds) in SCHEDULES.into_iter().zip([172_800, 7200, 7200]) {
         let description = describe(&client, id).await;
@@ -237,7 +243,7 @@ async fn a_paused_purge_is_not_run_at_start() {
     let client = ensured(&address, &format!("cityloom-test-{}", Uuid::new_v4())).await;
     client.get_schedule_handle("share-purge").pause(Some("by the operator"), Default::default()).await.expect("paused");
 
-    temporal::trigger_purges(&client).await.expect("triggered");
+    temporal::trigger_at_start(&client, &listed()).await.expect("triggered");
 
     eventually(|| async { describe(&client, "session-cleanup").await.recent_actions().pop() }).await;
     // The paused one was asked first: by now it would have run.
@@ -389,13 +395,9 @@ async fn the_workflows_run_on_a_dev_server() {
     let asked = Arc::new(Asked::default());
     let fakes = Arc::new(Fakes(asked.clone()));
     let feeds = ["one", "two", "three"].map(|name| Feed { id: format!("f-{name}"), url: name.into() }).to_vec();
-    let options = WorkerOptions::new(queue.clone())
-        .register_activities(TransitActivities { repo: fakes.clone(), api: Some(fakes.clone()), feeds })
-        .register_activities(ShareActivities { repo: fakes.clone() })
-        .register_activities(SessionActivities { repo: fakes })
-        .register_workflow::<TransitRefreshWorkflow>()
-        .and_then(|options| options.register_workflow::<SharePurgeWorkflow>())
-        .and_then(|options| options.register_workflow::<SessionCleanupWorkflow>())
+    let options = jobs::all(fakes.clone(), Some(fakes), feeds)
+        .iter()
+        .try_fold(WorkerOptions::new(queue.clone()), |options, job| job.register(options))
         .expect("registered")
         .build();
     let runtime = Runtime::from_current_tokio(Default::default()).expect("a runtime");
@@ -448,11 +450,8 @@ async fn a_refresh_in_which_every_feed_fails_is_a_failed_run_after_the_purge() {
     let asked = Arc::new(Asked::default());
     let fakes = Arc::new(Fakes(asked.clone()));
     let feeds = ["f-one", "f-two"].map(|id| Feed { id: id.into(), url: "two".into() }).to_vec();
-    let options = WorkerOptions::new(queue.clone())
-        .register_activities(TransitActivities { repo: fakes.clone(), api: Some(fakes), feeds })
-        .register_workflow::<TransitRefreshWorkflow>()
-        .expect("registered")
-        .build();
+    let job = TransitJob { repo: fakes.clone(), api: Some(fakes), feeds };
+    let options = job.register(WorkerOptions::new(queue.clone())).expect("registered").build();
     let runtime = Runtime::from_current_tokio(Default::default()).expect("a runtime");
     let worker = Worker::new(&runtime, client.clone(), options).expect("a worker");
     let options = WorkflowStartOptions::new(queue.clone(), queue).run_timeout(Duration::from_secs(60)).build();
