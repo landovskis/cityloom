@@ -60,17 +60,23 @@ The server's tests are in three crates:
 - `crates/cityloom_api/tests/`: `api`, `area_api`, `areas`, `auth_flow`, `data_mount`, `providers`, `rotate`,
   `share_api`, `static_files`, `unavailable` and `work_api`, with their helpers in `tests/support/mod.rs`.
 - `crates/cityloom_store/tests/`, the database: `area_db`, `db`, `no_plaintext`, `share_db`, `transit_db` and `work_db`.
-- `crates/cityloom_worker/tests/`, the background jobs: `jobs_db` (the purges against a database) and `transit` (when
-  the weekly refresh runs).
+- `crates/cityloom_worker/tests/`, the background jobs: `jobs_db` (the purge activities against a database, and
+  `/health` while Temporal does not answer) and `temporal_dev` (the schedules and the three workflows on a running
+  Temporal server).
 
 - A test that needs the database is a `#[sqlx::test]`. It gets a fresh database on the Postgres that `DATABASE_URL`
-  names. `areas`, `data_mount`, `providers`, `static_files`, `unavailable` and `transit` have none.
+  names. `areas`, `data_mount`, `providers`, `static_files`, `unavailable` and `temporal_dev` have none.
 - `TestApp` (in `tests/support/mod.rs`) is the server's router over a `PgRepo` with fixed test keys and a fixed clock.
   Its `Browser` keeps cookies in front of the router, and `sign_in` signs it in through the fake provider.
 - `api`, `area_api`, `auth_flow`, `providers`, `rotate`, `share_api` and `work_api` need the server's
   `test-provider` feature. `just test-host` turns it on whenever the server is tested.
 
 `just test-host` refuses to run without `DATABASE_URL`, whichever crates it tests.
+
+The worker's activities are unit tests in `crates/cityloom_worker/src/`, with fakes and no server. `temporal_dev` needs
+a server named by `TEMPORAL_ADDRESS` (`just temporal`) and without one each of its tests that needs it says so and
+passes. No test starts or downloads a server, and CI sets no address, so CI runs none of them. The Temporal server's
+image is tried by hand with `just temporal-image-test` (Docker).
 
 ## `cityloom_streetmodel_builder` and `cityloom_streetsmodel` tests
 

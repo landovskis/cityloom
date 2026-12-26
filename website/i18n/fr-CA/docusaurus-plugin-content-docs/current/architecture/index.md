@@ -250,13 +250,16 @@ Le navigateur exécute deux modules WebAssembly, tous deux pilotés par `wasm-bi
   lourde dépendance (krilla) reste hors du module de l’éditeur. L’éditeur lui remet le rapport sous forme de données
   simples (`cityloom_report`).
 
-Le réseau de rues d’une ville préparée l’est à l’avance, et non dans le navigateur : `cityloom_streetmodel_builder` importe une
-seule fois toute la région métropolitaine et découpe le réseau (`cityloom_streetsmodel`) en tuiles JSON que l’éditeur
-télécharge et dans lesquelles il découpe un lieu. Les rues d’une autre ville sont importées par le serveur à la première
-demande, avec le même importateur. L’importateur a son propre lecteur de fichiers et ses propres règles pour les voies et
-pour la rencontre des rues. Il est derrière la fonctionnalité `import` de `cityloom_streetmodel_builder`, que le serveur
-utilise, et n’atteint jamais le navigateur. Le serveur, `cityloom_api`, et le travailleur, `cityloom_worker`, ne sont pas construits en WebAssembly; ce qu’ils partagent, la base de données, ses migrations, le chiffrement et les règles sur ce qui est conservé, est dans `cityloom_store`. [Organisation du
-dépôt](../project-layout.md#les-caisses) énumère toutes les caisses.
+Le réseau de rues d’une ville préparée l’est à l’avance, et non dans le navigateur : `cityloom_streetmodel_builder`
+importe une seule fois toute la région métropolitaine et découpe le réseau (`cityloom_streetsmodel`) en tuiles JSON que
+l’éditeur télécharge et dans lesquelles il découpe un lieu. Les rues d’une autre ville sont importées par le serveur à
+la première demande, avec le même importateur. L’importateur a son propre lecteur de fichiers et ses propres règles pour
+les voies et pour la rencontre des rues. Il est derrière la fonctionnalité `import` de `cityloom_streetmodel_builder`,
+que le serveur utilise, et n’atteint jamais le navigateur. Le serveur, `cityloom_api`, et le travailleur,
+`cityloom_worker`, ne sont pas construits en WebAssembly; le travailleur exécute ses
+[tâches de fond](runtime.md#tâches-de-fond) sous forme de flux de travail Temporal. Ce que les deux programmes
+partagent, la base de données, ses migrations, le chiffrement et les règles sur ce qui est conservé, est dans
+`cityloom_store`. [Organisation du dépôt](../project-layout.md#les-caisses) énumère toutes les caisses.
 
 Comment les caisses dépendent les unes des autres, hors de leurs tests (une flèche se lit « dépend de ») :
 

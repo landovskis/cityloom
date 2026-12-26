@@ -234,14 +234,16 @@ The browser runs two WebAssembly modules, both driven by `wasm-bindgen`:
   (krilla) stays out of the editor's module. The editor hands it the report as plain data (`cityloom_report`).
 
 A city's street network is prepared ahead of time, not in the browser: `cityloom_streetmodel_builder` imports the whole
-metropolitan area once and cuts the network (`cityloom_streetsmodel`) into JSON tiles that the editor fetches and cuts a place
-out of. A town's streets are imported by the server when first asked for, with the same importer. The importer has its
-own reader and its own rules for lanes and for how streets meet. It is behind the `import` feature of
-`cityloom_streetmodel_builder`, which the server uses, and never reaches the browser. The server, `cityloom_api`, and the worker, `cityloom_worker`, are not built to WebAssembly; what they share, the
-database, its migrations, the encryption and the rules over what is kept, is `cityloom_store`.
-The transit data has two crates of its own, in `crates/transit/`: `cityloom_transitmodel` (the feeds and their versions
-as they are kept) and `cityloom_transitmodel_builder` (which fetches them).
-[Project layout](../project-layout.md#the-crates) lists every crate.
+metropolitan area once and cuts the network (`cityloom_streetsmodel`) into JSON tiles that the editor fetches and cuts a
+place out of. A town's streets are imported by the server when first asked for, with the same importer. The importer has
+its own reader and its own rules for lanes and for how streets meet. It is behind the `import` feature of
+`cityloom_streetmodel_builder`, which the server uses, and never reaches the browser. The server, `cityloom_api`, and
+the worker, `cityloom_worker`, are not built to WebAssembly; the worker runs its
+[background jobs](runtime.md#background-jobs) as Temporal workflows. What the two programs share, the database, its
+migrations, the encryption and the rules over what is kept, is `cityloom_store`. The transit data has two crates of its
+own, in `crates/transit/`: `cityloom_transitmodel` (the feeds and their versions as they are kept) and
+`cityloom_transitmodel_builder` (which fetches them). [Project layout](../project-layout.md#the-crates) lists every
+crate.
 
 How the crates depend on one another, outside their tests (an arrow reads "depends on"):
 

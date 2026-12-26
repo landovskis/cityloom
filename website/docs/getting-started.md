@@ -15,6 +15,8 @@ argument to list them.
   the target), so with [rustup](https://rustup.rs/) the first `cargo` run installs it.
 - Node.js and npm.
 - `just`.
+- Only to run the background jobs: a Postgres (`just db` starts a throwaway one in Docker) and the
+  [Temporal CLI](https://docs.temporal.io/cli) (`brew install temporal`).
 
 `just setup` installs the rest, once:
 
@@ -36,8 +38,34 @@ just serve   # http://127.0.0.1:8137/ (cargo run -p cityloom_api)
 turns them into JavaScript glue with `wasm-bindgen` in `web/pkg` (not kept in git), and copies the map's libraries into
 `web/vendor`.
 
-`just serve` runs `cargo run -p cityloom_api`, the Rust server, and not the background jobs: `cargo run -p cityloom_worker`, given the same `DATABASE_URL`, runs those. It serves `web/` and answers range requests. Set `E2E_PORT` to use another port. Without `DATABASE_URL` the account routes answer 503 and
-the pages are signed out.
+`just serve` runs `cargo run -p cityloom_api`, the Rust server, and not the [background jobs](#run-the-background-jobs).
+It serves `web/` and answers range requests. Set `E2E_PORT` to use another port. Without `DATABASE_URL` the account
+routes answer 503 and the pages are signed out.
+
+### Run the background jobs
+
+The worker, `cityloom_worker`, runs the jobs as workflows of a Temporal server. In one terminal, `just temporal` starts
+a local server (`temporal server start-dev`: `127.0.0.1:7233`, its web UI on `http://127.0.0.1:8233`, nothing kept once
+it stops). In another:
+
+```sh
+just db    # prints the DATABASE_URL to export
+TEMPORAL_ADDRESS=127.0.0.1:7233 cargo run -p cityloom_worker
+curl http://127.0.0.1:8080/health
+```
+
+At start the worker makes the `cityloom` namespace and its three schedules, and runs both purges once. To run a job now:
+
+```sh
+temporal schedule trigger --namespace cityloom -s transit-refresh   # or share-purge, session-cleanup
+```
+
+`/health` reads the jobs' state again every 60 seconds, so allow a minute for `last_run`. Without a
+`TRANSITLAND_API_KEY`, `transit-refresh` fetches nothing and succeeds. The tests that need a server skip without one:
+
+```sh
+TEMPORAL_ADDRESS=127.0.0.1:7233 cargo test -p cityloom_worker --test temporal_dev
+```
 
 ## Map data
 
@@ -283,17 +311,17 @@ environment). To rotate the lookup key, set `OLD_LOOKUP_KEY` to the old one, `LO
 run `cityloom_api rehash`: a sign-in during the run could create a duplicate account. It prints how many identities
 it checked, how many it rehashed and how many were already on the new key.
 
-`just deploy` builds the wasm, the server and the worker for Linux (`x86_64-unknown-linux-musl`), refuses a server that holds the
-fake provider, publishes the cities' tiles and the places of Canada's metropolitan areas as container images, and uploads the rest of
-`web/` and the server to the `cityloom` service on Railway, then the worker to the `cityloom-worker` service. Both
-services must exist: `cityloom-worker` has no address, `DATABASE_URL` referring to the Postgres service's, and
-`TRANSITLAND_API_KEY` for the transit feeds. The image reads the places from `CITYLOOM_PLACES=/app/places`; make them first with
-`just places metro-areas` (needs osmium-tool), which downloads Geofabrik's extracts of nine provinces, about 4.5 GB,
-unless `data/` has them.
-It needs `just setup-deploy` (cargo-zigbuild and the musl target), zig (`brew install zig` or
-`python3 -m pip install ziglang`) and Docker. When the tiles or the places have changed, log in first with an account that may write the
-packages of `landovskis`: `docker login ghcr.io`. `just check-no-fake` runs the same check on a
-release build, as CI does.
+`just deploy` builds the wasm, the server and the worker for Linux (`x86_64-unknown-linux-musl`), refuses a server that
+holds the fake provider, publishes the cities' tiles and the places of Canada's metropolitan areas as container images,
+and uploads the rest of `web/` and the server to the `cityloom` service on Railway, then the worker to the
+`cityloom-worker` service. Both services must exist: `cityloom-worker` has no public address, `DATABASE_URL` referring
+to the Postgres service's, `TEMPORAL_ADDRESS` naming the [Temporal server](#the-temporal-server), and
+`TRANSITLAND_API_KEY` for the transit feeds. `just deploy` does not deploy the Temporal server. The image reads the
+places from `CITYLOOM_PLACES=/app/places`; make them first with `just places metro-areas` (needs osmium-tool), which
+downloads Geofabrik's extracts of nine provinces, about 4.5 GB, unless `data/` has them. It needs `just setup-deploy`
+(cargo-zigbuild and the musl target), zig (`brew install zig` or `python3 -m pip install ziglang`) and Docker. When the
+tiles or the places have changed, log in first with an account that may write the packages of `landovskis`:
+`docker login ghcr.io`. `just check-no-fake` runs the same check on a release build, as CI does.
 
 Deleting an account removes its rows at once. Copies in backups expire with Railway's retention.
 
@@ -326,6 +354,78 @@ secret in the body (`client_secret_post`), and Apple must accept `openid` in the
 Microsoft: sign in once with a personal account and once with a work or school account: two separate identities.
 Google: until the consent screen is verified, Google shows an "unverified app" warning; that is expected.
 Key rotation: `rewrap` only after the server runs on the new current key, repeated until it prints `resealed 0 data keys`, and the old key removed last; `rehash` needs the server stopped (see above). Check the printed line.
+
+## The Temporal server
+
+The background jobs run on a self-hosted Temporal server, the Railway service `cityloom-temporal`, built from
+`deploy/temporal/`. It has no public address and no authorizer: only the project's private network reaches it. It keeps
+its data in two databases of the site's Postgres, `temporal` and `temporal_visibility`, which it makes and migrates at
+each start (`deploy/temporal/start.sh`).
+
+:::warning
+
+Set `TEMPORAL_ADDRESS` on `cityloom-worker` **before** deploying a worker that needs it. Without it the worker still
+answers its health check, so the deploy passes, but it runs no job: expired shares and sessions are no longer purged and
+no transit feed is fetched.
+
+:::
+
+### First set-up
+
+1. As `postgres`, on the site's database, list the roles and databases with `\du` and `\l`. The next step revokes
+   `connect` on the site's database from `PUBLIC`: any other role that is not a superuser and has no grant of its own on
+   that database would be locked out. Grant it `connect` first.
+2. Run `deploy/temporal/role.sql` once, as the Postgres superuser, on the site's database, with the new role's password
+   in the environment variable `TEMPORAL_PASSWORD`. Never pass it as `-v password=`, which puts it on the command line.
+
+   ```sh
+   read -rs TEMPORAL_PASSWORD && export TEMPORAL_PASSWORD
+   psql -v ON_ERROR_STOP=1 -h <host> -p <port> -U postgres -d <site database> -f deploy/temporal/role.sql
+   ```
+
+   It makes the role `temporal` (it may log in and make databases, with at most 40 connections).
+
+3. Check that the role cannot reach the site's data: this must answer `f` (false).
+
+   ```sql
+   select has_database_privilege('temporal', '<site database>', 'connect');
+   ```
+
+4. Create the service `cityloom-temporal` on Railway with these variables:
+
+   | Variable         | Value                                     |
+   | ---------------- | ----------------------------------------- |
+   | `POSTGRES_SEEDS` | The Postgres host, on the private network |
+   | `DB_PORT`        | Its port (5432 if unset)                  |
+   | `POSTGRES_USER`  | `temporal`                                |
+   | `POSTGRES_PWD`   | The password of step 2                    |
+
+5. Deploy it with `just deploy-temporal` (needs the Railway CLI, logged in). No workflow deploys it.
+6. After the first start, read its log, and check that the role holds at most 28 connections:
+
+   ```sql
+   select count(*) from pg_stat_activity where usename = 'temporal';
+   ```
+
+7. On `cityloom-worker`, set `TEMPORAL_ADDRESS=cityloom-temporal.railway.internal:7233`. Only then deploy the worker.
+   Its log then shows the three schedules and their next runs.
+
+### Settings that are fixed, and upgrades
+
+- The image sets `NUM_HISTORY_SHARDS=512`. It is permanent: once the server has started on its databases, it cannot be
+  changed.
+- Upgrade one minor version at a time. Change the two `FROM` tags of `deploy/temporal/Dockerfile` (the server and
+  `admin-tools`, of the same release), run `just temporal-image-test` (Docker; no CI job runs it), then
+  `just deploy-temporal`. The start script migrates the schema. Dependabot does not watch these tags.
+- To upgrade the worker's Temporal SDK, read its log calls again: `crates/cityloom_worker/src/logging.rs` allows targets
+  by name, so that the server's address is not logged.
+
+### Rotate the role's password
+
+1. As `postgres`, in `psql`, run `\password temporal` and type the new password. `psql` sends only its hash, so the
+   password is not in Postgres's log or in your shell's history.
+2. Set `POSTGRES_PWD` on `cityloom-temporal` to the new password and redeploy the service. Do this at once: until then
+   the server cannot open new connections. The worker retries by itself.
 
 ## This documentation
 

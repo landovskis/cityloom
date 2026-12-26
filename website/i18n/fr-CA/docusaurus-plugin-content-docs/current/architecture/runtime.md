@@ -89,12 +89,11 @@ Qui se sert de ce que produisent les étapes :
 
 ## Le système déployé
 
-Le site fonctionne sur Railway en deux services à côté d’une base de données Postgres : le serveur, `cityloom_api`, et
-le travailleur, `cityloom_worker`. Le navigateur exécute les pages et les deux modules WebAssembly; le serveur les envoie
-et conserve les comptes, le travail stocké et les aménagements partagés. Le travailleur ne sert rien : il exécute les
-tâches de fond, soit la récupération hebdomadaire des flux de transport en commun du Québec (avec une
-`TRANSITLAND_API_KEY`) et les purges quotidiennes des sessions et des partages expirés. Il n’a aucune clé de
-chiffrement. Les deux mettent la base de données au schéma courant à leur démarrage.
+Le site fonctionne sur Railway en trois services à côté d’une base de données Postgres : le serveur, `cityloom_api`,
+le travailleur, `cityloom_worker`, et un serveur Temporal, `cityloom-temporal`. Le navigateur exécute les pages et les
+deux modules WebAssembly; le serveur les envoie et conserve les comptes, le travail stocké et les aménagements partagés.
+Le travailleur exécute les [tâches de fond](#tâches-de-fond) et ne sert que `GET /health`. Il n’a aucune clé de
+chiffrement. Les deux programmes mettent la base de données au schéma courant à leur démarrage.
 
 ```mermaid
 flowchart LR
@@ -114,6 +113,7 @@ flowchart LR
     subgraph jobs [Image Alpine]
       worker[cityloom_worker]
     end
+    temporal["cityloom-temporal<br/>Serveur Temporal"]
     postgres[("Postgres")]
   end
   subgraph providers [Fournisseurs d’identité, OpenID Connect]
@@ -133,6 +133,8 @@ flowchart LR
   server --> places
   server -- DATABASE_URL --> postgres
   worker -- DATABASE_URL --> postgres
+  worker -- TEMPORAL_ADDRESS --> temporal
+  temporal -- "ses propres bases" --> postgres
   server -- connexion --> providers
 ```
 
@@ -148,7 +150,8 @@ flowchart LR
   copie ensuite `web/`, `places.json` et `cuts/` sous `places/` (à côté de `web/`, qui est public), le serveur et
   `deploy/Dockerfile` dans un dossier, et le travailleur, `deploy/worker.Dockerfile` et `deploy/worker.railway.json` dans
   un autre. `scripts/deploy-upload.sh` envoie le premier avec `railway up` au service `cityloom`, puis le second au
-  service `cityloom-worker`. La construction ne reçoit pas le jeton de Railway.
+  service `cityloom-worker`. La construction ne reçoit pas le jeton de Railway. Le serveur Temporal se déploie à
+  part, à la main (`just deploy-temporal`; voir [Le serveur Temporal](../getting-started.md#le-serveur-temporal)).
 - Railway refuse un téléversement qui contient les tuiles de trois villes, et les lieux sont aussi trop volumineux pour
   lui. `scripts/deploy-tiles.sh` retire d’abord les deux du dossier. Le script publie les tuiles de chaque ville, et les
   lieux, dans des images, `ghcr.io/landovskis/cityloom-tiles:<dossier>-<hachage>`, où `<hachage>` est calculé à partir
@@ -159,8 +162,11 @@ flowchart LR
   `places/` et exécute `./cityloom_api` avec `WEB_ROOT=/app/web`, `CITYLOOM_PLACES=/app/places` et
   `CACHE_CONTROL=no-cache`, sur le port que Railway donne dans `PORT`.
 - L’image du travailleur, `deploy/worker.Dockerfile`, a la même base avec `cityloom_worker` seul. Il lui faut
-  `DATABASE_URL`, et `TRANSITLAND_API_KEY` pour les flux de transport en commun; elle n’a ni adresse ni port.
-  `deploy/worker.railway.json` fait redémarrer le service par Railway chaque fois qu’il s’arrête.
+  `DATABASE_URL` et `TEMPORAL_ADDRESS`, et `TRANSITLAND_API_KEY` pour les flux de transport en commun. Il n’a pas
+  d’adresse publique; il sert `/health` sur `PORT` (8080 si la variable est absente). `deploy/worker.railway.json` fait
+  vérifier `/health` par Railway au déploiement et redémarrer le service chaque fois qu’il s’arrête.
+- L’image du serveur Temporal, `deploy/temporal/Dockerfile`, est l’image de serveur de Temporal avec `psql`, les outils
+  de schéma et `start.sh`, qui crée et fait migrer les bases de données `temporal` et `temporal_visibility`.
 - Les routes du serveur sont `/auth/{provider}/start`, `/auth/{provider}/callback` et `/auth/signout`; `/api/me`,
   `/api/providers` et `/api/me/storage`; `/api/work` (`GET`, `PUT`, `DELETE`); `/api/share` (`POST`, `GET`,
   `DELETE`); et `/api/area` (`POST`). Toute autre adresse est le site statique. Les scripts, les styles et le WebAssembly sont envoyés sous
@@ -178,6 +184,40 @@ flowchart LR
 
 La façon dont les comptes, le travail stocké et les aménagements partagés sont conservés, et chiffrés, est décrite dans
 la [vue d’ensemble](./index.md#comptes-et-serveur).
+
+## Tâches de fond
+
+Chaque tâche est un flux de travail (_workflow_) Temporal de l’espace de noms `cityloom`, exécuté par le travailleur sur
+la file de tâches `cityloom-jobs`. Une planification du serveur la lance :
+
+| Planification     | Moment                            | Ce qu’elle fait                                                                                                  | Durée maximale |
+| ----------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------- |
+| `share-purge`     | Toutes les 24 heures, à 0 h UTC   | Retire le contenu des partages expirés, puis les vieux marqueurs                                                 | 2 heures       |
+| `session-cleanup` | Toutes les 24 heures, à 0 h UTC   | Supprime les sessions expirées                                                                                   | 2 heures       |
+| `transit-refresh` | Le lundi à 4 h, `America/Toronto` | Actualise les flux de transport en commun du Québec l’un après l’autre, puis supprime les versions trop vieilles | 48 heures      |
+
+- Un flux de travail fait son travail dans des activités. L’activité d’une purge a 10 minutes par essai et cinq essais;
+  celle d’un flux de transport en commun a 30 minutes et trois essais. Un flux qui échoue encore est compté et les
+  autres continuent.
+- Une exécution qui dépasse sa durée se termine en échec. Tant qu’une exécution est en cours, la suivante est sautée.
+  Une exécution manquée pendant que le serveur était arrêté démarre s’il revient dans les 24 heures. Le serveur conserve
+  les exécutions terminées 30 jours.
+- À chaque démarrage, le travailleur met l’espace de noms et les planifications dans l’état prévu par la version
+  déployée et exécute une fois les deux purges, mais pas `transit-refresh` : un déploiement ne récupère rien. Une
+  planification mise en pause par la personne qui exploite le site reste en pause et n’est pas exécutée au démarrage.
+- Les tâches, les purges comprises, ne s’exécutent que si le travailleur a à la fois une base de données et Temporal.
+  Sans `TEMPORAL_ADDRESS` ou sans `DATABASE_URL` utilisable, il n’en exécute aucune et attend. Quand Temporal ne répond
+  pas, il réessaie, d’abord après 1 seconde et au plus toutes les 30 secondes. Il ne se termine, pour que Railway le
+  redémarre, que s’il ne peut pas servir `/health` ou si son travailleur Temporal refuse de s’arrêter.
+- `GET /health` répond 200 tant que le programme s’exécute, quel que soit l’état de la base de données ou de Temporal :
+  une vérification d’état réussie ne signifie donc pas que les tâches s’exécutent. La réponse contient `database`
+  (`waiting` ou `ready`), `temporal` (`off` : aucune adresse; `disconnected`; `connected`) et `jobs`, chacune avec sa
+  dernière exécution `last_run` (`at`, et `succeeded`, nul pendant l’exécution) et la prochaine, `next_run` (nulle si la
+  planification est en pause). `jobs` est vide tant que la connexion n’est pas établie, et est relu toutes les
+  60 secondes.
+- Le journal du travailleur ne contient jamais l’adresse du serveur : il ne prend que certaines cibles du SDK de
+  Temporal et remplace toute adresse IP et le nom d’hôte du serveur par `[address]`
+  (`crates/cityloom_worker/src/logging.rs`). `RUST_LOG` change le niveau et ne peut pas ajouter de cibles.
 
 ## Ouverture d’une page
 

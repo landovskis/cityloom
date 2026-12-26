@@ -7,9 +7,11 @@ sidebar_label: "Modèle de données : serveur"
 
 Cette page décrit le schéma Postgres que partagent le serveur (`cityloom_api`) et le travailleur (`cityloom_worker`),
 tel que le laissent les migrations `0001` à `0010` (`crates/cityloom_store/migrations/`). Les deux les exécutent au
-démarrage, un à la fois grâce à un verrou de la base de données. Les chemins ci-dessous sont relatifs à
-`crates/cityloom_store/`, sauf s’ils nomment une autre caisse. L’endroit où ils fonctionnent avec la base de données est
-décrit dans [Fonctionnement de CityLoom](./runtime.md); ce que garde le navigateur, dans
+démarrage, un à la fois grâce à un verrou de la base de données (le travailleur, une fois qu’il a une `DATABASE_URL` et
+une `TEMPORAL_ADDRESS`). Le [serveur Temporal](./runtime.md#tâches-de-fond) garde ses deux propres bases de données dans
+le même Postgres; elles ne font pas partie de ce schéma, et son rôle ne peut pas se connecter à cette base. Les chemins
+ci-dessous sont relatifs à `crates/cityloom_store/`, sauf s’ils nomment une autre caisse. L’endroit où ils fonctionnent
+avec la base de données est décrit dans [Fonctionnement de CityLoom](./runtime.md); ce que garde le navigateur, dans
 [Modèle de données : projets](./data-model-projects.md).
 
 ## Les tables
@@ -265,16 +267,16 @@ changent, et seulement pour une version plus récente de l’importateur. Aucune
 
 ## Les flux de transport en commun
 
-Avec une `TRANSITLAND_API_KEY`, le travailleur récupère les flux GTFS du Québec chaque lundi à 04 h (America/Toronto), dans
-une tâche qui lui est propre (`crates/cityloom_worker/src/transit.rs`, `transit::spawn_refresh`, lancée une fois les migrations faites; un
-déploiement ne lance aucun passage). La récupération est dans `cityloom_transitmodel_builder`, et ce qui est conservé est
-décrit par `cityloom_transitmodel`, toutes deux dans `crates/transit/`. Pour chacun des flux du `transit_feeds.json` du
-premier, il fait un appel à l’API REST de
-Transitland pour obtenir la dernière version, et ne télécharge le fichier à l’adresse même de l’agence que si le `sha1`
-de cette version n’est pas déjà conservé. Un flux qui échoue garde la version précédente et l’échec est journalisé; les
-autres continuent. Après chaque passage, les versions récupérées il y a plus de 24 mois sont supprimées
-(`src/db/transit.rs`, `purge`), sauf la plus récente de chaque flux. Sans la clé, le travailleur journalise que
-les données de transport en commun sont désactivées.
+Avec une `TRANSITLAND_API_KEY`, le travailleur récupère les flux GTFS du Québec chaque lundi à 4 h (America/Toronto),
+dans le flux de travail `TransitRefreshWorkflow` (`crates/cityloom_worker/src/transit.rs`; sa planification est
+`transit-refresh`, voir [Tâches de fond](./runtime.md#tâches-de-fond); un déploiement ne lance aucun passage). La
+récupération est dans `cityloom_transitmodel_builder`, et ce qui est conservé est décrit par `cityloom_transitmodel`,
+toutes deux dans `crates/transit/`. Pour chacun des flux du `transit_feeds.json` du premier, il fait un appel à l’API
+REST de Transitland pour obtenir la dernière version, et ne télécharge le fichier à l’adresse même de l’agence que si le
+`sha1` de cette version n’est pas déjà conservé. Un flux qui échoue après trois essais garde la version précédente et
+l’échec est journalisé; les autres continuent. Après chaque passage, les versions récupérées il y a plus de 24 mois sont
+supprimées (`src/db/transit.rs`, `purge`), sauf la plus récente de chaque flux. Sans la clé, le travailleur journalise
+que les données de transport en commun sont désactivées.
 
 ## Liens de partage
 
@@ -292,9 +294,10 @@ supprime. Supprimer un partage encore actif retire son contenu et met `deleted` 
 retire son contenu et le laisse expiré. Dans les deux cas, la ligne reste comme marqueur, de sorte que le lien dit que
 le partage a expiré ou a été supprimé, et non qu’il n’a jamais existé.
 
-Une purge s’exécute une fois les migrations faites, puis une fois par jour (`jobs::spawn_share_purge` du travailleur; `src/db/share.rs`,
-`purge`). Elle retire le contenu de chaque partage expiré et supprime chaque marqueur 365 jours après son expiration
-(`MARKER_DAYS`). La lecture d’un partage expiré retire son contenu aussitôt.
+Une purge s’exécute à chaque démarrage du travailleur, puis une fois par jour (la planification `share-purge`, voir
+[Tâches de fond](./runtime.md#tâches-de-fond); `src/db/share.rs`, `purge`). Elle retire le contenu de chaque partage
+expiré et supprime chaque marqueur 365 jours après son expiration (`MARKER_DAYS`). La lecture d’un partage expiré retire
+son contenu aussitôt.
 
 Un compte a au plus 50 partages actifs (`MAX_LIVE_SHARES`), comptés sur `shares_live`, et crée au plus 100 partages en
 24 heures (`MAX_SHARES_PER_DAY`), les partages supprimés compris, comptés sur `shares_user_created`. Les deux sont

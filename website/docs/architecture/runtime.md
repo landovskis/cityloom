@@ -83,11 +83,11 @@ Who uses what the steps make:
 
 ## The deployed system
 
-The site runs on Railway as two services beside a Postgres database: the server, `cityloom_api`, and the worker,
-`cityloom_worker`. The browser runs the pages and the two WebAssembly modules; the server sends them, and keeps
-accounts, stored work and shared designs. The worker serves nothing: it runs the background jobs, which are the weekly
-fetch of Quebec's transit feeds (with a `TRANSITLAND_API_KEY`) and the daily purges of expired sessions and shares. It
-has no encryption key. Both bring the database to the current schema when they start.
+The site runs on Railway as three services beside a Postgres database: the server, `cityloom_api`, the worker,
+`cityloom_worker`, and a Temporal server, `cityloom-temporal`. The browser runs the pages and the two WebAssembly
+modules; the server sends them, and keeps accounts, stored work and shared designs. The worker runs the
+[background jobs](#background-jobs) and serves only `GET /health`. It has no encryption key. Both programs bring the
+database to the current schema when they start.
 
 ```mermaid
 flowchart LR
@@ -107,6 +107,7 @@ flowchart LR
     subgraph jobs [Alpine image]
       worker[cityloom_worker]
     end
+    temporal["cityloom-temporal<br/>Temporal server"]
     postgres[("Postgres")]
   end
   subgraph providers [Identity providers, OpenID Connect]
@@ -126,6 +127,8 @@ flowchart LR
   server --> places
   server -- DATABASE_URL --> postgres
   worker -- DATABASE_URL --> postgres
+  worker -- TEMPORAL_ADDRESS --> temporal
+  temporal -- its own databases --> postgres
   server -- sign-in --> providers
 ```
 
@@ -141,7 +144,8 @@ flowchart LR
   `places/` (beside `web/`, which is public), the server and `deploy/Dockerfile` into one folder, and the worker,
   `deploy/worker.Dockerfile` and `deploy/worker.railway.json` into another. `scripts/deploy-upload.sh` sends the first
   with `railway up` to the `cityloom` service, then the second to the `cityloom-worker` service. The build is not given
-  the Railway token.
+  the Railway token. The Temporal server is deployed apart, by hand (`just deploy-temporal`; see
+  [The Temporal server](../getting-started.md#the-temporal-server)).
 - Railway refuses an upload that holds the tiles of three cities, and the places are too large for it as well.
   `scripts/deploy-tiles.sh` takes both out of the folder first. It publishes each city's tiles, and the places, as
   images, `ghcr.io/landovskis/cityloom-tiles:<folder>-<hash>`, where `<hash>` is made from the files, so what has not
@@ -151,8 +155,11 @@ flowchart LR
   and runs `./cityloom_api` with `WEB_ROOT=/app/web`, `CITYLOOM_PLACES=/app/places` and `CACHE_CONTROL=no-cache`,
   on the port Railway gives in `PORT`.
 - The worker's image, `deploy/worker.Dockerfile`, is the same base with `cityloom_worker` alone. It needs
-  `DATABASE_URL`, and `TRANSITLAND_API_KEY` for the transit feeds; it has no address and no port.
-  `deploy/worker.railway.json` has Railway restart it whenever it stops.
+  `DATABASE_URL` and `TEMPORAL_ADDRESS`, and `TRANSITLAND_API_KEY` for the transit feeds. It has no public address; it
+  serves `/health` on `PORT` (8080 if unset). `deploy/worker.railway.json` has Railway check `/health` when it deploys
+  and restart the service whenever it stops.
+- The Temporal server's image, `deploy/temporal/Dockerfile`, is Temporal's own server image with `psql`, the schema
+  tools and `start.sh`, which makes and migrates the databases `temporal` and `temporal_visibility`.
 - The server's routes are `/auth/{provider}/start`, `/auth/{provider}/callback` and `/auth/signout`; `/api/me`,
   `/api/providers` and `/api/me/storage`; `/api/work` (`GET`, `PUT`, `DELETE`); `/api/share` (`POST`, `GET`,
   `DELETE`); and `/api/area` (`POST`). Every other address is the static site. Scripts, styles and WebAssembly are sent under `/v/<build>/`, where
@@ -170,6 +177,36 @@ flowchart LR
 
 How accounts, stored work and shared designs are kept, and how they are encrypted, is on the
 [overview](./index.md#accounts-and-the-server).
+
+## Background jobs
+
+Each job is a Temporal workflow in the namespace `cityloom`, run by the worker on the task queue `cityloom-jobs`. A
+schedule of the server starts it:
+
+| Schedule          | When                                | What it does                                                                                 | A run may take |
+| ----------------- | ----------------------------------- | -------------------------------------------------------------------------------------------- | -------------- |
+| `share-purge`     | Every 24 hours, at 00:00 UTC        | Drops the bodies of expired shares, then old markers                                         | 2 hours        |
+| `session-cleanup` | Every 24 hours, at 00:00 UTC        | Deletes expired sessions                                                                     | 2 hours        |
+| `transit-refresh` | Mondays at 04:00, `America/Toronto` | Refreshes Quebec's transit feeds one after the other, then drops the versions past retention | 48 hours       |
+
+- A workflow does its work in activities. A purge's activity has 10 minutes an attempt and five attempts; a feed's has
+  30 minutes and three. A feed that still fails is counted and the others go on.
+- A run past its time ends as failed. While a run is going, the next one is skipped. A run missed while the server was
+  down starts if the server comes back within 24 hours. The server keeps finished runs for 30 days.
+- At each start the worker makes the namespace and the schedules as this release has them, and runs both purges once,
+  but not `transit-refresh`: a deploy fetches nothing. A schedule that an operator paused stays paused, and is not run
+  at start.
+- The jobs, the purges included, run only while the worker has both a database and Temporal. Without `TEMPORAL_ADDRESS`
+  or a usable `DATABASE_URL` it runs none and waits. When Temporal does not answer, it tries again, at first after 1
+  second and at most every 30. It exits, for Railway to start it again, only when it cannot serve `/health` or its
+  Temporal worker will not shut down.
+- `GET /health` answers 200 while the program runs, whatever the state of the database or of Temporal, so a passing
+  health check does not mean that jobs run. Its body holds `database` (`waiting` or `ready`), `temporal` (`off`: no
+  address; `disconnected`; `connected`) and `jobs`, each with its `last_run` (`at`, and `succeeded`, null while it runs)
+  and its `next_run` (null when paused). `jobs` is empty unless connected, and is read again every 60 seconds.
+- The worker's log never holds the server's address: it takes only some targets of the Temporal SDK and replaces every
+  IP address and the server's host with `[address]` (`crates/cityloom_worker/src/logging.rs`). `RUST_LOG` changes the
+  level and cannot add targets.
 
 ## A page opening
 

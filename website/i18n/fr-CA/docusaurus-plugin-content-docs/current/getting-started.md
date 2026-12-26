@@ -15,6 +15,8 @@ ses tâches; lancez `just` sans argument pour les lister.
   clippy et la cible) : avec [rustup](https://rustup.rs/), le premier `cargo` l’installe.
 - Node.js et npm.
 - `just`.
+- Seulement pour exécuter les tâches de fond : un Postgres (`just db` en démarre un jetable dans Docker) et la
+  [CLI de Temporal](https://docs.temporal.io/cli) (`brew install temporal`).
 
 `just setup` installe le reste, une seule fois :
 
@@ -37,8 +39,37 @@ just serve   # http://127.0.0.1:8137/ (cargo run -p cityloom_api)
 WebAssembly, les transforme en code d’accès JavaScript avec `wasm-bindgen` dans `web/pkg` (non versionné) et copie les
 bibliothèques de la carte dans `web/vendor`.
 
-`just serve` exécute `cargo run -p cityloom_api`, le serveur Rust, et non les tâches de fond : `cargo run -p cityloom_worker`, avec la même `DATABASE_URL`, les exécute. Il sert `web/` et répond aux requêtes de plage. Définissez `E2E_PORT` pour utiliser un autre port. Sans `DATABASE_URL`, les
-routes de compte répondent 503 et les pages n’ont pas de session ouverte.
+`just serve` exécute `cargo run -p cityloom_api`, le serveur Rust, et non les
+[tâches de fond](#exécuter-les-tâches-de-fond). Il sert `web/` et répond aux requêtes de plage. Définissez `E2E_PORT`
+pour utiliser un autre port. Sans `DATABASE_URL`, les routes de compte répondent 503 et les pages n’ont pas de session
+ouverte.
+
+### Exécuter les tâches de fond
+
+Le travailleur, `cityloom_worker`, exécute les tâches sous forme de flux de travail (_workflows_) d’un serveur Temporal.
+Dans un terminal, `just temporal` démarre un serveur local (`temporal server start-dev` : `127.0.0.1:7233`, son
+interface web à `http://127.0.0.1:8233`, rien n’est conservé après l’arrêt). Dans un autre :
+
+```sh
+just db    # affiche la DATABASE_URL à exporter
+TEMPORAL_ADDRESS=127.0.0.1:7233 cargo run -p cityloom_worker
+curl http://127.0.0.1:8080/health
+```
+
+Au démarrage, le travailleur crée l’espace de noms `cityloom` et ses trois planifications, puis exécute une fois les
+deux purges. Pour exécuter une tâche tout de suite :
+
+```sh
+temporal schedule trigger --namespace cityloom -s transit-refresh   # ou share-purge, session-cleanup
+```
+
+`/health` relit l’état des tâches toutes les 60 secondes : comptez une minute avant de voir `last_run`. Sans
+`TRANSITLAND_API_KEY`, `transit-refresh` ne récupère rien et réussit. Les tests qui ont besoin d’un serveur sont sautés
+quand il n’y en a pas :
+
+```sh
+TEMPORAL_ADDRESS=127.0.0.1:7233 cargo test -p cityloom_worker --test temporal_dev
+```
 
 ## Données cartographiques
 
@@ -305,17 +336,18 @@ donnez l’ancienne à `OLD_LOOKUP_KEY` et la nouvelle à `LOOKUP_KEY`, arrêtez
 nombre d’identités vérifiées, le nombre de celles qui ont été recalculées et le nombre de celles qui étaient déjà sur la
 nouvelle clé.
 
-`just deploy` construit le wasm, le serveur et le travailleur pour Linux (`x86_64-unknown-linux-musl`), refuse un serveur qui contient le
-faux fournisseur, publie les tuiles des villes et les lieux des régions métropolitaines du Canada dans des images de conteneur, et
-téléverse le reste de `web/` et le serveur vers le service `cityloom` de Railway, puis le travailleur vers le service
-`cityloom-worker`. Les deux services doivent exister : `cityloom-worker` n’a pas d’adresse, a une `DATABASE_URL` qui
-renvoie à celle du service Postgres, et `TRANSITLAND_API_KEY` pour les flux de transport en commun. L’image lit les lieux dans `CITYLOOM_PLACES=/app/places`; faites-les d’abord avec
-`just places metro-areas` (qui exige osmium-tool et télécharge les extraits de Geofabrik de neuf provinces, environ
-4,5 Go, sauf si `data/` les a déjà).
-Elle exige `just setup-deploy` (cargo-zigbuild et la cible musl), zig (`brew install zig` ou
-`python3 -m pip install ziglang`) et Docker. Si les tuiles ou les lieux ont changé, connectez-vous d’abord avec un compte qui peut
-écrire les paquets de `landovskis` : `docker login ghcr.io`. `just check-no-fake` fait la même
-vérification sur une version de production, comme l’intégration continue.
+`just deploy` construit le wasm, le serveur et le travailleur pour Linux (`x86_64-unknown-linux-musl`), refuse un
+serveur qui contient le faux fournisseur, publie les tuiles des villes et les lieux des régions métropolitaines du
+Canada dans des images de conteneur, et téléverse le reste de `web/` et le serveur vers le service `cityloom` de
+Railway, puis le travailleur vers le service `cityloom-worker`. Les deux services doivent exister : `cityloom-worker`
+n’a pas d’adresse publique, a une `DATABASE_URL` qui renvoie à celle du service Postgres, une `TEMPORAL_ADDRESS` qui
+nomme le [serveur Temporal](#le-serveur-temporal), et `TRANSITLAND_API_KEY` pour les flux de transport en commun.
+`just deploy` ne déploie pas le serveur Temporal. L’image lit les lieux dans `CITYLOOM_PLACES=/app/places`; faites-les
+d’abord avec `just places metro-areas` (qui exige osmium-tool et télécharge les extraits de Geofabrik de neuf provinces,
+environ 4,5 Go, sauf si `data/` les a déjà). Elle exige `just setup-deploy` (cargo-zigbuild et la cible musl), zig
+(`brew install zig` ou `python3 -m pip install ziglang`) et Docker. Si les tuiles ou les lieux ont changé,
+connectez-vous d’abord avec un compte qui peut écrire les paquets de `landovskis` : `docker login ghcr.io`.
+`just check-no-fake` fait la même vérification sur une version de production, comme l’intégration continue.
 
 La suppression d’un compte en retire aussitôt les lignes. Les copies dans les sauvegardes expirent avec la période de
 conservation de Railway.
@@ -357,6 +389,83 @@ vérifiée »; c’est normal.
 Renouvellement des clés : `rewrap` seulement quand le serveur tourne avec la nouvelle clé courante, répété jusqu’à
 `resealed 0 data keys`, l’ancienne clé étant retirée en dernier; `rehash` exige que le serveur soit arrêté (voir plus
 haut). Vérifiez la ligne affichée.
+
+## Le serveur Temporal
+
+Les tâches de fond s’exécutent sur un serveur Temporal hébergé par nos soins, le service Railway `cityloom-temporal`,
+construit à partir de `deploy/temporal/`. Il n’a ni adresse publique ni contrôle d’autorisation (_authorizer_) : seul le
+réseau privé du projet l’atteint. Il conserve ses données dans deux bases de données du Postgres du site, `temporal` et
+`temporal_visibility`, qu’il crée et fait migrer à chaque démarrage (`deploy/temporal/start.sh`).
+
+:::warning
+
+Définissez `TEMPORAL_ADDRESS` sur `cityloom-worker` **avant** de déployer un travailleur qui en a besoin. Sans elle, le
+travailleur répond quand même à sa vérification d’état, de sorte que le déploiement réussit, mais il n’exécute aucune
+tâche : les partages et les sessions expirés ne sont plus purgés et aucun flux de transport en commun n’est récupéré.
+
+:::
+
+### Première mise en place
+
+1. En tant que `postgres`, sur la base de données du site, listez les rôles et les bases de données avec `\du` et `\l`.
+   L’étape suivante retire à `PUBLIC` le droit `connect` sur la base de données du site : tout autre rôle qui n’est pas
+   un superutilisateur et n’a pas son propre droit sur cette base en serait exclu. Accordez-lui d’abord `connect`.
+2. Exécutez `deploy/temporal/role.sql` une seule fois, en tant que superutilisateur Postgres, sur la base de données du
+   site, avec le mot de passe du nouveau rôle dans la variable d’environnement `TEMPORAL_PASSWORD`. Ne le passez jamais
+   avec `-v password=`, qui le met sur la ligne de commande.
+
+   ```sh
+   read -rs TEMPORAL_PASSWORD && export TEMPORAL_PASSWORD
+   psql -v ON_ERROR_STOP=1 -h <hôte> -p <port> -U postgres -d <base du site> -f deploy/temporal/role.sql
+   ```
+
+   Le script crée le rôle `temporal` (il peut se connecter et créer des bases de données, avec au plus 40 connexions).
+
+3. Vérifiez que le rôle ne peut pas atteindre les données du site : la réponse doit être `f` (faux).
+
+   ```sql
+   select has_database_privilege('temporal', '<base du site>', 'connect');
+   ```
+
+4. Créez le service `cityloom-temporal` sur Railway avec ces variables :
+
+   | Variable         | Valeur                                  |
+   | ---------------- | --------------------------------------- |
+   | `POSTGRES_SEEDS` | L’hôte de Postgres, sur le réseau privé |
+   | `DB_PORT`        | Son port (5432 si elle est absente)     |
+   | `POSTGRES_USER`  | `temporal`                              |
+   | `POSTGRES_PWD`   | Le mot de passe de l’étape 2            |
+
+5. Déployez-le avec `just deploy-temporal` (exige la CLI de Railway, avec une session ouverte). Aucun flux de CI ne le
+   déploie.
+6. Après le premier démarrage, lisez son journal et vérifiez que le rôle tient au plus 28 connexions :
+
+   ```sql
+   select count(*) from pg_stat_activity where usename = 'temporal';
+   ```
+
+7. Sur `cityloom-worker`, définissez `TEMPORAL_ADDRESS=cityloom-temporal.railway.internal:7233`. Déployez le travailleur
+   seulement ensuite. Son journal affiche alors les trois planifications et leur prochaine exécution.
+
+### Réglages permanents et mises à niveau
+
+- L’image définit `NUM_HISTORY_SHARDS=512`. Ce nombre de partitions d’historique est permanent : une fois que le serveur
+  a démarré sur ses bases de données, on ne peut plus le changer.
+- Mettez à niveau une version mineure à la fois. Changez les deux étiquettes `FROM` de `deploy/temporal/Dockerfile` (le
+  serveur et `admin-tools`, de la même version), exécutez `just temporal-image-test` (Docker; aucune tâche de CI ne
+  l’exécute), puis `just deploy-temporal`. Le script de démarrage fait migrer le schéma. Dependabot ne surveille pas
+  ces étiquettes.
+- Pour mettre à niveau le SDK Temporal du travailleur, relisez ses appels de journalisation :
+  `crates/cityloom_worker/src/logging.rs` autorise des cibles par leur nom, afin que l’adresse du serveur ne soit pas
+  journalisée.
+
+### Renouveler le mot de passe du rôle
+
+1. En tant que `postgres`, dans `psql`, exécutez `\password temporal` et tapez le nouveau mot de passe. `psql`
+   n’envoie que son empreinte : le mot de passe n’est ni dans le journal de Postgres ni dans l’historique de votre
+   interpréteur de commandes.
+2. Donnez le nouveau mot de passe à `POSTGRES_PWD` sur `cityloom-temporal` et redéployez le service. Faites-le tout de
+   suite : d’ici là, le serveur ne peut pas ouvrir de nouvelles connexions. Le travailleur réessaie de lui-même.
 
 ## Cette documentation
 

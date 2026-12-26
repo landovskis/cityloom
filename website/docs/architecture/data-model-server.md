@@ -7,9 +7,11 @@ sidebar_label: "Data model: server"
 
 This page describes the Postgres schema that the server (`cityloom_api`) and the worker (`cityloom_worker`) share, as
 migrations `0001` to `0010` leave it (`crates/cityloom_store/migrations/`). Both run them at start-up, one at a time
-under a database lock. The paths below are relative to `crates/cityloom_store/` unless they name another crate. Where
-they and the database run is on [How CityLoom runs](./runtime.md); what the browser keeps is on
-[Data model: projects](./data-model-projects.md).
+under a database lock (the worker once it has a `DATABASE_URL` and a `TEMPORAL_ADDRESS`). The
+[Temporal server](./runtime.md#background-jobs) keeps two databases of its own in the same Postgres, which are not part
+of this schema; its role cannot connect to this one. The paths below are relative to `crates/cityloom_store/` unless
+they name another crate. Where they and the database run is on [How CityLoom runs](./runtime.md); what the browser keeps
+is on [Data model: projects](./data-model-projects.md).
 
 ## The tables
 
@@ -254,14 +256,15 @@ asked for it.
 
 ## Transit feeds
 
-With a `TRANSITLAND_API_KEY`, the worker fetches Quebec's GTFS feeds every Monday at 04:00 (America/Toronto) from a task
-of its own (`crates/cityloom_worker/src/transit.rs`, `transit::spawn_refresh`, started once the migrations have run; a deploy does not start a
-pass). The fetching is `cityloom_transitmodel_builder`, and what is kept is described by `cityloom_transitmodel`, both in
-`crates/transit/`. For each of the feeds of the builder's `transit_feeds.json` it makes one call to Transitland's REST API for the latest version,
-and downloads the file from the agency's own address only when that version's `sha1` is not already kept. A feed that
-fails keeps the version before it and is logged, and the others go on. After each pass, the versions fetched more than
-24 months ago are dropped (`src/db/transit.rs`, `purge`), except the newest one of each feed. Without the key, the
-worker logs that transit data is off.
+With a `TRANSITLAND_API_KEY`, the worker fetches Quebec's GTFS feeds every Monday at 04:00 (America/Toronto), in the
+workflow `TransitRefreshWorkflow` (`crates/cityloom_worker/src/transit.rs`; its schedule is `transit-refresh`, see
+[Background jobs](./runtime.md#background-jobs); a deploy does not start a pass). The fetching is
+`cityloom_transitmodel_builder`, and what is kept is described by `cityloom_transitmodel`, both in `crates/transit/`.
+For each of the feeds of the builder's `transit_feeds.json` it makes one call to Transitland's REST API for the latest
+version, and downloads the file from the agency's own address only when that version's `sha1` is not already kept. A
+feed that fails after three attempts keeps the version before it and is logged, and the others go on. After each pass,
+the versions fetched more than 24 months ago are dropped (`src/db/transit.rs`, `purge`), except the newest one of each
+feed. Without the key, the worker logs that transit data is off.
 
 ## Share links
 
@@ -278,7 +281,8 @@ is still live drops its body and sets `deleted`. Deleting one that has expired d
 Either way the row stays as a marker, so the link says that the share expired or was deleted, not that there never was
 one.
 
-A purge runs once the migrations have run, and then once a day (the worker's `jobs::spawn_share_purge`; `src/db/share.rs`, `purge`). It
+A purge runs at each start of the worker, and then once a day (the schedule `share-purge`, see
+[Background jobs](./runtime.md#background-jobs); `src/db/share.rs`, `purge`). It
 drops the body of every expired share and deletes every marker 365 days past its expiry (`MARKER_DAYS`). A read of an
 expired share drops its body at once.
 
