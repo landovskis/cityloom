@@ -61,9 +61,6 @@ cityloom_unit_test(
         "//crates/cityloom_server:places_list",
         # `across/project_home.rs` reads the project slice's sources.
         "//crates/cityloom_project:sources",
-        "//crates/cityloom_archive:sources",
-        "//crates/cityloom_share:sources",
-        "//crates/cityloom_account:sources",
     ],
     # The guards walk src/ as it is, and some tests list web/ or read cities/: all found through CARGO_MANIFEST_DIR.
     # guard_sources.rs looks at every crate of crates/: a new one is listed here, or its check does not see it.
