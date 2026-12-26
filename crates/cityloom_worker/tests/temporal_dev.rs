@@ -4,12 +4,20 @@
 use std::collections::BTreeSet;
 use std::future::Future;
 use std::io::Write;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use async_trait::async_trait;
+use cityloom_store::accounts::{RepoError, SessionPurge};
+use cityloom_store::share::{Purged, ShareError, SharePurge};
+use cityloom_transitmodel::{Feed, LatestVersion, NewVersion, VersionMeta};
+use cityloom_transitmodel_builder::{TransitError, TransitRepo, TransitlandApi};
 use cityloom_worker::Settings;
+use cityloom_worker::session_cleanup::{SessionActivities, SessionCleanupWorkflow};
+use cityloom_worker::share_purge::{ShareActivities, SharePurgeWorkflow};
 use cityloom_worker::temporal::{self, JobStatus, NAMESPACE, TASK_QUEUE};
+use cityloom_worker::transit::{Summary, TransitActivities, TransitRefreshWorkflow};
 use futures::StreamExt;
 use temporalio_client::grpc::WorkflowService;
 use temporalio_client::schedules::ScheduleDescription;
@@ -292,4 +300,134 @@ async fn a_workflow_that_no_longer_matches_its_history_is_logged() {
     let log = String::from_utf8_lossy(&captured.0.lock().unwrap()).into_owned();
     assert!(log.contains("Failing workflow"), "{log}");
     assert!(!log.contains(address.host_str().expect("a host")), "{log}");
+}
+
+/// What the fakes were asked, in order, and how many Transitland calls and downloads ran at once.
+#[derive(Default)]
+struct Asked {
+    calls: Mutex<Vec<String>>,
+    in_flight: AtomicUsize,
+    most_at_once: AtomicUsize,
+}
+
+impl Asked {
+    fn note(&self, call: String) {
+        self.calls.lock().unwrap().push(call);
+    }
+
+    /// A call that takes a moment, so that one made beside it would be seen.
+    async fn take(&self, call: String) {
+        let now = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+        self.most_at_once.fetch_max(now, Ordering::SeqCst);
+        self.note(call);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        self.in_flight.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// A Transitland, the store of the feeds and the purges, all in memory. The downloads of the second feed fail.
+struct Fakes(Arc<Asked>);
+
+#[async_trait]
+impl TransitlandApi for Fakes {
+    async fn latest_version(&self, feed_id: &str) -> Result<LatestVersion, TransitError> {
+        self.0.take(format!("latest {feed_id}")).await;
+        Ok(LatestVersion { sha1: "v1".into(), fetched_at: None })
+    }
+    async fn download(&self, url: &str) -> Result<Vec<u8>, TransitError> {
+        self.0.take(format!("download {url}")).await;
+        if url == "two" { Err(TransitError::Network) } else { Ok(b"PK a tiny feed".to_vec()) }
+    }
+}
+
+#[async_trait]
+impl TransitRepo for Fakes {
+    async fn has_version(&self, _: &str, _: &str) -> Result<bool, TransitError> {
+        Ok(false)
+    }
+    async fn store(&self, version: NewVersion) -> Result<(), TransitError> {
+        self.0.note(format!("store {}", version.feed_id));
+        Ok(())
+    }
+    async fn purge(&self, _: OffsetDateTime) -> Result<usize, TransitError> {
+        self.0.note("purge feeds".into());
+        Ok(0)
+    }
+    async fn list(&self, _: &str) -> Result<Vec<VersionMeta>, TransitError> {
+        Ok(Vec::new())
+    }
+}
+
+#[async_trait]
+impl SharePurge for Fakes {
+    async fn purge(&self, _: OffsetDateTime) -> Result<Purged, ShareError> {
+        self.0.note("purge shares".into());
+        Ok(Purged { bodies: 1, markers: 2 })
+    }
+}
+
+#[async_trait]
+impl SessionPurge for Fakes {
+    async fn delete_expired_sessions(&self, _: OffsetDateTime) -> Result<u64, RepoError> {
+        self.0.note("delete sessions".into());
+        Ok(3)
+    }
+}
+
+#[tokio::test]
+async fn the_workflows_run_on_a_dev_server() {
+    let Some(address) = address() else { return };
+    let client = temporal::connect(&address).await.expect("a connection");
+    temporal::ensure_namespace(&client).await.expect("the namespace");
+    let queue = format!("cityloom-test-{}", Uuid::new_v4());
+    let asked = Arc::new(Asked::default());
+    let fakes = Arc::new(Fakes(asked.clone()));
+    let feeds = ["one", "two", "three"].map(|name| Feed { id: format!("f-{name}"), url: name.into() }).to_vec();
+    let options = WorkerOptions::new(queue.clone())
+        .register_activities(TransitActivities { repo: fakes.clone(), api: Some(fakes.clone()), feeds })
+        .register_activities(ShareActivities { repo: fakes.clone() })
+        .register_activities(SessionActivities { repo: fakes })
+        .register_workflow::<TransitRefreshWorkflow>()
+        .and_then(|options| options.register_workflow::<SharePurgeWorkflow>())
+        .and_then(|options| options.register_workflow::<SessionCleanupWorkflow>())
+        .expect("registered")
+        .build();
+    let runtime = Runtime::from_current_tokio(Default::default()).expect("a runtime");
+    let worker = Worker::new(&runtime, client.clone(), options).expect("a worker");
+    let start = |name: &str| WorkflowStartOptions::new(queue.clone(), format!("{queue}-{name}")).run_timeout(Duration::from_secs(60)).build();
+
+    let mut summary = Summary::default();
+    worker
+        .run_until(async {
+            let transit = client.start_workflow(TransitRefreshWorkflow::run, (), start("transit")).await.expect("started");
+            summary = transit.get_result(Default::default()).await.expect("the transit refresh");
+            let shares = client.start_workflow(SharePurgeWorkflow::run, (), start("shares")).await.expect("started");
+            shares.get_result(Default::default()).await.expect("the share purge");
+            let sessions = client.start_workflow(SessionCleanupWorkflow::run, (), start("sessions")).await.expect("started");
+            sessions.get_result(Default::default()).await.expect("the session cleanup");
+        })
+        .await
+        .expect("the worker");
+
+    assert_eq!(summary, Summary { stored: 2, skipped: 0, failed: 1 });
+    assert_eq!(asked.most_at_once.load(Ordering::SeqCst), 1, "two feeds were fetched at once");
+    let expected = [
+        "latest f-one",
+        "download one",
+        "store f-one",
+        // Three attempts, then the next feed.
+        "latest f-two",
+        "download two",
+        "latest f-two",
+        "download two",
+        "latest f-two",
+        "download two",
+        "latest f-three",
+        "download three",
+        "store f-three",
+        "purge feeds",
+        "purge shares",
+        "delete sessions",
+    ];
+    assert_eq!(*asked.calls.lock().unwrap(), expected);
 }

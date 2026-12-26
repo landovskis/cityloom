@@ -86,6 +86,10 @@ db port="55432":
     fi
     echo "export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:$port/cityloom"
 
+# A Temporal server for local runs of the worker (needs the Temporal CLI): 127.0.0.1:7233, its web UI on :8233, nothing kept once stopped. Arguments go to `temporal server start-dev`.
+temporal *args:
+    temporal server start-dev {{args}}
+
 # Remove the Postgres that `just db` started.
 db-stop:
     docker rm -f cityloom-db
