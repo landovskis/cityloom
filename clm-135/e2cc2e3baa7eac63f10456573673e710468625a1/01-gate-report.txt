@@ -1,0 +1,45 @@
+The red gate's report:
+PASS red gate
+  new test: cityloom_transitmodel unittests src/lib.rs::schedule::tests::period_windows_and_day_kinds
+  new test: gtfs tests/gtfs.rs::agencies_and_routes_are_read
+  new test: gtfs tests/gtfs.rs::calendar_dates_add_and_remove_service
+  new test: gtfs tests/gtfs.rs::calendar_start_and_end_dates_limit_service
+  new test: gtfs tests/gtfs.rs::directions_are_counted_separately
+  new test: gtfs tests/gtfs.rs::frequencies_expand_exact_and_inexact
+  new test: gtfs tests/gtfs.rs::pattern_shape_follows_shapes_txt
+  new test: gtfs tests/gtfs.rs::patterns_group_trips_by_direction_and_stops
+  new test: gtfs tests/gtfs.rs::refuses_a_bad_time
+  new test: gtfs tests/gtfs.rs::refuses_a_dangling_stop_id
+  new test: gtfs tests/gtfs.rs::refuses_a_missing_column
+  new test: gtfs tests/gtfs.rs::refuses_a_missing_required_file
+  new test: gtfs tests/gtfs.rs::refuses_a_non_zip
+  new test: gtfs tests/gtfs.rs::refuses_a_week_start_that_is_not_monday
+  new test: gtfs tests/gtfs.rs::refuses_an_unknown_pattern
+  new test: gtfs tests/gtfs.rs::same_feed_and_week_give_the_same_answer
+  new test: gtfs tests/gtfs.rs::saturday_and_sunday_use_their_own_service
+  new test: gtfs tests/gtfs.rs::scheduled_time_between_stops
+  new test: gtfs tests/gtfs.rs::times_past_midnight_are_real_time
+  new test: gtfs tests/gtfs.rs::weekday_buses_per_hour_per_period
+
+The green gate's report at the head:
+PASS green gate
+  passes: cityloom_transitmodel unittests src/lib.rs::schedule::tests::period_windows_and_day_kinds
+  passes: gtfs tests/gtfs.rs::agencies_and_routes_are_read
+  passes: gtfs tests/gtfs.rs::calendar_dates_add_and_remove_service
+  passes: gtfs tests/gtfs.rs::calendar_start_and_end_dates_limit_service
+  passes: gtfs tests/gtfs.rs::directions_are_counted_separately
+  passes: gtfs tests/gtfs.rs::frequencies_expand_exact_and_inexact
+  passes: gtfs tests/gtfs.rs::pattern_shape_follows_shapes_txt
+  passes: gtfs tests/gtfs.rs::patterns_group_trips_by_direction_and_stops
+  passes: gtfs tests/gtfs.rs::refuses_a_bad_time
+  passes: gtfs tests/gtfs.rs::refuses_a_dangling_stop_id
+  passes: gtfs tests/gtfs.rs::refuses_a_missing_column
+  passes: gtfs tests/gtfs.rs::refuses_a_missing_required_file
+  passes: gtfs tests/gtfs.rs::refuses_a_non_zip
+  passes: gtfs tests/gtfs.rs::refuses_a_week_start_that_is_not_monday
+  passes: gtfs tests/gtfs.rs::refuses_an_unknown_pattern
+  passes: gtfs tests/gtfs.rs::same_feed_and_week_give_the_same_answer
+  passes: gtfs tests/gtfs.rs::saturday_and_sunday_use_their_own_service
+  passes: gtfs tests/gtfs.rs::scheduled_time_between_stops
+  passes: gtfs tests/gtfs.rs::times_past_midnight_are_real_time
+  passes: gtfs tests/gtfs.rs::weekday_buses_per_hour_per_period
