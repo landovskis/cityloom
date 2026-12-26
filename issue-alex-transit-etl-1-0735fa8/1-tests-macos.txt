@@ -1,0 +1,248 @@
+$ cargo test -p cityloom_transitmodel -p cityloom_transitmodel_builder -p cityloom_store -p cityloom_worker   # macOS, at f61d00d
+     Running unittests src/lib.rs
+test crypto::tests::an_unknown_version_is_a_format_error ... ok
+test accounts::tests::the_display_name_comes_from_name_then_username_then_the_first_time_name_then_the_provider ... ok
+test crypto::tests::a_sealed_value_opens_to_what_was_sealed ... ok
+test crypto::tests::debug_never_shows_key_bytes ... ok
+test crypto::tests::a_sealed_value_is_refused_under_another_row_column_or_data_key ... ok
+test crypto::tests::master_keys_need_the_current_one_listed_and_no_id_twice ... ok
+test crypto::tests::the_format_is_version_nonce_ciphertext_tag ... ok
+test crypto::tests::a_data_key_is_wrapped_under_the_current_master_key_and_bound_to_its_user ... ok
+test crypto::tests::the_lookup_hash_depends_on_provider_sub_and_key_and_separates_them ... ok
+test db::tests::errors_are_logged_by_a_static_name ... ok
+test db::copy::tests::a_timestamp_counts_from_2000 ... ok
+test crypto::tests::two_seals_of_one_value_differ ... ok
+test share::tests::a_share_is_kept_ninety_days ... ok
+test accounts::tests::the_storage_choice_is_none_until_chosen_and_can_change ... ok
+test accounts::tests::a_new_identity_makes_a_user_and_a_returning_one_signs_in_the_same_user ... ok
+test share::tests::a_token_is_43_characters_of_base64url_and_reads_back ... ok
+test accounts::tests::sessions_are_kept_touched_and_cleaned_up ... ok
+test accounts::tests::linking_to_a_user_deleted_meanwhile_is_gone_and_makes_nothing ... ok
+test share::tests::debug_never_shows_the_token ... ok
+test share::tests::anything_else_is_no_token ... ok
+test accounts::tests::identities_are_provider_and_sub_never_the_label_or_email ... ok
+test accounts::tests::deleting_removes_the_user_their_identities_and_their_sessions ... ok
+test share::tests::the_associated_data_names_the_row ... ok
+test accounts::tests::unlinking_refuses_the_last_identity_and_an_identity_of_someone_else ... ok
+test crypto::tests::a_sealed_value_with_any_byte_changed_is_refused ... ok
+test accounts::tests::linking_adds_an_identity_or_says_already_linked_or_conflict_and_changes_nothing_else ... ok
+test share::tests::the_lookup_and_the_body_key_depend_on_the_token_and_differ_from_each_other ... ok
+test work::tests::a_pull_goes_on_from_where_it_began ... ok
+test work::tests::a_record_with_no_row_is_accepted_and_takes_the_next_revision ... ok
+test work::tests::a_superseded_item_does_not_take_a_revision ... ok
+test work::tests::deleting_a_place_the_server_never_had_leaves_a_tombstone ... ok
+test work::tests::the_associated_data_names_the_kind_the_key_and_the_account ... ok
+test work::tests::the_wire_form_is_checked_for_what_the_server_must_know ... ok
+test work::tests::the_shared_truth_table_decides_every_case ... ok
+test work::tests::times_are_read_with_any_offset_and_written_in_utc_to_the_millisecond ... ok
+test share::tests::the_body_must_be_a_share_of_a_known_format_and_not_too_large ... ok
+test work::tests::a_batch_is_refused_whole_for_the_limit_it_passes ... ok
+test shutdown::shutdown_tests::sigterm_ends_the_wait ... ok
+test result: ok. 38 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+     Running tests/area_db.rs
+test remaking_an_area_that_is_not_kept_keeps_nothing ... ok
+test an_equal_or_older_importer_remakes_nothing ... ok
+test each_position_and_each_date_of_the_data_has_its_own_area ... ok
+test keeping_an_area_twice_leaves_the_first ... ok
+test a_newer_importer_remakes_the_tile_and_leaves_the_roads ... ok
+test an_area_comes_back_byte_for_byte ... ok
+test a_version_the_column_cannot_hold_is_corrupt_and_changes_nothing ... ok
+test deleting_an_account_leaves_the_areas ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+     Running tests/db.rs
+test the_background_migration_keeps_trying_while_the_database_is_down ... ok
+test two_programs_migrating_at_once_both_become_ready ... ok
+test the_background_migration_marks_a_reachable_database_ready ... ok
+test a_label_may_be_absent ... ok
+test a_user_and_identities_round_trip_through_the_sealed_columns ... ok
+test the_storage_choice_is_kept_and_a_missing_user_is_gone ... ok
+test a_refused_migration_run_leaves_the_database_free_for_the_other_program ... ok
+test a_value_moved_to_another_row_or_read_with_other_keys_is_corrupt_not_plaintext ... ok
+test sessions_are_kept_touched_and_expired_ones_deleted ... ok
+test deleting_a_user_leaves_no_row_in_any_table ... ok
+test an_identity_made_twice_is_a_duplicate_and_leaves_no_second_user ... ok
+test the_last_identity_is_never_removed_and_nobody_removes_another_users ... ok
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.56s
+     Running tests/no_plaintext.rs
+test no_row_holds_anything_the_person_signed_in_with ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+     Running tests/share_db.rs
+test the_checks_before_a_share_is_kept_have_indexes_that_skip_the_markers ... ok
+test only_the_creator_deletes_and_the_body_goes_with_it ... ok
+test deleting_a_share_that_has_expired_leaves_it_expired ... ok
+test a_live_share_whose_body_is_gone_is_corrupt ... ok
+test opening_an_expired_share_writes_only_when_a_body_is_left_to_drop ... ok
+test a_share_opens_with_its_token_only_and_comes_back_exactly ... ok
+test an_expired_share_is_refused_and_its_body_dropped_and_the_purge_forgets_it_a_year_on ... ok
+test a_body_moved_to_another_row_does_not_open ... ok
+test the_cap_counts_live_shares_and_a_gone_account_makes_none ... ok
+test an_account_makes_a_bounded_number_of_shares_a_day_deleted_ones_too ... ok
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.50s
+     Running tests/transit_db.rs
+test a_body_of_several_pieces_comes_back_unchanged ... ok
+test storing_the_same_version_twice_keeps_one_row ... ok
+test the_bytes_come_back_unchanged ... ok
+test a_version_inside_24_months_is_not_purged_even_when_it_is_not_the_newest ... ok
+test a_read_that_fails_part_way_is_not_kept ... ok
+test a_stored_version_is_known_and_listed_with_its_metadata ... ok
+test a_file_that_cannot_be_read_is_our_fault_and_nothing_is_kept ... ok
+test a_store_that_is_dropped_leaves_no_connection_behind ... ok
+test a_file_of_another_length_than_said_is_not_kept ... ok
+test purge_keeps_the_newest_version_of_a_feed_and_drops_old_ones ... ok
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.27s
+     Running tests/work_db.rs
+test a_milestone_has_its_own_kind_and_its_body_is_bound_to_it ... ok
+test a_project_profile_has_its_own_kind_and_its_body_is_bound_to_it ... ok
+test a_since_above_the_revision_is_resync_not_an_empty_page ... ok
+test a_late_arriving_old_edit_does_not_expire_its_tombstone_at_once ... ok
+test a_batch_that_breaks_a_limit_leaves_nothing_and_the_revision_where_it_was ... ok
+test a_record_pushed_comes_back_pulled_with_its_body_exactly ... ok
+test a_pull_does_not_write_the_users_row_unless_a_tombstone_is_old_enough_to_purge ... ok
+test a_deletion_is_a_tombstone_other_devices_pull_and_pull_from_zero_leaves_out ... ok
+test a_milestone_round_trips_as_one_large_record_and_is_sealed_under_its_own_kind ... ok
+test a_project_record_round_trips_and_is_sealed_under_its_own_kind ... ok
+test a_device_older_than_the_purge_is_told_to_resync_and_one_up_to_date_is_not ... ok
+test a_body_moved_to_another_place_or_account_does_not_open_and_the_rest_of_the_pull_is_served ... ok
+test the_sealed_body_of_a_project_is_bound_to_kind_project_and_its_id ... ok
+test a_bare_key_and_a_project_prefixed_key_are_distinct_rows ... ok
+test bodies_are_sealed_at_rest_and_the_overhead_is_what_the_limits_assume ... ok
+test migration_0003_applies_over_0002_rows_and_leaves_them_readable ... ok
+test migration_0004_applies_over_0003_rows_and_leaves_them_readable ... ok
+test migration_0008_applies_over_0007_rows_and_takes_the_standards_kind ... ok
+test presentation_and_photo_kinds_are_accepted ... ok
+test two_batches_at_once_for_one_place_accept_one_and_supersede_the_other ... ok
+test turning_storage_off_and_on_gives_a_new_epoch_and_a_device_that_missed_it_is_told_to_reset ... ok
+test turning_storage_off_deletes_the_copy_and_resets_the_revision_and_on_again_starts_clean ... ok
+test a_pull_from_zero_over_several_pages_is_not_told_to_start_over_by_a_tombstone_purged_meanwhile ... ok
+test deleting_the_account_deletes_the_work_and_rewrapping_the_key_leaves_it_readable ... ok
+test without_storage_on_every_call_is_refused_and_a_push_after_storage_off_writes_nothing ... ok
+test pages_hold_500_records_and_say_where_to_go_on ... ok
+test a_batch_that_replaces_bodies_with_tombstones_and_smaller_ones_brings_a_full_account_back_under_the_limit ... ok
+test the_account_limits_are_kept_over_many_batches ... ok
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.33s
+     Running unittests src/lib.rs
+test schedule::tests::period_windows_and_day_kinds ... ok
+test schedule::tests::periods_have_names_and_hourly_rates ... ok
+test tests::retention_is_24_calendar_months ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs
+test spool::tests::a_write_that_fails_is_our_fault_not_the_feeds ... ok
+test days::tests::dates_past_the_feeds_end_do_not_count ... ok
+test days::tests::an_ended_feed_of_exceptions_alone_uses_its_own_dates ... ok
+test days::tests::of_two_dates_the_holiday_is_passed_over ... ok
+test days::tests::an_even_number_of_dates_takes_the_upper_median ... ok
+test days::tests::the_usual_wednesday_is_picked ... ok
+test spool::tests::chunks_are_written_in_order_hashed_and_counted ... ok
+test days::tests::a_kind_with_no_service_has_no_date ... ok
+test days::tests::a_feed_that_has_ended_uses_its_own_dates ... ok
+test days::tests::a_holiday_wednesday_is_passed_over ... ok
+test tests::the_error_and_key_never_show_the_key ... ok
+test spool::tests::one_byte_over_the_cap_is_too_large ... ok
+test tests::the_committed_list_holds_the_25_feeds_with_agency_addresses ... ok
+test spool::tests::the_file_is_removed_with_the_download_or_an_unfinished_spool ... ok
+test days::tests::a_service_id_per_date_still_passes_over_the_holiday ... ok
+test reqwest_api::tests::a_download_announced_over_the_feed_cap_is_too_large ... ok
+test reqwest_api::tests::a_download_is_the_body_in_a_file ... ok
+test reqwest_api::tests::a_refused_cut_off_or_too_large_download_is_an_error_by_its_kind ... ok
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/gtfs.rs
+test a_damaged_entry_is_the_feeds_fault ... ok
+test a_duplicate_id_is_refused ... ok
+test a_service_no_calendar_file_has_gets_a_day_with_no_dates ... ok
+test a_nul_in_a_kept_trips_id_or_service_is_refused ... ok
+test a_service_of_calendar_dates_alone_has_no_weekly ... ok
+test a_network_knows_the_feed_it_was_read_from ... ok
+test a_pattern_has_a_service_day_for_each_service_with_a_kept_trip_in_it ... ok
+test a_byte_order_mark_and_quoted_commas_are_read ... ok
+test a_headway_trip_weighs_as_its_departures_when_the_dates_are_chosen ... ok
+test a_shape_comes_from_the_lowest_trip_id_that_has_one ... ok
+test a_route_with_no_agency_id_keeps_the_only_agency ... ok
+test a_stop_time_may_give_one_time_or_none ... ok
+test a_shape_is_held_once_for_the_patterns_that_use_it ... ok
+test a_stop_with_no_time_stays_without_one_and_a_trip_with_none_is_left_out ... ok
+test a_trip_that_names_no_shape_has_none ... ok
+test a_stop_id_is_held_once_for_the_patterns_that_call_at_it ... ok
+test a_stop_time_with_a_blank_stop_id_is_skipped ... ok
+test a_trip_keeps_its_service_and_its_headways ... ok
+test an_unwritable_scratch_directory_is_not_the_feeds_fault ... ok
+test a_nul_in_a_kept_id_or_name_is_refused ... ok
+test agencies_and_routes_are_read ... ok
+test added_and_removed_dates_are_sorted_and_the_last_row_of_a_date_wins ... ok
+test a_compressed_feed_reads_as_a_stored_one ... ok
+test an_arrival_before_the_first_departure_is_a_negative_offset ... ok
+test latin_1_names_are_refused ... ok
+test an_error_shows_only_the_start_of_a_long_value ... ok
+test directions_are_counted_separately ... ok
+test an_id_or_name_over_the_cap_is_refused ... ok
+test refuses_a_bad_date_a_zero_headway_and_a_feed_with_no_calendar ... ok
+test only_bus_routes_are_kept ... ok
+test only_the_services_of_kept_trips_count ... ok
+test refuses_a_missing_column ... ok
+test refuses_a_missing_required_file ... ok
+test patterns_sit_under_their_own_route ... ok
+test refuses_a_non_zip ... ok
+test calendar_start_and_end_dates_limit_service ... ok
+test every_error_shows_only_the_first_characters_of_a_long_value ... ok
+test refuses_a_bad_time ... ok
+test refuses_a_dangling_stop_id ... ok
+test frequencies_expand_exact_and_inexact ... ok
+test pattern_shape_follows_shapes_txt ... ok
+test patterns_group_trips_by_direction_and_stops ... ok
+test saturday_and_sunday_use_their_own_service ... ok
+test a_feed_over_a_limit_is_refused ... ok
+test scheduled_times_are_the_earliest_trips ... ok
+test times_past_midnight_are_real_time ... ok
+test same_feed_and_date_give_the_same_answer ... ok
+test calendar_dates_add_and_remove_service ... ok
+test timings_are_numbered_in_order_of_first_use_by_trip_id ... ok
+test trips_with_different_gaps_have_their_own_timings ... ok
+test trips_with_the_same_gaps_share_one_timing ... ok
+test rows_of_a_trip_may_be_spread_and_unordered ... ok
+test weekday_buses_per_hour_per_period ... ok
+test a_file_over_the_cap_of_small_records_is_read ... ok
+test stops_have_coordinates_and_only_used_ones_are_kept ... ok
+test coordinates_off_the_globe_are_refused ... ok
+test the_only_agency_id_given_to_a_route_is_charged_for_each ... ok
+test what_is_kept_from_all_the_files_shares_one_budget ... ok
+test shape_ids_and_used_points_are_charged_to_the_budget_and_stop_times_are_not ... ok
+test a_record_over_the_cap_is_refused_in_any_file ... ok
+test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.99s
+     Running tests/memory.rs
+test memory_does_not_grow_as_patterns_times_dates ... ok
+test memory_does_not_grow_with_the_rows_of_stop_times ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s
+     Running tests/refresh.rs
+test the_log_of_a_failed_refresh_names_the_feed_and_holds_no_key_or_address ... ok
+test a_new_version_is_kept_with_its_ids_our_hash_and_the_date_fetched ... ok
+test a_version_already_kept_is_skipped_and_not_downloaded ... ok
+test the_downloaded_file_is_removed_once_the_store_has_answered ... ok
+test downloads_go_to_the_agency_urls_and_never_to_transit_land ... ok
+test one_failing_feed_keeps_the_previous_version_and_the_others_run ... ok
+test a_full_refresh_of_the_committed_list_makes_one_transitland_call_per_feed ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs
+test transit::tests::the_next_run_in_winter_is_monday_0400_est_which_is_0900_utc ... ok
+test transit::tests::the_next_run_in_summer_is_monday_0400_edt_which_is_0800_utc ... ok
+test transit::tests::next_run_is_strictly_after_when_asked_at_the_exact_time ... ok
+test transit::tests::next_run_across_the_fall_back_week ... ok
+test tests::blank_values_are_unset ... ok
+test transit::tests::next_run_across_the_spring_forward_week ... ok
+test tests::a_transitland_key_is_trimmed_and_debug_hides_it ... ok
+test tests::the_refusal_of_a_database_url_never_holds_it ... ok
+test jobs::tests::the_first_purge_waits_for_the_database_to_be_ready_then_one_runs_each_day ... ok
+test jobs::tests::expired_sessions_are_deleted_once_the_database_is_ready_and_then_daily ... ok
+test tests::a_transit_key_adds_the_refresh_job ... ok
+test tests::without_a_usable_database_it_waits_to_be_stopped ... ok
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+     Running unittests src/main.rs
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/jobs_db.rs
+test started_it_deletes_expired_sessions_and_the_bodies_of_expired_shares ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.50s
+     Running tests/transit.rs
+test the_refresh_task_waits_for_ready_then_runs_on_the_next_monday ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

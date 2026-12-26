@@ -1,0 +1,3 @@
+$ after the rebase on main, at 0735fa8: just test-host -p (transitmodel, transitmodel_builder, store, worker, api)   # macOS
+454 passed, 0 failed
+bazel test (transit, store, worker), with DATABASE_URL: 15 of 15 pass

@@ -1,0 +1,11 @@
+# just verify (exit 0), at f61d00d
+  ui: every spec
+  integration: every spec
+  e2e: every spec
+  1 skipped
+  646 passed (5.0m)
+  39 passed (41.1s)
+  161 passed (1.9m)
+  ui: passed
+  integration: passed
+  e2e: passed
