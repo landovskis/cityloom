@@ -643,8 +643,6 @@ dependencies = [
  "cityloom_store",
  "cityloom_streetmodel_builder",
  "cityloom_streetsmodel",
- "cityloom_transitmodel",
- "cityloom_transitmodel_builder",
  "cookie",
  "flate2",
  "governor",
@@ -1012,6 +1010,20 @@ source = "git+https://github.com/landovskis/design-system?tag=v0.6.0#2a36b5dd6ae
 dependencies = [
  "forge_ui",
  "leptos",
+]
+
+[[package]]
+name = "cityloom_worker"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "cityloom_store",
+ "cityloom_transitmodel",
+ "cityloom_transitmodel_builder",
+ "time",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

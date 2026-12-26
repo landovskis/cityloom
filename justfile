@@ -64,12 +64,12 @@ test-host *crates:
         *) exec cargo test {{crates}} ;;
     esac
 
-# A type-check of the wasm-only code that the host tests do not compile: the workspace without the server, `cityloom_store`, `cityloom_streetmodel_builder` and `cityloom_transitmodel_builder`, or the crates given as `-p <crate>`.
+# A type-check of the wasm-only code that the host tests do not compile: the workspace without the API, `cityloom_store`, the worker, `cityloom_streetmodel_builder` and `cityloom_transitmodel_builder`, or the crates given as `-p <crate>`.
 test-wasm *crates:
     #!/usr/bin/env sh
     set -eu
     if [ -z "{{crates}}" ]; then
-        exec cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_api --exclude cityloom_store --exclude cityloom_streetmodel_builder --exclude cityloom_transitmodel_builder
+        exec cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_api --exclude cityloom_store --exclude cityloom_worker --exclude cityloom_streetmodel_builder --exclude cityloom_transitmodel_builder
     fi
     exec cargo build --target wasm32-unknown-unknown {{crates}}
 
@@ -150,7 +150,7 @@ format-check:
 # What the SonarCloud analysis reads, in target/sonar: the Rust coverage as LCOV (host tests only: the wasm-only code and the browser tests are not measured), and Clippy's findings as JSON. Sonar judges the findings, so lints are capped at warnings here; a build error still fails. Needs cargo-llvm-cov (`cargo install cargo-llvm-cov --locked`) and the llvm-tools component.
 sonar-reports:
     mkdir -p target/sonar
-    cargo llvm-cov --workspace --exclude cityloom_api --exclude cityloom_store --lcov --output-path target/sonar/lcov.info
+    cargo llvm-cov --workspace --exclude cityloom_api --exclude cityloom_store --exclude cityloom_worker --lcov --output-path target/sonar/lcov.info
     cargo clippy --workspace --message-format=json -- --cap-lints warn > target/sonar/clippy.json
 
 # Make a city's data, as its config cities/<city>.toml says (`just prepare montreal`; without a city, the known ones are listed): download its extract into data/ if it is not there, keep its roads (needs osmium-tool), import them once into the whole area's network, cut that along the city's grid into network tiles (`<x>_<y>.json`) in the city's folder of web/data (`metro` for Montréal, else `metro-<city>`) and pack them into data/<city>.citymodel. `--refresh` downloads a newer extract; `--extract <path>` reads another file instead. Runs `cityloom_streetmodel_builder prepare`; arguments go to it.

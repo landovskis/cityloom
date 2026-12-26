@@ -127,6 +127,7 @@ def risky(editors: Tuple[str, ...]) -> Tuple[Tuple[str, str], ...]:
     return (
         ("crates/cityloom_store/migrations/**", _STORED),
         ("crates/cityloom_store/**", f"the server ({_ACCOUNTS})"),
+        ("crates/cityloom_worker/**", "the background jobs"),
         ("crates/cityloom_api/**", f"the server ({_ACCOUNTS})"),
         *in_editor_crates(
             (

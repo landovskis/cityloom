@@ -1,5 +1,5 @@
-//! The transit feeds in the server: the weekly run of `cityloom_transitmodel_builder`'s refresh, and the purge after it.
-//! What is kept is `db/transit.rs`; nothing reads a feed here.
+//! The transit feeds: the weekly run of `cityloom_transitmodel_builder`'s refresh, and the purge after it.
+//! What is kept is `cityloom_store`'s `db/transit.rs`; nothing reads a feed here.
 use cityloom_transitmodel::{Feed, retention_cutoff};
 use cityloom_transitmodel_builder::{TransitRepo, TransitlandApi, refresh};
 use time::{Date, Duration, Month, OffsetDateTime, Time, Weekday};

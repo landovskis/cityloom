@@ -94,7 +94,6 @@ cityloom_integration_tests(
         "data_mount",
         "providers",
         "static_files",
-        "transit",
         "unavailable",
     ],
 )

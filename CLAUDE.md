@@ -111,5 +111,7 @@ Folder-level `CLAUDE.md` files hold the details of each area and load when you w
 - `cityloom_shared/src/shared/CLAUDE.md`: Shared kernel (`cityloom_shared/src/shared/`)
 - `src/account/CLAUDE.md`: Account slice (`src/account/`)
 - `streets/cityloom_streetmodel_builder/CLAUDE.md`: `cityloom_streetmodel_builder`
-- `cityloom_server/CLAUDE.md`: `cityloom_server`
+- `cityloom_api/CLAUDE.md`: `cityloom_api`, the server
+- `cityloom_store/CLAUDE.md`: `cityloom_store`, what the API and the worker share
+- `cityloom_worker/CLAUDE.md`: `cityloom_worker`, the background jobs
 - `tests/e2e/CLAUDE.md`: End-to-end tests (`tests/e2e/`)

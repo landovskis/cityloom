@@ -1,14 +1,11 @@
 //! Sessions: a random token in a cookie, its SHA-256 in the database, thirty days sliding.
-use std::sync::Arc;
-
 use base64::Engine;
 use cookie::{Cookie, SameSite};
 use sha2::{Digest, Sha256};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use cityloom_store::accounts::{Repo, RepoError, SessionPurge};
-use cityloom_store::clock::Clock;
+use cityloom_store::accounts::{Repo, RepoError};
 use cityloom_store::crypto::random_bytes;
 
 pub const COOKIE: &str = "__Host-cityloom-session";
@@ -75,28 +72,10 @@ pub async fn end(repo: &dyn Repo, token: &str) -> Result<(), RepoError> {
     repo.delete_session(&hash(token)).await
 }
 
-pub async fn cleanup(repo: &dyn SessionPurge, now: OffsetDateTime) -> Result<u64, RepoError> {
-    repo.delete_expired_sessions(now).await
-}
-
-pub fn spawn_cleanup(repo: Arc<dyn SessionPurge>, clock: Arc<dyn Clock>) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
-        let mut every_day = tokio::time::interval(std::time::Duration::from_secs(24 * 3600));
-        loop {
-            every_day.tick().await; // the first tick is at once: that is the start-up pass
-            match cleanup(&*repo, clock.now()).await {
-                Ok(n) => tracing::info!(deleted = n, "expired sessions removed"),
-                Err(e) => tracing::warn!(%e, "expired sessions could not be removed"),
-            }
-        }
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use cityloom_store::accounts::{IdentityInput, MemoryRepo};
-    use cityloom_store::clock::FixedClock; // only the type: `advance` is its own method, and an unused `Clock` import fails `-D warnings`
     use cityloom_store::crypto::LookupKey;
     use std::sync::Arc;
 
@@ -174,24 +153,5 @@ mod tests {
         assert!(!c.contains("Domain"), "{c}");
         let gone = removal().to_string();
         assert!(gone.contains("Max-Age=0") && gone.contains("Path=/") && gone.contains("Secure"), "{gone}");
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn expired_rows_are_deleted_at_start_up_and_daily() {
-        let (r, u) = repo_with_user().await;
-        let clock = Arc::new(FixedClock::new(t0()));
-        r.create_session([1; 32], u, t0() - time::Duration::days(40), t0() - time::Duration::days(10)).await.unwrap();
-        r.create_session([2; 32], u, t0(), t0() + time::Duration::days(1) - time::Duration::hours(1)).await.unwrap();
-        let handle = spawn_cleanup(r.clone(), clock.clone());
-        tokio::task::yield_now().await;
-        tokio::task::yield_now().await;
-        assert_eq!(r.session(&[1; 32]).await.unwrap(), None, "at start-up");
-        assert!(r.session(&[2; 32]).await.unwrap().is_some());
-        clock.advance(time::Duration::days(1));
-        tokio::time::advance(std::time::Duration::from_secs(24 * 3600 + 1)).await;
-        tokio::task::yield_now().await;
-        tokio::task::yield_now().await;
-        assert_eq!(r.session(&[2; 32]).await.unwrap(), None, "a day later");
-        handle.abort();
     }
 }

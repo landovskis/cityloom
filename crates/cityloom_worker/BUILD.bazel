@@ -1,0 +1,56 @@
+load(
+    "//bazel:crate.bzl",
+    "cityloom_binary",
+    "cityloom_integration_tests",
+    "cityloom_library",
+    "cityloom_unit_test",
+)
+
+_DEPS = [
+    "//crates/cityloom_store",
+    "//crates/transit/cityloom_transitmodel",
+    "//crates/transit/cityloom_transitmodel_builder",
+]
+
+cityloom_library(
+    name = "lib",
+    crate_name = "cityloom_worker",
+    hub = "crates",
+    deps = [dep + ":lib" for dep in _DEPS],
+)
+
+# What the deployed program is built from.
+cityloom_library(
+    name = "server",
+    crate_name = "cityloom_worker",
+    hub = "crates_server",
+    deps = [dep + ":server" for dep in _DEPS],
+)
+
+cityloom_binary(
+    name = "cityloom_worker",
+    crate_name = "cityloom_worker",
+    hub = "crates",
+    deps = [
+        ":lib",
+        "//crates/cityloom_store:lib",
+    ],
+)
+
+cityloom_binary(
+    name = "cityloom_worker_release",
+    crate_name = "cityloom_worker",
+    hub = "crates_server",
+    deps = [
+        ":server",
+        "//crates/cityloom_store:server",
+    ],
+)
+
+cityloom_unit_test(
+    name = "unit",
+    lib = ":lib",
+)
+
+# No database: the jobs are tested against fakes.
+cityloom_integration_tests(lib = ":lib")

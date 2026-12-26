@@ -76,6 +76,7 @@ cityloom_unit_test(
         "//crates/cityloom_report_pdf:guard_inputs",
         "//crates/cityloom_api:guard_inputs",
         "//crates/cityloom_store:guard_inputs",
+        "//crates/cityloom_worker:guard_inputs",
         "//crates/cityloom_shared:guard_inputs",
         "//crates/cityloom_shared:sources",
         "//crates/cityloom_shell:guard_inputs",
