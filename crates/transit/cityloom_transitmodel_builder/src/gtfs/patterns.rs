@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use cityloom_transitmodel::{DayKind, Headway, Period, Route, SampledDates, ServiceDay, ServicePattern, Stop, Timing, Trip};
 
-use super::GtfsError;
-use super::read::Trips;
+use super::read::{Trips, too_large};
+use super::{GtfsError, Limits};
 use crate::days::Calendar;
 
 /// The files the stop times are split into, so that about one part in this many is in memory at a time.
@@ -211,6 +211,24 @@ impl Patterns {
 
     pub fn used_shapes(&self) -> BTreeSet<u32> {
         self.0.values().filter_map(|folded| folded.shape.map(|(_, shape)| shape)).collect()
+    }
+
+    /// Refuses patterns that are too much to keep between them: each pattern's stops and shape are kept for it alone, so
+    /// a long shape or list of stops that many patterns repeat multiplies.
+    pub fn check_size(&self, shapes: &HashMap<u32, Arc<[(f64, f64)]>>, limits: &Limits) -> Result<(), GtfsError> {
+        let (mut points, mut stops) = (0usize, 0usize);
+        for ((_, _, called), folded) in &self.0 {
+            stops = stops.saturating_add(called.len());
+            let shape = folded.shape.and_then(|(_, shape)| shapes.get(&shape));
+            points = points.saturating_add(shape.map_or(0, |shape| shape.len()));
+        }
+        if points > limits.pattern_shape_points {
+            return Err(too_large("shapes.txt", "pattern_shape_points"));
+        }
+        if stops > limits.pattern_stops {
+            return Err(too_large("stop_times.txt", "pattern_stops"));
+        }
+        Ok(())
     }
 
     /// The departures of each service, over all the patterns.

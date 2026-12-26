@@ -62,6 +62,10 @@ pub struct Limits {
     pub stop_time_rows: usize,
     /// The rows with a stop of one kept trip in `stop_times.txt`.
     pub trip_calls: u32,
+    /// The points of the shapes of all the patterns, a shape counted once for each pattern that follows it.
+    pub pattern_shape_points: usize,
+    /// The stops of all the patterns, a stop counted once for each time a pattern calls there.
+    pub pattern_stops: usize,
     /// The services of the kept trips; choosing the dates looks at each on up to 1,584 dates.
     pub services: usize,
 }
@@ -76,6 +80,8 @@ impl Default for Limits {
             stop_time_rows: 50_000_000,
             trip_calls: 5_000,
             services: 100_000,
+            pattern_shape_points: 10_000_000,
+            pattern_stops: 1_000_000,
         }
     }
 }
@@ -104,6 +110,7 @@ pub fn transform_within(zip: &Path, scratch: &Path, from: Date, feed: &Feed, lim
     let buckets = read::stop_times(&mut zip, own.path(), &stops, &trips)?;
     let folded = patterns::fold(buckets, &trips, &frequencies)?;
     let shapes = read::shapes(&mut zip, &shape_ids, &folded.used_shapes())?;
+    folded.check_size(&shapes, limits)?;
     let stops = read::used_stops(&stops, &folded.used_stops())?;
     let dates = sample_dates(&calendar, &folded.departures_by_service(&trips.services), from);
     folded.put_under(&mut routes, &trips.services, &stops, &shapes, &calendar, dates)?;

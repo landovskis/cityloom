@@ -836,6 +836,21 @@ fn a_feed_over_a_limit_is_refused() {
 }
 
 #[test]
+fn a_feed_whose_patterns_hold_too_many_shape_points_or_stops_between_them_is_refused() {
+    let mut files = Files::new();
+    files.set("trips.txt", "route_id,service_id,trip_id,direction_id,shape_id\nR1,WK,T1,0,S1\nR1,WK,T2,1,S1\n");
+    files.append("stop_times.txt", "T1,06:00:00,06:00:00,A,1\nT1,06:10:00,06:10:00,B,2\nT2,07:00:00,07:00:00,B,1\nT2,07:10:00,07:10:00,A,2\n");
+    files.set("shapes.txt", "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\nS1,45.0,-73.0,1\nS1,45.1,-73.1,2\n");
+    // Two patterns of two stops each, both along the one shape of two points: it counts for each.
+    let exact = Limits { pattern_shape_points: 4, pattern_stops: 4, ..Limits::default() };
+    assert!(within(&files, &exact).is_ok());
+    assert_eq!(within(&files, &Limits { pattern_shape_points: 3, ..exact }).err(), too_large("shapes.txt"));
+    assert_eq!(within(&files, &Limits { pattern_stops: 3, ..exact }).err(), too_large("stop_times.txt"));
+    let limits = Limits::default();
+    assert_eq!((limits.pattern_shape_points, limits.pattern_stops), (10_000_000, 1_000_000));
+}
+
+#[test]
 fn a_zip_that_unpacks_to_more_than_the_cap_over_all_its_files_is_refused() {
     let mut files = Files::new();
     files.ab("WK", "T1", 6 * H);

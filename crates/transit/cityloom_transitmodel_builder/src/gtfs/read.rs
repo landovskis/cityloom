@@ -120,7 +120,7 @@ fn read_failure(file: &str, error: &io::Error) -> GtfsError {
     }
 }
 
-fn too_large(file: &str, limit: &str) -> GtfsError {
+pub(super) fn too_large(file: &str, limit: &str) -> GtfsError {
     tracing::warn!(file, limit, "the feed is over a limit");
     GtfsError::TooLarge { file: file.to_string() }
 }
