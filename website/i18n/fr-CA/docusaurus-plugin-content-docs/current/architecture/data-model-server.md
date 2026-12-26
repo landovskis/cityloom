@@ -234,7 +234,7 @@ navigateur; un enregistrement `project` est l’entrée du projet dans `cityloom
 
 - `key` est la clé de transmission. Pour `street`, `junction`, `rule`, `area`, `milestone`, `presentation`, `photo` et `standards`, un enregistrement du
   premier projet, dont l’identifiant est `first`, garde sa clé nue, et un enregistrement de tout autre projet a
-  `<project>:<key>` (`crates/cityloom_editor/src/shared/project_id.rs`). La clé d’un enregistrement `project` est
+  `<project>:<key>` (`crates/cityloom_shared/src/shared/project_id.rs`). La clé d’un enregistrement `project` est
   l’identifiant même du projet, pour tout projet. Une clé compte de 1 à 200 caractères parmi les lettres, les chiffres
   et `~_.:-` (`src/work.rs`, `valid_key`).
 - `rev` est la révision du compte quand la ligne a changé pour la dernière fois. `users.work_rev` est le compteur :

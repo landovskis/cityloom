@@ -23,7 +23,7 @@ st-your-changes = Vos modifications
 st-transit-heading = Priorité au transport en commun
 st-about-street = À propos de cette rue
 
-# Le catalogue : les genres d’éléments, les modes et les groupes du menu d’ajout (src/shared/catalogue.rs).
+# Le catalogue : les genres d’éléments, les modes et les groupes du menu d’ajout (shared/catalogue.rs).
 kind-sidewalk = Trottoir
 kind-planting = Bande plantée
 kind-bike = Piste cyclable
@@ -100,7 +100,7 @@ failing =
        *[other] { $n } vérifications échouent
     }
 
-# Le tour de la coupe : titre, titre de la fenêtre, cartouche, historique, menu d’ajout, horloge et accueil (src/street/view/page.rs).
+# Le tour de la coupe : titre, titre de la fenêtre, cartouche, historique, menu d’ajout, horloge et accueil (street/view/page.rs).
 header-between = entre
 header-and = et
 header-steps = Le long de la rue
@@ -150,11 +150,11 @@ day-su = dim.
 welcome-text = Ajoutez un élément, puis faites-le glisser pour le réorganiser. La largeur est fixe; un élément qui ne rentre pas devient orange.
 welcome-dismiss = Compris
 
-# Le dessin de la coupe (src/street/view/mod.rs).
+# Le dessin de la coupe (street/view/mod.rs).
 view-iso-label = Éditeur de la rue, vue 2,5D
-# La vue du dessin, la coupe ou la rue en 2,5D (src/street/vm/mod.rs, src/street/view/page.rs).
+# La vue du dessin, la coupe ou la rue en 2,5D (street/vm/mod.rs, street/view/page.rs).
 
-# The Transit Priority Atlas measures, by lowercase code (src/shared/atlas.rs).
+# The Transit Priority Atlas measures, by lowercase code (shared/atlas.rs).
 atlas-a1-name = Rues de transport en commun
 atlas-a2-name = Voies de transport en commun
 atlas-a3-name = Rues de transport en commun et d’accès direct
@@ -190,11 +190,11 @@ atlas-w-d-note = L’Atlas la présente comme étant en développement, et un pr
 atlas-w-f-name = Tarification routière à tarif fixe
 atlas-w-f-note = L’Atlas la présente comme étant en développement, et un prix a besoin d’une ville et d’une demande pour agir.
 
-# Ce qui manque à une mesure reconnue (src/street/model/measures.rs).
+# Ce qui manque à une mesure reconnue (street/model/measures.rs).
 problem-narrow-lane = Une voie d’autobus mesure { $width }{ "\u00A0" }mm de large, alors qu’une voie de transport en commun en exige { $min }{ "\u00A0" }mm
 problem-no-platform = Les voies centrales ont besoin d’un terre-plein ou d’un quai à côté pour les arrêts
 
-# Les matériaux, les bordures et les sens du catalogue (src/shared/catalogue.rs).
+# Les matériaux, les bordures et les sens du catalogue (shared/catalogue.rs).
 material-asphalt = Asphalte
 material-concrete = Béton
 material-permeable = Revêtement perméable
@@ -214,7 +214,7 @@ curb-island = Îlot d’embarquement d’autobus
 direction-away = S’éloigne de vous
 direction-toward = Vient vers vous
 
-# Le panneau de l’élément sélectionné (src/street/view/inspector.rs).
+# Le panneau de l’élément sélectionné (street/view/inspector.rs).
 inspector-sub = { $width } de large · { $at } sur { $total } à partir de la gauche
 inspector-sub-timed = { $width } de large · { $at } sur { $total } à partir de la gauche · { $time }
 inspector-width = Largeur
@@ -247,9 +247,9 @@ inspector-curb = Bordure
 inspector-curb-note = Le rebord surélevé, s’il y en a un.
 inspector-curb-none = Aucune (au ras du sol)
 
-# Les sigles des éléments, là où le nom ne tient pas (src/shared/catalogue.rs).
+# Les sigles des éléments, là où le nom ne tient pas (shared/catalogue.rs).
 
-# Le dessin de la coupe (src/street/svg.rs).
+# Le dessin de la coupe (street/view/iso/mod.rs).
 svg-too-wide = { $length } de trop
 svg-iso-label = { $name } en 2,5D, sur un tronçon de { $length }. { $count ->
         [one] { $count } élément
@@ -264,7 +264,7 @@ svg-iso-label-joint = { $name } en 2,5D, sur un tronçon de { $length } centré 
        *[other] { $count } éléments
     }.
 
-# Ce que le modèle dit avoir fait, mis en mots par `text::say` (src/street/model/mod.rs) : la liste des modifications et ce qui est annoncé après une modification.
+# Ce que le modèle dit avoir fait, mis en mots par `text::say` (street/model/mod.rs) : la liste des modifications et ce qui est annoncé après une modification.
 rev-earlier = Modifications antérieures
 rev-reset = Retour à l’état existant
 rev-add = Ajout : { $kind }
@@ -297,12 +297,12 @@ check-detail-side-bad = Une voie circule à contre-sens de la circulation, qui s
 side-word-right = à droite
 side-word-left = à gauche
 
-# Une rue piétonne (src/street/model/mod.rs, src/street/view/page.rs, src/street/vm/mod.rs).
+# Une rue piétonne (street/model/mod.rs, street/view/page.rs, street/vm/mod.rs).
 make-pedestrian-button = Rendre piétonne
 make-pedestrian-hint = Chaque voie de circulation, espace de stationnement, zone de chargement, voie réservée ou accotement devient le genre d’élément choisi.
 transform-button = Transformer
 transform-transit-hint = Réorganisez la rue selon l’une de ces mesures pour le transport en commun. Chacune reconstruit la chaussée en une seule modification annulable.
-# La boîte de dialogue Transformer (src/street/view/transform.rs) : titre, boutons, aperçu et familles de l’Atlas des mesures de transport en commun.
+# La boîte de dialogue Transformer (street/view/transform.rs) : titre, boutons, aperçu et familles de l’Atlas des mesures de transport en commun.
 transform-dialog-title = Transformer cette rue
 transform-close = Fermer
 transform-cancel = Annuler
@@ -331,7 +331,7 @@ check-access-ped-ok = Les trottoirs offrent un passage continu de { $amount } ou
 check-access-ped-bad = Aucun trottoir continu de { $amount } ou plus
 check-detail-no-edges-pedestrian = Pas de chaussée, donc pas de trottoir exigé
 
-# Là où la rue change le long de sa longueur (src/street/model/zones.rs) : une limite déplacée, et pourquoi elle ne peut pas l’être.
+# Là où la rue change le long de sa longueur (street/model/zones.rs) : une limite déplacée, et pourquoi elle ne peut pas l’être.
 # `to` se compte depuis l’extrémité gauche du plan.
 rev-boundary-move = Changement le long de la rue déplacé à { $to }
 boundary-refused-elsewhere = Les changements le long de cette rue ont été tracés sur une rue d’une autre longueur ou depuis son autre extrémité : on ne peut pas les déplacer ici.
@@ -343,7 +343,7 @@ pick-refused-too-short = Un tronçon doit mesurer au moins { $min }.
 pick-refused-outside = Cette position est hors de la rue.
 pick-refused-dragging = Terminez le glissement avant de choisir un autre tronçon.
 pick-refused-no-boundary = Aucune limite entre tronçons aux extrémités du tronçon choisi.
-# Ce qui est dit du tronçon choisi sur le plan (src/street/vm/text.rs, picked_said); positions depuis l’extrémité gauche du plan.
+# Ce qui est dit du tronçon choisi sur le plan (street/vm/text.rs, picked_said); positions depuis l’extrémité gauche du plan.
 stretch-picked = De { $from } à { $to }, { $length } de long.
 stretch-picked-differs = De { $from } à { $to }, { $length } de long : { $what }.
 stretch-whole = Toute la rue, { $length } de long.
@@ -360,18 +360,18 @@ edit-missed = Aucun changement de { $from } à { $to } : ce tronçon est sans { 
 # Le nom du plan pour un lecteur d’écran, et la ligne sous le plan qui nomme le tronçon choisi.
 st-plan-label = La rue de sa première extrémité à sa dernière, { $length } de long
 st-stretch = De { $from } à { $to } · { $length } de long
-# Où se trouve le point du plan au clavier, dit tant qu’il se déplace seul (src/street/vm/text.rs, point_said).
+# Où se trouve le point du plan au clavier, dit tant qu’il se déplace seul (street/vm/text.rs, point_said).
 st-point = À { $at }
-# Le nom du point du plan au clavier, un curseur (src/street/view/plan/component.rs).
+# Le nom du point du plan au clavier, un curseur (street/view/plan/component.rs).
 st-plan-point-label = Point le long de la rue
 stretches-elsewhere = Les changements le long de cette rue ont été tracés lorsqu’elle mesurait { $drawn }; ici, elle mesure { $loaded }.
 check-curb-in = { $check } : { $instance }
 check-stop-in = { $check } : { $instance }
 check-stretch-in = { $check } { $stretch }
-# Le plan (src/street/view/plan/) : la marque d’une extrémité de la rue coupée par le bord de la carte.
+# Le plan (street/view/plan/) : la marque d’une extrémité de la rue coupée par le bord de la carte.
 plan-cut = Coupée par le bord de la carte
 
-# La liste des éléments (src/street/view/piece_list.rs).
+# La liste des éléments (street/view/piece_list.rs).
 st-pieces-heading = Éléments de la rue
 st-pieces-label = Éléments, de gauche à droite
 
@@ -437,7 +437,7 @@ check-detail-transition-room-ok = Chaque transition tient dans son tronçon.
 check-detail-lane-drop = Une voie se termine sans voie voisine où s’insérer.
 check-detail-lane-drop-ok = Chaque voie qui se termine peut s’insérer.
 
-# Usages du bord de rue (src/street/model/curb.rs) : les usages le long de la voie de bordure d’une rue, ce que le modèle dit avoir fait, et pourquoi il refuse.
+# Usages du bord de rue (street/model/curb.rs) : les usages le long de la voie de bordure d’une rue, ce que le modèle dit avoir fait, et pourquoi il refuse.
 curb-use-parking = Stationnement
 curb-use-loading = Zone de chargement
 curb-use-tree = Fosse d’arbre
@@ -458,7 +458,7 @@ curb-refused-too-long = Cet usage dépasserait l’extrémité de la rue.
 curb-refused-time-windows = Cette voie change selon l’heure de la journée : on ne peut pas la diviser en usages.
 curb-refused-dragging = Terminez le glissement avant de modifier le bord de rue.
 
-# Les vérifications des usages du bord de rue (src/street/model/curb.rs).
+# Les vérifications des usages du bord de rue (street/model/curb.rs).
 curb-instance = { $use } à { $at }, { $side }
 check-label-curb-length = Usages du bord de rue assez longs
 check-label-curb-lane = Usages du bord de rue sur une voie
@@ -477,7 +477,7 @@ check-detail-curb-bike-ok = Aucun usage ne donne sur une piste cyclable.
 check-detail-curb-sidewalk = La terrasse laisse { $have } de trottoir; il en faut { $need } ou plus.
 check-detail-curb-sidewalk-ok = Chaque terrasse laisse de la place sur le trottoir.
 
-# Les bandes du bord de rue et leurs commandes (src/street/view/curb_strip.rs, src/street/view/curb_tools.rs).
+# Les bandes du bord de rue et leurs commandes (street/view/curb_strip.rs, street/view/curb_tools.rs).
 curb-gap = Libre
 curb-cell = { $name }, de { $from } à { $to }, { $length } de long, { $n } sur { $total }
 curb-cell-failing = Ne passe pas une vérification. Voir les vérifications.
@@ -492,7 +492,7 @@ st-curb-length = Longueur ({ $unit })
 st-curb-add = Ajouter un usage
 st-curb-remove = Retirer un usage
 
-# Arrêts de transport en commun (src/street/model/stop.rs).
+# Arrêts de transport en commun (street/model/stop.rs).
 stop-kind-curb = Arrêt au trottoir
 stop-kind-bulb = Avancée de trottoir
 stop-kind-island = Îlot d’embarquement
@@ -506,7 +506,7 @@ rev-stop-resize = Longueur modifiée à { $at } : { $kind }
 rev-stop-move = Arrêt déplacé à { $at } : { $kind }
 rev-stop-remove = Arrêt retiré à { $at } : { $kind }
 
-# Les vérifications des arrêts de transport en commun (src/street/model/stop.rs).
+# Les vérifications des arrêts de transport en commun (street/model/stop.rs).
 stop-instance = { $kind } à { $at }, { $side }
 stop-instance-named = { $name } ({ $kind }, { $at })
 check-label-stop-lane = Voie pour l’autobus aux arrêts
@@ -540,7 +540,7 @@ check-detail-stop-junction-mouth = Un autobus à l’arrêt se trouverait à { $
 check-detail-stop-junction-inside = L’arrêt empiète sur l’intersection.
 check-detail-stop-junction-ok = Chaque arrêt est dégagé de l’intersection.
 
-# Les rangées d’arrêts et leurs commandes (src/street/vm/row.rs, src/street/view/stop_tools.rs, src/street/model/stop.rs).
+# Les rangées d’arrêts et leurs commandes (street/vm/row.rs, street/view/stop_tools.rs, street/model/stop.rs).
 stop-label = { $kind }
 stop-label-named = { $name } ({ $kind })
 stop-label-sheltered = { $label }, avec abribus
@@ -608,7 +608,7 @@ check-detail-green-continuity-ok = Chaque noue végétalisée est continue.
 check-detail-green-stop = Il se trouve sur le quai de cet arrêt : { $stop }. Les arbres et les plantations restent à l’écart de l’endroit où l’on embarque.
 check-detail-green-stop-ok = Aucun arbre ni aucune plate-bande ne se trouve sur le quai d’un arrêt.
 
-# La rangée des arbres et plantations, ses commandes et ce que dit la coupe (src/street/view/green_strip.rs, src/street/view/green_tools.rs).
+# La rangée des arbres et plantations, ses commandes et ce que dit la coupe (street/view/green_strip.rs, street/view/green_tools.rs).
 green-cell = { $name }, de { $from } à { $to }, { $length } de long, { $n } sur { $total }
 green-choose-element = Choisissez d’abord un arbre ou une plantation.
 green-host-choice = { $kind }, { $width }
@@ -630,7 +630,7 @@ st-green-width = Largeur ({ $unit })
 st-green-change = Modifier
 st-green-remove = Retirer
 
-# Noms et refus d’un plateau surélevé ou d’un passage surélevé (src/street/model/calming.rs).
+# Noms et refus d’un plateau surélevé ou d’un passage surélevé (street/model/calming.rs).
 calming-kind-table = Plateau surélevé
 calming-kind-crossing = Passage piéton surélevé
 calming-kind-chicane = Chicane
@@ -650,7 +650,7 @@ rev-calming-resize = Longueur modifiée à { $at } : { $kind }
 rev-calming-move = Déplacement : { $kind } à { $at }
 rev-calming-remove = Retrait : { $kind } à { $at }
 rev-chicane-first = Côté de départ modifié : { $kind } à { $at }
-# Ce que la dernière modification a changé à la rue (src/street/vm/impact.rs et la fiche de l’onglet Incidence).
+# Ce que la dernière modification a changé à la rue (street/vm/impact.rs et la fiche de l’onglet Incidence).
 st-impact-heading = Dernière modification
 st-impact-empty = Aucune modification pour l’instant. Modifiez la rue pour voir son effet sur l’espace et sur les vérifications.
 impact-no-effect = Aucun effet sur l’espace ni sur les vérifications
@@ -683,7 +683,7 @@ impact-verdict-mixed =
     }.
 impact-verdict-unchanged = Aucun changement dans les vérifications.
 
-# Modèles de rue (src/street/model/templates.rs, src/street/view/page.rs, src/street/vm/mod.rs).
+# Modèles de rue (street/model/templates.rs, street/view/page.rs, street/vm/mod.rs).
 rev-template = Modèle : { $name }
 template-commercial = Rue commerciale
 template-school = Rue scolaire
@@ -704,7 +704,7 @@ template-refused-freeway = Le modèle « { $name } » ne peut pas s’appliquer 
 template-refused-narrow = Le modèle « { $name } » demande une rue d’au moins { $min } de largeur. Cette rue mesure { $row } de largeur.
 template-refused-wide = Le modèle « { $name } » ne peut pas servir une rue de plus de { $max } de largeur. Cette rue mesure { $row } de largeur.
 
-# Les vérifications des éléments surélevés (src/street/model/calming.rs).
+# Les vérifications des éléments surélevés (street/model/calming.rs).
 calming-instance = { $kind } à { $at }
 calming-instance-stretch = { $kind } à { $at }, dans le tronçon { $stretch }
 check-calming-in = { $check } : { $instance }
@@ -729,7 +729,7 @@ check-detail-chicane-length = Une chicane de { $length } est trop courte : il lu
 check-label-calming-lane = Chicanes sans voie d’autobus ni piste cyclable
 check-detail-calming-lane = Une chicane rétrécit la chaussée à un seul passage : une voie d’autobus ou une piste cyclable ne peut pas la traverser.
 check-detail-calming-lane-ok = Aucune chicane ne traverse une voie d’autobus ou une piste cyclable.
-# La bande, les commandes et les mots dits en choisissant un élément surélevé (src/street/view/calming_strip.rs, calming_tools.rs).
+# La bande, les commandes et les mots dits en choisissant un élément surélevé (street/view/calming_strip.rs, calming_tools.rs).
 check-detail-filter-length = Un filtre modal de { $length } est trop court : il lui faut { $min } ou plus.
 check-label-calming-filter-bus = Filtres modaux sans voie d’autobus
 check-detail-filter-bus = Un filtre modal bloque la circulation motorisée : une voie d’autobus ne peut pas le traverser.
@@ -753,7 +753,7 @@ st-calming-first-left = Gauche
 st-calming-first-right = Droite
 st-calming-remove = Retirer un élément surélevé
 
-# Les sources d’une règle (src/shared/sources.rs, #78), sous une vérification des pages de la rue et de l’intersection et dans le rapport.
+# Les sources d’une règle (shared/sources.rs, #78), sous une vérification des pages de la rue et de l’intersection et dans le rapport.
 src-summary = Source : { $status }
 src-confidence-placeholder = provisoire, sans source
 src-confidence-unchecked = citée, chiffres non vérifiés
@@ -784,7 +784,7 @@ src-applies-atlas = Mesures de priorité au transport en commun : la boîte de d
 src-atlas-junction-label = Priorité au transport en commun aux intersections
 src-applies-atlas-junction = Mesures de priorité au transport en commun à une intersection : les codes et les noms des mesures que peut avoir une approche (voies de dépassement, portes pour autobus et autres) viennent de la boîte à outils de l’Atlas. Ce que chacune fait ici est un paramètre provisoire de CityLoom, et non les indications de l’Atlas.
 
-# Objectifs de conception guidés (src/shared/goals.rs, src/shared/goals_view.rs).
+# Objectifs de conception guidés (shared/goals.rs, shared/goals_view.rs).
 goal-heading = Objectifs guidés
 goal-legend = Objectif d’aménagement
 goal-none = Aucun objectif
@@ -854,7 +854,7 @@ add-green-no-host = Les arbres et les plantations demandent un élément hors de
 add-calming-no-anchor = Les deux extrémités de cette rue sont coupées par le bord de la carte : on ne peut pas y placer d’éléments d’apaisement de la circulation.
 green-refused-no-anchor = Les deux extrémités de cette rue sont coupées par le bord de la carte : on ne peut pas y placer d’arbres ni de plantations.
 
-# Ce qui distingue deux conceptions d’une rue (src/street/model/compare.rs).
+# Ce qui distingue deux conceptions d’une rue (street/model/compare.rs).
 cmp-piece-added = Ajout : { $kind }, { $width }
 cmp-piece-removed = Retrait : { $kind }, { $width }
 cmp-piece-kind = { $from } devient { $to }

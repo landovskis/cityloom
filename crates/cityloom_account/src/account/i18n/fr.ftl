@@ -1,4 +1,4 @@
-# Ce que dit la page Compte (src/account/view.rs, src/account/vm.rs).
+# Ce que dit la page Compte (account/view.rs, account/vm.rs).
 account-page-heading = Votre compte
 account-signed-in-as = Session ouverte sous le nom { $name }
 account-loading = Chargement de votre compte…

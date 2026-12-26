@@ -19,8 +19,8 @@ La cible est WCAG 2.2 AA.
 ## Traduction
 
 - Le test de parité de chaque tranche vérifie que ses deux fichiers `.ftl` ont les mêmes messages avec les mêmes
-  variables (`shared::i18n::tests::parity_problems`) : `account`, `archive`, `city`, `junction`, `map`, `place`,
-  `project`, `restriction`, `share`, `shell`, `street` et `sync`.
+  variables (`shared::testing::parity_problems`) : `account`, `archive`, `city`, `junction`, `map`, `place`,
+  `presentation`, `project`, `restriction`, `share`, `shell`, `standards`, `street`, `sync` et `timeline`.
 - `i18n_guard` trouve la formulation restée dans le code (voir [Les gardes](levels.md#les-gardes)).
 - `shared::i18n::typography` applique au fr-CA les espacements de l’OQLF, et est testée à côté.
 - `tests/e2e/tests/language.spec.ts` fait passer une page au fr-CA depuis le menu du compte.

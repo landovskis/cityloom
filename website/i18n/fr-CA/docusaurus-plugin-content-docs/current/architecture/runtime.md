@@ -7,8 +7,10 @@ sidebar_label: Fonctionnement
 
 Cette page suit CityLoom pendant qu’il fonctionne : comment le réseau de rues est préparé à partir d’OpenStreetMap, ce
 qui est déployé, et ce qui se passe quand une page s’ouvre, quand une personne modifie une rue et quand un aménagement
-est partagé. L’organisation du code est décrite dans la [vue d’ensemble](./index.md). Les chemins des fichiers de
-l’éditeur sont relatifs à `crates/cityloom_editor/src/`.
+est partagé. L’organisation du code est décrite dans la [vue d’ensemble](./index.md). Un chemin qui commence par le
+dossier d’une tranche (`street/…`) est dans la caisse de cette tranche, `crates/cityloom_<tranche>/src/<tranche>/`;
+`shared/…` est dans `crates/cityloom_shared/src/shared/`; `lib.rs`, les gardes et `across/` sont dans
+`crates/cityloom_editor/src/`.
 
 ## D’OpenStreetMap aux tuiles
 

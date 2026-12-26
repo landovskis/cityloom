@@ -1,5 +1,5 @@
-# Ce que dit la jonction : son modèle (src/junction/model/mod.rs, read_model.rs), ses annonces
-# (src/junction/vm/text.rs), le tableau des virages (src/junction/view/turns.rs) et les vues de la page.
+# Ce que dit la jonction : son modèle (junction/model/mod.rs, read_model.rs), ses annonces
+# (junction/vm/text.rs), le tableau des virages (junction/view/turns.rs) et les vues de la page.
 
 ## Comment la jonction est réglée
 jn-control-uncontrolled = Aucune signalisation
@@ -239,7 +239,7 @@ jn-turn-banned = { $turn }, interdit
 jn-turn-unserved = { $turn }, permis, aucune voie ne le dessert
 jn-turn-allowed = { $turn }, permis
 
-## La page autour du plan : en-tête, titre de la fenêtre, cartouche et historique (src/junction/view/page.rs)
+## La page autour du plan : en-tête, titre de la fenêtre, cartouche et historique (junction/view/page.rs)
 jn-title = { $name } · CityLoom
 jn-city-map = Carte de la ville
 jn-heading = Jonction en 2,5D
@@ -254,7 +254,7 @@ jn-undo = Annuler
 jn-redo = Rétablir
 jn-reset = Recommencer
 
-## Les notes à côté du plan (src/junction/view/notes.rs)
+## Les notes à côté du plan (junction/view/notes.rs)
 jn-across-caption = La distance à traverser sur chaque rue, et le nombre de voies entrantes
 jn-across-street = Rue
 jn-across-to-cross = À traverser
@@ -275,7 +275,7 @@ jn-check-fails = { " " }: échec
 jn-check-length = { $detail } : { $length }
 jn-rev-step = Étape { $n }
 
-## Le dessin (src/junction/view/drawing.rs, iso/)
+## Le dessin (junction/view/drawing.rs, iso/)
 jn-editor = Éditeur de la jonction
 jn-iso-label = Vue en 2,5D de la jonction. { $arms }.
 jn-iso-label-roundabout = Vue en 2,5D de la jonction. { $arms }. Carrefour giratoire.
@@ -308,11 +308,11 @@ jn-page-your-changes = Vos modifications
 jn-page-fine-print = Chiffres et limites d’exemple pour l’instant, pas de vraies mesures.
 jn-page-about = À propos de cette jonction
 
-## La page d’une jonction qui ne peut pas être dessinée (src/junction/view/page.rs : Stuck)
+## La page d’une jonction qui ne peut pas être dessinée (junction/view/page.rs : Stuck)
 jn-stuck-title = Cette jonction ne peut pas être dessinée
 jn-stuck-text = Les rues qui se rencontrent ici ont été modifiées de sorte qu’elles ne forment plus une jonction. Redonnez de la place aux rues, ou recommencez la ville à partir de la carte.
 
-## Le panneau à côté du plan : ce qui est sélectionné et de quoi le modifier (src/junction/view/inspector.rs)
+## Le panneau à côté du plan : ce qui est sélectionné et de quoi le modifier (junction/view/inspector.rs)
 jn-insp-empty = Sélectionnez une rue, un coin ou un passage pour piétons à modifier.
 jn-path-label = Ce que montrent les détails
 jn-path-junction = Jonction
@@ -460,7 +460,7 @@ jn-insp-min-arms = { $n ->
 jn-insp-lanes-in = Voies entrantes
 jn-insp-one-way-out = Sens unique sortant. Aucune voie n’entre.
 
-# Une rue piétonne à une jonction (src/junction/model/mod.rs, src/junction/view/inspector.rs).
+# Une rue piétonne à une jonction (junction/model/mod.rs, junction/view/inspector.rs).
 jn-refusal-crossing-pedestrian = Une rue piétonne n’a pas de chaussée à traverser; elle n’a donc pas de passage pour piétons.
 jn-refusal-measure-pedestrian = Une rue piétonne n’accueille pas de circulation; elle ne prend donc aucune mesure de circulation.
 jn-insp-crossing-pedestrian = Une rue piétonne n’a pas de chaussée à traverser.
@@ -508,7 +508,7 @@ jn-sig-shorter = Plus court de { $seconds } s
 jn-sig-longer = Plus long de { $seconds } s
 jn-sig-range = De { $min } à { $max } s
 
-## Giratoires turbo : les dispositions et les tailles (src/junction/model/turbo.rs)
+## Giratoires turbo : les dispositions et les tailles (junction/model/turbo.rs)
 jn-turbo-basic = De base
 jn-turbo-egg = En œuf
 jn-turbo-knee = En genou
@@ -566,7 +566,7 @@ jn-ph-timing-lead = Avance { $lead } s, vert { $green } s, jaune { $yellow } s, 
 jn-rev-plan-lost = { $change }; plan de feux modifié retiré
 jn-refusal-too-many-phases = Le plan a déjà le nombre maximal de phases.
 
-## Modèles de phase prêts à l’emploi (src/junction/model/signal.rs)
+## Modèles de phase prêts à l’emploi (junction/model/signal.rs)
 jn-pattern-through = Tout droit seulement
 jn-pattern-through-desc = Seule la circulation qui va tout droit passe; les traverses à côté sont franchies à pied.
 jn-pattern-all = Tous les mouvements
@@ -600,7 +600,7 @@ jn-ph-walk-box = Les piétons traversent { $other }
 jn-ph-ride-box = Les vélos circulent sur { $other }
 jn-ph-walks-fixed = Cette phase est une phase piétonne exclusive : tout le monde traverse toutes les rues. Choisissez un autre modèle pour régler les passages un à un.
 
-## Appels piétons (src/junction/model/calls.rs, #60) : un passage sur appel n’est ouvert que si un piéton l’appelle
+## Appels piétons (junction/model/calls.rs, #60) : un passage sur appel n’est ouvert que si un piéton l’appelle
 jn-refusal-call-not-walked = Aucune phase du plan n’ouvre ce passage, il ne peut donc pas être sur appel : ouvrez-le d’abord dans une phase.
 jn-refusal-call-already = Le passage est déjà réglé ainsi.
 jn-refusal-not-on-call = Seul un passage sur appel a un nombre d’appels par heure.
@@ -677,7 +677,7 @@ jn-calls-said-no-wait =
        *[other] { $calls } appels
     } dans l’heure; servis { $served }, retardés { $delayed }, vert prolongé { $extended }, non servis { $not_served }; aucun appel n’a été servi.
 
-## Détection passive des piétons (src/junction/model/calls.rs, CLM-17) : la détection en bordure de trottoir place l’appel et l’annule quand le piéton part
+## Détection passive des piétons (junction/model/calls.rs, CLM-17) : la détection en bordure de trottoir place l’appel et l’annule quand le piéton part
 jn-refusal-detection-not-walked = Aucune phase du plan n’ouvre ce passage, la détection passive ne peut donc pas le servir : ouvrez-le d’abord dans une phase.
 jn-refusal-detection-needs-call = Seul un passage sur appel détecte les piétons : mettez-le d’abord sur appel.
 jn-rev-call-passive = Passage de { $arm } : détection passive
@@ -699,7 +699,7 @@ jn-calls-said-passive =
        *[other] { $skipped } marches omises
     }.
 
-## Avertissements : mouvements d’une phase qui se rencontrent (src/junction/model/signal.rs `conflicts`)
+## Avertissements : mouvements d’une phase qui se rencontrent (junction/model/signal.rs `conflicts`)
 jn-conflict-move = les voitures du côté { $from } qui vont { $turn }
 jn-conflict-vehicles = Phase { $n } : { $a } croisent { $b }.
 jn-conflict-walk = Phase { $n } : { $mv } rencontrent les piétons qui traversent du côté { $side }.
@@ -724,7 +724,7 @@ jn-curb-near = Bordure : { $use } sur { $arm } à { $gap } de la traverse; il en
 jn-curb-near-inside = Bordure : { $use } sur { $arm } atteint la traverse.
 jn-sel-arm-curb = { $use } { $side }, à { $at } du centre.
 
-# Ce qui distingue deux conceptions d’une jonction (src/junction/model/compare.rs).
+# Ce qui distingue deux conceptions d’une jonction (junction/model/compare.rs).
 cmp-jn-control = Signalisation : { $a } → { $b }
 cmp-jn-turbo = Giratoire turbo : { $a } → { $b }
 cmp-jn-turbo-none = aucun
@@ -738,7 +738,7 @@ cmp-jn-phases = Phases des feux : { $a } → { $b }
 cmp-jn-cycle = Cycle des feux : { $a } s → { $b } s
 cmp-other-arm-details = les détails des rues à la jonction
 
-## Actionnement par les véhicules (src/junction/model/actuation.rs, CLM-12) : la phase d’une rue à la demande est appelée et prolongée par les véhicules détectés à son approche
+## Actionnement par les véhicules (junction/model/actuation.rs, CLM-12) : la phase d’une rue à la demande est appelée et prolongée par les véhicules détectés à son approche
 jn-refusal-actuation-no-phase = Aucune phase du plan n’est propre à cette rue, elle ne peut donc pas être à la demande : donnez-lui d’abord une phase.
 jn-refusal-actuation-already = La rue est déjà réglée ainsi.
 jn-refusal-not-actuated = Seule une rue à la demande a un vert minimal, un intervalle de passage, un vert maximal et un nombre de véhicules par heure : mettez-la d’abord à la demande.
@@ -800,7 +800,7 @@ jn-act-said-no-wait =
        *[other] { $vehicles } véhicules
     } dans l’heure; servis { $served }, non servis { $not_served }; aucun véhicule n’a été servi. Son vert : donné { $greens }, omis { $skipped }, prolongé { $extended } de { $extended_s } s en tout, terminé tôt { $early }.
 
-## Détection des vélos (src/junction/model/bicycles.rs, CLM-13) : un mouvement vélo sur détection est servi quand un cycliste est détecté, avec un vert minimal et un dégagement pour les vélos
+## Détection des vélos (junction/model/bicycles.rs, CLM-13) : un mouvement vélo sur détection est servi quand un cycliste est détecté, avec un vert minimal et un dégagement pour les vélos
 jn-refusal-bike-not-ridden = Aucune phase du plan ne fait passer les vélos de cette rue, ils ne peuvent donc pas être sur détection : faites-les d’abord passer dans une phase.
 jn-refusal-bike-detection-already = Le mouvement vélo est déjà réglé ainsi.
 jn-refusal-not-on-bike-detection = Seul un mouvement vélo sur détection a un nombre de cyclistes par heure : mettez-le d’abord sur détection.
@@ -856,7 +856,7 @@ jn-bikes-said-no-wait =
        *[other] { $calls } appels
     } dans l’heure; servis { $served }, retardés { $delayed }, vert prolongé { $extended } de { $extended_s } s en tout, non servis { $not_served }; aucun appel n’a été servi.
 
-## Transit signal priority (src/junction/model/transit.rs, CLM-14): a street's buses are given an early green, a green extension or both, within bounds
+## Transit signal priority (junction/model/transit.rs, CLM-14): a street's buses are given an early green, a green extension or both, within bounds
 jn-refusal-priority-no-transit = Cette rue n’a pas de transport en commun, ses autobus ne peuvent donc pas recevoir la priorité : donnez-lui d’abord une voie réservée, un dépassement de file, une porte d’autobus, un arrêt ou un filtre pour le transport en commun.
 jn-refusal-priority-no-phase = Aucune phase du plan n’est propre à cette rue, ses autobus ne peuvent donc pas recevoir la priorité : donnez-lui d’abord une phase.
 jn-refusal-not-on-priority = Seule une rue dont les autobus ont la priorité a des autobus par heure : donnez-leur d’abord la priorité.
@@ -935,7 +935,7 @@ jn-transit-said-no-wait =
     } dans l’heure; à l’arrivée { $on_arrival }, vert hâtif { $early }, prolongés { $extended }, retardés { $delayed }, non servis { $not_served }; aucun autobus n’a été servi.
 jn-transit-none = Aucune rue ne donne la priorité à ses autobus : chaque autobus attend le vert de sa rue comme le reste de la circulation.
 
-## Emergency vehicle pre-emption (src/junction/model/preemption.rs, CLM-15): an emergency call takes the signal to its street's phase after a safe clearance
+## Emergency vehicle pre-emption (junction/model/preemption.rs, CLM-15): an emergency call takes the signal to its street's phase after a safe clearance
 jn-refusal-preemption-no-phase = Aucune phase du plan n’est propre à cette rue, ses appels d’urgence ne peuvent donc pas préempter les feux : donnez-lui d’abord une phase.
 jn-refusal-not-on-preemption = Seule une rue dont la préemption est activée a des appels d’urgence par heure : activez d’abord la préemption.
 jn-refusal-emergency-calls-out-of-range = Ce nombre d’appels d’urgence par heure dépasse la borne provisoire indiquée.

@@ -5,12 +5,12 @@
 Streetmix at city scale: residents compose and compare whole-city scenarios.
 This repository holds three surfaces: a city map (`map.html`), the street cross-section editor (`street.html`) and the intersection editor (`intersection.html`). The home page lists your projects, each tied to one metropolitan area, and an About page (`about.html`) says what CityLoom is for; every page's top bar links the two, and a map is opened from its project; its streets come from OpenStreetMap (read from network tiles that the importer made) and become a city that the map opens the other two surfaces on, a street or junction at a time. What is edited is kept in browser storage.
 
-- `crates/`: every crate. `crates/cityloom_editor/src/`: one folder per feature (a vertical slice), each holding its own model, view-model and views, plus a small kernel:
-  - `street/`, `junction/`: the editors. `model.rs` has the editing rules (`junction/` also has `geometry.rs` and `read_model.rs`); `vm.rs` is the view-model; `text.rs` the words said to a screen reader; the rest are the Leptos views, with tests beside them.
+- `crates/`: every crate. The editor is one crate per feature (a vertical slice), `crates/cityloom_<slice>/`, its code in `src/<slice>/` with its own model, view-model and views; `cityloom_shared`, the kernel they all use; and `cityloom_editor`, the composition root that puts them together and builds the WebAssembly module:
+  - `street/`, `junction/`: the editors. `model/` has the editing rules, `vm/` the view-model (with the words said to a screen reader), `view/` the Leptos views and their tests.
   - `map/`: the city map (view-model, the overlay and its projection onto the map, views). `city/`: the city (made from OpenStreetMap), how it is kept in storage (`store.rs`) and the binding a page writes back through (`binding.rs`). `shell/`: the settings menu, sidebars and notes tabs every page shares.
   - `shared/`: what every slice uses: the catalogue and units, the ports a view-model reaches the browser through (`ports.rs`, with test fakes) and their browser side (`platform.rs`), the reactive `core.rs`, the `keeper.rs` that debounces writes, and the helpers views bind with.
 - A view-model has no page in it: it owns the model, exposes properties that are ready to show (words, flags, lists) and takes commands, and reaches the browser only through the ports, so it is tested on the host with fakes. A view (Leptos, client-side rendered) binds to those properties and sends commands; it decides nothing. Components are drawn to HTML in tests; `shell/view.rs` binds the markup the pages share and is checked in the browser.
-- A slice reaches another only through that slice's model (or `city`'s store and binding, or `shell`'s `Target`), never its view-model or views; `shared` depends on no slice.
+- A slice reaches another only through that slice's model (or `city`'s store and binding, or `shell`'s `Target`), never its view-model or views; `shared` depends on no slice. The compiler and the guards hold this ([Architecture](website/docs/architecture/index.md#crates)).
 - `web/`: the pages' markup and a few lines of start-up per page that load the module and call `mount_*`; no logic.
 - All catalogue widths, rules and capacity rates are synthetic placeholders.
 
@@ -59,7 +59,7 @@ It also imports them and cuts the network into tiles, and packs the tiles into o
 
 ### Add a city
 
-A city is one file, `cities/<id>.toml`, checked in. `just prepare <id>` reads it; `cities/toronto.toml` is an example. The app offers the city once it is also in the catalogue of `crates/cityloom_editor/src/shared/area.rs`, with its name in both languages, and `.github/workflows/postsubmit.yml` caches and prepares its tiles. Its keys:
+A city is one file, `cities/<id>.toml`, checked in. `just prepare <id>` reads it; `cities/toronto.toml` is an example. The app offers the city once it is also in the catalogue of `crates/cityloom_shared/src/shared/area.rs`, with its name in both languages, and `.github/workflows/postsubmit.yml` caches and prepares its tiles. Its keys:
 
 - `id`: the file's name, which is also the archive's area name: 1 to 64 lower-case letters, digits and hyphens.
 - `extract_url`: the `http://` or `https://` address of the city's OpenStreetMap extract. Its last part, a plain file name ending in `.osm.pbf`, is the extract's name in `data/`. Two cities share an extract only by giving the same address.
