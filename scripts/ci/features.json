@@ -557,8 +557,8 @@
       "en": "A project's design is exported as one file and imported on another device",
       "fr-CA": "L’aménagement d’un projet s’exporte en un seul fichier et s’importe sur un autre appareil",
       "pages": ["street.html", "account.html"],
-      "owner": "crates/cityloom_editor/src/archive",
-      "code": ["crates/cityloom_editor/src/archive/*.rs"],
+      "owner": "crates/cityloom_archive/src/archive",
+      "code": ["crates/cityloom_archive/src/archive/*.rs"],
       "specs": ["design-archive"]
     },
     {

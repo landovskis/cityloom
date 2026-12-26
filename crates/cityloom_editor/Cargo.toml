@@ -15,6 +15,7 @@ cityloom_presentation = { path = "../cityloom_presentation" }
 cityloom_timeline = { path = "../cityloom_timeline" }
 cityloom_place = { path = "../cityloom_place" }
 cityloom_project = { path = "../cityloom_project" }
+cityloom_archive = { path = "../cityloom_archive" }
 cityloom_report = { path = "../cityloom_report" }
 cityloom_junction = { path = "../cityloom_junction" }
 cityloom_shared = { path = "../cityloom_shared" }
@@ -43,6 +44,7 @@ cityloom_presentation = { path = "../cityloom_presentation", features = ["testin
 cityloom_timeline = { path = "../cityloom_timeline", features = ["testing"] }
 cityloom_place = { path = "../cityloom_place", features = ["testing"] }
 cityloom_project = { path = "../cityloom_project", features = ["testing"] }
+cityloom_archive = { path = "../cityloom_archive", features = ["testing"] }
 cityloom_city = { path = "../cityloom_city", features = ["testing"] }
 cityloom_junction = { path = "../cityloom_junction", features = ["testing"] }
 cityloom_shared = { path = "../cityloom_shared", features = ["testing"] }

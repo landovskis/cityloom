@@ -6,7 +6,7 @@
 #![recursion_limit = "1024"]
 
 pub mod account;
-pub mod archive;
+pub use cityloom_archive::archive;
 pub use cityloom_city::city;
 pub use cityloom_junction::junction;
 pub mod map;
@@ -663,7 +663,7 @@ fn shell_ports_over(root: &shared::ports::Ports, i18n: std::rc::Rc<shared::i18n:
         project: std::rc::Rc::new(project::in_shell::ShellProjects::new(root.storage.clone())),
         stale: std::rc::Rc::new(StaleEdits(root.storage.clone())),
         // The archive holds the work of the page's project (the sync keeps the root storage); with none it does nothing.
-        export: archive::vm::ArchiveVm::for_page(root.clone(), i18n, VERSION),
+        export: archive::ArchiveVm::for_page(root.clone(), i18n, VERSION),
         records: std::rc::Rc::new(record_sources()),
         version: VERSION,
     }

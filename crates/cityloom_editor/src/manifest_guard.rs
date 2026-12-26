@@ -83,6 +83,13 @@ const DEPENDS: &[Dependency] = &[
     Dependency { of: "project", on: "standards", why: "A project's standards profile is one of its records." },
     Dependency { of: "project", on: "sync", why: "Projects are records that sync: each is marked, and the sync reads them through `records`." },
     Dependency { of: "project", on: "timeline", why: "A project's milestones are among its records." },
+    Dependency { of: "archive", on: "city", why: "An archive carries the city's edits, and is read into its store." },
+    Dependency { of: "archive", on: "presentation", why: "A presentation and its photos travel with the design." },
+    Dependency { of: "archive", on: "project", why: "The archive is of the project the page is opened in, whose record names its area." },
+    Dependency { of: "archive", on: "restriction", why: "An archive carries the rules with the designs." },
+    Dependency { of: "archive", on: "shell", why: "The archive is what the shell's Share menu exports with: it implements the shell's port." },
+    Dependency { of: "archive", on: "standards", why: "A project's standards profile travels with its design." },
+    Dependency { of: "archive", on: "sync", why: "What an import writes is marked to sync." },
 ];
 
 /// The features only the tests may turn on: what opens a crate's private parts, and Leptos's server-side rendering.
