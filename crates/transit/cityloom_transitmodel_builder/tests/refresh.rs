@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use cityloom_transitmodel::{Feed, LatestVersion, NewVersion, VersionMeta};
-use cityloom_transitmodel_builder::{MAX_FEED_BYTES, TransitError, TransitRepo, TransitlandApi, feeds, refresh};
+use cityloom_transitmodel_builder::{MAX_FEED_BYTES, TransitError, TransitRepo, TransitlandApi, feeds, refresh, refresh_feed};
 use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
 use time::macros::datetime;
@@ -192,6 +192,17 @@ async fn a_version_already_kept_is_skipped_and_not_downloaded() {
     let report = refresh(&api, &repo, std::slice::from_ref(&f), now()).await;
     assert_eq!(report.stored, 1);
     assert_eq!(repo.kept(&f.id).len(), 2);
+}
+
+#[tokio::test]
+async fn one_feed_on_its_own_says_whether_it_was_kept() {
+    let f = feed(1);
+    let api = Recorded::default();
+    api.feed(&f, "v1", ZIP);
+    let repo = Memory::default();
+    assert_eq!(refresh_feed(&api, &repo, &f, now()).await, Ok(true));
+    assert_eq!(refresh_feed(&api, &repo, &f, now()).await, Ok(false));
+    assert_eq!(repo.kept(&f.id).len(), 1);
 }
 
 #[tokio::test]

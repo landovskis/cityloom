@@ -87,7 +87,7 @@ pub async fn refresh(api: &dyn TransitlandApi, repo: &dyn TransitRepo, feeds: &[
     let mut report = Report::default();
     for feed in feeds {
         report.calls += 1;
-        match refresh_one(api, repo, feed, now).await {
+        match refresh_feed(api, repo, feed, now).await {
             Ok(true) => report.stored += 1,
             Ok(false) => report.skipped += 1,
             Err(error) => {
@@ -100,8 +100,8 @@ pub async fn refresh(api: &dyn TransitlandApi, repo: &dyn TransitRepo, feeds: &[
     report
 }
 
-/// Whether a new version was kept.
-async fn refresh_one(api: &dyn TransitlandApi, repo: &dyn TransitRepo, feed: &Feed, now: OffsetDateTime) -> Result<bool, TransitError> {
+/// One feed of a pass: whether a new version was kept.
+pub async fn refresh_feed(api: &dyn TransitlandApi, repo: &dyn TransitRepo, feed: &Feed, now: OffsetDateTime) -> Result<bool, TransitError> {
     let latest = api.latest_version(&feed.id).await?;
     if repo.has_version(&feed.id, &latest.sha1).await? {
         return Ok(false);
