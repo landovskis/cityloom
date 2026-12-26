@@ -1,0 +1,7 @@
+$ sh -c touch crates/cycling/*/src/lib.rs; cargo build -p cityloom_cyclemodel -p cityloom_cyclemodel_builder
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+   Compiling cityloom_cyclemodel v0.1.0 (<repo>/crates/cycling/cityloom_cyclemodel)
+   Compiling cityloom_cyclemodel_builder v0.1.0 (<repo>/crates/cycling/cityloom_cyclemodel_builder)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.62s
+exit=0

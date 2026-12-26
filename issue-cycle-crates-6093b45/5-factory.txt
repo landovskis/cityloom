@@ -1,0 +1,9 @@
+$ uv run --python 3.13 --no-project python -c import sys; sys.path[:0]=["scripts/ci",".claude/factory"]
+import ci_changes as c, gate
+print("crates found:", sorted(k for k in c.crate_dirs() if "cycle" in k))
+print("crate_of:", gate.crate_of("crates/cycling/cityloom_cyclemodel/src/lib.rs"))
+print("left out of the wasm build:", "cityloom_cyclemodel_builder" in c.NOT_WASM)
+crates found: ['cityloom_cyclemodel', 'cityloom_cyclemodel_builder']
+crate_of: cityloom_cyclemodel
+left out of the wasm build: True
+exit=0

@@ -1,0 +1,8 @@
+$ python (3.13) factory.py   # prints the factory lists
+gate.WASM_BUILD excludes the builder: True
+gate.NOT_BROWSER has the builder: True
+gate.crate_of(builder): cityloom_cyclemodel_builder
+RESOLVED_CHECKS for crates/cycling: ['crates/cycling/*/src/**/*_guard.rs', 'crates/cycling/*/build.rs']
+accept.ALLOWED for crates/cycling: ['crates/cycling/*/src/**', 'crates/cycling/*/tests/**']
+accept protected for crates/cycling: ['crates/cycling/*/src/**/*_guard.rs']
+exit=0

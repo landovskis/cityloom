@@ -1,0 +1,14 @@
+$ find crates/cycling -type f; cat crates/cycling/*/src/lib.rs
+crates/cycling/cityloom_cyclemodel/BUILD.bazel
+crates/cycling/cityloom_cyclemodel/Cargo.toml
+crates/cycling/cityloom_cyclemodel/src/lib.rs
+crates/cycling/cityloom_cyclemodel_builder/BUILD.bazel
+crates/cycling/cityloom_cyclemodel_builder/Cargo.toml
+crates/cycling/cityloom_cyclemodel_builder/src/lib.rs
+--- crates/cycling/cityloom_cyclemodel/src/lib.rs
+//! Cycling data as CityLoom keeps it. No I/O.
+--- crates/cycling/cityloom_cyclemodel_builder/src/lib.rs
+//! Makes CityLoom's cycling data, as `cityloom_cyclemodel` keeps it.
+
+// The pair's model. Nothing here uses it yet, and Cargo warns of a dependency no code names.
+use cityloom_cyclemodel as _;

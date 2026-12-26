@@ -1,0 +1,11 @@
+$ sh -c bazel query //crates/cycling/... 2>/dev/null; bazel build //crates/cycling/... 2>&1 | tail -3
+//crates/cycling/cityloom_cyclemodel:guard_inputs
+//crates/cycling/cityloom_cyclemodel:lib
+//crates/cycling/cityloom_cyclemodel:lib_cargo_env
+//crates/cycling/cityloom_cyclemodel_builder:guard_inputs
+//crates/cycling/cityloom_cyclemodel_builder:lib
+//crates/cycling/cityloom_cyclemodel_builder:lib_cargo_env
+INFO: Elapsed time: 0.216s, Critical Path: 0.00s
+INFO: 1 process: 2 action cache hit, 1 internal.
+INFO: Build completed successfully, 1 total action
+exit=0

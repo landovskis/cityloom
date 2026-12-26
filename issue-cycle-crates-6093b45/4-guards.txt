@@ -1,0 +1,5 @@
+$ sh -c cargo test -p cityloom_editor 2>&1 | grep -E "^test result"; uv run --python 3.13 --no-project scripts/ci/bazel_complete.py && echo bazel_complete passed
+test result: ok. 656 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 56.86s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+bazel_complete passed
+exit=0
