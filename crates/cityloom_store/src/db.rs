@@ -13,6 +13,7 @@ use crate::accounts::{IdentityInput, IdentityView, Removal, Repo, RepoError, Ses
 use crate::crypto::{self, Key, LookupKey, MasterKeys};
 
 mod area;
+mod copy;
 mod jobs;
 pub mod rotate;
 mod share;
