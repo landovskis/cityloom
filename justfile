@@ -140,11 +140,14 @@ sonar-reports:
     #!/usr/bin/env sh
     set -eu
     mkdir -p target/sonar
+    # What a run that fails leaves is not the last one's reports.
+    rm -f target/sonar/lcov.info target/sonar/clippy.json
     # `erase`, as the tests (scripts/ci/bazel.sh).
     bazel coverage --config=erase --build_tests_only -- //crates/... -//crates/cityloom_api/... -//crates/cityloom_store/... -//crates/cityloom_worker/...
     cp "$(bazel info output_path)/_coverage/_coverage_report.dat" target/sonar/lcov.info
     # Not the `testing` libraries, which hold the fixtures of other crates' tests, nor what is `testonly` (examples); `web` is skipped, being for wasm only.
-    bazel build --config=clippy --skip_incompatible_explicit_targets --build_event_json_file=target/sonar/clippy-events.json -- $(bazel query 'kind("rust_(library|shared_library|binary) rule", //crates/...) except filter(":testing$", //crates/...) except attr(testonly, 1, //crates/...)')
+    targets=$(bazel query 'kind("rust_(library|shared_library|binary) rule", //crates/...) except filter(":testing$", //crates/...) except attr(testonly, 1, //crates/...)')
+    bazel build --config=clippy --skip_incompatible_explicit_targets --build_event_json_file=target/sonar/clippy-events.json -- $targets
     scripts/ci/clippy_report.py target/sonar/clippy-events.json > target/sonar/clippy.json
 
 # The data recipes run where they are typed (`no-cd`), so that a relative path given to one is read from that folder:
