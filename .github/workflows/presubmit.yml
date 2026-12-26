@@ -29,24 +29,23 @@ env:
   # Turns off the Rust image's sccache (landovskis/build's rust image): CI keeps its cargo output with rust-cache.
   RUSTC_WRAPPER: ""
 
-# The Rust caches are only restored here (`save-if: false`): postsubmit.yml saves each of them on main. Saving one takes a job
-# up to two minutes, and the caches of pull requests would push main's out of the 10 GB the repository has.
+# Caches are only restored here (the browser build's Rust cache with `save-if: false`, Bazel's by its action):
+# postsubmit.yml saves each of them on main. Saving one takes a job up to two minutes, and the caches of pull requests would
+# push main's out of the 10 GB the repository has.
 
 # Actions are pinned to a commit; Dependabot proposes the updates.
 jobs:
-  # What the change touches decides what runs (scripts/ci/ci_changes.py, rules in scripts/ci/spec-map.json): a pull
-  # request runs the Rust tests of the crates it touches and of their dependents (rust_parts) and, by the browser specs its files can affect, the tiers that own
-  # them (tests/e2e/tiers.json): the smoke tests of the UI and integration tiers. postsubmit.yml runs
-  # every spec of the three tiers on main.
+  # What the change touches decides which jobs run (scripts/ci/ci_changes.py, rules in scripts/ci/spec-map.json): the Rust
+  # jobs when a crate is affected, where Bazel's cache then says what to build and test, and, by the browser specs its
+  # files can affect, the tiers that own them (tests/e2e/tiers.json): the smoke tests of the UI and integration tiers.
+  # postsubmit.yml runs every spec of the three tiers on main.
   changes:
     name: Changes
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
       rust: ${{ steps.select.outputs.rust }}
-      rust_parts: ${{ steps.select.outputs.rust_parts }}
       wasm: ${{ steps.select.outputs.wasm }}
-      wasm_args: ${{ steps.select.outputs.wasm_args }}
       server_release: ${{ steps.select.outputs.server_release }}
       version: ${{ steps.select.outputs.version }}
       browser: ${{ steps.select.outputs.browser }}
@@ -61,6 +60,8 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: scripts/ci/ci_changes.py --event pull_request --base "$BASE"
+      # A test that Bazel has no target for would pass without running.
+      - run: scripts/ci/bazel_complete.py
 
   # The toolchain images the build and test jobs run in: their tag, and a build and push only when GHCR lacks them.
   images:
@@ -89,8 +90,11 @@ jobs:
         working-directory: tests/e2e
       - run: just format-check
 
-  # The crates the change touches and the crates that depend on them (`rust_parts`; every crate when something they all read
-  # changed, such as web/ or Cargo.lock).
+  # These three build with Bazel (scripts/ci/bazel.sh), from the cache that postsubmit.yml saves on main: only what the
+  # change touches, and what depends on it, is built and tested again. The time limits leave room for a run with no cache
+  # (a new toolchain image, or the cache evicted).
+  #
+  # Every crate's tests. A test result comes from the cache when nothing the test declares has changed.
   test:
     name: Unit tests
     needs: [changes, images]
@@ -101,40 +105,26 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
-    # The editor's tests take as long as every other crate's, so they are a part of their own. `erase_components` has Leptos
-    # box its views, which compiles the editor's tests in a third of the time; the site is built without it. The cache is
-    # found by the job, the part and RUSTFLAGS, so presubmit.yml and postsubmit.yml keep the three the same.
-    strategy:
-      fail-fast: false
-      matrix:
-        part: ${{ fromJSON(needs.changes.outputs.rust_parts) }}
-    # From inside the container the service is reached by its name. Only the others' part has it: the editor's tests use no
-    # database, and an empty image starts no service (`just test-host` asks for the variable all the same).
+    # From inside the container the service is reached by its name.
     env:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/cityloom
-      RUSTFLAGS: -D warnings --cfg erase_components
     services:
       postgres:
-        image: ${{ matrix.part.name == 'others' && 'postgres:18' || '' }}
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: cityloom
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The Rust cache below keeps <workspace>/target, not the image's CARGO_TARGET_DIR (/target): build there instead.
-      - run: echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: ./.github/actions/bazel
         with:
-          save-if: false
-          key: ${{ matrix.part.name }}
-      - run: just test-host $CRATES
-        env:
-          CRATES: ${{ matrix.part.args }}
+          image-tag: ${{ needs.images.outputs.tag }}
+      - run: scripts/ci/bazel.sh tests
 
   # A type-check of the code only the wasm32 target compiles, beside the host tests (`just test` runs both in turn).
   wasm:
@@ -147,19 +137,15 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The Rust cache below keeps <workspace>/target, not the image's CARGO_TARGET_DIR (/target): build there instead.
-      - run: echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: ./.github/actions/bazel
         with:
-          save-if: false
-      - run: just test-wasm $CRATES
-        env:
-          CRATES: ${{ needs.changes.outputs.wasm_args }}
+          image-tag: ${{ needs.images.outputs.tag }}
+      - run: scripts/ci/bazel.sh wasm
 
   server-release:
     name: Release server has no fake provider
@@ -171,26 +157,15 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The Rust cache below keeps <workspace>/target, not the image's CARGO_TARGET_DIR (/target): build there instead.
-      - run: echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: ./.github/actions/bazel
         with:
-          save-if: false
-      - run: just check-no-fake
-      # A positive control: the check must fail on a build with the fake provider, or its markers have drifted. The image
-      # builds into its own CARGO_TARGET_DIR, so target-dir.sh says where the binary is.
-      - run: |
-          cargo build --release -p cityloom_server --features test-provider
-          dir=$(./scripts/target-dir.sh)
-          if ./scripts/check-no-fake.sh "$dir/release/cityloom_server"; then
-            echo "check-no-fake.sh passed a build with the fake provider" >&2
-            exit 1
-          fi
+          image-tag: ${{ needs.images.outputs.tag }}
+      - run: scripts/ci/bazel.sh server-release
 
   # The wasm and the test-provider server are built once and handed to the three browser tiers, so splitting them does
   # not triple the build.

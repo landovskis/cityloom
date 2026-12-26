@@ -1,0 +1,63 @@
+name: Bazel setup
+description: >-
+  What a job that builds with Bazel needs: the tools the Rust image lacks, bazelisk, the settings of CI's Bazel builds,
+  and the disk and repository caches that main saved. It only restores them: postsubmit.yml's rust job alone saves.
+  The caller runs in the Rust image (landovskis/build) and has checked the repository out.
+
+inputs:
+  image-tag:
+    description: The toolchain images' tag (images.yml). The system's compiler and linker are part of no Bazel cache key.
+    required: true
+
+outputs:
+  key:
+    description: The key to save the caches under.
+    value: ${{ steps.key.outputs.key }}
+
+runs:
+  using: composite
+  steps:
+    # curl to fetch bazelisk, git for the design system's stylesheets and crates, g++ for the libstdc++ that Bazel's C++
+    # toolchain links with, python3 for the parity scripts, and zstd for actions/cache.
+    - shell: sh
+      run: |
+        apt-get update
+        apt-get install -y --no-install-recommends ca-certificates curl g++ git python3 zstd
+    # bazelisk runs the Bazel release of .bazelversion. The sum is the one that bazelisk's release publishes for this
+    # file (bazelisk-linux-amd64.sha256).
+    - shell: sh
+      env:
+        BAZELISK_VERSION: v1.31.0
+        BAZELISK_SHA256: 37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1
+      run: |
+        curl -fsSL --proto '=https' --retry 3 -o /usr/local/bin/bazel \
+          "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/bazelisk-linux-amd64"
+        echo "$BAZELISK_SHA256  /usr/local/bin/bazel" | sha256sum -c -
+        chmod +x /usr/local/bin/bazel
+    # For every Bazel command of the job, the scripts' too. Bazel trims its disk cache only while it is idle, after five
+    # minutes by default, which no job waits: here after a second (the job that saves it waits a minute).
+    - shell: sh
+      run: |
+        printf '%s\n' \
+          'build --config=ci' \
+          'build --disk_cache=~/.cache/cityloom-ci-bazel/disk' \
+          'build --experimental_disk_cache_gc_max_size=6500M' \
+          'build --experimental_disk_cache_gc_idle_delay=1s' \
+          'common --repository_cache=~/.cache/cityloom-ci-bazel/repo' \
+          > user.bazelrc
+    # The Postgres release is in the key because a test's cached result does not depend on the server it ran against:
+    # raise it here when the workflows' `postgres:` image is raised.
+    - id: key
+      shell: sh
+      env:
+        PREFIX: bazel-v1-${{ inputs.image-tag }}-postgres18-
+        HASH: ${{ hashFiles('.bazelversion', 'MODULE.bazel.lock') }}
+      run: |
+        echo "key=$PREFIX$HASH-$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/cityloom-ci-bazel
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: |
+          bazel-v1-${{ inputs.image-tag }}-postgres18-${{ hashFiles('.bazelversion', 'MODULE.bazel.lock') }}-
+          bazel-v1-${{ inputs.image-tag }}-postgres18-
