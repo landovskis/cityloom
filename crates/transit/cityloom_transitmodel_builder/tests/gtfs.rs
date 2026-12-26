@@ -580,6 +580,23 @@ fn a_nul_in_a_kept_id_or_name_is_refused() {
     assert_eq!(stop_id.result().err(), Some(GtfsError::Malformed { file: "stops.txt".into() }));
 }
 
+#[test]
+fn a_nul_in_a_kept_trips_id_or_service_is_refused() {
+    let refused = Some(GtfsError::Malformed { file: "trips.txt".into() });
+    let mut trip_id = Files::new();
+    trip_id.ab("WK", "T\x001", 8 * H);
+    assert_eq!(trip_id.result().err(), refused, "a trip id");
+
+    let mut service_id = Files::new();
+    service_id.ab("W\0K", "T1", 8 * H);
+    assert_eq!(service_id.result().err(), refused, "a service id");
+
+    // A trip of a route that is not kept is not kept either.
+    let mut dropped = Files::new();
+    dropped.ab("WK", "T1", 8 * H).trip_of("nowhere", "W\0K", "T\x002", 0, &[("A", 8 * H), ("B", 8 * H + 600)]);
+    assert!(dropped.result().is_ok());
+}
+
 /// A trip with no headways, as most are.
 fn trip_at(id: &str, start: u32, timing: u32) -> Trip {
     Trip { id: id.into(), start, timing, headways: Vec::new() }

@@ -414,6 +414,9 @@ pub(super) fn trips(zip: &mut Zip, routes: &[Route], shape_ids: &[String]) -> Re
             let shape = shape.and_then(|id| shape_ids.binary_search_by(|known| known.as_str().cmp(id)).ok()).map(|index| index as u32);
             TripRow { route: route as u32, service, direction, shape }
         });
+        if kept.is_some() {
+            no_nul(file, &[cell(r, trip), cell(r, service)])?;
+        }
         list.push((cell(r, trip).to_string(), kept));
         Ok(())
     })?;
