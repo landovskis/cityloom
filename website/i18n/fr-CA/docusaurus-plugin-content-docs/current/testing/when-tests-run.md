@@ -16,10 +16,9 @@ avertissement du compilateur le fait donc échouer. Un changement qui ne touche 
 Sa tâche `changes` exécute `scripts/ci/ci_changes.py`, qui décide de ce qui s’exécute d’après les fichiers que change la
 demande de fusion :
 
-- Les tests Rust des caisses qu’elle touche et des caisses qui en dépendent. Un changement à ce que lisent toutes les
-  caisses, comme `web/`, `Cargo.lock`, le `justfile` ou un flux de travail, exécute toutes les caisses. La vérification
-  wasm et celle du serveur de publication suivent les mêmes caisses. Un fichier de messages modifié (`i18n/*.ftl`)
-  d’une caisse de l’éditeur exécute aussi les autres caisses de l’éditeur, dont les tests lisent tous les textes.
+- Si les tâches Rust s’exécutent : Unit tests quand une caisse est touchée, la vérification wasm quand une caisse
+  construite pour le navigateur l’est. Un changement à la documentation ou à une spécification de navigateur n’en
+  touche aucune.
   Une simple hausse de version (la ligne de version de `crates/cityloom_editor/Cargo.toml` et son entrée dans
   `Cargo.lock`) ne compte pas comme un changement à ces fichiers.
 - Les spécifications de navigateur que ses fichiers peuvent toucher : la première règle de
@@ -41,25 +40,35 @@ demande de fusion :
   le niveau d’intégration et la supprime ensuite, ce qui demande Docker. Pour une seule spécification :
   `just e2e tests/<nom>.spec.ts`.
 
-Les tâches sont Format, Unit tests, Wasm type-check, Release server has no fake provider, Build for the
+Les tâches sont Format, Unit tests, Wasm type-check, Build for the
 browser tests, UI tests, Integration tests et Version bump, et `CI`, qui les rassemble.
 
-Unit tests est faite de deux tâches simultanées, avant comme après la fusion : les tests des caisses de l’éditeur (celles
-dont le `Cargo.toml` porte `editor = true` sous `[package.metadata.cityloom]`), et ceux de toutes les autres caisses. L’intégration continue les construit avec l’option `--cfg erase_components` de Leptos, qui compile
-les tests de l’éditeur en trois fois moins de temps. Le site est construit sans elle, tout comme les tests qu’exécutent
-`just test` et l’analyse SonarCloud. Leptos met alors plus de commentaires vides (`<!>`) dans le HTML : la fonction
-`html` des tests les retire.
+Unit tests et la vérification wasm se construisent avec
+[Bazel](https://bazel.build), par les commandes de `scripts/ci/bazel.sh`. Bazel ne construit, et en prévérification ne
+teste, que ce dont sa cache n’a aucun résultat : ce que le changement touche et ce qui en dépend. Un test s’exécute de
+nouveau quand change ce qu’il déclare dans son `BUILD.bazel`. Une nouvelle caisse a donc besoin d’un `BUILD.bazel`, et un
+nouveau `src/main.rs` avec des tests ou un nouveau dossier `tests/`, de sa cible dans ce fichier : sans elle, la tâche
+`changes` échoue (`scripts/ci/bazel_complete.py`). Les tests sont construits avec l’option `--cfg erase_components` de
+Leptos, qui compile les tests de l’éditeur en trois fois moins de temps. Le site est construit sans elle, tout comme les
+tests qu’exécutent `just test` et l’analyse SonarCloud. Leptos met alors plus de commentaires vides (`<!>`) dans le
+HTML : la fonction `html` des tests les retire.
 
 La prévérification construit le site des tests de navigateur sans l’optimisation à l’édition des liens et le compresse
 au niveau le plus rapide, ce qui épargne environ le tiers de cette tâche. La postvérification le construit tel qu’il est déployé et
 exécute tous les tests de navigateur sur cette construction. Un défaut propre à la construction optimisée est donc trouvé
 après la fusion, avant le déploiement. La tâche « Cache for presubmit's browser build » de la postvérification enregistre
-les dépendances compilées que la prévérification réutilise. Elle ne fait rien quand elles sont déjà enregistrées, et le
-déploiement ne l’attend pas.
+les dépendances compilées que réutilise la construction des tests de navigateur, faite par Cargo. Elle ne fait rien quand
+elles sont déjà enregistrées, et le déploiement ne l’attend pas.
 
-Seules les exécutions sur main enregistrent les dépendances compilées ; une demande de tirage, y compris son analyse
-SonarCloud, ne fait que les réutiliser. Celle qui change une dépendance la recompile donc à chaque poussée, ce qui est
-plus rapide que de l’enregistrer : cela prenait jusqu’à deux minutes par tâche, et ces copies chassaient celles de main
+En postvérification, une seule tâche, « Rust tests and checks », exécute les deux mêmes commandes. Elle exécute tous
+les tests, quoi que contienne la cache (`--nocache_test_results`), et enregistre la cache de Bazel que la prévérification
+restaure. Une exécution sans cache, après une nouvelle image d’outils par exemple, construit tout et prend beaucoup plus
+de temps. `.github/workflows/bazel.yml`, exécuté aussi à chaque poussée sur `main`, vérifie que les deux construisent et exécutent les mêmes tests et
+fonctionnalités, puisque Cargo construit toujours ce qui est livré; le déploiement ne l’attend pas.
+
+Seules les exécutions sur main enregistrent les dépendances compilées, celles de Bazel comme celles de Cargo; une
+demande de tirage, y compris son analyse SonarCloud, ne fait que les réutiliser. Celle qui change une dépendance la
+recompile donc à chaque poussée, ce qui est plus rapide que de l’enregistrer, et ses copies chasseraient celles de main
 de l’espace que GitHub accorde au dépôt.
 
 ## Flux de postvérification

@@ -43,7 +43,7 @@ flowchart LR
     integration["Niveau d’intégration<br/>just e2e-integration"]
     e2e["Niveau de bout en bout<br/>just e2e-archive"]
   end
-  host --> unitjob["Unit tests<br/>prévérification et postvérification, en 2 parties"]
+  host --> unitjob["Unit tests<br/>avec Bazel, prévérification et postvérification"]
   wasm --> wasmjob["Wasm type-check<br/>prévérification et postvérification"]
   ui --> uijob["UI tests<br/>prévérification : les tests de base; postvérification : tous, en 6 partitions"]
   integration --> integrationjob["Integration tests<br/>prévérification : les tests de base; postvérification : tous"]

@@ -8,11 +8,10 @@ decided and, when GITHUB_OUTPUT is set, writes the job's outputs:
 
     rust       true when some Rust crate has tests to run: the changed crates and every crate that depends on them (a
                change to anything else Rust reads, such as web/, Cargo.lock or a workflow, runs every crate)
-    rust_parts their tests in two parts, run at once, as JSON: [{"name": "editor", "args": "-p cityloom_editor"}, {"name":
+    rust_parts for local runs (the verify skill; CI's Bazel jobs choose by their cache): their tests in two parts, run at once, as JSON: [{"name": "editor", "args": "-p cityloom_editor"}, {"name":
                "others", "args": "-p a -p b"}]; "editor" is every editor crate (`editor_crates`); a part with no crate is
                left out
-    wasm       true when some selected crate is built for wasm32; wasm_args the same for it
-    server_release   true when the server is among the selected crates (its release build is checked for the fake provider)
+    wasm       true when some selected crate is built for wasm32; wasm_args, for local runs, their cargo arguments
     version    true unless every file is documentation or CI configuration (CI_CONFIGURATION): the version must be raised
     browser    true when some browser tier runs (the shared build of the wasm and the server)
     ui         true when the UI tier has a spec to run (tests/e2e/tiers.json): presubmit then runs the tier's smoke tests
@@ -56,8 +55,9 @@ CARGO_LOCK = "Cargo.lock"
 CI_CONFIGURATION = (".github/**", CI_SCRIPTS, "scripts/check-version.sh", CLAUDE_FILES)
 # What no Rust crate reads: a change to only these leaves the crates' tests as they were. Anything else outside crates/
 # (web/, tests/e2e/fixtures, Cargo.lock, the justfile, the workflows) runs every crate: the tests include_str! the pages, read the
-# fixtures and are built by those files.
+# fixtures and are built by those files. So does BAZEL_COMMANDS, which holds the commands of those checks.
 RUST_NEUTRAL = ("tests/e2e/tests/**", "website/**", CI_SCRIPTS, CLAUDE_FILES)
+BAZEL_COMMANDS = "scripts/ci/bazel.sh"
 # `just test-wasm` leaves these out: they are not built for the browser.
 NOT_WASM = ("cityloom_server", "cityloom_streetmodel_builder", "cityloom_transitmodel_builder")
 CRATES = ROOT / "crates"
@@ -149,13 +149,13 @@ NOT_SERVED = (
     ".impeccable/**",
     ".kiln/**",  # Kiln's hooks, run on the maintainer's machine
     ".github/workflows/images.yml",
-    ".github/workflows/bazel.yml",
     ".github/actions/**",
     ".github/ISSUE_TEMPLATE/**",
     ".github/dependabot.yml",
     ".github/issue-flow.json",
     ".github/issue-labeler.yml",
     ".github/labels.yml",
+    ".github/workflows/bazel.yml",
     ".github/workflows/presubmit.yml",
     ".github/workflows/docs.yml",
     ".github/workflows/sonar.yml",
@@ -263,7 +263,7 @@ def rust_crates(
     that the crates may read). Empty is none."""
     touched: set[str] = set()
     for f in files:
-        if is_docs(rules, f) or any(glob(p, f) for p in RUST_NEUTRAL):
+        if f != BAZEL_COMMANDS and (is_docs(rules, f) or any(glob(p, f) for p in RUST_NEUTRAL)):
             continue
         # crates/<crate>/... or crates/<group>/<crate>/...
         folders = f.split("/")[1:-1] if f.startswith("crates/") else []
@@ -330,10 +330,6 @@ class Selection:
     @property
     def wasm_args(self) -> str:
         return "" if self.crates is None else " ".join(f"-p {crate_spec(c)}" for c in self.wasm_crates or [])
-
-    @property
-    def server_release(self) -> bool:
-        return not self.docs_only and (self.crates is None or "cityloom_server" in self.crates)
 
     def runs(self, tier: str) -> bool:
         """Whether the tier has a spec to run (every one on main and for a change nobody can narrow)."""
@@ -674,7 +670,6 @@ def main() -> int:
         "rust_parts": json.dumps(s.rust_parts),
         "wasm": str(s.wasm).lower(),
         "wasm_args": s.wasm_args,
-        "server_release": str(s.server_release).lower(),
         "version": str(s.version).lower(),
         "browser": str(s.browser).lower(),
         "ui": str(s.ui).lower(),

@@ -96,8 +96,12 @@ jobs:
         working-directory: tests/e2e
       - run: just format-check
 
-  test:
-    name: Unit tests
+  # Every crate's tests and the wasm type-check, built with Bazel (scripts/ci/bazel.sh). One job, which
+  # also saves the disk and repository caches that presubmit.yml's jobs restore: what it saves holds both, once.
+  # Outputs may come from the cache; every test runs, whatever the cache holds. In two steps: a run with
+  # --nocache_test_results writes no result to the cache either, so a plain run records them first.
+  rust:
+    name: Rust tests and checks
     needs: images
     runs-on: ubuntu-26.04
     container:
@@ -105,89 +109,41 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
-    # The editor's tests take as long as every other crate's, so they are a part of their own. `erase_components` has Leptos
-    # box its views, which compiles the editor's tests in a third of the time; the site is built without it. The cache is
-    # found by the job, the part and RUSTFLAGS, so presubmit.yml and postsubmit.yml keep the three the same.
-    strategy:
-      fail-fast: false
-      matrix:
-        part:
-          - { name: editor, args: -p cityloom_account -p cityloom_archive -p cityloom_city -p cityloom_editor -p cityloom_junction -p cityloom_map -p cityloom_place -p cityloom_presentation -p cityloom_project -p cityloom_restriction -p cityloom_share -p cityloom_shared -p cityloom_shell -p cityloom_standards -p cityloom_street -p cityloom_sync -p cityloom_timeline }
-          - { name: others, args: --workspace --exclude cityloom_account --exclude cityloom_archive --exclude cityloom_city --exclude cityloom_editor --exclude cityloom_junction --exclude cityloom_map --exclude cityloom_place --exclude cityloom_presentation --exclude cityloom_project --exclude cityloom_restriction --exclude cityloom_share --exclude cityloom_shared --exclude cityloom_shell --exclude cityloom_standards --exclude cityloom_street --exclude cityloom_sync --exclude cityloom_timeline }
-    # From inside the container the service is reached by its name. Only the others' part has it: the editor's tests use no
-    # database, and an empty image starts no service (`just test-host` asks for the variable all the same).
+    # From inside the container the service is reached by its name.
     env:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/cityloom
-      RUSTFLAGS: -D warnings --cfg erase_components
     services:
       postgres:
-        image: ${{ matrix.part.name == 'others' && 'postgres:18' || '' }}
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: cityloom
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
-    timeout-minutes: 20
+    # Room for a run with no cache (a new toolchain image, or the cache evicted).
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The Rust cache below keeps <workspace>/target, not the image's CARGO_TARGET_DIR (/target): build there instead.
-      - run: echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: ./.github/actions/bazel
+        id: bazel
         with:
-          key: ${{ matrix.part.name }}
-      - run: just test-host $CRATES
-        env:
-          CRATES: ${{ matrix.part.args }}
-
-  # A type-check of the code only the wasm32 target compiles, beside the host tests (`just test` runs both in turn).
-  wasm:
-    name: Wasm type-check
-    needs: images
-    runs-on: ubuntu-26.04
-    container:
-      image: ${{ needs.images.outputs.registry }}cityloom-rust:${{ needs.images.outputs.tag }}
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+          image-tag: ${{ needs.images.outputs.tag }}
+      # A failed step does not stop the next, and what passed is worth keeping: Bazel caches no failure.
+      - run: scripts/ci/bazel.sh tests
+      - run: scripts/ci/bazel.sh tests --nocache_test_results
+        if: success() || failure()
+      - run: scripts/ci/bazel.sh wasm
+        if: success() || failure()
+      # Time for Bazel to trim its disk cache (the action's user.bazelrc).
+      - run: sleep 60
+        if: (success() || failure()) && github.ref == 'refs/heads/main'
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: (success() || failure()) && github.ref == 'refs/heads/main'
         with:
-          persist-credentials: false
-      # The Rust cache below keeps <workspace>/target, not the image's CARGO_TARGET_DIR (/target): build there instead.
-      - run: echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: just test-wasm
-
-  server-release:
-    name: Release server has no fake provider
-    needs: images
-    runs-on: ubuntu-26.04
-    container:
-      image: ${{ needs.images.outputs.registry }}cityloom-rust:${{ needs.images.outputs.tag }}
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # The Rust cache below keeps <workspace>/target, not the image's CARGO_TARGET_DIR (/target): build there instead.
-      - run: echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: just check-no-fake
-      # A positive control: the check must fail on a build with the fake provider, or its markers have drifted. The image
-      # builds into its own CARGO_TARGET_DIR, so target-dir.sh says where the binary is.
-      - run: |
-          cargo build --release -p cityloom_server --features test-provider
-          dir=$(./scripts/target-dir.sh)
-          if ./scripts/check-no-fake.sh "$dir/release/cityloom_server"; then
-            echo "check-no-fake.sh passed a build with the fake provider" >&2
-            exit 1
-          fi
+          path: /var/tmp/cityloom-ci-bazel
+          key: ${{ steps.bazel.outputs.key }}
 
   # The wasm and the test-provider server are built once and handed to the three browser tiers, so splitting them does
   # not triple the build.
@@ -265,6 +221,27 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
       - run: just e2e-fixtures
         if: steps.cache.outputs.cache-hit != 'true'
+
+  # Each run of the rust job saves a cache of about 2 GB under a new key: keep the newest, so that the older ones do not
+  # push the other caches out of the 10 GB the repository has. Its failure only warns: the integrate agent and Treadle
+  # take a failed job of this workflow for a failed deploy.
+  bazel-cache-prune:
+    name: Remove older Bazel caches
+    needs: rust
+    if: (success() || failure()) && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -o pipefail
+          warn() { echo "::warning::older Bazel caches were not removed"; }
+          gh cache list --key bazel-v1- --ref refs/heads/main --sort created_at --order desc --limit 100 --json id \
+            --jq '.[1:][].id' | while read -r id; do gh cache delete "$id" || warn; done || warn
 
   # UI tier (tests/e2e/tiers.json): one page, the network stubbed, the static server only. No database, no archive.
   # It is the longest job and main runs every spec, so it is split over runners: Playwright gives each shard a share of
@@ -377,7 +354,7 @@ jobs:
   ci:
     name: All checks
     if: always()
-    needs: [changes, images, format, test, wasm, build, ui, integration, e2e, server-release]
+    needs: [changes, images, format, rust, build, ui, integration, e2e]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:

@@ -1,12 +1,17 @@
 name: Bazel
 
-# The Bazel build that sits beside Cargo (MODULE.bazel), checked on Linux: its tests, and that it builds and tests what
-# Cargo does (scripts/bazel). Nothing requires it and it saves no cache. It never runs for a pull request: it starts by
-# hand, or with a push to a branch of the Bazel work.
+# That Bazel, which tests (presubmit.yml, postsubmit.yml), and Cargo, which builds what ships, build and run the same:
+# test by test and feature by feature. It is apart from Postsubmit because it checks nothing that ships: its failure
+# must neither stop the deploy nor read as a failed one. It saves no cache.
 on:
-  workflow_dispatch:
   push:
-    branches: ["alex/bazel-*"]
+    branches: [main]
+    paths-ignore:
+      - "website/**"
+      - "docs/**"
+      - "**/*.md"
+      - "LICENSE*"
+  workflow_dispatch:
 
 # A newer push to the same branch supersedes the run in progress.
 concurrency:
@@ -27,8 +32,8 @@ jobs:
       contents: read
       packages: write
 
-  test:
-    name: Tests and parity with Cargo
+  parity:
+    name: Bazel and Cargo parity
     needs: images
     runs-on: ubuntu-26.04
     container:
@@ -36,61 +41,23 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
-    # No RUSTFLAGS: Bazel does not read it, and feature_parity.py's `cargo tree` does. With --cfg erase_components, as
-    # presubmit.yml's unit tests have, Cargo would list features that what ships does not have. Bazel denies warnings
-    # through --config=ci.
+    # Cargo builds here only to list the tests: no debug info, which takes disk, and no RUSTFLAGS, with whose --cfg
+    # `cargo tree` would list features that what ships does not have.
     env:
-      DATABASE_URL: postgres://postgres:postgres@postgres:5432/cityloom
-      # Turns off the image's sccache, as presubmit.yml does.
-      RUSTC_WRAPPER: ""
-      # Debug info takes disk, and Cargo builds here only to list the tests.
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
-      # bazelisk runs the Bazel release of .bazelversion. The sum is the one that bazelisk's release publishes for this
-      # file (bazelisk-linux-amd64.sha256).
-      BAZELISK_VERSION: v1.31.0
-      BAZELISK_SHA256: 37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: cityloom
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
-    # Everything is built from nothing, by Bazel and again by Cargo: the first run took 21 minutes.
-    timeout-minutes: 45
+      RUSTC_WRAPPER: ""
+      RUSTFLAGS: ""
+    timeout-minutes: 60
     steps:
-      # What the image lacks: curl to fetch bazelisk, git for the design system's stylesheets and crates, g++ for the
-      # libstdc++ that Bazel's C++ toolchain links with, and python3 for the parity scripts.
-      - name: Install what Bazel needs
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends ca-certificates curl g++ git python3
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install bazelisk
-        run: |
-          curl -fsSL --proto '=https' --retry 3 -o /usr/local/bin/bazel \
-            "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/bazelisk-linux-amd64"
-          echo "$BAZELISK_SHA256  /usr/local/bin/bazel" | sha256sum -c -
-          chmod +x /usr/local/bin/bazel
-      # For every Bazel command of the job, the scripts' too. --config=ci on the test alone would have
-      # test_parity.py build everything a second time, without it. No disk cache: nothing would keep it after the job.
-      - run: printf '%s\n' "build --config=ci" "build --disk_cache=" > user.bazelrc
-      # This builds the release server and the importer's program too.
-      - run: bazel test //crates/...
-      # It skips the `web` targets, which are for wasm32 alone.
-      - run: >-
-          bazel build --platforms=//bazel/triples:wasm
-          //crates/cityloom_editor:web //crates/cityloom_report_pdf:web
-      - run: scripts/bazel/test_parity.py
+      - uses: ./.github/actions/bazel
+        with:
+          image-tag: ${{ needs.images.outputs.tag }}
       - run: scripts/bazel/feature_parity.py web
       - run: scripts/bazel/feature_parity.py server
-      # The steps' times are on the run's page. Bazel's folders are under HOME, which GitHub moves for a container.
-      - name: Disk space used
-        if: always()
-        run: |
-          df -h
-          du -sh "$HOME"/.cache/* /target 2>/dev/null || true
+      # As the tests are built (scripts/ci/bazel.sh), so that the cache's outputs are reused.
+      - run: echo 'build --config=erase' >> user.bazelrc
+      - run: scripts/bazel/test_parity.py

@@ -16,5 +16,10 @@ build --modify_execution_info=Rustc=-resources:postgres:1
 # `--config=ci`: a compiler warning fails, as under CI's RUSTFLAGS=-D warnings.
 build:ci --@rules_rust//rust/settings:extra_rustc_flag=-Dwarnings
 
+# `--config=erase`: Leptos boxes its views, which compiles the editor's tests in a third of the time, for the proc
+# macros too, as RUSTFLAGS would. CI tests with it (scripts/ci/bazel.sh); what ships is built without it.
+build:erase --@rules_rust//rust/settings:extra_rustc_flag=--cfg=erase_components
+build:erase --@rules_rust//rust/settings:extra_exec_rustc_flag=--cfg=erase_components
+
 # One person's own options, not in git.
 try-import %workspace%/user.bazelrc
