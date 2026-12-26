@@ -1,5 +1,7 @@
 # Map slice (`cityloom_map/src/map/`)
 
+A crate of its own, `cityloom_map`, which `cityloom_editor` re-exports (`crate::map::…` there). `view` and `vm` are private outside tests: the root uses `draw_page`, `mount_about`, `MapPage`, `PresentationPanel` and `MapPlan`. Its `testing` feature, a dev-dependency only, opens the private modules.
+
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 
 ## Map page and overlay
