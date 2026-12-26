@@ -67,6 +67,22 @@ const DEPENDS: &[Dependency] = &[
     Dependency { of: "timeline", on: "standards", why: "A milestone records the standards profile it was made under." },
     Dependency { of: "timeline", on: "sync", why: "Milestones are records that sync: each is marked, and the sync reads them through `records`." },
     Dependency { of: "place", on: "city", why: "The roads got for a place are kept in the city's store." },
+    Dependency {
+        of: "project",
+        on: "city",
+        why: "A project's area, streets and edits are the city's documents: the project lists them, moves and deletes them.",
+    },
+    Dependency {
+        of: "project",
+        on: "place",
+        why: "A new project's place is chosen from those the place slice finds, and its roads are got through that slice's loader.",
+    },
+    Dependency { of: "project", on: "presentation", why: "A project's presentation is among its records, which deleting it blanks and a copy takes." },
+    Dependency { of: "project", on: "restriction", why: "A project's rules are among its records." },
+    Dependency { of: "project", on: "shell", why: "The projects are what the shell asks about the page's own: they implement its port." },
+    Dependency { of: "project", on: "standards", why: "A project's standards profile is one of its records." },
+    Dependency { of: "project", on: "sync", why: "Projects are records that sync: each is marked, and the sync reads them through `records`." },
+    Dependency { of: "project", on: "timeline", why: "A project's milestones are among its records." },
 ];
 
 /// The features only the tests may turn on: what opens a crate's private parts, and Leptos's server-side rendering.

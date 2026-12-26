@@ -12,7 +12,7 @@ pub use cityloom_junction::junction;
 pub mod map;
 pub use cityloom_place::place;
 pub use cityloom_presentation::presentation;
-pub mod project;
+pub use cityloom_project::project;
 pub use cityloom_restriction::restriction;
 pub mod share;
 pub use cityloom_timeline::timeline;

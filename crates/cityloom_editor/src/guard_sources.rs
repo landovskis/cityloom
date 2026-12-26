@@ -21,6 +21,7 @@ pub const CRATES: &[&str] = &[
     "cityloom_presentation",
     "cityloom_timeline",
     "cityloom_place",
+    "cityloom_project",
 ];
 
 /// The text of each file, by its path from its crate's `src/` with `/` between the folders; a crate's `lib.rs`, which

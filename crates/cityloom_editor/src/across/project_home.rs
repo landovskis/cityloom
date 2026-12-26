@@ -49,14 +49,14 @@ fn a_link_expired_by_this_device_s_clock_is_still_sent_before_the_project_goes()
 #[test]
 fn the_project_slice_uses_no_other_slice_s_page_the_home_page_is_put_together_in_lib_rs() {
     let sources = [
-        ("mod.rs", include_str!("../project/mod.rs")),
-        ("vm.rs", include_str!("../project/vm.rs")),
-        ("view.rs", include_str!("../project/view.rs")),
-        ("text.rs", include_str!("../project/text.rs")),
-        ("context.rs", include_str!("../project/context.rs")),
-        ("store.rs", include_str!("../project/store.rs")),
-        ("migrate.rs", include_str!("../project/migrate.rs")),
-        ("model.rs", include_str!("../project/model.rs")),
+        ("mod.rs", include_str!("../../../cityloom_project/src/project/mod.rs")),
+        ("vm.rs", include_str!("../../../cityloom_project/src/project/vm.rs")),
+        ("view.rs", include_str!("../../../cityloom_project/src/project/view.rs")),
+        ("text.rs", include_str!("../../../cityloom_project/src/project/text.rs")),
+        ("context.rs", include_str!("../../../cityloom_project/src/project/context.rs")),
+        ("store.rs", include_str!("../../../cityloom_project/src/project/store.rs")),
+        ("migrate.rs", include_str!("../../../cityloom_project/src/project/migrate.rs")),
+        ("model.rs", include_str!("../../../cityloom_project/src/project/model.rs")),
     ];
     for (file, src) in sources {
         for slice in ["map", "street", "junction", "shell", "account", "archive"] {

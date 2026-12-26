@@ -431,7 +431,7 @@
       "owner": "crates/cityloom_place/src/place",
       "code": [
         "crates/cityloom_place/src/place/*.rs",
-        "crates/cityloom_editor/src/project/loading.rs",
+        "crates/cityloom_project/src/project/loading.rs",
         "crates/cityloom_shared/src/shared/area.rs",
         "crates/cityloom_shared/src/shared/tiles.rs",
         "crates/cityloom_city/src/city/import.rs",
@@ -534,9 +534,9 @@
       "en": "The home page lists the person's projects; a project is made in a town or city and opens on its map",
       "fr-CA": "La page d’accueil liste les projets de la personne; un projet se crée dans une ville ou un village et s’ouvre sur sa carte",
       "pages": ["index.html"],
-      "owner": "crates/cityloom_editor/src/project",
+      "owner": "crates/cityloom_project/src/project",
       "code": [
-        "crates/cityloom_editor/src/project/*.rs",
+        "crates/cityloom_project/src/project/*.rs",
         "crates/cityloom_editor/src/across/project_*.rs",
         "crates/cityloom_shared/src/shared/project_id.rs",
         "crates/cityloom_ui/src/combobox.rs"
@@ -569,7 +569,7 @@
       "owner": "crates/cityloom_editor/src/share",
       "code": [
         "crates/cityloom_editor/src/share/*.rs",
-        "crates/cityloom_editor/src/project/copies.rs",
+        "crates/cityloom_project/src/project/copies.rs",
         "crates/cityloom_server/src/share.rs",
         "crates/cityloom_server/src/db/share.rs"
       ],
@@ -592,7 +592,7 @@
       "owner": "crates/cityloom_shared/src/shared",
       "code": [
         "crates/cityloom_shared/src/shared/locked.rs",
-        "crates/cityloom_editor/src/project/context.rs",
+        "crates/cityloom_project/src/project/context.rs",
         "crates/cityloom_editor/src/across/street_read_only.rs",
         "crates/cityloom_editor/src/across/junction_read_only.rs"
       ],
