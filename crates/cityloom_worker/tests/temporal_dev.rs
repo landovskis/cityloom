@@ -4,13 +4,22 @@
 use std::collections::BTreeSet;
 use std::future::Future;
 use std::io::Write;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use cityloom_worker::Settings;
 use cityloom_worker::temporal::{self, JobStatus, NAMESPACE, TASK_QUEUE};
 use futures::StreamExt;
+use temporalio_client::grpc::WorkflowService;
 use temporalio_client::schedules::ScheduleDescription;
-use temporalio_client::{Client, NamespacedClient, UntypedWorkflow};
+use temporalio_client::tonic::IntoRequest;
+use temporalio_client::{Client, NamespacedClient, UntypedWorkflow, WorkflowStartOptions};
+use temporalio_common::protos::temporal::api::common::v1::WorkflowExecution;
+use temporalio_common::protos::temporal::api::schedule::v1::schedule_action::Action;
+use temporalio_common::protos::temporal::api::workflowservice::v1::DescribeWorkflowExecutionRequest;
+use temporalio_macros::{workflow, workflow_methods};
+use temporalio_sdk::{Runtime, Worker, WorkerOptions, WorkflowContext, WorkflowResult};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -183,4 +192,103 @@ async fn an_unreachable_server_is_an_error_that_names_no_address() {
     let error = temporal::connect(&address).await.expect_err("no server");
     let said = format!("{error} {error:?}");
     assert!(!said.contains("127.0.0.1"), "{said}");
+}
+
+#[tokio::test]
+async fn each_scheduled_workflow_has_a_run_timeout() {
+    let Some(address) = address() else { return };
+    let client = ensured(&address, &format!("cityloom-test-{}", Uuid::new_v4())).await;
+    // As at the next start, when the schedules are there already.
+    temporal::ensure_schedules(&client).await.expect("the schedules");
+
+    for ((id, workflow), seconds) in SCHEDULES.into_iter().zip([172_800, 7200, 7200]) {
+        let description = describe(&client, id).await;
+        let action = description.raw().schedule.as_ref().and_then(|s| s.action.as_ref()).and_then(|a| a.action.as_ref());
+        let Some(Action::StartWorkflow(start)) = action else { panic!("{id} starts nothing") };
+        assert_eq!(start.workflow_run_timeout.as_ref().map(|t| t.seconds), Some(seconds), "{id}");
+        assert_eq!(start.workflow_type.as_ref().map(|t| t.name.as_str()), Some(workflow), "{id}");
+        assert_eq!((start.workflow_id.as_str(), start.task_queue.as_ref().map(|q| q.name.as_str())), (id, Some(TASK_QUEUE)));
+    }
+
+    // And a run it starts gets it.
+    client.get_schedule_handle("share-purge").trigger(Default::default(), Default::default()).await.expect("triggered");
+    let action = eventually(|| async { describe(&client, "share-purge").await.recent_actions().pop() }).await;
+    let request = DescribeWorkflowExecutionRequest {
+        namespace: client.namespace(),
+        execution: Some(WorkflowExecution { workflow_id: action.workflow_id, run_id: action.run_id }),
+    };
+    let response = WorkflowService::describe_workflow_execution(&mut client.clone(), request.into_request()).await.expect("the run");
+    let config = response.into_inner().execution_config.expect("a configuration");
+    assert_eq!(config.workflow_run_timeout.map(|t| t.seconds), Some(7200));
+}
+
+#[tokio::test]
+async fn a_paused_purge_is_not_run_at_start() {
+    let Some(address) = address() else { return };
+    let client = ensured(&address, &format!("cityloom-test-{}", Uuid::new_v4())).await;
+    client.get_schedule_handle("share-purge").pause(Some("by the operator"), Default::default()).await.expect("paused");
+
+    temporal::trigger_purges(&client).await.expect("triggered");
+
+    eventually(|| async { describe(&client, "session-cleanup").await.recent_actions().pop() }).await;
+    // The paused one was asked first: by now it would have run.
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(describe(&client, "share-purge").await.recent_actions().is_empty(), "the paused purge ran");
+}
+
+/// Set after a workflow's first task, so that its replay does something else.
+static CHANGED: AtomicBool = AtomicBool::new(false);
+
+#[workflow]
+#[derive(Default)]
+struct ChangingWorkflow;
+
+#[workflow_methods]
+impl ChangingWorkflow {
+    #[run]
+    pub async fn run(ctx: &mut WorkflowContext<Self>) -> WorkflowResult<()> {
+        if !CHANGED.swap(true, Ordering::SeqCst) {
+            ctx.timer(Duration::from_millis(500)).await;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Default)]
+struct Captured(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Captured {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+// On one thread, so the thread's subscriber hears everything the worker says.
+#[tokio::test(flavor = "current_thread")]
+async fn a_workflow_that_no_longer_matches_its_history_is_logged() {
+    let Some(address) = address() else { return };
+    let captured = Captured::default();
+    let writer = captured.clone();
+    let _logging = tracing::subscriber::set_default(cityloom_worker::logging::subscriber(None, move || writer.clone()));
+    let client = ensured(&address, NAMESPACE).await;
+    let queue = format!("cityloom-test-{}", Uuid::new_v4());
+    let runtime = Runtime::from_current_tokio(Default::default()).expect("a runtime");
+    // No cache: each task replays the history from its start.
+    let options = WorkerOptions::new(queue.clone()).max_cached_workflows(0).register_workflow::<ChangingWorkflow>().expect("registered").build();
+    let worker = Worker::new(&runtime, client.clone(), options).expect("a worker");
+    let options = WorkflowStartOptions::new(queue.clone(), queue).run_timeout(Duration::from_secs(60)).build();
+    let handle = client.start_workflow(ChangingWorkflow::run, (), options).await.expect("started");
+
+    worker
+        .run_until(eventually(|| async { String::from_utf8_lossy(&captured.0.lock().unwrap()).contains("ondeterminism").then_some(()) }))
+        .await
+        .expect("the worker");
+
+    handle.terminate(Default::default()).await.expect("ended");
+    let log = String::from_utf8_lossy(&captured.0.lock().unwrap()).into_owned();
+    assert!(log.contains("Failing workflow"), "{log}");
 }

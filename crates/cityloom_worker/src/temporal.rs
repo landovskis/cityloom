@@ -6,14 +6,15 @@ use std::time::{Duration, SystemTime};
 use serde::{Deserialize, Serialize};
 use temporalio_client::errors::ClientConnectError;
 use temporalio_client::grpc::WorkflowService;
-use temporalio_client::schedules::{
-    CreateScheduleOptions, ScheduleAction, ScheduleDescription, ScheduleError, ScheduleOverlapPolicy, ScheduleSpec, ScheduleUpdate,
-};
+use temporalio_client::schedules::{CreateScheduleOptions, ScheduleAction, ScheduleDescription, ScheduleError, ScheduleOverlapPolicy, ScheduleSpec};
 use temporalio_client::tonic::{Code, IntoRequest};
 use temporalio_client::{Client, ClientOptions, Connection, ConnectionOptions, NamespacedClient, WorkflowExecutionStatus};
-use temporalio_common::protos::temporal::api::common::v1::WorkflowExecution;
+use temporalio_common::protos::temporal::api::common::v1::{WorkflowExecution, WorkflowType};
 use temporalio_common::protos::temporal::api::enums::v1::WorkflowExecutionStatus as ProtoStatus;
-use temporalio_common::protos::temporal::api::workflowservice::v1::{DescribeWorkflowExecutionRequest, RegisterNamespaceRequest};
+use temporalio_common::protos::temporal::api::schedule::v1::ScheduleAction as ActionProto;
+use temporalio_common::protos::temporal::api::schedule::v1::schedule_action::Action;
+use temporalio_common::protos::temporal::api::taskqueue::v1::TaskQueue;
+use temporalio_common::protos::temporal::api::workflowservice::v1::{DescribeWorkflowExecutionRequest, RegisterNamespaceRequest, UpdateScheduleRequest};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use tokio::time::Instant;
@@ -29,6 +30,7 @@ pub const TASK_QUEUE: &str = "cityloom-jobs";
 /// Who the server records as having asked.
 const IDENTITY: &str = "cityloom_worker";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const HOUR: Duration = Duration::from_secs(60 * 60);
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 const RETENTION: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 /// A run missed while the server was down is still started when it comes back this soon.
@@ -137,6 +139,16 @@ impl Job {
         }
     }
 
+    /// How long one run may take before the server ends it as failed. A run that never ends (a workflow task that
+    /// fails is tried for ever) would otherwise have every later one skipped, with nothing reported.
+    fn run_timeout(self) -> Duration {
+        match self {
+            // Every feed, one at a time, each with its retries; well inside the week to the next.
+            Job::TransitRefresh => 2 * DAY,
+            Job::SharePurge | Job::SessionCleanup => 2 * HOUR,
+        }
+    }
+
     /// Creates the schedule, then updates it in either case: a release may change one that is there already, and
     /// only an update can set its catch-up window. Whether it is paused stays as the operator left it.
     async fn ensure(self, client: &Client) -> Result<(), ScheduleError> {
@@ -146,12 +158,37 @@ impl Job {
             Err(ScheduleError::Rpc(status)) if status.code() == Code::AlreadyExists => {}
             Err(error) => return Err(error),
         }
-        // The SDK's update sends no conflict token: a pause made between its describe and its write is lost.
-        let (action, spec) = (self.action(), self.spec());
-        let update = move |schedule: &mut ScheduleUpdate| {
-            schedule.set_action(action).set_spec(spec).set_overlap_policy(ScheduleOverlapPolicy::Skip).set_catchup_window(CATCHUP_WINDOW);
+        self.update(client).await
+    }
+
+    /// Writes the raw schedule: the SDK's action cannot say a run timeout, and its own update would drop one. The rest
+    /// of the action stays as it was created.
+    async fn update(self, client: &Client) -> Result<(), ScheduleError> {
+        let description = client.get_schedule_handle(self.id()).describe(Default::default()).await?;
+        let mut update = description.into_update();
+        update.set_spec(self.spec()).set_overlap_policy(ScheduleOverlapPolicy::Skip).set_catchup_window(CATCHUP_WINDOW);
+        let mut schedule = update.into_raw();
+        let ScheduleAction::StartWorkflow { workflow_type, task_queue, workflow_id, .. } = self.action() else { unreachable!("every job starts a workflow") };
+        let mut start = match schedule.action.take().and_then(|action| action.action) {
+            Some(Action::StartWorkflow(start)) => start,
+            None => Default::default(),
         };
-        client.get_schedule_handle(self.id()).update(update, Default::default()).await
+        start.workflow_type = Some(WorkflowType { name: workflow_type });
+        start.task_queue = Some(TaskQueue { name: task_queue, ..Default::default() });
+        start.workflow_id = workflow_id;
+        start.workflow_run_timeout = Some(self.run_timeout().try_into().expect("days fit"));
+        schedule.action = Some(ActionProto { action: Some(Action::StartWorkflow(start)) });
+        // No conflict token, as in the SDK's own update: the server drops a write with a stale one without saying so.
+        // So a pause made between the describe and this write is lost.
+        let request = UpdateScheduleRequest {
+            namespace: client.namespace(),
+            schedule_id: self.id().to_string(),
+            schedule: Some(schedule),
+            identity: IDENTITY.to_string(),
+            ..Default::default()
+        };
+        WorkflowService::update_schedule(&mut client.clone(), request.into_request()).await.map_err(ScheduleError::Rpc)?;
+        Ok(())
     }
 }
 
@@ -164,11 +201,16 @@ pub async fn ensure_schedules(client: &Client) -> Result<(), ConnectError> {
 }
 
 /// Runs both purges now, as each start does: a day's schedule fires at midnight UTC, whenever the program started.
-/// The weekly refresh is left to its day, so a deploy fetches nothing.
+/// One the operator paused is left alone (a trigger would run it all the same). The weekly refresh is left to its day, so a deploy fetches nothing.
 pub async fn trigger_purges(client: &Client) -> Result<(), ConnectError> {
     for job in [Job::SharePurge, Job::SessionCleanup] {
         let handle = client.get_schedule_handle(job.id());
-        handle.trigger(Default::default(), Default::default()).await.map_err(|error| schedule_error(ConnectErrorKind::Schedule, error))?;
+        let failed = |error| schedule_error(ConnectErrorKind::Schedule, error);
+        if handle.describe(Default::default()).await.map_err(failed)?.paused() {
+            tracing::info!(job = job.id(), "paused: not run at start");
+            continue;
+        }
+        handle.trigger(Default::default(), Default::default()).await.map_err(failed)?;
     }
     Ok(())
 }
