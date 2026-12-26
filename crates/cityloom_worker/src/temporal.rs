@@ -163,6 +163,16 @@ pub async fn ensure_schedules(client: &Client) -> Result<(), ConnectError> {
     Ok(())
 }
 
+/// Runs both purges now, as each start does: a day's schedule fires at midnight UTC, whenever the program started.
+/// The weekly refresh is left to its day, so a deploy fetches nothing.
+pub async fn trigger_purges(client: &Client) -> Result<(), ConnectError> {
+    for job in [Job::SharePurge, Job::SessionCleanup] {
+        let handle = client.get_schedule_handle(job.id());
+        handle.trigger(Default::default(), Default::default()).await.map_err(|error| schedule_error(ConnectErrorKind::Schedule, error))?;
+    }
+    Ok(())
+}
+
 fn schedule_error(kind: ConnectErrorKind, error: ScheduleError) -> ConnectError {
     let code = match error {
         ScheduleError::Rpc(status) => Some(status.code()),

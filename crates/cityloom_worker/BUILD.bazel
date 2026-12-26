@@ -53,8 +53,8 @@ cityloom_unit_test(
 )
 
 # jobs_db makes a database in the Postgres that DATABASE_URL names (`just db` starts one and prints it), and fails
-# without it. transit runs against a fake. temporal_dev runs against the Temporal server that TEMPORAL_ADDRESS names,
-# and without one says it is skipped and passes.
+# without it. temporal_dev runs against the Temporal server that TEMPORAL_ADDRESS names, and without one says it is
+# skipped and passes.
 cityloom_integration_tests(
     env_inherit = [
         "DATABASE_URL",
@@ -64,6 +64,5 @@ cityloom_integration_tests(
     tags = ["resources:postgres:1"],
     untagged = [
         "temporal_dev",
-        "transit",
     ],
 )

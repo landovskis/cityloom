@@ -1,22 +1,40 @@
-//! CityLoom's background jobs, a program of their own: it serves nothing and holds no encryption key.
-pub mod jobs;
+//! CityLoom's background jobs, a program of their own: it serves `/health` and nothing else, and holds no encryption
+//! key. The jobs are Temporal workflows, run by a worker in this process.
+pub mod http;
 pub mod session_cleanup;
 pub mod share_purge;
 pub mod temporal;
 pub mod transit;
 
-use std::future::Future;
+use std::future::{Future, IntoFuture};
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use cityloom_store::clock::{Clock, SystemClock};
 use cityloom_store::db;
-use cityloom_transitmodel_builder::TransitKey;
 use cityloom_transitmodel_builder::reqwest_api::ReqwestTransitland;
+use cityloom_transitmodel_builder::{TransitKey, TransitlandApi};
 use temporalio_common::RetryPolicy;
-use temporalio_sdk::ActivityOptions;
-use tokio::task::JoinHandle;
+use temporalio_sdk::{ActivityOptions, Runtime, Worker, WorkerOptions, WorkerRunError};
+use tokio::net::TcpListener;
+use tokio::sync::oneshot;
+use tokio::time::{Instant, MissedTickBehavior};
+
+use crate::http::Status;
+use crate::session_cleanup::{SessionActivities, SessionCleanupWorkflow};
+use crate::share_purge::{ShareActivities, SharePurgeWorkflow};
+use crate::temporal::{ConnectError, ConnectErrorKind};
+use crate::transit::{TransitActivities, TransitRefreshWorkflow};
+
+/// The waits between attempts to reach Temporal: doubling from the first to the longest.
+const FIRST_RETRY: Duration = Duration::from_secs(1);
+const LONGEST_RETRY: Duration = Duration::from_secs(30);
+/// How often `/health`'s picture of the jobs is read again.
+const REFRESH: Duration = Duration::from_secs(60);
+/// How long a worker may take to shut down. An activity still running then is left to be retried; and one whose server
+/// has lost the namespace has been seen never to end.
+const SHUTDOWN_WITHIN: Duration = Duration::from_secs(10);
 
 /// How a purge's activity runs: ten minutes an attempt, five attempts.
 fn purge_options() -> ActivityOptions {
@@ -62,45 +80,217 @@ impl Settings {
     }
 }
 
-/// Starts the jobs: the migrations, the two purges and, with a Transitland key, the weekly refresh. No connection is
-/// made here, so a database that is down only makes them wait. The error never holds a secret.
-pub fn start(settings: Settings, clock: Arc<dyn Clock>) -> Result<Vec<JoinHandle<()>>, String> {
-    let url = settings.database_url.ok_or("DATABASE_URL is not set")?;
-    let pool = db::connect_lazy(&url).map_err(|_| "DATABASE_URL could not be used".to_string())?;
-    let ready = Arc::new(AtomicBool::new(false));
-    let store = Arc::new(db::PgJobs::new(pool.clone()));
-    let mut running = vec![
-        db::spawn_migrations(pool, ready.clone()),
-        jobs::spawn_session_cleanup(store.clone(), clock.clone(), ready.clone()),
-        jobs::spawn_share_purge(store.clone(), clock.clone(), ready.clone()),
-    ];
-    if let Some(key) = settings.transit {
-        let api = Arc::new(ReqwestTransitland::new(key));
-        let next = transit::next_run(clock.now());
-        running.push(transit::spawn_refresh(store, api, clock, ready, cityloom_transitmodel_builder::feeds()));
-        tracing::info!(next = %next, "transit data is on: the feeds are fetched weekly");
-    } else {
-        tracing::info!("transit data is off: TRANSITLAND_API_KEY is not set");
-    }
-    Ok(running)
+/// What ends the program before it is told to stop, and only a restart mends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunError {
+    Listen(std::io::ErrorKind),
+    Serve,
+    Stuck,
 }
 
-/// Runs the jobs until `stop`. Without a usable database it says why and still waits: a program that exited would only
-/// be started again, to say the same.
-pub async fn run(settings: Settings, stop: impl Future<Output = ()>) {
-    tracing::info!("cityloom_worker started");
-    if let Err(reason) = start(settings, Arc::new(SystemClock)) {
-        tracing::warn!(%reason, "no job runs");
+impl std::fmt::Display for RunError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            RunError::Listen(kind) => write!(f, "the health port could not be opened ({kind})"),
+            RunError::Serve => f.write_str("the health server ended"),
+            RunError::Stuck => f.write_str("the Temporal worker would not shut down"),
+        }
     }
-    stop.await
+}
+
+impl std::error::Error for RunError {}
+
+/// Serves `/health` and runs the jobs until `stop`. A Temporal server that fails is tried again in this program; a
+/// health server that ends, or a worker that cannot be rid of, is an error, for Railway to start the program again. Without a usable database or Temporal address it says why and still
+/// waits: a program that exited would only be started again, to say the same.
+pub async fn run(settings: Settings, stop: impl Future<Output = ()>) -> Result<(), RunError> {
+    tracing::info!("cityloom_worker started");
+    let listener = TcpListener::bind(("0.0.0.0", settings.port)).await.map_err(|error| RunError::Listen(error.kind()))?;
+    let status = Arc::new(Status::default());
+    let mut health = tokio::spawn(axum::serve(listener, http::router(status.clone())).into_future());
+    let ran = tokio::select! {
+        _ = &mut health => Err(RunError::Serve),
+        ran = jobs(settings, &status, stop) => ran,
+    };
+    health.abort();
+    ran
+}
+
+/// Waits for the database, then keeps a worker on the Temporal server until `stop`.
+async fn jobs(settings: Settings, status: &Status, stop: impl Future<Output = ()>) -> Result<(), RunError> {
+    tokio::pin!(stop);
+    let address = settings.temporal_address;
+    if address.is_some() {
+        status.disconnected();
+    } else {
+        tracing::warn!("no job runs: TEMPORAL_ADDRESS is not set or is no address");
+    }
+    // No connection yet. The reason it cannot be used never holds it.
+    let pool = settings
+        .database_url
+        .ok_or("DATABASE_URL is not set")
+        .and_then(|url| db::connect_lazy(&url).map_err(|_| "DATABASE_URL could not be used"))
+        .inspect_err(|reason| tracing::warn!(%reason, "no job runs"));
+    let (Some(address), Ok(pool)) = (address, pool) else {
+        stop.await;
+        return Ok(());
+    };
+
+    let mut migrations = db::spawn_migrations(pool.clone(), Arc::new(AtomicBool::new(false)));
+    tokio::select! {
+        () = &mut stop => {
+            migrations.abort();
+            return Ok(());
+        }
+        ran = &mut migrations => ran.expect("the migrations do not panic"),
+    }
+    status.database_ready();
+
+    let api = transit_api(settings.transit);
+    match api {
+        Some(_) => tracing::info!("transit data is on: the feeds are fetched weekly"),
+        None => tracing::info!("transit data is off: TRANSITLAND_API_KEY is not set"),
+    }
+    let store = Arc::new(db::PgJobs::new(pool));
+    let mut triggered = false;
+    let mut wait = FIRST_RETRY;
+    // A failure here leaves the program up, saying it is disconnected, and is tried again.
+    loop {
+        let started = Instant::now();
+        let prepared = tokio::select! {
+            () = &mut stop => return Ok(()),
+            prepared = prepare(&address, &mut triggered) => prepared,
+        };
+        match prepared {
+            Ok(client) => match worker(client.clone(), &store, api.clone()) {
+                Ok(worker) => {
+                    if work(worker, &client, status, stop.as_mut()).await? {
+                        return Ok(());
+                    }
+                    // One that worked for a while starts the waits over.
+                    if started.elapsed() > LONGEST_RETRY {
+                        wait = FIRST_RETRY;
+                    }
+                }
+                Err(reason) => tracing::warn!(%reason, "the Temporal worker could not be made"),
+            },
+            Err(error) => tracing::warn!(%error, retry_in_secs = wait.as_secs(), "Temporal is not ready"),
+        }
+        status.disconnected();
+        tokio::select! {
+            () = &mut stop => return Ok(()),
+            () = tokio::time::sleep(wait) => {}
+        }
+        wait = (wait * 2).min(LONGEST_RETRY);
+    }
+}
+
+/// Connects, and makes the namespace and the schedules. The purges are run once for each start of the program.
+async fn prepare(address: &url::Url, triggered: &mut bool) -> Result<temporalio_client::Client, ConnectError> {
+    let client = temporal::connect(address).await?;
+    temporal::ensure_namespace(&client).await?;
+    temporal::ensure_schedules(&client).await?;
+    if !*triggered {
+        temporal::trigger_purges(&client).await?;
+        *triggered = true;
+    }
+    Ok(client)
+}
+
+/// The Transitland client; `None` without a key, and transit data is off.
+fn transit_api(key: Option<TransitKey>) -> Option<Arc<dyn TransitlandApi>> {
+    key.map(|key| Arc::new(ReqwestTransitland::new(key)) as Arc<dyn TransitlandApi>)
+}
+
+/// A worker of the three workflows. The error is a fixed sentence: the SDK's words can hold the server's address.
+fn worker(client: temporalio_client::Client, store: &Arc<db::PgJobs>, api: Option<Arc<dyn TransitlandApi>>) -> Result<Worker, &'static str> {
+    let runtime = Runtime::from_current_tokio(Default::default()).map_err(|_| "no runtime")?;
+    let options = WorkerOptions::new(temporal::TASK_QUEUE)
+        .register_activities(TransitActivities { repo: store.clone(), api, feeds: cityloom_transitmodel_builder::feeds() })
+        .register_activities(ShareActivities { repo: store.clone() })
+        .register_activities(SessionActivities { repo: store.clone() })
+        .register_workflow::<TransitRefreshWorkflow>()
+        .and_then(|options| options.register_workflow::<SharePurgeWorkflow>())
+        .and_then(|options| options.register_workflow::<SessionCleanupWorkflow>())
+        .map_err(|_| "a workflow could not be registered")?
+        .build();
+    Worker::new(&runtime, client, options).map_err(|_| "the worker was refused")
+}
+
+/// What `run` returns, or `None` when it is not done [`SHUTDOWN_WITHIN`] after `asked` to shut down.
+async fn bounded<T>(run: impl Future<Output = T>, asked: oneshot::Receiver<()>) -> Option<T> {
+    let overdue = async {
+        match asked.await {
+            Ok(()) => tokio::time::sleep(SHUTDOWN_WITHIN).await,
+            // Never to be asked.
+            Err(_) => std::future::pending().await,
+        }
+    };
+    tokio::select! {
+        done = run => Some(done),
+        () = overdue => None,
+    }
+}
+
+/// Runs the worker until `stop`, which is `true`, or until it fails or its schedules are gone, which is `false`. Its
+/// run is not `Send`, so it stays on this task.
+async fn work(worker: Worker, client: &temporalio_client::Client, status: &Status, stop: Pin<&mut impl Future<Output = ()>>) -> Result<bool, RunError> {
+    let mut stopped = false;
+    let (ask, asked) = oneshot::channel();
+    let run = worker.run_until(async {
+        tokio::select! {
+            () = stop => stopped = true,
+            () = watch(client, status) => {}
+        }
+        let _ = ask.send(());
+    });
+    match bounded(run, asked).await {
+        None if stopped => tracing::warn!("the Temporal worker did not shut down in time"),
+        None => return Err(RunError::Stuck),
+        // The kind only: the sources can hold the server's address.
+        Some(Err(WorkerRunError::Validation(_))) => tracing::warn!("the Temporal worker failed: the server refused it"),
+        Some(Err(WorkerRunError::Fatal { message, .. })) => tracing::warn!(reason = %message, "the Temporal worker failed"),
+        Some(Err(_)) => tracing::warn!("the Temporal worker failed"),
+        Some(Ok(())) if !stopped => tracing::warn!("the Temporal worker ended"),
+        Some(Ok(())) => tracing::info!("the Temporal worker has shut down"),
+    }
+    Ok(stopped)
+}
+
+/// Keeps `/health`'s picture of the jobs. Returns when a schedule is gone, so the schedules are made again.
+async fn watch(client: &temporalio_client::Client, status: &Status) {
+    let mut every = tokio::time::interval(REFRESH);
+    every.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut first = true;
+    loop {
+        every.tick().await;
+        match temporal::job_statuses(client).await {
+            Ok(jobs) => {
+                for job in &jobs {
+                    if first {
+                        tracing::info!(job = job.id, next_run = job.next_run.as_deref().unwrap_or("none"), "scheduled");
+                    }
+                    if let Some(run) = job.last_run.as_ref().filter(|run| run.succeeded == Some(false)) {
+                        tracing::warn!(job = job.id, at = %run.at, "the last run failed");
+                    }
+                }
+                first = false;
+                status.connected(jobs);
+            }
+            Err(error) => {
+                tracing::warn!(%error, "Temporal does not answer");
+                status.disconnected();
+                if error == (ConnectError { kind: ConnectErrorKind::Status, code: Some(temporalio_client::tonic::Code::NotFound) }) {
+                    return;
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
     use std::time::Duration;
-
-    use cityloom_store::clock::SystemClock;
 
     use super::*;
 
@@ -141,35 +331,86 @@ mod tests {
         assert_eq!(settings(&[("PORT", "9000")]).port, 9000);
     }
 
+    /// Runs the worker for a moment, asks `/health`, then stops it.
+    async fn health_of(database_url: Option<&str>, temporal: Option<&str>) -> serde_json::Value {
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let settings = Settings { database_url: database_url.map(String::from), transit: None, temporal_address: temporal.and_then(server_url), port };
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let running = run(settings, async {
+            let _ = stopped.await;
+        });
+        tokio::pin!(running);
+        tokio::select! {
+            ended = &mut running => panic!("ended by itself: {ended:?}"),
+            _ = tokio::time::sleep(Duration::from_millis(100)) => {}
+        }
+        let (line, body) = tokio::select! {
+            ended = &mut running => panic!("ended by itself: {ended:?}"),
+            answer = http::tests::get_health(port) => answer.unwrap(),
+        };
+        assert_eq!(line, "HTTP/1.1 200 OK");
+        stop.send(()).unwrap();
+        tokio::time::timeout(Duration::from_secs(5), running).await.expect("stopped").unwrap();
+        body
+    }
+
     #[tokio::test]
-    async fn without_a_usable_database_it_waits_to_be_stopped() {
-        for url in [None, Some("not a url")] {
-            let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
-            let settings = Settings { database_url: url.map(String::from), transit: None, temporal_address: None, port: 0 };
-            let running = tokio::spawn(run(settings, async {
-                let _ = stopped.await;
-            }));
-            tokio::time::sleep(Duration::from_millis(100)).await;
-            assert!(!running.is_finished(), "{url:?}");
-            stop.send(()).unwrap();
-            running.await.unwrap();
+    async fn without_a_usable_database_or_address_it_serves_health_and_waits() {
+        let database = Some("postgres://invalid.invalid/none");
+        let temporal = Some("127.0.0.1:1");
+        for (url, address, state) in
+            [(None, temporal, "disconnected"), (Some("not a url"), temporal, "disconnected"), (database, None, "off"), (None, None, "off")]
+        {
+            let body = health_of(url, address).await;
+            assert_eq!(body, serde_json::json!({"database": "waiting", "temporal": state, "jobs": []}), "{url:?} {address:?}");
         }
     }
 
-    #[test]
-    fn the_refusal_of_a_database_url_never_holds_it() {
-        let error = start(settings(&[("DATABASE_URL", "secret-nonsense")]), Arc::new(SystemClock)).unwrap_err();
-        assert!(!error.contains("secret-nonsense"), "{error}");
+    #[tokio::test]
+    async fn it_stops_while_still_waiting_for_the_database() {
+        let body = health_of(Some("postgres://invalid.invalid/none"), Some("127.0.0.1:1")).await;
+        assert_eq!(body["database"], "waiting");
+    }
+
+    #[tokio::test]
+    async fn a_health_port_that_is_taken_ends_the_program() {
+        let taken = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
+        let settings = Settings { database_url: None, transit: None, temporal_address: None, port: taken.local_addr().unwrap().port() };
+        let ended = tokio::time::timeout(Duration::from_secs(5), run(settings, std::future::pending())).await.expect("an end");
+        assert_eq!(ended, Err(RunError::Listen(std::io::ErrorKind::AddrInUse)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_shutdown_that_does_not_end_is_given_up_after_ten_seconds() {
+        let (ask, asked) = oneshot::channel();
+        let started = Instant::now();
+        let stuck = async {
+            tokio::time::sleep(Duration::from_secs(3600)).await;
+            ask.send(()).unwrap();
+            std::future::pending::<()>().await
+        };
+        assert_eq!(bounded(stuck, asked).await, None);
+        assert_eq!(started.elapsed().as_secs(), 3610, "nothing limits it before it is asked to shut down");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_run_that_ends_in_time_is_returned() {
+        let (ask, asked) = oneshot::channel();
+        let run = async {
+            ask.send(()).unwrap();
+            tokio::time::sleep(Duration::from_secs(9)).await;
+            7
+        };
+        assert_eq!(bounded(run, asked).await, Some(7));
+        // One that ends by itself is never asked.
+        let (_, asked) = oneshot::channel();
+        assert_eq!(bounded(async { 8 }, asked).await, Some(8));
     }
 
     // Built alone, as it is deployed, this also shows that the HTTPS client finds its TLS provider.
-    #[tokio::test]
-    async fn a_transit_key_adds_the_refresh_job() {
-        let url = ("DATABASE_URL", "postgres://invalid.invalid/none");
-        let without = start(settings(&[url]), Arc::new(SystemClock)).unwrap();
-        let with = start(settings(&[url, ("TRANSITLAND_API_KEY", "k")]), Arc::new(SystemClock)).unwrap();
-        assert_eq!(without.len(), 3, "the migrations and the two purges");
-        assert_eq!(with.len(), 4, "and the refresh");
-        without.iter().chain(&with).for_each(|job| job.abort());
+    #[test]
+    fn a_transitland_key_makes_a_client() {
+        assert!(transit_api(None).is_none());
+        assert!(transit_api(Some(TransitKey::new("k".into()))).is_some());
     }
 }

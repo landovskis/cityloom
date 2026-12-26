@@ -527,7 +527,6 @@
         "crates/cityloom_worker/src/main.rs",
         "crates/cityloom_store/src/db/transit.rs",
         "crates/cityloom_store/migrations/0010_transit_feeds.sql",
-        "crates/cityloom_worker/tests/transit.rs",
         "crates/cityloom_store/tests/transit_db.rs"
       ],
       "specs": []
@@ -573,7 +572,7 @@
       "code": [
         "crates/cityloom_share/src/share/*.rs",
         "crates/cityloom_project/src/project/copies.rs",
-        "crates/cityloom_worker/src/jobs.rs",
+        "crates/cityloom_worker/src/share_purge.rs",
         "crates/cityloom_store/src/share.rs",
         "crates/cityloom_store/src/db/share.rs"
       ],

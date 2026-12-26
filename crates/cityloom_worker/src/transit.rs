@@ -1,16 +1,16 @@
 //! The transit feeds: the weekly run of `cityloom_transitmodel_builder`'s refresh, and the purge after it, as a
-//! Temporal workflow (and, until the worker is wired to Temporal, as a timer task).
+//! Temporal workflow, which `temporal` schedules for Monday 04:00 in Toronto.
 //! What is kept is `cityloom_store`'s `db/transit.rs`; nothing reads a feed here.
 use std::sync::Arc;
 
 use cityloom_transitmodel::{Feed, retention_cutoff};
-use cityloom_transitmodel_builder::{TransitRepo, TransitlandApi, refresh, refresh_feed};
+use cityloom_transitmodel_builder::{TransitRepo, TransitlandApi, refresh_feed};
 use serde::{Deserialize, Serialize};
 use temporalio_common::RetryPolicy;
 use temporalio_macros::{activities, workflow, workflow_methods};
 use temporalio_sdk::activities::{ActivityContext, ActivityError};
 use temporalio_sdk::{ActivityOptions, ApplicationFailure, WorkflowContext, WorkflowResult};
-use time::{Date, Duration, Month, OffsetDateTime, Time, Weekday};
+use time::OffsetDateTime;
 
 pub struct TransitActivities {
     pub repo: Arc<dyn TransitRepo>,
@@ -110,68 +110,6 @@ impl TransitRefreshWorkflow {
     }
 }
 
-/// The first Sunday on or after `from`.
-fn sunday_from(from: Date) -> Date {
-    let mut day = from;
-    while day.weekday() != Weekday::Sunday {
-        day = day.next_day().expect("a day within range");
-    }
-    day
-}
-
-/// Whether Monday `date` at 04:00 in America/Toronto is on daylight time: after the second Sunday of March and before
-/// the first Sunday of November (the change is at 02:00 on a Sunday, so a Monday is never in doubt).
-fn monday_is_daylight(date: Date) -> bool {
-    let year = date.year();
-    let day = |month, n| Date::from_calendar_date(year, month, n).expect("a day of the month");
-    let starts = sunday_from(day(Month::March, 8));
-    let ends = sunday_from(day(Month::November, 1));
-    date > starts && date < ends
-}
-
-/// The next Monday 04:00 America/Toronto strictly after `after`, as a UTC instant.
-pub fn next_run(after: OffsetDateTime) -> OffsetDateTime {
-    let four = Time::from_hms(4, 0, 0).expect("a time");
-    let mut date = after.date().previous_day().expect("a day within range");
-    loop {
-        if date.weekday() == Weekday::Monday {
-            let offset = if monday_is_daylight(date) { 4 } else { 5 };
-            let at = date.with_time(four).assume_utc() + Duration::hours(offset);
-            if at > after {
-                return at;
-            }
-        }
-        date = date.next_day().expect("a day within range");
-    }
-}
-
-/// Waits for the migrations (`ready`), then each Monday 04:00 America/Toronto refreshes and purges. No start-up pass.
-pub fn spawn_refresh(
-    repo: Arc<dyn TransitRepo>,
-    api: Arc<dyn TransitlandApi>,
-    clock: Arc<dyn cityloom_store::clock::Clock>,
-    ready: Arc<std::sync::atomic::AtomicBool>,
-    feeds: Vec<Feed>,
-) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
-        while !ready.load(std::sync::atomic::Ordering::Acquire) {
-            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-        }
-        loop {
-            let now = clock.now();
-            let wait = std::time::Duration::try_from(next_run(now) - now).unwrap_or(std::time::Duration::from_secs(60));
-            tokio::time::sleep(wait).await;
-            let now = clock.now();
-            let report = refresh(api.as_ref(), repo.as_ref(), &feeds, now).await;
-            tracing::info!(calls = report.calls, stored = report.stored, skipped = report.skipped, failed = report.failed, "transit feeds refreshed");
-            match repo.purge(retention_cutoff(now)).await {
-                Ok(dropped) => tracing::info!(dropped, "old transit feed versions purged"),
-                Err(error) => tracing::warn!(%error, "old transit feed versions could not be purged"),
-            }
-        }
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
@@ -183,7 +121,6 @@ mod tests {
     use temporalio_sdk::ApplicationFailure;
     use temporalio_sdk::activities::ActivityError;
     use temporalio_sdk::testing::{ActivityEnvironment, ActivityEnvironmentError};
-    use time::macros::datetime;
 
     use super::*;
 
@@ -292,39 +229,5 @@ mod tests {
         let dropped = environment(repo.clone(), None).run(TransitActivities::purge_versions, T0).await.unwrap();
         assert_eq!(dropped, 3);
         assert_eq!(*repo.purges.lock().unwrap(), vec![retention_cutoff(OffsetDateTime::from_unix_timestamp(T0).unwrap())]);
-    }
-
-    #[test]
-    fn the_next_run_in_winter_is_monday_0400_est_which_is_0900_utc() {
-        assert_eq!(next_run(datetime!(2026-12-25 12:00 UTC)), datetime!(2026-12-28 09:00 UTC));
-        assert_eq!(next_run(datetime!(2026-12-28 03:00 UTC)), datetime!(2026-12-28 09:00 UTC), "Sunday evening there is before Monday 04:00");
-    }
-
-    #[test]
-    fn the_next_run_in_summer_is_monday_0400_edt_which_is_0800_utc() {
-        assert_eq!(next_run(datetime!(2026-07-01 12:00 UTC)), datetime!(2026-07-06 08:00 UTC));
-    }
-
-    #[test]
-    fn next_run_across_the_spring_forward_week() {
-        // Daylight time begins Sunday 2026-03-08 at 02:00 local.
-        assert_eq!(next_run(datetime!(2026-03-02 09:00 UTC)), datetime!(2026-03-09 08:00 UTC));
-        assert_eq!(next_run(datetime!(2026-03-07 12:00 UTC)), datetime!(2026-03-09 08:00 UTC));
-        assert_eq!(next_run(datetime!(2026-03-08 12:00 UTC)), datetime!(2026-03-09 08:00 UTC));
-    }
-
-    #[test]
-    fn next_run_across_the_fall_back_week() {
-        // Standard time returns Sunday 2026-11-01 at 02:00 local.
-        assert_eq!(next_run(datetime!(2026-10-26 08:00 UTC)), datetime!(2026-11-02 09:00 UTC));
-        assert_eq!(next_run(datetime!(2026-10-31 12:00 UTC)), datetime!(2026-11-02 09:00 UTC));
-        assert_eq!(next_run(datetime!(2026-11-01 12:00 UTC)), datetime!(2026-11-02 09:00 UTC));
-    }
-
-    #[test]
-    fn next_run_is_strictly_after_when_asked_at_the_exact_time() {
-        assert_eq!(next_run(datetime!(2026-12-28 09:00 UTC)), datetime!(2027-01-04 09:00 UTC));
-        assert_eq!(next_run(datetime!(2026-12-28 08:59:59 UTC)), datetime!(2026-12-28 09:00 UTC));
-        assert_eq!(next_run(datetime!(2026-12-28 10:00 UTC)), datetime!(2027-01-04 09:00 UTC));
     }
 }
