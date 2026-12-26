@@ -202,77 +202,6 @@ fn a_placeholder_is_listed_without_a_mark_and_renaming_it_makes_it_the_persons()
     assert!(entry_of(&storage, &Id::new(Kind::Project, "p9")).is_some_and(|e| e.pending), "the same name, but now chosen: it is sent");
 }
 
-fn scoped(storage: &Rc<MemoryStorage>, project: &str) -> Rc<dyn Storage> {
-    Rc::new(crate::shared::scoped::ScopedStorage::new(storage.clone(), project))
-}
-
-#[test]
-fn delete_marks_every_record_of_the_project_deleted_and_no_other_projects() {
-    // Ruling 1: the server and other devices drop the deleted project's places too.
-    use crate::city::store::CityStore;
-    use crate::restriction::model::Rule;
-    use crate::restriction::store::RestrictionStore;
-    let (s, storage) = store();
-    let a = s.create("A").unwrap();
-    let b = s.create("B").unwrap();
-    let ring = vec![[-73.6, 45.52], [-73.59, 45.52], [-73.59, 45.53]];
-    let mut keys = Vec::new();
-    for p in [&a, &b] {
-        let city = CityStore::sample(scoped(&storage, &p.id));
-        let mut street = city.open().street_editor(1, 0).unwrap().snapshot();
-        street.segments[0].width_mm -= 100;
-        street.segments[1].width_mm += 100;
-        assert!(city.write_street(1, street));
-        keys.push(city.open().street_record(1).unwrap().0);
-        RestrictionStore::new(scoped(&storage, &p.id)).add("Zone", Rule::CarFree, ring.clone()).unwrap();
-        let milestone = crate::timeline::model::Draft {
-            name: "Before".into(),
-            auto: false,
-            app_version: "0".into(),
-            author: None,
-            summary: Default::default(),
-            snapshot: Default::default(),
-        };
-        crate::timeline::store::MilestoneStore::new(scoped(&storage, &p.id)).create(milestone).unwrap();
-        crate::presentation::store::PresentationStore::new(scoped(&storage, &p.id))
-            .change_in(crate::shared::i18n::Locale::En, |d| d.set_title("Walk"))
-            .unwrap();
-        assert!(CityStore::choose(&*scoped(&storage, &p.id), &crate::shared::area::default_area()));
-    }
-    // A junction known only to the sync document (its own document no longer holds it): marked deleted too.
-    mark(&*storage, Kind::Junction, &format!("{}:n7", a.id), false);
-    storage.set_now(5_000);
-    assert!(s.delete(&a.id));
-    let wire = |kind: Kind, key: &str| Id::new(kind, &crate::shared::project_id::wire_key(&a.id, key));
-    for id in [
-        wire(Kind::Street, &keys[0]),
-        wire(Kind::Rule, "r1"),
-        wire(Kind::Milestone, "m1"),
-        wire(Kind::Presentation, "current"),
-        wire(Kind::Area, "current"),
-        wire(Kind::Junction, "n7"),
-        Id::new(Kind::Project, &a.id),
-    ] {
-        let e = entry_of(&storage, &id).unwrap_or_else(|| panic!("{id:?} has an entry"));
-        assert!(e.deleted && e.pending, "{id:?}");
-        assert_eq!(e.edited_at, crate::sync::model::stamp(5_000), "{id:?}");
-    }
-    let other = |kind: Kind, key: &str| Id::new(kind, &crate::shared::project_id::wire_key(&b.id, key));
-    for id in [
-        other(Kind::Street, &keys[1]),
-        other(Kind::Rule, "r1"),
-        other(Kind::Milestone, "m1"),
-        other(Kind::Presentation, "current"),
-        other(Kind::Area, "current"),
-    ] {
-        assert!(!entry_of(&storage, &id).unwrap_or_else(|| panic!("{id:?} has an entry")).deleted, "{id:?}");
-    }
-    let listed = crate::sync::local::ids(&crate::record_sources(), &(storage.clone() as Rc<dyn Storage>));
-    assert!(listed.iter().all(|id| !id.key.starts_with(&format!("{}:", a.id))), "{listed:?}");
-    assert!(listed.contains(&other(Kind::Street, &keys[1])));
-    assert!(listed.contains(&other(Kind::Presentation, "current")));
-}
-
 /// A first-project key starting with another project's id (an older build's tab kept a pulled `p-abc:` record under
 /// it, or an archive brought it) would travel as that project's record: it is not the first project's to send or to
 /// remove.
@@ -358,8 +287,6 @@ mod freed_streets {
     use cityloom_streetsmodel::Network;
 
     use crate::city::store::CityStore;
-    use crate::map::vm::MapVm;
-    use crate::project::context::enter;
     use crate::project::model::Project;
     use crate::project::{ProjectStore, copies};
     use crate::shared::area::Area;
@@ -470,24 +397,6 @@ mod freed_streets {
         assert!(store.put_raw(Project { area: format!("area=nowhere&data={DATE}"), ..project.clone() }));
         assert!(store.delete(&project.id));
         assert_eq!(kept(&t.storage, &rimouski()), [true; 3]);
-    }
-
-    #[test]
-    fn a_map_open_on_the_deleted_project_reads_its_city_again_without_failing() {
-        let (t, store) = world();
-        let project = made(&t, &store, "A", &rimouski());
-        assert!(store.open(&project.id));
-        let page = enter(t.ports.clone()).unwrap();
-        let vm = MapVm::new(page.clone(), crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), "9.9.9");
-        assert!(store.delete(&project.id));
-        let after = everything(&t.storage);
-        // As after the Back button, or another tab's write.
-        vm.reload();
-        vm.areas().reload();
-        let city = CityStore::for_area(page.storage.clone(), rimouski());
-        assert_eq!((city.has_network(), city.checksum(), city.context(), city.source_ways().len()), (false, None, None, 0));
-        city.open();
-        assert_eq!(everything(&t.storage), after, "and nothing is written of the project that is gone");
     }
 }
 
@@ -2140,32 +2049,6 @@ pub(crate) mod page {
         assert_eq!((vm.deleting(), vm.delete_error()), (None, None));
     }
 
-    /// A link this device's clock says has expired may still work on the server (the clock may be wrong): it is sent
-    /// to the server before the project goes all the same, though the question does not count it.
-    #[test]
-    fn a_link_expired_by_this_device_s_clock_is_still_sent_before_the_project_goes() {
-        let t = test_ports_full();
-        t.storage.set_now(1_800_000_000_000); // 2027-01-15T08:00:00Z
-        let links = Rc::new(crate::share::links::ProjectShares::new(t.ports.clone()));
-        let vm = ProjectsVm::new_with(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), links);
-        create(&vm, "Plateau");
-        let id = id_of(&vm, "Plateau");
-        let store = crate::share::store::ShareStore::new(Rc::new(crate::shared::scoped::ScopedStorage::new(t.ports.storage.clone(), &id)));
-        store.add(crate::share::store::Made {
-            token: "late".into(),
-            created_at: "2026-10-17T08:00:00.000Z".into(),
-            expires_at: "2027-01-15T07:00:00.000Z".into(),
-            presentation: false,
-        });
-        vm.ask_delete(&id);
-        assert_eq!(vm.delete_question().as_deref(), Some("Delete Plateau and everything in it? This cannot be undone."), "none still works by this clock");
-        assert!(!vm.confirm_delete());
-        assert_eq!(t.share.calls(), [crate::shared::ports::ShareCall::Delete("late".into())], "sent all the same");
-        assert_eq!(names(&vm), ["Plateau"]);
-        assert!(t.share.answer(crate::shared::ports::ShareReply::Deleted(Ok(()))));
-        assert_eq!(names(&vm), Vec::<String>::new());
-    }
-
     /// A project whose links cannot be ended from here (the account that made them was deleted, so every request is
     /// signed out; or another account is signed in) can still be deleted: the question then offers to delete it anyway,
     /// saying that its links keep working until they expire.
@@ -2746,28 +2629,6 @@ pub(crate) mod page {
         assert!(out.contains(r#"aria-label="Renommer Plateau""#));
     }
 
-    #[test]
-    fn the_project_slice_uses_no_other_slice_s_page_the_home_page_is_put_together_in_lib_rs() {
-        let sources = [
-            ("mod.rs", include_str!("mod.rs")),
-            ("vm.rs", include_str!("vm.rs")),
-            ("view.rs", include_str!("view.rs")),
-            ("text.rs", include_str!("text.rs")),
-            ("context.rs", include_str!("context.rs")),
-            ("store.rs", include_str!("store.rs")),
-            ("migrate.rs", include_str!("migrate.rs")),
-            ("model.rs", include_str!("model.rs")),
-        ];
-        for (file, src) in sources {
-            for slice in ["map", "street", "junction", "shell", "account", "archive"] {
-                assert!(!src.contains(&format!("crate::{slice}::")), "project/{file} uses the {slice} slice");
-            }
-        }
-        let lib = include_str!("../lib.rs");
-        assert!(lib.contains("project::mount_list("), "lib.rs puts the home page together");
-        assert!(lib.contains("map::mount_about("), "lib.rs puts the About page together");
-    }
-
     const INDEX_HTML: &str = include_str!("../../../../web/index.html");
     const HOME_JS: &str = include_str!("../../../../web/home.js");
 
@@ -2981,7 +2842,7 @@ fn a_fork_interrupted_while_its_photos_are_copied_is_a_whole_project() {
 mod dated_area {
     use std::rc::Rc;
 
-    use super::super::{ProjectStore, copies};
+    use super::super::ProjectStore;
     use crate::shared::area::Area;
     use crate::shared::ports::{MemoryStorage, Storage};
 
@@ -3012,21 +2873,5 @@ mod dated_area {
             crate::city::store::CityStore::current_area(&page, crate::project::context::area_of(&page)),
             Area::new("Rimouski", 48.4489, -68.524).dated("2026-04-23")
         );
-    }
-
-    #[test]
-    fn a_share_a_copy_of_it_and_a_fork_keep_it() {
-        let root = root();
-        let text = crate::share::model::compose(&root, "Study", DATED, "0.0.0", "2026-12-23T00:00:00.000Z", &[]).unwrap().text;
-        let shared = crate::share::model::parse_and_validate(&text).unwrap();
-        assert_eq!(shared.area, DATED);
-        let id = copies::keep(&root, "tok", &shared.name, &shared.area, &[]).unwrap();
-        assert_eq!(copies::find(&*root, &id).unwrap().area, DATED);
-        let photos: Rc<dyn crate::shared::ports::PhotoStore> = Rc::new(crate::shared::ports::MemoryPhotos::default());
-        let out = Rc::new(std::cell::RefCell::new(None));
-        let answer = out.clone();
-        copies::fork(&root, &photos, &id, Box::new(move |forked| *answer.borrow_mut() = Some(forked)));
-        let forked = out.take().expect("answered").unwrap();
-        assert_eq!(ProjectStore::new(root).get(&forked.project.id).unwrap().area, DATED);
     }
 }

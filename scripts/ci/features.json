@@ -537,6 +537,7 @@
       "owner": "crates/cityloom_editor/src/project",
       "code": [
         "crates/cityloom_editor/src/project/*.rs",
+        "crates/cityloom_editor/src/across/project_*.rs",
         "crates/cityloom_shared/src/shared/project_id.rs",
         "crates/cityloom_ui/src/combobox.rs"
       ],
@@ -605,6 +606,7 @@
       "owner": "crates/cityloom_server",
       "code": [
         "crates/cityloom_editor/src/account/*.rs",
+        "crates/cityloom_editor/src/across/account_vm.rs",
         "crates/cityloom_shell/src/shell/session*.rs",
         "crates/cityloom_server/src/accounts.rs",
         "crates/cityloom_server/src/auth.rs",
