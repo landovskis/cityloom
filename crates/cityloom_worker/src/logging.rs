@@ -1,5 +1,10 @@
-//! What the program logs. `RUST_LOG` says how much (`info` without it); it cannot bring back an event that may carry
-//! the Temporal server's address, which the SDK's client, its core and the transport put in theirs.
+//! What the program logs. `RUST_LOG` says how much (`info` without it); it cannot bring back the Temporal server's
+//! address. The SDK's client, its core and the transport put it in their events: most are left out, and whatever is
+//! written has its addresses taken out, since the core also copies a transport error's words into a workflow's failure.
+
+use std::io::{self, Write};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddrV4, SocketAddrV6};
+use std::sync::Arc;
 
 use tracing::{Metadata, Subscriber};
 use tracing_subscriber::EnvFilter;
@@ -7,13 +12,90 @@ use tracing_subscriber::filter::filter_fn;
 use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::layer::SubscriberExt;
 
-/// The program's log, filtered by `rust_log` (the value of `RUST_LOG`).
-pub fn subscriber<W>(rust_log: Option<&str>, writer: W) -> impl Subscriber + Send + Sync
+/// The program's log, filtered by `rust_log` (the value of `RUST_LOG`). `address` is the Temporal server's, whose host
+/// may be a name. No colours: their codes would run into the addresses.
+pub fn subscriber<W>(rust_log: Option<&str>, address: Option<&url::Url>, writer: W) -> impl Subscriber + Send + Sync
 where
     W: for<'w> MakeWriter<'w> + Send + Sync + 'static,
 {
     let filter = rust_log.and_then(|value| EnvFilter::try_new(value).ok()).unwrap_or_else(|| EnvFilter::new("info"));
-    tracing_subscriber::registry().with(filter).with(filter_fn(may_be_logged)).with(tracing_subscriber::fmt::layer().with_writer(writer))
+    let host = address.and_then(url::Url::host_str).map(Arc::from);
+    let lines = tracing_subscriber::fmt::layer().with_ansi(false).with_writer(Redacting { inner: writer, host });
+    tracing_subscriber::registry().with(filter).with(filter_fn(may_be_logged)).with(lines)
+}
+
+const REDACTED: &str = "[address]";
+
+/// A writer, or the maker of one, that redacts what it is given. The `fmt` layer writes each event, its spans and
+/// fields included, in one call.
+struct Redacting<W> {
+    inner: W,
+    host: Option<Arc<str>>,
+}
+
+impl<'w, W: MakeWriter<'w>> MakeWriter<'w> for Redacting<W> {
+    type Writer = Redacting<W::Writer>;
+
+    fn make_writer(&'w self) -> Self::Writer {
+        Redacting { inner: self.inner.make_writer(), host: self.host.clone() }
+    }
+}
+
+impl<W: Write> Write for Redacting<W> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.inner.write_all(redact(&String::from_utf8_lossy(bytes), self.host.as_deref()).as_bytes())?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+/// `text` with every IP address, and `host`, replaced.
+fn redact(text: &str, host: Option<&str>) -> String {
+    let text = match host {
+        Some(host) => text.replace(host, REDACTED),
+        None => text.to_string(),
+    };
+    let in_address = |c: char| c.is_ascii_hexdigit() || matches!(c, '.' | ':' | '[' | ']' | '%');
+    let in_word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+    let mut redacted = String::with_capacity(text.len());
+    let mut rest = text.as_str();
+    while let Some(start) = rest.find(in_address) {
+        let end = rest[start..].find(|c| !in_address(c)).map_or(rest.len(), |length| start + length);
+        let run = &rest[start..end];
+        let alone = !in_word(rest[..start].chars().next_back()) && !in_word(rest[end..].chars().next());
+        redacted.push_str(&rest[..start]);
+        match address_in(run, alone) {
+            Some((from, to)) => {
+                redacted.push_str(&run[..from]);
+                redacted.push_str(REDACTED);
+                redacted.push_str(&run[to..]);
+            }
+            None => redacted.push_str(run),
+        }
+        rest = &rest[end..];
+    }
+    redacted.push_str(rest);
+    redacted
+}
+
+/// Where in `run` an address is, punctuation around it left out; the longest first. An IPv6 address without a port is
+/// taken for one only when it stands `alone` and has a digit: `de::add` in a Rust path is one too.
+fn address_in(run: &str, alone: bool) -> Option<(usize, usize)> {
+    let punctuation = |c: char| matches!(c, '.' | ':' | '[' | ']' | '%');
+    let leading = run.len() - run.trim_start_matches(punctuation).len();
+    let trailing = run.len() - run.trim_end_matches(punctuation).len();
+    let is_address = |s: &str| {
+        s.parse::<SocketAddrV4>().is_ok()
+            || s.parse::<Ipv4Addr>().is_ok()
+            || s.parse::<SocketAddrV6>().is_ok()
+            || (alone && s.contains(|c: char| c.is_ascii_digit()) && s.parse::<Ipv6Addr>().is_ok())
+    };
+    (0..=leading)
+        .flat_map(|from| (run.len() - trailing..=run.len()).rev().map(move |to| (from, to)))
+        .find(|&(from, to)| from < to && is_address(&run[from..to]))
 }
 
 /// A list of what may be logged, not of what may not: a dependency that is new here is silent until it is looked at.
@@ -56,7 +138,7 @@ mod tests {
     fn logged(rust_log: Option<&str>) -> String {
         let captured = Captured::default();
         let writer = captured.clone();
-        tracing::subscriber::with_default(subscriber(rust_log, move || writer.clone()), || {
+        tracing::subscriber::with_default(subscriber(rust_log, None, move || writer.clone()), || {
             let address = "10.1.2.3:7233";
             // Each of these carries what the server or the transport said.
             tracing::warn!(target: "temporalio_client::retry", error = %address, "gRPC call retried");
@@ -86,6 +168,68 @@ mod tests {
                 assert!(log.contains(said), "{rust_log:?} lost {said:?}:\n{log}");
             }
         }
+    }
+
+    /// What the core puts in a failure when a history fetch fails: a `tonic::Status`'s `Debug`, its source and all.
+    const FETCH_FAILED: &str = concat!(
+        r#"Fetching history failed: Status { code: Unavailable, message: "tcp connect error", source: Some("#,
+        r#"tonic::transport::Error(Transport, ConnectError(ConnectError("tcp connect error", 10.1.2.3:7233, "#,
+        r#"Os { code: 61, kind: ConnectionRefused, message: "Connection refused" })))) } [fd12::9:1]:7233 "#,
+        r#"temporal.example.internal:7233 dial tcp 10.1.2.3: refused (fd12::9:1)"#
+    );
+
+    #[derive(Debug)]
+    #[allow(dead_code)] // Read by `Debug`.
+    struct Failure {
+        message: String,
+    }
+
+    #[test]
+    fn an_address_inside_an_allowed_events_words_is_taken_out() {
+        let address = url::Url::parse("http://temporal.example.internal:7233").unwrap();
+        for rust_log in [None, Some("trace"), Some("[job]=trace"), Some("info,[job{id}]=trace")] {
+            let captured = Captured::default();
+            let writer = captured.clone();
+            tracing::subscriber::with_default(subscriber(rust_log, Some(&address), move || writer.clone()), || {
+                let span = tracing::info_span!(target: "cityloom_worker", "job", id = 1, from = FETCH_FAILED);
+                let _inside = span.enter();
+                let failure = Failure { message: FETCH_FAILED.into() };
+                tracing::warn!(target: "temporalio_sdk_core::worker::workflow", run_id = "r", failure = ?failure, "Failing workflow task");
+                tracing::warn!(target: "temporalio_sdk_core::worker::workflow", failure = ?failure, "Failing legacy query request");
+                tracing::debug!(target: "temporalio_sdk_core::worker::workflow::managed_run", reason = %FETCH_FAILED, "Eviction requested");
+                tracing::warn!(target: "temporalio_sdk::workflow_future", "Workflow task failed: {FETCH_FAILED}");
+                tracing::error!(target: "temporalio_sdk_core::worker::workflow::workflow_stream", "{FETCH_FAILED}");
+            });
+            let log = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
+            for address in ["10.1.2.3", "fd12::9:1", "temporal.example.internal"] {
+                assert!(!log.contains(address), "{rust_log:?}:\n{log}");
+            }
+            // The failure is still reported, with what it was.
+            for said in ["Failing workflow task", "Failing legacy query request", "Fetching history failed", "Unavailable", "Connection refused"] {
+                assert!(log.contains(said), "{rust_log:?} lost {said:?}:\n{log}");
+            }
+        }
+    }
+
+    #[test]
+    fn only_addresses_are_taken_out() {
+        for kept in [
+            "2026-12-26T17:12:12.022133Z  WARN temporalio_sdk_core::worker::workflow::managed_run: at 17:12:12",
+            "run 01a2b357-ce8f-73d4-9db0-66cf37f7b227 of version 1.4.0, step 3:4, de::add, Vec<u8>::new, ::1x",
+        ] {
+            assert_eq!(redact(kept, None), kept);
+        }
+        for (text, said) in [
+            ("at 127.0.0.1:7233.", "at [address]."),
+            ("(\"x\", 10.0.0.7, Os)", "(\"x\", [address], Os)"),
+            ("dial [::1]:7233: no", "dial [address]: no"),
+            ("http://[fd12::9:1]:7233/", "http://[address]/"),
+            ("to ::ffff:10.0.0.7 and fe80::1.", "to [address] and [address]."),
+            ("é 10.0.0.7 é", "é [address] é"),
+        ] {
+            assert_eq!(redact(text, None), said, "{text}");
+        }
+        assert_eq!(redact("to db.internal now", Some("db.internal")), "to [address] now");
     }
 
     #[test]

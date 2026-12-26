@@ -273,7 +273,7 @@ async fn a_workflow_that_no_longer_matches_its_history_is_logged() {
     let Some(address) = address() else { return };
     let captured = Captured::default();
     let writer = captured.clone();
-    let _logging = tracing::subscriber::set_default(cityloom_worker::logging::subscriber(None, move || writer.clone()));
+    let _logging = tracing::subscriber::set_default(cityloom_worker::logging::subscriber(None, Some(&address), move || writer.clone()));
     let client = ensured(&address, NAMESPACE).await;
     let queue = format!("cityloom-test-{}", Uuid::new_v4());
     let runtime = Runtime::from_current_tokio(Default::default()).expect("a runtime");
