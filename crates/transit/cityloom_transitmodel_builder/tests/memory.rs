@@ -55,10 +55,10 @@ fn peak_of(stops: u32) -> (usize, usize) {
     };
     let before = LIVE.load(Ordering::SeqCst);
     PEAK.store(before, Ordering::SeqCst);
-    let schedule = gtfs::transform(&zip, dir.path(), MONDAY).expect("the feed is read");
+    let network = gtfs::transform(&zip, dir.path(), MONDAY).expect("the feed is read");
     let peak = PEAK.load(Ordering::SeqCst) - before;
-    assert_eq!(schedule.patterns.len(), 1);
-    assert_eq!(schedule.patterns[0].times.len(), stops as usize);
+    assert_eq!(network.patterns.len(), 1);
+    assert_eq!(network.patterns[0].times.len(), stops as usize);
     (peak, stop_times_bytes)
 }
 

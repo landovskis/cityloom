@@ -52,7 +52,7 @@ pub struct ScheduledPattern {
 
 /// What a feed reads into, each list sorted by id.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Schedule {
+pub struct TransitNetwork {
     pub agencies: Vec<Agency>,
     pub routes: Vec<Route>,
     pub stops: Vec<Stop>,

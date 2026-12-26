@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use cityloom_transitmodel::schedule::Schedule;
+use cityloom_transitmodel::schedule::TransitNetwork;
 use cityloom_transitmodel_builder::gtfs::{self, GtfsError};
 use time::Date;
 use time::macros::date;
@@ -76,8 +76,8 @@ pub const H: u32 = 3600;
 
 pub const CAL: &str = "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n";
 
-/// The bytes of a zip read into its schedule, with a scratch directory of its own.
-pub fn transform_bytes(bytes: &[u8], from: Date) -> Result<Schedule, GtfsError> {
+/// The bytes of a zip read into its transit network, with a scratch directory of its own.
+pub fn transform_bytes(bytes: &[u8], from: Date) -> Result<TransitNetwork, GtfsError> {
     let dir = tempfile::tempdir().expect("a temporary directory");
     let zip = dir.path().join("feed.zip");
     std::fs::write(&zip, bytes).expect("the zip is written");
@@ -151,15 +151,15 @@ impl Files {
         zip(&self.0)
     }
 
-    pub fn result(&self) -> Result<Schedule, GtfsError> {
+    pub fn result(&self) -> Result<TransitNetwork, GtfsError> {
         transform_bytes(&self.zip(), MONDAY)
     }
 
-    pub fn schedule_from(&self, from: Date) -> Schedule {
+    pub fn network_from(&self, from: Date) -> TransitNetwork {
         transform_bytes(&self.zip(), from).expect("the feed is read")
     }
 
-    pub fn schedule(&self) -> Schedule {
-        self.schedule_from(MONDAY)
+    pub fn network(&self) -> TransitNetwork {
+        self.network_from(MONDAY)
     }
 }

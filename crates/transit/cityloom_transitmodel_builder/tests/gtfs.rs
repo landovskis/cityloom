@@ -3,15 +3,15 @@ mod support;
 
 use std::io::Write;
 
-use cityloom_transitmodel::schedule::{Schedule, ScheduledPattern, Stop};
+use cityloom_transitmodel::schedule::{ScheduledPattern, Stop, TransitNetwork};
 use cityloom_transitmodel::{Agency, Period, Route};
 use cityloom_transitmodel_builder::gtfs::{self, GtfsError};
 use support::{CAL, Files, H, MONDAY, transform_bytes};
 use time::macros::date;
 
-fn only_pattern(schedule: &Schedule) -> &ScheduledPattern {
-    assert_eq!(schedule.patterns.len(), 1, "one pattern: {:?}", schedule.patterns);
-    &schedule.patterns[0]
+fn only_pattern(network: &TransitNetwork) -> &ScheduledPattern {
+    assert_eq!(network.patterns.len(), 1, "one pattern: {:?}", network.patterns);
+    &network.patterns[0]
 }
 
 fn rate(pattern: &ScheduledPattern, period: Period) -> f64 {
@@ -35,7 +35,7 @@ fn agencies_and_routes_are_read() {
         "routes.txt",
         "route_id,agency_id,route_short_name,route_long_name,route_type\nR2,A1,20,Second Avenue,3\nR1,A1,10,Main Street,3\nR3,A1,30,The Ferry,4\n",
     );
-    let feed = files.schedule();
+    let feed = files.network();
     assert_eq!(feed.agencies, [Agency { id: "A1".into(), name: "Metro".into() }]);
     let route = |id: &str, short: &str, long: &str, kind: u16| Route {
         id: id.into(),
@@ -57,7 +57,7 @@ fn patterns_group_trips_by_direction_and_stops() {
     files.trip("WK", "T2", 0, &[("A", 9 * H), ("B", 9 * H + 300), ("C", 9 * H + 600)]);
     files.trip("WK", "T3", 0, &[("A", 10 * H), ("C", 10 * H + 600)]);
     files.trip("WK", "T4", 1, &[("C", 8 * H), ("B", 8 * H + 300), ("A", 8 * H + 600)]);
-    let feed = files.schedule();
+    let feed = files.network();
     let patterns: Vec<_> = feed.patterns.iter().map(|p| &p.pattern).collect();
     let mut shapes: Vec<(u8, Vec<String>)> = patterns.iter().map(|p| (p.direction, p.stops.clone())).collect();
     shapes.sort();
@@ -72,7 +72,7 @@ fn patterns_group_trips_by_direction_and_stops() {
     ids.sort();
     ids.dedup();
     assert_eq!(ids.len(), 3, "the ids differ");
-    assert_eq!(files.schedule(), feed, "the same on a second read");
+    assert_eq!(files.network(), feed, "the same on a second read");
 }
 
 #[test]
@@ -81,12 +81,12 @@ fn pattern_shape_follows_shapes_txt() {
     files.set("trips.txt", "route_id,service_id,trip_id,direction_id,shape_id\nR1,WK,T1,0,S1\n");
     files.append("stop_times.txt", "T1,08:00:00,08:00:00,A,1\nT1,08:10:00,08:10:00,B,2\n");
     files.set("shapes.txt", "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\nS1,45.2,-73.2,3\nS1,45.0,-73.0,1\nS1,45.1,-73.1,2\nS9,50.0,-70.0,1\n");
-    let feed = files.schedule();
+    let feed = files.network();
     assert_eq!(only_pattern(&feed).pattern.shape, [(45.0, -73.0), (45.1, -73.1), (45.2, -73.2)]);
 
     let mut plain = Files::new();
     plain.ab("WK", "T1", 8 * H);
-    assert!(only_pattern(&plain.schedule()).pattern.shape.is_empty());
+    assert!(only_pattern(&plain.network()).pattern.shape.is_empty());
 }
 
 #[test]
@@ -96,7 +96,7 @@ fn weekday_buses_per_hour_per_period() {
     for (i, start) in starts.iter().enumerate() {
         files.ab("WK", &format!("T{i}"), *start);
     }
-    let feed = files.schedule();
+    let feed = files.network();
     let p = only_pattern(&feed);
     // 06:00, 07:00, 08:00 | 09:00, 12:00 | 15:00, 17:30 | 18:00, 20:00; a trip at a window's end is the next one's.
     assert_close(rate(p, Period::WeekdayMorningPeak), 3.0 / 3.0, "morning peak");
@@ -116,7 +116,7 @@ fn saturday_and_sunday_use_their_own_service() {
         files.ab("SA", &format!("S{i}"), h * H);
     }
     files.ab("SU", "U1", 8 * H);
-    let feed = files.schedule();
+    let feed = files.network();
     let p = only_pattern(&feed);
     assert_close(rate(p, Period::Saturday), 4.0 / 15.0, "Saturday");
     assert_close(rate(p, Period::Sunday), 1.0 / 15.0, "Sunday");
@@ -129,14 +129,14 @@ fn calendar_start_and_end_dates_limit_service() {
     let mut files = Files::new();
     files.set("calendar.txt", &format!("{CAL}WK,1,1,1,1,1,0,0,20260201,20261231\n"));
     files.ab("WK", "T1", 8 * H);
-    let feed = files.schedule();
+    let feed = files.network();
     assert_eq!(feed.dates.weekday, Some(date!(2026 - 02 - 04)), "the Wednesdays before the start date are passed over");
     assert_close(rate(only_pattern(&feed), Period::WeekdayMorningPeak), 1.0 / 3.0, "after the start date");
 
     let mut ended = Files::new();
     ended.set("calendar.txt", &format!("{CAL}WK,1,1,1,1,1,0,0,20260101,20260106\n"));
     ended.ab("WK", "T1", 8 * H);
-    let feed = ended.schedule();
+    let feed = ended.network();
     assert_eq!(feed.dates.weekday, None, "no Wednesday has service");
     assert_close(rate(only_pattern(&feed), Period::WeekdayMorningPeak), 0.0, "the service ended on the Tuesday");
 }
@@ -146,21 +146,21 @@ fn calendar_dates_add_and_remove_service() {
     let mut files = Files::new();
     files.set("calendar_dates.txt", "service_id,date,exception_type\nWK,20260107,2\nEX,20260107,1\n");
     files.ab("WK", "W1", 8 * H).ab("EX", "E1", 8 * H).ab("EX", "E2", 7 * H);
-    let feed = files.schedule();
+    let feed = files.network();
     assert_eq!(feed.dates.weekday, Some(date!(2026 - 01 - 14)), "the unusual Wednesday is passed over");
     assert_close(rate(only_pattern(&feed), Period::WeekdayMorningPeak), 1.0 / 3.0, "an ordinary week");
     // With the service ending on the 7th, that Wednesday is the only one.
     files.set("calendar.txt", &format!("{CAL}WK,1,1,1,1,1,0,0,20260101,20260107\n"));
-    let feed = files.schedule();
+    let feed = files.network();
     assert_close(rate(only_pattern(&feed), Period::WeekdayMorningPeak), 2.0 / 3.0, "WK removed, EX added on the Wednesday");
 
     let mut only_dates = Files::new();
     only_dates.without("calendar.txt");
     only_dates.set("calendar_dates.txt", "service_id,date,exception_type\nWK,20260107,1\n");
     only_dates.ab("WK", "W1", 8 * H);
-    let feed = only_dates.schedule();
+    let feed = only_dates.network();
     assert_close(rate(only_pattern(&feed), Period::WeekdayMorningPeak), 1.0 / 3.0, "added by a date alone");
-    let later = only_dates.schedule_from(date!(2026 - 01 - 12));
+    let later = only_dates.network_from(date!(2026 - 01 - 12));
     assert_eq!(later.dates.weekday, Some(date!(2026 - 01 - 07)), "no later date: the feed's own is used");
     assert_close(rate(only_pattern(&later), Period::WeekdayMorningPeak), 1.0 / 3.0, "the feed's own date");
 }
@@ -172,7 +172,7 @@ fn directions_are_counted_separately() {
         files.trip("WK", &format!("O{i}"), 0, &[("A", h * H), ("B", h * H + 600)]);
     }
     files.trip("WK", "I0", 1, &[("B", 7 * H), ("A", 7 * H + 600)]);
-    let feed = files.schedule();
+    let feed = files.network();
     let outbound = feed.patterns.iter().find(|p| p.pattern.direction == 0).expect("outbound");
     let inbound = feed.patterns.iter().find(|p| p.pattern.direction == 1).expect("inbound");
     assert_close(rate(outbound, Period::WeekdayMorningPeak), 1.0, "outbound");
@@ -185,7 +185,7 @@ fn scheduled_times_are_the_earliest_trips() {
     // The later trip is written first and is slower: the earliest trip answers.
     files.trip("WK", "T2", 0, &[("A", 9 * H), ("B", 9 * H + 600), ("C", 9 * H + 1500)]);
     files.trip("WK", "T1", 0, &[("A", 8 * H), ("B", 8 * H + 300), ("C", 8 * H + 750)]);
-    let feed = files.schedule();
+    let feed = files.network();
     let p = only_pattern(&feed);
     let at = |secs: u32| Some((secs, secs));
     assert_eq!(p.times, [at(8 * H), at(8 * H + 300), at(8 * H + 750)]);
@@ -199,7 +199,7 @@ fn a_stop_time_may_give_one_time_or_none() {
     let mut files = Files::new();
     files.append("trips.txt", "R1,WK,T1,0\n");
     files.append("stop_times.txt", "T1,,08:00:00,A,1\nT1,,,B,2\nT1,08:10:00,,C,3\n");
-    let feed = files.schedule();
+    let feed = files.network();
     assert_eq!(only_pattern(&feed).times, [Some((8 * H, 8 * H)), None, Some((8 * H + 600, 8 * H + 600))]);
 }
 
@@ -208,7 +208,7 @@ fn times_past_midnight_are_real_time() {
     let mut files = Files::new();
     files.trip("WK", "T1", 0, &[("A", 23 * H + 3000), ("B", 24 * H + 600)]);
     files.ab("WK", "T2", 25 * H).ab("WK", "T3", 31 * H);
-    let feed = files.schedule();
+    let feed = files.network();
     let p = only_pattern(&feed);
     assert_eq!(travel(p, 0, 1), Some(1200));
     for period in Period::ALL {
@@ -225,7 +225,7 @@ fn frequencies_expand_exact_and_inexact() {
         files
     };
     for exact in [0, 1] {
-        let feed = build(exact).schedule();
+        let feed = build(exact).network();
         let p = only_pattern(&feed);
         // 07:00, 07:30, 08:00, 08:30 | 09:00, 09:30; 10:00 is the window's end.
         assert_close(rate(p, Period::WeekdayMorningPeak), 4.0 / 3.0, &format!("morning, exact_times {exact}"));
@@ -287,12 +287,12 @@ fn rows_of_a_trip_may_be_spread_and_unordered() {
     for i in 0..100 {
         files.trip("WK", &format!("T{i:03}"), 0, &[("A", 8 * H + i), ("B", 8 * H + i + 300), ("C", 8 * H + i + 600)]);
     }
-    let sorted = files.schedule();
+    let sorted = files.network();
     let text = String::from_utf8(files.0["stop_times.txt"].clone()).expect("text");
     let mut lines: Vec<&str> = text.lines().collect();
     lines[1..].reverse();
     files.set("stop_times.txt", &(lines.join("\n") + "\n"));
-    assert_eq!(files.schedule(), sorted);
+    assert_eq!(files.network(), sorted);
     assert_eq!(only_pattern(&sorted).departures[0], 100);
 }
 
@@ -301,7 +301,7 @@ fn a_byte_order_mark_and_quoted_commas_are_read() {
     let mut files = Files::new();
     files.ab("WK", "T1", 8 * H);
     files.set("stops.txt", "\u{feff}stop_id,stop_name,stop_lat,stop_lon\nA,\"Berri, métro\",45.0,-73.0\nB,Bravo,45.1,-73.1\n");
-    assert_eq!(files.schedule().stops[0].name, "Berri, métro");
+    assert_eq!(files.network().stops[0].name, "Berri, métro");
 }
 
 #[test]
@@ -315,7 +315,7 @@ fn only_bus_routes_are_kept() {
     files.trip_of("X", "WK", "T3", 0, &[("B", 8 * H), ("C", 8 * H + 60)]);
     // A trip of a route the feed does not have.
     files.trip_of("nowhere", "WK", "T4", 0, &[("D", 8 * H), ("A", 8 * H + 60)]);
-    let feed = files.schedule();
+    let feed = files.network();
     assert_eq!(feed.routes.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["R", "X"]);
     assert_eq!(feed.agencies.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["A2", "A3"]);
     assert_eq!(feed.patterns.iter().map(|p| p.pattern.id.as_str()).collect::<Vec<_>>(), ["R:0:0", "X:0:0"]);
@@ -327,13 +327,13 @@ fn a_route_with_no_agency_id_keeps_the_only_agency() {
     let mut files = Files::new();
     files.set("routes.txt", "route_id,route_type\nR1,3\n");
     files.ab("WK", "T1", 8 * H);
-    let feed = files.schedule();
+    let feed = files.network();
     assert_eq!(feed.agencies, [Agency { id: "A1".into(), name: "Metro".into() }]);
     assert_eq!(feed.routes[0].agency_id, "A1");
 
     // With several agencies there is no saying whose the route is.
     files.set("agency.txt", "agency_id,agency_name\nA1,Metro\nA2,Buses\n");
-    assert_eq!(files.schedule().routes[0].agency_id, "");
+    assert_eq!(files.network().routes[0].agency_id, "");
 }
 
 #[test]
@@ -342,7 +342,7 @@ fn stops_have_coordinates_and_only_used_ones_are_kept() {
     files.set("stops.txt", "stop_id,stop_name,stop_lat,stop_lon\nZ,Unused,,\nB,Bravo,45.1,-73.1\nA,Alpha,45.0,-73.0\n");
     files.ab("WK", "T1", 8 * H);
     let stop = |id: &str, name: &str, lat: f64, lon: f64| Stop { id: id.into(), name: name.into(), lat, lon };
-    assert_eq!(files.schedule().stops, [stop("A", "Alpha", 45.0, -73.0), stop("B", "Bravo", 45.1, -73.1)]);
+    assert_eq!(files.network().stops, [stop("A", "Alpha", 45.0, -73.0), stop("B", "Bravo", 45.1, -73.1)]);
 
     files.set("stops.txt", "stop_id,stop_name,stop_lat,stop_lon\nA,Alpha,45.0,-73.0\nB,Bravo,45.1,\n");
     assert_eq!(files.result().err(), Some(GtfsError::MissingCoordinates { stop_id: "B".into() }));
@@ -387,7 +387,7 @@ fn a_shape_comes_from_the_lowest_trip_id_that_has_one() {
     }
     files.set("trips.txt", &trips);
     files.set("shapes.txt", "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\nS2,2.0,2.0,1\nS3,3.0,3.0,1\n");
-    assert_eq!(only_pattern(&files.schedule()).pattern.shape, [(2.0, 2.0)]);
+    assert_eq!(only_pattern(&files.network()).pattern.shape, [(2.0, 2.0)]);
 }
 
 #[test]
@@ -415,7 +415,7 @@ fn a_trip_that_names_no_shape_has_none() {
     let mut files = Files::new();
     files.ab("WK", "T1", 8 * H);
     files.set("shapes.txt", "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\n,9.0,9.0,1\n");
-    assert!(only_pattern(&files.schedule()).pattern.shape.is_empty());
+    assert!(only_pattern(&files.network()).pattern.shape.is_empty());
 }
 
 #[test]
@@ -432,7 +432,7 @@ fn a_compressed_feed_reads_as_a_stored_one() {
     }
     let bytes = writer.finish().expect("a zip").into_inner();
     assert!(bytes.len() < files.zip().len(), "it is compressed");
-    assert_eq!(transform_bytes(&bytes, MONDAY), Ok(files.schedule()));
+    assert_eq!(transform_bytes(&bytes, MONDAY), Ok(files.network()));
 }
 
 #[test]
@@ -484,7 +484,7 @@ fn a_file_over_the_cap_of_small_records_is_read() {
         files.append("stops.txt", &format!("unused{i},A stop no pattern calls at,45.0,-73.0\n"));
     }
     assert!(files.0["stops.txt"].len() > 2 << 20);
-    assert_eq!(files.schedule().stops.len(), 2);
+    assert_eq!(files.network().stops.len(), 2);
 }
 
 #[test]
@@ -501,7 +501,7 @@ fn coordinates_off_the_globe_are_refused() {
     }
     let mut edges = Files::new();
     edges.ab("WK", "T1", 8 * H).set("stops.txt", "stop_id,stop_lat,stop_lon\nA,90,180\nB,-90,-180\n");
-    assert_eq!(edges.schedule().stops.len(), 2);
+    assert_eq!(edges.network().stops.len(), 2);
 }
 
 #[test]
