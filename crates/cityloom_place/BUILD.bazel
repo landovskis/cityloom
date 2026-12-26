@@ -1,0 +1,61 @@
+load("//bazel:crate.bzl", "EDITOR_GUARD_INPUTS", "cityloom_library", "cityloom_unit_test")
+
+cityloom_library(
+    name = "lib",
+    crate_name = "cityloom_place",
+    hub = "crates",
+    deps = [
+        "//crates/cityloom_city:lib",
+        "//crates/streets/cityloom_streetsmodel:lib",
+        "//crates/cityloom_shared:lib",
+    ],
+)
+
+cityloom_library(
+    name = "web",
+    crate_name = "cityloom_place",
+    hub = "crates_web",
+    deps = [
+        "//crates/cityloom_city:web",
+        "//crates/streets/cityloom_streetsmodel:web",
+        "//crates/cityloom_shared:web",
+    ],
+)
+
+# `lib` with the `testing` feature, for the tests of the crates that use it.
+cityloom_library(
+    name = "testing",
+    crate_features = ["testing"],
+    crate_name = "cityloom_place",
+    hub = "crates",
+    deps = [
+        "//crates/cityloom_city:testing",
+        "//crates/streets/cityloom_streetsmodel:lib",
+        "//crates/cityloom_shared:testing",
+    ],
+)
+
+# What the editor's guards walk.
+filegroup(
+    name = "sources",
+    srcs = glob(["src/**"]),
+    visibility = ["//crates/cityloom_editor:__pkg__"],
+)
+
+cityloom_unit_test(
+    name = "unit",
+    compile_data = [
+        "//:web_pages",
+        "//crates/cityloom_server:places_list",
+    ],
+    # `shared::testing` reads the words of every editor crate, found through CARGO_MANIFEST_DIR.
+    data = glob(["src/**"]) + EDITOR_GUARD_INPUTS + [
+        "//:web_pages",
+        "//crates/cityloom_shared:sources",
+    ],
+    lib = ":lib",
+    replaced = {
+        "//crates/cityloom_city:lib": "//crates/cityloom_city:testing",
+        "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",
+    },
+)

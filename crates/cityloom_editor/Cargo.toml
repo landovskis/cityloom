@@ -11,6 +11,9 @@ editor = true
 cityloom_city = { path = "../cityloom_city" }
 cityloom_streetsmodel = { path = "../streets/cityloom_streetsmodel" }
 cityloom_restriction = { path = "../cityloom_restriction" }
+cityloom_presentation = { path = "../cityloom_presentation" }
+cityloom_timeline = { path = "../cityloom_timeline" }
+cityloom_place = { path = "../cityloom_place" }
 cityloom_report = { path = "../cityloom_report" }
 cityloom_junction = { path = "../cityloom_junction" }
 cityloom_shared = { path = "../cityloom_shared" }
@@ -35,6 +38,9 @@ crate-type = ["cdylib", "rlib"]
 
 [dev-dependencies]
 cityloom_restriction = { path = "../cityloom_restriction", features = ["testing"] }
+cityloom_presentation = { path = "../cityloom_presentation", features = ["testing"] }
+cityloom_timeline = { path = "../cityloom_timeline", features = ["testing"] }
+cityloom_place = { path = "../cityloom_place", features = ["testing"] }
 cityloom_city = { path = "../cityloom_city", features = ["testing"] }
 cityloom_junction = { path = "../cityloom_junction", features = ["testing"] }
 cityloom_shared = { path = "../cityloom_shared", features = ["testing"] }
