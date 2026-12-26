@@ -14,7 +14,7 @@ pub use cityloom_place::place;
 pub use cityloom_presentation::presentation;
 pub use cityloom_project::project;
 pub use cityloom_restriction::restriction;
-pub mod share;
+pub use cityloom_share::share;
 pub use cityloom_timeline::timeline;
 
 pub use cityloom_shared::shared;
@@ -588,7 +588,7 @@ pub fn mount_share() -> Option<SharePage> {
     let i18n = i18n_browser(&ports);
     let project = ports.storage.project();
     let record = project.as_deref().and_then(|id| project::context::find(&*ports.storage, id));
-    let context = share::vm::Context {
+    let context = share::Context {
         project_name: record.as_ref().map(|p| p.name.clone()).unwrap_or_default(),
         project_area: record.map(|p| p.area).unwrap_or_else(|| shared::area::default_area().to_query()),
         app_version: VERSION.to_string(),

@@ -680,6 +680,7 @@ dependencies = [
  "cityloom_report",
  "cityloom_report_pdf",
  "cityloom_restriction",
+ "cityloom_share",
  "cityloom_shared",
  "cityloom_shell",
  "cityloom_standards",
@@ -857,6 +858,26 @@ dependencies = [
  "url",
  "uuid",
  "zeroize",
+]
+
+[[package]]
+name = "cityloom_share"
+version = "0.0.0"
+dependencies = [
+ "cityloom_archive",
+ "cityloom_city",
+ "cityloom_presentation",
+ "cityloom_project",
+ "cityloom_restriction",
+ "cityloom_shared",
+ "cityloom_standards",
+ "cityloom_sync",
+ "cityloom_ui 0.6.0",
+ "leptos",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

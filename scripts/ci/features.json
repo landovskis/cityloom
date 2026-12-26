@@ -566,9 +566,9 @@
       "en": "A project is shared by a link that opens it read-only, and a shared design is copied into one's own projects",
       "fr-CA": "Un projet se partage par un lien qui l’ouvre en lecture seule, et un aménagement partagé se copie dans ses propres projets",
       "pages": ["share.html"],
-      "owner": "crates/cityloom_editor/src/share",
+      "owner": "crates/cityloom_share/src/share",
       "code": [
-        "crates/cityloom_editor/src/share/*.rs",
+        "crates/cityloom_share/src/share/*.rs",
         "crates/cityloom_project/src/project/copies.rs",
         "crates/cityloom_server/src/share.rs",
         "crates/cityloom_server/src/db/share.rs"

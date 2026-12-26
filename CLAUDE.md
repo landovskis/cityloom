@@ -105,7 +105,7 @@ Folder-level `CLAUDE.md` files hold the details of each area and load when you w
 - `cityloom_sync/src/sync/CLAUDE.md`: Sync slice (`cityloom_sync/src/sync/`)
 - `cityloom_timeline/src/timeline/CLAUDE.md`: Timeline slice (`cityloom_timeline/src/timeline/`): milestones of a project's work and their page
 - `cityloom_archive/src/archive/CLAUDE.md`: Archive slice (`cityloom_archive/src/archive/`)
-- `src/share/CLAUDE.md`: Share slice (`src/share/`): the share format, making and opening share links
+- `cityloom_share/src/share/CLAUDE.md`: Share slice (`cityloom_share/src/share/`): the share format, making and opening share links
 - `cityloom_standards/src/standards/CLAUDE.md`: Standards profiles (`cityloom_standards/src/standards/`)
 - `cityloom_presentation/src/presentation/CLAUDE.md`: Presentation slice (`cityloom_presentation/src/presentation/`): presentation mode's document and its panel on the map
 - `cityloom_shared/src/shared/CLAUDE.md`: Shared kernel (`cityloom_shared/src/shared/`)

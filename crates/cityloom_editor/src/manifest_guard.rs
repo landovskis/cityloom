@@ -90,6 +90,13 @@ const DEPENDS: &[Dependency] = &[
     Dependency { of: "archive", on: "shell", why: "The archive is what the shell's Share menu exports with: it implements the shell's port." },
     Dependency { of: "archive", on: "standards", why: "A project's standards profile travels with its design." },
     Dependency { of: "archive", on: "sync", why: "What an import writes is marked to sync." },
+    Dependency { of: "share", on: "archive", why: "A shared design is read as an archive's edits and rules are." },
+    Dependency { of: "share", on: "city", why: "A shared design carries the city's edits." },
+    Dependency { of: "share", on: "presentation", why: "A presentation and its photos travel with the design." },
+    Dependency { of: "share", on: "project", why: "A shared design opens as a copy the project slice keeps, and a project's links end before it does." },
+    Dependency { of: "share", on: "restriction", why: "A shared design carries the rules with the designs." },
+    Dependency { of: "share", on: "standards", why: "A project's standards profile travels with its design." },
+    Dependency { of: "share", on: "sync", why: "A link's times are stamped as the sync's are." },
 ];
 
 /// The features only the tests may turn on: what opens a crate's private parts, and Leptos's server-side rendering.
