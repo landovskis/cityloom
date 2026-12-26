@@ -97,6 +97,9 @@ const DEPENDS: &[Dependency] = &[
     Dependency { of: "share", on: "restriction", why: "A shared design carries the rules with the designs." },
     Dependency { of: "share", on: "standards", why: "A project's standards profile travels with its design." },
     Dependency { of: "share", on: "sync", why: "A link's times are stamped as the sync's are." },
+    Dependency { of: "account", on: "archive", why: "The account page mounts the archive panel." },
+    Dependency { of: "account", on: "shell", why: "The account page mounts the shell around itself." },
+    Dependency { of: "account", on: "sync", why: "The account's choice of where the work is kept starts and stops the sync, through its hub." },
 ];
 
 /// The features only the tests may turn on: what opens a crate's private parts, and Leptos's server-side rendering.

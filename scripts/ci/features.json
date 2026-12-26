@@ -605,7 +605,7 @@
       "pages": ["account.html"],
       "owner": "crates/cityloom_server",
       "code": [
-        "crates/cityloom_editor/src/account/*.rs",
+        "crates/cityloom_account/src/account/*.rs",
         "crates/cityloom_editor/src/across/account_vm.rs",
         "crates/cityloom_shell/src/shell/session*.rs",
         "crates/cityloom_server/src/accounts.rs",

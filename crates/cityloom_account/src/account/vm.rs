@@ -101,6 +101,7 @@ impl AccountVm {
     }
 
     /// Where focus is asked to go, with a count so that asking twice for the same place is seen; tracked.
+    #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
     pub fn focus_request(&self) -> (u32, Focus) {
         self.focus.get()
     }
@@ -186,6 +187,7 @@ impl AccountVm {
         self.me.get().and_then(|m| m.store_on_server)
     }
 
+    #[cfg(any(test, feature = "testing"))]
     pub fn needs_choice(&self) -> bool {
         self.state.get() == State::Ready && self.storage().is_none()
     }

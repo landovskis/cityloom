@@ -594,7 +594,7 @@
   "facts": {
     "@@rules_rust+//crate_universe:extensions.bzl%crate": {
       "crates": {
-        "checksum": "b6f4b9a5b1bfab2bd471bf36c32c8a347c9730aea450bc81a543fc9518b5688c",
+        "checksum": "831d2780e9178d7448ae163b3f1e6e7e5419203f28ade16ce104566b9c51e1a2",
         "crates": {
           "adler2 2.0.1": "{\"common_attrs\":{\"edition\":\"2021\"},\"license\":\"0BSD OR MIT OR Apache-2.0\",\"repository\":{\"Http\":{\"sha256\":\"320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa\",\"url\":\"https://static.crates.io/crates/adler2/2.0.1/download\"}},\"targets\":[{\"Library\":{\"crate_name\":\"adler2\",\"crate_root\":\"src/lib.rs\"}}]}",
           "aead 0.5.2": "{\"common_attrs\":{\"crate_features\":[\"alloc\",\"getrandom\",\"rand_core\"],\"deps\":[{\"id\":\"crypto-common 0.1.6\",\"target\":\"crypto_common\"},{\"id\":\"generic-array 0.14.9\",\"target\":\"generic_array\"}],\"edition\":\"2021\"},\"license\":\"MIT OR Apache-2.0\",\"repository\":{\"Http\":{\"sha256\":\"d122413f284cf2d62fb1b7db97e02edb8cda96d769b16e443a4f6195e35662b0\",\"url\":\"https://static.crates.io/crates/aead/0.5.2/download\"}},\"targets\":[{\"Library\":{\"crate_name\":\"aead\",\"crate_root\":\"src/lib.rs\"}}]}",
@@ -661,6 +661,7 @@
           "chrono 0.4.46": "{\"common_attrs\":{\"crate_features\":[\"alloc\",\"clock\",\"default\",\"iana-time-zone\",\"js-sys\",\"now\",\"oldtime\",\"serde\",\"std\",\"wasm-bindgen\",\"wasmbind\",\"winapi\",\"windows-link\"],\"deps\":[{\"id\":\"iana-time-zone 0.1.65\",\"target\":\"iana_time_zone\"},{\"id\":\"num-traits 0.2.19\",\"target\":\"num_traits\"},{\"id\":\"serde 1.0.230\",\"target\":\"serde\"}],\"edition\":\"2021\"},\"license\":\"MIT OR Apache-2.0\",\"repository\":{\"Http\":{\"sha256\":\"5431821880927e54cba8ee9780c01a498b96e7ae3e8fc9916bdd85c073c1e8cb\",\"url\":\"https://static.crates.io/crates/chrono/0.4.46/download\"}},\"targets\":[{\"Library\":{\"crate_name\":\"chrono\",\"crate_root\":\"src/lib.rs\"}}]}",
           "cipher 0.4.4": "{\"common_attrs\":{\"deps\":[{\"id\":\"crypto-common 0.1.6\",\"target\":\"crypto_common\"},{\"id\":\"inout 0.1.4\",\"target\":\"inout\"}],\"edition\":\"2021\"},\"license\":\"MIT OR Apache-2.0\",\"repository\":{\"Http\":{\"sha256\":\"773f3b9af64447d2ce9850330c473515014aa235e6a783b02db81ff39e4a3dad\",\"url\":\"https://static.crates.io/crates/cipher/0.4.4/download\"}},\"targets\":[{\"Library\":{\"crate_name\":\"cipher\",\"crate_root\":\"src/lib.rs\"}}]}",
           "cipher 0.5.2": "{\"common_attrs\":{\"crate_features\":[\"block-buffer\",\"block-padding\",\"stream-wrapper\"],\"deps\":[{\"id\":\"block-buffer 0.12.1\",\"target\":\"block_buffer\"},{\"alias\":\"common\",\"id\":\"crypto-common 0.2.2\",\"target\":\"crypto_common\"},{\"id\":\"inout 0.2.5\",\"target\":\"inout\"}],\"edition\":\"2024\"},\"license\":\"MIT OR Apache-2.0\",\"repository\":{\"Http\":{\"sha256\":\"e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c\",\"url\":\"https://static.crates.io/crates/cipher/0.5.2/download\"}},\"targets\":[{\"Library\":{\"crate_name\":\"cipher\",\"crate_root\":\"src/lib.rs\"}}]}",
+          "cityloom_account 0.0.0": "{\"common_attrs\":{\"crate_features\":[\"testing\"],\"deps\":[{\"alias\":\"design_system_cityloom\",\"id\":\"cityloom_ui 0.6.0\",\"target\":\"cityloom_ui\"},{\"id\":\"leptos 0.8.23\",\"target\":\"leptos\"},{\"id\":\"wasm-bindgen 0.2.130\",\"target\":\"wasm_bindgen\"},{\"id\":\"web-sys 0.3.107\",\"target\":\"web_sys\"}],\"deps_dev\":[{\"id\":\"serde_json 1.0.157\",\"target\":\"serde_json\"}],\"edition\":\"2024\"},\"repository\":null,\"targets\":[{\"Library\":{\"crate_name\":\"cityloom_account\",\"crate_root\":\"src/lib.rs\"}}]}",
           "cityloom_archive 0.0.0": "{\"common_attrs\":{\"crate_features\":[\"testing\"],\"deps\":[{\"alias\":\"design_system_cityloom\",\"id\":\"cityloom_ui 0.6.0\",\"target\":\"cityloom_ui\"},{\"id\":\"leptos 0.8.23\",\"target\":\"leptos\"},{\"id\":\"serde_json 1.0.157\",\"target\":\"serde_json\"},{\"id\":\"wasm-bindgen 0.2.130\",\"target\":\"wasm_bindgen\"},{\"id\":\"web-sys 0.3.107\",\"target\":\"web_sys\"}],\"edition\":\"2024\"},\"repository\":null,\"targets\":[{\"Library\":{\"crate_name\":\"cityloom_archive\",\"crate_root\":\"src/lib.rs\"}}]}",
           "cityloom_city 0.0.0": "{\"common_attrs\":{\"crate_features\":[\"testing\"],\"deps\":[{\"id\":\"serde 1.0.230\",\"target\":\"serde\"},{\"id\":\"serde_json 1.0.157\",\"target\":\"serde_json\"}],\"edition\":\"2024\"},\"repository\":null,\"targets\":[{\"Library\":{\"crate_name\":\"cityloom_city\",\"crate_root\":\"src/lib.rs\"}}]}",
           "cityloom_editor 2.1.0": "{\"common_attrs\":{\"deps\":[{\"id\":\"any_spawner 0.3.0\",\"target\":\"any_spawner\"},{\"id\":\"base64 0.23.1\",\"target\":\"base64\"},{\"alias\":\"design_system_cityloom\",\"id\":\"cityloom_ui 0.6.0\",\"target\":\"cityloom_ui\"},{\"id\":\"js-sys 0.3.107\",\"target\":\"js_sys\"},{\"id\":\"leptos 0.8.23\",\"target\":\"leptos\"},{\"id\":\"serde 1.0.230\",\"target\":\"serde\"},{\"id\":\"serde_json 1.0.157\",\"target\":\"serde_json\"},{\"id\":\"wasm-bindgen 0.2.130\",\"target\":\"wasm_bindgen\"},{\"id\":\"wasm-bindgen-futures 0.4.80\",\"target\":\"wasm_bindgen_futures\"},{\"id\":\"web-sys 0.3.107\",\"target\":\"web_sys\"}],\"deps_dev\":[{\"id\":\"fluent-syntax 0.12.0\",\"target\":\"fluent_syntax\"},{\"id\":\"lopdf 0.48.0\",\"target\":\"lopdf\"},{\"id\":\"proc-macro2 1.0.107\",\"target\":\"proc_macro2\"},{\"id\":\"toml 1.2.3+spec-1.1.0\",\"target\":\"toml\"}],\"edition\":\"2024\"},\"repository\":null,\"targets\":[{\"Library\":{\"crate_name\":\"cityloom_editor\",\"crate_root\":\"src/lib.rs\"}}]}",
@@ -1324,16 +1325,17 @@
         "inputs": {
           "cargo_bazel_version": "\"0.18.0\"",
           "cargo_config": "\"sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b\"",
-          "cargo_lock": "\"sha256:a5120ce57140b771bc416b716be6e14bbae8d53b1f80f0c4726a156c26289dab\"",
+          "cargo_lock": "\"sha256:3e7fb76690dfc108f39e0cf4bd501bc55c13cb0ff4fee163b0dd63f622169a57\"",
           "direct_packages": "\"sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"",
-          "manifests": "\"sha256:fae90350813a971ce7e2dba5c0d78f125e77bbf7c13d59d76a7d9f95b337ebab\"",
-          "resolution": "\"sha256:5ecc67b7ce04eededb4bffc3e85d7cef16b1a733cf8d9a3368d9d95fe5546cf9\"",
+          "manifests": "\"sha256:5a2c88984a6fab7a7bfe339c4d928bd0504769607184b079d3e5457af052ed9d\"",
+          "resolution": "\"sha256:6617ef3f788338810ac24a936d2587f1a3be9bc6997abcab03a71210b62bf4db\"",
           "resolver_version": "\"2\"",
           "rustc_cfgs": "\"sha256:26530e54d893072f4fc2c22521614ec892a212ed8c334caa9e9117cc9684676e\"",
           "rustc_release": "\"1.100.0\"",
           "supported_platform_triples": "\"sha256:589f66e8687e86bd5cdb67d224ceb9e73db485680717e00de245917e96434c83\""
         },
         "workspace_members": {
+          "cityloom_account 0.0.0": "\"crates/cityloom_account\"",
           "cityloom_archive 0.0.0": "\"crates/cityloom_archive\"",
           "cityloom_city 0.0.0": "\"crates/cityloom_city\"",
           "cityloom_editor 2.1.0": "\"crates/cityloom_editor\"",
@@ -1914,7 +1916,7 @@
         }
       },
       "crates_web": {
-        "checksum": "531b08fed8daa19699cce51b460c29d213a25ca8527590e9be61cab85770a72d",
+        "checksum": "bf1aff16afb922c1d192004b18e1a77af9b35fb51229deec83ca2b31d7f4b5b2",
         "crates": {
           "adler2 2.0.1": "{\"common_attrs\":{\"edition\":\"2021\"},\"license\":\"0BSD OR MIT OR Apache-2.0\",\"repository\":{\"Http\":{\"sha256\":\"320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa\",\"url\":\"https://static.crates.io/crates/adler2/2.0.1/download\"}},\"targets\":[{\"Library\":{\"crate_name\":\"adler2\",\"crate_root\":\"src/lib.rs\"}}]}",
           "aho-corasick 1.1.5": "{\"common_attrs\":{\"crate_features\":[\"perf-literal\",\"std\"],\"deps\":[{\"id\":\"memchr 2.8.3\",\"target\":\"memchr\"}],\"edition\":\"2021\"},\"license\":\"Unlicense OR MIT\",\"repository\":{\"Http\":{\"sha256\":\"c982642fa9e8606056828ee9a8505737230110bb1099153c79efe865c59d12ba\",\"url\":\"https://static.crates.io/crates/aho-corasick/1.1.5/download\"}},\"targets\":[{\"Library\":{\"crate_name\":\"aho_corasick\",\"crate_root\":\"src/lib.rs\"}}]}",
@@ -1939,6 +1941,7 @@
           "bytes 1.12.1": "{\"common_attrs\":{\"crate_features\":[\"default\",\"std\"],\"edition\":\"2021\"},\"license\":\"MIT\",\"repository\":{\"Http\":{\"sha256\":\"fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04\",\"url\":\"https://static.crates.io/crates/bytes/1.12.1/download\"}},\"targets\":[{\"Library\":{\"crate_name\":\"bytes\",\"crate_root\":\"src/lib.rs\"}}]}",
           "camino 1.2.6": "{\"build_script_attrs\":{},\"common_attrs\":{\"edition\":\"2021\",\"extra_deps\":[\":build_script_build\"]},\"license\":\"MIT OR Apache-2.0\",\"repository\":{\"Http\":{\"sha256\":\"bbbad30e4b4c14a39e3cc8aed085a12a327257c316619c93581e017bc52be591\",\"url\":\"https://static.crates.io/crates/camino/1.2.6/download\"}},\"targets\":[{\"Library\":{\"crate_name\":\"camino\",\"crate_root\":\"src/lib.rs\"}},{\"BuildScript\":{\"crate_name\":\"build_script_build\",\"crate_root\":\"build.rs\"}}]}",
           "cfg-if 1.0.5": "{\"common_attrs\":{\"edition\":\"2018\"},\"license\":\"MIT OR Apache-2.0\",\"repository\":{\"Http\":{\"sha256\":\"4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600\",\"url\":\"https://static.crates.io/crates/cfg-if/1.0.5/download\"}},\"targets\":[{\"Library\":{\"crate_name\":\"cfg_if\",\"crate_root\":\"src/lib.rs\"}}]}",
+          "cityloom_account 0.0.0": "{\"common_attrs\":{\"deps\":[{\"alias\":\"design_system_cityloom\",\"id\":\"cityloom_ui 0.6.0\",\"target\":\"cityloom_ui\"},{\"id\":\"leptos 0.8.23\",\"target\":\"leptos\"},{\"id\":\"wasm-bindgen 0.2.130\",\"target\":\"wasm_bindgen\"},{\"id\":\"web-sys 0.3.107\",\"target\":\"web_sys\"}],\"edition\":\"2024\"},\"repository\":null,\"targets\":[{\"Library\":{\"crate_name\":\"cityloom_account\",\"crate_root\":\"src/lib.rs\"}},{\"Binary\":{\"crate_name\":\"cityloom_account\",\"crate_root\":\"src/main.rs\"}}]}",
           "cityloom_archive 0.0.0": "{\"common_attrs\":{\"deps\":[{\"alias\":\"design_system_cityloom\",\"id\":\"cityloom_ui 0.6.0\",\"target\":\"cityloom_ui\"},{\"id\":\"leptos 0.8.23\",\"target\":\"leptos\"},{\"id\":\"serde_json 1.0.157\",\"target\":\"serde_json\"},{\"id\":\"wasm-bindgen 0.2.130\",\"target\":\"wasm_bindgen\"},{\"id\":\"web-sys 0.3.107\",\"target\":\"web_sys\"}],\"edition\":\"2024\"},\"repository\":null,\"targets\":[{\"Library\":{\"crate_name\":\"cityloom_archive\",\"crate_root\":\"src/lib.rs\"}},{\"Binary\":{\"crate_name\":\"cityloom_archive\",\"crate_root\":\"src/main.rs\"}}]}",
           "cityloom_city 0.0.0": "{\"common_attrs\":{\"deps\":[{\"id\":\"serde 1.0.230\",\"target\":\"serde\"},{\"id\":\"serde_json 1.0.157\",\"target\":\"serde_json\"}],\"edition\":\"2024\"},\"repository\":null,\"targets\":[{\"Library\":{\"crate_name\":\"cityloom_city\",\"crate_root\":\"src/lib.rs\"}},{\"Binary\":{\"crate_name\":\"cityloom_city\",\"crate_root\":\"src/main.rs\"}}]}",
           "cityloom_editor 2.1.0": "{\"common_attrs\":{\"deps\":[{\"id\":\"any_spawner 0.3.0\",\"target\":\"any_spawner\"},{\"id\":\"base64 0.23.1\",\"target\":\"base64\"},{\"alias\":\"design_system_cityloom\",\"id\":\"cityloom_ui 0.6.0\",\"target\":\"cityloom_ui\"},{\"id\":\"js-sys 0.3.107\",\"target\":\"js_sys\"},{\"id\":\"leptos 0.8.23\",\"target\":\"leptos\"},{\"id\":\"serde 1.0.230\",\"target\":\"serde\"},{\"id\":\"serde_json 1.0.157\",\"target\":\"serde_json\"},{\"id\":\"wasm-bindgen 0.2.130\",\"target\":\"wasm_bindgen\"},{\"id\":\"wasm-bindgen-futures 0.4.80\",\"target\":\"wasm_bindgen_futures\"},{\"id\":\"web-sys 0.3.107\",\"target\":\"web_sys\"}],\"edition\":\"2024\"},\"repository\":null,\"targets\":[{\"Library\":{\"crate_name\":\"cityloom_editor\",\"crate_root\":\"src/lib.rs\"}},{\"Binary\":{\"crate_name\":\"cityloom_editor\",\"crate_root\":\"src/main.rs\"}}]}",
@@ -2188,16 +2191,17 @@
         "inputs": {
           "cargo_bazel_version": "\"0.18.0\"",
           "cargo_config": "\"sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b\"",
-          "cargo_lock": "\"sha256:055d4dbbfe9a15135e7ce03c922e9fadb206a5e6c3a6da45284849efe7e45a03\"",
+          "cargo_lock": "\"sha256:6b3607a14d7d8cdf78c71309fa08d1a95ed3f6f7e102f7c8bf2d3a9be7f4f586\"",
           "direct_packages": "\"sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"",
-          "manifests": "\"sha256:68a71ff5167c4e2ae190abc636941e058dd2c11f5647fda56436d10b7c0a1a2f\"",
-          "resolution": "\"sha256:33e09b9293ca64180b5df2a69ac5d9ba45b14104a905a70cd58398fe5c5706a5\"",
+          "manifests": "\"sha256:4a790e0c6b9b82d778ab53b4c1042d57a485b30dab23ff7baed38f11636e6df2\"",
+          "resolution": "\"sha256:1a7829bee208f6038d3d96df97ae9dd64e667e2bbb42e4e7eeb1857797a464aa\"",
           "resolver_version": "\"2\"",
           "rustc_cfgs": "\"sha256:783af48ecc4eec8d24a275cd85ae0d59bebedb79ca96bec1786aaef7a0fdcca3\"",
           "rustc_release": "\"1.100.0\"",
           "supported_platform_triples": "\"sha256:8876d3c2bab73b7fce8938a47ecf6cf2bab53910b79fea600bf7e26c139d6e38\""
         },
         "workspace_members": {
+          "cityloom_account 0.0.0": "\"crates/cityloom_account\"",
           "cityloom_archive 0.0.0": "\"crates/cityloom_archive\"",
           "cityloom_city 0.0.0": "\"crates/cityloom_city\"",
           "cityloom_editor 2.1.0": "\"crates/cityloom_editor\"",

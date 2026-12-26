@@ -632,6 +632,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "cityloom_account"
+version = "0.0.0"
+dependencies = [
+ "cityloom_archive",
+ "cityloom_shared",
+ "cityloom_shell",
+ "cityloom_sync",
+ "cityloom_ui 0.1.0",
+ "cityloom_ui 0.6.0",
+ "leptos",
+ "serde_json",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "cityloom_archive"
 version = "0.0.0"
 dependencies = [
@@ -671,6 +687,7 @@ version = "2.1.0"
 dependencies = [
  "any_spawner",
  "base64 0.23.1",
+ "cityloom_account",
  "cityloom_archive",
  "cityloom_city",
  "cityloom_junction",

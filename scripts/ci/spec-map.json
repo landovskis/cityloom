@@ -32,7 +32,7 @@
     { "paths": ["crates/cityloom_restriction/src/restriction/**", "crates/cityloom_restriction/src/lib.rs"], "specs": ["@map", "@street"] },
     { "paths": ["crates/cityloom_editor/src/across/**"], "specs": "none" },
     { "paths": ["crates/cityloom_sync/src/sync/**", "crates/cityloom_sync/src/lib.rs"], "specs": ["@sync", "@account", "@share", "@cross"] },
-    { "paths": ["crates/cityloom_editor/src/account/**"], "specs": ["@account", "@cross"] },
+    { "paths": ["crates/cityloom_account/src/account/**", "crates/cityloom_account/src/lib.rs"], "specs": ["@account", "@cross"] },
     { "paths": ["crates/cityloom_archive/src/archive/**", "crates/cityloom_archive/src/lib.rs"], "specs": ["@archive", "@share", "@cross"] },
     { "paths": ["crates/cityloom_share/src/share/**", "crates/cityloom_share/src/lib.rs"], "specs": ["@share", "@home", "@cross"] },
     { "paths": ["crates/streets/cityloom_streetmodel_builder/**"], "specs": "all" },

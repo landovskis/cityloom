@@ -5,7 +5,7 @@
 
 #![recursion_limit = "1024"]
 
-pub mod account;
+pub use cityloom_account::account;
 pub use cityloom_archive::archive;
 pub use cityloom_city::city;
 pub use cityloom_junction::junction;
