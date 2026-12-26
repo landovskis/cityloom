@@ -1,5 +1,5 @@
 //! The transit feeds: the weekly run of `cityloom_transitmodel_builder`'s refresh, and the purge after it, as a
-//! Temporal workflow, which `temporal` schedules for Monday 04:00 in Toronto.
+//! Temporal workflow, which `TransitJob` has scheduled for Monday 04:00 in Toronto.
 //! What is kept is `cityloom_store`'s `db/transit.rs`; nothing reads a feed here.
 use std::sync::Arc;
 use std::time::Duration;
