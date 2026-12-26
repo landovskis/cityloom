@@ -228,7 +228,7 @@ are described on [Data model: projects](./data-model-projects.md#every-key-the-b
 
 - `key` is the wire key. For `street`, `junction`, `rule`, `area`, `milestone`, `presentation`, `photo` and `standards`, a record of the first project, whose
   id is `first`, keeps its bare key, and a record of any other project has `<project>:<key>`
-  (`crates/cityloom_editor/src/shared/project_id.rs`). A `project` record's key is the project's id itself, for every
+  (`crates/cityloom_shared/src/shared/project_id.rs`). A `project` record's key is the project's id itself, for every
   project. A key is 1 to 200 characters of letters, digits and `~_.:-` (`src/work.rs`, `valid_key`).
 - `rev` is the account's revision when the row last changed. `users.work_rev` is the counter: each record a push
   accepts takes the next revision.

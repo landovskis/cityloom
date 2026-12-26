@@ -7,11 +7,14 @@ slug: /architecture
 # Architecture
 
 This page is the overview of how CityLoom's code fits together. The Architecture section of the sidebar will hold more
-pages beside it. The paths of the editor's files are relative to `crates/cityloom_editor/src/`.
+pages beside it. A path that starts with a slice's folder (`street/…`) is in that slice's crate,
+`crates/cityloom_<slice>/src/<slice>/`; `shared/…` is in `crates/cityloom_shared/src/shared/`; `lib.rs`, the guards
+and `across/` are in `crates/cityloom_editor/src/`, except `shared/contrast.rs`, which is in `cityloom_shared`.
 
 ## Vertical slices
 
-The code is organised by feature, one folder per slice, not by layer. New code goes in the slice that owns the feature.
+The code is organised by feature, one crate per slice, not by layer (see [Crates](#crates)). New code goes in the slice
+that owns the feature.
 
 | Slice           | What it holds                                                                                                                                                                                                                                                                                                                                |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -46,9 +49,9 @@ To allow a new dependency, add an entry to the guard's `ALLOWED` table. An entry
 - `uses`: module paths of another slice, each covering what is under it (`*::model` is any slice's model);
 - `why`: the reason.
 
-The guard fails on a use of another slice that no entry allows, on an entry that nothing uses, on an entry with a
-blank reason, and on a folder of `src/` that is not in its `SLICES` list: a new slice goes into `SLICES`. Test code is
-exempt: an item under `#[cfg(test)]`, and a file whose `mod` declaration is under it.
+The guard fails on a use of another slice that no entry allows, on an entry that nothing uses, on an entry with a blank
+reason, and on a folder of an editor crate's `src/` that is not in its `SLICES` list: a new slice goes into `SLICES`.
+Test code is exempt: an item under `#[cfg(test)]`, and a file whose `mod` declaration is under it.
 
 The guard reads names, not resolved items: an item that a slice re-exports counts as that slice's. The slices also have
 an order, and none uses one later in it, so no two slices use each other (the root `CLAUDE.md` lists the order). Its
@@ -58,6 +61,54 @@ no other slice, only `shared` and the sync's own hub; the stores and the editors
 slice: it reads and writes each kind of record through a port (`sync::source`), which the slice that keeps the records
 implements in its `records.rs`; `lib.rs` puts the sources together. The street, junction, city and map slices use
 `standards::model`.
+
+## Crates
+
+Each slice is a crate, `cityloom_<slice>`, whose code is in `crates/cityloom_<slice>/src/<slice>/`. `cityloom_shared`, the
+kernel, is under all of them. `cityloom_editor`, the composition root, is over all of them: it is the only one that
+builds the editor's WebAssembly module, and it holds `lib.rs`, the guards, the tests of `across/` and the product's
+version. These crates carry `editor = true` under `[package.metadata.cityloom]` in their `Cargo.toml`.
+
+The slices are in an order, and a crate depends only on those before it: `sync`, `standards`, `shell`, `street`,
+`junction`, `city`, `restriction`, `presentation`, `timeline`, `place`, `project`, `archive`, `share`, `account`, `map`.
+
+Three things hold the boundaries:
+
+- The compiler refuses a cycle between crates, and a use of what another crate keeps private. A slice's `vm` and `view`
+  are private to its crate; what other crates need of them is re-exported by name.
+- [`manifest_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/cityloom_editor/src/manifest_guard.rs)
+  refuses a dependency between two slices' crates that its `DEPENDS` table does not list, each with its reason, or that
+  goes against the order.
+- [`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/cityloom_editor/src/dependency_guard.rs)
+  holds what a slice may use of one it depends on, and the layers inside a slice.
+
+A test of a crate above may need what a slice keeps private. Each slice therefore has a `testing` feature, which makes
+its `vm`, its `view` and its test helpers visible, and only dev-dependencies turn it on: the manifest guard refuses it
+in what is shipped. [Testing one feature crate](../testing/index.md#testing-one-feature-crate) says where such tests are.
+
+The dependencies between the slices' crates, named here without `cityloom_` (an arrow reads "depends on"). One that
+follows from others is not drawn, and every one of them may also depend on `shared`:
+
+```mermaid
+flowchart LR
+  standards --> sync
+  shell --> sync
+  street --> shell
+  street --> standards
+  junction --> street
+  city --> junction
+  restriction --> city
+  presentation --> city
+  place --> city
+  timeline --> restriction
+  project --> place
+  project --> presentation
+  project --> timeline
+  archive --> project
+  share --> archive
+  account --> archive
+  map --> project
+```
 
 ## Layers inside a slice
 
@@ -197,6 +248,8 @@ How the crates depend on one another, outside their tests (an arrow reads "depen
 flowchart LR
   subgraph browser [In the browser]
     editor[cityloom_editor]
+    slices["the slices' 15 crates"]
+    shared[cityloom_shared]
     pdf[cityloom_report_pdf]
   end
   ui[cityloom_ui]
@@ -206,9 +259,16 @@ flowchart LR
   server[cityloom_server]
   transit[cityloom_transitmodel]
   fetcher[cityloom_transitmodel_builder]
-  editor --> ui
+  editor --> slices
+  editor --> shared
   editor --> model
-  editor --> report
+  slices --> shared
+  slices --> ui
+  slices --> model
+  slices --> report
+  shared --> model
+  shared --> report
+
   pdf --> report
   builder -. import feature .-> model
   server -- import feature --> builder

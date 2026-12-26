@@ -33,14 +33,14 @@ A view-model reaches the browser only through the ports, so its tests run native
   request until the test answers it.
 
 The view-models' tests are the `mod tests` of `street/vm/mod.rs`, `junction/vm/mod.rs` and `map/vm/mod.rs`, among
-others. The sync is tested the same way against a server in memory: `ServerSim`, `Device` and `device()` in
-`sync/tests.rs`.
+others. The sync is tested the same way against a server in memory: `ServerSim` and `Device` in `sync/testing.rs`, and
+`device()` in `across/sync_vm.rs`.
 
 ## Component tests
 
 A component test renders a view to HTML on the host, with `shared::testing::html` (`shared/testing.rs`), and reads the
-markup. They are in each slice's `tests.rs`: `account`, `archive`, `junction/view`, `map/view`, `project`, `share`,
-`shell`, `standards`, `street/view`, `sync` and `timeline`.
+markup. They are in each slice's `tests.rs`: `account`, `archive`, `junction/view`, `map/view`, `presentation`,
+`project`, `share`, `shell`, `standards`, `street/view`, `sync` and `timeline`.
 
 The shared controls' component tests are inline, in `crates/cityloom_ui/src/`: the `mod tests` of `radio.rs`,
 `stepper.rs` and `section.rs`, with that crate's own `testing::html` (`testing.rs`).
@@ -136,11 +136,11 @@ The guards are tests about the code itself. They run with the host tests.
   list, and on a dead entry of `ALLOWED_LITERALS` or `NOT_MESSAGE_IDS`.
 - **`dependency_guard.rs`** fails on a use of another slice that its `ALLOWED` table does not allow, on a break of a
   layer or library rule that its `EXCEPTIONS` table does not let pass, on an entry that nothing uses or that has no
-  reason, and on a folder of `src/` that is not in `SLICES`. Test code is exempt.
+  reason, and on a folder of an editor crate's `src/` that is not in `SLICES`. Test code is exempt.
 - **`figures_guard.rs`** fails when a figure recorded as verified against its document (`shared::sources::FIGURES`) has
   another value in CityLoom, and on a figure of the table that no slice gives a value for.
 - **`layout_guard.rs`** keeps the files of `street/`, `junction/` and `map/` in `model/`, `vm/` and `view/`: their
-  roots hold only `mod.rs`, `CLAUDE.md` and `i18n/`.
+  roots hold only `mod.rs`, `CLAUDE.md` and `i18n/`. It also lets `cityloom_editor/src/` hold no folder but `across/`.
 - **`manifest_guard.rs`** reads the `Cargo.toml` files. It fails when an editor crate depends on a slice's crate that
   its `DEPENDS` table does not list, or that is not earlier in the order of the slices, on an entry of the table that no
   crate uses or that has no reason, on a `testing` or `ssr` feature turned on for what is shipped with the editor, on a
@@ -154,4 +154,4 @@ The guards are tests about the code itself. They run with the host tests.
 - **`no_plaintext.rs`** (in the server's tests) reads every column of `users`, `identities`, `sessions`, `work` and
   `shares` as raw bytes and finds nothing the person signed in with.
 
-The first seven are `#[cfg(test)]` modules of the editor.
+The first seven are `#[cfg(test)]` modules of `cityloom_editor`; `contrast.rs` is in `cityloom_shared`.

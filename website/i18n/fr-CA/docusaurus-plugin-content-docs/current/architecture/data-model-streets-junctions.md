@@ -6,13 +6,15 @@ sidebar_label: "Modèle de données : rues et jonctions"
 # Modèle de données : rues et jonctions
 
 Cette page dessine les données sur lesquelles travaille CityLoom : le réseau routier que fait l’importateur, ainsi que la
-rue et la jonction telles que les éditeurs les conservent, avec leurs scénarios. Les chemins des fichiers de l’éditeur
-sont relatifs à `crates/cityloom_editor/src/`, comme dans la [vue d’ensemble](./index.md); ceux du réseau sont sous
+rue et la jonction telles que les éditeurs les conservent, avec leurs scénarios. Un chemin de l’éditeur qui commence
+par le dossier d’une tranche (`street/…`) est dans la caisse de cette tranche, `crates/cityloom_<tranche>/src/<tranche>/`,
+et `shared/…` dans `crates/cityloom_shared/src/shared/`, comme dans la [vue d’ensemble](./index.md); ceux du réseau sont
+sous
 `crates/streets/cityloom_streetsmodel/src/`.
 
 ## Où se trouvent les types
 
-Les types se trouvent dans deux caisses :
+Les types se trouvent dans `cityloom_streetsmodel` et dans les caisses de l’éditeur :
 
 - `cityloom_streetsmodel` contient le réseau routier brut que produit l’importateur de `cityloom_streetmodel_builder` et que lit
   l’éditeur (`lib.rs`). Il contient aussi la rue telle que la ville la conserve (`street/`) et le catalogue que nomment

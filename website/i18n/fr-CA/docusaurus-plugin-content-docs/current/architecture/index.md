@@ -7,13 +7,15 @@ slug: /architecture
 # Architecture
 
 Cette page est la vue d’ensemble de l’assemblage du code de CityLoom. La section Architecture de la barre latérale
-contiendra d’autres pages à côté d’elle. Les chemins des fichiers de l’éditeur sont relatifs à
-`crates/cityloom_editor/src/`.
+contiendra d’autres pages à côté d’elle. Un chemin qui commence par le dossier d’une tranche (`street/…`) est dans la
+caisse de cette tranche, `crates/cityloom_<tranche>/src/<tranche>/`; `shared/…` est dans
+`crates/cityloom_shared/src/shared/`; `lib.rs`, les gardes et `across/` sont dans `crates/cityloom_editor/src/`, sauf
+`shared/contrast.rs`, qui est dans `cityloom_shared`.
 
 ## Tranches verticales
 
-Le code est organisé par fonctionnalité, un dossier par tranche, et non par couche. Le nouveau code va dans la tranche
-qui possède la fonctionnalité.
+Le code est organisé par fonctionnalité, une caisse par tranche, et non par couche (voir [Caisses](#caisses)). Le nouveau
+code va dans la tranche qui possède la fonctionnalité.
 
 | Tranche         | Contenu                                                                                                                                                                                                                                                                                                                                                                                |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -51,9 +53,9 @@ Pour permettre une nouvelle dépendance, ajoutez une entrée au tableau `ALLOWED
 - `why` : la raison.
 
 La garde échoue sur une utilisation d’une autre tranche qu’aucune entrée ne permet, sur une entrée que rien n’utilise,
-sur une entrée dont la raison est vide, et sur un dossier de `src/` qui n’est pas dans sa liste `SLICES` : une nouvelle
-tranche va dans `SLICES`. Le code des tests en est exempté : un élément sous `#[cfg(test)]`, et un fichier dont la
-déclaration `mod` s’y trouve.
+sur une entrée dont la raison est vide, et sur un dossier du `src/` d’une caisse de l’éditeur qui n’est pas dans sa
+liste `SLICES` : une nouvelle tranche va dans `SLICES`. Le code des tests en est exempté : un élément sous
+`#[cfg(test)]`, et un fichier dont la déclaration `mod` s’y trouve.
 
 La garde lit des noms, et non des éléments résolus : un élément qu’une tranche réexporte compte comme un élément de
 cette tranche. Les tranches ont
@@ -65,6 +67,57 @@ tient pas non plus deux habitudes plus étroites. `sync::model` n’utilise aucu
 tranche : elle lit et écrit chaque sorte d’enregistrement par un port (`sync::source`), que la tranche qui garde ces
 enregistrements implémente dans son `records.rs`; `lib.rs` réunit les sources. Les tranches de la rue, de la jonction, de la ville et de la carte utilisent
 `standards::model`.
+
+## Caisses
+
+Chaque tranche est une caisse, `cityloom_<tranche>`, dont le code est dans `crates/cityloom_<tranche>/src/<tranche>/`.
+`cityloom_shared`, le noyau, est sous toutes les autres. `cityloom_editor`, la racine de composition, est au-dessus de
+toutes : elle seule construit le module WebAssembly de l’éditeur, et elle contient `lib.rs`, les gardes, les tests de
+`across/` et la version du produit. Ces caisses portent `editor = true` sous `[package.metadata.cityloom]` dans leur
+`Cargo.toml`.
+
+Les tranches ont un ordre, et une caisse ne dépend que de celles qui la précèdent : `sync`, `standards`, `shell`,
+`street`, `junction`, `city`, `restriction`, `presentation`, `timeline`, `place`, `project`, `archive`, `share`,
+`account`, `map`.
+
+Trois choses tiennent les frontières :
+
+- Le compilateur refuse un cycle entre caisses et l’usage de ce qu’une autre caisse garde privé. Les modules `vm` et
+  `view` d’une tranche sont privés à sa caisse; ce dont d’autres caisses ont besoin est réexporté par son nom.
+- [`manifest_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/cityloom_editor/src/manifest_guard.rs)
+  refuse une dépendance entre les caisses de deux tranches que son tableau `DEPENDS` n’énumère pas, chacune avec sa
+  raison, ou qui va à l’encontre de l’ordre.
+- [`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/cityloom_editor/src/dependency_guard.rs)
+  tient ce qu’une tranche peut utiliser d’une tranche dont elle dépend, ainsi que les couches dans une tranche.
+
+Un test d’une caisse plus haute peut avoir besoin de ce qu’une tranche garde privé. Chaque tranche a donc une
+fonctionnalité `testing`, qui rend visibles son `vm`, son `view` et ses outils de test, et que seules les dépendances de
+développement activent : la garde des manifestes la refuse dans ce qui est livré.
+[Tester la caisse d’une tranche](../testing/index.md#tester-la-caisse-dune-tranche) dit où se trouvent ces tests.
+
+Les dépendances entre les caisses des tranches, nommées ici sans `cityloom_` (une flèche se lit « dépend de »). Celle qui
+découle d’autres dépendances n’est pas tracée, et chacune peut aussi dépendre de `shared` :
+
+```mermaid
+flowchart LR
+  standards --> sync
+  shell --> sync
+  street --> shell
+  street --> standards
+  junction --> street
+  city --> junction
+  restriction --> city
+  presentation --> city
+  place --> city
+  timeline --> restriction
+  project --> place
+  project --> presentation
+  project --> timeline
+  archive --> project
+  share --> archive
+  account --> archive
+  map --> project
+```
 
 ## Couches dans une tranche
 
@@ -211,6 +264,8 @@ Comment les caisses dépendent les unes des autres, hors de leurs tests (une fl�
 flowchart LR
   subgraph browser [Dans le navigateur]
     editor[cityloom_editor]
+    slices["les 15 caisses des tranches"]
+    shared[cityloom_shared]
     pdf[cityloom_report_pdf]
   end
   ui[cityloom_ui]
@@ -220,9 +275,16 @@ flowchart LR
   server[cityloom_server]
   transit[cityloom_transitmodel]
   fetcher[cityloom_transitmodel_builder]
-  editor --> ui
+  editor --> slices
+  editor --> shared
   editor --> model
-  editor --> report
+  slices --> shared
+  slices --> ui
+  slices --> model
+  slices --> report
+  shared --> model
+  shared --> report
+
   pdf --> report
   builder -. fonctionnalité import .-> model
   server -- fonctionnalité import --> builder

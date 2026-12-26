@@ -5,9 +5,11 @@ sidebar_label: "Data model: projects"
 
 # Data model: projects and what the browser keeps
 
-This page says what a project is made of in the browser, and what every key of the browser's storage holds. The paths
-of the editor's files are relative to `crates/cityloom_editor/src/`. The editor reaches the browser's storage only
-through the `Storage` port (`shared/ports.rs`), whose browser side is the page's `localStorage` (`shared/platform.rs`).
+This page says what a project is made of in the browser, and what every key of the browser's storage holds. A path that
+starts with a slice's folder (`street/…`) is in that slice's crate, `crates/cityloom_<slice>/src/<slice>/`; `shared/…`
+is in `crates/cityloom_shared/src/shared/`; `lib.rs`, the guards and `across/` are in `crates/cityloom_editor/src/`. The
+editor reaches the browser's storage only through the `Storage` port (`shared/ports.rs`), whose browser side is the
+page's `localStorage` (`shared/platform.rs`).
 
 ## A project and what belongs to it
 
