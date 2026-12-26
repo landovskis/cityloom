@@ -1,0 +1,33 @@
+[package]
+name = "cityloom_account"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# An editor crate: one the guards read (`cityloom_editor`'s `src/guard_sources.rs`).
+[package.metadata.cityloom]
+editor = true
+
+[features]
+# For the tests of the crates over this one, and only ever named in `[dev-dependencies]`:
+# `view`, `vm` and the other modules that are private in the shipped build.
+testing = []
+
+[dependencies]
+cityloom_archive = { path = "../cityloom_archive" }
+cityloom_shared = { path = "../cityloom_shared" }
+cityloom_shell = { path = "../cityloom_shell" }
+cityloom_sync = { path = "../cityloom_sync" }
+cityloom_ui = { path = "../cityloom_ui" }
+design_system_cityloom.workspace = true
+leptos = { workspace = true, features = ["csr"] }
+wasm-bindgen.workspace = true
+web-sys = { workspace = true, features = ["Document", "Element", "HtmlElement"] }
+
+[dev-dependencies]
+cityloom_archive = { path = "../cityloom_archive", features = ["testing"] }
+cityloom_shared = { path = "../cityloom_shared", features = ["testing"] }
+cityloom_shell = { path = "../cityloom_shell", features = ["testing"] }
+cityloom_sync = { path = "../cityloom_sync", features = ["testing"] }
+serde_json.workspace = true
+leptos = { workspace = true, features = ["ssr"] }

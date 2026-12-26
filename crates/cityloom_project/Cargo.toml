@@ -1,0 +1,47 @@
+[package]
+name = "cityloom_project"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# An editor crate: one the guards read (`cityloom_editor`'s `src/guard_sources.rs`).
+[package.metadata.cityloom]
+editor = true
+
+[features]
+# For the tests of the crates over this one, and only ever named in `[dev-dependencies]`:
+# `view`, `vm` and the other modules that are private in the shipped build.
+testing = []
+
+[dependencies]
+cityloom_city = { path = "../cityloom_city" }
+cityloom_place = { path = "../cityloom_place" }
+cityloom_presentation = { path = "../cityloom_presentation" }
+cityloom_restriction = { path = "../cityloom_restriction" }
+cityloom_shared = { path = "../cityloom_shared" }
+cityloom_shell = { path = "../cityloom_shell" }
+cityloom_standards = { path = "../cityloom_standards" }
+cityloom_sync = { path = "../cityloom_sync" }
+cityloom_timeline = { path = "../cityloom_timeline" }
+cityloom_ui = { path = "../cityloom_ui" }
+any_spawner = { version = "0.3.0", features = ["wasm-bindgen"] }
+design_system_cityloom.workspace = true
+js-sys.workspace = true
+leptos = { workspace = true, features = ["csr"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+wasm-bindgen.workspace = true
+web-sys = { workspace = true, features = ["Document", "Element", "Event", "EventTarget", "HtmlElement", "KeyboardEvent", "MouseEvent", "PageTransitionEvent", "StorageEvent", "Window"] }
+
+[dev-dependencies]
+cityloom_city = { path = "../cityloom_city", features = ["testing"] }
+cityloom_place = { path = "../cityloom_place", features = ["testing"] }
+cityloom_presentation = { path = "../cityloom_presentation", features = ["testing"] }
+cityloom_restriction = { path = "../cityloom_restriction", features = ["testing"] }
+cityloom_shared = { path = "../cityloom_shared", features = ["testing"] }
+cityloom_shell = { path = "../cityloom_shell", features = ["testing"] }
+cityloom_standards = { path = "../cityloom_standards", features = ["testing"] }
+cityloom_streetsmodel = { path = "../streets/cityloom_streetsmodel" }
+cityloom_sync = { path = "../cityloom_sync", features = ["testing"] }
+cityloom_timeline = { path = "../cityloom_timeline", features = ["testing"] }
+leptos = { workspace = true, features = ["ssr"] }

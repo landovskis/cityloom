@@ -1,4 +1,6 @@
-# Archive slice (`src/archive/`)
+# Archive slice (`cityloom_archive/src/archive/`)
+
+A crate of its own, `cityloom_archive`, which `cityloom_editor` re-exports (`crate::archive::…` there). `text`, `view` and `vm` are private outside tests: the root and the later slices use `model`, `ArchiveVm` and `ArchiveView`. Its `testing` feature, a dev-dependency only, opens the private modules.
 
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 
