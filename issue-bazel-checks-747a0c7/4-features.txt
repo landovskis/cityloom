@@ -1,0 +1,9 @@
+$ RUSTFLAGS="" scripts/bazel/feature_parity.py server
+tracing_core 0.1.36: Bazel adds default
+url 2.5.9: Bazel adds serde
+uuid 1.30.0: Bazel adds rng, serde, v4
+zeroize 1.9.2: Bazel adds derive, zeroize_derive
+Allowed for the build, crates that nothing in Cargo's build uses:
+heapless 0.6.1
+332 crates that ship and 175 for the build, no other difference
+exit status: 0

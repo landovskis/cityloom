@@ -1,0 +1,10 @@
+$ scripts/ci/bazel.sh wasm
+INFO: 73 processes: 754 action cache hit, 72 disk cache hit, 1 internal.
+INFO: Build completed successfully, 73 total actions
+exit status: 0
+$ scripts/ci/bazel.sh server-release
+INFO: 1168 processes: 911 action cache hit, 1165 disk cache hit, 3 internal.
+INFO: Build completed successfully, 1168 total actions
+bazel-bin/crates/cityloom_server/cityloom_server_release has no fake provider
+bazel-bin/crates/cityloom_server/cityloom_server holds the fake provider (fake-login): it was built with --features test-provider
+exit status: 0

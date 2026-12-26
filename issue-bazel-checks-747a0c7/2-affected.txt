@@ -1,0 +1,61 @@
+# one log message changed in a function the server calls:
+@@ -94 +94 @@ pub async fn refresh(api: &dyn TransitlandApi, repo: &dyn TransitRepo, feeds: &[
+-                tracing::warn!(feed = %feed.id, %error, "a transit feed could not be fetched; the version before it stays");
++                tracing::warn!(feed = %feed.id, %error, "a transit feed could not be fetched; the previous version stays");
+$ scripts/ci/bazel.sh tests
+//crates/cityloom_city:unit                                     (cached) PASSED in 12.7s
+//crates/cityloom_editor:unit                                   (cached) PASSED in 29.9s
+//crates/cityloom_junction:unit                                 (cached) PASSED in 17.7s
+//crates/cityloom_place:unit                                    (cached) PASSED in 3.4s
+//crates/cityloom_presentation:unit                             (cached) PASSED in 0.2s
+//crates/cityloom_report:unit                                   (cached) PASSED in 0.2s
+//crates/cityloom_report_pdf:pdf                                (cached) PASSED in 7.7s
+//crates/cityloom_report_pdf:unit                               (cached) PASSED in 0.2s
+//crates/cityloom_restriction:unit                              (cached) PASSED in 1.0s
+//crates/cityloom_server:api                                    (cached) PASSED in 1.0s
+//crates/cityloom_server:area_db                                (cached) PASSED in 1.4s
+//crates/cityloom_server:auth_flow                              (cached) PASSED in 5.1s
+//crates/cityloom_server:data_mount                             (cached) PASSED in 0.5s
+//crates/cityloom_server:db                                     (cached) PASSED in 0.7s
+//crates/cityloom_server:no_plaintext                           (cached) PASSED in 0.6s
+//crates/cityloom_server:providers                              (cached) PASSED in 0.3s
+//crates/cityloom_server:rotate                                 (cached) PASSED in 2.2s
+//crates/cityloom_server:share_api                              (cached) PASSED in 1.8s
+//crates/cityloom_server:share_db                               (cached) PASSED in 1.1s
+//crates/cityloom_server:static_files                           (cached) PASSED in 0.9s
+//crates/cityloom_server:transit_db                             (cached) PASSED in 0.5s
+//crates/cityloom_server:unit                                   (cached) PASSED in 1.0s
+//crates/cityloom_server:unit_main                              (cached) PASSED in 0.4s
+//crates/cityloom_server:work_api                               (cached) PASSED in 1.6s
+//crates/cityloom_server:work_db                                (cached) PASSED in 22.7s
+//crates/cityloom_shared:unit                                   (cached) PASSED in 11.6s
+//crates/cityloom_shell:unit                                    (cached) PASSED in 2.1s
+//crates/cityloom_standards:unit                                (cached) PASSED in 8.9s
+//crates/cityloom_street:unit                                   (cached) PASSED in 20.8s
+//crates/cityloom_sync:unit                                     (cached) PASSED in 0.2s
+//crates/cityloom_timeline:unit                                 (cached) PASSED in 8.3s
+//crates/cityloom_ui:unit                                       (cached) PASSED in 0.1s
+//crates/streets/cityloom_streetmodel_builder:archive           (cached) PASSED in 0.3s
+//crates/streets/cityloom_streetmodel_builder:city              (cached) PASSED in 11.3s
+//crates/streets/cityloom_streetmodel_builder:commands          (cached) PASSED in 1.1s
+//crates/streets/cityloom_streetmodel_builder:ctrl_c            (cached) PASSED in 0.3s
+//crates/streets/cityloom_streetmodel_builder:download          (cached) PASSED in 0.7s
+//crates/streets/cityloom_streetmodel_builder:fake_tool         (cached) PASSED in 10.0s
+//crates/streets/cityloom_streetmodel_builder:importer          (cached) PASSED in 24.7s
+//crates/streets/cityloom_streetmodel_builder:network_parity    (cached) PASSED in 21.4s
+//crates/streets/cityloom_streetmodel_builder:places            (cached) PASSED in 3.5s
+//crates/streets/cityloom_streetmodel_builder:prepare           (cached) PASSED in 1.6s
+//crates/streets/cityloom_streetmodel_builder:progress          (cached) PASSED in 0.4s
+//crates/streets/cityloom_streetmodel_builder:replication       (cached) PASSED in 0.3s
+//crates/streets/cityloom_streetmodel_builder:tiles             (cached) PASSED in 1.1s
+//crates/streets/cityloom_streetmodel_builder:unit              (cached) PASSED in 2.1s
+//crates/streets/cityloom_streetsmodel:unit                     (cached) PASSED in 1.4s
+//crates/transit/cityloom_transitmodel:unit                     (cached) PASSED in 0.1s
+//crates/cityloom_server:area_api                                        PASSED in 6.6s
+//crates/cityloom_server:areas                                           PASSED in 0.7s
+//crates/cityloom_server:transit                                         PASSED in 0.3s
+//crates/cityloom_server:unavailable                                     PASSED in 0.7s
+//crates/transit/cityloom_transitmodel_builder:refresh                   PASSED in 0.2s
+//crates/transit/cityloom_transitmodel_builder:unit                      PASSED in 0.1s
+Executed 6 out of 54 tests: 54 tests pass.
+exit status: 0

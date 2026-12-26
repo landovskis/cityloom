@@ -1,0 +1,9 @@
+$ bazel test --config=erase  //crates/cityloom_ui:unit
+//crates/cityloom_ui:unit                                       (cached) PASSED in 0.2s
+Executed 0 out of 1 test: 1 test passes.
+$ bazel test --config=erase --nocache_test_results //crates/cityloom_ui:unit
+//crates/cityloom_ui:unit                                                PASSED in 0.2s
+Executed 1 out of 1 test: 1 test passes.
+$ bazel test --config=erase  //crates/cityloom_ui:unit
+//crates/cityloom_ui:unit                                       (cached) PASSED in 0.2s
+Executed 0 out of 1 test: 1 test passes.

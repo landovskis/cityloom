@@ -1,0 +1,7 @@
+$ scripts/ci/bazel_complete.py
+exit status: 0
+# with cityloom_place's two lines removed from the editor's BUILD.bazel:
+$ scripts/ci/bazel_complete.py
+crates/cityloom_place: not in data of crates/cityloom_editor/BUILD.bazel: "//crates/cityloom_place:guard_inputs"
+crates/cityloom_place: not in data of crates/cityloom_editor/BUILD.bazel: "//crates/cityloom_place:sources"
+exit status: 1

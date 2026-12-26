@@ -1,0 +1,8 @@
+# with crates/cityloom_ui/BUILD.bazel removed:
+$ scripts/ci/bazel_complete.py
+crates/cityloom_ui: no BUILD.bazel
+exit status: 1
+# with its cityloom_unit_test turned into another rule:
+$ scripts/ci/bazel_complete.py
+crates/cityloom_ui: tests in src/ and no cityloom_unit_test
+exit status: 1
