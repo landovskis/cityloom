@@ -134,7 +134,12 @@ fn duplicate(file: &str, id: &str) -> GtfsError {
 }
 
 pub(super) fn open_zip(path: &Path, limits: Limits) -> Result<Zip, GtfsError> {
-    let file = File::open(path).map_err(|error| {
+    // Linux opens a directory and fails only later, as if the zip were bad.
+    let opened = File::open(path).and_then(|file| match file.metadata()?.is_dir() {
+        true => Err(std::io::ErrorKind::IsADirectory.into()),
+        false => Ok(file),
+    });
+    let file = opened.map_err(|error| {
         tracing::error!(path = %path.display(), %error, "the feed's file could not be opened");
         GtfsError::Scratch
     })?;
