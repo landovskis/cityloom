@@ -16,7 +16,7 @@ case "$*" in
     exit 2
     ;;
 esac
-# The design-review PDF writer is its own module, loaded when a report is made.
+# Two modules: the editor, and the design-review PDF writer, which is loaded when a report is made.
 bazel build --config="$config" //crates/cityloom_editor:bindgen //crates/cityloom_report_pdf:bindgen
 # Emptied, so that no file of an earlier build is left, nor a compressed copy of one.
 rm -rf web/pkg

@@ -2,14 +2,25 @@ load("@rules_rust_wasm_bindgen//:defs.bzl", "rust_wasm_bindgen_toolchain")
 
 # The package of the repository's own Bazel rules.
 
-# MODULE.bazel registers it.
-rust_wasm_bindgen_toolchain(
-    name = "wasm_bindgen_toolchain_impl",
-    wasm_bindgen_cli = "@crates_tools//:wasm-bindgen-cli__wasm-bindgen",
-)
-
-toolchain(
-    name = "wasm_bindgen_toolchain",
-    toolchain = ":wasm_bindgen_toolchain_impl",
-    toolchain_type = "@rules_rust_wasm_bindgen//:toolchain_type",
-)
+# wasm-bindgen as MODULE.bazel fetches it, for each host that builds. MODULE.bazel registers these.
+[
+    [
+        rust_wasm_bindgen_toolchain(
+            name = "wasm_bindgen_toolchain_impl_" + triple,
+            wasm_bindgen_cli = "@wasm_bindgen_{}//:cli".format(triple),
+        ),
+        toolchain(
+            name = "wasm_bindgen_toolchain_" + triple,
+            exec_compatible_with = [
+                "@platforms//cpu:" + cpu,
+                "@platforms//os:" + os,
+            ],
+            toolchain = ":wasm_bindgen_toolchain_impl_" + triple,
+            toolchain_type = "@rules_rust_wasm_bindgen//:toolchain_type",
+        ),
+    ]
+    for triple, cpu, os in [
+        ("aarch64-apple-darwin", "aarch64", "macos"),
+        ("x86_64-unknown-linux-musl", "x86_64", "linux"),
+    ]
+]
