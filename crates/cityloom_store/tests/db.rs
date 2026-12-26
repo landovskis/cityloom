@@ -1,7 +1,7 @@
 use cityloom_store::accounts::{self, Claims, IdentityInput, Outcome, Removal, Repo, RepoError, SessionPurge};
 use cityloom_store::crypto::{LookupKey, MasterKeys};
-use cityloom_store::db::spawn_migrations;
 use cityloom_store::db::{PgJobs, PgRepo};
+use cityloom_store::db::{migrate, spawn_migrations};
 use sqlx::PgPool;
 use std::sync::atomic::{AtomicBool, Ordering};
 use time::OffsetDateTime;
@@ -175,4 +175,23 @@ async fn two_programs_migrating_at_once_both_become_ready(pool: PgPool) {
     .await
     .expect("both finish");
     assert!(a.load(Ordering::Acquire) && b.load(Ordering::Acquire));
+}
+
+/// A program older than the database is refused. It must not go on holding the lock the migrations run under: the
+/// newer program, on the same database, would wait for it.
+#[sqlx::test]
+async fn a_refused_migration_run_leaves_the_database_free_for_the_other_program(pool: PgPool) {
+    sqlx::query(
+        "insert into _sqlx_migrations (version, description, success, checksum, execution_time) values (9999, 'from a newer release', true, ''::bytea, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    // Pools of their own, as the programs have: the test's pool closes a connection soon after it is idle.
+    let program = || sqlx::postgres::PgPoolOptions::new().connect_with((*pool.connect_options()).clone());
+    let older = program().await.unwrap();
+    assert!(migrate(&older).await.is_err(), "refused: the database holds a migration this program does not know");
+    sqlx::query("delete from _sqlx_migrations where version = 9999").execute(&pool).await.unwrap();
+    let other = program().await.unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(10), migrate(&other)).await.expect("the lock is free").unwrap();
 }

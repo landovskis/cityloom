@@ -36,7 +36,17 @@ pub fn connect_lazy(database_url: &str) -> Result<PgPool, sqlx::Error> {
 }
 
 pub async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
-    MIGRATOR.run(pool).await
+    let mut connection = pool.acquire().await?;
+    // `run_direct`, not `run`: the future of `run` over a borrowed connection cannot be spawned.
+    let run = MIGRATOR.run_direct(None, &mut *connection, false).await;
+    if run.is_err() {
+        // A run that fails leaves the session holding the lock migrations run under, and every other program on the
+        // database waits for it. Closing the connection, rather than returning it to the pool, lets it go.
+        if let Err(e) = connection.close().await {
+            tracing::warn!(kind = error_kind(&e), "the connection of a failed migration run did not close cleanly");
+        }
+    }
+    run
 }
 
 /// Runs the migrations until one run succeeds (waiting 1 s, then 2 s, and so on up to 30 s between tries), then
