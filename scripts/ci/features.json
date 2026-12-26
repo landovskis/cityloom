@@ -512,6 +512,18 @@
       "specs": []
     },
     {
+      "id": "data.cycling",
+      "en": "Cycling data: the crates that will hold and make it, empty so far",
+      "fr-CA": "Données cyclables : les caisses qui les conserveront et les produiront, vides pour l’instant",
+      "pages": [],
+      "owner": "crates/cycling/cityloom_cyclemodel_builder",
+      "code": [
+        "crates/cycling/cityloom_cyclemodel/src/*.rs",
+        "crates/cycling/cityloom_cyclemodel_builder/src/*.rs"
+      ],
+      "specs": []
+    },
+    {
       "id": "data.transit",
       "en": "Quebec's transit feeds are fetched weekly and kept for 24 months",
       "fr-CA": "Les flux de transport en commun du Québec sont récupérés chaque semaine et conservés 24 mois",
