@@ -1,5 +1,6 @@
 //! Tests of a lower slice that need a later one, or what the composition root puts together.
 
+mod account_vm;
 mod city_model;
 mod city_store;
 mod junction_claims;
@@ -9,6 +10,10 @@ mod junction_read_only;
 mod junction_view;
 mod junction_vm;
 mod presentation_pages;
+mod project_freed_streets;
+mod project_home;
+mod project_migration;
+mod project_store;
 mod shell_page;
 mod shell_session;
 mod street_claims;

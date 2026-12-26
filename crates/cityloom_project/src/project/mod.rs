@@ -2,16 +2,31 @@
 
 pub mod context;
 pub mod copies;
+#[cfg(any(test, feature = "testing"))]
 pub mod getting;
+#[cfg(not(any(test, feature = "testing")))]
+mod getting;
 pub mod in_shell;
 pub mod loading;
 pub mod migrate;
 pub mod model;
 pub mod records;
+#[cfg(any(test, feature = "testing"))]
 pub mod store;
+#[cfg(not(any(test, feature = "testing")))]
+mod store;
+#[cfg(any(test, feature = "testing"))]
 pub mod text;
+#[cfg(not(any(test, feature = "testing")))]
+mod text;
+#[cfg(any(test, feature = "testing"))]
 pub mod view;
+#[cfg(not(any(test, feature = "testing")))]
+mod view;
+#[cfg(any(test, feature = "testing"))]
 pub mod vm;
+#[cfg(not(any(test, feature = "testing")))]
+mod vm;
 
 #[cfg(test)]
 pub(crate) mod tests;

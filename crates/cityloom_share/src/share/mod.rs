@@ -3,10 +3,22 @@
 
 pub mod links;
 pub mod model;
+#[cfg(any(test, feature = "testing"))]
 pub mod store;
+#[cfg(not(any(test, feature = "testing")))]
+mod store;
+#[cfg(any(test, feature = "testing"))]
 pub mod text;
+#[cfg(not(any(test, feature = "testing")))]
+mod text;
+#[cfg(any(test, feature = "testing"))]
 pub mod view;
+#[cfg(not(any(test, feature = "testing")))]
+mod view;
+#[cfg(any(test, feature = "testing"))]
 pub mod vm;
+#[cfg(not(any(test, feature = "testing")))]
+mod vm;
 
 #[cfg(test)]
 mod tests;
@@ -18,6 +30,8 @@ use wasm_bindgen::prelude::*;
 
 use crate::shared::i18n::{I18n, Resources};
 use crate::shared::ports::Ports;
+
+pub use vm::Context;
 
 /// What sharing says, in both languages.
 pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };

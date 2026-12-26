@@ -172,8 +172,8 @@ const ALLOWED: &[Entry] = &[
         uses: &["project::context"],
         why: "These ask which project a page is opened in, and the area that project's record names, which they give the city's store.",
     },
-    Entry { by: &["account/mod.rs"], uses: &["archive::vm::ArchiveVm"], why: "The account page mounts the archive panel." },
-    Entry { by: &["account/mod.rs"], uses: &["archive::view::ArchiveView"], why: "The account page mounts the archive panel." },
+    Entry { by: &["account/mod.rs"], uses: &["archive::ArchiveVm"], why: "The account page mounts the archive panel." },
+    Entry { by: &["account/mod.rs"], uses: &["archive::ArchiveView"], why: "The account page mounts the archive panel." },
     Entry {
         by: &["street/view/notes_tray.rs", "junction/view/notes_tray.rs"],
         uses: &["shell::tray"],
