@@ -66,6 +66,7 @@ const DEPENDS: &[Dependency] = &[
     Dependency { of: "timeline", on: "restriction", why: "A milestone holds the rules as well as the designs." },
     Dependency { of: "timeline", on: "standards", why: "A milestone records the standards profile it was made under." },
     Dependency { of: "timeline", on: "sync", why: "Milestones are records that sync: each is marked, and the sync reads them through `records`." },
+    Dependency { of: "place", on: "city", why: "The roads got for a place are kept in the city's store." },
 ];
 
 /// The features only the tests may turn on: what opens a crate's private parts, and Leptos's server-side rendering.

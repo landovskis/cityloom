@@ -3,7 +3,11 @@
 
 pub mod gazetteer;
 pub mod loader;
+#[cfg(any(test, feature = "testing"))]
 pub mod view;
+// only `show_loading` mounts it, in the browser
+#[cfg(all(target_arch = "wasm32", not(any(test, feature = "testing"))))]
+mod view;
 
 #[cfg(target_arch = "wasm32")]
 use std::rc::Rc;

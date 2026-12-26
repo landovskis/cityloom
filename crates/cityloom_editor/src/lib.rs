@@ -10,7 +10,7 @@ pub mod archive;
 pub use cityloom_city::city;
 pub use cityloom_junction::junction;
 pub mod map;
-pub mod place;
+pub use cityloom_place::place;
 pub use cityloom_presentation::presentation;
 pub mod project;
 pub use cityloom_restriction::restriction;

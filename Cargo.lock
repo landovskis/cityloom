@@ -653,6 +653,7 @@ dependencies = [
  "base64 0.23.1",
  "cityloom_city",
  "cityloom_junction",
+ "cityloom_place",
  "cityloom_presentation",
  "cityloom_report",
  "cityloom_report_pdf",
@@ -697,6 +698,19 @@ dependencies = [
  "serde_json",
  "wasm-bindgen",
  "web-sys",
+]
+
+[[package]]
+name = "cityloom_place"
+version = "0.0.0"
+dependencies = [
+ "cityloom_city",
+ "cityloom_shared",
+ "cityloom_streetsmodel",
+ "cityloom_ui 0.6.0",
+ "leptos",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
