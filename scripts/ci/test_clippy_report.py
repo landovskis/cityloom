@@ -1,7 +1,11 @@
 """Tests of clippy_report.py: python3 -m unittest discover -s scripts/ci -p 'test_*.py'."""
 
+import contextlib
+import io
 import json
+import tempfile
 import unittest
+from pathlib import Path
 
 import clippy_report
 
@@ -63,9 +67,34 @@ class DiagnosticFiles(unittest.TestCase):
         ]
         self.assertEqual(clippy_report.diagnostic_files(events), ["/out/a b/lib.clippy.diagnostics"])
 
+    def test_each_file_is_listed_once_in_order(self):
+        def named(*names):
+            return json.dumps({"namedSetOfFiles": {"files": [{"name": n, "uri": "file:///out/" + n} for n in names]}})
+
+        events = [named("b.clippy.diagnostics"), named("a.clippy.diagnostics", "b.clippy.diagnostics")]
+        self.assertEqual(clippy_report.diagnostic_files(events), ["/out/a.clippy.diagnostics", "/out/b.clippy.diagnostics"])
+
     def test_a_build_that_made_none_is_an_error(self):
         with self.assertRaises(ValueError):
             clippy_report.diagnostic_files([json.dumps({"progress": {}})])
+
+
+class Main(unittest.TestCase):
+    def test_the_report_of_a_build_is_printed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            diagnostics = Path(folder) / "lib.clippy.diagnostics"
+            diagnostics.write_text(diagnostic("clippy::needless_return") + "\n")
+            events = Path(folder) / "events.json"
+            events.write_text(json.dumps({"namedSetOfFiles": {"files": [{"name": diagnostics.name, "uri": diagnostics.as_uri()}]}}) + "\n")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(clippy_report.main([str(events)]), 0)
+        self.assertEqual(json.loads(out.getvalue())["manifest_path"], ".")
+
+    def test_without_the_events_it_says_how_to_run_it(self):
+        with contextlib.redirect_stderr(io.StringIO()) as error:
+            self.assertEqual(clippy_report.main([]), 2)
+        self.assertIn("clippy_report.py", error.getvalue())
 
 
 if __name__ == "__main__":
