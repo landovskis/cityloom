@@ -605,9 +605,9 @@ fn trips_with_different_gaps_have_their_own_timings() {
 #[test]
 fn timings_are_numbered_in_order_of_first_use_by_trip_id() {
     let mut files = Files::new();
-    // Enough trips to lie in many buckets, each with gaps of its own.
+    // Enough trips to lie in many buckets, each with gaps of its own, shorter for a later id: not their sorted order.
     for i in (0..100).rev() {
-        files.trip("WK", &format!("T{i:03}"), 0, &[("A", 8 * H), ("B", 8 * H + 600 + i)]);
+        files.trip("WK", &format!("T{i:03}"), 0, &[("A", 8 * H), ("B", 8 * H + 699 - i)]);
     }
     let feed = files.network();
     let p = only_pattern(&feed);
@@ -615,7 +615,7 @@ fn timings_are_numbered_in_order_of_first_use_by_trip_id() {
     assert!(trip_ids(p).is_sorted(), "sorted by trip id");
     assert_eq!(p.timings.len(), 100);
     for (i, timing) in (0..).zip(&p.timings) {
-        assert_eq!(timing[1], Some((600 + i, 600 + i)));
+        assert_eq!(timing[1], Some((699 - i, 699 - i)));
     }
 }
 
