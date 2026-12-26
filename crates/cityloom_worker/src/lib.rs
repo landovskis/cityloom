@@ -115,7 +115,8 @@ mod tests {
         let url = ("DATABASE_URL", "postgres://invalid.invalid/none");
         let without = start(settings(&[url]), Arc::new(SystemClock)).unwrap();
         let with = start(settings(&[url, ("TRANSITLAND_API_KEY", "k")]), Arc::new(SystemClock)).unwrap();
-        assert_eq!(with.len(), without.len() + 1);
+        assert_eq!(without.len(), 3, "the migrations and the two purges");
+        assert_eq!(with.len(), 4, "and the refresh");
         without.iter().chain(&with).for_each(|job| job.abort());
     }
 }

@@ -1020,10 +1020,13 @@ dependencies = [
  "cityloom_store",
  "cityloom_transitmodel",
  "cityloom_transitmodel_builder",
+ "sqlx",
  "time",
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "uuid",
+ "zeroize",
 ]
 
 [[package]]

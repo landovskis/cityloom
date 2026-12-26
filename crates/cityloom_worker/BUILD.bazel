@@ -52,5 +52,11 @@ cityloom_unit_test(
     lib = ":lib",
 )
 
-# No database: the jobs are tested against fakes.
-cityloom_integration_tests(lib = ":lib")
+# jobs_db makes a database in the Postgres that DATABASE_URL names (`just db` starts one and prints it), and fails
+# without it. transit runs against a fake.
+cityloom_integration_tests(
+    env_inherit = ["DATABASE_URL"],
+    lib = ":lib",
+    tags = ["resources:postgres:1"],
+    untagged = ["transit"],
+)
