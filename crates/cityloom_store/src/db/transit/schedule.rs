@@ -34,10 +34,11 @@ const DELETES: [&str; 12] = [
     delete!("transit_pattern_service"),
 ];
 
-/// A number as an `int4`, which every count and time of a feed that was read fits; one that does not is refused.
-fn int4(value: impl TryInto<i32>) -> Result<i32, TransitError> {
+/// A number as an `int4`, which every count and time of a feed that was read fits; one that does not is refused, and
+/// logged by the `column` it was for.
+fn int4(column: &'static str, value: impl TryInto<i32>) -> Result<i32, TransitError> {
     value.try_into().map_err(|_| {
-        tracing::error!("a number of a transit schedule fits no column");
+        tracing::error!(column, "a number of a transit schedule fits no column");
         TransitError::Store
     })
 }
@@ -103,7 +104,7 @@ pub(super) async fn save(
         .await
         .map_err(store_error)?;
     let Some(version) = version else {
-        tracing::error!(feed = feed_id, "there is no version to keep a schedule of");
+        tracing::error!("there is no version to keep a schedule of");
         return Err(TransitError::Store);
     };
     for delete in DELETES {
@@ -200,7 +201,7 @@ async fn pattern_stops(tx: &mut PgConnection, version: Uuid, network: &TransitNe
         for (seq, stop) in pattern.stops.iter().enumerate() {
             let row = table.row().await?;
             row.text(&pattern.id);
-            row.int4(int4(seq)?);
+            row.int4(int4("transit_pattern_stops.seq", seq)?);
             row.text(stop);
         }
     }
@@ -214,7 +215,7 @@ async fn pattern_timings(tx: &mut PgConnection, version: Uuid, network: &Transit
         for (number, timing) in pattern.timings.iter().enumerate() {
             let row = table.row().await?;
             row.text(&pattern.id);
-            row.int4(int4(number)?);
+            row.int4(int4("transit_pattern_timings.timing", number)?);
             row.int4_array(&timing.iter().map(|call| call.map(|(arrival, _)| arrival)).collect::<Vec<_>>());
             row.int4_array(&timing.iter().map(|call| call.map(|(_, departure)| departure)).collect::<Vec<_>>());
         }
@@ -267,9 +268,9 @@ async fn trips(tx: &mut PgConnection, version: Uuid, network: &TransitNetwork) -
                 let row = table.row().await?;
                 row.text(&trip.id);
                 row.text(&pattern.id);
-                row.int4(int4(trip.timing)?);
+                row.int4(int4("transit_trips.timing", trip.timing)?);
                 row.text(&day.service_id);
-                row.int4(int4(trip.start)?);
+                row.int4(int4("transit_trips.start_s", trip.start)?);
             }
         }
     }
@@ -284,9 +285,9 @@ async fn trip_headways(tx: &mut PgConnection, version: Uuid, network: &TransitNe
             for headway in &trip.headways {
                 let row = table.row().await?;
                 row.text(&trip.id);
-                row.int4(int4(headway.start)?);
-                row.int4(int4(headway.end)?);
-                row.int4(int4(headway.every)?);
+                row.int4(int4("transit_trip_headways.start_s", headway.start)?);
+                row.int4(int4("transit_trip_headways.end_s", headway.end)?);
+                row.int4(int4("transit_trip_headways.headway_s", headway.every)?);
             }
         }
     }
@@ -301,7 +302,7 @@ async fn pattern_service(tx: &mut PgConnection, version: Uuid, network: &Transit
             let row = table.row().await?;
             row.text(&pattern.id);
             row.text(period.name());
-            row.int4(int4(departures)?);
+            row.int4(int4("transit_pattern_service.trips", departures)?);
             row.float8(period.buses_per_hour(departures));
         }
     }

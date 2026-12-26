@@ -6,7 +6,7 @@ use std::io::Write;
 use cityloom_transitmodel::schedule::{ServiceDay, ServicePattern, Stop, TransitNetwork, Weekly};
 use cityloom_transitmodel::{Agency, Headway, Period, Route, Trip};
 use cityloom_transitmodel_builder::gtfs::{self, GtfsError, Limits};
-use support::{CAL, Files, H, MONDAY, feed, left_in, transform_bytes};
+use support::{CAL, Files, H, MONDAY, feed, hms, left_in, transform_bytes};
 use time::Date;
 use time::macros::date;
 
@@ -967,4 +967,40 @@ fn every_error_shows_only_the_first_characters_of_a_long_value() {
     files.append("stops.txt", &format!("{long},Nowhere,,\n"));
     files.append("stop_times.txt", &format!("T1,07:00:00,07:00:00,{long},3\n"));
     assert_eq!(files.result().err(), Some(GtfsError::MissingCoordinates { stop_id: short }));
+}
+
+const FREQUENCIES: &str = "trip_id,start_time,end_time,headway_secs\n";
+
+#[test]
+fn two_windows_of_a_trip_from_the_same_time_are_refused() {
+    let mut files = Files::new();
+    files.ab("WK", "T1", 8 * H).ab("WK", "T2", 8 * H);
+    files.set("frequencies.txt", &format!("{FREQUENCIES}T1,07:00:00,08:00:00,600\nT2,07:00:00,08:00:00,600\nT1,08:00:00,09:00:00,600\n"));
+    assert!(files.result().is_ok(), "another trip, or another time");
+    files.append("frequencies.txt", "T2,07:00:00,09:00:00,900\nT1,08:00:00,09:00:00,600\n");
+    // Of the trips that have one, the first by id is named, whatever the rows' order.
+    assert_eq!(files.result().err(), Some(GtfsError::Duplicate { file: "frequencies.txt".into(), id: "T1".into() }));
+}
+
+#[test]
+fn a_headway_over_a_day_is_refused() {
+    let mut files = Files::new();
+    files.ab("WK", "T1", 8 * H);
+    files.set("frequencies.txt", &format!("{FREQUENCIES}T1,07:00:00,08:00:00,86400\n"));
+    assert!(files.result().is_ok());
+    files.set("frequencies.txt", &format!("{FREQUENCIES}T1,07:00:00,08:00:00,86401\n"));
+    assert_eq!(files.result().err(), Some(GtfsError::Malformed { file: "frequencies.txt".into() }));
+}
+
+#[test]
+fn more_departures_in_a_period_than_can_be_kept_are_refused() {
+    let mut files = Files::new();
+    files.append("calendar.txt", "SA,0,0,0,0,0,1,0,20260101,20261231\n");
+    files.ab("SA", "T1", 8 * H).ab("SA", "T2", 8 * H);
+    // A departure a second from each of 25,000 times before 07:00: 54,000 of each are inside Saturday's period.
+    let windows = |trip: &str| (0..25_000).map(|from| format!("{trip},{},100:00:00,1\n", hms(from))).collect::<String>();
+    files.set("frequencies.txt", &format!("{FREQUENCIES}{}", windows("T1")));
+    assert_eq!(only_pattern(&files.network()).departures[4], 1_350_000_001, "and T2's own departure");
+    files.append("frequencies.txt", &windows("T2"));
+    assert_eq!(files.result().err(), Some(GtfsError::Malformed { file: "frequencies.txt".into() }));
 }

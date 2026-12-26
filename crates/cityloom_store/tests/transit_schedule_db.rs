@@ -1,5 +1,5 @@
 //! The schedule tables of the Postgres `TransitRepo`: needs `DATABASE_URL`, like the other `*_db` tests.
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use cityloom_store::db::PgJobs;
 use cityloom_transitmodel::{
@@ -350,4 +350,74 @@ async fn read_writes_the_kept_bytes(pool: PgPool) {
     assert_eq!(r.read("f-a", "none", &scratch.join("none")).await, Err(TransitError::Store));
     assert_eq!(r.read("f-a", "even", &scratch.join("no such folder").join("x")).await, Err(TransitError::Store));
     std::fs::remove_dir_all(&scratch).unwrap();
+}
+
+#[sqlx::test]
+async fn a_refusal_of_a_loaded_version_keeps_what_was_loaded(pool: PgPool) {
+    let r = PgJobs::new(pool.clone());
+    store(&r, "f-a", "s1", t0(), b"PK").await;
+    save(&r, "f-a", "s1", 1, &network("x")).await;
+    // A newer loader reads the version again, and refuses it.
+    r.save_refusal("f-a", "s1", 2, t0() + Duration::days(7), "the file is not a zip").await.unwrap();
+
+    assert_eq!(counts(&pool, "f-a", "s1").await, FULL);
+    let query =
+        "select concat_ws('|', loader_version, loaded_at = $1, weekday_date, saturday_date, sunday_date is null, failed_at = $2, error) from transit_loads";
+    let row: String = sqlx::query_scalar(query).bind(t0()).bind(t0() + Duration::days(7)).fetch_one(&pool).await.unwrap();
+    assert_eq!(row, "2|t|2026-01-07|2026-01-10|t|t|the file is not a zip");
+    assert_eq!(r.to_load("f-a", 2).await.unwrap(), None);
+
+    save(&r, "f-a", "s1", 3, &network("y")).await;
+    let query = "select concat_ws('|', loader_version, loaded_at is not null, failed_at is null, error is null) from transit_loads";
+    assert_eq!(texts(&pool, query).await, ["3|t|t|t"]);
+}
+
+/// Everything logged by this test binary, from the first call on.
+#[derive(Clone, Default)]
+struct Log(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Log {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A global subscriber, not one of this thread's: tracing would otherwise remember that a test of another thread wanted
+/// no event of a call site.
+fn log() -> &'static Log {
+    static LOG: OnceLock<Log> = OnceLock::new();
+    LOG.get_or_init(|| {
+        let log = Log::default();
+        let writer = log.clone();
+        tracing_subscriber::fmt().with_ansi(false).with_writer(move || writer.clone()).init();
+        log
+    })
+}
+
+#[sqlx::test]
+async fn a_save_that_fails_is_logged_with_its_feed(pool: PgPool) {
+    let log = log();
+    let r = PgJobs::new(pool);
+    // Ids no other test uses, so that their lines are this test's.
+    store(&r, "f-log~number", "s1", t0(), b"PK").await;
+    store(&r, "f-log~row", "s1", t0(), b"PK").await;
+    let mut huge = network("secret");
+    huge.routes[0].patterns[0].departures[0] = u32::MAX;
+    assert_eq!(r.save_schedule("f-log~number", "s1", 1, t0(), &huge).await, Err(TransitError::Store));
+    let mut twice = network("secret");
+    twice.stops.push(twice.stops[0].clone());
+    assert_eq!(r.save_schedule("f-log~row", "s1", 1, t0(), &twice).await, Err(TransitError::Store));
+
+    let text = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+    let lines = |feed: &str| text.lines().filter(|line| line.contains(feed)).collect::<Vec<_>>().join("\n");
+    assert!(lines("f-log~number").contains("transit_pattern_service.trips"), "{text}");
+    // 23505: a key that is there twice.
+    assert!(lines("f-log~row").contains("23505"), "{text}");
+    for value in ["secret", "agency.example", "4294967295"] {
+        assert!(!text.contains(value), "{value}: {text}");
+    }
 }

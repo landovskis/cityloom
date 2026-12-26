@@ -399,7 +399,10 @@ fn exceptions(zip: &mut Zip, calendar: &mut Calendar) -> Result<bool, GtfsError>
     Ok(true)
 }
 
-/// For each trip of `frequencies.txt`, its windows, sorted.
+/// The longest headway read: a day.
+const MAX_HEADWAY_SECS: u32 = 86_400;
+
+/// For each trip of `frequencies.txt`, its windows, sorted; no two of one trip start at the same time.
 pub(super) fn frequencies(zip: &mut Zip) -> Result<HashMap<String, Vec<Headway>>, GtfsError> {
     let mut out: HashMap<String, Vec<Headway>> = HashMap::new();
     let Some(t) = optional(zip, "frequencies.txt")? else { return Ok(out) };
@@ -407,7 +410,7 @@ pub(super) fn frequencies(zip: &mut Zip) -> Result<HashMap<String, Vec<Headway>>
     let (id, start, end, headway) = (t.col("trip_id")?, t.col("start_time")?, t.col("end_time")?, t.col("headway_secs")?);
     t.rows(|r| {
         let headway: u32 = cell(r, headway).parse().map_err(|_| malformed(file))?;
-        if headway == 0 {
+        if headway == 0 || headway > MAX_HEADWAY_SECS {
             return Err(malformed(file));
         }
         let window = Headway { start: parse_time(file, cell(r, start))?, end: parse_time(file, cell(r, end))?, every: headway };
@@ -415,7 +418,11 @@ pub(super) fn frequencies(zip: &mut Zip) -> Result<HashMap<String, Vec<Headway>>
         Ok(())
     })?;
     out.values_mut().for_each(|windows| windows.sort_unstable());
-    Ok(out)
+    let twice = out.iter().filter(|(_, windows)| windows.windows(2).any(|pair| pair[0].start == pair[1].start));
+    match twice.map(|(trip, _)| trip).min() {
+        Some(trip) => Err(duplicate(file, trip)),
+        None => Ok(out),
+    }
 }
 
 /// A row of `stops.txt`; its coordinates are read only if a pattern uses it.

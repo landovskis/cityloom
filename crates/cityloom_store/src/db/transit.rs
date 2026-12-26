@@ -10,6 +10,7 @@ use sqlx::postgres::{PgConnection, PgCopyIn};
 use time::OffsetDateTime;
 use tokio::fs::File;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tracing::{Instrument, Span};
 use uuid::Uuid;
 
 use super::copy::CopyBuf;
@@ -19,6 +20,12 @@ mod schedule;
 
 /// How much of a feed's file is in memory at a time.
 const PIECE: usize = 1024 * 1024;
+
+/// What is logged while a version's schedule or refusal is saved names the feed; at the level of errors, so that no
+/// filter that shows one drops the name.
+fn saving(feed: &str) -> Span {
+    tracing::error_span!("transit_schedule", feed)
+}
 
 /// Logs the database's error by its kind, and says only that the feed could not be stored.
 fn store_error(e: sqlx::Error) -> TransitError {
@@ -195,7 +202,7 @@ impl TransitRepo for PgJobs {
     }
 
     async fn save_schedule(&self, feed_id: &str, sha1: &str, loader_version: i32, at: OffsetDateTime, network: &TransitNetwork) -> Result<(), TransitError> {
-        schedule::save(&self.pool, feed_id, sha1, loader_version, at, network).await
+        schedule::save(&self.pool, feed_id, sha1, loader_version, at, network).instrument(saving(feed_id)).await
     }
 
     async fn save_refusal(&self, feed_id: &str, sha1: &str, loader_version: i32, at: OffsetDateTime, error: &str) -> Result<(), TransitError> {
@@ -203,7 +210,7 @@ impl TransitRepo for PgJobs {
             "insert into transit_loads (version_id, loader_version, failed_at, error) \
              select id, $3, $4, $5 from transit_feed_versions where feed_id = $1 and transitland_sha1 = $2 \
              on conflict (version_id) do update set loader_version = excluded.loader_version, failed_at = excluded.failed_at, \
-             error = excluded.error, loaded_at = null, weekday_date = null, saturday_date = null, sunday_date = null",
+             error = excluded.error",
         )
         .bind(feed_id)
         .bind(sha1)
@@ -213,7 +220,7 @@ impl TransitRepo for PgJobs {
         .bind(error.replace('\0', ""))
         .execute(&self.pool)
         .await
-        .map_err(store_error)?;
+        .map_err(|e| saving(feed_id).in_scope(|| store_error(e)))?;
         if done.rows_affected() == 0 {
             tracing::error!(feed = feed_id, "there is no version to record a refusal of");
             return Err(TransitError::Store);

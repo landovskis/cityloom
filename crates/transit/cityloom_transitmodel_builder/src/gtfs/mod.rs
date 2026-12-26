@@ -96,6 +96,6 @@ pub fn transform_within(zip: &Path, scratch: &Path, from: Date, feed: &Feed, lim
     let shapes = read::shapes(&mut zip, &shape_ids, &folded.used_shapes())?;
     let stops = read::used_stops(&stops, &folded.used_stops())?;
     let dates = sample_dates(&calendar, &folded.departures_by_service(&trips.services), from);
-    folded.put_under(&mut routes, &trips.services, &stops, &shapes, &calendar, dates);
+    folded.put_under(&mut routes, &trips.services, &stops, &shapes, &calendar, dates)?;
     Ok(TransitNetwork { feeds: vec![feed.clone()], agencies, routes, stops: stops.into_values().collect(), dates })
 }

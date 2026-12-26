@@ -224,7 +224,8 @@ impl Patterns {
     }
 
     /// Puts each pattern under its route, numbered by its stops within a route and direction, and sorts each route's
-    /// patterns by id.
+    /// patterns by id. A period with more departures than an `i32` holds, which only `frequencies.txt` can ask for, is
+    /// refused.
     pub fn put_under(
         self,
         routes: &mut [Route],
@@ -233,7 +234,7 @@ impl Patterns {
         shapes: &HashMap<u32, Arc<[(f64, f64)]>>,
         calendar: &Calendar,
         dates: SampledDates,
-    ) {
+    ) -> Result<(), GtfsError> {
         let mut next: HashMap<(u32, u8), usize> = HashMap::new();
         let mut days: HashMap<&str, ServiceDay> = HashMap::new();
         // Each id once, shared by the patterns that call there.
@@ -255,6 +256,10 @@ impl Patterns {
                     .filter(|&(&service, _)| calendar.runs_on(&services[service as usize], date))
                     .fold(0u32, |sum, (_, (periods, _))| sum.saturating_add(periods[index]))
             });
+            if departures.iter().any(|&count| i32::try_from(count).is_err()) {
+                tracing::warn!(file = "frequencies.txt", "a period has more departures than can be kept");
+                return Err(GtfsError::Malformed { file: "frequencies.txt".to_string() });
+            }
             let shape = folded.shape.and_then(|(_, shape)| shapes.get(&shape).cloned()).unwrap_or_default();
             let stops = stop_indices.iter().map(|index| Arc::clone(&ids[index])).collect();
             let (timings, trips) = Folded::numbered(folded.timings, folded.trips);
@@ -264,5 +269,6 @@ impl Patterns {
         for route in routes {
             route.patterns.sort_by(|a, b| a.id.cmp(&b.id));
         }
+        Ok(())
     }
 }
