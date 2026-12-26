@@ -2,15 +2,19 @@
 //! Temporal workflow, which `temporal` schedules for Monday 04:00 in Toronto.
 //! What is kept is `cityloom_store`'s `db/transit.rs`; nothing reads a feed here.
 use std::sync::Arc;
+use std::time::Duration;
 
 use cityloom_transitmodel::{Feed, retention_cutoff};
 use cityloom_transitmodel_builder::{TransitRepo, TransitlandApi, refresh_feed};
 use serde::{Deserialize, Serialize};
+use temporalio_client::schedules::ScheduleAction;
 use temporalio_common::RetryPolicy;
 use temporalio_macros::{activities, workflow, workflow_methods};
 use temporalio_sdk::activities::{ActivityContext, ActivityError};
-use temporalio_sdk::{ActivityOptions, ApplicationFailure, WorkflowContext, WorkflowResult};
+use temporalio_sdk::{ActivityOptions, ApplicationFailure, WorkerOptionsBuilder, WorkflowContext, WorkflowRegistrationError, WorkflowResult};
 use time::OffsetDateTime;
+
+use crate::jobs::{Job, JobSpec, Schedule};
 
 pub struct TransitActivities {
     pub repo: Arc<dyn TransitRepo>,
@@ -62,9 +66,36 @@ impl TransitActivities {
     }
 }
 
+pub struct TransitJob {
+    pub repo: Arc<dyn TransitRepo>,
+    pub api: Option<Arc<dyn TransitlandApi>>,
+    pub feeds: Vec<Feed>,
+}
+
+impl Job for TransitJob {
+    fn spec(&self) -> JobSpec {
+        JobSpec {
+            id: "transit-refresh",
+            schedule: Schedule::Cron { expression: "0 4 * * MON", timezone: "America/Toronto" },
+            run_timeout: Duration::from_secs(48 * 60 * 60),
+            run_at_start: false,
+        }
+    }
+
+    fn action(&self, task_queue: &str) -> ScheduleAction {
+        ScheduleAction::start_workflow(TransitRefreshWorkflow::run, (), task_queue, self.spec().id)
+    }
+
+    fn register(&self, options: WorkerOptionsBuilder) -> Result<WorkerOptionsBuilder, WorkflowRegistrationError> {
+        options
+            .register_activities(TransitActivities { repo: self.repo.clone(), api: self.api.clone(), feeds: self.feeds.clone() })
+            .register_workflow::<TransitRefreshWorkflow>()
+    }
+}
+
 /// How a feed's activity runs: half an hour an attempt, three attempts.
 fn feed_options() -> ActivityOptions {
-    ActivityOptions::with_start_to_close_timeout(std::time::Duration::from_secs(1800)).retry_policy(RetryPolicy::builder().maximum_attempts(3).build()).build()
+    ActivityOptions::with_start_to_close_timeout(Duration::from_secs(1800)).retry_policy(RetryPolicy::builder().maximum_attempts(3).build()).build()
 }
 
 /// What one run of the workflow did with the feeds.

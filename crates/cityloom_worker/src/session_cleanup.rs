@@ -2,12 +2,16 @@
 //! read anyway, so a missed run serves nothing it should not.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use cityloom_store::accounts::SessionPurge;
+use temporalio_client::schedules::ScheduleAction;
 use temporalio_macros::{activities, workflow, workflow_methods};
 use temporalio_sdk::activities::{ActivityContext, ActivityError};
-use temporalio_sdk::{ApplicationFailure, WorkflowContext, WorkflowResult};
+use temporalio_sdk::{ApplicationFailure, WorkerOptionsBuilder, WorkflowContext, WorkflowRegistrationError, WorkflowResult};
 use time::OffsetDateTime;
+
+use crate::jobs::{Job, JobSpec, Schedule};
 
 pub struct SessionActivities {
     pub repo: Arc<dyn SessionPurge>,
@@ -43,6 +47,24 @@ impl SessionCleanupWorkflow {
         let now = crate::unix_seconds(ctx.workflow_time());
         ctx.execute_activity(SessionActivities::delete_expired, now, crate::purge_options()).await?;
         Ok(())
+    }
+}
+
+pub struct SessionJob {
+    pub repo: Arc<dyn SessionPurge>,
+}
+
+impl Job for SessionJob {
+    fn spec(&self) -> JobSpec {
+        JobSpec { id: "session-cleanup", schedule: Schedule::Daily, run_timeout: Duration::from_secs(2 * 60 * 60), run_at_start: true }
+    }
+
+    fn action(&self, task_queue: &str) -> ScheduleAction {
+        ScheduleAction::start_workflow(SessionCleanupWorkflow::run, (), task_queue, self.spec().id)
+    }
+
+    fn register(&self, options: WorkerOptionsBuilder) -> Result<WorkerOptionsBuilder, WorkflowRegistrationError> {
+        options.register_activities(SessionActivities { repo: self.repo.clone() }).register_workflow::<SessionCleanupWorkflow>()
     }
 }
 

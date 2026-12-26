@@ -1,6 +1,7 @@
 //! CityLoom's background jobs, a program of their own: it serves `/health` and nothing else, and holds no encryption
 //! key. The jobs are Temporal workflows, run by a worker in this process.
 pub mod http;
+pub mod jobs;
 pub mod logging;
 pub mod session_cleanup;
 pub mod share_purge;
