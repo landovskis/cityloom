@@ -15,10 +15,9 @@ fails it. A change to documentation alone (`website/**`, `docs/**`, `**/*.md`, `
 
 Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from the files the pull request changes:
 
-- The Rust tests of the crates it touches and of the crates that depend on them. A change to something every crate
-  reads, such as `web/`, `Cargo.lock`, the `justfile` or a workflow, runs every crate. The wasm check and the
-  release-server check follow the same crates. A changed message file (`i18n/*.ftl`) of a crate of the editor also
-  runs every other crate of the editor, whose tests read all the words.
+- Whether the Rust jobs run: Unit tests when some crate is affected, the wasm check when a crate built for the browser
+  is, the release-server check when the server is. A change to documentation, to a browser spec or to Bazel's own files
+  affects none.
   A version bump alone (the version line of `crates/cityloom_editor/Cargo.toml` and its entry in `Cargo.lock`) is not a
   change to those files.
 - Which browser specs its files can affect: the first rule of `scripts/ci/spec-map.json` that matches a file
@@ -39,21 +38,29 @@ Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from 
 The jobs are Format, Unit tests, Wasm type-check, Release server has no fake provider, Build for the
 browser tests, UI tests, Integration tests and Version bump, and `CI`, which gathers them.
 
-Unit tests is two jobs that run at once, in presubmit and in postsubmit: the tests of the editor's crates (those whose
-`Cargo.toml` has `editor = true` under `[package.metadata.cityloom]`), and every other crate's. CI
-builds them with Leptos's `--cfg erase_components`, which compiles the editor's tests in a third of the time. The site is
-built without it, and so are the tests that `just test` and the SonarCloud analysis run. Leptos then puts more empty
-comments (`<!>`) in the HTML, so the tests' `html` helper removes them.
+Unit tests, the wasm check and the release-server check build with [Bazel](https://bazel.build), by the commands of
+`scripts/ci/bazel.sh`. Bazel builds, and in presubmit tests, only what its cache holds no result for: what the change
+touches and what depends on it. A test runs again when something it declares in its `BUILD.bazel` has changed. So a new
+crate needs a `BUILD.bazel`, and a new `src/main.rs` with tests or a new `tests/` folder needs its target there: the
+`changes` job fails without (`scripts/ci/bazel_complete.py`). The tests are built with Leptos's `--cfg erase_components`,
+which compiles the editor's tests in a third of the time. The site is built without it, and so are the tests that
+`just test` and the SonarCloud analysis run. Leptos then puts more empty comments (`<!>`) in the HTML, so the tests'
+`html` helper removes them.
 
 Presubmit builds the site for the browser tests without link-time optimisation and compresses it at the fastest level,
 which saves about a third of that job. Postsubmit builds it as it is deployed and runs every browser test on that build. A fault
 that only the optimised build has is therefore found after the merge, before the deploy. The postsubmit job "Cache for
-presubmit's browser build" saves the compiled dependencies that presubmit reuses. It does nothing when they are already
-saved, and the deploy does not wait for it.
+presubmit's browser build" saves the compiled dependencies that presubmit's browser build reuses, which Cargo builds. It
+does nothing when they are already saved, and the deploy does not wait for it.
 
-Only runs on main save compiled dependencies; a pull request, its SonarCloud analysis included, just reuses them. A pull
-request that changes a dependency therefore compiles it again at each push, which is quicker than saving it: that took
-up to two minutes in a job, and the copies pushed main's out of the space GitHub gives the repository.
+In postsubmit, one job, "Rust tests and checks", runs the same three commands. It runs every test, whatever the cache
+holds (`--nocache_test_results`), and it saves the Bazel cache that presubmit restores. A run with no cache, after a new
+toolchain image for instance, builds everything and takes much longer. The job "Bazel and Cargo parity" checks that the
+two build and run the same tests and features, since Cargo still builds what ships; the deploy does not wait for it.
+
+Only runs on main save compiled dependencies, Bazel's and Cargo's; a pull request, its SonarCloud analysis included,
+just reuses them. A pull request that changes a dependency therefore compiles it again at each push, which is quicker
+than saving it, and its copies would push main's out of the space GitHub gives the repository.
 
 ## Postsubmit
 
