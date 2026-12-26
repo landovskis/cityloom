@@ -46,8 +46,10 @@ def in_editor_crates(rows: Tuple[Tuple[str, str], ...], editors: Tuple[str, ...]
 ALLOWED = (
     ("crates/*/src/**", ("rs", "ftl", "md")),
     ("crates/*/tests/**", ("rs", "json", "osm")),
+    ("crates/cycling/*/src/**", ("rs", "ftl", "md")),
     ("crates/streets/*/src/**", ("rs", "ftl", "md")),
     ("crates/transit/*/src/**", ("rs", "ftl", "md")),
+    ("crates/cycling/*/tests/**", ("rs", "json", "osm")),
     ("crates/streets/*/tests/**", ("rs", "json", "osm")),
     ("crates/transit/*/tests/**", ("rs", "json", "osm")),
     ("web/**", ("html", "css", "js", "svg", "png", "ttf", "pbf", "txt")),
@@ -85,6 +87,7 @@ def protected(editors: Tuple[str, ...]) -> Tuple[Tuple[str, str], ...]:
             editors,
         ),
         ("crates/*/src/**/*_guard.rs", "a guard"),
+        ("crates/cycling/*/src/**/*_guard.rs", "a guard"),
         ("crates/streets/*/src/**/*_guard.rs", "a guard"),
         ("crates/transit/*/src/**/*_guard.rs", "a guard"),
         ("PRODUCT.md", "the standard a feature is judged by"),

@@ -1,0 +1,7 @@
+[package]
+name = "cityloom_cyclemodel"
+version = "0.1.0"
+edition = "2024"
+description = "CityLoom's cycling data as it is kept."
+
+[dependencies]
