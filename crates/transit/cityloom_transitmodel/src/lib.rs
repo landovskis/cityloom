@@ -1,5 +1,7 @@
 //! Transit data as CityLoom keeps it: the chosen feeds, their versions and how long they stay; and the transit network
 //! read from a feed. No I/O.
+use std::path::PathBuf;
+
 use time::{Date, OffsetDateTime};
 
 pub mod schedule;
@@ -35,7 +37,9 @@ pub struct NewVersion {
     pub sha256: String,
     pub fetched_at: OffsetDateTime,
     pub source_url: String,
-    pub body: Vec<u8>,
+    /// The file that holds the bytes; it lives until the store has answered.
+    pub body: PathBuf,
+    pub byte_size: i64,
 }
 
 /// A kept version, without its bytes.

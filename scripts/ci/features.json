@@ -541,6 +541,7 @@
         "crates/cityloom_worker/src/lib.rs",
         "crates/cityloom_worker/src/main.rs",
         "crates/cityloom_store/src/db/transit.rs",
+        "crates/cityloom_store/src/db/copy.rs",
         "crates/cityloom_store/migrations/0010_transit_feeds.sql",
         "crates/cityloom_store/tests/transit_db.rs"
       ],

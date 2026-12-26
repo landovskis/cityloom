@@ -12,6 +12,7 @@ use async_trait::async_trait;
 use cityloom_store::accounts::{RepoError, SessionPurge};
 use cityloom_store::share::{Purged, ShareError, SharePurge};
 use cityloom_transitmodel::{Feed, LatestVersion, NewVersion, VersionMeta};
+use cityloom_transitmodel_builder::spool::{Download, Spool};
 use cityloom_transitmodel_builder::{TransitError, TransitRepo, TransitlandApi};
 use cityloom_worker::Settings;
 use cityloom_worker::session_cleanup::{SessionActivities, SessionCleanupWorkflow};
@@ -334,9 +335,14 @@ impl TransitlandApi for Fakes {
         self.0.take(format!("latest {feed_id}")).await;
         Ok(LatestVersion { sha1: "v1".into(), fetched_at: None })
     }
-    async fn download(&self, url: &str) -> Result<Vec<u8>, TransitError> {
+    async fn download(&self, url: &str) -> Result<Download, TransitError> {
         self.0.take(format!("download {url}")).await;
-        if url == "two" { Err(TransitError::Network) } else { Ok(b"PK a tiny feed".to_vec()) }
+        if url == "two" {
+            return Err(TransitError::Network);
+        }
+        let mut spool = Spool::new(64)?;
+        spool.push(b"PK a tiny feed")?;
+        spool.finish()
     }
 }
 

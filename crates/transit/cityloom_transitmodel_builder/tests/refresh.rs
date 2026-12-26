@@ -1,10 +1,12 @@
 //! A refresh of the transit feeds, against recorded Transitland and agency answers: no network, no database.
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use cityloom_transitmodel::{Feed, LatestVersion, NewVersion, VersionMeta};
-use cityloom_transitmodel_builder::{MAX_FEED_BYTES, TransitError, TransitRepo, TransitlandApi, feeds, refresh, refresh_feed};
+use cityloom_transitmodel_builder::spool::{Download, Spool};
+use cityloom_transitmodel_builder::{TransitError, TransitRepo, TransitlandApi, feeds, refresh, refresh_feed};
 use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
 use time::macros::datetime;
@@ -47,20 +49,28 @@ impl TransitlandApi for Recorded {
         self.api_calls.lock().unwrap().push(feed_id.into());
         self.versions.lock().unwrap().get(feed_id).cloned().unwrap_or(Err(TransitError::Status(404)))
     }
-    async fn download(&self, url: &str) -> Result<Vec<u8>, TransitError> {
+    async fn download(&self, url: &str) -> Result<Download, TransitError> {
         self.downloads.lock().unwrap().push(url.into());
-        self.files.lock().unwrap().get(url).cloned().unwrap_or(Err(TransitError::Status(404)))
+        let body = self.files.lock().unwrap().get(url).cloned().unwrap_or(Err(TransitError::Status(404)))?;
+        let mut spool = Spool::new(body.len() as u64)?;
+        spool.push(&body)?;
+        spool.finish()
     }
 }
 
 #[derive(Default)]
 struct Memory {
-    rows: Mutex<Vec<(NewVersion, usize)>>,
+    /// Each version with the bytes its file held when it was stored.
+    rows: Mutex<Vec<(NewVersion, Vec<u8>)>>,
+    /// The file of every version handed to `store`.
+    files: Mutex<Vec<PathBuf>>,
+    /// Whether `store` fails.
+    refuses: bool,
 }
 
 impl Memory {
-    fn kept(&self, feed: &str) -> Vec<NewVersion> {
-        self.rows.lock().unwrap().iter().filter(|(v, _)| v.feed_id == feed).map(|(v, _)| v.clone()).collect()
+    fn kept(&self, feed: &str) -> Vec<(NewVersion, Vec<u8>)> {
+        self.rows.lock().unwrap().iter().filter(|(v, _)| v.feed_id == feed).cloned().collect()
     }
 }
 
@@ -70,10 +80,14 @@ impl TransitRepo for Memory {
         Ok(self.rows.lock().unwrap().iter().any(|(v, _)| v.feed_id == feed_id && v.transitland_sha1 == sha1))
     }
     async fn store(&self, version: NewVersion) -> Result<(), TransitError> {
+        self.files.lock().unwrap().push(version.body.clone());
+        let body = std::fs::read(&version.body).map_err(|_| TransitError::Store)?;
+        if self.refuses {
+            return Err(TransitError::Store);
+        }
         let mut rows = self.rows.lock().unwrap();
         if !rows.iter().any(|(v, _)| v.feed_id == version.feed_id && v.transitland_sha1 == version.transitland_sha1) {
-            let at = rows.len();
-            rows.push((version, at));
+            rows.push((version, body));
         }
         Ok(())
     }
@@ -91,7 +105,7 @@ impl TransitRepo for Memory {
                 sha256: v.sha256.clone(),
                 fetched_at: v.fetched_at,
                 source_url: v.source_url.clone(),
-                byte_size: v.body.len() as i64,
+                byte_size: v.byte_size,
             })
             .collect();
         found.sort_by_key(|v| std::cmp::Reverse(v.fetched_at));
@@ -166,13 +180,14 @@ async fn a_new_version_is_kept_with_its_ids_our_hash_and_the_date_fetched() {
     assert_eq!((report.stored, report.failed), (1, 0));
     let kept = repo.kept(&f.id);
     assert_eq!(kept.len(), 1);
-    let v = &kept[0];
+    let (v, body) = &kept[0];
     assert_eq!(v.feed_id, f.id);
     assert_eq!(v.transitland_sha1, "abc123sha1");
     assert_eq!(v.sha256, sha256_hex(ZIP));
     assert_eq!(v.fetched_at, now());
     assert_eq!(v.source_url, f.url);
-    assert_eq!(v.body, ZIP);
+    assert_eq!(v.byte_size, ZIP.len() as i64);
+    assert_eq!(body, ZIP);
 }
 
 #[tokio::test]
@@ -219,17 +234,32 @@ async fn one_failing_feed_keeps_the_previous_version_and_the_others_run() {
     }
     api.api_fails(&a);
     api.download_is(&b, Err(TransitError::Network));
-    api.download_is(&c, Ok(vec![0u8; MAX_FEED_BYTES + 1]));
+    api.download_is(&c, Err(TransitError::TooLarge));
     let report = refresh(&api, &repo, &[a.clone(), b.clone(), c.clone(), d.clone(), e.clone()], now()).await;
     assert_eq!((report.stored, report.failed), (2, 3), "{report:?}");
     for failing in [&a, &b, &c] {
         let kept = repo.kept(&failing.id);
         assert_eq!(kept.len(), 1, "{}: the version before it stays, and nothing partial is added", failing.id);
-        assert_eq!(kept[0].transitland_sha1, "v1");
-        assert_eq!(kept[0].body, ZIP);
+        assert_eq!(kept[0].0.transitland_sha1, "v1");
+        assert_eq!(kept[0].1, ZIP);
     }
     for fine in [&d, &e] {
         assert_eq!(repo.kept(&fine.id).len(), 2, "{} still ran after the failures before it", fine.id);
+    }
+}
+
+#[tokio::test]
+async fn the_downloaded_file_is_removed_once_the_store_has_answered() {
+    let f = feed(1);
+    let api = Recorded::default();
+    api.feed(&f, "v1", ZIP);
+    for refuses in [false, true] {
+        let repo = Memory { refuses, ..Memory::default() };
+        let report = refresh(&api, &repo, std::slice::from_ref(&f), now()).await;
+        assert_eq!((report.stored, report.failed), if refuses { (0, 1) } else { (1, 0) });
+        let files = repo.files.lock().unwrap();
+        assert_eq!(files.len(), 1);
+        assert!(!files[0].exists(), "refuses: {refuses}");
     }
 }
 

@@ -122,6 +122,7 @@ mod tests {
     use async_trait::async_trait;
     use cityloom_transitmodel::{LatestVersion, NewVersion, VersionMeta};
     use cityloom_transitmodel_builder::TransitError;
+    use cityloom_transitmodel_builder::spool::{Download, Spool};
     use temporalio_sdk::ApplicationFailure;
     use temporalio_sdk::activities::ActivityError;
     use temporalio_sdk::testing::{ActivityEnvironment, ActivityEnvironmentError};
@@ -142,9 +143,14 @@ mod tests {
         async fn latest_version(&self, _: &str) -> Result<LatestVersion, TransitError> {
             Ok(LatestVersion { sha1: "v1".into(), fetched_at: None })
         }
-        async fn download(&self, _: &str) -> Result<Vec<u8>, TransitError> {
+        async fn download(&self, _: &str) -> Result<Download, TransitError> {
             self.downloads.fetch_add(1, Ordering::SeqCst);
-            if self.down { Err(TransitError::Network) } else { Ok(b"PK a tiny feed".to_vec()) }
+            if self.down {
+                return Err(TransitError::Network);
+            }
+            let mut spool = Spool::new(64)?;
+            spool.push(b"PK a tiny feed")?;
+            spool.finish()
         }
     }
 
