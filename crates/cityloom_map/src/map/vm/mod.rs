@@ -24,7 +24,9 @@ use crate::map::model::corridor::{self, Op, Outcome, Plan, Report};
 use crate::map::model::editable;
 use crate::map::model::network::{self, Check, NetworkFinding, NetworkReport, Place, PlaceKind, Severity};
 use crate::map::vm::areas::AreasVm;
-use crate::map::vm::camera::{Camera, Insets, World};
+#[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
+use crate::map::vm::camera::Insets;
+use crate::map::vm::camera::{Camera, World};
 use crate::map::vm::selection::SelectionVm;
 use crate::restriction::draw::Draw;
 use crate::restriction::model::{Conflict, Restriction, Rule, conflicts, speed_unknown};
@@ -40,6 +42,7 @@ use crate::street::model::{CalmingKind, CalmingKindExt, MapCalming};
 /// How far a zoom button, or a key, zooms at once.
 const ZOOM_STEP: f64 = 1.4;
 /// How far an arrow key pans, in pixels.
+#[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
 const PAN_PX: f64 = 80.0;
 
 /// What the map page says where it has no map to show: the keys of its messages.
@@ -856,6 +859,7 @@ impl MapVm {
     }
 
     /// How a junction is told on the map.
+    #[cfg(any(test, feature = "testing"))]
     pub fn junction_label(&self, uid: u32) -> String {
         let units = self.units();
         self.view().nodes.iter().find(|n| n.uid == uid).map(|n| junction_label(n, &self.i18n, units)).unwrap_or_default()
@@ -1006,6 +1010,7 @@ impl MapVm {
     }
 
     /// How many findings the network checks have in all.
+    #[cfg(any(test, feature = "testing"))]
     pub fn network_count(&self) -> usize {
         self.network_report().findings.len()
     }
@@ -1181,6 +1186,7 @@ impl MapVm {
     }
 
     /// The place the pointer or the focus is on, which the map and the lists show together.
+    #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
     pub fn hot(&self) -> Option<String> {
         self.hot.get()
     }
@@ -1228,6 +1234,7 @@ impl MapVm {
     }
 
     /// The window the map fills changed size.
+    #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
     pub fn resize(&self, width: f64, height: f64) {
         self.update_camera(|c| c.resize(width, height));
     }
@@ -1359,6 +1366,7 @@ impl MapVm {
 
     /// Says again what the map said last. Showing the details presses the shell's own toggle, which announces
     /// itself and so speaks over what the press had just said; the view says that again after it.
+    #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
     pub fn say_again(&self) {
         if let Some(text) = self.said.last.borrow().clone() {
             self.said.inner.say(&text);
@@ -1596,6 +1604,7 @@ impl MapVm {
     }
 
     /// Sends the place the pointer or the focus is on to the map.
+    #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
     pub fn sync_highlight(&self) {
         self.ports.mapper.highlight(self.hot.get_untracked().as_deref());
     }
@@ -2008,6 +2017,7 @@ impl MapVm {
     }
 
     /// Every street inside an area, for a view: found again when the city or the areas change.
+    #[cfg(any(test, feature = "testing"))]
     pub fn findings(&self) -> Vec<AreaStreet> {
         self.all_findings().as_ref().clone()
     }
@@ -2058,6 +2068,7 @@ impl MapVm {
 
     /// What floats over the map, in pixels from each edge: the whole city is fitted in what is left, until
     /// the person moves the map themselves.
+    #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
     pub fn set_insets(&self, insets: Insets) {
         self.update_camera(|c| c.set_insets(insets));
         let i = self.camera.get_untracked().insets;
@@ -2082,6 +2093,7 @@ impl MapVm {
         self.ports.mapper.zoom_by(1.0 / ZOOM_STEP);
     }
 
+    #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
     fn pan(&self, dx: f64, dy: f64) {
         self.moved.set(true);
         self.ports.mapper.pan_by(dx, dy);
@@ -2094,6 +2106,7 @@ impl MapVm {
     }
 
     /// What a key does to the map; says whether the key was one of its own.
+    #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
     pub fn press_key(&self, key: &str) -> bool {
         match key {
             "ArrowLeft" => self.pan(-PAN_PX, 0.0),

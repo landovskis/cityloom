@@ -100,6 +100,15 @@ const DEPENDS: &[Dependency] = &[
     Dependency { of: "account", on: "archive", why: "The account page mounts the archive panel." },
     Dependency { of: "account", on: "shell", why: "The account page mounts the shell around itself." },
     Dependency { of: "account", on: "sync", why: "The account's choice of where the work is kept starts and stops the sync, through its hub." },
+    Dependency { of: "map", on: "city", why: "The map draws the city, and reaches its documents and projection." },
+    Dependency { of: "map", on: "junction", why: "The map words the junctions' checks, and its report draws the junctions' figures." },
+    Dependency { of: "map", on: "place", why: "The map page asks for the roads around its place, and shows why there are none." },
+    Dependency { of: "map", on: "presentation", why: "The presentation's plan is painted as the map draws a place: the map implements the port." },
+    Dependency { of: "map", on: "project", why: "The map asks which project a page is opened in, and that project's area." },
+    Dependency { of: "map", on: "restriction", why: "The map declares the area rules, draws their outlines and tints the streets that break them." },
+    Dependency { of: "map", on: "shell", why: "The map page mounts the shell around itself, and its view-model is the shell's target." },
+    Dependency { of: "map", on: "standards", why: "The map activates the standards profile and judges designs by it." },
+    Dependency { of: "map", on: "street", why: "The map words the streets' checks, and its report draws the streets' figures." },
 ];
 
 /// The features only the tests may turn on: what opens a crate's private parts, and Leptos's server-side rendering.

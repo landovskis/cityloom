@@ -9,7 +9,7 @@ pub use cityloom_account::account;
 pub use cityloom_archive::archive;
 pub use cityloom_city::city;
 pub use cityloom_junction::junction;
-pub mod map;
+pub use cityloom_map::map;
 pub use cityloom_place::place;
 pub use cityloom_presentation::presentation;
 pub use cityloom_project::project;
@@ -352,7 +352,7 @@ fn copy_check(ports: &shared::ports::Ports) -> presentation::Copied {
 /// The presentation panel as the map reaches it.
 struct PanelOnMap(std::rc::Rc<presentation::PanelVm>);
 
-impl map::vm::PresentationPanel for PanelOnMap {
+impl map::PresentationPanel for PanelOnMap {
     fn shown(&self) {
         self.0.shown();
     }
@@ -368,7 +368,7 @@ impl map::vm::PresentationPanel for PanelOnMap {
 }
 
 /// The presentation panel the map page makes (`map::MakePanel`), drawn into the map's details.
-fn presentation_panel(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>) -> std::rc::Rc<dyn map::vm::PresentationPanel> {
+fn presentation_panel(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>) -> std::rc::Rc<dyn map::PresentationPanel> {
     let store = panel_city(&ports);
     let copied = copy_check(&ports);
     std::rc::Rc::new(PanelOnMap(presentation::mount_panel(ports, i18n, store, copied)))
@@ -540,7 +540,7 @@ pub fn mount_present() -> Option<PresentPage> {
     let projection =
         city::projection::for_store(&store, city.view(region).origin_m).unwrap_or_else(|| city::projection::Projection::new(store.area().bounds(), [0.0, 0.0]));
     let back = shared::project_id::link_for("map.html", &*ports.storage);
-    let surroundings = presentation::present::Surroundings { back, area: store.area().clone(), plan: std::rc::Rc::new(map::vm::plan::MapPlan) };
+    let surroundings = presentation::present::Surroundings { back, area: store.area().clone(), plan: std::rc::Rc::new(map::MapPlan) };
     let vm = presentation::present::PresentVm::new(ports, i18n_for(locale), city, region, projection, store.context(), surroundings);
     presentation::mount_present(vm.clone());
     Some(PresentPage(vm))

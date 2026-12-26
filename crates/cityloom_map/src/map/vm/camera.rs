@@ -2,7 +2,9 @@
 //! metres. It knows nothing of the page except the size of the window it fills.
 
 /// How far in a person may zoom, as multiples of the zoom that fits the city.
+#[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
 const ZOOM_OUT: f64 = 0.8;
+#[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
 const ZOOM_IN: f64 = 10.0;
 /// Room round the city, in metres.
 const MARGIN_M: f64 = 30.0;
@@ -73,6 +75,7 @@ impl Camera {
     }
 
     /// Keeps the camera over the city and within the zoom a person is given.
+    #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
     pub fn clamp(&mut self) {
         self.k = self.k.clamp(self.fit_k * ZOOM_OUT, self.fit_k * ZOOM_IN);
         self.cx = self.cx.clamp(self.world.x0, self.world.x1);
@@ -81,6 +84,7 @@ impl Camera {
 
     /// The window changed size. A camera the person has moved keeps its view, at
     /// the same zoom relative to the whole city.
+    #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
     pub fn resize(&mut self, width: f64, height: f64) {
         self.refit(|c| {
             c.width = width;
@@ -89,6 +93,7 @@ impl Camera {
     }
 
     /// What covers the window changed. A camera the person has moved keeps its view.
+    #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
     pub fn set_insets(&mut self, insets: Insets) {
         if insets != self.insets {
             self.refit(|c| c.insets = insets);
@@ -96,6 +101,7 @@ impl Camera {
     }
 
     /// Changes what the camera is fitted to, keeping a view the person moved.
+    #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
     fn refit(&mut self, change: impl FnOnce(&mut Camera)) {
         let keep = self.moved.then_some((self.k / self.fit_k, self.cx, self.cy));
         change(self);
@@ -111,6 +117,7 @@ impl Camera {
 
     /// Zooms to `k`, keeping the point under (`sx`, `sy`) pixels from the window's
     /// middle where it is.
+    #[cfg(any(test, feature = "testing"))]
     pub fn zoom_at(&mut self, k: f64, sx: f64, sy: f64) {
         let (wx, wy) = (self.cx + sx / self.k, self.cy + sy / self.k);
         self.k = k.clamp(self.fit_k * ZOOM_OUT, self.fit_k * ZOOM_IN);
@@ -121,12 +128,14 @@ impl Camera {
     }
 
     /// Zooms by a factor about the middle of the part of the window that is open.
+    #[cfg(any(test, feature = "testing"))]
     pub fn zoom_by(&mut self, factor: f64) {
         let i = self.insets;
         self.zoom_at(self.k * factor, (i.left - i.right) / 2.0, (i.top - i.bottom) / 2.0);
     }
 
     /// Moves the view by pixels.
+    #[cfg(any(test, feature = "testing"))]
     pub fn pan_by(&mut self, dx: f64, dy: f64) {
         self.cx += dx / self.k;
         self.cy += dy / self.k;

@@ -860,7 +860,7 @@ fieldset.choice-switch {
 .dot-conflict {
   background: var(--map-conflict);
 }
-/* The marks the map draws besides the colour (src/map/vm/style.rs): a light dot in a changed junction, a dark one in
+/* The marks the map draws besides the colour (cityloom_map/src/map/vm/style.rs): a light dot in a changed junction, a dark one in
    one that needs attention. */
 .dot-changed,
 .dot-bad {
