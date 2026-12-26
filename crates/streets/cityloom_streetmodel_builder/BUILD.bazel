@@ -66,5 +66,9 @@ cityloom_integration_tests(
         "network_parity": "examples/network_parity/main.rs",
     },
     shared = ["tests/support/mod.rs"],
-    deps = ["//crates/cityloom_editor:lib"],
+    deps = [
+        "//crates/cityloom_city:lib",
+        "//crates/cityloom_junction:lib",
+        "//crates/cityloom_shared:lib",
+    ],
 )

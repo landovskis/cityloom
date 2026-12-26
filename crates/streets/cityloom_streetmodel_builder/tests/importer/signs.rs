@@ -292,7 +292,7 @@ fn a_sign_where_nobody_arrives_stops_nobody() {
 
 #[test]
 fn the_editor_shows_what_the_signs_say() {
-    use cityloom_editor::city::model::City;
+    use cityloom_city::city::model::City;
     let shown = |net: &Network| City::from_network(net, "Town").view(0).nodes.iter().find(|n| n.junction).expect("a junction").control.unwrap();
     let wide = main_street_with(r#"<tag k="lanes" v="4"/>"#);
     assert_eq!(shown(&read(&wide)), "jn-control-priority", "nothing mapped");

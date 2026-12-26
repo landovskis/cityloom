@@ -29,7 +29,7 @@
     { "paths": ["crates/cityloom_editor/src/timeline/**"], "specs": ["@timeline", "@home", "@sync", "@cross"] },
     { "paths": ["crates/cityloom_editor/src/project/vm.rs", "crates/cityloom_editor/src/project/view.rs", "crates/cityloom_editor/src/project/text.rs", "crates/cityloom_editor/src/project/i18n/**"], "specs": ["@home", "@timeline", "@share", "@cross"] },
     { "paths": ["crates/cityloom_editor/src/project/**"], "specs": ["@home", "@cross", "@map", "@street", "@junction", "@sync", "@account", "@archive", "@share"] },
-    { "paths": ["crates/cityloom_editor/src/restriction/**"], "specs": ["@map", "@street"] },
+    { "paths": ["crates/cityloom_restriction/src/restriction/**", "crates/cityloom_restriction/src/lib.rs"], "specs": ["@map", "@street"] },
     { "paths": ["crates/cityloom_editor/src/across/**"], "specs": "none" },
     { "paths": ["crates/cityloom_sync/src/sync/**", "crates/cityloom_sync/src/lib.rs"], "specs": ["@sync", "@account", "@share", "@cross"] },
     { "paths": ["crates/cityloom_editor/src/account/**"], "specs": ["@account", "@cross"] },
@@ -55,6 +55,6 @@
     { "paths": ["scripts/e2e-archive.sh"], "specs": ["@archive", "@static"] },
     { "paths": [".github/workflows/images.yml", "rust-toolchain.toml"], "specs": "all" },
     { "paths": ["scripts/check-no-fake.sh", "scripts/check-version.sh", "scripts/deploy.sh", "scripts/deploy-build.sh", "scripts/deploy-tiles.sh", "scripts/deploy-upload.sh", "scripts/retry.sh", "deploy/**", ".github/workflows/docs.yml", ".github/workflows/sonar.yml"], "specs": "none" },
-    { "paths": ["crates/cityloom_editor/src/city/**", "crates/cityloom_shared/src/shared/**", "crates/cityloom_shared/src/lib.rs", "crates/cityloom_shell/src/shell/**", "crates/cityloom_shell/src/lib.rs", "crates/cityloom_editor/src/lib.rs", "crates/cityloom_editor/src/atlas_contract.rs", "crates/streets/cityloom_streetsmodel/**", "crates/cityloom_ui/**", "crates/cityloom_server/**", "crates/streets/**", "crates/transit/**", "web/**", "tests/**", "scripts/**", "deploy/**", "justfile", "Cargo.toml", "crates/*/Cargo.toml", "crates/streets/*/Cargo.toml", "crates/transit/*/Cargo.toml", "Cargo.lock", ".github/**", "package.json", "package-lock.json", "rustfmt.toml", ".prettierrc.json", ".prettierignore", ".gitignore", ".env.example"], "specs": "all" }
+    { "paths": ["crates/cityloom_city/src/city/**", "crates/cityloom_city/src/lib.rs", "crates/cityloom_shared/src/shared/**", "crates/cityloom_shared/src/lib.rs", "crates/cityloom_shell/src/shell/**", "crates/cityloom_shell/src/lib.rs", "crates/cityloom_editor/src/lib.rs", "crates/cityloom_editor/src/atlas_contract.rs", "crates/streets/cityloom_streetsmodel/**", "crates/cityloom_ui/**", "crates/cityloom_server/**", "crates/streets/**", "crates/transit/**", "web/**", "tests/**", "scripts/**", "deploy/**", "justfile", "Cargo.toml", "crates/*/Cargo.toml", "crates/streets/*/Cargo.toml", "crates/transit/*/Cargo.toml", "Cargo.lock", ".github/**", "package.json", "package-lock.json", "rustfmt.toml", ".prettierrc.json", ".prettierignore", ".gitignore", ".env.example"], "specs": "all" }
   ]
 }

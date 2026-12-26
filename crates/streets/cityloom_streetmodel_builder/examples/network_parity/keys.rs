@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use cityloom_editor::city::model::City;
+use cityloom_city::city::model::City;
 use cityloom_streetsmodel::{Network, NodeId};
 
 use crate::diff::{Difference, Kind};

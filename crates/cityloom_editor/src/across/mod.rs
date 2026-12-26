@@ -1,5 +1,7 @@
 //! Tests of a lower slice that need a later one, or what the composition root puts together.
 
+mod city_model;
+mod city_store;
 mod junction_claims;
 mod junction_compare;
 mod junction_model;
