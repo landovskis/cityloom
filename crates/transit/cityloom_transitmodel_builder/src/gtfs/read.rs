@@ -132,6 +132,15 @@ fn parse_date(file: &str, value: &str) -> Result<Date, GtfsError> {
     Date::from_calendar_date(y, month, d).map_err(|_| bad())
 }
 
+/// The arrival and departure of a stop time: either one stands for the other when the feed gives only one.
+fn call_times(file: &str, arrival: &str, departure: &str) -> Result<Option<(u32, u32)>, GtfsError> {
+    if arrival.is_empty() && departure.is_empty() {
+        return Ok(None);
+    }
+    let given = |value: &str, other: &str| parse_time(file, if value.is_empty() { other } else { value });
+    Ok(Some((given(arrival, departure)?, given(departure, arrival)?)))
+}
+
 /// The first id that `sorted` holds twice.
 fn twice<T>(sorted: &[T], id: impl Fn(&T) -> &str) -> Option<&str> {
     sorted.windows(2).find(|pair| id(&pair[0]) == id(&pair[1])).map(|pair| id(&pair[0]))
@@ -367,13 +376,7 @@ pub(super) fn stop_times(zip: &mut Zip, scratch: &Path, stops: &[StopRow], trips
     let (stop, sequence) = (t.col("stop_id")?, t.col("stop_sequence")?);
     let mut buckets = Buckets::create(scratch)?;
     t.rows(|r| {
-        let (arrival, departure) = (cell(r, arrival), cell(r, departure));
-        let times = match (arrival.is_empty(), departure.is_empty()) {
-            (true, true) => None,
-            (true, false) => Some((parse_time(file, departure)?, parse_time(file, departure)?)),
-            (false, true) => Some((parse_time(file, arrival)?, parse_time(file, arrival)?)),
-            (false, false) => Some((parse_time(file, arrival)?, parse_time(file, departure)?)),
-        };
+        let times = call_times(file, cell(r, arrival), cell(r, departure))?;
         let stop_id = cell(r, stop);
         let Ok(stop) = stops.binary_search_by(|known| known.id.as_str().cmp(stop_id)) else {
             return Err(GtfsError::DanglingStop { stop_id: stop_id.to_string() });

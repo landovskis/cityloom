@@ -37,6 +37,11 @@ impl Window {
     fn before(&self, time: u32) -> u32 {
         time.min(self.end).saturating_sub(self.start).div_ceil(self.headway)
     }
+
+    /// The departures of the windows from `from` until before `to`.
+    fn departures(windows: &[Window], from: u32, to: u32) -> u32 {
+        windows.iter().fold(0, |sum, window| sum.saturating_add(window.before(to).saturating_sub(window.before(from))))
+    }
 }
 
 /// A row of `stop_times.txt`, its trip and stop by index.
@@ -151,12 +156,12 @@ impl Patterns {
         for (count, period) in periods.iter_mut().zip(Period::ALL) {
             let (from, to) = period.window_secs();
             let inside = match windows {
-                Some(windows) => windows.iter().fold(0u32, |sum, w| sum.saturating_add(w.before(to).saturating_sub(w.before(from)))),
+                Some(windows) => Window::departures(windows, from, to),
                 None => u32::from((from..to).contains(&first)),
             };
             *count = count.saturating_add(inside);
         }
-        let departures = windows.map_or(1, |windows| windows.iter().fold(0u32, |sum, w| sum.saturating_add(w.before(w.end))));
+        let departures = windows.map_or(1, |windows| Window::departures(windows, 0, u32::MAX));
         *all = all.saturating_add(departures);
     }
 
@@ -192,7 +197,7 @@ impl Patterns {
         let mut out: Vec<ScheduledPattern> = self
             .0
             .into_iter()
-            .map(|((route, direction, calls), folded)| {
+            .map(|((route, direction, stop_indices), folded)| {
                 let n = next.entry((route, direction)).or_default();
                 let route_id = routes[route as usize].id.clone();
                 let id = format!("{route_id}:{direction}:{n}");
@@ -211,7 +216,7 @@ impl Patterns {
                         .fold(0u32, |sum, (_, (periods, _))| sum.saturating_add(periods[index]))
                 });
                 let shape = folded.shape.and_then(|(_, shape)| shapes.get(&shape).cloned()).unwrap_or_default();
-                let stops = calls.iter().map(|stop| stops[stop].id.clone()).collect();
+                let stops = stop_indices.iter().map(|index| stops[index].id.clone()).collect();
                 let times = folded.earliest.map(|(_, _, times)| times).unwrap_or_default();
                 ScheduledPattern { pattern: Pattern { id, route_id, direction, stops, shape }, times, departures }
             })
