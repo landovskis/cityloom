@@ -140,6 +140,25 @@ async fn a_fresh_namespace_gets_its_schedules() {
     }
 }
 
+// Asked about a namespace before it is registered, a server goes on saying it is not there for a moment after.
+#[tokio::test]
+async fn schedules_asked_for_before_the_namespace_is_known_are_asked_for_again() {
+    let Some(address) = address() else { return };
+    let client = temporal::connect_to(&address, &format!("cityloom-test-{}", Uuid::new_v4())).await.expect("a connection");
+    let schedules = tokio::spawn({
+        let client = client.clone();
+        async move { temporal::ensure_schedules(&client).await }
+    });
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    temporal::ensure_namespace(&client).await.expect("the namespace");
+
+    schedules.await.expect("the task").expect("the schedules");
+
+    for (id, _) in SCHEDULES {
+        describe(&client, id).await;
+    }
+}
+
 // No worker runs in this namespace, so a run stays running until it is ended.
 #[tokio::test]
 async fn the_status_follows_the_last_run() {

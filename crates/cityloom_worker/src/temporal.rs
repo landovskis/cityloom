@@ -146,6 +146,7 @@ impl Job {
             Err(ScheduleError::Rpc(status)) if status.code() == Code::AlreadyExists => {}
             Err(error) => return Err(error),
         }
+        // The SDK's update sends no conflict token: a pause made between its describe and its write is lost.
         let (action, spec) = (self.action(), self.spec());
         let update = move |schedule: &mut ScheduleUpdate| {
             schedule.set_action(action).set_spec(spec).set_overlap_policy(ScheduleOverlapPolicy::Skip).set_catchup_window(CATCHUP_WINDOW);
