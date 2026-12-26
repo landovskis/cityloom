@@ -1,0 +1,11 @@
+Run at 91edf2e5
+$ cargo test --workspace --exclude cityloom_server
+6116 passed, 0 failed
+$ cargo test -p cityloom_server --features test-provider --no-run
+  Executable tests/work_db.rs (target/debug/build/cityloom_server/f7d23219b9c1ad6d/out/work_db-f7d23219b9c1ad6d)
+$ just test-wasm   (by the justfile, a type-check of the wasm-only code; it runs no tests)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 45.29s
+$ bazel build //...
+INFO: Build completed successfully, 69 total actions
+$ DATABASE_URL=<local throwaway Postgres> bazel test //crates/... --test_env=DATABASE_URL
+Executed 42 out of 49 tests: 49 tests pass.

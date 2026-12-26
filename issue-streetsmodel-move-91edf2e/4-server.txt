@@ -1,0 +1,2 @@
+$ DATABASE_URL=<local throwaway Postgres> cargo test -p cityloom_server --features test-provider
+353 passed, 0 failed

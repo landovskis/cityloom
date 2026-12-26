@@ -1,0 +1,6 @@
+$ cargo metadata --no-deps  (streets crates and their folders)
+cityloom_street crates/cityloom_street
+cityloom_streetmodel_builder crates/streets/cityloom_streetmodel_builder
+cityloom_streetsmodel crates/streets/cityloom_streetsmodel
+cityloom_transitmodel crates/transit/cityloom_transitmodel
+cityloom_transitmodel_builder crates/transit/cityloom_transitmodel_builder

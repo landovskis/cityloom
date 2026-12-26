@@ -1,0 +1,6 @@
+$ git grep -c cityloom_model -- . ':!docs/superpowers'
+.claude/factory/coordinator/treadle/tests/fixtures/merge/merged-rest-real.json:1
+# The one match is a recorded GitHub API response (a test fixture of the factory's merge code): the text of an earlier, merged PR, kept as GitHub sent it. It names no crate path that anything reads.
+$ git diff -M --name-status origin/main...HEAD | cut -c1 | sort | uniq -c
+ 107 M
+  30 R
