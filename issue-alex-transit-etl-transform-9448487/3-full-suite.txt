@@ -1,0 +1,12 @@
+# just format-check && just test (exit 0), then just verify (exit 0), at 9448487
+host tests: 6548 passed, 0 failed
+  ui: every spec
+  integration: every spec
+  e2e: every spec
+  1 skipped
+  646 passed (9.0m)
+  39 passed (1.2m)
+  161 passed (2.3m)
+  ui: passed
+  integration: passed
+  e2e: passed

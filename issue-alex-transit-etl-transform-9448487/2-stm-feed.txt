@@ -1,0 +1,7 @@
+$ measure GTFS_STM_27J.zip <scratch>   # release build calling gtfs::transform at 9448487
+wall 12.819355792s
+routes 203 without patterns 0
+patterns 579 trips 241230 timings 15125 entries 620443 stop_times 8858860
+distinct timings over all patterns 15121 untimed entries 0 trips with headways 0
+           134823936  maximum resident set size
+files left in <scratch>: 0
