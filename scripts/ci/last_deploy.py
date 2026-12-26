@@ -11,7 +11,7 @@ the diff of the next push.
 Prints nothing when it finds none or GitHub cannot be asked (the reason goes to stderr), and always exits 0: an unknown
 base makes scripts/ci/ci_changes.py deploy. Needs `gh` with a token that can read Actions (GH_TOKEN).
 
-Standard library only; scripts/include/tests/test_last_deploy.py tests it.
+Standard library only.
 """
 
 from __future__ import annotations

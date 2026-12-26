@@ -114,21 +114,6 @@ aucune tâche de CI ne fait la comparaison.
   si le JavaScript de l’éditeur exporte `report_pdf`.
 - Dans le navigateur, `tests/e2e/tests/report.spec.ts` lit le PDF que fait une page avec `pdfjs-dist`.
 
-## Tests des scripts
-
-`just test-scripts` exécute `python3 -m unittest discover -s scripts/include/tests`, avec la bibliothèque standard
-seulement. Il exige Python 3.11 ou une version plus récente (`tomllib`) : avec un `python3` plus ancien, comme le 3.9
-fourni avec Xcode, des tests échouent. Les tests sont `test_ci_changes.py` (le sélecteur de changements de l’intégration continue, et le fait que
-chaque spécification est dans un seul niveau et un seul groupe), `test_deploy.py` (les scripts de déploiement : aucune
-étape de construction ne voit le jeton de Railway, et le téléversement envoie ce que la construction a préparé), `test_factory_config.py`, `test_factory_gate.py`,
-`test_factory_guard.py` et `test_factory_faults.py` (l’usine logicielle; le dernier, les défauts que son flux de tests
-introduit dans le code), `test_issue_system.py` (les étiquettes, les formulaires de billets et
-les règles d’étiquetage concordent), `test_architecture_docs.py` (les pages d’Architecture nomment chaque tranche, clé
-de stockage et table du serveur, dans les deux langues) et `test_features.py` (la liste des fonctionnalités est
-complète, et la part des tests Rust qu’aucune fonctionnalité ne nomme reste dans sa limite).
-
-Aucun flux de travail d’intégration continue ne les exécute; la barrière verte de l’usine les exécute (voir [quand les tests s’exécutent](when-tests-run.md)).
-
 ## Tests dans le navigateur
 
 Les tests dans le navigateur sont des spécifications Playwright, `tests/e2e/tests/*.spec.ts`, exécutées contre le

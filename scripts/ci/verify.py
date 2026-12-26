@@ -10,7 +10,7 @@ what is not committed yet. Picks a free port (or E2E_PORT), so it can run beside
 The integration tier uses DATABASE_URL as it is when it is set. Otherwise it gets a new database in `just db`'s Postgres,
 dropped afterwards, because checkouts whose migrations differ cannot share one.
 
-Standard library only; scripts/include/tests/test_verify.py tests it.
+Standard library only.
 """
 
 from __future__ import annotations

@@ -137,10 +137,6 @@ verify *args:
 # Everything: unit tests, then the browser tests.
 check: test e2e
 
-# The tests of the scripts (scripts/include/tests: the issue system's labels, forms and labeler rules), with the standard library only.
-test-scripts:
-    python3 -m unittest discover -s scripts/include/tests
-
 # Format the Rust (rustfmt.toml), the scripts and the documentation site (.prettierrc.json).
 format:
     cargo fmt

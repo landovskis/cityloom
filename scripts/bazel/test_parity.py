@@ -12,8 +12,7 @@ A target's tests are keyed `<package>:unit` (src/lib.rs), `<package>:unit_main` 
 under crates/ (without a group folder such as streets/) and its name, so a crate's folder must be named as its package.
 
 On Bazel's side only what `bazel test //crates/...` runs counts: a `manual` target is left out, so it shows as not run,
-and a target with `args` is refused, since they can leave tests out. .bazelrc must not filter tests either, which
-scripts/include/tests/test_bazel.py holds.
+and a target with `args` is refused, since they can leave tests out. .bazelrc must not filter tests either.
 
 Cargo's side is one command, `cargo test --message-format=json-render-diagnostics -- --list`. Its JSON lines say which
 package and target each test program belongs to; the `Running` line above each list names the program. Cargo writes
@@ -21,8 +20,7 @@ package and target each test program belongs to; the `Running` line above each l
 which keeps them in order. Each list ends with its count, which is checked, so a lost or misplaced line stops the check.
 The doctests have no program of their own, which is why Cargo is asked to list them all rather than each program run.
 
-Tests that use the database need no DATABASE_URL to be listed. Standard library only;
-scripts/include/tests/test_bazel.py tests it.
+Tests that use the database need no DATABASE_URL to be listed. Standard library only.
 """
 
 from __future__ import annotations

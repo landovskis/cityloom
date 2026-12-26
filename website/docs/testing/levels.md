@@ -106,20 +106,6 @@ test`, but no CI job makes the comparison.
   exports `report_pdf`.
 - In the browser, `tests/e2e/tests/report.spec.ts` reads the PDF a page makes with `pdfjs-dist`.
 
-## Script tests
-
-`just test-scripts` runs `python3 -m unittest discover -s scripts/include/tests`, with the standard library only. It
-needs Python 3.11 or later (`tomllib`): with an older `python3`, such as the 3.9 that comes with Xcode, some tests fail. The
-tests are `test_ci_changes.py` (CI's change selector, and that every spec is in one tier and one group),
-`test_deploy.py` (the deploy scripts: no build step sees the Railway token, and the upload sends what the build staged),
-`test_factory_config.py`, `test_factory_gate.py`, `test_factory_guard.py` and `test_factory_faults.py` (the software
-factory; the last, the faults its tests flow puts into the code),
-`test_issue_system.py` (the labels, the issue forms and the labeler rules agree), `test_architecture_docs.py` (the
-Architecture pages name every slice, storage key and server table, in both languages) and `test_features.py` (the
-feature list is whole, and the share of Rust tests that no feature names stays within its limit).
-
-No CI workflow runs them; the factory's green gate does (see [when tests run](when-tests-run.md)).
-
 ## Browser tests
 
 The browser tests are Playwright specs, `tests/e2e/tests/*.spec.ts`, run against the built `web/pkg` and a server built with

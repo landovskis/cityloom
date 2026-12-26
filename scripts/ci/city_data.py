@@ -11,7 +11,7 @@ Actions (GH_TOKEN).
 
 Artifacts, not the Actions cache: the Rust caches fill the repository's cache and push out what only a deploy reads.
 
-Standard library only; scripts/include/tests/test_city_data.py tests it.
+Standard library only.
 """
 
 from __future__ import annotations

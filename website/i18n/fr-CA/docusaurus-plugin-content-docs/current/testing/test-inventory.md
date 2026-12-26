@@ -11,13 +11,12 @@ n’appartiennent à aucune fonctionnalité. Les paliers eux-mêmes sont décrit
 ceux du commit `0d9cb8b9` (version 0.113.0). Aucun script ne produit ni ne vérifie ces nombres : ils restent donc
 ceux de ce commit jusqu’au prochain décompte.
 
-Il y a 5 385 tests : 4 552 tests Rust, 607 tests Playwright et 226 tests des scripts. Ce sont les tests qu’énumèrent ces
+Il y a 5 159 tests : 4 552 tests Rust et 607 tests Playwright. Ce sont les tests qu’énumèrent ces
 commandes :
 
 ```sh
 cargo test --workspace --features cityloom_server/test-provider -- --list   # Rust : 4 552
 cd tests/e2e && npx playwright test --list                                        # Playwright : 607
-python3 -m unittest discover -s scripts/include/tests                       # scripts : 226 (elle les exécute)
 ```
 
 La liste de Rust n’exige pas de base de données. Celle de Playwright exige `npm ci` dans `tests/e2e/` et le serveur que
@@ -39,7 +38,6 @@ La répartition des tests de chaque fonctionnalité entre les paliers est dans l
   dans une boucle compte une fois par tour. Avec `E2E_ARCHIVE=1`, le projet de bout en bout énumère aussi les
   spécifications d’`archive_also` dans `tests/e2e/tiers.json` : `map` (38 tests) et `street` (71 tests). Ces 109 tests sont
   ceux du niveau de l’interface exécutés de nouveau, et ne sont pas comptés une seconde fois.
-- **Script** : une méthode de test de `scripts/include/tests/test_*.py`.
 
 La [vérification de la construction wasm32](levels.md#la-vérification-de-la-construction-wasm32) n’exécute aucun test :
 elle n’est donc pas ici.
@@ -59,7 +57,7 @@ Le palier d’un test Rust vient de l’endroit où se trouve son fichier. La pr
 1. **Garde** : `i18n_guard.rs`, `layout_guard.rs`, `atlas_contract.rs` et `shared/contrast.rs` dans
    `crates/cityloom_editor/src/`, et `crates/cityloom_server/tests/no_plaintext.rs`.
 2. **Serveur** : `crates/cityloom_server/`.
-3. **`cityloom_streetmodel_builder` et `cityloom_streetsmodel`** : `crates/streets/cityloom_streetmodel_builder/` et `crates/streets/cityloom_streetsmodel/`.
+3. **`cityloom_streetmodel_builder` et `cityloom_model`** : `crates/streets/cityloom_streetmodel_builder/` et `crates/cityloom_model/`.
 4. **Rapport et PDF** : `crates/cityloom_report/` et `crates/cityloom_report_pdf/`.
 5. **Composant** : dans l’éditeur, un fichier nommé `tests.rs`. `sync/tests.rs`, qui teste la
    synchronisation, est donc ici.
@@ -69,7 +67,7 @@ Le palier d’un test Rust vient de l’endroit où se trouve son fichier. La pr
    `shared/`.
 
 Le palier d’un test Playwright est le niveau de sa spécification dans `tests/e2e/tiers.json` : interface, intégration ou bout
-en bout. Le palier d’un test des scripts est Script.
+en bout.
 
 ### Les fonctionnalités d’un test
 
@@ -84,20 +82,19 @@ Les 45 fonctionnalités sont celles de `scripts/ci/features.json`.
 
 ## Par palier
 
-| Palier                                                    | Exécuté par  | Fichiers                                                                                                                                      |     Tests |
-| --------------------------------------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | --------: |
-| Modèle                                                    | `cargo test` | Tout autre test unitaire de l’éditeur                                                                                                         |     2 328 |
-| Modèle de vue                                             | `cargo test` | Dans l’éditeur, un fichier sous un dossier `vm/` ou nommé `vm.rs`                                                                             |       664 |
-| Composant                                                 | `cargo test` | Dans l’éditeur, un fichier nommé `tests.rs`                                                                                                   |       871 |
-| Garde                                                     | `cargo test` | Dans l’éditeur, `i18n_guard.rs`, `layout_guard.rs`, `atlas_contract.rs`, `shared/contrast.rs`, `crates/cityloom_server/tests/no_plaintext.rs` |        53 |
-| Serveur                                                   | `cargo test` | `crates/cityloom_server/`, sans `no_plaintext.rs`                                                                                             |       264 |
-| `cityloom_streetmodel_builder` et `cityloom_streetsmodel` | `cargo test` | `crates/streets/cityloom_streetmodel_builder/`, `crates/streets/cityloom_streetsmodel/`                                                       |       348 |
-| Rapport et PDF                                            | `cargo test` | `crates/cityloom_report/`, `crates/cityloom_report_pdf/`                                                                                      |        24 |
-| Script                                                    | `unittest`   | `scripts/include/tests/`                                                                                                                      |       226 |
-| Niveau de l’interface                                     | Playwright   | Les spécifications de `ui` dans `tests/e2e/tiers.json`                                                                                        |       552 |
-| Niveau d’intégration                                      | Playwright   | Les spécifications d’`integration` dans `tests/e2e/tiers.json`                                                                                |        34 |
-| Niveau de bout en bout                                    | Playwright   | Les spécifications d’`e2e` dans `tests/e2e/tiers.json`                                                                                        |        21 |
-| **Total**                                                 |              |                                                                                                                                               | **5 385** |
+| Palier                                             | Exécuté par  | Fichiers                                                                                                                                      |     Tests |
+| -------------------------------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | --------: |
+| Modèle                                             | `cargo test` | Tout autre test unitaire de l’éditeur                                                                                                         |     2 328 |
+| Modèle de vue                                      | `cargo test` | Dans l’éditeur, un fichier sous un dossier `vm/` ou nommé `vm.rs`                                                                             |       664 |
+| Composant                                          | `cargo test` | Dans l’éditeur, un fichier nommé `tests.rs`                                                                                                   |       871 |
+| Garde                                              | `cargo test` | Dans l’éditeur, `i18n_guard.rs`, `layout_guard.rs`, `atlas_contract.rs`, `shared/contrast.rs`, `crates/cityloom_server/tests/no_plaintext.rs` |        53 |
+| Serveur                                            | `cargo test` | `crates/cityloom_server/`, sans `no_plaintext.rs`                                                                                             |       264 |
+| `cityloom_streetmodel_builder` et `cityloom_model` | `cargo test` | `crates/streets/cityloom_streetmodel_builder/`, `crates/cityloom_model/`                                                                      |       348 |
+| Rapport et PDF                                     | `cargo test` | `crates/cityloom_report/`, `crates/cityloom_report_pdf/`                                                                                      |        24 |
+| Niveau de l’interface                              | Playwright   | Les spécifications de `ui` dans `tests/e2e/tiers.json`                                                                                        |       552 |
+| Niveau d’intégration                               | Playwright   | Les spécifications d’`integration` dans `tests/e2e/tiers.json`                                                                                |        34 |
+| Niveau de bout en bout                             | Playwright   | Les spécifications d’`e2e` dans `tests/e2e/tiers.json`                                                                                        |        21 |
+| **Total**                                          |              |                                                                                                                                               | **5 159** |
 
 ## Par caisse et par niveau
 
@@ -136,7 +133,7 @@ binaires de test, sans aucun test.
 | `cityloom_server`                  | `tests/work_api.rs`      |        20 |
 | `cityloom_server`                  | `tests/work_db.rs`       |        25 |
 | **`cityloom_server`**              | **Total**                |   **265** |
-| `cityloom_streetsmodel`            | `src/lib.rs`             |        80 |
+| `cityloom_model`                   | `src/lib.rs`             |        80 |
 | `cityloom_report_pdf`              | `tests/pdf.rs`           |        23 |
 | `cityloom_report`                  | `src/lib.rs`             |         1 |
 | **Total**                          |                          | **4 552** |
@@ -146,9 +143,9 @@ Les paliers de chaque caisse :
 | Caisse                         | Tests par palier                                                 |
 | ------------------------------ | ---------------------------------------------------------------- |
 | `cityloom_editor`              | 3 915 (modèle 2 328, modèle de vue 664, composant 871, garde 52) |
-| `cityloom_streetmodel_builder` | 268 (`cityloom_streetmodel_builder` et `cityloom_streetsmodel`)  |
+| `cityloom_streetmodel_builder` | 268 (`cityloom_streetmodel_builder` et `cityloom_model`)         |
 | `cityloom_server`              | 265 (garde 1, serveur 264)                                       |
-| `cityloom_streetsmodel`        | 80 (`cityloom_streetmodel_builder` et `cityloom_streetsmodel`)   |
+| `cityloom_model`               | 80 (`cityloom_streetmodel_builder` et `cityloom_model`)          |
 | `cityloom_report_pdf`          | 23 (rapport et PDF)                                              |
 | `cityloom_report`              | 1 (rapport et PDF)                                               |
 
@@ -229,9 +226,9 @@ fonctionnalités :
 | `crates/cityloom_editor/src/junction/vm/compare.rs`        |    11 | `junction.layout`, `design.compare`                                                                                                                                                                                                    |
 | `crates/cityloom_editor/src/project/copies.rs`             |    13 | `projects.list`, `projects.share`                                                                                                                                                                                                      |
 | `crates/cityloom_editor/src/shell/session.rs`              |    20 | `account.sign-in`, `shell.settings`                                                                                                                                                                                                    |
-| `crates/streets/cityloom_streetsmodel/src/catalogue.rs`    |     2 | `street.pieces`, `data.importer`                                                                                                                                                                                                       |
-| `crates/streets/cityloom_streetsmodel/src/corridor.rs`     |     4 | `map.network-checks`, `data.importer`                                                                                                                                                                                                  |
-| `crates/streets/cityloom_streetsmodel/src/street/speed.rs` |     1 | `street.pieces`, `street.speed`                                                                                                                                                                                                        |
+| `crates/cityloom_model/src/catalogue.rs`                   |     2 | `street.pieces`, `data.importer`                                                                                                                                                                                                       |
+| `crates/cityloom_model/src/corridor.rs`                    |     4 | `map.network-checks`, `data.importer`                                                                                                                                                                                                  |
+| `crates/cityloom_model/src/street/speed.rs`                |     1 | `street.pieces`, `street.speed`                                                                                                                                                                                                        |
 | `tests/e2e/tests/a11y.spec.ts`                             |    21 | `street.stretches`, `shell.accessibility`                                                                                                                                                                                              |
 | `tests/e2e/tests/editors.spec.ts`                          |    26 | `street.pieces`, `shell.settings`                                                                                                                                                                                                      |
 | `tests/e2e/tests/focus-touch.spec.ts`                      |    10 | `junction.layout`, `shell.accessibility`                                                                                                                                                                                               |
@@ -245,26 +242,26 @@ fonctionnalités :
 
 La coupe d’une rue se compose d’éléments qu’on ajoute, retire, redimensionne et réorganise, avec Annuler et Recommencer.
 
-- Tests Rust : 361 (modèle 164, modèle de vue 178, `cityloom_streetmodel_builder` et `cityloom_streetsmodel` 19)
+- Tests Rust : 361 (modèle 164, modèle de vue 178, `cityloom_streetmodel_builder` et `cityloom_model` 19)
 - Tests Playwright : 97 (niveau de l’interface)
 
-| Fichier de test ou spécification                               | Palier                                                    | Tests |
-| -------------------------------------------------------------- | --------------------------------------------------------- | ----: |
-| `crates/cityloom_editor/src/shared/catalogue.rs`               | Modèle                                                    |     6 |
-| `crates/cityloom_editor/src/street/model/mod.rs`               | Modèle                                                    |   109 |
-| `crates/cityloom_editor/src/street/model/pick.rs`              | Modèle                                                    |    37 |
-| `crates/cityloom_editor/src/street/model/pieces.rs`            | Modèle                                                    |     2 |
-| `crates/cityloom_editor/src/street/view/inspector.rs`          | Modèle                                                    |     5 |
-| `crates/cityloom_editor/src/street/view/page.rs`               | Modèle                                                    |     5 |
-| `crates/cityloom_editor/src/street/vm/add_menu.rs`             | Modèle de vue                                             |     5 |
-| `crates/cityloom_editor/src/street/vm/keys.rs`                 | Modèle de vue                                             |    16 |
-| `crates/cityloom_editor/src/street/vm/mod.rs`                  | Modèle de vue                                             |   157 |
-| `crates/streets/cityloom_streetsmodel/src/catalogue.rs`        | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |     2 |
-| `crates/streets/cityloom_streetsmodel/src/street/from_road.rs` | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |    10 |
-| `crates/streets/cityloom_streetsmodel/src/street/mod.rs`       | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |     6 |
-| `crates/streets/cityloom_streetsmodel/src/street/speed.rs`     | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |     1 |
-| `tests/e2e/tests/street.spec.ts`                               | Niveau de l’interface                                     |    71 |
-| `tests/e2e/tests/editors.spec.ts`                              | Niveau de l’interface                                     |    26 |
+| Fichier de test ou spécification                      | Palier                                             | Tests |
+| ----------------------------------------------------- | -------------------------------------------------- | ----: |
+| `crates/cityloom_editor/src/shared/catalogue.rs`      | Modèle                                             |     6 |
+| `crates/cityloom_editor/src/street/model/mod.rs`      | Modèle                                             |   109 |
+| `crates/cityloom_editor/src/street/model/pick.rs`     | Modèle                                             |    37 |
+| `crates/cityloom_editor/src/street/model/pieces.rs`   | Modèle                                             |     2 |
+| `crates/cityloom_editor/src/street/view/inspector.rs` | Modèle                                             |     5 |
+| `crates/cityloom_editor/src/street/view/page.rs`      | Modèle                                             |     5 |
+| `crates/cityloom_editor/src/street/vm/add_menu.rs`    | Modèle de vue                                      |     5 |
+| `crates/cityloom_editor/src/street/vm/keys.rs`        | Modèle de vue                                      |    16 |
+| `crates/cityloom_editor/src/street/vm/mod.rs`         | Modèle de vue                                      |   157 |
+| `crates/cityloom_model/src/catalogue.rs`              | `cityloom_streetmodel_builder` et `cityloom_model` |     2 |
+| `crates/cityloom_model/src/street/from_road.rs`       | `cityloom_streetmodel_builder` et `cityloom_model` |    10 |
+| `crates/cityloom_model/src/street/mod.rs`             | `cityloom_streetmodel_builder` et `cityloom_model` |     6 |
+| `crates/cityloom_model/src/street/speed.rs`           | `cityloom_streetmodel_builder` et `cityloom_model` |     1 |
+| `tests/e2e/tests/street.spec.ts`                      | Niveau de l’interface                              |    71 |
+| `tests/e2e/tests/editors.spec.ts`                     | Niveau de l’interface                              |    26 |
 
 ### `street.drawing`
 
@@ -326,14 +323,14 @@ Une rue se divise en tronçons, chacun avec sa propre disposition, dont on gliss
 
 Une rue et chacun de ses tronçons ont une limite de vitesse, importée d’OpenStreetMap et modifiée par le concepteur.
 
-- Tests Rust : 15 (modèle 14, `cityloom_streetmodel_builder` et `cityloom_streetsmodel` 1)
+- Tests Rust : 15 (modèle 14, `cityloom_streetmodel_builder` et `cityloom_model` 1)
 - Tests Playwright : 10 (niveau de l’interface)
 
-| Fichier de test ou spécification                           | Palier                                                    | Tests |
-| ---------------------------------------------------------- | --------------------------------------------------------- | ----: |
-| `crates/cityloom_editor/src/street/model/zone_speed.rs`    | Modèle                                                    |    14 |
-| `crates/streets/cityloom_streetsmodel/src/street/speed.rs` | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |     1 |
-| `tests/e2e/tests/speed.spec.ts`                            | Niveau de l’interface                                     |    10 |
+| Fichier de test ou spécification                        | Palier                                             | Tests |
+| ------------------------------------------------------- | -------------------------------------------------- | ----: |
+| `crates/cityloom_editor/src/street/model/zone_speed.rs` | Modèle                                             |    14 |
+| `crates/cityloom_model/src/street/speed.rs`             | `cityloom_streetmodel_builder` et `cityloom_model` |     1 |
+| `tests/e2e/tests/speed.spec.ts`                         | Niveau de l’interface                              |    10 |
 
 ### `street.curbside`
 
@@ -654,15 +651,15 @@ Un objectif de planification choisi sur la carte se suit sur les pages de rue et
 
 Les vérifications du réseau repèrent culs-de-sac, passages pour piétons manquants, liens cyclables rompus et axes de transport en commun dans la zone.
 
-- Tests Rust : 34 (modèle 30, `cityloom_streetmodel_builder` et `cityloom_streetsmodel` 4)
+- Tests Rust : 34 (modèle 30, `cityloom_streetmodel_builder` et `cityloom_model` 4)
 - Tests Playwright : 8 (niveau de l’interface)
 
-| Fichier de test ou spécification                       | Palier                                                    | Tests |
-| ------------------------------------------------------ | --------------------------------------------------------- | ----: |
-| `crates/cityloom_editor/src/map/model/corridor.rs`     | Modèle                                                    |     7 |
-| `crates/cityloom_editor/src/map/model/network.rs`      | Modèle                                                    |    23 |
-| `crates/streets/cityloom_streetsmodel/src/corridor.rs` | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |     4 |
-| `tests/e2e/tests/network.spec.ts`                      | Niveau de l’interface                                     |     8 |
+| Fichier de test ou spécification                   | Palier                                             | Tests |
+| -------------------------------------------------- | -------------------------------------------------- | ----: |
+| `crates/cityloom_editor/src/map/model/corridor.rs` | Modèle                                             |     7 |
+| `crates/cityloom_editor/src/map/model/network.rs`  | Modèle                                             |    23 |
+| `crates/cityloom_model/src/corridor.rs`            | `cityloom_streetmodel_builder` et `cityloom_model` |     4 |
+| `tests/e2e/tests/network.spec.ts`                  | Niveau de l’interface                              |     8 |
 
 ### `map.area-rules`
 
@@ -736,46 +733,46 @@ Les modifications d’une rue ou d’une jonction sont conservées dans le navig
 
 Les routes d’OpenStreetMap deviennent le réseau de rues que lit l’éditeur.
 
-- Tests Rust : 114 (`cityloom_streetmodel_builder` et `cityloom_streetsmodel`)
+- Tests Rust : 114 (`cityloom_streetmodel_builder` et `cityloom_model`)
 - Tests Playwright : 0
 
-| Fichier de test ou spécification                                     | Palier                                                    | Tests |
-| -------------------------------------------------------------------- | --------------------------------------------------------- | ----: |
-| `crates/streets/cityloom_streetsmodel/src/catalogue.rs`              | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |     2 |
-| `crates/streets/cityloom_streetsmodel/src/corridor.rs`               | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |     4 |
-| `crates/streets/cityloom_streetsmodel/src/cut.rs`                    | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |    21 |
-| `crates/streets/cityloom_streetsmodel/src/frame.rs`                  | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |     4 |
-| `crates/streets/cityloom_streetsmodel/src/graph.rs`                  | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |     5 |
-| `crates/streets/cityloom_streetsmodel/src/hours.rs`                  | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |     3 |
-| `crates/streets/cityloom_streetsmodel/src/importer.rs`               | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |     2 |
-| `crates/streets/cityloom_streetsmodel/src/junction.rs`               | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |     2 |
-| `crates/streets/cityloom_streetsmodel/src/lane.rs`                   | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |     3 |
-| `crates/streets/cityloom_streetsmodel/src/osm.rs`                    | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |     1 |
-| `crates/streets/cityloom_streetsmodel/src/point.rs`                  | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |     3 |
-| `crates/streets/cityloom_streetsmodel/src/provenance.rs`             | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |     4 |
-| `crates/streets/cityloom_streetsmodel/src/road.rs`                   | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |     7 |
-| `crates/streets/cityloom_streetsmodel/src/road_type.rs`              | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |     2 |
-| `crates/streets/cityloom_streetmodel_builder/src/importer/blocks.rs` | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |    14 |
-| `crates/streets/cityloom_streetmodel_builder/src/importer/merge.rs`  | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |    14 |
-| `crates/streets/cityloom_streetmodel_builder/src/importer/mod.rs`    | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |    23 |
+| Fichier de test ou spécification                                     | Palier                                             | Tests |
+| -------------------------------------------------------------------- | -------------------------------------------------- | ----: |
+| `crates/cityloom_model/src/catalogue.rs`                             | `cityloom_streetmodel_builder` et `cityloom_model` |     2 |
+| `crates/cityloom_model/src/corridor.rs`                              | `cityloom_streetmodel_builder` et `cityloom_model` |     4 |
+| `crates/cityloom_model/src/cut.rs`                                   | `cityloom_streetmodel_builder` et `cityloom_model` |    21 |
+| `crates/cityloom_model/src/frame.rs`                                 | `cityloom_streetmodel_builder` et `cityloom_model` |     4 |
+| `crates/cityloom_model/src/graph.rs`                                 | `cityloom_streetmodel_builder` et `cityloom_model` |     5 |
+| `crates/cityloom_model/src/hours.rs`                                 | `cityloom_streetmodel_builder` et `cityloom_model` |     3 |
+| `crates/cityloom_model/src/importer.rs`                              | `cityloom_streetmodel_builder` et `cityloom_model` |     2 |
+| `crates/cityloom_model/src/junction.rs`                              | `cityloom_streetmodel_builder` et `cityloom_model` |     2 |
+| `crates/cityloom_model/src/lane.rs`                                  | `cityloom_streetmodel_builder` et `cityloom_model` |     3 |
+| `crates/cityloom_model/src/osm.rs`                                   | `cityloom_streetmodel_builder` et `cityloom_model` |     1 |
+| `crates/cityloom_model/src/point.rs`                                 | `cityloom_streetmodel_builder` et `cityloom_model` |     3 |
+| `crates/cityloom_model/src/provenance.rs`                            | `cityloom_streetmodel_builder` et `cityloom_model` |     4 |
+| `crates/cityloom_model/src/road.rs`                                  | `cityloom_streetmodel_builder` et `cityloom_model` |     7 |
+| `crates/cityloom_model/src/road_type.rs`                             | `cityloom_streetmodel_builder` et `cityloom_model` |     2 |
+| `crates/streets/cityloom_streetmodel_builder/src/importer/blocks.rs` | `cityloom_streetmodel_builder` et `cityloom_model` |    14 |
+| `crates/streets/cityloom_streetmodel_builder/src/importer/merge.rs`  | `cityloom_streetmodel_builder` et `cityloom_model` |    14 |
+| `crates/streets/cityloom_streetmodel_builder/src/importer/mod.rs`    | `cityloom_streetmodel_builder` et `cityloom_model` |    23 |
 
 ### `data.archive`
 
 Le réseau est découpé en tuiles et regroupé dans l’archive de la ville, que le serveur sert.
 
-- Tests Rust : 50 (`cityloom_streetmodel_builder` et `cityloom_streetsmodel`)
+- Tests Rust : 50 (`cityloom_streetmodel_builder` et `cityloom_model`)
 - Tests Playwright : 3 (niveau de bout en bout)
 
-| Fichier de test ou spécification                                    | Palier                                                    | Tests |
-| ------------------------------------------------------------------- | --------------------------------------------------------- | ----: |
-| `crates/streets/cityloom_streetmodel_builder/src/archive/index.rs`  | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |    11 |
-| `crates/streets/cityloom_streetmodel_builder/src/download.rs`       | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |     1 |
-| `crates/streets/cityloom_streetmodel_builder/src/metro_index.rs`    | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |     3 |
-| `crates/streets/cityloom_streetmodel_builder/src/network_tiles.rs`  | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |     5 |
-| `crates/streets/cityloom_streetmodel_builder/src/progress/frame.rs` | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |    25 |
-| `crates/streets/cityloom_streetmodel_builder/src/progress/mod.rs`   | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |     3 |
-| `crates/streets/cityloom_streetmodel_builder/src/progress/view.rs`  | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |     2 |
-| `tests/e2e/tests/archive.spec.ts`                                   | Niveau de bout en bout                                    |     3 |
+| Fichier de test ou spécification                                    | Palier                                             | Tests |
+| ------------------------------------------------------------------- | -------------------------------------------------- | ----: |
+| `crates/streets/cityloom_streetmodel_builder/src/archive/index.rs`  | `cityloom_streetmodel_builder` et `cityloom_model` |    11 |
+| `crates/streets/cityloom_streetmodel_builder/src/download.rs`       | `cityloom_streetmodel_builder` et `cityloom_model` |     1 |
+| `crates/streets/cityloom_streetmodel_builder/src/metro_index.rs`    | `cityloom_streetmodel_builder` et `cityloom_model` |     3 |
+| `crates/streets/cityloom_streetmodel_builder/src/network_tiles.rs`  | `cityloom_streetmodel_builder` et `cityloom_model` |     5 |
+| `crates/streets/cityloom_streetmodel_builder/src/progress/frame.rs` | `cityloom_streetmodel_builder` et `cityloom_model` |    25 |
+| `crates/streets/cityloom_streetmodel_builder/src/progress/mod.rs`   | `cityloom_streetmodel_builder` et `cityloom_model` |     3 |
+| `crates/streets/cityloom_streetmodel_builder/src/progress/view.rs`  | `cityloom_streetmodel_builder` et `cityloom_model` |     2 |
+| `tests/e2e/tests/archive.spec.ts`                                   | Niveau de bout en bout                             |     3 |
 
 ### `projects.list`
 
@@ -980,90 +977,74 @@ ci-dessus.
 
 Ces tests n’appartiennent à aucune fonctionnalité : aucun motif de `scripts/ci/features.json` ne correspond à leur
 fichier. Avec eux, chaque test est dans cette page : 3 666 tests Rust associés et 886 non associés font les
-4 552, les 607 tests Playwright sont tous associés, et les 226 tests des scripts sont tous non associés. Cela fait
-4 273 tests associés et 1 112 non associés.
+4 552, et les 607 tests Playwright sont tous associés.
+Cela fait 4 273 tests associés et 886 non associés.
 
 ### Tests Rust non associés
 
-57 fichiers, 886 tests (modèle 164, modèle de vue 20, composant 307, garde 25, serveur 180, `cityloom_streetmodel_builder` et `cityloom_streetsmodel` 167, rapport et PDF 23).
+57 fichiers, 886 tests (modèle 164, modèle de vue 20, composant 307, garde 25, serveur 180, `cityloom_streetmodel_builder` et `cityloom_model` 167, rapport et PDF 23).
 
-| Fichier de test                                                             | Palier                                                    |   Tests |
-| --------------------------------------------------------------------------- | --------------------------------------------------------- | ------: |
-| `crates/cityloom_editor/src/atlas_contract.rs`                              | Garde                                                     |       7 |
-| `crates/cityloom_editor/src/city/mod.rs`                                    | Modèle                                                    |       5 |
-| `crates/cityloom_editor/src/i18n_guard.rs`                                  | Garde                                                     |      14 |
-| `crates/cityloom_editor/src/layout_guard.rs`                                | Garde                                                     |       3 |
-| `crates/cityloom_editor/src/lib.rs`                                         | Modèle                                                    |       3 |
-| `crates/cityloom_editor/src/map/view/tests.rs`                              | Composant                                                 |     122 |
-| `crates/cityloom_editor/src/shared/atlas.rs`                                | Modèle                                                    |       3 |
-| `crates/cityloom_editor/src/shared/core.rs`                                 | Modèle                                                    |       3 |
-| `crates/cityloom_editor/src/shared/diagram/mod.rs`                          | Modèle                                                    |       2 |
-| `crates/cityloom_editor/src/shared/diagram/render.rs`                       | Modèle                                                    |      13 |
-| `crates/cityloom_editor/src/shared/flat.rs`                                 | Modèle                                                    |      21 |
-| `crates/cityloom_editor/src/shared/keeper.rs`                               | Modèle                                                    |       3 |
-| `crates/cityloom_editor/src/shared/platform.rs`                             | Modèle                                                    |       5 |
-| `crates/cityloom_editor/src/shared/ports.rs`                                | Modèle                                                    |      31 |
-| `crates/cityloom_editor/src/shared/provenance.rs`                           | Modèle                                                    |       1 |
-| `crates/cityloom_editor/src/shared/random.rs`                               | Modèle                                                    |       1 |
-| `crates/cityloom_editor/src/shared/sources.rs`                              | Modèle                                                    |       8 |
-| `crates/cityloom_editor/src/shared/sources_view.rs`                         | Modèle                                                    |       3 |
-| `crates/cityloom_editor/src/shared/symbols.rs`                              | Modèle                                                    |      13 |
-| `crates/cityloom_editor/src/shared/tick.rs`                                 | Modèle                                                    |       3 |
-| `crates/cityloom_editor/src/street/model/beyond.rs`                         | Modèle                                                    |      17 |
-| `crates/cityloom_editor/src/street/model/matching.rs`                       | Modèle                                                    |       3 |
-| `crates/cityloom_editor/src/street/model/replay.rs`                         | Modèle                                                    |      15 |
-| `crates/cityloom_editor/src/street/view/notes.rs`                           | Modèle                                                    |       9 |
-| `crates/cityloom_editor/src/street/view/scroll.rs`                          | Modèle                                                    |       1 |
-| `crates/cityloom_editor/src/street/view/tests.rs`                           | Composant                                                 |     185 |
-| `crates/cityloom_editor/src/street/view/transform.rs`                       | Modèle                                                    |       1 |
-| `crates/cityloom_editor/src/street/vm/text.rs`                              | Modèle de vue                                             |      20 |
-| `crates/cityloom_report_pdf/tests/pdf.rs`                                   | Rapport et PDF                                            |      23 |
-| `crates/cityloom_server/src/commands.rs`                                    | Serveur                                                   |       4 |
-| `crates/cityloom_server/src/fake_provider.rs`                               | Serveur                                                   |       7 |
-| `crates/cityloom_server/src/lib.rs`                                         | Serveur                                                   |       1 |
-| `crates/cityloom_server/tests/api.rs`                                       | Serveur                                                   |      10 |
-| `crates/cityloom_server/tests/areas.rs`                                     | Serveur                                                   |       4 |
-| `crates/cityloom_server/tests/auth_flow.rs`                                 | Serveur                                                   |      25 |
-| `crates/cityloom_server/tests/data_mount.rs`                                | Serveur                                                   |       9 |
-| `crates/cityloom_server/tests/db.rs`                                        | Serveur                                                   |      10 |
-| `crates/cityloom_server/tests/no_plaintext.rs`                              | Garde                                                     |       1 |
-| `crates/cityloom_server/tests/providers.rs`                                 | Serveur                                                   |       8 |
-| `crates/cityloom_server/tests/rotate.rs`                                    | Serveur                                                   |       4 |
-| `crates/cityloom_server/tests/share_api.rs`                                 | Serveur                                                   |      13 |
-| `crates/cityloom_server/tests/share_db.rs`                                  | Serveur                                                   |      10 |
-| `crates/cityloom_server/tests/static_files.rs`                              | Serveur                                                   |      27 |
-| `crates/cityloom_server/tests/unavailable.rs`                               | Serveur                                                   |       3 |
-| `crates/cityloom_server/tests/work_api.rs`                                  | Serveur                                                   |      20 |
-| `crates/cityloom_server/tests/work_db.rs`                                   | Serveur                                                   |      25 |
-| `crates/streets/cityloom_streetmodel_builder/tests/archive.rs`              | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |      33 |
-| `crates/streets/cityloom_streetmodel_builder/tests/commands.rs`             | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |      14 |
-| `crates/streets/cityloom_streetmodel_builder/tests/ctrl_c.rs`               | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |       2 |
-| `crates/streets/cityloom_streetmodel_builder/tests/download.rs`             | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |      17 |
-| `crates/streets/cityloom_streetmodel_builder/tests/importer/clip_agrees.rs` | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |       3 |
-| `crates/streets/cityloom_streetmodel_builder/tests/importer/import.rs`      | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |      56 |
-| `crates/streets/cityloom_streetmodel_builder/tests/importer/projection.rs`  | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |       1 |
-| `crates/streets/cityloom_streetmodel_builder/tests/importer/real_city.rs`   | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |      11 |
-| `crates/streets/cityloom_streetmodel_builder/tests/prepare.rs`              | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |       7 |
-| `crates/streets/cityloom_streetmodel_builder/tests/progress.rs`             | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |      14 |
-| `crates/streets/cityloom_streetmodel_builder/tests/tiles.rs`                | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` |       9 |
-| **Total**                                                                   |                                                           | **886** |
+| Fichier de test                                                             | Palier                                             |   Tests |
+| --------------------------------------------------------------------------- | -------------------------------------------------- | ------: |
+| `crates/cityloom_editor/src/atlas_contract.rs`                              | Garde                                              |       7 |
+| `crates/cityloom_editor/src/city/mod.rs`                                    | Modèle                                             |       5 |
+| `crates/cityloom_editor/src/i18n_guard.rs`                                  | Garde                                              |      14 |
+| `crates/cityloom_editor/src/layout_guard.rs`                                | Garde                                              |       3 |
+| `crates/cityloom_editor/src/lib.rs`                                         | Modèle                                             |       3 |
+| `crates/cityloom_editor/src/map/view/tests.rs`                              | Composant                                          |     122 |
+| `crates/cityloom_editor/src/shared/atlas.rs`                                | Modèle                                             |       3 |
+| `crates/cityloom_editor/src/shared/core.rs`                                 | Modèle                                             |       3 |
+| `crates/cityloom_editor/src/shared/diagram/mod.rs`                          | Modèle                                             |       2 |
+| `crates/cityloom_editor/src/shared/diagram/render.rs`                       | Modèle                                             |      13 |
+| `crates/cityloom_editor/src/shared/flat.rs`                                 | Modèle                                             |      21 |
+| `crates/cityloom_editor/src/shared/keeper.rs`                               | Modèle                                             |       3 |
+| `crates/cityloom_editor/src/shared/platform.rs`                             | Modèle                                             |       5 |
+| `crates/cityloom_editor/src/shared/ports.rs`                                | Modèle                                             |      31 |
+| `crates/cityloom_editor/src/shared/provenance.rs`                           | Modèle                                             |       1 |
+| `crates/cityloom_editor/src/shared/random.rs`                               | Modèle                                             |       1 |
+| `crates/cityloom_editor/src/shared/sources.rs`                              | Modèle                                             |       8 |
+| `crates/cityloom_editor/src/shared/sources_view.rs`                         | Modèle                                             |       3 |
+| `crates/cityloom_editor/src/shared/symbols.rs`                              | Modèle                                             |      13 |
+| `crates/cityloom_editor/src/shared/tick.rs`                                 | Modèle                                             |       3 |
+| `crates/cityloom_editor/src/street/model/beyond.rs`                         | Modèle                                             |      17 |
+| `crates/cityloom_editor/src/street/model/matching.rs`                       | Modèle                                             |       3 |
+| `crates/cityloom_editor/src/street/model/replay.rs`                         | Modèle                                             |      15 |
+| `crates/cityloom_editor/src/street/view/notes.rs`                           | Modèle                                             |       9 |
+| `crates/cityloom_editor/src/street/view/scroll.rs`                          | Modèle                                             |       1 |
+| `crates/cityloom_editor/src/street/view/tests.rs`                           | Composant                                          |     185 |
+| `crates/cityloom_editor/src/street/view/transform.rs`                       | Modèle                                             |       1 |
+| `crates/cityloom_editor/src/street/vm/text.rs`                              | Modèle de vue                                      |      20 |
+| `crates/cityloom_report_pdf/tests/pdf.rs`                                   | Rapport et PDF                                     |      23 |
+| `crates/cityloom_server/src/commands.rs`                                    | Serveur                                            |       4 |
+| `crates/cityloom_server/src/fake_provider.rs`                               | Serveur                                            |       7 |
+| `crates/cityloom_server/src/lib.rs`                                         | Serveur                                            |       1 |
+| `crates/cityloom_server/tests/api.rs`                                       | Serveur                                            |      10 |
+| `crates/cityloom_server/tests/areas.rs`                                     | Serveur                                            |       4 |
+| `crates/cityloom_server/tests/auth_flow.rs`                                 | Serveur                                            |      25 |
+| `crates/cityloom_server/tests/data_mount.rs`                                | Serveur                                            |       9 |
+| `crates/cityloom_server/tests/db.rs`                                        | Serveur                                            |      10 |
+| `crates/cityloom_server/tests/no_plaintext.rs`                              | Garde                                              |       1 |
+| `crates/cityloom_server/tests/providers.rs`                                 | Serveur                                            |       8 |
+| `crates/cityloom_server/tests/rotate.rs`                                    | Serveur                                            |       4 |
+| `crates/cityloom_server/tests/share_api.rs`                                 | Serveur                                            |      13 |
+| `crates/cityloom_server/tests/share_db.rs`                                  | Serveur                                            |      10 |
+| `crates/cityloom_server/tests/static_files.rs`                              | Serveur                                            |      27 |
+| `crates/cityloom_server/tests/unavailable.rs`                               | Serveur                                            |       3 |
+| `crates/cityloom_server/tests/work_api.rs`                                  | Serveur                                            |      20 |
+| `crates/cityloom_server/tests/work_db.rs`                                   | Serveur                                            |      25 |
+| `crates/streets/cityloom_streetmodel_builder/tests/archive.rs`              | `cityloom_streetmodel_builder` et `cityloom_model` |      33 |
+| `crates/streets/cityloom_streetmodel_builder/tests/commands.rs`             | `cityloom_streetmodel_builder` et `cityloom_model` |      14 |
+| `crates/streets/cityloom_streetmodel_builder/tests/ctrl_c.rs`               | `cityloom_streetmodel_builder` et `cityloom_model` |       2 |
+| `crates/streets/cityloom_streetmodel_builder/tests/download.rs`             | `cityloom_streetmodel_builder` et `cityloom_model` |      17 |
+| `crates/streets/cityloom_streetmodel_builder/tests/importer/clip_agrees.rs` | `cityloom_streetmodel_builder` et `cityloom_model` |       3 |
+| `crates/streets/cityloom_streetmodel_builder/tests/importer/import.rs`      | `cityloom_streetmodel_builder` et `cityloom_model` |      56 |
+| `crates/streets/cityloom_streetmodel_builder/tests/importer/projection.rs`  | `cityloom_streetmodel_builder` et `cityloom_model` |       1 |
+| `crates/streets/cityloom_streetmodel_builder/tests/importer/real_city.rs`   | `cityloom_streetmodel_builder` et `cityloom_model` |      11 |
+| `crates/streets/cityloom_streetmodel_builder/tests/prepare.rs`              | `cityloom_streetmodel_builder` et `cityloom_model` |       7 |
+| `crates/streets/cityloom_streetmodel_builder/tests/progress.rs`             | `cityloom_streetmodel_builder` et `cityloom_model` |      14 |
+| `crates/streets/cityloom_streetmodel_builder/tests/tiles.rs`                | `cityloom_streetmodel_builder` et `cityloom_model` |       9 |
+| **Total**                                                                   |                                                    | **886** |
 
 ### Tests Playwright non associés
 
-Aucun : chaque spécification d’`tests/e2e/tiers.json` est dans une fonctionnalité, et
-`scripts/include/tests/test_features.py` échoue sinon.
-
-### Tests des scripts non associés
-
-Aucun motif ne couvre `scripts/`.
-
-| Fichier de test                                   |   Tests |
-| ------------------------------------------------- | ------: |
-| `scripts/include/tests/test_architecture_docs.py` |      19 |
-| `scripts/include/tests/test_ci_changes.py`        |      71 |
-| `scripts/include/tests/test_factory_config.py`    |       7 |
-| `scripts/include/tests/test_factory_gate.py`      |      63 |
-| `scripts/include/tests/test_factory_guard.py`     |      12 |
-| `scripts/include/tests/test_features.py`          |      21 |
-| `scripts/include/tests/test_issue_system.py`      |      33 |
-| **Total**                                         | **226** |
+Aucun : chaque spécification d’`tests/e2e/tiers.json` est dans une fonctionnalité.

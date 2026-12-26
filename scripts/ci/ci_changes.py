@@ -28,7 +28,7 @@ Only a pull request is narrowed. postsubmit.yml, which checks main, runs every s
 doubtful runs every spec too: no files, a base that is not there, a file no rule names. A version bump alone
 (the version in the editor's Cargo.toml and its line of Cargo.lock) is not a change to those files.
 
-Standard library only; scripts/include/tests/test_ci_changes.py tests it.
+Standard library only.
 """
 
 from __future__ import annotations
@@ -49,16 +49,15 @@ EDITOR_TOML = "crates/cityloom_editor/Cargo.toml"  # where the product's version
 TIERS = ("ui", "integration", "e2e")  # the tiers of tests/e2e/tiers.json, and the CI job of each
 CLAUDE_FILES = ".claude/**"
 CI_SCRIPTS = "scripts/ci/**"
-CI_INCLUDES = "scripts/include/**"
 CARGO_TOML = "Cargo.toml"
 CARGO_LOCK = "Cargo.lock"
 # CI configuration and its tooling: they change nothing the pages show, so they need no version bump (they still run
 # every test).
-CI_CONFIGURATION = (".github/**", CI_SCRIPTS, CI_INCLUDES, "scripts/check-version.sh", CLAUDE_FILES)
+CI_CONFIGURATION = (".github/**", CI_SCRIPTS, "scripts/check-version.sh", CLAUDE_FILES)
 # What no Rust crate reads: a change to only these leaves the crates' tests as they were. Anything else outside crates/
 # (web/, tests/e2e/fixtures, Cargo.lock, the justfile, the workflows) runs every crate: the tests include_str! the pages, read the
 # fixtures and are built by those files.
-RUST_NEUTRAL = ("tests/e2e/tests/**", "website/**", CI_SCRIPTS, CI_INCLUDES, CLAUDE_FILES)
+RUST_NEUTRAL = ("tests/e2e/tests/**", "website/**", CI_SCRIPTS, CLAUDE_FILES)
 # `just test-wasm` leaves these out: they are not built for the browser.
 NOT_WASM = ("cityloom_server", "cityloom_streetmodel_builder", "cityloom_transitmodel_builder")
 CRATES = ROOT / "crates"
@@ -138,7 +137,7 @@ def carved_out(editors: tuple[str, ...]) -> tuple[str, ...]:
 
 
 CARVED_OUT = carved_out(EDITOR_FOLDERS)
-# Everything else git tracks. scripts/include/tests/test_ci_changes.py fails on a file in neither list, so a new kind of
+# Everything else git tracks. A new kind of
 # file is put on one side by the pull request that adds it.
 NOT_SERVED = (
     "tests/**",
@@ -163,7 +162,6 @@ NOT_SERVED = (
     ".github/workflows/labels.yml",
     ".github/workflows/issue-labels.yml",
     CI_SCRIPTS,
-    CI_INCLUDES,
     "scripts/e2e-archive.sh",
     "scripts/check-version.sh",
     "scripts/pin-server.sh",

@@ -212,9 +212,6 @@ What belongs in JavaScript is in [Architecture](architecture/index.md#javascript
 - A Python file of `scripts/` has a docstring at its top and `from __future__ import annotations`, and imports only
   the standard library and the repository's own modules. Example: `scripts/ci/ci_changes.py` (`CI_CONFIGURATION`).
   **Review**
-- A test is a method of a `unittest.TestCase`, almost always named `test_` and a sentence. Example:
-  `scripts/include/tests/test_factory_gate.py` (`test_the_red_gate_passes_a_red_commit_whose_new_test_fails`).
-  **Review**
 
 ### Shell
 

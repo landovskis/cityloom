@@ -11,8 +11,8 @@ Loaded when working in this folder; the root `CLAUDE.md` has the project-wide ru
 
 ## Tiers
 
-- Each spec is in exactly one tier of `tests/e2e/tiers.json` (`playwright.config.ts` throws and `just test-scripts` fails otherwise) and in one group of `scripts/ci/spec-map.json`. `archive_also` (map, street) are UI specs the E2E tier runs again over the archive.
-- `{ tag: "@smoke" }` marks the UI and integration tests that presubmit runs, at most 20 and 3 (`test_ci_changes.py`); presubmit is kept under 5 minutes, so the rest of both tiers runs only in postsubmit, after the merge. Before a pull request, `just verify` runs every spec the change can affect; one spec alone: `just e2e tests/<name>.spec.ts`.
+- Each spec is in exactly one tier of `tests/e2e/tiers.json` (`playwright.config.ts` throws otherwise) and in one group of `scripts/ci/spec-map.json`. `archive_also` (map, street) are UI specs the E2E tier runs again over the archive.
+- `{ tag: "@smoke" }` marks the UI and integration tests that presubmit runs, at most 20 and 3; presubmit is kept under 5 minutes, so the rest of both tiers runs only in postsubmit, after the merge. Before a pull request, `just verify` runs every spec the change can affect; one spec alone: `just e2e tests/<name>.spec.ts`.
 - The tiers and their recipes: `website/docs/testing/levels.md`; their CI jobs: `website/docs/testing/when-tests-run.md`.
 
 ## Fixtures

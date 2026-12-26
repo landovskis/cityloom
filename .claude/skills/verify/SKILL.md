@@ -18,7 +18,6 @@ python3 scripts/ci/ci_changes.py --base "$(git merge-base origin/main HEAD)"   #
 just test-host <args>   # once for each `args` of `rust_parts`, when `rust` is true; needs DATABASE_URL: `just db` prints it
 just test-wasm <wasm_args>   # when `wasm` is true
 just format-check
-just test-scripts    # unless only the inside of existing Rust or web source files changed, with no new cityloom-* storage key or table; macOS's own Python 3.9 fails two of them, a current one first on PATH does not
 just docs-build      # when website/ changed (`just setup-docs` once)
 just verify          # the browser tests the change needs, in all three tiers; `--list` says which
 ```

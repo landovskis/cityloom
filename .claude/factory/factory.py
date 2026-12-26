@@ -7,7 +7,7 @@
 The factory reads .claude/factory/config.json (Linear, caps, rounds, worktrees) and, from .github/issue-flow.json, the
 App, how to run the app, how to capture evidence and which workflow deploys. It acts on GitHub as the App, never as the
 person, so that the person can approve its pull requests. Exit 0 on success; 1 with every problem listed otherwise.
-Standard library and the openssl command only; scripts/include/tests/test_factory_config.py tests it.
+Standard library and the openssl command only.
 """
 
 from __future__ import annotations
