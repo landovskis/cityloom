@@ -24,7 +24,7 @@
     { "paths": ["crates/cityloom_street/src/street/**", "crates/cityloom_street/src/lib.rs"], "specs": ["@street", "@junction", "@map", "@cross"] },
     { "paths": ["crates/cityloom_standards/src/standards/**", "crates/cityloom_standards/src/lib.rs"], "specs": ["@standards", "@street", "@cross"] },
     { "paths": ["crates/cityloom_junction/src/junction/**", "crates/cityloom_junction/src/lib.rs"], "specs": ["@junction", "@cross"] },
-    { "paths": ["crates/cityloom_editor/src/map/**", "crates/cityloom_place/src/place/**", "crates/cityloom_place/src/lib.rs"], "specs": ["@map", "@presentation", "@home", "@cross"] },
+    { "paths": ["crates/cityloom_map/src/map/**", "crates/cityloom_map/src/lib.rs", "crates/cityloom_place/src/place/**", "crates/cityloom_place/src/lib.rs"], "specs": ["@map", "@presentation", "@home", "@cross"] },
     { "paths": ["crates/cityloom_presentation/src/presentation/**", "crates/cityloom_presentation/src/lib.rs"], "specs": ["@presentation", "@offline", "@map", "@share", "@archive", "@sync", "@cross"] },
     { "paths": ["crates/cityloom_timeline/src/timeline/**", "crates/cityloom_timeline/src/lib.rs"], "specs": ["@timeline", "@home", "@sync", "@cross"] },
     { "paths": ["crates/cityloom_project/src/project/vm.rs", "crates/cityloom_project/src/project/view.rs", "crates/cityloom_project/src/project/text.rs", "crates/cityloom_project/src/project/i18n/**"], "specs": ["@home", "@timeline", "@share", "@cross"] },

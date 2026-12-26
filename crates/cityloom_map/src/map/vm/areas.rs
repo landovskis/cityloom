@@ -145,6 +145,7 @@ impl AreasVm {
     }
 
     /// The selected restriction's outline while a corner is dragged.
+    #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
     pub fn moving(&self) -> Option<(String, Vec<LonLat>)> {
         self.moving.get()
     }
@@ -337,6 +338,7 @@ impl AreasVm {
     }
 
     /// A corner where the middle of the map is: the keyboard's way of placing one.
+    #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
     pub fn add_at_centre(&self) -> bool {
         self.add_at(self.ports.mapper.centre())
     }
@@ -349,6 +351,7 @@ impl AreasVm {
         self.step(Step::Close) == Outcome::Closed
     }
 
+    #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
     pub fn back(&self) -> bool {
         matches!(self.step(Step::Back), Outcome::Removed(_))
     }
@@ -546,6 +549,7 @@ impl AreasVm {
     /// of its keys. Arrow keys stay the map's, so the map can be moved between corners. A closed outline takes no
     /// key from the map: its rule and name are in the tab's form, where Escape belongs to the field, and only Cancel
     /// lets it go.
+    #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
     pub fn press_key(&self, key: &str, shift: bool) -> bool {
         let draw = self.draw.get_untracked();
         match (&draw, key) {

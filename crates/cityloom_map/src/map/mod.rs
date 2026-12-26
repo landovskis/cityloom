@@ -4,8 +4,16 @@
 //! the places it hands the map, and the views around the map live here.
 
 pub mod model;
+#[cfg(any(test, feature = "testing"))]
 pub mod view;
+#[cfg(not(any(test, feature = "testing")))]
+mod view;
+#[cfg(any(test, feature = "testing"))]
 pub mod vm;
+#[cfg(not(any(test, feature = "testing")))]
+mod vm;
+pub use vm::PresentationPanel;
+pub use vm::plan::MapPlan;
 
 use std::rc::Rc;
 
