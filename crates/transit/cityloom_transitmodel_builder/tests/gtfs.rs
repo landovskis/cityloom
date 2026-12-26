@@ -23,16 +23,16 @@ fn only_pattern(network: &TransitNetwork) -> &ServicePattern {
 
 /// The times of the pattern's earliest trip, the lowest id of equals.
 fn earliest_times(pattern: &ServicePattern) -> Vec<Option<(u32, u32)>> {
-    pattern.times(trips(pattern).into_iter().map(|(_, trip)| trip).min_by_key(|trip| (trip.start, &trip.id)).expect("a trip"))
+    pattern.times(trips(pattern).into_iter().min_by_key(|trip| (trip.start, &trip.id)).expect("a trip"))
 }
 
-/// The pattern's trips with their service ids, day after day.
-fn trips(pattern: &ServicePattern) -> Vec<(&str, &Trip)> {
-    pattern.service_days.iter().flat_map(|day| day.trips.iter().map(|trip| (day.service_id.as_str(), trip))).collect()
+/// The pattern's trips, day after day.
+fn trips(pattern: &ServicePattern) -> Vec<&Trip> {
+    pattern.service_days.iter().flat_map(|day| &day.trips).collect()
 }
 
 fn trip_ids(pattern: &ServicePattern) -> Vec<&str> {
-    trips(pattern).into_iter().map(|(_, trip)| trip.id.as_str()).collect()
+    trips(pattern).into_iter().map(|trip| trip.id.as_str()).collect()
 }
 
 fn rate(pattern: &ServicePattern, period: Period) -> f64 {
@@ -715,15 +715,17 @@ fn a_pattern_has_a_service_day_for_each_service_with_a_kept_trip_in_it() {
     // SU has no trip at all and NO's only trip gives no time, so neither has a day.
     files.append("calendar.txt", "SA,0,0,0,0,0,1,0,20260201,20260630\nSU,0,0,0,0,0,0,1,20260101,20261231\nNO,1,0,0,0,0,0,0,20260101,20261231\n");
     files.trip("WK", "T1", 0, &[("A", 8 * H), ("B", 8 * H + 900)]);
-    files.ab("SA", "T2", 9 * H).ab("WK", "T3", 10 * H).ab("SA", "T0", 11 * H);
+    files.trip("SA", "T2", 0, &[("A", 9 * H), ("B", 9 * H + 1200)]);
+    files.ab("WK", "T3", 10 * H).ab("SA", "T0", 11 * H);
     files.append("trips.txt", "R1,NO,T4,0\n").append("stop_times.txt", "T4,,,A,1\nT4,,,B,2\n");
     files.trip("WK", "T5", 1, &[("B", 8 * H), ("A", 8 * H + 600)]);
     let feed = files.network();
     let patterns = &feed.routes[0].patterns;
-    let saturdays = day("SA", SATURDAYS, date!(2026 - 02 - 01), date!(2026 - 06 - 30), vec![trip_at("T0", 11 * H, 0), trip_at("T2", 9 * H, 0)]);
-    // The timings are numbered by the trips' ids across the days: T0's is first, then T1's.
+    let saturdays = day("SA", SATURDAYS, date!(2026 - 02 - 01), date!(2026 - 06 - 30), vec![trip_at("T0", 11 * H, 0), trip_at("T2", 9 * H, 2)]);
+    // The timings are numbered by the trips' ids across the days: T0's is first, then T1's of the later day, then T2's.
     assert_eq!(patterns[0].service_days, [saturdays, weekdays(vec![trip_at("T1", 8 * H, 1), trip_at("T3", 10 * H, 0)])]);
-    assert_eq!(patterns[0].timings, [vec![Some((0, 0)), Some((600, 600))], vec![Some((0, 0)), Some((900, 900))]]);
+    let gap = |secs| vec![Some((0, 0)), Some((secs, secs))];
+    assert_eq!(patterns[0].timings, [gap(600), gap(900), gap(1200)]);
     assert_eq!(patterns[1].service_days, [weekdays(vec![trip_at("T5", 8 * H, 0)])]);
 }
 
