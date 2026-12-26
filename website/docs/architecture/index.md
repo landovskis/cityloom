@@ -240,7 +240,8 @@ own reader and its own rules for lanes and for how streets meet. It is behind th
 `cityloom_streetmodel_builder`, which the server uses, and never reaches the browser. The server, `cityloom_api`, and the worker, `cityloom_worker`, are not built to WebAssembly; what they share, the
 database, its migrations, the encryption and the rules over what is kept, is `cityloom_store`.
 The transit data has two crates of its own, in `crates/transit/`: `cityloom_transitmodel` (the feeds and their versions
-as they are kept) and `cityloom_transitmodel_builder` (which fetches them).
+as they are kept, and the transit network read from a feed) and `cityloom_transitmodel_builder` (which fetches the feeds
+and also transforms a GTFS feed into that network).
 [Project layout](../project-layout.md#the-crates) lists every crate.
 
 How the crates depend on one another, outside their tests (an arrow reads "depends on"):

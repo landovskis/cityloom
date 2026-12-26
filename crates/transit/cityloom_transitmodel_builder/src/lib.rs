@@ -1,5 +1,6 @@
 //! Makes CityLoom's transit data: each chosen feed's latest version is asked of Transitland, downloaded from the
-//! agency's own address and handed to a `TransitRepo`. When to run and where to keep it are the caller's.
+//! agency's own address and handed to a `TransitRepo`. When to run and where to keep it are the caller's. `gtfs` also
+//! transforms a GTFS feed into its transit network.
 use async_trait::async_trait;
 use cityloom_transitmodel::{Feed, LatestVersion, NewVersion, VersionMeta};
 use sha2::{Digest, Sha256};

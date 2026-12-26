@@ -1,4 +1,5 @@
-//! Transit data as CityLoom keeps it: the chosen feeds, their versions and how long they stay. No network, no storage.
+//! Transit data as CityLoom keeps it: the chosen feeds, their versions and how long they stay; and the transit network
+//! read from a feed. No I/O.
 use time::{Date, OffsetDateTime};
 
 pub mod schedule;

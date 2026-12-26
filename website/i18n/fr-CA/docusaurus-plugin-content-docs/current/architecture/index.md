@@ -255,8 +255,11 @@ seule fois toute la région métropolitaine et découpe le réseau (`cityloom_st
 télécharge et dans lesquelles il découpe un lieu. Les rues d’une autre ville sont importées par le serveur à la première
 demande, avec le même importateur. L’importateur a son propre lecteur de fichiers et ses propres règles pour les voies et
 pour la rencontre des rues. Il est derrière la fonctionnalité `import` de `cityloom_streetmodel_builder`, que le serveur
-utilise, et n’atteint jamais le navigateur. Le serveur, `cityloom_api`, et le travailleur, `cityloom_worker`, ne sont pas construits en WebAssembly; ce qu’ils partagent, la base de données, ses migrations, le chiffrement et les règles sur ce qui est conservé, est dans `cityloom_store`. [Organisation du
-dépôt](../project-layout.md#les-caisses) énumère toutes les caisses.
+utilise, et n’atteint jamais le navigateur. Le serveur, `cityloom_api`, et le travailleur, `cityloom_worker`, ne sont pas construits en WebAssembly; ce qu’ils partagent, la base de données, ses migrations, le chiffrement et les règles sur ce qui est conservé, est dans `cityloom_store`.
+Les données de transport en commun ont deux caisses à elles, dans `crates/transit/` : `cityloom_transitmodel` (les flux
+et leurs versions tels qu’ils sont conservés, et le réseau de transport en commun lu d’un flux) et
+`cityloom_transitmodel_builder` (qui va chercher les flux et transforme aussi un flux GTFS en ce réseau).
+[Organisation du dépôt](../project-layout.md#les-caisses) énumère toutes les caisses.
 
 Comment les caisses dépendent les unes des autres, hors de leurs tests (une flèche se lit « dépend de ») :
 

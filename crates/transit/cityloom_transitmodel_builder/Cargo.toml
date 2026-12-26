@@ -2,7 +2,7 @@
 name = "cityloom_transitmodel_builder"
 version = "0.1.0"
 edition = "2024"
-description = "Fetches the chosen transit feeds: their latest versions from Transitland, the files from the agencies."
+description = "Fetches the chosen transit feeds: their latest versions from Transitland, the files from the agencies; and transforms a GTFS feed into its transit network."
 
 [dependencies]
 cityloom_transitmodel = { path = "../cityloom_transitmodel" }
