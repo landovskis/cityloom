@@ -1,6 +1,8 @@
 //! The GTFS transform, against small feeds of `support`.
 mod support;
 
+use std::io::Write;
+
 use cityloom_transitmodel::schedule::{Schedule, ScheduledPattern, Stop};
 use cityloom_transitmodel::{Agency, Period, Route};
 use cityloom_transitmodel_builder::gtfs::{self, GtfsError};
@@ -396,4 +398,53 @@ fn an_unwritable_scratch_directory_is_not_the_feeds_fault() {
     assert_eq!(gtfs::transform(&zip, &zip, MONDAY), Err(GtfsError::Scratch), "the scratch directory is a file");
     assert_eq!(gtfs::transform(dir.path(), dir.path(), MONDAY), Err(GtfsError::Scratch), "a zip our disk cannot read");
     assert_eq!(gtfs::transform(&dir.path().join("gone.zip"), dir.path(), MONDAY), Err(GtfsError::Scratch));
+}
+
+#[test]
+fn a_trip_that_names_no_shape_has_none() {
+    let mut files = Files::new();
+    files.ab("WK", "T1", 8 * H);
+    files.set("shapes.txt", "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\n,9.0,9.0,1\n");
+    assert!(only_pattern(&files.schedule()).pattern.shape.is_empty());
+}
+
+#[test]
+fn a_compressed_feed_reads_as_a_stored_one() {
+    let mut files = Files::new();
+    for i in 0..200 {
+        files.ab("WK", &format!("T{i:03}"), 8 * H + i);
+    }
+    let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let deflated = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    for (name, content) in &files.0 {
+        writer.start_file(name.as_str(), deflated).expect("an entry");
+        writer.write_all(content).expect("written");
+    }
+    let bytes = writer.finish().expect("a zip").into_inner();
+    assert!(bytes.len() < files.zip().len(), "it is compressed");
+    assert_eq!(transform_bytes(&bytes, MONDAY), Ok(files.schedule()));
+}
+
+#[test]
+fn a_damaged_entry_is_the_feeds_fault() {
+    let mut files = Files::new();
+    files.ab("WK", "T1", 8 * H);
+    let mut bytes = files.zip();
+    // A changed letter of a stop's name, so the entry no longer has its checksum.
+    let at = bytes.windows(5).position(|window| window == b"Bravo").expect("the name");
+    bytes[at] = b'b';
+    assert_eq!(transform_bytes(&bytes, MONDAY).err(), Some(GtfsError::Malformed { file: "stops.txt".into() }));
+}
+
+#[test]
+fn refuses_a_bad_date_a_zero_headway_and_a_feed_with_no_calendar() {
+    let mut files = Files::new();
+    files.ab("WK", "T1", 8 * H).set("calendar_dates.txt", "service_id,date,exception_type\nWK,2026-01-07,1\n");
+    assert_eq!(files.result().err(), Some(GtfsError::BadDate { file: "calendar_dates.txt".into(), value: "2026-01-07".into() }));
+
+    files.without("calendar_dates.txt").set("frequencies.txt", "trip_id,start_time,end_time,headway_secs\nT1,07:00:00,08:00:00,0\n");
+    assert_eq!(files.result().err(), Some(GtfsError::Malformed { file: "frequencies.txt".into() }));
+
+    files.without("frequencies.txt").without("calendar.txt");
+    assert_eq!(files.result().err(), Some(GtfsError::MissingFile("calendar.txt".into())));
 }

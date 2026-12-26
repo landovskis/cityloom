@@ -344,7 +344,9 @@ pub(super) fn trips(zip: &mut Zip, routes: &[Route], shape_ids: &[String]) -> Re
                 service_index.insert(name.to_string(), index);
                 index
             });
-            let shape = shape_ids.binary_search_by(|known| known.as_str().cmp(opt_cell(r, shape))).ok().map(|index| index as u32);
+            // A trip that names no shape has none, whatever `shapes.txt` holds under an empty id.
+            let shape = Some(opt_cell(r, shape)).filter(|id| !id.is_empty());
+            let shape = shape.and_then(|id| shape_ids.binary_search_by(|known| known.as_str().cmp(id)).ok()).map(|index| index as u32);
             Trip { route: route as u32, service, direction, shape }
         });
         list.push((cell(r, trip).to_string(), kept));
