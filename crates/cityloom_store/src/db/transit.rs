@@ -25,6 +25,7 @@ impl TransitRepo for PgJobs {
     }
 
     async fn store(&self, version: NewVersion) -> Result<(), TransitError> {
+        let body = tokio::fs::read(&version.body).await.map_err(|_| TransitError::Store)?;
         sqlx::query(
             "insert into transit_feed_versions (id, feed_id, transitland_sha1, sha256, fetched_at, source_url, byte_size, body) \
              values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (feed_id, transitland_sha1) do nothing",
@@ -35,8 +36,8 @@ impl TransitRepo for PgJobs {
         .bind(&version.sha256)
         .bind(version.fetched_at)
         .bind(&version.source_url)
-        .bind(version.body.len() as i64)
-        .bind(&version.body)
+        .bind(version.byte_size)
+        .bind(&body)
         .execute(&self.pool)
         .await
         .map(|_| ())
