@@ -6,7 +6,7 @@ mod keys;
 mod snapshot;
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
@@ -38,6 +38,18 @@ enum Command {
         #[arg(long, default_value_t = 3)]
         show: usize,
     },
+}
+
+/// `command` with each of its paths read from `caller`, the folder `bazel run` was typed in: the program itself runs in a
+/// folder of Bazel's.
+fn from_caller(mut command: Command, caller: Option<&Path>) -> Command {
+    let Some(caller) = caller else { return command };
+    let join = |path: &mut PathBuf| *path = caller.join(&*path);
+    match &mut command {
+        Command::Save { folder, inputs } => std::iter::once(folder).chain(inputs).for_each(join),
+        Command::Check { folder, tolerance_m: _, show: _ } => join(folder),
+    }
+    command
 }
 
 /// What was found of one file, in words: a line for it, then how many places differ in each way, with the first `show`.
@@ -89,7 +101,8 @@ fn run(command: Command) -> Result<bool, String> {
 }
 
 fn main() -> ExitCode {
-    match run(Cli::parse().command) {
+    let caller = std::env::var_os("BUILD_WORKING_DIRECTORY").map(PathBuf::from);
+    match run(from_caller(Cli::parse().command, caller.as_deref())) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(error) => {
@@ -126,6 +139,17 @@ mod tests {
     #[test]
     fn a_file_that_could_not_be_checked_says_why() {
         assert_eq!(words("bad.osm", &Err("it cannot be imported: no".into()), 3), "FAILED   bad.osm: it cannot be imported: no\n");
+    }
+
+    #[test]
+    fn a_relative_path_is_read_from_where_the_command_was_typed() {
+        let caller = Some(Path::new("/w/sub"));
+        let save = Command::Save { folder: "snapshot".into(), inputs: vec!["a.osm".into(), "/abs/b.osm".into()] };
+        let Command::Save { folder, inputs } = from_caller(save, caller) else { panic!("not save") };
+        assert_eq!((folder, inputs), ("/w/sub/snapshot".into(), vec!["/w/sub/a.osm".into(), "/abs/b.osm".into()]));
+        let check = Command::Check { folder: "snapshot".into(), tolerance_m: 0.01, show: 1 };
+        let Command::Check { folder, .. } = from_caller(check, caller) else { panic!("not check") };
+        assert_eq!(folder, PathBuf::from("/w/sub/snapshot"));
     }
 
     #[test]

@@ -189,6 +189,40 @@ def _test(lib, crate_name, compile_data, deps, rustc_env = {}, replaced = {}, **
         **kwargs
     )
 
+def cityloom_example(name, lib, root, deps = []):
+    """An example of a package as a program, to `bazel run`: compiled as the tests are, with the dev-dependencies.
+
+    Args:
+        name: The target. Not the example's own name, which its tests have.
+        lib: The package's library, one of this package from the hub `crates`.
+        root: The example's main.rs. Its sources are the .rs files of that folder.
+        deps: The crates of crates/ it depends on beside the library's.
+    """
+    library = native.existing_rule(lib.removeprefix(":"))
+    third_party = _HUBS["crates"]
+    package = native.package_name()
+    rust_binary(
+        name = name,
+        # The dev-dependencies are what tests may use, and so is this.
+        testonly = True,
+        srcs = native.glob([root.rsplit("/", 1)[0] + "/**/*.rs"]),
+        aliases = third_party.aliases(
+            normal = True,
+            normal_dev = True,
+            proc_macro = True,
+            proc_macro_dev = True,
+            package_name = package,
+        ),
+        crate_features = _list(library["crate_features"]),
+        crate_root = root,
+        edition = library["edition"],
+        proc_macro_deps = _list(library["proc_macro_deps"]) +
+                          third_party.all_crate_deps(proc_macro_dev = True, package_name = package),
+        rustc_env = library["rustc_env"],
+        rustc_env_files = _list(library["rustc_env_files"]),
+        deps = [lib] + _list(library["deps"]) + third_party.all_crate_deps(normal_dev = True, package_name = package) + deps,
+    )
+
 def cityloom_unit_test(name, lib, data = [], compile_data = [], deps = [], replaced = {}, env_inherit = [], size = "medium"):
     """The tests in a library's own sources, as `cargo test` runs them.
 

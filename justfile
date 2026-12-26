@@ -156,29 +156,43 @@ sonar-reports:
     cargo llvm-cov --workspace --exclude cityloom_api --exclude cityloom_store --exclude cityloom_worker --lcov --output-path target/sonar/lcov.info
     cargo clippy --workspace --message-format=json -- --cap-lints warn > target/sonar/clippy.json
 
+# The data recipes run where they are typed (`no-cd`), so that a relative path given to one is read from that folder:
+# the program gets it from Bazel (BUILD_WORKING_DIRECTORY) and finds the repository the same way.
+data_tool := "bazel run -c opt //crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder --"
+parity := "bazel run -c opt //crates/streets/cityloom_streetmodel_builder:network_parity_program --"
+snapshot := quote(justfile_directory() / "data/importer-snapshot")
+fixtures := quote(justfile_directory() / "crates/streets/cityloom_streetmodel_builder/tests/importer") + " " + quote(justfile_directory() / "tests/e2e/fixtures")
+
 # Make a city's data, as its config cities/<city>.toml says (`just prepare montreal`; without a city, the known ones are listed): download its extract into data/ if it is not there, keep its roads (needs osmium-tool), import them once into the whole area's network, cut that along the city's grid into network tiles (`<x>_<y>.json`) in the city's folder of web/data (`metro` for Montréal, else `metro-<city>`) and pack them into data/<city>.citymodel. `--refresh` downloads a newer extract; `--extract <path>` reads another file instead. Runs `cityloom_streetmodel_builder prepare`; arguments go to it.
+[no-cd]
 prepare *args:
-    cargo run --release -q -p cityloom_streetmodel_builder -- prepare {{args}}
+    {{data_tool}} prepare {{args}}
 
 # Make a region's list of places and the roads near each, in data/<region>, as its config regions/<region>.toml says (`just places metro-areas`, Canada's metropolitan areas; needs osmium-tool). One province at a time: its extract (data/<its name>, downloaded if it is not there; `--refresh` downloads a newer one), listing the places inside a city's metropolitan area (the grid, or `listed`, of cities/). A place in a pre-built city's grid gets no roads of its own: its tiles hold them. `--discard-extracts` deletes each extract once read, but those a city is made from. Runs `cityloom_streetmodel_builder places`; arguments go to it.
+[no-cd]
 places *args:
-    cargo run --release -q -p cityloom_streetmodel_builder -- places {{args}}
+    {{data_tool}} places {{args}}
 
 # Pack a city's network tiles, in its folder of web/data, into data/<city>.citymodel (`just pack montreal`; `just prepare` does it as its last step): one tar with a SHA-256 index that the server unpacks at start-up (CITYLOOM_AREAS). Tiles of another grid than the city's are refused. Arguments go to `cityloom_streetmodel_builder pack`; without a city it needs --area, --out, --metro and --source.
+[no-cd]
 pack *args:
-    cargo run --release -q -p cityloom_streetmodel_builder -- pack {{args}}
+    {{data_tool}} pack {{args}}
 
 # Keep what the importer makes now of OSM files (XML or PBF, or folders of them; the repository's own by default) in data/importer-snapshot, for `just importer-check` to compare with after a change of the importer. A snapshot is not written over: remove the folder first.
+[no-cd]
 importer-snapshot *inputs:
-    cargo run --release -q -p cityloom_streetmodel_builder --example network_parity -- save data/importer-snapshot {{ if inputs == "" { "crates/streets/cityloom_streetmodel_builder/tests/importer tests/e2e/fixtures" } else { inputs } }}
+    {{parity}} save {{snapshot}} {{ if inputs == "" { fixtures } else { inputs } }}
 
 # Import the files of data/importer-snapshot again and say what differs (roads, lanes, junctions, the keys of the edits); fails when anything does. `--tolerance-m 0.05` allows positions to be farther apart than 1 cm, `--show 20` shows more of each kind.
+[no-cd]
 importer-check *args:
-    cargo run --release -q -p cityloom_streetmodel_builder --example network_parity -- check data/importer-snapshot {{args}}
+    {{parity}} check {{snapshot}} {{args}}
 
 # Serve the pages at http://127.0.0.1:8137/ (build first). The server answers range requests, as the map's tiles need.
+# It is the server without the test provider, and runs in the workspace (`bazel run` would start it in a folder of
+# Bazel's), so that `web/` and a relative CITYLOOM_AREAS, DATA_ROOT or CITYLOOM_PLACES are read from there.
 serve:
-    cargo run -p cityloom_api
+    bazel run --run_under="cd {{quote(justfile_directory())}} && exec" //crates/cityloom_api:cityloom_api_release
 
 # Install the documentation site's packages (once; `just setup` does not).
 setup-docs:
@@ -198,5 +212,5 @@ deploy:
 
 # Remove build output.
 clean:
-    cargo clean
+    bazel clean
     rm -rf web/pkg tests/e2e/test-results tests/e2e/playwright-report
