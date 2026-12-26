@@ -1,7 +1,9 @@
 //! Turns a GTFS feed (a zip on disk) into its transit network: the bus routes, their service patterns, service days
-//! and trips, the stops and the departures of each period. The zip is read as a stream and `stop_times.txt` is split into bucket files by
-//! trip, so memory grows with the trips, stops, patterns and shapes, not with the size of the zip or of
-//! `stop_times.txt`. It blocks, so it is run on a blocking thread.
+//! and trips, the stops and the departures of each period. The zip is read as a stream and `stop_times.txt` is split
+//! into bucket files by trip, of which one at a time is held. Memory grows with the trips, stops, shapes, service dates,
+//! frequencies and patterns, with each pattern's distinct timings times its stops (all the rows of `stop_times.txt`
+//! when no two trips keep the same time) and with one bucket; [`Limits`] bounds what a feed can ask for. It blocks, so
+//! it is run on a blocking thread.
 use std::path::Path;
 
 use cityloom_transitmodel::{Feed, TransitNetwork};
@@ -33,15 +35,45 @@ pub enum GtfsError {
     Duplicate { file: String, id: String },
     #[error("the stop {stop_id} has no coordinates")]
     MissingCoordinates { stop_id: String },
+    #[error("{file} holds more than is read from a feed")]
+    TooLarge { file: String },
     #[error("our own disk failed")]
     Scratch,
 }
 
-/// The transit network of `feed`, read from its file at `zip`, with service counted on dates chosen from `from`, the day
-/// the feed was fetched. `scratch` is a directory of this call's alone; the same zip and date always give the same
-/// network.
+/// The most bytes of an id or a name that is kept.
+pub const TEXT_CAP: usize = 512;
+
+/// The most read from a feed, well above a large city's: the zip may unpack to any size.
+/// A feed past one is refused as `TooLarge`.
+#[derive(Debug, Clone, Copy)]
+pub struct Limits {
+    /// The unpacked bytes of one file.
+    pub file_bytes: u64,
+    /// The rows of one file other than `stop_times.txt`.
+    pub rows: usize,
+    /// The rows of `stop_times.txt`.
+    pub stop_time_rows: usize,
+    /// The rows of `stop_times.txt` of one trip.
+    pub trip_calls: u32,
+}
+
+impl Default for Limits {
+    fn default() -> Limits {
+        Limits { file_bytes: 4 << 30, rows: 5_000_000, stop_time_rows: 50_000_000, trip_calls: 5_000 }
+    }
+}
+
+/// [`transform_within`] the default limits.
 pub fn transform(zip: &Path, scratch: &Path, from: Date, feed: &Feed) -> Result<TransitNetwork, GtfsError> {
-    let mut zip = read::open_zip(zip)?;
+    transform_within(zip, scratch, from, feed, &Limits::default())
+}
+
+/// The transit network of `feed`, read from its file at `zip`, with service counted on dates chosen from `from`, the day
+/// the feed was fetched. The files written under the directory `scratch` are removed before it returns; the same zip and
+/// date always give the same network.
+pub fn transform_within(zip: &Path, scratch: &Path, from: Date, feed: &Feed, limits: &Limits) -> Result<TransitNetwork, GtfsError> {
+    let mut zip = read::open_zip(zip, *limits)?;
     let mut routes = read::bus_routes(&mut zip)?;
     let agencies = read::agencies_of(&mut zip, &mut routes)?;
     let calendar = read::calendar(&mut zip)?;
@@ -49,7 +81,9 @@ pub fn transform(zip: &Path, scratch: &Path, from: Date, feed: &Feed) -> Result<
     let stops = read::stops(&mut zip)?;
     let shape_ids = read::shape_ids(&mut zip)?;
     let trips = read::trips(&mut zip, &routes, &shape_ids)?;
-    let buckets = read::stop_times(&mut zip, scratch, &stops, &trips)?;
+    // Removed with all it holds when it goes out of scope, whatever the result.
+    let own = tempfile::tempdir_in(scratch).map_err(patterns::scratch_failed)?;
+    let buckets = read::stop_times(&mut zip, own.path(), &stops, &trips)?;
     let folded = patterns::fold(buckets, &trips, &frequencies)?;
     let shapes = read::shapes(&mut zip, &shape_ids, &folded.used_shapes())?;
     let stops = read::used_stops(&stops, &folded.used_stops())?;

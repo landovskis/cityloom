@@ -90,13 +90,11 @@ pub fn transform_bytes(bytes: &[u8], from: Date) -> Result<TransitNetwork, GtfsE
     let scratch = dir.path().join("scratch");
     std::fs::create_dir(&scratch).expect("a scratch directory");
     let result = gtfs::transform(&zip, &scratch, from, &feed());
-    if result.is_ok() {
-        assert_eq!(left_in(&scratch), 0, "no scratch file is left");
-    }
+    assert_eq!(left_in(&scratch), 0, "no scratch file is left");
     result
 }
 
-fn left_in(dir: &Path) -> usize {
+pub fn left_in(dir: &Path) -> usize {
     std::fs::read_dir(dir).expect("the scratch directory").count()
 }
 

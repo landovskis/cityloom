@@ -5,8 +5,8 @@ use std::io::Write;
 
 use cityloom_transitmodel::schedule::{ServiceDay, ServicePattern, Stop, TransitNetwork, Weekly};
 use cityloom_transitmodel::{Agency, Headway, Period, Route, Trip};
-use cityloom_transitmodel_builder::gtfs::{self, GtfsError};
-use support::{CAL, Files, H, MONDAY, feed, transform_bytes};
+use cityloom_transitmodel_builder::gtfs::{self, GtfsError, Limits};
+use support::{CAL, Files, H, MONDAY, feed, left_in, transform_bytes};
 use time::Date;
 use time::macros::date;
 
@@ -106,7 +106,7 @@ fn pattern_shape_follows_shapes_txt() {
     files.append("stop_times.txt", "T1,08:00:00,08:00:00,A,1\nT1,08:10:00,08:10:00,B,2\n");
     files.set("shapes.txt", "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\nS1,45.2,-73.2,3\nS1,45.0,-73.0,1\nS1,45.1,-73.1,2\nS9,50.0,-70.0,1\n");
     let feed = files.network();
-    assert_eq!(only_pattern(&feed).shape, [(45.0, -73.0), (45.1, -73.1), (45.2, -73.2)]);
+    assert_eq!(only_pattern(&feed).shape[..], [(45.0, -73.0), (45.1, -73.1), (45.2, -73.2)]);
 
     let mut plain = Files::new();
     plain.ab("WK", "T1", 8 * H);
@@ -428,7 +428,7 @@ fn a_shape_comes_from_the_lowest_trip_id_that_has_one() {
     }
     files.set("trips.txt", &trips);
     files.set("shapes.txt", "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\nS2,2.0,2.0,1\nS3,3.0,3.0,1\n");
-    assert_eq!(only_pattern(&files.network()).shape, [(2.0, 2.0)]);
+    assert_eq!(only_pattern(&files.network()).shape[..], [(2.0, 2.0)]);
 }
 
 #[test]
@@ -762,4 +762,74 @@ fn added_and_removed_dates_are_sorted_and_the_last_row_of_a_date_wins() {
         ..weekdays(vec![trip_at("T1", 8 * H, 0)])
     };
     assert_eq!(only_pattern(&files.network()).service_days, [day]);
+}
+
+/// The files read into their network under `limits`; no scratch file may be left, whatever the result.
+fn within(files: &Files, limits: &Limits) -> Result<TransitNetwork, GtfsError> {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let zip = dir.path().join("feed.zip");
+    std::fs::write(&zip, files.zip()).expect("the zip is written");
+    let scratch = dir.path().join("scratch");
+    std::fs::create_dir(&scratch).expect("a scratch directory");
+    let result = gtfs::transform_within(&zip, &scratch, MONDAY, &feed(), limits);
+    assert_eq!(left_in(&scratch), 0, "no scratch file is left");
+    result
+}
+
+fn too_large(file: &str) -> Option<GtfsError> {
+    Some(GtfsError::TooLarge { file: file.into() })
+}
+
+#[test]
+fn a_shape_is_held_once_for_the_patterns_that_use_it() {
+    let mut files = Files::new();
+    files.set("trips.txt", "route_id,service_id,trip_id,direction_id,shape_id\nR1,WK,T1,0,S1\nR1,WK,T2,1,S1\n");
+    files.append("stop_times.txt", "T1,06:00:00,06:00:00,A,1\nT2,07:00:00,07:00:00,B,1\n");
+    files.set("shapes.txt", "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\nS1,45.0,-73.0,1\n");
+    let network = files.network();
+    let patterns = patterns(&network);
+    assert_eq!(patterns.len(), 2);
+    assert!(std::sync::Arc::ptr_eq(&patterns[0].shape, &patterns[1].shape));
+}
+
+#[test]
+fn an_id_or_name_over_the_cap_is_refused() {
+    let long = "x".repeat(gtfs::TEXT_CAP + 1);
+    let cases: [(&str, String); 5] = [
+        ("agency.txt", format!("agency_id,agency_name\nA1,{long}\n")),
+        ("routes.txt", format!("route_id,agency_id,route_long_name,route_type\nR1,A1,{long},3\n")),
+        ("stops.txt", format!("stop_id,stop_name,stop_lat,stop_lon\nA,{long},45.0,-73.0\nB,Bravo,45.1,-73.1\n")),
+        ("trips.txt", format!("route_id,service_id,trip_id\nR1,WK,T1\nR1,WK,{long}\n")),
+        ("trips.txt", format!("route_id,service_id,trip_id\nR1,WK,T1\nR1,{long},T2\n")),
+    ];
+    for (file, content) in cases {
+        let mut files = Files::new();
+        files.ab("WK", "T1", 6 * H);
+        files.set(file, &content);
+        assert_eq!(files.result().err(), too_large(file), "{file}");
+    }
+    let most = "x".repeat(gtfs::TEXT_CAP);
+    let mut files = Files::new();
+    files.ab("WK", "T1", 6 * H);
+    files.set("routes.txt", &format!("route_id,agency_id,route_long_name,route_type\nR1,A1,{most},3\n"));
+    assert_eq!(files.network().routes[0].long_name, most);
+}
+
+#[test]
+fn a_feed_over_a_limit_is_refused() {
+    let mut files = Files::new();
+    files.ab("WK", "T1", 6 * H);
+    assert!(within(&files, &Limits::default()).is_ok());
+    // stop_times.txt has two rows, stops.txt three.
+    let exact = Limits { stop_time_rows: 2, rows: 3, trip_calls: 2, ..Limits::default() };
+    assert!(within(&files, &exact).is_ok());
+    assert_eq!(within(&files, &Limits { stop_time_rows: 1, ..exact }).err(), too_large("stop_times.txt"));
+    assert_eq!(within(&files, &Limits { rows: 2, ..exact }).err(), too_large("stops.txt"));
+    assert_eq!(within(&files, &Limits { trip_calls: 1, ..exact }).err(), too_large("stop_times.txt"));
+    let size = files.0["stop_times.txt"].len() as u64;
+    let largest = files.0.values().map(|content| content.len() as u64).max().expect("files");
+    assert!(within(&files, &Limits { file_bytes: largest, ..Limits::default() }).is_ok());
+    files.append("stop_times.txt", &"\n".repeat(largest as usize));
+    assert!(size < largest + 1);
+    assert_eq!(within(&files, &Limits { file_bytes: largest, ..Limits::default() }).err(), too_large("stop_times.txt"));
 }

@@ -1,4 +1,5 @@
-//! The transform's memory does not grow with the rows of `stop_times.txt`, nor as patterns times dates. The allocator
+//! The transform's memory does not grow with the rows of `stop_times.txt` when trips share their timings, nor as
+//! patterns times dates. The allocator
 //! counts everything the program holds, so each test takes its turn.
 mod support;
 

@@ -32,7 +32,8 @@ pub struct ServicePattern {
     pub id: String,
     pub direction: u8,
     pub stops: Vec<String>,
-    pub shape: Vec<(f64, f64)>,
+    /// One list, shared by the patterns that follow the same shape.
+    pub shape: Arc<[(f64, f64)]>,
     /// The departures from the first stop inside each period on its sampled date, in `Period::ALL` order.
     pub departures: [u32; 6],
     /// Each timing of the trips, once, in the order of their first use by the trips in id order, whatever their

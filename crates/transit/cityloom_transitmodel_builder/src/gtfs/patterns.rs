@@ -1,9 +1,10 @@
 //! The bucket files the stop times are split into, and the folding of each trip into its pattern.
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::File;
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::hash::{BuildHasher, RandomState};
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use cityloom_transitmodel::{DayKind, Headway, Period, Route, SampledDates, ServiceDay, ServicePattern, Stop, Timing, Trip};
 
@@ -63,12 +64,17 @@ impl Call {
     }
 }
 
-fn scratch_failed(_: io::Error) -> GtfsError {
+pub(super) fn scratch_failed(error: io::Error) -> GtfsError {
+    tracing::error!(%error, "the scratch directory failed");
     GtfsError::Scratch
 }
 
 /// The bucket files being written; a trip's calls all go to one, in the order pushed.
-pub(super) struct Buckets(Vec<(PathBuf, BufWriter<File>)>);
+pub(super) struct Buckets {
+    files: Vec<(PathBuf, BufWriter<File>)>,
+    /// Keyed anew for each transform, so that a feed cannot choose ids that all fall in one bucket.
+    hasher: RandomState,
+}
 
 impl Buckets {
     pub fn create(scratch: &Path) -> Result<Buckets, GtfsError> {
@@ -79,14 +85,12 @@ impl Buckets {
                 Ok((path, BufWriter::new(file)))
             })
             .collect::<Result<_, _>>()
-            .map(Buckets)
+            .map(|files| Buckets { files, hasher: RandomState::new() })
     }
 
     pub fn push(&mut self, trip_id: &str, call: &Call) -> Result<(), GtfsError> {
-        let mut hasher = DefaultHasher::new();
-        trip_id.hash(&mut hasher);
-        let bucket = (hasher.finish() % BUCKETS as u64) as usize;
-        self.0[bucket].1.write_all(&call.to_bytes()).map_err(scratch_failed)
+        let bucket = (self.hasher.hash_one(trip_id) % BUCKETS as u64) as usize;
+        self.files[bucket].1.write_all(&call.to_bytes()).map_err(scratch_failed)
     }
 }
 
@@ -153,7 +157,7 @@ pub(super) struct Patterns(BTreeMap<Key, Folded>);
 pub(super) fn fold(buckets: Buckets, trips: &Trips, frequencies: &HashMap<String, Vec<Headway>>) -> Result<Patterns, GtfsError> {
     let mut patterns = Patterns(BTreeMap::new());
     let mut paths = Vec::with_capacity(BUCKETS);
-    for (path, mut writer) in buckets.0 {
+    for (path, mut writer) in buckets.files {
         writer.flush().map_err(scratch_failed)?;
         paths.push(path);
     }
@@ -226,7 +230,7 @@ impl Patterns {
         routes: &mut [Route],
         services: &[String],
         stops: &BTreeMap<u32, Stop>,
-        shapes: &HashMap<u32, Vec<(f64, f64)>>,
+        shapes: &HashMap<u32, Arc<[(f64, f64)]>>,
         calendar: &Calendar,
         dates: SampledDates,
     ) {
