@@ -1,11 +1,12 @@
 //! The weekly run of the transit feeds' refresh: when it runs and that the purge follows. The refresh itself is tested
 //! in `cityloom_transitmodel_builder`.
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use cityloom_store::clock::FixedClock;
-use cityloom_transitmodel::{Feed, LatestVersion, NewVersion, VersionMeta, retention_cutoff};
+use cityloom_transitmodel::{Feed, LatestVersion, NewVersion, TransitNetwork, VersionMeta, retention_cutoff};
 use cityloom_transitmodel_builder::spool::{Download, Spool};
 use cityloom_transitmodel_builder::{TransitError, TransitRepo, TransitlandApi};
 use cityloom_worker::transit::spawn_refresh;
@@ -58,6 +59,18 @@ impl TransitRepo for Memory {
     }
     async fn list(&self, _: &str) -> Result<Vec<VersionMeta>, TransitError> {
         Ok(Vec::new())
+    }
+    async fn to_load(&self, _: &str, _: i32) -> Result<Option<String>, TransitError> {
+        unimplemented!("a refresh does not load")
+    }
+    async fn read(&self, _: &str, _: &str, _: &Path) -> Result<(), TransitError> {
+        unimplemented!("a refresh does not load")
+    }
+    async fn save_schedule(&self, _: &str, _: &str, _: i32, _: OffsetDateTime, _: &TransitNetwork) -> Result<(), TransitError> {
+        unimplemented!("a refresh does not load")
+    }
+    async fn save_refusal(&self, _: &str, _: &str, _: i32, _: OffsetDateTime, _: &str) -> Result<(), TransitError> {
+        unimplemented!("a refresh does not load")
     }
 }
 

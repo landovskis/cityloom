@@ -1,0 +1,353 @@
+//! The schedule tables of the Postgres `TransitRepo`: needs `DATABASE_URL`, like the other `*_db` tests.
+use std::sync::Arc;
+
+use cityloom_store::db::PgJobs;
+use cityloom_transitmodel::{
+    Agency, Feed, Headway, NewVersion, Route, SampledDates, ServiceDay, ServicePattern, Stop, TransitNetwork, Trip, Weekly, retention_cutoff,
+};
+use cityloom_transitmodel_builder::spool::Spool;
+use cityloom_transitmodel_builder::{TransitError, TransitRepo};
+use sqlx::{PgPool, Row};
+use time::macros::date;
+use time::{Date, Duration, OffsetDateTime};
+
+fn t0() -> OffsetDateTime {
+    OffsetDateTime::from_unix_timestamp(1_800_000_000).unwrap()
+}
+
+async fn store(r: &PgJobs, feed: &str, sha1: &str, fetched_at: OffsetDateTime, body: &[u8]) {
+    let mut spool = Spool::new(body.len() as u64).unwrap();
+    spool.push(body).unwrap();
+    let download = spool.finish().unwrap();
+    r.store(NewVersion {
+        feed_id: feed.into(),
+        transitland_sha1: sha1.into(),
+        sha256: format!("sha256-of-{sha1}"),
+        fetched_at,
+        source_url: format!("https://agency.example/{feed}.zip"),
+        body: download.file.to_path_buf(),
+        byte_size: body.len() as i64,
+    })
+    .await
+    .unwrap();
+}
+
+const WEEKDAYS: [bool; 7] = [true, true, true, true, true, false, false];
+
+/// The service `WK`, with its calendar row and its exceptions.
+fn weekday_day(trips: Vec<Trip>) -> ServiceDay {
+    ServiceDay {
+        service_id: "WK".into(),
+        weekly: Some(Weekly { days: WEEKDAYS, start: date!(2026 - 01 - 05), end: date!(2026 - 12 - 31) }),
+        added: Arc::from([date!(2026 - 07 - 04)]),
+        removed: Arc::from([date!(1999 - 12 - 31), date!(2026 - 02 - 02)]),
+        trips,
+    }
+}
+
+fn trip(id: &str, start: u32, timing: u32, headways: &[(u32, u32, u32)]) -> Trip {
+    let headways = headways.iter().map(|&(start, end, every)| Headway { start, end, every }).collect();
+    Trip { id: id.into(), start, timing, headways }
+}
+
+/// Two routes: `10` with a shape, a stop with no time and two trips sharing a timing; `20` with no shape, a service
+/// with no calendar row, the service `WK` again and a trip with headways. `tag` tells one network's names from
+/// another's.
+fn network(tag: &str) -> TransitNetwork {
+    let stop = |id: &str, lat: f64| Stop { id: id.into(), name: format!("{tag} {id}"), lat, lon: -73.5 };
+    let holidays = ServiceDay {
+        service_id: "HOL".into(),
+        weekly: None,
+        added: Arc::from([date!(2026 - 12 - 25)]),
+        removed: Arc::from([]),
+        trips: vec![trip("t4", 90_000, 0, &[])],
+    };
+    let ten = ServicePattern {
+        id: "10:0:0".into(),
+        direction: 0,
+        stops: vec!["a".into(), "b".into()],
+        shape: Arc::from([(45.5, -73.5), (45.6, -73.6)]),
+        departures: [30, 0, 0, 0, 0, 0],
+        timings: vec![vec![Some((-60, 0)), None], vec![Some((0, 0)), Some((600, 660))]],
+        service_days: vec![weekday_day(vec![trip("t1", 21_600, 0, &[]), trip("t2", 22_200, 0, &[]), trip("t3", 23_000, 1, &[])])],
+    };
+    let twenty = ServicePattern {
+        id: "20:1:0".into(),
+        direction: 1,
+        stops: vec!["b".into(), "a".into()],
+        shape: Arc::from([]),
+        departures: [0, 0, 0, 0, 30, 15],
+        timings: vec![vec![Some((0, 0)), Some((300, 300))]],
+        service_days: vec![holidays, weekday_day(vec![trip("t5", 25_200, 0, &[(25_200, 28_800, 600), (57_600, 61_200, 900)])])],
+    };
+    let route = |id: &str, pattern| Route {
+        id: id.into(),
+        agency_id: "ag".into(),
+        short_name: id.into(),
+        long_name: format!("{tag} line {id}"),
+        route_type: 3,
+        patterns: vec![pattern],
+    };
+    TransitNetwork {
+        feeds: vec![Feed { id: "f-a".into(), url: "https://agency.example/f-a.zip".into() }],
+        agencies: vec![Agency { id: "ag".into(), name: format!("{tag} agency") }],
+        routes: vec![route("10", ten), route("20", twenty)],
+        stops: vec![stop("a", 45.5), stop("b", 45.6)],
+        dates: SampledDates { weekday: Some(date!(2026 - 01 - 07)), saturday: Some(date!(2026 - 01 - 10)), sunday: None },
+    }
+}
+
+const TABLES: [&str; 12] = [
+    "transit_loads",
+    "transit_agencies",
+    "transit_routes",
+    "transit_stops",
+    "transit_patterns",
+    "transit_pattern_stops",
+    "transit_pattern_timings",
+    "transit_services",
+    "transit_service_dates",
+    "transit_trips",
+    "transit_trip_headways",
+    "transit_pattern_service",
+];
+
+/// The rows of a query of one text column.
+async fn texts(pool: &PgPool, query: &'static str) -> Vec<String> {
+    sqlx::query_scalar(query).fetch_all(pool).await.unwrap()
+}
+
+/// How many rows each table holds for the version.
+async fn counts(pool: &PgPool, feed: &str, sha1: &str) -> Vec<i64> {
+    let mut found = Vec::new();
+    for table in TABLES {
+        let query =
+            format!("select count(*) from {table} where version_id = (select id from transit_feed_versions where feed_id = $1 and transitland_sha1 = $2)");
+        found.push(sqlx::query_scalar(sqlx::AssertSqlSafe(query)).bind(feed).bind(sha1).fetch_one(pool).await.unwrap());
+    }
+    found
+}
+
+const FULL: [i64; 12] = [1, 1, 2, 2, 2, 4, 3, 2, 4, 5, 2, 12];
+const NONE: [i64; 12] = [0; 12];
+
+async fn save(r: &PgJobs, feed: &str, sha1: &str, loader_version: i32, network: &TransitNetwork) {
+    r.save_schedule(feed, sha1, loader_version, t0(), network).await.unwrap();
+}
+
+#[sqlx::test]
+async fn a_saved_schedule_is_read_back(pool: PgPool) {
+    let r = PgJobs::new(pool.clone());
+    store(&r, "f-a", "s1", t0(), b"PK").await;
+    save(&r, "f-a", "s1", 1, &network("x")).await;
+
+    assert_eq!(counts(&pool, "f-a", "s1").await, FULL);
+
+    let load = sqlx::query("select loader_version, loaded_at, weekday_date, saturday_date, sunday_date, failed_at, error from transit_loads")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(load.get::<i32, _>("loader_version"), 1);
+    assert_eq!(load.get::<Option<OffsetDateTime>, _>("loaded_at"), Some(t0()));
+    assert_eq!(load.get::<Option<Date>, _>("weekday_date"), Some(date!(2026 - 01 - 07)));
+    assert_eq!(load.get::<Option<Date>, _>("saturday_date"), Some(date!(2026 - 01 - 10)));
+    assert_eq!(load.get::<Option<Date>, _>("sunday_date"), None);
+    assert_eq!(load.get::<Option<OffsetDateTime>, _>("failed_at"), None);
+    assert_eq!(load.get::<Option<String>, _>("error"), None);
+
+    assert_eq!(texts(&pool, "select agency_id || '|' || name from transit_agencies").await, ["ag|x agency"]);
+    assert_eq!(
+        texts(&pool, "select concat_ws('|', route_id, agency_id, short_name, long_name, route_type) from transit_routes order by route_id").await,
+        ["10|ag|10|x line 10|3", "20|ag|20|x line 20|3"]
+    );
+    assert_eq!(
+        texts(&pool, "select concat_ws('|', stop_id, name, lat, lon) from transit_stops order by stop_id").await,
+        ["a|x a|45.5|-73.5", "b|x b|45.6|-73.5"]
+    );
+    assert_eq!(
+        texts(&pool, "select concat_ws('|', pattern_id, route_id, direction, shape_lats::text, shape_lons::text) from transit_patterns order by pattern_id")
+            .await,
+        ["10:0:0|10|0|{45.5,45.6}|{-73.5,-73.6}", "20:1:0|20|1|{}|{}"]
+    );
+    assert_eq!(
+        texts(&pool, "select concat_ws('|', pattern_id, seq, stop_id) from transit_pattern_stops order by pattern_id, seq").await,
+        ["10:0:0|0|a", "10:0:0|1|b", "20:1:0|0|b", "20:1:0|1|a"]
+    );
+    assert_eq!(
+        texts(&pool, "select concat_ws('|', pattern_id, timing, arrival_s::text, departure_s::text) from transit_pattern_timings order by pattern_id, timing")
+            .await,
+        ["10:0:0|0|{-60,NULL}|{0,NULL}", "10:0:0|1|{0,600}|{0,660}", "20:1:0|0|{0,300}|{0,300}"]
+    );
+    assert_eq!(
+        texts(&pool, "select concat_ws('|', service_id, coalesce(weekdays::text, '-'), coalesce(start_date::text, '-'), coalesce(end_date::text, '-')) from transit_services order by service_id").await,
+        ["HOL|-|-|-", "WK|{t,t,t,t,t,f,f}|2026-01-05|2026-12-31"]
+    );
+    assert_eq!(
+        texts(&pool, "select concat_ws('|', service_id, date, added) from transit_service_dates order by service_id, date").await,
+        ["HOL|2026-12-25|t", "WK|1999-12-31|f", "WK|2026-02-02|f", "WK|2026-07-04|t"]
+    );
+    assert_eq!(
+        texts(&pool, "select concat_ws('|', trip_id, pattern_id, timing, service_id, start_s) from transit_trips order by trip_id").await,
+        ["t1|10:0:0|0|WK|21600", "t2|10:0:0|0|WK|22200", "t3|10:0:0|1|WK|23000", "t4|20:1:0|0|HOL|90000", "t5|20:1:0|0|WK|25200"]
+    );
+    assert_eq!(
+        texts(&pool, "select concat_ws('|', trip_id, start_s, end_s, headway_s) from transit_trip_headways order by start_s").await,
+        ["t5|25200|28800|600", "t5|57600|61200|900"]
+    );
+    assert_eq!(
+        texts(
+            &pool,
+            "select concat_ws('|', pattern_id, period, trips, buses_per_hour) from transit_pattern_service where trips > 0 order by pattern_id, period"
+        )
+        .await,
+        ["10:0:0|weekday_morning_peak|30|10", "20:1:0|saturday|30|2", "20:1:0|sunday|15|1"]
+    );
+}
+
+#[sqlx::test]
+async fn a_schedule_larger_than_one_piece_of_the_copy_is_saved_whole(pool: PgPool) {
+    let r = PgJobs::new(pool.clone());
+    store(&r, "f-a", "s1", t0(), b"PK").await;
+    let mut many = network("x");
+    // Some 3 MiB of trips, and one shape of 2 MiB in a single field.
+    many.routes[0].patterns[0].service_days[0].trips = (0..40_000).map(|i| trip(&format!("many-{i:05}"), i, 0, &[])).collect();
+    many.routes[0].patterns[0].shape = (0..100_000).map(|i| (45.0, f64::from(i) / 100_000.0)).collect::<Vec<_>>().into();
+    save(&r, "f-a", "s1", 1, &many).await;
+    assert_eq!(counts(&pool, "f-a", "s1").await[9], 40_002);
+    let points: i32 = sqlx::query_scalar("select cardinality(shape_lons) from transit_patterns where pattern_id = '10:0:0'").fetch_one(&pool).await.unwrap();
+    assert_eq!(points, 100_000);
+}
+
+#[sqlx::test]
+async fn saving_replaces_the_feeds_older_schedule_and_no_other_feeds(pool: PgPool) {
+    let r = PgJobs::new(pool.clone());
+    store(&r, "f-a", "s1", t0(), b"PK").await;
+    store(&r, "f-b", "w1", t0(), b"PK").await;
+    save(&r, "f-a", "s1", 1, &network("one")).await;
+    save(&r, "f-b", "w1", 1, &network("other")).await;
+    store(&r, "f-a", "s2", t0() + Duration::days(7), b"PK").await;
+    save(&r, "f-a", "s2", 1, &network("two")).await;
+
+    assert_eq!(counts(&pool, "f-a", "s1").await, NONE);
+    assert_eq!(counts(&pool, "f-a", "s2").await, FULL);
+    assert_eq!(counts(&pool, "f-b", "w1").await, FULL);
+    assert_eq!(texts(&pool, "select name from transit_agencies order by name").await, ["other agency", "two agency"]);
+}
+
+#[sqlx::test]
+async fn a_schedule_that_cannot_be_saved_leaves_the_older_one(pool: PgPool) {
+    let r = PgJobs::new(pool.clone());
+    store(&r, "f-a", "s1", t0(), b"PK").await;
+    store(&r, "f-a", "s2", t0() + Duration::days(7), b"PK").await;
+    save(&r, "f-a", "s1", 1, &network("one")).await;
+
+    // A count that an int4 cannot hold is refused, never wrapped; it is found when most tables are already sent.
+    let mut huge = network("two");
+    huge.routes[1].patterns[0].departures[5] = u32::MAX;
+    assert_eq!(r.save_schedule("f-a", "s2", 1, t0(), &huge).await, Err(TransitError::Store));
+    // The database refuses a row.
+    let mut twice = network("two");
+    twice.stops.push(twice.stops[0].clone());
+    assert_eq!(r.save_schedule("f-a", "s2", 1, t0(), &twice).await, Err(TransitError::Store));
+    // There is no such version.
+    assert_eq!(r.save_schedule("f-a", "s3", 1, t0(), &network("two")).await, Err(TransitError::Store));
+
+    assert_eq!(counts(&pool, "f-a", "s1").await, FULL);
+    assert_eq!(counts(&pool, "f-a", "s2").await, NONE);
+    assert_eq!(r.to_load("f-a", 1).await.unwrap().as_deref(), Some("s2"));
+    save(&r, "f-a", "s2", 1, &network("two")).await;
+    assert_eq!(counts(&pool, "f-a", "s2").await, FULL);
+}
+
+#[sqlx::test]
+async fn a_refusal_keeps_the_older_schedule(pool: PgPool) {
+    let r = PgJobs::new(pool.clone());
+    store(&r, "f-a", "s1", t0(), b"PK").await;
+    save(&r, "f-a", "s1", 1, &network("one")).await;
+    store(&r, "f-a", "s2", t0() + Duration::days(7), b"PK").await;
+    r.save_refusal("f-a", "s2", 1, t0(), "the file is not a zip").await.unwrap();
+
+    assert_eq!(counts(&pool, "f-a", "s1").await, FULL);
+    let mut refused = NONE;
+    refused[0] = 1;
+    assert_eq!(counts(&pool, "f-a", "s2").await, refused);
+    let row = sqlx::query("select loader_version, loaded_at, failed_at, error from transit_loads where error is not null").fetch_one(&pool).await.unwrap();
+    assert_eq!(row.get::<i32, _>("loader_version"), 1);
+    assert_eq!(row.get::<Option<OffsetDateTime>, _>("loaded_at"), None);
+    assert_eq!(row.get::<Option<OffsetDateTime>, _>("failed_at"), Some(t0()));
+    assert_eq!(row.get::<String, _>("error"), "the file is not a zip");
+}
+
+#[sqlx::test]
+async fn a_refusal_whose_words_hold_a_nul_is_still_recorded(pool: PgPool) {
+    let r = PgJobs::new(pool.clone());
+    store(&r, "f-a", "s1", t0(), b"PK").await;
+    r.save_refusal("f-a", "s1", 1, t0(), "a time that is not one: 1\u{0}2").await.unwrap();
+    assert_eq!(texts(&pool, "select error from transit_loads").await, ["a time that is not one: 12"]);
+    assert_eq!(r.save_refusal("f-a", "s9", 1, t0(), "no such version").await, Err(TransitError::Store));
+}
+
+#[sqlx::test]
+async fn to_load_names_the_newest_unloaded_version(pool: PgPool) {
+    let r = PgJobs::new(pool);
+    assert_eq!(r.to_load("f-a", 1).await.unwrap(), None, "a feed with no version");
+    store(&r, "f-a", "s1", t0(), b"PK").await;
+    store(&r, "f-a", "s2", t0() + Duration::days(7), b"PK").await;
+    store(&r, "f-b", "w1", t0() + Duration::days(14), b"PK").await;
+    assert_eq!(r.to_load("f-a", 1).await.unwrap().as_deref(), Some("s2"), "the newest, of this feed");
+
+    save(&r, "f-a", "s2", 1, &network("x")).await;
+    assert_eq!(r.to_load("f-a", 1).await.unwrap(), None, "loaded; the older one is never asked for");
+    assert_eq!(r.to_load("f-a", 2).await.unwrap().as_deref(), Some("s2"), "a newer loader loads it again");
+
+    r.save_refusal("f-b", "w1", 1, t0(), "the file is not a zip").await.unwrap();
+    assert_eq!(r.to_load("f-b", 1).await.unwrap(), None);
+    assert_eq!(r.to_load("f-b", 2).await.unwrap().as_deref(), Some("w1"));
+}
+
+#[sqlx::test]
+async fn saving_again_after_a_refusal_replaces_it(pool: PgPool) {
+    let r = PgJobs::new(pool.clone());
+    store(&r, "f-a", "s1", t0(), b"PK").await;
+    r.save_refusal("f-a", "s1", 1, t0(), "first").await.unwrap();
+    r.save_refusal("f-a", "s1", 2, t0(), "second").await.unwrap();
+    assert_eq!(texts(&pool, "select loader_version || '|' || error from transit_loads").await, ["2|second"]);
+    save(&r, "f-a", "s1", 3, &network("x")).await;
+    assert_eq!(
+        texts(&pool, "select concat_ws('|', loader_version, loaded_at is not null, failed_at is null, error is null) from transit_loads").await,
+        ["3|t|t|t"]
+    );
+}
+
+#[sqlx::test]
+async fn purging_a_version_drops_its_schedule(pool: PgPool) {
+    let r = PgJobs::new(pool.clone());
+    store(&r, "f-a", "s1", t0() - Duration::days(900), b"PK").await;
+    save(&r, "f-a", "s1", 1, &network("x")).await;
+    store(&r, "f-a", "s2", t0(), b"PK").await;
+    assert_eq!(r.purge(retention_cutoff(t0())).await.unwrap(), 1);
+    for table in TABLES {
+        let rows: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("select count(*) from {table}"))).fetch_one(&pool).await.unwrap();
+        assert_eq!(rows, 0, "{table}");
+    }
+}
+
+#[sqlx::test]
+async fn read_writes_the_kept_bytes(pool: PgPool) {
+    let r = PgJobs::new(pool);
+    let scratch = std::env::temp_dir().join(format!("cityloom-read-{}", std::process::id()));
+    std::fs::create_dir_all(&scratch).unwrap();
+    let large: Vec<u8> = (0..=250u8).cycle().take(3 * 1024 * 1024 + 17).collect();
+    // A whole number of pieces ends on an empty one.
+    let even: Vec<u8> = vec![7; 2 * 1024 * 1024];
+    for (sha1, body) in [("large", &large), ("even", &even), ("empty", &Vec::new())] {
+        store(&r, "f-a", sha1, t0(), body).await;
+        let into = scratch.join(sha1);
+        r.read("f-a", sha1, &into).await.unwrap();
+        let back = std::fs::read(&into).unwrap();
+        assert!(back == *body, "{sha1}: {} came back of {}", back.len(), body.len());
+    }
+    assert_eq!(r.read("f-a", "none", &scratch.join("none")).await, Err(TransitError::Store));
+    assert_eq!(r.read("f-a", "even", &scratch.join("no such folder").join("x")).await, Err(TransitError::Store));
+    std::fs::remove_dir_all(&scratch).unwrap();
+}

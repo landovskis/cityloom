@@ -1,10 +1,10 @@
 //! A refresh of the transit feeds, against recorded Transitland and agency answers: no network, no database.
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use cityloom_transitmodel::{Feed, LatestVersion, NewVersion, VersionMeta};
+use cityloom_transitmodel::{Feed, LatestVersion, NewVersion, TransitNetwork, VersionMeta};
 use cityloom_transitmodel_builder::spool::{Download, Spool};
 use cityloom_transitmodel_builder::{TransitError, TransitRepo, TransitlandApi, feeds, refresh};
 use sha2::{Digest, Sha256};
@@ -110,6 +110,18 @@ impl TransitRepo for Memory {
             .collect();
         found.sort_by_key(|v| std::cmp::Reverse(v.fetched_at));
         Ok(found)
+    }
+    async fn to_load(&self, _: &str, _: i32) -> Result<Option<String>, TransitError> {
+        unimplemented!("a refresh does not load")
+    }
+    async fn read(&self, _: &str, _: &str, _: &Path) -> Result<(), TransitError> {
+        unimplemented!("a refresh does not load")
+    }
+    async fn save_schedule(&self, _: &str, _: &str, _: i32, _: OffsetDateTime, _: &TransitNetwork) -> Result<(), TransitError> {
+        unimplemented!("a refresh does not load")
+    }
+    async fn save_refusal(&self, _: &str, _: &str, _: i32, _: OffsetDateTime, _: &str) -> Result<(), TransitError> {
+        unimplemented!("a refresh does not load")
     }
 }
 

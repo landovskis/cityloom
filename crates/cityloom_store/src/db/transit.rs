@@ -1,16 +1,21 @@
-//! `TransitRepo` over Postgres (`transit_feed_versions`, migration `0010_transit_feeds.sql`).
+//! `TransitRepo` over Postgres: the feeds' files (`transit_feed_versions`, migration `0010_transit_feeds.sql`) and the
+//! schedule read from them (`schedule.rs`, migration `0011_transit_schedule.sql`).
+use std::path::Path;
+
 use async_trait::async_trait;
-use cityloom_transitmodel::{NewVersion, VersionMeta};
+use cityloom_transitmodel::{NewVersion, TransitNetwork, VersionMeta};
 use cityloom_transitmodel_builder::{TransitError, TransitRepo};
 use sqlx::Row;
 use sqlx::postgres::{PgConnection, PgCopyIn};
 use time::OffsetDateTime;
 use tokio::fs::File;
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use uuid::Uuid;
 
 use super::copy::CopyBuf;
 use super::{PgJobs, is_code, unavailable};
+
+mod schedule;
 
 /// How much of a feed's file is in memory at a time.
 const PIECE: usize = 1024 * 1024;
@@ -21,9 +26,9 @@ fn store_error(e: sqlx::Error) -> TransitError {
     TransitError::Store
 }
 
-/// Logs why the feed's file could not be read, by the error's kind only (its message can carry the path).
+/// Logs why the feed's file could not be read or written, by the error's kind only (its message can carry the path).
 fn file_error(feed: &str, step: &'static str, e: std::io::Error) -> TransitError {
-    tracing::error!(feed, step, kind = ?e.kind(), "a transit feed's file could not be read");
+    tracing::error!(feed, step, kind = ?e.kind(), "a transit feed's file could not be read or written");
     TransitError::Store
 }
 
@@ -150,5 +155,69 @@ impl TransitRepo for PgJobs {
                 })
             })
             .collect()
+    }
+
+    async fn to_load(&self, feed_id: &str, loader_version: i32) -> Result<Option<String>, TransitError> {
+        sqlx::query_scalar(
+            "select v.transitland_sha1 from \
+             (select id, transitland_sha1 from transit_feed_versions where feed_id = $1 order by fetched_at desc limit 1) v \
+             left join transit_loads l on l.version_id = v.id where l.version_id is null or l.loader_version < $2",
+        )
+        .bind(feed_id)
+        .bind(loader_version)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(store_error)
+    }
+
+    async fn read(&self, feed_id: &str, sha1: &str, into: &Path) -> Result<(), TransitError> {
+        let mut file = File::create(into).await.map_err(|e| file_error(feed_id, "create", e))?;
+        // Where the next piece starts, counted from 1 as `substring` counts.
+        let mut from = 1;
+        loop {
+            let piece: Vec<u8> =
+                sqlx::query_scalar("select substring(body from $3 for $4) from transit_feed_versions where feed_id = $1 and transitland_sha1 = $2")
+                    .bind(feed_id)
+                    .bind(sha1)
+                    .bind(from)
+                    .bind(PIECE as i32)
+                    .fetch_one(&self.pool)
+                    .await
+                    .map_err(store_error)?;
+            file.write_all(&piece).await.map_err(|e| file_error(feed_id, "write", e))?;
+            if piece.len() < PIECE {
+                break;
+            }
+            from += PIECE as i32;
+        }
+        // A `tokio` file writes behind the call; a failure shows here.
+        file.flush().await.map_err(|e| file_error(feed_id, "flush", e))
+    }
+
+    async fn save_schedule(&self, feed_id: &str, sha1: &str, loader_version: i32, at: OffsetDateTime, network: &TransitNetwork) -> Result<(), TransitError> {
+        schedule::save(&self.pool, feed_id, sha1, loader_version, at, network).await
+    }
+
+    async fn save_refusal(&self, feed_id: &str, sha1: &str, loader_version: i32, at: OffsetDateTime, error: &str) -> Result<(), TransitError> {
+        let done = sqlx::query(
+            "insert into transit_loads (version_id, loader_version, failed_at, error) \
+             select id, $3, $4, $5 from transit_feed_versions where feed_id = $1 and transitland_sha1 = $2 \
+             on conflict (version_id) do update set loader_version = excluded.loader_version, failed_at = excluded.failed_at, \
+             error = excluded.error, loaded_at = null, weekday_date = null, saturday_date = null, sunday_date = null",
+        )
+        .bind(feed_id)
+        .bind(sha1)
+        .bind(loader_version)
+        .bind(at)
+        // The reason may quote the feed, and Postgres takes a NUL in no text.
+        .bind(error.replace('\0', ""))
+        .execute(&self.pool)
+        .await
+        .map_err(store_error)?;
+        if done.rows_affected() == 0 {
+            tracing::error!(feed = feed_id, "there is no version to record a refusal of");
+            return Err(TransitError::Store);
+        }
+        Ok(())
     }
 }

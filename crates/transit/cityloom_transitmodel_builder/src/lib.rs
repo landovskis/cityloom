@@ -1,8 +1,10 @@
 //! Makes CityLoom's transit data: each chosen feed's latest version is asked of Transitland, downloaded from the
 //! agency's own address and handed to a `TransitRepo`. When to run and where to keep it are the caller's. `gtfs` also
 //! transforms a GTFS feed into its transit network.
+use std::path::Path;
+
 use async_trait::async_trait;
-use cityloom_transitmodel::{Feed, LatestVersion, NewVersion, VersionMeta};
+use cityloom_transitmodel::{Feed, LatestVersion, NewVersion, TransitNetwork, VersionMeta};
 use spool::Download;
 use time::OffsetDateTime;
 use zeroize::Zeroizing;
@@ -73,6 +75,14 @@ pub trait TransitRepo: Send + Sync {
     async fn purge(&self, cutoff: OffsetDateTime) -> Result<usize, TransitError>;
     /// The feed's kept versions, newest first.
     async fn list(&self, feed_id: &str) -> Result<Vec<VersionMeta>, TransitError>;
+    /// The sha1 of the feed's newest version, if `loader_version` has neither loaded nor refused it, nor a newer one.
+    async fn to_load(&self, feed_id: &str, loader_version: i32) -> Result<Option<String>, TransitError>;
+    /// Writes a kept version's file to `into`.
+    async fn read(&self, feed_id: &str, sha1: &str, into: &Path) -> Result<(), TransitError>;
+    /// Keeps the schedule read from a version in place of the feed's older one.
+    async fn save_schedule(&self, feed_id: &str, sha1: &str, loader_version: i32, at: OffsetDateTime, network: &TransitNetwork) -> Result<(), TransitError>;
+    /// Records why a version was refused; the schedule the feed has stays.
+    async fn save_refusal(&self, feed_id: &str, sha1: &str, loader_version: i32, at: OffsetDateTime, error: &str) -> Result<(), TransitError>;
 }
 
 /// What one refresh did.
