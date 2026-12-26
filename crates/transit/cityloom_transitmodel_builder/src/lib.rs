@@ -6,6 +6,7 @@ use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
 use zeroize::Zeroizing;
 
+pub mod days;
 pub mod gtfs;
 pub mod reqwest_api;
 

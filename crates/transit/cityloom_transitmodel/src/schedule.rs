@@ -1,4 +1,5 @@
 //! What a GTFS feed reads into: agencies, routes, patterns and the periods their service is counted in. No I/O.
+use time::Date;
 
 /// A transit agency.
 #[derive(Debug, Clone, PartialEq)]
@@ -27,6 +28,14 @@ pub struct Pattern {
     pub direction: u8,
     pub stops: Vec<String>,
     pub shape: Vec<(f64, f64)>,
+}
+
+/// The date each kind of day is counted on; `None` for a kind the feed has no service on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SampledDates {
+    pub weekday: Option<Date>,
+    pub saturday: Option<Date>,
+    pub sunday: Option<Date>,
 }
 
 /// A kind of day service is counted on.
