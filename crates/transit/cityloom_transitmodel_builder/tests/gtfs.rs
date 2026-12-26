@@ -327,7 +327,13 @@ fn a_route_with_no_agency_id_keeps_the_only_agency() {
     let mut files = Files::new();
     files.set("routes.txt", "route_id,route_type\nR1,3\n");
     files.ab("WK", "T1", 8 * H);
-    assert_eq!(files.schedule().agencies, [Agency { id: "A1".into(), name: "Metro".into() }]);
+    let feed = files.schedule();
+    assert_eq!(feed.agencies, [Agency { id: "A1".into(), name: "Metro".into() }]);
+    assert_eq!(feed.routes[0].agency_id, "A1");
+
+    // With several agencies there is no saying whose the route is.
+    files.set("agency.txt", "agency_id,agency_name\nA1,Metro\nA2,Buses\n");
+    assert_eq!(files.schedule().routes[0].agency_id, "");
 }
 
 #[test]
@@ -345,7 +351,7 @@ fn stops_have_coordinates_and_only_used_ones_are_kept() {
 }
 
 #[test]
-fn a_duplicate_trip_or_stop_id_is_refused() {
+fn a_duplicate_id_is_refused() {
     let duplicate = |file: &str, id: &str| Some(GtfsError::Duplicate { file: file.into(), id: id.into() });
     let mut trips = Files::new();
     trips.ab("WK", "T1", 8 * H).append("trips.txt", "R1,WK,T1,1\n");
@@ -358,6 +364,10 @@ fn a_duplicate_trip_or_stop_id_is_refused() {
     let mut routes = Files::new();
     routes.ab("WK", "T1", 8 * H).append("routes.txt", "R1,A1,11,Again,4\n");
     assert_eq!(routes.result().err(), duplicate("routes.txt", "R1"));
+
+    let mut agencies = Files::new();
+    agencies.ab("WK", "T1", 8 * H).append("agency.txt", "A1,Again,http://example.test,America/Montreal\n");
+    assert_eq!(agencies.result().err(), duplicate("agency.txt", "A1"));
 }
 
 #[test]
@@ -447,4 +457,77 @@ fn refuses_a_bad_date_a_zero_headway_and_a_feed_with_no_calendar() {
 
     files.without("frequencies.txt").without("calendar.txt");
     assert_eq!(files.result().err(), Some(GtfsError::MissingFile("calendar.txt".into())));
+}
+
+#[test]
+fn a_record_over_the_cap_is_refused_in_any_file() {
+    let endless = "x".repeat(2 << 20);
+    let malformed = |file: &str| Some(GtfsError::Malformed { file: file.into() });
+    for file in ["agency.txt", "routes.txt", "trips.txt", "stops.txt", "stop_times.txt", "calendar.txt", "shapes.txt"] {
+        let mut files = Files::new();
+        files.ab("WK", "T1", 8 * H);
+        files.set("shapes.txt", "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\n");
+        // A quote that never closes takes the rest of the file into one field.
+        files.append(file, &format!("\"{endless}"));
+        assert_eq!(files.result().err(), malformed(file), "{file}: a record");
+        // A header with no end.
+        files.set(file, &endless);
+        assert_eq!(files.result().err(), malformed(file), "{file}: a header");
+    }
+}
+
+#[test]
+fn a_file_over_the_cap_of_small_records_is_read() {
+    let mut files = Files::new();
+    files.ab("WK", "T1", 8 * H);
+    for i in 0..60_000 {
+        files.append("stops.txt", &format!("unused{i},A stop no pattern calls at,45.0,-73.0\n"));
+    }
+    assert!(files.0["stops.txt"].len() > 2 << 20);
+    assert_eq!(files.schedule().stops.len(), 2);
+}
+
+#[test]
+fn coordinates_off_the_globe_are_refused() {
+    let malformed = |file: &str| Some(GtfsError::Malformed { file: file.into() });
+    for (lat, lon) in [("nan", "0"), ("0", "inf"), ("90.1", "0"), ("-90.1", "0"), ("0", "180.1"), ("0", "-180.1")] {
+        let mut stops = Files::new();
+        stops.ab("WK", "T1", 8 * H).set("stops.txt", &format!("stop_id,stop_lat,stop_lon\nA,{lat},{lon}\nB,45.1,-73.1\n"));
+        assert_eq!(stops.result().err(), malformed("stops.txt"), "stop at {lat},{lon}");
+
+        let mut shapes = Files::new();
+        shapes.ab("WK", "T1", 8 * H).set("shapes.txt", &format!("shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\nS1,{lat},{lon},1\n"));
+        assert_eq!(shapes.result().err(), malformed("shapes.txt"), "shape point at {lat},{lon}");
+    }
+    let mut edges = Files::new();
+    edges.ab("WK", "T1", 8 * H).set("stops.txt", "stop_id,stop_lat,stop_lon\nA,90,180\nB,-90,-180\n");
+    assert_eq!(edges.schedule().stops.len(), 2);
+}
+
+#[test]
+fn a_nul_in_a_kept_id_or_name_is_refused() {
+    let cases = [
+        ("agency.txt", "agency_id,agency_name\nA1,Me\0tro\n"),
+        ("routes.txt", "route_id,agency_id,route_short_name,route_long_name,route_type\nR1,A1,10,Main,3\nR\x002,A1,20,Second,3\n"),
+        ("routes.txt", "route_id,agency_id,route_short_name,route_long_name,route_type\nR1,A\x001,10,Main,3\n"),
+        ("routes.txt", "route_id,agency_id,route_short_name,route_long_name,route_type\nR1,A1,1\x000,Main,3\n"),
+        ("routes.txt", "route_id,agency_id,route_short_name,route_long_name,route_type\nR1,A1,10,Ma\0in,3\n"),
+        ("stops.txt", "stop_id,stop_name,stop_lat,stop_lon\nA,Al\0pha,45.0,-73.0\nB,Bravo,45.1,-73.1\n"),
+    ];
+    for (file, content) in cases {
+        let mut files = Files::new();
+        files.ab("WK", "T1", 8 * H).set(file, content);
+        assert_eq!(files.result().err(), Some(GtfsError::Malformed { file: file.into() }), "{content:?}");
+    }
+
+    // An agency id is kept when a route names none and so is given it.
+    let mut agency_id = Files::new();
+    agency_id.ab("WK", "T1", 8 * H).set("routes.txt", "route_id,route_type\nR1,3\n");
+    agency_id.set("agency.txt", "agency_id,agency_name\nA\x001,Metro\n");
+    assert_eq!(agency_id.result().err(), Some(GtfsError::Malformed { file: "agency.txt".into() }));
+
+    let mut stop_id = Files::new();
+    stop_id.trip("WK", "T1", 0, &[("A", 8 * H), ("B\0", 8 * H + 600)]);
+    stop_id.set("stops.txt", "stop_id,stop_name,stop_lat,stop_lon\nA,Alpha,45.0,-73.0\nB\0,Bravo,45.1,-73.1\n");
+    assert_eq!(stop_id.result().err(), Some(GtfsError::Malformed { file: "stops.txt".into() }));
 }

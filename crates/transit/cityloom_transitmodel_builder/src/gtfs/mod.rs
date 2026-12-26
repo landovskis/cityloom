@@ -41,8 +41,8 @@ pub enum GtfsError {
 /// was fetched. `scratch` is a directory of this call's alone; the same zip and date always give the same schedule.
 pub fn transform(zip: &Path, scratch: &Path, from: Date) -> Result<Schedule, GtfsError> {
     let mut zip = read::open_zip(zip)?;
-    let routes = read::bus_routes(&mut zip)?;
-    let agencies = read::agencies_of(&mut zip, &routes)?;
+    let mut routes = read::bus_routes(&mut zip)?;
+    let agencies = read::agencies_of(&mut zip, &mut routes)?;
     let calendar = read::calendar(&mut zip)?;
     let frequencies = read::frequencies(&mut zip)?;
     let stops = read::stops(&mut zip)?;

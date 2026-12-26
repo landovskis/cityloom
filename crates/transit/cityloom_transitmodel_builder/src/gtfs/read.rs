@@ -14,6 +14,27 @@ use crate::days::Calendar;
 
 pub(super) type Zip = zip::ZipArchive<BufReader<File>>;
 
+/// The most bytes read for one record or header. A small compressed file can unpack into a field with no end.
+const RECORD_CAP: usize = 1 << 20;
+
+/// A source that fails once `left` bytes are read and more are asked for.
+struct Capped<R> {
+    source: R,
+    left: usize,
+}
+
+impl<R: Read> Read for Capped<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        if self.left == 0 {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "a record over the cap"));
+        }
+        let most = buffer.len().min(self.left);
+        let read = self.source.read(&mut buffer[..most])?;
+        self.left -= read;
+        Ok(read)
+    }
+}
+
 /// Whether the error is of our disk. A damaged zip makes errors too, which the system did not give or which say that a
 /// position asked for is not one.
 fn is_our_disk(error: &io::Error) -> bool {
@@ -44,15 +65,17 @@ pub(super) fn open_zip(path: &Path) -> Result<Zip, GtfsError> {
 struct Csv<R: Read> {
     file: &'static str,
     columns: HashMap<String, usize>,
-    reader: csv::Reader<R>,
+    reader: csv::Reader<Capped<R>>,
 }
 
 impl<R: Read> Csv<R> {
     fn new(file: &'static str, source: R) -> Result<Csv<R>, GtfsError> {
+        let source = Capped { source, left: RECORD_CAP };
         let mut reader = csv::ReaderBuilder::new().flexible(true).trim(csv::Trim::All).from_reader(source);
         let headers = reader.headers().map_err(|error| Self::failure(file, &error))?;
         // The CSV reader skips a byte order mark it gets in one piece; this takes one it did not.
         let columns = headers.iter().enumerate().map(|(i, name)| (name.trim_start_matches('\u{feff}').to_string(), i)).collect();
+        reader.get_mut().left = RECORD_CAP;
         Ok(Csv { file, columns, reader })
     }
 
@@ -75,6 +98,8 @@ impl<R: Read> Csv<R> {
     fn rows(mut self, mut row: impl FnMut(&csv::StringRecord) -> Result<(), GtfsError>) -> Result<(), GtfsError> {
         let mut record = csv::StringRecord::new();
         while self.reader.read_record(&mut record).map_err(|error| Self::failure(self.file, &error))? {
+            // What the CSV reader has read ahead was taken from the record before's share.
+            self.reader.get_mut().left = RECORD_CAP;
             row(&record)?;
         }
         Ok(())
@@ -141,6 +166,16 @@ fn call_times(file: &str, arrival: &str, departure: &str) -> Result<Option<(u32,
     Ok(Some((given(arrival, departure)?, given(departure, arrival)?)))
 }
 
+/// Refuses a kept id or name with a NUL byte, which Postgres takes in no text.
+fn no_nul(file: &str, texts: &[&str]) -> Result<(), GtfsError> {
+    if texts.iter().any(|text| text.contains('\0')) { Err(malformed(file)) } else { Ok(()) }
+}
+
+/// A latitude or longitude, finite and at most `limit` degrees from zero.
+fn degrees(file: &str, text: &str, limit: f64) -> Result<f64, GtfsError> {
+    text.parse::<f64>().ok().filter(|value| value.abs() <= limit).ok_or_else(|| malformed(file))
+}
+
 /// The first id that `sorted` holds twice.
 fn twice<T>(sorted: &[T], id: impl Fn(&T) -> &str) -> Option<&str> {
     sorted.windows(2).find(|pair| id(&pair[0]) == id(&pair[1])).map(|pair| id(&pair[0]))
@@ -168,22 +203,36 @@ pub(super) fn bus_routes(zip: &mut Zip) -> Result<Vec<Route>, GtfsError> {
         return Err(duplicate(file, id));
     }
     routes.retain(|route| route.route_type == 3 || (700..800).contains(&route.route_type));
+    for route in &routes {
+        no_nul(file, &[&route.id, &route.agency_id, &route.short_name, &route.long_name])?;
+    }
     Ok(routes)
 }
 
-/// The agencies of `routes`, sorted by id. A route that names none is of the feed's only agency.
-pub(super) fn agencies_of(zip: &mut Zip, routes: &[Route]) -> Result<Vec<Agency>, GtfsError> {
+/// The agencies of `routes`, sorted by id. A route that names none is given the feed's only agency.
+pub(super) fn agencies_of(zip: &mut Zip, routes: &mut [Route]) -> Result<Vec<Agency>, GtfsError> {
     let t = required(zip, "agency.txt")?;
+    let file = t.file;
     let (name, id) = (t.col("agency_name")?, t.opt("agency_id"));
     let mut agencies = Vec::new();
     t.rows(|r| {
         agencies.push(Agency { id: opt_cell(r, id).to_string(), name: cell(r, name).to_string() });
         Ok(())
     })?;
-    let unnamed = agencies.len() == 1 && routes.iter().any(|route| route.agency_id.is_empty());
-    let named: HashSet<&str> = routes.iter().map(|route| route.agency_id.as_str()).collect();
-    agencies.retain(|agency| unnamed || named.contains(agency.id.as_str()));
     agencies.sort_by(|a, b| a.id.cmp(&b.id));
+    if let Some(id) = twice(&agencies, |agency| &agency.id) {
+        return Err(duplicate(file, id));
+    }
+    if let [only] = agencies.as_slice() {
+        for route in routes.iter_mut().filter(|route| route.agency_id.is_empty()) {
+            route.agency_id.clone_from(&only.id);
+        }
+    }
+    let named: HashSet<&str> = routes.iter().map(|route| route.agency_id.as_str()).collect();
+    agencies.retain(|agency| named.contains(agency.id.as_str()));
+    for agency in &agencies {
+        no_nul(file, &[&agency.id, &agency.name])?;
+    }
     Ok(agencies)
 }
 
@@ -276,11 +325,12 @@ pub(super) fn used_stops(stops: &[StopRow], used: &BTreeSet<u32>) -> Result<BTre
     used.iter()
         .map(|&index| {
             let row = &stops[index as usize];
+            no_nul("stops.txt", &[&row.id, &row.name])?;
             if row.lat.is_empty() || row.lon.is_empty() {
                 return Err(GtfsError::MissingCoordinates { stop_id: row.id.clone() });
             }
-            let number = |text: &str| text.parse::<f64>().map_err(|_| malformed("stops.txt"));
-            Ok((index, Stop { id: row.id.clone(), name: row.name.clone(), lat: number(&row.lat)?, lon: number(&row.lon)? }))
+            let (lat, lon) = (degrees("stops.txt", &row.lat, 90.0)?, degrees("stops.txt", &row.lon, 180.0)?);
+            Ok((index, Stop { id: row.id.clone(), name: row.name.clone(), lat, lon }))
         })
         .collect()
 }
@@ -306,9 +356,8 @@ pub(super) fn shapes(zip: &mut Zip, ids: &[String], used: &BTreeSet<u32>) -> Res
     let (id, lat, lon, seq) = (t.col("shape_id")?, t.col("shape_pt_lat")?, t.col("shape_pt_lon")?, t.col("shape_pt_sequence")?);
     let mut points: HashMap<u32, Vec<(u32, f64, f64)>> = HashMap::new();
     t.rows(|r| {
-        let number = |i: usize| cell(r, i).parse::<f64>().map_err(|_| malformed(file));
         let sequence: u32 = cell(r, seq).parse().map_err(|_| malformed(file))?;
-        let point = (sequence, number(lat)?, number(lon)?);
+        let point = (sequence, degrees(file, cell(r, lat), 90.0)?, degrees(file, cell(r, lon), 180.0)?);
         if let Ok(index) = ids.binary_search_by(|known| known.as_str().cmp(cell(r, id)))
             && used.contains(&(index as u32))
         {
