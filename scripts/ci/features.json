@@ -520,7 +520,9 @@
       "code": [
         "crates/transit/cityloom_transitmodel/src/*.rs",
         "crates/transit/cityloom_transitmodel_builder/src/*.rs",
+        "crates/transit/cityloom_transitmodel_builder/src/gtfs/*.rs",
         "crates/transit/cityloom_transitmodel_builder/tests/*.rs",
+        "crates/transit/cityloom_transitmodel_builder/tests/support/*.rs",
         "crates/transit/cityloom_transitmodel_builder/transit_feeds.json",
         "crates/cityloom_worker/src/transit.rs",
         "crates/cityloom_worker/src/lib.rs",

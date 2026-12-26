@@ -30,6 +30,36 @@ pub struct Pattern {
     pub shape: Vec<(f64, f64)>,
 }
 
+/// A stop a pattern calls at.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Stop {
+    pub id: String,
+    pub name: String,
+    pub lat: f64,
+    pub lon: f64,
+}
+
+/// A pattern with its service.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScheduledPattern {
+    pub pattern: Pattern,
+    /// For each stop of the pattern, the arrival and departure of its earliest trip, in seconds after midnight;
+    /// `None` where the feed gives none.
+    pub times: Vec<Option<(u32, u32)>>,
+    /// The departures from the first stop inside each period on its sampled date, in `Period::ALL` order.
+    pub departures: [u32; 6],
+}
+
+/// What a feed reads into, each list sorted by id.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Schedule {
+    pub agencies: Vec<Agency>,
+    pub routes: Vec<Route>,
+    pub stops: Vec<Stop>,
+    pub patterns: Vec<ScheduledPattern>,
+    pub dates: SampledDates,
+}
+
 /// The date each kind of day is counted on; `None` for a kind the feed has no service on.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SampledDates {
@@ -60,6 +90,24 @@ pub enum Period {
 impl Period {
     pub const ALL: [Period; 6] =
         [Period::WeekdayMorningPeak, Period::WeekdayMidday, Period::WeekdayEveningPeak, Period::WeekdayEvening, Period::Saturday, Period::Sunday];
+
+    /// The period's name, as it is kept.
+    pub fn name(self) -> &'static str {
+        match self {
+            Period::WeekdayMorningPeak => "weekday_morning_peak",
+            Period::WeekdayMidday => "weekday_midday",
+            Period::WeekdayEveningPeak => "weekday_evening_peak",
+            Period::WeekdayEvening => "weekday_evening",
+            Period::Saturday => "saturday",
+            Period::Sunday => "sunday",
+        }
+    }
+
+    /// The buses per hour that `departures` inside the period make.
+    pub fn buses_per_hour(self, departures: u32) -> f64 {
+        let (from, to) = self.window_secs();
+        f64::from(departures) / (f64::from(to - from) / 3600.0)
+    }
 
     /// The kind of day the period is on.
     pub fn day_kind(self) -> DayKind {
@@ -102,6 +150,22 @@ mod tests {
         for (period, kind, window) in expected {
             assert_eq!(period.day_kind(), kind, "{period:?}");
             assert_eq!(period.window_secs(), window, "{period:?}");
+        }
+    }
+
+    #[test]
+    fn periods_have_names_and_hourly_rates() {
+        let expected = [
+            ("weekday_morning_peak", 10.0),
+            ("weekday_midday", 5.0),
+            ("weekday_evening_peak", 10.0),
+            ("weekday_evening", 6.0),
+            ("saturday", 2.0),
+            ("sunday", 2.0),
+        ];
+        for (period, (name, rate)) in Period::ALL.into_iter().zip(expected) {
+            assert_eq!(period.name(), name);
+            assert_eq!(period.buses_per_hour(30), rate, "{name}");
         }
     }
 }

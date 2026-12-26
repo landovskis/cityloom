@@ -1,0 +1,389 @@
+//! The feed's files, each read from the zip as a stream of CSV rows that share one record.
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::fs::File;
+use std::io::{self, BufReader, Read};
+use std::path::Path;
+
+use cityloom_transitmodel::{Agency, Route, Stop};
+use time::Date;
+use zip::result::ZipError;
+
+use super::GtfsError;
+use super::patterns::{Buckets, Call, Trip, Window};
+use crate::days::Calendar;
+
+pub(super) type Zip = zip::ZipArchive<BufReader<File>>;
+
+/// Whether the error is of our disk. A damaged zip makes errors too, which the system did not give or which say that a
+/// position asked for is not one.
+fn is_our_disk(error: &io::Error) -> bool {
+    error.raw_os_error().is_some() && error.kind() != io::ErrorKind::InvalidInput
+}
+
+fn read_failure(file: &str, error: &io::Error) -> GtfsError {
+    if is_our_disk(error) { GtfsError::Scratch } else { malformed(file) }
+}
+
+fn malformed(file: &str) -> GtfsError {
+    GtfsError::Malformed { file: file.to_string() }
+}
+
+fn duplicate(file: &str, id: &str) -> GtfsError {
+    GtfsError::Duplicate { file: file.to_string(), id: id.to_string() }
+}
+
+pub(super) fn open_zip(path: &Path) -> Result<Zip, GtfsError> {
+    let file = File::open(path).map_err(|_| GtfsError::Scratch)?;
+    zip::ZipArchive::new(BufReader::new(file)).map_err(|error| match error {
+        ZipError::Io(error) if is_our_disk(&error) => GtfsError::Scratch,
+        _ => GtfsError::NotAZip,
+    })
+}
+
+/// One CSV file of the feed: its columns, and its rows still to be read.
+struct Csv<R: Read> {
+    file: &'static str,
+    columns: HashMap<String, usize>,
+    reader: csv::Reader<R>,
+}
+
+impl<R: Read> Csv<R> {
+    fn new(file: &'static str, source: R) -> Result<Csv<R>, GtfsError> {
+        let mut reader = csv::ReaderBuilder::new().flexible(true).trim(csv::Trim::All).from_reader(source);
+        let headers = reader.headers().map_err(|error| Self::failure(file, &error))?;
+        // The CSV reader skips a byte order mark it gets in one piece; this takes one it did not.
+        let columns = headers.iter().enumerate().map(|(i, name)| (name.trim_start_matches('\u{feff}').to_string(), i)).collect();
+        Ok(Csv { file, columns, reader })
+    }
+
+    fn failure(file: &str, error: &csv::Error) -> GtfsError {
+        match error.kind() {
+            csv::ErrorKind::Io(error) => read_failure(file, error),
+            _ => malformed(file),
+        }
+    }
+
+    fn col(&self, name: &str) -> Result<usize, GtfsError> {
+        self.opt(name).ok_or_else(|| GtfsError::MissingColumn { file: self.file.to_string(), column: name.to_string() })
+    }
+
+    fn opt(&self, name: &str) -> Option<usize> {
+        self.columns.get(name).copied()
+    }
+
+    /// Hands each row in turn to `row`.
+    fn rows(mut self, mut row: impl FnMut(&csv::StringRecord) -> Result<(), GtfsError>) -> Result<(), GtfsError> {
+        let mut record = csv::StringRecord::new();
+        while self.reader.read_record(&mut record).map_err(|error| Self::failure(self.file, &error))? {
+            row(&record)?;
+        }
+        Ok(())
+    }
+}
+
+/// The feed's file of that name, if it has one.
+fn optional<'z>(zip: &'z mut Zip, name: &'static str) -> Result<Option<Csv<impl Read + 'z>>, GtfsError> {
+    match zip.by_name(name) {
+        Ok(entry) => Csv::new(name, entry).map(Some),
+        Err(ZipError::FileNotFound) => Ok(None),
+        Err(ZipError::Io(error)) => Err(read_failure(name, &error)),
+        Err(_) => Err(malformed(name)),
+    }
+}
+
+fn required<'z>(zip: &'z mut Zip, name: &'static str) -> Result<Csv<impl Read + 'z>, GtfsError> {
+    optional(zip, name)?.ok_or_else(|| GtfsError::MissingFile(name.to_string()))
+}
+
+fn cell(row: &csv::StringRecord, index: usize) -> &str {
+    row.get(index).unwrap_or("")
+}
+
+fn opt_cell(row: &csv::StringRecord, index: Option<usize>) -> &str {
+    index.map_or("", |i| cell(row, i))
+}
+
+/// `H:MM:SS` where the hour may pass 24, as seconds.
+fn parse_time(file: &str, value: &str) -> Result<u32, GtfsError> {
+    let bad = || GtfsError::BadTime { file: file.to_string(), value: value.to_string() };
+    let mut parts = value.split(':');
+    let mut next = |max: u32| -> Result<u32, GtfsError> {
+        let part = parts.next().ok_or_else(bad)?;
+        if part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(bad());
+        }
+        let n: u32 = part.parse().map_err(|_| bad())?;
+        if n > max { Err(bad()) } else { Ok(n) }
+    };
+    let (h, m, s) = (next(1000)?, next(59)?, next(59)?);
+    if parts.next().is_some() {
+        return Err(bad());
+    }
+    Ok(h * 3600 + m * 60 + s)
+}
+
+fn parse_date(file: &str, value: &str) -> Result<Date, GtfsError> {
+    let bad = || GtfsError::BadDate { file: file.to_string(), value: value.to_string() };
+    if value.len() != 8 || !value.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(bad());
+    }
+    let (y, m, d): (i32, u8, u8) = (value[..4].parse().map_err(|_| bad())?, value[4..6].parse().map_err(|_| bad())?, value[6..].parse().map_err(|_| bad())?);
+    let month = time::Month::try_from(m).map_err(|_| bad())?;
+    Date::from_calendar_date(y, month, d).map_err(|_| bad())
+}
+
+/// The first id that `sorted` holds twice.
+fn twice<T>(sorted: &[T], id: impl Fn(&T) -> &str) -> Option<&str> {
+    sorted.windows(2).find(|pair| id(&pair[0]) == id(&pair[1])).map(|pair| id(&pair[0]))
+}
+
+/// The bus routes (type 3, and 700 to 799), sorted by id.
+pub(super) fn bus_routes(zip: &mut Zip) -> Result<Vec<Route>, GtfsError> {
+    let t = required(zip, "routes.txt")?;
+    let file = t.file;
+    let (id, kind) = (t.col("route_id")?, t.col("route_type")?);
+    let (agency, short, long) = (t.opt("agency_id"), t.opt("route_short_name"), t.opt("route_long_name"));
+    let mut routes = Vec::new();
+    t.rows(|r| {
+        routes.push(Route {
+            id: cell(r, id).to_string(),
+            agency_id: opt_cell(r, agency).to_string(),
+            short_name: opt_cell(r, short).to_string(),
+            long_name: opt_cell(r, long).to_string(),
+            route_type: cell(r, kind).parse().map_err(|_| malformed(file))?,
+        });
+        Ok(())
+    })?;
+    routes.sort_by(|a, b| a.id.cmp(&b.id));
+    if let Some(id) = twice(&routes, |route| &route.id) {
+        return Err(duplicate(file, id));
+    }
+    routes.retain(|route| route.route_type == 3 || (700..800).contains(&route.route_type));
+    Ok(routes)
+}
+
+/// The agencies of `routes`, sorted by id. A route that names none is of the feed's only agency.
+pub(super) fn agencies_of(zip: &mut Zip, routes: &[Route]) -> Result<Vec<Agency>, GtfsError> {
+    let t = required(zip, "agency.txt")?;
+    let (name, id) = (t.col("agency_name")?, t.opt("agency_id"));
+    let mut agencies = Vec::new();
+    t.rows(|r| {
+        agencies.push(Agency { id: opt_cell(r, id).to_string(), name: cell(r, name).to_string() });
+        Ok(())
+    })?;
+    let unnamed = agencies.len() == 1 && routes.iter().any(|route| route.agency_id.is_empty());
+    let named: HashSet<&str> = routes.iter().map(|route| route.agency_id.as_str()).collect();
+    agencies.retain(|agency| unnamed || named.contains(agency.id.as_str()));
+    agencies.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(agencies)
+}
+
+/// When each service runs, from `calendar.txt`, `calendar_dates.txt` or both.
+pub(super) fn calendar(zip: &mut Zip) -> Result<Calendar, GtfsError> {
+    let mut calendar = Calendar::default();
+    let has_weekly = weekly(zip, &mut calendar)?;
+    let has_exceptions = exceptions(zip, &mut calendar)?;
+    if has_weekly || has_exceptions { Ok(calendar) } else { Err(GtfsError::MissingFile("calendar.txt".to_string())) }
+}
+
+/// Whether there is a `calendar.txt`.
+fn weekly(zip: &mut Zip, calendar: &mut Calendar) -> Result<bool, GtfsError> {
+    let Some(t) = optional(zip, "calendar.txt")? else { return Ok(false) };
+    let file = t.file;
+    let id = t.col("service_id")?;
+    let mut day_cols = [0; 7];
+    for (col, name) in day_cols.iter_mut().zip(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]) {
+        *col = t.col(name)?;
+    }
+    let (start, end) = (t.col("start_date")?, t.col("end_date")?);
+    t.rows(|r| {
+        let days = day_cols.map(|col| cell(r, col) == "1");
+        calendar.add_weekly(cell(r, id), days, parse_date(file, cell(r, start))?, parse_date(file, cell(r, end))?);
+        Ok(())
+    })?;
+    Ok(true)
+}
+
+/// Whether there is a `calendar_dates.txt`.
+fn exceptions(zip: &mut Zip, calendar: &mut Calendar) -> Result<bool, GtfsError> {
+    let Some(t) = optional(zip, "calendar_dates.txt")? else { return Ok(false) };
+    let file = t.file;
+    let (id, date, kind) = (t.col("service_id")?, t.col("date")?, t.col("exception_type")?);
+    t.rows(|r| {
+        let kind: u8 = cell(r, kind).parse().map_err(|_| malformed(file))?;
+        calendar.add_exception(cell(r, id), parse_date(file, cell(r, date))?, kind);
+        Ok(())
+    })?;
+    Ok(true)
+}
+
+/// For each trip of `frequencies.txt`, its windows.
+pub(super) fn frequencies(zip: &mut Zip) -> Result<HashMap<String, Vec<Window>>, GtfsError> {
+    let mut out: HashMap<String, Vec<Window>> = HashMap::new();
+    let Some(t) = optional(zip, "frequencies.txt")? else { return Ok(out) };
+    let file = t.file;
+    let (id, start, end, headway) = (t.col("trip_id")?, t.col("start_time")?, t.col("end_time")?, t.col("headway_secs")?);
+    t.rows(|r| {
+        let headway: u32 = cell(r, headway).parse().map_err(|_| malformed(file))?;
+        if headway == 0 {
+            return Err(malformed(file));
+        }
+        let window = Window { start: parse_time(file, cell(r, start))?, end: parse_time(file, cell(r, end))?, headway };
+        out.entry(cell(r, id).to_string()).or_default().push(window);
+        Ok(())
+    })?;
+    Ok(out)
+}
+
+/// A row of `stops.txt`; its coordinates are read only if a pattern uses it.
+pub(super) struct StopRow {
+    id: String,
+    name: String,
+    lat: String,
+    lon: String,
+}
+
+/// Every stop, sorted by id, so that the order of the indices is the order of the ids.
+pub(super) fn stops(zip: &mut Zip) -> Result<Vec<StopRow>, GtfsError> {
+    let t = required(zip, "stops.txt")?;
+    let file = t.file;
+    let id = t.col("stop_id")?;
+    let (name, lat, lon) = (t.opt("stop_name"), t.opt("stop_lat"), t.opt("stop_lon"));
+    let mut stops = Vec::new();
+    t.rows(|r| {
+        let text = |col| opt_cell(r, col).to_string();
+        stops.push(StopRow { id: cell(r, id).to_string(), name: text(name), lat: text(lat), lon: text(lon) });
+        Ok(())
+    })?;
+    stops.sort_by(|a, b| a.id.cmp(&b.id));
+    match twice(&stops, |stop| &stop.id) {
+        Some(id) => Err(duplicate(file, id)),
+        None => Ok(stops),
+    }
+}
+
+/// The stops at the indices `used`, by index.
+pub(super) fn used_stops(stops: &[StopRow], used: &BTreeSet<u32>) -> Result<BTreeMap<u32, Stop>, GtfsError> {
+    used.iter()
+        .map(|&index| {
+            let row = &stops[index as usize];
+            if row.lat.is_empty() || row.lon.is_empty() {
+                return Err(GtfsError::MissingCoordinates { stop_id: row.id.clone() });
+            }
+            let number = |text: &str| text.parse::<f64>().map_err(|_| malformed("stops.txt"));
+            Ok((index, Stop { id: row.id.clone(), name: row.name.clone(), lat: number(&row.lat)?, lon: number(&row.lon)? }))
+        })
+        .collect()
+}
+
+/// The ids of the shapes `shapes.txt` has, sorted.
+pub(super) fn shape_ids(zip: &mut Zip) -> Result<Vec<String>, GtfsError> {
+    let Some(t) = optional(zip, "shapes.txt")? else { return Ok(Vec::new()) };
+    let id = t.col("shape_id")?;
+    let mut ids = BTreeSet::new();
+    t.rows(|r| {
+        if !ids.contains(cell(r, id)) {
+            ids.insert(cell(r, id).to_string());
+        }
+        Ok(())
+    })?;
+    Ok(ids.into_iter().collect())
+}
+
+/// The points, in order, of the shapes at the indices `used` of `ids`.
+pub(super) fn shapes(zip: &mut Zip, ids: &[String], used: &BTreeSet<u32>) -> Result<HashMap<u32, Vec<(f64, f64)>>, GtfsError> {
+    let Some(t) = optional(zip, "shapes.txt")? else { return Ok(HashMap::new()) };
+    let file = t.file;
+    let (id, lat, lon, seq) = (t.col("shape_id")?, t.col("shape_pt_lat")?, t.col("shape_pt_lon")?, t.col("shape_pt_sequence")?);
+    let mut points: HashMap<u32, Vec<(u32, f64, f64)>> = HashMap::new();
+    t.rows(|r| {
+        let number = |i: usize| cell(r, i).parse::<f64>().map_err(|_| malformed(file));
+        let sequence: u32 = cell(r, seq).parse().map_err(|_| malformed(file))?;
+        let point = (sequence, number(lat)?, number(lon)?);
+        if let Ok(index) = ids.binary_search_by(|known| known.as_str().cmp(cell(r, id)))
+            && used.contains(&(index as u32))
+        {
+            points.entry(index as u32).or_default().push(point);
+        }
+        Ok(())
+    })?;
+    Ok(points
+        .into_iter()
+        .map(|(id, mut points)| {
+            points.sort_by_key(|point| point.0);
+            (id, points.into_iter().map(|(_, lat, lon)| (lat, lon)).collect())
+        })
+        .collect())
+}
+
+/// What `trips.txt` says.
+pub(super) struct Trips {
+    /// Every trip sorted by id, so that the order of the indices is the order of the ids; `None` for one of a route
+    /// that is not kept.
+    pub list: Vec<(String, Option<Trip>)>,
+    /// The service ids, which a trip names by index.
+    pub services: Vec<String>,
+}
+
+pub(super) fn trips(zip: &mut Zip, routes: &[Route], shape_ids: &[String]) -> Result<Trips, GtfsError> {
+    let t = required(zip, "trips.txt")?;
+    let file = t.file;
+    let (trip, route, service) = (t.col("trip_id")?, t.col("route_id")?, t.col("service_id")?);
+    let (direction, shape) = (t.opt("direction_id"), t.opt("shape_id"));
+    let mut list = Vec::new();
+    let mut services: Vec<String> = Vec::new();
+    let mut service_index: HashMap<String, u32> = HashMap::new();
+    t.rows(|r| {
+        let direction = opt_cell(r, direction);
+        let direction = if direction.is_empty() { 0 } else { direction.parse().map_err(|_| malformed(file))? };
+        let kept = routes.binary_search_by(|known| known.id.as_str().cmp(cell(r, route))).ok().map(|route| {
+            let name = cell(r, service);
+            let service = service_index.get(name).copied().unwrap_or_else(|| {
+                let index = services.len() as u32;
+                services.push(name.to_string());
+                service_index.insert(name.to_string(), index);
+                index
+            });
+            let shape = shape_ids.binary_search_by(|known| known.as_str().cmp(opt_cell(r, shape))).ok().map(|index| index as u32);
+            Trip { route: route as u32, service, direction, shape }
+        });
+        list.push((cell(r, trip).to_string(), kept));
+        Ok(())
+    })?;
+    list.sort_by(|a, b| a.0.cmp(&b.0));
+    match twice(&list, |trip| &trip.0) {
+        Some(id) => Err(duplicate(file, id)),
+        None => Ok(Trips { list, services }),
+    }
+}
+
+/// Splits the kept trips' rows of `stop_times.txt` into the bucket files; every row is checked.
+pub(super) fn stop_times(zip: &mut Zip, scratch: &Path, stops: &[StopRow], trips: &Trips) -> Result<Buckets, GtfsError> {
+    let t = required(zip, "stop_times.txt")?;
+    let file = t.file;
+    let (trip, arrival, departure) = (t.col("trip_id")?, t.col("arrival_time")?, t.col("departure_time")?);
+    let (stop, sequence) = (t.col("stop_id")?, t.col("stop_sequence")?);
+    let mut buckets = Buckets::create(scratch)?;
+    t.rows(|r| {
+        let (arrival, departure) = (cell(r, arrival), cell(r, departure));
+        let times = match (arrival.is_empty(), departure.is_empty()) {
+            (true, true) => None,
+            (true, false) => Some((parse_time(file, departure)?, parse_time(file, departure)?)),
+            (false, true) => Some((parse_time(file, arrival)?, parse_time(file, arrival)?)),
+            (false, false) => Some((parse_time(file, arrival)?, parse_time(file, departure)?)),
+        };
+        let stop_id = cell(r, stop);
+        let Ok(stop) = stops.binary_search_by(|known| known.id.as_str().cmp(stop_id)) else {
+            return Err(GtfsError::DanglingStop { stop_id: stop_id.to_string() });
+        };
+        let sequence: u32 = cell(r, sequence).parse().map_err(|_| malformed(file))?;
+        let trip_id = cell(r, trip);
+        if let Ok(trip) = trips.list.binary_search_by(|known| known.0.as_str().cmp(trip_id))
+            && trips.list[trip].1.is_some()
+        {
+            buckets.push(trip_id, &Call { trip: trip as u32, sequence, stop: stop as u32, times })?;
+        }
+        Ok(())
+    })?;
+    Ok(buckets)
+}
