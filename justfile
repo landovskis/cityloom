@@ -193,6 +193,14 @@ docs-build:
 deploy:
     ./scripts/deploy.sh
 
+# Upload the Temporal server's image (deploy/temporal) to Railway's cityloom-temporal service, which builds it. By hand only: no workflow deploys it.
+deploy-temporal:
+    railway up deploy/temporal --path-as-root --ci --project ae2bfc37-376c-4ff2-b11d-afa8f0c89b78 --environment production --service cityloom-temporal
+
+# Build the Temporal server's image and try it against a throwaway Postgres (needs Docker).
+temporal-image-test:
+    ./scripts/temporal-image-test.sh
+
 # Remove build output.
 clean:
     cargo clean
