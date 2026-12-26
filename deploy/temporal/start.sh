@@ -16,7 +16,8 @@ schemas=/etc/temporal/schema/postgresql/v12
     found=$(psql -v ON_ERROR_STOP=1 -d postgres -Atc "select 1 from pg_database where datname = '$1'")
     [ -n "$found" ] || psql -v ON_ERROR_STOP=1 -d postgres -qc "create database $1"
     versioned=$(psql -v ON_ERROR_STOP=1 -d "$1" -Atc "select to_regclass('public.schema_version')")
-    # Only on a new database, which has no version tables yet.
+    [ -z "$versioned" ] || versioned=$(psql -v ON_ERROR_STOP=1 -d "$1" -Atc "select 1 from schema_version limit 1")
+    # Only on a new database: no version tables yet, or a first setup that stopped before writing the version.
     [ -n "$versioned" ] || temporal-sql-tool --database "$1" setup-schema -v 0.0
     temporal-sql-tool --database "$1" update-schema -d "$schemas/$2/versioned"
   }
