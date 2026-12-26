@@ -9,9 +9,10 @@ build --experimental_disk_cache_gc_max_size=10G
 test --test_output=errors
 
 # The tests tagged `resources:postgres:1` take turns on the one Postgres. A tag is on a test's compile too: it is taken
-# off there, so that they compile side by side and `bazel build` needs to be told of no resource.
+# off there, and on its format and lint checks, so that they run side by side and `bazel build` needs to be told of no
+# resource.
 test --local_resources=postgres=1
-build --modify_execution_info=Rustc=-resources:postgres:1
+build --modify_execution_info=Rustc|Rustfmt|Clippy=-resources:postgres:1
 
 # `--config=ci`: a compiler warning fails, as under CI's RUSTFLAGS=-D warnings.
 build:ci --@rules_rust//rust/settings:extra_rustc_flag=-Dwarnings
@@ -50,6 +51,27 @@ build:release-wasm --platforms=//bazel/triples:wasm
 build:release-quick --config=release
 build:release-quick --@rules_rust//rust/settings:lto=off
 build:release-quick --platforms=//bazel/triples:wasm
+
+# Formatting: rustfmt.toml. `just format` and `just format-check` use these.
+build --@rules_rust//rust/settings:rustfmt.toml=//:rustfmt.toml
+# `--config=rustfmt`: fails on a file of a target that rustfmt would change.
+build:rustfmt --aspects=@rules_rust//rust:defs.bzl%rustfmt_aspect
+build:rustfmt --output_groups=rustfmt_checks
+
+# `--config=clippy`: what Clippy says of the targets, as JSON in a file for each (scripts/ci/clippy_report.py), lints
+# capped at warnings, so that only a compile error fails. There is no clippy.toml and no lint is configured.
+build:clippy --aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect
+build:clippy --output_groups=clippy_output
+build:clippy --@rules_rust//rust/settings:clippy_output_diagnostics=true
+build:clippy --@rules_rust//rust/settings:clippy_error_format=json
+
+# `bazel coverage`: one LCOV file for all the tests, at `bazel info output_path`/_coverage/_coverage_report.dat.
+coverage --combined_report=lcov
+coverage --instrumentation_filter=^//crates
+# A crate's unit tests compile its sources themselves, so they are instrumented as test targets or not at all.
+coverage --instrument_test_targets
+# Instrumented tests run several times as long: the editor's pass the limit of their size.
+coverage --test_timeout=1800
 
 # One person's own options, not in git.
 try-import %workspace%/user.bazelrc

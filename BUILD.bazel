@@ -1,6 +1,8 @@
 # The workspace's root package. web/, cities/ and regions/ get no BUILD.bazel of their own, because the deploy reads
 # those folders and copies web/ whole: their file groups belong here.
 
+exports_files(["rustfmt.toml"])
+
 # The editor's manifest_guard.rs reads [workspace.dependencies].
 exports_files(
     ["Cargo.toml"],

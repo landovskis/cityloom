@@ -44,28 +44,19 @@ build:
     ./scripts/build.sh
     node scripts/precompress.mjs web/pkg web/vendor
 
-# Unit tests on the host, and a type-check of the wasm-only code that they do not compile. CI runs both with Bazel instead (scripts/ci/bazel.sh).
+# Unit tests on the host, and a type-check of the wasm-only code that they do not compile.
 test: test-host test-wasm
 
-# Unit tests on the host: the whole workspace, or the crates given as `-p <crate>` or `--workspace --exclude <crate>` (CI runs every crate's with Bazel, scripts/ci/bazel.sh); the server's test provider is on whenever the server is tested.
+# Unit tests on the host (scripts/ci/bazel.sh, as CI runs them): every crate's, or those of the crate folders given (`just test-host cityloom_street`).
 test-host *crates:
     #!/usr/bin/env sh
     set -eu
     [ -n "${DATABASE_URL:-}" ] || { echo "DATABASE_URL is not set: the server's tests need a Postgres (run 'just db' and export the URL it prints)" >&2; exit 1; }
-    case " {{crates}} " in
-        "  ") exec cargo test --workspace --features cityloom_api/test-provider ;;
-        *"-p cityloom_api "* | *" --workspace "*) exec cargo test {{crates}} --features cityloom_api/test-provider ;;
-        *) exec cargo test {{crates}} ;;
-    esac
+    exec scripts/ci/bazel.sh tests {{crates}}
 
-# A type-check of the wasm-only code that the host tests do not compile: the workspace without the API, `cityloom_store`, the worker, `cityloom_streetmodel_builder`, `cityloom_transitmodel_builder` and `cityloom_cyclemodel_builder`, or the crates given as `-p <crate>`.
+# A type-check of the wasm-only code that the host tests do not compile: the editor and the report's PDF with every crate under them, or the crate folders given (`just test-wasm cityloom_street`).
 test-wasm *crates:
-    #!/usr/bin/env sh
-    set -eu
-    if [ -z "{{crates}}" ]; then
-        exec cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_api --exclude cityloom_store --exclude cityloom_worker --exclude cityloom_streetmodel_builder --exclude cityloom_transitmodel_builder --exclude cityloom_cyclemodel_builder
-    fi
-    exec cargo build --target wasm32-unknown-unknown {{crates}}
+    scripts/ci/bazel.sh wasm {{crates}}
 
 # A throwaway Postgres for the server's tests, on 127.0.0.1 only (port 55432 unless given). Running it again starts the same container. It prints the DATABASE_URL to export; `just db-stop` removes it.
 db port="55432":
@@ -136,19 +127,25 @@ check: test e2e
 
 # Format the Rust (rustfmt.toml), the scripts and the documentation site (.prettierrc.json).
 format:
-    cargo fmt
+    bazel run @rules_rust//:rustfmt
     cd tests/e2e && npx prettier --ignore-path ../../.prettierignore --write . ../../web/*.js ../../website
 
 # Fail if anything is not formatted, without changing it.
 format-check:
-    cargo fmt --check
+    bazel build --keep_going --config=rustfmt //...
     cd tests/e2e && npx prettier --ignore-path ../../.prettierignore --check . ../../web/*.js ../../website
 
-# What the SonarCloud analysis reads, in target/sonar: the Rust coverage as LCOV (host tests only: the wasm-only code and the browser tests are not measured), and Clippy's findings as JSON. Sonar judges the findings, so lints are capped at warnings here; a build error still fails. Needs cargo-llvm-cov (`cargo install cargo-llvm-cov --locked`) and the llvm-tools component.
+# What the SonarCloud analysis reads, in target/sonar: the Rust coverage as LCOV (the tests of every crate but the server's three: the wasm-only code and the browser tests are not measured), and Clippy's findings as JSON, on the libraries and programs. Sonar judges the findings, so lints are capped at warnings here; a build error still fails.
 sonar-reports:
+    #!/usr/bin/env sh
+    set -eu
     mkdir -p target/sonar
-    cargo llvm-cov --workspace --exclude cityloom_api --exclude cityloom_store --exclude cityloom_worker --lcov --output-path target/sonar/lcov.info
-    cargo clippy --workspace --message-format=json -- --cap-lints warn > target/sonar/clippy.json
+    # `erase`, as the tests (scripts/ci/bazel.sh).
+    bazel coverage --config=erase --build_tests_only -- //crates/... -//crates/cityloom_api/... -//crates/cityloom_store/... -//crates/cityloom_worker/...
+    cp "$(bazel info output_path)/_coverage/_coverage_report.dat" target/sonar/lcov.info
+    # Not the `testing` libraries, which hold the fixtures of other crates' tests, nor what is `testonly` (examples); `web` is skipped, being for wasm only.
+    bazel build --config=clippy --skip_incompatible_explicit_targets --build_event_json_file=target/sonar/clippy-events.json -- $(bazel query 'kind("rust_(library|shared_library|binary) rule", //crates/...) except filter(":testing$", //crates/...) except attr(testonly, 1, //crates/...)')
+    scripts/ci/clippy_report.py target/sonar/clippy-events.json > target/sonar/clippy.json
 
 # The data recipes run where they are typed (`no-cd`), so that a relative path given to one is read from that folder:
 # the program gets it from Bazel (BUILD_WORKING_DIRECTORY) and finds the repository the same way.
