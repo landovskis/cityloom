@@ -114,6 +114,7 @@ DEPLOY_INPUTS = (
     "version.bzl",
     ".bazelrc",
     ".bazelversion",
+    ".github/actions/bazel/**",  # the Bazel setup of the deploy's build
     "package.json",
     "package-lock.json",
     "justfile",
@@ -157,7 +158,7 @@ NOT_SERVED = (
     ".impeccable/**",
     ".kiln/**",  # Kiln's hooks, run on the maintainer's machine
     ".github/workflows/images.yml",
-    ".github/actions/**",
+    ".github/actions/browser-tests/**",
     ".github/ISSUE_TEMPLATE/**",
     ".github/dependabot.yml",
     ".github/issue-flow.json",

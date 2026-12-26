@@ -29,24 +29,31 @@ for part in data/metro-areas/places.json data/metro-areas/cuts; do
 done
 ./scripts/build.sh
 node scripts/precompress.mjs web/pkg web/vendor
-bazel build --config=release-server //crates/cityloom_api:cityloom_api_release //crates/cityloom_worker:cityloom_worker_release
 api="$stage/api"
 worker="$stage/worker"
 mkdir "$api" "$worker"
+api_target=//crates/cityloom_api:cityloom_api_release
+worker_target=//crates/cityloom_worker:cityloom_worker_release
+bazel build --config=release-server "$api_target" "$worker_target"
+# Not from bazel-bin: that link follows the next build of any configuration, whose program of the same name may be one
+# for this machine, which check-no-fake.sh passes too. cquery names the file in this configuration's own folder. They
+# are copied at once, and their modes set: Bazel's outputs cannot be written to.
+execroot=$(bazel info execution_root)
+copy_binary() { # TARGET DEST
+  binary_path=$(bazel cquery --config=release-server --output=files "$1")
+  cp "$execroot/$binary_path" "$2"
+  chmod 755 "$2"
+}
+copy_binary "$api_target" "$api/cityloom_api"
+copy_binary "$worker_target" "$worker/cityloom_worker"
+./scripts/check-no-fake.sh "$api/cityloom_api"
 cp -R web "$api/web"
 # Beside web/, which is public. The image's server runs as a user of its own, and a COPY keeps the files' modes.
 mkdir "$api/places"
 cp data/metro-areas/places.json "$api/places/places.json"
 cp -R data/metro-areas/cuts "$api/places/cuts"
 chmod -R a+rX "$api/places"
-# bazel-bin is a link that the next build of any configuration moves: check the copy that is uploaded. Bazel's outputs
-# cannot be written to, so their modes are set.
-cp -L bazel-bin/crates/cityloom_api/cityloom_api_release "$api/cityloom_api"
-chmod 755 "$api/cityloom_api"
-./scripts/check-no-fake.sh "$api/cityloom_api"
 cp deploy/Dockerfile "$api/Dockerfile"
-cp -L bazel-bin/crates/cityloom_worker/cityloom_worker_release "$worker/cityloom_worker"
-chmod 755 "$worker/cityloom_worker"
 cp deploy/worker.Dockerfile "$worker/Dockerfile"
 cp deploy/worker.railway.json "$worker/railway.json"
 find "$stage" -name .DS_Store -delete
