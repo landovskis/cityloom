@@ -260,6 +260,8 @@ que le serveur utilise, et n’atteint jamais le navigateur. Le serveur, `citylo
 [tâches de fond](runtime.md#tâches-de-fond) sous forme de flux de travail Temporal. Ce que les deux programmes
 partagent, la base de données, ses migrations, le chiffrement et les règles sur ce qui est conservé, est dans
 `cityloom_store`.
+Les données cyclables ont deux caisses à elles, dans `crates/cycling/` : `cityloom_cyclemodel` et `cityloom_cyclemodel_builder`, toutes deux vides pour
+l’instant.
 Les données de transport en commun ont deux caisses à elles, dans `crates/transit/` : `cityloom_transitmodel` (les flux
 et leurs versions tels qu’ils sont conservés, et le réseau de transport en commun lu d’un flux) et
 `cityloom_transitmodel_builder` (qui va chercher les flux et transforme aussi un flux GTFS en ce réseau).
@@ -284,6 +286,8 @@ flowchart LR
   store[cityloom_store]
   transit[cityloom_transitmodel]
   fetcher[cityloom_transitmodel_builder]
+  cycle[cityloom_cyclemodel]
+  cyclebuilder[cityloom_cyclemodel_builder]
   editor --> slices
   editor --> shared
   editor --> model
@@ -301,6 +305,7 @@ flowchart LR
   server --> store
   worker --> store
   fetcher --> transit
+  cyclebuilder --> cycle
   store --> transit
   store --> fetcher
   store -- fonctionnalité import --> builder

@@ -54,8 +54,8 @@ The files at the top level:
 
 ## The crates
 
-The workspace has 27 crates, all in `crates/`, the street data's two in `crates/streets/` and the transit data's two in
-`crates/transit/`. Those that run in the browser are built to WebAssembly.
+The workspace has 29 crates, all in `crates/`, the cycling data's two in `crates/cycling/`, the street data's two in
+`crates/streets/` and the transit data's two in `crates/transit/`. Those that run in the browser are built to WebAssembly.
 
 | Crate                           | Runs in                   | What it is                                                                                                                                                                                                                                                                 |
 | ------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -70,6 +70,8 @@ The workspace has 27 crates, all in `crates/`, the street data's two in `crates/
 | `cityloom_store`                | The server                | What the server and the worker share: the database (`migrations/` holds its schema), the encryption and the rules over what is kept.                                                                                                                                       |
 | `cityloom_worker`               | The server                | The background jobs, a program of its own: the weekly fetch of the transit feeds and the daily purges, as Temporal workflows.                                                                                                                                              |
 | `cityloom_streetmodel_builder`  | A developer's machine, CI | The data preparation behind `just prepare` and `just pack`: it downloads the extract, imports it once (`src/importer/`), cuts the network into tiles and packs them into a `.citymodel` archive (`src/archive/`), which the server unpacks. It lives in `crates/streets/`. |
+| `cityloom_cyclemodel`           | The server                | The cycling data as it is kept (`crates/cycling/`). Empty so far.                                                                                                                                                                                                          |
+| `cityloom_cyclemodel_builder`   | The server                | Makes the cycling data (`crates/cycling/`). Empty so far.                                                                                                                                                                                                                  |
 | `cityloom_transitmodel`         | The server                | The transit data as it is kept (`crates/transit/`): the chosen feeds, their versions and how long they stay, and the transit network read from a feed.                                                                                                                     |
 | `cityloom_transitmodel_builder` | The server                | Makes the transit data (`crates/transit/`): each feed's latest version from Transitland, the file from the agency, the list in `transit_feeds.json`. Also transforms a GTFS feed into the transit network.                                                                 |
 

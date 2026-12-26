@@ -241,6 +241,7 @@ its own reader and its own rules for lanes and for how streets meet. It is behin
 the worker, `cityloom_worker`, are not built to WebAssembly; the worker runs its
 [background jobs](runtime.md#background-jobs) as Temporal workflows. What the two programs share, the database, its
 migrations, the encryption and the rules over what is kept, is `cityloom_store`.
+The cycling data has two crates of its own, in `crates/cycling/`: `cityloom_cyclemodel` and `cityloom_cyclemodel_builder`, both empty so far.
 The transit data has two crates of its own, in `crates/transit/`: `cityloom_transitmodel` (the feeds and their versions
 as they are kept, and the transit network read from a feed) and `cityloom_transitmodel_builder` (which fetches the feeds
 and also transforms a GTFS feed into that network).
@@ -265,6 +266,8 @@ flowchart LR
   store[cityloom_store]
   transit[cityloom_transitmodel]
   fetcher[cityloom_transitmodel_builder]
+  cycle[cityloom_cyclemodel]
+  cyclebuilder[cityloom_cyclemodel_builder]
   editor --> slices
   editor --> shared
   editor --> model
@@ -282,6 +285,7 @@ flowchart LR
   server --> store
   worker --> store
   fetcher --> transit
+  cyclebuilder --> cycle
   store --> transit
   store --> fetcher
   store -- import feature --> builder

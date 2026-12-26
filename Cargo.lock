@@ -771,6 +771,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "cityloom_cyclemodel"
+version = "0.1.0"
+
+[[package]]
+name = "cityloom_cyclemodel_builder"
+version = "0.1.0"
+dependencies = [
+ "cityloom_cyclemodel",
+]
+
+[[package]]
 name = "cityloom_editor"
 version = "2.1.0"
 dependencies = [
