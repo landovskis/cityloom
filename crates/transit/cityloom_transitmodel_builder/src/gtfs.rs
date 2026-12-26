@@ -24,6 +24,8 @@ pub enum GtfsError {
     DanglingStop { stop_id: String },
     #[error("the week must start on a Monday")]
     NotAMonday,
+    #[error("the week is past the last date this reader can handle")]
+    WeekOutOfRange,
     #[error("the feed has no pattern {0}")]
     UnknownPattern(String),
 }
@@ -111,7 +113,7 @@ struct PatternTrip {
     first_departure: u32,
     departures: Vec<u32>,
     /// (arrival, departure) at each stop of the pattern.
-    times: Vec<(u32, u32)>,
+    times: Vec<Option<(u32, u32)>>,
 }
 
 #[derive(Debug)]
@@ -229,7 +231,7 @@ impl GtfsFeed {
             DayKind::Saturday => 5,
             DayKind::Sunday => 6,
         };
-        let day = week_start.checked_add(Duration::days(offset)).ok_or(GtfsError::NotAMonday)?;
+        let day = week_start.checked_add(Duration::days(offset)).ok_or(GtfsError::WeekOutOfRange)?;
         let (from, to) = period.window_secs();
         let count =
             stored.trips.iter().filter(|t| self.runs_on(&t.service_id, day)).flat_map(|t| t.departures.iter()).filter(|d| (from..to).contains(d)).count();
@@ -242,7 +244,10 @@ impl GtfsFeed {
         let stops = &stored.pattern.stops;
         let Some(from) = stops.iter().position(|s| s == from_stop) else { return Ok(None) };
         let Some(to) = stops.iter().skip(from + 1).position(|s| s == to_stop).map(|i| i + from + 1) else { return Ok(None) };
-        Ok(stored.trips.first().and_then(|t| t.times[to].0.checked_sub(t.times[from].1)))
+        Ok(stored.trips.first().and_then(|t| match (t.times[from], t.times[to]) {
+            (Some(a), Some(b)) => b.0.checked_sub(a.1),
+            _ => None,
+        }))
     }
 }
 
@@ -360,7 +365,7 @@ fn read_patterns(
     let (st_trip, st_arrival, st_departure) = (stop_times.col("trip_id")?, stop_times.col("arrival_time")?, stop_times.col("departure_time")?);
     let (st_stop, st_sequence) = (stop_times.col("stop_id")?, stop_times.col("stop_sequence")?);
     // trip -> (sequence, stop, arrival, departure)
-    let mut calls: BTreeMap<&str, Vec<(u32, &str, u32, u32)>> = BTreeMap::new();
+    let mut calls: BTreeMap<&str, Vec<(u32, &str, Option<(u32, u32)>)>> = BTreeMap::new();
     for r in &stop_times.rows {
         let (arrival, departure) = (cell(r, st_arrival), cell(r, st_departure));
         let times = match (arrival.is_empty(), departure.is_empty()) {
@@ -374,9 +379,7 @@ fn read_patterns(
             return Err(GtfsError::DanglingStop { stop_id: stop.to_string() });
         }
         let sequence: u32 = cell(r, st_sequence).parse().map_err(|_| stop_times.malformed())?;
-        if let Some((arrival, departure)) = times {
-            calls.entry(cell(r, st_trip)).or_default().push((sequence, stop, arrival, departure));
-        }
+        calls.entry(cell(r, st_trip)).or_default().push((sequence, stop, times));
     }
 
     type Key = (String, u8, Vec<String>);
@@ -385,7 +388,7 @@ fn read_patterns(
     for (id, mut stop_calls) in calls {
         let Some(row) = trip_rows.get(id) else { continue };
         stop_calls.sort_by_key(|c| c.0);
-        let Some(&(_, _, _, first)) = stop_calls.first() else { continue };
+        let Some(first) = stop_calls.iter().find_map(|c| c.2.map(|t| t.1)) else { continue };
         let key: Key = (row.route_id.clone(), row.direction, stop_calls.iter().map(|c| c.1.to_string()).collect());
         let departures = match frequencies.get(id) {
             Some(windows) => {
@@ -403,7 +406,7 @@ fn read_patterns(
             id: id.to_string(),
             first_departure: first,
             departures,
-            times: stop_calls.iter().map(|c| (c.2, c.3)).collect(),
+            times: stop_calls.iter().map(|c| c.2).collect(),
         };
         if let Some(points) = shapes.get(&row.shape_id) {
             shape_of.entry(key.clone()).or_insert_with(|| points.clone());
