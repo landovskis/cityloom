@@ -54,12 +54,23 @@ impl Period {
 
     /// The kind of day the period is on.
     pub fn day_kind(self) -> DayKind {
-        todo!()
+        match self {
+            Period::Saturday => DayKind::Saturday,
+            Period::Sunday => DayKind::Sunday,
+            _ => DayKind::Weekday,
+        }
     }
 
     /// The period's window as seconds after midnight, start included and end excluded.
     pub fn window_secs(self) -> (u32, u32) {
-        todo!()
+        let hours = |from: u32, to: u32| (from * 3600, to * 3600);
+        match self {
+            Period::WeekdayMorningPeak => hours(6, 9),
+            Period::WeekdayMidday => hours(9, 15),
+            Period::WeekdayEveningPeak => hours(15, 18),
+            Period::WeekdayEvening => hours(18, 23),
+            Period::Saturday | Period::Sunday => hours(7, 22),
+        }
     }
 }
 
