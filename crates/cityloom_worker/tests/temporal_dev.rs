@@ -431,3 +431,37 @@ async fn the_workflows_run_on_a_dev_server() {
     ];
     assert_eq!(*asked.calls.lock().unwrap(), expected);
 }
+
+// A revoked key fails every feed: the run must not look healthy.
+#[tokio::test]
+async fn a_refresh_in_which_every_feed_fails_is_a_failed_run_after_the_purge() {
+    let Some(address) = address() else { return };
+    let client = temporal::connect(&address).await.expect("a connection");
+    temporal::ensure_namespace(&client).await.expect("the namespace");
+    let queue = format!("cityloom-test-{}", Uuid::new_v4());
+    let asked = Arc::new(Asked::default());
+    let fakes = Arc::new(Fakes(asked.clone()));
+    let feeds = ["f-one", "f-two"].map(|id| Feed { id: id.into(), url: "two".into() }).to_vec();
+    let options = WorkerOptions::new(queue.clone())
+        .register_activities(TransitActivities { repo: fakes.clone(), api: Some(fakes), feeds })
+        .register_workflow::<TransitRefreshWorkflow>()
+        .expect("registered")
+        .build();
+    let runtime = Runtime::from_current_tokio(Default::default()).expect("a runtime");
+    let worker = Worker::new(&runtime, client.clone(), options).expect("a worker");
+    let options = WorkflowStartOptions::new(queue.clone(), queue).run_timeout(Duration::from_secs(60)).build();
+
+    let mut ended = None;
+    worker
+        .run_until(async {
+            let transit = client.start_workflow(TransitRefreshWorkflow::run, (), options).await.expect("started");
+            ended = Some(transit.get_result(Default::default()).await);
+        })
+        .await
+        .expect("the worker");
+
+    let error = ended.expect("an end").expect_err("a run that fetched nothing succeeded");
+    let said = format!("{error:?}");
+    assert!(said.contains("every transit feed failed"), "{said}");
+    assert_eq!(asked.calls.lock().unwrap().last().map(String::as_str), Some("purge feeds"));
+}

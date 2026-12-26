@@ -106,6 +106,10 @@ impl TransitRefreshWorkflow {
             tracing::info!(stored = summary.stored, skipped = summary.skipped, failed = summary.failed, "transit feeds refreshed");
         }
         ctx.execute_activity(TransitActivities::purge_versions, now, crate::purge_options()).await?;
+        // A revoked key fails them all: a run that fetched nothing must not look healthy.
+        if summary.stored == 0 && summary.skipped == 0 {
+            return Err(ApplicationFailure::non_retryable("every transit feed failed").into());
+        }
         Ok(summary)
     }
 }
