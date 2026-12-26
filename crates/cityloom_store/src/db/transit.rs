@@ -3,14 +3,58 @@ use async_trait::async_trait;
 use cityloom_transitmodel::{NewVersion, VersionMeta};
 use cityloom_transitmodel_builder::{TransitError, TransitRepo};
 use sqlx::Row;
+use sqlx::postgres::{PgConnection, PgCopyIn};
 use time::OffsetDateTime;
+use tokio::fs::File;
+use tokio::io::AsyncReadExt;
+use uuid::Uuid;
 
-use super::{PgJobs, unavailable};
+use super::copy::CopyBuf;
+use super::{PgJobs, is_code, unavailable};
+
+/// How much of a feed's file is in memory at a time.
+const PIECE: usize = 1024 * 1024;
 
 /// Logs the database's error by its kind, and says only that the feed could not be stored.
 fn store_error(e: sqlx::Error) -> TransitError {
     let _ = unavailable(e);
     TransitError::Store
+}
+
+/// Sends the row of `version`, its `length` bytes read from `file` a piece at a time, between the header and the
+/// trailer of the `COPY`. A file that cannot be read, or holds another number of bytes, is an error before the trailer.
+async fn send_row(copy: &mut PgCopyIn<&mut PgConnection>, version: &NewVersion, length: i32, mut file: File) -> Result<(), TransitError> {
+    let mut start = CopyBuf(Vec::new());
+    start.header();
+    start.row(8);
+    start.uuid(Uuid::new_v4());
+    start.text(&version.feed_id);
+    start.text(&version.transitland_sha1);
+    start.text(&version.sha256);
+    start.timestamptz(version.fetched_at);
+    start.text(&version.source_url);
+    start.int8(version.byte_size);
+    start.bytes_len(length);
+    copy.send(start.0.as_slice()).await.map_err(store_error)?;
+
+    let mut piece = vec![0; PIECE];
+    let mut left = usize::try_from(length).map_err(|_| TransitError::Store)?;
+    loop {
+        let read = file.read(&mut piece).await.map_err(|_| TransitError::Store)?;
+        if read == 0 {
+            break;
+        }
+        left = left.checked_sub(read).ok_or(TransitError::Store)?;
+        copy.send(&piece[..read]).await.map_err(store_error)?;
+    }
+    if left != 0 {
+        return Err(TransitError::Store);
+    }
+
+    let mut end = CopyBuf(Vec::new());
+    end.trailer();
+    copy.send(end.0.as_slice()).await.map_err(store_error)?;
+    Ok(())
 }
 
 #[async_trait]
@@ -24,24 +68,34 @@ impl TransitRepo for PgJobs {
             .map_err(store_error)
     }
 
+    /// With `COPY`, so that the file is never whole in memory. The one statement keeps the whole row or nothing.
     async fn store(&self, version: NewVersion) -> Result<(), TransitError> {
-        let body = tokio::fs::read(&version.body).await.map_err(|_| TransitError::Store)?;
-        sqlx::query(
-            "insert into transit_feed_versions (id, feed_id, transitland_sha1, sha256, fetched_at, source_url, byte_size, body) \
-             values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (feed_id, transitland_sha1) do nothing",
-        )
-        .bind(uuid::Uuid::new_v4())
-        .bind(&version.feed_id)
-        .bind(&version.transitland_sha1)
-        .bind(&version.sha256)
-        .bind(version.fetched_at)
-        .bind(&version.source_url)
-        .bind(version.byte_size)
-        .bind(&body)
-        .execute(&self.pool)
-        .await
-        .map(|_| ())
-        .map_err(store_error)
+        // A negative length would say the field is null.
+        let length = i32::try_from(version.byte_size).ok().filter(|length| *length >= 0).ok_or(TransitError::Store)?;
+        let file = File::open(&version.body).await.map_err(|_| TransitError::Store)?;
+        let mut connection = self.pool.acquire().await.map_err(store_error)?;
+        // Never back to the pool: a call dropped part way through a `COPY` leaves the connection in the middle of the
+        // exchange, where the pool's test of a returned connection can wait for ever or leave an answer unread.
+        connection.close_on_drop();
+        let mut copy = connection
+            .copy_in_raw(
+                "copy transit_feed_versions (id, feed_id, transitland_sha1, sha256, fetched_at, source_url, byte_size, body) \
+                 from stdin (format binary)",
+            )
+            .await
+            .map_err(store_error)?;
+        if let Err(error) = send_row(&mut copy, &version, length, file).await {
+            if let Err(e) = copy.abort("the feed's file could not be sent").await {
+                let _ = store_error(e);
+            }
+            return Err(error);
+        }
+        match copy.finish().await {
+            Ok(_) => Ok(()),
+            // The feed already has a version of this sha1, which stays.
+            Err(e) if is_code(&e, "23505") => Ok(()),
+            Err(e) => Err(store_error(e)),
+        }
     }
 
     async fn purge(&self, cutoff: OffsetDateTime) -> Result<usize, TransitError> {

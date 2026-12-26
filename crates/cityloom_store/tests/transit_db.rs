@@ -113,3 +113,77 @@ async fn the_bytes_come_back_unchanged(pool: PgPool) {
     assert_eq!(back, body);
     assert_eq!(size, 100_000);
 }
+
+#[sqlx::test]
+async fn a_body_of_several_pieces_comes_back_unchanged(pool: PgPool) {
+    let r = PgJobs::new(pool.clone());
+    let body: Vec<u8> = (0..=255u8).cycle().take(3 * 1024 * 1024 + 17).collect();
+    store(&r, "f-a", "s1", t0(), &body).await;
+    let (back, size): (Vec<u8>, i64) =
+        sqlx::query_as("select body, byte_size from transit_feed_versions where feed_id = 'f-a'").fetch_one(&pool).await.unwrap();
+    assert!(back == body, "the bytes differ: {} came back of {}", back.len(), body.len());
+    assert_eq!(size, body.len() as i64);
+}
+
+/// That nothing of `f-a` was kept, and that the database still takes a version.
+async fn assert_nothing_kept_and_still_usable(r: &PgJobs) {
+    assert!(r.list("f-a").await.unwrap().is_empty());
+    store(r, "f-a", "s1", t0(), b"PK after").await;
+    assert_eq!(kept(r, "f-a").await, ["s1"]);
+}
+
+#[sqlx::test]
+async fn a_file_of_another_length_than_said_is_not_kept(pool: PgPool) {
+    let r = PgJobs::new(pool);
+    let long = vec![7u8; 2 * 1024 * 1024 + 5];
+    let download = spooled(&long);
+    // Shorter than the file by a byte and by whole pieces, longer than it, and lengths no field can have.
+    let said = long.len() as i64;
+    for byte_size in [said - 1, 10, said + 1, -1, i64::from(i32::MAX) + 1] {
+        let stored = r.store(version("f-a", "s1", t0(), download.file.to_path_buf(), byte_size)).await;
+        assert_eq!(stored, Err(TransitError::Store), "{byte_size}");
+    }
+    assert_nothing_kept_and_still_usable(&r).await;
+}
+
+#[sqlx::test]
+async fn a_read_that_fails_part_way_is_not_kept(pool: PgPool) {
+    let r = PgJobs::new(pool);
+    // A directory opens as a file does and refuses the first read, which comes after the COPY has begun.
+    assert_eq!(r.store(version("f-a", "s1", t0(), std::env::temp_dir(), 10)).await, Err(TransitError::Store));
+    assert_nothing_kept_and_still_usable(&r).await;
+}
+
+#[sqlx::test]
+async fn a_store_that_is_dropped_leaves_no_connection_behind(pool: PgPool) {
+    // A locked table holds the COPY before the server has asked for its data.
+    let mut lock = pool.begin().await.unwrap();
+    sqlx::query("lock table transit_feed_versions in access exclusive mode").execute(&mut *lock).await.unwrap();
+    let download = spooled(b"PK");
+    let (r, new) = (PgJobs::new(pool.clone()), version("f-a", "s1", t0(), download.file.to_path_buf(), 2));
+    let storing = tokio::spawn(async move { r.store(new).await });
+    let waiting = "select exists (select 1 from pg_stat_activity where datname = current_database() \
+                   and wait_event_type = 'Lock' and query like 'copy transit_feed_versions%')";
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while !sqlx::query_scalar::<_, bool>(waiting).fetch_one(&pool).await.unwrap() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the COPY waits for the lock");
+    storing.abort();
+    assert!(storing.await.unwrap_err().is_cancelled());
+    lock.rollback().await.unwrap();
+
+    // Every connection of the pool can be had at once and answers: none is still held by the dropped COPY.
+    let all = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        let mut held = Vec::new();
+        for _ in 0..pool.options().get_max_connections() {
+            let mut connection = pool.acquire().await.unwrap();
+            sqlx::query("select 1").execute(&mut *connection).await.unwrap();
+            held.push(connection);
+        }
+    });
+    all.await.expect("no connection is stuck");
+    assert_nothing_kept_and_still_usable(&PgJobs::new(pool.clone())).await;
+}
