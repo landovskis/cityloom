@@ -1,4 +1,4 @@
-//! What a GTFS feed reads into: agencies, routes, patterns and the periods their service is counted in. No I/O.
+//! What a GTFS feed reads into: agencies, routes with their service patterns and trips, and the periods their service is counted in. No I/O.
 use time::Date;
 
 use crate::Feed;
@@ -18,18 +18,60 @@ pub struct Route {
     pub short_name: String,
     pub long_name: String,
     pub route_type: u16,
+    /// Sorted by id; empty for a route with no trips.
+    pub patterns: Vec<ServicePattern>,
 }
 
 /// The trips of a route that run one direction over the same ordered stops. `shape` is `(lat, lon)` points in order;
 /// empty when the feed has no shape for it.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Pattern {
+pub struct ServicePattern {
     /// `"<route>:<direction>:<n>"`, `n` by sorted stop list; the same for the same feed.
     pub id: String,
-    pub route_id: String,
     pub direction: u8,
     pub stops: Vec<String>,
     pub shape: Vec<(f64, f64)>,
+    /// The departures from the first stop inside each period on its sampled date, in `Period::ALL` order.
+    pub departures: [u32; 6],
+    /// Each timing of the trips, once, in the order of their first use by the trips.
+    pub timings: Vec<Timing>,
+    /// The trips of every service, sorted by id.
+    pub trips: Vec<Trip>,
+}
+
+impl ServicePattern {
+    /// For each stop, the arrival and departure of `trip`, one of this pattern's, in seconds after midnight; `None`
+    /// where the feed gives none.
+    pub fn times(&self, trip: &Trip) -> Vec<Option<(u32, u32)>> {
+        let after_midnight = |offset| trip.start.saturating_add_signed(offset);
+        self.timings[trip.timing as usize].iter().map(|call| call.map(|(arrival, departure)| (after_midnight(arrival), after_midnight(departure)))).collect()
+    }
+}
+
+/// For each stop of a pattern, the arrival and departure in seconds from a trip's start; `None` where the feed gives
+/// none. An arrival before the start is negative.
+pub type Timing = Vec<Option<(i32, i32)>>;
+
+/// One trip of a pattern.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Trip {
+    pub id: String,
+    pub service_id: String,
+    /// The departure from the first stop that has a time, in seconds after midnight. With `headways`, this is the
+    /// template's, from which the timing is measured, and not an actual departure.
+    pub start: u32,
+    /// The index of the trip's timing in its pattern's `timings`.
+    pub timing: u32,
+    /// The windows of `frequencies.txt` in which the trip is repeated, sorted; empty for most trips.
+    pub headways: Vec<Headway>,
+}
+
+/// A departure every `every` seconds from `start` until before `end`, both in seconds after midnight.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Headway {
+    pub start: u32,
+    pub end: u32,
+    pub every: u32,
 }
 
 /// A stop a pattern calls at.
@@ -41,17 +83,6 @@ pub struct Stop {
     pub lon: f64,
 }
 
-/// A pattern with its service.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ScheduledPattern {
-    pub pattern: Pattern,
-    /// For each stop of the pattern, the arrival and departure of its earliest trip, in seconds after midnight;
-    /// `None` where the feed gives none.
-    pub times: Vec<Option<(u32, u32)>>,
-    /// The departures from the first stop inside each period on its sampled date, in `Period::ALL` order.
-    pub departures: [u32; 6],
-}
-
 /// What a feed reads into, each list sorted by id.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TransitNetwork {
@@ -60,7 +91,6 @@ pub struct TransitNetwork {
     pub agencies: Vec<Agency>,
     pub routes: Vec<Route>,
     pub stops: Vec<Stop>,
-    pub patterns: Vec<ScheduledPattern>,
     pub dates: SampledDates,
 }
 

@@ -4,12 +4,12 @@ use std::fs::File;
 use std::io::{self, BufReader, Read};
 use std::path::Path;
 
-use cityloom_transitmodel::{Agency, Route, Stop};
+use cityloom_transitmodel::{Agency, Headway, Route, Stop};
 use time::Date;
 use zip::result::ZipError;
 
 use super::GtfsError;
-use super::patterns::{Buckets, Call, Trip, Window};
+use super::patterns::{Buckets, Call, TripRow};
 use crate::days::Calendar;
 
 pub(super) type Zip = zip::ZipArchive<BufReader<File>>;
@@ -195,6 +195,7 @@ pub(super) fn bus_routes(zip: &mut Zip) -> Result<Vec<Route>, GtfsError> {
             short_name: opt_cell(r, short).to_string(),
             long_name: opt_cell(r, long).to_string(),
             route_type: cell(r, kind).parse().map_err(|_| malformed(file))?,
+            patterns: Vec::new(),
         });
         Ok(())
     })?;
@@ -280,9 +281,9 @@ fn exceptions(zip: &mut Zip, calendar: &mut Calendar) -> Result<bool, GtfsError>
     Ok(true)
 }
 
-/// For each trip of `frequencies.txt`, its windows.
-pub(super) fn frequencies(zip: &mut Zip) -> Result<HashMap<String, Vec<Window>>, GtfsError> {
-    let mut out: HashMap<String, Vec<Window>> = HashMap::new();
+/// For each trip of `frequencies.txt`, its windows, sorted.
+pub(super) fn frequencies(zip: &mut Zip) -> Result<HashMap<String, Vec<Headway>>, GtfsError> {
+    let mut out: HashMap<String, Vec<Headway>> = HashMap::new();
     let Some(t) = optional(zip, "frequencies.txt")? else { return Ok(out) };
     let file = t.file;
     let (id, start, end, headway) = (t.col("trip_id")?, t.col("start_time")?, t.col("end_time")?, t.col("headway_secs")?);
@@ -291,10 +292,11 @@ pub(super) fn frequencies(zip: &mut Zip) -> Result<HashMap<String, Vec<Window>>,
         if headway == 0 {
             return Err(malformed(file));
         }
-        let window = Window { start: parse_time(file, cell(r, start))?, end: parse_time(file, cell(r, end))?, headway };
+        let window = Headway { start: parse_time(file, cell(r, start))?, end: parse_time(file, cell(r, end))?, every: headway };
         out.entry(cell(r, id).to_string()).or_default().push(window);
         Ok(())
     })?;
+    out.values_mut().for_each(|windows| windows.sort_unstable());
     Ok(out)
 }
 
@@ -383,7 +385,7 @@ pub(super) fn shapes(zip: &mut Zip, ids: &[String], used: &BTreeSet<u32>) -> Res
 pub(super) struct Trips {
     /// Every trip sorted by id, so that the order of the indices is the order of the ids; `None` for one of a route
     /// that is not kept.
-    pub list: Vec<(String, Option<Trip>)>,
+    pub list: Vec<(String, Option<TripRow>)>,
     /// The service ids, which a trip names by index.
     pub services: Vec<String>,
 }
@@ -410,7 +412,7 @@ pub(super) fn trips(zip: &mut Zip, routes: &[Route], shape_ids: &[String]) -> Re
             // A trip that names no shape has none, whatever `shapes.txt` holds under an empty id.
             let shape = Some(opt_cell(r, shape)).filter(|id| !id.is_empty());
             let shape = shape.and_then(|id| shape_ids.binary_search_by(|known| known.as_str().cmp(id)).ok()).map(|index| index as u32);
-            Trip { route: route as u32, service, direction, shape }
+            TripRow { route: route as u32, service, direction, shape }
         });
         list.push((cell(r, trip).to_string(), kept));
         Ok(())

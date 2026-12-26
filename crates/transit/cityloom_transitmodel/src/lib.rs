@@ -3,7 +3,7 @@
 use time::{Date, OffsetDateTime};
 
 pub mod schedule;
-pub use schedule::{Agency, DayKind, Pattern, Period, Route, SampledDates, ScheduledPattern, Stop, TransitNetwork};
+pub use schedule::{Agency, DayKind, Headway, Period, Route, SampledDates, ServicePattern, Stop, Timing, TransitNetwork, Trip};
 
 /// A chosen feed: its Transitland feed id and the agency's download address.
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]

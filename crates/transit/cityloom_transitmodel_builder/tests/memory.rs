@@ -57,8 +57,11 @@ fn peak_of(stops: u32) -> (usize, usize) {
     PEAK.store(before, Ordering::SeqCst);
     let network = gtfs::transform(&zip, dir.path(), MONDAY, &feed()).expect("the feed is read");
     let peak = PEAK.load(Ordering::SeqCst) - before;
-    assert_eq!(network.patterns.len(), 1);
-    assert_eq!(network.patterns[0].times.len(), stops as usize);
+    let patterns = &network.routes[0].patterns;
+    assert_eq!(patterns.len(), 1);
+    assert_eq!(patterns[0].trips.len(), 500);
+    assert_eq!(patterns[0].timings.len(), 1, "the trips share their timing");
+    assert_eq!(patterns[0].timings[0].len(), stops as usize);
     (peak, stop_times_bytes)
 }
 

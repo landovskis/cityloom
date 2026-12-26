@@ -1,5 +1,5 @@
-//! Turns a GTFS feed (a zip on disk) into its transit network: the bus routes, their patterns and stops, travel times
-//! and the departures of each period. The zip is read as a stream and `stop_times.txt` is split into bucket files by
+//! Turns a GTFS feed (a zip on disk) into its transit network: the bus routes, their service patterns and trips, the
+//! stops and the departures of each period. The zip is read as a stream and `stop_times.txt` is split into bucket files by
 //! trip, so memory grows with the trips, stops, patterns and shapes, not with the size of the zip or of
 //! `stop_times.txt`. It blocks, so it is run on a blocking thread.
 use std::path::Path;
@@ -50,10 +50,10 @@ pub fn transform(zip: &Path, scratch: &Path, from: Date, feed: &Feed) -> Result<
     let shape_ids = read::shape_ids(&mut zip)?;
     let trips = read::trips(&mut zip, &routes, &shape_ids)?;
     let buckets = read::stop_times(&mut zip, scratch, &stops, &trips)?;
-    let folded = patterns::fold(buckets, &trips.list, &frequencies)?;
+    let folded = patterns::fold(buckets, &trips, &frequencies)?;
     let shapes = read::shapes(&mut zip, &shape_ids, &folded.used_shapes())?;
     let stops = read::used_stops(&stops, &folded.used_stops())?;
     let dates = sample_dates(&calendar, &folded.departures_by_service(&trips.services), from);
-    let patterns = folded.into_patterns(&routes, &trips.services, &stops, &shapes, &calendar, dates);
-    Ok(TransitNetwork { feeds: vec![feed.clone()], agencies, routes, stops: stops.into_values().collect(), patterns, dates })
+    folded.put_under(&mut routes, &trips.services, &stops, &shapes, &calendar, dates);
+    Ok(TransitNetwork { feeds: vec![feed.clone()], agencies, routes, stops: stops.into_values().collect(), dates })
 }

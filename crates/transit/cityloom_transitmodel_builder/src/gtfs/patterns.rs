@@ -5,9 +5,10 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 
-use cityloom_transitmodel::{DayKind, Pattern, Period, Route, SampledDates, ScheduledPattern, Stop};
+use cityloom_transitmodel::{DayKind, Headway, Period, Route, SampledDates, ServicePattern, Stop, Timing, Trip};
 
 use super::GtfsError;
+use super::read::Trips;
 use crate::days::Calendar;
 
 /// The files the stop times are split into, so that about one part in this many is in memory at a time.
@@ -17,31 +18,23 @@ const RECORD: usize = 20;
 /// The time written for a call that has none; a time read is at most 1000 hours.
 const NO_TIME: u32 = u32::MAX;
 
-/// A kept trip: its route and service by index, its direction and its shape by index, if the feed has that shape.
-pub(super) struct Trip {
+/// A kept trip of `trips.txt`: its route and service by index, its direction and its shape by index, if the feed has
+/// that shape.
+pub(super) struct TripRow {
     pub route: u32,
     pub service: u32,
     pub direction: u8,
     pub shape: Option<u32>,
 }
 
-/// A window of `frequencies.txt`: a departure every `headway` seconds from `start` until before `end`.
-pub(super) struct Window {
-    pub start: u32,
-    pub end: u32,
-    pub headway: u32,
+/// The departures of the window before `time`.
+fn before(window: &Headway, time: u32) -> u32 {
+    time.min(window.end).saturating_sub(window.start).div_ceil(window.every)
 }
 
-impl Window {
-    /// The departures of the window before `time`.
-    fn before(&self, time: u32) -> u32 {
-        time.min(self.end).saturating_sub(self.start).div_ceil(self.headway)
-    }
-
-    /// The departures of the windows from `from` until before `to`.
-    fn departures(windows: &[Window], from: u32, to: u32) -> u32 {
-        windows.iter().fold(0, |sum, window| sum.saturating_add(window.before(to).saturating_sub(window.before(from))))
-    }
+/// The departures of the windows from `from` until before `to`.
+fn departures(windows: &[Headway], from: u32, to: u32) -> u32 {
+    windows.iter().fold(0, |sum, window| sum.saturating_add(before(window, to).saturating_sub(before(window, from))))
 }
 
 /// A row of `stop_times.txt`, its trip and stop by index.
@@ -100,12 +93,45 @@ impl Buckets {
 /// A pattern's trips folded so far.
 #[derive(Default)]
 struct Folded {
-    /// The first departure, trip and times of the earliest trip, the lowest id of equals.
-    earliest: Option<(u32, u32, Vec<Option<(u32, u32)>>)>,
+    /// Each distinct timing and its number, in the order the buckets bring them.
+    timings: HashMap<Timing, u32>,
+    /// The trips, in the order the buckets bring them, each with that number of its timing.
+    trips: Vec<Trip>,
     /// The lowest trip that has a shape, and the shape.
     shape: Option<(u32, u32)>,
     /// For each service, its departures inside each period and in all.
     services: BTreeMap<u32, ([u32; 6], u32)>,
+}
+
+impl Folded {
+    /// The number of `timing`, kept only if no earlier trip had it.
+    fn intern(&mut self, timing: &[Option<(i32, i32)>]) -> u32 {
+        if let Some(&number) = self.timings.get(timing) {
+            return number;
+        }
+        let number = self.timings.len() as u32;
+        self.timings.insert(timing.to_vec(), number);
+        number
+    }
+
+    /// The timings and the trips: the trips sorted by id, and the timings numbered in the order of their first use.
+    fn numbered(timings: HashMap<Timing, u32>, mut trips: Vec<Trip>) -> (Vec<Timing>, Vec<Trip>) {
+        trips.sort_unstable_by(|a, b| a.id.cmp(&b.id));
+        let mut renumbered = vec![None; timings.len()];
+        let mut used = 0;
+        for trip in &mut trips {
+            trip.timing = *renumbered[trip.timing as usize].get_or_insert_with(|| {
+                used += 1;
+                used - 1
+            });
+        }
+        let mut ordered = vec![Timing::new(); timings.len()];
+        for (timing, number) in timings {
+            let number = renumbered[number as usize].expect("a timing is kept only for a trip");
+            ordered[number as usize] = timing;
+        }
+        (ordered, trips)
+    }
 }
 
 /// A route, direction and stops, all by index. Indices are in id order, so the patterns are too.
@@ -114,7 +140,7 @@ type Key = (u32, u8, Vec<u32>);
 pub(super) struct Patterns(BTreeMap<Key, Folded>);
 
 /// Folds one bucket after the other into the patterns, removing each file once read.
-pub(super) fn fold(buckets: Buckets, trips: &[(String, Option<Trip>)], frequencies: &HashMap<String, Vec<Window>>) -> Result<Patterns, GtfsError> {
+pub(super) fn fold(buckets: Buckets, trips: &Trips, frequencies: &HashMap<String, Vec<Headway>>) -> Result<Patterns, GtfsError> {
     let mut patterns = Patterns(BTreeMap::new());
     let mut paths = Vec::with_capacity(BUCKETS);
     for (path, mut writer) in buckets.0 {
@@ -130,9 +156,10 @@ pub(super) fn fold(buckets: Buckets, trips: &[(String, Option<Trip>)], frequenci
         calls.sort_by_key(|call| (call.trip, call.sequence));
         for calls in calls.chunk_by(|a, b| a.trip == b.trip) {
             let index = calls[0].trip;
-            let (id, trip) = &trips[index as usize];
-            if let Some(trip) = trip {
-                patterns.add(index, trip, calls, frequencies.get(id).map(Vec::as_slice));
+            let (id, row) = &trips.list[index as usize];
+            if let Some(row) = row {
+                let headways = frequencies.get(id).map_or(&[][..], Vec::as_slice);
+                patterns.add(index, id, row, &trips.services[row.service as usize], calls, headways);
             }
         }
     }
@@ -141,28 +168,27 @@ pub(super) fn fold(buckets: Buckets, trips: &[(String, Option<Trip>)], frequenci
 
 impl Patterns {
     /// Adds a trip, its calls in order. A trip that gives no time at all is left out.
-    fn add(&mut self, index: u32, trip: &Trip, calls: &[Call], windows: Option<&[Window]>) {
-        let Some(first) = calls.iter().find_map(|call| call.times.map(|times| times.1)) else { return };
-        let folded = self.0.entry((trip.route, trip.direction, calls.iter().map(|call| call.stop).collect())).or_default();
-        if folded.earliest.as_ref().is_none_or(|earliest| (first, index) < (earliest.0, earliest.1)) {
-            folded.earliest = Some((first, index, calls.iter().map(|call| call.times).collect()));
-        }
-        if let Some(shape) = trip.shape
+    fn add(&mut self, index: u32, id: &str, row: &TripRow, service_id: &str, calls: &[Call], headways: &[Headway]) {
+        let Some(start) = calls.iter().find_map(|call| call.times.map(|times| times.1)) else { return };
+        let folded = self.0.entry((row.route, row.direction, calls.iter().map(|call| call.stop).collect())).or_default();
+        // A time read is at most 1000 hours, so it and the difference of two fit.
+        let from_start = |time: u32| time as i32 - start as i32;
+        let timing: Timing = calls.iter().map(|call| call.times.map(|(arrival, departure)| (from_start(arrival), from_start(departure)))).collect();
+        let timing = folded.intern(&timing);
+        folded.trips.push(Trip { id: id.to_string(), service_id: service_id.to_string(), start, timing, headways: headways.to_vec() });
+        if let Some(shape) = row.shape
             && folded.shape.is_none_or(|(lowest, _)| index < lowest)
         {
             folded.shape = Some((index, shape));
         }
-        let (periods, all) = folded.services.entry(trip.service).or_default();
+        let (periods, all) = folded.services.entry(row.service).or_default();
         for (count, period) in periods.iter_mut().zip(Period::ALL) {
             let (from, to) = period.window_secs();
-            let inside = match windows {
-                Some(windows) => Window::departures(windows, from, to),
-                None => u32::from((from..to).contains(&first)),
-            };
+            let inside = if headways.is_empty() { u32::from((from..to).contains(&start)) } else { departures(headways, from, to) };
             *count = count.saturating_add(inside);
         }
-        let departures = windows.map_or(1, |windows| Window::departures(windows, 0, u32::MAX));
-        *all = all.saturating_add(departures);
+        let in_all = if headways.is_empty() { 1 } else { departures(headways, 0, u32::MAX) };
+        *all = all.saturating_add(in_all);
     }
 
     pub fn used_stops(&self) -> BTreeSet<u32> {
@@ -183,45 +209,42 @@ impl Patterns {
         out
     }
 
-    /// The patterns, numbered by their stops within a route and direction, and sorted by id.
-    pub fn into_patterns(
+    /// Puts each pattern under its route, numbered by its stops within a route and direction, and sorts each route's
+    /// patterns by id.
+    pub fn put_under(
         self,
-        routes: &[Route],
+        routes: &mut [Route],
         services: &[String],
         stops: &BTreeMap<u32, Stop>,
         shapes: &HashMap<u32, Vec<(f64, f64)>>,
         calendar: &Calendar,
         dates: SampledDates,
-    ) -> Vec<ScheduledPattern> {
+    ) {
         let mut next: HashMap<(u32, u8), usize> = HashMap::new();
-        let mut out: Vec<ScheduledPattern> = self
-            .0
-            .into_iter()
-            .map(|((route, direction, stop_indices), folded)| {
-                let n = next.entry((route, direction)).or_default();
-                let route_id = routes[route as usize].id.clone();
-                let id = format!("{route_id}:{direction}:{n}");
-                *n += 1;
-                let departures = std::array::from_fn(|index| {
-                    let date = match Period::ALL[index].day_kind() {
-                        DayKind::Weekday => dates.weekday,
-                        DayKind::Saturday => dates.saturday,
-                        DayKind::Sunday => dates.sunday,
-                    };
-                    let Some(date) = date else { return 0 };
-                    folded
-                        .services
-                        .iter()
-                        .filter(|&(&service, _)| calendar.runs_on(&services[service as usize], date))
-                        .fold(0u32, |sum, (_, (periods, _))| sum.saturating_add(periods[index]))
-                });
-                let shape = folded.shape.and_then(|(_, shape)| shapes.get(&shape).cloned()).unwrap_or_default();
-                let stops = stop_indices.iter().map(|index| stops[index].id.clone()).collect();
-                let times = folded.earliest.map(|(_, _, times)| times).unwrap_or_default();
-                ScheduledPattern { pattern: Pattern { id, route_id, direction, stops, shape }, times, departures }
-            })
-            .collect();
-        out.sort_by(|a, b| a.pattern.id.cmp(&b.pattern.id));
-        out
+        for ((route, direction, stop_indices), folded) in self.0 {
+            let n = next.entry((route, direction)).or_default();
+            let id = format!("{}:{direction}:{n}", routes[route as usize].id);
+            *n += 1;
+            let departures = std::array::from_fn(|index| {
+                let date = match Period::ALL[index].day_kind() {
+                    DayKind::Weekday => dates.weekday,
+                    DayKind::Saturday => dates.saturday,
+                    DayKind::Sunday => dates.sunday,
+                };
+                let Some(date) = date else { return 0 };
+                folded
+                    .services
+                    .iter()
+                    .filter(|&(&service, _)| calendar.runs_on(&services[service as usize], date))
+                    .fold(0u32, |sum, (_, (periods, _))| sum.saturating_add(periods[index]))
+            });
+            let shape = folded.shape.and_then(|(_, shape)| shapes.get(&shape).cloned()).unwrap_or_default();
+            let stops = stop_indices.iter().map(|index| stops[index].id.clone()).collect();
+            let (timings, trips) = Folded::numbered(folded.timings, folded.trips);
+            routes[route as usize].patterns.push(ServicePattern { id, direction, stops, shape, departures, timings, trips });
+        }
+        for route in routes {
+            route.patterns.sort_by(|a, b| a.id.cmp(&b.id));
+        }
     }
 }

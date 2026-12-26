@@ -3,25 +3,41 @@ mod support;
 
 use std::io::Write;
 
-use cityloom_transitmodel::schedule::{ScheduledPattern, Stop, TransitNetwork};
-use cityloom_transitmodel::{Agency, Period, Route};
+use cityloom_transitmodel::schedule::{ServicePattern, Stop, TransitNetwork};
+use cityloom_transitmodel::{Agency, Headway, Period, Route, Trip};
 use cityloom_transitmodel_builder::gtfs::{self, GtfsError};
 use support::{CAL, Files, H, MONDAY, feed, transform_bytes};
 use time::macros::date;
 
-fn only_pattern(network: &TransitNetwork) -> &ScheduledPattern {
-    assert_eq!(network.patterns.len(), 1, "one pattern: {:?}", network.patterns);
-    &network.patterns[0]
+/// The patterns of every route, in the routes' order.
+fn patterns(network: &TransitNetwork) -> Vec<&ServicePattern> {
+    network.routes.iter().flat_map(|route| &route.patterns).collect()
 }
 
-fn rate(pattern: &ScheduledPattern, period: Period) -> f64 {
+fn only_pattern(network: &TransitNetwork) -> &ServicePattern {
+    let patterns = patterns(network);
+    assert_eq!(patterns.len(), 1, "one pattern: {patterns:?}");
+    patterns[0]
+}
+
+/// The times of the pattern's earliest trip, the lowest id of equals.
+fn earliest_times(pattern: &ServicePattern) -> Vec<Option<(u32, u32)>> {
+    pattern.times(pattern.trips.iter().min_by_key(|trip| (trip.start, &trip.id)).expect("a trip"))
+}
+
+fn trip_ids(pattern: &ServicePattern) -> Vec<&str> {
+    pattern.trips.iter().map(|trip| trip.id.as_str()).collect()
+}
+
+fn rate(pattern: &ServicePattern, period: Period) -> f64 {
     let index = Period::ALL.iter().position(|&p| p == period).expect("a period");
     period.buses_per_hour(pattern.departures[index])
 }
 
 /// The seconds from the departure at one stop to the arrival at a later one, both by position in the pattern.
-fn travel(pattern: &ScheduledPattern, from: usize, to: usize) -> Option<u32> {
-    pattern.times[to]?.0.checked_sub(pattern.times[from]?.1)
+fn travel(pattern: &ServicePattern, from: usize, to: usize) -> Option<u32> {
+    let times = earliest_times(pattern);
+    times[to]?.0.checked_sub(times[from]?.1)
 }
 
 fn assert_close(actual: f64, expected: f64, what: &str) {
@@ -43,6 +59,7 @@ fn agencies_and_routes_are_read() {
         short_name: short.into(),
         long_name: long.into(),
         route_type: kind,
+        patterns: Vec::new(),
     };
     assert_eq!(feed.routes, [route("R1", "10", "Main Street", 3), route("R2", "20", "Second Avenue", 3)]);
 }
@@ -58,15 +75,16 @@ fn patterns_group_trips_by_direction_and_stops() {
     files.trip("WK", "T3", 0, &[("A", 10 * H), ("C", 10 * H + 600)]);
     files.trip("WK", "T4", 1, &[("C", 8 * H), ("B", 8 * H + 300), ("A", 8 * H + 600)]);
     let feed = files.network();
-    let patterns: Vec<_> = feed.patterns.iter().map(|p| &p.pattern).collect();
+    let patterns = patterns(&feed);
     let mut shapes: Vec<(u8, Vec<String>)> = patterns.iter().map(|p| (p.direction, p.stops.clone())).collect();
     shapes.sort();
     let stops = |s: &[&str]| s.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     assert_eq!(shapes, [(0, stops(&["A", "B", "C"])), (0, stops(&["A", "C"])), (1, stops(&["C", "B", "A"]))]);
     let mut ids: Vec<&str> = patterns.iter().map(|p| p.id.as_str()).collect();
     assert!(ids.is_sorted(), "sorted by id: {ids:?}");
+    assert_eq!(feed.routes.len(), 1);
+    assert_eq!((feed.routes[0].id.as_str(), feed.routes[0].patterns.len()), ("R1", 3), "all under their route");
     for p in &patterns {
-        assert_eq!(p.route_id, "R1");
         assert!(p.id.starts_with(&format!("R1:{}:", p.direction)), "{}", p.id);
     }
     ids.sort();
@@ -82,11 +100,11 @@ fn pattern_shape_follows_shapes_txt() {
     files.append("stop_times.txt", "T1,08:00:00,08:00:00,A,1\nT1,08:10:00,08:10:00,B,2\n");
     files.set("shapes.txt", "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\nS1,45.2,-73.2,3\nS1,45.0,-73.0,1\nS1,45.1,-73.1,2\nS9,50.0,-70.0,1\n");
     let feed = files.network();
-    assert_eq!(only_pattern(&feed).pattern.shape, [(45.0, -73.0), (45.1, -73.1), (45.2, -73.2)]);
+    assert_eq!(only_pattern(&feed).shape, [(45.0, -73.0), (45.1, -73.1), (45.2, -73.2)]);
 
     let mut plain = Files::new();
     plain.ab("WK", "T1", 8 * H);
-    assert!(only_pattern(&plain.network()).pattern.shape.is_empty());
+    assert!(only_pattern(&plain.network()).shape.is_empty());
 }
 
 #[test]
@@ -173,8 +191,8 @@ fn directions_are_counted_separately() {
     }
     files.trip("WK", "I0", 1, &[("B", 7 * H), ("A", 7 * H + 600)]);
     let feed = files.network();
-    let outbound = feed.patterns.iter().find(|p| p.pattern.direction == 0).expect("outbound");
-    let inbound = feed.patterns.iter().find(|p| p.pattern.direction == 1).expect("inbound");
+    let outbound = patterns(&feed).into_iter().find(|p| p.direction == 0).expect("outbound");
+    let inbound = patterns(&feed).into_iter().find(|p| p.direction == 1).expect("inbound");
     assert_close(rate(outbound, Period::WeekdayMorningPeak), 1.0, "outbound");
     assert_close(rate(inbound, Period::WeekdayMorningPeak), 1.0 / 3.0, "inbound");
 }
@@ -188,7 +206,7 @@ fn scheduled_times_are_the_earliest_trips() {
     let feed = files.network();
     let p = only_pattern(&feed);
     let at = |secs: u32| Some((secs, secs));
-    assert_eq!(p.times, [at(8 * H), at(8 * H + 300), at(8 * H + 750)]);
+    assert_eq!(earliest_times(p), [at(8 * H), at(8 * H + 300), at(8 * H + 750)]);
     assert_eq!(travel(p, 0, 1), Some(300));
     assert_eq!(travel(p, 1, 2), Some(450));
     assert_eq!(travel(p, 0, 2), Some(750));
@@ -200,7 +218,7 @@ fn a_stop_time_may_give_one_time_or_none() {
     files.append("trips.txt", "R1,WK,T1,0\n");
     files.append("stop_times.txt", "T1,,08:00:00,A,1\nT1,,,B,2\nT1,08:10:00,,C,3\n");
     let feed = files.network();
-    assert_eq!(only_pattern(&feed).times, [Some((8 * H, 8 * H)), None, Some((8 * H + 600, 8 * H + 600))]);
+    assert_eq!(earliest_times(only_pattern(&feed)), [Some((8 * H, 8 * H)), None, Some((8 * H + 600, 8 * H + 600))]);
 }
 
 #[test]
@@ -279,7 +297,7 @@ fn a_stop_time_with_a_blank_stop_id_is_skipped() {
         "trip_id,arrival_time,departure_time,stop_id,stop_sequence,location_id\n\
          T1,08:00:00,08:00:00,A,1,\nT1,,,,2,zone\nT1,08:10:00,08:10:00,B,3,\n",
     );
-    assert_eq!(only_pattern(&files.network()).pattern.stops, ["A", "B"]);
+    assert_eq!(only_pattern(&files.network()).stops, ["A", "B"]);
 }
 
 #[test]
@@ -290,7 +308,7 @@ fn same_feed_and_date_give_the_same_answer() {
     files.trip("WK", "T3", 1, &[("C", 8 * H), ("B", 8 * H + 300)]);
     let bytes = files.zip();
     let first = transform_bytes(&bytes, MONDAY).expect("read");
-    assert_eq!(first.patterns.len(), 2);
+    assert_eq!(patterns(&first).len(), 2);
     assert_eq!(transform_bytes(&bytes, MONDAY), Ok(first));
 }
 
@@ -331,7 +349,7 @@ fn only_bus_routes_are_kept() {
     let feed = files.network();
     assert_eq!(feed.routes.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["R", "X"]);
     assert_eq!(feed.agencies.iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["A2", "A3"]);
-    assert_eq!(feed.patterns.iter().map(|p| p.pattern.id.as_str()).collect::<Vec<_>>(), ["R:0:0", "X:0:0"]);
+    assert_eq!(patterns(&feed).iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["R:0:0", "X:0:0"]);
     assert_eq!(feed.stops.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["A", "B", "C"]);
 }
 
@@ -404,7 +422,7 @@ fn a_shape_comes_from_the_lowest_trip_id_that_has_one() {
     }
     files.set("trips.txt", &trips);
     files.set("shapes.txt", "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\nS2,2.0,2.0,1\nS3,3.0,3.0,1\n");
-    assert_eq!(only_pattern(&files.network()).pattern.shape, [(2.0, 2.0)]);
+    assert_eq!(only_pattern(&files.network()).shape, [(2.0, 2.0)]);
 }
 
 #[test]
@@ -439,7 +457,7 @@ fn a_trip_that_names_no_shape_has_none() {
     let mut files = Files::new();
     files.ab("WK", "T1", 8 * H);
     files.set("shapes.txt", "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\n,9.0,9.0,1\n");
-    assert!(only_pattern(&files.network()).pattern.shape.is_empty());
+    assert!(only_pattern(&files.network()).shape.is_empty());
 }
 
 #[test]
@@ -554,4 +572,99 @@ fn a_nul_in_a_kept_id_or_name_is_refused() {
     stop_id.trip("WK", "T1", 0, &[("A", 8 * H), ("B\0", 8 * H + 600)]);
     stop_id.set("stops.txt", "stop_id,stop_name,stop_lat,stop_lon\nA,Alpha,45.0,-73.0\nB\0,Bravo,45.1,-73.1\n");
     assert_eq!(stop_id.result().err(), Some(GtfsError::Malformed { file: "stops.txt".into() }));
+}
+
+/// A trip with no headways, as most are.
+fn trip_at(id: &str, service: &str, start: u32, timing: u32) -> Trip {
+    Trip { id: id.into(), service_id: service.into(), start, timing, headways: Vec::new() }
+}
+
+#[test]
+fn trips_with_the_same_gaps_share_one_timing() {
+    let mut files = Files::new();
+    files.ab("WK", "T2", 9 * H).ab("WK", "T1", 8 * H);
+    let feed = files.network();
+    let p = only_pattern(&feed);
+    assert_eq!(p.timings, [vec![Some((0, 0)), Some((600, 600))]]);
+    assert_eq!(p.trips, [trip_at("T1", "WK", 8 * H, 0), trip_at("T2", "WK", 9 * H, 0)]);
+    assert_eq!(p.times(&p.trips[0]), [Some((8 * H, 8 * H)), Some((8 * H + 600, 8 * H + 600))]);
+    assert_eq!(p.times(&p.trips[1]), [Some((9 * H, 9 * H)), Some((9 * H + 600, 9 * H + 600))]);
+}
+
+#[test]
+fn trips_with_different_gaps_have_their_own_timings() {
+    let mut files = Files::new();
+    files.ab("WK", "T1", 8 * H);
+    files.trip("WK", "T2", 0, &[("A", 9 * H), ("B", 9 * H + 900)]);
+    let feed = files.network();
+    let p = only_pattern(&feed);
+    assert_eq!(p.timings, [vec![Some((0, 0)), Some((600, 600))], vec![Some((0, 0)), Some((900, 900))]]);
+    assert_eq!(p.trips, [trip_at("T1", "WK", 8 * H, 0), trip_at("T2", "WK", 9 * H, 1)]);
+}
+
+#[test]
+fn timings_are_numbered_in_order_of_first_use_by_trip_id() {
+    let mut files = Files::new();
+    // Enough trips to lie in many buckets, each with gaps of its own.
+    for i in (0..100).rev() {
+        files.trip("WK", &format!("T{i:03}"), 0, &[("A", 8 * H), ("B", 8 * H + 600 + i)]);
+    }
+    let feed = files.network();
+    let p = only_pattern(&feed);
+    assert_eq!(p.trips.iter().map(|trip| trip.timing).collect::<Vec<_>>(), (0..100).collect::<Vec<_>>());
+    assert!(trip_ids(p).is_sorted(), "sorted by trip id");
+    assert_eq!(p.timings.len(), 100);
+    for (i, timing) in (0..).zip(&p.timings) {
+        assert_eq!(timing[1], Some((600 + i, 600 + i)));
+    }
+}
+
+#[test]
+fn an_arrival_before_the_first_departure_is_a_negative_offset() {
+    let mut files = Files::new();
+    files.append("trips.txt", "R1,WK,T1,0\n");
+    files.append("stop_times.txt", "T1,07:59:00,08:00:00,A,1\nT1,08:10:00,08:11:00,B,2\n");
+    let feed = files.network();
+    let p = only_pattern(&feed);
+    assert_eq!(p.trips[0].start, 8 * H);
+    assert_eq!(p.timings, [vec![Some((-60, 0)), Some((600, 660))]]);
+    assert_eq!(p.times(&p.trips[0]), [Some((8 * H - 60, 8 * H)), Some((8 * H + 600, 8 * H + 660))]);
+}
+
+#[test]
+fn a_stop_with_no_time_stays_without_one_and_a_trip_with_none_is_left_out() {
+    let mut files = Files::new();
+    files.append("trips.txt", "R1,WK,T1,0\nR1,WK,T2,0\n");
+    files.append("stop_times.txt", "T1,,,A,1\nT1,08:00:00,08:01:00,B,2\nT1,,,C,3\nT2,,,A,1\nT2,,,B,2\nT2,,,C,3\n");
+    let feed = files.network();
+    let p = only_pattern(&feed);
+    assert_eq!(p.trips, [trip_at("T1", "WK", 8 * H + 60, 0)], "the start is the first departure given");
+    assert_eq!(p.timings, [vec![None, Some((-60, 0)), None]]);
+    assert_eq!(p.times(&p.trips[0]), [None, Some((8 * H, 8 * H + 60)), None]);
+}
+
+#[test]
+fn a_trip_keeps_its_service_and_its_headways() {
+    let mut files = Files::new();
+    // SA runs on no weekday, and its trip is kept like any other.
+    files.append("calendar.txt", "SA,0,0,0,0,0,1,0,20200101,20200131\n");
+    files.ab("WK", "F1", 8 * H).ab("SA", "T1", 9 * H);
+    files.set("frequencies.txt", "trip_id,start_time,end_time,headway_secs\nF1,15:00:00,18:00:00,900\nF1,07:00:00,10:00:00,1800\n");
+    let feed = files.network();
+    let p = only_pattern(&feed);
+    let headway = |start: u32, end: u32, every: u32| Headway { start: start * H, end: end * H, every };
+    let frequent = Trip { headways: vec![headway(7, 10, 1800), headway(15, 18, 900)], ..trip_at("F1", "WK", 8 * H, 0) };
+    assert_eq!(p.trips, [frequent, trip_at("T1", "SA", 9 * H, 0)]);
+}
+
+#[test]
+fn patterns_sit_under_their_own_route() {
+    let mut files = Files::new();
+    files.append("routes.txt", "R2,A1,20,Second Avenue,3\nR3,A1,30,No Trips,3\n");
+    files.trip_of("R2", "WK", "T1", 0, &[("B", 8 * H), ("C", 8 * H + 600)]);
+    files.ab("WK", "T2", 8 * H);
+    let feed = files.network();
+    let under: Vec<(&str, Vec<(&str, Vec<&str>)>)> =
+        feed.routes.iter().map(|route| (route.id.as_str(), route.patterns.iter().map(|p| (p.id.as_str(), trip_ids(p))).collect())).collect();
+    assert_eq!(under, [("R1", vec![("R1:0:0", vec!["T2"])]), ("R2", vec![("R2:0:0", vec!["T1"])]), ("R3", Vec::new())]);
 }
