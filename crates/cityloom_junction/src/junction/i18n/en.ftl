@@ -1,5 +1,5 @@
-# What the junction says: its model (src/junction/model/mod.rs, read_model.rs), its announcements
-# (src/junction/vm/text.rs), the turns table (src/junction/view/turns.rs) and the page's views.
+# What the junction says: its model (junction/model/mod.rs, read_model.rs), its announcements
+# (junction/vm/text.rs), the turns table (junction/view/turns.rs) and the page's views.
 
 ## How a junction is run
 jn-control-uncontrolled = No control
@@ -239,7 +239,7 @@ jn-turn-banned = { $turn }, not allowed
 jn-turn-unserved = { $turn }, allowed, no lane serves it
 jn-turn-allowed = { $turn }, allowed
 
-## The page around the plan: heading, window title, title block and history (src/junction/view/page.rs)
+## The page around the plan: heading, window title, title block and history (junction/view/page.rs)
 jn-title = { $name } · CityLoom
 jn-city-map = City map
 jn-heading = Junction in 2.5D
@@ -254,7 +254,7 @@ jn-undo = Undo
 jn-redo = Redo
 jn-reset = Start over
 
-## The notes beside the plan (src/junction/view/notes.rs)
+## The notes beside the plan (junction/view/notes.rs)
 jn-across-caption = How far it is to cross each street, and how many lanes come in
 jn-across-street = Street
 jn-across-to-cross = To cross
@@ -275,7 +275,7 @@ jn-check-fails = : fails
 jn-check-length = { $detail }: { $length }
 jn-rev-step = Step { $n }
 
-## The drawing (src/junction/view/drawing.rs, iso/)
+## The drawing (junction/view/drawing.rs, iso/)
 jn-editor = Junction editor
 jn-iso-label = 2.5D view of the junction. { $arms }.
 jn-iso-label-roundabout = 2.5D view of the junction. { $arms }. Roundabout.
@@ -308,11 +308,11 @@ jn-page-your-changes = Your changes
 jn-page-fine-print = Sample numbers and limits for now, not real measurements.
 jn-page-about = About this junction
 
-## The page of a junction that cannot be drawn (src/junction/view/page.rs: Stuck)
+## The page of a junction that cannot be drawn (junction/view/page.rs: Stuck)
 jn-stuck-title = This junction cannot be drawn
 jn-stuck-text = The streets that meet here have been changed so that they no longer make a junction. Give the streets their room back, or start the city over from the map.
 
-## The panel beside the plan: what is selected and the controls to change it (src/junction/view/inspector.rs)
+## The panel beside the plan: what is selected and the controls to change it (junction/view/inspector.rs)
 jn-insp-empty = Select a street, corner or crossing to change it.
 jn-path-label = What the details are of
 jn-path-junction = Junction
@@ -460,7 +460,7 @@ jn-insp-min-arms = { $n ->
 jn-insp-lanes-in = Lanes coming in
 jn-insp-one-way-out = One way out. No lanes come in.
 
-# A pedestrian street at a junction (src/junction/model/mod.rs, src/junction/view/inspector.rs).
+# A pedestrian street at a junction (junction/model/mod.rs, junction/view/inspector.rs).
 jn-refusal-crossing-pedestrian = A pedestrian street has no roadway to cross, so it takes no crossing.
 jn-refusal-measure-pedestrian = A pedestrian street carries no traffic, so it takes no traffic measures.
 jn-insp-crossing-pedestrian = A pedestrian street has no roadway to cross.
@@ -508,7 +508,7 @@ jn-sig-shorter = Shorter by { $seconds } s
 jn-sig-longer = Longer by { $seconds } s
 jn-sig-range = { $min } to { $max } s
 
-## Turbo roundabouts: the layouts and the sizes (src/junction/model/turbo.rs)
+## Turbo roundabouts: the layouts and the sizes (junction/model/turbo.rs)
 jn-turbo-basic = Basic
 jn-turbo-egg = Egg
 jn-turbo-knee = Knee
@@ -566,7 +566,7 @@ jn-ph-timing-lead = Early green { $lead } s, green { $green } s, yellow { $yello
 jn-rev-plan-lost = { $change }; edited signal plan removed
 jn-refusal-too-many-phases = The plan has as many phases as it can hold.
 
-## Ready-made patterns for a phase (src/junction/model/signal.rs)
+## Ready-made patterns for a phase (junction/model/signal.rs)
 jn-pattern-through = Through only
 jn-pattern-through-desc = Only the traffic going straight on moves; the crossings beside it are walked.
 jn-pattern-all = All movements
@@ -600,7 +600,7 @@ jn-ph-walk-box = People walk across { $other }
 jn-ph-ride-box = Bikes go on { $other }
 jn-ph-walks-fixed = This phase is a pedestrian scramble: everyone crosses every street. Choose another pattern to set crossings one by one.
 
-## Pedestrian calls (src/junction/model/calls.rs, #60): a crossing on call is walked only when a pedestrian calls it
+## Pedestrian calls (junction/model/calls.rs, #60): a crossing on call is walked only when a pedestrian calls it
 jn-refusal-call-not-walked = No phase of the plan walks this crossing, so it cannot be on call: walk it in a phase first.
 jn-refusal-call-already = The crossing is set that way already.
 jn-refusal-not-on-call = Only a crossing on call has calls an hour.
@@ -677,7 +677,7 @@ jn-calls-said-no-wait =
        *[other] { $calls } calls
     } in the hour; served { $served }, delayed { $delayed }, green extended { $extended }, not served { $not_served }; no call was served.
 
-## Passive pedestrian detection (src/junction/model/calls.rs, CLM-17): kerbside detection places a call and cancels it when the pedestrian leaves
+## Passive pedestrian detection (junction/model/calls.rs, CLM-17): kerbside detection places a call and cancels it when the pedestrian leaves
 jn-refusal-detection-not-walked = No phase of the plan walks this crossing, so passive detection cannot serve it: walk it in a phase first.
 jn-refusal-detection-needs-call = Only a crossing on call detects pedestrians: put it on call first.
 jn-rev-call-passive = Crossing of { $arm }: passive detection
@@ -699,7 +699,7 @@ jn-calls-said-passive =
        *[other] { $skipped } walks skipped
     }.
 
-## Warnings: movements of a phase that meet (src/junction/model/signal.rs `conflicts`)
+## Warnings: movements of a phase that meet (junction/model/signal.rs `conflicts`)
 jn-conflict-move = cars from the { $from } side going { $turn }
 jn-conflict-vehicles = Phase { $n }: { $a } cross { $b }.
 jn-conflict-walk = Phase { $n }: { $mv } meet people walking across on the { $side } side.
@@ -724,7 +724,7 @@ jn-curb-near = The { $use } on { $arm } stands { $gap } from the crossing; { $ne
 jn-curb-near-inside = The { $use } on { $arm } reaches the crossing.
 jn-sel-arm-curb = { $use } { $side }, { $at } from the centre.
 
-# What differs between two designs of a junction (src/junction/model/compare.rs).
+# What differs between two designs of a junction (junction/model/compare.rs).
 cmp-jn-control = Control: { $a } → { $b }
 cmp-jn-turbo = Turbo layout: { $a } → { $b }
 cmp-jn-turbo-none = none
@@ -738,7 +738,7 @@ cmp-jn-phases = Signal phases: { $a } → { $b }
 cmp-jn-cycle = Signal cycle: { $a } s → { $b } s
 cmp-other-arm-details = details of the streets at the junction
 
-## Vehicle actuation (src/junction/model/actuation.rs, CLM-12): an actuated street's phase is called and extended by the vehicles detected on its approach
+## Vehicle actuation (junction/model/actuation.rs, CLM-12): an actuated street's phase is called and extended by the vehicles detected on its approach
 jn-refusal-actuation-no-phase = No phase of the plan is this street's own, so it cannot be actuated: give it a phase first.
 jn-refusal-actuation-already = The street is set that way already.
 jn-refusal-not-actuated = Only an actuated street has a minimum green, a gap, a maximum green and vehicles an hour: make it actuated first.
@@ -800,7 +800,7 @@ jn-act-said-no-wait =
        *[other] { $vehicles } vehicles
     } in the hour; served { $served }, not served { $not_served }; no vehicle was served. Its green: given { $greens }, skipped { $skipped }, extended { $extended } by { $extended_s } s in all, ended early { $early }.
 
-## Bicycle detection (src/junction/model/bicycles.rs, CLM-13): a bike movement on detection is served when a cyclist is detected, with a bicycle minimum green and clearance
+## Bicycle detection (junction/model/bicycles.rs, CLM-13): a bike movement on detection is served when a cyclist is detected, with a bicycle minimum green and clearance
 jn-refusal-bike-not-ridden = No phase of the plan runs this street's bike movement, so it cannot be on detection: let its bikes go in a phase first.
 jn-refusal-bike-detection-already = The bike movement is set that way already.
 jn-refusal-not-on-bike-detection = Only a bike movement on detection has cyclists an hour: put it on detection first.
@@ -856,7 +856,7 @@ jn-bikes-said-no-wait =
        *[other] { $calls } calls
     } in the hour; served { $served }, delayed { $delayed }, green extended { $extended } by { $extended_s } s in all, not served { $not_served }; no call was served.
 
-## Transit signal priority (src/junction/model/transit.rs, CLM-14): a street's buses are given an early green, a green extension or both, within bounds
+## Transit signal priority (junction/model/transit.rs, CLM-14): a street's buses are given an early green, a green extension or both, within bounds
 jn-refusal-priority-no-transit = This street has no transit, so its buses cannot be given priority: give it a bus lane, a queue jump, a bus gate, a bus stop or a transit filter first.
 jn-refusal-priority-no-phase = No phase of the plan is this street's own, so its buses cannot be given priority: give it a phase first.
 jn-refusal-not-on-priority = Only a street whose buses have priority has buses an hour: give them priority first.
@@ -935,7 +935,7 @@ jn-transit-said-no-wait =
     } in the hour; on arrival { $on_arrival }, early green { $early }, extended { $extended }, delayed { $delayed }, not served { $not_served }; no bus was served.
 jn-transit-none = No street gives its buses priority: each bus waits for its street's green like other traffic.
 
-## Emergency vehicle pre-emption (src/junction/model/preemption.rs, CLM-15): an emergency call takes the signal to its street's phase after a safe clearance
+## Emergency vehicle pre-emption (junction/model/preemption.rs, CLM-15): an emergency call takes the signal to its street's phase after a safe clearance
 jn-refusal-preemption-no-phase = No phase of the plan is this street's own, so its emergency calls cannot pre-empt the signal: give it a phase first.
 jn-refusal-not-on-preemption = Only a street with pre-emption on has emergency calls an hour: turn pre-emption on first.
 jn-refusal-emergency-calls-out-of-range = That many emergency calls an hour is outside the placeholder bound shown.

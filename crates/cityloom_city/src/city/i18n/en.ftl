@@ -1,4 +1,4 @@
-# The names the app invents for the city's places and streets (src/city/model.rs).
+# The names the app invents for the city's places and streets (city/model.rs).
 city-name = { $name }
 class-motorway = motorway
 class-arterial = arterial

@@ -1,4 +1,4 @@
-# Ce que dit la chronologie de conception (src/timeline/view.rs, src/timeline/vm.rs, src/timeline/text.rs, web/timeline.html).
+# Ce que dit la chronologie de conception (timeline/view.rs, timeline/vm.rs, timeline/text.rs, web/timeline.html).
 # Le titre de la fenêtre de la page de la chronologie.
 timeline-page-title = Chronologie CityLoom
 timeline-skip = Aller à la chronologie

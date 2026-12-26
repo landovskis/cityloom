@@ -23,7 +23,7 @@ st-your-changes = Your changes
 st-transit-heading = Transit priority
 st-about-street = About this street
 
-# The catalogue: kinds of piece, modes and the groups of the add menu (src/shared/catalogue.rs).
+# The catalogue: kinds of piece, modes and the groups of the add menu (shared/catalogue.rs).
 kind-sidewalk = Sidewalk
 kind-planting = Planting strip
 kind-bike = Bike lane
@@ -100,7 +100,7 @@ failing =
        *[other] { $n } checks fail
     }
 
-# The page around the section: heading, window title, title block, history, add menu, clock and welcome (src/street/view/page.rs).
+# The page around the section: heading, window title, title block, history, add menu, clock and welcome (street/view/page.rs).
 header-between = between
 header-and = and
 header-steps = Along the street
@@ -150,11 +150,11 @@ day-su = Su
 welcome-text = Add a piece, then drag to arrange. The width is fixed; a piece that does not fit turns orange.
 welcome-dismiss = Got it
 
-# The drawing of the section (src/street/view/mod.rs).
+# The drawing of the section (street/view/mod.rs).
 view-iso-label = Street editor, 2.5D view
-# The view of the drawing, the section or the street in 2.5D (src/street/vm/mod.rs, src/street/view/page.rs).
+# The view of the drawing, the section or the street in 2.5D (street/vm/mod.rs, street/view/page.rs).
 
-# The Transit Priority Atlas measures, by lowercase code (src/shared/atlas.rs).
+# The Transit Priority Atlas measures, by lowercase code (shared/atlas.rs).
 atlas-a1-name = Transit Streets
 atlas-a2-name = Transit Ways
 atlas-a3-name = Transit and Direct Access Streets
@@ -190,11 +190,11 @@ atlas-w-d-note = The Atlas lists it as in development, and a price needs a city 
 atlas-w-f-name = Fixed-Fee Road Pricing
 atlas-w-f-note = The Atlas lists it as in development, and a price needs a city and demand to act on.
 
-# What a recognised measure is missing (src/street/model/measures.rs).
+# What a recognised measure is missing (street/model/measures.rs).
 problem-narrow-lane = A bus lane is { $width } mm wide, and a transit lane wants { $min } mm
 problem-no-platform = Center-running lanes need a median or platform beside them for stops
 
-# The materials, curbs and directions of the catalogue (src/shared/catalogue.rs).
+# The materials, curbs and directions of the catalogue (shared/catalogue.rs).
 material-asphalt = Asphalt
 material-concrete = Concrete
 material-permeable = Permeable paving
@@ -214,7 +214,7 @@ curb-island = Bus boarding island
 direction-away = Away from you
 direction-toward = Toward you
 
-# The panel of the selected piece (src/street/view/inspector.rs).
+# The panel of the selected piece (street/view/inspector.rs).
 inspector-sub = { $width } wide · { $at } of { $total } from the left
 inspector-sub-timed = { $width } wide · { $at } of { $total } from the left · { $time }
 inspector-width = Width
@@ -247,9 +247,9 @@ inspector-curb = Curb
 inspector-curb-note = The raised edge, if it has one.
 inspector-curb-none = None (flush)
 
-# The marks of the kinds, shown where a name does not fit (src/shared/catalogue.rs).
+# The marks of the kinds, shown where a name does not fit (shared/catalogue.rs).
 
-# The drawing of the section (src/street/svg.rs).
+# The drawing of the section (street/view/iso/mod.rs).
 svg-too-wide = { $length } too wide
 svg-iso-label = { $name } in 2.5D, along a { $length } stretch. { $count ->
         [one] { $count } segment
@@ -264,7 +264,7 @@ svg-iso-label-joint = { $name } in 2.5D, along a { $length } stretch centred on 
        *[other] { $count } segments
     }.
 
-# What the model says it did, put into words by `text::say` (src/street/model/mod.rs): the list of changes and what is announced after an edit.
+# What the model says it did, put into words by `text::say` (street/model/mod.rs): the list of changes and what is announced after an edit.
 rev-earlier = Earlier changes
 rev-reset = Reset to existing
 rev-add = Add { $kind }
@@ -297,12 +297,12 @@ check-detail-side-bad = A lane runs against traffic that keeps { $side }
 side-word-right = right
 side-word-left = left
 
-# A pedestrian street (src/street/model/mod.rs, src/street/view/page.rs, src/street/vm/mod.rs).
+# A pedestrian street (street/model/mod.rs, street/view/page.rs, street/vm/mod.rs).
 make-pedestrian-button = Make pedestrian
 make-pedestrian-hint = Every driving, parking, loading, bus and shoulder piece becomes the kind you pick.
 transform-button = Transform
 transform-transit-hint = Arrange the street as one of these transit measures. Each one rebuilds the roadway as one change you can undo.
-# The Transform dialog (src/street/view/transform.rs): its title, buttons, preview and the Atlas families of the transit measures.
+# The Transform dialog (street/view/transform.rs): its title, buttons, preview and the Atlas families of the transit measures.
 transform-dialog-title = Transform this street
 transform-close = Close
 transform-cancel = Cancel
@@ -331,7 +331,7 @@ check-access-ped-ok = Sidewalks give an unbroken { $amount } or more
 check-access-ped-bad = No unbroken sidewalk of { $amount } or more
 check-detail-no-edges-pedestrian = No roadway, so no sidewalk is asked for
 
-# Where the street changes along its length (src/street/model/zones.rs): a boundary moved, and why one cannot be.
+# Where the street changes along its length (street/model/zones.rs): a boundary moved, and why one cannot be.
 # `to` counts from the plan's left end.
 rev-boundary-move = Move a change along the street to { $to }
 boundary-refused-elsewhere = The changes along this street were drawn on a road of another length or from its other end, so they cannot be moved here.
@@ -343,7 +343,7 @@ pick-refused-too-short = A stretch must be at least { $min } long.
 pick-refused-outside = That position is outside the street.
 pick-refused-dragging = Finish the drag before picking another stretch.
 pick-refused-no-boundary = No stretch boundary at either end of the pick.
-# What is said of the stretch picked on the plan (src/street/vm/text.rs, picked_said); positions from the plan's left end.
+# What is said of the stretch picked on the plan (street/vm/text.rs, picked_said); positions from the plan's left end.
 stretch-picked = From { $from } to { $to }, { $length } long.
 stretch-picked-differs = From { $from } to { $to }, { $length } long: { $what }.
 stretch-whole = The whole street, { $length } long.
@@ -360,18 +360,18 @@ edit-missed = Not changed from { $from } to { $to }: that stretch has no { $kind
 # The plan's name for a screen reader, and the line under it naming the picked stretch.
 st-plan-label = The street from its first end to its last, { $length } long
 st-stretch = From { $from } to { $to } · { $length } long
-# Where the plan's keyboard point is, said while it moves on its own (src/street/vm/text.rs, point_said).
+# Where the plan's keyboard point is, said while it moves on its own (street/vm/text.rs, point_said).
 st-point = At { $at }
-# The name of the plan's keyboard point, a slider (src/street/view/plan/component.rs).
+# The name of the plan's keyboard point, a slider (street/view/plan/component.rs).
 st-plan-point-label = Point along the street
 stretches-elsewhere = The changes along this street were drawn when it was { $drawn } long; here it is { $loaded }.
 check-curb-in = { $check }: { $instance }
 check-stop-in = { $check }: { $instance }
 check-stretch-in = { $check } { $stretch }
-# The plan (src/street/view/plan/): the mark on an end of the street cut by the edge of the area.
+# The plan (street/view/plan/): the mark on an end of the street cut by the edge of the area.
 plan-cut = Cut by the edge of the map
 
-# The piece list (src/street/view/piece_list.rs).
+# The piece list (street/view/piece_list.rs).
 st-pieces-heading = Pieces of the street
 st-pieces-label = Pieces, left to right
 
@@ -437,7 +437,7 @@ check-detail-transition-room-ok = Every transition fits in its stretch.
 check-detail-lane-drop = A lane ends with no lane beside it to merge into.
 check-detail-lane-drop-ok = Every lane that ends can merge.
 
-# Curbside programmes (src/street/model/curb.rs): the uses along a street's curbside lane, what the model says it did to them, and why it refused.
+# Curbside programmes (street/model/curb.rs): the uses along a street's curbside lane, what the model says it did to them, and why it refused.
 curb-use-parking = Parking
 curb-use-loading = Loading
 curb-use-tree = Street tree
@@ -458,7 +458,7 @@ curb-refused-too-long = That would run past the end of the street.
 curb-refused-time-windows = This lane changes with the time of day, so it cannot be divided into uses.
 curb-refused-dragging = Finish the drag before changing the curbside.
 
-# The checks of the curbside uses (src/street/model/curb.rs).
+# The checks of the curbside uses (street/model/curb.rs).
 curb-instance = { $use } at { $at }, { $side }
 check-label-curb-length = Curbside uses are long enough
 check-label-curb-lane = Curbside uses have a lane
@@ -477,7 +477,7 @@ check-detail-curb-bike-ok = No use opens onto a bike lane.
 check-detail-curb-sidewalk = The patio leaves { $have } of sidewalk; { $need } or more is needed.
 check-detail-curb-sidewalk-ok = Every patio leaves room on the sidewalk.
 
-# The curbside strips and their commands (src/street/view/curb_strip.rs, src/street/view/curb_tools.rs).
+# The curbside strips and their commands (street/view/curb_strip.rs, street/view/curb_tools.rs).
 curb-gap = Free
 curb-cell = { $name }, { $from } to { $to }, { $length } long, { $n } of { $total }
 curb-cell-failing = Fails a check. See the checks.
@@ -492,7 +492,7 @@ st-curb-length = Length ({ $unit })
 st-curb-add = Add use
 st-curb-remove = Remove use
 
-# Transit stops (src/street/model/stop.rs).
+# Transit stops (street/model/stop.rs).
 stop-kind-curb = Curb stop
 stop-kind-bulb = Curb extension
 stop-kind-island = Boarding island
@@ -506,7 +506,7 @@ rev-stop-resize = Resize the { $kind } at { $at }
 rev-stop-move = Move the { $kind } to { $at }
 rev-stop-remove = Remove the { $kind } at { $at }
 
-# The checks of the transit stops (src/street/model/stop.rs).
+# The checks of the transit stops (street/model/stop.rs).
 stop-instance = { $kind } at { $at }, { $side }
 stop-instance-named = { $name } ({ $kind }, { $at })
 check-label-stop-lane = Stops have a lane for the bus
@@ -540,7 +540,7 @@ check-detail-stop-junction-mouth = A stopped bus would stand { $gap } from where
 check-detail-stop-junction-inside = The stop reaches into the junction.
 check-detail-stop-junction-ok = Every stop stands clear of the junction.
 
-# The stops rows and their commands (src/street/vm/row.rs, src/street/view/stop_tools.rs, src/street/model/stop.rs).
+# The stops rows and their commands (street/vm/row.rs, street/view/stop_tools.rs, street/model/stop.rs).
 stop-label = { $kind }
 stop-label-named = { $name } ({ $kind })
 stop-label-sheltered = { $label }, with a shelter
@@ -608,7 +608,7 @@ check-detail-green-continuity-ok = Every bioswale runs unbroken.
 check-detail-green-stop = It stands on the platform of this stop: { $stop }. Trees and planting keep clear of where people board.
 check-detail-green-stop-ok = No tree or bed stands on the platform of a stop.
 
-# The Green row, its commands and what the section says (src/street/view/green_strip.rs, src/street/view/green_tools.rs).
+# The Green row, its commands and what the section says (street/view/green_strip.rs, street/view/green_tools.rs).
 green-cell = { $name }, { $from } to { $to }, { $length } long, { $n } of { $total }
 green-choose-element = Choose a tree or planting first.
 green-host-choice = { $kind }, { $width }
@@ -630,7 +630,7 @@ st-green-width = Width ({ $unit })
 st-green-change = Change
 st-green-remove = Remove
 
-# A raised table or crossing's names and refusals (src/street/model/calming.rs).
+# A raised table or crossing's names and refusals (street/model/calming.rs).
 calming-kind-table = Raised table
 calming-kind-crossing = Raised crossing
 calming-kind-chicane = Chicane
@@ -650,7 +650,7 @@ rev-calming-resize = Resize the { $kind } at { $at }
 rev-calming-move = Move the { $kind } to { $at }
 rev-calming-remove = Remove the { $kind } at { $at }
 rev-chicane-first = Change the side the { $kind } at { $at } starts on
-# What the last change did to the street (src/street/vm/impact.rs and the Impact tab's card).
+# What the last change did to the street (street/vm/impact.rs and the Impact tab's card).
 st-impact-heading = Last change
 st-impact-empty = No change yet. Edit the street to see what it did to the space and the checks.
 impact-no-effect = No effect on space or checks
@@ -683,7 +683,7 @@ impact-verdict-mixed =
     }.
 impact-verdict-unchanged = No change in the checks.
 
-# Street templates (src/street/model/templates.rs, src/street/view/page.rs, src/street/vm/mod.rs).
+# Street templates (street/model/templates.rs, street/view/page.rs, street/vm/mod.rs).
 rev-template = { $name } template
 template-commercial = Commercial main street
 template-school = School street
@@ -704,7 +704,7 @@ template-refused-freeway = { $name } cannot be applied to a freeway.
 template-refused-narrow = { $name } needs a street at least { $min } wide. This street is { $row } wide.
 template-refused-wide = { $name } cannot use a street wider than { $max }. This street is { $row } wide.
 
-# The design checks of the raised elements (src/street/model/calming.rs).
+# The design checks of the raised elements (street/model/calming.rs).
 calming-instance = { $kind } at { $at }
 calming-instance-stretch = { $kind } at { $at }, in the stretch { $stretch }
 check-calming-in = { $check }: { $instance }
@@ -736,7 +736,7 @@ check-detail-filter-bus-ok = No modal filter crosses a bus lane.
 check-label-calming-passage = Modal filters passable on foot and by bike
 check-detail-filter-passage = A modal filter needs a sidewalk or a bike lane beside it so that people on foot or on bikes can get past it.
 check-detail-filter-passage-ok = Every modal filter has a sidewalk or a bike lane to get past it.
-# The raised elements' strip, tools and the words said on choosing one (src/street/view/calming_strip.rs, calming_tools.rs).
+# The raised elements' strip, tools and the words said on choosing one (street/view/calming_strip.rs, calming_tools.rs).
 calming-gap = Free
 calming-cell = { $name }, { $from } to { $to }, { $length } long, { $n } of { $total }
 calming-cell-failing = Fails a check. See the checks.
@@ -753,7 +753,7 @@ st-calming-first-left = Left
 st-calming-first-right = Right
 st-calming-remove = Remove raised element
 
-# The sources behind a rule (src/shared/sources.rs, #78), shown under a check on the street and the junction pages and in the report.
+# The sources behind a rule (shared/sources.rs, #78), shown under a check on the street and the junction pages and in the report.
 src-summary = Source: { $status }
 src-confidence-placeholder = placeholder, no source
 src-confidence-unchecked = named, figures not checked
@@ -784,7 +784,7 @@ src-applies-atlas = Transit priority measures: the Transform dialog takes the co
 src-atlas-junction-label = Transit priority at junctions
 src-applies-atlas-junction = Transit priority measures at a junction: the codes and names of the measures an approach can have (queue-jump lanes, bus gates and the like) come from the Atlas toolbox. What each one does here is CityLoom's own placeholder, not the Atlas's guidance.
 
-# Guided design goals (src/shared/goals.rs, src/shared/goals_view.rs).
+# Guided design goals (shared/goals.rs, shared/goals_view.rs).
 goal-heading = Guided goals
 goal-legend = Planning goal
 goal-none = No goal
@@ -854,7 +854,7 @@ add-green-no-host = Trees and planting need a piece off the roadway, such as a s
 add-calming-no-anchor = Both ends of this street are cut by the edge of the map, so traffic calming cannot be placed along it.
 green-refused-no-anchor = Both ends of this street are cut by the edge of the map, so trees and planting cannot be placed along it.
 
-# What differs between two designs of a street (src/street/model/compare.rs).
+# What differs between two designs of a street (street/model/compare.rs).
 cmp-piece-added = Added: { $kind }, { $width }
 cmp-piece-removed = Removed: { $kind }, { $width }
 cmp-piece-kind = { $from } becomes { $to }

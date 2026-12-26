@@ -1,4 +1,4 @@
-# What the city map page says (src/map/vm/mod.rs, src/map/view/mod.rs) and its markup (web/map.html).
+# What the city map page says (map/vm/mod.rs, map/view/mod.rs) and its markup (web/map.html).
 
 ## The page's markup
 map-page-title = CityLoom city map
@@ -216,7 +216,7 @@ map-home-streets-by = Streets ©
 map-home-osm-contributors = OpenStreetMap contributors
 map-home-placeholders = The widths and rules the checks use are placeholders.
 
-## The About page's city (src/map/view/home.rs, src/map/view/svg.rs)
+## The About page's city (map/view/home.rs, map/view/svg.rs)
 # `city` is the city's name (data), `counts` is map-counts.
 map-hero-facts = { $city }: { $counts }.
 # The name of a changed street on the drawing; `name` is the street's.
@@ -228,7 +228,7 @@ map-svg-changed = changed
 map-canvas-missing = The map could not be started. Your browser may not support WebGL. Reload the page to try again.
 map-no-roads = The roads of this place could not be loaded, so there is no map to show.
 
-## Network checks (src/map/model/network.rs, src/map/vm/mod.rs)
+## Network checks (map/model/network.rs, map/vm/mod.rs)
 net-heading = Network checks
 net-no-places = There is no network to check.
 net-lead-none = The network checks found nothing across the streets and junctions.
@@ -281,7 +281,7 @@ net-more-places = { $n ->
    *[other] and { $n } more places
 }
 
-## The design review report (src/map/vm/report.rs)
+## The design review report (map/vm/report.rs)
 map-report-title = Design review: { $area }
 map-report-cover-title = Design review report
 map-report-when = { $date } { $hours }:{ $minutes }
@@ -365,7 +365,7 @@ map-report-sources-placeholders = Every other rule and recommendation in CityLoo
 map-report-sources-continued = Sources (continued)
 map-report-source-line = { $status }. { $applies }
 
-## The report's review pages and appendix (src/map/vm/report_review.rs)
+## The report's review pages and appendix (map/vm/report_review.rs)
 map-report-network = Network effects
 map-report-network-caption = The network checks and their results
 map-report-col-check = Check
