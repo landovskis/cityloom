@@ -1,4 +1,4 @@
-# Ce que dit le partage d’un aménagement (src/share/view.rs, src/share/vm.rs, src/share/text.rs, src/share/model.rs, web/share.html).
+# Ce que dit le partage d’un aménagement (share/view.rs, share/vm.rs, share/text.rs, share/model.rs, web/share.html).
 # Le titre de la fenêtre de la page de partage.
 share-page-title = Partage CityLoom
 share-skip = Aller au partage

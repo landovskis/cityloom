@@ -1,4 +1,4 @@
-# What the design archive section of the Account page says (src/archive/).
+# What the design archive section of the Account page says (archive/).
 archive-heading = Design archive
 archive-lead = Save your street, junction, area-rule and presentation work as a file, for a backup or to hand to someone else, or add the work from such a file to this device. The file does not hold your account, your language or theme, or the downloaded street networks.
 archive-export = Export design

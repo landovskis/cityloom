@@ -1,4 +1,4 @@
-# Les noms que l’application invente pour les lieux et les rues de la ville (src/city/model.rs).
+# Les noms que l’application invente pour les lieux et les rues de la ville (city/model.rs).
 city-name = { $name }
 class-motorway = autoroutière
 class-arterial = artérielle

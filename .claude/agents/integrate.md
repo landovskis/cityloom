@@ -444,7 +444,7 @@ A batch that merged. `State left:` only when something of step 9 was not cleaned
 ```
 Merged: #<B> (<version>, merge <sha>)
 Included: #48 <head> CLM-12 patch; #49 <head> CLM-14 minor
-Left out: #50, conflicts with the batch: src/shared/ports.rs
+Left out: #50, conflicts with the batch: crates/cityloom_shared/src/shared/ports.rs
 State left: branch alex/clm-12-… not deleted: BLOCKED: …
 ```
 

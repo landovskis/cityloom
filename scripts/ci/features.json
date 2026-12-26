@@ -631,8 +631,7 @@
       "code": [
         "crates/cityloom_sync/src/sync/*.rs",
         "crates/cityloom_editor/src/across/sync_*.rs",
-        "crates/cityloom_editor/src/*/records.rs",
-        "crates/cityloom_standards/src/*/records.rs",
+        "crates/cityloom_*/src/*/records.rs",
         "crates/cityloom_shared/src/shared/time.rs",
         "crates/cityloom_server/src/work.rs",
         "crates/cityloom_server/src/db/work.rs"

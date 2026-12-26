@@ -6,13 +6,14 @@ sidebar_label: "Data model: streets and junctions"
 # Data model: streets and junctions
 
 This page draws the data CityLoom works on: the street network the importer makes, and the street and the junction as
-the editors keep them, with their scenarios. The paths of the editor's files are relative to
-`crates/cityloom_editor/src/`, as on the [overview](./index.md); the paths of the network's are under
+the editors keep them, with their scenarios. A path of the editor's files that starts with a slice's folder
+(`street/…`) is in that slice's crate, `crates/cityloom_<slice>/src/<slice>/`, and `shared/…` in
+`crates/cityloom_shared/src/shared/`, as on the [overview](./index.md); the paths of the network's are under
 `crates/streets/cityloom_streetsmodel/src/`.
 
 ## Where the types live
 
-The types are in two crates:
+The types are in `cityloom_streetsmodel` and in the editor's crates:
 
 - `cityloom_streetsmodel` holds the plain street network that the importer of `cityloom_streetmodel_builder` produces and the editor
   reads (`lib.rs`). It also holds the street as the city keeps it (`street/`) and the catalogue its pieces name

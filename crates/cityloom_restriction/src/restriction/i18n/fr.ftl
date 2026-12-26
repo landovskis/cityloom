@@ -1,4 +1,4 @@
-# Ce que dit une restriction de zone (src/restriction, et le panneau Règles de zone de la carte : cityloom_map/src/map/vm/areas.rs, cityloom_map/src/map/view/areas_view.rs).
+# Ce que dit une restriction de zone (restriction/, et le panneau Règles de zone de la carte : cityloom_map/src/map/vm/areas.rs, cityloom_map/src/map/view/areas_view.rs).
 
 ## Refus d’un contour
 restriction-refused-too-few = Une zone a besoin d’au moins trois coins, pas tous alignés.

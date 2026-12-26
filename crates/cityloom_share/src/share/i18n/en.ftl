@@ -1,4 +1,4 @@
-# What sharing a design says (src/share/view.rs, src/share/vm.rs, src/share/text.rs, src/share/model.rs, web/share.html).
+# What sharing a design says (share/view.rs, share/vm.rs, share/text.rs, share/model.rs, web/share.html).
 # The share page's window title.
 share-page-title = CityLoom share
 share-skip = Skip to sharing
