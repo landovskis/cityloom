@@ -88,6 +88,12 @@ mod tests {
         assert!(!format!("{key:?}").contains("tl-secret-key-123"));
     }
 
+    #[test]
+    fn temporal_sdk_links() {
+        let options = temporalio_client::ClientOptions::new("cityloom").build();
+        assert_eq!(options.namespace, "cityloom");
+    }
+
     #[tokio::test]
     async fn without_a_usable_database_it_waits_to_be_stopped() {
         for url in [None, Some("not a url")] {
