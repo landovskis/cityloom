@@ -4,3 +4,12 @@
 #![recursion_limit = "1024"]
 
 pub mod shared;
+
+// TODO: temporary SonarCloud probe
+pub fn sonar_probe(x: u8) -> bool {
+    let a = Some(x).map(|v| v);
+    let b = Some(x).map(|v| v);
+    let c = Some(x).map(|v| v);
+    let same = x == x;
+    a == b && b == c && same
+}

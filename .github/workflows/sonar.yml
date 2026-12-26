@@ -70,7 +70,17 @@ jobs:
       - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: cargo-llvm-cov
-      - run: just sonar-reports
+      - name: "temp: no Cargo files, hand-made reports"
+        run: |
+          find . \( -name Cargo.toml -o -name Cargo.lock \) -print -delete
+          find . -name 'Cargo.*' | wc -l
+          mkdir -p target/sonar
+          : > target/sonar/lcov.info
+          cat > target/sonar/clippy.json <<'JSON'
+          {"reason":"compiler-message","manifest_path":"x","message":{"code":{"code":"clippy::map_identity"},"message":"probe manifest_path=x","spans":[{"file_name":"crates/cityloom_shared/src/lib.rs","line_start":10,"line_end":10,"column_start":13,"column_end":31}]}}
+          {"reason":"compiler-message","manifest_path":"crates/cityloom_shared/Cargo.toml","message":{"code":{"code":"clippy::map_identity"},"message":"probe manifest_path=crates/cityloom_shared/Cargo.toml","spans":[{"file_name":"crates/cityloom_shared/src/lib.rs","line_start":11,"line_end":11,"column_start":13,"column_end":31}]}}
+          {"reason":"compiler-message","manifest_path":".","message":{"code":{"code":"clippy::map_identity"},"message":"probe manifest_path=.","spans":[{"file_name":"crates/cityloom_shared/src/lib.rs","line_start":12,"line_end":12,"column_start":13,"column_end":31}]}}
+          JSON
       - uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
