@@ -1,6 +1,9 @@
 //! Transit data as CityLoom keeps it: the chosen feeds, their versions and how long they stay. No network, no storage.
 use time::{Date, OffsetDateTime};
 
+pub mod schedule;
+pub use schedule::{Agency, DayKind, Pattern, Period, Route};
+
 /// A chosen feed: its Transitland feed id and the agency's download address.
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 pub struct Feed {
