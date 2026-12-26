@@ -399,10 +399,11 @@ réseau privé du projet l’atteint. Il conserve ses données dans deux bases d
 
 :::warning
 
-Définissez `TEMPORAL_ADDRESS` sur `cityloom-worker` **avant** de fusionner un changement du travailleur qui en a
-besoin : la fusion dans `main` le déploie. Sans la variable, le travailleur répond quand même à sa vérification d’état,
-de sorte que le déploiement réussit, mais il n’exécute aucune tâche : les partages et les sessions expirés ne sont plus
-purgés et aucun flux de transport en commun n’est récupéré.
+Définissez `TEMPORAL_ADDRESS` et `PORT=8080` (le port que Railway interroge pour la vérification d’état) sur
+`cityloom-worker` **avant** de fusionner un changement du travailleur qui en a besoin : la fusion dans `main` le
+déploie. Sans `TEMPORAL_ADDRESS`, le travailleur répond quand même à sa vérification d’état, de sorte que le déploiement
+réussit, mais il n’exécute aucune tâche : les partages et les sessions expirés ne sont plus purgés et aucun flux de
+transport en commun n’est récupéré.
 
 :::
 
@@ -452,9 +453,9 @@ purgés et aucun flux de transport en commun n’est récupéré.
    select count(*) from pg_stat_activity where usename = 'temporal';
    ```
 
-7. Sur `cityloom-worker`, définissez `TEMPORAL_ADDRESS=cityloom-temporal.railway.internal:7233`. Fusionnez seulement
-   ensuite le changement du travailleur qui en a besoin : la fusion dans `main` le déploie. Son journal affiche alors
-   les trois planifications et leur prochaine exécution.
+7. Sur `cityloom-worker`, définissez `TEMPORAL_ADDRESS=cityloom-temporal.railway.internal:7233` et `PORT=8080`.
+   Fusionnez seulement ensuite le changement du travailleur qui en a besoin : la fusion dans `main` le déploie. Son
+   journal affiche alors les trois planifications et leur prochaine exécution.
 
 ### Réglages permanents et mises à niveau
 
@@ -468,6 +469,9 @@ purgés et aucun flux de transport en commun n’est récupéré.
 - Pour mettre à niveau le SDK Temporal du travailleur, relisez ses appels de journalisation :
   `crates/cityloom_worker/src/logging.rs` autorise des cibles par leur nom, afin que l’adresse du serveur ne soit pas
   journalisée.
+- Le redéploiement du serveur peut exécuter brièvement l’ancien et le nouveau en même temps. Ils peuvent alors se
+  disputer les partitions d’historique et, ensemble, approcher la limite de 40 connexions du rôle. Cela n’a pas été
+  vérifié.
 
 ### Renouveler le mot de passe du rôle
 

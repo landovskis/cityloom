@@ -364,9 +364,10 @@ each start (`deploy/temporal/start.sh`).
 
 :::warning
 
-Set `TEMPORAL_ADDRESS` on `cityloom-worker` **before** merging a worker change that needs it: merging to `main` deploys
-it. Without the variable the worker still answers its health check, so the deploy passes, but it runs no job: expired
-shares and sessions are no longer purged and no transit feed is fetched.
+Set `TEMPORAL_ADDRESS` and `PORT=8080` (the port Railway asks for the health check) on `cityloom-worker` **before**
+merging a worker change that needs them: merging to `main` deploys it. Without `TEMPORAL_ADDRESS` the worker still
+answers its health check, so the deploy passes, but it runs no job: expired shares and sessions are no longer purged and
+no transit feed is fetched.
 
 :::
 
@@ -414,8 +415,9 @@ shares and sessions are no longer purged and no transit feed is fetched.
    select count(*) from pg_stat_activity where usename = 'temporal';
    ```
 
-7. On `cityloom-worker`, set `TEMPORAL_ADDRESS=cityloom-temporal.railway.internal:7233`. Only then merge the worker
-   change that needs it: merging to `main` deploys it. Its log then shows the three schedules and their next runs.
+7. On `cityloom-worker`, set `TEMPORAL_ADDRESS=cityloom-temporal.railway.internal:7233` and `PORT=8080`. Only then merge
+   the worker change that needs them: merging to `main` deploys it. Its log then shows the three schedules and their next
+   runs.
 
 ### Settings that are fixed, and upgrades
 
@@ -427,6 +429,8 @@ shares and sessions are no longer purged and no transit feed is fetched.
   schema. Dependabot does not watch these tags.
 - To upgrade the worker's Temporal SDK, read its log calls again: `crates/cityloom_worker/src/logging.rs` allows targets
   by name, so that the server's address is not logged.
+- Redeploying the server may run the old and the new one at once for a short time. They can then contend for the history
+  shards, and together approach the role's limit of 40 connections. This has not been tested.
 
 ### Rotate the role's password
 
