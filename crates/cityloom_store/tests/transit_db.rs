@@ -137,9 +137,10 @@ async fn a_file_of_another_length_than_said_is_not_kept(pool: PgPool) {
     let r = PgJobs::new(pool);
     let long = vec![7u8; 2 * 1024 * 1024 + 5];
     let download = spooled(&long);
-    // Shorter than the file by a byte and by whole pieces, longer than it, and lengths no field can have.
+    // Shorter than the file by a byte and by whole pieces, longer than it, and lengths no field can have. At exactly
+    // one piece the server has a whole row when the next read shows more, and only the abort keeps it out.
     let said = long.len() as i64;
-    for byte_size in [said - 1, 10, said + 1, -1, i64::from(i32::MAX) + 1] {
+    for byte_size in [said - 1, 1024 * 1024, 10, said + 1, -1, i64::from(i32::MAX) + 1] {
         let stored = r.store(version("f-a", "s1", t0(), download.file.to_path_buf(), byte_size)).await;
         assert_eq!(stored, Err(TransitError::Store), "{byte_size}");
     }
