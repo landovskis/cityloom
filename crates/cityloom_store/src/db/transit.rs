@@ -5,7 +5,7 @@ use cityloom_transitmodel_builder::{TransitError, TransitRepo};
 use sqlx::Row;
 use time::OffsetDateTime;
 
-use super::{PgRepo, unavailable};
+use super::{PgJobs, unavailable};
 
 /// Logs the database's error by its kind, and says only that the feed could not be stored.
 fn store_error(e: sqlx::Error) -> TransitError {
@@ -14,7 +14,7 @@ fn store_error(e: sqlx::Error) -> TransitError {
 }
 
 #[async_trait]
-impl TransitRepo for PgRepo {
+impl TransitRepo for PgJobs {
     async fn has_version(&self, feed_id: &str, transitland_sha1: &str) -> Result<bool, TransitError> {
         sqlx::query_scalar("select exists (select 1 from transit_feed_versions where feed_id = $1 and transitland_sha1 = $2)")
             .bind(feed_id)

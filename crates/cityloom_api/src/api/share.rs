@@ -15,7 +15,7 @@ use tower_governor::GovernorLayer;
 
 use super::{authed, json, no_content};
 use crate::app::{Account, json_error, json_response, rate_limit, require_origin};
-use crate::share::{self, Invalid, ShareError, Token};
+use cityloom_store::share::{self, Invalid, ShareError, Token};
 
 fn share_error(e: ShareError) -> Response {
     match e {
@@ -51,7 +51,7 @@ async fn create(State(a): State<Arc<Account>>, jar: CookieJar, request: Request)
     }
     match a.shares.create(user, &Token::random(), &body, a.clock.now()).await {
         Ok(created) => {
-            let out = serde_json::json!({ "token": created.token.text(), "expires_at": crate::work::stamp(created.expires_at) });
+            let out = serde_json::json!({ "token": created.token.text(), "expires_at": cityloom_store::work::stamp(created.expires_at) });
             (StatusCode::CREATED, json(jar, &out)).into_response()
         }
         Err(e) => {

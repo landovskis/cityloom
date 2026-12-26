@@ -7,9 +7,9 @@ use sha2::{Digest, Sha256};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::accounts::{Repo, RepoError};
-use crate::clock::Clock;
-use crate::crypto::random_bytes;
+use cityloom_store::accounts::{Repo, RepoError, SessionPurge};
+use cityloom_store::clock::Clock;
+use cityloom_store::crypto::random_bytes;
 
 pub const COOKIE: &str = "__Host-cityloom-session";
 pub const LIFETIME: Duration = Duration::days(30);
@@ -75,11 +75,11 @@ pub async fn end(repo: &dyn Repo, token: &str) -> Result<(), RepoError> {
     repo.delete_session(&hash(token)).await
 }
 
-pub async fn cleanup(repo: &dyn Repo, now: OffsetDateTime) -> Result<u64, RepoError> {
+pub async fn cleanup(repo: &dyn SessionPurge, now: OffsetDateTime) -> Result<u64, RepoError> {
     repo.delete_expired_sessions(now).await
 }
 
-pub fn spawn_cleanup(repo: Arc<dyn Repo>, clock: Arc<dyn Clock>) -> tokio::task::JoinHandle<()> {
+pub fn spawn_cleanup(repo: Arc<dyn SessionPurge>, clock: Arc<dyn Clock>) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut every_day = tokio::time::interval(std::time::Duration::from_secs(24 * 3600));
         loop {
@@ -95,9 +95,9 @@ pub fn spawn_cleanup(repo: Arc<dyn Repo>, clock: Arc<dyn Clock>) -> tokio::task:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::accounts::{IdentityInput, MemoryRepo};
-    use crate::clock::FixedClock; // only the type: `advance` is its own method, and an unused `Clock` import fails `-D warnings`
-    use crate::crypto::LookupKey;
+    use cityloom_store::accounts::{IdentityInput, MemoryRepo};
+    use cityloom_store::clock::FixedClock; // only the type: `advance` is its own method, and an unused `Clock` import fails `-D warnings`
+    use cityloom_store::crypto::LookupKey;
     use std::sync::Arc;
 
     async fn repo_with_user() -> (Arc<MemoryRepo>, Uuid) {

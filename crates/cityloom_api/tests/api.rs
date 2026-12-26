@@ -4,8 +4,8 @@ mod support;
 use std::sync::Arc;
 
 use axum::http::{StatusCode, header};
-use cityloom_api::accounts::Repo;
 use cityloom_api::fake_provider::FakeLogin;
+use cityloom_store::accounts::Repo;
 use sqlx::PgPool;
 use support::*;
 
@@ -28,7 +28,7 @@ async fn link(b: &mut Browser, slug: &str, who: &FakeLogin) {
     assert!(r.location().unwrap().ends_with("#account=linked"), "{:?}", r.location());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn providers_are_listed_without_a_session_and_are_never_cached(pool: PgPool) {
     let app = TestApp::new(pool);
     let r = app.browser().get("/api/providers").await;
@@ -39,7 +39,7 @@ async fn providers_are_listed_without_a_session_and_are_never_cached(pool: PgPoo
     assert_eq!(r.json()["providers"][0]["name"], "Fake");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn me_is_401_without_a_session_and_clears_a_stale_cookie(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = app.browser();
@@ -53,7 +53,7 @@ async fn me_is_401_without_a_session_and_clears_a_stale_cookie(pool: PgPool) {
     assert!(b.cookie(SESSION).is_none());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn me_describes_the_account_and_never_shows_the_sub(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = signed_in(&app, "sub-zz-91").await;
@@ -69,7 +69,7 @@ async fn me_describes_the_account_and_never_shows_the_sub(pool: PgPool) {
     assert!(!r.body.contains("\"sub\"") && !r.body.contains("sub-zz-91\""), "{}", r.body);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn the_storage_choice_is_set_and_changed(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = signed_in(&app, "s1").await;
@@ -82,7 +82,7 @@ async fn the_storage_choice_is_set_and_changed(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn unlinking_removes_one_identity_refuses_the_last_and_the_unknown(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = signed_in(&app, "one").await;
@@ -103,7 +103,7 @@ async fn unlinking_removes_one_identity_refuses_the_last_and_the_unknown(pool: P
     assert_eq!(b.request("DELETE", &format!("/api/me/identities/{theirs}"), Some(ORIGIN), None).await.status, StatusCode::NOT_FOUND);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn deleting_the_account_leaves_no_row_and_ends_the_session(pool: PgPool) {
     let app = TestApp::new(pool.clone());
     let mut b = signed_in(&app, "s1").await;
@@ -123,7 +123,7 @@ async fn deleting_the_account_leaves_no_row_and_ends_the_session(pool: PgPool) {
     assert_eq!(app.repo.find_identity("fake-apple", "s2").await.unwrap(), None);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_deleted_account_whose_cookie_lives_on_in_another_tab_is_401_everywhere_never_500(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut tab_a = signed_in(&app, "s1").await;
@@ -148,7 +148,7 @@ async fn a_deleted_account_whose_cookie_lives_on_in_another_tab_is_401_everywher
     assert_eq!(r.location().as_deref(), Some("/account.html#account=new"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn every_state_changing_call_needs_this_sites_origin(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = signed_in(&app, "s1").await;
@@ -164,7 +164,7 @@ async fn every_state_changing_call_needs_this_sites_origin(pool: PgPool) {
     assert_eq!(b.get("/api/me").await.status, StatusCode::OK, "nothing was deleted");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_day_old_session_is_refreshed_by_the_next_call(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = signed_in(&app, "s1").await;

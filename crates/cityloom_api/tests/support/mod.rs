@@ -11,17 +11,18 @@ use std::sync::Arc;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderMap, StatusCode, header};
-use cityloom_api::accounts::{IdentityInput, IdentityView, Removal, Repo, RepoError, SessionRow, UserView};
 use cityloom_api::app::{Account, router};
-use cityloom_api::area::{self, AreaRepo, Areas, Import, Kept, Limits, Source};
-use cityloom_api::clock::FixedClock;
+use cityloom_api::area::{self, Areas, Import, Limits, Source};
 use cityloom_api::config::{Config, RateLimit};
-use cityloom_api::crypto::{LookupKey, MasterKeys};
-use cityloom_api::db::PgRepo;
 use cityloom_api::fake_provider::{self, FakeLogin, FakeState, LOGIN_COOKIE, parse_form_post};
 use cityloom_api::providers::{HttpClient, Providers};
-use cityloom_api::share::{Created, ShareError, ShareRepo, Token};
-use cityloom_api::work::{Ask, Pulled, Pushed, Put, WorkError, WorkRepo};
+use cityloom_store::accounts::{IdentityInput, IdentityView, Removal, Repo, RepoError, SessionRow, UserView};
+use cityloom_store::area::{AreaRepo, Kept};
+use cityloom_store::clock::FixedClock;
+use cityloom_store::crypto::{LookupKey, MasterKeys};
+use cityloom_store::db::PgRepo;
+use cityloom_store::share::{Created, ShareError, ShareRepo, Token};
+use cityloom_store::work::{Ask, Pulled, Pushed, Put, WorkError, WorkRepo};
 use cityloom_streetmodel_builder::places::Position;
 use http_body_util::BodyExt;
 use sqlx::PgPool;
@@ -250,7 +251,7 @@ fn account_with(
         share_rate,
         areas: Arc::new(areas),
         area_rate: GENEROUS,
-        ready: Arc::new(std::sync::atomic::AtomicBool::new(true)), // `#[sqlx::test]` has migrated the database already
+        ready: Arc::new(std::sync::atomic::AtomicBool::new(true)), // `#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]` has migrated the database already
         fake: Some(fake),
     }
 }
@@ -301,9 +302,6 @@ impl ShareRepo for NoShares {
     async fn delete(&self, _: uuid::Uuid, _: &Token, _: time::OffsetDateTime) -> Result<(), ShareError> {
         Err(ShareError::Unavailable)
     }
-    async fn purge(&self, _: time::OffsetDateTime) -> Result<cityloom_api::share::Purged, ShareError> {
-        Err(ShareError::Unavailable)
-    }
 }
 
 /// A store that is down: every call fails as `Unavailable`.
@@ -345,9 +343,6 @@ impl Repo for DownRepo {
         Err(RepoError::Unavailable)
     }
     async fn delete_session(&self, _: &[u8; 32]) -> Result<(), RepoError> {
-        Err(RepoError::Unavailable)
-    }
-    async fn delete_expired_sessions(&self, _: time::OffsetDateTime) -> Result<u64, RepoError> {
         Err(RepoError::Unavailable)
     }
 }

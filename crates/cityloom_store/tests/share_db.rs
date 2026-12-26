@@ -1,7 +1,7 @@
-use cityloom_api::accounts::{self, Claims, Repo};
-use cityloom_api::crypto::{LookupKey, MasterKeys};
-use cityloom_api::db::PgRepo;
-use cityloom_api::share::{self, Purged, ShareError, ShareRepo, Token};
+use cityloom_store::accounts::{self, Claims, Repo};
+use cityloom_store::crypto::{LookupKey, MasterKeys};
+use cityloom_store::db::{PgJobs, PgRepo};
+use cityloom_store::share::{self, Purged, ShareError, SharePurge, ShareRepo, Token};
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
@@ -62,6 +62,7 @@ async fn a_body_moved_to_another_row_does_not_open(pool: PgPool) {
 #[sqlx::test]
 async fn an_expired_share_is_refused_and_its_body_dropped_and_the_purge_forgets_it_a_year_on(pool: PgPool) {
     let r = repo(pool.clone());
+    let jobs = PgJobs::new(pool.clone());
     let ada = user(&r, "a").await;
     let (read, purged) = (Token::random(), Token::random());
     r.create(ada, &read, BODY, t0()).await.unwrap();
@@ -70,12 +71,16 @@ async fn an_expired_share_is_refused_and_its_body_dropped_and_the_purge_forgets_
     assert_eq!(r.open(&read, at_90).await.unwrap_err(), ShareError::Expired);
     let bodies: i64 = sqlx::query_scalar("select count(*) from shares where body is not null").fetch_one(&pool).await.unwrap();
     assert_eq!(bodies, 1, "the read dropped the expired body at once");
-    assert_eq!(r.purge(at_90).await.unwrap(), Purged { bodies: 0, markers: 0 }, "the other is not expired yet");
-    assert_eq!(r.purge(at_90 + Duration::days(1)).await.unwrap(), Purged { bodies: 1, markers: 0 });
+    assert_eq!(jobs.purge(at_90).await.unwrap(), Purged { bodies: 0, markers: 0 }, "the other is not expired yet");
+    assert_eq!(jobs.purge(at_90 + Duration::days(1)).await.unwrap(), Purged { bodies: 1, markers: 0 });
     let bodies: i64 = sqlx::query_scalar("select count(*) from shares where body is not null").fetch_one(&pool).await.unwrap();
     assert_eq!(bodies, 0);
     assert_eq!(r.open(&purged, at_90 + Duration::days(2)).await.unwrap_err(), ShareError::Expired, "the marker still says expired");
-    assert_eq!(r.purge(at_90 + Duration::days(share::MARKER_DAYS + 2)).await.unwrap(), Purged { bodies: 0, markers: 2 }, "a year past expiry the markers go");
+    assert_eq!(
+        jobs.purge(at_90 + Duration::days(share::MARKER_DAYS + 2)).await.unwrap(),
+        Purged { bodies: 0, markers: 2 },
+        "a year past expiry the markers go"
+    );
     assert_eq!(r.open(&purged, at_90 + Duration::days(share::MARKER_DAYS + 2)).await.unwrap_err(), ShareError::NotFound);
 }
 

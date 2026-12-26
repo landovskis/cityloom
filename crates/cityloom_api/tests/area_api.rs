@@ -9,9 +9,10 @@ use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{StatusCode, header};
-use cityloom_api::area::{AreaError, AreaRepo, Import, Kept, Limits, Source, import_tile};
-use cityloom_api::clock::SystemClock;
+use cityloom_api::area::{AreaError, Import, Limits, Source, import_tile};
 use cityloom_api::config::{AccountSide, Config, RateLimit};
+use cityloom_store::area::{AreaRepo, Kept};
+use cityloom_store::clock::SystemClock;
 use cityloom_streetmodel_builder::places::{Places, Position};
 use cityloom_streetsmodel::{IMPORTER_VERSION, NetworkTile};
 use flate2::Compression;
@@ -83,7 +84,7 @@ fn refused(r: &Reply, status: StatusCode, code: &str) {
     assert_eq!(r.headers[header::CACHE_CONTROL], "no-store");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn anyone_gets_the_streets_of_a_listed_place_and_the_same_ones_again(pool: PgPool) {
     let app = app(pool);
     let mut anyone = app.browser(); // no account, no cookie
@@ -103,7 +104,7 @@ async fn anyone_gets_the_streets_of_a_listed_place_and_the_same_ones_again(pool:
     assert_eq!((again.status, again.bytes == first.bytes), (StatusCode::OK, true));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn the_kept_gzip_is_sent_only_to_who_accepts_it(pool: PgPool) {
     let app = app(pool);
     let mut anyone = app.browser();
@@ -125,7 +126,7 @@ async fn the_kept_gzip_is_sent_only_to_who_accepts_it(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn the_checksum_names_the_importer_that_made_the_tile(pool: PgPool) {
     let app = app(pool);
     let at = Position::of(48.4489, -68.524).unwrap();
@@ -138,7 +139,7 @@ async fn the_checksum_names_the_importer_that_made_the_tile(pool: PgPool) {
     assert_eq!(r.headers["area-checksum"], format!("2026-01-05+i{older}").as_str());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_kept_tile_that_cannot_be_unzipped_is_unavailable(pool: PgPool) {
     let app = app(pool);
     let at = Position::of(48.4489, -68.524).unwrap();
@@ -148,7 +149,7 @@ async fn a_kept_tile_that_cannot_be_unzipped_is_unavailable(pool: PgPool) {
     refused(&r, StatusCode::SERVICE_UNAVAILABLE, "unavailable");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn what_is_not_a_position_and_a_date_is_a_bad_request(pool: PgPool) {
     let app = app(pool);
     let mut anyone = app.browser();
@@ -180,13 +181,13 @@ async fn what_is_not_a_position_and_a_date_is_a_bad_request(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_place_that_is_not_listed_is_not_covered(pool: PgPool) {
     let app = app(pool);
     refused(&ask(&mut app.browser(), &json!({ "lat": 48.4489, "lon": -68.524 })).await, StatusCode::NOT_FOUND, "not-covered");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn data_that_is_gone_names_the_date_there_is(pool: PgPool) {
     let app = app(pool);
     let mut old = listed();
@@ -196,7 +197,7 @@ async fn data_that_is_gone_names_the_date_there_is(pool: PgPool) {
     assert_eq!(r.json()["current"].as_str(), Some(DATA));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_place_with_no_street_says_so(pool: PgPool) {
     let empty: Import = Arc::new(|osm| {
         import_tile(osm).map(|mut tile| {
@@ -208,27 +209,27 @@ async fn a_place_with_no_street_says_so(pool: PgPool) {
     refused(&ask(&mut app.browser(), &listed()).await, StatusCode::UNPROCESSABLE_ENTITY, "no-roads");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn an_area_that_gets_no_turn_is_busy(pool: PgPool) {
     let no_turn = Limits { at_once: 0, queue: Duration::ZERO, ..Limits::default() };
     let app = TestApp::with_areas(pool, Some(source()), Arc::new(import_tile), no_turn, GENEROUS);
     refused(&ask(&mut app.browser(), &listed()).await, StatusCode::SERVICE_UNAVAILABLE, "busy");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn an_area_that_takes_too_long_times_out(pool: PgPool) {
     let no_time = Limits { whole: Duration::ZERO, ..Limits::default() };
     let app = TestApp::with_areas(pool, Some(source()), Arc::new(import_tile), no_time, GENEROUS);
     refused(&ask(&mut app.browser(), &listed()).await, StatusCode::GATEWAY_TIMEOUT, "timeout");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_new_area_without_a_places_folder_is_unavailable(pool: PgPool) {
     let app = TestApp::with_areas(pool, None, Arc::new(import_tile), Limits::default(), GENEROUS);
     refused(&ask(&mut app.browser(), &listed()).await, StatusCode::SERVICE_UNAVAILABLE, "unavailable");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn another_site_s_page_may_not_ask(pool: PgPool) {
     let app = app(pool);
     let mut anyone = app.browser();
@@ -237,7 +238,7 @@ async fn another_site_s_page_may_not_ask(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn areas_have_their_own_rate_limit(pool: PgPool) {
     let app = TestApp::with_areas(pool, Some(source()), Arc::new(import_tile), Limits::default(), RateLimit { period_secs: 3600, burst: 20 });
     let mut anyone = app.browser();
@@ -254,7 +255,7 @@ async fn areas_have_their_own_rate_limit(pool: PgPool) {
     assert_eq!(ask(&mut anyone, &listed()).await.status, StatusCode::OK, "counted per address");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn before_the_migrations_it_answers_503_and_counts_nothing(pool: PgPool) {
     let app = TestApp::with_areas(pool, Some(source()), Arc::new(import_tile), Limits::default(), RateLimit { period_secs: 3600, burst: 1 });
     app.ready.store(false, Ordering::Release);
@@ -268,7 +269,7 @@ async fn before_the_migrations_it_answers_503_and_counts_nothing(pool: PgPool) {
 
 /// Who asked, and where, stays out of what is logged on the request's thread when it succeeds. The import runs on a
 /// blocking thread, whose lines this capture does not see.
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn the_log_of_an_answered_area_holds_no_position(pool: PgPool) {
     let sink = capture_logs();
     let app = app(pool);
@@ -302,7 +303,7 @@ fn variables(pool: &PgPool, port: u16) -> Config {
 }
 
 /// Only an account side that was given the places folder can say a position is not covered: without it, it cannot know.
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn the_account_side_the_server_builds_makes_areas_from_the_places_folder(pool: PgPool) {
     let config = variables(&pool, 0);
     let AccountSide::On(account_config) = &config.account else { panic!("expected AccountSide::On") };
@@ -312,7 +313,7 @@ async fn the_account_side_the_server_builds_makes_areas_from_the_places_folder(p
 }
 
 /// The same from the variable, through `run`: over the network, as nothing else reaches what `run` builds.
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_running_server_makes_areas_from_cityloom_places(pool: PgPool) {
     // a port that was free a moment ago
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();

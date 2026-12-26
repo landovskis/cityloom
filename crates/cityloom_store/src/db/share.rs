@@ -5,9 +5,9 @@ use sqlx::Row;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::{PgRepo, unavailable};
+use super::{PgJobs, PgRepo, unavailable};
 use crate::crypto;
-use crate::share::{self, Created, Purged, ShareError, ShareRepo, Standing, Token};
+use crate::share::{self, Created, Purged, ShareError, SharePurge, ShareRepo, Standing, Token};
 
 fn db(e: sqlx::Error) -> ShareError {
     unavailable(e).into()
@@ -127,7 +127,10 @@ impl ShareRepo for PgRepo {
             }
         }
     }
+}
 
+#[async_trait]
+impl SharePurge for PgJobs {
     async fn purge(&self, now: OffsetDateTime) -> Result<Purged, ShareError> {
         let dropped =
             sqlx::query("update shares set body = null where body is not null and expires_at <= $1").bind(now).execute(&self.pool).await.map_err(db)?;

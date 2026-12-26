@@ -2,9 +2,9 @@
 mod support;
 
 use axum::http::StatusCode;
-use cityloom_api::accounts::Repo;
 use cityloom_api::config::RateLimit;
 use cityloom_api::fake_provider::FakeLogin;
+use cityloom_store::accounts::Repo;
 use sqlx::PgPool;
 use support::*;
 
@@ -22,7 +22,7 @@ async fn link(b: &mut Browser, slug: &str, login: FakeLogin) -> Reply {
     play_provider(b, &started.location().unwrap(), &login).await
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_first_sign_in_makes_the_account_a_session_and_goes_to_the_account_page(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = app.browser();
@@ -35,7 +35,7 @@ async fn a_first_sign_in_makes_the_account_a_session_and_goes_to_the_account_pag
     assert!(session_cookie.contains("HttpOnly") && session_cookie.contains("Secure") && session_cookie.contains("SameSite=Lax"), "{session_cookie}");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_returning_person_signs_in_to_the_same_account_and_goes_back_where_they_were(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = app.browser();
@@ -47,7 +47,7 @@ async fn a_returning_person_signs_in_to_the_same_account_and_goes_back_where_the
     assert_eq!(app.repo.find_identity("fake", "s1").await.unwrap(), Some(user));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn saying_no_at_the_provider_is_cancelled_and_makes_nothing(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = app.browser();
@@ -57,7 +57,7 @@ async fn saying_no_at_the_provider_is_cancelled_and_makes_nothing(pool: PgPool) 
     assert_eq!(app.repo.find_identity("fake", "s1").await.unwrap(), None);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn apples_cancel_code_is_cancelled_too(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = app.browser();
@@ -69,7 +69,7 @@ async fn apples_cancel_code_is_cancelled_too(pool: PgPool) {
     assert!(b.cookie(SESSION).is_none() && b.cookie(FLOW).is_none());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_callback_with_the_wrong_state_fails_and_makes_nothing(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = app.browser();
@@ -82,7 +82,7 @@ async fn a_callback_with_the_wrong_state_fails_and_makes_nothing(pool: PgPool) {
     assert_eq!(b.get("/auth/fake/callback?code=whatever").await.location().as_deref(), Some("/#account=failed"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_callback_with_no_flow_cookie_fails(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = app.browser();
@@ -90,7 +90,7 @@ async fn a_callback_with_no_flow_cookie_fails(pool: PgPool) {
     assert_eq!(r.location().as_deref(), Some("/#account=failed"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn returning_after_ten_minutes_fails_whether_or_not_the_browser_kept_the_cookie(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = app.browser();
@@ -108,7 +108,7 @@ async fn returning_after_ten_minutes_fails_whether_or_not_the_browser_kept_the_c
     assert_eq!(app.repo.find_identity("fake", "s1").await.unwrap(), None);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn two_tabs_signing_in_at_once_the_first_fails_and_the_second_completes(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = app.browser(); // one browser, two tabs: one cookie jar
@@ -125,7 +125,7 @@ async fn two_tabs_signing_in_at_once_the_first_fails_and_the_second_completes(po
     assert!(app.repo.find_identity("fake", "tab-b").await.unwrap().is_some());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_token_with_a_bad_nonce_audience_expiry_or_issue_time_fails_and_one_a_little_off_is_fine(pool: PgPool) {
     let app = TestApp::new(pool);
     let bad = [
@@ -146,7 +146,7 @@ async fn a_token_with_a_bad_nonce_audience_expiry_or_issue_time_fails_and_one_a_
     assert_eq!(sign_in(&mut b, "fake", "/map.html", &ok).await.location().as_deref(), Some("/account.html#account=new"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn apple_form_post_takes_a_name_from_the_first_sign_in_only(pool: PgPool) {
     let app = TestApp::new(pool);
     let first = FakeLogin {
@@ -175,7 +175,7 @@ async fn apple_form_post_takes_a_name_from_the_first_sign_in_only(pool: PgPool) 
     assert_eq!(app.repo.user(user2).await.unwrap().unwrap().display_name, "Fake (form post)");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn linking_adds_an_identity_says_already_linked_and_refuses_a_conflict(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = app.browser();
@@ -199,7 +199,7 @@ async fn linking_adds_an_identity_says_already_linked_and_refuses_a_conflict(poo
     assert_eq!(app.repo.identities(theirs).await.unwrap().len(), 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_provider_that_is_down_ends_in_failed_and_starts_no_flow(pool: PgPool) {
     let app = TestApp::with_http(pool, std::sync::Arc::new(Down));
     let mut b = app.browser();
@@ -208,7 +208,7 @@ async fn a_provider_that_is_down_ends_in_failed_and_starts_no_flow(pool: PgPool)
     assert!(b.cookie(FLOW).is_none());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_code_the_provider_does_not_accept_ends_in_failed_and_makes_nothing(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = app.browser();
@@ -220,7 +220,7 @@ async fn a_code_the_provider_does_not_accept_ends_in_failed_and_makes_nothing(po
     assert!(b.cookie(SESSION).is_none() && b.cookie(FLOW).is_none());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn linking_needs_a_session(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = app.browser();
@@ -228,7 +228,7 @@ async fn linking_needs_a_session(pool: PgPool) {
     assert!(b.cookie(FLOW).is_none());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_link_started_by_an_account_deleted_before_the_callback_fails_and_makes_nothing(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = app.browser();
@@ -241,7 +241,7 @@ async fn a_link_started_by_an_account_deleted_before_the_callback_fails_and_make
     assert_eq!(app.repo.find_identity("fake-apple", "two").await.unwrap(), None);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn an_unknown_provider_is_404_and_a_hostile_return_path_becomes_the_home_page(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = app.browser();
@@ -255,7 +255,7 @@ async fn an_unknown_provider_is_404_and_a_hostile_return_path_becomes_the_home_p
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn signing_out_ends_the_session_and_needs_this_sites_origin(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = app.browser();
@@ -270,7 +270,7 @@ async fn signing_out_ends_the_session_and_needs_this_sites_origin(pool: PgPool) 
     assert_eq!(app.repo.session(&cityloom_api::session::hash(&token)).await.unwrap(), None);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn signing_out_clears_a_link_flow_begun_before(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = app.browser();
@@ -291,7 +291,7 @@ async fn signing_out_when_the_session_cannot_be_ended_still_clears_the_cookie_an
     assert!(b.cookie(SESSION).is_none());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn too_many_requests_to_auth_from_one_address_are_429(pool: PgPool) {
     let app = TestApp::with_rate(pool, RateLimit { period_secs: 60, burst: 3 });
     let mut b = app.browser();
@@ -303,7 +303,7 @@ async fn too_many_requests_to_auth_from_one_address_are_429(pool: PgPool) {
     assert_eq!(b.get("/auth/fake/start").await.status, StatusCode::SEE_OTHER, "another address has its own allowance");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_client_cannot_get_a_fresh_allowance_by_sending_its_own_forwarded_for(pool: PgPool) {
     let app = TestApp::with_rate(pool, RateLimit { period_secs: 60, burst: 2 });
     let mut b = app.browser();
@@ -316,7 +316,7 @@ async fn a_client_cannot_get_a_fresh_allowance_by_sending_its_own_forwarded_for(
     assert_eq!(b.get("/auth/fake/start").await.status, StatusCode::TOO_MANY_REQUESTS, "still the one address on the right");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn the_logs_say_method_path_status_provider_and_outcome_and_nothing_secret(pool: PgPool) {
     let sink = capture_logs();
     let app = TestApp::new(pool);
@@ -350,7 +350,7 @@ async fn the_logs_say_method_path_status_provider_and_outcome_and_nothing_secret
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn paths_under_auth_and_api_that_no_route_answers_are_never_the_static_files(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = app.browser();
@@ -370,7 +370,7 @@ async fn paths_under_auth_and_api_that_no_route_answers_are_never_the_static_fil
     assert_eq!(b.get("/auth/signout").await.status, StatusCode::METHOD_NOT_ALLOWED, "a GET is not a sign-out");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_flow_cookie_that_cannot_be_used_is_cleared_and_one_of_another_provider_is_left_alone(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = app.browser();
@@ -391,7 +391,7 @@ async fn a_flow_cookie_that_cannot_be_used_is_cleared_and_one_of_another_provide
     assert_eq!(b.cookie(FLOW), Some(&flow), "and it is still live");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_return_path_with_other_than_ascii_is_percent_encoded_in_the_location_and_never_panics(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = app.browser();

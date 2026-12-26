@@ -1,6 +1,5 @@
 //! The streets of a place, made when first asked for and kept for good: `Areas` makes them from a `Source`, and remakes
-//! them from their kept roads once the importer is newer. `AreaRepo` is the store they are kept in; `db/area.rs` is the
-//! Postgres one.
+//! them from their kept roads once the importer is newer. They are kept in `cityloom_store`'s `AreaRepo`.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Display;
@@ -10,44 +9,19 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use async_trait::async_trait;
 use cityloom_streetmodel_builder::importer::import_whole;
 use cityloom_streetmodel_builder::places::{HALF_M, Places, Position};
 use cityloom_streetsmodel::{IMPORTER_VERSION, NetworkTile};
 use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
+use time::Date;
 use time::macros::format_description;
-use time::{Date, OffsetDateTime};
 use tokio::sync::{Semaphore, watch};
 use tokio::time::{Instant, timeout_at};
 
-use crate::accounts::RepoError;
-use crate::clock::Clock;
-
-/// What is kept of an area.
-pub struct Kept {
-    /// The roads it was made from: gzipped OSM XML.
-    pub osm: Vec<u8>,
-    /// Its streets: a gzipped `NetworkTile` in JSON.
-    pub tile: Vec<u8>,
-    /// The version of the importer that made `tile`.
-    pub importer: u32,
-}
-
-/// The areas, each found by its position and the date of its data.
-#[async_trait]
-pub trait AreaRepo: Send + Sync {
-    /// None when the area is not kept.
-    async fn find(&self, at: Position, data: Date) -> Result<Option<Kept>, RepoError>;
-
-    /// Keeps the area. The first one kept wins: a later one changes nothing.
-    async fn keep(&self, at: Position, data: Date, kept: &Kept, now: OffsetDateTime) -> Result<(), RepoError>;
-
-    /// Replaces the tile of a kept area that an older importer made, and records `importer`. Otherwise, and when the
-    /// area is not kept, nothing changes.
-    async fn remake(&self, at: Position, data: Date, tile: &[u8], importer: u32) -> Result<(), RepoError>;
-}
+use cityloom_store::area::{AreaRepo, Kept};
+use cityloom_store::clock::Clock;
 
 /// Why there is no answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]

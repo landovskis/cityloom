@@ -1,7 +1,9 @@
-use cityloom_api::accounts::{self, Claims, IdentityInput, Outcome, Removal, Repo, RepoError};
-use cityloom_api::crypto::{LookupKey, MasterKeys};
-use cityloom_api::db::PgRepo;
+use cityloom_store::accounts::{self, Claims, IdentityInput, Outcome, Removal, Repo, RepoError, SessionPurge};
+use cityloom_store::crypto::{LookupKey, MasterKeys};
+use cityloom_store::db::spawn_migrations;
+use cityloom_store::db::{PgJobs, PgRepo};
 use sqlx::PgPool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use time::OffsetDateTime;
 
 fn repo(pool: PgPool) -> PgRepo {
@@ -111,13 +113,13 @@ async fn deleting_a_user_leaves_no_row_in_any_table(pool: PgPool) {
 
 #[sqlx::test]
 async fn sessions_are_kept_touched_and_expired_ones_deleted(pool: PgPool) {
-    let r = repo(pool);
+    let r = repo(pool.clone());
     let (ada, _) = accounts::sign_in(&r, &claims("google", "g1")).await.unwrap();
     let t0 = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
     r.create_session([1; 32], ada, t0, t0 + time::Duration::days(30)).await.unwrap();
     r.create_session([2; 32], ada, t0, t0 + time::Duration::days(1)).await.unwrap();
     let later = t0 + time::Duration::days(2);
-    assert_eq!(r.delete_expired_sessions(later).await.unwrap(), 1);
+    assert_eq!(PgJobs::new(pool.clone()).delete_expired_sessions(later).await.unwrap(), 1);
     r.touch_session(&[1; 32], later, later + time::Duration::days(30)).await.unwrap();
     let s = r.session(&[1; 32]).await.unwrap().unwrap();
     assert_eq!((s.user_id, s.last_seen_at), (ada, later));
@@ -145,18 +147,32 @@ async fn a_value_moved_to_another_row_or_read_with_other_keys_is_corrupt_not_pla
 
 #[sqlx::test]
 async fn the_background_migration_marks_a_reachable_database_ready(pool: PgPool) {
-    let ready = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let task = cityloom_api::db::spawn_migrations(pool, ready.clone());
+    let ready = std::sync::Arc::new(AtomicBool::new(false));
+    let task = spawn_migrations(pool, ready.clone());
     tokio::time::timeout(std::time::Duration::from_secs(10), task).await.expect("it finishes once the database answers").unwrap();
-    assert!(ready.load(std::sync::atomic::Ordering::Acquire));
+    assert!(ready.load(Ordering::Acquire));
 }
 
 #[tokio::test]
 async fn the_background_migration_keeps_trying_while_the_database_is_down() {
-    let pool = cityloom_api::db::connect_lazy("postgres://nobody:nothing@127.0.0.1:1/none").unwrap();
-    let ready = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let task = cityloom_api::db::spawn_migrations_every(pool, ready.clone(), std::time::Duration::from_millis(10), std::time::Duration::from_millis(40));
+    let pool = cityloom_store::db::connect_lazy("postgres://nobody:nothing@127.0.0.1:1/none").unwrap();
+    let ready = std::sync::Arc::new(AtomicBool::new(false));
+    let task = cityloom_store::db::spawn_migrations_every(pool, ready.clone(), std::time::Duration::from_millis(10), std::time::Duration::from_millis(40));
     tokio::time::sleep(std::time::Duration::from_millis(400)).await;
-    assert!(!ready.load(std::sync::atomic::Ordering::Acquire) && !task.is_finished(), "still retrying, not given up");
+    assert!(!ready.load(Ordering::Acquire) && !task.is_finished(), "still retrying, not given up");
     task.abort();
+}
+
+#[sqlx::test(migrations = false)]
+async fn two_programs_migrating_at_once_both_become_ready(pool: PgPool) {
+    let (a, b) = (std::sync::Arc::new(AtomicBool::new(false)), std::sync::Arc::new(AtomicBool::new(false)));
+    let first = spawn_migrations(pool.clone(), a.clone());
+    let second = spawn_migrations(pool.clone(), b.clone());
+    tokio::time::timeout(std::time::Duration::from_secs(20), async {
+        first.await.unwrap();
+        second.await.unwrap();
+    })
+    .await
+    .expect("both finish");
+    assert!(a.load(Ordering::Acquire) && b.load(Ordering::Acquire));
 }

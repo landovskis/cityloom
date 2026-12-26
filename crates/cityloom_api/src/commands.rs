@@ -1,7 +1,7 @@
 //! `cityloom_api rewrap` and `cityloom_api rehash`.
 use crate::config::AccountConfig;
-use crate::crypto::{LookupKey, MasterKeys};
-use crate::db::{self, PgRepo};
+use cityloom_store::crypto::{LookupKey, MasterKeys};
+use cityloom_store::db::{self, PgRepo};
 
 /// The old lookup key a command uses: only `rehash` does, and it needs it. A `rewrap` run with `OLD_LOOKUP_KEY` still
 /// in the environment must not rehash.
@@ -71,7 +71,7 @@ mod tests {
 
     #[test]
     fn the_rehash_line_says_what_the_run_did() {
-        let counts = crate::db::rotate::Rehashed { checked: 12, rehashed: 0, already_new: 12 };
+        let counts = cityloom_store::db::rotate::Rehashed { checked: 12, rehashed: 0, already_new: 12 };
         assert_eq!(counts.to_string(), "checked 12 identities: 0 rehashed, 12 already on the new key");
     }
 

@@ -49,7 +49,7 @@ async fn a_database_that_cannot_be_reached_answers_503_without_a_panic_and_the_s
     .collect();
     let config = Config::from_lookup(&|k| vars.get(k).cloned()).unwrap();
     let AccountSide::On(account_config) = &config.account else { panic!("the variables are complete, so the account side is on: {:?}", config.account) };
-    let account = cityloom_api::build_account(account_config, None, std::sync::Arc::new(cityloom_api::clock::SystemClock))
+    let account = cityloom_api::build_account(account_config, None, std::sync::Arc::new(cityloom_store::clock::SystemClock))
         .await
         .expect("no connection is made at start-up, so this cannot fail on a closed port");
     let app = cityloom_api::app::router(&config, Some(account.clone()));

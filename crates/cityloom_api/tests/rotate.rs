@@ -3,12 +3,12 @@ mod support;
 
 use std::sync::Arc;
 
-use cityloom_api::accounts::{self, Claims, Repo};
 use cityloom_api::config::RateLimit;
-use cityloom_api::crypto::{LookupKey, MasterKeys};
-use cityloom_api::db::PgRepo;
-use cityloom_api::db::rotate::Rehashed;
 use cityloom_api::fake_provider::FakeLogin;
+use cityloom_store::accounts::{self, Claims, Repo};
+use cityloom_store::crypto::{LookupKey, MasterKeys};
+use cityloom_store::db::PgRepo;
+use cityloom_store::db::rotate::Rehashed;
 use sqlx::PgPool;
 use support::*;
 
@@ -29,7 +29,7 @@ fn repo(pool: &PgPool, masters: &[(u8, [u8; 32])], current: u8, lookup: u8) -> P
     PgRepo::new(pool.clone(), MasterKeys::new(&masters, current).unwrap(), LookupKey::new(zeroize::Zeroizing::new([lookup; 32])))
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn rewrap_moves_every_data_key_under_the_current_master_key_so_the_old_one_can_go(pool: PgPool) {
     let v1 = repo(&pool, &[(1, [1; 32])], 1, 3);
     let (ada, _) = accounts::sign_in(&v1, &claims("google", "g1")).await.unwrap();
@@ -46,7 +46,7 @@ async fn rewrap_moves_every_data_key_under_the_current_master_key_so_the_old_one
     assert_eq!(both.rewrap().await.unwrap(), 0, "nothing left to do");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn rehash_recomputes_every_lookup_and_the_data_stays_readable_and_bound(pool: PgPool) {
     let old = repo(&pool, &[(1, [1; 32])], 1, 3);
     let (ada, _) = accounts::sign_in(&old, &claims("google", "g1")).await.unwrap();
@@ -79,7 +79,7 @@ async fn rehash_recomputes_every_lookup_and_the_data_stays_readable_and_bound(po
     assert_eq!(new.rehash(&LookupKey::new(zeroize::Zeroizing::new([4; 32]))).await.unwrap(), Rehashed { checked: 3, rehashed: 0, already_new: 3 });
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn rehash_finishes_a_mixed_table_where_some_rows_are_already_on_the_new_hash(pool: PgPool) {
     let old = repo(&pool, &[(1, [1; 32])], 1, 3);
     let new = repo(&pool, &[(1, [1; 32])], 1, 4);
@@ -102,7 +102,7 @@ async fn rehash_finishes_a_mixed_table_where_some_rows_are_already_on_the_new_ha
     assert_eq!(new.identities(ada).await.unwrap().len(), 2);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn signing_in_still_works_after_a_rewrap_and_a_rehash(pool: PgPool) {
     let app = TestApp::new(pool.clone());
     let mut b = app.browser();

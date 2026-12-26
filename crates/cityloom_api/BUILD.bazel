@@ -7,18 +7,15 @@ load(
     "cityloom_unit_test",
 )
 
-# What `sqlx::migrate!` reads while the library compiles. build.rs only tells Cargo to watch the folder.
-_MIGRATIONS = glob(["migrations/**"])
-
 # With the fake sign-in provider, for tests. `jsonwebtoken` is what the feature turns on, which the hub does not list
 # for a build without it.
 cityloom_library(
     name = "lib",
-    compile_data = _MIGRATIONS,
     crate_features = ["test-provider"],
     crate_name = "cityloom_api",
     hub = "crates",
     deps = [
+        "//crates/cityloom_store:lib",
         "//crates/streets/cityloom_streetmodel_builder:lib",
         "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/transit/cityloom_transitmodel:lib",
@@ -30,24 +27,14 @@ cityloom_library(
 # The one that is deployed: no fake provider.
 cityloom_library(
     name = "server",
-    compile_data = _MIGRATIONS,
     crate_name = "cityloom_api",
     hub = "crates_server",
     deps = [
+        "//crates/cityloom_store:server",
         "//crates/streets/cityloom_streetmodel_builder:server",
         "//crates/streets/cityloom_streetsmodel:server",
         "//crates/transit/cityloom_transitmodel:server",
         "//crates/transit/cityloom_transitmodel_builder:server",
-    ],
-)
-
-# The cases of what a saved project may be, which the editor's tests hold its own side to.
-filegroup(
-    name = "accept_rules",
-    srcs = ["tests/data/accept_rules.json"],
-    visibility = [
-        "//crates/cityloom_editor:__pkg__",
-        "//crates/cityloom_sync:__pkg__",
     ],
 )
 
@@ -82,7 +69,6 @@ cityloom_binary(
 
 cityloom_unit_test(
     name = "unit",
-    compile_data = ["tests/data/accept_rules.json"],
     lib = ":lib",
 )
 

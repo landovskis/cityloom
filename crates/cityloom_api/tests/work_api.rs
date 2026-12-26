@@ -40,7 +40,7 @@ async fn put(b: &mut Browser, records: Vec<Value>) -> Reply {
     b.request("PUT", "/api/work", Some(ORIGIN), Some(json!({"records": records}))).await
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn signed_out_every_route_is_401(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = app.browser();
@@ -49,7 +49,7 @@ async fn signed_out_every_route_is_401(pool: PgPool) {
     assert_eq!(b.request("DELETE", "/api/work", Some(ORIGIN), None).await.status, StatusCode::UNAUTHORIZED);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn without_storage_on_every_route_is_409_storage_off(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = signed_in(&app, "a").await; // nothing chosen yet
@@ -63,7 +63,7 @@ async fn without_storage_on_every_route_is_409_storage_off(pool: PgPool) {
     assert_eq!(b.get("/api/work").await.status, StatusCode::CONFLICT);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_record_is_stored_and_comes_back_with_a_newer_builds_fields_untouched(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = storing(&app, "a").await;
@@ -85,7 +85,7 @@ async fn a_record_is_stored_and_comes_back_with_a_newer_builds_fields_untouched(
     assert_eq!(rec["body"], body);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_project_record_is_accepted_and_comes_back_beside_prefixed_places(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = storing(&app, "a").await;
@@ -109,7 +109,7 @@ async fn a_project_record_is_accepted_and_comes_back_beside_prefixed_places(pool
     assert_eq!((n("w1"), n("p-0123456789ab:w1")), (json!(1), json!(2)));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn the_later_edit_wins_and_the_loser_is_told_what_won(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut a = storing(&app, "same-person").await;
@@ -124,7 +124,7 @@ async fn the_later_edit_wins_and_the_loser_is_told_what_won(pool: PgPool) {
     assert_eq!((r["results"][0]["status"].as_str(), r["results"][0]["rev"].clone()), (Some("accepted"), json!(2)));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_deletion_reaches_a_device_that_pulls_from_before_it(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = storing(&app, "a").await;
@@ -136,7 +136,7 @@ async fn a_deletion_reaches_a_device_that_pulls_from_before_it(pool: PgPool) {
     assert_eq!(b.get("/api/work?since=0").await.json()["records"].as_array().unwrap().len(), 0);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn what_the_server_will_not_take_is_refused_whole(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = storing(&app, "a").await;
@@ -159,7 +159,7 @@ async fn what_the_server_will_not_take_is_refused_whole(pool: PgPool) {
     assert_eq!(b.get("/api/work?since=0").await.json()["records"].as_array().unwrap().len(), 0, "none of the batches left anything");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_limit_is_a_413_that_names_it(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = storing(&app, "a").await;
@@ -180,7 +180,7 @@ async fn a_limit_is_a_413_that_names_it(pool: PgPool) {
     assert_eq!((r.status, r.json()["limit"].as_str()), (StatusCode::PAYLOAD_TOO_LARGE, Some("batch")), "a request over the whole body limit is JSON too");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn the_session_and_the_storage_choice_are_checked_before_the_body_is_read(pool: PgPool) {
     let app = TestApp::new(pool);
     let huge = json!({"records": [record("street", "huge", 0, MIDDLE, Some(json!({"x": "y".repeat(8 * 1024 * 1024)})))]});
@@ -191,7 +191,7 @@ async fn the_session_and_the_storage_choice_are_checked_before_the_body_is_read(
     assert_eq!((r.status, r.json()["error"].as_str()), (StatusCode::CONFLICT, Some("storage-off")), "an 8 MB body is not looked at, so it is not a 413");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn writes_need_this_sites_origin_and_reads_do_not(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = storing(&app, "a").await;
@@ -202,7 +202,7 @@ async fn writes_need_this_sites_origin_and_reads_do_not(pool: PgPool) {
     assert_eq!(b.get("/api/work").await.status, StatusCode::OK);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn delete_clears_the_copy_and_the_revision(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = storing(&app, "a").await;
@@ -212,7 +212,7 @@ async fn delete_clears_the_copy_and_the_revision(pool: PgPool) {
     assert_eq!((pulled["rev"].clone(), pulled["records"].as_array().unwrap().len()), (json!(0), 0));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn delete_gives_the_copy_a_new_epoch_so_another_device_resets_and_removes_nothing(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = storing(&app, "a").await;
@@ -224,7 +224,7 @@ async fn delete_gives_the_copy_a_new_epoch_so_another_device_resets_and_removes_
     assert_ne!(b.get("/api/work?since=0").await.json()["epoch"].as_str().unwrap(), epoch);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn choosing_server_storage_again_keeps_the_copy_and_its_epoch(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = storing(&app, "a").await;
@@ -237,7 +237,7 @@ async fn choosing_server_storage_again_keeps_the_copy_and_its_epoch(pool: PgPool
     assert_eq!(pulled.json()["records"].as_array().unwrap().len(), 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn turning_storage_off_deletes_the_copy_and_a_queued_push_is_refused(pool: PgPool) {
     let app = TestApp::new(pool.clone());
     let mut phone = storing(&app, "p").await;
@@ -251,7 +251,7 @@ async fn turning_storage_off_deletes_the_copy_and_a_queued_push_is_refused(pool:
     assert_eq!(n, 0);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn deleting_the_account_removes_the_work(pool: PgPool) {
     let app = TestApp::new(pool.clone());
     let mut b = storing(&app, "a").await;
@@ -261,7 +261,7 @@ async fn deleting_the_account_removes_the_work(pool: PgPool) {
     assert_eq!(n, 0);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_device_from_before_the_purge_gets_410_resync(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = storing(&app, "a").await;
@@ -281,7 +281,7 @@ async fn a_device_from_before_the_purge_gets_410_resync(pool: PgPool) {
     assert_eq!(b.get("/api/work?since=1&start=2").await.status, StatusCode::BAD_REQUEST, "a pull cannot begin after the page it is on");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_device_that_missed_an_off_and_on_again_is_told_to_reset(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut b = storing(&app, "a").await;
@@ -299,7 +299,7 @@ async fn a_device_that_missed_an_off_and_on_again_is_told_to_reset(pool: PgPool)
     assert_eq!(b.get("/api/work?since=0&epoch=nonsense").await.status, StatusCode::BAD_REQUEST);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_body_that_does_not_open_is_flagged_and_the_rest_of_the_pull_is_served(pool: PgPool) {
     let app = TestApp::new(pool.clone());
     let mut b = storing(&app, "a").await;
@@ -313,7 +313,7 @@ async fn a_body_that_does_not_open_is_flagged_and_the_rest_of_the_pull_is_served
     assert_eq!(records.iter().find(|r| r["key"] == "one").unwrap()["body"], json!({"n": 1}));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn the_work_routes_are_rate_limited_on_their_own(pool: PgPool) {
     let app = TestApp::with_work_rate(pool, RateLimit { period_secs: 3600, burst: 2 });
     let mut b = storing(&app, "a").await; // the call to /api/me/storage is not a work call

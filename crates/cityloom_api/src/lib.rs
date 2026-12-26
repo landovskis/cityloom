@@ -1,23 +1,20 @@
-pub mod accounts;
 pub mod api;
 pub mod app;
 pub mod area;
 pub mod auth;
-pub mod clock;
 pub mod commands;
 pub mod config;
-pub mod crypto;
-pub mod db;
 #[cfg(feature = "test-provider")]
 pub mod fake_provider;
 pub mod flow;
 pub mod providers;
+mod purge;
 pub mod session;
-pub mod share;
 pub mod static_files;
 pub mod transit;
-pub mod work;
 
+use cityloom_store::crypto;
+use cityloom_store::{accounts, clock, db, share, work};
 use config::{Config, Mount};
 
 /// The account side. No connection is made here: a Postgres that is down at start-up leaves the account routes
@@ -42,13 +39,14 @@ pub async fn build_account_with_transit(
     let masters = crypto::MasterKeys::new(&config.data_keys, config.data_key_current).map_err(|e| e.to_string())?;
     let ready = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     db::spawn_migrations(pool.clone(), ready.clone());
+    let jobs = std::sync::Arc::new(db::PgJobs::new(pool.clone()));
     let pg = std::sync::Arc::new(db::PgRepo::new(pool, masters, crypto::LookupKey::new(config.lookup_key.clone())));
     let repo: std::sync::Arc<dyn accounts::Repo> = pg.clone();
     let work: std::sync::Arc<dyn work::WorkRepo> = pg.clone();
     let shares: std::sync::Arc<dyn share::ShareRepo> = pg.clone();
     if let Some(key) = transit {
         let api = std::sync::Arc::new(cityloom_transitmodel_builder::reqwest_api::ReqwestTransitland::new(key));
-        transit::spawn_refresh(pg.clone(), api, clock.clone(), ready.clone(), cityloom_transitmodel_builder::feeds());
+        transit::spawn_refresh(jobs.clone(), api, clock.clone(), ready.clone(), cityloom_transitmodel_builder::feeds());
         let next = transit::next_run(clock.now());
         tracing::info!(next = %next, "transit data is on: the feeds are fetched weekly");
     } else {
@@ -56,10 +54,10 @@ pub async fn build_account_with_transit(
     }
     let areas = std::sync::Arc::new(area::Areas::new(pg, places, std::sync::Arc::new(area::import_tile), area::Limits::default(), clock.clone()));
     // Its first pass waits for the migrations, which make the table it purges.
-    share::spawn_purge(shares.clone(), clock.clone(), ready.clone());
+    purge::spawn_purge(jobs.clone(), clock.clone(), ready.clone());
     // Its first pass runs before the database may be ready and then only logs a warning; the next is a day later,
     // which is acceptable because an expired row is refused on read anyway.
-    session::spawn_cleanup(repo.clone(), clock.clone());
+    session::spawn_cleanup(jobs, clock.clone());
     // `providers` is never `mut` at the top level, so a build without the feature has no `unused_mut` warning.
     #[cfg(feature = "test-provider")]
     let (providers, fake) = if config.fake_provider {
@@ -156,37 +154,5 @@ pub async fn run(mut config: Config) -> std::io::Result<()> {
     let app = app::router(&config, account);
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
     tracing::info!(addr = %config.bind, "listening");
-    axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).with_graceful_shutdown(shutdown_signal()).await
-}
-
-/// Ctrl-C, and on unix SIGTERM too: Railway (and Docker) stop a container with SIGTERM.
-async fn shutdown_signal() {
-    #[cfg(unix)]
-    {
-        use tokio::signal::unix::{SignalKind, signal};
-        match signal(SignalKind::terminate()) {
-            Ok(mut term) => {
-                tokio::select! {
-                    _ = tokio::signal::ctrl_c() => {}
-                    _ = term.recv() => {}
-                }
-                return;
-            }
-            Err(error) => tracing::warn!(%error, "SIGTERM cannot be handled; only Ctrl-C stops the server gracefully"),
-        }
-    }
-    let _ = tokio::signal::ctrl_c().await;
-}
-
-#[cfg(all(test, unix))]
-mod shutdown_tests {
-    #[tokio::test]
-    async fn sigterm_ends_the_wait() {
-        let waiting = tokio::spawn(super::shutdown_signal());
-        // The handler is installed when the task first runs; without it the signal would end this test process.
-        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-        let status = std::process::Command::new("kill").args(["-TERM", &std::process::id().to_string()]).status().unwrap();
-        assert!(status.success());
-        tokio::time::timeout(std::time::Duration::from_secs(5), waiting).await.expect("SIGTERM did not end the wait").unwrap();
-    }
+    axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).with_graceful_shutdown(cityloom_store::shutdown::signal()).await
 }

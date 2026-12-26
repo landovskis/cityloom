@@ -43,7 +43,7 @@ pub fn next_run(after: OffsetDateTime) -> OffsetDateTime {
 pub fn spawn_refresh(
     repo: std::sync::Arc<dyn TransitRepo>,
     api: std::sync::Arc<dyn TransitlandApi>,
-    clock: std::sync::Arc<dyn crate::clock::Clock>,
+    clock: std::sync::Arc<dyn cityloom_store::clock::Clock>,
     ready: std::sync::Arc<std::sync::atomic::AtomicBool>,
     feeds: Vec<Feed>,
 ) -> tokio::task::JoinHandle<()> {

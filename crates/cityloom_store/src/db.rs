@@ -13,10 +13,16 @@ use crate::accounts::{IdentityInput, IdentityView, Removal, Repo, RepoError, Ses
 use crate::crypto::{self, Key, LookupKey, MasterKeys};
 
 mod area;
+mod jobs;
 pub mod rotate;
 mod share;
 mod transit;
 mod work;
+
+pub use jobs::PgJobs;
+
+/// The migrations, for `migrate` and for the tests of the crates that use this database.
+pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
 pub async fn connect(database_url: &str) -> Result<PgPool, sqlx::Error> {
     let pool = PgPoolOptions::new().max_connections(10).connect(database_url).await?;
@@ -30,7 +36,7 @@ pub fn connect_lazy(database_url: &str) -> Result<PgPool, sqlx::Error> {
 }
 
 pub async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
-    sqlx::migrate!("./migrations").run(pool).await
+    MIGRATOR.run(pool).await
 }
 
 /// Runs the migrations until one run succeeds (waiting 1 s, then 2 s, and so on up to 30 s between tries), then
@@ -339,10 +345,6 @@ impl Repo for PgRepo {
 
     async fn delete_session(&self, token_hash: &[u8; 32]) -> Result<(), RepoError> {
         sqlx::query("delete from sessions where token_hash = $1").bind(&token_hash[..]).execute(&self.pool).await.map(|_| ()).map_err(unavailable)
-    }
-
-    async fn delete_expired_sessions(&self, now: OffsetDateTime) -> Result<u64, RepoError> {
-        sqlx::query("delete from sessions where expires_at <= $1").bind(now).execute(&self.pool).await.map(|d| d.rows_affected()).map_err(unavailable)
     }
 }
 

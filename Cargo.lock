@@ -635,22 +635,20 @@ dependencies = [
 name = "cityloom_api"
 version = "0.1.0"
 dependencies = [
- "aes-gcm 0.11.1",
  "async-trait",
  "axum",
  "axum-extra",
  "base64 0.23.1",
  "chrono",
+ "cityloom_store",
  "cityloom_streetmodel_builder",
  "cityloom_streetsmodel",
  "cityloom_transitmodel",
  "cityloom_transitmodel_builder",
  "cookie",
  "flate2",
- "getrandom 0.4.4",
  "governor",
  "hex",
- "hmac 0.13.0",
  "http",
  "http-body-util",
  "jsonwebtoken",
@@ -857,6 +855,31 @@ dependencies = [
  "serde_json",
  "wasm-bindgen",
  "web-sys",
+]
+
+[[package]]
+name = "cityloom_store"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm 0.11.1",
+ "async-trait",
+ "base64 0.23.1",
+ "cityloom_streetmodel_builder",
+ "cityloom_transitmodel",
+ "cityloom_transitmodel_builder",
+ "getrandom 0.4.4",
+ "hex",
+ "hmac 0.13.0",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "sqlx",
+ "thiserror 2.0.24",
+ "time",
+ "tokio",
+ "tracing",
+ "uuid",
+ "zeroize",
 ]
 
 [[package]]

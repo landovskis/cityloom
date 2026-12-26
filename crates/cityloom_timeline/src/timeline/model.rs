@@ -6,7 +6,7 @@ use serde_json::Value;
 
 /// The longest name, in characters.
 pub const MAX_NAME_CHARS: usize = 80;
-/// The most one milestone may weigh as JSON: what the server takes of one record (`cityloom_api::work::MAX_RECORD_BYTES`).
+/// The most one milestone may weigh as JSON: what the server takes of one record (`cityloom_store::work::MAX_RECORD_BYTES`).
 pub const MAX_BYTES: usize = 1024 * 1024;
 /// The most a project's milestones may weigh together on a device. The browser's storage (about 5 MiB for the whole
 /// site) also holds every project's work, so history must not crowd the work out.

@@ -1,0 +1,29 @@
+[package]
+name = "cityloom_store"
+version = "0.1.0"
+edition = "2024"
+description = "What CityLoom's programs share: the database, its migrations, the crypto and the rules over what is kept."
+
+[dependencies]
+cityloom_streetmodel_builder = { path = "../streets/cityloom_streetmodel_builder", default-features = false, features = ["import"] }
+cityloom_transitmodel = { path = "../transit/cityloom_transitmodel" }
+cityloom_transitmodel_builder = { path = "../transit/cityloom_transitmodel_builder" }
+aes-gcm = { version = "0.11.1", features = ["zeroize"] }
+async-trait = "0.1.92"
+base64 = "0.23.1"
+getrandom = "0.4.4"
+hex = "0.4.3"
+hmac = { version = "0.13.0", features = ["zeroize"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.11.3"
+sqlx = { version = "0.9.0", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "time", "migrate", "macros"] }
+thiserror = "2.0.24"
+time = { version = "0.3.55", features = ["formatting", "parsing", "macros"] }
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "signal", "time", "sync"] }
+tracing = "0.1.45"
+uuid = { version = "1.30.0", features = ["v4", "serde"] }
+zeroize = { version = "1.9.1", features = ["derive"] }
+
+[dev-dependencies]
+tokio = { version = "1.55.0", features = ["test-util"] }

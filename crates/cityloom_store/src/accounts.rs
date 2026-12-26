@@ -59,6 +59,12 @@ pub enum Removal {
     NotFound,
 }
 
+/// The purge of sessions, which the worker runs: apart from `Repo`, so that it needs no key.
+#[async_trait]
+pub trait SessionPurge: Send + Sync {
+    async fn delete_expired_sessions(&self, now: OffsetDateTime) -> Result<u64, RepoError>;
+}
+
 #[async_trait]
 pub trait Repo: Send + Sync {
     async fn find_identity(&self, provider: &str, sub: &str) -> Result<Option<Uuid>, RepoError>;
@@ -79,7 +85,6 @@ pub trait Repo: Send + Sync {
     async fn session(&self, token_hash: &[u8; 32]) -> Result<Option<SessionRow>, RepoError>;
     async fn touch_session(&self, token_hash: &[u8; 32], now: OffsetDateTime, expires_at: OffsetDateTime) -> Result<(), RepoError>;
     async fn delete_session(&self, token_hash: &[u8; 32]) -> Result<(), RepoError>;
-    async fn delete_expired_sessions(&self, now: OffsetDateTime) -> Result<u64, RepoError>;
 }
 
 #[derive(Debug, Clone)]
@@ -210,6 +215,16 @@ impl MemoryRepo {
 }
 
 #[async_trait]
+impl SessionPurge for MemoryRepo {
+    async fn delete_expired_sessions(&self, now: OffsetDateTime) -> Result<u64, RepoError> {
+        let mut s = self.state.lock().unwrap();
+        let before = s.sessions.len();
+        s.sessions.retain(|_, row| row.expires_at > now);
+        Ok((before - s.sessions.len()) as u64)
+    }
+}
+
+#[async_trait]
 impl Repo for MemoryRepo {
     async fn find_identity(&self, provider: &str, sub: &str) -> Result<Option<Uuid>, RepoError> {
         Ok(self.state.lock().unwrap().owners.get(&self.lookup.lookup(provider, sub)).copied())
@@ -289,12 +304,6 @@ impl Repo for MemoryRepo {
     async fn delete_session(&self, token_hash: &[u8; 32]) -> Result<(), RepoError> {
         self.state.lock().unwrap().sessions.remove(token_hash);
         Ok(())
-    }
-    async fn delete_expired_sessions(&self, now: OffsetDateTime) -> Result<u64, RepoError> {
-        let mut s = self.state.lock().unwrap();
-        let before = s.sessions.len();
-        s.sessions.retain(|_, row| row.expires_at > now);
-        Ok((before - s.sessions.len()) as u64)
     }
 }
 

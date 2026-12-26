@@ -1,0 +1,57 @@
+load(
+    "//bazel:crate.bzl",
+    "cityloom_integration_tests",
+    "cityloom_library",
+    "cityloom_unit_test",
+)
+
+# What `sqlx::migrate!` reads while the library compiles. build.rs only tells Cargo to watch the folder.
+_MIGRATIONS = glob(["migrations/**"])
+
+_DEPS = [
+    "//crates/streets/cityloom_streetmodel_builder",
+    "//crates/transit/cityloom_transitmodel",
+    "//crates/transit/cityloom_transitmodel_builder",
+]
+
+# For tests and what is built with the API's test provider.
+cityloom_library(
+    name = "lib",
+    compile_data = _MIGRATIONS,
+    crate_name = "cityloom_store",
+    hub = "crates",
+    deps = [dep + ":lib" for dep in _DEPS],
+)
+
+# What the deployed programs are built from.
+cityloom_library(
+    name = "server",
+    compile_data = _MIGRATIONS,
+    crate_name = "cityloom_store",
+    hub = "crates_server",
+    deps = [dep + ":server" for dep in _DEPS],
+)
+
+# The cases of what a saved project may be, which the editor's tests hold its own side to.
+filegroup(
+    name = "accept_rules",
+    srcs = ["tests/data/accept_rules.json"],
+    visibility = [
+        "//crates/cityloom_editor:__pkg__",
+        "//crates/cityloom_sync:__pkg__",
+    ],
+)
+
+cityloom_unit_test(
+    name = "unit",
+    compile_data = ["tests/data/accept_rules.json"],
+    lib = ":lib",
+)
+
+# These make databases in the Postgres that DATABASE_URL names (`just db` starts one and prints it), and fail without it.
+cityloom_integration_tests(
+    env_inherit = ["DATABASE_URL"],
+    lib = ":lib",
+    # One database test binary at a time, as under Cargo: each takes 20 connections or more of Postgres's 100.
+    tags = ["resources:postgres:1"],
+)

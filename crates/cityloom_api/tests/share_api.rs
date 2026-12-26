@@ -5,7 +5,7 @@ use axum::body::Body;
 use axum::http::{StatusCode, header};
 use cityloom_api::config::RateLimit;
 use cityloom_api::fake_provider::FakeLogin;
-use cityloom_api::share::{MAX_BODY_BYTES, MAX_LIVE_SHARES, MAX_SHARES_PER_DAY};
+use cityloom_store::share::{MAX_BODY_BYTES, MAX_LIVE_SHARES, MAX_SHARES_PER_DAY};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use support::*;
@@ -56,7 +56,7 @@ async fn made(b: &mut Browser) -> String {
     r.json()["token"].as_str().unwrap().to_string()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_share_is_made_signed_in_and_read_by_anyone_with_the_link(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut ada = signed_in(&app, "ada").await;
@@ -79,7 +79,7 @@ async fn a_share_is_made_signed_in_and_read_by_anyone_with_the_link(pool: PgPool
     assert_ne!(made(&mut ada).await, token, "each share has a link of its own");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn signed_out_nobody_makes_or_deletes_a_share(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut anyone = app.browser();
@@ -90,7 +90,7 @@ async fn signed_out_nobody_makes_or_deletes_a_share(pool: PgPool) {
     assert_eq!(open_link(&mut anyone, &token).await.status, StatusCode::OK, "still there");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_change_needs_the_sites_own_origin(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut ada = signed_in(&app, "ada").await;
@@ -101,7 +101,7 @@ async fn a_change_needs_the_sites_own_origin(pool: PgPool) {
     assert_eq!(r.status, StatusCode::FORBIDDEN);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn an_unknown_or_malformed_link_is_not_found(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut anyone = app.browser();
@@ -113,7 +113,7 @@ async fn an_unknown_or_malformed_link_is_not_found(pool: PgPool) {
     assert_eq!((r.status, r.json()["error"].as_str()), (StatusCode::NOT_FOUND, Some("not-found")), "no token at all");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn after_ninety_days_the_link_says_expired(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut ada = signed_in(&app, "ada").await;
@@ -128,7 +128,7 @@ async fn after_ninety_days_the_link_says_expired(pool: PgPool) {
     assert_eq!((again.status, again.json()["error"].as_str()), (StatusCode::GONE, Some("expired")), "and so it stays, body gone");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn the_creator_deletes_a_share_and_its_link_then_says_so(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut ada = signed_in(&app, "ada").await;
@@ -150,7 +150,7 @@ async fn the_creator_deletes_a_share_and_its_link_then_says_so(pool: PgPool) {
     assert_eq!(r.json()["error"].as_str(), Some("deleted"), "deleted, not expired, after the 90 days too");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_body_that_is_no_share_newer_or_too_large_is_refused(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut ada = signed_in(&app, "ada").await;
@@ -171,7 +171,7 @@ async fn a_body_that_is_no_share_newer_or_too_large_is_refused(pool: PgPool) {
     assert_eq!(share(&mut ada, &far_too_big).await.status, StatusCode::PAYLOAD_TOO_LARGE, "refused before it is read whole");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn an_account_holds_at_most_fifty_live_shares(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut ada = signed_in(&app, "ada").await;
@@ -190,7 +190,7 @@ async fn an_account_holds_at_most_fifty_live_shares(pool: PgPool) {
     made(&mut ada).await; // nor do expired ones
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn deleting_the_account_deletes_its_shares(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut ada = signed_in(&app, "ada").await;
@@ -200,7 +200,7 @@ async fn deleting_the_account_deletes_its_shares(pool: PgPool) {
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn reading_links_has_its_own_rate_limit(pool: PgPool) {
     let app = TestApp::with_share_rate(pool, RateLimit { period_secs: 3600, burst: 2 });
     let mut anyone = app.browser();
@@ -213,7 +213,7 @@ async fn reading_links_has_its_own_rate_limit(pool: PgPool) {
     assert_eq!(anyone.get("/api/providers").await.status, StatusCode::OK, "the other routes are not counted with it");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn an_account_makes_a_bounded_number_of_shares_a_day(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut ada = signed_in(&app, "ada").await;
@@ -228,7 +228,7 @@ async fn an_account_makes_a_bounded_number_of_shares_a_day(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_link_s_token_is_never_in_a_path(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut ada = signed_in(&app, "ada").await;
@@ -242,7 +242,7 @@ async fn a_link_s_token_is_never_in_a_path(pool: PgPool) {
 
 /// The two 409s are told apart in the log: an account at its bound of shares a day is a warning, naming the account
 /// and the bound; one holding as many live shares as it may is ordinary. Neither line holds a token.
-#[sqlx::test]
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn the_log_tells_the_daily_bound_from_a_full_account(pool: PgPool) {
     let sink = capture_logs();
     let app = TestApp::new(pool);

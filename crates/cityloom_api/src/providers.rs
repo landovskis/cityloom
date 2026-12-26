@@ -7,9 +7,9 @@ use openidconnect::{
 };
 use time::OffsetDateTime;
 
-use crate::accounts::Claims;
 use crate::config::{AccountConfig, ProviderCreds, ProviderSecret};
 use crate::flow::FlowState;
+use cityloom_store::accounts::Claims;
 
 pub mod apple;
 pub mod microsoft;

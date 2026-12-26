@@ -123,7 +123,7 @@ import faults as fl  # noqa: E402
 CARGO_TEST = ["cargo", "test", "--workspace", "--features", "cityloom_api/test-provider"]
 WASM_BUILD = [
     "cargo", "build", "--target", "wasm32-unknown-unknown", "--workspace",
-    "--exclude", "cityloom_api", "--exclude", "cityloom_streetmodel_builder", "--exclude", "cityloom_transitmodel_builder",
+    "--exclude", "cityloom_api", "--exclude", "cityloom_store", "--exclude", "cityloom_streetmodel_builder", "--exclude", "cityloom_transitmodel_builder",
 ]
 
 # Only the test-writer writes these: the tests, their fixtures, which tier runs a spec and which specs a change runs.
@@ -587,7 +587,7 @@ BASELINE_TIMEOUT = 10 * 60  # a new test run alone with no fault
 SPEC_TIMEOUT_MS = 30_000  # a browser test's own timeout under a fault
 BROWSER_RUN = 5 * 60  # a browser run as a whole; the tests not ended by then are hung
 LEVEL_1 = {"CARGO_PROFILE_DEV_OPT_LEVEL": "1", "CARGO_PROFILE_DEV_DEBUG": "0"}  # the wasm the faults are built into
-NOT_BROWSER = {"cityloom_api", "cityloom_streetmodel_builder", "cityloom_transitmodel_builder", "cityloom_report_pdf"}  # crates whose code no browser test runs
+NOT_BROWSER = {"cityloom_api", "cityloom_store", "cityloom_streetmodel_builder", "cityloom_transitmodel_builder", "cityloom_report_pdf"}  # crates whose code no browser test runs
 
 
 def crate_of(path: str) -> str:

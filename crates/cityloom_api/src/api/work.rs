@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use super::{authed, no_content, store_error};
 use crate::app::{Account, json_error, json_response, rate_limit, require_origin};
-use crate::work::{self, Ask, Limit, Put, Record, Verdict, WorkError};
+use cityloom_store::work::{self, Ask, Limit, Put, Record, Verdict, WorkError};
 
 /// A few records of the largest size, and the envelope. A batch over this is a 413 `batch` and the client sends its
 /// records one at a time, each of which fits.

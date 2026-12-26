@@ -13,8 +13,8 @@ use p256::pkcs8::{EncodePrivateKey, LineEnding};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::clock::Clock;
-use crate::crypto::random_bytes;
+use cityloom_store::clock::Clock;
+use cityloom_store::crypto::random_bytes;
 
 pub const LOGIN_COOKIE: &str = "fake-login";
 const LIFETIME_SECS: i64 = 3600;
@@ -254,10 +254,10 @@ pub fn router(state: Arc<FakeState>) -> Router {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::clock::FixedClock;
     use axum::body::Body;
     use axum::http::{Request, StatusCode, header};
     use base64::Engine;
+    use cityloom_store::clock::FixedClock;
     use http_body_util::BodyExt;
     use sha2::{Digest, Sha256};
     use tower::ServiceExt;

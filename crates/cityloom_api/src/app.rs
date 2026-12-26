@@ -16,21 +16,21 @@ use tower_governor::key_extractor::KeyExtractor;
 use tower_governor::{GovernorError, GovernorLayer};
 use uuid::Uuid;
 
-use crate::accounts::Repo;
-use crate::clock::Clock;
 use crate::config::{Config, RateLimit};
 #[cfg(feature = "test-provider")]
 use crate::fake_provider;
 use crate::providers::{HttpClient, Providers};
 use crate::{api, auth, session, static_files};
+use cityloom_store::accounts::Repo;
+use cityloom_store::clock::Clock;
 
 /// How often the rate limiter forgets the addresses that have been quiet long enough to have their full allowance back.
 const LIMITER_CLEANUP: std::time::Duration = std::time::Duration::from_secs(60);
 
 pub struct Account {
     pub repo: Arc<dyn Repo>,
-    pub work: Arc<dyn crate::work::WorkRepo>,
-    pub shares: Arc<dyn crate::share::ShareRepo>,
+    pub work: Arc<dyn cityloom_store::work::WorkRepo>,
+    pub shares: Arc<dyn cityloom_store::share::ShareRepo>,
     pub http: Arc<dyn HttpClient>,
     pub clock: Arc<dyn Clock>,
     pub providers: Providers,
