@@ -2,6 +2,7 @@
 pub mod jobs;
 pub mod session_cleanup;
 pub mod share_purge;
+pub mod temporal;
 pub mod transit;
 
 use std::future::Future;
@@ -28,18 +29,36 @@ fn unix_seconds(workflow_time: Option<SystemTime>) -> i64 {
     time.duration_since(UNIX_EPOCH).expect("the server's time is after 1970").as_secs() as i64
 }
 
+const DEFAULT_PORT: u16 = 8080;
+
+/// The Temporal server's address as a URL. Without a scheme it is plain HTTP, as Railway's references are written
+/// (`host:port`, which would otherwise parse with the host as the scheme).
+fn server_url(address: &str) -> Option<url::Url> {
+    let address = if address.contains("://") { address.to_string() } else { format!("http://{address}") };
+    url::Url::parse(&address).ok()
+}
+
 /// The worker's environment variables.
 pub struct Settings {
     /// `DATABASE_URL`; unset or blank is `None`.
     pub database_url: Option<String>,
     /// `TRANSITLAND_API_KEY`; unset or blank, transit data is off.
     pub transit: Option<TransitKey>,
+    /// `TEMPORAL_ADDRESS`, `host:port` or a URL; unset, blank or neither is `None`.
+    pub temporal_address: Option<url::Url>,
+    /// `PORT`; 8080 when unset or not a port.
+    pub port: u16,
 }
 
 impl Settings {
     pub fn from_lookup(get: &dyn Fn(&str) -> Option<String>) -> Settings {
         let set = |name: &str| get(name).map(|value| value.trim().to_string()).filter(|value| !value.is_empty());
-        Settings { database_url: set("DATABASE_URL"), transit: set("TRANSITLAND_API_KEY").map(TransitKey::new) }
+        Settings {
+            database_url: set("DATABASE_URL"),
+            transit: set("TRANSITLAND_API_KEY").map(TransitKey::new),
+            temporal_address: set("TEMPORAL_ADDRESS").and_then(|address| server_url(&address)),
+            port: set("PORT").and_then(|port| port.parse().ok()).unwrap_or(DEFAULT_PORT),
+        }
     }
 }
 
@@ -105,16 +124,28 @@ mod tests {
     }
 
     #[test]
-    fn temporal_sdk_links() {
-        let options = temporalio_client::ClientOptions::new("cityloom").build();
-        assert_eq!(options.namespace, "cityloom");
+    fn an_address_without_a_scheme_is_plain_http() {
+        let address = |value| settings(&[("TEMPORAL_ADDRESS", value)]).temporal_address.map(String::from);
+        let host_and_port = address(" cityloom-temporal.railway.internal:7233 ");
+        assert_eq!(host_and_port.as_deref(), Some("http://cityloom-temporal.railway.internal:7233/"));
+        assert_eq!(address("http://h:1").as_deref(), Some("http://h:1/"));
+        assert_eq!(address("  "), None);
+        assert_eq!(address("not a url"), None);
+        assert!(settings(&[]).temporal_address.is_none());
+    }
+
+    #[test]
+    fn port_defaults_to_8080() {
+        assert_eq!(settings(&[]).port, 8080);
+        assert_eq!(settings(&[("PORT", "x")]).port, 8080);
+        assert_eq!(settings(&[("PORT", "9000")]).port, 9000);
     }
 
     #[tokio::test]
     async fn without_a_usable_database_it_waits_to_be_stopped() {
         for url in [None, Some("not a url")] {
             let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
-            let settings = Settings { database_url: url.map(String::from), transit: None };
+            let settings = Settings { database_url: url.map(String::from), transit: None, temporal_address: None, port: 0 };
             let running = tokio::spawn(run(settings, async {
                 let _ = stopped.await;
             }));
