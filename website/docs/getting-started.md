@@ -364,9 +364,9 @@ each start (`deploy/temporal/start.sh`).
 
 :::warning
 
-Set `TEMPORAL_ADDRESS` on `cityloom-worker` **before** deploying a worker that needs it. Without it the worker still
-answers its health check, so the deploy passes, but it runs no job: expired shares and sessions are no longer purged and
-no transit feed is fetched.
+Set `TEMPORAL_ADDRESS` on `cityloom-worker` **before** merging a worker change that needs it: merging to `main` deploys
+it. Without the variable the worker still answers its health check, so the deploy passes, but it runs no job: expired
+shares and sessions are no longer purged and no transit feed is fetched.
 
 :::
 
@@ -377,10 +377,17 @@ no transit feed is fetched.
    that database would be locked out. Grant it `connect` first.
 2. Run `deploy/temporal/role.sql` once, as the Postgres superuser, on the site's database, with the new role's password
    in the environment variable `TEMPORAL_PASSWORD`. Never pass it as `-v password=`, which puts it on the command line.
+   It needs `psql` 15 or later (for `\getenv`).
+
+   The password must be letters and digits only, such as the output of `openssl rand -hex 32`: keep it for step 4.
+   Temporal writes it unescaped into its configuration file, so a `"` or a `\` in it stops the server at its start, and
+   nothing says so before. Do not press Enter at an empty prompt: the script would then make a role with no password,
+   and cannot be run again, since the role exists (set the password with `\password temporal` instead).
 
    ```sh
    read -rs TEMPORAL_PASSWORD && export TEMPORAL_PASSWORD
    psql -v ON_ERROR_STOP=1 -h <host> -p <port> -U postgres -d <site database> -f deploy/temporal/role.sql
+   unset TEMPORAL_PASSWORD
    ```
 
    It makes the role `temporal` (it may log in and make databases, with at most 40 connections).
@@ -407,22 +414,24 @@ no transit feed is fetched.
    select count(*) from pg_stat_activity where usename = 'temporal';
    ```
 
-7. On `cityloom-worker`, set `TEMPORAL_ADDRESS=cityloom-temporal.railway.internal:7233`. Only then deploy the worker.
-   Its log then shows the three schedules and their next runs.
+7. On `cityloom-worker`, set `TEMPORAL_ADDRESS=cityloom-temporal.railway.internal:7233`. Only then merge the worker
+   change that needs it: merging to `main` deploys it. Its log then shows the three schedules and their next runs.
 
 ### Settings that are fixed, and upgrades
 
 - The image sets `NUM_HISTORY_SHARDS=512`. It is permanent: once the server has started on its databases, it cannot be
   changed.
 - Upgrade one minor version at a time. Change the two `FROM` tags of `deploy/temporal/Dockerfile` (the server and
-  `admin-tools`, of the same release), run `just temporal-image-test` (Docker; no CI job runs it), then
-  `just deploy-temporal`. The start script migrates the schema. Dependabot does not watch these tags.
+  `admin-tools`, of the same release) and the `temporalio/admin-tools` tag pinned in `scripts/temporal-image-test.sh`,
+  run `just temporal-image-test` (Docker; no CI job runs it), then `just deploy-temporal`. The start script migrates the
+  schema. Dependabot does not watch these tags.
 - To upgrade the worker's Temporal SDK, read its log calls again: `crates/cityloom_worker/src/logging.rs` allows targets
   by name, so that the server's address is not logged.
 
 ### Rotate the role's password
 
-1. As `postgres`, in `psql`, run `\password temporal` and type the new password. `psql` sends only its hash, so the
+1. As `postgres`, in `psql`, run `\password temporal` and type the new password, again letters and digits only (such as
+   from `openssl rand -hex 32`: a `"` or a `\` stops the server at its start). `psql` sends only its hash, so the
    password is not in Postgres's log or in your shell's history.
 2. Set `POSTGRES_PWD` on `cityloom-temporal` to the new password and redeploy the service. Do this at once: until then
    the server cannot open new connections. The worker retries by itself.

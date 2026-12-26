@@ -47,7 +47,7 @@ ouverte.
 ### Exécuter les tâches de fond
 
 Le travailleur, `cityloom_worker`, exécute les tâches sous forme de flux de travail (_workflows_) d’un serveur Temporal.
-Dans un terminal, `just temporal` démarre un serveur local (`temporal server start-dev` : `127.0.0.1:7233`, son
+Dans un terminal, `just temporal` démarre un serveur local (`temporal server start-dev` : `127.0.0.1:7233`, son
 interface web à `http://127.0.0.1:8233`, rien n’est conservé après l’arrêt). Dans un autre :
 
 ```sh
@@ -346,7 +346,7 @@ nomme le [serveur Temporal](#le-serveur-temporal), et `TRANSITLAND_API_KEY` pour
 d’abord avec `just places metro-areas` (qui exige osmium-tool et télécharge les extraits de Geofabrik de neuf provinces,
 environ 4,5 Go, sauf si `data/` les a déjà). Elle exige `just setup-deploy` (cargo-zigbuild et la cible musl), zig
 (`brew install zig` ou `python3 -m pip install ziglang`) et Docker. Si les tuiles ou les lieux ont changé,
-connectez-vous d’abord avec un compte qui peut écrire les paquets de `landovskis` : `docker login ghcr.io`.
+connectez-vous d’abord avec un compte qui peut écrire les paquets de `landovskis` : `docker login ghcr.io`.
 `just check-no-fake` fait la même vérification sur une version de production, comme l’intégration continue.
 
 La suppression d’un compte en retire aussitôt les lignes. Les copies dans les sauvegardes expirent avec la période de
@@ -399,9 +399,10 @@ réseau privé du projet l’atteint. Il conserve ses données dans deux bases d
 
 :::warning
 
-Définissez `TEMPORAL_ADDRESS` sur `cityloom-worker` **avant** de déployer un travailleur qui en a besoin. Sans elle, le
-travailleur répond quand même à sa vérification d’état, de sorte que le déploiement réussit, mais il n’exécute aucune
-tâche : les partages et les sessions expirés ne sont plus purgés et aucun flux de transport en commun n’est récupéré.
+Définissez `TEMPORAL_ADDRESS` sur `cityloom-worker` **avant** de fusionner un changement du travailleur qui en a
+besoin : la fusion dans `main` le déploie. Sans la variable, le travailleur répond quand même à sa vérification d’état,
+de sorte que le déploiement réussit, mais il n’exécute aucune tâche : les partages et les sessions expirés ne sont plus
+purgés et aucun flux de transport en commun n’est récupéré.
 
 :::
 
@@ -412,11 +413,18 @@ tâche : les partages et les sessions expirés ne sont plus purgés et aucun fl
    un superutilisateur et n’a pas son propre droit sur cette base en serait exclu. Accordez-lui d’abord `connect`.
 2. Exécutez `deploy/temporal/role.sql` une seule fois, en tant que superutilisateur Postgres, sur la base de données du
    site, avec le mot de passe du nouveau rôle dans la variable d’environnement `TEMPORAL_PASSWORD`. Ne le passez jamais
-   avec `-v password=`, qui le met sur la ligne de commande.
+   avec `-v password=`, qui le met sur la ligne de commande. Il faut `psql` 15 ou plus récent (pour `\getenv`).
+
+   Le mot de passe ne doit contenir que des lettres et des chiffres, comme le résultat d’`openssl rand -hex 32` :
+   conservez-le pour l’étape 4. Temporal l’écrit sans échappement dans son fichier de configuration : un `"` ou un `\`
+   empêche le serveur de démarrer, et rien ne le signale avant. N’appuyez pas sur Entrée sans avoir rien saisi : le
+   script créerait un rôle sans mot de passe et ne pourrait pas être exécuté de nouveau, puisque le rôle existe
+   (définissez plutôt le mot de passe avec `\password temporal`).
 
    ```sh
    read -rs TEMPORAL_PASSWORD && export TEMPORAL_PASSWORD
    psql -v ON_ERROR_STOP=1 -h <hôte> -p <port> -U postgres -d <base du site> -f deploy/temporal/role.sql
+   unset TEMPORAL_PASSWORD
    ```
 
    Le script crée le rôle `temporal` (il peut se connecter et créer des bases de données, avec au plus 40 connexions).
@@ -444,15 +452,17 @@ tâche : les partages et les sessions expirés ne sont plus purgés et aucun fl
    select count(*) from pg_stat_activity where usename = 'temporal';
    ```
 
-7. Sur `cityloom-worker`, définissez `TEMPORAL_ADDRESS=cityloom-temporal.railway.internal:7233`. Déployez le travailleur
-   seulement ensuite. Son journal affiche alors les trois planifications et leur prochaine exécution.
+7. Sur `cityloom-worker`, définissez `TEMPORAL_ADDRESS=cityloom-temporal.railway.internal:7233`. Fusionnez seulement
+   ensuite le changement du travailleur qui en a besoin : la fusion dans `main` le déploie. Son journal affiche alors
+   les trois planifications et leur prochaine exécution.
 
 ### Réglages permanents et mises à niveau
 
 - L’image définit `NUM_HISTORY_SHARDS=512`. Ce nombre de partitions d’historique est permanent : une fois que le serveur
   a démarré sur ses bases de données, on ne peut plus le changer.
 - Mettez à niveau une version mineure à la fois. Changez les deux étiquettes `FROM` de `deploy/temporal/Dockerfile` (le
-  serveur et `admin-tools`, de la même version), exécutez `just temporal-image-test` (Docker; aucune tâche de CI ne
+  serveur et `admin-tools`, de la même version) ainsi que l’étiquette `temporalio/admin-tools` fixée dans
+  `scripts/temporal-image-test.sh`, exécutez `just temporal-image-test` (Docker; aucune tâche de CI ne
   l’exécute), puis `just deploy-temporal`. Le script de démarrage fait migrer le schéma. Dependabot ne surveille pas
   ces étiquettes.
 - Pour mettre à niveau le SDK Temporal du travailleur, relisez ses appels de journalisation :
@@ -461,9 +471,10 @@ tâche : les partages et les sessions expirés ne sont plus purgés et aucun fl
 
 ### Renouveler le mot de passe du rôle
 
-1. En tant que `postgres`, dans `psql`, exécutez `\password temporal` et tapez le nouveau mot de passe. `psql`
-   n’envoie que son empreinte : le mot de passe n’est ni dans le journal de Postgres ni dans l’historique de votre
-   interpréteur de commandes.
+1. En tant que `postgres`, dans `psql`, exécutez `\password temporal` et tapez le nouveau mot de passe, lui aussi formé
+   de lettres et de chiffres seulement (par exemple avec `openssl rand -hex 32` : un `"` ou un `\` empêche le serveur de
+   démarrer). `psql` n’envoie que son empreinte : le mot de passe n’est ni dans le journal de Postgres ni dans
+   l’historique de votre interpréteur de commandes.
 2. Donnez le nouveau mot de passe à `POSTGRES_PWD` sur `cityloom-temporal` et redéployez le service. Faites-le tout de
    suite : d’ici là, le serveur ne peut pas ouvrir de nouvelles connexions. Le travailleur réessaie de lui-même.
 

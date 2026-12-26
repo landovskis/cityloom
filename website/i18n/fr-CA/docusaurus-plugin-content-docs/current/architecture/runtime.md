@@ -203,7 +203,7 @@ la file de tâches `cityloom-jobs`. Une planification du serveur la lance :
   Une exécution manquée pendant que le serveur était arrêté démarre s’il revient dans les 24 heures. Le serveur conserve
   les exécutions terminées 30 jours.
 - À chaque démarrage, le travailleur met l’espace de noms et les planifications dans l’état prévu par la version
-  déployée et exécute une fois les deux purges, mais pas `transit-refresh` : un déploiement ne récupère rien. Une
+  déployée et exécute une fois les deux purges, mais pas `transit-refresh` : un déploiement ne récupère rien. Une
   planification mise en pause par la personne qui exploite le site reste en pause et n’est pas exécutée au démarrage.
 - Les tâches, les purges comprises, ne s’exécutent que si le travailleur a à la fois une base de données et Temporal.
   Sans `TEMPORAL_ADDRESS` ou sans `DATABASE_URL` utilisable, il n’en exécute aucune et attend. Quand Temporal ne répond
@@ -211,7 +211,7 @@ la file de tâches `cityloom-jobs`. Une planification du serveur la lance :
   redémarre, que s’il ne peut pas servir `/health` ou si son travailleur Temporal refuse de s’arrêter.
 - `GET /health` répond 200 tant que le programme s’exécute, quel que soit l’état de la base de données ou de Temporal :
   une vérification d’état réussie ne signifie donc pas que les tâches s’exécutent. La réponse contient `database`
-  (`waiting` ou `ready`), `temporal` (`off` : aucune adresse; `disconnected`; `connected`) et `jobs`, chacune avec sa
+  (`waiting` ou `ready`), `temporal` (`off` : aucune adresse; `disconnected`; `connected`) et `jobs`, chacune avec sa
   dernière exécution `last_run` (`at`, et `succeeded`, nul pendant l’exécution) et la prochaine, `next_run` (nulle si la
   planification est en pause). `jobs` est vide tant que la connexion n’est pas établie, et est relu toutes les
   60 secondes.
