@@ -18,14 +18,13 @@ use crate::presentation::offline::Readiness;
 use crate::presentation::offline_vm::OfflineVm;
 use crate::presentation::store::PresentationStore;
 use crate::shared::area::Area;
-use crate::shared::catalogue::{KINDS, Side};
 use crate::shared::i18n::{Args, I18n, Locale, detect};
 use crate::shared::ports::{MapEvent, Mapper, PIECES_MIN_ZOOM, Photo, Ports};
 use crate::shared::project_id::{FIRST, photo_key};
 use crate::shared::said::{self, Arg, Said};
 use crate::shared::units::Units;
 use crate::street::drawing;
-use crate::street::model::{CalmingKind, CalmingKindExt, Editor, View};
+use crate::street::model::{Editor, View};
 
 /// The zoom a street step's canvases are framed at: from where the streets are drawn as their pieces, and no closer
 /// than shows the street among its neighbours.
@@ -76,61 +75,74 @@ pub struct Figures {
     pub after: Picture,
 }
 
-/// What a street's map draws, as far as words tell two designs apart: each stretch's pieces in order and the raised
-/// elements along the street.
-#[derive(PartialEq)]
-pub(super) struct Seen {
-    /// The stretch's name where the street has more than one, and its pieces.
-    pub(super) stretches: Vec<(Option<Said>, Vec<SeenPiece>)>,
-    /// Where each raised element starts and ends, what it is and the side a chicane starts on.
-    pub(super) raised: Vec<(i32, i32, CalmingKind, Option<Side>)>,
-}
+#[cfg(any(test, feature = "testing"))]
+pub use seen::Seen;
+#[cfg(not(any(test, feature = "testing")))]
+use seen::Seen;
 
-#[derive(PartialEq)]
-pub(super) struct SeenPiece {
-    kind: usize,
-    width_mm: i32,
-    /// Not said, but two pieces that differ by these are not the same.
-    direction: Option<&'static str>,
-    tram: bool,
-}
+/// Private in the shipped build: a test above this slice makes a `Seen` of its own.
+mod seen {
+    use crate::shared::catalogue::{KINDS, Side};
+    use crate::shared::said::{Arg, Said};
+    use crate::street::model::{CalmingKind, CalmingKindExt, Editor};
 
-impl Seen {
-    fn of(mut editor: Editor) -> Seen {
-        let whole = editor.view();
-        let several = whole.zones.zones.len() > 1;
-        let mut stretches = Vec::new();
-        for zone in 0..whole.zones.zones.len().max(1) {
-            // a stretch past the loaded end of the street cannot be chosen, and is not drawn
-            if several && !editor.select_zone(zone) {
-                continue;
-            }
-            let view = editor.view();
-            let pieces = view.segments.iter().map(|s| SeenPiece { kind: s.kind, width_mm: s.width_mm, direction: s.direction, tram: s.tram }).collect();
-            stretches.push((several.then(|| view.zones.zones[zone].label.clone()), pieces));
-        }
-        let raised = whole.calming.iter().map(|c| (c.from_mm, c.length_mm, c.kind, c.first)).collect();
-        Seen { stretches, raised }
+    /// What a street's map draws, as far as words tell two designs apart: each stretch's pieces in order and the raised
+    /// elements along the street.
+    #[derive(PartialEq)]
+    pub struct Seen {
+        /// The stretch's name where the street has more than one, and its pieces.
+        pub stretches: Vec<(Option<Said>, Vec<SeenPiece>)>,
+        /// Where each raised element starts and ends, what it is and the side a chicane starts on.
+        pub raised: Vec<(i32, i32, CalmingKind, Option<Side>)>,
     }
 
-    /// "{ name }, seen from above: { pieces }." A list is put together from `say`'s words, two at a time.
-    pub(super) fn said(&self, name: &Said, say: impl Fn(&Said) -> String) -> Said {
-        let joined = |key, items: Vec<String>| {
-            items.into_iter().reduce(|first, next| say(&Said::new(key).with("first", Arg::Text(first)).with("next", Arg::Text(next)))).unwrap_or_default()
-        };
-        let stretch = |(label, pieces): &(Option<Said>, Vec<SeenPiece>)| {
-            let piece =
-                |p: &SeenPiece| say(&Said::new("presentation-map-piece").with("kind", Arg::KindLower(KINDS[p.kind].id)).with("width", Arg::Length(p.width_mm)));
-            let pieces = joined("presentation-map-list", pieces.iter().map(piece).collect());
-            match label {
-                Some(label) => say(&Said::new("presentation-map-stretch").with("stretch", Arg::Text(say(label))).with("pieces", Arg::Text(pieces))),
-                None => pieces,
+    #[derive(PartialEq)]
+    pub struct SeenPiece {
+        kind: usize,
+        width_mm: i32,
+        /// Not said, but two pieces that differ by these are not the same.
+        direction: Option<&'static str>,
+        tram: bool,
+    }
+
+    impl Seen {
+        pub(super) fn of(mut editor: Editor) -> Seen {
+            let whole = editor.view();
+            let several = whole.zones.zones.len() > 1;
+            let mut stretches = Vec::new();
+            for zone in 0..whole.zones.zones.len().max(1) {
+                // a stretch past the loaded end of the street cannot be chosen, and is not drawn
+                if several && !editor.select_zone(zone) {
+                    continue;
+                }
+                let view = editor.view();
+                let pieces = view.segments.iter().map(|s| SeenPiece { kind: s.kind, width_mm: s.width_mm, direction: s.direction, tram: s.tram }).collect();
+                stretches.push((several.then(|| view.zones.zones[zone].label.clone()), pieces));
             }
-        };
-        let stretches = joined("presentation-map-stretches", self.stretches.iter().map(stretch).collect());
-        let raised = self.raised.iter().map(|(.., kind, _)| say(&Said::new("presentation-map-raised").with("kind", Arg::MsgLower(kind.name_key()))));
-        let pieces = joined("presentation-map-list", (!stretches.is_empty()).then_some(stretches).into_iter().chain(raised).collect());
-        Said::new("presentation-map-alt").with("name", Arg::Text(say(name))).with("pieces", Arg::Text(pieces))
+            let raised = whole.calming.iter().map(|c| (c.from_mm, c.length_mm, c.kind, c.first)).collect();
+            Seen { stretches, raised }
+        }
+
+        /// "{ name }, seen from above: { pieces }." A list is put together from `say`'s words, two at a time.
+        pub fn said(&self, name: &Said, say: impl Fn(&Said) -> String) -> Said {
+            let joined = |key, items: Vec<String>| {
+                items.into_iter().reduce(|first, next| say(&Said::new(key).with("first", Arg::Text(first)).with("next", Arg::Text(next)))).unwrap_or_default()
+            };
+            let stretch = |(label, pieces): &(Option<Said>, Vec<SeenPiece>)| {
+                let piece = |p: &SeenPiece| {
+                    say(&Said::new("presentation-map-piece").with("kind", Arg::KindLower(KINDS[p.kind].id)).with("width", Arg::Length(p.width_mm)))
+                };
+                let pieces = joined("presentation-map-list", pieces.iter().map(piece).collect());
+                match label {
+                    Some(label) => say(&Said::new("presentation-map-stretch").with("stretch", Arg::Text(say(label))).with("pieces", Arg::Text(pieces))),
+                    None => pieces,
+                }
+            };
+            let stretches = joined("presentation-map-stretches", self.stretches.iter().map(stretch).collect());
+            let raised = self.raised.iter().map(|(.., kind, _)| say(&Said::new("presentation-map-raised").with("kind", Arg::MsgLower(kind.name_key()))));
+            let pieces = joined("presentation-map-list", (!stretches.is_empty()).then_some(stretches).into_iter().chain(raised).collect());
+            Said::new("presentation-map-alt").with("name", Arg::Text(say(name))).with("pieces", Arg::Text(pieces))
+        }
     }
 }
 
@@ -519,7 +531,7 @@ impl PresentVm {
     }
 
     /// Makes step `step` one that cannot be drawn, which no place of the sample city is.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn lose_drawing(&self, step: usize) {
         self.drawings.borrow_mut().insert(step, None);
     }

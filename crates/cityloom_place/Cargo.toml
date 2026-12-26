@@ -1,0 +1,28 @@
+[package]
+name = "cityloom_place"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# An editor crate: one the guards read (`cityloom_editor`'s `src/guard_sources.rs`).
+[package.metadata.cityloom]
+editor = true
+
+[features]
+# For the tests of the crates over this one, and only ever named in `[dev-dependencies]`:
+# `view`, which is private in the shipped build.
+testing = []
+
+[dependencies]
+cityloom_city = { path = "../cityloom_city" }
+cityloom_streetsmodel = { path = "../streets/cityloom_streetsmodel" }
+cityloom_shared = { path = "../cityloom_shared" }
+design_system_cityloom.workspace = true
+leptos = { workspace = true, features = ["csr"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+
+[dev-dependencies]
+cityloom_city = { path = "../cityloom_city", features = ["testing"] }
+cityloom_shared = { path = "../cityloom_shared", features = ["testing"] }
+leptos = { workspace = true, features = ["ssr"] }

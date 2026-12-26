@@ -8,6 +8,7 @@ mod junction_model;
 mod junction_read_only;
 mod junction_view;
 mod junction_vm;
+mod presentation_pages;
 mod shell_page;
 mod shell_session;
 mod street_claims;
