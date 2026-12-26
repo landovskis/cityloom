@@ -106,6 +106,14 @@ DEPLOY_INPUTS = (
     "regions/**",
     CARGO_TOML,
     CARGO_LOCK,
+    # What Bazel builds with: the dependencies, the Rust release, the flags and the targets.
+    "MODULE.bazel*",
+    "**/BUILD.bazel",
+    "bazel/**",
+    "third_party/**",
+    "version.bzl",
+    ".bazelrc",
+    ".bazelversion",
     "package.json",
     "package-lock.json",
     "justfile",
@@ -119,7 +127,7 @@ DEPLOY_INPUTS = (
     "scripts/check-no-fake.sh",
     "scripts/precompress.mjs",
     ".github/workflows/postsubmit.yml",  # the deploy jobs' own steps
-    "rust-toolchain.toml",  # the Rust release the deploy builds with, and the release CI tests on
+    "rust-toolchain.toml",  # the Rust release CI tests on
 )
 # Inside a folder of DEPLOY_INPUTS, and not served: the tests, the guards, the notes.
 def carved_out(editors: tuple[str, ...]) -> tuple[str, ...]:
@@ -133,7 +141,6 @@ def carved_out(editors: tuple[str, ...]) -> tuple[str, ...]:
         # guard_sources.rs: what the guards read, test-only as they are
         *(f"{folder}/src/{name}" for name in ("*_guard.rs", "guard_sources.rs") for folder in editors),
         "**/*.md",
-        "crates/**/BUILD.bazel",  # Bazel's, which no deploy runs
     )
 
 
@@ -172,14 +179,7 @@ NOT_SERVED = (
     ".prettierignore",
     ".gitignore",
     ".env.example",
-    # Bazel builds beside Cargo and no deploy step runs it.
-    "MODULE.bazel",
-    "MODULE.bazel.lock",
-    ".bazelversion",
-    ".bazelrc",
     ".bazelignore",
-    "BUILD.bazel",
-    "bazel/**",
     "scripts/bazel/**",
 )
 
