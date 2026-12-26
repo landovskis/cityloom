@@ -1,4 +1,6 @@
 //! What a GTFS feed reads into: agencies, routes with their service patterns, service days and trips, and the periods their service is counted in. No I/O.
+use std::sync::Arc;
+
 use time::Date;
 
 use crate::Feed;
@@ -55,10 +57,11 @@ pub struct ServiceDay {
     pub service_id: String,
     /// The service's `calendar.txt` row; `None` for one that has none.
     pub weekly: Option<Weekly>,
-    /// The dates `calendar_dates.txt` adds to the service, sorted.
-    pub added: Vec<Date>,
-    /// The dates `calendar_dates.txt` removes from it, sorted.
-    pub removed: Vec<Date>,
+    /// The dates `calendar_dates.txt` adds to the service, sorted. One list, shared by the service's day in every
+    /// pattern.
+    pub added: Arc<[Date]>,
+    /// The dates `calendar_dates.txt` removes from it, sorted and shared like `added`.
+    pub removed: Arc<[Date]>,
     /// Sorted by id.
     pub trips: Vec<Trip>,
 }

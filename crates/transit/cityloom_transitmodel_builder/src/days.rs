@@ -1,7 +1,7 @@
 //! Which dates a feed's service is counted on: a usual Wednesday, Saturday and Sunday. No I/O.
 use std::collections::BTreeMap;
 
-use cityloom_transitmodel::{SampledDates, ServiceDay, Trip, Weekly};
+use cityloom_transitmodel::{SampledDates, ServiceDay, Weekly};
 use time::{Date, Duration, Weekday};
 
 /// The dates of one kind of day that are compared.
@@ -36,11 +36,11 @@ impl Calendar {
         }
     }
 
-    /// The service day of `trips`, the service's trips in one pattern.
-    pub fn service_day(&self, service_id: &str, trips: Vec<Trip>) -> ServiceDay {
+    /// The service's day, with no trips yet.
+    pub fn service_day(&self, service_id: &str) -> ServiceDay {
         let dates = |wanted: u8| self.exceptions.get(service_id).into_iter().flatten().filter(|&(_, &kind)| kind == wanted).map(|(&date, _)| date).collect();
         let weekly = self.weekly.get(service_id).copied();
-        ServiceDay { service_id: service_id.to_string(), weekly, added: dates(1), removed: dates(2), trips }
+        ServiceDay { service_id: service_id.to_string(), weekly, added: dates(1), removed: dates(2), trips: Vec::new() }
     }
 
     /// The earliest date any of the services could run on: a weekly start or an added date.

@@ -587,7 +587,7 @@ fn trip_at(id: &str, start: u32, timing: u32) -> Trip {
 
 /// The service day of a `calendar.txt` row with no exceptions.
 fn day(service_id: &str, days: [bool; 7], start: Date, end: Date, trips: Vec<Trip>) -> ServiceDay {
-    ServiceDay { service_id: service_id.into(), weekly: Some(Weekly { days, start, end }), added: Vec::new(), removed: Vec::new(), trips }
+    ServiceDay { service_id: service_id.into(), weekly: Some(Weekly { days, start, end }), added: [].into(), removed: [].into(), trips }
 }
 
 const WEEKDAYS: [bool; 7] = [true, true, true, true, true, false, false];
@@ -716,7 +716,7 @@ fn a_service_of_calendar_dates_alone_has_no_weekly() {
     files.set("calendar_dates.txt", "service_id,date,exception_type\nEX,20260107,1\n");
     files.ab("EX", "E1", 8 * H);
     let day =
-        ServiceDay { service_id: "EX".into(), weekly: None, added: vec![date!(2026 - 01 - 07)], removed: Vec::new(), trips: vec![trip_at("E1", 8 * H, 0)] };
+        ServiceDay { service_id: "EX".into(), weekly: None, added: [date!(2026 - 01 - 07)].into(), removed: [].into(), trips: vec![trip_at("E1", 8 * H, 0)] };
     assert_eq!(only_pattern(&files.network()).service_days, [day]);
 }
 
@@ -724,7 +724,7 @@ fn a_service_of_calendar_dates_alone_has_no_weekly() {
 fn a_service_no_calendar_file_has_gets_a_day_with_no_dates() {
     let mut files = Files::new();
     files.ab("GHOST", "T1", 8 * H);
-    let day = ServiceDay { service_id: "GHOST".into(), weekly: None, added: Vec::new(), removed: Vec::new(), trips: vec![trip_at("T1", 8 * H, 0)] };
+    let day = ServiceDay { service_id: "GHOST".into(), weekly: None, added: [].into(), removed: [].into(), trips: vec![trip_at("T1", 8 * H, 0)] };
     assert_eq!(only_pattern(&files.network()).service_days, [day]);
 }
 
@@ -738,8 +738,8 @@ fn added_and_removed_dates_are_sorted_and_the_last_row_of_a_date_wins() {
     );
     files.ab("WK", "T1", 8 * H);
     let day = ServiceDay {
-        added: vec![date!(2026 - 02 - 01), date!(2026 - 03 - 01), date!(2026 - 04 - 02)],
-        removed: vec![date!(2026 - 01 - 10), date!(2026 - 02 - 15), date!(2026 - 04 - 01)],
+        added: [date!(2026 - 02 - 01), date!(2026 - 03 - 01), date!(2026 - 04 - 02)].into(),
+        removed: [date!(2026 - 01 - 10), date!(2026 - 02 - 15), date!(2026 - 04 - 01)].into(),
         ..weekdays(vec![trip_at("T1", 8 * H, 0)])
     };
     assert_eq!(only_pattern(&files.network()).service_days, [day]);

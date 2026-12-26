@@ -134,13 +134,14 @@ impl Folded {
     }
 }
 
-/// The service days of a pattern's trips, given in id order, each with its service by index.
-fn service_days(trips: Vec<(u32, Trip)>, services: &[String], calendar: &Calendar) -> Vec<ServiceDay> {
+/// The service days of a pattern's trips, given in id order, each with its service by index. `days` holds each
+/// service's day with no trips, made on its first use, so that the patterns share its dates.
+fn service_days<'a>(trips: Vec<(u32, Trip)>, services: &'a [String], calendar: &Calendar, days: &mut HashMap<&'a str, ServiceDay>) -> Vec<ServiceDay> {
     let mut by_id: BTreeMap<&str, Vec<Trip>> = BTreeMap::new();
     for (service, trip) in trips {
         by_id.entry(&services[service as usize]).or_default().push(trip);
     }
-    by_id.into_iter().map(|(id, trips)| calendar.service_day(id, trips)).collect()
+    by_id.into_iter().map(|(id, trips)| ServiceDay { trips, ..days.entry(id).or_insert_with(|| calendar.service_day(id)).clone() }).collect()
 }
 
 /// A route, direction and stops, all by index. Indices are in id order, so the patterns are too.
@@ -230,6 +231,7 @@ impl Patterns {
         dates: SampledDates,
     ) {
         let mut next: HashMap<(u32, u8), usize> = HashMap::new();
+        let mut days: HashMap<&str, ServiceDay> = HashMap::new();
         for ((route, direction, stop_indices), folded) in self.0 {
             let n = next.entry((route, direction)).or_default();
             let id = format!("{}:{direction}:{n}", routes[route as usize].id);
@@ -250,7 +252,7 @@ impl Patterns {
             let shape = folded.shape.and_then(|(_, shape)| shapes.get(&shape).cloned()).unwrap_or_default();
             let stops = stop_indices.iter().map(|index| stops[index].id.clone()).collect();
             let (timings, trips) = Folded::numbered(folded.timings, folded.trips);
-            let service_days = service_days(trips, services, calendar);
+            let service_days = service_days(trips, services, calendar, &mut days);
             routes[route as usize].patterns.push(ServicePattern { id, direction, stops, shape, departures, timings, service_days });
         }
         for route in routes {
