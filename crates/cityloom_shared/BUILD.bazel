@@ -52,6 +52,7 @@ filegroup(
         "//crates/cityloom_archive:__pkg__",
         "//crates/cityloom_share:__pkg__",
         "//crates/cityloom_account:__pkg__",
+        "//crates/cityloom_map:__pkg__",
         "//crates/cityloom_shell:__pkg__",
         "//crates/cityloom_standards:__pkg__",
         "//crates/cityloom_street:__pkg__",

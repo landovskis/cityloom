@@ -343,19 +343,19 @@
       "en": "The city map shows the project's area with its streets and junctions, and opens each in its editor",
       "fr-CA": "La carte de la ville montre la zone du projet avec ses rues et ses jonctions, et ouvre chacune dans son éditeur",
       "pages": ["map.html"],
-      "owner": "crates/cityloom_editor/src/map",
+      "owner": "crates/cityloom_map/src/map",
       "code": [
-        "crates/cityloom_editor/src/map/mod.rs",
-        "crates/cityloom_editor/src/map/model/editable.rs",
-        "crates/cityloom_editor/src/map/vm/mod.rs",
-        "crates/cityloom_editor/src/map/vm/camera.rs",
-        "crates/cityloom_editor/src/map/vm/selection.rs",
-        "crates/cityloom_editor/src/map/vm/overlay.rs",
-        "crates/cityloom_editor/src/map/vm/style.rs",
-        "crates/cityloom_editor/src/map/view/mod.rs",
-        "crates/cityloom_editor/src/map/view/selection_view.rs",
-        "crates/cityloom_editor/src/map/view/details.rs",
-        "crates/cityloom_editor/src/map/view/tests.rs",
+        "crates/cityloom_map/src/map/mod.rs",
+        "crates/cityloom_map/src/map/model/editable.rs",
+        "crates/cityloom_map/src/map/vm/mod.rs",
+        "crates/cityloom_map/src/map/vm/camera.rs",
+        "crates/cityloom_map/src/map/vm/selection.rs",
+        "crates/cityloom_map/src/map/vm/overlay.rs",
+        "crates/cityloom_map/src/map/vm/style.rs",
+        "crates/cityloom_map/src/map/view/mod.rs",
+        "crates/cityloom_map/src/map/view/selection_view.rs",
+        "crates/cityloom_map/src/map/view/details.rs",
+        "crates/cityloom_map/src/map/view/tests.rs",
         "web/mapcanvas.js"
       ],
       "specs": ["map", "webgl"]
@@ -365,7 +365,7 @@
       "en": "Places of the map are found by name from the search box",
       "fr-CA": "Les lieux de la carte se trouvent par leur nom dans la boîte de recherche",
       "pages": ["map.html"],
-      "owner": "crates/cityloom_editor/src/map",
+      "owner": "crates/cityloom_map/src/map",
       "code": ["crates/cityloom_shared/src/shared/search.rs"],
       "specs": ["search"]
     },
@@ -374,11 +374,11 @@
       "en": "A planning goal chosen on the map is followed on the street and junction pages",
       "fr-CA": "Un objectif de planification choisi sur la carte se suit sur les pages de rue et de jonction",
       "pages": ["map.html", "street.html", "intersection.html"],
-      "owner": "crates/cityloom_editor/src/map",
+      "owner": "crates/cityloom_map/src/map",
       "code": [
         "crates/cityloom_shared/src/shared/goals.rs",
         "crates/cityloom_shared/src/shared/goals_view.rs",
-        "crates/cityloom_editor/src/map/view/goal_view.rs"
+        "crates/cityloom_map/src/map/view/goal_view.rs"
       ],
       "specs": ["map"]
     },
@@ -387,11 +387,11 @@
       "en": "The network checks find dead ends, missing crossings, broken cycling links and transit corridors across the area",
       "fr-CA": "Les vérifications du réseau repèrent culs-de-sac, passages pour piétons manquants, liens cyclables rompus et axes de transport en commun dans la zone",
       "pages": ["map.html"],
-      "owner": "crates/cityloom_editor/src/map",
+      "owner": "crates/cityloom_map/src/map",
       "code": [
-        "crates/cityloom_editor/src/map/model/network.rs",
-        "crates/cityloom_editor/src/map/model/corridor.rs",
-        "crates/cityloom_editor/src/map/view/network_view.rs",
+        "crates/cityloom_map/src/map/model/network.rs",
+        "crates/cityloom_map/src/map/model/corridor.rs",
+        "crates/cityloom_map/src/map/view/network_view.rs",
         "crates/streets/cityloom_streetsmodel/src/corridor.rs"
       ],
       "specs": ["network"]
@@ -404,8 +404,8 @@
       "owner": "crates/cityloom_restriction/src/restriction",
       "code": [
         "crates/cityloom_restriction/src/restriction/*.rs",
-        "crates/cityloom_editor/src/map/vm/areas.rs",
-        "crates/cityloom_editor/src/map/view/areas_view.rs"
+        "crates/cityloom_map/src/map/vm/areas.rs",
+        "crates/cityloom_map/src/map/view/areas_view.rs"
       ],
       "specs": ["restrictions"]
     },
@@ -418,8 +418,8 @@
       "code": [
         "crates/cityloom_report/src/*.rs",
         "crates/cityloom_report_pdf/src/*.rs",
-        "crates/cityloom_editor/src/map/vm/report.rs",
-        "crates/cityloom_editor/src/map/vm/report_review.rs"
+        "crates/cityloom_map/src/map/vm/report.rs",
+        "crates/cityloom_map/src/map/vm/report_review.rs"
       ],
       "specs": ["report"]
     },
@@ -689,10 +689,10 @@
       "en": "The About page says what CityLoom is for, over the city of the project opened last",
       "fr-CA": "La page À propos dit à quoi sert CityLoom, sur la ville du dernier projet ouvert",
       "pages": ["about.html"],
-      "owner": "crates/cityloom_editor/src/map",
+      "owner": "crates/cityloom_map/src/map",
       "code": [
-        "crates/cityloom_editor/src/map/view/home.rs",
-        "crates/cityloom_editor/src/map/view/svg.rs",
+        "crates/cityloom_map/src/map/view/home.rs",
+        "crates/cityloom_map/src/map/view/svg.rs",
         "web/about.js"
       ],
       "specs": ["about"]

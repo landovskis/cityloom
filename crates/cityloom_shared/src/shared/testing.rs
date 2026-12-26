@@ -38,7 +38,13 @@ fn word_folders_under(dir: &Path) -> Vec<(PathBuf, Resources)> {
         if marked != Some(true) {
             continue;
         }
-        for i18n in folders_in(&folder.join("src")).into_iter().map(|slice| slice.join("i18n")).filter(|i18n| i18n.is_dir()) {
+        // Bazel's runfiles hold a crate's manifest and words only, so one with no words, the composition root, has no
+        // src/ in the tests of the other crates.
+        let src = folder.join("src");
+        if !src.is_dir() {
+            continue;
+        }
+        for i18n in folders_in(&src).into_iter().map(|slice| slice.join("i18n")).filter(|i18n| i18n.is_dir()) {
             let read = |file: &str| -> &'static str {
                 let path = i18n.join(file);
                 Box::leak(std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())).into_boxed_str())
@@ -179,6 +185,8 @@ mod tests {
             ("near/src/street/i18n/en.ftl", "near-en"),
             ("near/src/street/i18n/fr.ftl", "near-fr"),
             ("near/src/plain/mod.rs", ""),
+            // A crate with no words may have no src/ in Bazel's runfiles, which hold its manifest and its words.
+            ("wordless/Cargo.toml", marked),
             ("group/deep/Cargo.toml", marked),
             ("group/deep/src/city/i18n/en.ftl", "deep-en"),
             ("group/deep/src/city/i18n/fr.ftl", "deep-fr"),

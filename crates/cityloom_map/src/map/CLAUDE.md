@@ -1,4 +1,4 @@
-# Map slice (`src/map/`)
+# Map slice (`cityloom_map/src/map/`)
 
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 
