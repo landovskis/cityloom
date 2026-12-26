@@ -31,8 +31,13 @@ struct Budget(Rc<Cell<u64>>);
 const ROW_COST: u64 = 64;
 
 impl Budget {
-    fn charge(&self, file: &str, bytes: usize) -> Result<(), GtfsError> {
-        let left = self.0.get().checked_sub(bytes as u64 + ROW_COST).ok_or_else(|| too_large(file, "kept_bytes"))?;
+    /// Charges a row, or an entry kept like one, of `bytes` of its own.
+    fn row(&self, file: &str, bytes: usize) -> Result<(), GtfsError> {
+        self.take(file, bytes as u64 + ROW_COST)
+    }
+
+    fn take(&self, file: &str, bytes: u64) -> Result<(), GtfsError> {
+        let left = self.0.get().checked_sub(bytes).ok_or_else(|| too_large(file, "kept_bytes"))?;
         self.0.set(left);
         Ok(())
     }
@@ -197,7 +202,7 @@ impl<R: Read> Csv<R> {
                 return Err(too_large(self.file, "rows"));
             }
             if let Some(budget) = &self.budget {
-                budget.charge(self.file, record.as_slice().len())?;
+                budget.row(self.file, record.as_slice().len())?;
             }
             row(&record)?;
         }
@@ -317,6 +322,7 @@ pub(super) fn bus_routes(zip: &mut Zip) -> Result<Vec<Route>, GtfsError> {
 
 /// The agencies of `routes`, sorted by id. A route that names none is given the feed's only agency.
 pub(super) fn agencies_of(zip: &mut Zip, routes: &mut [Route]) -> Result<Vec<Agency>, GtfsError> {
+    let budget = zip.budget.clone();
     let t = required(zip, "agency.txt")?;
     let file = t.file;
     let (name, id) = (t.col("agency_name")?, t.opt("agency_id"));
@@ -331,6 +337,8 @@ pub(super) fn agencies_of(zip: &mut Zip, routes: &mut [Route]) -> Result<Vec<Age
     }
     if let [only] = agencies.as_slice() {
         for route in routes.iter_mut().filter(|route| route.agency_id.is_empty()) {
+            // A copy that no row of the feed paid for.
+            budget.take(file, only.id.len() as u64)?;
             route.agency_id.clone_from(&only.id);
         }
     }
@@ -456,7 +464,7 @@ pub(super) fn shape_ids(zip: &mut Zip) -> Result<Vec<String>, GtfsError> {
     let mut ids = BTreeSet::new();
     t.rows(|r| {
         if !ids.contains(cell(r, id)) {
-            budget.charge(file, cell(r, id).len())?;
+            budget.row(file, cell(r, id).len())?;
             ids.insert(text(file, cell(r, id))?);
         }
         Ok(())
@@ -466,6 +474,7 @@ pub(super) fn shape_ids(zip: &mut Zip) -> Result<Vec<String>, GtfsError> {
 
 /// The points, in order, of the shapes at the indices `used` of `ids`.
 pub(super) fn shapes(zip: &mut Zip, ids: &[String], used: &BTreeSet<u32>) -> Result<HashMap<u32, Arc<[(f64, f64)]>>, GtfsError> {
+    let budget = zip.budget.clone();
     let Some(t) = optional(zip, "shapes.txt")? else { return Ok(HashMap::new()) };
     let file = t.file;
     let (id, lat, lon, seq) = (t.col("shape_id")?, t.col("shape_pt_lat")?, t.col("shape_pt_lon")?, t.col("shape_pt_sequence")?);
@@ -476,6 +485,7 @@ pub(super) fn shapes(zip: &mut Zip, ids: &[String], used: &BTreeSet<u32>) -> Res
         if let Ok(index) = ids.binary_search_by(|known| known.as_str().cmp(cell(r, id)))
             && used.contains(&(index as u32))
         {
+            budget.take(file, size_of_val(&point) as u64)?;
             points.entry(index as u32).or_default().push(point);
         }
         Ok(())
@@ -569,6 +579,7 @@ pub(super) fn stop_times(zip: &mut Zip, scratch: &Path, stops: &[StopRow], trips
         };
         if trips.list[trip].1.is_some() {
             if calls[trip] == most_calls {
+                tracing::warn!(trip = %shown(trip_id), "a trip has more calls than are read");
                 return Err(too_large(file, "trip_calls"));
             }
             calls[trip] += 1;

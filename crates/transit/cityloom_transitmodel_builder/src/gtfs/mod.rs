@@ -50,8 +50,9 @@ pub const TEXT_CAP: usize = 512;
 pub struct Limits {
     /// The unpacked bytes of one file.
     pub file_bytes: u64,
-    /// What is kept in memory from all the files but `stop_times.txt` and `shapes.txt`: each row's bytes and 64 more,
-    /// and each shape id.
+    /// What is kept of the files, apart from `stop_times.txt`: each row's bytes and 64 more; each shape id, counted
+    /// like a row; the bytes of each point of a shape a trip follows; and each copy of the only agency's id given to a
+    /// route. It is a count, not the memory used, which may be some times more.
     pub kept_bytes: u64,
     /// The rows of `shapes.txt`.
     pub shape_rows: usize,
@@ -59,7 +60,7 @@ pub struct Limits {
     pub stop_time_rows: usize,
     /// The rows with a stop of one kept trip in `stop_times.txt`.
     pub trip_calls: u32,
-    /// The services of the kept trips; choosing the dates looks at each on up to 1,560 dates.
+    /// The services of the kept trips; choosing the dates looks at each on up to 1,584 dates.
     pub services: usize,
 }
 

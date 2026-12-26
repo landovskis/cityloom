@@ -835,17 +835,32 @@ fn a_feed_over_a_limit_is_refused() {
     assert_eq!(within(&files, &Limits { file_bytes: largest, ..Limits::default() }).err(), too_large("stop_times.txt"));
 }
 
+/// What the rows of the files that are kept as they are cost: each row's bytes and 64 more.
+fn row_costs(files: &Files) -> u64 {
+    files
+        .0
+        .iter()
+        .filter(|(name, _)| !matches!(name.as_str(), "stop_times.txt" | "shapes.txt"))
+        .flat_map(|(_, content)| std::str::from_utf8(content).expect("text").lines().skip(1))
+        .map(|row| row.replace(',', "").len() as u64 + 64)
+        .sum()
+}
+
 #[test]
 fn what_is_kept_from_all_the_files_shares_one_budget() {
     let mut files = Files::new();
     files.ab("WK", "T1", 6 * H);
-    let refused = |files: &Files, kept_bytes| within(files, &Limits { kept_bytes, ..Limits::default() }).err();
-    let least = (0..10_000).find(|&budget| refused(&files, budget).is_none()).expect("the small feed fits");
-    // Six more stops of 100-byte names, which no file alone would pass the budget with.
-    for i in 0..6 {
-        files.append("stops.txt", &format!("D{i},{},45.0,-73.0\n", "n".repeat(100)));
-    }
-    assert_eq!(refused(&files, least + 500), too_large("stops.txt"));
+    assert_eq!(least_budget(&files), row_costs(&files));
+}
+
+#[test]
+fn the_only_agency_id_given_to_a_route_is_charged_for_each() {
+    let id = "a".repeat(100);
+    let mut files = Files::new();
+    files.ab("WK", "T1", 6 * H);
+    files.set("agency.txt", &format!("agency_id,agency_name\n{id},Metro\n"));
+    files.set("routes.txt", "route_id,route_type\nR1,3\nR2,3\nR3,3\n");
+    assert_eq!(least_budget(&files), row_costs(&files) + 3 * 100);
 }
 
 #[test]
@@ -889,22 +904,32 @@ fn a_headway_trip_weighs_as_its_departures_when_the_dates_are_chosen() {
 
 /// The smallest [`Limits::kept_bytes`] the feed is read under.
 fn least_budget(files: &Files) -> u64 {
-    (0..20_000).find(|&kept_bytes| within(files, &Limits { kept_bytes, ..Limits::default() }).is_ok()).expect("the feed fits")
+    let fits = |kept_bytes| within(files, &Limits { kept_bytes, ..Limits::default() }).is_ok();
+    let (mut refused, mut fitting) = (0, 1 << 20);
+    assert!(fits(fitting) && !fits(refused), "the least budget is between them");
+    while fitting - refused > 1 {
+        let middle = (refused + fitting) / 2;
+        if fits(middle) { fitting = middle } else { refused = middle }
+    }
+    fitting
 }
 
 #[test]
-fn shape_ids_are_charged_to_the_budget_and_stop_times_and_points_are_not() {
+fn shape_ids_and_used_points_are_charged_to_the_budget_and_stop_times_are_not() {
     let mut files = Files::new();
-    files.ab("WK", "T1", 6 * H);
+    files.set("trips.txt", "route_id,service_id,trip_id,direction_id,shape_id\nR1,WK,T1,0,S1\n");
+    files.append("stop_times.txt", "T1,06:00:00,06:00:00,A,1\nT1,06:10:00,06:10:00,B,2\n");
     files.set("shapes.txt", "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\nS1,45.0,-73.0,1\n");
+    // The id, a row's cost over it, and one point.
     let least = least_budget(&files);
-    // Rows of stop_times.txt and points of a known shape.
+    assert_eq!(least, row_costs(&files) + 2 + 64 + 24);
     files.append("stop_times.txt", "T1,06:20:00,06:20:00,C,3\n");
-    files.append("shapes.txt", "S1,45.1,-73.1,2\nS1,45.2,-73.2,3\n");
-    // The call at C keeps no more of any file.
-    assert_eq!(least_budget(&files), least);
-    files.append("shapes.txt", &format!("{},45.0,-73.0,1\n", "s".repeat(100)));
-    assert_eq!(within(&files, &Limits { kept_bytes: least, ..Limits::default() }).err(), too_large("shapes.txt"));
+    assert_eq!(least_budget(&files), least, "a call");
+    files.append("shapes.txt", "S1,45.1,-73.1,2\n");
+    assert_eq!(least_budget(&files), least + 24, "a point of a used shape");
+    files.append("shapes.txt", "S9,45.0,-73.0,1\n");
+    assert_eq!(least_budget(&files), least + 24 + 2 + 64, "a shape no trip follows: its id alone");
+    assert_eq!(within(&files, &Limits { kept_bytes: least + 24 + 2 + 63, ..Limits::default() }).err(), too_large("shapes.txt"));
 }
 
 #[test]
