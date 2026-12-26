@@ -594,7 +594,7 @@
   "facts": {
     "@@rules_rust+//crate_universe:extensions.bzl%crate": {
       "crates": {
-        "checksum": "cfb0de1181ef5c01ca1761ecf88e42d142ceabe9ade1104e838af26eb385324f",
+        "checksum": "be6e713c23ad621f3fc156aaa96233511390b6a4e2973751976455f0ddaefb32",
         "crates": {
           "adler2 2.0.1": "{\"common_attrs\":{\"edition\":\"2021\"},\"license\":\"0BSD OR MIT OR Apache-2.0\",\"repository\":{\"Http\":{\"sha256\":\"320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa\",\"url\":\"https://static.crates.io/crates/adler2/2.0.1/download\"}},\"targets\":[{\"Library\":{\"crate_name\":\"adler2\",\"crate_root\":\"src/lib.rs\"}}]}",
           "aead 0.5.2": "{\"common_attrs\":{\"crate_features\":[\"alloc\",\"getrandom\",\"rand_core\"],\"deps\":[{\"id\":\"crypto-common 0.1.6\",\"target\":\"crypto_common\"},{\"id\":\"generic-array 0.14.9\",\"target\":\"generic_array\"}],\"edition\":\"2021\"},\"license\":\"MIT OR Apache-2.0\",\"repository\":{\"Http\":{\"sha256\":\"d122413f284cf2d62fb1b7db97e02edb8cda96d769b16e443a4f6195e35662b0\",\"url\":\"https://static.crates.io/crates/aead/0.5.2/download\"}},\"targets\":[{\"Library\":{\"crate_name\":\"aead\",\"crate_root\":\"src/lib.rs\"}}]}",
@@ -685,7 +685,7 @@
           "cityloom_sync 0.0.0": "{\"common_attrs\":{\"crate_features\":[\"testing\"],\"deps\":[{\"id\":\"base64 0.23.1\",\"target\":\"base64\"},{\"id\":\"leptos 0.8.23\",\"target\":\"leptos\"},{\"id\":\"serde 1.0.230\",\"target\":\"serde\"},{\"id\":\"serde_json 1.0.157\",\"target\":\"serde_json\"}],\"edition\":\"2024\"},\"repository\":null,\"targets\":[{\"Library\":{\"crate_name\":\"cityloom_sync\",\"crate_root\":\"src/lib.rs\"}}]}",
           "cityloom_timeline 0.0.0": "{\"common_attrs\":{\"crate_features\":[\"testing\"],\"deps\":[{\"alias\":\"design_system_cityloom\",\"id\":\"cityloom_ui 0.6.0\",\"target\":\"cityloom_ui\"},{\"id\":\"leptos 0.8.23\",\"target\":\"leptos\"},{\"id\":\"serde 1.0.230\",\"target\":\"serde\"},{\"id\":\"serde_json 1.0.157\",\"target\":\"serde_json\"},{\"id\":\"wasm-bindgen 0.2.130\",\"target\":\"wasm_bindgen\"},{\"id\":\"web-sys 0.3.107\",\"target\":\"web_sys\"}],\"edition\":\"2024\"},\"repository\":null,\"targets\":[{\"Library\":{\"crate_name\":\"cityloom_timeline\",\"crate_root\":\"src/lib.rs\"}}]}",
           "cityloom_transitmodel 0.1.0": "{\"common_attrs\":{\"deps\":[{\"id\":\"serde 1.0.230\",\"target\":\"serde\"},{\"id\":\"time 0.3.55\",\"target\":\"time\"}],\"edition\":\"2024\"},\"repository\":null,\"targets\":[{\"Library\":{\"crate_name\":\"cityloom_transitmodel\",\"crate_root\":\"src/lib.rs\"}}]}",
-          "cityloom_transitmodel_builder 0.1.0": "{\"common_attrs\":{\"deps\":[{\"id\":\"csv 1.4.0\",\"target\":\"csv\"},{\"id\":\"hex 0.4.3\",\"target\":\"hex\"},{\"id\":\"http 1.6.0\",\"target\":\"http\"},{\"id\":\"reqwest 0.13.5\",\"target\":\"reqwest\"},{\"id\":\"serde 1.0.230\",\"target\":\"serde\"},{\"id\":\"serde_json 1.0.157\",\"target\":\"serde_json\"},{\"id\":\"sha2 0.11.3\",\"target\":\"sha2\"},{\"id\":\"thiserror 2.0.24\",\"target\":\"thiserror\"},{\"id\":\"time 0.3.55\",\"target\":\"time\"},{\"id\":\"tracing 0.1.45\",\"target\":\"tracing\"},{\"id\":\"url 2.5.9\",\"target\":\"url\"},{\"id\":\"zeroize 1.9.2\",\"target\":\"zeroize\"},{\"id\":\"zip 9.10.1\",\"target\":\"zip\"}],\"deps_dev\":[{\"id\":\"tokio 1.55.0\",\"target\":\"tokio\"},{\"id\":\"tracing-subscriber 0.3.24\",\"target\":\"tracing_subscriber\"}],\"edition\":\"2024\",\"proc_macro_deps\":[{\"id\":\"async-trait 0.1.92\",\"target\":\"async_trait\"}]},\"repository\":null,\"targets\":[{\"Library\":{\"crate_name\":\"cityloom_transitmodel_builder\",\"crate_root\":\"src/lib.rs\"}}]}",
+          "cityloom_transitmodel_builder 0.1.0": "{\"common_attrs\":{\"deps\":[{\"id\":\"csv 1.4.0\",\"target\":\"csv\"},{\"id\":\"hex 0.4.3\",\"target\":\"hex\"},{\"id\":\"http 1.6.0\",\"target\":\"http\"},{\"id\":\"reqwest 0.13.5\",\"target\":\"reqwest\"},{\"id\":\"serde 1.0.230\",\"target\":\"serde\"},{\"id\":\"serde_json 1.0.157\",\"target\":\"serde_json\"},{\"id\":\"sha2 0.11.3\",\"target\":\"sha2\"},{\"id\":\"tempfile 3.27.0\",\"target\":\"tempfile\"},{\"id\":\"thiserror 2.0.24\",\"target\":\"thiserror\"},{\"id\":\"time 0.3.55\",\"target\":\"time\"},{\"id\":\"tracing 0.1.45\",\"target\":\"tracing\"},{\"id\":\"url 2.5.9\",\"target\":\"url\"},{\"id\":\"zeroize 1.9.2\",\"target\":\"zeroize\"},{\"id\":\"zip 9.10.1\",\"target\":\"zip\"}],\"deps_dev\":[{\"id\":\"tokio 1.55.0\",\"target\":\"tokio\"},{\"id\":\"tracing-subscriber 0.3.24\",\"target\":\"tracing_subscriber\"}],\"edition\":\"2024\",\"proc_macro_deps\":[{\"id\":\"async-trait 0.1.92\",\"target\":\"async_trait\"}]},\"repository\":null,\"targets\":[{\"Library\":{\"crate_name\":\"cityloom_transitmodel_builder\",\"crate_root\":\"src/lib.rs\"}}]}",
           "cityloom_ui 0.1.0": "{\"common_attrs\":{\"deps\":[{\"alias\":\"design_system_cityloom\",\"id\":\"cityloom_ui 0.6.0\",\"target\":\"cityloom_ui\"},{\"id\":\"leptos 0.8.23\",\"target\":\"leptos\"},{\"id\":\"web-sys 0.3.107\",\"target\":\"web_sys\"}],\"edition\":\"2024\"},\"repository\":null,\"targets\":[{\"Library\":{\"crate_name\":\"cityloom_ui\",\"crate_root\":\"src/lib.rs\"}}]}",
           "cityloom_ui 0.6.0": "{\"common_attrs\":{\"deps\":[{\"id\":\"forge_ui 0.6.0\",\"target\":\"forge_ui\"},{\"id\":\"leptos 0.8.23\",\"target\":\"leptos\"}],\"edition\":\"2024\"},\"license\":\"MIT\",\"package_env\":{\"description\":\"Leptos components of the cityloom brand of the Landovskis Forge design system\"},\"repository\":{\"Git\":{\"commitish\":{\"Rev\":\"2a36b5dd6ae0cccd667d9e3a0ea7051feab87f95\"},\"remote\":\"https://github.com/landovskis/design-system\",\"strip_prefix\":\"crates/cityloom_ui\"}},\"targets\":[{\"Library\":{\"crate_name\":\"cityloom_ui\",\"crate_root\":\"src/lib.rs\"}}]}",
           "cityloom_worker 0.1.0": "{\"common_attrs\":{\"deps\":[{\"id\":\"time 0.3.55\",\"target\":\"time\"},{\"id\":\"tokio 1.55.0\",\"target\":\"tokio\"},{\"id\":\"tracing 0.1.45\",\"target\":\"tracing\"},{\"id\":\"tracing-subscriber 0.3.24\",\"target\":\"tracing_subscriber\"}],\"deps_dev\":[{\"id\":\"sqlx 0.9.1\",\"target\":\"sqlx\"},{\"id\":\"uuid 1.30.0\",\"target\":\"uuid\"},{\"id\":\"zeroize 1.9.2\",\"target\":\"zeroize\"}],\"edition\":\"2024\",\"proc_macro_deps_dev\":[{\"id\":\"async-trait 0.1.92\",\"target\":\"async_trait\"}]},\"repository\":null,\"targets\":[{\"Library\":{\"crate_name\":\"cityloom_worker\",\"crate_root\":\"src/lib.rs\"}},{\"Binary\":{\"crate_name\":\"cityloom_worker\",\"crate_root\":\"src/main.rs\"}}]}",
@@ -1305,6 +1305,7 @@
           "\"sqlx 0.9.1\"",
           "\"subtle 2.6.1\"",
           "\"tar 0.4.47\"",
+          "\"tempfile 3.27.0\"",
           "\"thiserror 2.0.24\"",
           "\"time 0.3.55\"",
           "\"tokio 1.55.0\"",
@@ -1330,16 +1331,15 @@
           "\"jsonwebtoken 12.0.0\"",
           "\"lopdf 0.48.0\"",
           "\"proc-macro2 1.0.107\"",
-          "\"proptest 1.12.0\"",
-          "\"tempfile 3.27.0\""
+          "\"proptest 1.12.0\""
         ],
         "inputs": {
           "cargo_bazel_version": "\"0.18.0\"",
           "cargo_config": "\"sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b\"",
           "cargo_lock": "\"sha256:cddf9a8f62d365b1a61b7d0e21381aec3bf1d47e83e8c32617f40af5aff3a2a8\"",
           "direct_packages": "\"sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"",
-          "manifests": "\"sha256:f90e6275b1c75a91ccb79dd1c7fe9ff51b049db8d17557a8ed2c613ec2d12375\"",
-          "resolution": "\"sha256:d921eed78bd6b535062191396b8006b33ebf9f0e12d04f352b327e62a14a683e\"",
+          "manifests": "\"sha256:4b8b0dd2321ce633e41d1bfaf9be24f8ae27c0e54a308e36b75c654e69dee522\"",
+          "resolution": "\"sha256:ec8dfd1d5c7ff2b0814b98f71545180e98ac27a85843f34f3866f8205363011e\"",
           "resolver_version": "\"2\"",
           "rustc_cfgs": "\"sha256:26530e54d893072f4fc2c22521614ec892a212ed8c334caa9e9117cc9684676e\"",
           "rustc_release": "\"1.100.0\"",
@@ -1376,7 +1376,7 @@
         }
       },
       "crates_server": {
-        "checksum": "90aa33d8583add03aa7d3b4020469de95bc05c0e59f104b8727b476aae6e7ecc",
+        "checksum": "bf47055ec21291fb2cad04b937f26462313e022e23e6644166386cb8fce25db6",
         "crates": {
           "adler2 2.0.1": "{\"common_attrs\":{\"edition\":\"2021\"},\"license\":\"0BSD OR MIT OR Apache-2.0\",\"repository\":{\"Http\":{\"sha256\":\"320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa\",\"url\":\"https://static.crates.io/crates/adler2/2.0.1/download\"}},\"targets\":[{\"Library\":{\"crate_name\":\"adler2\",\"crate_root\":\"src/lib.rs\"}}]}",
           "aead 0.5.2": "{\"common_attrs\":{\"crate_features\":[\"alloc\",\"getrandom\",\"rand_core\"],\"deps\":[{\"id\":\"crypto-common 0.1.6\",\"target\":\"crypto_common\"},{\"id\":\"generic-array 0.14.9\",\"target\":\"generic_array\"}],\"edition\":\"2021\"},\"license\":\"MIT OR Apache-2.0\",\"repository\":{\"Http\":{\"sha256\":\"d122413f284cf2d62fb1b7db97e02edb8cda96d769b16e443a4f6195e35662b0\",\"url\":\"https://static.crates.io/crates/aead/0.5.2/download\"}},\"targets\":[{\"Library\":{\"crate_name\":\"aead\",\"crate_root\":\"src/lib.rs\"}}]}",
@@ -1430,7 +1430,7 @@
           "cityloom_streetmodel_builder 0.1.0": "{\"common_attrs\":{\"crate_features\":[\"default\",\"import\"],\"deps\":[{\"id\":\"country-boundaries 1.2.0\",\"target\":\"country_boundaries\"},{\"id\":\"flate2 1.1.11\",\"target\":\"flate2\"},{\"id\":\"geom 0.1.0\",\"target\":\"geom\"},{\"id\":\"osmpbf 0.3.8\",\"target\":\"osmpbf\"},{\"id\":\"roxmltree 0.21.3\",\"target\":\"roxmltree\"},{\"id\":\"serde 1.0.230\",\"target\":\"serde\"},{\"id\":\"serde_json 1.0.157\",\"target\":\"serde_json\"},{\"id\":\"sha2 0.11.3\",\"target\":\"sha2\"},{\"id\":\"tar 0.4.47\",\"target\":\"tar\"},{\"id\":\"thiserror 2.0.24\",\"target\":\"thiserror\"}],\"edition\":\"2024\"},\"repository\":null,\"targets\":[{\"Library\":{\"crate_name\":\"cityloom_streetmodel_builder\",\"crate_root\":\"src/lib.rs\"}},{\"Binary\":{\"crate_name\":\"cityloom_streetmodel_builder\",\"crate_root\":\"src/main.rs\"}}]}",
           "cityloom_streetsmodel 0.1.0": "{\"common_attrs\":{\"deps\":[{\"id\":\"serde 1.0.230\",\"target\":\"serde\"}],\"edition\":\"2024\"},\"repository\":null,\"targets\":[{\"Library\":{\"crate_name\":\"cityloom_streetsmodel\",\"crate_root\":\"src/lib.rs\"}},{\"Binary\":{\"crate_name\":\"cityloom_streetsmodel\",\"crate_root\":\"src/main.rs\"}}]}",
           "cityloom_transitmodel 0.1.0": "{\"common_attrs\":{\"deps\":[{\"id\":\"serde 1.0.230\",\"target\":\"serde\"},{\"id\":\"time 0.3.55\",\"target\":\"time\"}],\"edition\":\"2024\"},\"repository\":null,\"targets\":[{\"Library\":{\"crate_name\":\"cityloom_transitmodel\",\"crate_root\":\"src/lib.rs\"}},{\"Binary\":{\"crate_name\":\"cityloom_transitmodel\",\"crate_root\":\"src/main.rs\"}}]}",
-          "cityloom_transitmodel_builder 0.1.0": "{\"common_attrs\":{\"deps\":[{\"id\":\"csv 1.4.0\",\"target\":\"csv\"},{\"id\":\"hex 0.4.3\",\"target\":\"hex\"},{\"id\":\"http 1.6.0\",\"target\":\"http\"},{\"id\":\"reqwest 0.13.5\",\"target\":\"reqwest\"},{\"id\":\"serde 1.0.230\",\"target\":\"serde\"},{\"id\":\"serde_json 1.0.157\",\"target\":\"serde_json\"},{\"id\":\"sha2 0.11.3\",\"target\":\"sha2\"},{\"id\":\"thiserror 2.0.24\",\"target\":\"thiserror\"},{\"id\":\"time 0.3.55\",\"target\":\"time\"},{\"id\":\"tracing 0.1.45\",\"target\":\"tracing\"},{\"id\":\"url 2.5.9\",\"target\":\"url\"},{\"id\":\"zeroize 1.9.2\",\"target\":\"zeroize\"},{\"id\":\"zip 9.10.1\",\"target\":\"zip\"}],\"edition\":\"2024\",\"proc_macro_deps\":[{\"id\":\"async-trait 0.1.92\",\"target\":\"async_trait\"}]},\"repository\":null,\"targets\":[{\"Library\":{\"crate_name\":\"cityloom_transitmodel_builder\",\"crate_root\":\"src/lib.rs\"}},{\"Binary\":{\"crate_name\":\"cityloom_transitmodel_builder\",\"crate_root\":\"src/main.rs\"}}]}",
+          "cityloom_transitmodel_builder 0.1.0": "{\"common_attrs\":{\"deps\":[{\"id\":\"csv 1.4.0\",\"target\":\"csv\"},{\"id\":\"hex 0.4.3\",\"target\":\"hex\"},{\"id\":\"http 1.6.0\",\"target\":\"http\"},{\"id\":\"reqwest 0.13.5\",\"target\":\"reqwest\"},{\"id\":\"serde 1.0.230\",\"target\":\"serde\"},{\"id\":\"serde_json 1.0.157\",\"target\":\"serde_json\"},{\"id\":\"sha2 0.11.3\",\"target\":\"sha2\"},{\"id\":\"tempfile 3.27.0\",\"target\":\"tempfile\"},{\"id\":\"thiserror 2.0.24\",\"target\":\"thiserror\"},{\"id\":\"time 0.3.55\",\"target\":\"time\"},{\"id\":\"tracing 0.1.45\",\"target\":\"tracing\"},{\"id\":\"url 2.5.9\",\"target\":\"url\"},{\"id\":\"zeroize 1.9.2\",\"target\":\"zeroize\"},{\"id\":\"zip 9.10.1\",\"target\":\"zip\"}],\"edition\":\"2024\",\"proc_macro_deps\":[{\"id\":\"async-trait 0.1.92\",\"target\":\"async_trait\"}]},\"repository\":null,\"targets\":[{\"Library\":{\"crate_name\":\"cityloom_transitmodel_builder\",\"crate_root\":\"src/lib.rs\"}},{\"Binary\":{\"crate_name\":\"cityloom_transitmodel_builder\",\"crate_root\":\"src/main.rs\"}}]}",
           "cityloom_worker 0.1.0": "{\"common_attrs\":{\"deps\":[{\"id\":\"time 0.3.55\",\"target\":\"time\"},{\"id\":\"tokio 1.55.0\",\"target\":\"tokio\"},{\"id\":\"tracing 0.1.45\",\"target\":\"tracing\"},{\"id\":\"tracing-subscriber 0.3.24\",\"target\":\"tracing_subscriber\"}],\"edition\":\"2024\"},\"repository\":null,\"targets\":[{\"Library\":{\"crate_name\":\"cityloom_worker\",\"crate_root\":\"src/lib.rs\"}},{\"Binary\":{\"crate_name\":\"cityloom_worker\",\"crate_root\":\"src/main.rs\"}}]}",
           "cmake 0.1.58": "{\"common_attrs\":{\"deps\":[{\"id\":\"cc 1.11.1\",\"target\":\"cc\"}],\"edition\":\"2021\"},\"license\":\"MIT OR Apache-2.0\",\"repository\":{\"Http\":{\"sha256\":\"c0f78a02292a74a88ac736019ab962ece0bc380e3f977bf72e376c5d78ff0678\",\"url\":\"https://static.crates.io/crates/cmake/0.1.58/download\"}},\"targets\":[{\"Library\":{\"crate_name\":\"cmake\",\"crate_root\":\"src/lib.rs\"}}]}",
           "cmov 0.5.4": "{\"common_attrs\":{\"edition\":\"2024\"},\"license\":\"Apache-2.0 OR MIT\",\"repository\":{\"Http\":{\"sha256\":\"0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a\",\"url\":\"https://static.crates.io/crates/cmov/0.5.4/download\"}},\"targets\":[{\"Library\":{\"crate_name\":\"cmov\",\"crate_root\":\"src/lib.rs\"}}]}",
@@ -1906,6 +1906,7 @@
           "\"sqlx 0.9.1\"",
           "\"subtle 2.6.1\"",
           "\"tar 0.4.47\"",
+          "\"tempfile 3.27.0\"",
           "\"thiserror 2.0.24\"",
           "\"time 0.3.55\"",
           "\"tokio 1.55.0\"",
@@ -1925,8 +1926,8 @@
           "cargo_config": "\"sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b\"",
           "cargo_lock": "\"sha256:a08eb743a09a9e289f43e177130302304753951fade7db270d7a57d323dc62ce\"",
           "direct_packages": "\"sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"",
-          "manifests": "\"sha256:8345dc499f4e2748ce7c7b1f6a1a8056185dc03af90ee98adf728b01c9edec58\"",
-          "resolution": "\"sha256:e0a883cfa2ef6124c743cb32e2f06ad0226ac78842270771912777895c1ff5ce\"",
+          "manifests": "\"sha256:69bce88b2cd6d201bde2fd307603e97652f51d5ff229d88cecb4b784f3bc951e\"",
+          "resolution": "\"sha256:73aecd99654a22f1490bc562daf2c44acd11fd6e1321ae816b63fa4dfaf4de80\"",
           "resolver_version": "\"2\"",
           "rustc_cfgs": "\"sha256:ac9de0d435c743a96950ddf5865e7a2293a707b4449fd7fc0c69835dc9de0a54\"",
           "rustc_release": "\"1.100.0\"",

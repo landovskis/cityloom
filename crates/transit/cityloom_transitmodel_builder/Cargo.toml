@@ -2,7 +2,7 @@
 name = "cityloom_transitmodel_builder"
 version = "0.1.0"
 edition = "2024"
-description = "Fetches the chosen transit feeds: their latest versions from Transitland, the files from the agencies."
+description = "Fetches the chosen transit feeds: their latest versions from Transitland, the files from the agencies; and transforms a GTFS feed into its transit network."
 
 [dependencies]
 cityloom_transitmodel = { path = "../cityloom_transitmodel" }
@@ -14,6 +14,7 @@ reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] 
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
+tempfile = "3.27.0"
 thiserror = "2.0.24"
 time = { version = "0.3.55", features = ["parsing"] }
 tracing = "0.1.45"
