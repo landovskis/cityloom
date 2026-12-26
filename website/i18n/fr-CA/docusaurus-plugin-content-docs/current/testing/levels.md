@@ -53,7 +53,7 @@ Les tests de composant des commandes partagées sont dans le code, dans `crates/
 ## La vérification de la construction wasm32
 
 `just test-wasm` exécute
-`cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_api --exclude cityloom_store --exclude cityloom_worker --exclude cityloom_streetmodel_builder --exclude cityloom_transitmodel_builder`. Elle
+`cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_api --exclude cityloom_store --exclude cityloom_worker --exclude cityloom_streetmodel_builder --exclude cityloom_transitmodel_builder --exclude cityloom_cyclemodel_builder`. Elle
 n’exécute aucun test : elle vérifie les types du code sous `cfg(target_arch = "wasm32")`, que `cargo test` sur l’hôte
 ne compile pas.
 

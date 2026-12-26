@@ -114,6 +114,8 @@ crate.from_cargo(
         "//:crates/cityloom_street/Cargo.toml",
         "//:crates/cityloom_ui/Cargo.toml",
         "//:crates/cityloom_worker/Cargo.toml",
+        "//:crates/cycling/cityloom_cyclemodel/Cargo.toml",
+        "//:crates/cycling/cityloom_cyclemodel_builder/Cargo.toml",
         "//:crates/transit/cityloom_transitmodel/Cargo.toml",
         "//:crates/transit/cityloom_transitmodel_builder/Cargo.toml",
     ],

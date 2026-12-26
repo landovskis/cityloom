@@ -1,0 +1,7 @@
+load("//bazel:crate.bzl", "cityloom_library")
+
+cityloom_library(
+    name = "lib",
+    crate_name = "cityloom_cyclemodel",
+    hub = "crates",
+)

@@ -64,12 +64,12 @@ test-host *crates:
         *) exec cargo test {{crates}} ;;
     esac
 
-# A type-check of the wasm-only code that the host tests do not compile: the workspace without the API, `cityloom_store`, the worker, `cityloom_streetmodel_builder` and `cityloom_transitmodel_builder`, or the crates given as `-p <crate>`.
+# A type-check of the wasm-only code that the host tests do not compile: the workspace without the API, `cityloom_store`, the worker, `cityloom_streetmodel_builder`, `cityloom_transitmodel_builder` and `cityloom_cyclemodel_builder`, or the crates given as `-p <crate>`.
 test-wasm *crates:
     #!/usr/bin/env sh
     set -eu
     if [ -z "{{crates}}" ]; then
-        exec cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_api --exclude cityloom_store --exclude cityloom_worker --exclude cityloom_streetmodel_builder --exclude cityloom_transitmodel_builder
+        exec cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_api --exclude cityloom_store --exclude cityloom_worker --exclude cityloom_streetmodel_builder --exclude cityloom_transitmodel_builder --exclude cityloom_cyclemodel_builder
     fi
     exec cargo build --target wasm32-unknown-unknown {{crates}}
 

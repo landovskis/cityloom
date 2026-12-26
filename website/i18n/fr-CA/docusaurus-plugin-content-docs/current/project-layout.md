@@ -56,8 +56,8 @@ Les fichiers du premier niveau :
 
 ## Les caisses
 
-L’espace de travail compte 27 caisses, toutes dans `crates/`, les deux des données de rues dans `crates/streets/` et les
-deux des données de transport en commun dans `crates/transit/`. Celles qui s’exécutent dans le navigateur sont
+L’espace de travail compte 29 caisses, toutes dans `crates/`, les deux des données cyclables dans `crates/cycling/`, les
+deux des données de rues dans `crates/streets/` et les deux des données de transport en commun dans `crates/transit/`. Celles qui s’exécutent dans le navigateur sont
 construites en WebAssembly.
 
 | Caisse                          | S’exécute dans                             | Contenu                                                                                                                                                                                                                                                                                                   |
@@ -73,8 +73,10 @@ construites en WebAssembly.
 | `cityloom_store`                | Le serveur                                 | Ce que partagent le serveur et le travailleur : la base de données (`migrations/` contient son schéma), le chiffrement et les règles sur ce qui est conservé.                                                                                                                                             |
 | `cityloom_worker`               | Le serveur                                 | Les tâches de fond, un programme à part : la récupération hebdomadaire des flux de transport en commun et les purges quotidiennes.                                                                                                                                                                        |
 | `cityloom_streetmodel_builder`  | Le poste d’un développeur, l’IC            | La préparation des données derrière `just prepare` et `just pack` : il télécharge l’extrait, l’importe une seule fois (`src/importer/`), découpe le réseau en tuiles et les empaquette dans une archive `.citymodel` (`src/archive/`), que le serveur décompresse. Elle se trouve dans `crates/streets/`. |
-| `cityloom_transitmodel`         | Le serveur                                 | Les données de transport en commun telles qu’elles sont conservées (`crates/transit/`) : les flux choisis, leurs versions et leur durée de conservation.                                                                                                                                                  |
-| `cityloom_transitmodel_builder` | Le serveur                                 | Produit les données de transport en commun (`crates/transit/`) : la dernière version de chaque flux selon Transitland, le fichier chez l’agence, la liste dans `transit_feeds.json`.                                                                                                                      |
+| `cityloom_cyclemodel`           | Le serveur                                 | Les données cyclables telles qu’elles sont conservées (`crates/cycling/`). Vide pour l’instant.                                                                                                                                                                                                           |
+| `cityloom_cyclemodel_builder`   | Le serveur                                 | Produit les données cyclables (`crates/cycling/`). Vide pour l’instant.                                                                                                                                                                                                                                   |
+| `cityloom_transitmodel`         | Le serveur                                 | Les données de transport en commun telles qu’elles sont conservées (`crates/transit/`) : les flux choisis, leurs versions et leur durée de conservation, et le réseau de transport en commun lu d’un flux.                                                                                                |
+| `cityloom_transitmodel_builder` | Le serveur                                 | Produit les données de transport en commun (`crates/transit/`) : la dernière version de chaque flux selon Transitland, le fichier chez l’agence, la liste dans `transit_feeds.json`. Transforme aussi un flux GTFS en réseau de transport en commun.                                                      |
 
 ## Les caisses et les dossiers de l’éditeur
 

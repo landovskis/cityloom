@@ -59,7 +59,7 @@ CI_CONFIGURATION = (".github/**", CI_SCRIPTS, "scripts/check-version.sh", CLAUDE
 RUST_NEUTRAL = ("tests/e2e/tests/**", "website/**", CI_SCRIPTS, CLAUDE_FILES)
 BAZEL_COMMANDS = "scripts/ci/bazel.sh"
 # `just test-wasm` leaves these out: they are not built for the browser.
-NOT_WASM = ("cityloom_api", "cityloom_store", "cityloom_worker", "cityloom_streetmodel_builder", "cityloom_transitmodel_builder")
+NOT_WASM = ("cityloom_api", "cityloom_store", "cityloom_worker", "cityloom_streetmodel_builder", "cityloom_transitmodel_builder", "cityloom_cyclemodel_builder")
 CRATES = ROOT / "crates"
 MESSAGES = "**/i18n/*.ftl"  # the words; the tests of every editor crate read all of them from disk
 
@@ -127,6 +127,7 @@ def carved_out(editors: tuple[str, ...]) -> tuple[str, ...]:
     return (
         "**/tests.rs",
         "crates/*/tests/**",
+        "crates/cycling/*/tests/**",
         "crates/streets/*/tests/**",
         "crates/transit/*/tests/**",
         # guard_sources.rs: what the guards read, test-only as they are
@@ -221,7 +222,7 @@ def is_docs(rules: dict, path: str) -> bool:
 
 
 def crate_dirs(root: Path = ROOT) -> dict[str, Path]:
-    """Each crate's folder by its name: a folder of crates/ with a Cargo.toml, or one of a group folder (crates/streets/, crates/transit/),
+    """Each crate's folder by its name: a folder of crates/ with a Cargo.toml, or one of a group folder (crates/cycling/, crates/streets/, crates/transit/),
     which is a folder of crates/ without one."""
     found = {}
     for entry in (root / "crates").iterdir():
