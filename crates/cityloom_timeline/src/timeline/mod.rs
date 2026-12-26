@@ -3,10 +3,24 @@
 pub mod model;
 pub mod records;
 pub mod store;
+#[cfg(any(test, feature = "testing"))]
 pub mod text;
+#[cfg(not(any(test, feature = "testing")))]
+mod text;
+#[cfg(any(test, feature = "testing"))]
 pub mod view;
+#[cfg(not(any(test, feature = "testing")))]
+mod view;
+#[cfg(any(test, feature = "testing"))]
 pub mod vm;
+#[cfg(not(any(test, feature = "testing")))]
+mod vm;
+#[cfg(any(test, feature = "testing"))]
 pub mod work;
+#[cfg(not(any(test, feature = "testing")))]
+mod work;
+
+pub use vm::Context;
 
 #[cfg(test)]
 mod tests;
@@ -24,7 +38,7 @@ pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr
 
 /// Draws the timeline into `#timeline-slot` in the words of `i18n`. `ports` are the project's (`project::context`):
 /// its storage is the project's, so the milestones are too. The page's entry point (`lib.rs`) puts it together.
-pub fn mount_timeline(ports: Ports, i18n: Rc<I18n>, context: vm::Context) -> Rc<vm::TimelineVm> {
+pub fn mount_timeline(ports: Ports, i18n: Rc<I18n>, context: Context) -> Rc<vm::TimelineVm> {
     let timeline = vm::TimelineVm::new(ports, i18n, context);
     timeline.load_author();
     let slot_id = "timeline-slot";

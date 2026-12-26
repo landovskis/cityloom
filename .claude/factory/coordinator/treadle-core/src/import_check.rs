@@ -54,6 +54,7 @@ pub const GUARDED: &[&str] = &[
     "crates/cityloom_standards/src/i18n_guard.rs",
     "crates/cityloom_street/src/i18n_guard.rs",
     "crates/cityloom_sync/src/i18n_guard.rs",
+    "crates/cityloom_timeline/src/i18n_guard.rs",
     "crates/cityloom_editor/src/layout_guard.rs",
     "crates/cityloom_city/src/layout_guard.rs",
     "crates/cityloom_junction/src/layout_guard.rs",
@@ -64,6 +65,7 @@ pub const GUARDED: &[&str] = &[
     "crates/cityloom_standards/src/layout_guard.rs",
     "crates/cityloom_street/src/layout_guard.rs",
     "crates/cityloom_sync/src/layout_guard.rs",
+    "crates/cityloom_timeline/src/layout_guard.rs",
     "crates/cityloom_editor/src/dependency_guard.rs",
     "crates/cityloom_city/src/dependency_guard.rs",
     "crates/cityloom_junction/src/dependency_guard.rs",
@@ -74,6 +76,7 @@ pub const GUARDED: &[&str] = &[
     "crates/cityloom_standards/src/dependency_guard.rs",
     "crates/cityloom_street/src/dependency_guard.rs",
     "crates/cityloom_sync/src/dependency_guard.rs",
+    "crates/cityloom_timeline/src/dependency_guard.rs",
     "crates/cityloom_editor/src/guard_sources.rs",
     "crates/cityloom_city/src/guard_sources.rs",
     "crates/cityloom_junction/src/guard_sources.rs",
@@ -84,6 +87,7 @@ pub const GUARDED: &[&str] = &[
     "crates/cityloom_standards/src/guard_sources.rs",
     "crates/cityloom_street/src/guard_sources.rs",
     "crates/cityloom_sync/src/guard_sources.rs",
+    "crates/cityloom_timeline/src/guard_sources.rs",
     "crates/cityloom_editor/src/manifest_guard.rs",
     "crates/cityloom_city/src/manifest_guard.rs",
     "crates/cityloom_junction/src/manifest_guard.rs",
@@ -94,6 +98,7 @@ pub const GUARDED: &[&str] = &[
     "crates/cityloom_standards/src/manifest_guard.rs",
     "crates/cityloom_street/src/manifest_guard.rs",
     "crates/cityloom_sync/src/manifest_guard.rs",
+    "crates/cityloom_timeline/src/manifest_guard.rs",
     "crates/cityloom_editor/src/shared/contrast.rs",
     "crates/cityloom_city/src/shared/contrast.rs",
     "crates/cityloom_junction/src/shared/contrast.rs",
@@ -104,6 +109,7 @@ pub const GUARDED: &[&str] = &[
     "crates/cityloom_standards/src/shared/contrast.rs",
     "crates/cityloom_street/src/shared/contrast.rs",
     "crates/cityloom_sync/src/shared/contrast.rs",
+    "crates/cityloom_timeline/src/shared/contrast.rs",
 ];
 
 /// The documentation site's configuration, code and dependencies (`gate.py` `SITE_CONFIGURATION`).
@@ -125,6 +131,7 @@ pub const TESTS_FLOW_FILES: &[&str] = &[
     "crates/cityloom_standards/src/shared/contrast.rs",
     "crates/cityloom_street/src/shared/contrast.rs",
     "crates/cityloom_sync/src/shared/contrast.rs",
+    "crates/cityloom_timeline/src/shared/contrast.rs",
 ];
 
 /// The paths of the first rule of `scripts/ci/spec-map.json`, the one marked `docs`: documentation as CI counts it.
@@ -545,21 +552,25 @@ mod tests {
             "crates/cityloom_junction/src/layout_guard.rs",
             "crates/cityloom_presentation/src/layout_guard.rs",
             "crates/cityloom_restriction/src/layout_guard.rs",
+            "crates/cityloom_timeline/src/layout_guard.rs",
             "crates/cityloom_editor/src/guard_sources.rs",
             "crates/cityloom_city/src/guard_sources.rs",
             "crates/cityloom_junction/src/guard_sources.rs",
             "crates/cityloom_presentation/src/guard_sources.rs",
             "crates/cityloom_restriction/src/guard_sources.rs",
+            "crates/cityloom_timeline/src/guard_sources.rs",
             "crates/cityloom_editor/src/manifest_guard.rs",
             "crates/cityloom_city/src/manifest_guard.rs",
             "crates/cityloom_junction/src/manifest_guard.rs",
             "crates/cityloom_presentation/src/manifest_guard.rs",
             "crates/cityloom_restriction/src/manifest_guard.rs",
+            "crates/cityloom_timeline/src/manifest_guard.rs",
             "crates/cityloom_editor/src/shared/contrast.rs",
             "crates/cityloom_city/src/shared/contrast.rs",
             "crates/cityloom_junction/src/shared/contrast.rs",
             "crates/cityloom_presentation/src/shared/contrast.rs",
             "crates/cityloom_restriction/src/shared/contrast.rs",
+            "crates/cityloom_timeline/src/shared/contrast.rs",
             "scripts/include/tests/x.py",
         ] {
             let faults = red(&[modified(path)], &|_| true).unwrap_err();

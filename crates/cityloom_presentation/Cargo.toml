@@ -30,4 +30,8 @@ wasm-bindgen.workspace = true
 web-sys = { workspace = true, features = ["Document", "Element", "Event", "EventTarget", "HtmlElement", "HtmlInputElement", "HtmlSelectElement", "KeyboardEvent", "Node", "Window"] }
 
 [dev-dependencies]
+cityloom_city = { path = "../cityloom_city", features = ["testing"] }
+cityloom_junction = { path = "../cityloom_junction", features = ["testing"] }
 cityloom_shared = { path = "../cityloom_shared", features = ["testing"] }
+cityloom_street = { path = "../cityloom_street", features = ["testing"] }
+cityloom_sync = { path = "../cityloom_sync", features = ["testing"] }

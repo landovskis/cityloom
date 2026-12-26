@@ -547,8 +547,8 @@
       "en": "A project's milestones keep its work at a moment, and are compared with the work now",
       "fr-CA": "Les jalons d’un projet conservent son travail à un moment donné, et se comparent au travail actuel",
       "pages": ["timeline.html"],
-      "owner": "crates/cityloom_editor/src/timeline",
-      "code": ["crates/cityloom_editor/src/timeline/*.rs"],
+      "owner": "crates/cityloom_timeline/src/timeline",
+      "code": ["crates/cityloom_timeline/src/timeline/*.rs"],
       "specs": ["timeline"]
     },
     {

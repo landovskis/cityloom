@@ -15,7 +15,7 @@ pub use cityloom_presentation::presentation;
 pub mod project;
 pub use cityloom_restriction::restriction;
 pub mod share;
-pub mod timeline;
+pub use cityloom_timeline::timeline;
 
 pub use cityloom_shared::shared;
 pub use cityloom_shell::shell;
@@ -406,7 +406,7 @@ pub fn mount_timeline() -> Option<TimelinePage> {
     let i18n = i18n_browser(&ports);
     let project = ports.storage.project();
     let name = project.as_deref().and_then(|id| project::context::find(&*ports.storage, id)).map(|p| p.name).unwrap_or_default();
-    let context = timeline::vm::Context { project_name: name, app_version: VERSION.to_string() };
+    let context = timeline::Context { project_name: name, app_version: VERSION.to_string() };
     timeline::mount_timeline(ports, i18n.clone(), context);
     Some(TimelinePage { i18n, project })
 }
