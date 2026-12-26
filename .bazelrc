@@ -29,6 +29,10 @@ build:release --@rules_rust//rust/settings:extra_rustc_flag=-Copt-level=s
 # `--config=release-server`: the static Linux server and worker that are deployed.
 build:release-server --config=release
 build:release-server --platforms=//bazel/triples:x86_64_musl
+build:release-server --extra_toolchains=@zig_sdk//toolchain:linux_amd64_musl
+# The C of ring and aws-lc-sys at -Os too. `-c opt` puts -O2 in their CFLAGS, after the level the build script picks
+# itself (MODULE.bazel's `opt_level`), and `--copt` does not reach it: the `cc` crate reads this variable after CFLAGS.
+build:release-server --action_env=CFLAGS_x86_64_unknown_linux_musl=-Os
 
 # One person's own options, not in git.
 try-import %workspace%/user.bazelrc
