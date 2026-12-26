@@ -36,7 +36,7 @@ third-party content, stored as a phone stores a portrait (1200 × 900 pixels on 
 
 ## The fake sign-in provider
 
-The server's `test-provider` feature (`crates/cityloom_server/Cargo.toml`) adds `src/fake_provider.rs`, an OpenID
+The server's `test-provider` feature (`crates/cityloom_api/Cargo.toml`) adds `src/fake_provider.rs`, an OpenID
 provider served by the server itself. Tests choose who signs in with the `fake-login` cookie. The browser tests start
 the server with `FAKE_PROVIDER=1`, and `account-server.spec.ts` uses a unique `sub` per test.
 
@@ -48,7 +48,7 @@ CI, the unit-test and integration jobs run a `postgres:18` service.
 
 ## A region's places
 
-`crates/cityloom_server/tests/data/places/` is a folder as `just places` makes it. Its list holds the Plateau, whose cut
+`crates/cityloom_api/tests/data/places/` is a folder as `just places` makes it. Its list holds the Plateau, whose cut
 is the Plateau fixture as gzipped OSM XML (the tests of `/api/area` import it), and Westmount, which names a pre-built
 city and so has no cut, with another name and what it is near: the editor's gazetteer test reads the list too. The browser tests'
 server serves it too (`CITYLOOM_PLACES` in `tests/e2e/playwright.config.ts`), and `sync.spec.ts` makes a project

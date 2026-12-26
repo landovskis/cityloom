@@ -5,10 +5,11 @@ sidebar_label: "Data model: server"
 
 # Data model: the server's database
 
-This page describes the Postgres schema of `cityloom_server` as migrations `0001` to `0010` leave it
-(`crates/cityloom_server/migrations/`). The server runs them at start-up. The paths below are relative to
-`crates/cityloom_server/`. Where the server and its database run is on [How CityLoom runs](./runtime.md); what the
-browser keeps is on [Data model: projects](./data-model-projects.md).
+This page describes the Postgres schema that the server (`cityloom_api`) and the worker (`cityloom_worker`) share, as
+migrations `0001` to `0010` leave it (`crates/cityloom_store/migrations/`). Both run them at start-up, one at a time
+under a database lock. The paths below are relative to `crates/cityloom_store/` unless they name another crate. Where
+they and the database run is on [How CityLoom runs](./runtime.md); what the browser keeps is on
+[Data model: projects](./data-model-projects.md).
 
 ## The tables
 
@@ -134,13 +135,13 @@ The server's keys come from its environment (`.env.example`). This page names th
 - `DATA_KEYS` holds the master keys, each 256 bits, with an id. `DATA_KEY_CURRENT` names the one that seals new data
   keys. `users.master_key_id` records which master key sealed the row's data key.
 - `LOOKUP_KEY` keys the HMAC that finds an identity (`identities.lookup`).
-- `OLD_LOOKUP_KEY` is read only by `cityloom_server rehash`, when the lookup key changes.
+- `OLD_LOOKUP_KEY` is read only by `cityloom_api rehash`, when the lookup key changes.
 
 A sealed value is AES-256-GCM, stored as one version byte (`1`), a 12-byte nonce, the ciphertext and a 16-byte tag
 (`src/crypto.rs`). Its associated data is `<table>.<column>.<row id>`, so a value opens only in the place it was sealed
 for: another row, column or table refuses it. The data key's own associated data is `users.wrapped_key.<user id>`.
 
-`cityloom_server rewrap` seals the data keys again under the current master key, and `cityloom_server rehash`
+`cityloom_api rewrap` seals the data keys again under the current master key, and `cityloom_api rehash`
 recomputes the identity lookups under a new `LOOKUP_KEY` (`src/db/rotate.rs`). The order of the steps is in
 [Getting started](../getting-started.md).
 
@@ -171,7 +172,7 @@ a person's.
 | `sessions`              | `user_id`          | In the clear                                                                                 | The row belongs to the account.                                                                                                                                                               |
 | `sessions`              | `created_at`       | In the clear                                                                                 | Written when the session starts; the server does not read it.                                                                                                                                 |
 | `sessions`              | `last_seen_at`     | In the clear                                                                                 | A session used more than a day after this is given 30 more days.                                                                                                                              |
-| `sessions`              | `expires_at`       | In the clear                                                                                 | A session past it is refused and deleted, and a daily pass deletes the rest.                                                                                                                  |
+| `sessions`              | `expires_at`       | In the clear                                                                                 | A session past it is refused and deleted, and the worker's daily pass deletes the rest.                                                                                                       |
 | `work`                  | `user_id`          | In the clear                                                                                 | The row belongs to the account.                                                                                                                                                               |
 | `work`                  | `kind`             | In the clear                                                                                 | The server matches on it.                                                                                                                                                                     |
 | `work`                  | `key`              | In the clear                                                                                 | The server matches on it.                                                                                                                                                                     |
@@ -198,7 +199,7 @@ a person's.
 | `transit_feed_versions` | `feed_id`          | In the clear                                                                                 | The Transitland feed id, which the weekly refresh looks a version up by.                                                                                                                      |
 | `transit_feed_versions` | `transitland_sha1` | In the clear                                                                                 | The `sha1` Transitland gives the version: a version already kept for the feed is not downloaded again.                                                                                        |
 | `transit_feed_versions` | `sha256`           | In the clear                                                                                 | Our own hash of the file as downloaded.                                                                                                                                                       |
-| `transit_feed_versions` | `fetched_at`       | In the clear                                                                                 | When the server fetched the version; a version is purged 24 months after it, except a feed's newest.                                                                                          |
+| `transit_feed_versions` | `fetched_at`       | In the clear                                                                                 | When the worker fetched the version; a version is purged 24 months after it, except a feed's newest.                                                                                          |
 | `transit_feed_versions` | `source_url`       | In the clear                                                                                 | The agency's address the file came from, never a Transitland download.                                                                                                                        |
 | `transit_feed_versions` | `byte_size`        | In the clear                                                                                 | The size of `body`, so listing needs not read the bytes.                                                                                                                                      |
 | `transit_feed_versions` | `body`             | In the clear, the GTFS zip                                                                   | The file, kept as downloaded.                                                                                                                                                                 |
@@ -209,7 +210,7 @@ say nothing about the person by themselves.
 ## Work records and browser documents
 
 A person who stores their work on the server has one `work` row for each record the browser sends
-(`src/api/work.rs`). The server checks the kind, the key and the time, and passes the body through as the browser sent
+(`crates/cityloom_api/src/api/work.rs`). The server checks the kind, the key and the time, and passes the body through as the browser sent
 it, sealed. Each kind other than `project` is a part of a project's documents in the browser; a `project` record is
 the project's entry of `cityloom-projects`, which no project holds (`crates/cityloom_editor/src/project/records.rs`). Both
 are described on [Data model: projects](./data-model-projects.md#every-key-the-browser-keeps):
@@ -253,14 +254,14 @@ asked for it.
 
 ## Transit feeds
 
-With a `TRANSITLAND_API_KEY`, the server fetches Quebec's GTFS feeds every Monday at 04:00 (America/Toronto) from a task
-of its own (`src/transit.rs`, `transit::spawn_refresh`, started once the migrations have run; a deploy does not start a
+With a `TRANSITLAND_API_KEY`, the worker fetches Quebec's GTFS feeds every Monday at 04:00 (America/Toronto) from a task
+of its own (`crates/cityloom_worker/src/transit.rs`, `transit::spawn_refresh`, started once the migrations have run; a deploy does not start a
 pass). The fetching is `cityloom_transitmodel_builder`, and what is kept is described by `cityloom_transitmodel`, both in
 `crates/transit/`. For each of the feeds of the builder's `transit_feeds.json` it makes one call to Transitland's REST API for the latest version,
 and downloads the file from the agency's own address only when that version's `sha1` is not already kept. A feed that
 fails keeps the version before it and is logged, and the others go on. After each pass, the versions fetched more than
 24 months ago are dropped (`src/db/transit.rs`, `purge`), except the newest one of each feed. Without the key, the
-server starts and logs that transit data is off.
+worker logs that transit data is off.
 
 ## Share links
 
@@ -277,7 +278,7 @@ is still live drops its body and sets `deleted`. Deleting one that has expired d
 Either way the row stays as a marker, so the link says that the share expired or was deleted, not that there never was
 one.
 
-A purge runs once the migrations have run, and then once a day (`share::spawn_purge`, `src/db/share.rs`, `purge`). It
+A purge runs once the migrations have run, and then once a day (the worker's `jobs::spawn_share_purge`; `src/db/share.rs`, `purge`). It
 drops the body of every expired share and deletes every marker 365 days past its expiry (`MARKER_DAYS`). A read of an
 expired share drops its body at once.
 

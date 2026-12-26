@@ -118,7 +118,7 @@ s’exécutent directement sur l’exécuteur (runner).
 
 `.github/workflows/sonar.yml` s’exécute pour les demandes de fusion et sur `main`, mais pas pour un
 changement qui ne touche que la documentation. Il
-exécute `just sonar-reports` : la couverture des tests sur l’hôte (sans `cityloom_server`) et les constats de Clippy
+exécute `just sonar-reports` : la couverture des tests sur l’hôte (sans `cityloom_api`, `cityloom_store` et `cityloom_worker`) et les constats de Clippy
 avec `--cap-lints warn`. Il n’a pas de `-D warnings`.
 
 ## Ce qui doit réussir avant une fusion

@@ -53,18 +53,23 @@ Les tests de composant des commandes partagées sont dans le code, dans `crates/
 ## La vérification de la construction wasm32
 
 `just test-wasm` exécute
-`cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_server --exclude cityloom_streetmodel_builder`. Elle
+`cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_api --exclude cityloom_store --exclude cityloom_worker --exclude cityloom_streetmodel_builder --exclude cityloom_transitmodel_builder`. Elle
 n’exécute aucun test : elle vérifie les types du code sous `cfg(target_arch = "wasm32")`, que `cargo test` sur l’hôte
 ne compile pas.
 
 ## Tests du serveur
 
-Les tests du serveur sont dans `crates/cityloom_server/tests/` : `api`, `area_api`, `area_db`, `areas`, `auth_flow`,
-`data_mount`, `db`, `no_plaintext`, `providers`, `rotate`, `share_api`, `share_db`, `static_files`, `unavailable`,
-`work_api` et `work_db`, avec leurs outils dans `tests/support/mod.rs`.
+Les tests du serveur sont répartis dans trois caisses :
+
+- `crates/cityloom_api/tests/` : `api`, `area_api`, `areas`, `auth_flow`, `data_mount`, `providers`, `rotate`,
+  `share_api`, `static_files`, `unavailable` et `work_api`, avec leurs outils dans `tests/support/mod.rs`.
+- `crates/cityloom_store/tests/`, la base de données : `area_db`, `db`, `no_plaintext`, `share_db`, `transit_db` et
+  `work_db`.
+- `crates/cityloom_worker/tests/`, les tâches de fond : `jobs_db` (les purges contre une base de données) et `transit`
+  (le moment de la récupération hebdomadaire).
 
 - Un test qui a besoin de la base de données est un `#[sqlx::test]`. Il reçoit une base de données neuve sur le
-  Postgres que nomme `DATABASE_URL`. `areas`, `data_mount`, `providers`, `static_files` et `unavailable` n’en ont
+  Postgres que nomme `DATABASE_URL`. `areas`, `data_mount`, `providers`, `static_files`, `unavailable` et `transit` n’en ont
   aucun.
 - `TestApp` (dans `tests/support/mod.rs`) est le routeur du serveur sur un `PgRepo`, avec des clés de test fixes et
   une horloge fixe. Son `Browser` garde des témoins devant le routeur, et `sign_in` le connecte par le faux
@@ -133,7 +138,7 @@ seul niveau :
 aucun niveau ou dans deux. Avec `E2E_ARCHIVE=1`, seul le projet de bout en bout s’exécute, avec les spécifications
 d’`archive_also` en plus. Chaque projet est Desktop Chrome en 1440 sur 900. Dans l’intégration continue, un test en
 échec est repris une fois, `test.only` fait échouer l’exécution, et deux processus travaillent. Le serveur est
-`target/e2e/cityloom_server`, la copie que fait `scripts/pin-server.sh`, démarré avec `FAKE_PROVIDER=1` et des clés de
+`target/e2e/cityloom_api`, la copie que fait `scripts/pin-server.sh`, démarré avec `FAKE_PROVIDER=1` et des clés de
 test fixes. Hors de l’intégration continue et du mode archive, Playwright réutilise un serveur déjà sur le port.
 `E2E_PORT` change le port.
 

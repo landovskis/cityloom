@@ -21,7 +21,7 @@ This repository holds three surfaces: a city map (`map.html`), the street cross-
 ```sh
 just setup    # once: wasm-bindgen-cli at the version Cargo.toml pins (into .tools), the factory tests gate's cargo-mutants, and the browser tests' dependencies
 just build    # the WebAssembly module, into web/pkg
-just serve    # http://127.0.0.1:8137/ (cargo run -p cityloom_server)
+just serve    # http://127.0.0.1:8137/ (cargo run -p cityloom_api); the background jobs are cargo run -p cityloom_worker
 just db       # a throwaway Postgres in Docker, for the server's tests and the account spec
 just test     # cargo test, and a type-check of the wasm-only code
 just e2e      # all three tiers of browser tests after a fresh build; arguments run just those specs, e.g. `just e2e tests/street.spec.ts`
@@ -32,7 +32,7 @@ just check    # test, then e2e
 just format   # rustfmt and Prettier (just format-check only checks)
 ```
 
-Without `just`: `cargo test --workspace --features cityloom_server/test-provider` (the server's tests need a Postgres: `just db` starts one and prints the `DATABASE_URL` to export; `just test` checks both), `./scripts/build.sh`, `cargo run -p cityloom_server`, and `cargo build -p cityloom_server --features test-provider && ./scripts/pin-server.sh` then `cd tests/e2e && npx playwright test` (the tests start the pinned copy of the server).
+Without `just`: `cargo test --workspace --features cityloom_api/test-provider` (the server's tests need a Postgres: `just db` starts one and prints the `DATABASE_URL` to export; `just test` checks both), `./scripts/build.sh`, `cargo run -p cityloom_api`, and `cargo build -p cityloom_api --features test-provider && ./scripts/pin-server.sh` then `cd tests/e2e && npx playwright test` (the tests start the pinned copy of the server).
 
 The server's tests and the account spec need a Postgres: `just db`, then `export DATABASE_URL=...` as it prints.
 
@@ -40,7 +40,7 @@ A [Bazel](https://bazel.build) build is being set up beside Cargo. `bazel test /
 
 ## End-to-end tests
 
-Playwright drives the built pages in Chromium (`tests/e2e/`). `just e2e` builds first; the Rust server (`cityloom_server`) serves `web/` for the run (range requests included), with the fake sign-in provider and, for the integration tier, a Postgres; the specs are in three tiers (`tests/e2e/tiers.json`), each its own CI job; `E2E_PORT` moves it off port 8137 when something else holds that.
+Playwright drives the built pages in Chromium (`tests/e2e/`). `just e2e` builds first; the Rust server (`cityloom_api`) serves `web/` for the run (range requests included), with the fake sign-in provider and, for the integration tier, a Postgres; the specs are in three tiers (`tests/e2e/tiers.json`), each its own CI job; `E2E_PORT` moves it off port 8137 when something else holds that.
 
 ## Continuous integration
 

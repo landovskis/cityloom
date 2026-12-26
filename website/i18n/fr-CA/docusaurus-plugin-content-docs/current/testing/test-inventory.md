@@ -8,7 +8,8 @@ slug: /test-inventory
 
 Cette page compte les tests de CityLoom par palier, par caisse et par niveau, et par fonctionnalité, et dit quels tests
 n’appartiennent à aucune fonctionnalité. Les paliers eux-mêmes sont décrits dans [Paliers de tests](levels.md). Les nombres sont
-ceux du commit `0d9cb8b9` (version 0.113.0). Aucun script ne produit ni ne vérifie ces nombres : ils restent donc
+ceux du commit `0d9cb8b9` (version 0.113.0). À ce commit, le serveur était une seule caisse, `cityloom_server`; elle a depuis été divisée en
+`cityloom_api`, `cityloom_store` et `cityloom_worker`. Aucun script ne produit ni ne vérifie ces nombres : ils restent donc
 ceux de ce commit jusqu’au prochain décompte.
 
 Il y a 5 159 tests : 4 552 tests Rust et 607 tests Playwright. Ce sont les tests qu’énumèrent ces

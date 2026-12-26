@@ -9,7 +9,7 @@ sidebar_position: 1
 
 CityLoom is a street, junction and city-map editor. It is written in Rust, compiled to WebAssembly and drawn with
 [Leptos](https://leptos.dev/) 0.8 (client-side rendering). It runs in the browser, which keeps your work. A server
-(`cityloom_server`) serves its files and offers optional sign-in; a person who chooses to can store their work there
+(`cityloom_api`) serves its files and offers optional sign-in; a person who chooses to can store their work there
 and receive it on each device they sign in on.
 
 The streets come from [OpenStreetMap](https://www.openstreetmap.org/). The rules, rates and thresholds of the

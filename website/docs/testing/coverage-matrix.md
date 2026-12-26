@@ -28,7 +28,7 @@ feature's tests at that level.
   - `pages.credits` is 0 at every level. `tests/e2e/tests/home.spec.ts` and `tests/e2e/tests/about.spec.ts`, which belong to other
     features, open `/credits.html`.
   - The Server cells of `projects.share`, `account.sync` and `account.sign-in` leave out `share_api.rs`, `work_api.rs`
-    and `auth_flow.rs` of `crates/cityloom_server/tests/`, which are unmapped.
+    and `auth_flow.rs` of `crates/cityloom_api/tests/`, which are unmapped.
 
 | Feature                                                                    |     Model | View-model | Component |  Guard | Server | `cityloom_streetmodel_builder` and `cityloom_model` | Report and PDF |   UI tier | Integration tier | E2E tier |     Total |
 | -------------------------------------------------------------------------- | --------: | ---------: | --------: | -----: | -----: | --------------------------------------------------: | -------------: | --------: | ---------------: | -------: | --------: |
@@ -107,9 +107,9 @@ belong to several features: 51 at the model level, 11 at the view-model level, 7
 The figures were read from SonarCloud (the project `alandovskis_cityloom`) on 23 November 2026 at 08:22 UTC. The last
 analysis was then the one of 23 November 2026 at 07:25:52 UTC, of revision `0d9cb8b9`, the commit of the counts above.
 
-- They are the coverage of the host tests only, without `cityloom_server` (`just sonar-reports`, which
+- They are the coverage of the host tests only, without `cityloom_api`, `cityloom_store` and `cityloom_worker` (`just sonar-reports`, which
   `.github/workflows/sonar.yml` runs). The browser tests are not in them.
-- `cityloom_server`, `cityloom_report` and `cityloom_report_pdf` are not measured: `sonar.sources` in
+- `cityloom_api`, `cityloom_store`, `cityloom_worker`, `cityloom_report` and `cityloom_report_pdf` are not measured: `sonar.sources` in
   `sonar-project.properties` leaves them out. The code under `cfg(target_arch = "wasm32")` is not measured either.
 - The 0.0 of `web/` is not a measure of its tests: the only coverage report is the Rust one, so nothing measures
   `web/`.
@@ -123,7 +123,9 @@ analysis was then the one of 23 November 2026 at 07:25:52 UTC, of revision `0d9c
 | `cityloom_editor`              |              95.3 |         79,034 |           3,689 |
 | `cityloom_model`               |              99.2 |          1,851 |              15 |
 | `cityloom_streetmodel_builder` |              97.6 |          3,147 |              77 |
-| `cityloom_server`              |      not measured |   not measured |    not measured |
+| `cityloom_api`                 |      not measured |   not measured |    not measured |
+| `cityloom_store`               |      not measured |   not measured |    not measured |
+| `cityloom_worker`              |      not measured |   not measured |    not measured |
 | `cityloom_report`              |      not measured |   not measured |    not measured |
 | `cityloom_report_pdf`          |      not measured |   not measured |    not measured |
 | `web/` (not a crate)           |               0.0 |            365 |             365 |

@@ -38,7 +38,7 @@ l’orientation EXIF 6). `node fixtures/make-photo.mjs`, exécutée depuis `test
 
 ## Le faux fournisseur de connexion
 
-La fonctionnalité `test-provider` du serveur (`crates/cityloom_server/Cargo.toml`) ajoute `src/fake_provider.rs`, un
+La fonctionnalité `test-provider` du serveur (`crates/cityloom_api/Cargo.toml`) ajoute `src/fake_provider.rs`, un
 fournisseur OpenID servi par le serveur lui-même. Les tests choisissent qui se connecte avec le témoin `fake-login`.
 Les tests dans le navigateur démarrent le serveur avec `FAKE_PROVIDER=1`, et `account-server.spec.ts` utilise un `sub`
 unique par test.
@@ -52,7 +52,7 @@ données. Dans l’intégration continue, les tâches des tests unitaires et d�
 
 ## Les lieux d’une région
 
-`crates/cityloom_server/tests/data/places/` est un dossier comme en fabrique `just places`. Sa liste contient le
+`crates/cityloom_api/tests/data/places/` est un dossier comme en fabrique `just places`. Sa liste contient le
 Plateau, dont l’extrait est le jeu d’essai du Plateau en XML d’OSM compressé avec gzip (les tests de `/api/area`
 l’importent), et Westmount, qui nomme une ville préparée et n’a donc pas d’extrait, avec un autre nom et le lieu près
 duquel elle est : le test de l’index des lieux de l’éditeur lit aussi cette liste. Le

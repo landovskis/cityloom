@@ -4,7 +4,7 @@ A crate of its own, `cityloom_sync`, which `cityloom_editor` re-exports (`crate:
 
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 
-Keeps a signed-in person's work on the server when they chose "Store my work on the server"; browser storage stays the working copy. Server side: `cityloom_server`'s `work` table and `/api/work`.
+Keeps a signed-in person's work on the server when they chose "Store my work on the server"; browser storage stays the working copy. Server side: `cityloom_api`'s `work` table and `/api/work`.
 
 ## Modules
 

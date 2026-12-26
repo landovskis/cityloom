@@ -8,7 +8,8 @@ slug: /test-inventory
 
 This page counts CityLoom's tests by level, by crate and tier, and by feature, and says which tests belong to no
 feature. The levels themselves are described in [Levels of tests](levels.md). The counts are those of commit `0d9cb8b9`
-(version 0.113.0). No script makes these counts or checks them, so they stay those of that commit until
+(version 0.113.0). At that commit the server was one crate, `cityloom_server`; it has since been split into
+`cityloom_api`, `cityloom_store` and `cityloom_worker`. No script makes these counts or checks them, so they stay those of that commit until
 the tests are counted again.
 
 There are 5,159 tests: 4,552 Rust tests and 607 Playwright tests. They are the tests these commands list:

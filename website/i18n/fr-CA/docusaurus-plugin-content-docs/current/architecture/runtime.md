@@ -80,16 +80,19 @@ Qui se sert de ce que produisent les étapes :
   `scripts/deploy-tiles.sh`, puis téléverse le reste avec `scripts/deploy-upload.sh`. Seule son étape de téléversement
   reçoit le jeton de Railway.
 - Un serveur ne lit les archives que si `CITYLOOM_AREAS` désigne un dossier de fichiers `.citymodel`, un par ville, dont
-  celui de Montréal quand il y en a plusieurs. Au démarrage, il vérifie chaque archive, l’extrait dans `DATA_ROOT/<area>/` (`lib.rs::unpack_areas` dans `cityloom_server`)
+  celui de Montréal quand il y en a plusieurs. Au démarrage, il vérifie chaque archive, l’extrait dans `DATA_ROOT/<area>/` (`lib.rs::unpack_areas` dans `cityloom_api`)
   et sert `/data/metro/` et `/data/metro-<area>/` à partir de là. Sans cette variable, ils viennent de `web/data/`.
 - Le niveau E2E des tests dans le navigateur (`just e2e-archive`) empaquette `tests/e2e/fixtures/generated/plateau.json` avec
   `cityloom_streetmodel_builder pack`, sans ville mais avec `--area`, `--out`, `--metro` et `--source`, dans `target/e2e-archive`, et s’exécute contre un serveur qui l’extrait.
 
 ## Le système déployé
 
-Le site fonctionne comme un seul serveur, `cityloom_server`, sur Railway, à côté d’une base de données Postgres. Le
-navigateur exécute les pages et les deux modules WebAssembly; le serveur les envoie, et conserve les comptes, le travail
-stocké et les aménagements partagés.
+Le site fonctionne sur Railway en deux services à côté d’une base de données Postgres : le serveur, `cityloom_api`, et
+le travailleur, `cityloom_worker`. Le navigateur exécute les pages et les deux modules WebAssembly; le serveur les envoie
+et conserve les comptes, le travail stocké et les aménagements partagés. Le travailleur ne sert rien : il exécute les
+tâches de fond, soit la récupération hebdomadaire des flux de transport en commun du Québec (avec une
+`TRANSITLAND_API_KEY`) et les purges quotidiennes des sessions et des partages expirés. Il n’a aucune clé de
+chiffrement. Les deux mettent la base de données au schéma courant à leur démarrage.
 
 ```mermaid
 flowchart LR
@@ -102,9 +105,12 @@ flowchart LR
   end
   subgraph railway [Railway]
     subgraph image [Image Alpine]
-      server[cityloom_server]
+      server[cityloom_api]
       web["web/, tuiles comprises"]
       places["places/, les découpes des régions métropolitaines"]
+    end
+    subgraph jobs [Image Alpine]
+      worker[cityloom_worker]
     end
     postgres[("Postgres")]
   end
@@ -124,6 +130,7 @@ flowchart LR
   server --> web
   server --> places
   server -- DATABASE_URL --> postgres
+  worker -- DATABASE_URL --> postgres
   server -- connexion --> providers
 ```
 
@@ -134,11 +141,12 @@ flowchart LR
 - `just deploy` (`scripts/deploy.sh`) exécute `scripts/deploy-build.sh`, `scripts/deploy-tiles.sh`, puis
   `scripts/deploy-upload.sh`. La construction refuse de s’exécuter si une ville préparée d’avance de `cities/` n’a pas ses tuiles
   (`web/data/metro/index.json` pour Montréal) ou si les lieux des régions métropolitaines ne sont pas faits
-  (`data/metro-areas/places.json` et `data/metro-areas/cuts/`, par `just places metro-areas`). Elle exécute `scripts/build.sh`, construit `cityloom_server` pour
-  `x86_64-unknown-linux-musl` et vérifie qu’il ne contient aucun faux fournisseur (`scripts/check-no-fake.sh`). Elle
+  (`data/metro-areas/places.json` et `data/metro-areas/cuts/`, par `just places metro-areas`). Elle exécute `scripts/build.sh`, construit `cityloom_api` et
+  `cityloom_worker` pour `x86_64-unknown-linux-musl` et vérifie que le serveur ne contient aucun faux fournisseur (`scripts/check-no-fake.sh`). Elle
   copie ensuite `web/`, `places.json` et `cuts/` sous `places/` (à côté de `web/`, qui est public), le serveur et
-  `deploy/Dockerfile` dans un dossier à part, que le téléversement envoie avec `railway up` au service `cityloom`. La
-  construction ne reçoit pas le jeton de Railway.
+  `deploy/Dockerfile` dans un dossier, et le travailleur, `deploy/worker.Dockerfile` et `deploy/worker.railway.json` dans
+  un autre. `scripts/deploy-upload.sh` envoie le premier avec `railway up` au service `cityloom`, puis le second au
+  service `cityloom-worker`. La construction ne reçoit pas le jeton de Railway.
 - Railway refuse un téléversement qui contient les tuiles de trois villes, et les lieux sont aussi trop volumineux pour
   lui. `scripts/deploy-tiles.sh` retire d’abord les deux du dossier. Le script publie les tuiles de chaque ville, et les
   lieux, dans des images, `ghcr.io/landovskis/cityloom-tiles:<dossier>-<hachage>`, où `<hachage>` est calculé à partir
@@ -146,8 +154,11 @@ flowchart LR
   `COPY --from` par image. Le paquet doit être public, car Railway le lit sans compte : sinon, le script arrête le
   déploiement.
 - L’image, `deploy/Dockerfile`, est `alpine:3` avec `ca-certificates`. Rien n’y est compilé. Elle contient
-  `places/` et exécute `./cityloom_server` avec `WEB_ROOT=/app/web`, `CITYLOOM_PLACES=/app/places` et
+  `places/` et exécute `./cityloom_api` avec `WEB_ROOT=/app/web`, `CITYLOOM_PLACES=/app/places` et
   `CACHE_CONTROL=no-cache`, sur le port que Railway donne dans `PORT`.
+- L’image du travailleur, `deploy/worker.Dockerfile`, a la même base avec `cityloom_worker` seul. Il lui faut
+  `DATABASE_URL`, et `TRANSITLAND_API_KEY` pour les flux de transport en commun; elle n’a ni adresse ni port.
+  `deploy/worker.railway.json` fait redémarrer le service par Railway chaque fois qu’il s’arrête.
 - Les routes du serveur sont `/auth/{provider}/start`, `/auth/{provider}/callback` et `/auth/signout`; `/api/me`,
   `/api/providers` et `/api/me/storage`; `/api/work` (`GET`, `PUT`, `DELETE`); `/api/share` (`POST`, `GET`,
   `DELETE`); et `/api/area` (`POST`). Toute autre adresse est le site statique. Les scripts, les styles et le WebAssembly sont envoyés sous
@@ -160,7 +171,7 @@ flowchart LR
 - Les quatre fournisseurs sont OpenStreetMap, Google, Microsoft et Apple (`osm`, `google`, `microsoft`, `apple`), tous
   par un seul client OpenID Connect.
 - Postgres contient les tables `users`, `identities`, `sessions`, `work`, `shares` et `areas`
-  (`cityloom_server/migrations/`). Sur Railway, `DATABASE_URL` renvoie à celle du service Postgres. Sans `DATABASE_URL`, `/auth/*` et `/api/*` répondent
+  (`cityloom_store/migrations/`). Sur Railway, `DATABASE_URL` renvoie à celle du service Postgres. Sans `DATABASE_URL`, `/auth/*` et `/api/*` répondent
   503 et le site est encore servi.
 
 La façon dont les comptes, le travail stocké et les aménagements partagés sont conservés, et chiffrés, est décrite dans

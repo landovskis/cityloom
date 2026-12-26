@@ -186,7 +186,8 @@ A city's street network is prepared ahead of time, not in the browser: `cityloom
 metropolitan area once and cuts the network (`cityloom_streetsmodel`) into JSON tiles that the editor fetches and cuts a place
 out of. A town's streets are imported by the server when first asked for, with the same importer. The importer has its
 own reader and its own rules for lanes and for how streets meet. It is behind the `import` feature of
-`cityloom_streetmodel_builder`, which the server uses, and never reaches the browser. The server, `cityloom_server`, is not built to WebAssembly.
+`cityloom_streetmodel_builder`, which the server uses, and never reaches the browser. The server, `cityloom_api`, and the worker, `cityloom_worker`, are not built to WebAssembly; what they share, the
+database, its migrations, the encryption and the rules over what is kept, is `cityloom_store`.
 The transit data has two crates of its own, in `crates/transit/`: `cityloom_transitmodel` (the feeds and their versions
 as they are kept) and `cityloom_transitmodel_builder` (which fetches them).
 [Project layout](../project-layout.md#the-crates) lists every crate.
@@ -203,7 +204,9 @@ flowchart LR
   report[cityloom_report]
   model[cityloom_streetsmodel]
   builder[cityloom_streetmodel_builder]
-  server[cityloom_server]
+  server[cityloom_api]
+  worker[cityloom_worker]
+  store[cityloom_store]
   transit[cityloom_transitmodel]
   fetcher[cityloom_transitmodel_builder]
   editor --> ui
@@ -213,9 +216,14 @@ flowchart LR
   builder -. import feature .-> model
   server -- import feature --> builder
   server --> model
+  server --> store
+  worker --> store
   fetcher --> transit
-  server --> transit
-  server --> fetcher
+  store --> transit
+  store --> fetcher
+  store -- import feature --> builder
+  worker --> transit
+  worker --> fetcher
 ```
 
 `city/import.rs` turns a network into the city's layout: roads become streets, and a meeting of three to five arms that

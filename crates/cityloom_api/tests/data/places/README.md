@@ -5,7 +5,7 @@ which names a pre-built city and so has no cut, with what else a place may hold 
 It holds no mapper's name (the fixture has no `user` or `uid`). Made with, from the repository's root:
 
 ```sh
-d=crates/cityloom_server/tests/data/places
+d=crates/cityloom_api/tests/data/places
 osmium cat tests/e2e/fixtures/plateau.osm.pbf -o "$d/cuts/45.5258,-73.5982.osm.gz"
 ```
 
