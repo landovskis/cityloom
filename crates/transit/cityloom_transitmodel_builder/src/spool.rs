@@ -7,6 +7,12 @@ use tempfile::{NamedTempFile, TempPath};
 
 use crate::TransitError;
 
+/// Logs why the temporary file failed, by the error's kind only (its message can carry the path).
+fn disk_error(step: &'static str, e: std::io::Error) -> TransitError {
+    tracing::error!(step, kind = ?e.kind(), "a transit feed's temporary file failed");
+    TransitError::Store
+}
+
 /// A finished download: its file, the lower-case hex SHA-256 of its bytes and how many they are.
 #[derive(Debug)]
 pub struct Download {
@@ -25,7 +31,7 @@ pub struct Spool {
 
 impl Spool {
     pub fn new(max: u64) -> Result<Spool, TransitError> {
-        let file = NamedTempFile::new().map_err(|_| TransitError::Store)?;
+        let file = NamedTempFile::new().map_err(|e| disk_error("create", e))?;
         Ok(Spool { file, hash: Sha256::new(), written: 0, max })
     }
 
@@ -35,14 +41,14 @@ impl Spool {
         if written > self.max {
             return Err(TransitError::TooLarge);
         }
-        self.file.write_all(chunk).map_err(|_| TransitError::Store)?;
+        self.file.write_all(chunk).map_err(|e| disk_error("write", e))?;
         self.hash.update(chunk);
         self.written = written;
         Ok(())
     }
 
     pub fn finish(mut self) -> Result<Download, TransitError> {
-        self.file.flush().map_err(|_| TransitError::Store)?;
+        self.file.flush().map_err(|e| disk_error("flush", e))?;
         // Closes the file; what is left is its path, which removes it when dropped.
         Ok(Download { file: self.file.into_temp_path(), sha256: hex::encode(self.hash.finalize()), byte_size: self.written })
     }
