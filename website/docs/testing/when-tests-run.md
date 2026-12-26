@@ -16,8 +16,7 @@ fails it. A change to documentation alone (`website/**`, `docs/**`, `**/*.md`, `
 Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from the files the pull request changes:
 
 - Whether the Rust jobs run: Unit tests when some crate is affected, the wasm check when a crate built for the browser
-  is, the release-server check when the server is. A change to documentation, to a browser spec or to Bazel's own files
-  affects none.
+  is, the release-server check when the server is. A change to documentation or to a browser spec affects none.
   A version bump alone (the version line of `crates/cityloom_editor/Cargo.toml` and its entry in `Cargo.lock`) is not a
   change to those files.
 - Which browser specs its files can affect: the first rule of `scripts/ci/spec-map.json` that matches a file
@@ -55,7 +54,7 @@ does nothing when they are already saved, and the deploy does not wait for it.
 
 In postsubmit, one job, "Rust tests and checks", runs the same three commands. It runs every test, whatever the cache
 holds (`--nocache_test_results`), and it saves the Bazel cache that presubmit restores. A run with no cache, after a new
-toolchain image for instance, builds everything and takes much longer. The job "Bazel and Cargo parity" checks that the
+toolchain image for instance, builds everything and takes much longer. `.github/workflows/bazel.yml`, also run on each push to `main`, checks that the
 two build and run the same tests and features, since Cargo still builds what ships; the deploy does not wait for it.
 
 Only runs on main save compiled dependencies, Bazel's and Cargo's; a pull request, its SonarCloud analysis included,

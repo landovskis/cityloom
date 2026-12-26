@@ -1,0 +1,61 @@
+name: Bazel
+
+# That Bazel, which tests (presubmit.yml, postsubmit.yml), and Cargo, which builds what ships, build and run the same:
+# test by test and feature by feature. It is apart from Postsubmit because it checks nothing that ships: its failure
+# must neither stop the deploy nor read as a failed one. It saves no cache.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "website/**"
+      - "docs/**"
+      - "**/*.md"
+      - "LICENSE*"
+  workflow_dispatch:
+
+# A newer push to the same branch supersedes the run in progress.
+concurrency:
+  group: bazel-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  # The job runs in the Rust image of landovskis/build, pulled from GHCR (images.yml).
+  packages: read
+
+# Actions are pinned to a commit; Dependabot proposes the updates.
+jobs:
+  images:
+    name: Toolchain images
+    uses: ./.github/workflows/images.yml
+    permissions:
+      contents: read
+      packages: write
+
+  parity:
+    name: Bazel and Cargo parity
+    needs: images
+    runs-on: ubuntu-26.04
+    container:
+      image: ${{ needs.images.outputs.registry }}cityloom-rust:${{ needs.images.outputs.tag }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    # Cargo builds here only to list the tests: no debug info, which takes disk, and no RUSTFLAGS, with whose --cfg
+    # `cargo tree` would list features that what ships does not have.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      RUSTC_WRAPPER: ""
+      RUSTFLAGS: ""
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/bazel
+        with:
+          image-tag: ${{ needs.images.outputs.tag }}
+      - run: scripts/bazel/test_parity.py
+      - run: scripts/bazel/feature_parity.py web
+      - run: scripts/bazel/feature_parity.py server

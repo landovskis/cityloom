@@ -18,7 +18,7 @@ demande de fusion :
 
 - Si les tâches Rust s’exécutent : Unit tests quand une caisse est touchée, la vérification wasm quand une caisse
   construite pour le navigateur l’est, celle du serveur de publication quand le serveur l’est. Un changement à la
-  documentation, à une spécification de navigateur ou aux fichiers propres à Bazel n’en touche aucune.
+  documentation ou à une spécification de navigateur n’en touche aucune.
   Une simple hausse de version (la ligne de version de `crates/cityloom_editor/Cargo.toml` et son entrée dans
   `Cargo.lock`) ne compte pas comme un changement à ces fichiers.
 - Les spécifications de navigateur que ses fichiers peuvent toucher : la première règle de
@@ -63,7 +63,7 @@ elles sont déjà enregistrées, et le déploiement ne l’attend pas.
 En postvérification, une seule tâche, « Rust tests and checks », exécute les trois mêmes commandes. Elle exécute tous
 les tests, quoi que contienne la cache (`--nocache_test_results`), et enregistre la cache de Bazel que la prévérification
 restaure. Une exécution sans cache, après une nouvelle image d’outils par exemple, construit tout et prend beaucoup plus
-de temps. La tâche « Bazel and Cargo parity » vérifie que les deux construisent et exécutent les mêmes tests et
+de temps. `.github/workflows/bazel.yml`, exécuté aussi à chaque poussée sur `main`, vérifie que les deux construisent et exécutent les mêmes tests et
 fonctionnalités, puisque Cargo construit toujours ce qui est livré; le déploiement ne l’attend pas.
 
 Seules les exécutions sur main enregistrent les dépendances compilées, celles de Bazel comme celles de Cargo; une

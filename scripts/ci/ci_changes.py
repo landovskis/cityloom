@@ -56,8 +56,9 @@ CARGO_LOCK = "Cargo.lock"
 CI_CONFIGURATION = (".github/**", CI_SCRIPTS, "scripts/check-version.sh", CLAUDE_FILES)
 # What no Rust crate reads: a change to only these leaves the crates' tests as they were. Anything else outside crates/
 # (web/, tests/e2e/fixtures, Cargo.lock, the justfile, the workflows) runs every crate: the tests include_str! the pages, read the
-# fixtures and are built by those files.
+# fixtures and are built by those files. So does BAZEL_COMMANDS, which holds the commands of those checks.
 RUST_NEUTRAL = ("tests/e2e/tests/**", "website/**", CI_SCRIPTS, CLAUDE_FILES)
+BAZEL_COMMANDS = "scripts/ci/bazel.sh"
 # `just test-wasm` leaves these out: they are not built for the browser.
 NOT_WASM = ("cityloom_server", "cityloom_streetmodel_builder", "cityloom_transitmodel_builder")
 CRATES = ROOT / "crates"
@@ -155,6 +156,7 @@ NOT_SERVED = (
     ".github/issue-flow.json",
     ".github/issue-labeler.yml",
     ".github/labels.yml",
+    ".github/workflows/bazel.yml",
     ".github/workflows/presubmit.yml",
     ".github/workflows/docs.yml",
     ".github/workflows/sonar.yml",
@@ -262,7 +264,7 @@ def rust_crates(
     that the crates may read). Empty is none."""
     touched: set[str] = set()
     for f in files:
-        if is_docs(rules, f) or any(glob(p, f) for p in RUST_NEUTRAL):
+        if f != BAZEL_COMMANDS and (is_docs(rules, f) or any(glob(p, f) for p in RUST_NEUTRAL)):
             continue
         # crates/<crate>/... or crates/<group>/<crate>/...
         folders = f.split("/")[1:-1] if f.startswith("crates/") else []
