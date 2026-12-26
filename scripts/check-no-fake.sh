@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fails if the server binary given was built with the fake OpenID provider (--features test-provider): the
+# Fails if the API binary given was built with the fake OpenID provider (--features test-provider): the
 # provider signs in anyone, so it must never be in a build that is deployed.
 set -eu
 [ "$#" -eq 1 ] && [ -f "$1" ] || { echo "usage: $0 <cityloom_api binary>" >&2; exit 2; }

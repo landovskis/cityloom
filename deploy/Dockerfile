@@ -1,4 +1,4 @@
-# The image `just deploy` uploads to Railway: the server (built for musl by scripts/deploy-build.sh) and the built web/.
+# The image of the cityloom service: the API (built for musl by scripts/deploy-build.sh) and the built web/.
 # Nothing is compiled here.
 FROM alpine:3
 # The server checks the sign-in providers' certificates against the system's authorities: without them every
