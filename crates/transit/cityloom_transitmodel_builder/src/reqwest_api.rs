@@ -101,7 +101,8 @@ mod tests {
     use super::*;
 
     /// Answers one request on a local port with `answer`, then closes; the address to ask.
-    fn serve(answer: &'static str) -> String {
+    fn serve(answer: impl Into<String>) -> String {
+        let answer = answer.into();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/gtfs.zip", listener.local_addr().unwrap());
         std::thread::spawn(move || {
@@ -127,6 +128,13 @@ mod tests {
         let done = api.download(&serve("HTTP/1.1 200 OK\r\nContent-Length: 7\r\nConnection: close\r\n\r\nPK feed")).await.unwrap();
         assert_eq!(std::fs::read(&done.file).unwrap(), b"PK feed");
         assert_eq!(done.byte_size, 7);
+    }
+
+    #[tokio::test]
+    async fn a_download_announced_over_the_feed_cap_is_too_large() {
+        let api = ReqwestTransitland { client: client(), key: TransitKey::new(String::new()), base: String::new() };
+        let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", MAX_FEED_BYTES + 1);
+        assert_eq!(api.download(&serve(head)).await.unwrap_err(), TransitError::TooLarge);
     }
 
     #[tokio::test]
