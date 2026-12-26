@@ -70,15 +70,15 @@ fn weekly_from(from: Date, weekday: Weekday) -> impl Iterator<Item = Date> {
     std::iter::successors(from.checked_add(Duration::days(i64::from(ahead))), |date| date.checked_add(Duration::weeks(1)))
 }
 
-/// Of dates in order with their departures, the earliest one with the lower-median count.
+/// Of dates in order with their departures, the earliest one with the upper-median count.
 fn usual(dates: &[(Date, u64)]) -> Option<Date> {
     let mut counts: Vec<u64> = dates.iter().map(|&(_, count)| count).collect();
     counts.sort_unstable();
-    let median = *counts.get(counts.len().checked_sub(1)? / 2)?;
+    let median = *counts.get(counts.len() / 2)?;
     dates.iter().find(|&&(_, count)| count == median).map(|&(date, _)| date)
 }
 
-/// For each kind of day, the date with the lower-median number of departures among those of the next eight from
+/// For each kind of day, the date with the upper-median number of departures among those of the next eight from
 /// `from` that have any, the earliest of equals. A kind with none there takes the first eight that have any from the
 /// feed's first date of service.
 pub fn sample_dates(calendar: &Calendar, departures_by_service: &BTreeMap<String, u32>, from: Date) -> SampledDates {
@@ -155,10 +155,19 @@ mod tests {
     }
 
     #[test]
-    fn an_even_number_of_dates_takes_the_lower_median() {
+    fn an_even_number_of_dates_takes_the_upper_median() {
         let mut calendar = weekdays(FROM, date!(2026 - 01 - 14));
-        calendar.add_exception("MORE", date!(2026 - 01 - 07), 1);
+        calendar.add_exception("MORE", date!(2026 - 01 - 14), 1);
         let dates = sample_dates(&calendar, &departures(&[("WK", 10), ("MORE", 5)]), FROM);
+        assert_eq!(dates.weekday, Some(date!(2026 - 01 - 14)));
+    }
+
+    #[test]
+    fn of_two_dates_the_holiday_is_passed_over() {
+        let mut calendar = weekdays(FROM, date!(2026 - 01 - 14));
+        calendar.add_exception("WK", date!(2026 - 01 - 07), 2);
+        calendar.add_exception("HOL", date!(2026 - 01 - 07), 1);
+        let dates = sample_dates(&calendar, &departures(&[("WK", 10), ("HOL", 3)]), FROM);
         assert_eq!(dates.weekday, Some(date!(2026 - 01 - 14)));
     }
 
@@ -171,6 +180,15 @@ mod tests {
     #[test]
     fn a_feed_that_has_ended_uses_its_own_dates() {
         let dates = sample_dates(&weekdays(date!(2025 - 03 - 03), date!(2025 - 04 - 27)), &departures(&[("WK", 10)]), FROM);
+        assert_eq!(dates.weekday, Some(date!(2025 - 03 - 05)));
+    }
+
+    #[test]
+    fn an_ended_feed_of_exceptions_alone_uses_its_own_dates() {
+        let mut calendar = Calendar::default();
+        calendar.add_exception("D", date!(2025 - 03 - 05), 1);
+        calendar.add_exception("D", date!(2025 - 03 - 12), 1);
+        let dates = sample_dates(&calendar, &departures(&[("D", 10)]), FROM);
         assert_eq!(dates.weekday, Some(date!(2025 - 03 - 05)));
     }
 
