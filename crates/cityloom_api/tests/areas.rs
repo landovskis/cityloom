@@ -2,7 +2,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use cityloom_server::config::{Config, Mount};
+use cityloom_api::config::{Config, Mount};
 use cityloom_streetmodel_builder::archive::{self, PackInputs};
 use cityloom_streetmodel_builder::metro_index::Grid;
 
@@ -38,7 +38,7 @@ fn config(tmp: &Path) -> Config {
 
 async fn run_refused(config: Config) -> String {
     // A bug that skipped the check would bind and serve for ever: the timeout turns that into a failure.
-    tokio::time::timeout(Duration::from_secs(10), cityloom_server::run(config)).await.expect("run returned").unwrap_err().to_string()
+    tokio::time::timeout(Duration::from_secs(10), cityloom_api::run(config)).await.expect("run returned").unwrap_err().to_string()
 }
 
 #[tokio::test]
@@ -85,17 +85,17 @@ async fn start_up_sets_the_mount_the_router_will_use_and_reuses_it() {
     pack_area(&tmp.path().join("areas"), b"tile");
     let mut cfg = config(tmp.path());
     assert!(cfg.data_mounts.is_empty());
-    cityloom_server::unpack_areas(&mut cfg).await.unwrap();
+    cityloom_api::unpack_areas(&mut cfg).await.unwrap();
     let mounts = cfg.data_mounts.clone();
     assert_eq!(mounts, [Mount { area: "montreal".into(), dir: tmp.path().join("data/montreal") }]);
     assert!(mounts[0].dir.join("metro/index.json").is_file());
     // A second start finds the same files (reused, not unpacked again) and sets the same mount.
     let mut again = config(tmp.path());
-    cityloom_server::unpack_areas(&mut again).await.unwrap();
+    cityloom_api::unpack_areas(&mut again).await.unwrap();
     assert_eq!(again.data_mounts, mounts);
     // Without CITYLOOM_AREAS nothing is mounted and nothing is touched.
     let mut none = Config::from_lookup(&|_| None).unwrap();
-    cityloom_server::unpack_areas(&mut none).await.unwrap();
+    cityloom_api::unpack_areas(&mut none).await.unwrap();
     assert!(none.data_mounts.is_empty());
 }
 
@@ -107,7 +107,7 @@ async fn mounted(areas: &[&str]) -> Result<Vec<String>, String> {
         pack_named(&tmp.path().join("areas"), area, area, b"tile");
     }
     let mut cfg = config(tmp.path());
-    cityloom_server::unpack_areas(&mut cfg).await.map_err(|e| e.to_string())?;
+    cityloom_api::unpack_areas(&mut cfg).await.map_err(|e| e.to_string())?;
     for mount in &cfg.data_mounts {
         assert_eq!(mount.dir, tmp.path().join("data").join(&mount.area));
     }

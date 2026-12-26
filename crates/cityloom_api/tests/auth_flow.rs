@@ -2,9 +2,9 @@
 mod support;
 
 use axum::http::StatusCode;
-use cityloom_server::accounts::Repo;
-use cityloom_server::config::RateLimit;
-use cityloom_server::fake_provider::FakeLogin;
+use cityloom_api::accounts::Repo;
+use cityloom_api::config::RateLimit;
+use cityloom_api::fake_provider::FakeLogin;
 use sqlx::PgPool;
 use support::*;
 
@@ -267,7 +267,7 @@ async fn signing_out_ends_the_session_and_needs_this_sites_origin(pool: PgPool) 
     let r = b.request("POST", "/auth/signout", Some("http://127.0.0.1:8137"), None).await;
     assert_eq!(r.status, StatusCode::NO_CONTENT);
     assert!(b.cookie(SESSION).is_none());
-    assert_eq!(app.repo.session(&cityloom_server::session::hash(&token)).await.unwrap(), None);
+    assert_eq!(app.repo.session(&cityloom_api::session::hash(&token)).await.unwrap(), None);
 }
 
 #[sqlx::test]
@@ -285,7 +285,7 @@ async fn signing_out_clears_a_link_flow_begun_before(pool: PgPool) {
 #[tokio::test]
 async fn signing_out_when_the_session_cannot_be_ended_still_clears_the_cookie_and_answers_204() {
     let mut b = Browser::new(TestApp::with_repo(std::sync::Arc::new(DownRepo)));
-    b.set_cookie(SESSION, &cityloom_server::session::new_token());
+    b.set_cookie(SESSION, &cityloom_api::session::new_token());
     let r = b.request("POST", "/auth/signout", Some("http://127.0.0.1:8137"), None).await;
     assert_eq!(r.status, StatusCode::NO_CONTENT);
     assert!(b.cookie(SESSION).is_none());

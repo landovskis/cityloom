@@ -49,8 +49,8 @@ cityloom_unit_test(
     compile_data = [
         "//:build_script",
         "//:web_pages",
-        "//crates/cityloom_server:accept_rules",
-        "//crates/cityloom_server:places_list",
+        "//crates/cityloom_api:accept_rules",
+        "//crates/cityloom_api:places_list",
     ],
     # The guards walk src/ as it is, and some tests list web/ or read cities/: all found through CARGO_MANIFEST_DIR.
     # guard_sources.rs looks at every crate of crates/: a new one is listed here, or its check does not see it.
@@ -74,7 +74,7 @@ cityloom_unit_test(
         "//crates/streets/cityloom_streetsmodel:guard_inputs",
         "//crates/cityloom_report:guard_inputs",
         "//crates/cityloom_report_pdf:guard_inputs",
-        "//crates/cityloom_server:guard_inputs",
+        "//crates/cityloom_api:guard_inputs",
         "//crates/cityloom_shared:guard_inputs",
         "//crates/cityloom_shared:sources",
         "//crates/cityloom_shell:guard_inputs",

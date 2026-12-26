@@ -1,5 +1,5 @@
 [package]
-name = "cityloom_server"
+name = "cityloom_api"
 version = "0.1.0"
 edition = "2024"
 description = "CityLoom's server: serves web/ and, later, the accounts."

@@ -6,7 +6,7 @@
 # from STAGE.
 set -eu
 [ "$#" -eq 1 ] || { echo "usage: $0 STAGE (a folder scripts/deploy-build.sh filled)" >&2; exit 2; }
-for part in cityloom_server Dockerfile web; do
+for part in cityloom_api Dockerfile web; do
   [ -e "$1/$part" ] || { echo "$1 has no $part: scripts/deploy-build.sh did not fill it" >&2; exit 2; }
 done
 [ -z "$(find "$1/web/data" -maxdepth 1 -name 'metro*' 2>/dev/null)" ] || { echo "$1 holds tiles, too large to upload: run scripts/deploy-tiles.sh first" >&2; exit 2; }
@@ -17,7 +17,7 @@ stage=$(cd "$1" && pwd)
 cd "$(dirname "$0")/.."
 # postsubmit.yml carries STAGE from one job to the next as an artifact, which keeps no file modes or times. The server
 # does not send a compressed copy older than its file (static_files.rs), so date every copy after the files are written.
-chmod 755 "$stage/cityloom_server"
+chmod 755 "$stage/cityloom_api"
 find "$stage/web" \( -name '*.br' -o -name '*.gz' \) -exec touch {} +
 # A failed upload is tried again, 4 attempts in all, after 30, 60 and 120 s (scripts/retry.sh). `railway up --ci` also
 # fails when the build or the deploy on Railway fails, and a retry then uploads and builds the same files again: at

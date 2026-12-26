@@ -25,7 +25,7 @@ fn site(cache_control: &str) -> (tempfile::TempDir, Router, Vec<u8>) {
     ] {
         std::fs::write(dir.path().join(name), bytes).unwrap();
     }
-    let router = cityloom_server::static_files::router(dir.path().to_path_buf(), cache_control.to_string());
+    let router = cityloom_api::static_files::router(dir.path().to_path_buf(), cache_control.to_string());
     (dir, router, body)
 }
 
@@ -158,7 +158,7 @@ fn code_site() -> (tempfile::TempDir, Router) {
     std::fs::create_dir_all(root.join("glyphs/Font")).unwrap();
     std::fs::write(root.join("glyphs/Font/0-255.pbf"), vec![9u8; 500]).unwrap();
     // Looked at on every request: these tests change the files and ask again at once.
-    let router = cityloom_server::static_files::router_checking_every(root.to_path_buf(), "no-cache".to_string(), std::time::Duration::ZERO);
+    let router = cityloom_api::static_files::router_checking_every(root.to_path_buf(), "no-cache".to_string(), std::time::Duration::ZERO);
     (dir, router)
 }
 
@@ -312,7 +312,7 @@ async fn a_file_compressed_at_build_time_is_sent_as_it_is() {
 #[tokio::test]
 async fn every_page_of_the_site_names_existing_versioned_assets() {
     let web = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
-    let router = cityloom_server::static_files::router(web.clone(), "no-cache".to_string());
+    let router = cityloom_api::static_files::router(web.clone(), "no-cache".to_string());
     let mut checked = 0;
     for entry in std::fs::read_dir(&web).unwrap().flatten().filter(|e| e.path().extension().is_some_and(|x| x == "html")) {
         let name = entry.file_name().to_string_lossy().to_string();
@@ -490,7 +490,7 @@ async fn the_build_is_looked_for_again_only_after_the_interval() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("map.html"), "v/{{build}}/app.css").unwrap();
     std::fs::write(dir.path().join("app.css"), "a").unwrap();
-    let router = cityloom_server::static_files::router_checking_every(dir.path().to_path_buf(), "no-cache".into(), std::time::Duration::from_secs(3600));
+    let router = cityloom_api::static_files::router_checking_every(dir.path().to_path_buf(), "no-cache".into(), std::time::Duration::from_secs(3600));
     let before = build_id(&get(&router, "/map.html", None).await.2);
     std::fs::write(dir.path().join("app.css"), "changed").unwrap();
     assert_eq!(build_id(&get(&router, "/map.html", None).await.2), before);
@@ -502,7 +502,7 @@ async fn the_build_is_looked_for_again_only_after_the_interval() {
 #[tokio::test]
 async fn sw_js_is_served_unversioned() {
     let web = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
-    let router = cityloom_server::static_files::router(web.clone(), "no-cache".to_string());
+    let router = cityloom_api::static_files::router(web.clone(), "no-cache".to_string());
     for name in ["sw.js", "boot.js"] {
         let (status, headers, body) = get(&router, &format!("/{name}"), None).await;
         assert_eq!(status, StatusCode::OK, "{name}");
@@ -534,8 +534,8 @@ fn places_site(with_folder: bool) -> (tempfile::TempDir, Router) {
         ("CACHE_CONTROL", "no-cache".to_string()),
         ("CITYLOOM_PLACES", if with_folder { places.display().to_string() } else { String::new() }),
     ];
-    let config = cityloom_server::config::Config::from_lookup(&|k| vars.iter().find(|(name, _)| *name == k).map(|(_, v)| v.clone())).unwrap();
-    (dir, cityloom_server::app::router(&config, None))
+    let config = cityloom_api::config::Config::from_lookup(&|k| vars.iter().find(|(name, _)| *name == k).map(|(_, v)| v.clone())).unwrap();
+    (dir, cityloom_api::app::router(&config, None))
 }
 
 #[tokio::test]

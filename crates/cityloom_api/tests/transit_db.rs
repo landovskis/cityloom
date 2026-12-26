@@ -1,6 +1,6 @@
 //! The Postgres `TransitRepo`: needs `DATABASE_URL`, like the other `*_db` tests.
-use cityloom_server::crypto::{LookupKey, MasterKeys};
-use cityloom_server::db::PgRepo;
+use cityloom_api::crypto::{LookupKey, MasterKeys};
+use cityloom_api::db::PgRepo;
 use cityloom_transitmodel::{NewVersion, retention_cutoff};
 use cityloom_transitmodel_builder::TransitRepo;
 use sqlx::PgPool;

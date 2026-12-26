@@ -37,7 +37,7 @@ done
 ./scripts/build.sh
 node scripts/precompress.mjs web/pkg web/vendor
 target=x86_64-unknown-linux-musl
-cargo zigbuild --release --target "$target" -p cityloom_server
+cargo zigbuild --release --target "$target" -p cityloom_api
 dir=$(./scripts/target-dir.sh)
 cp -R web "$stage/web"
 # Beside web/, which is public. The image's server runs as a user of its own, and a COPY keeps the files' modes.
@@ -46,7 +46,7 @@ cp data/metro-areas/places.json "$stage/places/places.json"
 cp -R data/metro-areas/cuts "$stage/places/cuts"
 chmod -R a+rX "$stage/places"
 # The target directory may be shared with other checkouts, which can replace the binary at any time: check the copy that is uploaded.
-cp "$dir/$target/release/cityloom_server" "$stage/cityloom_server"
-./scripts/check-no-fake.sh "$stage/cityloom_server"
+cp "$dir/$target/release/cityloom_api" "$stage/cityloom_api"
+./scripts/check-no-fake.sh "$stage/cityloom_api"
 cp deploy/Dockerfile "$stage/Dockerfile"
 find "$stage" -name .DS_Store -delete

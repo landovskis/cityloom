@@ -59,7 +59,7 @@ CI_CONFIGURATION = (".github/**", CI_SCRIPTS, "scripts/check-version.sh", CLAUDE
 # fixtures and are built by those files.
 RUST_NEUTRAL = ("tests/e2e/tests/**", "website/**", CI_SCRIPTS, CLAUDE_FILES)
 # `just test-wasm` leaves these out: they are not built for the browser.
-NOT_WASM = ("cityloom_server", "cityloom_streetmodel_builder", "cityloom_transitmodel_builder")
+NOT_WASM = ("cityloom_api", "cityloom_streetmodel_builder", "cityloom_transitmodel_builder")
 CRATES = ROOT / "crates"
 MESSAGES = "**/i18n/*.ftl"  # the words; the tests of every editor crate read all of them from disk
 
@@ -333,7 +333,7 @@ class Selection:
 
     @property
     def server_release(self) -> bool:
-        return not self.docs_only and (self.crates is None or "cityloom_server" in self.crates)
+        return not self.docs_only and (self.crates is None or "cityloom_api" in self.crates)
 
     def runs(self, tier: str) -> bool:
         """Whether the tier has a spec to run (every one on main and for a change nobody can narrow)."""

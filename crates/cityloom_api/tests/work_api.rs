@@ -4,8 +4,8 @@ mod support;
 use std::sync::Arc;
 
 use axum::http::{StatusCode, header};
-use cityloom_server::config::RateLimit;
-use cityloom_server::fake_provider::FakeLogin;
+use cityloom_api::config::RateLimit;
+use cityloom_api::fake_provider::FakeLogin;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use support::*;
@@ -326,7 +326,7 @@ async fn the_work_routes_are_rate_limited_on_their_own(pool: PgPool) {
 #[tokio::test]
 async fn a_store_that_is_down_is_503_on_the_work_routes_too() {
     let mut b = Browser::new(TestApp::with_repo(Arc::new(DownRepo)));
-    b.set_cookie("__Host-cityloom-session", &cityloom_server::session::new_token());
+    b.set_cookie("__Host-cityloom-session", &cityloom_api::session::new_token());
     let r = b.get("/api/work").await;
     assert_eq!((r.status, r.json()["error"].as_str()), (StatusCode::SERVICE_UNAVAILABLE, Some("unavailable")));
 }

@@ -1,4 +1,4 @@
-//! `cityloom_server rewrap` and `cityloom_server rehash`.
+//! `cityloom_api rewrap` and `cityloom_api rehash`.
 use crate::config::AccountConfig;
 use crate::crypto::{LookupKey, MasterKeys};
 use crate::db::{self, PgRepo};

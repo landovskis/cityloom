@@ -3,12 +3,12 @@ mod support;
 
 use std::sync::Arc;
 
-use cityloom_server::accounts::{self, Claims, Repo};
-use cityloom_server::config::RateLimit;
-use cityloom_server::crypto::{LookupKey, MasterKeys};
-use cityloom_server::db::PgRepo;
-use cityloom_server::db::rotate::Rehashed;
-use cityloom_server::fake_provider::FakeLogin;
+use cityloom_api::accounts::{self, Claims, Repo};
+use cityloom_api::config::RateLimit;
+use cityloom_api::crypto::{LookupKey, MasterKeys};
+use cityloom_api::db::PgRepo;
+use cityloom_api::db::rotate::Rehashed;
+use cityloom_api::fake_provider::FakeLogin;
 use sqlx::PgPool;
 use support::*;
 

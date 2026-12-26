@@ -5,10 +5,10 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::http::{Request, header};
-use cityloom_server::clock::FixedClock;
-use cityloom_server::fake_provider::{self, FakeLogin, LOGIN_COOKIE};
-use cityloom_server::flow::FlowState;
-use cityloom_server::providers::*;
+use cityloom_api::clock::FixedClock;
+use cityloom_api::fake_provider::{self, FakeLogin, LOGIN_COOKIE};
+use cityloom_api::flow::FlowState;
+use cityloom_api::providers::*;
 use http_body_util::BodyExt;
 use support::*;
 use tower::ServiceExt;

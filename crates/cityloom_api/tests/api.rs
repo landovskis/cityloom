@@ -4,8 +4,8 @@ mod support;
 use std::sync::Arc;
 
 use axum::http::{StatusCode, header};
-use cityloom_server::accounts::Repo;
-use cityloom_server::fake_provider::FakeLogin;
+use cityloom_api::accounts::Repo;
+use cityloom_api::fake_provider::FakeLogin;
 use sqlx::PgPool;
 use support::*;
 
@@ -46,7 +46,7 @@ async fn me_is_401_without_a_session_and_clears_a_stale_cookie(pool: PgPool) {
     let r = b.get("/api/me").await;
     assert_eq!((r.status, r.json()["error"].as_str()), (StatusCode::UNAUTHORIZED, Some("signed-out")));
     assert_eq!(r.headers[header::CACHE_CONTROL], "no-store");
-    b.set_cookie(SESSION, &cityloom_server::session::new_token());
+    b.set_cookie(SESSION, &cityloom_api::session::new_token());
     let r = b.get("/api/me").await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
     assert!(r.set_cookies().iter().any(|c| c.starts_with(SESSION) && c.contains("Max-Age=0")), "the stale cookie is cleared");
@@ -178,7 +178,7 @@ async fn a_day_old_session_is_refreshed_by_the_next_call(pool: PgPool) {
 async fn a_store_that_is_down_is_503_and_unknown_api_paths_are_404() {
     let app = TestApp::with_repo(Arc::new(DownRepo));
     let mut b = Browser::new(app);
-    b.set_cookie(SESSION, &cityloom_server::session::new_token());
+    b.set_cookie(SESSION, &cityloom_api::session::new_token());
     let r = b.get("/api/me").await;
     assert_eq!((r.status, r.json()["error"].as_str()), (StatusCode::SERVICE_UNAVAILABLE, Some("unavailable")));
     assert_eq!(b.get("/api/nope").await.status, StatusCode::NOT_FOUND);

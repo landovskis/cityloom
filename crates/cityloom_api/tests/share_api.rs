@@ -3,9 +3,9 @@ mod support;
 
 use axum::body::Body;
 use axum::http::{StatusCode, header};
-use cityloom_server::config::RateLimit;
-use cityloom_server::fake_provider::FakeLogin;
-use cityloom_server::share::{MAX_BODY_BYTES, MAX_LIVE_SHARES, MAX_SHARES_PER_DAY};
+use cityloom_api::config::RateLimit;
+use cityloom_api::fake_provider::FakeLogin;
+use cityloom_api::share::{MAX_BODY_BYTES, MAX_LIVE_SHARES, MAX_SHARES_PER_DAY};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use support::*;

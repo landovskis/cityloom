@@ -9,7 +9,7 @@ const port = process.env.E2E_PORT ?? 8137;
 
 // The server `just e2e` built and pinned (scripts/pin-server.sh): a copy, so a target directory shared with other checkouts
 // cannot swap it during the run. Running Playwright by hand after a `cargo build` needs `./scripts/pin-server.sh` first.
-const server = fileURLToPath(new URL("../../target/e2e/cityloom_server", import.meta.url));
+const server = fileURLToPath(new URL("../../target/e2e/cityloom_api", import.meta.url));
 if (!existsSync(server)) {
   throw new Error(
     `${server} is missing: run 'just e2e' (it builds the server first and pins a copy of it for this checkout)`,
@@ -92,7 +92,7 @@ export default defineConfig({
       AREA_RATE_PERIOD_SECS: "1",
       // The server's own tests' list of places and its one cut, the Plateau's fixture: the list and the streets the
       // integration tier gets from the real server. A spec of another tier stubs the list (`serveWorld`).
-      CITYLOOM_PLACES: fileURLToPath(new URL("../../crates/cityloom_server/tests/data/places", import.meta.url)),
+      CITYLOOM_PLACES: fileURLToPath(new URL("../../crates/cityloom_api/tests/data/places", import.meta.url)),
     },
     url: `http://127.0.0.1:${port}/map.html`,
     // A server already running without the archive would give false results.

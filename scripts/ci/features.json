@@ -494,14 +494,14 @@
       "en": "The streets of any listed place in a Canadian metropolitan area are made when first asked for, and kept",
       "fr-CA": "Les rues de tout lieu répertorié d’une région métropolitaine du Canada sont créées à la première demande, puis conservées",
       "pages": [],
-      "owner": "crates/cityloom_server",
+      "owner": "crates/cityloom_api",
       "code": [
-        "crates/cityloom_server/src/area.rs",
-        "crates/cityloom_server/src/area/**/*.rs",
-        "crates/cityloom_server/src/db/area.rs",
-        "crates/cityloom_server/src/api/area.rs",
-        "crates/cityloom_server/tests/area_api.rs",
-        "crates/cityloom_server/tests/area_db.rs",
+        "crates/cityloom_api/src/area.rs",
+        "crates/cityloom_api/src/area/**/*.rs",
+        "crates/cityloom_api/src/db/area.rs",
+        "crates/cityloom_api/src/api/area.rs",
+        "crates/cityloom_api/tests/area_api.rs",
+        "crates/cityloom_api/tests/area_db.rs",
         "crates/streets/cityloom_streetmodel_builder/src/places.rs",
         "crates/streets/cityloom_streetmodel_builder/src/region.rs",
         "crates/streets/cityloom_streetmodel_builder/src/replication.rs",
@@ -521,11 +521,11 @@
         "crates/transit/cityloom_transitmodel_builder/src/*.rs",
         "crates/transit/cityloom_transitmodel_builder/tests/*.rs",
         "crates/transit/cityloom_transitmodel_builder/transit_feeds.json",
-        "crates/cityloom_server/src/transit.rs",
-        "crates/cityloom_server/src/db/transit.rs",
-        "crates/cityloom_server/migrations/0010_transit_feeds.sql",
-        "crates/cityloom_server/tests/transit.rs",
-        "crates/cityloom_server/tests/transit_db.rs"
+        "crates/cityloom_api/src/transit.rs",
+        "crates/cityloom_api/src/db/transit.rs",
+        "crates/cityloom_api/migrations/0010_transit_feeds.sql",
+        "crates/cityloom_api/tests/transit.rs",
+        "crates/cityloom_api/tests/transit_db.rs"
       ],
       "specs": []
     },
@@ -569,8 +569,8 @@
       "code": [
         "crates/cityloom_editor/src/share/*.rs",
         "crates/cityloom_editor/src/project/copies.rs",
-        "crates/cityloom_server/src/share.rs",
-        "crates/cityloom_server/src/db/share.rs"
+        "crates/cityloom_api/src/share.rs",
+        "crates/cityloom_api/src/db/share.rs"
       ],
       "specs": ["share"]
     },
@@ -602,19 +602,19 @@
       "en": "A person signs in with a provider, links or unlinks sign-ins, chooses where the work is kept, and deletes the account",
       "fr-CA": "Une personne se connecte par un fournisseur, associe ou dissocie des connexions, choisit où conserver son travail et supprime son compte",
       "pages": ["account.html"],
-      "owner": "crates/cityloom_server",
+      "owner": "crates/cityloom_api",
       "code": [
         "crates/cityloom_editor/src/account/*.rs",
         "crates/cityloom_shell/src/shell/session*.rs",
-        "crates/cityloom_server/src/accounts.rs",
-        "crates/cityloom_server/src/auth.rs",
-        "crates/cityloom_server/src/flow.rs",
-        "crates/cityloom_server/src/providers.rs",
-        "crates/cityloom_server/src/providers/**/*.rs",
-        "crates/cityloom_server/src/session.rs",
-        "crates/cityloom_server/src/crypto.rs",
-        "crates/cityloom_server/src/db.rs",
-        "crates/cityloom_server/tests/auth_flow.rs",
+        "crates/cityloom_api/src/accounts.rs",
+        "crates/cityloom_api/src/auth.rs",
+        "crates/cityloom_api/src/flow.rs",
+        "crates/cityloom_api/src/providers.rs",
+        "crates/cityloom_api/src/providers/**/*.rs",
+        "crates/cityloom_api/src/session.rs",
+        "crates/cityloom_api/src/crypto.rs",
+        "crates/cityloom_api/src/db.rs",
+        "crates/cityloom_api/tests/auth_flow.rs",
         "crates/cityloom_ui/src/keys.rs",
         "crates/cityloom_ui/src/radio.rs"
       ],
@@ -632,8 +632,8 @@
         "crates/cityloom_editor/src/*/records.rs",
         "crates/cityloom_standards/src/*/records.rs",
         "crates/cityloom_shared/src/shared/time.rs",
-        "crates/cityloom_server/src/work.rs",
-        "crates/cityloom_server/src/db/work.rs"
+        "crates/cityloom_api/src/work.rs",
+        "crates/cityloom_api/src/db/work.rs"
       ],
       "specs": ["sync"]
     },
@@ -700,7 +700,7 @@
       "en": "The Credits page names the data and the software CityLoom is made from",
       "fr-CA": "La page des remerciements nomme les données et les logiciels dont CityLoom est fait",
       "pages": ["credits.html"],
-      "owner": "crates/cityloom_server",
+      "owner": "crates/cityloom_api",
       "code": ["web/credits.html"],
       "specs": []
     },
@@ -709,12 +709,12 @@
       "en": "The server delivers the site and the city's data quickly: versioned addresses, compression and byte ranges",
       "fr-CA": "Le serveur livre rapidement le site et les données de la ville : adresses versionnées, compression et plages d’octets",
       "pages": [],
-      "owner": "crates/cityloom_server",
+      "owner": "crates/cityloom_api",
       "code": [
-        "crates/cityloom_server/src/static_files.rs",
-        "crates/cityloom_server/src/app.rs",
-        "crates/cityloom_server/src/config.rs",
-        "crates/cityloom_server/src/main.rs"
+        "crates/cityloom_api/src/static_files.rs",
+        "crates/cityloom_api/src/app.rs",
+        "crates/cityloom_api/src/config.rs",
+        "crates/cityloom_api/src/main.rs"
       ],
       "specs": ["delivery", "serve"]
     }

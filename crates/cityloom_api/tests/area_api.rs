@@ -9,9 +9,9 @@ use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{StatusCode, header};
-use cityloom_server::area::{AreaError, AreaRepo, Import, Kept, Limits, Source, import_tile};
-use cityloom_server::clock::SystemClock;
-use cityloom_server::config::{AccountSide, Config, RateLimit};
+use cityloom_api::area::{AreaError, AreaRepo, Import, Kept, Limits, Source, import_tile};
+use cityloom_api::clock::SystemClock;
+use cityloom_api::config::{AccountSide, Config, RateLimit};
 use cityloom_streetmodel_builder::places::{Places, Position};
 use cityloom_streetsmodel::{IMPORTER_VERSION, NetworkTile};
 use flate2::Compression;
@@ -306,7 +306,7 @@ fn variables(pool: &PgPool, port: u16) -> Config {
 async fn the_account_side_the_server_builds_makes_areas_from_the_places_folder(pool: PgPool) {
     let config = variables(&pool, 0);
     let AccountSide::On(account_config) = &config.account else { panic!("expected AccountSide::On") };
-    let account = cityloom_server::build_account(account_config, Some(source()), Arc::new(SystemClock)).await.unwrap();
+    let account = cityloom_api::build_account(account_config, Some(source()), Arc::new(SystemClock)).await.unwrap();
     let unlisted = Position::of(48.4489, -68.524).unwrap();
     assert_eq!(account.areas.get(unlisted, None).await, Err(AreaError::NotCovered));
 }
@@ -316,7 +316,7 @@ async fn the_account_side_the_server_builds_makes_areas_from_the_places_folder(p
 async fn a_running_server_makes_areas_from_cityloom_places(pool: PgPool) {
     // a port that was free a moment ago
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-    let server = tokio::spawn(cityloom_server::run(variables(&pool, port)));
+    let server = tokio::spawn(cityloom_api::run(variables(&pool, port)));
     let client = reqwest::Client::builder().no_proxy().build().unwrap();
     let until = std::time::Instant::now() + Duration::from_secs(30);
     let (status, body) = loop {

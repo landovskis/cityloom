@@ -19,7 +19,7 @@ fi
 if [ "${CARGO_PROFILE_RELEASE_LTO:-}" != off ]; then
   export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
 fi
-cargo build --release --target wasm32-unknown-unknown --workspace --exclude cityloom_server --exclude cityloom_streetmodel_builder --exclude cityloom_transitmodel_builder
+cargo build --release --target wasm32-unknown-unknown --workspace --exclude cityloom_api --exclude cityloom_streetmodel_builder --exclude cityloom_transitmodel_builder
 # The target directory may be shared with other checkouts, whose builds replace these files: take both at once.
 dir=$(./scripts/target-dir.sh)
 wasm_dir=$(mktemp -d)

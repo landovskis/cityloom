@@ -32,7 +32,7 @@ filegroup(
 
 cityloom_unit_test(
     name = "unit",
-    compile_data = ["//crates/cityloom_server:accept_rules"],
+    compile_data = ["//crates/cityloom_api:accept_rules"],
     # `shared::testing` reads the words of every editor crate, found through CARGO_MANIFEST_DIR.
     data = glob(["src/**"]) + EDITOR_GUARD_INPUTS + ["//crates/cityloom_shared:sources"],
     lib = ":lib",

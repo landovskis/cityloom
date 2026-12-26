@@ -404,7 +404,7 @@ mod tests {
     #[test]
     fn the_list_the_server_is_tested_with_is_read() {
         // The server's own test list: if the shape of the list changes on one side, this fails.
-        let gazetteer = Gazetteer::parse(include_bytes!("../../../cityloom_server/tests/data/places/places.json")).expect("the list is read");
+        let gazetteer = Gazetteer::parse(include_bytes!("../../../cityloom_api/tests/data/places/places.json")).expect("the list is read");
         let (found, matched) = gazetteer.search("plateau mont royal");
         assert_eq!((names(&found), matched), (vec!["Le Plateau-Mont-Royal".to_string()], 1));
         assert_eq!(found[0].area, Area::new("Le Plateau-Mont-Royal", 45.5258, -73.5982).dated("2026-04-23"));

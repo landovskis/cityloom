@@ -11,17 +11,17 @@ use std::sync::Arc;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderMap, StatusCode, header};
-use cityloom_server::accounts::{IdentityInput, IdentityView, Removal, Repo, RepoError, SessionRow, UserView};
-use cityloom_server::app::{Account, router};
-use cityloom_server::area::{self, AreaRepo, Areas, Import, Kept, Limits, Source};
-use cityloom_server::clock::FixedClock;
-use cityloom_server::config::{Config, RateLimit};
-use cityloom_server::crypto::{LookupKey, MasterKeys};
-use cityloom_server::db::PgRepo;
-use cityloom_server::fake_provider::{self, FakeLogin, FakeState, LOGIN_COOKIE, parse_form_post};
-use cityloom_server::providers::{HttpClient, Providers};
-use cityloom_server::share::{Created, ShareError, ShareRepo, Token};
-use cityloom_server::work::{Ask, Pulled, Pushed, Put, WorkError, WorkRepo};
+use cityloom_api::accounts::{IdentityInput, IdentityView, Removal, Repo, RepoError, SessionRow, UserView};
+use cityloom_api::app::{Account, router};
+use cityloom_api::area::{self, AreaRepo, Areas, Import, Kept, Limits, Source};
+use cityloom_api::clock::FixedClock;
+use cityloom_api::config::{Config, RateLimit};
+use cityloom_api::crypto::{LookupKey, MasterKeys};
+use cityloom_api::db::PgRepo;
+use cityloom_api::fake_provider::{self, FakeLogin, FakeState, LOGIN_COOKIE, parse_form_post};
+use cityloom_api::providers::{HttpClient, Providers};
+use cityloom_api::share::{Created, ShareError, ShareRepo, Token};
+use cityloom_api::work::{Ask, Pulled, Pushed, Put, WorkError, WorkRepo};
 use cityloom_streetmodel_builder::places::Position;
 use http_body_util::BodyExt;
 use sqlx::PgPool;
@@ -301,7 +301,7 @@ impl ShareRepo for NoShares {
     async fn delete(&self, _: uuid::Uuid, _: &Token, _: time::OffsetDateTime) -> Result<(), ShareError> {
         Err(ShareError::Unavailable)
     }
-    async fn purge(&self, _: time::OffsetDateTime) -> Result<cityloom_server::share::Purged, ShareError> {
+    async fn purge(&self, _: time::OffsetDateTime) -> Result<cityloom_api::share::Purged, ShareError> {
         Err(ShareError::Unavailable)
     }
 }

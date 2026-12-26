@@ -59,7 +59,7 @@ fn provider_name(slug: &str) -> Option<&'static str> {
         "google" => "Google",
         "microsoft" => "Microsoft",
         "apple" => "Apple",
-        // The server's test providers (cityloom_server/src/fake_provider.rs).
+        // The server's test providers (cityloom_api/src/fake_provider.rs).
         "fake" => "fake",
         "fake-apple" => "fake-apple",
         _ => return None,

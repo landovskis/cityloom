@@ -1,6 +1,6 @@
 // Compresses what the server sends as it is, once, at build time: a `.br` (Brotli, the best level) and a `.gz` (gzip,
 // the best level) beside each WebAssembly module, script, stylesheet and drawing under the directories it is given.
-// The server (cityloom_server/src/static_files.rs) sends the one the browser takes, so it spends no time compressing
+// The server (cityloom_api/src/static_files.rs) sends the one the browser takes, so it spends no time compressing
 // the largest files per request and they are smaller than any on-the-fly level makes them. A copy that would not be
 // smaller is not kept, and the copies of a file that is gone are removed.
 //

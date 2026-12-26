@@ -10,9 +10,9 @@ WORKDIR /app
 # What the server reads beside itself, from images of their own: each city's tiles, in web/data/, and the
 # metropolitan areas' places (`just places metro-areas`), in places/, without which it does not start.
 # scripts/deploy-tiles.sh puts their COPY lines here.
-COPY cityloom_server cityloom_server
+COPY cityloom_api cityloom_api
 COPY web web
 USER app
 ENV E2E_HOST=0.0.0.0 CACHE_CONTROL=no-cache WEB_ROOT=/app/web CITYLOOM_PLACES=/app/places
 # Railway names the port to listen on in PORT, which the server reads.
-CMD ["./cityloom_server"]
+CMD ["./cityloom_api"]

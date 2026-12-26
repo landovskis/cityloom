@@ -4,8 +4,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use cityloom_server::clock::FixedClock;
-use cityloom_server::transit::spawn_refresh;
+use cityloom_api::clock::FixedClock;
+use cityloom_api::transit::spawn_refresh;
 use cityloom_transitmodel::{Feed, LatestVersion, NewVersion, VersionMeta, retention_cutoff};
 use cityloom_transitmodel_builder::{TransitError, TransitRepo, TransitlandApi};
 use time::OffsetDateTime;

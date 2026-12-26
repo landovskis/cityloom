@@ -16,7 +16,7 @@ cityloom_library(
     name = "lib",
     compile_data = _MIGRATIONS,
     crate_features = ["test-provider"],
-    crate_name = "cityloom_server",
+    crate_name = "cityloom_api",
     hub = "crates",
     deps = [
         "//crates/streets/cityloom_streetmodel_builder:lib",
@@ -31,7 +31,7 @@ cityloom_library(
 cityloom_library(
     name = "server",
     compile_data = _MIGRATIONS,
-    crate_name = "cityloom_server",
+    crate_name = "cityloom_api",
     hub = "crates_server",
     deps = [
         "//crates/streets/cityloom_streetmodel_builder:server",
@@ -62,9 +62,9 @@ filegroup(
 )
 
 cityloom_binary(
-    name = "cityloom_server",
+    name = "cityloom_api",
     crate_features = ["test-provider"],
-    crate_name = "cityloom_server",
+    crate_name = "cityloom_api",
     hub = "crates",
     deps = [
         ":lib",
@@ -72,8 +72,8 @@ cityloom_binary(
 )
 
 cityloom_binary(
-    name = "cityloom_server_release",
-    crate_name = "cityloom_server",
+    name = "cityloom_api_release",
+    crate_name = "cityloom_api",
     hub = "crates_server",
     deps = [
         ":server",

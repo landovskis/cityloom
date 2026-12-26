@@ -1,5 +1,5 @@
 use base64::Engine;
-use cityloom_server::config::{AccountSide, Config};
+use cityloom_api::config::{AccountSide, Config};
 use zeroize::Zeroizing;
 
 fn fail(code: i32, message: impl std::fmt::Display) -> ! {
@@ -15,12 +15,12 @@ async fn main() {
     tracing_subscriber::fmt().with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| DEFAULT_LOG_FILTER.into())).init();
     let config = Config::from_lookup(&|k| std::env::var(k).ok()).unwrap_or_else(|e| fail(2, e));
     let Some(command) = std::env::args().nth(1) else {
-        if let Err(e) = cityloom_server::run(config).await {
+        if let Err(e) = cityloom_api::run(config).await {
             fail(1, format!("the server stopped: {e}"));
         }
         return;
     };
-    // `cityloom_server rewrap` or `cityloom_server rehash`: they need the account side, and so its variables.
+    // `cityloom_api rewrap` or `cityloom_api rehash`: they need the account side, and so its variables.
     let account = match &config.account {
         AccountSide::On(account) => account,
         AccountSide::Off(reason) => fail(2, reason),
@@ -34,7 +34,7 @@ async fn main() {
             Some(Zeroizing::new(key))
         }
     };
-    match cityloom_server::commands::run(&command, account, old_lookup_key).await {
+    match cityloom_api::commands::run(&command, account, old_lookup_key).await {
         Ok(done) => println!("{done}"),
         Err(e) => fail(1, e),
     }
@@ -66,9 +66,9 @@ mod tests {
         let written = sink.clone();
         let subscriber = tracing_subscriber::fmt().with_env_filter(DEFAULT_LOG_FILTER).with_writer(move || written.clone()).finish();
         tracing::subscriber::with_default(subscriber, || {
-            tracing::error!(target: "cityloom_server::area", "an area is unavailable");
-            tracing::info!(target: "cityloom_server::app", "request");
-            tracing::debug!(target: "cityloom_server::app", "a detail");
+            tracing::error!(target: "cityloom_api::area", "an area is unavailable");
+            tracing::info!(target: "cityloom_api::app", "request");
+            tracing::debug!(target: "cityloom_api::app", "a detail");
         });
         let log = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
         assert!(log.contains("an area is unavailable") && log.contains("request") && !log.contains("a detail"), "{log}");

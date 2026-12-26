@@ -185,9 +185,9 @@ jobs:
       # A positive control: the check must fail on a build with the fake provider, or its markers have drifted. The image
       # builds into its own CARGO_TARGET_DIR, so target-dir.sh says where the binary is.
       - run: |
-          cargo build --release -p cityloom_server --features test-provider
+          cargo build --release -p cityloom_api --features test-provider
           dir=$(./scripts/target-dir.sh)
-          if ./scripts/check-no-fake.sh "$dir/release/cityloom_server"; then
+          if ./scripts/check-no-fake.sh "$dir/release/cityloom_api"; then
             echo "check-no-fake.sh passed a build with the fake provider" >&2
             exit 1
           fi
@@ -238,7 +238,7 @@ jobs:
           path: |
             web/pkg
             web/vendor
-            target/e2e/cityloom_server
+            target/e2e/cityloom_api
             tests/e2e/fixtures/generated
           if-no-files-found: error
           retention-days: 1
