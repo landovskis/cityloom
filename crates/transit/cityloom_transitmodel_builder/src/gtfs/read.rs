@@ -439,7 +439,7 @@ pub(super) fn used_stops(stops: &[StopRow], used: &BTreeSet<u32>) -> Result<BTre
             let row = &stops[index as usize];
             no_nul("stops.txt", &[&row.id, &row.name])?;
             if row.lat.is_empty() || row.lon.is_empty() {
-                return Err(GtfsError::MissingCoordinates { stop_id: row.id.clone() });
+                return Err(GtfsError::MissingCoordinates { stop_id: shown(&row.id) });
             }
             let (lat, lon) = (degrees("stops.txt", &row.lat, 90.0)?, degrees("stops.txt", &row.lon, 180.0)?);
             Ok((index, Stop { id: row.id.clone(), name: row.name.clone(), lat, lon }))

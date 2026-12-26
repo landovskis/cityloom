@@ -935,5 +935,11 @@ fn every_error_shows_only_the_first_characters_of_a_long_value() {
     let mut files = Files::new();
     files.ab("WK", "T1", 6 * H);
     files.append("stops.txt", &format!("{long},One,45.0,-73.0\n{long},Two,45.0,-73.0\n"));
-    assert_eq!(files.result().err(), Some(GtfsError::Duplicate { file: "stops.txt".into(), id: short }));
+    assert_eq!(files.result().err(), Some(GtfsError::Duplicate { file: "stops.txt".into(), id: short.clone() }));
+
+    let mut files = Files::new();
+    files.ab("WK", "T1", 6 * H);
+    files.append("stops.txt", &format!("{long},Nowhere,,\n"));
+    files.append("stop_times.txt", &format!("T1,07:00:00,07:00:00,{long},3\n"));
+    assert_eq!(files.result().err(), Some(GtfsError::MissingCoordinates { stop_id: short }));
 }
