@@ -3,7 +3,8 @@
 #
 #   scripts/build.sh [--quick]
 #
-# `--quick` leaves link-time optimisation out: a faster build and a larger download, for one that nobody downloads.
+# `--quick` leaves out the single codegen unit (.bazelrc): a faster build and a larger download, for one that nobody
+# downloads.
 set -eu
 cd "$(dirname "$0")/.."
 config=release-wasm

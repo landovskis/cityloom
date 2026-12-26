@@ -34,15 +34,18 @@ build:release-server --extra_toolchains=@zig_sdk//toolchain:linux_amd64_musl
 # itself (MODULE.bazel's `opt_level`), and `--copt` does not reach it: the `cc` crate reads this variable after CFLAGS.
 build:release-server --action_env=CFLAGS_x86_64_unknown_linux_musl=-Os
 
-# `--config=release-wasm`: the site's wasm. One codegen unit: the editor is split into a crate for each feature, and with
-# the default 16 the copies of generic code each crate makes are not all merged, which grows the download. It costs
-# build time, so it is set here and not in `release`, which the server builds with too.
+# `--config=release-wasm`: the site's wasm, without `release`'s link-time optimisation, which makes the editor's download
+# (brotli) 6 % larger though the file itself is 9 % smaller. One codegen unit: the editor is split into a crate for each
+# feature, and with the default 16 the copies of generic code each crate makes are not all merged, which grows the
+# download. It costs build time, so it is set here and not in `release`, which the server builds with too.
 build:release-wasm --config=release
+build:release-wasm --@rules_rust//rust/settings:lto=off
 build:release-wasm --@rules_rust//rust/settings:codegen_units=1
 build:release-wasm --platforms=//bazel/triples:wasm
 
-# `--config=release-quick`: the site's wasm without link-time optimisation, for a build that nobody downloads.
-build:release-quick -c opt
+# `--config=release-quick`: the same with the default codegen units, a faster build for one that nobody downloads.
+build:release-quick --config=release
+build:release-quick --@rules_rust//rust/settings:lto=off
 build:release-quick --platforms=//bazel/triples:wasm
 
 # One person's own options, not in git.
