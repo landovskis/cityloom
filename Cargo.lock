@@ -632,6 +632,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "cityloom_account"
+version = "0.0.0"
+dependencies = [
+ "cityloom_archive",
+ "cityloom_shared",
+ "cityloom_shell",
+ "cityloom_sync",
+ "cityloom_ui 0.1.0",
+ "cityloom_ui 0.6.0",
+ "leptos",
+ "serde_json",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "cityloom_api"
 version = "0.1.0"
 dependencies = [
@@ -674,6 +690,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "cityloom_archive"
+version = "0.0.0"
+dependencies = [
+ "cityloom_city",
+ "cityloom_presentation",
+ "cityloom_project",
+ "cityloom_restriction",
+ "cityloom_shared",
+ "cityloom_shell",
+ "cityloom_standards",
+ "cityloom_streetsmodel",
+ "cityloom_sync",
+ "cityloom_ui 0.6.0",
+ "leptos",
+ "serde_json",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "cityloom_city"
 version = "0.0.0"
 dependencies = [
@@ -693,13 +729,16 @@ version = "2.1.0"
 dependencies = [
  "any_spawner",
  "base64 0.23.1",
+ "cityloom_account",
+ "cityloom_archive",
  "cityloom_city",
  "cityloom_junction",
+ "cityloom_map",
  "cityloom_place",
  "cityloom_presentation",
- "cityloom_report",
- "cityloom_report_pdf",
+ "cityloom_project",
  "cityloom_restriction",
+ "cityloom_share",
  "cityloom_shared",
  "cityloom_shell",
  "cityloom_standards",
@@ -707,12 +746,10 @@ dependencies = [
  "cityloom_streetsmodel",
  "cityloom_sync",
  "cityloom_timeline",
- "cityloom_ui 0.1.0",
  "cityloom_ui 0.6.0",
  "fluent-syntax",
  "js-sys",
  "leptos",
- "lopdf",
  "proc-macro2",
  "serde",
  "serde_json",
@@ -737,6 +774,34 @@ dependencies = [
  "cityloom_ui 0.6.0",
  "leptos",
  "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "cityloom_map"
+version = "0.0.0"
+dependencies = [
+ "any_spawner",
+ "cityloom_city",
+ "cityloom_junction",
+ "cityloom_place",
+ "cityloom_presentation",
+ "cityloom_project",
+ "cityloom_report",
+ "cityloom_report_pdf",
+ "cityloom_restriction",
+ "cityloom_shared",
+ "cityloom_shell",
+ "cityloom_standards",
+ "cityloom_street",
+ "cityloom_streetsmodel",
+ "cityloom_ui 0.1.0",
+ "cityloom_ui 0.6.0",
+ "js-sys",
+ "leptos",
+ "lopdf",
  "serde_json",
  "wasm-bindgen",
  "web-sys",
@@ -776,6 +841,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "cityloom_project"
+version = "0.0.0"
+dependencies = [
+ "any_spawner",
+ "cityloom_city",
+ "cityloom_place",
+ "cityloom_presentation",
+ "cityloom_restriction",
+ "cityloom_shared",
+ "cityloom_shell",
+ "cityloom_standards",
+ "cityloom_streetsmodel",
+ "cityloom_sync",
+ "cityloom_timeline",
+ "cityloom_ui 0.1.0",
+ "cityloom_ui 0.6.0",
+ "js-sys",
+ "leptos",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "cityloom_report"
 version = "0.1.0"
 dependencies = [
@@ -806,6 +896,26 @@ dependencies = [
  "cityloom_sync",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "cityloom_share"
+version = "0.0.0"
+dependencies = [
+ "cityloom_archive",
+ "cityloom_city",
+ "cityloom_presentation",
+ "cityloom_project",
+ "cityloom_restriction",
+ "cityloom_shared",
+ "cityloom_standards",
+ "cityloom_sync",
+ "cityloom_ui 0.6.0",
+ "leptos",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

@@ -1,5 +1,6 @@
 //! The large slices keep their files in `model/`, `vm/` and `view/`: at a slice's root only `mod.rs`, `i18n/` and
-//! `CLAUDE.md`, in every editor crate that has a folder of the slice.
+//! `CLAUDE.md`, in every editor crate that has a folder of the slice. And the composition root keeps no folder of
+//! production code: a slice has its own crate.
 
 use std::path::{Path, PathBuf};
 
@@ -49,6 +50,27 @@ fn layered_slices_keep_their_files_in_model_vm_and_view() {
         let found = stray_folders(guard_sources::slice_dirs(slice), slice);
         assert!(found.is_empty(), "{found:?} at a slice's root; each belongs in model/, vm/ or view/");
     }
+}
+
+/// The folders of `src`, sorted. A hidden one is the system's or an editor's.
+fn folders(src: &Path) -> Vec<String> {
+    let mut folders: Vec<String> = std::fs::read_dir(src)
+        .unwrap()
+        .map(|entry| entry.unwrap())
+        .filter(|entry| entry.path().is_dir())
+        .map(|entry| entry.file_name().into_string().unwrap())
+        .filter(|name| !name.starts_with('.'))
+        .collect();
+    folders.sort();
+    folders
+}
+
+/// Every slice has a crate of its own: the composition root's `src/` is `lib.rs`, the guards, `atlas_contract.rs` and
+/// the tests of `across/`.
+#[test]
+fn the_composition_root_holds_no_folder_but_across() {
+    let src = guard_sources::crates_dir().join("cityloom_editor/src");
+    assert_eq!(folders(&src), ["across"], "a slice goes in its own crate, crates/cityloom_<slice>");
 }
 
 /// A slice root made of `names` (a name ending in `/` is a folder), in a folder of its own under the temp dir.

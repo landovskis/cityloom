@@ -27,6 +27,11 @@ _EDITOR_CRATES = [
     "cityloom_presentation",
     "cityloom_timeline",
     "cityloom_place",
+    "cityloom_project",
+    "cityloom_archive",
+    "cityloom_share",
+    "cityloom_account",
+    "cityloom_map",
 ]
 
 # What a test that reads every editor crate's words takes as data.
