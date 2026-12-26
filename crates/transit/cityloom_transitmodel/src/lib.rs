@@ -1,8 +1,9 @@
-//! Transit data as CityLoom keeps it: the chosen feeds, their versions and how long they stay. No network, no storage.
+//! Transit data as CityLoom keeps it: the chosen feeds, their versions and how long they stay; and the transit network
+//! read from a feed. No I/O.
 use time::{Date, OffsetDateTime};
 
 pub mod schedule;
-pub use schedule::{Agency, DayKind, Pattern, Period, Route};
+pub use schedule::{Agency, DayKind, Headway, Period, Route, SampledDates, ServiceDay, ServicePattern, Stop, Timing, TransitNetwork, Trip, Weekly};
 
 /// A chosen feed: its Transitland feed id and the agency's download address.
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
