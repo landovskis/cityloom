@@ -4,7 +4,7 @@ load("@crates//:defs.bzl", crates_aliases = "aliases", crates_deps = "all_crate_
 load("@crates_server//:defs.bzl", server_aliases = "aliases", server_deps = "all_crate_deps")
 load("@crates_web//:defs.bzl", web_aliases = "aliases", web_deps = "all_crate_deps")
 load("@rules_rust//cargo:defs.bzl", "cargo_toml_env_vars")
-load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_shared_library", "rust_test")
 
 # Each hub of MODULE.bazel: the functions that list its crates.
 _HUBS = {
@@ -89,7 +89,7 @@ def _crate(name, crate_name, hub, deps, crate_features):
         "deps": third_party.all_crate_deps(normal = True, package_name = native.package_name()) + deps,
     }
 
-def cityloom_library(name, crate_name, hub, deps = [], crate_features = [], compile_data = []):
+def cityloom_library(name, crate_name, hub, deps = [], crate_features = [], compile_data = [], cdylib = False):
     """A crate of crates/ as Cargo builds it without its tests.
 
     Args:
@@ -99,6 +99,7 @@ def cityloom_library(name, crate_name, hub, deps = [], crate_features = [], comp
         deps: The crates of crates/ it depends on.
         crate_features: Its own features.
         compile_data: What it reads at compile time from outside its src/.
+        cdylib: Whether it is linked into a module of its own, as wasm-bindgen reads it, which no crate can depend on.
     """
     # What the editor's guards read of every crate of crates/ (cityloom_editor/src/guard_sources.rs): its manifest,
     # and whether it has words of its own.
@@ -114,7 +115,8 @@ def cityloom_library(name, crate_name, hub, deps = [], crate_features = [], comp
     srcs = native.glob(["src/**/*.rs"], exclude = _TEST_ONLY + _TESTING_FEATURE)
     if "testing" in crate_features:
         srcs = srcs + native.glob(_TESTING_FEATURE, allow_empty = True)
-    rust_library(
+    rule = rust_shared_library if cdylib else rust_library
+    rule(
         srcs = srcs,
         # What the sources include_str!: translations and the like. Not the notes.
         compile_data = compile_data + native.glob(

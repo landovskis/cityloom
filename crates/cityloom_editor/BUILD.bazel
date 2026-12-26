@@ -1,3 +1,4 @@
+load("@rules_rust_wasm_bindgen//:defs.bzl", "rust_wasm_bindgen")
 load("//bazel:crate.bzl", "cityloom_library", "cityloom_unit_test")
 
 cityloom_library(
@@ -27,6 +28,7 @@ cityloom_library(
 
 cityloom_library(
     name = "web",
+    cdylib = True,
     crate_name = "cityloom_editor",
     hub = "crates_web",
     deps = [
@@ -48,6 +50,21 @@ cityloom_library(
         "//crates/cityloom_street:web",
         "//crates/cityloom_sync:web",
     ],
+)
+
+# The module the pages load, and its JavaScript. `manual`: only scripts/build.sh asks for it, so that `bazel test
+# //crates/...` does not build the site's wasm and wasm-bindgen as well.
+rust_wasm_bindgen(
+    name = "bindgen",
+    bindgen_flags = [
+        "--no-typescript",
+        "--remove-name-section",
+        "--remove-producers-section",
+    ],
+    out_name = "cityloom_editor",
+    tags = ["manual"],
+    target = "web",
+    wasm_file = ":web",
 )
 
 cityloom_unit_test(
