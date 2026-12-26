@@ -417,7 +417,8 @@ pub(super) fn trips(zip: &mut Zip, routes: &[Route], shape_ids: &[String]) -> Re
     }
 }
 
-/// Splits the kept trips' rows of `stop_times.txt` into the bucket files; every row is checked.
+/// Splits the kept trips' rows of `stop_times.txt` into the bucket files; every row is checked. A row with no stop id is
+/// skipped: GTFS-Flex names a location there instead, which no pattern holds.
 pub(super) fn stop_times(zip: &mut Zip, scratch: &Path, stops: &[StopRow], trips: &Trips) -> Result<Buckets, GtfsError> {
     let t = required(zip, "stop_times.txt")?;
     let file = t.file;
@@ -425,8 +426,11 @@ pub(super) fn stop_times(zip: &mut Zip, scratch: &Path, stops: &[StopRow], trips
     let (stop, sequence) = (t.col("stop_id")?, t.col("stop_sequence")?);
     let mut buckets = Buckets::create(scratch)?;
     t.rows(|r| {
-        let times = call_times(file, cell(r, arrival), cell(r, departure))?;
         let stop_id = cell(r, stop);
+        if stop_id.is_empty() {
+            return Ok(());
+        }
+        let times = call_times(file, cell(r, arrival), cell(r, departure))?;
         let Ok(stop) = stops.binary_search_by(|known| known.id.as_str().cmp(stop_id)) else {
             return Err(GtfsError::DanglingStop { stop_id: stop_id.to_string() });
         };

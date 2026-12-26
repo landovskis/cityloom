@@ -270,6 +270,19 @@ fn refuses_a_dangling_stop_id() {
 }
 
 #[test]
+fn a_stop_time_with_a_blank_stop_id_is_skipped() {
+    let mut files = Files::new();
+    files.ab("WK", "T1", 8 * H);
+    // A GTFS-Flex row names a location in place of a stop, and gives a window in place of times.
+    files.set(
+        "stop_times.txt",
+        "trip_id,arrival_time,departure_time,stop_id,stop_sequence,location_id\n\
+         T1,08:00:00,08:00:00,A,1,\nT1,,,,2,zone\nT1,08:10:00,08:10:00,B,3,\n",
+    );
+    assert_eq!(only_pattern(&files.network()).pattern.stops, ["A", "B"]);
+}
+
+#[test]
 fn same_feed_and_date_give_the_same_answer() {
     let mut files = Files::new();
     files.set("calendar.txt", &format!("{CAL}WK,1,1,1,1,1,0,0,20260101,20261231\nSA,0,0,0,0,0,1,0,20260101,20261231\n"));

@@ -1,7 +1,7 @@
-//! Turns a GTFS feed (a zip on disk) into its transit network: the bus routes, their patterns and stops, travel times and the
-//! departures of each period. The zip is read as a stream and `stop_times.txt` is split into bucket files by trip, so
-//! memory grows with the trips, stops, patterns and shapes, not with the size of the zip or of `stop_times.txt`. It
-//! blocks, so it is run on a blocking thread.
+//! Turns a GTFS feed (a zip on disk) into its transit network: the bus routes, their patterns and stops, travel times
+//! and the departures of each period. The zip is read as a stream and `stop_times.txt` is split into bucket files by
+//! trip, so memory grows with the trips, stops, patterns and shapes, not with the size of the zip or of
+//! `stop_times.txt`. It blocks, so it is run on a blocking thread.
 use std::path::Path;
 
 use cityloom_transitmodel::TransitNetwork;
@@ -37,8 +37,9 @@ pub enum GtfsError {
     Scratch,
 }
 
-/// The transit network of the feed in the file at `zip`, with service counted on dates chosen from `from`, the day the feed
-/// was fetched. `scratch` is a directory of this call's alone; the same zip and date always give the same network.
+/// The transit network of the feed in the file at `zip`, with service counted on dates chosen from `from`, the day
+/// the feed was fetched. `scratch` is a directory of this call's alone; the same zip and date always give the same
+/// network.
 pub fn transform(zip: &Path, scratch: &Path, from: Date) -> Result<TransitNetwork, GtfsError> {
     let mut zip = read::open_zip(zip)?;
     let mut routes = read::bus_routes(&mut zip)?;
