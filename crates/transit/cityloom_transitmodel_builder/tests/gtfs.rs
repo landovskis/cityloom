@@ -381,6 +381,10 @@ fn a_duplicate_id_is_refused() {
     let mut agencies = Files::new();
     agencies.ab("WK", "T1", 8 * H).append("agency.txt", "A1,Again,http://example.test,America/Montreal\n");
     assert_eq!(agencies.result().err(), duplicate("agency.txt", "A1"));
+
+    let mut services = Files::new();
+    services.ab("WK", "T1", 8 * H).append("calendar.txt", "WK,0,0,0,0,0,1,0,20260101,20261231\n");
+    assert_eq!(services.result().err(), duplicate("calendar.txt", "WK"));
 }
 
 #[test]

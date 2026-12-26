@@ -254,9 +254,14 @@ fn weekly(zip: &mut Zip, calendar: &mut Calendar) -> Result<bool, GtfsError> {
         *col = t.col(name)?;
     }
     let (start, end) = (t.col("start_date")?, t.col("end_date")?);
+    let mut seen = HashSet::new();
     t.rows(|r| {
+        let service = cell(r, id);
+        if !seen.insert(service.to_string()) {
+            return Err(duplicate(file, service));
+        }
         let days = day_cols.map(|col| cell(r, col) == "1");
-        calendar.add_weekly(cell(r, id), days, parse_date(file, cell(r, start))?, parse_date(file, cell(r, end))?);
+        calendar.add_weekly(service, days, parse_date(file, cell(r, start))?, parse_date(file, cell(r, end))?);
         Ok(())
     })?;
     Ok(true)
@@ -417,8 +422,8 @@ pub(super) fn trips(zip: &mut Zip, routes: &[Route], shape_ids: &[String]) -> Re
     }
 }
 
-/// Splits the kept trips' rows of `stop_times.txt` into the bucket files; every row is checked. A row with no stop id is
-/// skipped: GTFS-Flex names a location there instead, which no pattern holds.
+/// Splits the kept trips' rows of `stop_times.txt` into the bucket files. A row with no stop id is
+/// skipped unchecked (GTFS-Flex names a location there instead, which no pattern holds); every other row is checked.
 pub(super) fn stop_times(zip: &mut Zip, scratch: &Path, stops: &[StopRow], trips: &Trips) -> Result<Buckets, GtfsError> {
     let t = required(zip, "stop_times.txt")?;
     let file = t.file;
