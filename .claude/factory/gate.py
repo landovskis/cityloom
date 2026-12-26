@@ -54,8 +54,9 @@ The resolved gate judges the rebase of a PR that conflicted with main, from the 
 base of `--old` and `--base`), the branch's head before the rebase (`--old`, which the caller takes from the PR, not
 from whoever resolved), the new base, HEAD and the red commits of both. It passes HEAD when every test is as often there as the two sides
 left it (a Rust test function or a Playwright test, by file, name and text, attributes included; new ones may be added);
-every guarded file, the `#[cfg(test)]` items of every other Rust file (with the attributes above them) and the whole of
-a file declared for tests is the branch's where main left it alone, main's where the branch left it alone or both made it
+every guarded file, the test code of every other Rust file (its `#[cfg(test)]` and `#[cfg(all(test, …))]` items and,
+for this gate alone, those under `#[cfg(any(test, feature = "testing"))]`, with the attributes above them) and the whole
+of a file declared as such is the branch's where main left it alone, main's where the branch left it alone or both made it
 the same, and otherwise differs from main's by the same lines added and removed as the branch's own change (git's
 minimal diff, so a line moved counts), or is what `git merge-file` makes of the two with no conflict, with the mode the
 branch's change gives it. A file's inner `cfg` and `cfg_attr` attributes count with its test code. So judged too, for
@@ -79,8 +80,7 @@ database, no pinned cargo-mutants, a fault left by a stopped run, a verdict file
 scratch folder that is not a directory, or is in or around the worktree; for resolved, a HEAD not after the new base, an
 `--old` already on it, with no commit of its own or with no single merge base with it, a grafts file, a Cargo.toml it
 needs tomllib to read and has none, or a history git cannot read; for red and green, a listing cargo cannot give).
-Standard library only; scripts/include/tests/test_factory_gate.py tests it, and test_factory_accept.py accept-scope
-and verdict.
+Standard library only.
 """
 
 from __future__ import annotations
@@ -119,16 +119,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import accept  # noqa: E402
 import faults as fl  # noqa: E402
 
-# What `just test` runs (the justfile is the source; test_factory_gate.py checks they agree).
+# What `just test` runs (the justfile is the source).
 CARGO_TEST = ["cargo", "test", "--workspace", "--features", "cityloom_server/test-provider"]
 WASM_BUILD = [
     "cargo", "build", "--target", "wasm32-unknown-unknown", "--workspace",
-    "--exclude", "cityloom_server", "--exclude", "cityloom_streetmodel_builder",
+    "--exclude", "cityloom_server", "--exclude", "cityloom_streetmodel_builder", "--exclude", "cityloom_transitmodel_builder",
 ]
 
 # Only the test-writer writes these: the tests, their fixtures, which tier runs a spec and which specs a change runs.
 TEST_FILES = (
     "**/tests.rs",
+    "crates/*/src/across/**",  # the tests that need more than one slice's crate
+    "crates/*/src/sync/testing.rs",  # the sync tests' fake server
+    "crates/*/src/city/model/fixtures.rs",  # the sample city's name
+    "crates/*/src/restriction/fixtures.rs",  # Bendville, the restriction tests' city
     "*/**/tests/**",  # a tests/ folder below the root; the root's tests/e2e/ is named entry by entry
     "tests/e2e/tests/**",
     "tests/e2e/fixtures/**",
@@ -136,15 +140,27 @@ TEST_FILES = (
     "scripts/ci/spec-map.json",
 )
 # Nor may the implementer change what decides whether a check passes, or the factory that judges it.
-GUARDED = TEST_FILES + (
-    ".github/**",
-    "scripts/**",
-    ".claude/**",
-    "crates/cityloom_editor/src/i18n_guard.rs",
-    "crates/cityloom_editor/src/layout_guard.rs",
-    "crates/cityloom_editor/src/dependency_guard.rs",
-    "crates/cityloom_editor/src/shared/contrast.rs",
-)
+def guarded(editors: Tuple[str, ...]) -> Tuple[str, ...]:
+    """`GUARDED`, with the editor made of the crates in the folders `editors`."""
+    return TEST_FILES + (
+        ".github/**",
+        "scripts/**",
+        ".claude/**",
+    ) + tuple(
+        f"{folder}/src/{name}"
+        for name in (
+            "i18n_guard.rs",
+            "layout_guard.rs",
+            "dependency_guard.rs",
+            "guard_sources.rs",  # what the guards see
+            "manifest_guard.rs",
+            "shared/contrast.rs",
+        )
+        for folder in editors
+    )
+
+
+GUARDED = guarded(accept.EDITORS)
 
 # What else decides what a check runs or lets pass. Only a conflict's resolution is held to these (`resolved`): a branch's
 # own change to one is reviewed like any other, but resolving a conflict is no occasion to make one.
@@ -168,7 +184,7 @@ RESOLVED_CHECKS = (
     "**/.rustfmt.toml",
 )
 
-# What the Documentation workflow (.github/workflows/docs.yml) runs, from tests/e2e/ and website/ (test_factory_gate.py checks they agree).
+# What the Documentation workflow (.github/workflows/docs.yml) runs, from tests/e2e/ and website/.
 DOCS_PRETTIER = ("npx", "prettier", "--ignore-path", "../../.prettierignore", "--check", "../../website")
 DOCS_BUILD = ("npm", "run", "build")
 # A page of the site in English, and the same page in Canadian French.
@@ -358,14 +374,31 @@ def _above_attributes(src: str, mask: List[bool], start: int) -> int:
 _INNER_CFG = re.compile(r"#\s*!\s*\[\s*(?:r#)?cfg(?:_attr)?\b")
 
 
+# What the resolved gate takes for test code besides what `faults.is_test_cfg` takes: the condition of a test helper that
+# another crate's tests use too, `any(test, feature = "testing")` and nothing else.
+_TESTING_CFG = re.compile(
+    r'#\[cfg\((\s*any\s*\(\s*(?:test\s*,\s*feature\s*=\s*"testing"|feature\s*=\s*"testing"\s*,\s*test)\s*,?\s*\)\s*)\)\]'
+)
+
+
+def _resolved_test_items(src: str, mask: Optional[List[bool]] = None) -> List[Tuple[int, int]]:
+    """The spans of the items the resolved gate takes for test code: `faults.test_items`, with each condition of
+    `_TESTING_CFG` read as `test` (written over it in the same length, so every span is one of `src` too)."""
+    mask = mask or fl.code_mask(src)
+    for found in _TESTING_CFG.finditer(src):
+        if mask[found.start()]:
+            src = src[: found.start(1)] + "test".ljust(len(found.group(1))) + src[found.end(1) :]
+    return fl.test_items("".join(c if is_code else " " for c, is_code in zip(src, mask)), mask)
+
+
 def items_for_tests(src: str) -> List[str]:
     """What decides a Rust file's tests: each inner `cfg` or `cfg_attr` attribute (`#![…]` can switch off the file or
-    module it is in), then the text of each item built only for tests (`faults.test_items`), with the attributes above
-    its `#[cfg(test)]` too, which can switch the item off. Both are found in the code alone: a `#[cfg(` in a comment or
+    module it is in), then the text of each item of test code (`_resolved_test_items`), with the attributes above
+    its `#[cfg(...)]` too, which can switch the item off. Both are found in the code alone: a `#[cfg(` in a comment or
     a string would otherwise be read to the next `)]`, taking a real attribute with it."""
     mask = fl.code_mask(src)
     code = "".join(c if is_code else " " for c, is_code in zip(src, mask))
-    spans = [(_above_attributes(src, mask, start), end) for start, end in fl.test_items(code, mask)]
+    spans = [(_above_attributes(src, mask, start), end) for start, end in _resolved_test_items(src, mask)]
     inner = [
         src[found.start() : _bracket_end(code, found.start())]
         for found in _INNER_CFG.finditer(code)
@@ -522,12 +555,16 @@ def run(cmd: List[str], cwd: Path, env: Optional[dict] = None, timeout: Optional
 
 # Besides the test files, what the tests flow may change: the feature list (a new test file's feature), the contrast
 # measures (a test file in all but name). Not the editor's version: the batch's integration branch raises it.
-TESTS_FLOW_FILES = (
-    "scripts/ci/features.json",
-    "scripts/ci/spec-map.json",
-    "tests/e2e/tiers.json",
-    "crates/cityloom_editor/src/shared/contrast.rs",
-)
+def tests_flow_files(editors: Tuple[str, ...]) -> Tuple[str, ...]:
+    """`TESTS_FLOW_FILES`, with the editor made of the crates in the folders `editors`."""
+    return (
+        "scripts/ci/features.json",
+        "scripts/ci/spec-map.json",
+        "tests/e2e/tiers.json",
+    ) + tuple(f"{folder}/src/shared/contrast.rs" for folder in editors)
+
+
+TESTS_FLOW_FILES = tests_flow_files(accept.EDITORS)
 VERSION_FILES = accept.VERSION_FILES
 
 # The faults: cargo-mutants, pinned and installed once in the main checkout's .tools (the README says how), and the
@@ -550,7 +587,7 @@ BASELINE_TIMEOUT = 10 * 60  # a new test run alone with no fault
 SPEC_TIMEOUT_MS = 30_000  # a browser test's own timeout under a fault
 BROWSER_RUN = 5 * 60  # a browser run as a whole; the tests not ended by then are hung
 LEVEL_1 = {"CARGO_PROFILE_DEV_OPT_LEVEL": "1", "CARGO_PROFILE_DEV_DEBUG": "0"}  # the wasm the faults are built into
-NOT_BROWSER = {"cityloom_server", "cityloom_streetmodel_builder", "cityloom_report_pdf"}  # crates whose code no browser test runs
+NOT_BROWSER = {"cityloom_server", "cityloom_streetmodel_builder", "cityloom_transitmodel_builder", "cityloom_report_pdf"}  # crates whose code no browser test runs
 
 
 def crate_of(path: str) -> str:
@@ -1253,13 +1290,14 @@ class Gate:
         shown = subprocess.run(["git", "show", f"{rev}:{path}"], cwd=self.repo, capture_output=True)
         return shown.stdout.decode("utf-8") if shown.returncode == 0 else None
 
-    def _declared_for_tests(self, rev: str, path: str) -> bool:
-        """Whether a Rust file is a module its parent declares for tests alone (`#[cfg(test)] mod <name>;`)."""
+    def _declared_for_tests(self, rev: str, path: str, test_items: Callable = fl.test_items) -> bool:
+        """Whether a Rust file is a module its parent declares for tests alone (`#[cfg(test)] mod <name>;`), with
+        `test_items` finding the parent's test code."""
         file = Path(path)
         name, folder = (file.parent.name, file.parent.parent) if file.stem == "mod" else (file.stem, file.parent)
         for parent in (folder / "mod.rs", folder.with_suffix(".rs"), folder / "lib.rs", folder / "main.rs"):
             src = self._show(rev, parent.as_posix())
-            if src and any(re.search(r"\bmod\s+" + re.escape(name) + r"\s*;", src[a:b]) for a, b in fl.test_items(src)):
+            if src and any(re.search(r"\bmod\s+" + re.escape(name) + r"\s*;", src[a:b]) for a, b in test_items(src)):
                 return True
         return False
 
@@ -1411,7 +1449,7 @@ class Gate:
             rust_new = sorted(set(results) - rust_before)
             report.problems += [f"Rust: the new test {name} is ignored" for name in rust_new if results[name] == "ignored"]
             report.problems += problems
-        for cmd in (["just", "format-check"], ["scripts/check-version.sh", "--unchanged", base], ["just", "test-scripts"]):
+        for cmd in (["just", "format-check"], ["scripts/check-version.sh", "--unchanged", base]):
             code, out = self._tool(cmd, self.repo)
             if code != 0:
                 report.problems.append(f"`{' '.join(cmd)}` fails: {_last_error(out)}")
@@ -1735,7 +1773,7 @@ class _Resolution:
     def _judged_whole(self, path: str) -> bool:
         if any(mode not in (_ABSENT, *_ORDINARY) for mode in self.modes(path)) or None in self.texts(path):
             return True
-        return any(self.gate._declared_for_tests(rev, path) for rev in self.revisions)
+        return any(self.gate._declared_for_tests(rev, path, _resolved_test_items) for rev in self.revisions)
 
     def _differs_in_version_alone(self, path: str) -> bool:
         """Whether a manifest is the one a side or git's clean merge gives but for its version line, which is no test

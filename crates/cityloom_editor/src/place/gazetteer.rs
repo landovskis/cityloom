@@ -1,5 +1,5 @@
 //! The places a project can be made in, found by typing part of a name: the pre-built cities and the list of the
-//! region's places the server gives. Pure, so it is tested without a network.
+//! metropolitan areas' places the server gives. Pure, so it is tested without a network.
 
 use serde::Deserialize;
 
@@ -24,6 +24,9 @@ pub struct Found {
     pub province: &'static str,
 }
 
+/// The provinces and territories, by their postal abbreviations.
+const PROVINCES: [&str; 13] = ["AB", "BC", "MB", "NB", "NL", "NS", "NT", "NU", "ON", "PE", "QC", "SK", "YT"];
+
 /// The list as the server gives it; what else it holds is passed over.
 #[derive(Deserialize)]
 struct List {
@@ -44,6 +47,8 @@ struct Listed {
     near: Option<String>,
     /// The pre-built city that holds it: its streets are in that city's tiles.
     city: Option<String>,
+    /// The province it lies in.
+    province: String,
 }
 
 /// A place as a search looks at it.
@@ -91,6 +96,7 @@ impl Gazetteer {
             if place.city.as_deref().and_then(metro).is_some_and(|city| key(city.id) == key(&place.name)) {
                 continue;
             }
+            let province = PROVINCES.iter().find(|p| **p == place.province).ok_or_else(|| format!("{:?}", place.province))?;
             let shown = shown_name(&place.name, &place.names);
             let name = key(&shown);
             let others = std::iter::once(&place.name).chain(&place.names).map(|other| key(other)).collect();
@@ -118,8 +124,7 @@ impl Gazetteer {
                     kind: kind.map(Said::new),
                     near: place.near,
                     area,
-                    // The list is of the places of Quebec.
-                    province: "QC",
+                    province,
                 },
             });
         }
@@ -167,10 +172,19 @@ fn shown_name(name: &str, others: &[String]) -> String {
 }
 
 /// A name, or what is typed, as the two are compared: folded, `œ` as `oe`, its words one space apart, `st` and `ste`
-/// written out. Apostrophes, hyphens, dashes, slashes, parentheses and periods are between words as spaces are.
+/// written out. Apostrophes, hyphens, dashes, slashes, parentheses and periods are between words as spaces are, but the
+/// apostrophe of an English possessive is left out: `John's` is `johns`, as people type it.
 fn key(text: &str) -> String {
-    fold(text)
-        .replace('œ', "oe")
+    let folded = fold(text).replace('œ', "oe");
+    let mut words = String::with_capacity(folded.len());
+    let mut chars = folded.chars().peekable();
+    while let Some(c) = chars.next() {
+        let possessive = c == '\'' && chars.peek() == Some(&'s') && !chars.clone().nth(1).is_some_and(char::is_alphanumeric);
+        if !possessive {
+            words.push(c);
+        }
+    }
+    words
         .split(|c: char| c.is_whitespace() || matches!(c, '\'' | '-' | '–' | '/' | '(' | ')' | '.'))
         .filter(|word| !word.is_empty())
         .map(|word| match word {
@@ -188,28 +202,28 @@ mod tests {
     use crate::shared::i18n::Locale;
 
     const LIST: &str = r#"{"data":"2026-04-23","places":[
-        {"name":"Montréal","kind":"city","lat":45.5032,"lon":-73.5698,"city":"montreal"},
-        {"name":"Montréal-Ouest","kind":"town","lat":45.4534,"lon":-73.6470,"near":"Côte-Saint-Luc","city":"montreal"},
-        {"name":"Rimouski-Est","kind":"neighbourhood","lat":48.4700,"lon":-68.4900,"near":"Rimouski"},
-        {"name":"Rimouski","kind":"city","lat":48.4502,"lon":-68.5300},
-        {"name":"Trois-Rivières","kind":"city","lat":46.3432,"lon":-72.5433},
-        {"name":"L’Ancienne-Lorette","kind":"town","lat":46.7936,"lon":-71.3551,"near":"Québec"},
-        {"name":"Saint-Georges","kind":"quarter","lat":49.2404,"lon":-68.1497,"near":"Baie-Comeau"},
-        {"name":"Saint-Georges","kind":"suburb","lat":46.6237,"lon":-72.6577,"near":"Shawinigan"},
-        {"name":"Saint-Georges","kind":"city","lat":46.1230,"lon":-70.6720},
-        {"name":"Saint-Georges","kind":"neighbourhood","lat":48.5672,"lon":-71.6713,"near":"Alma"},
-        {"name":"Sainte-Adèle","kind":"town","lat":45.9501,"lon":-74.1300},
-        {"name":"Knowlton","kind":"neighbourhood","lat":45.2165,"lon":-72.5103,"near":"Lac-Brome"},
-        {"name":"Knowlton","kind":"village","lat":45.2192,"lon":-72.5085,"near":"Lac-Brome"},
-        {"name":"Twin","kind":"hamlet","lat":46.0,"lon":-72.0},
-        {"name":"Twin","kind":"islet","lat":46.0,"lon":-72.0,"population":3},
-        {"name":"Sacré-Cœur","kind":"municipality","lat":48.2300,"lon":-69.8000},
-        {"name":"Chauveau (Sainte-Foy)","kind":"neighbourhood","lat":46.7700,"lon":-71.3000},
-        {"name":"Université du Québec à Chicoutimi (UQAC)","kind":"neighbourhood","lat":48.4200,"lon":-71.0500},
-        {"name":"Saint-Ange/Saint-Denis","kind":"neighbourhood","lat":46.7500,"lon":-71.3600},
-        {"name":"Le Gendre–Chaudière","kind":"neighbourhood","lat":46.7400,"lon":-71.3700},
-        {"name":"St-Cyr","kind":"hamlet","lat":45.7000,"lon":-72.3000},
-        {"name":"ᐃᓄᒃᔪᐊᒃ Inukjuak","kind":"village","lat":58.4540,"lon":-78.1030}
+        {"name":"Montréal","kind":"city","lat":45.5032,"lon":-73.5698,"city":"montreal","province":"QC"},
+        {"name":"Montréal-Ouest","kind":"town","lat":45.4534,"lon":-73.6470,"near":"Côte-Saint-Luc","city":"montreal","province":"QC"},
+        {"name":"Rimouski-Est","kind":"neighbourhood","lat":48.4700,"lon":-68.4900,"near":"Rimouski","province":"QC"},
+        {"name":"Rimouski","kind":"city","lat":48.4502,"lon":-68.5300,"province":"QC"},
+        {"name":"Trois-Rivières","kind":"city","lat":46.3432,"lon":-72.5433,"province":"QC"},
+        {"name":"L’Ancienne-Lorette","kind":"town","lat":46.7936,"lon":-71.3551,"near":"Québec","province":"QC"},
+        {"name":"Saint-Georges","kind":"quarter","lat":49.2404,"lon":-68.1497,"near":"Baie-Comeau","province":"QC"},
+        {"name":"Saint-Georges","kind":"suburb","lat":46.6237,"lon":-72.6577,"near":"Shawinigan","province":"QC"},
+        {"name":"Saint-Georges","kind":"city","lat":46.1230,"lon":-70.6720,"province":"QC"},
+        {"name":"Saint-Georges","kind":"neighbourhood","lat":48.5672,"lon":-71.6713,"near":"Alma","province":"QC"},
+        {"name":"Sainte-Adèle","kind":"town","lat":45.9501,"lon":-74.1300,"province":"QC"},
+        {"name":"Knowlton","kind":"neighbourhood","lat":45.2165,"lon":-72.5103,"near":"Lac-Brome","province":"QC"},
+        {"name":"Knowlton","kind":"village","lat":45.2192,"lon":-72.5085,"near":"Lac-Brome","province":"QC"},
+        {"name":"Twin","kind":"hamlet","lat":46.0,"lon":-72.0,"province":"QC"},
+        {"name":"Twin","kind":"islet","lat":46.0,"lon":-72.0,"population":3,"province":"QC"},
+        {"name":"Sacré-Cœur","kind":"municipality","lat":48.2300,"lon":-69.8000,"province":"QC"},
+        {"name":"Chauveau (Sainte-Foy)","kind":"neighbourhood","lat":46.7700,"lon":-71.3000,"province":"QC"},
+        {"name":"Université du Québec à Chicoutimi (UQAC)","kind":"neighbourhood","lat":48.4200,"lon":-71.0500,"province":"QC"},
+        {"name":"Saint-Ange/Saint-Denis","kind":"neighbourhood","lat":46.7500,"lon":-71.3600,"province":"QC"},
+        {"name":"Le Gendre–Chaudière","kind":"neighbourhood","lat":46.7400,"lon":-71.3700,"province":"QC"},
+        {"name":"St-Cyr","kind":"hamlet","lat":45.7000,"lon":-72.3000,"province":"QC"},
+        {"name":"ᐃᓄᒃᔪᐊᒃ Inukjuak","kind":"village","lat":58.4540,"lon":-78.1030,"province":"QC"}
     ]}"#;
 
     fn list() -> Gazetteer {
@@ -217,7 +231,7 @@ mod tests {
     }
 
     fn words(said: &Said, locale: Locale) -> String {
-        crate::place::say_now(&crate::i18n_for(locale), said)
+        crate::place::say_now(&crate::shared::testing::i18n_for(locale), said)
     }
 
     fn names(found: &[Found]) -> Vec<String> {
@@ -309,7 +323,7 @@ mod tests {
     #[test]
     fn how_the_name_matches_counts_before_the_kind_and_the_name_before_the_place_in_the_list() {
         let places = [("Grand Lac", "city"), ("Lac Vert", "hamlet"), ("Lac Bleu", "hamlet"), ("Lachute", "city"), ("Lac", "hamlet")]
-            .map(|(name, kind)| format!(r#"{{"name":"{name}","kind":"{kind}","lat":46.0,"lon":-72.0}}"#));
+            .map(|(name, kind)| format!(r#"{{"name":"{name}","kind":"{kind}","lat":46.0,"lon":-72.0,"province":"QC"}}"#));
         let json = format!(r#"{{"data":"2026-04-23","places":[{}]}}"#, places.join(","));
         let found = Gazetteer::parse(json.as_bytes()).unwrap().search("lac").0;
         assert_eq!(names(&found), ["Lac", "Lachute", "Lac Bleu", "Lac Vert", "Grand Lac"]);
@@ -318,9 +332,9 @@ mod tests {
     #[test]
     fn a_place_is_found_by_any_of_its_names_ranked_by_the_best() {
         let places = [
-            r#"{"name":"Québec","kind":"city","lat":46.8,"lon":-71.2,"names":["Quebec","Ville de Québec","Quebec City"]}"#,
-            r#"{"name":"Quebec Ouest","kind":"hamlet","lat":46.0,"lon":-72.0}"#,
-            r#"{"name":"Ancien Fort","kind":"hamlet","lat":46.1,"lon":-72.0,"names":["Vieux-Quebec"]}"#,
+            r#"{"name":"Québec","kind":"city","lat":46.8,"lon":-71.2,"names":["Quebec","Ville de Québec","Quebec City"],"province":"QC"}"#,
+            r#"{"name":"Quebec Ouest","kind":"hamlet","lat":46.0,"lon":-72.0,"province":"QC"}"#,
+            r#"{"name":"Ancien Fort","kind":"hamlet","lat":46.1,"lon":-72.0,"names":["Vieux-Quebec"],"province":"QC"}"#,
         ];
         let json = format!(r#"{{"data":"2026-04-23","places":[{}]}}"#, places.join(","));
         let gazetteer = Gazetteer::parse(json.as_bytes()).unwrap();
@@ -337,9 +351,9 @@ mod tests {
     fn a_name_with_no_latin_letter_is_shown_after_the_first_of_the_others_that_has_one() {
         // The list gives the French name first, then the English one, then the rest.
         let places = [
-            r#"{"name":"ᑰᑦᔪᐊᖅ","kind":"village","lat":58.1,"lon":-68.4,"names":["ᑰᔾᔪᐊᖅ","Kuujjuaq","Fort Chimo"]}"#,
-            r#"{"name":"ᓇᖏᐊᕐᓇᑐᓕᒃ","kind":"hamlet","lat":59.0,"lon":-70.0}"#,
-            r#"{"name":"ᐃᓄᒃᔪᐊᒃ Inukjuak","kind":"village","lat":58.45,"lon":-78.1,"names":["Port Harrison"]}"#,
+            r#"{"name":"ᑰᑦᔪᐊᖅ","kind":"village","lat":58.1,"lon":-68.4,"names":["ᑰᔾᔪᐊᖅ","Kuujjuaq","Fort Chimo"],"province":"QC"}"#,
+            r#"{"name":"ᓇᖏᐊᕐᓇᑐᓕᒃ","kind":"hamlet","lat":59.0,"lon":-70.0,"province":"QC"}"#,
+            r#"{"name":"ᐃᓄᒃᔪᐊᒃ Inukjuak","kind":"village","lat":58.45,"lon":-78.1,"names":["Port Harrison"],"province":"QC"}"#,
         ];
         let json = format!(r#"{{"data":"2026-04-23","places":[{}]}}"#, places.join(","));
         let gazetteer = Gazetteer::parse(json.as_bytes()).unwrap();
@@ -362,10 +376,19 @@ mod tests {
     }
 
     #[test]
+    fn a_possessive_s_is_part_of_its_word() {
+        let json = r#"{"data":"2026-04-23","places":[{"name":"St. John's","kind":"city","lat":47.5615,"lon":-52.7126,"province":"NL"}]}"#;
+        let gazetteer = Gazetteer::parse(json.as_bytes()).unwrap();
+        for typed in ["st john", "st johns", "st. john's", "St John’s", "saint john's", "johns"] {
+            assert_eq!(gazetteer.search(typed).1, 1, "{typed}");
+        }
+    }
+
+    #[test]
     fn the_lists_entry_of_a_pre_built_city_is_left_out_and_another_place_of_that_name_stays() {
         let places = [("MONTREAL", Some("montreal")), ("Montréal", None), ("Montréal", Some("toronto")), ("Toronto", Some("toronto"))].map(|(name, city)| {
             let city = city.map(|city| format!(r#","city":"{city}""#)).unwrap_or_default();
-            format!(r#"{{"name":"{name}","kind":"hamlet","lat":46.0,"lon":-72.0{city}}}"#)
+            format!(r#"{{"name":"{name}","kind":"hamlet","lat":46.0,"lon":-72.0,"province":"QC"{city}}}"#)
         });
         let json = format!(r#"{{"data":"2026-04-23","places":[{}]}}"#, places.join(","));
         let gazetteer = Gazetteer::parse(json.as_bytes()).unwrap();
@@ -437,8 +460,27 @@ mod tests {
     }
 
     #[test]
+    fn a_place_has_the_lists_province() {
+        let json = br#"{"data":"2026-04-23","places":[
+            {"name":"Vanier","kind":"neighbourhood","lat":45.4386,"lon":-75.6630,"near":"Ottawa","province":"ON"},
+            {"name":"Hull","kind":"neighbourhood","lat":45.4287,"lon":-75.7130,"near":"Gatineau","province":"QC"}]}"#;
+        let gazetteer = Gazetteer::parse(json).unwrap();
+        let province = |text: &str| gazetteer.search(text).0.remove(0).province;
+        assert_eq!((province("vanier"), province("hull"), province("toronto"), province("montreal")), ("ON", "QC", "ON", "QC"));
+    }
+
+    #[test]
+    fn a_list_without_a_province_of_canada_is_refused() {
+        for province in [r#","province":"ZZ""#, ""] {
+            let json = format!(r#"{{"data":"2026-04-23","places":[{{"name":"Truro","kind":"town","lat":45.36,"lon":-63.28{province}}}]}}"#);
+            let error = Gazetteer::parse(json.as_bytes()).err().unwrap();
+            assert!(error.contains("province") || error.contains("ZZ"), "{error}");
+        }
+    }
+
+    #[test]
     fn at_most_eight_places_are_shown_and_all_that_match_are_counted() {
-        let places: Vec<String> = (0..12).map(|i| format!(r#"{{"name":"Lac {i:02}","kind":"hamlet","lat":46.0,"lon":-72.0}}"#)).collect();
+        let places: Vec<String> = (0..12).map(|i| format!(r#"{{"name":"Lac {i:02}","kind":"hamlet","lat":46.0,"lon":-72.0,"province":"QC"}}"#)).collect();
         let json = format!(r#"{{"data":"2026-04-23","places":[{}]}}"#, places.join(","));
         let (found, matched) = Gazetteer::parse(json.as_bytes()).unwrap().search("lac");
         assert_eq!((found.len(), matched), (SHOWN, 12));
@@ -454,7 +496,7 @@ mod tests {
     #[test]
     fn each_kind_of_place_is_named_in_both_languages() {
         let kinds = ["city", "town", "village", "hamlet", "neighbourhood", "suburb", "quarter", "municipality"];
-        let places: Vec<String> = kinds.iter().map(|kind| format!(r#"{{"name":"x {kind}","kind":"{kind}","lat":46.0,"lon":-72.0}}"#)).collect();
+        let places: Vec<String> = kinds.iter().map(|kind| format!(r#"{{"name":"x {kind}","kind":"{kind}","lat":46.0,"lon":-72.0,"province":"QC"}}"#)).collect();
         let json = format!(r#"{{"data":"2026-04-23","places":[{}]}}"#, places.join(","));
         let gazetteer = Gazetteer::parse(json.as_bytes()).unwrap();
         for kind in kinds {

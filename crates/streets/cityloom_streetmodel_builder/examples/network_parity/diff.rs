@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use cityloom_model::{Control, Frame, Junction, Lane, Network, NodeId, Point, Provenance, Road, RoadId, SourceWay, Zone};
+use cityloom_streetsmodel::{Control, Frame, Junction, Lane, Network, NodeId, Point, Provenance, Road, RoadId, SourceWay, Zone};
 
 /// What about a place differs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -50,7 +50,7 @@ pub struct Report {
 
 /// `after` against `before`. Roads and junctions are matched by the OSM ways and nodes they were made from, so neither
 /// their order nor the network's own numbers matter; positions and lengths may be `tolerance_m` apart. Two things are
-/// left to `stale`, since `cityloom_model` works them out from what is compared: the corridors and the lanes' shapes. A
+/// left to `stale`, since `cityloom_streetsmodel` works them out from what is compared: the corridors and the lanes' shapes. A
 /// node no road meets is left out, as the editor leaves it out.
 ///
 /// `Network`, `Road`, `Zone`, `Lane` and `Junction` are taken apart field by field: a field one of them gains does not
@@ -81,7 +81,7 @@ pub fn frames(before: &Frame, after: &Frame, tolerance_m: f64) -> Option<Differe
     (!same).then(|| Difference { kind: Kind::Frame, place: "the network".into(), detail: format!("was {before:?}, is {after:?}") })
 }
 
-/// What of `network` is not what `cityloom_model` works out of the rest of it: the corridors and the lanes' shapes.
+/// What of `network` is not what `cityloom_streetsmodel` works out of the rest of it: the corridors and the lanes' shapes.
 pub fn stale(network: &Network) -> Vec<Difference> {
     let mut again = network.clone();
     again.roads.iter_mut().for_each(Road::lay_out_lanes);
@@ -393,7 +393,7 @@ fn road_words((ways, [a, b]): &RoadPlace, road: &Road) -> String {
 
 #[cfg(test)]
 mod tests {
-    use cityloom_model::{BufferType, Coordinate, Direction, Edge, Hours, LaneKind, NodeRef, RoadType, WayRef, Window};
+    use cityloom_streetsmodel::{BufferType, Coordinate, Direction, Edge, Hours, LaneKind, NodeRef, RoadType, WayRef, Window};
 
     use super::*;
 

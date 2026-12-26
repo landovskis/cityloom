@@ -108,22 +108,6 @@ fn a_carriageway_turned_round_in_the_merge_keeps_its_two_way_track_two_way() {
 const PLATEAU: &[u8] = include_bytes!("data/plateau.osm");
 
 #[test]
-fn an_import_can_be_clipped_to_a_box_and_keeps_only_what_lies_in_it() {
-    let all = import(PLATEAU).unwrap();
-    // 150 m either way of the middle of the extract (45.5261, -73.5978)
-    let (lat, lon): (f64, f64) = (45.5261, -73.5978);
-    let (dlat, dlon) = (150.0 / 111_320.0, 150.0 / (111_320.0 * lat.to_radians().cos()));
-    let clipped = importer::import_in(PLATEAU, Some([lat - dlat, lon - dlon, lat + dlat, lon + dlon])).unwrap();
-    assert!(clipped.roads.len() > 10, "{} roads", clipped.roads.len());
-    assert!(clipped.roads.len() < all.roads.len() / 2, "{} of {}", clipped.roads.len(), all.roads.len());
-    // nothing lies far outside the box: the data's own corner is 400 m away, the box 150 m
-    let (min_x, max_x) = clipped.junctions.iter().fold((f64::MAX, f64::MIN), |(a, b), n| (a.min(n.position.x_m()), b.max(n.position.x_m())));
-    assert!(max_x - min_x < 400.0, "{} m wide", max_x - min_x);
-    // no box is the same as `import`
-    assert_eq!(importer::import_in(PLATEAU, None).unwrap(), all);
-}
-
-#[test]
 fn a_street_with_no_sidewalk_tags_gets_a_sidewalk_on_each_side() {
     use importer::{Direction, LaneKind};
     let net = import(CROSSING).unwrap();
@@ -740,4 +724,11 @@ fn a_painted_buffer_is_a_buffer_in_the_network_and_one_of_no_width_is_not_there(
     let lanes: Vec<_> = net.roads[0].base_lanes().iter().map(|l| (l.kind, l.buffer_type, l.width_m)).collect();
     let (bike, driving) = ((LaneKind::Bike, None, 1.5), (LaneKind::Driving, None, 3.0));
     assert_eq!(lanes, [bike, (LaneKind::Buffer, Some(BufferType::Stripes), 1.0), driving, driving, bike]);
+}
+
+#[test]
+fn the_whole_kreuzbergs_frame_holds_the_areas_centre() {
+    let (_, frame) = importer::import_whole(include_bytes!("data/kreuzberg.osm")).expect("the extract reads");
+    let (lat, lon) = (52.5010, 13.4235);
+    assert!(frame.south < lat && lat < frame.north && frame.west < lon && lon < frame.east, "{frame:?}");
 }

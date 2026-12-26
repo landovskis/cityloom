@@ -7,13 +7,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use cityloom_model::{Frame, NetworkTile};
 use cityloom_streetmodel_builder::archive::read_index;
 use cityloom_streetmodel_builder::city::{self, City};
 use cityloom_streetmodel_builder::commands::{self, PackArgs};
 use cityloom_streetmodel_builder::metro_index::{Grid, index_json, short_checksum};
 use cityloom_streetmodel_builder::prepare::{self, PrepareArgs, PrepareJob};
 use cityloom_streetmodel_builder::tiles::{self, Margin, TilesJob};
+use cityloom_streetsmodel::{Frame, NetworkTile};
 use sha2::{Digest, Sha256};
 use support::{MONTREAL_GRID, MONTREAL_MARGIN, Reply, TESTVILLE, calls, city_named, fake_tool, quiet_progress, serve, write_city};
 use tempfile::TempDir;
@@ -77,6 +77,11 @@ fn refused(text: &str, field: &str) {
 fn refused_by_parser(text: &str, shown: &str) {
     let said = refusal_of("testville", text);
     assert!(said.contains(shown), "{said:?} does not show {shown}: {text}");
+}
+
+/// testville's config with `line` among its top-level keys.
+fn set_top(line: &str) -> String {
+    TESTVILLE.replace("\n[grid]", &format!("{line}\n\n[grid]"))
 }
 
 fn accepted(text: &str) {
@@ -177,6 +182,7 @@ fn montreals_config_makes_the_tiles_and_index_of_the_literal_grid_and_margin() {
     let grid = city.grid.grid();
     let job = TilesJob {
         source: &source,
+        more: &[],
         work: &work,
         out: &out,
         osmium: &osmium,
@@ -500,7 +506,7 @@ fn a_margin_is_measured_at_the_grids_most_poleward_edge() {
 
 #[test]
 fn the_reach_is_the_editors() {
-    assert_eq!(tiles::AREA_REACH_M, cityloom_editor::shared::area::HALF_M);
+    assert_eq!(tiles::AREA_REACH_M, cityloom_shared::shared::area::HALF_M);
 }
 
 // ---- each city's own files ----
@@ -679,6 +685,110 @@ fn two_cities_with_one_tiles_folder_are_refused() {
         let error = job(root, id).err().unwrap_or_else(|| panic!("{id} would overwrite {other}'s tiles"));
         assert!(error.starts_with(&format!("{}: tiles: ", path(id))), "{error}");
         assert!(error.contains(&path(other)), "{error}");
+    }
+}
+
+// ---- cities whose tiles are not made ahead of time ----
+
+#[test]
+fn a_city_is_pre_built_unless_its_file_says_not() {
+    let load = |text: &str| {
+        let dir = testville();
+        write_city(dir.path(), "testville", text);
+        city::load(dir.path(), "testville").unwrap()
+    };
+    assert!(load(TESTVILLE).prebuilt);
+    assert!(!load(&set_top("prebuilt = false")).prebuilt);
+}
+
+#[test]
+fn places_are_listed_in_the_grid_unless_the_file_gives_a_rectangle() {
+    let load = |text: &str| {
+        let dir = testville();
+        write_city(dir.path(), "testville", text);
+        city::load(dir.path(), "testville").unwrap()
+    };
+    let frame = load(TESTVILLE).listed_frame();
+    assert_eq!((frame.west, frame.south, frame.east, frame.north), (10.0, 45.0, 10.0 + 3.0 * 0.02, 45.0 + 2.0 * 0.015));
+    let frame = load(&format!("{TESTVILLE}\n[listed]\nwest = 9.0\nsouth = 44.0\neast = 11.0\nnorth = 46.0\n")).listed_frame();
+    assert_eq!((frame.west, frame.south, frame.east, frame.north), (9.0, 44.0, 11.0, 46.0));
+}
+
+#[test]
+fn a_listed_rectangle_that_is_none_is_named() {
+    for [west, south, east, north] in
+        [["11.0", "44.0", "9.0", "46.0"], ["9.0", "46.0", "11.0", "44.0"], ["9.0", "44.0", "181.0", "46.0"], ["nan", "44.0", "11.0", "46.0"]]
+    {
+        refused(&format!("{TESTVILLE}\n[listed]\nwest = {west}\nsouth = {south}\neast = {east}\nnorth = {north}\n"), "listed");
+    }
+}
+
+/// Every metro area has a file; the deploy makes tiles for these three only.
+#[test]
+fn the_repository_has_a_file_for_each_metro_area_and_builds_three() {
+    let ids = city::known(&repository());
+    assert_eq!(ids.len(), 41, "{ids:?}");
+    let built: Vec<_> = ids.iter().filter(|id| city::load(&repository(), id).unwrap().prebuilt).collect();
+    assert_eq!(built, ["montreal", "toronto", "vancouver"]);
+}
+
+/// A rectangle in the wrong place would drop an area's places with nothing else failing: each holds its downtown.
+#[test]
+fn each_metro_areas_rectangle_holds_its_downtown() {
+    let downtowns = [
+        ("abbotsford-mission", 49.050, -122.305),
+        ("barrie", 44.389, -79.690),
+        ("belleville-quinte-west", 44.163, -77.383),
+        ("brantford", 43.139, -80.264),
+        ("calgary", 51.046, -114.066),
+        ("chilliwack", 49.168, -121.951),
+        ("drummondville", 45.884, -72.484),
+        ("edmonton", 53.546, -113.494),
+        ("fredericton", 45.963, -66.643),
+        ("greater-sudbury", 46.492, -80.993),
+        ("guelph", 43.545, -80.248),
+        ("halifax", 44.649, -63.575),
+        ("hamilton", 43.256, -79.869),
+        ("kamloops", 50.676, -120.341),
+        ("kelowna", 49.888, -119.496),
+        ("kingston", 44.231, -76.481),
+        ("kitchener-cambridge-waterloo", 43.450, -80.483),
+        ("lethbridge", 49.694, -112.833),
+        ("london", 42.984, -81.245),
+        ("moncton", 46.089, -64.778),
+        ("montreal", 45.503, -73.570),
+        ("nanaimo", 49.166, -123.940),
+        ("oshawa", 43.897, -78.866),
+        ("ottawa-gatineau", 45.421, -75.697),
+        ("ottawa-gatineau", 45.429, -75.713),
+        ("peterborough", 44.304, -78.320),
+        ("quebec", 46.814, -71.208),
+        ("red-deer", 52.269, -113.811),
+        ("regina", 50.445, -104.619),
+        ("saguenay", 48.428, -71.068),
+        ("saint-john", 45.273, -66.063),
+        ("saskatoon", 52.133, -106.670),
+        ("sherbrooke", 45.404, -71.892),
+        ("st-catharines-niagara", 43.159, -79.246),
+        ("st-johns", 47.562, -52.713),
+        ("thunder-bay", 48.382, -89.246),
+        ("toronto", 43.653, -79.383),
+        ("trois-rivieres", 46.343, -72.543),
+        ("vancouver", 49.283, -123.121),
+        ("victoria", 48.428, -123.365),
+        ("windsor", 42.314, -83.036),
+        ("winnipeg", 49.895, -97.138),
+    ];
+    let mut seen: Vec<&str> = downtowns.iter().map(|d| d.0).collect();
+    seen.dedup();
+    assert_eq!(seen, city::known(&repository()), "a downtown for each file");
+    for (id, lat, lon) in downtowns {
+        let city = city::load(&repository(), id).unwrap();
+        let (frame, grid) = (city.listed_frame(), city.grid.grid());
+        assert!(frame.south <= lat && lat < frame.north && frame.west <= lon && lon < frame.east, "{id}: {lat},{lon} is outside {frame:?}");
+        // places are listed everywhere tiles are
+        let (east, north) = (grid.lon0 + f64::from(grid.nx) * grid.dlon, grid.lat0 + f64::from(grid.ny) * grid.dlat);
+        assert!(frame.west <= grid.lon0 && frame.south <= grid.lat0 && frame.east >= east && frame.north >= north, "{id}: {frame:?} does not hold its grid");
     }
 }
 
@@ -906,4 +1016,42 @@ const Z: &str = "i";"##;
         }
     }
     assert!(found.is_empty(), "{found:#?}");
+}
+
+#[test]
+fn a_city_may_name_more_than_one_extract() {
+    let dir = testville();
+    let second = "http://127.0.0.1:1/extracts/otherland-latest.osm.pbf";
+    write_city(dir.path(), "testville", &TESTVILLE.replace("\n[grid]", &format!("more_extract_urls = [\"{second}\"]\n\n[grid]")));
+    let job = job(dir.path(), "testville").unwrap();
+    assert_eq!(job.extract, dir.path().join("data/testville-latest.osm.pbf"));
+    let more: Vec<_> = job.more.iter().map(|e| (e.path.clone(), e.url.clone())).collect();
+    assert_eq!(more, [(dir.path().join("data/otherland-latest.osm.pbf"), second.to_string())]);
+}
+
+#[test]
+fn a_further_extract_that_is_not_one_is_named() {
+    let with = |url: &str| TESTVILLE.replace("\n[grid]", &format!("more_extract_urls = [\"{url}\"]\n\n[grid]"));
+    refused(&with("ftp://127.0.0.1/otherland-latest.osm.pbf"), "more_extract_urls");
+    // the file of the first extract, from another address: one would overwrite the other
+    refused(&with("http://127.0.0.1:1/elsewhere/testville-latest.osm.pbf"), "more_extract_urls");
+}
+
+#[test]
+fn ottawa_gatineau_is_cut_from_both_its_provinces() {
+    let city = city::load(&repository(), "ottawa-gatineau").unwrap();
+    let names: Vec<_> = std::iter::once(city.extract_name()).chain(city.more_extract_urls.iter().filter_map(|u| u.rsplit('/').next())).collect();
+    assert_eq!(names, ["ontario-latest.osm.pbf", "quebec-latest.osm.pbf"]);
+}
+
+#[test]
+fn an_extract_given_on_the_command_line_is_the_whole_source() {
+    let dir = testville();
+    let second = "http://127.0.0.1:1/extracts/otherland-latest.osm.pbf";
+    write_city(dir.path(), "testville", &TESTVILLE.replace("\n[grid]", &format!("more_extract_urls = [\"{second}\"]\n\n[grid]")));
+    let given = dir.path().join("given.osm.pbf");
+    let job = prepare::job(dir.path(), PrepareArgs { city: Some("testville".into()), extract: Some(given.clone()), refresh: false }).unwrap();
+    assert_eq!((job.extract, job.more.len()), (given.clone(), 0));
+    let run = commands::tiles_run(dir.path(), "testville", Some(given), None, None).unwrap();
+    assert!(run.more.is_empty());
 }

@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use cityloom_model::{IMPORTER_VERSION, NetworkTile, importer_of};
+use cityloom_streetsmodel::{IMPORTER_VERSION, NetworkTile, importer_of};
 
 use crate::city::store::CityStore;
 use crate::shared::area::{Area, tiles_of};
@@ -240,7 +240,7 @@ impl Loader {
 
 /// The roads of the tiles fetched, merged by id, outside `rect`, and whether every tile was in them: a tile that could
 /// not be had, or read, or whose frame is not the first one's, is left out.
-fn around(fetched: Vec<Fetched>, rect: &cityloom_model::Frame) -> (Vec<Vec<[f64; 2]>>, bool) {
+fn around(fetched: Vec<Fetched>, rect: &cityloom_streetsmodel::Frame) -> (Vec<Vec<[f64; 2]>>, bool) {
     let mut merged: Option<NetworkTile> = None;
     let mut whole = true;
     for fetched in fetched {
@@ -290,7 +290,7 @@ fn label(area: &Area) -> Arg {
 
 #[cfg(test)]
 mod tests {
-    use cityloom_model::{IMPORTER_VERSION, Network, with_importer, with_importer_version};
+    use cityloom_streetsmodel::{IMPORTER_VERSION, Network, with_importer, with_importer_version};
 
     use super::*;
     use crate::city::store::{CONTEXT_KEY, NETWORK_KEY};
@@ -306,12 +306,12 @@ mod tests {
 
     /// What a loader said, in English.
     fn en(said: &Said) -> String {
-        crate::shared::said::say_now(&crate::i18n_for(crate::shared::i18n::Locale::En), crate::shared::units::Units::Metres, said)
+        crate::shared::said::say_now(&crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), crate::shared::units::Units::Metres, said)
     }
 
     /// What a loader said, in French.
     fn fr(said: &Said) -> String {
-        crate::shared::said::say_now(&crate::i18n_for(crate::shared::i18n::Locale::FrCa), crate::shared::units::Units::Metres, said)
+        crate::shared::said::say_now(&crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa), crate::shared::units::Units::Metres, said)
     }
 
     /// The URLs asked and not yet answered, oldest first.
@@ -483,7 +483,7 @@ mod tests {
             "Les rues n’ont pas été comprises (",
             "Les rues n’ont pas été comprises (data/metro/12_10.json)",
         ];
-        let elsewhere = cityloom_model::Frame { south: 45.0, ..AREA };
+        let elsewhere = cityloom_streetsmodel::Frame { south: 45.0, ..AREA };
         for step in 0..3 {
             let (_, fetcher, store, result) = loading(on_the_edge());
             fetcher.answer(Ok(INDEX.as_bytes().to_vec()));
@@ -732,7 +732,7 @@ mod tests {
     /// out across the east edge of its box.
     fn testville_reaching_out() -> (Vec<u8>, Vec<u8>) {
         let (index, _) = covering(1.0, 2.0, Some("new"), "Long Street");
-        let frame = cityloom_model::Frame { south: 1.0 - 0.015, west: 2.0 - 0.02, north: 1.0 + 0.015, east: 2.0 + 0.02 };
+        let frame = cityloom_streetsmodel::Frame { south: 1.0 - 0.015, west: 2.0 - 0.02, north: 1.0 + 0.015, east: 2.0 + 0.02 };
         (index, tile(&frame, &[(1, "Long Street", &[(1.0, 1.999), (1.0, 2.015)])]))
     }
 
@@ -779,7 +779,7 @@ mod tests {
     #[test]
     fn a_tile_that_fails_or_cannot_be_read_is_left_out_of_the_context() {
         let area = on_the_edge();
-        let elsewhere = cityloom_model::Frame { south: 45.0, ..AREA };
+        let elsewhere = cityloom_streetsmodel::Frame { south: 45.0, ..AREA };
         let only_south = parsed(&south()).network.lines_outside(&AREA, &area.bounds().frame());
         assert!(!only_south.is_empty());
         let answers: [Result<Vec<u8>, String>; 3] =
@@ -958,7 +958,7 @@ mod tests {
 
     /// The server's answer for `rimouski`: a street through its middle that runs on out of its box.
     fn rimouski_streets(importer: u32) -> AreaStreets {
-        let frame = cityloom_model::Frame { south: 48.43, west: -68.56, north: 48.47, east: -68.49 };
+        let frame = cityloom_streetsmodel::Frame { south: 48.43, west: -68.56, north: 48.47, east: -68.49 };
         let tile = tile(&frame, &[(1, "Rue Saint-Germain", &[(48.4489, -68.525), (48.4489, -68.500)])]);
         AreaStreets { tile, checksum: with_importer_version("2026-04-23", importer) }
     }

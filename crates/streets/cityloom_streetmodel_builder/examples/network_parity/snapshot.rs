@@ -6,8 +6,8 @@ use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
-use cityloom_model::{Frame, Network};
 use cityloom_streetmodel_builder::importer::import_whole;
+use cityloom_streetsmodel::{Frame, Network};
 use serde::{Deserialize, Serialize};
 
 use crate::diff::{self, Report};
@@ -174,7 +174,7 @@ mod tests {
         // the importer makes one street fewer than it did: here, the snapshot has one it never made
         let kept = dir.path().join("crossing.osm.json");
         let mut made: Made = serde_json::from_slice(&fs::read(&kept).unwrap()).unwrap();
-        made.network.roads[0].provenance.refs = vec![cityloom_model::WayRef::new(987).into()];
+        made.network.roads[0].provenance.refs = vec![cityloom_streetsmodel::WayRef::new(987).into()];
         fs::write(&kept, serde_json::to_vec(&made).unwrap()).unwrap();
         let (_, report) = check(dir.path(), TOLERANCE_M).unwrap().next().unwrap();
         let kinds: Vec<Kind> = report.unwrap().differences.iter().map(|d| d.kind).collect();

@@ -462,6 +462,7 @@ test.describe("the city map", () => {
     const before = await land(page);
     await page.emulateMedia({ colorScheme: "dark" });
     await restyled(page, before);
+    expect(await land(page)).not.toEqual(before);
     await expect.poll(async () => (await streetSpots(page)).some((s) => !s.editable)).toBe(true);
   });
 
@@ -471,6 +472,7 @@ test.describe("the city map", () => {
     await mapReady(page);
     await mapStill(page);
     await expect.poll(async () => (await streetSpots(page)).some((s) => s.editable)).toBe(true);
+    expect((await streetSpots(page)).length).toBeGreaterThan(0);
   });
 
   test("the map draws pedestrian streets with a dotted line and says each street's class", async ({ page }) => {
@@ -493,13 +495,15 @@ test.describe("the city map", () => {
     await transform(page, ".ped-item", "ped");
     await page.goto("/map.html"); // leaving the page keeps what was waiting to be kept
     await mapReady(page);
-    await page.waitForFunction(
-      (id) =>
-        (window as any).cityloomMap
-          .querySourceFeatures("places")
-          .some((f: any) => f.properties.hot === id && f.properties.class === "pedestrian"),
-      hot,
-    );
+    const classOfStreet = () =>
+      page.evaluate(
+        (id) =>
+          (window as any).cityloomMap.querySourceFeatures("places").find((f: any) => f.properties.hot === id)
+            ?.properties.class,
+        hot,
+      );
+    await expect.poll(classOfStreet).toBe("pedestrian");
+    expect(await classOfStreet()).toBe("pedestrian");
   });
 });
 

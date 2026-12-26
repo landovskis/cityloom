@@ -8,25 +8,24 @@ sidebar_label: "Data model: streets and junctions"
 This page draws the data CityLoom works on: the street network the importer makes, and the street and the junction as
 the editors keep them, with their scenarios. The paths of the editor's files are relative to
 `crates/cityloom_editor/src/`, as on the [overview](./index.md); the paths of the network's are under
-`crates/cityloom_model/src/`.
+`crates/streets/cityloom_streetsmodel/src/`.
 
 ## Where the types live
 
 The types are in two crates:
 
-- `cityloom_model` holds the plain street network that the importer of `cityloom_streetmodel_builder` produces and the editor
+- `cityloom_streetsmodel` holds the plain street network that the importer of `cityloom_streetmodel_builder` produces and the editor
   reads (`lib.rs`). It also holds the street as the city keeps it (`street/`) and the catalogue its pieces name
   (`catalogue.rs`): what OpenStreetMap can say of a street, without the editor's rules for changing it.
 - The editor holds the rest. It re-exports `Street`, `Segment` and the other street types from
-  `cityloom_model::street` (`street/model/mod.rs`) and adds its rules, checks and message keys on extension traits:
+  `cityloom_streetsmodel::street` (`street/model/mod.rs`) and adds its rules, checks and message keys on extension traits:
   `StreetExt`, `UseExt`, `StopKindExt`, `CalmingKindExt`, `CalmingExt`, `GreenKindExt`, `GreenExt` and `TreeSizeExt`.
   The junction as the editor keeps it (`State`, `Arm` and everything else under `junction/model/`) is the editor's
-  alone: `cityloom_model` has only the network's `Junction`. The records of the edits document and their scenarios are
+  alone: `cityloom_streetsmodel` has only the network's `Junction`. The records of the edits document and their scenarios are
   in `city/` (`city/edits.rs`, `city/scenario.rs`).
 
-The network stands between the importer and the editor so that the editor does not depend on osm2streets: only
-`cityloom_streetmodel_builder` uses it. `city/import.rs` reads each road of the network as a street with
-`cityloom_model::street::{class_of, pieces, refs}` (`street/from_road.rs`).
+The network stands between the importer and the editor so that the editor does not depend on the importer. `city/import.rs` reads each road of the network as a street with
+`cityloom_streetsmodel::street::{class_of, pieces, refs}` (`street/from_road.rs`).
 
 ## The street network
 
@@ -557,7 +556,7 @@ plan never changes, and a scenario an `id` unique in its place.
 
 The network and the edits document each have a version:
 
-- `IMPORTER_VERSION` (17, in `cityloom_model`'s `importer.rs`) is the version of what the importer makes of a tile. It
+- `IMPORTER_VERSION` (20, in `cityloom_streetsmodel`'s `importer.rs`) is the version of what the importer makes of a tile. It
   is raised when the importer's output changes for the same data, so that the areas kept from a tile are read again.
   An area is kept with its tile's checksum as `<checksum>+i<N>` (`with_importer`, `importer_of`). The network's types
   are kept as they are written, so a change to one is a decision about `IMPORTER_VERSION`.

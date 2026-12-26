@@ -203,7 +203,7 @@ After the last PR:
    grep -nE "test result: FAILED|FAILED \(|✘|Error: expect|^[[:space:]]*[1-9][0-9]* (failed|flaky)|error\[E[0-9]+\]|^[[:space:]]*--> [^ ]+\.rs:[0-9]+:[0-9]+|Diff in |Code style issues" <W>-test.log <W>-format.log | grep -v "error\[E0463\]" | head -n 40
    ```
 
-   - Any line: **RED**. A failed test (cargo's `test result: FAILED`, a Playwright or script test), a compiler error (an error code, or a place in a `.rs` file) or a format finding **wins**: the batch is RED even when text that looks like a broken setup (a refused connection, a full disk, a missing tool) is in the same log or the other one. Quote these lines, and the names of the failed tests (`grep -nE "^test .* FAILED$|^---- " <W>-test.log | head -n 40`).
+   - Any line: **RED**. A failed test (cargo's `test result: FAILED`, a Playwright test), a compiler error (an error code, or a place in a `.rs` file) or a format finding **wins**: the batch is RED even when text that looks like a broken setup (a refused connection, a full disk, a missing tool) is in the same log or the other one. Quote these lines, and the names of the failed tests (`grep -nE "^test .* FAILED$|^---- " <W>-test.log | head -n 40`).
    - No line: the failure is not shown to be the batch's (a broken setup: database, tools, disk, network, a missing target). STOP, quoting `tail -n 40` of each log whose command failed. `could not compile` alone, and `error[E0463]` (a crate or target that is not installed), are not a real failure.
 5. `git -C <W> status --porcelain --untracked-files=normal` must print nothing, and `git -C <W> rev-parse HEAD` must still print `<tip>`. Otherwise STOP.
 6. Push: `git -C <W> push origin HEAD:refs/heads/integration/<stamp>`. Refused: STOP.

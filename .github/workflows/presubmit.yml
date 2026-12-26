@@ -1,13 +1,10 @@
 name: Presubmit
 
 # What a pull request must pass before it is merged. postsubmit.yml checks main in full once it is merged, and deploys it.
-# The script tests (`just test-scripts`) are not run here nor in postsubmit.yml: the factory's gates run them before it
-# opens a pull request.
-#
 # It starts for every pull request, with no path filter: main requires its `CI` check (the `Main` ruleset), and a pull
 # request that did not start it would wait for that check for ever. For a change to documentation alone (the `docs` rule
 # of scripts/ci/spec-map.json) the `changes` job skips every job but Format; .github/workflows/docs.yml builds, checks and
-# publishes the documentation. scripts/include/tests/test_ci_changes.py holds both.
+# publishes the documentation.
 on:
   pull_request:
 

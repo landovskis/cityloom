@@ -3,7 +3,7 @@ name: SonarCloud
 # A change to documentation alone is not analysed (the unit tests and the coverage it would report are unchanged).
 # main does not require this check and it is not part of the `CI` job, so a path filter is safe. The integrate agent
 # (.claude/agents/integrate.md, step 6.1) waits for this check on exactly the batches this list lets through. The list is
-# postsubmit.yml's and the `docs` rule of scripts/ci/spec-map.json (scripts/include/tests/test_ci_changes.py checks it).
+# postsubmit.yml's and the `docs` rule of scripts/ci/spec-map.json.
 on:
   push:
     branches: [main]

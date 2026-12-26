@@ -12,9 +12,6 @@ impl Graph {
     /// where traffic drives on the right and not where it drives on the left: that is osm2streets' answer.
     pub fn is_junction(&self, at: NodeNo) -> bool {
         let junction = &self.junctions[&at];
-        if junction.edge {
-            return false;
-        }
         let roads: Vec<&Road> = junction.roads.iter().map(|id| &self.roads[id]).filter(|road| road.is_driven()).collect();
         let mut through: Vec<Through> = Vec::new();
         for (from, came_by) in roads.iter().enumerate() {

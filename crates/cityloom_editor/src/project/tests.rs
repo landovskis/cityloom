@@ -355,7 +355,7 @@ fn last_changed_counts_the_projects_own_record() {
 mod freed_streets {
     use std::rc::Rc;
 
-    use cityloom_model::Network;
+    use cityloom_streetsmodel::Network;
 
     use crate::city::store::CityStore;
     use crate::map::vm::MapVm;
@@ -478,7 +478,7 @@ mod freed_streets {
         let project = made(&t, &store, "A", &rimouski());
         assert!(store.open(&project.id));
         let page = enter(t.ports.clone()).unwrap();
-        let vm = MapVm::new(page.clone(), crate::i18n_for(crate::shared::i18n::Locale::En));
+        let vm = MapVm::new(page.clone(), crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), "9.9.9");
         assert!(store.delete(&project.id));
         let after = everything(&t.storage);
         // As after the Back button, or another tab's write.
@@ -498,13 +498,14 @@ mod migration {
 
     use super::super::migrate_legacy;
     use super::*;
+    use crate::across::sync_vm::device;
     use crate::city::store::CityStore;
     use crate::shared::area::{Area, default_area};
     use crate::shared::ports::Ports;
     use crate::shared::project_id::FIRST;
     use crate::shared::scoped::SCOPED_KEYS;
     use crate::sync::model::stamp;
-    use crate::sync::tests::{ServerSim, T0, ada, device};
+    use crate::sync::testing::{ServerSim, T0, ada};
 
     const NAME: &str = "My first project";
 
@@ -931,7 +932,7 @@ mod migration {
         assert_eq!(storage2.recall("cityloom-edits").as_deref(), Some("{}"));
     }
 
-    fn legacy_street(d: &crate::sync::tests::Device, by: i32) -> String {
+    fn legacy_street(d: &crate::sync::testing::Device, by: i32) -> String {
         let store = CityStore::sample(d.ports.storage.clone());
         let mut s = store.open().street_editor(1, 0).unwrap().snapshot();
         s.segments[0].width_mm -= by;
@@ -941,7 +942,7 @@ mod migration {
     }
 
     /// Edits street `edge` as an editor of a build from before projects did: under the bare keys, marked pending.
-    fn legacy_edit(d: &crate::sync::tests::Device, edge: u32, by: i32) -> String {
+    fn legacy_edit(d: &crate::sync::testing::Device, edge: u32, by: i32) -> String {
         let store = CityStore::sample(d.ports.storage.clone());
         let mut s = store.open().street_editor(edge, 0).unwrap().snapshot();
         s.segments[0].width_mm -= by;
@@ -997,7 +998,7 @@ mod migration {
     }
 
     /// Work of each kind an older build kept under the bare keys and marked: a street, a junction, a rule and the area.
-    fn legacy_kinds(d: &crate::sync::tests::Device) -> Vec<Id> {
+    fn legacy_kinds(d: &crate::sync::testing::Device) -> Vec<Id> {
         let street = legacy_edit(d, 1, 100);
         let mut draft = crate::city::edits::draft(d.storage.recall("cityloom-edits").as_deref()).unwrap();
         assert!(draft.put_raw(crate::city::edits::JUNCTIONS, "n7", serde_json::json!({ "v": "legacy" })));
@@ -1099,7 +1100,7 @@ mod migration {
         phone.vm.known(&ada());
         let pulled = ProjectStore::new(phone.ports.storage.clone()).get(FIRST).expect("the project came down");
         assert!(!pulled.placeholder);
-        let places = |d: &crate::sync::tests::Device| crate::project::store::records(&d.ports.storage, FIRST);
+        let places = |d: &crate::sync::testing::Device| crate::project::store::records(&d.ports.storage, FIRST);
         assert!(!places(&phone).contains(&(Kind::Street, laptop_key.clone())), "the places wait for the move");
         assert!(migrate_legacy(&phone.ports.storage, NAME), "a real first project does not strand the old work");
         assert!(places(&phone).contains(&(Kind::Street, phone_key.clone())), "{:?}", places(&phone));
@@ -1112,7 +1113,7 @@ mod migration {
         assert_eq!(server.tombstones(), 0);
     }
 
-    fn first_width(d: &crate::sync::tests::Device) -> i32 {
+    fn first_width(d: &crate::sync::testing::Device) -> i32 {
         let scoped: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(d.ports.storage.clone(), FIRST));
         CityStore::sample(scoped).open().street_editor(1, 0).unwrap().snapshot().segments[0].width_mm
     }
@@ -1248,7 +1249,7 @@ mod migration {
             assert!(d.storage.recall("cityloom-edits").is_none_or(|v| v.is_empty()));
         }
         // the later edit won on both
-        let w = |d: &crate::sync::tests::Device| {
+        let w = |d: &crate::sync::testing::Device| {
             let scoped: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(d.ports.storage.clone(), FIRST));
             CityStore::sample(scoped).open().street_editor(1, 0).unwrap().snapshot().segments[0].width_mm
         };
@@ -1402,7 +1403,7 @@ mod context {
         assert!(look.storage.read_only());
         let city = CityStore::for_area(look.storage.clone(), default_area());
         assert!(!city.has_network());
-        assert!(city.keep_network_from(&cityloom_model::Network::default(), Some("sum")), "the roads are the person's cache");
+        assert!(city.keep_network_from(&cityloom_streetsmodel::Network::default(), Some("sum")), "the roads are the person's cache");
         assert!(CityStore::for_area(t.ports.storage.clone(), default_area()).has_network(), "kept for every project");
         assert_eq!(city.checksum().as_deref(), Some("sum"));
         GoalChoice::new(look.storage.clone()).set(Some(Goal::Buses));
@@ -1580,10 +1581,10 @@ pub(crate) mod page {
     use crate::project::view::ProjectsView;
     use crate::project::vm::{Focus, ProjectsVm, Row};
     use crate::project::{LAST_KEY, PROJECTS_KEY, ProjectStore, RESOURCES};
-    use crate::shared::i18n::tests::parity_problems;
     use crate::shared::i18n::{Args, Locale};
     use crate::shared::ports::{Storage, TestPorts, test_ports_full};
     use crate::shared::testing::html;
+    use crate::shared::testing::parity_problems;
     use crate::sync::model::stamp;
 
     /// 2026-11-12, 15:00 UTC.
@@ -1593,7 +1594,7 @@ pub(crate) mod page {
     const LEGACY_EDITS: &str = r#"{"version":5,"streets":{},"junctions":{}}"#;
 
     fn page_in(locale: Locale, t: &TestPorts) -> Rc<ProjectsVm> {
-        ProjectsVm::new(t.ports.clone(), crate::i18n_for(locale))
+        ProjectsVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale))
     }
 
     fn page() -> (Rc<ProjectsVm>, TestPorts) {
@@ -1691,11 +1692,11 @@ pub(crate) mod page {
 
     /// The server's list of places, as the tests answer it.
     pub(crate) const LIST: &str = r#"{"data":"2026-04-23","places":[
-        {"name":"Rimouski","kind":"city","lat":48.4489,"lon":-68.524},
-        {"name":"Matane","kind":"town","lat":48.8450,"lon":-67.5300},
-        {"name":"Knowlton","kind":"village","lat":45.2192,"lon":-72.5085,"near":"Lac-Brome"},
-        {"name":"Twin","kind":"islet","lat":46.0,"lon":-72.0,"near":"Alma"},
-        {"name":"Chambly","kind":"city","lat":45.4500,"lon":-73.2870,"city":"montreal"}
+        {"name":"Rimouski","kind":"city","lat":48.4489,"lon":-68.524,"province":"QC"},
+        {"name":"Matane","kind":"town","lat":48.8450,"lon":-67.5300,"province":"QC"},
+        {"name":"Knowlton","kind":"village","lat":45.2192,"lon":-72.5085,"near":"Lac-Brome","province":"QC"},
+        {"name":"Twin","kind":"islet","lat":46.0,"lon":-72.0,"near":"Alma","province":"QC"},
+        {"name":"Chambly","kind":"city","lat":45.4500,"lon":-73.2870,"city":"montreal","province":"QC"}
     ]}"#;
 
     /// A home page with a fetcher the test answers.
@@ -1768,7 +1769,7 @@ pub(crate) mod page {
         assert_eq!(h.fetcher.asked().len(), 1);
         assert!(h.fetcher.answer(Ok(LIST.as_bytes().to_vec())));
         h.vm.type_place("rimou");
-        assert_eq!(offered(&h.vm), pairs(&[("Rimouski", "City")]));
+        assert_eq!(offered(&h.vm), pairs(&[("Rimouski", "City, QC")]));
         assert_eq!(h.vm.place_status(), "1 place matches, 1 shown");
     }
 
@@ -1791,9 +1792,10 @@ pub(crate) mod page {
 
     #[test]
     fn an_option_says_its_kind_and_what_it_is_near_in_the_page_s_language() {
-        for (locale, village, near) in
-            [(Locale::En, "Village, near Lac-Brome", "near Alma"), (Locale::FrCa, "Village, à proximité\u{a0}: Lac-Brome", "à proximité\u{a0}: Alma")]
-        {
+        for (locale, village, near) in [
+            (Locale::En, "Village, near Lac-Brome, QC", "near Alma, QC"),
+            (Locale::FrCa, "Village, à proximité\u{a0}: Lac-Brome, QC", "à proximité\u{a0}: Alma, QC"),
+        ] {
             let h = home_over(locale, test_ports_full());
             h.places();
             h.vm.type_place("knowl");
@@ -1801,6 +1803,19 @@ pub(crate) mod page {
             h.vm.type_place("twin");
             assert_eq!(offered(&h.vm), pairs(&[("Twin", near)]), "a kind with no word leaves what it is near");
         }
+    }
+
+    #[test]
+    fn two_places_of_one_name_are_told_apart_by_their_province() {
+        let h = home();
+        h.vm.open_places();
+        let places = ["ON", "NS"].map(|province| format!(r#"{{"name":"Windsor","kind":"town","lat":45.0,"lon":-64.0,"province":"{province}"}}"#));
+        let list = format!(r#"{{"data":"{DATE}","places":[{}]}}"#, places.join(","));
+        assert!(h.fetcher.answer(Ok(list.into_bytes())));
+        h.vm.type_place("windsor");
+        let mut details: Vec<String> = offered(&h.vm).into_iter().map(|(_, detail)| detail).collect();
+        details.sort();
+        assert_eq!(details, ["Town, NS", "Town, ON"]);
     }
 
     #[test]
@@ -1813,16 +1828,16 @@ pub(crate) mod page {
         h.vm.type_place("moncton");
         assert_eq!(
             h.vm.place_status(),
-            "No place matches. CityLoom covers places in Quebec with named streets, and Toronto and Vancouver, each by the city's name only."
+            "No place matches. CityLoom covers places with named streets in Canada's metropolitan areas, as Statistics Canada defines them."
         );
         let fr = home_over(Locale::FrCa, test_ports_full());
         fr.places();
         fr.vm.type_place("moncton");
         assert_eq!(
             fr.vm.place_status(),
-            "Aucun lieu ne correspond. CityLoom couvre les lieux du Québec qui ont des rues nommées, ainsi que Toronto et Vancouver, chacune seulement par le nom de la ville."
+            "Aucun lieu ne correspond. CityLoom couvre les lieux qui ont des rues nommées dans les régions métropolitaines du Canada, telles que Statistique Canada les définit."
         );
-        let names: Vec<String> = (0..12).map(|i| format!(r#"{{"name":"Lac {i:02}","kind":"hamlet","lat":46.0,"lon":-72.0}}"#)).collect();
+        let names: Vec<String> = (0..12).map(|i| format!(r#"{{"name":"Lac {i:02}","kind":"hamlet","lat":46.0,"lon":-72.0,"province":"QC"}}"#)).collect();
         let h = home();
         h.vm.open_places();
         h.vm.type_place("lac");
@@ -1885,6 +1900,18 @@ pub(crate) mod page {
         let scoped = crate::shared::scoped::ScopedStorage::new(h.t.ports.storage.clone(), &id);
         assert_eq!(read(&scoped), Read::Kept(Kept::Shipped("qc-mtq".to_string())));
         assert_eq!(h.vm.rows()[0].area_label, "Rimouski");
+    }
+
+    #[test]
+    fn a_project_starts_on_the_profile_of_its_places_province() {
+        use crate::standards::per_project::{Read, read};
+        let h = home();
+        h.vm.open_places();
+        let list = format!(r#"{{"data":"{DATE}","places":[{{"name":"Truro","kind":"town","lat":45.3647,"lon":-63.2800,"province":"NS"}}]}}"#);
+        assert!(h.fetcher.answer(Ok(list.into_bytes())));
+        let id = h.make("Study", "truro");
+        let scoped = crate::shared::scoped::ScopedStorage::new(h.t.ports.storage.clone(), &id);
+        assert_eq!(read(&scoped), Read::Legacy);
     }
 
     #[test]
@@ -2047,7 +2074,7 @@ pub(crate) mod page {
         let t = test_ports_full();
         let links = Rc::new(Links::default());
         links.live.set(live);
-        (ProjectsVm::new_with(t.ports.clone(), crate::i18n_for(Locale::En), links.clone()), t, links)
+        (ProjectsVm::new_with(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), links.clone()), t, links)
     }
 
     /// The links made of a project stop working with it, so that their maker can still end them: they are deleted on the
@@ -2120,7 +2147,7 @@ pub(crate) mod page {
         let t = test_ports_full();
         t.storage.set_now(1_800_000_000_000); // 2027-01-15T08:00:00Z
         let links = Rc::new(crate::share::links::ProjectShares::new(t.ports.clone()));
-        let vm = ProjectsVm::new_with(t.ports.clone(), crate::i18n_for(Locale::En), links);
+        let vm = ProjectsVm::new_with(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), links);
         create(&vm, "Plateau");
         let id = id_of(&vm, "Plateau");
         let store = crate::share::store::ShareStore::new(Rc::new(crate::shared::scoped::ScopedStorage::new(t.ports.storage.clone(), &id)));
@@ -2228,7 +2255,7 @@ pub(crate) mod page {
         links.step(Ending::Going);
         assert!(vm.ending_status().unwrap().starts_with("Deleting its share links on the server…"));
         assert!(vm.delete_question().unwrap().contains("Its share link made on this device stops"));
-        let fr = crate::i18n_for(Locale::FrCa);
+        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
         assert!(fr.tr_now("project-delete-waiting", &Args::new()).starts_with("Le serveur a demandé d’attendre un instant"));
     }
 
@@ -2247,7 +2274,7 @@ pub(crate) mod page {
         assert!(status.starts_with(words), "{status}");
         links.answer(Ok(()));
         assert_eq!(vm.ending_status(), None);
-        let fr = crate::i18n_for(Locale::FrCa);
+        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
         assert!(fr.tr_now("project-delete-ending", &Args::new()).starts_with("Suppression de ses liens de partage sur le serveur…"));
     }
 
@@ -2355,7 +2382,7 @@ pub(crate) mod page {
     fn moving_the_work_from_before_projects_opens_the_first_project_once_and_says_so() {
         use crate::project::migrate::move_legacy_work;
         let t = test_ports_full();
-        let en = crate::i18n_for(Locale::En);
+        let en = crate::shared::testing::i18n_for(Locale::En);
         assert!(!move_legacy_work(&t.ports.storage, &en), "nothing to move");
         t.storage.remember(EDITS_KEY, LEGACY_EDITS);
         assert!(move_legacy_work(&t.ports.storage, &en));
@@ -2369,13 +2396,13 @@ pub(crate) mod page {
         other.ensure("first");
         t.storage.remember(LAST_KEY, "first");
         t.storage.remember(EDITS_KEY, LEGACY_EDITS);
-        assert!(move_legacy_work(&t.ports.storage, &crate::i18n_for(Locale::FrCa)));
+        assert!(move_legacy_work(&t.ports.storage, &crate::shared::testing::i18n_for(Locale::FrCa)));
         assert_eq!(other.get("first").unwrap().name, "Premier projet");
     }
 
     #[test]
     fn a_change_is_dated_in_the_page_s_language_and_an_unknown_one_is_not() {
-        let (en, fr) = (crate::i18n_for(Locale::En), crate::i18n_for(Locale::FrCa));
+        let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
         assert_eq!(changed_text(&en, &stamp(NOV_12)), "Changed November 12, 2026");
         assert_eq!(changed_text(&fr, &stamp(NOV_12)), "Modifié le 12 novembre 2026");
         assert_eq!(changed_text(&en, &stamp(MAR_1)), "Changed March 1, 2026");
@@ -2485,11 +2512,11 @@ pub(crate) mod page {
     #[test]
     fn the_form_has_a_labelled_field_for_the_town_or_city_said_to_be_fixed() {
         for (locale, label, hint) in [
-            (Locale::En, "Town or city", "A place in Quebec with named streets, or Toronto or Vancouver. It cannot be changed once the project is created."),
+            (Locale::En, "Town or city", "A place with named streets in a Canadian metropolitan area. It cannot be changed once the project is created."),
             (
                 Locale::FrCa,
                 "Ville ou village",
-                "Un lieu au Québec qui a des rues nommées, ou Toronto ou Vancouver. Le lieu ne peut plus être changé une fois le projet créé.",
+                "Un lieu qui a des rues nommées dans une région métropolitaine du Canada. Le lieu ne peut plus être changé une fois le projet créé.",
             ),
         ] {
             let t = test_ports_full();
@@ -2762,7 +2789,7 @@ pub(crate) mod page {
     #[test]
     fn every_data_i18n_key_in_index_html_exists_in_both_languages_and_its_english_is_the_message() {
         use crate::shell::view::i18n_keys;
-        let (en, fr) = (crate::i18n_for(Locale::En), crate::i18n_for(Locale::FrCa));
+        let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
         let keys = i18n_keys(INDEX_HTML);
         assert!(keys.len() >= 12, "the page should have been converted: {}", keys.len());
         for (key, fallback) in keys {
@@ -2784,11 +2811,11 @@ pub(crate) mod page {
     #[test]
     fn the_window_title_of_the_home_page_is_its_message_in_english_and_says_projects_in_french() {
         // mount_list sets the title in the language of the page; the markup's own is the English message.
-        let en = crate::i18n_for(Locale::En);
+        let en = crate::shared::testing::i18n_for(Locale::En);
         assert!(INDEX_HTML.contains(&format!("<title>{}</title>", en.tr_now("project-page-title", &Args::new()))));
         assert!(!INDEX_HTML.contains("<title data-i18n"), "the shell does not write the title");
         assert_eq!(en.tr_now("project-page-title", &Args::new()), "CityLoom projects");
-        assert_eq!(crate::i18n_for(Locale::FrCa).tr_now("project-page-title", &Args::new()), "Projets CityLoom");
+        assert_eq!(crate::shared::testing::i18n_for(Locale::FrCa).tr_now("project-page-title", &Args::new()), "Projets CityLoom");
     }
 }
 

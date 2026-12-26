@@ -1,9 +1,10 @@
 //! What lanes a way has, read from its OpenStreetMap tags.
 //!
-//! These are the importer's own rules, written from the OpenStreetMap wiki and from osm2streets' answers. They give
-//! the lanes osm2streets gives (`their_lanes.rs` compares the two), so that saved edits kept their streets when the
-//! importer changed over, but for one thing: the painted buffer beside a bike lane is a buffer, and one of no width is
-//! not there, where osm2streets has a lane for nobody.
+//! These are the importer's own rules, written from the OpenStreetMap wiki and from osm2streets' answers. They gave the
+//! lanes osm2streets gave when the importer changed over, on every way of Montréal, Toronto and Vancouver, so that saved
+//! edits kept their streets, but for two things: the painted buffer beside a bike lane is a buffer, and one of no width
+//! is not there, where osm2streets has a lane for nobody; and where a way's lists of lanes disagree on how many there
+//! are, those that miscount them are left out if the way then has as many as it counts (`without_miscounts`).
 //!
 //! Some of osm2streets' answers are plainly mistakes. They are given all the same, each said to be osm2streets' answer
 //! where it is, and can go, each with a new `IMPORTER_VERSION`:
@@ -15,17 +16,6 @@
 //! - a lane for nobody runs forward, and moves the centre of the street when it is on the right;
 //! - a street with bus lanes only (`lanes:bus=2` without `lanes`) has no lane for cars;
 //! - a width below zero (`width=-3`), or what is left of one too small for its bike lanes, is kept.
-//!
-//! The two differ where a way's lists of lanes disagree on how many there are (`lists_disagree`): osm2streets' answer
-//! changes with tags such as `name`. They also differ on these, which no way of Montréal, Toronto or Vancouver has
-//! (2026-12), so a new city's roads are worth a `just lanes-check`:
-//! - bus lanes counted against a street too narrow for them, or on both a list and a busway (`lanes=1` with
-//!   `lanes:bus:backward=1`);
-//! - `highway=pedestrian` with `oneway=-1` or `lanes:forward`;
-//! - `width` or `est_width` shared out between lanes of which one is closed or for walking (`highway=steps`);
-//! - no lanes where some are said to be: `centre_turn_lane=yes` with `lanes:both_ways=0`, `cycleway:right=lane` with
-//!   `cycleway:right:lanes=0`;
-//! - a reversible street whose lists name no direction, and `segregated=yes` on a street for cars.
 
 mod access;
 mod beside;
@@ -33,15 +23,15 @@ mod carriageway;
 mod rules;
 mod width;
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::ops::Bound;
 
-use cityloom_model::{BufferType, Direction};
+use cityloom_streetsmodel::{BufferType, Direction};
 
-pub(super) use carriageway::lists_disagree;
 pub use rules::rules_of;
 
-/// What a lane is for. Finer than the network's `LaneKind`: the outline of a junction depends on some of these.
+/// What a lane is for. Finer than the network's `LaneKind`: how streets are cut back at a junction depends on some of these.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
     Driving,
@@ -53,7 +43,6 @@ pub enum Kind {
     /// A way of its own for people on foot.
     Footway,
     Parking(Angle),
-    Shoulder,
     Buffer(BufferType),
     /// The lane in the middle that both directions turn left from.
     TurnBothWays,
@@ -79,7 +68,8 @@ pub struct WayLane {
     pub width_m: f64,
 }
 
-/// The lanes as text, for tests and for `lane_differences`: a letter for each lane, `/`, an arrow for each.
+/// The lanes as text, for tests: a letter for each lane, `/`, an arrow for each.
+#[cfg(test)]
 pub fn text(lanes: &[WayLane]) -> String {
     let letter = |l: &WayLane| match l.kind {
         Kind::Driving => 'd',
@@ -91,7 +81,6 @@ pub fn text(lanes: &[WayLane]) -> String {
         Kind::Parking(Angle::Parallel) => 'p',
         Kind::Parking(Angle::Diagonal) => 'g',
         Kind::Parking(Angle::Perpendicular) => 'q',
-        Kind::Shoulder => 'S',
         Kind::Buffer(BufferType::Curb) => '|',
         Kind::Buffer(_) => ':',
         Kind::TurnBothWays => 'C',
@@ -104,7 +93,22 @@ pub fn text(lanes: &[WayLane]) -> String {
 
 /// The lanes of a way with these tags, left to right looking along it. `left_hand`: traffic drives on the left.
 pub fn lanes_of(tags: &BTreeMap<String, String>, left_hand: bool) -> Vec<WayLane> {
-    Way::new(tags, left_hand).lanes()
+    Way::new(&without_miscounts(tags, left_hand), left_hand).lanes()
+}
+
+/// The tags that are read: without the lists that miscount the lanes, if the way then has as many as `lanes` says.
+fn without_miscounts(tags: &BTreeMap<String, String>, left_hand: bool) -> Cow<'_, BTreeMap<String, String>> {
+    let count = || tags.get("lanes")?.parse().ok();
+    let has_the_count = |fewer: &BTreeMap<String, String>| {
+        let lanes = Way::new(fewer, left_hand).lanes();
+        Some(lanes.iter().filter(|lane| is_counted(lane.kind)).count()) == count()
+    };
+    carriageway::without_miscounts(tags).filter(has_the_count).map_or(Cow::Borrowed(tags), Cow::Owned)
+}
+
+/// Whether `lanes` counts such a lane.
+fn is_counted(kind: Kind) -> bool {
+    matches!(kind, Kind::Driving | Kind::Bus | Kind::TurnBothWays | Kind::Construction)
 }
 
 fn reversed(direction: Direction) -> Direction {
@@ -189,7 +193,7 @@ impl Way<'_> {
     /// for a way.
     fn joined(&self, parts: &[&str]) -> Option<&str> {
         let from_first = self.tags.range::<str, _>((Bound::Included(parts[0]), Bound::Unbounded));
-        let is_all = |key: &str| parts.iter().try_fold(key, |rest, part| rest.strip_prefix(part)) == Some("");
+        let is_all = |key: &str| parts.iter().try_fold(key, str::strip_prefix) == Some("");
         from_first.take_while(|(key, _)| key.starts_with(parts[0])).find(|(key, _)| is_all(key)).map(|(_, value)| value.as_str())
     }
 

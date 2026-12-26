@@ -4,7 +4,7 @@ mod cut;
 mod cut_back;
 mod fold;
 mod join;
-mod outline;
+mod layout;
 mod passage;
 mod placement;
 mod signals;
@@ -13,13 +13,12 @@ mod ways;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use geom::{Distance, PolyLine, Polygon, Pt2D, Speed};
-use osm2streets::MapConfig;
-use osm2streets::osm::{NodeID, WayID};
-use streets_reader::osm_reader::Document;
+use geom::{Distance, PolyLine, Pt2D, Speed};
 
 use super::Direction;
+use super::document::Document;
 use super::lanes::{Kind, WayLane};
+use crate::osm::{NodeID, WayID};
 
 pub use placement::Placement;
 
@@ -69,11 +68,10 @@ pub struct Junction {
     pub nodes: Vec<NodeID>,
     /// Clockwise.
     pub roads: Vec<RoadNo>,
-    /// Not a node of OpenStreetMap, but a point where the area cuts a way.
-    pub edge: bool,
     pub signals: bool,
     pub crossing: bool,
-    pub outline: Polygon,
+    /// Where it lies: in the middle of its roads' ends.
+    pub place: Pt2D,
     /// Where the middle of each road ended before a road between two junctions was folded into this one; true for the
     /// road's start.
     pub kept_ends: BTreeMap<(RoadNo, bool), Pt2D>,
@@ -89,8 +87,8 @@ pub struct Graph {
 
 impl Graph {
     /// The graph of the document's streets, once the tags their lanes are read from are explicit (`prepare_ways`).
-    pub fn build(doc: &Document, config: &MapConfig) -> Graph {
-        let (mut graph, points) = cut::cut(doc, config);
+    pub fn build(doc: &Document, left_hand: bool) -> Graph {
+        let (mut graph, points) = cut::cut(doc, left_hand);
         signals::place(&mut graph, doc, &points);
         graph.lay_out_all();
         signals::carry(&mut graph, doc);

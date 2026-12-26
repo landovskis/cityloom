@@ -1,0 +1,36 @@
+[package]
+name = "cityloom_shared"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# An editor crate: one the guards read (`cityloom_editor`'s `src/guard_sources.rs`).
+[package.metadata.cityloom]
+editor = true
+
+[features]
+# For the tests of this crate and of the crates that use it, and only ever named in `[dev-dependencies]`:
+# `shared::testing`, `shared::contrast` and the port fakes' test controls.
+testing = ["dep:fluent-syntax", "dep:toml"]
+
+[dependencies]
+cityloom_streetsmodel = { path = "../streets/cityloom_streetsmodel" }
+cityloom_report = { path = "../cityloom_report" }
+design_system_cityloom.workspace = true
+fluent-bundle.workspace = true
+fluent-syntax = { workspace = true, optional = true }
+js-sys.workspace = true
+leptos = { workspace = true, features = ["csr"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+toml = { workspace = true, optional = true, features = ["parse", "serde", "std"] }
+unic-langid = { workspace = true, features = ["macros"] }
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+web-sys = { workspace = true, features = ["Blob", "BlobPropertyBag", "Cache", "CacheStorage", "CanvasRenderingContext2d", "console", "Crypto", "CssStyleDeclaration", "Document", "DomException", "Element", "Event", "EventTarget", "File", "FileList", "Headers", "History", "HtmlAnchorElement", "HtmlCanvasElement", "HtmlElement", "HtmlInputElement", "IdbDatabase", "IdbFactory", "IdbObjectStore", "IdbOpenDbRequest", "IdbRequest", "IdbTransaction", "IdbTransactionMode", "ImageBitmap", "Location", "Navigator", "Node", "PointerEvent", "RegistrationOptions", "Request", "RequestCache", "RequestInit", "Response", "ServiceWorkerContainer", "ServiceWorkerRegistration", "Storage", "Url", "Window"] }
+
+[dev-dependencies]
+# What `testing` turns on, which this crate's own tests also have without the feature.
+fluent-syntax.workspace = true
+leptos = { workspace = true, features = ["ssr"] }
+toml = { workspace = true, features = ["parse", "serde", "std"] }

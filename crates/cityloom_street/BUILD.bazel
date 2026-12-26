@@ -1,0 +1,73 @@
+load("//bazel:crate.bzl", "EDITOR_GUARD_INPUTS", "cityloom_library", "cityloom_unit_test")
+
+cityloom_library(
+    name = "lib",
+    crate_name = "cityloom_street",
+    hub = "crates",
+    deps = [
+        "//crates/streets/cityloom_streetsmodel:lib",
+        "//crates/cityloom_report:lib",
+        "//crates/cityloom_shared:lib",
+        "//crates/cityloom_shell:lib",
+        "//crates/cityloom_standards:lib",
+        "//crates/cityloom_sync:lib",
+        "//crates/cityloom_ui:lib",
+    ],
+)
+
+cityloom_library(
+    name = "web",
+    crate_name = "cityloom_street",
+    hub = "crates_web",
+    deps = [
+        "//crates/streets/cityloom_streetsmodel:web",
+        "//crates/cityloom_report:web",
+        "//crates/cityloom_shared:web",
+        "//crates/cityloom_shell:web",
+        "//crates/cityloom_standards:web",
+        "//crates/cityloom_sync:web",
+        "//crates/cityloom_ui:web",
+    ],
+)
+
+# `lib` with the `testing` feature, for the tests of the crates that use it.
+cityloom_library(
+    name = "testing",
+    crate_features = ["testing"],
+    crate_name = "cityloom_street",
+    hub = "crates",
+    deps = [
+        "//crates/streets/cityloom_streetsmodel:lib",
+        "//crates/cityloom_report:lib",
+        "//crates/cityloom_shared:testing",
+        "//crates/cityloom_shell:testing",
+        "//crates/cityloom_standards:testing",
+        "//crates/cityloom_sync:testing",
+        "//crates/cityloom_ui:lib",
+    ],
+)
+
+# What the editor's guards walk.
+filegroup(
+    name = "sources",
+    srcs = glob(["src/**"]),
+    visibility = ["//crates/cityloom_editor:__pkg__"],
+)
+
+cityloom_unit_test(
+    name = "unit",
+    compile_data = ["//:web_pages"],
+    # The street page's tests read web/street.html, and `shared::testing` reads the words of every editor crate: both
+    # found through CARGO_MANIFEST_DIR.
+    data = glob(["src/**"]) + EDITOR_GUARD_INPUTS + [
+        "//:web_pages",
+        "//crates/cityloom_shared:sources",
+    ],
+    lib = ":lib",
+    replaced = {
+        "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",
+        "//crates/cityloom_shell:lib": "//crates/cityloom_shell:testing",
+        "//crates/cityloom_standards:lib": "//crates/cityloom_standards:testing",
+        "//crates/cityloom_sync:lib": "//crates/cityloom_sync:testing",
+    },
+)

@@ -10,7 +10,7 @@
 // `--quick` takes the fastest level of both, half a second for all of them instead of half a minute, for presubmit's browser
 // tests. Without any copy the server would compress the module at each request.
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
-import { readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const COMPRESSIBLE = /\.(wasm|js|mjs|css|svg)$/;

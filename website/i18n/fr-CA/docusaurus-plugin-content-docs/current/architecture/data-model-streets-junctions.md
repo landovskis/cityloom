@@ -8,27 +8,27 @@ sidebar_label: "Modèle de données : rues et jonctions"
 Cette page dessine les données sur lesquelles travaille CityLoom : le réseau routier que fait l’importateur, ainsi que la
 rue et la jonction telles que les éditeurs les conservent, avec leurs scénarios. Les chemins des fichiers de l’éditeur
 sont relatifs à `crates/cityloom_editor/src/`, comme dans la [vue d’ensemble](./index.md); ceux du réseau sont sous
-`crates/cityloom_model/src/`.
+`crates/streets/cityloom_streetsmodel/src/`.
 
 ## Où se trouvent les types
 
 Les types se trouvent dans deux caisses :
 
-- `cityloom_model` contient le réseau routier brut que produit l’importateur de `cityloom_streetmodel_builder` et que lit
+- `cityloom_streetsmodel` contient le réseau routier brut que produit l’importateur de `cityloom_streetmodel_builder` et que lit
   l’éditeur (`lib.rs`). Il contient aussi la rue telle que la ville la conserve (`street/`) et le catalogue que nomment
   ses éléments (`catalogue.rs`) : ce qu’OpenStreetMap peut dire d’une rue, sans les règles de l’éditeur pour la
   modifier.
 - L’éditeur contient le reste. Il réexporte `Street`, `Segment` et les autres types de la rue depuis
-  `cityloom_model::street` (`street/model/mod.rs`) et ajoute ses règles, ses vérifications et ses clés de messages par
+  `cityloom_streetsmodel::street` (`street/model/mod.rs`) et ajoute ses règles, ses vérifications et ses clés de messages par
   des traits d’extension : `StreetExt`, `UseExt`, `StopKindExt`, `CalmingKindExt`, `CalmingExt`, `GreenKindExt`,
   `GreenExt` et `TreeSizeExt`. La jonction telle que l’éditeur la conserve (`State`, `Arm` et tout le reste sous
-  `junction/model/`) n’appartient qu’à l’éditeur : `cityloom_model` n’a que la `Junction` du réseau. Les
+  `junction/model/`) n’appartient qu’à l’éditeur : `cityloom_streetsmodel` n’a que la `Junction` du réseau. Les
   enregistrements du document des modifications et leurs scénarios sont dans `city/` (`city/edits.rs`,
   `city/scenario.rs`).
 
-Le réseau se tient entre l’importateur et l’éditeur pour que l’éditeur ne dépende pas d’osm2streets : seul
-`cityloom_streetmodel_builder` s’en sert. `city/import.rs` lit chaque route du réseau comme une rue avec
-`cityloom_model::street::{class_of, pieces, refs}` (`street/from_road.rs`).
+Le réseau se tient entre l’importateur et l’éditeur pour que l’éditeur ne dépende pas de l’importateur.
+`city/import.rs` lit chaque route du réseau comme une rue avec
+`cityloom_streetsmodel::street::{class_of, pieces, refs}` (`street/from_road.rs`).
 
 ## Le réseau routier
 
@@ -582,7 +582,7 @@ plan, et un scénario un `id` unique dans son lieu.
 
 Le réseau et le document des modifications ont chacun une version :
 
-- `IMPORTER_VERSION` (17, dans `importer.rs` de `cityloom_model`) est la version de ce que l’importateur fait d’une
+- `IMPORTER_VERSION` (20, dans `importer.rs` de `cityloom_streetsmodel`) est la version de ce que l’importateur fait d’une
   tuile. Elle est augmentée quand la sortie de l’importateur change pour les mêmes données, pour que les lieux
   conservés à partir d’une tuile soient lus de nouveau. Un lieu est conservé avec la somme de contrôle de sa tuile
   sous la forme `<checksum>+i<N>` (`with_importer`, `importer_of`). Les types du réseau sont conservés tels qu’ils sont

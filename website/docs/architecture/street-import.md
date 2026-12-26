@@ -84,12 +84,12 @@ sequenceDiagram
 
 ## What the importer does
 
-`read_network` in `importer/mod.rs` runs these steps in this order. Each group is a part of the code, named with it.
+`import_whole` in `importer/mod.rs` runs these steps in this order. Each group is a part of the code, named with it.
 
 ```mermaid
 flowchart TD
   start((Start)) --> read[Read the OpenStreetMap file]
-  read --> bounds{Readable, with bounds?}
+  read --> bounds{Whole, and of a place?}
   bounds -- no --> failed(((Error)))
   bounds -- yes --> country["Find the country, for the side people drive on"]
 
@@ -131,7 +131,9 @@ flowchart TD
   used --> stop(((Network and frame)))
 ```
 
-- osm2streets reads the file and finds the country. Every step after that is CityLoom's own.
+- `osm.rs`, beside `importer/`, reads the file, XML or PBF. A damaged file, or one with neither a box nor nodes to say where
+  it is, stops the import with an error. Only a PBF file cut exactly between two of its blocks passes for a whole one.
+- The country is the one that holds the south-west corner of the data (`importer/country.rs`).
 - The two questions in the network group are asked of every road; each step runs over the whole network before the next.
 - The last group comes after merging because merging changes which roads there are and which lanes they have.
 - Raise `IMPORTER_VERSION` when a change to any of these steps changes the network made from the same data: kept areas are

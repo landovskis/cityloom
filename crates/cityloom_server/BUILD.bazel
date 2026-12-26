@@ -20,7 +20,7 @@ cityloom_library(
     hub = "crates",
     deps = [
         "//crates/streets/cityloom_streetmodel_builder:lib",
-        "//crates/cityloom_model:lib",
+        "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/transit/cityloom_transitmodel:lib",
         "//crates/transit/cityloom_transitmodel_builder:lib",
         "@crates//:jsonwebtoken",
@@ -35,7 +35,7 @@ cityloom_library(
     hub = "crates_server",
     deps = [
         "//crates/streets/cityloom_streetmodel_builder:server",
-        "//crates/cityloom_model:server",
+        "//crates/streets/cityloom_streetsmodel:server",
         "//crates/transit/cityloom_transitmodel:server",
         "//crates/transit/cityloom_transitmodel_builder:server",
     ],
@@ -45,7 +45,10 @@ cityloom_library(
 filegroup(
     name = "accept_rules",
     srcs = ["tests/data/accept_rules.json"],
-    visibility = ["//crates/cityloom_editor:__pkg__"],
+    visibility = [
+        "//crates/cityloom_editor:__pkg__",
+        "//crates/cityloom_sync:__pkg__",
+    ],
 )
 
 # The list of places the server is tested with, which the editor's tests hold its own side to.

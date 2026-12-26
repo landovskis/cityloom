@@ -10,8 +10,8 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Router, middleware};
-use cityloom_model::with_importer_version;
 use cityloom_streetmodel_builder::places::Position;
+use cityloom_streetsmodel::with_importer_version;
 use flate2::read::GzDecoder;
 use serde::Deserialize;
 use time::Date;
@@ -22,7 +22,7 @@ use crate::area::{self, Answer, AreaError};
 
 /// A position and a date take under 100 bytes.
 const MAX_BODY_BYTES: usize = 1024;
-/// The header that says which data and which importer the streets come from, as `cityloom_model::with_importer`.
+/// The header that says which data and which importer the streets come from, as `cityloom_streetsmodel::with_importer`.
 const CHECKSUM_HEADER: &str = "area-checksum";
 
 #[derive(Deserialize)]

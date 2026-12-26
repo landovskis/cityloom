@@ -11,13 +11,12 @@ n’appartiennent à aucune fonctionnalité. Les paliers eux-mêmes sont décrit
 ceux du commit `0d9cb8b9` (version 0.113.0). Aucun script ne produit ni ne vérifie ces nombres : ils restent donc
 ceux de ce commit jusqu’au prochain décompte.
 
-Il y a 5 385 tests : 4 552 tests Rust, 607 tests Playwright et 226 tests des scripts. Ce sont les tests qu’énumèrent ces
+Il y a 5 159 tests : 4 552 tests Rust et 607 tests Playwright. Ce sont les tests qu’énumèrent ces
 commandes :
 
 ```sh
 cargo test --workspace --features cityloom_server/test-provider -- --list   # Rust : 4 552
 cd tests/e2e && npx playwright test --list                                        # Playwright : 607
-python3 -m unittest discover -s scripts/include/tests                       # scripts : 226 (elle les exécute)
 ```
 
 La liste de Rust n’exige pas de base de données. Celle de Playwright exige `npm ci` dans `tests/e2e/` et le serveur que
@@ -39,7 +38,6 @@ La répartition des tests de chaque fonctionnalité entre les paliers est dans l
   dans une boucle compte une fois par tour. Avec `E2E_ARCHIVE=1`, le projet de bout en bout énumère aussi les
   spécifications d’`archive_also` dans `tests/e2e/tiers.json` : `map` (38 tests) et `street` (71 tests). Ces 109 tests sont
   ceux du niveau de l’interface exécutés de nouveau, et ne sont pas comptés une seconde fois.
-- **Script** : une méthode de test de `scripts/include/tests/test_*.py`.
 
 La [vérification de la construction wasm32](levels.md#la-vérification-de-la-construction-wasm32) n’exécute aucun test :
 elle n’est donc pas ici.
@@ -69,7 +67,7 @@ Le palier d’un test Rust vient de l’endroit où se trouve son fichier. La pr
    `shared/`.
 
 Le palier d’un test Playwright est le niveau de sa spécification dans `tests/e2e/tiers.json` : interface, intégration ou bout
-en bout. Le palier d’un test des scripts est Script.
+en bout.
 
 ### Les fonctionnalités d’un test
 
@@ -93,11 +91,10 @@ Les 45 fonctionnalités sont celles de `scripts/ci/features.json`.
 | Serveur                                            | `cargo test` | `crates/cityloom_server/`, sans `no_plaintext.rs`                                                                                             |       264 |
 | `cityloom_streetmodel_builder` et `cityloom_model` | `cargo test` | `crates/streets/cityloom_streetmodel_builder/`, `crates/cityloom_model/`                                                                      |       348 |
 | Rapport et PDF                                     | `cargo test` | `crates/cityloom_report/`, `crates/cityloom_report_pdf/`                                                                                      |        24 |
-| Script                                             | `unittest`   | `scripts/include/tests/`                                                                                                                      |       226 |
 | Niveau de l’interface                              | Playwright   | Les spécifications de `ui` dans `tests/e2e/tiers.json`                                                                                        |       552 |
 | Niveau d’intégration                               | Playwright   | Les spécifications d’`integration` dans `tests/e2e/tiers.json`                                                                                |        34 |
 | Niveau de bout en bout                             | Playwright   | Les spécifications d’`e2e` dans `tests/e2e/tiers.json`                                                                                        |        21 |
-| **Total**                                          |              |                                                                                                                                               | **5 385** |
+| **Total**                                          |              |                                                                                                                                               | **5 159** |
 
 ## Par caisse et par niveau
 
@@ -980,8 +977,8 @@ ci-dessus.
 
 Ces tests n’appartiennent à aucune fonctionnalité : aucun motif de `scripts/ci/features.json` ne correspond à leur
 fichier. Avec eux, chaque test est dans cette page : 3 666 tests Rust associés et 886 non associés font les
-4 552, les 607 tests Playwright sont tous associés, et les 226 tests des scripts sont tous non associés. Cela fait
-4 273 tests associés et 1 112 non associés.
+4 552, et les 607 tests Playwright sont tous associés.
+Cela fait 4 273 tests associés et 886 non associés.
 
 ### Tests Rust non associés
 
@@ -1050,20 +1047,4 @@ fichier. Avec eux, chaque test est dans cette page : 3 666 tests Rust associé
 
 ### Tests Playwright non associés
 
-Aucun : chaque spécification d’`tests/e2e/tiers.json` est dans une fonctionnalité, et
-`scripts/include/tests/test_features.py` échoue sinon.
-
-### Tests des scripts non associés
-
-Aucun motif ne couvre `scripts/`.
-
-| Fichier de test                                   |   Tests |
-| ------------------------------------------------- | ------: |
-| `scripts/include/tests/test_architecture_docs.py` |      19 |
-| `scripts/include/tests/test_ci_changes.py`        |      71 |
-| `scripts/include/tests/test_factory_config.py`    |       7 |
-| `scripts/include/tests/test_factory_gate.py`      |      63 |
-| `scripts/include/tests/test_factory_guard.py`     |      12 |
-| `scripts/include/tests/test_features.py`          |      21 |
-| `scripts/include/tests/test_issue_system.py`      |      33 |
-| **Total**                                         | **226** |
+Aucun : chaque spécification d’`tests/e2e/tiers.json` est dans une fonctionnalité.

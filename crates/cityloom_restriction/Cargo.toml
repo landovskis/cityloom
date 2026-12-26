@@ -1,0 +1,31 @@
+[package]
+name = "cityloom_restriction"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# An editor crate: one the guards read (`cityloom_editor`'s `src/guard_sources.rs`).
+[package.metadata.cityloom]
+editor = true
+
+[features]
+# For the tests of the crates over this one, and only ever named in `[dev-dependencies]`: Bendville
+# (`restriction::fixtures`), the one-street city their restriction tests are written against.
+testing = ["dep:cityloom_streetsmodel", "cityloom_city/testing"]
+
+[dependencies]
+cityloom_city = { path = "../cityloom_city" }
+# Only Bendville, behind `testing`, makes a network.
+cityloom_streetsmodel = { path = "../streets/cityloom_streetsmodel", optional = true }
+cityloom_shared = { path = "../cityloom_shared" }
+cityloom_street = { path = "../cityloom_street" }
+cityloom_sync = { path = "../cityloom_sync" }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+
+[dev-dependencies]
+cityloom_city = { path = "../cityloom_city", features = ["testing"] }
+cityloom_streetsmodel = { path = "../streets/cityloom_streetsmodel" }
+cityloom_shared = { path = "../cityloom_shared", features = ["testing"] }
+cityloom_street = { path = "../cityloom_street", features = ["testing"] }
+cityloom_sync = { path = "../cityloom_sync", features = ["testing"] }

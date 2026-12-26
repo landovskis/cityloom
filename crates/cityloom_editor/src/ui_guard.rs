@@ -3,29 +3,11 @@
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
+    use crate::guard_sources::{self, Sources, tests::crates_with};
 
     const STREET: &str = "street/view/inspector.rs";
     const JUNCTION: &str = "junction/view/inspector.rs";
     const ACCOUNT: &str = "account/view.rs";
-
-    fn src() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
-    }
-
-    /// Every Rust file under `dir`.
-    fn files(dir: &Path) -> Vec<PathBuf> {
-        let mut found = Vec::new();
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                found.extend(files(&path));
-            } else if path.extension().is_some_and(|e| e == "rs") {
-                found.push(path);
-            }
-        }
-        found
-    }
 
     /// The part of a file before its first test module (`#[cfg(test)]`, then `mod` or `pub mod`).
     fn before_tests(text: &str) -> &str {
@@ -37,26 +19,32 @@ mod tests {
         cut.map_or(text, |(at, _)| &text[..at])
     }
 
-    /// The editor's code: every file but the tests and the guards, by its path under `src`.
+    /// The editor's code: every file of every editor crate but the tests and the guards, by its path under `src`.
     fn code() -> Vec<(String, String)> {
-        let mut all: Vec<(String, String)> = files(&src())
-            .into_iter()
-            .filter(|p| {
-                let name = p.file_name().unwrap().to_str().unwrap();
-                name != "tests.rs" && !name.ends_with("_guard.rs")
-            })
-            .map(|p| {
-                let path = p.strip_prefix(src()).unwrap().to_str().unwrap().replace('\\', "/");
-                (path, before_tests(&std::fs::read_to_string(&p).unwrap()).to_string())
-            })
-            .collect();
-        all.sort();
+        let all = code_of(guard_sources::sources());
         assert!(all.len() > 100 && all.iter().any(|(path, _)| path == STREET), "the editor's code is read: {} files", all.len());
         all
     }
 
+    /// `code`, of `sources`.
+    fn code_of(sources: Sources) -> Vec<(String, String)> {
+        sources
+            .into_iter()
+            .filter(|(path, _)| {
+                let name = path.rsplit('/').next().unwrap();
+                name != "tests.rs" && name != "guard_sources.rs" && !name.ends_with("_guard.rs")
+            })
+            .map(|(path, text)| (path, before_tests(&text).to_string()))
+            .collect()
+    }
+
+    /// The files `paths`, where each is from the repository's root, as a failure names them.
+    fn found_in(paths: &[&str]) -> String {
+        paths.iter().map(|path| guard_sources::path(path)).collect::<Vec<_>>().join(", ")
+    }
+
     fn of<'a>(code: &'a [(String, String)], path: &str) -> &'a str {
-        &code.iter().find(|(p, _)| p == path).unwrap_or_else(|| panic!("{path}")).1
+        &code.iter().find(|(p, _)| p == path).unwrap_or_else(|| panic!("{}", guard_sources::path(path))).1
     }
 
     /// The files that hold `needle`.
@@ -76,19 +64,43 @@ mod tests {
     }
 
     #[test]
+    fn a_control_of_a_slice_s_own_is_found_in_whichever_crate_holds_it() {
+        let crates = ["upper", "lower"];
+        let dir = crates_with(
+            "ui",
+            &[
+                ("upper/src/lib.rs", ""),
+                ("upper/src/street/view/inspector.rs", "<RadioGroup/>"),
+                ("lower/src/lib.rs", ""),
+                ("lower/src/city/view.rs", r#"<div role="radiogroup">"#),
+                ("lower/src/city/tests.rs", r#"<div role="radiogroup">"#),
+            ],
+        );
+        let code = code_of(guard_sources::read(&dir, &crates));
+        let found = holding(&code, r#"role="radiogroup""#);
+        assert_eq!(found, ["city/view.rs"]);
+        assert_eq!(guard_sources::path_in(&dir, &crates, found[0]), "crates/lower/src/city/view.rs");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn every_radio_group_is_the_ui_crate_s() {
         let code = code();
         for own in [r#"role="radiogroup""#, r#"role="radio""#, r#"type="radio""#] {
-            assert_eq!(holding(&code, own), Vec::<&str>::new(), "{own}: use cityloom_ui's RadioGroup");
+            let found = holding(&code, own);
+            assert_eq!(found, Vec::<&str>::new(), "{own}: use cityloom_ui's RadioGroup, in {}", found_in(&found));
         }
-        assert_eq!(without(&code, "RadioGroup", &[STREET, JUNCTION, ACCOUNT]), Vec::<&str>::new());
+        let lacking = without(&code, "RadioGroup", &[STREET, JUNCTION, ACCOUNT]);
+        assert_eq!(lacking, Vec::<&str>::new(), "no RadioGroup in {}", found_in(&lacking));
     }
 
     #[test]
     fn every_stepper_is_the_ui_crate_s() {
         let code = code();
-        assert_eq!(holding(&code, r#"class="stepper""#), Vec::<&str>::new(), "use cityloom_ui's Stepper");
-        assert_eq!(without(&code, "Stepper", &[STREET, JUNCTION]), Vec::<&str>::new());
+        let found = holding(&code, r#"class="stepper""#);
+        assert_eq!(found, Vec::<&str>::new(), "use cityloom_ui's Stepper, in {}", found_in(&found));
+        let lacking = without(&code, "Stepper", &[STREET, JUNCTION]);
+        assert_eq!(lacking, Vec::<&str>::new(), "no Stepper in {}", found_in(&lacking));
     }
 
     /// Whether `text` holds a section of the details with a heading directly inside it.
@@ -104,19 +116,21 @@ mod tests {
     fn every_headed_inspector_section_is_the_ui_crate_s() {
         let code = code();
         let own: Vec<&str> = code.iter().filter(|(_, text)| headed_section(text)).map(|(path, _)| path.as_str()).collect();
-        assert_eq!(own, Vec::<&str>::new(), "use cityloom_ui's Section");
+        assert_eq!(own, Vec::<&str>::new(), "use cityloom_ui's Section, in {}", found_in(&own));
         let of_the_ui =
             [STREET, JUNCTION, "street/view/calming_tools.rs", "street/view/curb_tools.rs", "street/view/green_tools.rs", "street/view/stop_tools.rs"];
-        assert_eq!(without(&code, "Section", &of_the_ui), Vec::<&str>::new());
+        let lacking = without(&code, "Section", &of_the_ui);
+        assert_eq!(lacking, Vec::<&str>::new(), "no Section in {}", found_in(&lacking));
     }
 
     #[test]
     fn every_confirmation_is_the_design_system_s() {
         let code = code();
-        assert_eq!(holding(&code, r#"class="confirm""#), Vec::<&str>::new(), "use design_system_cityloom's Confirm");
+        let found = holding(&code, r#"class="confirm""#);
+        assert_eq!(found, Vec::<&str>::new(), "use design_system_cityloom's Confirm, in {}", found_in(&found));
         let asked = [(ACCOUNT, 2), ("archive/view.rs", 1), ("project/view.rs", 1), ("timeline/view.rs", 1), ("share/view.rs", 1), ("standards/view.rs", 1)];
         for (path, times) in asked {
-            assert_eq!(uses(of(&code, path), "Confirm"), times, "{path}");
+            assert_eq!(uses(of(&code, path), "Confirm"), times, "{}", guard_sources::path(path));
         }
     }
 
@@ -125,10 +139,13 @@ mod tests {
         let code = code();
         // The add menu's arrows go from its search through its topics to their items, so its tabs are our own markup, under
         // the design system's class.
-        assert_eq!(holding(&code, r#"role="tab""#), ["street/view/add_menu.rs"], "use design_system_cityloom's TabList");
+        let tabs = holding(&code, r#"role="tab""#);
+        assert_eq!(tabs, ["street/view/add_menu.rs"], "use design_system_cityloom's TabList, in {}", found_in(&tabs));
         assert!(of(&code, "street/view/add_menu.rs").contains(r#"class="tab-list__tab""#));
-        assert_eq!(holding(&code, r#"class="data-table""#), Vec::<&str>::new(), "use design_system_cityloom's DataTable");
-        assert_eq!(without(&code, "DataTable", &[JUNCTION]), Vec::<&str>::new());
+        let found = holding(&code, r#"class="data-table""#);
+        assert_eq!(found, Vec::<&str>::new(), "use design_system_cityloom's DataTable, in {}", found_in(&found));
+        let lacking = without(&code, "DataTable", &[JUNCTION]);
+        assert_eq!(lacking, Vec::<&str>::new(), "no DataTable in {}", found_in(&lacking));
     }
 
     #[test]
@@ -139,7 +156,8 @@ mod tests {
                 let another = !after.starts_with([' ', '"']);
                 assert!(
                     another || after.starts_with(" btn--"),
-                    "{path}: class=\"btn{}: say btn--primary, --outline, --quiet or --danger",
+                    "{}: class=\"btn{}: say btn--primary, --outline, --quiet or --danger",
+                    guard_sources::path(&path),
                     after.lines().next().unwrap_or("")
                 );
             }
@@ -150,10 +168,12 @@ mod tests {
     fn every_tray_is_the_ui_crate_s() {
         let code = code();
         for own in [r#"class="tray-toggle""#, r#"class="tray-handle""#, r#"class="tray-body""#] {
-            assert_eq!(holding(&code, own), Vec::<&str>::new(), "{own}: use cityloom_ui's Tray");
+            let found = holding(&code, own);
+            assert_eq!(found, Vec::<&str>::new(), "{own}: use cityloom_ui's Tray, in {}", found_in(&found));
         }
         let trays = ["street/view/notes_tray.rs", "junction/view/notes_tray.rs"];
-        assert_eq!(without(&code, "cityloom_ui::tray::Tray", &trays), Vec::<&str>::new());
+        let lacking = without(&code, "cityloom_ui::tray::Tray", &trays);
+        assert_eq!(lacking, Vec::<&str>::new(), "no cityloom_ui::tray::Tray in {}", found_in(&lacking));
     }
 
     #[test]
@@ -165,7 +185,7 @@ mod tests {
             .iter()
             .flat_map(|(path, helpers)| helpers.iter().map(move |helper| (path, helper)))
             .filter(|(path, helper)| of(&code, path).contains(&format!("fn {helper}(")))
-            .map(|(path, helper)| format!("{path}: {helper}"))
+            .map(|(path, helper)| format!("{}: {helper}", guard_sources::path(path)))
             .collect();
         assert_eq!(left, Vec::<String>::new());
     }

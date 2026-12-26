@@ -1,4 +1,4 @@
-import { expect, live, openJunction, openSignalFolds, test } from "./fixtures";
+import { expect, live, openJunction, openSignalFolds, test, installClock } from "./fixtures";
 
 import type { Page } from "@playwright/test";
 
@@ -145,6 +145,7 @@ test.describe("the junction's parts are reached without a pointer, and with one 
     await page.locator("#part-next").click();
     await expect(live(page)).toHaveText(/degrees$/);
     await expect(page.locator("#part-next")).toBeFocused();
+    await installClock(page);
     for (const key of [
       "Shift+ArrowRight",
       "Shift+ArrowLeft",
@@ -157,7 +158,7 @@ test.describe("the junction's parts are reached without a pointer, and with one 
     ]) {
       await page.keyboard.press(key);
     }
-    await page.waitForTimeout(250);
+    await page.clock.runFor(250);
     // Nothing was edited, and what is selected is still the street the button chose.
     await expect(page.locator("#undo")).toBeDisabled();
     await expect(page.locator("#drawing .iso-sel")).toHaveCount(1);

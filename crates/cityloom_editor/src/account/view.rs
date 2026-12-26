@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use cityloom_ui::{RadioGroup, RadioOption};
+use cityloom_ui::{RadioGroup, RadioNaming, RadioOption};
 use design_system_cityloom::{Confirm, ConfirmActions, Loader, Record, RecordList};
 use leptos::prelude::*;
 
@@ -42,7 +42,7 @@ fn storage(vm: Vm) -> impl IntoView {
                 chosen=Signal::derive(move || vm.with_value(|v| v.storage()))
                 draw=draw
                 choose=Callback::new(choose)
-                labelled_by="h-storage"
+                naming=RadioNaming::default().labelled_by("h-storage")
                 class="opts choices"
             />
             {move || {

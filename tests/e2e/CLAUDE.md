@@ -11,8 +11,8 @@ Loaded when working in this folder; the root `CLAUDE.md` has the project-wide ru
 
 ## Tiers
 
-- Each spec is in exactly one tier of `tests/e2e/tiers.json` (`playwright.config.ts` throws and `just test-scripts` fails otherwise) and in one group of `scripts/ci/spec-map.json`. `archive_also` (map, street) are UI specs the E2E tier runs again over the archive.
-- `{ tag: "@smoke" }` marks the UI and integration tests that presubmit runs, at most 20 and 3 (`test_ci_changes.py`); presubmit is kept under 5 minutes, so the rest of both tiers runs only in postsubmit, after the merge. Before a pull request, `just verify` runs every spec the change can affect; one spec alone: `just e2e tests/<name>.spec.ts`.
+- Each spec is in exactly one tier of `tests/e2e/tiers.json` (`playwright.config.ts` throws otherwise) and in one group of `scripts/ci/spec-map.json`. `archive_also` (map, street) are UI specs the E2E tier runs again over the archive.
+- `{ tag: "@smoke" }` marks the UI and integration tests that presubmit runs, at most 20 and 3; presubmit is kept under 5 minutes, so the rest of both tiers runs only in postsubmit, after the merge. Before a pull request, `just verify` runs every spec the change can affect; one spec alone: `just e2e tests/<name>.spec.ts`.
 - The tiers and their recipes: `website/docs/testing/levels.md`; their CI jobs: `website/docs/testing/when-tests-run.md`.
 
 ## Fixtures
@@ -20,7 +20,7 @@ Loaded when working in this folder; the root `CLAUDE.md` has the project-wide ru
 - The OSM fixtures are imported into JSON network tiles in `tests/e2e/fixtures/generated/` (gitignored) by `just e2e-fixtures`, which every browser recipe runs first; `fixtures.ts` names them `PLATEAU_TILE`, `TURBO_TILE`, `OPEN_ENDS_TILE`, and `tileFrom(file)` answers a request for a tile with one. Test data: `website/docs/testing/test-data.md`.
 - `photo.jpg`, the picture `presentation.spec.ts` chooses, is our own portrait with EXIF Orientation 6, made by `node fixtures/make-photo.mjs` (from `tests/e2e`). The photo picker's `<input type=file>` is never in the page: give it the file through the `filechooser` event, not `page.setInputFiles`.
 - `about.spec.ts` checks the city behind the About card is read from the metro tile and no other host is asked (no Overpass), and, on every page, the top bar (Projects and About, the current one `aria-current="page"`, no Map link, the logo to `index.html`); `home.spec.ts` that the list asks for no road tile; `world.spec.ts` serves a one-place tile from `PLATEAU_TILE`.
-- `junction.spec.ts` turbo tests serve `TURBO_TILE`: no Plateau junction has room for the basic layout. `street.spec.ts` serves `OPEN_ENDS_TILE` for open street ends (its source `open-ends.osm` has a `<bounds>` element: the importer panics inside osm2streets on OSM XML without one).
+- `junction.spec.ts` turbo tests serve `TURBO_TILE`: no Plateau junction has room for the basic layout. `street.spec.ts` serves `OPEN_ENDS_TILE` for open street ends (its source `open-ends.osm` has a `<bounds>` element, which sets the box the tile's positions are in).
 - `restrictions.spec.ts`: area by clicks and by keyboard (map focused, Enter places a corner at the centre, Shift+Enter closes).
 - Map page: `mapReady(page)` waits for places; MapLibre is a WebGL canvas (`window.cityloomMap`).
 

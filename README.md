@@ -36,7 +36,7 @@ Without `just`: `cargo test --workspace --features cityloom_server/test-provider
 
 The server's tests and the account spec need a Postgres: `just db`, then `export DATABASE_URL=...` as it prints.
 
-A [Bazel](https://bazel.build) build is being set up beside Cargo. `bazel test //crates/...` runs the Rust tests (the server's need the same `DATABASE_URL`). `just` and the checks a pull request must pass still use Cargo. A new crate needs a `BUILD.bazel` and its `Cargo.toml` in the lists of `MODULE.bazel`: `manifests` of the hub `crates` (`just test-scripts` names one that is missing there) and, if it ships, `members` and `manifests` of the web's or the server's. `.github/workflows/bazel.yml` tries the Bazel build on Linux, started by hand or by a push to an `alex/bazel-*` branch. Run `bazel clean --expunge` before you remove a worktree, because Bazel keeps that worktree's build output outside it.
+A [Bazel](https://bazel.build) build is being set up beside Cargo. `bazel test //crates/...` runs the Rust tests (the server's need the same `DATABASE_URL`). `just` and the checks a pull request must pass still use Cargo. A new crate needs a `BUILD.bazel` and its `Cargo.toml` in the lists of `MODULE.bazel`: `manifests` of the hub `crates` and, if it ships, `members` and `manifests` of the web's or the server's. `.github/workflows/bazel.yml` tries the Bazel build on Linux, started by hand or by a push to an `alex/bazel-*` branch. Run `bazel clean --expunge` before you remove a worktree, because Bazel keeps that worktree's build output outside it.
 
 ## End-to-end tests
 
@@ -63,9 +63,14 @@ A city is one file, `cities/<id>.toml`, checked in. `just prepare <id>` reads it
 
 - `id`: the file's name, which is also the archive's area name: 1 to 64 lower-case letters, digits and hyphens.
 - `extract_url`: the `http://` or `https://` address of the city's OpenStreetMap extract. Its last part, a plain file name ending in `.osm.pbf`, is the extract's name in `data/`. Two cities share an extract only by giving the same address.
+- `more_extract_urls`: optional; further extracts, for a city in more than one province. Each is cut to the city's box and the pieces merged.
 - `tiles`: the folder of its tiles in `web/data`, `metro-<id>`. Montréal's file has no such key: its folder is `metro`.
 - `[grid]`: the tiles, in degrees. `west` and `south` are the south-west corner of tile `0_0`; `tile_width` and `tile_height` the size of a tile's core; `columns` and `rows` the number of tiles, west to east and south to north. The grid must lie on the earth and hold at least one tile.
 - `[margin]`: how far a tile reaches past its core, in degrees, `lon` and `lat`. Each must be at least the 400 m an area reaches from its centre, measured at the grid's edge nearest a pole.
+- `prebuilt`: `false` for a metropolitan area whose tiles the deploy does not make (a place there has its streets fetched when first asked for); left out, `true`.
+- `[listed]`: the rectangle (`west`, `south`, `east`, `north`) in which `just places` lists places, when that is more than the grid; left out, the grid.
+
+Every metropolitan area of Canada has a file, most with `prebuilt = false`.
 
 Each city keeps its own extract, its own work folder, `data/metro-work/<id>`, its own tiles, `web/data/metro-<id>`, and its own archive, `data/<id>.citymodel`. A file that misses a key, has one it does not know or fails a check is refused before anything is downloaded, with the file and the key named. The builder's test `every_city_file_loads` (`cargo test -p cityloom_streetmodel_builder --test city`) loads every file of `cities/`.
 

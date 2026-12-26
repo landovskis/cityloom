@@ -28,6 +28,7 @@ qui possède la fonctionnalité.
 | `restriction/`  | Les règles déclarées sur une zone de la carte.                                                                                                                                                                                                                                                                                                                                         |
 | `share/`        | Le partage d’un projet par un lien : le format de partage, la page de partage (créer les liens d’un projet, en ouvrir un) et ses appels au serveur.                                                                                                                                                                                                                                    |
 | `shared/`       | Le noyau : catalogue, unités, ports, la zone d’une ville et les régions métropolitaines (`area.rs`), traductions, `Said`, le cadre de la page de comparaison (`compare.rs`, `compare_view.rs`), les scénarios d’un lieu (`scenarios.rs`), le stockage d’un projet (`scoped.rs`) et les commandes désactivées d’une page en lecture seule (`locked.rs`). Il ne dépend d’aucune tranche. |
+| `across/`       | Des tests seulement : ceux d’une tranche basse qui ont besoin d’une tranche plus haute ou de ce que `lib.rs` assemble.                                                                                                                                                                                                                                                                 |
 | `shell/`        | Ce que partagent toutes les pages : le menu des réglages, les panneaux des détails et des notes, le changement de langue, le menu Se connecter (`session.rs`), le menu Partager de l’en-tête (`share.rs`) et la transformation de la copie d’un aménagement partagé en projet de la personne.                                                                                          |
 | `standards/`    | Les profils de normes : des seuils locaux que les vérifications des pages de rue, de jonction et de carte, et le rapport, lisent à la place des seuils de base.                                                                                                                                                                                                                        |
 | `street/`       | L’éditeur de rue, et sa moitié de la page de comparaison.                                                                                                                                                                                                                                                                                                                              |
@@ -197,12 +198,11 @@ Le navigateur exécute deux modules WebAssembly, tous deux pilotés par `wasm-bi
   simples (`cityloom_report`).
 
 Le réseau de rues d’une ville préparée l’est à l’avance, et non dans le navigateur : `cityloom_streetmodel_builder` importe une
-seule fois toute la région métropolitaine et découpe le réseau (`cityloom_model`) en tuiles JSON que l’éditeur
+seule fois toute la région métropolitaine et découpe le réseau (`cityloom_streetsmodel`) en tuiles JSON que l’éditeur
 télécharge et dans lesquelles il découpe un lieu. Les rues d’une autre ville sont importées par le serveur à la première
-demande, avec le même importeur. L’importateur a ses propres règles pour les voies et pour la rencontre des rues;
-[osm2streets](https://github.com/a-b-street/osm2streets) lit le fichier et trace le contour de chaque jonction. Seul
-`cityloom_streetmodel_builder` en dépend, derrière sa fonctionnalité `import`, que le serveur utilise : osm2streets n’atteint donc
-jamais le navigateur. Le serveur, `cityloom_server`, n’est pas construit en WebAssembly. [Organisation du
+demande, avec le même importateur. L’importateur a son propre lecteur de fichiers et ses propres règles pour les voies et
+pour la rencontre des rues. Il est derrière la fonctionnalité `import` de `cityloom_streetmodel_builder`, que le serveur
+utilise, et n’atteint jamais le navigateur. Le serveur, `cityloom_server`, n’est pas construit en WebAssembly. [Organisation du
 dépôt](../project-layout.md#les-caisses) énumère toutes les caisses.
 
 Comment les caisses dépendent les unes des autres, hors de leurs tests (une flèche se lit « dépend de ») :
@@ -215,7 +215,7 @@ flowchart LR
   end
   ui[cityloom_ui]
   report[cityloom_report]
-  model[cityloom_model]
+  model[cityloom_streetsmodel]
   builder[cityloom_streetmodel_builder]
   server[cityloom_server]
   transit[cityloom_transitmodel]

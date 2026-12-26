@@ -31,6 +31,8 @@ pub enum Focus {
 pub struct ArchiveVm {
     ports: Ports,
     i18n: Rc<I18n>,
+    /// The product's version, which an export names.
+    version: &'static str,
     outcome: ArcRwSignal<Option<Outcome>>,
     waiting: ArcRwSignal<Option<Differences>>,
     held: RefCell<Option<Archive>>,
@@ -45,23 +47,24 @@ pub struct ArchiveVm {
 }
 
 impl ArchiveVm {
-    pub fn new(ports: Ports, i18n: Rc<I18n>) -> Rc<ArchiveVm> {
-        ArchiveVm::made(ports, i18n, false)
+    pub fn new(ports: Ports, i18n: Rc<I18n>, version: &'static str) -> Rc<ArchiveVm> {
+        ArchiveVm::made(ports, i18n, version, false)
     }
 
     /// The archive of the page's project (`project::context::peek`, from the page's own ports); where no project
     /// resolves (none opened, or the one opened last deleted since), one whose commands do nothing.
-    pub fn for_page(ports: Ports, i18n: Rc<I18n>) -> Rc<ArchiveVm> {
+    pub fn for_page(ports: Ports, i18n: Rc<I18n>, version: &'static str) -> Rc<ArchiveVm> {
         match crate::project::context::peek(ports.clone()) {
-            Some(ports) => ArchiveVm::made(ports, i18n, false),
-            None => ArchiveVm::made(ports, i18n, true),
+            Some(ports) => ArchiveVm::made(ports, i18n, version, false),
+            None => ArchiveVm::made(ports, i18n, version, true),
         }
     }
 
-    fn made(ports: Ports, i18n: Rc<I18n>, inert: bool) -> Rc<ArchiveVm> {
+    fn made(ports: Ports, i18n: Rc<I18n>, version: &'static str, inert: bool) -> Rc<ArchiveVm> {
         Rc::new(ArchiveVm {
             ports,
             i18n,
+            version,
             outcome: ArcRwSignal::new(None),
             waiting: ArcRwSignal::new(None),
             held: RefCell::new(None),
@@ -180,7 +183,7 @@ impl ArchiveVm {
     }
 
     fn offer(&self, photos: &[(String, Photo)], photos_missing: usize) {
-        let text = match model::export(&self.ports.storage, photos) {
+        let text = match model::export(&self.ports.storage, photos, self.version) {
             Ok(text) => text,
             Err(e) => return self.finish(Outcome::Failed(e), Focus::Result),
         };

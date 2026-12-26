@@ -3,10 +3,10 @@ mod support;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use cityloom_model::{Network, NetworkTile};
 use cityloom_streetmodel_builder::archive::{self, Header, read_index};
 use cityloom_streetmodel_builder::commands::{self, Cli, Command, PackArgs, PackJob};
 use cityloom_streetmodel_builder::metro_index::Grid;
+use cityloom_streetsmodel::{Network, NetworkTile};
 use clap::Parser;
 use support::{MONTREAL_GRID, TESTVILLE, calls, city_named, fake_tool, quiet_progress, write_city};
 

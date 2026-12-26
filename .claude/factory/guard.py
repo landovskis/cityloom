@@ -10,7 +10,7 @@ While the `implement` agent runs, it refuses:
 
 It answers with exit code 2 and the reason on stderr, which the agent reads. Every other agent, and the person's own
 session, passes untouched, and so does input it cannot read: the green gate (gate.py) is what proves no test changed;
-this guard only stops the attempt early. Standard library only; scripts/include/tests/test_factory_guard.py tests it.
+this guard only stops the attempt early. Standard library only.
 """
 
 from __future__ import annotations

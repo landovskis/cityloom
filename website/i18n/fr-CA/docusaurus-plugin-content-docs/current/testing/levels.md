@@ -12,15 +12,15 @@ chaque palier, l’endroit où va un nouveau test et la racine des chemins de l�
 ## Tests unitaires du modèle
 
 Chaque fichier du modèle garde ses tests à côté du code, dans un `#[cfg(test)] mod tests` : par exemple les fichiers
-de `street/model/`, et `crates/cityloom_model/src/cut.rs`, `graph.rs`, `osm.rs`, `importer.rs` et `corridor.rs`. Un
+de `street/model/`, et `crates/streets/cityloom_streetsmodel/src/cut.rs`, `graph.rs`, `osm.rs`, `importer.rs` et `corridor.rs`. Un
 modèle ne contient ni Leptos ni formulation. Une modification renvoie un `bool`, et un refus porte une raison : un test
 appelle donc la règle et lit ce qu’elle renvoie. `cargo test shell::vm` exécute un seul module; le nom complet d’un
 test fonctionne aussi.
 
-`crates/cityloom_model/src/street/rules.rs` énonce des règles vraies pour toute rue, comme « un élément que personne n’a
+`crates/streets/cityloom_streetsmodel/src/street/rules.rs` énonce des règles vraies pour toute rue, comme « un élément que personne n’a
 modifié reste tel qu’il a été lu, de quelque façon que sa rue soit tournée », et essaie chacune sur 256 rues créées
 au hasard avec `proptest`. Les rues sont les mêmes à chaque exécution : une demande de fusion n’échoue donc jamais à cause
-d’une rue dont elle n’est pas responsable. `PROPTEST_CASES=100000 PROPTEST_RNG_SEED=1 cargo test -p cityloom_model rules`
+d’une rue dont elle n’est pas responsable. `PROPTEST_CASES=100000 PROPTEST_RNG_SEED=1 cargo test -p cityloom_streetsmodel rules`
 cherche plus loin. Une règle qui dit seulement que faire une chose deux fois redonne la rue ne suffit pas : une étape
 oubliée la respecte. Il faut dire ce que la faire une seule fois doit donner.
 
@@ -74,19 +74,19 @@ Les tests du serveur sont dans `crates/cityloom_server/tests/` : `api`, `area_a
 
 `just test-host` refuse de s’exécuter sans `DATABASE_URL`, quelles que soient les caisses qu’il teste.
 
-## Tests de `cityloom_streetmodel_builder` et de `cityloom_model`
+## Tests de `cityloom_streetmodel_builder` et de `cityloom_streetsmodel`
 
 `crates/streets/cityloom_streetmodel_builder/tests/` contient les tests de la chaîne (`archive`, `city`, `commands`, `ctrl_c`, `download`,
 `places`, `prepare`, `progress`, `replication` et `tiles`) et ceux de l’importateur, qui forment une seule caisse de tests, `tests/importer/` :
-`import.rs`, `real_city.rs`, `clip_agrees.rs` et `projection.rs`, avec de petits extraits OpenStreetMap comme
-`boulevard.osm` et `split_block.osm`. Les tests de `cityloom_model` sont dans le code (voir
-[Tests unitaires du modèle](#tests-unitaires-du-modèle)). `cityloom_model::IMPORTER_VERSION` augmente chaque fois que
+`import.rs`, `real_city.rs`, `signs.rs`, `sources.rs` et `projection.rs`, avec de petits extraits OpenStreetMap comme
+`boulevard.osm` et `split_block.osm`. Les tests de `cityloom_streetsmodel` sont dans le code (voir
+[Tests unitaires du modèle](#tests-unitaires-du-modèle)). `cityloom_streetsmodel::IMPORTER_VERSION` augmente chaque fois que
 ce que produit l’importateur change pour les mêmes données.
 
 ### Comparer l’importateur avec lui-même
 
 Les tests de l’importateur vérifient des cas choisis. Pour savoir qu’un changement laisse intact tout ce que
-l’importateur produit, comme une nouvelle version d’osm2streets, comparez des réseaux entiers. Avant le changement :
+l’importateur produit, comme une partie réécrite, comparez des réseaux entiers. Avant le changement :
 
 ```sh
 just importer-snapshot
@@ -105,19 +105,6 @@ positions, les longueurs et les largeurs peuvent différer de 1 cm (`--tolerance
 dans `crates/streets/cityloom_streetmodel_builder/examples/network_parity/`; ses propres tests s’exécutent avec `cargo test`, mais
 aucune tâche de CI ne fait la comparaison.
 
-L’importateur a ses propres règles pour lire les voies d’une rue dans ses étiquettes
-(`src/importer/lanes.rs`). Elles sont comparées à celles d’osm2streets sur chaque chemin des fichiers donnés :
-
-```sh
-just lanes-check data/metro-work/montreal/roads.osm.pbf
-```
-
-La commande échoue lorsque les voies d’un chemin diffèrent et réunit en un groupe les chemins qui diffèrent de la même
-façon. Les rues dont les étiquettes se contredisent sur le nombre de voies sont comptées à part. Les zones tampons
-peintes le long des voies cyclables (`cycleway:right:buffer`) sont laissées de côté : l’importateur les lit comme des
-zones tampons, osm2streets comme des voies fermées. Sans fichier, la commande lit les données d’essai du dépôt, ce que
-`cargo test` fait aussi.
-
 ## Tests du rapport et du PDF
 
 - `cityloom_report` a ses tests dans le code, dans `crates/cityloom_report/src/lib.rs`.
@@ -126,21 +113,6 @@ zones tampons, osm2streets comme des voies fermées. Sans fichier, la commande l
   de développement de l’éditeur, et reste donc hors de la construction de l’éditeur lui-même. `scripts/build.sh` échoue
   si le JavaScript de l’éditeur exporte `report_pdf`.
 - Dans le navigateur, `tests/e2e/tests/report.spec.ts` lit le PDF que fait une page avec `pdfjs-dist`.
-
-## Tests des scripts
-
-`just test-scripts` exécute `python3 -m unittest discover -s scripts/include/tests`, avec la bibliothèque standard
-seulement. Il exige Python 3.11 ou une version plus récente (`tomllib`) : avec un `python3` plus ancien, comme le 3.9
-fourni avec Xcode, des tests échouent. Les tests sont `test_ci_changes.py` (le sélecteur de changements de l’intégration continue, et le fait que
-chaque spécification est dans un seul niveau et un seul groupe), `test_deploy.py` (les scripts de déploiement : aucune
-étape de construction ne voit le jeton de Railway, et le téléversement envoie ce que la construction a préparé), `test_factory_config.py`, `test_factory_gate.py`,
-`test_factory_guard.py` et `test_factory_faults.py` (l’usine logicielle; le dernier, les défauts que son flux de tests
-introduit dans le code), `test_issue_system.py` (les étiquettes, les formulaires de billets et
-les règles d’étiquetage concordent), `test_architecture_docs.py` (les pages d’Architecture nomment chaque tranche, clé
-de stockage et table du serveur, dans les deux langues) et `test_features.py` (la liste des fonctionnalités est
-complète, et la part des tests Rust qu’aucune fonctionnalité ne nomme reste dans sa limite).
-
-Aucun flux de travail d’intégration continue ne les exécute; la barrière verte de l’usine les exécute (voir [quand les tests s’exécutent](when-tests-run.md)).
 
 ## Tests dans le navigateur
 
@@ -184,6 +156,12 @@ Les gardes sont des tests sur le code lui-même. Ils s’exécutent avec les tes
   une autre valeur dans CityLoom, et sur un chiffre du tableau auquel aucune tranche ne donne de valeur.
 - **`layout_guard.rs`** garde les fichiers de `street/`, `junction/` et `map/` dans `model/`, `vm/` et `view/` : leur
   racine ne contient que `mod.rs`, `CLAUDE.md` et `i18n/`.
+- **`manifest_guard.rs`** lit les fichiers `Cargo.toml`. Il échoue quand une caisse de l’éditeur dépend de la caisse
+  d’une tranche que son tableau `DEPENDS` n’énumère pas, ou qui ne la précède pas dans l’ordre des tranches, sur une
+  entrée du tableau qu’aucune caisse n’utilise ou qui n’a pas de raison, sur une fonctionnalité `testing` ou `ssr`
+  activée pour ce qui est livré avec l’éditeur, sur une caisse livrée avec l’éditeur qui dépend d’une caisse de
+  l’éditeur, sur des caisses de l’éditeur qui demandent des versions différentes de `wasm-bindgen`, et sur un manifeste
+  qu’il ne peut pas lire.
 - **`ui_guard.rs`** échoue quand une tranche dessine elle-même un groupe de boutons radio, des boutons plus et moins ou une
   section des détails avec son titre au lieu d’utiliser ceux de `cityloom_ui`, ou une question, des onglets ou un
   tableau à défilement au lieu d’utiliser ceux du système de design.
@@ -194,4 +172,4 @@ Les gardes sont des tests sur le code lui-même. Ils s’exécutent avec les tes
 - **`no_plaintext.rs`** (dans les tests du serveur) lit chaque colonne de `users`, `identities`, `sessions`, `work` et
   `shares` en octets bruts et n’y trouve rien de ce avec quoi la personne s’est connectée.
 
-Les six premiers sont des modules `#[cfg(test)]` de l’éditeur.
+Les sept premiers sont des modules `#[cfg(test)]` de l’éditeur.

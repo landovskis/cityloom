@@ -26,8 +26,7 @@ conflicted. It also says yes for a conflict the head never stood on, when main u
 It changes nothing.
 
 Exit 0 yes or done; 1 the answer is no (a real conflict, a level that fails, a major bump), printed; 2 refused (an
-unknown revision, a dirty worktree, git failing), printed as `REFUSED <why>`. Standard library and git only;
-scripts/include/tests/test_factory_batch.py tests it.
+unknown revision, a dirty worktree, git failing), printed as `REFUSED <why>`. Standard library and git only.
 """
 
 from __future__ import annotations

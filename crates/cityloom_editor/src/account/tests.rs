@@ -7,15 +7,15 @@ use leptos::prelude::*;
 use crate::account::RESOURCES;
 use crate::account::view::AccountView;
 use crate::account::vm::AccountVm;
-use crate::shared::i18n::tests::parity_problems;
 use crate::shared::i18n::{Args, Locale};
 use crate::shared::ports::{AccountError, AccountReply, LinkedIdentity, Me, ProviderInfo, TestPorts, test_ports_full};
 use crate::shared::testing::html;
+use crate::shared::testing::parity_problems;
 use crate::shell::view::i18n_keys;
 
 fn page(locale: Locale, replies: Vec<AccountReply>, then: impl FnOnce(&Rc<AccountVm>, &TestPorts)) -> String {
     let t = test_ports_full();
-    let vm = AccountVm::new(t.ports.clone(), crate::i18n_for(locale));
+    let vm = AccountVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale));
     vm.load();
     for r in replies {
         t.account.answer(r);
@@ -46,8 +46,8 @@ fn the_ftl_files_have_the_same_messages_and_variables() {
 #[test]
 fn account_html_asks_only_for_messages_that_exist_and_says_them_in_english() {
     let html = include_str!("../../../../web/account.html");
-    let i = crate::i18n_for(Locale::En);
-    let f = crate::i18n_for(Locale::FrCa);
+    let i = crate::shared::testing::i18n_for(Locale::En);
+    let f = crate::shared::testing::i18n_for(Locale::FrCa);
     let keys = i18n_keys(html);
     assert!(keys.len() >= 5, "the page should be translated: {}", keys.len());
     for (key, fallback) in keys {
@@ -254,7 +254,7 @@ fn the_page_speaks_french() {
 #[test]
 fn a_name_with_markup_is_escaped() {
     let t = test_ports_full();
-    let vm = AccountVm::new(t.ports.clone(), crate::i18n_for(Locale::En));
+    let vm = AccountVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En));
     vm.load();
     t.account.answer(AccountReply::Me(Ok(Me {
         id: "u".into(),

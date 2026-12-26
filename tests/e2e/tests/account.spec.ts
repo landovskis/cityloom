@@ -160,9 +160,12 @@ test("with nothing chosen only the first storage choice is in the tab order, and
   expect(sent).toHaveLength(1);
   // Choosing what is chosen already asks the server nothing.
   await page.keyboard.press("Space");
-  await page.waitForTimeout(250);
   await expect(serverChoice(page)).toBeChecked();
-  expect(sent).toHaveLength(1);
+  // The other choice does ask: requests are seen in order, so one made by Space would be counted before this one.
+  await page.keyboard.press("ArrowUp");
+  await page.getByRole("button", { name: "Delete the server copy" }).click();
+  await expect(deviceChoice(page)).toBeChecked();
+  expect(sent).toHaveLength(2);
 });
 
 test("Space chooses the storage choice that has the focus", async ({ page }) => {
