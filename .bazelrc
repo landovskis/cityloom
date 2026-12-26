@@ -21,5 +21,14 @@ build:ci --@rules_rust//rust/settings:extra_rustc_flag=-Dwarnings
 build:erase --@rules_rust//rust/settings:extra_rustc_flag=--cfg=erase_components
 build:erase --@rules_rust//rust/settings:extra_exec_rustc_flag=--cfg=erase_components
 
+# `--config=release`: what ships, optimised for size across the whole program.
+build:release -c opt
+build:release --@rules_rust//rust/settings:lto=fat
+build:release --@rules_rust//rust/settings:extra_rustc_flag=-Copt-level=s
+
+# `--config=release-server`: the static Linux server and worker that are deployed.
+build:release-server --config=release
+build:release-server --platforms=//bazel/triples:x86_64_musl
+
 # One person's own options, not in git.
 try-import %workspace%/user.bazelrc

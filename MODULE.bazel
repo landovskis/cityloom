@@ -16,7 +16,47 @@ rust.toolchain(
 )
 use_repo(rust, "rust_toolchains")
 
+# The compilers of the static server, one for each host that builds it. A target constraint of rules_rust cannot tell
+# musl from glibc, so these ask for //bazel/triples:musl and are registered first: a glibc platform does not have it,
+# and a musl one would take the glibc compiler otherwise.
+[
+    rust.repository_set(
+        name = "rust_musl_" + exec_triple,
+        edition = "2024",
+        exec_triple = exec_triple,
+        # zig brings musl's startup objects and libc: Rust's own copies of them would define `_start` twice.
+        extra_rustc_flags = ["-Clink-self-contained=no"],
+        target_compatible_with = [
+            "@platforms//cpu:x86_64",
+            "@platforms//os:linux",
+            "//bazel/triples:musl",
+        ],
+        target_triple = "x86_64-unknown-linux-musl",
+        versions = [RUST],
+    )
+    for exec_triple in [
+        "aarch64-apple-darwin",
+        "x86_64-unknown-linux-gnu",
+    ]
+]
+
+register_toolchains(
+    "@rust_toolchains//:rust_musl_aarch64-apple-darwin__x86_64-unknown-linux-musl__stable",
+    "@rust_toolchains//:rust_musl_x86_64-unknown-linux-gnu__x86_64-unknown-linux-musl__stable",
+)
+
 register_toolchains("@rust_toolchains//:all")
+
+# The C compiler and linker of the static server: zig, which carries musl.
+bazel_dep(name = "hermetic_cc_toolchain", version = "4.3.0")
+
+zig = use_extension("@hermetic_cc_toolchain//toolchain:ext.bzl", "toolchains")
+
+# Only a musl platform takes a zig compiler: without this, this one would also take a glibc build on a Linux x86_64 host.
+zig.extra_target_compatible_with(constraints = ["//bazel/triples:musl"])
+use_repo(zig, "zig_sdk")
+
+register_toolchains("@zig_sdk//toolchain:linux_amd64_musl")
 
 # `cargo` and `rustc` of the same release as plain files (@cargo_tools//:bin/cargo), for a repository rule to run while
 # Bazel loads: toolchains are not resolved yet at that point. Not named `rust_host_tools`: rules_rust declares a
