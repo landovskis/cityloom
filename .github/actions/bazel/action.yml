@@ -50,6 +50,7 @@ runs:
           > user.bazelrc
     # The Postgres release is in the key because a test's cached result does not depend on the server it ran against:
     # raise it here when the workflows' `postgres:` image is raised.
+    # A new prefix (bazel-v2-) goes in the restore-keys below and in postsubmit.yml's bazel-cache-prune as well.
     - id: key
       shell: sh
       env:

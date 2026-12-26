@@ -9,10 +9,10 @@ Layout: every crate lives in `crates/` (`cityloom_editor`, the wasm editor, whos
 `just` lists the recipes. The ones used most:
 
 ```sh
-just test            # test-host (cargo test --workspace, test-provider feature; needs DATABASE_URL) + test-wasm (wasm32 build of the rest: cfg(wasm32) code is not built by `cargo test`); CI runs them as two jobs
+just test            # test-host (cargo test --workspace, test-provider feature; needs DATABASE_URL) + test-wasm (wasm32 build of the rest: cfg(wasm32) code is not built by `cargo test`); CI runs both with Bazel (`scripts/ci/bazel.sh`)
 just db              # throwaway Postgres in Docker (127.0.0.1:55432), prints the URL; `just db-stop` removes it
 cargo test shell::vm # one module; a full test name also works
-just check-no-fake   # release server must hold no fake provider (both CI workflows' server-release job)
+just check-no-fake   # release server must hold no fake provider (CI checks Bazel's: `scripts/ci/bazel.sh server-release`)
 just build           # release wasm + wasm-bindgen into web/pkg (gitignored)
 just prepare montreal # the city of cities/montreal.toml: downloads its extract (Geofabrik's Quebec, ~1.2 GB) into data/, makes the network tiles in web/data/metro (another city's in web/data/metro-<id>; osmium-tool keeps the roads,
                      # the importer reads them once, the network is cut along the city's grid into JSON tiles), packs them into data/montreal.citymodel; all gitignored; --refresh, --extract <path>.
@@ -68,7 +68,7 @@ Translation: English and fr-CA on every app page (all but `credits.html`) and th
 - Run the fewest tests that cover the change, not the whole suite (`just test`, `just e2e`, `just check`):
   - While working: the tests of what you changed (`cargo test -p <crate> <module>`, `just e2e tests/<name>.spec.ts`; `just test-host -p cityloom_server` for the server).
   - Before committing Rust: `just test-host -p <crate>` for each crate touched (the whole crate, since its guards are tests of it), and `just test-wasm -p <crate>` for one with `cfg(wasm32)` code. `cityloom_ui` is named `-p cityloom_ui@<version>` (the design system has a crate of that name).
-  - Before a pull request: the crates CI would test (`python3 scripts/ci/ci_changes.py --base "$(git merge-base origin/main HEAD)"` prints them as `rust_parts` and `wasm_args`, comparing commits only; it takes a commit id or `HEAD`, not a branch name, and selects everything otherwise), and `just verify` for the browser tests.
+  - Before a pull request: the tests of the crates the change affects (`python3 scripts/ci/ci_changes.py --base "$(git merge-base origin/main HEAD)"` prints them as `rust_parts` and `wasm_args`, comparing commits only; it takes a commit id or `HEAD`, not a branch name, and selects everything otherwise), and `just verify` for the browser tests.
   - `just docs-build` only for `website/`. Documentation alone needs no `cargo` or browser test.
   - Test every crate only when the selector does (`--workspace` in `rust_parts`, or `wasm` true with empty `wasm_args`, as for the root `Cargo.toml`), or the user asks. `just test-host` needs `DATABASE_URL` for any crate (`just db`).
 - Logic belongs in Rust; JS in `web/` is start-up glue only. The exceptions are `web/mapcanvas.js`, the adapter owning the MapLibre map (vendored MapLibre in `web/vendor`), and `web/sw.js`, the offline worker, which only answers from the caches the module fills.

@@ -9,12 +9,8 @@ cd "$(dirname "$0")/../.."
 
 case "${1:-}" in
   tests)
-    # `erase_components` has Leptos box its views, which compiles the editor's tests in a third of the time; what ships is
-    # built without it. For the proc macros too, as RUSTFLAGS would.
-    bazel test --keep_going \
-      --@rules_rust//rust/settings:extra_rustc_flag=--cfg=erase_components \
-      --@rules_rust//rust/settings:extra_exec_rustc_flag=--cfg=erase_components \
-      "${@:2}" //crates/...
+    # `erase`: see .bazelrc.
+    bazel test --keep_going --config=erase "${@:2}" //crates/...
     ;;
   wasm)
     bazel build --platforms=//bazel/triples:wasm //crates/cityloom_editor:web //crates/cityloom_report_pdf:web

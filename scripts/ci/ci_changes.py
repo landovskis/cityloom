@@ -8,10 +8,10 @@ decided and, when GITHUB_OUTPUT is set, writes the job's outputs:
 
     rust       true when some Rust crate has tests to run: the changed crates and every crate that depends on them (a
                change to anything else Rust reads, such as web/, Cargo.lock or a workflow, runs every crate)
-    rust_parts their tests in two parts, run at once, as JSON: [{"name": "editor", "args": "-p cityloom_editor"}, {"name":
+    rust_parts for local runs (the verify skill; CI's Bazel jobs choose by their cache): their tests in two parts, run at once, as JSON: [{"name": "editor", "args": "-p cityloom_editor"}, {"name":
                "others", "args": "-p a -p b"}]; "editor" is every editor crate (`editor_crates`); a part with no crate is
                left out
-    wasm       true when some selected crate is built for wasm32; wasm_args the same for it
+    wasm       true when some selected crate is built for wasm32; wasm_args, for local runs, their cargo arguments
     server_release   true when the server is among the selected crates (its release build is checked for the fake provider)
     version    true unless every file is documentation or CI configuration (CI_CONFIGURATION): the version must be raised
     browser    true when some browser tier runs (the shared build of the wasm and the server)

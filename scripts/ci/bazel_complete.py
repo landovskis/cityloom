@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Fails when a crate has tests that no Bazel target runs.
+"""Fails when a crate has tests that no Bazel target runs, or is kept from the editor's guards.
 
     scripts/ci/bazel_complete.py
 
 `bazel test //crates/...` runs only the targets the BUILD.bazel files declare: a new crate, `main.rs` with tests, test
 file or example without one would pass unrun. This reads the files alone, in a second, with neither Bazel nor Cargo;
-scripts/bazel/test_parity.py compares the two builds test by test, on main. Exit 1 when something is missing.
+scripts/bazel/test_parity.py compares the two builds test by test, on main. The editor's guards read every crate of
+crates/, and under Bazel only those its BUILD.bazel lists: an unlisted one would pass unchecked. Exit 1 when something
+is missing.
 Standard library only.
 """
 
@@ -46,11 +48,31 @@ def missing_in(crate: Path) -> list[str]:
     return found
 
 
+def unseen(root: Path, crates: list[Path]) -> list[str]:
+    """What the editor's guards would not see: each is data of the editor's unit test (its BUILD.bazel)."""
+    editor = root / "crates/cityloom_editor"
+    rules = (editor / "BUILD.bazel").read_text(encoding="utf-8")
+    found = []
+    for crate in crates:
+        manifest = tomllib.loads((crate / "Cargo.toml").read_text(encoding="utf-8"))
+        marked = manifest.get("package", {}).get("metadata", {}).get("cityloom", {}).get("editor")
+        package = "" if crate == editor else f"//{crate.relative_to(root).as_posix()}"
+        wanted = ["guard_inputs"] + (["sources"] if marked and crate != editor else [])
+        name = crate.relative_to(root).as_posix()
+        found += [
+            f'{name}: not in data of crates/cityloom_editor/BUILD.bazel: "{package}:{target}"'
+            for target in wanted
+            if f'"{package}:{target}"' not in rules
+        ]
+    return found
+
+
 def missing(root: Path) -> list[str]:
     crates = sorted(manifest.parent for manifest in (root / "crates").rglob("Cargo.toml"))
     if not crates:
         return ["no crate found under crates/"]
-    return [f"{crate.relative_to(root)}: {what}" for crate in crates for what in missing_in(crate)]
+    found = [f"{crate.relative_to(root)}: {what}" for crate in crates for what in missing_in(crate)]
+    return found + unseen(root, crates)
 
 
 def main() -> int:

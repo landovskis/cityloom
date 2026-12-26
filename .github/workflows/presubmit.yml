@@ -166,6 +166,11 @@ jobs:
         with:
           image-tag: ${{ needs.images.outputs.tag }}
       - run: scripts/ci/bazel.sh server-release
+      # The server checked above is Bazel's, whose features its BUILD.bazel sets: hold them to Cargo's, which builds what
+      # ships. No RUSTFLAGS, with whose --cfg `cargo tree` would list features that what ships does not have.
+      - run: scripts/bazel/feature_parity.py server
+        env:
+          RUSTFLAGS: ""
 
   # The wasm and the test-provider server are built once and handed to the three browser tiers, so splitting them does
   # not triple the build.

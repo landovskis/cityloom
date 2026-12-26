@@ -56,6 +56,8 @@ jobs:
       - uses: ./.github/actions/bazel
         with:
           image-tag: ${{ needs.images.outputs.tag }}
-      - run: scripts/bazel/test_parity.py
       - run: scripts/bazel/feature_parity.py web
       - run: scripts/bazel/feature_parity.py server
+      # As the tests are built (scripts/ci/bazel.sh), so that the cache's outputs are reused.
+      - run: echo 'build --config=erase' >> user.bazelrc
+      - run: scripts/bazel/test_parity.py
