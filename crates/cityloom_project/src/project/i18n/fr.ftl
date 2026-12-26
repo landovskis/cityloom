@@ -1,4 +1,4 @@
-# Ce que dit la liste des projets (src/project/view.rs, src/project/vm.rs, src/project/text.rs, web/index.html).
+# Ce que dit la liste des projets (project/view.rs, project/vm.rs, project/text.rs, web/index.html).
 # Le titre de la fenêtre de la page d’accueil.
 project-page-title = Projets CityLoom
 project-list-heading = Vos projets

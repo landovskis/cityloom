@@ -19,8 +19,8 @@ La cible est WCAG 2.2 AA.
 ## Traduction
 
 - Le test de parité de chaque tranche vérifie que ses deux fichiers `.ftl` ont les mêmes messages avec les mêmes
-  variables (`shared::i18n::tests::parity_problems`) : `account`, `archive`, `city`, `junction`, `map`, `place`,
-  `project`, `restriction`, `share`, `shell`, `street` et `sync`.
+  variables (`shared::testing::parity_problems`) : `account`, `archive`, `city`, `junction`, `map`, `place`,
+  `presentation`, `project`, `restriction`, `share`, `shell`, `standards`, `street`, `sync` et `timeline`.
 - `i18n_guard` trouve la formulation restée dans le code (voir [Les gardes](levels.md#les-gardes)).
 - `shared::i18n::typography` applique au fr-CA les espacements de l’OQLF, et est testée à côté.
 - `tests/e2e/tests/language.spec.ts` fait passer une page au fr-CA depuis le menu du compte.
@@ -31,6 +31,5 @@ La cible est WCAG 2.2 AA.
   `Token::body_key`. `no_plaintext.rs` vérifie que les lignes ne contiennent rien en clair.
 - `just check-no-fake` construit le serveur de publication et exécute `scripts/check-no-fake.sh`, qui échoue sur les
   marqueurs du faux fournisseur, `fake-login` et `fake-apple`.
-- La tâche `Release server has no fake provider` de l’intégration continue construit aussi le serveur avec
-  `test-provider` et s’attend à ce que ce script échoue sur lui : un contrôle positif, pour que les marqueurs ne
-  puissent pas dériver sans qu’on le voie.
+- La construction du déploiement exécute ce script sur le serveur qu’elle téléverse (`scripts/deploy-build.sh`). Aucune
+  vérification d’une demande de fusion ne le fait.

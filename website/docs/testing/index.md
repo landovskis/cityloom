@@ -14,8 +14,10 @@ organised (slices, MVVM, ports) is in [Architecture](../architecture/index.md); 
 [Getting started](../getting-started.md). How many tests there are, by level, by crate and tier, and by feature, is in
 the [Test inventory](test-inventory.md), and how the tests of each feature spread over the levels is in the
 [Coverage matrix](coverage-matrix.md). On this page, in [Levels of tests](levels.md) and in
-[Quality attributes](quality-attributes.md), the paths of the editor's files are relative to
-`crates/cityloom_editor/src/`.
+[Quality attributes](quality-attributes.md), the paths of the editor's files are given by slice. A path that starts with
+a slice's folder (`street/…`) is in that slice's crate, `crates/cityloom_<slice>/src/<slice>/`; `shared/…` is in
+`crates/cityloom_shared/src/shared/`; `lib.rs`, the guards and `across/` are in `crates/cityloom_editor/src/`, except
+`shared/contrast.rs`, which is in `cityloom_shared`.
 
 ## The levels at a glance
 
@@ -29,7 +31,7 @@ flowchart LR
     component[Component tests]
     guards[Guards]
     server["Server tests<br/>Postgres"]
-    builder["cityloom_streetmodel_builder and<br/>cityloom_model tests"]
+    builder["cityloom_streetmodel_builder and<br/>cityloom_streetsmodel tests"]
     pdf[Report and PDF tests]
   end
   subgraph wasm [just test-wasm]
@@ -40,7 +42,7 @@ flowchart LR
     integration["Integration tier<br/>just e2e-integration"]
     e2e["E2E tier<br/>just e2e-archive"]
   end
-  host --> unitjob["Unit tests<br/>presubmit and postsubmit, in 2 parts"]
+  host --> unitjob["Unit tests, with Bazel<br/>presubmit and postsubmit"]
   wasm --> wasmjob["Wasm type-check<br/>presubmit and postsubmit"]
   ui --> uijob["UI tests<br/>presubmit: the smoke tests; postsubmit: all, in 6 shards"]
   integration --> integrationjob["Integration tests<br/>presubmit: the smoke tests; postsubmit: all"]
@@ -51,19 +53,32 @@ flowchart LR
 runs both. `just test-host` always needs `DATABASE_URL`, whichever crates it tests; `cargo test -p <crate>` runs one
 crate's tests without it, for every crate but `cityloom_api`, `cityloom_store` and `cityloom_worker`, whose database tests need it.
 
-| Level                                               | What it proves                                                                                                                                             | Where it lives                                                                                                                                             | How to run                                                     | What it needs                       |
-| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------- |
-| Model unit tests                                    | The editing rules and pure computation                                                                                                                     | `#[cfg(test)] mod tests` beside the code                                                                                                                   | `cargo test -p <crate> <module>`                               | Nothing                             |
-| View-model tests                                    | What a view-model shows and what its commands do                                                                                                           | The `vm` modules' tests, e.g. `street/vm/mod.rs`                                                                                                           | `cargo test -p cityloom_editor`                                | The port fakes                      |
-| Component tests                                     | What a view renders                                                                                                                                        | Each slice's `tests.rs`, and beside the controls in `crates/cityloom_ui/src/`                                                                              | `cargo test -p cityloom_editor -p cityloom_ui`                 | Nothing                             |
-| wasm32 build check                                  | The code only the browser build compiles still compiles                                                                                                    | The workspace without the server's crates and the data builders                                                                                            | `just test-wasm`                                               | The `wasm32-unknown-unknown` target |
-| Server tests                                        | The server's routes, its database and its sealing                                                                                                          | `crates/cityloom_{api,store,worker}/tests/`                                                                                                                | `just test-host`                                               | `DATABASE_URL`                      |
-| `cityloom_streetmodel_builder` and `cityloom_model` | The importer, the tiles, the archive and the pipeline's commands                                                                                           | `crates/streets/cityloom_streetmodel_builder/tests/`, `crates/cityloom_model/src/`                                                                         | `cargo test -p cityloom_streetmodel_builder -p cityloom_model` | Nothing                             |
-| Report and PDF tests                                | The design review and the PDF written from it                                                                                                              | `crates/cityloom_report/src/lib.rs`, `crates/cityloom_report_pdf/tests/pdf.rs`                                                                             | `cargo test -p cityloom_report -p cityloom_report_pdf`         | Nothing                             |
-| Browser tests, UI tier                              | One page in a real browser, the network stubbed                                                                                                            | `tests/e2e/tests/`, `tests/e2e/tiers.json` (`ui`)                                                                                                          | `just e2e-ui`                                                  | The built wasm and server, Chromium |
-| Browser tests, integration tier                     | The pages against the real server and a database                                                                                                           | `tests/e2e/tests/`, `tests/e2e/tiers.json` (`integration`)                                                                                                 | `just e2e-integration`                                         | The same, and `DATABASE_URL`        |
-| Browser tests, E2E tier                             | The path from the packed archive to the page, and the real server's delivery                                                                               | `tests/e2e/tests/`, `tests/e2e/tiers.json` (`e2e`, `archive_also`)                                                                                         | `just e2e-archive`                                             | The same, and the packed archive    |
-| Guards                                              | Rules about the code itself: wording, layout, dependencies between slices and layers, shared controls, colours, the Atlas table, verified figures, sealing | `i18n_guard.rs`, `layout_guard.rs`, `dependency_guard.rs`, `figures_guard.rs`, `ui_guard.rs`, `atlas_contract.rs`, `shared/contrast.rs`, `no_plaintext.rs` | `just test-host`                                               | `DATABASE_URL` for `no_plaintext`   |
+| Level                                                      | What it proves                                                                                                                                             | Where it lives                                                                                                                                                                  | How to run                                                            | What it needs                       |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------- |
+| Model unit tests                                           | The editing rules and pure computation                                                                                                                     | `#[cfg(test)] mod tests` beside the code                                                                                                                                        | `cargo test -p <crate> <module>`                                      | Nothing                             |
+| View-model tests                                           | What a view-model shows and what its commands do                                                                                                           | The `vm` modules' tests, e.g. `street/vm/mod.rs`                                                                                                                                | `cargo test -p <crate> vm`                                            | The port fakes                      |
+| Component tests                                            | What a view renders                                                                                                                                        | Each slice's `tests.rs`, and beside the controls in `crates/cityloom_ui/src/`                                                                                                   | `cargo test -p <crate>`, `cargo test -p cityloom_ui@0.1.0`            | Nothing                             |
+| wasm32 build check                                         | The code only the browser build compiles still compiles                                                                                                    | The workspace without the server's crates and the data builders                                                                                                                 | `just test-wasm`                                                      | The `wasm32-unknown-unknown` target |
+| Server tests                                               | The server's routes, its database and its sealing                                                                                                          | `crates/cityloom_{api,store,worker}/tests/`                                                                                                                                     | `just test-host`                                                      | `DATABASE_URL`                      |
+| `cityloom_streetmodel_builder` and `cityloom_streetsmodel` | The importer, the tiles, the archive and the pipeline's commands                                                                                           | `crates/streets/cityloom_streetmodel_builder/tests/`, `crates/streets/cityloom_streetsmodel/src/`                                                                               | `cargo test -p cityloom_streetmodel_builder -p cityloom_streetsmodel` | Nothing                             |
+| Report and PDF tests                                       | The design review and the PDF written from it                                                                                                              | `crates/cityloom_report/src/lib.rs`, `crates/cityloom_report_pdf/tests/pdf.rs`                                                                                                  | `cargo test -p cityloom_report -p cityloom_report_pdf`                | Nothing                             |
+| Browser tests, UI tier                                     | One page in a real browser, the network stubbed                                                                                                            | `tests/e2e/tests/`, `tests/e2e/tiers.json` (`ui`)                                                                                                                               | `just e2e-ui`                                                         | The built wasm and server, Chromium |
+| Browser tests, integration tier                            | The pages against the real server and a database                                                                                                           | `tests/e2e/tests/`, `tests/e2e/tiers.json` (`integration`)                                                                                                                      | `just e2e-integration`                                                | The same, and `DATABASE_URL`        |
+| Browser tests, E2E tier                                    | The path from the packed archive to the page, and the real server's delivery                                                                               | `tests/e2e/tests/`, `tests/e2e/tiers.json` (`e2e`, `archive_also`)                                                                                                              | `just e2e-archive`                                                    | The same, and the packed archive    |
+| Guards                                                     | Rules about the code itself: wording, layout, dependencies between slices and layers, shared controls, colours, the Atlas table, verified figures, sealing | `i18n_guard.rs`, `layout_guard.rs`, `dependency_guard.rs`, `figures_guard.rs`, `manifest_guard.rs`, `ui_guard.rs`, `atlas_contract.rs`, `shared/contrast.rs`, `no_plaintext.rs` | `just test-host`                                                      | `DATABASE_URL` for `no_plaintext`   |
+
+## Testing one feature crate
+
+Each slice is a crate, `cityloom_<slice>`, and its tests run alone: `cargo test -p cityloom_street`, or one module of it
+with `cargo test -p cityloom_street street::vm`. Before a commit, run the whole crate with
+`just test-host -p cityloom_street`, which needs `DATABASE_URL`.
+
+A crate cannot use a slice above it in [the order](../architecture/index.md#crates), and a unit test cannot use a crate
+that depends on the crate under test: Cargo would link a second copy of that crate. So a test of a lower slice that
+needs a later one, or what `lib.rs` puts together, is in `crates/cityloom_editor/src/across/`, and
+`cargo test -p cityloom_editor` runs it, with the guards. It reaches a slice's private `vm` and `view` through the
+slice's `testing` feature, which only dev-dependencies turn on. CI tests the crates a change touches and those that
+depend on them ([When tests run](when-tests-run.md)), so a change to a slice also runs `cityloom_editor`'s tests.
 
 ## Where a new test goes
 
@@ -166,7 +181,7 @@ of the gap's issue.
 - **An importer case**
   - `cityloom_streetmodel_builder` (`crates/streets/cityloom_streetmodel_builder/src/importer/merge.rs`): two carriageways of different road types
     stay two streets, and a road turned round keeps a two-way lane two-way. Level: `cityloom_streetmodel_builder` and
-    `cityloom_model`. CLM-96.
+    `cityloom_streetsmodel`. CLM-96.
 - **A string**
   - Standards: the parity test of `standards/i18n/en.ftl` and `fr.ftl`. Level: component. CLM-89.
   - Timeline: the parity test of `timeline/i18n/en.ftl` and `fr.ftl`. Level: component. CLM-90.

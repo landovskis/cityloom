@@ -56,12 +56,15 @@ Les fichiers du premier niveau :
 
 ## Les caisses
 
-L’espace de travail compte onze caisses, toutes dans `crates/`, les deux des données de transport en commun dans `crates/transit/`. Celles qui s’exécutent dans le navigateur sont
+L’espace de travail compte 27 caisses, toutes dans `crates/`, les deux des données de rues dans `crates/streets/` et les
+deux des données de transport en commun dans `crates/transit/`. Celles qui s’exécutent dans le navigateur sont
 construites en WebAssembly.
 
 | Caisse                          | S’exécute dans                             | Contenu                                                                                                                                                                                                                                                                                                   |
 | ------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cityloom_editor`               | Le navigateur                              | L’éditeur : la logique et les vues de chaque page. Son `Cargo.toml` porte la version du produit, que le lot qui fusionne un changement à l’application augmente.                                                                                                                                          |
+| `cityloom_editor`               | Le navigateur                              | La racine de composition de l’éditeur : elle assemble les fonctionnalités dans le module WebAssembly que charge chaque page, et contient les gardes. Son `Cargo.toml` contient la version du produit, qu’augmente le lot qui fusionne un changement à l’application.                                      |
+| `cityloom_<tranche>`            | Le navigateur                              | 15 caisses, une par fonctionnalité de l’éditeur : sa logique et ses vues (voir [Les caisses et les dossiers de l’éditeur](#les-caisses-et-les-dossiers-de-léditeur)).                                                                                                                                     |
+| `cityloom_shared`               | Le navigateur                              | Le noyau qu’utilise la caisse de chaque fonctionnalité.                                                                                                                                                                                                                                                   |
 | `cityloom_ui`                   | Le navigateur                              | Les commandes que partagent les pages de l’éditeur : le groupe de boutons radio, les boutons plus et moins et leur champ numérique, et la section des détails. Elle ne contient aucun texte et n’utilise aucune autre caisse de l’espace de travail.                                                      |
 | `cityloom_streetsmodel`         | Le navigateur, le constructeur, le serveur | Le réseau de rues simple que produit `cityloom_streetmodel_builder` et que lit l’éditeur (serde seulement).                                                                                                                                                                                               |
 | `cityloom_report`               | Le navigateur                              | Le rapport d’examen de la conception sous forme de données simples (serde seulement). L’éditeur le remplit et le remet au générateur de PDF.                                                                                                                                                              |
@@ -73,10 +76,11 @@ construites en WebAssembly.
 | `cityloom_transitmodel`         | Le serveur                                 | Les données de transport en commun telles qu’elles sont conservées (`crates/transit/`) : les flux choisis, leurs versions et leur durée de conservation.                                                                                                                                                  |
 | `cityloom_transitmodel_builder` | Le serveur                                 | Produit les données de transport en commun (`crates/transit/`) : la dernière version de chaque flux selon Transitland, le fichier chez l’agence, la liste dans `transit_feeds.json`.                                                                                                                      |
 
-## Les dossiers de l’éditeur
+## Les caisses et les dossiers de l’éditeur
 
-Le code source de l’éditeur, `crates/cityloom_editor/src/`, compte un dossier par fonctionnalité (une tranche).
-[Architecture](architecture/index.md) indique quelle tranche peut utiliser laquelle.
+L’éditeur compte une caisse par fonctionnalité (une tranche), `cityloom_<tranche>`, dont le code est dans le dossier de la
+tranche, `crates/cityloom_<tranche>/src/<tranche>/`; `shared/` est dans `cityloom_shared`, et `across/` dans
+`cityloom_editor`. [Architecture](architecture/index.md#caisses) indique laquelle peut dépendre de laquelle.
 
 | Dossier         | Contenu                                                                                                                                                                   |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -94,22 +98,27 @@ Le code source de l’éditeur, `crates/cityloom_editor/src/`, compte un dossier
 | `timeline/`     | La chronologie de conception : les jalons nommés du travail d’un projet.                                                                                                  |
 | `sync/`         | Conserve le travail d’une personne connectée sur le serveur, quand elle l’a choisi, et le fusionne entre ses appareils.                                                   |
 | `archive/`      | L’archive de conception : exportation et importation du travail d’une personne dans un seul fichier.                                                                      |
+| `share/`        | Le partage d’un projet par un lien.                                                                                                                                       |
+| `across/`       | Des tests seulement : ceux d’une tranche basse qui ont besoin d’une tranche plus haute ou de ce qu’assemble le `lib.rs` de `cityloom_editor`.                             |
 | `shared/`       | Le noyau : catalogue, unités, ports, traductions, outils de test. Il ne dépend d’aucune tranche.                                                                          |
 
 Dans une tranche d’édition, `model.rs` contient les règles, `vm.rs` le modèle de vue, `text.rs` les mots destinés à un
 lecteur d’écran, `tests.rs` les tests, et `i18n/en.ftl` et `i18n/fr.ftl` les messages; les vues sont à côté. Dans les
 trois plus grandes tranches, `street/`, `junction/` et `map/`, chaque couche a son propre dossier, `model/`, `vm/` et
 `view/` (avec `model/mod.rs`, `vm/mod.rs` et `view/mod.rs` à la place de `model.rs`, `vm.rs` et `view.rs`, et les tests
-dans `view/tests.rs`); seuls `mod.rs`, `i18n/` et `CLAUDE.md` restent à la racine de la tranche. Six fichiers se
-trouvent au sommet de `src/` :
+dans `view/tests.rs`); seuls `mod.rs`, `i18n/` et `CLAUDE.md` restent à la racine de la tranche. Outre `across/`,
+`crates/cityloom_editor/src/` contient :
 
 - `lib.rs` : les points d’entrée qu’appellent les pages (`mount_*`) et le registre des messages de toutes les tranches.
+- `guard_sources.rs` : ce que lisent les gardes, les fichiers de toutes les caisses de l’éditeur.
+- `manifest_guard.rs` : un test qui échoue quand le `Cargo.toml` d’une caisse de l’éditeur nomme une dépendance que le
+  découpage en caisses ne permet pas.
 - `dependency_guard.rs` : un test qui échoue quand une tranche utilise une autre tranche d’une façon que son tableau
   `ALLOWED` ne permet pas, ou quand une couche utilise ce que ses règles lui interdisent.
 - `figures_guard.rs` : un test qui échoue quand un chiffre vérifié auprès de son document a une autre valeur dans CityLoom.
 - `i18n_guard.rs` : un test qui échoue quand un fichier traduit contient ses propres mots au lieu d’un message.
-- `layout_guard.rs` : un test qui échoue quand un fichier est laissé à la racine de `street/`, `junction/` ou
-  `map/` au lieu d’être dans l’une de ses couches.
+- `layout_guard.rs` : un test qui échoue quand un fichier est laissé à la racine de `street/`, `junction/` ou `map/` au
+  lieu d’être dans l’une de ses couches, ou quand `cityloom_editor/src/` contient un dossier autre que `across/`.
 - `ui_guard.rs` : un test qui échoue quand une tranche dessine elle-même un groupe de boutons radio, des boutons plus et
   moins ou une section des détails avec son titre au lieu d’utiliser ceux de `cityloom_ui`, ou une question, des
   onglets ou un tableau à défilement au lieu d’utiliser ceux du système de design.

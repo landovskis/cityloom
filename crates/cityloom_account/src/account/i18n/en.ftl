@@ -1,4 +1,4 @@
-# What the Account page says (src/account/view.rs, src/account/vm.rs).
+# What the Account page says (account/view.rs, account/vm.rs).
 account-page-heading = Your account
 account-signed-in-as = Signed in as { $name }
 account-loading = Loading your account…

@@ -314,8 +314,9 @@ def host_triple() -> str:
 
 def cargo_tree(triple: str, edges: str, packages: list[str], *layout: str) -> str:
     selected = [argument for package in packages for argument in ("-p", package)]
+    # --color=never: CI asks for colour, which the lines' reading does not expect.
     return output(
-        "cargo", "tree", "--locked", "--target", triple, "-e", edges, *selected, *layout, "-f", "{p}|{f}"
+        "cargo", "tree", "--locked", "--color=never", "--target", triple, "-e", edges, *selected, *layout, "-f", "{p}|{f}"
     )
 
 

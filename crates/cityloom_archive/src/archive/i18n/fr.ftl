@@ -1,4 +1,4 @@
-# Ce que dit la section d’archive de conception de la page Compte (src/archive/).
+# Ce que dit la section d’archive de conception de la page Compte (archive/).
 archive-heading = Archive de conception
 archive-lead = Enregistrez votre travail sur les rues, les intersections, les règles de zone et la présentation dans un fichier, pour une sauvegarde ou pour le confier à quelqu’un, ou ajoutez à cet appareil le travail d’un tel fichier. Le fichier ne contient ni votre compte, ni votre langue ou votre thème, ni les réseaux de rues téléchargés.
 archive-export = Exporter la conception

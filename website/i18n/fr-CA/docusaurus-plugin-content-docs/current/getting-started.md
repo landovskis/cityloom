@@ -33,7 +33,7 @@ just build   # wasm de production des deux modules, puis wasm-bindgen dans web/p
 just serve   # http://127.0.0.1:8137/ (cargo run -p cityloom_api)
 ```
 
-`just build` exécute `scripts/build.sh`. Elle construit l’éditeur et le lecteur OpenStreetMap comme deux modules
+`just build` exécute `scripts/build.sh`. Elle construit l’éditeur et le générateur de PDF comme deux modules
 WebAssembly, les transforme en code d’accès JavaScript avec `wasm-bindgen` dans `web/pkg` (non versionné) et copie les
 bibliothèques de la carte dans `web/vendor`.
 
@@ -68,7 +68,7 @@ s’arrête avant de télécharger quoi que ce soit.
 
 Une ville est un seul fichier de configuration, `cities/<id>.toml`, versionné. `just prepare <id>` le lit, et
 `cities/toronto.toml` en est un exemple. L’application propose la ville une fois qu’elle est aussi dans le catalogue de
-`crates/cityloom_editor/src/shared/area.rs`, avec son nom dans les deux langues, et qu’elle a son étape de cache dans
+`crates/cityloom_shared/src/shared/area.rs`, avec son nom dans les deux langues, et qu’elle a son étape de cache dans
 `.github/workflows/postsubmit.yml`, qui prépare ses tuiles pour le déploiement. Ses clés :
 
 - `id` : le nom du fichier, qui est aussi le nom de zone de l’archive : de 1 à 64 lettres minuscules, chiffres et
@@ -113,6 +113,9 @@ just check         # les deux
 just format        # rustfmt et Prettier
 just format-check  # la même vérification, sans rien modifier
 ```
+
+Chaque fonctionnalité de l’éditeur a sa propre caisse : `cargo test -p cityloom_street` en teste donc une seule;
+[Tester la caisse d’une tranche](testing/index.md#tester-la-caisse-dune-tranche) dit quels tests sont ailleurs.
 
 L’intégration continue se compose de deux flux de travail. `.github/workflows/presubmit.yml` vérifie chaque demande de fusion et `.github/workflows/postsubmit.yml` vérifie `main` au complet une fois la demande fusionnée, puis la déploie. Les deux exécutent `just format-check`, `just test` et les tests de navigateur avec `RUSTFLAGS=-D warnings`; un nouvel
 avertissement du compilateur les fait donc échouer. Le flux de prévérification omet le niveau de bout en bout (l’archive empaquetée) et, sauf les tests de base, les niveaux de l’interface et d’intégration, que seul le flux de postvérification exécute. Un flux de travail distinct, `.github/workflows/docs.yml`, vérifie et construit cette documentation (ce qu’exécute `just docs-build`) quand un

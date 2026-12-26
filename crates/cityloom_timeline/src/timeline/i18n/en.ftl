@@ -1,4 +1,4 @@
-# What the design timeline says (src/timeline/view.rs, src/timeline/vm.rs, src/timeline/text.rs, web/timeline.html).
+# What the design timeline says (timeline/view.rs, timeline/vm.rs, timeline/text.rs, web/timeline.html).
 # The timeline page's window title.
 timeline-page-title = CityLoom timeline
 timeline-skip = Skip to the timeline

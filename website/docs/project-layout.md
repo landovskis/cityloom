@@ -54,11 +54,14 @@ The files at the top level:
 
 ## The crates
 
-The workspace has eleven crates, all in `crates/`, the transit data's two in `crates/transit/`. Those that run in the browser are built to WebAssembly.
+The workspace has 27 crates, all in `crates/`, the street data's two in `crates/streets/` and the transit data's two in
+`crates/transit/`. Those that run in the browser are built to WebAssembly.
 
 | Crate                           | Runs in                   | What it is                                                                                                                                                                                                                                                                 |
 | ------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cityloom_editor`               | The browser               | The editor: every page's logic and views. Its `Cargo.toml` holds the product's version, which the batch that merges a change to the app raises.                                                                                                                            |
+| `cityloom_editor`               | The browser               | The editor's composition root: it puts the features together into the WebAssembly module every page loads, and holds the guards. Its `Cargo.toml` holds the product's version, which the batch that merges a change to the app raises.                                     |
+| `cityloom_<slice>`              | The browser               | 15 crates, one per feature of the editor: its logic and views (see [The editor's crates and folders](#the-editors-crates-and-folders)).                                                                                                                                    |
+| `cityloom_shared`               | The browser               | The kernel every feature's crate uses.                                                                                                                                                                                                                                     |
 | `cityloom_ui`                   | The browser               | The controls the editor's pages share: the radio group, the stepper and its number field, and the section of the details. It holds no wording and uses no other crate of the workspace.                                                                                    |
 | `cityloom_streetsmodel`         | Browser, builder, server  | The plain street network that `cityloom_streetmodel_builder` produces and the editor reads (serde only).                                                                                                                                                                   |
 | `cityloom_report`               | The browser               | The design-review report as plain data (serde only). The editor fills it and hands it to the PDF writer.                                                                                                                                                                   |
@@ -70,10 +73,11 @@ The workspace has eleven crates, all in `crates/`, the transit data's two in `cr
 | `cityloom_transitmodel`         | The server                | The transit data as it is kept (`crates/transit/`): the chosen feeds, their versions and how long they stay.                                                                                                                                                               |
 | `cityloom_transitmodel_builder` | The server                | Makes the transit data (`crates/transit/`): each feed's latest version from Transitland, the file from the agency, the list in `transit_feeds.json`.                                                                                                                       |
 
-## The editor's folders
+## The editor's crates and folders
 
-The editor's source, `crates/cityloom_editor/src/`, has one folder per feature (a slice). [Architecture](architecture/index.md)
-says which slice may use which.
+The editor has one crate per feature (a slice), `cityloom_<slice>`, whose code is in the folder of the slice,
+`crates/cityloom_<slice>/src/<slice>/`; `shared/` is in `cityloom_shared`, and `across/` in `cityloom_editor`.
+[Architecture](architecture/index.md#crates) says which may depend on which.
 
 | Folder          | What it holds                                                                                                                   |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------- |
@@ -91,21 +95,27 @@ says which slice may use which.
 | `timeline/`     | The design timeline: named milestones of a project's work.                                                                      |
 | `sync/`         | Keeps a signed-in person's work on the server, when they chose it, and merges it between devices.                               |
 | `archive/`      | The design archive: export and import of a person's work as one file.                                                           |
+| `share/`        | Sharing a project by a link.                                                                                                    |
+| `across/`       | Tests only: those of a lower slice that need a later one, or what `cityloom_editor`'s `lib.rs` puts together.                   |
 | `shared/`       | The kernel: catalogue, units, ports, translations, test helpers. It depends on no slice.                                        |
 
 Inside an editing slice, `model.rs` holds the rules, `vm.rs` the view-model, `text.rs` the words for a screen reader,
 `tests.rs` the tests and `i18n/en.ftl` and `i18n/fr.ftl` the messages; the views sit beside them. In the three largest
 slices, `street/`, `junction/` and `map/`, each layer has a folder of its own: `model/`, `vm/` and `view/` (with
 `model/mod.rs`, `vm/mod.rs` and `view/mod.rs` in place of `model.rs`, `vm.rs` and `view.rs`, and the tests in
-`view/tests.rs`); only `mod.rs`, `i18n/` and `CLAUDE.md` stay at the slice's root. Six files sit at the top of `src/`:
+`view/tests.rs`); only `mod.rs`, `i18n/` and `CLAUDE.md` stay at the slice's root. Besides `across/`,
+`crates/cityloom_editor/src/` holds:
 
 - `lib.rs`: the entry points the pages call (`mount_*`) and the registry of every slice's messages.
+- `guard_sources.rs`: what the guards read, the files of every editor crate.
+- `manifest_guard.rs`: a test that fails when an editor crate's `Cargo.toml` names a dependency that the crate split does
+  not allow.
 - `dependency_guard.rs`: a test that fails when a slice uses another slice in a way its `ALLOWED` table does not allow,
   or when a layer uses what its rules forbid.
 - `figures_guard.rs`: a test that fails when a figure verified against its document has another value in CityLoom.
 - `i18n_guard.rs`: a test that fails when a translated file holds wording of its own instead of a message.
 - `layout_guard.rs`: a test that fails when a file is left at the root of `street/`, `junction/` or `map/` instead of in
-  one of its layers.
+  one of its layers, or when `cityloom_editor/src/` holds a folder other than `across/`.
 - `ui_guard.rs`: a test that fails when a slice draws its own radio group, stepper or headed section of the details
   instead of `cityloom_ui`'s, or its own question, tabs or scrolling table instead of the design system's.
 - `atlas_contract.rs`: a test that keeps what is built and the Atlas table's list of measures in step.

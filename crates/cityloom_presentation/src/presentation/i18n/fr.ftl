@@ -1,4 +1,4 @@
-# Ce que dit le panneau de la présentation (src/presentation/view.rs, src/presentation/vm.rs, src/presentation/text.rs, web/map.html).
+# Ce que dit le panneau de la présentation (presentation/view.rs, presentation/vm.rs, presentation/text.rs, web/map.html).
 presentation-heading = Présentation
 presentation-settings = À propos de la présentation
 presentation-title = Titre de la présentation
@@ -85,7 +85,7 @@ presentation-alt-cancel = Annuler
 presentation-alt-empty = Décrivez la photo avant de la conserver.
 presentation-alt-too-long = La description doit compter au plus { $n } caractères.
 presentation-alt-dropped = La photo qui attendait une description a été abandonnée.
-# La page de présentation (src/presentation/present.rs).
+# La page de présentation (presentation/present.rs).
 presentation-closing-heading = Notre demande
 presentation-counter = { $at } / { $count }
 presentation-after-name = Après · { $name }

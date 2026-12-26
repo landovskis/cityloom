@@ -14,7 +14,7 @@ Not for the software factory's pull requests: `factory-evidence` and `factory-ac
 Commit, and merge `origin/main` first if it moved: `main` takes only a branch that is up to date.
 
 ```sh
-python3 scripts/ci/ci_changes.py --base "$(git merge-base origin/main HEAD)"   # which crates: `rust_parts` and `wasm_args`
+python3 scripts/ci/ci_changes.py --base "$(git merge-base origin/main HEAD)"   # the crates affected: `rust_parts` and `wasm_args`
 just test-host <args>   # once for each `args` of `rust_parts`, when `rust` is true; needs DATABASE_URL: `just db` prints it
 just test-wasm <wasm_args>   # when `wasm` is true
 just format-check

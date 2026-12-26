@@ -1,4 +1,4 @@
-# Ce que dit la synchronisation (src/sync/text.rs, src/sync/vm.rs; les éditeurs disent sync-updated et sync-replaced par clé).
+# Ce que dit la synchronisation (sync/text.rs, sync/vm.rs; les éditeurs disent sync-updated et sync-replaced par clé).
 sync-status-synced = Synchronisé
 sync-status-pending = Pas encore synchronisé
 sync-status-paused = La synchronisation est suspendue

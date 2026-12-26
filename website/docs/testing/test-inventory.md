@@ -22,7 +22,11 @@ cd tests/e2e && npx playwright test --list                                      
 The Rust list needs no database. The Playwright list needs `npm ci` in `tests/e2e/` and the server that
 `scripts/pin-server.sh` copies to `target/e2e/cityloom_server`: `tests/e2e/playwright.config.ts` throws without that file.
 
-The paths are from the repository's root, or relative to `crates/cityloom_editor/src/` where the text names the editor.
+The files are given where they are now. At that commit the editor was the one crate `cityloom_editor`, as the counts by
+crate show; since then each slice has become a crate of its own, some tests have moved to
+`crates/cityloom_editor/src/across/`, `cityloom_model` has become `cityloom_streetsmodel`, and `shell/popover.rs` and
+`shell/share.rs` are gone, as is the importer's test file
+`clip_agrees.rs`. "The editor" below means all of its crates.
 
 How the tests of each feature spread over the levels is in the [Coverage matrix](coverage-matrix.md).
 
@@ -31,7 +35,7 @@ How the tests of each feature spread over the levels is in the [Coverage matrix]
 ### One test
 
 - **Rust**: one line of the list that ends in `: test`. The two `#[ignore]` tests of
-  `crates/cityloom_editor/src/street/view/iso/mod.rs` (`markup_size` and `preview`) are in the list, so they are
+  `crates/cityloom_street/src/street/view/iso/mod.rs` (`markup_size` and `preview`) are in the list, so they are
   counted. No doc-test is in it.
 - **Playwright**: one line of the list, that is one test of one project of `tests/e2e/playwright.config.ts`. A test declared in
   a loop counts once for each turn. With `E2E_ARCHIVE=1`, the E2E project lists the specs of `archive_also` in
@@ -51,10 +55,9 @@ tests are one test crate (`crates/streets/cityloom_streetmodel_builder/tests/imp
 
 A Rust test's level comes from where its file is. The first rule that matches decides:
 
-1. **Guard**: `i18n_guard.rs`, `layout_guard.rs`, `atlas_contract.rs` and `shared/contrast.rs` in
-   `crates/cityloom_editor/src/`, and `crates/cityloom_server/tests/no_plaintext.rs`.
+1. **Guard**: `i18n_guard.rs`, `layout_guard.rs`, `atlas_contract.rs` and `shared/contrast.rs` (then all in `cityloom_editor`), and `crates/cityloom_server/tests/no_plaintext.rs`.
 2. **Server**: `crates/cityloom_server/`.
-3. **`cityloom_streetmodel_builder` and `cityloom_model`**: `crates/streets/cityloom_streetmodel_builder/` and `crates/cityloom_model/`.
+3. **`cityloom_streetmodel_builder` and `cityloom_model`**: `crates/streets/cityloom_streetmodel_builder/` and `crates/streets/cityloom_streetsmodel/`.
 4. **Report and PDF**: `crates/cityloom_report/` and `crates/cityloom_report_pdf/`.
 5. **Component**: in the editor, a file named `tests.rs`. `sync/tests.rs`, which tests the sync, is
    therefore here.
@@ -84,7 +87,7 @@ The 45 features are those of `scripts/ci/features.json`.
 | Component                                           | `cargo test` | In the editor, a file named `tests.rs`                                                                                                     |       871 |
 | Guard                                               | `cargo test` | The editor's `i18n_guard.rs`, `layout_guard.rs`, `atlas_contract.rs`, `shared/contrast.rs`, `crates/cityloom_server/tests/no_plaintext.rs` |        53 |
 | Server                                              | `cargo test` | `crates/cityloom_server/`, without `no_plaintext.rs`                                                                                       |       264 |
-| `cityloom_streetmodel_builder` and `cityloom_model` | `cargo test` | `crates/streets/cityloom_streetmodel_builder/`, `crates/cityloom_model/`                                                                   |       348 |
+| `cityloom_streetmodel_builder` and `cityloom_model` | `cargo test` | `crates/streets/cityloom_streetmodel_builder/`, `crates/streets/cityloom_streetsmodel/`                                                    |       348 |
 | Report and PDF                                      | `cargo test` | `crates/cityloom_report/`, `crates/cityloom_report_pdf/`                                                                                   |        24 |
 | UI tier                                             | Playwright   | The specs of `ui` in `tests/e2e/tiers.json`                                                                                                |       552 |
 | Integration tier                                    | Playwright   | The specs of `integration` in `tests/e2e/tiers.json`                                                                                       |        34 |
@@ -210,25 +213,25 @@ The features are in the order of `scripts/ci/features.json`. Each links to its t
 
 The sums are above the distinct mapped tests because 9 Rust files and 8 specs belong to several features:
 
-| Test file or spec                                          | Tests | Features                                                                                                                                                                                                                               |
-| ---------------------------------------------------------- | ----: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `crates/cityloom_editor/src/junction/view/phase_svg.rs`    |     9 | `junction.layout`, `junction.signal.phases`                                                                                                                                                                                            |
-| `crates/cityloom_editor/src/junction/view/signal_folds.rs` |     8 | `junction.layout`, `junction.signal.phases`                                                                                                                                                                                            |
-| `crates/cityloom_editor/src/junction/view/turns.rs`        |     1 | `junction.layout`, `junction.signal.phases`                                                                                                                                                                                            |
-| `crates/cityloom_editor/src/junction/vm/compare.rs`        |    11 | `junction.layout`, `design.compare`                                                                                                                                                                                                    |
-| `crates/cityloom_editor/src/project/copies.rs`             |    13 | `projects.list`, `projects.share`                                                                                                                                                                                                      |
-| `crates/cityloom_editor/src/shell/session.rs`              |    20 | `account.sign-in`, `shell.settings`                                                                                                                                                                                                    |
-| `crates/cityloom_model/src/catalogue.rs`                   |     2 | `street.pieces`, `data.importer`                                                                                                                                                                                                       |
-| `crates/cityloom_model/src/corridor.rs`                    |     4 | `map.network-checks`, `data.importer`                                                                                                                                                                                                  |
-| `crates/cityloom_model/src/street/speed.rs`                |     1 | `street.pieces`, `street.speed`                                                                                                                                                                                                        |
-| `tests/e2e/tests/a11y.spec.ts`                             |    21 | `street.stretches`, `shell.accessibility`                                                                                                                                                                                              |
-| `tests/e2e/tests/editors.spec.ts`                          |    26 | `street.pieces`, `shell.settings`                                                                                                                                                                                                      |
-| `tests/e2e/tests/focus-touch.spec.ts`                      |    10 | `junction.layout`, `shell.accessibility`                                                                                                                                                                                               |
-| `tests/e2e/tests/junction.spec.ts`                         |    81 | `junction.layout`, `junction.roundabout`, `junction.signal.phases`, `junction.signal.plans`, `junction.signal.calls`, `junction.signal.actuation`, `junction.signal.bicycles`, `junction.signal.transit`, `junction.signal.preemption` |
-| `tests/e2e/tests/map.spec.ts`                              |    38 | `map.city`, `map.goals`                                                                                                                                                                                                                |
-| `tests/e2e/tests/read-only.spec.ts`                        |     5 | `junction.signal.plans`, `junction.signal.calls`, `junction.signal.actuation`, `junction.signal.bicycles`, `junction.signal.transit`, `junction.signal.preemption`, `projects.read-only`                                               |
-| `tests/e2e/tests/street.spec.ts`                           |    71 | `street.pieces`, `street.stretches`, `street.checks`                                                                                                                                                                                   |
-| `tests/e2e/tests/world.spec.ts`                            |     4 | `city.area`, `city.edits`                                                                                                                                                                                                              |
+| Test file or spec                                            | Tests | Features                                                                                                                                                                                                                               |
+| ------------------------------------------------------------ | ----: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `crates/cityloom_junction/src/junction/view/phase_svg.rs`    |     9 | `junction.layout`, `junction.signal.phases`                                                                                                                                                                                            |
+| `crates/cityloom_junction/src/junction/view/signal_folds.rs` |     8 | `junction.layout`, `junction.signal.phases`                                                                                                                                                                                            |
+| `crates/cityloom_junction/src/junction/view/turns.rs`        |     1 | `junction.layout`, `junction.signal.phases`                                                                                                                                                                                            |
+| `crates/cityloom_junction/src/junction/vm/compare.rs`        |    11 | `junction.layout`, `design.compare`                                                                                                                                                                                                    |
+| `crates/cityloom_project/src/project/copies.rs`              |    13 | `projects.list`, `projects.share`                                                                                                                                                                                                      |
+| `crates/cityloom_shell/src/shell/session.rs`                 |    20 | `account.sign-in`, `shell.settings`                                                                                                                                                                                                    |
+| `crates/streets/cityloom_streetsmodel/src/catalogue.rs`      |     2 | `street.pieces`, `data.importer`                                                                                                                                                                                                       |
+| `crates/streets/cityloom_streetsmodel/src/corridor.rs`       |     4 | `map.network-checks`, `data.importer`                                                                                                                                                                                                  |
+| `crates/streets/cityloom_streetsmodel/src/street/speed.rs`   |     1 | `street.pieces`, `street.speed`                                                                                                                                                                                                        |
+| `tests/e2e/tests/a11y.spec.ts`                               |    21 | `street.stretches`, `shell.accessibility`                                                                                                                                                                                              |
+| `tests/e2e/tests/editors.spec.ts`                            |    26 | `street.pieces`, `shell.settings`                                                                                                                                                                                                      |
+| `tests/e2e/tests/focus-touch.spec.ts`                        |    10 | `junction.layout`, `shell.accessibility`                                                                                                                                                                                               |
+| `tests/e2e/tests/junction.spec.ts`                           |    81 | `junction.layout`, `junction.roundabout`, `junction.signal.phases`, `junction.signal.plans`, `junction.signal.calls`, `junction.signal.actuation`, `junction.signal.bicycles`, `junction.signal.transit`, `junction.signal.preemption` |
+| `tests/e2e/tests/map.spec.ts`                                |    38 | `map.city`, `map.goals`                                                                                                                                                                                                                |
+| `tests/e2e/tests/read-only.spec.ts`                          |     5 | `junction.signal.plans`, `junction.signal.calls`, `junction.signal.actuation`, `junction.signal.bicycles`, `junction.signal.transit`, `junction.signal.preemption`, `projects.read-only`                                               |
+| `tests/e2e/tests/street.spec.ts`                             |    71 | `street.pieces`, `street.stretches`, `street.checks`                                                                                                                                                                                   |
+| `tests/e2e/tests/world.spec.ts`                              |     4 | `city.area`, `city.edits`                                                                                                                                                                                                              |
 
 ### `street.pieces`
 
@@ -237,23 +240,23 @@ A street's cross-section is laid out from pieces that are added, removed, resize
 - Rust tests: 361 (model 164, view-model 178, `cityloom_streetmodel_builder` and `cityloom_model` 19)
 - Playwright tests: 97 (UI tier)
 
-| Test file or spec                                     | Level                                               | Tests |
-| ----------------------------------------------------- | --------------------------------------------------- | ----: |
-| `crates/cityloom_editor/src/shared/catalogue.rs`      | Model                                               |     6 |
-| `crates/cityloom_editor/src/street/model/mod.rs`      | Model                                               |   109 |
-| `crates/cityloom_editor/src/street/model/pick.rs`     | Model                                               |    37 |
-| `crates/cityloom_editor/src/street/model/pieces.rs`   | Model                                               |     2 |
-| `crates/cityloom_editor/src/street/view/inspector.rs` | Model                                               |     5 |
-| `crates/cityloom_editor/src/street/view/page.rs`      | Model                                               |     5 |
-| `crates/cityloom_editor/src/street/vm/add_menu.rs`    | View-model                                          |     5 |
-| `crates/cityloom_editor/src/street/vm/keys.rs`        | View-model                                          |    16 |
-| `crates/cityloom_editor/src/street/vm/mod.rs`         | View-model                                          |   157 |
-| `crates/cityloom_model/src/catalogue.rs`              | `cityloom_streetmodel_builder` and `cityloom_model` |     2 |
-| `crates/cityloom_model/src/street/from_road.rs`       | `cityloom_streetmodel_builder` and `cityloom_model` |    10 |
-| `crates/cityloom_model/src/street/mod.rs`             | `cityloom_streetmodel_builder` and `cityloom_model` |     6 |
-| `crates/cityloom_model/src/street/speed.rs`           | `cityloom_streetmodel_builder` and `cityloom_model` |     1 |
-| `tests/e2e/tests/street.spec.ts`                      | UI tier                                             |    71 |
-| `tests/e2e/tests/editors.spec.ts`                     | UI tier                                             |    26 |
+| Test file or spec                                              | Level                                               | Tests |
+| -------------------------------------------------------------- | --------------------------------------------------- | ----: |
+| `crates/cityloom_shared/src/shared/catalogue.rs`               | Model                                               |     6 |
+| `crates/cityloom_street/src/street/model/mod.rs`               | Model                                               |   109 |
+| `crates/cityloom_street/src/street/model/pick.rs`              | Model                                               |    37 |
+| `crates/cityloom_street/src/street/model/pieces.rs`            | Model                                               |     2 |
+| `crates/cityloom_street/src/street/view/inspector.rs`          | Model                                               |     5 |
+| `crates/cityloom_street/src/street/view/page.rs`               | Model                                               |     5 |
+| `crates/cityloom_street/src/street/vm/add_menu.rs`             | View-model                                          |     5 |
+| `crates/cityloom_street/src/street/vm/keys.rs`                 | View-model                                          |    16 |
+| `crates/cityloom_street/src/street/vm/mod.rs`                  | View-model                                          |   157 |
+| `crates/streets/cityloom_streetsmodel/src/catalogue.rs`        | `cityloom_streetmodel_builder` and `cityloom_model` |     2 |
+| `crates/streets/cityloom_streetsmodel/src/street/from_road.rs` | `cityloom_streetmodel_builder` and `cityloom_model` |    10 |
+| `crates/streets/cityloom_streetsmodel/src/street/mod.rs`       | `cityloom_streetmodel_builder` and `cityloom_model` |     6 |
+| `crates/streets/cityloom_streetsmodel/src/street/speed.rs`     | `cityloom_streetmodel_builder` and `cityloom_model` |     1 |
+| `tests/e2e/tests/street.spec.ts`                               | UI tier                                             |    71 |
+| `tests/e2e/tests/editors.spec.ts`                              | UI tier                                             |    26 |
 
 ### `street.drawing`
 
@@ -264,31 +267,31 @@ A street is drawn in 2.5D, and a piece is chosen by pressing it on the drawing.
 
 | Test file or spec                                              | Level   | Tests |
 | -------------------------------------------------------------- | ------- | ----: |
-| `crates/cityloom_editor/src/shared/iso/format.rs`              | Model   |     2 |
-| `crates/cityloom_editor/src/shared/iso/ground.rs`              | Model   |     6 |
-| `crates/cityloom_editor/src/shared/iso/paint.rs`               | Model   |     7 |
-| `crates/cityloom_editor/src/shared/iso/shading.rs`             | Model   |     1 |
-| `crates/cityloom_editor/src/street/view/iso/calming.rs`        | Model   |    17 |
-| `crates/cityloom_editor/src/street/view/iso/curbside.rs`       | Model   |    14 |
-| `crates/cityloom_editor/src/street/view/iso/green.rs`          | Model   |    12 |
-| `crates/cityloom_editor/src/street/view/iso/joints.rs`         | Model   |     8 |
-| `crates/cityloom_editor/src/street/view/iso/markings.rs`       | Model   |    18 |
-| `crates/cityloom_editor/src/street/view/iso/mod.rs`            | Model   |    67 |
-| `crates/cityloom_editor/src/street/view/iso/order.rs`          | Model   |     4 |
-| `crates/cityloom_editor/src/street/view/iso/paint.rs`          | Model   |     9 |
-| `crates/cityloom_editor/src/street/view/iso/projection.rs`     | Model   |    15 |
-| `crates/cityloom_editor/src/street/view/iso/raised.rs`         | Model   |     9 |
-| `crates/cityloom_editor/src/street/view/iso/scene/hits.rs`     | Model   |     2 |
-| `crates/cityloom_editor/src/street/view/iso/scene/markings.rs` | Model   |     3 |
-| `crates/cityloom_editor/src/street/view/iso/scene/objects.rs`  | Model   |     2 |
-| `crates/cityloom_editor/src/street/view/iso/scene/raised.rs`   | Model   |     2 |
-| `crates/cityloom_editor/src/street/view/iso/scene/surface.rs`  | Model   |     3 |
-| `crates/cityloom_editor/src/street/view/iso/sign.rs`           | Model   |     2 |
-| `crates/cityloom_editor/src/street/view/iso/solids.rs`         | Model   |    11 |
-| `crates/cityloom_editor/src/street/view/iso/stops.rs`          | Model   |    12 |
-| `crates/cityloom_editor/src/street/view/iso/surface.rs`        | Model   |     4 |
-| `crates/cityloom_editor/src/street/view/iso/symbols.rs`        | Model   |     7 |
-| `crates/cityloom_editor/src/street/view/iso/taper.rs`          | Model   |     3 |
+| `crates/cityloom_shared/src/shared/iso/format.rs`              | Model   |     2 |
+| `crates/cityloom_shared/src/shared/iso/ground.rs`              | Model   |     6 |
+| `crates/cityloom_shared/src/shared/iso/paint.rs`               | Model   |     7 |
+| `crates/cityloom_shared/src/shared/iso/shading.rs`             | Model   |     1 |
+| `crates/cityloom_street/src/street/view/iso/calming.rs`        | Model   |    17 |
+| `crates/cityloom_street/src/street/view/iso/curbside.rs`       | Model   |    14 |
+| `crates/cityloom_street/src/street/view/iso/green.rs`          | Model   |    12 |
+| `crates/cityloom_street/src/street/view/iso/joints.rs`         | Model   |     8 |
+| `crates/cityloom_street/src/street/view/iso/markings.rs`       | Model   |    18 |
+| `crates/cityloom_street/src/street/view/iso/mod.rs`            | Model   |    67 |
+| `crates/cityloom_street/src/street/view/iso/order.rs`          | Model   |     4 |
+| `crates/cityloom_street/src/street/view/iso/paint.rs`          | Model   |     9 |
+| `crates/cityloom_street/src/street/view/iso/projection.rs`     | Model   |    15 |
+| `crates/cityloom_street/src/street/view/iso/raised.rs`         | Model   |     9 |
+| `crates/cityloom_street/src/street/view/iso/scene/hits.rs`     | Model   |     2 |
+| `crates/cityloom_street/src/street/view/iso/scene/markings.rs` | Model   |     3 |
+| `crates/cityloom_street/src/street/view/iso/scene/objects.rs`  | Model   |     2 |
+| `crates/cityloom_street/src/street/view/iso/scene/raised.rs`   | Model   |     2 |
+| `crates/cityloom_street/src/street/view/iso/scene/surface.rs`  | Model   |     3 |
+| `crates/cityloom_street/src/street/view/iso/sign.rs`           | Model   |     2 |
+| `crates/cityloom_street/src/street/view/iso/solids.rs`         | Model   |    11 |
+| `crates/cityloom_street/src/street/view/iso/stops.rs`          | Model   |    12 |
+| `crates/cityloom_street/src/street/view/iso/surface.rs`        | Model   |     4 |
+| `crates/cityloom_street/src/street/view/iso/symbols.rs`        | Model   |     7 |
+| `crates/cityloom_street/src/street/view/iso/taper.rs`          | Model   |     3 |
 | `tests/e2e/tests/street-iso.spec.ts`                           | UI tier |    14 |
 
 ### `street.stretches`
@@ -300,14 +303,14 @@ A street is split into stretches, each with its own layout, whose boundaries are
 
 | Test file or spec                                       | Level      | Tests |
 | ------------------------------------------------------- | ---------- | ----: |
-| `crates/cityloom_editor/src/street/model/joint.rs`      | Model      |     9 |
-| `crates/cityloom_editor/src/street/model/plan.rs`       | Model      |     9 |
-| `crates/cityloom_editor/src/street/model/transition.rs` | Model      |    24 |
-| `crates/cityloom_editor/src/street/model/zones.rs`      | Model      |    30 |
-| `crates/cityloom_editor/src/street/view/plan/hit.rs`    | Model      |     7 |
-| `crates/cityloom_editor/src/street/view/plan/mod.rs`    | Model      |    14 |
-| `crates/cityloom_editor/src/street/view/plan/scale.rs`  | Model      |     2 |
-| `crates/cityloom_editor/src/street/vm/plan.rs`          | View-model |    23 |
+| `crates/cityloom_street/src/street/model/joint.rs`      | Model      |     9 |
+| `crates/cityloom_street/src/street/model/plan.rs`       | Model      |     9 |
+| `crates/cityloom_street/src/street/model/transition.rs` | Model      |    24 |
+| `crates/cityloom_street/src/street/model/zones.rs`      | Model      |    30 |
+| `crates/cityloom_street/src/street/view/plan/hit.rs`    | Model      |     7 |
+| `crates/cityloom_street/src/street/view/plan/mod.rs`    | Model      |    14 |
+| `crates/cityloom_street/src/street/view/plan/scale.rs`  | Model      |     2 |
+| `crates/cityloom_street/src/street/vm/plan.rs`          | View-model |    23 |
 | `tests/e2e/tests/street.spec.ts`                        | UI tier    |    71 |
 | `tests/e2e/tests/a11y.spec.ts`                          | UI tier    |    21 |
 
@@ -318,11 +321,11 @@ A street and each of its stretches have a speed limit, imported from OpenStreetM
 - Rust tests: 15 (model 14, `cityloom_streetmodel_builder` and `cityloom_model` 1)
 - Playwright tests: 10 (UI tier)
 
-| Test file or spec                                       | Level                                               | Tests |
-| ------------------------------------------------------- | --------------------------------------------------- | ----: |
-| `crates/cityloom_editor/src/street/model/zone_speed.rs` | Model                                               |    14 |
-| `crates/cityloom_model/src/street/speed.rs`             | `cityloom_streetmodel_builder` and `cityloom_model` |     1 |
-| `tests/e2e/tests/speed.spec.ts`                         | UI tier                                             |    10 |
+| Test file or spec                                          | Level                                               | Tests |
+| ---------------------------------------------------------- | --------------------------------------------------- | ----: |
+| `crates/cityloom_street/src/street/model/zone_speed.rs`    | Model                                               |    14 |
+| `crates/streets/cityloom_streetsmodel/src/street/speed.rs` | `cityloom_streetmodel_builder` and `cityloom_model` |     1 |
+| `tests/e2e/tests/speed.spec.ts`                            | UI tier                                             |    10 |
 
 ### `street.curbside`
 
@@ -333,11 +336,11 @@ Curbside uses (parking, loading, trees, patios, bike parking, platforms) are pla
 
 | Test file or spec                                       | Level   | Tests |
 | ------------------------------------------------------- | ------- | ----: |
-| `crates/cityloom_editor/src/street/model/curb.rs`       | Model   |    28 |
-| `crates/cityloom_editor/src/street/model/curb_end.rs`   | Model   |     7 |
-| `crates/cityloom_editor/src/street/model/curb_shown.rs` | Model   |    12 |
-| `crates/cityloom_editor/src/street/model/map_uses.rs`   | Model   |    12 |
-| `crates/cityloom_editor/src/street/view/curb_strip.rs`  | Model   |     9 |
+| `crates/cityloom_street/src/street/model/curb.rs`       | Model   |    28 |
+| `crates/cityloom_street/src/street/model/curb_end.rs`   | Model   |     7 |
+| `crates/cityloom_street/src/street/model/curb_shown.rs` | Model   |    12 |
+| `crates/cityloom_street/src/street/model/map_uses.rs`   | Model   |    12 |
+| `crates/cityloom_street/src/street/view/curb_strip.rs`  | Model   |     9 |
 | `tests/e2e/tests/curb.spec.ts`                          | UI tier |     5 |
 
 ### `street.stops`
@@ -349,8 +352,8 @@ Bus stops are added along a street, at the curb, on a bulb or on an island, with
 
 | Test file or spec                                     | Level   | Tests |
 | ----------------------------------------------------- | ------- | ----: |
-| `crates/cityloom_editor/src/street/model/stop.rs`     | Model   |    37 |
-| `crates/cityloom_editor/src/street/model/stop_end.rs` | Model   |    15 |
+| `crates/cityloom_street/src/street/model/stop.rs`     | Model   |    37 |
+| `crates/cityloom_street/src/street/model/stop_end.rs` | Model   |    15 |
 | `tests/e2e/tests/stops.spec.ts`                       | UI tier |     6 |
 
 ### `street.calming`
@@ -362,8 +365,8 @@ Raised elements calm traffic: raised tables, raised crossings, chicanes and moda
 
 | Test file or spec                                          | Level   | Tests |
 | ---------------------------------------------------------- | ------- | ----: |
-| `crates/cityloom_editor/src/street/model/calming.rs`       | Model   |    52 |
-| `crates/cityloom_editor/src/street/model/calming_shown.rs` | Model   |     6 |
+| `crates/cityloom_street/src/street/model/calming.rs`       | Model   |    52 |
+| `crates/cityloom_street/src/street/model/calming_shown.rs` | Model   |     6 |
 | `tests/e2e/tests/calming.spec.ts`                          | UI tier |    10 |
 
 ### `street.green`
@@ -375,9 +378,9 @@ Street trees and green infrastructure (tree pits, planting beds, rain gardens, b
 
 | Test file or spec                                       | Level   | Tests |
 | ------------------------------------------------------- | ------- | ----: |
-| `crates/cityloom_editor/src/street/model/green.rs`      | Model   |    59 |
-| `crates/cityloom_editor/src/street/view/green_strip.rs` | Model   |     3 |
-| `crates/cityloom_editor/src/street/view/green_tools.rs` | Model   |     2 |
+| `crates/cityloom_street/src/street/model/green.rs`      | Model   |    59 |
+| `crates/cityloom_street/src/street/view/green_strip.rs` | Model   |     3 |
+| `crates/cityloom_street/src/street/view/green_tools.rs` | Model   |     2 |
 | `tests/e2e/tests/green.spec.ts`                         | UI tier |     7 |
 
 ### `street.checks`
@@ -389,10 +392,10 @@ A street's checks say whether its pieces fit and meet the standards, and the Imp
 
 | Test file or spec                                        | Level      | Tests |
 | -------------------------------------------------------- | ---------- | ----: |
-| `crates/cityloom_editor/src/shared/check_fold.rs`        | Model      |     4 |
-| `crates/cityloom_editor/src/street/model/profile.rs`     | Model      |     7 |
-| `crates/cityloom_editor/src/street/model/unavailable.rs` | Model      |     6 |
-| `crates/cityloom_editor/src/street/vm/impact.rs`         | View-model |    15 |
+| `crates/cityloom_shared/src/shared/check_fold.rs`        | Model      |     4 |
+| `crates/cityloom_street/src/street/model/profile.rs`     | Model      |     7 |
+| `crates/cityloom_street/src/street/model/unavailable.rs` | Model      |     6 |
+| `crates/cityloom_street/src/street/vm/impact.rs`         | View-model |    15 |
 | `tests/e2e/tests/impact.spec.ts`                         | UI tier    |    11 |
 | `tests/e2e/tests/street.spec.ts`                         | UI tier    |    71 |
 
@@ -405,9 +408,9 @@ A street is transformed by a template, such as a transit street or a school stre
 
 | Test file or spec                                      | Level      | Tests |
 | ------------------------------------------------------ | ---------- | ----: |
-| `crates/cityloom_editor/src/street/model/school.rs`    | Model      |    17 |
-| `crates/cityloom_editor/src/street/model/templates.rs` | Model      |    10 |
-| `crates/cityloom_editor/src/street/vm/transform.rs`    | View-model |    23 |
+| `crates/cityloom_street/src/street/model/school.rs`    | Model      |    17 |
+| `crates/cityloom_street/src/street/model/templates.rs` | Model      |    10 |
+| `crates/cityloom_street/src/street/vm/transform.rs`    | View-model |    23 |
 | `tests/e2e/tests/templates.spec.ts`                    | UI tier    |     5 |
 
 ### `street.standards`
@@ -417,13 +420,13 @@ A standards profile replaces the built-in thresholds that a street's checks read
 - Rust tests: 36 (model 23, component 13)
 - Playwright tests: 7 (UI tier)
 
-| Test file or spec                               | Level     | Tests |
-| ----------------------------------------------- | --------- | ----: |
-| `crates/cityloom_editor/src/standards/model.rs` | Model     |    10 |
-| `crates/cityloom_editor/src/standards/store.rs` | Model     |    12 |
-| `crates/cityloom_editor/src/standards/tests.rs` | Component |    13 |
-| `crates/cityloom_editor/src/standards/view.rs`  | Model     |     1 |
-| `tests/e2e/tests/standards.spec.ts`             | UI tier   |     7 |
+| Test file or spec                                  | Level     | Tests |
+| -------------------------------------------------- | --------- | ----: |
+| `crates/cityloom_standards/src/standards/model.rs` | Model     |    10 |
+| `crates/cityloom_standards/src/standards/store.rs` | Model     |    12 |
+| `crates/cityloom_standards/src/standards/tests.rs` | Component |    13 |
+| `crates/cityloom_standards/src/standards/view.rs`  | Model     |     1 |
+| `tests/e2e/tests/standards.spec.ts`                | UI tier   |     7 |
 
 ### `junction.layout`
 
@@ -432,33 +435,33 @@ A junction's arms, lanes, turns, crossings and control are drawn and edited, and
 - Rust tests: 797 (model 469, view-model 93, component 235)
 - Playwright tests: 112 (UI tier)
 
-| Test file or spec                                          | Level      | Tests |
-| ---------------------------------------------------------- | ---------- | ----: |
-| `crates/cityloom_editor/src/junction/model/beyond.rs`      | Model      |    10 |
-| `crates/cityloom_editor/src/junction/model/control.rs`     | Model      |     4 |
-| `crates/cityloom_editor/src/junction/model/curbside.rs`    | Model      |     5 |
-| `crates/cityloom_editor/src/junction/model/geometry.rs`    | Model      |     9 |
-| `crates/cityloom_editor/src/junction/model/mod.rs`         | Model      |   163 |
-| `crates/cityloom_editor/src/junction/model/read_model.rs`  | Model      |   137 |
-| `crates/cityloom_editor/src/junction/model/stops.rs`       | Model      |    12 |
-| `crates/cityloom_editor/src/junction/view/drawing.rs`      | Model      |     3 |
-| `crates/cityloom_editor/src/junction/view/frame.rs`        | Model      |     3 |
-| `crates/cityloom_editor/src/junction/view/inspector.rs`    | Model      |     8 |
-| `crates/cityloom_editor/src/junction/view/iso/mod.rs`      | Model      |    59 |
-| `crates/cityloom_editor/src/junction/view/iso_marks.rs`    | Model      |    31 |
-| `crates/cityloom_editor/src/junction/view/notes.rs`        | Model      |     5 |
-| `crates/cityloom_editor/src/junction/view/page.rs`         | Model      |     2 |
-| `crates/cityloom_editor/src/junction/view/phase_svg.rs`    | Model      |     9 |
-| `crates/cityloom_editor/src/junction/view/signal_folds.rs` | Model      |     8 |
-| `crates/cityloom_editor/src/junction/view/tests.rs`        | Component  |   235 |
-| `crates/cityloom_editor/src/junction/view/turns.rs`        | Model      |     1 |
-| `crates/cityloom_editor/src/junction/vm/compare.rs`        | View-model |    11 |
-| `crates/cityloom_editor/src/junction/vm/keys.rs`           | View-model |    11 |
-| `crates/cityloom_editor/src/junction/vm/mod.rs`            | View-model |    56 |
-| `crates/cityloom_editor/src/junction/vm/text.rs`           | View-model |    15 |
-| `tests/e2e/tests/junction.spec.ts`                         | UI tier    |    81 |
-| `tests/e2e/tests/junction-a11y.spec.ts`                    | UI tier    |    21 |
-| `tests/e2e/tests/focus-touch.spec.ts`                      | UI tier    |    10 |
+| Test file or spec                                            | Level      | Tests |
+| ------------------------------------------------------------ | ---------- | ----: |
+| `crates/cityloom_junction/src/junction/model/beyond.rs`      | Model      |    10 |
+| `crates/cityloom_junction/src/junction/model/control.rs`     | Model      |     4 |
+| `crates/cityloom_junction/src/junction/model/curbside.rs`    | Model      |     5 |
+| `crates/cityloom_junction/src/junction/model/geometry.rs`    | Model      |     9 |
+| `crates/cityloom_junction/src/junction/model/mod.rs`         | Model      |   163 |
+| `crates/cityloom_junction/src/junction/model/read_model.rs`  | Model      |   137 |
+| `crates/cityloom_junction/src/junction/model/stops.rs`       | Model      |    12 |
+| `crates/cityloom_junction/src/junction/view/drawing.rs`      | Model      |     3 |
+| `crates/cityloom_junction/src/junction/view/frame.rs`        | Model      |     3 |
+| `crates/cityloom_junction/src/junction/view/inspector.rs`    | Model      |     8 |
+| `crates/cityloom_junction/src/junction/view/iso/mod.rs`      | Model      |    59 |
+| `crates/cityloom_junction/src/junction/view/iso_marks.rs`    | Model      |    31 |
+| `crates/cityloom_junction/src/junction/view/notes.rs`        | Model      |     5 |
+| `crates/cityloom_junction/src/junction/view/page.rs`         | Model      |     2 |
+| `crates/cityloom_junction/src/junction/view/phase_svg.rs`    | Model      |     9 |
+| `crates/cityloom_junction/src/junction/view/signal_folds.rs` | Model      |     8 |
+| `crates/cityloom_junction/src/junction/view/tests.rs`        | Component  |   235 |
+| `crates/cityloom_junction/src/junction/view/turns.rs`        | Model      |     1 |
+| `crates/cityloom_junction/src/junction/vm/compare.rs`        | View-model |    11 |
+| `crates/cityloom_junction/src/junction/vm/keys.rs`           | View-model |    11 |
+| `crates/cityloom_junction/src/junction/vm/mod.rs`            | View-model |    56 |
+| `crates/cityloom_junction/src/junction/vm/text.rs`           | View-model |    15 |
+| `tests/e2e/tests/junction.spec.ts`                           | UI tier    |    81 |
+| `tests/e2e/tests/junction-a11y.spec.ts`                      | UI tier    |    21 |
+| `tests/e2e/tests/focus-touch.spec.ts`                        | UI tier    |    10 |
 
 ### `junction.roundabout`
 
@@ -467,12 +470,12 @@ A junction is made a roundabout or a turbo roundabout.
 - Rust tests: 40 (model)
 - Playwright tests: 81 (UI tier)
 
-| Test file or spec                                           | Level   | Tests |
-| ----------------------------------------------------------- | ------- | ----: |
-| `crates/cityloom_editor/src/junction/model/turbo.rs`        | Model   |    22 |
-| `crates/cityloom_editor/src/junction/model/turbo_ring.rs`   | Model   |     2 |
-| `crates/cityloom_editor/src/junction/model/turbo_spiral.rs` | Model   |    16 |
-| `tests/e2e/tests/junction.spec.ts`                          | UI tier |    81 |
+| Test file or spec                                             | Level   | Tests |
+| ------------------------------------------------------------- | ------- | ----: |
+| `crates/cityloom_junction/src/junction/model/turbo.rs`        | Model   |    22 |
+| `crates/cityloom_junction/src/junction/model/turbo_ring.rs`   | Model   |     2 |
+| `crates/cityloom_junction/src/junction/model/turbo_spiral.rs` | Model   |    16 |
+| `tests/e2e/tests/junction.spec.ts`                            | UI tier |    81 |
 
 ### `junction.signal.phases`
 
@@ -481,13 +484,13 @@ A signalled junction's phases are chosen from ready-made patterns or set by hand
 - Rust tests: 46 (model)
 - Playwright tests: 81 (UI tier)
 
-| Test file or spec                                          | Level   | Tests |
-| ---------------------------------------------------------- | ------- | ----: |
-| `crates/cityloom_editor/src/junction/model/signal.rs`      | Model   |    28 |
-| `crates/cityloom_editor/src/junction/view/phase_svg.rs`    | Model   |     9 |
-| `crates/cityloom_editor/src/junction/view/signal_folds.rs` | Model   |     8 |
-| `crates/cityloom_editor/src/junction/view/turns.rs`        | Model   |     1 |
-| `tests/e2e/tests/junction.spec.ts`                         | UI tier |    81 |
+| Test file or spec                                            | Level   | Tests |
+| ------------------------------------------------------------ | ------- | ----: |
+| `crates/cityloom_junction/src/junction/model/signal.rs`      | Model   |    28 |
+| `crates/cityloom_junction/src/junction/view/phase_svg.rs`    | Model   |     9 |
+| `crates/cityloom_junction/src/junction/view/signal_folds.rs` | Model   |     8 |
+| `crates/cityloom_junction/src/junction/view/turns.rs`        | Model   |     1 |
+| `tests/e2e/tests/junction.spec.ts`                           | UI tier |    81 |
 
 ### `junction.signal.plans`
 
@@ -496,11 +499,11 @@ A signal follows time-of-day plans on a weekly schedule.
 - Rust tests: 14 (model)
 - Playwright tests: 86 (UI tier)
 
-| Test file or spec                                    | Level   | Tests |
-| ---------------------------------------------------- | ------- | ----: |
-| `crates/cityloom_editor/src/junction/model/plans.rs` | Model   |    14 |
-| `tests/e2e/tests/junction.spec.ts`                   | UI tier |    81 |
-| `tests/e2e/tests/read-only.spec.ts`                  | UI tier |     5 |
+| Test file or spec                                      | Level   | Tests |
+| ------------------------------------------------------ | ------- | ----: |
+| `crates/cityloom_junction/src/junction/model/plans.rs` | Model   |    14 |
+| `tests/e2e/tests/junction.spec.ts`                     | UI tier |    81 |
+| `tests/e2e/tests/read-only.spec.ts`                    | UI tier |     5 |
 
 ### `junction.signal.calls`
 
@@ -509,11 +512,11 @@ A signal serves pedestrians on call, by push button or by passive detection.
 - Rust tests: 33 (model)
 - Playwright tests: 86 (UI tier)
 
-| Test file or spec                                    | Level   | Tests |
-| ---------------------------------------------------- | ------- | ----: |
-| `crates/cityloom_editor/src/junction/model/calls.rs` | Model   |    33 |
-| `tests/e2e/tests/junction.spec.ts`                   | UI tier |    81 |
-| `tests/e2e/tests/read-only.spec.ts`                  | UI tier |     5 |
+| Test file or spec                                      | Level   | Tests |
+| ------------------------------------------------------ | ------- | ----: |
+| `crates/cityloom_junction/src/junction/model/calls.rs` | Model   |    33 |
+| `tests/e2e/tests/junction.spec.ts`                     | UI tier |    81 |
+| `tests/e2e/tests/read-only.spec.ts`                    | UI tier |     5 |
 
 ### `junction.signal.actuation`
 
@@ -522,11 +525,11 @@ A signal's green responds to vehicle demand (actuation).
 - Rust tests: 16 (model)
 - Playwright tests: 86 (UI tier)
 
-| Test file or spec                                        | Level   | Tests |
-| -------------------------------------------------------- | ------- | ----: |
-| `crates/cityloom_editor/src/junction/model/actuation.rs` | Model   |    16 |
-| `tests/e2e/tests/junction.spec.ts`                       | UI tier |    81 |
-| `tests/e2e/tests/read-only.spec.ts`                      | UI tier |     5 |
+| Test file or spec                                          | Level   | Tests |
+| ---------------------------------------------------------- | ------- | ----: |
+| `crates/cityloom_junction/src/junction/model/actuation.rs` | Model   |    16 |
+| `tests/e2e/tests/junction.spec.ts`                         | UI tier |    81 |
+| `tests/e2e/tests/read-only.spec.ts`                        | UI tier |     5 |
 
 ### `junction.signal.bicycles`
 
@@ -535,11 +538,11 @@ A signal detects bicycles and gives them their green.
 - Rust tests: 14 (model)
 - Playwright tests: 86 (UI tier)
 
-| Test file or spec                                       | Level   | Tests |
-| ------------------------------------------------------- | ------- | ----: |
-| `crates/cityloom_editor/src/junction/model/bicycles.rs` | Model   |    14 |
-| `tests/e2e/tests/junction.spec.ts`                      | UI tier |    81 |
-| `tests/e2e/tests/read-only.spec.ts`                     | UI tier |     5 |
+| Test file or spec                                         | Level   | Tests |
+| --------------------------------------------------------- | ------- | ----: |
+| `crates/cityloom_junction/src/junction/model/bicycles.rs` | Model   |    14 |
+| `tests/e2e/tests/junction.spec.ts`                        | UI tier |    81 |
+| `tests/e2e/tests/read-only.spec.ts`                       | UI tier |     5 |
 
 ### `junction.signal.transit`
 
@@ -548,11 +551,11 @@ A signal gives transit priority by early green or green extension.
 - Rust tests: 16 (model)
 - Playwright tests: 86 (UI tier)
 
-| Test file or spec                                      | Level   | Tests |
-| ------------------------------------------------------ | ------- | ----: |
-| `crates/cityloom_editor/src/junction/model/transit.rs` | Model   |    16 |
-| `tests/e2e/tests/junction.spec.ts`                     | UI tier |    81 |
-| `tests/e2e/tests/read-only.spec.ts`                    | UI tier |     5 |
+| Test file or spec                                        | Level   | Tests |
+| -------------------------------------------------------- | ------- | ----: |
+| `crates/cityloom_junction/src/junction/model/transit.rs` | Model   |    16 |
+| `tests/e2e/tests/junction.spec.ts`                       | UI tier |    81 |
+| `tests/e2e/tests/read-only.spec.ts`                      | UI tier |     5 |
 
 ### `junction.signal.preemption`
 
@@ -561,11 +564,11 @@ A junction's signal pre-empts for emergency calls.
 - Rust tests: 19 (model)
 - Playwright tests: 86 (UI tier)
 
-| Test file or spec                                         | Level   | Tests |
-| --------------------------------------------------------- | ------- | ----: |
-| `crates/cityloom_editor/src/junction/model/preemption.rs` | Model   |    19 |
-| `tests/e2e/tests/junction.spec.ts`                        | UI tier |    81 |
-| `tests/e2e/tests/read-only.spec.ts`                       | UI tier |     5 |
+| Test file or spec                                           | Level   | Tests |
+| ----------------------------------------------------------- | ------- | ----: |
+| `crates/cityloom_junction/src/junction/model/preemption.rs` | Model   |    19 |
+| `tests/e2e/tests/junction.spec.ts`                          | UI tier |    81 |
+| `tests/e2e/tests/read-only.spec.ts`                         | UI tier |     5 |
 
 ### `design.scenarios`
 
@@ -574,10 +577,10 @@ A street or a junction has named scenarios beside its baseline, made, renamed, d
 - Rust tests: 10 (model)
 - Playwright tests: 9 (UI tier)
 
-| Test file or spec                             | Level   | Tests |
-| --------------------------------------------- | ------- | ----: |
-| `crates/cityloom_editor/src/city/scenario.rs` | Model   |    10 |
-| `tests/e2e/tests/scenarios.spec.ts`           | UI tier |     9 |
+| Test file or spec                           | Level   | Tests |
+| ------------------------------------------- | ------- | ----: |
+| `crates/cityloom_city/src/city/scenario.rs` | Model   |    10 |
+| `tests/e2e/tests/scenarios.spec.ts`         | UI tier |     9 |
 
 ### `design.compare`
 
@@ -586,15 +589,15 @@ Two designs of one street or junction are compared side by side, with what diffe
 - Rust tests: 65 (model 44, view-model 21)
 - Playwright tests: 8 (UI tier)
 
-| Test file or spec                                      | Level      | Tests |
-| ------------------------------------------------------ | ---------- | ----: |
-| `crates/cityloom_editor/src/junction/model/compare.rs` | Model      |    13 |
-| `crates/cityloom_editor/src/junction/vm/compare.rs`    | View-model |    11 |
-| `crates/cityloom_editor/src/shared/compare.rs`         | Model      |     7 |
-| `crates/cityloom_editor/src/shared/compare_view.rs`    | Model      |    11 |
-| `crates/cityloom_editor/src/street/model/compare.rs`   | Model      |    13 |
-| `crates/cityloom_editor/src/street/vm/compare.rs`      | View-model |    10 |
-| `tests/e2e/tests/compare.spec.ts`                      | UI tier    |     8 |
+| Test file or spec                                        | Level      | Tests |
+| -------------------------------------------------------- | ---------- | ----: |
+| `crates/cityloom_junction/src/junction/model/compare.rs` | Model      |    13 |
+| `crates/cityloom_junction/src/junction/vm/compare.rs`    | View-model |    11 |
+| `crates/cityloom_shared/src/shared/compare.rs`           | Model      |     7 |
+| `crates/cityloom_shared/src/shared/compare_view.rs`      | Model      |    11 |
+| `crates/cityloom_street/src/street/model/compare.rs`     | Model      |    13 |
+| `crates/cityloom_street/src/street/vm/compare.rs`        | View-model |    10 |
+| `tests/e2e/tests/compare.spec.ts`                        | UI tier    |     8 |
 
 ### `map.city`
 
@@ -603,16 +606,16 @@ The city map shows the project's area with its streets and junctions, and opens 
 - Rust tests: 197 (model 6, view-model 191)
 - Playwright tests: 39 (UI tier)
 
-| Test file or spec                                  | Level      | Tests |
-| -------------------------------------------------- | ---------- | ----: |
-| `crates/cityloom_editor/src/map/model/editable.rs` | Model      |     6 |
-| `crates/cityloom_editor/src/map/vm/camera.rs`      | View-model |    11 |
-| `crates/cityloom_editor/src/map/vm/mod.rs`         | View-model |   105 |
-| `crates/cityloom_editor/src/map/vm/overlay.rs`     | View-model |    50 |
-| `crates/cityloom_editor/src/map/vm/selection.rs`   | View-model |     4 |
-| `crates/cityloom_editor/src/map/vm/style.rs`       | View-model |    21 |
-| `tests/e2e/tests/map.spec.ts`                      | UI tier    |    38 |
-| `tests/e2e/tests/webgl.spec.ts`                    | UI tier    |     1 |
+| Test file or spec                               | Level      | Tests |
+| ----------------------------------------------- | ---------- | ----: |
+| `crates/cityloom_map/src/map/model/editable.rs` | Model      |     6 |
+| `crates/cityloom_map/src/map/vm/camera.rs`      | View-model |    11 |
+| `crates/cityloom_map/src/map/vm/mod.rs`         | View-model |   105 |
+| `crates/cityloom_map/src/map/vm/overlay.rs`     | View-model |    50 |
+| `crates/cityloom_map/src/map/vm/selection.rs`   | View-model |     4 |
+| `crates/cityloom_map/src/map/vm/style.rs`       | View-model |    21 |
+| `tests/e2e/tests/map.spec.ts`                   | UI tier    |    38 |
+| `tests/e2e/tests/webgl.spec.ts`                 | UI tier    |     1 |
 
 ### `map.search`
 
@@ -623,7 +626,7 @@ Places of the map are found by name from the search box.
 
 | Test file or spec                             | Level   | Tests |
 | --------------------------------------------- | ------- | ----: |
-| `crates/cityloom_editor/src/shared/search.rs` | Model   |     2 |
+| `crates/cityloom_shared/src/shared/search.rs` | Model   |     2 |
 | `tests/e2e/tests/search.spec.ts`              | UI tier |    13 |
 
 ### `map.goals`
@@ -635,8 +638,8 @@ A planning goal chosen on the map is followed on the street and junction pages.
 
 | Test file or spec                                 | Level   | Tests |
 | ------------------------------------------------- | ------- | ----: |
-| `crates/cityloom_editor/src/shared/goals.rs`      | Model   |     8 |
-| `crates/cityloom_editor/src/shared/goals_view.rs` | Model   |     5 |
+| `crates/cityloom_shared/src/shared/goals.rs`      | Model   |     8 |
+| `crates/cityloom_shared/src/shared/goals_view.rs` | Model   |     5 |
 | `tests/e2e/tests/map.spec.ts`                     | UI tier |    38 |
 
 ### `map.network-checks`
@@ -646,12 +649,12 @@ The network checks find dead ends, missing crossings, broken cycling links and t
 - Rust tests: 34 (model 30, `cityloom_streetmodel_builder` and `cityloom_model` 4)
 - Playwright tests: 8 (UI tier)
 
-| Test file or spec                                  | Level                                               | Tests |
-| -------------------------------------------------- | --------------------------------------------------- | ----: |
-| `crates/cityloom_editor/src/map/model/corridor.rs` | Model                                               |     7 |
-| `crates/cityloom_editor/src/map/model/network.rs`  | Model                                               |    23 |
-| `crates/cityloom_model/src/corridor.rs`            | `cityloom_streetmodel_builder` and `cityloom_model` |     4 |
-| `tests/e2e/tests/network.spec.ts`                  | UI tier                                             |     8 |
+| Test file or spec                                      | Level                                               | Tests |
+| ------------------------------------------------------ | --------------------------------------------------- | ----: |
+| `crates/cityloom_map/src/map/model/corridor.rs`        | Model                                               |     7 |
+| `crates/cityloom_map/src/map/model/network.rs`         | Model                                               |    23 |
+| `crates/streets/cityloom_streetsmodel/src/corridor.rs` | `cityloom_streetmodel_builder` and `cityloom_model` |     4 |
+| `tests/e2e/tests/network.spec.ts`                      | UI tier                                             |     8 |
 
 ### `map.area-rules`
 
@@ -660,14 +663,14 @@ Rules are declared over an area drawn on the map (car-free, bus and bike only, s
 - Rust tests: 108 (model 64, view-model 44)
 - Playwright tests: 18 (UI tier)
 
-| Test file or spec                                 | Level      | Tests |
-| ------------------------------------------------- | ---------- | ----: |
-| `crates/cityloom_editor/src/map/vm/areas.rs`      | View-model |    44 |
-| `crates/cityloom_editor/src/restriction/draw.rs`  | Model      |    14 |
-| `crates/cityloom_editor/src/restriction/mod.rs`   | Model      |     1 |
-| `crates/cityloom_editor/src/restriction/model.rs` | Model      |    26 |
-| `crates/cityloom_editor/src/restriction/store.rs` | Model      |    23 |
-| `tests/e2e/tests/restrictions.spec.ts`            | UI tier    |    18 |
+| Test file or spec                                      | Level      | Tests |
+| ------------------------------------------------------ | ---------- | ----: |
+| `crates/cityloom_map/src/map/vm/areas.rs`              | View-model |    44 |
+| `crates/cityloom_restriction/src/restriction/draw.rs`  | Model      |    14 |
+| `crates/cityloom_restriction/src/restriction/mod.rs`   | Model      |     1 |
+| `crates/cityloom_restriction/src/restriction/model.rs` | Model      |    26 |
+| `crates/cityloom_restriction/src/restriction/store.rs` | Model      |    23 |
+| `tests/e2e/tests/restrictions.spec.ts`                 | UI tier    |    18 |
 
 ### `map.report`
 
@@ -676,12 +679,12 @@ The design review report is downloaded as a PDF, in the page's language.
 - Rust tests: 13 (view-model 12, report and PDF 1)
 - Playwright tests: 7 (UI tier)
 
-| Test file or spec                                    | Level          | Tests |
-| ---------------------------------------------------- | -------------- | ----: |
-| `crates/cityloom_editor/src/map/vm/report.rs`        | View-model     |     5 |
-| `crates/cityloom_editor/src/map/vm/report_review.rs` | View-model     |     7 |
-| `crates/cityloom_report/src/lib.rs`                  | Report and PDF |     1 |
-| `tests/e2e/tests/report.spec.ts`                     | UI tier        |     7 |
+| Test file or spec                                 | Level          | Tests |
+| ------------------------------------------------- | -------------- | ----: |
+| `crates/cityloom_map/src/map/vm/report.rs`        | View-model     |     5 |
+| `crates/cityloom_map/src/map/vm/report_review.rs` | View-model     |     7 |
+| `crates/cityloom_report/src/lib.rs`               | Report and PDF |     1 |
+| `tests/e2e/tests/report.spec.ts`                  | UI tier        |     7 |
 
 ### `city.area`
 
@@ -690,18 +693,18 @@ A project's area is fetched from its tiles, cut out and made into a city of stre
 - Rust tests: 185 (model)
 - Playwright tests: 4 (UI tier)
 
-| Test file or spec                                       | Level   | Tests |
-| ------------------------------------------------------- | ------- | ----: |
-| `crates/cityloom_editor/src/city/import.rs`             | Model   |    32 |
-| `crates/cityloom_editor/src/city/model.rs`              | Model   |   105 |
-| `crates/cityloom_editor/src/city/model/neighbours.rs`   | Model   |     6 |
-| `crates/cityloom_editor/src/city/model/network_read.rs` | Model   |     2 |
-| `crates/cityloom_editor/src/city/projection.rs`         | Model   |     5 |
-| `crates/cityloom_editor/src/place/area.rs`              | Model   |     9 |
-| `crates/cityloom_editor/src/place/loader.rs`            | Model   |    13 |
-| `crates/cityloom_editor/src/place/mod.rs`               | Model   |     6 |
-| `crates/cityloom_editor/src/shared/tiles.rs`            | Model   |     7 |
-| `tests/e2e/tests/world.spec.ts`                         | UI tier |     4 |
+| Test file or spec                                     | Level   | Tests |
+| ----------------------------------------------------- | ------- | ----: |
+| `crates/cityloom_city/src/city/import.rs`             | Model   |    32 |
+| `crates/cityloom_city/src/city/model.rs`              | Model   |   105 |
+| `crates/cityloom_city/src/city/model/neighbours.rs`   | Model   |     6 |
+| `crates/cityloom_city/src/city/model/network_read.rs` | Model   |     2 |
+| `crates/cityloom_city/src/city/projection.rs`         | Model   |     5 |
+| `crates/cityloom_shared/src/shared/area.rs`           | Model   |     9 |
+| `crates/cityloom_place/src/place/loader.rs`           | Model   |    13 |
+| `crates/cityloom_place/src/place/mod.rs`              | Model   |     6 |
+| `crates/cityloom_shared/src/shared/tiles.rs`          | Model   |     7 |
+| `tests/e2e/tests/world.spec.ts`                       | UI tier |     4 |
 
 ### `city.edits`
 
@@ -712,12 +715,12 @@ A street's or junction's edits are kept in the browser under its OpenStreetMap i
 
 | Test file or spec                             | Level   | Tests |
 | --------------------------------------------- | ------- | ----: |
-| `crates/cityloom_editor/src/city/binding.rs`  | Model   |     6 |
-| `crates/cityloom_editor/src/city/edits.rs`    | Model   |    76 |
-| `crates/cityloom_editor/src/city/keys.rs`     | Model   |     9 |
-| `crates/cityloom_editor/src/city/store.rs`    | Model   |    61 |
-| `crates/cityloom_editor/src/shared/scoped.rs` | Model   |     7 |
-| `crates/cityloom_editor/src/shared/store.rs`  | Model   |     1 |
+| `crates/cityloom_city/src/city/binding.rs`    | Model   |     6 |
+| `crates/cityloom_city/src/city/edits.rs`      | Model   |    76 |
+| `crates/cityloom_city/src/city/keys.rs`       | Model   |     9 |
+| `crates/cityloom_city/src/city/store.rs`      | Model   |    61 |
+| `crates/cityloom_shared/src/shared/scoped.rs` | Model   |     7 |
+| `crates/cityloom_shared/src/shared/store.rs`  | Model   |     1 |
 | `tests/e2e/tests/edits.spec.ts`               | UI tier |     6 |
 | `tests/e2e/tests/world.spec.ts`               | UI tier |     4 |
 
@@ -730,20 +733,20 @@ OpenStreetMap's roads become the street network the editor reads.
 
 | Test file or spec                                                    | Level                                               | Tests |
 | -------------------------------------------------------------------- | --------------------------------------------------- | ----: |
-| `crates/cityloom_model/src/catalogue.rs`                             | `cityloom_streetmodel_builder` and `cityloom_model` |     2 |
-| `crates/cityloom_model/src/corridor.rs`                              | `cityloom_streetmodel_builder` and `cityloom_model` |     4 |
-| `crates/cityloom_model/src/cut.rs`                                   | `cityloom_streetmodel_builder` and `cityloom_model` |    21 |
-| `crates/cityloom_model/src/frame.rs`                                 | `cityloom_streetmodel_builder` and `cityloom_model` |     4 |
-| `crates/cityloom_model/src/graph.rs`                                 | `cityloom_streetmodel_builder` and `cityloom_model` |     5 |
-| `crates/cityloom_model/src/hours.rs`                                 | `cityloom_streetmodel_builder` and `cityloom_model` |     3 |
-| `crates/cityloom_model/src/importer.rs`                              | `cityloom_streetmodel_builder` and `cityloom_model` |     2 |
-| `crates/cityloom_model/src/junction.rs`                              | `cityloom_streetmodel_builder` and `cityloom_model` |     2 |
-| `crates/cityloom_model/src/lane.rs`                                  | `cityloom_streetmodel_builder` and `cityloom_model` |     3 |
-| `crates/cityloom_model/src/osm.rs`                                   | `cityloom_streetmodel_builder` and `cityloom_model` |     1 |
-| `crates/cityloom_model/src/point.rs`                                 | `cityloom_streetmodel_builder` and `cityloom_model` |     3 |
-| `crates/cityloom_model/src/provenance.rs`                            | `cityloom_streetmodel_builder` and `cityloom_model` |     4 |
-| `crates/cityloom_model/src/road.rs`                                  | `cityloom_streetmodel_builder` and `cityloom_model` |     7 |
-| `crates/cityloom_model/src/road_type.rs`                             | `cityloom_streetmodel_builder` and `cityloom_model` |     2 |
+| `crates/streets/cityloom_streetsmodel/src/catalogue.rs`              | `cityloom_streetmodel_builder` and `cityloom_model` |     2 |
+| `crates/streets/cityloom_streetsmodel/src/corridor.rs`               | `cityloom_streetmodel_builder` and `cityloom_model` |     4 |
+| `crates/streets/cityloom_streetsmodel/src/cut.rs`                    | `cityloom_streetmodel_builder` and `cityloom_model` |    21 |
+| `crates/streets/cityloom_streetsmodel/src/frame.rs`                  | `cityloom_streetmodel_builder` and `cityloom_model` |     4 |
+| `crates/streets/cityloom_streetsmodel/src/graph.rs`                  | `cityloom_streetmodel_builder` and `cityloom_model` |     5 |
+| `crates/streets/cityloom_streetsmodel/src/hours.rs`                  | `cityloom_streetmodel_builder` and `cityloom_model` |     3 |
+| `crates/streets/cityloom_streetsmodel/src/importer.rs`               | `cityloom_streetmodel_builder` and `cityloom_model` |     2 |
+| `crates/streets/cityloom_streetsmodel/src/junction.rs`               | `cityloom_streetmodel_builder` and `cityloom_model` |     2 |
+| `crates/streets/cityloom_streetsmodel/src/lane.rs`                   | `cityloom_streetmodel_builder` and `cityloom_model` |     3 |
+| `crates/streets/cityloom_streetsmodel/src/osm.rs`                    | `cityloom_streetmodel_builder` and `cityloom_model` |     1 |
+| `crates/streets/cityloom_streetsmodel/src/point.rs`                  | `cityloom_streetmodel_builder` and `cityloom_model` |     3 |
+| `crates/streets/cityloom_streetsmodel/src/provenance.rs`             | `cityloom_streetmodel_builder` and `cityloom_model` |     4 |
+| `crates/streets/cityloom_streetsmodel/src/road.rs`                   | `cityloom_streetmodel_builder` and `cityloom_model` |     7 |
+| `crates/streets/cityloom_streetsmodel/src/road_type.rs`              | `cityloom_streetmodel_builder` and `cityloom_model` |     2 |
 | `crates/streets/cityloom_streetmodel_builder/src/importer/blocks.rs` | `cityloom_streetmodel_builder` and `cityloom_model` |    14 |
 | `crates/streets/cityloom_streetmodel_builder/src/importer/merge.rs`  | `cityloom_streetmodel_builder` and `cityloom_model` |    14 |
 | `crates/streets/cityloom_streetmodel_builder/src/importer/mod.rs`    | `cityloom_streetmodel_builder` and `cityloom_model` |    23 |
@@ -775,9 +778,9 @@ The home page lists the person's projects; a project is made in a town or city a
 
 | Test file or spec                                 | Level     | Tests |
 | ------------------------------------------------- | --------- | ----: |
-| `crates/cityloom_editor/src/project/copies.rs`    | Model     |    13 |
-| `crates/cityloom_editor/src/project/tests.rs`     | Component |   117 |
-| `crates/cityloom_editor/src/shared/project_id.rs` | Model     |     9 |
+| `crates/cityloom_project/src/project/copies.rs`   | Model     |    13 |
+| `crates/cityloom_project/src/project/tests.rs`    | Component |   117 |
+| `crates/cityloom_shared/src/shared/project_id.rs` | Model     |     9 |
 | `tests/e2e/tests/home.spec.ts`                    | UI tier   |     5 |
 | `tests/e2e/tests/projects.spec.ts`                | UI tier   |    12 |
 
@@ -788,13 +791,13 @@ A project's milestones keep its work at a moment, and are compared with the work
 - Rust tests: 43 (model 23, component 20)
 - Playwright tests: 7 (UI tier)
 
-| Test file or spec                              | Level     | Tests |
-| ---------------------------------------------- | --------- | ----: |
-| `crates/cityloom_editor/src/timeline/model.rs` | Model     |     2 |
-| `crates/cityloom_editor/src/timeline/store.rs` | Model     |     9 |
-| `crates/cityloom_editor/src/timeline/tests.rs` | Component |    20 |
-| `crates/cityloom_editor/src/timeline/work.rs`  | Model     |    12 |
-| `tests/e2e/tests/timeline.spec.ts`             | UI tier   |     7 |
+| Test file or spec                                | Level     | Tests |
+| ------------------------------------------------ | --------- | ----: |
+| `crates/cityloom_timeline/src/timeline/model.rs` | Model     |     2 |
+| `crates/cityloom_timeline/src/timeline/store.rs` | Model     |     9 |
+| `crates/cityloom_timeline/src/timeline/tests.rs` | Component |    20 |
+| `crates/cityloom_timeline/src/timeline/work.rs`  | Model     |    12 |
+| `tests/e2e/tests/timeline.spec.ts`               | UI tier   |     7 |
 
 ### `projects.design-archive`
 
@@ -803,10 +806,10 @@ A project's design is exported as one file and imported on another device.
 - Rust tests: 29 (component)
 - Playwright tests: 4 (UI tier)
 
-| Test file or spec                             | Level     | Tests |
-| --------------------------------------------- | --------- | ----: |
-| `crates/cityloom_editor/src/archive/tests.rs` | Component |    29 |
-| `tests/e2e/tests/design-archive.spec.ts`      | UI tier   |     4 |
+| Test file or spec                              | Level     | Tests |
+| ---------------------------------------------- | --------- | ----: |
+| `crates/cityloom_archive/src/archive/tests.rs` | Component |    29 |
+| `tests/e2e/tests/design-archive.spec.ts`       | UI tier   |     4 |
 
 ### `projects.share`
 
@@ -815,13 +818,13 @@ A project is shared by a link that opens it read-only, and a shared design is co
 - Rust tests: 60 (model 15, component 37, server 8)
 - Playwright tests: 9 (integration tier)
 
-| Test file or spec                              | Level            | Tests |
-| ---------------------------------------------- | ---------------- | ----: |
-| `crates/cityloom_editor/src/project/copies.rs` | Model            |    13 |
-| `crates/cityloom_editor/src/share/store.rs`    | Model            |     2 |
-| `crates/cityloom_editor/src/share/tests.rs`    | Component        |    37 |
-| `crates/cityloom_server/src/share.rs`          | Server           |     8 |
-| `tests/e2e/tests/share.spec.ts`                | Integration tier |     9 |
+| Test file or spec                               | Level            | Tests |
+| ----------------------------------------------- | ---------------- | ----: |
+| `crates/cityloom_project/src/project/copies.rs` | Model            |    13 |
+| `crates/cityloom_share/src/share/store.rs`      | Model            |     2 |
+| `crates/cityloom_share/src/share/tests.rs`      | Component        |    37 |
+| `crates/cityloom_server/src/share.rs`           | Server           |     8 |
+| `tests/e2e/tests/share.spec.ts`                 | Integration tier |     9 |
 
 ### `projects.read-only`
 
@@ -832,7 +835,7 @@ A design opened read-only can be looked at and chosen in, and no control changes
 
 | Test file or spec                             | Level   | Tests |
 | --------------------------------------------- | ------- | ----: |
-| `crates/cityloom_editor/src/shared/locked.rs` | Model   |     1 |
+| `crates/cityloom_shared/src/shared/locked.rs` | Model   |     1 |
 | `tests/e2e/tests/read-only.spec.ts`           | UI tier |     5 |
 
 ### `account.sign-in`
@@ -844,9 +847,9 @@ A person signs in with a provider, links or unlinks sign-ins, chooses where the 
 
 | Test file or spec                                   | Level            | Tests |
 | --------------------------------------------------- | ---------------- | ----: |
-| `crates/cityloom_editor/src/account/tests.rs`       | Component        |    15 |
-| `crates/cityloom_editor/src/account/vm.rs`          | View-model       |    25 |
-| `crates/cityloom_editor/src/shell/session.rs`       | Model            |    20 |
+| `crates/cityloom_account/src/account/tests.rs`      | Component        |    15 |
+| `crates/cityloom_account/src/account/vm.rs`         | View-model       |    25 |
+| `crates/cityloom_shell/src/shell/session.rs`        | Model            |    20 |
 | `crates/cityloom_server/src/accounts.rs`            | Server           |     9 |
 | `crates/cityloom_server/src/crypto.rs`              | Server           |    10 |
 | `crates/cityloom_server/src/db.rs`                  | Server           |     1 |
@@ -865,14 +868,14 @@ A signed-in person's work is kept on the server and merged between devices, also
 - Rust tests: 113 (model 50, component 54, server 9)
 - Playwright tests: 13 (integration tier)
 
-| Test file or spec                          | Level            | Tests |
-| ------------------------------------------ | ---------------- | ----: |
-| `crates/cityloom_editor/src/sync/hub.rs`   | Model            |     4 |
-| `crates/cityloom_editor/src/sync/local.rs` | Model            |    24 |
-| `crates/cityloom_editor/src/sync/model.rs` | Model            |    22 |
-| `crates/cityloom_editor/src/sync/tests.rs` | Component        |    54 |
-| `crates/cityloom_server/src/work.rs`       | Server           |     9 |
-| `tests/e2e/tests/sync.spec.ts`             | Integration tier |    13 |
+| Test file or spec                        | Level            | Tests |
+| ---------------------------------------- | ---------------- | ----: |
+| `crates/cityloom_sync/src/sync/hub.rs`   | Model            |     4 |
+| `crates/cityloom_sync/src/sync/local.rs` | Model            |    24 |
+| `crates/cityloom_sync/src/sync/model.rs` | Model            |    22 |
+| `crates/cityloom_sync/src/sync/tests.rs` | Component        |    54 |
+| `crates/cityloom_server/src/work.rs`     | Server           |     9 |
+| `tests/e2e/tests/sync.spec.ts`           | Integration tier |    13 |
 
 ### `shell.settings`
 
@@ -883,14 +886,14 @@ Every page has the top bar, the settings menu (theme, units, region, keyboard sh
 
 | Test file or spec                               | Level      | Tests |
 | ----------------------------------------------- | ---------- | ----: |
-| `crates/cityloom_editor/src/shared/shortcut.rs` | Model      |     1 |
-| `crates/cityloom_editor/src/shared/units.rs`    | Model      |    17 |
-| `crates/cityloom_editor/src/shell/header.rs`    | Model      |     1 |
+| `crates/cityloom_shared/src/shared/shortcut.rs` | Model      |     1 |
+| `crates/cityloom_shared/src/shared/units.rs`    | Model      |    17 |
+| `crates/cityloom_shell/src/shell/header.rs`     | Model      |     1 |
 | `crates/cityloom_editor/src/shell/popover.rs`   | Model      |     4 |
-| `crates/cityloom_editor/src/shell/session.rs`   | Model      |    20 |
+| `crates/cityloom_shell/src/shell/session.rs`    | Model      |    20 |
 | `crates/cityloom_editor/src/shell/share.rs`     | Model      |     1 |
-| `crates/cityloom_editor/src/shell/tests.rs`     | Component  |    44 |
-| `crates/cityloom_editor/src/shell/vm.rs`        | View-model |    30 |
+| `crates/cityloom_shell/src/shell/tests.rs`      | Component  |    44 |
+| `crates/cityloom_shell/src/shell/vm.rs`         | View-model |    30 |
 | `tests/e2e/tests/shell.spec.ts`                 | UI tier    |    47 |
 | `tests/e2e/tests/editors.spec.ts`               | UI tier    |    26 |
 | `tests/e2e/tests/footer.spec.ts`                | UI tier    |    11 |
@@ -904,8 +907,8 @@ Every app page can be read in English or in Canadian French, and the choice is k
 
 | Test file or spec                           | Level   | Tests |
 | ------------------------------------------- | ------- | ----: |
-| `crates/cityloom_editor/src/shared/i18n.rs` | Model   |    18 |
-| `crates/cityloom_editor/src/shared/said.rs` | Model   |     5 |
+| `crates/cityloom_shared/src/shared/i18n.rs` | Model   |    18 |
+| `crates/cityloom_shared/src/shared/said.rs` | Model   |     5 |
 | `tests/e2e/tests/language.spec.ts`          | UI tier |    21 |
 
 ### `shell.accessibility`
@@ -917,7 +920,7 @@ Every page is usable by keyboard and screen reader, at any zoom and width, and i
 
 | Test file or spec                               | Level   | Tests |
 | ----------------------------------------------- | ------- | ----: |
-| `crates/cityloom_editor/src/shared/contrast.rs` | Guard   |    28 |
+| `crates/cityloom_shared/src/shared/contrast.rs` | Guard   |    28 |
 | `tests/e2e/tests/a11y.spec.ts`                  | UI tier |    21 |
 | `tests/e2e/tests/focus-touch.spec.ts`           | UI tier |    10 |
 
@@ -928,10 +931,10 @@ The About page says what CityLoom is for, over the city of the project opened la
 - Rust tests: 14 (model)
 - Playwright tests: 16 (UI tier)
 
-| Test file or spec                            | Level   | Tests |
-| -------------------------------------------- | ------- | ----: |
-| `crates/cityloom_editor/src/map/view/svg.rs` | Model   |    14 |
-| `tests/e2e/tests/about.spec.ts`              | UI tier |    16 |
+| Test file or spec                         | Level   | Tests |
+| ----------------------------------------- | ------- | ----: |
+| `crates/cityloom_map/src/map/view/svg.rs` | Model   |    14 |
+| `tests/e2e/tests/about.spec.ts`           | UI tier |    16 |
 
 ### `pages.credits`
 
@@ -977,33 +980,33 @@ That is 4,273 mapped tests and 886 unmapped ones.
 | Test file                                                                   | Level                                               |   Tests |
 | --------------------------------------------------------------------------- | --------------------------------------------------- | ------: |
 | `crates/cityloom_editor/src/atlas_contract.rs`                              | Guard                                               |       7 |
-| `crates/cityloom_editor/src/city/mod.rs`                                    | Model                                               |       5 |
+| `crates/cityloom_city/src/city/mod.rs`                                      | Model                                               |       5 |
 | `crates/cityloom_editor/src/i18n_guard.rs`                                  | Guard                                               |      14 |
 | `crates/cityloom_editor/src/layout_guard.rs`                                | Guard                                               |       3 |
 | `crates/cityloom_editor/src/lib.rs`                                         | Model                                               |       3 |
-| `crates/cityloom_editor/src/map/view/tests.rs`                              | Component                                           |     122 |
-| `crates/cityloom_editor/src/shared/atlas.rs`                                | Model                                               |       3 |
-| `crates/cityloom_editor/src/shared/core.rs`                                 | Model                                               |       3 |
-| `crates/cityloom_editor/src/shared/diagram/mod.rs`                          | Model                                               |       2 |
-| `crates/cityloom_editor/src/shared/diagram/render.rs`                       | Model                                               |      13 |
-| `crates/cityloom_editor/src/shared/flat.rs`                                 | Model                                               |      21 |
-| `crates/cityloom_editor/src/shared/keeper.rs`                               | Model                                               |       3 |
-| `crates/cityloom_editor/src/shared/platform.rs`                             | Model                                               |       5 |
-| `crates/cityloom_editor/src/shared/ports.rs`                                | Model                                               |      31 |
-| `crates/cityloom_editor/src/shared/provenance.rs`                           | Model                                               |       1 |
-| `crates/cityloom_editor/src/shared/random.rs`                               | Model                                               |       1 |
-| `crates/cityloom_editor/src/shared/sources.rs`                              | Model                                               |       8 |
-| `crates/cityloom_editor/src/shared/sources_view.rs`                         | Model                                               |       3 |
-| `crates/cityloom_editor/src/shared/symbols.rs`                              | Model                                               |      13 |
-| `crates/cityloom_editor/src/shared/tick.rs`                                 | Model                                               |       3 |
-| `crates/cityloom_editor/src/street/model/beyond.rs`                         | Model                                               |      17 |
-| `crates/cityloom_editor/src/street/model/matching.rs`                       | Model                                               |       3 |
-| `crates/cityloom_editor/src/street/model/replay.rs`                         | Model                                               |      15 |
-| `crates/cityloom_editor/src/street/view/notes.rs`                           | Model                                               |       9 |
-| `crates/cityloom_editor/src/street/view/scroll.rs`                          | Model                                               |       1 |
-| `crates/cityloom_editor/src/street/view/tests.rs`                           | Component                                           |     185 |
-| `crates/cityloom_editor/src/street/view/transform.rs`                       | Model                                               |       1 |
-| `crates/cityloom_editor/src/street/vm/text.rs`                              | View-model                                          |      20 |
+| `crates/cityloom_map/src/map/view/tests.rs`                                 | Component                                           |     122 |
+| `crates/cityloom_shared/src/shared/atlas.rs`                                | Model                                               |       3 |
+| `crates/cityloom_shared/src/shared/core.rs`                                 | Model                                               |       3 |
+| `crates/cityloom_shared/src/shared/diagram/mod.rs`                          | Model                                               |       2 |
+| `crates/cityloom_shared/src/shared/diagram/render.rs`                       | Model                                               |      13 |
+| `crates/cityloom_shared/src/shared/flat.rs`                                 | Model                                               |      21 |
+| `crates/cityloom_shared/src/shared/keeper.rs`                               | Model                                               |       3 |
+| `crates/cityloom_shared/src/shared/platform.rs`                             | Model                                               |       5 |
+| `crates/cityloom_shared/src/shared/ports.rs`                                | Model                                               |      31 |
+| `crates/cityloom_shared/src/shared/provenance.rs`                           | Model                                               |       1 |
+| `crates/cityloom_shared/src/shared/random.rs`                               | Model                                               |       1 |
+| `crates/cityloom_shared/src/shared/sources.rs`                              | Model                                               |       8 |
+| `crates/cityloom_shared/src/shared/sources_view.rs`                         | Model                                               |       3 |
+| `crates/cityloom_shared/src/shared/symbols.rs`                              | Model                                               |      13 |
+| `crates/cityloom_shared/src/shared/tick.rs`                                 | Model                                               |       3 |
+| `crates/cityloom_street/src/street/model/beyond.rs`                         | Model                                               |      17 |
+| `crates/cityloom_street/src/street/model/matching.rs`                       | Model                                               |       3 |
+| `crates/cityloom_street/src/street/model/replay.rs`                         | Model                                               |      15 |
+| `crates/cityloom_street/src/street/view/notes.rs`                           | Model                                               |       9 |
+| `crates/cityloom_street/src/street/view/scroll.rs`                          | Model                                               |       1 |
+| `crates/cityloom_street/src/street/view/tests.rs`                           | Component                                           |     185 |
+| `crates/cityloom_street/src/street/view/transform.rs`                       | Model                                               |       1 |
+| `crates/cityloom_street/src/street/vm/text.rs`                              | View-model                                          |      20 |
 | `crates/cityloom_report_pdf/tests/pdf.rs`                                   | Report and PDF                                      |      23 |
 | `crates/cityloom_server/src/commands.rs`                                    | Server                                              |       4 |
 | `crates/cityloom_server/src/fake_provider.rs`                               | Server                                              |       7 |

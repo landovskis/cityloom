@@ -32,7 +32,7 @@ just build   # release wasm of both modules, then wasm-bindgen into web/pkg
 just serve   # http://127.0.0.1:8137/ (cargo run -p cityloom_api)
 ```
 
-`just build` runs `scripts/build.sh`. It builds the editor and the OpenStreetMap reader as two WebAssembly modules,
+`just build` runs `scripts/build.sh`. It builds the editor and the PDF writer as two WebAssembly modules,
 turns them into JavaScript glue with `wasm-bindgen` in `web/pkg` (not kept in git), and copies the map's libraries into
 `web/vendor`.
 
@@ -66,7 +66,7 @@ downloading anything.
 
 A city is one configuration file, `cities/<id>.toml`, checked in. `just prepare <id>` reads it, and
 `cities/toronto.toml` is an example. The app offers the city once it is also in the catalogue of
-`crates/cityloom_editor/src/shared/area.rs`, with its name in both languages, and has its cache step in
+`crates/cityloom_shared/src/shared/area.rs`, with its name in both languages, and has its cache step in
 `.github/workflows/postsubmit.yml`, which prepares its tiles for the deploy. Its keys:
 
 - `id`: the file's name, which is also the archive's area name: 1 to 64 lower-case letters, digits and hyphens.
@@ -107,6 +107,9 @@ just check         # both
 just format        # rustfmt and Prettier
 just format-check  # the same, without changing anything
 ```
+
+Each feature of the editor is a crate of its own, so `cargo test -p cityloom_street` tests one alone;
+[Testing one feature crate](testing/index.md#testing-one-feature-crate) says which tests are elsewhere.
 
 CI is two workflows. `.github/workflows/presubmit.yml` checks every pull request and `.github/workflows/postsubmit.yml` checks `main` in full once the
 pull request is merged, then deploys it. Both run `just format-check`, `just test` and the browser tests with `RUSTFLAGS=-D warnings`, so a new compiler warning fails

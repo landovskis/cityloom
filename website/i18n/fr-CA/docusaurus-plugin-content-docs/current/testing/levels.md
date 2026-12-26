@@ -38,13 +38,13 @@ doublures, dans `shared/ports.rs`.
 
 Les tests des modèles de vue sont les `mod tests` de `street/vm/mod.rs`, de `junction/vm/mod.rs` et de
 `map/vm/mod.rs`, entre autres. La synchronisation est testée de la même façon, contre un serveur en mémoire :
-`ServerSim`, `Device` et `device()` dans `sync/tests.rs`.
+`ServerSim` et `Device` dans `sync/testing.rs`, et `device()` dans `across/sync_vm.rs`.
 
 ## Tests de composant
 
 Un test de composant rend une vue en HTML sur l’hôte, avec `shared::testing::html` (`shared/testing.rs`), et lit le
 balisage. Ils se trouvent dans le `tests.rs` de chaque tranche : `account`, `archive`, `junction/view`, `map/view`,
-`project`, `share`, `shell`, `standards`, `street/view`, `sync` et `timeline`.
+`presentation`, `project`, `share`, `shell`, `standards`, `street/view`, `sync` et `timeline`.
 
 Les tests de composant des commandes partagées sont dans le code, dans `crates/cityloom_ui/src/` : les `mod tests` de
 `radio.rs`, de `stepper.rs` et de `section.rs`, avec la fonction `testing::html` propre à cette caisse
@@ -155,12 +155,13 @@ Les gardes sont des tests sur le code lui-même. Ils s’exécutent avec les tes
   morte d’`ALLOWED_LITERALS` ou de `NOT_MESSAGE_IDS`.
 - **`dependency_guard.rs`** échoue sur une utilisation d’une autre tranche que son tableau `ALLOWED` ne permet pas, sur
   un manquement à une règle des couches ou des bibliothèques que son tableau `EXCEPTIONS` ne laisse pas passer, sur une
-  entrée que rien n’utilise ou qui n’a pas de raison, et sur un dossier de `src/` qui n’est pas dans `SLICES`. Le code
-  des tests en est exempté.
+  entrée que rien n’utilise ou qui n’a pas de raison, et sur un dossier du `src/` d’une caisse de l’éditeur qui n’est
+  pas dans `SLICES`. Le code des tests en est exempté.
 - **`figures_guard.rs`** échoue quand un chiffre noté comme vérifié auprès de son document (`shared::sources::FIGURES`) a
   une autre valeur dans CityLoom, et sur un chiffre du tableau auquel aucune tranche ne donne de valeur.
 - **`layout_guard.rs`** garde les fichiers de `street/`, `junction/` et `map/` dans `model/`, `vm/` et `view/` : leur
-  racine ne contient que `mod.rs`, `CLAUDE.md` et `i18n/`.
+  racine ne contient que `mod.rs`, `CLAUDE.md` et `i18n/`. Elle ne laisse aussi à `cityloom_editor/src/` aucun dossier
+  sauf `across/`.
 - **`manifest_guard.rs`** lit les fichiers `Cargo.toml`. Il échoue quand une caisse de l’éditeur dépend de la caisse
   d’une tranche que son tableau `DEPENDS` n’énumère pas, ou qui ne la précède pas dans l’ordre des tranches, sur une
   entrée du tableau qu’aucune caisse n’utilise ou qui n’a pas de raison, sur une fonctionnalité `testing` ou `ssr`
@@ -177,4 +178,4 @@ Les gardes sont des tests sur le code lui-même. Ils s’exécutent avec les tes
 - **`no_plaintext.rs`** (dans les tests du serveur) lit chaque colonne de `users`, `identities`, `sessions`, `work` et
   `shares` en octets bruts et n’y trouve rien de ce avec quoi la personne s’est connectée.
 
-Les sept premiers sont des modules `#[cfg(test)]` de l’éditeur.
+Les sept premiers sont des modules `#[cfg(test)]` de `cityloom_editor`; `contrast.rs` est dans `cityloom_shared`.

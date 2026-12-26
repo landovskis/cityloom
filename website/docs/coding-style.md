@@ -16,8 +16,10 @@ Each rule ends with what enforces it:
 
 How the code is organised (slices, layers, ports) is in [Architecture](architecture/index.md). How it is tested is in
 [Testing](testing/index.md). The French terms and the spacing are in
-[`docs/glossary-fr-ca.md`](https://github.com/alandovskis/cityloom/blob/main/docs/glossary-fr-ca.md). The paths of the
-editor's files are relative to `crates/cityloom_editor/src/`.
+[`docs/glossary-fr-ca.md`](https://github.com/alandovskis/cityloom/blob/main/docs/glossary-fr-ca.md). A path that starts
+with a slice's folder (`street/…`) is in that slice's crate, `crates/cityloom_<slice>/src/<slice>/`; `shared/…` is in
+`crates/cityloom_shared/src/shared/`; `lib.rs`, the guards and `across/` are in `crates/cityloom_editor/src/`, except
+`shared/contrast.rs`, which is in `cityloom_shared`.
 
 ## What tools decide
 
@@ -249,8 +251,8 @@ What belongs in JavaScript is in [Architecture](architecture/index.md#javascript
   `project/i18n/en.ftl` (`project-delete-confirm-links`). **Review**
 - A kebab-case id written in a file of the guard's `MIGRATED` list exists in both languages. Example: `i18n_guard.rs`
   (`every_message_id_used_in_a_migrated_file_exists_in_both_languages`). **Guard** (`i18n_guard.rs`)
-- Both languages have the same ids, with the same variables. Example: `shared/i18n.rs` (`parity_problems`). **Guard**
-  (the parity test of the slice), **Review** for `timeline` and `standards`, which have no parity test (see
+- Both languages have the same ids, with the same variables. Example: `shared/testing.rs`
+  (`parity_problems`). **Guard** (the parity test of the slice, see
   [Translation](testing/quality-attributes.md#translation)).
 
 ## Commits and pull requests

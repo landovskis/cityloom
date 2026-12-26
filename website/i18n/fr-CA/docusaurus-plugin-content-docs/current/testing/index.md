@@ -12,10 +12,13 @@ Ces pages sont le seul endroit qui dit comment CityLoom est testé : les [palie
 [ce qui doit réussir avant qu’une demande de fusion soit fusionnée](when-tests-run.md#ce-qui-doit-réussir-avant-une-fusion).
 L’organisation du code (tranches, MVVM, ports) est décrite dans [Architecture](../architecture/index.md); la façon de
 préparer et d’exécuter les commandes, dans [Démarrage](../getting-started.md). Le nombre de tests, par palier, par
-caisse et par niveau, et par fonctionnalité, est dans l’[inventaire des tests](test-inventory.md), et la répartition
-des tests de chaque fonctionnalité entre les paliers, dans la [matrice de couverture](coverage-matrix.md). Dans
-cette page, dans [Paliers de tests](levels.md) et dans [Attributs de qualité](quality-attributes.md), les chemins des
-fichiers de l’éditeur sont relatifs à `crates/cityloom_editor/src/`.
+caisse et par niveau, et par fonctionnalité, est dans l’[inventaire des tests](test-inventory.md), et la répartition des
+tests de chaque fonctionnalité entre les paliers, dans la [matrice de couverture](coverage-matrix.md). Dans cette page,
+dans [Paliers de tests](levels.md) et dans [Attributs de qualité](quality-attributes.md), les chemins des fichiers de
+l’éditeur sont donnés par tranche. Un chemin qui commence par le dossier d’une tranche (`street/…`) est dans la caisse
+de cette tranche, `crates/cityloom_<tranche>/src/<tranche>/`; `shared/…` est dans `crates/cityloom_shared/src/shared/`;
+`lib.rs`, les gardes et `across/` sont dans `crates/cityloom_editor/src/`, sauf `shared/contrast.rs`, qui est dans
+`cityloom_shared`.
 
 ## Les paliers en un coup d’œil
 
@@ -29,7 +32,7 @@ flowchart LR
     component[Tests de composant]
     guards[Gardes]
     server["Tests du serveur<br/>Postgres"]
-    builder["Tests de cityloom_streetmodel_builder<br/>et de cityloom_model"]
+    builder["Tests de cityloom_streetmodel_builder<br/>et de cityloom_streetsmodel"]
     pdf[Tests du rapport et du PDF]
   end
   subgraph wasm [just test-wasm]
@@ -40,7 +43,7 @@ flowchart LR
     integration["Niveau d’intégration<br/>just e2e-integration"]
     e2e["Niveau de bout en bout<br/>just e2e-archive"]
   end
-  host --> unitjob["Unit tests<br/>prévérification et postvérification, en 2 parties"]
+  host --> unitjob["Unit tests<br/>avec Bazel, prévérification et postvérification"]
   wasm --> wasmjob["Wasm type-check<br/>prévérification et postvérification"]
   ui --> uijob["UI tests<br/>prévérification : les tests de base; postvérification : tous, en 6 partitions"]
   integration --> integrationjob["Integration tests<br/>prévérification : les tests de base; postvérification : tous"]
@@ -52,19 +55,34 @@ niveaux. `just check` exécute les deux. `just test-host` exige toujours `DATABA
 qu’il teste; `cargo test -p <caisse>` exécute les tests d’une caisse sans elle, pour chaque caisse sauf `cityloom_api`, `cityloom_store` et `cityloom_worker`, dont les
 tests de base de données l’exigent.
 
-| Palier                                             | Ce qu’il prouve                                                                                                                                                                 | Où il se trouve                                                                                                                                            | Comment l’exécuter                                             | Ce qu’il exige                             |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------ |
-| Tests unitaires du modèle                          | Les règles d’édition et les calculs purs                                                                                                                                        | `#[cfg(test)] mod tests` à côté du code                                                                                                                    | `cargo test -p <caisse> <module>`                              | Rien                                       |
-| Tests des modèles de vue                           | Ce que montre un modèle de vue et ce que font ses commandes                                                                                                                     | Les tests des modules `vm`, p. ex. `street/vm/mod.rs`                                                                                                      | `cargo test -p cityloom_editor`                                | Les doublures des ports                    |
-| Tests de composant                                 | Ce que rend une vue                                                                                                                                                             | Le `tests.rs` de chaque tranche, et à côté des commandes dans `crates/cityloom_ui/src/`                                                                    | `cargo test -p cityloom_editor -p cityloom_ui`                 | Rien                                       |
-| Vérification de la construction wasm32             | Le code que seule la construction pour le navigateur compile compile toujours                                                                                                   | L’espace de travail sans les caisses du serveur ni les outils de données                                                                                   | `just test-wasm`                                               | La cible `wasm32-unknown-unknown`          |
-| Tests du serveur                                   | Les routes du serveur, sa base de données et son scellement                                                                                                                     | `crates/cityloom_{api,store,worker}/tests/`                                                                                                                | `just test-host`                                               | `DATABASE_URL`                             |
-| `cityloom_streetmodel_builder` et `cityloom_model` | L’importateur, les tuiles, l’archive et les commandes de la chaîne                                                                                                              | `crates/streets/cityloom_streetmodel_builder/tests/`, `crates/cityloom_model/src/`                                                                         | `cargo test -p cityloom_streetmodel_builder -p cityloom_model` | Rien                                       |
-| Tests du rapport et du PDF                         | La revue de conception et le PDF écrit à partir d’elle                                                                                                                          | `crates/cityloom_report/src/lib.rs`, `crates/cityloom_report_pdf/tests/pdf.rs`                                                                             | `cargo test -p cityloom_report -p cityloom_report_pdf`         | Rien                                       |
-| Tests dans le navigateur, niveau de l’interface    | Une page dans un vrai navigateur, le réseau simulé                                                                                                                              | `tests/e2e/tests/`, `tests/e2e/tiers.json` (`ui`)                                                                                                          | `just e2e-ui`                                                  | Le wasm et le serveur construits, Chromium |
-| Tests dans le navigateur, niveau d’intégration     | Les pages contre le vrai serveur et une base de données                                                                                                                         | `tests/e2e/tests/`, `tests/e2e/tiers.json` (`integration`)                                                                                                 | `just e2e-integration`                                         | La même chose, et `DATABASE_URL`           |
-| Tests dans le navigateur, niveau de bout en bout   | Le chemin de l’archive empaquetée jusqu’à la page, et la livraison par le vrai serveur                                                                                          | `tests/e2e/tests/`, `tests/e2e/tiers.json` (`e2e`, `archive_also`)                                                                                         | `just e2e-archive`                                             | La même chose, et l’archive empaquetée     |
-| Gardes                                             | Des règles sur le code lui-même : formulation, organisation, dépendances entre tranches et couches, commandes partagées, couleurs, tableau Atlas, chiffres vérifiés, scellement | `i18n_guard.rs`, `layout_guard.rs`, `dependency_guard.rs`, `figures_guard.rs`, `ui_guard.rs`, `atlas_contract.rs`, `shared/contrast.rs`, `no_plaintext.rs` | `just test-host`                                               | `DATABASE_URL` pour `no_plaintext`         |
+| Palier                                                    | Ce qu’il prouve                                                                                                                                                                 | Où il se trouve                                                                                                                                                                 | Comment l’exécuter                                                    | Ce qu’il exige                             |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------ |
+| Tests unitaires du modèle                                 | Les règles d’édition et les calculs purs                                                                                                                                        | `#[cfg(test)] mod tests` à côté du code                                                                                                                                         | `cargo test -p <caisse> <module>`                                     | Rien                                       |
+| Tests des modèles de vue                                  | Ce que montre un modèle de vue et ce que font ses commandes                                                                                                                     | Les tests des modules `vm`, p. ex. `street/vm/mod.rs`                                                                                                                           | `cargo test -p <caisse> vm`                                           | Les doublures des ports                    |
+| Tests de composant                                        | Ce que rend une vue                                                                                                                                                             | Le `tests.rs` de chaque tranche, et à côté des commandes dans `crates/cityloom_ui/src/`                                                                                         | `cargo test -p <caisse>`, `cargo test -p cityloom_ui@0.1.0`           | Rien                                       |
+| Vérification de la construction wasm32                    | Le code que seule la construction pour le navigateur compile compile toujours                                                                                                   | L’espace de travail sans les caisses du serveur ni les outils de données                                                                                                        | `just test-wasm`                                                      | La cible `wasm32-unknown-unknown`          |
+| Tests du serveur                                          | Les routes du serveur, sa base de données et son scellement                                                                                                                     | `crates/cityloom_{api,store,worker}/tests/`                                                                                                                                     | `just test-host`                                                      | `DATABASE_URL`                             |
+| `cityloom_streetmodel_builder` et `cityloom_streetsmodel` | L’importateur, les tuiles, l’archive et les commandes de la chaîne                                                                                                              | `crates/streets/cityloom_streetmodel_builder/tests/`, `crates/streets/cityloom_streetsmodel/src/`                                                                               | `cargo test -p cityloom_streetmodel_builder -p cityloom_streetsmodel` | Rien                                       |
+| Tests du rapport et du PDF                                | La revue de conception et le PDF écrit à partir d’elle                                                                                                                          | `crates/cityloom_report/src/lib.rs`, `crates/cityloom_report_pdf/tests/pdf.rs`                                                                                                  | `cargo test -p cityloom_report -p cityloom_report_pdf`                | Rien                                       |
+| Tests dans le navigateur, niveau de l’interface           | Une page dans un vrai navigateur, le réseau simulé                                                                                                                              | `tests/e2e/tests/`, `tests/e2e/tiers.json` (`ui`)                                                                                                                               | `just e2e-ui`                                                         | Le wasm et le serveur construits, Chromium |
+| Tests dans le navigateur, niveau d’intégration            | Les pages contre le vrai serveur et une base de données                                                                                                                         | `tests/e2e/tests/`, `tests/e2e/tiers.json` (`integration`)                                                                                                                      | `just e2e-integration`                                                | La même chose, et `DATABASE_URL`           |
+| Tests dans le navigateur, niveau de bout en bout          | Le chemin de l’archive empaquetée jusqu’à la page, et la livraison par le vrai serveur                                                                                          | `tests/e2e/tests/`, `tests/e2e/tiers.json` (`e2e`, `archive_also`)                                                                                                              | `just e2e-archive`                                                    | La même chose, et l’archive empaquetée     |
+| Gardes                                                    | Des règles sur le code lui-même : formulation, organisation, dépendances entre tranches et couches, commandes partagées, couleurs, tableau Atlas, chiffres vérifiés, scellement | `i18n_guard.rs`, `layout_guard.rs`, `dependency_guard.rs`, `figures_guard.rs`, `manifest_guard.rs`, `ui_guard.rs`, `atlas_contract.rs`, `shared/contrast.rs`, `no_plaintext.rs` | `just test-host`                                                      | `DATABASE_URL` pour `no_plaintext`         |
+
+## Tester la caisse d’une tranche
+
+Chaque tranche est une caisse, `cityloom_<tranche>`, dont les tests s’exécutent seuls :
+`cargo test -p cityloom_street`, ou un seul de ses modules avec `cargo test -p cityloom_street street::vm`. Avant un
+commit, exécutez toute la caisse avec `just test-host -p cityloom_street`, qui a besoin de `DATABASE_URL`.
+
+Une caisse ne peut pas utiliser une tranche plus haute dans [l’ordre](../architecture/index.md#caisses), et un test
+unitaire ne peut pas utiliser une caisse qui dépend de la caisse testée : Cargo lierait une seconde copie de celle-ci.
+Un test d’une tranche basse qui a besoin d’une tranche plus haute, ou de ce que `lib.rs` assemble, est donc dans
+`crates/cityloom_editor/src/across/`, et `cargo test -p cityloom_editor` l’exécute, avec les gardes. Il atteint les
+modules privés `vm` et `view` d’une tranche par la fonctionnalité `testing` de celle-ci, que seules les dépendances de
+développement activent. L’intégration continue teste les caisses qu’un changement touche et celles qui en dépendent
+([Quand les tests s’exécutent](when-tests-run.md)) : un changement à une tranche exécute donc aussi les tests de
+`cityloom_editor`.
 
 ## Où va un nouveau test
 
@@ -177,7 +195,7 @@ ne couvre, ce palier et le numéro de son billet.
 - **Un cas de l’importateur**
   - `cityloom_streetmodel_builder` (`crates/streets/cityloom_streetmodel_builder/src/importer/merge.rs`) : deux chaussées de types de route
     différents restent deux rues, et une route retournée garde à double sens une voie à double sens. Palier :
-    `cityloom_streetmodel_builder` et `cityloom_model`. CLM-96.
+    `cityloom_streetmodel_builder` et `cityloom_streetsmodel`. CLM-96.
 - **Une chaîne**
   - Normes : le test de parité de `standards/i18n/en.ftl` et `fr.ftl`. Palier : composant. CLM-89.
   - Chronologie : le test de parité de `timeline/i18n/en.ftl` et `fr.ftl`. Palier : composant. CLM-90.

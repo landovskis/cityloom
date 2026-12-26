@@ -19,8 +19,8 @@ The target is WCAG 2.2 AA.
 ## Translation
 
 - Each slice's parity test checks that its two `.ftl` files have the same messages with the same variables
-  (`shared::i18n::tests::parity_problems`): `account`, `archive`, `city`, `junction`, `map`, `place`, `project`,
-  `restriction`, `share`, `shell`, `street` and `sync`.
+  (`shared::testing::parity_problems`): `account`, `archive`, `city`, `junction`, `map`, `place`, `presentation`,
+  `project`, `restriction`, `share`, `shell`, `standards`, `street`, `sync` and `timeline`.
 - `i18n_guard` finds wording left in the code (see [The guards](levels.md#the-guards)).
 - `shared::i18n::typography` applies the OQLF's spacing to fr-CA, and is tested beside it.
 - `tests/e2e/tests/language.spec.ts` switches a page to fr-CA from the account menu.
@@ -31,5 +31,5 @@ The target is WCAG 2.2 AA.
   `no_plaintext.rs` checks the rows hold nothing in the clear.
 - `just check-no-fake` builds the release server and runs `scripts/check-no-fake.sh`, which fails on the fake
   provider's markers, `fake-login` and `fake-apple`.
-- CI's `Release server has no fake provider` job also builds the server with `test-provider` and expects that script to
-  fail on it: a positive control, so the markers cannot drift unseen.
+- The deploy build runs that script on the server it uploads (`scripts/deploy-build.sh`). No check of a pull request
+  does.

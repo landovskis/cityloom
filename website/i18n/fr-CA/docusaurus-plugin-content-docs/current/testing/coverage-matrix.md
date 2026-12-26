@@ -6,11 +6,12 @@ slug: /coverage-matrix
 
 # Matrice de couverture
 
-Cette page met les fonctionnalités de CityLoom en regard des paliers de tests, avec le nombre de tests dans chaque
-case. Elle donne aussi les tests qui n’appartiennent à aucune fonctionnalité, et la couverture de lignes que mesure
+Cette page met les fonctionnalités de CityLoom en regard des paliers de tests, avec le nombre de tests dans chaque case.
+Elle donne aussi les tests qui n’appartiennent à aucune fonctionnalité, et la couverture de lignes que mesure
 SonarCloud. Les nombres sont copiés de l’[inventaire des tests](test-inventory.md), qui dit comment les tests sont
 comptés et nomme leurs fichiers. Ce sont ceux du commit `0d9cb8b9` (version 0.113.0). Aucun script ne produit ni ne
-vérifie ces nombres : ils restent donc ceux de ce commit jusqu’au prochain décompte. Les lacunes des tests sont dans
+vérifie ces nombres : ils restent donc ceux de ce commit jusqu’au prochain décompte. À ce commit, l’éditeur était la
+seule caisse `cityloom_editor`; depuis, chaque tranche a sa propre caisse. Les lacunes des tests sont dans
 [Lacunes et risques connus](index.md#lacunes-et-risques-connus).
 
 ## Fonctionnalités et paliers
@@ -25,7 +26,8 @@ est le nombre de tests de la fonctionnalité à ce palier.
   peut donc être testé par des tests que sa ligne ne compte pas. Par exemple :
   - Les cases Composant de toutes les fonctionnalités `map`, et de toutes les fonctionnalités `street` sauf
     `street.standards`, sont à 0. Les tests de composant des deux pages sont `street/view/tests.rs` (185 tests) et
-    `map/view/tests.rs` (122 tests) dans `crates/cityloom_editor/src/`, qui ne sont pas associés.
+    `map/view/tests.rs` (122 tests), qui étaient alors dans
+    `crates/cityloom_editor/src/` et ne sont pas associés.
   - `pages.credits` est à 0 à chaque palier. `tests/e2e/tests/home.spec.ts` et `tests/e2e/tests/about.spec.ts`, qui appartiennent
     à d’autres fonctionnalités, ouvrent `/credits.html`.
   - Les cases Serveur de `projects.share`, `account.sync` et `account.sign-in` laissent de côté `share_api.rs`,

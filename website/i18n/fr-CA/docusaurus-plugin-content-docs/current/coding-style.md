@@ -16,8 +16,10 @@ Chaque règle se termine par ce qui l’applique :
 
 L’organisation du code (tranches, couches, ports) est décrite dans [Architecture](architecture/index.md). La façon dont
 il est testé est décrite dans [Tests](testing/index.md). Les termes français et les espacements sont dans
-[`docs/glossary-fr-ca.md`](https://github.com/alandovskis/cityloom/blob/main/docs/glossary-fr-ca.md). Les chemins des
-fichiers de l’éditeur sont relatifs à `crates/cityloom_editor/src/`.
+[`docs/glossary-fr-ca.md`](https://github.com/alandovskis/cityloom/blob/main/docs/glossary-fr-ca.md). Un chemin qui
+commence par le dossier d’une tranche (`street/…`) est dans la caisse de cette tranche,
+`crates/cityloom_<tranche>/src/<tranche>/`; `shared/…` est dans `crates/cityloom_shared/src/shared/`; `lib.rs`, les
+gardes et `across/` sont dans `crates/cityloom_editor/src/`, sauf `shared/contrast.rs`, qui est dans `cityloom_shared`.
 
 ## Ce que les outils décident
 
@@ -268,9 +270,9 @@ Ce qui relève de JavaScript est décrit dans [Architecture](architecture/index.
 - Un identifiant en kebab-case écrit dans un fichier de la liste `MIGRATED` de la garde existe dans les deux langues.
   Exemple : `i18n_guard.rs` (`every_message_id_used_in_a_migrated_file_exists_in_both_languages`). **Garde**
   (`i18n_guard.rs`)
-- Les deux langues ont les mêmes identifiants, avec les mêmes variables. Exemple : `shared/i18n.rs`
-  (`parity_problems`). **Garde** (le test de parité de la tranche), **Revue** pour `timeline` et `standards`, qui
-  n’ont pas de test de parité (voir [Traduction](testing/quality-attributes.md#traduction)).
+- Les deux langues ont les mêmes identifiants, avec les mêmes variables. Exemple : `shared/testing.rs`
+  (`parity_problems`). **Garde** (le test de parité de la tranche, voir
+  [Traduction](testing/quality-attributes.md#traduction)).
 
 ## Commits et demandes de fusion
 

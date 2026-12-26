@@ -50,10 +50,10 @@ build:
     ./scripts/build.sh
     node scripts/precompress.mjs web/pkg web/vendor
 
-# Unit tests on the host, and a type-check of the wasm-only code that they do not compile. CI runs the two as separate jobs.
+# Unit tests on the host, and a type-check of the wasm-only code that they do not compile. CI runs both with Bazel instead (scripts/ci/bazel.sh).
 test: test-host test-wasm
 
-# Unit tests on the host: the whole workspace, or the crates given as `-p <crate>` or `--workspace --exclude <crate>` (CI runs the editor's apart from the others', and presubmit only the changed crates and what depends on them); the server's test provider is on whenever the server is tested.
+# Unit tests on the host: the whole workspace, or the crates given as `-p <crate>` or `--workspace --exclude <crate>` (CI runs every crate's with Bazel, scripts/ci/bazel.sh); the server's test provider is on whenever the server is tested.
 test-host *crates:
     #!/usr/bin/env sh
     set -eu

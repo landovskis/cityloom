@@ -10,7 +10,8 @@ This page sets CityLoom's features against the levels of tests, with the number 
 the tests that belong to no feature, and the line coverage that SonarCloud measures. The counts are copied from the
 [Test inventory](test-inventory.md), which says how tests are counted and names their files. They are those of commit
 `0d9cb8b9` (version 0.113.0). No script makes these figures or checks them, so they stay those of that commit until
-the tests are counted again. The gaps in the tests are in [Known gaps and risks](index.md#known-gaps-and-risks).
+the tests are counted again. At that commit the editor was the one crate `cityloom_editor`; since then each slice has
+become a crate of its own. The gaps in the tests are in [Known gaps and risks](index.md#known-gaps-and-risks).
 
 ## Features against levels
 
@@ -23,8 +24,8 @@ feature's tests at that level.
   the specs that `scripts/ci/features.json` names, so what a feature does can be tested by tests that its row does not
   count. For example:
   - The Component cells of every `map` feature, and of every `street` feature but `street.standards`, are 0. The
-    component tests of the two pages are `street/view/tests.rs` (185 tests) and `map/view/tests.rs` (122 tests) in
-    `crates/cityloom_editor/src/`, which are unmapped.
+    component tests of the two pages are `street/view/tests.rs` (185 tests) and `map/view/tests.rs` (122 tests), which
+    were then in `crates/cityloom_editor/src/` and are unmapped.
   - `pages.credits` is 0 at every level. `tests/e2e/tests/home.spec.ts` and `tests/e2e/tests/about.spec.ts`, which belong to other
     features, open `/credits.html`.
   - The Server cells of `projects.share`, `account.sync` and `account.sign-in` leave out `share_api.rs`, `work_api.rs`
