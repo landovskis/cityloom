@@ -886,3 +886,54 @@ fn a_headway_trip_weighs_as_its_departures_when_the_dates_are_chosen() {
     // make it 2.
     assert_eq!(files.network().dates.weekday, Some(date!(2026 - 01 - 28)));
 }
+
+/// The smallest [`Limits::kept_bytes`] the feed is read under.
+fn least_budget(files: &Files) -> u64 {
+    (0..20_000).find(|&kept_bytes| within(files, &Limits { kept_bytes, ..Limits::default() }).is_ok()).expect("the feed fits")
+}
+
+#[test]
+fn shape_ids_are_charged_to_the_budget_and_stop_times_and_points_are_not() {
+    let mut files = Files::new();
+    files.ab("WK", "T1", 6 * H);
+    files.set("shapes.txt", "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\nS1,45.0,-73.0,1\n");
+    let least = least_budget(&files);
+    // Rows of stop_times.txt and points of a known shape.
+    files.append("stop_times.txt", "T1,06:20:00,06:20:00,C,3\n");
+    files.append("shapes.txt", "S1,45.1,-73.1,2\nS1,45.2,-73.2,3\n");
+    // The call at C keeps no more of any file.
+    assert_eq!(least_budget(&files), least);
+    files.append("shapes.txt", &format!("{},45.0,-73.0,1\n", "s".repeat(100)));
+    assert_eq!(within(&files, &Limits { kept_bytes: least, ..Limits::default() }).err(), too_large("shapes.txt"));
+}
+
+#[test]
+fn only_the_services_of_kept_trips_count() {
+    let mut files = Files::new();
+    files.ab("WK", "T1", 6 * H);
+    files.append("routes.txt", "RAIL,A1,R,Rail,2\n");
+    files.trip_of("RAIL", "TRAINS", "R1T", 0, &[("A", 7 * H), ("B", 8 * H)]);
+    assert!(within(&files, &Limits { services: 1, ..Limits::default() }).is_ok());
+}
+
+#[test]
+fn every_error_shows_only_the_first_characters_of_a_long_value() {
+    // Two bytes each, so that a cut by bytes would show.
+    let long = "é".repeat(100);
+    let short = "é".repeat(64);
+
+    let mut files = Files::new();
+    files.ab("WK", "T1", 6 * H);
+    files.append("stop_times.txt", &format!("T1,07:00:00,07:00:00,{long},3\n"));
+    assert_eq!(files.result().err(), Some(GtfsError::DanglingStop { stop_id: short.clone() }));
+
+    let mut files = Files::new();
+    files.ab("WK", "T1", 6 * H);
+    files.set("calendar.txt", &format!("{CAL}WK,1,1,1,1,1,0,0,{long},20261231\n"));
+    assert_eq!(files.result().err(), Some(GtfsError::BadDate { file: "calendar.txt".into(), value: short.clone() }));
+
+    let mut files = Files::new();
+    files.ab("WK", "T1", 6 * H);
+    files.append("stops.txt", &format!("{long},One,45.0,-73.0\n{long},Two,45.0,-73.0\n"));
+    assert_eq!(files.result().err(), Some(GtfsError::Duplicate { file: "stops.txt".into(), id: short }));
+}
