@@ -28,4 +28,7 @@ cityloom_unit_test(
     lib = ":lib",
 )
 
-cityloom_integration_tests(lib = ":lib")
+cityloom_integration_tests(
+    lib = ":lib",
+    shared = glob(["tests/support/*.rs"]),
+)

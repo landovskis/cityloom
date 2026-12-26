@@ -259,7 +259,11 @@ que le serveur utilise, et n’atteint jamais le navigateur. Le serveur, `citylo
 `cityloom_worker`, ne sont pas construits en WebAssembly; le travailleur exécute ses
 [tâches de fond](runtime.md#tâches-de-fond) sous forme de flux de travail Temporal. Ce que les deux programmes
 partagent, la base de données, ses migrations, le chiffrement et les règles sur ce qui est conservé, est dans
-`cityloom_store`. [Organisation du dépôt](../project-layout.md#les-caisses) énumère toutes les caisses.
+`cityloom_store`.
+Les données de transport en commun ont deux caisses à elles, dans `crates/transit/` : `cityloom_transitmodel` (les flux
+et leurs versions tels qu’ils sont conservés, et le réseau de transport en commun lu d’un flux) et
+`cityloom_transitmodel_builder` (qui va chercher les flux et transforme aussi un flux GTFS en ce réseau).
+[Organisation du dépôt](../project-layout.md#les-caisses) énumère toutes les caisses.
 
 Comment les caisses dépendent les unes des autres, hors de leurs tests (une flèche se lit « dépend de ») :
 
