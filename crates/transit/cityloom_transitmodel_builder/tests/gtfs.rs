@@ -833,3 +833,23 @@ fn a_feed_over_a_limit_is_refused() {
     assert!(size < largest + 1);
     assert_eq!(within(&files, &Limits { file_bytes: largest, ..Limits::default() }).err(), too_large("stop_times.txt"));
 }
+
+#[test]
+fn a_headway_trip_weighs_as_its_departures_when_the_dates_are_chosen() {
+    let mut files = Files::new();
+    files.ab("WK", "H1", 6 * H);
+    for i in 0..10 {
+        files.ab("TEN", &format!("N{i}"), 6 * H + i * 60);
+    }
+    files.ab("TWO", "M0", 6 * H).ab("TWO", "M1", 7 * H);
+    // 24 departures.
+    files.set("frequencies.txt", "trip_id,start_time,end_time,headway_secs\nH1,06:00:00,10:00:00,600\n");
+    let mut exceptions = String::from("service_id,date,exception_type\n");
+    for (service, date) in [("TEN", "20260128"), ("TEN", "20260204"), ("TEN", "20260211"), ("TWO", "20260218"), ("TWO", "20260225")] {
+        exceptions.push_str(&format!("WK,{date},2\n{service},{date},1\n"));
+    }
+    files.set("calendar_dates.txt", &exceptions);
+    // Of eight Wednesdays, three run 24, three 10 and two 2: the upper median is 10. Counted as one departure, H1 would
+    // make it 2.
+    assert_eq!(files.network().dates.weekday, Some(date!(2026 - 01 - 28)));
+}
