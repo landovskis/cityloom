@@ -1,16 +1,32 @@
 //! CityLoom's background jobs, a program of their own: it serves nothing and holds no encryption key.
 pub mod jobs;
+pub mod session_cleanup;
+pub mod share_purge;
 pub mod transit;
 
 use std::future::Future;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use cityloom_store::clock::{Clock, SystemClock};
 use cityloom_store::db;
 use cityloom_transitmodel_builder::TransitKey;
 use cityloom_transitmodel_builder::reqwest_api::ReqwestTransitland;
+use temporalio_common::RetryPolicy;
+use temporalio_sdk::ActivityOptions;
 use tokio::task::JoinHandle;
+
+/// How a purge's activity runs: ten minutes an attempt, five attempts.
+fn purge_options() -> ActivityOptions {
+    ActivityOptions::with_start_to_close_timeout(Duration::from_secs(600)).retry_policy(RetryPolicy::builder().maximum_attempts(5).build()).build()
+}
+
+/// A workflow's time, as an activity takes it.
+fn unix_seconds(workflow_time: Option<SystemTime>) -> i64 {
+    let time = workflow_time.expect("an activation carries its time");
+    time.duration_since(UNIX_EPOCH).expect("the server's time is after 1970").as_secs() as i64
+}
 
 /// The worker's environment variables.
 pub struct Settings {

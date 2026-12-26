@@ -9,6 +9,8 @@ axum = "0.8.9"
 cityloom_store = { path = "../cityloom_store" }
 cityloom_transitmodel = { path = "../transit/cityloom_transitmodel" }
 cityloom_transitmodel_builder = { path = "../transit/cityloom_transitmodel_builder" }
+# Not used by name, like `temporalio-workflow`: the code of `#[activities]` names it.
+futures = "0.3.34"
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 # The Temporal SDK without its defaults (configuration from the environment, a Prometheus exporter).
@@ -17,6 +19,8 @@ temporalio-client = { version = "1.4.0", default-features = false, features = ["
 temporalio-common = { version = "1.4.0", default-features = false }
 temporalio-macros = { version = "1.4.0", default-features = false }
 temporalio-sdk = { version = "1.4.0", default-features = false }
+# Not used by name: the code of `#[workflow_methods]` names it.
+temporalio-workflow = { version = "1.4.0", default-features = false }
 time = { version = "0.3.55", features = ["formatting", "parsing", "macros"] }
 tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "time", "sync"] }
 tracing = "0.1.45"
