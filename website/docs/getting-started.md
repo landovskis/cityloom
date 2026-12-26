@@ -280,9 +280,11 @@ environment). To rotate the lookup key, set `OLD_LOOKUP_KEY` to the old one, `LO
 run `cityloom_api rehash`: a sign-in during the run could create a duplicate account. It prints how many identities
 it checked, how many it rehashed and how many were already on the new key.
 
-`just deploy` builds the wasm and the server for Linux (`x86_64-unknown-linux-musl`), refuses a server that holds the
+`just deploy` builds the wasm, the server and the worker for Linux (`x86_64-unknown-linux-musl`), refuses a server that holds the
 fake provider, publishes the cities' tiles and the places of Canada's metropolitan areas as container images, and uploads the rest of
-`web/` and the binary to Railway. The image reads the places from `CITYLOOM_PLACES=/app/places`; make them first with
+`web/` and the server to the `cityloom` service on Railway, then the worker to the `cityloom-worker` service. Both
+services must exist: `cityloom-worker` has no address, `DATABASE_URL` referring to the Postgres service's, and
+`TRANSITLAND_API_KEY` for the transit feeds. The image reads the places from `CITYLOOM_PLACES=/app/places`; make them first with
 `just places metro-areas` (needs osmium-tool), which downloads Geofabrik's extracts of nine provinces, about 4.5 GB,
 unless `data/` has them.
 It needs `just setup-deploy` (cargo-zigbuild and the musl target), zig (`brew install zig` or

@@ -302,9 +302,11 @@ donnez l’ancienne à `OLD_LOOKUP_KEY` et la nouvelle à `LOOKUP_KEY`, arrêtez
 nombre d’identités vérifiées, le nombre de celles qui ont été recalculées et le nombre de celles qui étaient déjà sur la
 nouvelle clé.
 
-`just deploy` construit le wasm et le serveur pour Linux (`x86_64-unknown-linux-musl`), refuse un serveur qui contient le
+`just deploy` construit le wasm, le serveur et le travailleur pour Linux (`x86_64-unknown-linux-musl`), refuse un serveur qui contient le
 faux fournisseur, publie les tuiles des villes et les lieux des régions métropolitaines du Canada dans des images de conteneur, et
-téléverse le reste de `web/` et le binaire vers Railway. L’image lit les lieux dans `CITYLOOM_PLACES=/app/places`; faites-les d’abord avec
+téléverse le reste de `web/` et le serveur vers le service `cityloom` de Railway, puis le travailleur vers le service
+`cityloom-worker`. Les deux services doivent exister : `cityloom-worker` n’a pas d’adresse, a une `DATABASE_URL` qui
+renvoie à celle du service Postgres, et `TRANSITLAND_API_KEY` pour les flux de transport en commun. L’image lit les lieux dans `CITYLOOM_PLACES=/app/places`; faites-les d’abord avec
 `just places metro-areas` (qui exige osmium-tool et télécharge les extraits de Geofabrik de neuf provinces, environ
 4,5 Go, sauf si `data/` les a déjà).
 Elle exige `just setup-deploy` (cargo-zigbuild et la cible musl), zig (`brew install zig` ou

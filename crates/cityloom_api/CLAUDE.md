@@ -64,4 +64,4 @@ Workspace binary and library, the server. What it shares with the worker (databa
 
 ## Tests
 
-`cityloom_api/tests/`: `auth_flow`, `api`, `db`, `no_plaintext`, `rotate`, `providers`, `static_files`, `unavailable`, `work_api`, `work_db`, `share_api`, `share_db`, `area_api` (with `data/places/`, a one-place folder), `area_db`, `areas`, `data_mount`, `transit` (no database: when the refresh runs), `transit_db`.
+`cityloom_api/tests/`: `auth_flow`, `api`, `rotate`, `providers`, `static_files`, `unavailable`, `work_api`, `share_api`, `area_api` (with `data/places/`, a one-place folder), `areas`, `data_mount`. The database tests are in `cityloom_store/tests/`.
