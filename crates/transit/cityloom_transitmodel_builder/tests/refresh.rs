@@ -4,10 +4,10 @@ mod support;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use async_trait::async_trait;
-use cityloom_transitmodel::{Feed, LatestVersion, NewVersion, TransitNetwork, VersionMeta};
+use cityloom_transitmodel::{Feed, LatestVersion, NewVersion, TransitNetwork, VersionMeta, retention_cutoff};
 use cityloom_transitmodel_builder::spool::{Download, Spool};
 use cityloom_transitmodel_builder::{LOADER_VERSION, TransitError, TransitRepo, TransitlandApi, feeds, refresh};
 use sha2::{Digest, Sha256};
@@ -82,6 +82,14 @@ struct Memory {
     reads_fail: bool,
     /// Whether `read` leaves no file, as a disk that lost it would.
     reads_lose_the_file: bool,
+    /// Whether `read` panics, which leaves a load unfinished as a killed process does.
+    reads_panic: AtomicBool,
+    /// Whether `save_refusal` fails.
+    refusals_fail: AtomicBool,
+    /// The unfinished tries of each version, by feed and sha1: the loader that made them and how many.
+    tries: Mutex<HashMap<(String, String), (i32, i32)>>,
+    /// The stores, purges and reads, in order.
+    events: Mutex<Vec<String>>,
 }
 
 #[derive(Debug, Clone)]
@@ -125,6 +133,7 @@ impl TransitRepo for Memory {
     }
     async fn store(&self, version: NewVersion) -> Result<(), TransitError> {
         self.files.lock().unwrap().push(version.body.clone());
+        self.events.lock().unwrap().push(format!("store {}", version.feed_id));
         let body = std::fs::read(&version.body).map_err(|_| TransitError::Store)?;
         if self.refuses {
             return Err(TransitError::Store);
@@ -135,7 +144,8 @@ impl TransitRepo for Memory {
         }
         Ok(())
     }
-    async fn purge(&self, _: OffsetDateTime) -> Result<usize, TransitError> {
+    async fn purge(&self, cutoff: OffsetDateTime) -> Result<usize, TransitError> {
+        self.events.lock().unwrap().push(format!("purge {cutoff}"));
         Ok(0)
     }
     async fn list(&self, feed_id: &str) -> Result<Vec<VersionMeta>, TransitError> {
@@ -161,6 +171,8 @@ impl TransitRepo for Memory {
     }
     async fn read(&self, feed_id: &str, sha1: &str, into: &Path) -> Result<(), TransitError> {
         self.reads.lock().unwrap().push(into.to_path_buf());
+        self.events.lock().unwrap().push(format!("read {feed_id}"));
+        assert!(!self.reads_panic.load(Ordering::SeqCst), "the process dies here");
         if self.reads_fail {
             return Err(TransitError::Store);
         }
@@ -174,13 +186,38 @@ impl TransitRepo for Memory {
         if self.saves_fail.load(Ordering::SeqCst) {
             return Err(TransitError::Store);
         }
+        self.tries.lock().unwrap().remove(&(feed_id.into(), sha1.into()));
         let load = (loader_version, at, Load::Schedule(Box::new(network.clone())));
         self.loads.lock().unwrap().insert((feed_id.into(), sha1.into()), load);
         Ok(())
     }
     async fn save_refusal(&self, feed_id: &str, sha1: &str, loader_version: i32, at: OffsetDateTime, error: &str) -> Result<(), TransitError> {
+        if self.refusals_fail.load(Ordering::SeqCst) {
+            return Err(TransitError::Store);
+        }
+        self.tries.lock().unwrap().remove(&(feed_id.into(), sha1.into()));
         self.refusals.lock().unwrap().push(error.into());
         self.loads.lock().unwrap().insert((feed_id.into(), sha1.into()), (loader_version, at, Load::Refusal));
+        Ok(())
+    }
+    async fn begin_load(&self, feed_id: &str, sha1: &str, loader_version: i32, most: i32) -> Result<bool, TransitError> {
+        let mut tries = self.tries.lock().unwrap();
+        let entry = tries.entry((feed_id.into(), sha1.into())).or_insert((loader_version, 0));
+        if entry.0 != loader_version {
+            *entry = (loader_version, 0);
+        }
+        if entry.1 >= most {
+            return Ok(false);
+        }
+        entry.1 += 1;
+        Ok(true)
+    }
+    async fn undo_load(&self, feed_id: &str, sha1: &str, loader_version: i32) -> Result<(), TransitError> {
+        if let Some(entry) = self.tries.lock().unwrap().get_mut(&(feed_id.into(), sha1.into()))
+            && entry.0 == loader_version
+        {
+            entry.1 -= 1;
+        }
         Ok(())
     }
 }
@@ -211,7 +248,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 
 const ZIP: &[u8] = b"PK\x03\x04 a tiny recorded feed";
 
-/// Everything logged by this test binary, from the first call on.
+/// Everything logged by this test binary.
 #[derive(Clone, Default)]
 struct Log(Arc<Mutex<Vec<u8>>>);
 
@@ -228,10 +265,14 @@ impl std::io::Write for Log {
 /// A global subscriber, not one of this thread's: tracing would otherwise remember that a test of another thread wanted
 /// none of a line, and drop it here too.
 fn capture_logs() -> Log {
-    let log = Log::default();
-    let sink = log.clone();
-    tracing::subscriber::set_global_default(tracing_subscriber::fmt().with_writer(move || sink.clone()).with_ansi(false).finish()).unwrap();
-    log
+    static LOG: OnceLock<Log> = OnceLock::new();
+    LOG.get_or_init(|| {
+        let log = Log::default();
+        let sink = log.clone();
+        tracing::subscriber::set_global_default(tracing_subscriber::fmt().with_writer(move || sink.clone()).with_ansi(false).finish()).unwrap();
+        log
+    })
+    .clone()
 }
 
 #[tokio::test]
@@ -437,9 +478,13 @@ async fn a_database_failure_records_no_refusal() {
     api.feed(&f, "v1", &gtfs_zip());
     let repo = Memory::default();
     repo.saves_fail.store(true, Ordering::SeqCst);
-    let report = refresh(&api, &repo, std::slice::from_ref(&f), now()).await;
-    assert_eq!((report.loaded, report.load_failed), (0, 1));
+    // More runs than a version has tries: a failure of ours uses none.
+    for _ in 0..3 {
+        let report = refresh(&api, &repo, std::slice::from_ref(&f), now()).await;
+        assert_eq!((report.loaded, report.load_failed), (0, 1));
+    }
     assert!(repo.refusals.lock().unwrap().is_empty());
+    assert_eq!(repo.reads.lock().unwrap().len(), 3, "tried each time");
     repo.saves_fail.store(false, Ordering::SeqCst);
     let report = refresh(&api, &repo, std::slice::from_ref(&f), now()).await;
     assert_eq!((report.loaded, report.load_failed), (1, 0), "tried again on the next run");
@@ -451,10 +496,73 @@ async fn a_file_that_cannot_be_read_back_or_is_lost_from_our_disk_records_no_ref
     let api = Recorded::default();
     api.feed(&f, "v1", &gtfs_zip());
     for repo in [Memory { reads_fail: true, ..Memory::default() }, Memory { reads_lose_the_file: true, ..Memory::default() }] {
-        let report = refresh(&api, &repo, std::slice::from_ref(&f), now()).await;
-        assert_eq!((report.loaded, report.load_failed), (0, 1));
+        for _ in 0..3 {
+            let report = refresh(&api, &repo, std::slice::from_ref(&f), now()).await;
+            assert_eq!((report.loaded, report.load_failed), (0, 1));
+        }
+        assert_eq!(repo.reads.lock().unwrap().len(), 3, "tried each time");
         assert!(repo.refusals.lock().unwrap().is_empty());
         assert!(repo.load(&f.id, "v1").is_none());
         assert_scratch_removed(&repo);
     }
+}
+
+#[tokio::test]
+async fn every_feed_is_fetched_and_the_old_versions_purged_before_any_schedule_is_loaded() {
+    let (a, b) = (feed(1), feed(2));
+    let api = Recorded::default();
+    api.feed(&a, "v1", &gtfs_zip());
+    api.feed(&b, "v1", &gtfs_zip());
+    let repo = Memory::default();
+    let report = refresh(&api, &repo, &[a.clone(), b.clone()], now()).await;
+    assert_eq!((report.stored, report.loaded), (2, 2));
+    let purge = format!("purge {}", retention_cutoff(now()));
+    let expected = [format!("store {}", a.id), format!("store {}", b.id), purge, format!("read {}", a.id), format!("read {}", b.id)];
+    assert_eq!(*repo.events.lock().unwrap(), expected);
+}
+
+#[tokio::test]
+async fn a_version_whose_load_twice_did_not_finish_is_not_tried_again() {
+    let log = capture_logs();
+    let (a, b) = (feed(61), feed(62));
+    let api = Arc::new(Recorded::default());
+    api.api_fails(&a);
+    api.api_fails(&b);
+    let repo = Arc::new(Memory::default());
+    repo.keeps(&a, "v1", &gtfs_zip());
+    // The process dies in the load, twice.
+    repo.reads_panic.store(true, Ordering::SeqCst);
+    for _ in 0..2 {
+        let (api, repo, a) = (api.clone(), repo.clone(), a.clone());
+        let died = tokio::spawn(async move { refresh(api.as_ref(), repo.as_ref(), &[a], now()).await }).await;
+        assert!(died.is_err());
+    }
+    repo.reads_panic.store(false, Ordering::SeqCst);
+    repo.keeps(&b, "v1", &gtfs_zip());
+    let report = refresh(api.as_ref(), repo.as_ref(), &[a.clone(), b.clone()], now()).await;
+    assert_eq!((report.loaded, report.load_failed), (1, 1), "the feed after it is loaded");
+    assert_eq!(repo.reads.lock().unwrap().len(), 3, "not read a third time");
+    assert!(repo.load(&a.id, "v1").is_none());
+    let text = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+    assert!(text.lines().any(|line| line.contains(&a.id) && line.contains("not tried again")), "{text}");
+}
+
+#[tokio::test]
+async fn a_refusal_that_cannot_be_saved_is_still_logged_and_uses_no_try() {
+    let log = capture_logs();
+    let f = feed(71);
+    let api = Recorded::default();
+    api.feed(&f, "v1", ZIP);
+    let repo = Memory::default();
+    repo.refusals_fail.store(true, Ordering::SeqCst);
+    for _ in 0..3 {
+        let report = refresh(&api, &repo, std::slice::from_ref(&f), now()).await;
+        assert_eq!((report.loaded, report.load_failed), (0, 1));
+    }
+    assert_eq!(repo.reads.lock().unwrap().len(), 3);
+    let text = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+    assert!(text.lines().any(|line| line.contains(&f.id) && line.contains("the file is not a zip")), "{text}");
+    repo.refusals_fail.store(false, Ordering::SeqCst);
+    refresh(&api, &repo, std::slice::from_ref(&f), now()).await;
+    assert_eq!(*repo.refusals.lock().unwrap(), ["the file is not a zip"]);
 }

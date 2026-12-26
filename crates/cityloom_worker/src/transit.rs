@@ -1,6 +1,6 @@
-//! The transit feeds: the weekly run of `cityloom_transitmodel_builder`'s refresh, and the purge after it.
-//! What is kept is `cityloom_store`'s `db/transit.rs`; the refresh also loads each feed's schedule.
-use cityloom_transitmodel::{Feed, retention_cutoff};
+//! The transit feeds: the weekly run of `cityloom_transitmodel_builder`'s refresh, which fetches, purges and loads.
+//! What is kept is `cityloom_store`'s `db/transit.rs`.
+use cityloom_transitmodel::Feed;
 use cityloom_transitmodel_builder::{TransitRepo, TransitlandApi, refresh};
 use time::{Date, Duration, Month, OffsetDateTime, Time, Weekday};
 
@@ -39,7 +39,7 @@ pub fn next_run(after: OffsetDateTime) -> OffsetDateTime {
     }
 }
 
-/// Waits for the migrations (`ready`), then each Monday 04:00 America/Toronto refreshes and purges. No start-up pass.
+/// Waits for the migrations (`ready`), then each Monday 04:00 America/Toronto refreshes. No start-up pass.
 pub fn spawn_refresh(
     repo: std::sync::Arc<dyn TransitRepo>,
     api: std::sync::Arc<dyn TransitlandApi>,
@@ -66,10 +66,6 @@ pub fn spawn_refresh(
                 load_failed = report.load_failed,
                 "transit feeds refreshed"
             );
-            match repo.purge(retention_cutoff(now)).await {
-                Ok(dropped) => tracing::info!(dropped, "old transit feed versions purged"),
-                Err(error) => tracing::warn!(%error, "old transit feed versions could not be purged"),
-            }
         }
     })
 }

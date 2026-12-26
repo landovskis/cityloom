@@ -72,6 +72,12 @@ impl TransitRepo for Memory {
     async fn save_refusal(&self, _: &str, _: &str, _: i32, _: OffsetDateTime, _: &str) -> Result<(), TransitError> {
         unimplemented!("nothing is to load")
     }
+    async fn begin_load(&self, _: &str, _: &str, _: i32, _: i32) -> Result<bool, TransitError> {
+        unimplemented!("nothing is to load")
+    }
+    async fn undo_load(&self, _: &str, _: &str, _: i32) -> Result<(), TransitError> {
+        unimplemented!("nothing is to load")
+    }
 }
 
 async fn settle() {

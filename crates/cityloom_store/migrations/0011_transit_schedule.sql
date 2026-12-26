@@ -4,17 +4,21 @@
 -- the version, and no table refers to another of these: a route's agency need not be in `agency.txt`.
 
 -- What became of the version: it was loaded, with the dates its service is counted on, or the reader refused it. Both
--- when a newer reader refuses a version an older one loaded, whose rows stay.
+-- when a newer reader refuses a version an older one loaded, whose rows stay. A row may also hold only tries at loading
+-- that did not finish: the reader counts one before it reads, so that a version that kills the process is given up.
 create table transit_loads (
   version_id     uuid primary key references transit_feed_versions (id) on delete cascade,
-  loader_version integer not null,      -- a newer reader reads the version again
+  loader_version integer,               -- that loaded or refused it; a newer reader reads the version again
+  attempt_loader_version integer,       -- of the unfinished tries; both cleared by a load or a refusal
+  attempts       integer not null default 0,
   loaded_at      timestamptz,
   weekday_date   date,                  -- null when the feed has no service on that kind of day
   saturday_date  date,
   sunday_date    date,
   failed_at      timestamptz,
   error          text,
-  check (loaded_at is not null or failed_at is not null)
+  check ((loader_version is not null) = (loaded_at is not null or failed_at is not null)),
+  check (loader_version is not null or attempt_loader_version is not null)
 );
 
 create table transit_agencies (

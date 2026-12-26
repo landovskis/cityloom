@@ -168,12 +168,45 @@ impl TransitRepo for PgJobs {
         sqlx::query_scalar(
             "select v.transitland_sha1 from \
              (select id, transitland_sha1 from transit_feed_versions where feed_id = $1 order by fetched_at desc limit 1) v \
-             left join transit_loads l on l.version_id = v.id where l.version_id is null or l.loader_version < $2",
+             left join transit_loads l on l.version_id = v.id where l.loader_version is null or l.loader_version < $2",
         )
         .bind(feed_id)
         .bind(loader_version)
         .fetch_optional(&self.pool)
         .await
+        .map_err(store_error)
+    }
+
+    async fn begin_load(&self, feed_id: &str, sha1: &str, loader_version: i32, most: i32) -> Result<bool, TransitError> {
+        // One statement, committed before the call returns.
+        sqlx::query(
+            "insert into transit_loads (version_id, attempt_loader_version, attempts) \
+             select id, $3, 1 from transit_feed_versions where feed_id = $1 and transitland_sha1 = $2 \
+             on conflict (version_id) do update set attempt_loader_version = excluded.attempt_loader_version, attempts = case \
+             when transit_loads.attempt_loader_version = excluded.attempt_loader_version then transit_loads.attempts + 1 else 1 end \
+             where transit_loads.attempt_loader_version is distinct from excluded.attempt_loader_version or transit_loads.attempts < $4",
+        )
+        .bind(feed_id)
+        .bind(sha1)
+        .bind(loader_version)
+        .bind(most)
+        .execute(&self.pool)
+        .await
+        .map(|done| done.rows_affected() > 0)
+        .map_err(store_error)
+    }
+
+    async fn undo_load(&self, feed_id: &str, sha1: &str, loader_version: i32) -> Result<(), TransitError> {
+        sqlx::query(
+            "update transit_loads set attempts = attempts - 1 where attempt_loader_version = $3 and attempts > 0 and version_id = \
+             (select id from transit_feed_versions where feed_id = $1 and transitland_sha1 = $2)",
+        )
+        .bind(feed_id)
+        .bind(sha1)
+        .bind(loader_version)
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
         .map_err(store_error)
     }
 
@@ -210,7 +243,7 @@ impl TransitRepo for PgJobs {
             "insert into transit_loads (version_id, loader_version, failed_at, error) \
              select id, $3, $4, $5 from transit_feed_versions where feed_id = $1 and transitland_sha1 = $2 \
              on conflict (version_id) do update set loader_version = excluded.loader_version, failed_at = excluded.failed_at, \
-             error = excluded.error",
+             error = excluded.error, attempt_loader_version = null, attempts = 0",
         )
         .bind(feed_id)
         .bind(sha1)

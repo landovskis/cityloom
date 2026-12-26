@@ -372,6 +372,57 @@ async fn a_refusal_of_a_loaded_version_keeps_what_was_loaded(pool: PgPool) {
     assert_eq!(texts(&pool, query).await, ["3|t|t|t"]);
 }
 
+/// The row of the one version tried: the loader of its unfinished tries and how many there are, and what is finished.
+async fn tried(pool: &PgPool) -> String {
+    let query = "select concat_ws('|', coalesce(attempt_loader_version::text, '-'), attempts, coalesce(loader_version::text, '-'), \
+                 loaded_at is not null, failed_at is not null) from transit_loads";
+    sqlx::query_scalar(query).fetch_one(pool).await.unwrap()
+}
+
+#[sqlx::test]
+async fn a_version_has_so_many_unfinished_tries_for_each_loader(pool: PgPool) {
+    let r = PgJobs::new(pool.clone());
+    store(&r, "f-a", "s1", t0(), b"PK").await;
+    assert!(r.begin_load("f-a", "s1", 1, 2).await.unwrap());
+    assert_eq!(tried(&pool).await, "1|1|-|f|f");
+    assert_eq!(r.to_load("f-a", 1).await.unwrap().as_deref(), Some("s1"), "a try alone finishes nothing");
+    assert!(r.begin_load("f-a", "s1", 1, 2).await.unwrap());
+    assert!(!r.begin_load("f-a", "s1", 1, 2).await.unwrap());
+    assert_eq!(tried(&pool).await, "1|2|-|f|f");
+
+    r.undo_load("f-a", "s1", 1).await.unwrap();
+    assert_eq!(tried(&pool).await, "1|1|-|f|f");
+    assert!(r.begin_load("f-a", "s1", 1, 2).await.unwrap());
+    // A newer loader starts over, and another loader's undo takes nothing from it.
+    assert!(r.begin_load("f-a", "s1", 2, 2).await.unwrap());
+    r.undo_load("f-a", "s1", 1).await.unwrap();
+    assert_eq!(tried(&pool).await, "2|1|-|f|f");
+    r.undo_load("f-a", "s1", 2).await.unwrap();
+    r.undo_load("f-a", "s1", 2).await.unwrap();
+    assert_eq!(tried(&pool).await, "2|0|-|f|f");
+}
+
+#[sqlx::test]
+async fn a_try_keeps_what_was_loaded_and_a_save_or_a_refusal_finishes_it(pool: PgPool) {
+    let r = PgJobs::new(pool.clone());
+    store(&r, "f-a", "s1", t0(), b"PK").await;
+    assert!(r.begin_load("f-a", "s1", 1, 2).await.unwrap());
+    save(&r, "f-a", "s1", 1, &network("x")).await;
+    assert_eq!(tried(&pool).await, "-|0|1|t|f");
+
+    assert!(r.begin_load("f-a", "s1", 2, 2).await.unwrap());
+    assert_eq!(tried(&pool).await, "2|1|1|t|f");
+    assert_eq!(r.to_load("f-a", 2).await.unwrap().as_deref(), Some("s1"));
+    let dates: String =
+        sqlx::query_scalar("select concat_ws('|', loaded_at = $1, weekday_date, saturday_date) from transit_loads").bind(t0()).fetch_one(&pool).await.unwrap();
+    assert_eq!(dates, "t|2026-01-07|2026-01-10");
+    assert_eq!(counts(&pool, "f-a", "s1").await, FULL);
+
+    r.save_refusal("f-a", "s1", 2, t0(), "the file is not a zip").await.unwrap();
+    assert_eq!(tried(&pool).await, "-|0|2|t|t");
+    assert_eq!(r.to_load("f-a", 2).await.unwrap(), None);
+}
+
 /// Everything logged by this test binary, from the first call on.
 #[derive(Clone, Default)]
 struct Log(Arc<Mutex<Vec<u8>>>);

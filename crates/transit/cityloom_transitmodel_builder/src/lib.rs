@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use async_trait::async_trait;
-use cityloom_transitmodel::{Feed, LatestVersion, NewVersion, TransitNetwork, VersionMeta};
+use cityloom_transitmodel::{Feed, LatestVersion, NewVersion, TransitNetwork, VersionMeta, retention_cutoff};
 use spool::Download;
 use time::OffsetDateTime;
 use zeroize::Zeroizing;
@@ -82,11 +82,17 @@ pub trait TransitRepo: Send + Sync {
     async fn list(&self, feed_id: &str) -> Result<Vec<VersionMeta>, TransitError>;
     /// The sha1 of the feed's newest version, if `loader_version` has neither loaded nor refused it, nor a newer one.
     async fn to_load(&self, feed_id: &str, loader_version: i32) -> Result<Option<String>, TransitError>;
+    /// Counts a try at loading a version, before it is read, so that one the process does not survive stays counted.
+    /// `false`, counting nothing, when `most` tries by this loader version are unfinished; another loader version starts
+    /// over. What was loaded or refused before stays.
+    async fn begin_load(&self, feed_id: &str, sha1: &str, loader_version: i32, most: i32) -> Result<bool, TransitError>;
+    /// Takes back a try that failed by our own doing.
+    async fn undo_load(&self, feed_id: &str, sha1: &str, loader_version: i32) -> Result<(), TransitError>;
     /// Writes a kept version's file to `into`.
     async fn read(&self, feed_id: &str, sha1: &str, into: &Path) -> Result<(), TransitError>;
-    /// Keeps the schedule read from a version in place of the feed's older one.
+    /// Keeps the schedule read from a version in place of the feed's older one; this finishes its tries.
     async fn save_schedule(&self, feed_id: &str, sha1: &str, loader_version: i32, at: OffsetDateTime, network: &TransitNetwork) -> Result<(), TransitError>;
-    /// Records why a version was refused; the schedule the feed has stays.
+    /// Records why a version was refused, which finishes its tries; the schedule the feed has stays.
     async fn save_refusal(&self, feed_id: &str, sha1: &str, loader_version: i32, at: OffsetDateTime, error: &str) -> Result<(), TransitError>;
 }
 
@@ -100,12 +106,13 @@ pub struct Report {
     pub failed: usize,
     /// Feeds whose schedule was loaded.
     pub loaded: usize,
-    /// Feeds whose schedule was due and was not loaded: refused, or a failure of ours.
+    /// Feeds whose schedule was due and was not loaded: refused, given up, or a failure of ours.
     pub load_failed: usize,
 }
 
-/// One pass over `feeds`: one Transitland call each, a download only for a version not kept, then the load of the
-/// schedule if it is due. A feed that fails is logged and leaves the others to run.
+/// One pass over `feeds`: one Transitland call each and a download only for a version not kept; then the purge of the
+/// versions past retention; then the loads that are due, last so that one the process does not survive stops no fetch.
+/// A feed that fails is logged and leaves the others to run.
 pub async fn refresh(api: &dyn TransitlandApi, repo: &dyn TransitRepo, feeds: &[Feed], now: OffsetDateTime) -> Report {
     let mut report = Report::default();
     for feed in feeds {
@@ -119,7 +126,13 @@ pub async fn refresh(api: &dyn TransitlandApi, repo: &dyn TransitRepo, feeds: &[
                 report.failed += 1;
             }
         }
-        // Whatever the fetch did: what is kept may not be loaded yet.
+    }
+    match repo.purge(retention_cutoff(now)).await {
+        Ok(dropped) => tracing::info!(dropped, "old transit feed versions purged"),
+        Err(error) => tracing::warn!(%error, "old transit feed versions could not be purged"),
+    }
+    // Whatever the fetch did: what is kept may not be loaded yet.
+    for feed in feeds {
         match load::load(repo, feed, now).await {
             Ok(true) => report.loaded += 1,
             Ok(false) => {}
