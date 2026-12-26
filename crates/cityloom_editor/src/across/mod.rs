@@ -12,6 +12,7 @@ mod junction_vm;
 mod presentation_pages;
 mod project_freed_streets;
 mod project_home;
+mod project_migration;
 mod project_store;
 mod shell_page;
 mod shell_session;
