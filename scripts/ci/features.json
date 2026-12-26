@@ -428,9 +428,9 @@
       "en": "A project's area is fetched from its tiles, cut out and made into a city of streets and junctions, and made again when its tile changes",
       "fr-CA": "La zone d’un projet est tirée de ses tuiles, découpée et transformée en une ville de rues et de jonctions, puis refaite quand sa tuile change",
       "pages": ["map.html", "street.html", "intersection.html"],
-      "owner": "crates/cityloom_editor/src/place",
+      "owner": "crates/cityloom_place/src/place",
       "code": [
-        "crates/cityloom_editor/src/place/*.rs",
+        "crates/cityloom_place/src/place/*.rs",
         "crates/cityloom_editor/src/project/loading.rs",
         "crates/cityloom_shared/src/shared/area.rs",
         "crates/cityloom_shared/src/shared/tiles.rs",
@@ -547,8 +547,8 @@
       "en": "A project's milestones keep its work at a moment, and are compared with the work now",
       "fr-CA": "Les jalons d’un projet conservent son travail à un moment donné, et se comparent au travail actuel",
       "pages": ["timeline.html"],
-      "owner": "crates/cityloom_editor/src/timeline",
-      "code": ["crates/cityloom_editor/src/timeline/*.rs"],
+      "owner": "crates/cityloom_timeline/src/timeline",
+      "code": ["crates/cityloom_timeline/src/timeline/*.rs"],
       "specs": ["timeline"]
     },
     {
@@ -579,8 +579,8 @@
       "en": "Presentation mode",
       "fr-CA": "Mode présentation",
       "pages": ["map.html", "present.html"],
-      "owner": "crates/cityloom_editor/src/presentation",
-      "code": ["crates/cityloom_editor/src/presentation/*.rs", "web/present.js", "web/present.css", "web/sw.js"],
+      "owner": "crates/cityloom_presentation/src/presentation",
+      "code": ["crates/cityloom_presentation/src/presentation/*.rs", "crates/cityloom_editor/src/across/presentation_pages.rs", "web/present.js", "web/present.css", "web/sw.js"],
       "specs": ["offline", "present", "presentation"]
     },
     {

@@ -54,6 +54,19 @@ const DEPENDS: &[Dependency] = &[
     Dependency { of: "restriction", on: "city", why: "A rule checks the streets of the city, placed by the city's projection." },
     Dependency { of: "restriction", on: "street", why: "A rule checks each street's design, and is the street page's check of the areas a street lies in." },
     Dependency { of: "restriction", on: "sync", why: "A rule is a record that syncs: it is marked, and the sync reads it through `records`." },
+    Dependency { of: "presentation", on: "city", why: "A step is a street or a junction of the city, named and drawn from it." },
+    Dependency { of: "presentation", on: "junction", why: "A junction step shows the junction's figure." },
+    Dependency { of: "presentation", on: "street", why: "A street step shows the street's figures where no map can be drawn, and words its pieces." },
+    Dependency {
+        of: "presentation",
+        on: "sync",
+        why: "The presentation and its photos are records that sync: each is marked, and the sync reads them through `records`.",
+    },
+    Dependency { of: "timeline", on: "city", why: "A milestone is a snapshot of the city's edits, read from their store and restored to it." },
+    Dependency { of: "timeline", on: "restriction", why: "A milestone holds the rules as well as the designs." },
+    Dependency { of: "timeline", on: "standards", why: "A milestone records the standards profile it was made under." },
+    Dependency { of: "timeline", on: "sync", why: "Milestones are records that sync: each is marked, and the sync reads them through `records`." },
+    Dependency { of: "place", on: "city", why: "The roads got for a place are kept in the city's store." },
 ];
 
 /// The features only the tests may turn on: what opens a crate's private parts, and Leptos's server-side rendering.

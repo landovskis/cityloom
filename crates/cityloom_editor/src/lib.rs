@@ -10,12 +10,12 @@ pub mod archive;
 pub use cityloom_city::city;
 pub use cityloom_junction::junction;
 pub mod map;
-pub mod place;
-pub mod presentation;
+pub use cityloom_place::place;
+pub use cityloom_presentation::presentation;
 pub mod project;
 pub use cityloom_restriction::restriction;
 pub mod share;
-pub mod timeline;
+pub use cityloom_timeline::timeline;
 
 pub use cityloom_shared::shared;
 pub use cityloom_shell::shell;
@@ -344,13 +344,13 @@ fn panel_city(ports: &shared::ports::Ports) -> city::store::CityStore {
 }
 
 /// Whether the page's project is a copy of a shared design, which the presentation panel words a missing photo by.
-fn copy_check(ports: &shared::ports::Ports) -> presentation::vm::Copied {
+fn copy_check(ports: &shared::ports::Ports) -> presentation::Copied {
     let storage = ports.storage.clone();
     std::rc::Rc::new(move || storage.project().is_some_and(|id| project::copies::is_copy(&*storage, &id)))
 }
 
 /// The presentation panel as the map reaches it.
-struct PanelOnMap(std::rc::Rc<presentation::vm::PanelVm>);
+struct PanelOnMap(std::rc::Rc<presentation::PanelVm>);
 
 impl map::vm::PresentationPanel for PanelOnMap {
     fn shown(&self) {
@@ -406,7 +406,7 @@ pub fn mount_timeline() -> Option<TimelinePage> {
     let i18n = i18n_browser(&ports);
     let project = ports.storage.project();
     let name = project.as_deref().and_then(|id| project::context::find(&*ports.storage, id)).map(|p| p.name).unwrap_or_default();
-    let context = timeline::vm::Context { project_name: name, app_version: VERSION.to_string() };
+    let context = timeline::Context { project_name: name, app_version: VERSION.to_string() };
     timeline::mount_timeline(ports, i18n.clone(), context);
     Some(TimelinePage { i18n, project })
 }

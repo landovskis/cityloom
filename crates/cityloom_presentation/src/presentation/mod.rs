@@ -1,19 +1,51 @@
 //! The presentation: a project's walk through some of its places, for a council or a neighbourhood (see `CLAUDE.md`).
 
+#[cfg(any(test, feature = "testing"))]
 pub mod figure_svg;
+#[cfg(not(any(test, feature = "testing")))]
+mod figure_svg;
+#[cfg(any(test, feature = "testing"))]
 pub mod keys;
+#[cfg(not(any(test, feature = "testing")))]
+mod keys;
 pub mod model;
+#[cfg(any(test, feature = "testing"))]
 pub mod offline;
+#[cfg(not(any(test, feature = "testing")))]
+mod offline;
+#[cfg(any(test, feature = "testing"))]
 pub mod offline_view;
+#[cfg(not(any(test, feature = "testing")))]
+mod offline_view;
+#[cfg(any(test, feature = "testing"))]
 pub mod offline_vm;
+#[cfg(not(any(test, feature = "testing")))]
+mod offline_vm;
+#[cfg(any(test, feature = "testing"))]
 pub mod photos;
+#[cfg(not(any(test, feature = "testing")))]
+mod photos;
 pub mod present;
+#[cfg(any(test, feature = "testing"))]
 pub mod present_view;
+#[cfg(not(any(test, feature = "testing")))]
+mod present_view;
 pub mod records;
 pub mod store;
+#[cfg(any(test, feature = "testing"))]
 pub mod text;
+#[cfg(not(any(test, feature = "testing")))]
+mod text;
+#[cfg(any(test, feature = "testing"))]
 pub mod view;
+#[cfg(not(any(test, feature = "testing")))]
+mod view;
+#[cfg(any(test, feature = "testing"))]
 pub mod vm;
+#[cfg(not(any(test, feature = "testing")))]
+mod vm;
+
+pub use vm::{Copied, PanelVm};
 
 #[cfg(test)]
 mod tests;
@@ -94,9 +126,9 @@ pub fn mount_canvases(vm: &Rc<present::PresentVm>, before: MapCanvas, after: Map
 /// Draws the presentation panel into `#presentation-slot` in the words of `i18n`, over the city `ports.storage` keeps.
 /// The panel draws nothing until its level is shown (`PanelVm::shown`). The page's entry point (`lib.rs`) puts it
 /// together.
-pub fn mount_panel(ports: Ports, i18n: Rc<I18n>, store: CityStore, copied: vm::Copied) -> Rc<vm::PanelVm> {
+pub fn mount_panel(ports: Ports, i18n: Rc<I18n>, store: CityStore, copied: Copied) -> Rc<PanelVm> {
     let area = store.area().clone();
-    let panel = vm::PanelVm::new(ports, i18n, Rc::new(move || store.has_network().then(|| store.open())), area, copied);
+    let panel = PanelVm::new(ports, i18n, Rc::new(move || store.has_network().then(|| store.open())), area, copied);
     // the map is where a presentation is made ready: a new build's worker is installed as the page is opened
     panel.offline().register();
     let slot_id = "presentation-slot";
