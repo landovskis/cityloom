@@ -5,7 +5,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 
-use cityloom_transitmodel::{DayKind, Headway, Period, Route, SampledDates, ServicePattern, Stop, Timing, Trip};
+use cityloom_transitmodel::{DayKind, Headway, Period, Route, SampledDates, ServiceDay, ServicePattern, Stop, Timing, Trip};
 
 use super::GtfsError;
 use super::read::Trips;
@@ -95,11 +95,11 @@ impl Buckets {
 struct Folded {
     /// Each distinct timing and its number, in the order the buckets bring them.
     timings: HashMap<Timing, u32>,
-    /// The trips, in the order the buckets bring them, each with that number of its timing.
-    trips: Vec<Trip>,
+    /// The trips, in the order the buckets bring them, each with its service and that number of its timing.
+    trips: Vec<(u32, Trip)>,
     /// The lowest trip that has a shape, and the shape.
     shape: Option<(u32, u32)>,
-    /// For each service, its departures inside each period and in all.
+    /// For each service with a trip here, its departures inside each period and in all.
     services: BTreeMap<u32, ([u32; 6], u32)>,
 }
 
@@ -115,11 +115,11 @@ impl Folded {
     }
 
     /// The timings and the trips: the trips sorted by id, and the timings numbered in the order of their first use.
-    fn numbered(timings: HashMap<Timing, u32>, mut trips: Vec<Trip>) -> (Vec<Timing>, Vec<Trip>) {
-        trips.sort_unstable_by(|a, b| a.id.cmp(&b.id));
+    fn numbered(timings: HashMap<Timing, u32>, mut trips: Vec<(u32, Trip)>) -> (Vec<Timing>, Vec<(u32, Trip)>) {
+        trips.sort_unstable_by(|a, b| a.1.id.cmp(&b.1.id));
         let mut renumbered = vec![None; timings.len()];
         let mut used = 0;
-        for trip in &mut trips {
+        for (_, trip) in &mut trips {
             trip.timing = *renumbered[trip.timing as usize].get_or_insert_with(|| {
                 used += 1;
                 used - 1
@@ -132,6 +132,15 @@ impl Folded {
         }
         (ordered, trips)
     }
+}
+
+/// The service days of a pattern's trips, given in id order, each with its service by index.
+fn service_days(trips: Vec<(u32, Trip)>, services: &[String], calendar: &Calendar) -> Vec<ServiceDay> {
+    let mut by_id: BTreeMap<&str, Vec<Trip>> = BTreeMap::new();
+    for (service, trip) in trips {
+        by_id.entry(&services[service as usize]).or_default().push(trip);
+    }
+    by_id.into_iter().map(|(id, trips)| calendar.service_day(id, trips)).collect()
 }
 
 /// A route, direction and stops, all by index. Indices are in id order, so the patterns are too.
@@ -159,7 +168,7 @@ pub(super) fn fold(buckets: Buckets, trips: &Trips, frequencies: &HashMap<String
             let (id, row) = &trips.list[index as usize];
             if let Some(row) = row {
                 let headways = frequencies.get(id).map_or(&[][..], Vec::as_slice);
-                patterns.add(index, id, row, &trips.services[row.service as usize], calls, headways);
+                patterns.add(index, id, row, calls, headways);
             }
         }
     }
@@ -168,14 +177,14 @@ pub(super) fn fold(buckets: Buckets, trips: &Trips, frequencies: &HashMap<String
 
 impl Patterns {
     /// Adds a trip, its calls in order. A trip that gives no time at all is left out.
-    fn add(&mut self, index: u32, id: &str, row: &TripRow, service_id: &str, calls: &[Call], headways: &[Headway]) {
+    fn add(&mut self, index: u32, id: &str, row: &TripRow, calls: &[Call], headways: &[Headway]) {
         let Some(start) = calls.iter().find_map(|call| call.times.map(|times| times.1)) else { return };
         let folded = self.0.entry((row.route, row.direction, calls.iter().map(|call| call.stop).collect())).or_default();
         // A time read is at most 1000 hours, so it and the difference of two fit.
         let from_start = |time: u32| time as i32 - start as i32;
         let timing: Timing = calls.iter().map(|call| call.times.map(|(arrival, departure)| (from_start(arrival), from_start(departure)))).collect();
         let timing = folded.intern(&timing);
-        folded.trips.push(Trip { id: id.to_string(), service_id: service_id.to_string(), start, timing, headways: headways.to_vec() });
+        folded.trips.push((row.service, Trip { id: id.to_string(), start, timing, headways: headways.to_vec() }));
         if let Some(shape) = row.shape
             && folded.shape.is_none_or(|(lowest, _)| index < lowest)
         {
@@ -241,7 +250,8 @@ impl Patterns {
             let shape = folded.shape.and_then(|(_, shape)| shapes.get(&shape).cloned()).unwrap_or_default();
             let stops = stop_indices.iter().map(|index| stops[index].id.clone()).collect();
             let (timings, trips) = Folded::numbered(folded.timings, folded.trips);
-            routes[route as usize].patterns.push(ServicePattern { id, direction, stops, shape, departures, timings, trips });
+            let service_days = service_days(trips, services, calendar);
+            routes[route as usize].patterns.push(ServicePattern { id, direction, stops, shape, departures, timings, service_days });
         }
         for route in routes {
             route.patterns.sort_by(|a, b| a.id.cmp(&b.id));

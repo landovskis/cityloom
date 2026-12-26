@@ -1,4 +1,4 @@
-//! What a GTFS feed reads into: agencies, routes with their service patterns and trips, and the periods their service is counted in. No I/O.
+//! What a GTFS feed reads into: agencies, routes with their service patterns, service days and trips, and the periods their service is counted in. No I/O.
 use time::Date;
 
 use crate::Feed;
@@ -33,10 +33,11 @@ pub struct ServicePattern {
     pub shape: Vec<(f64, f64)>,
     /// The departures from the first stop inside each period on its sampled date, in `Period::ALL` order.
     pub departures: [u32; 6],
-    /// Each timing of the trips, once, in the order of their first use by the trips.
+    /// Each timing of the trips, once, in the order of their first use by the trips in id order, whatever their
+    /// service.
     pub timings: Vec<Timing>,
-    /// The trips of every service, sorted by id.
-    pub trips: Vec<Trip>,
+    /// The services that have a trip in this pattern, sorted by service id.
+    pub service_days: Vec<ServiceDay>,
 }
 
 impl ServicePattern {
@@ -48,6 +49,29 @@ impl ServicePattern {
     }
 }
 
+/// One service of a pattern: the dates it runs on and its trips.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ServiceDay {
+    pub service_id: String,
+    /// The service's `calendar.txt` row; `None` for one that has none.
+    pub weekly: Option<Weekly>,
+    /// The dates `calendar_dates.txt` adds to the service, sorted.
+    pub added: Vec<Date>,
+    /// The dates `calendar_dates.txt` removes from it, sorted.
+    pub removed: Vec<Date>,
+    /// Sorted by id.
+    pub trips: Vec<Trip>,
+}
+
+/// A row of `calendar.txt`: the days of the week a service runs on, Monday first, from `start` to `end`, both
+/// included.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Weekly {
+    pub days: [bool; 7],
+    pub start: Date,
+    pub end: Date,
+}
+
 /// For each stop of a pattern, the arrival and departure in seconds from a trip's start; `None` where the feed gives
 /// none. An arrival before the start is negative.
 pub type Timing = Vec<Option<(i32, i32)>>;
@@ -56,7 +80,6 @@ pub type Timing = Vec<Option<(i32, i32)>>;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Trip {
     pub id: String,
-    pub service_id: String,
     /// The departure from the first stop that has a time, in seconds after midnight. With `headways`, this is the
     /// template's, from which the timing is measured, and not an actual departure.
     pub start: u32,

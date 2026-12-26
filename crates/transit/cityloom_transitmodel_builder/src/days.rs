@@ -1,21 +1,13 @@
 //! Which dates a feed's service is counted on: a usual Wednesday, Saturday and Sunday. No I/O.
 use std::collections::BTreeMap;
 
-use cityloom_transitmodel::SampledDates;
+use cityloom_transitmodel::{SampledDates, ServiceDay, Trip, Weekly};
 use time::{Date, Duration, Weekday};
 
 /// The dates of one kind of day that are compared.
 const SAMPLE: usize = 8;
 /// The most weeks looked through from a feed's first date of service: ten years.
 const SCAN_WEEKS: usize = 520;
-
-/// The days of a `calendar.txt` row and the dates it runs between.
-#[derive(Debug)]
-struct Weekly {
-    days: [bool; 7],
-    start: Date,
-    end: Date,
-}
 
 /// When each service of a feed runs: its `calendar.txt` rows and `calendar_dates.txt` exceptions.
 #[derive(Debug, Default)]
@@ -42,6 +34,13 @@ impl Calendar {
             Some(2) => false,
             _ => self.weekly.get(service_id).is_some_and(|w| w.start <= date && date <= w.end && w.days[usize::from(date.weekday().number_days_from_monday())]),
         }
+    }
+
+    /// The service day of `trips`, the service's trips in one pattern.
+    pub fn service_day(&self, service_id: &str, trips: Vec<Trip>) -> ServiceDay {
+        let dates = |wanted: u8| self.exceptions.get(service_id).into_iter().flatten().filter(|&(_, &kind)| kind == wanted).map(|(&date, _)| date).collect();
+        let weekly = self.weekly.get(service_id).copied();
+        ServiceDay { service_id: service_id.to_string(), weekly, added: dates(1), removed: dates(2), trips }
     }
 
     /// The earliest date any of the services could run on: a weekly start or an added date.

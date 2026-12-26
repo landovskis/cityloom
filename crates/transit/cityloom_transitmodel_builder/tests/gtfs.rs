@@ -3,10 +3,11 @@ mod support;
 
 use std::io::Write;
 
-use cityloom_transitmodel::schedule::{ServicePattern, Stop, TransitNetwork};
+use cityloom_transitmodel::schedule::{ServiceDay, ServicePattern, Stop, TransitNetwork, Weekly};
 use cityloom_transitmodel::{Agency, Headway, Period, Route, Trip};
 use cityloom_transitmodel_builder::gtfs::{self, GtfsError};
 use support::{CAL, Files, H, MONDAY, feed, transform_bytes};
+use time::Date;
 use time::macros::date;
 
 /// The patterns of every route, in the routes' order.
@@ -22,11 +23,16 @@ fn only_pattern(network: &TransitNetwork) -> &ServicePattern {
 
 /// The times of the pattern's earliest trip, the lowest id of equals.
 fn earliest_times(pattern: &ServicePattern) -> Vec<Option<(u32, u32)>> {
-    pattern.times(pattern.trips.iter().min_by_key(|trip| (trip.start, &trip.id)).expect("a trip"))
+    pattern.times(trips(pattern).into_iter().map(|(_, trip)| trip).min_by_key(|trip| (trip.start, &trip.id)).expect("a trip"))
+}
+
+/// The pattern's trips with their service ids, day after day.
+fn trips(pattern: &ServicePattern) -> Vec<(&str, &Trip)> {
+    pattern.service_days.iter().flat_map(|day| day.trips.iter().map(|trip| (day.service_id.as_str(), trip))).collect()
 }
 
 fn trip_ids(pattern: &ServicePattern) -> Vec<&str> {
-    pattern.trips.iter().map(|trip| trip.id.as_str()).collect()
+    trips(pattern).into_iter().map(|(_, trip)| trip.id.as_str()).collect()
 }
 
 fn rate(pattern: &ServicePattern, period: Period) -> f64 {
@@ -575,8 +581,21 @@ fn a_nul_in_a_kept_id_or_name_is_refused() {
 }
 
 /// A trip with no headways, as most are.
-fn trip_at(id: &str, service: &str, start: u32, timing: u32) -> Trip {
-    Trip { id: id.into(), service_id: service.into(), start, timing, headways: Vec::new() }
+fn trip_at(id: &str, start: u32, timing: u32) -> Trip {
+    Trip { id: id.into(), start, timing, headways: Vec::new() }
+}
+
+/// The service day of a `calendar.txt` row with no exceptions.
+fn day(service_id: &str, days: [bool; 7], start: Date, end: Date, trips: Vec<Trip>) -> ServiceDay {
+    ServiceDay { service_id: service_id.into(), weekly: Some(Weekly { days, start, end }), added: Vec::new(), removed: Vec::new(), trips }
+}
+
+const WEEKDAYS: [bool; 7] = [true, true, true, true, true, false, false];
+const SATURDAYS: [bool; 7] = [false, false, false, false, false, true, false];
+
+/// The weekday service of `Files::new`, with its trips.
+fn weekdays(trips: Vec<Trip>) -> ServiceDay {
+    day("WK", WEEKDAYS, date!(2026 - 01 - 01), date!(2026 - 12 - 31), trips)
 }
 
 #[test]
@@ -586,9 +605,10 @@ fn trips_with_the_same_gaps_share_one_timing() {
     let feed = files.network();
     let p = only_pattern(&feed);
     assert_eq!(p.timings, [vec![Some((0, 0)), Some((600, 600))]]);
-    assert_eq!(p.trips, [trip_at("T1", "WK", 8 * H, 0), trip_at("T2", "WK", 9 * H, 0)]);
-    assert_eq!(p.times(&p.trips[0]), [Some((8 * H, 8 * H)), Some((8 * H + 600, 8 * H + 600))]);
-    assert_eq!(p.times(&p.trips[1]), [Some((9 * H, 9 * H)), Some((9 * H + 600, 9 * H + 600))]);
+    assert_eq!(p.service_days, [weekdays(vec![trip_at("T1", 8 * H, 0), trip_at("T2", 9 * H, 0)])]);
+    let trips = &p.service_days[0].trips;
+    assert_eq!(p.times(&trips[0]), [Some((8 * H, 8 * H)), Some((8 * H + 600, 8 * H + 600))]);
+    assert_eq!(p.times(&trips[1]), [Some((9 * H, 9 * H)), Some((9 * H + 600, 9 * H + 600))]);
 }
 
 #[test]
@@ -599,7 +619,7 @@ fn trips_with_different_gaps_have_their_own_timings() {
     let feed = files.network();
     let p = only_pattern(&feed);
     assert_eq!(p.timings, [vec![Some((0, 0)), Some((600, 600))], vec![Some((0, 0)), Some((900, 900))]]);
-    assert_eq!(p.trips, [trip_at("T1", "WK", 8 * H, 0), trip_at("T2", "WK", 9 * H, 1)]);
+    assert_eq!(p.service_days, [weekdays(vec![trip_at("T1", 8 * H, 0), trip_at("T2", 9 * H, 1)])]);
 }
 
 #[test]
@@ -611,7 +631,8 @@ fn timings_are_numbered_in_order_of_first_use_by_trip_id() {
     }
     let feed = files.network();
     let p = only_pattern(&feed);
-    assert_eq!(p.trips.iter().map(|trip| trip.timing).collect::<Vec<_>>(), (0..100).collect::<Vec<_>>());
+    assert_eq!(p.service_days.len(), 1);
+    assert_eq!(p.service_days[0].trips.iter().map(|trip| trip.timing).collect::<Vec<_>>(), (0..100).collect::<Vec<_>>());
     assert!(trip_ids(p).is_sorted(), "sorted by trip id");
     assert_eq!(p.timings.len(), 100);
     for (i, timing) in (0..).zip(&p.timings) {
@@ -626,9 +647,10 @@ fn an_arrival_before_the_first_departure_is_a_negative_offset() {
     files.append("stop_times.txt", "T1,07:59:00,08:00:00,A,1\nT1,08:10:00,08:11:00,B,2\n");
     let feed = files.network();
     let p = only_pattern(&feed);
-    assert_eq!(p.trips[0].start, 8 * H);
+    let trip = &p.service_days[0].trips[0];
+    assert_eq!(trip.start, 8 * H);
     assert_eq!(p.timings, [vec![Some((-60, 0)), Some((600, 660))]]);
-    assert_eq!(p.times(&p.trips[0]), [Some((8 * H - 60, 8 * H)), Some((8 * H + 600, 8 * H + 660))]);
+    assert_eq!(p.times(trip), [Some((8 * H - 60, 8 * H)), Some((8 * H + 600, 8 * H + 660))]);
 }
 
 #[test]
@@ -638,9 +660,9 @@ fn a_stop_with_no_time_stays_without_one_and_a_trip_with_none_is_left_out() {
     files.append("stop_times.txt", "T1,,,A,1\nT1,08:00:00,08:01:00,B,2\nT1,,,C,3\nT2,,,A,1\nT2,,,B,2\nT2,,,C,3\n");
     let feed = files.network();
     let p = only_pattern(&feed);
-    assert_eq!(p.trips, [trip_at("T1", "WK", 8 * H + 60, 0)], "the start is the first departure given");
+    assert_eq!(p.service_days, [weekdays(vec![trip_at("T1", 8 * H + 60, 0)])], "the start is the first departure given");
     assert_eq!(p.timings, [vec![None, Some((-60, 0)), None]]);
-    assert_eq!(p.times(&p.trips[0]), [None, Some((8 * H, 8 * H + 60)), None]);
+    assert_eq!(p.times(&p.service_days[0].trips[0]), [None, Some((8 * H, 8 * H + 60)), None]);
 }
 
 #[test]
@@ -653,8 +675,9 @@ fn a_trip_keeps_its_service_and_its_headways() {
     let feed = files.network();
     let p = only_pattern(&feed);
     let headway = |start: u32, end: u32, every: u32| Headway { start: start * H, end: end * H, every };
-    let frequent = Trip { headways: vec![headway(7, 10, 1800), headway(15, 18, 900)], ..trip_at("F1", "WK", 8 * H, 0) };
-    assert_eq!(p.trips, [frequent, trip_at("T1", "SA", 9 * H, 0)]);
+    let frequent = Trip { headways: vec![headway(7, 10, 1800), headway(15, 18, 900)], ..trip_at("F1", 8 * H, 0) };
+    let saturdays = day("SA", SATURDAYS, date!(2020 - 01 - 01), date!(2020 - 01 - 31), vec![trip_at("T1", 9 * H, 0)]);
+    assert_eq!(p.service_days, [saturdays, weekdays(vec![frequent])]);
 }
 
 #[test]
@@ -667,4 +690,57 @@ fn patterns_sit_under_their_own_route() {
     let under: Vec<(&str, Vec<(&str, Vec<&str>)>)> =
         feed.routes.iter().map(|route| (route.id.as_str(), route.patterns.iter().map(|p| (p.id.as_str(), trip_ids(p))).collect())).collect();
     assert_eq!(under, [("R1", vec![("R1:0:0", vec!["T2"])]), ("R2", vec![("R2:0:0", vec!["T1"])]), ("R3", Vec::new())]);
+}
+
+#[test]
+fn a_pattern_has_a_service_day_for_each_service_with_a_kept_trip_in_it() {
+    let mut files = Files::new();
+    // SU has no trip at all and NO's only trip gives no time, so neither has a day.
+    files.append("calendar.txt", "SA,0,0,0,0,0,1,0,20260201,20260630\nSU,0,0,0,0,0,0,1,20260101,20261231\nNO,1,0,0,0,0,0,0,20260101,20261231\n");
+    files.trip("WK", "T1", 0, &[("A", 8 * H), ("B", 8 * H + 900)]);
+    files.ab("SA", "T2", 9 * H).ab("WK", "T3", 10 * H).ab("SA", "T0", 11 * H);
+    files.append("trips.txt", "R1,NO,T4,0\n").append("stop_times.txt", "T4,,,A,1\nT4,,,B,2\n");
+    files.trip("WK", "T5", 1, &[("B", 8 * H), ("A", 8 * H + 600)]);
+    let feed = files.network();
+    let patterns = &feed.routes[0].patterns;
+    let saturdays = day("SA", SATURDAYS, date!(2026 - 02 - 01), date!(2026 - 06 - 30), vec![trip_at("T0", 11 * H, 0), trip_at("T2", 9 * H, 0)]);
+    // The timings are numbered by the trips' ids across the days: T0's is first, then T1's.
+    assert_eq!(patterns[0].service_days, [saturdays, weekdays(vec![trip_at("T1", 8 * H, 1), trip_at("T3", 10 * H, 0)])]);
+    assert_eq!(patterns[0].timings, [vec![Some((0, 0)), Some((600, 600))], vec![Some((0, 0)), Some((900, 900))]]);
+    assert_eq!(patterns[1].service_days, [weekdays(vec![trip_at("T5", 8 * H, 0)])]);
+}
+
+#[test]
+fn a_service_of_calendar_dates_alone_has_no_weekly() {
+    let mut files = Files::new();
+    files.set("calendar_dates.txt", "service_id,date,exception_type\nEX,20260107,1\n");
+    files.ab("EX", "E1", 8 * H);
+    let day =
+        ServiceDay { service_id: "EX".into(), weekly: None, added: vec![date!(2026 - 01 - 07)], removed: Vec::new(), trips: vec![trip_at("E1", 8 * H, 0)] };
+    assert_eq!(only_pattern(&files.network()).service_days, [day]);
+}
+
+#[test]
+fn a_service_no_calendar_file_has_gets_a_day_with_no_dates() {
+    let mut files = Files::new();
+    files.ab("GHOST", "T1", 8 * H);
+    let day = ServiceDay { service_id: "GHOST".into(), weekly: None, added: Vec::new(), removed: Vec::new(), trips: vec![trip_at("T1", 8 * H, 0)] };
+    assert_eq!(only_pattern(&files.network()).service_days, [day]);
+}
+
+#[test]
+fn added_and_removed_dates_are_sorted_and_the_last_row_of_a_date_wins() {
+    let mut files = Files::new();
+    files.set(
+        "calendar_dates.txt",
+        "service_id,date,exception_type\nWK,20260301,1\nWK,20260215,2\nWK,20260201,1\nWK,20260110,2\n\
+         WK,20260401,1\nWK,20260401,2\nWK,20260402,2\nWK,20260402,1\nWK,20260403,1\nWK,20260403,3\n",
+    );
+    files.ab("WK", "T1", 8 * H);
+    let day = ServiceDay {
+        added: vec![date!(2026 - 02 - 01), date!(2026 - 03 - 01), date!(2026 - 04 - 02)],
+        removed: vec![date!(2026 - 01 - 10), date!(2026 - 02 - 15), date!(2026 - 04 - 01)],
+        ..weekdays(vec![trip_at("T1", 8 * H, 0)])
+    };
+    assert_eq!(only_pattern(&files.network()).service_days, [day]);
 }

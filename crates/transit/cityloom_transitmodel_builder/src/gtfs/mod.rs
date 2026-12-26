@@ -1,5 +1,5 @@
-//! Turns a GTFS feed (a zip on disk) into its transit network: the bus routes, their service patterns and trips, the
-//! stops and the departures of each period. The zip is read as a stream and `stop_times.txt` is split into bucket files by
+//! Turns a GTFS feed (a zip on disk) into its transit network: the bus routes, their service patterns, service days
+//! and trips, the stops and the departures of each period. The zip is read as a stream and `stop_times.txt` is split into bucket files by
 //! trip, so memory grows with the trips, stops, patterns and shapes, not with the size of the zip or of
 //! `stop_times.txt`. It blocks, so it is run on a blocking thread.
 use std::path::Path;
