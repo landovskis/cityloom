@@ -59,18 +59,25 @@ pack repository "$work/repo"
 df -h /
 
 version_bump() {
-  sed -i '0,/^version = "2.0.0"$/s//version = "2.0.1"/' crates/cityloom_editor/Cargo.toml
-  sed -i '/^name = "cityloom_editor"$/{n;s/^version = "2.0.0"$/version = "2.0.1"/}' Cargo.lock
+  local old new
+  old=$(sed -n '0,/^version = /s/^version = "\(.*\)"$/\1/p' crates/cityloom_editor/Cargo.toml)
+  new=${old%.*}.$((${old##*.} + 1))
+  sed -i "0,/^version = \"$old\"\$/s//version = \"$new\"/" crates/cityloom_editor/Cargo.toml
+  sed -i "/^name = \"cityloom_editor\"\$/{n;s/^version = \"$old\"\$/version = \"$new\"/}" Cargo.lock
 }
 
-for case in unchanged editor editor-and-version server web lock; do
+probe() { echo 'pub fn spike_probe() {}' >>"crates/$1/src/lib.rs"; }
+
+for case in unchanged editor feature feature-and-version shared server web lock; do
   case $case in
-    editor) echo 'pub fn spike_probe() {}' >>crates/cityloom_editor/src/lib.rs ;;
-    editor-and-version)
-      echo 'pub fn spike_probe() {}' >>crates/cityloom_editor/src/lib.rs
+    editor) probe cityloom_editor ;;
+    feature) probe cityloom_street ;;
+    feature-and-version)
+      probe cityloom_street
       version_bump
       ;;
-    server) echo 'pub fn spike_probe() {}' >>crates/cityloom_server/src/lib.rs ;;
+    shared) probe cityloom_shared ;;
+    server) probe cityloom_server ;;
     web) echo '// spike' >>web/app.js ;;
     lock)
       v=$(grep -A1 '^name = "itoa"$' Cargo.lock | sed -n 's/^version = "1\.0\.\([0-9]*\)"$/\1/p' | head -1)
