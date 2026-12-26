@@ -23,8 +23,8 @@ setup-deploy:
 
 # Build the server as it is deployed (without the test provider) and check that the fake provider is not in it.
 check-no-fake:
-    cargo build --release -p cityloom_api
-    dir=$(./scripts/target-dir.sh) && ./scripts/check-no-fake.sh "$dir/release/cityloom_api"
+    bazel build --config=release //crates/cityloom_api:cityloom_api_release
+    ./scripts/check-no-fake.sh bazel-bin/crates/cityloom_api/cityloom_api_release
 
 # Build the toolchain images locally (cityloom-<rust|js|docs|e2e>:latest), or only the targets given, with landovskis/build's bake file at the commit that .github/workflows/images.yml pins and the versions CI passes (scripts/ci/image_versions.py).
 images *targets:
@@ -93,7 +93,7 @@ db-stop:
 # The test-provider server the browser tests start, pinned for this checkout (scripts/pin-server.sh).
 [private]
 server:
-    cargo build -p cityloom_api --features test-provider
+    bazel build --config=erase //crates/cityloom_api:cityloom_api
     ./scripts/pin-server.sh
 
 # The browser tests' road data: each OSM fixture of tests/e2e/fixtures imported (`cityloom_streetmodel_builder fixture`) into one network
@@ -103,8 +103,11 @@ e2e-fixtures:
     #!/usr/bin/env sh
     set -eu
     mkdir -p tests/e2e/fixtures/generated
+    # `bazel run` starts the program in its own folder, so the paths are absolute. `erase` as `server`, whose build this
+    # one then shares.
     for name in plateau turbo open-ends; do
-        cargo run -q -p cityloom_streetmodel_builder -- fixture "tests/e2e/fixtures/$name.osm.pbf" "tests/e2e/fixtures/generated/$name.json"
+        bazel run --config=erase //crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder -- \
+            fixture "$PWD/tests/e2e/fixtures/$name.osm.pbf" "$PWD/tests/e2e/fixtures/generated/$name.json"
     done
 
 # All three tiers of browser tests (tests/e2e/tiers.json) after one build; with arguments, just those specs whatever their tier, `archive.spec.ts` skipping itself: `just e2e tests/street.spec.ts`. The integration tier needs `DATABASE_URL`.
