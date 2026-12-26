@@ -107,7 +107,7 @@ Folder-level `CLAUDE.md` files hold the details of each area and load when you w
 - `src/archive/CLAUDE.md`: Archive slice (`src/archive/`)
 - `src/share/CLAUDE.md`: Share slice (`src/share/`): the share format, making and opening share links
 - `cityloom_standards/src/standards/CLAUDE.md`: Standards profiles (`cityloom_standards/src/standards/`)
-- `src/presentation/CLAUDE.md`: Presentation slice (`src/presentation/`): presentation mode's document and its panel on the map
+- `cityloom_presentation/src/presentation/CLAUDE.md`: Presentation slice (`cityloom_presentation/src/presentation/`): presentation mode's document and its panel on the map
 - `cityloom_shared/src/shared/CLAUDE.md`: Shared kernel (`cityloom_shared/src/shared/`)
 - `src/account/CLAUDE.md`: Account slice (`src/account/`)
 - `streets/cityloom_streetmodel_builder/CLAUDE.md`: `cityloom_streetmodel_builder`

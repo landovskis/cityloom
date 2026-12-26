@@ -11,7 +11,7 @@ pub use cityloom_city::city;
 pub use cityloom_junction::junction;
 pub mod map;
 pub mod place;
-pub mod presentation;
+pub use cityloom_presentation::presentation;
 pub mod project;
 pub use cityloom_restriction::restriction;
 pub mod share;
@@ -344,13 +344,13 @@ fn panel_city(ports: &shared::ports::Ports) -> city::store::CityStore {
 }
 
 /// Whether the page's project is a copy of a shared design, which the presentation panel words a missing photo by.
-fn copy_check(ports: &shared::ports::Ports) -> presentation::vm::Copied {
+fn copy_check(ports: &shared::ports::Ports) -> presentation::Copied {
     let storage = ports.storage.clone();
     std::rc::Rc::new(move || storage.project().is_some_and(|id| project::copies::is_copy(&*storage, &id)))
 }
 
 /// The presentation panel as the map reaches it.
-struct PanelOnMap(std::rc::Rc<presentation::vm::PanelVm>);
+struct PanelOnMap(std::rc::Rc<presentation::PanelVm>);
 
 impl map::vm::PresentationPanel for PanelOnMap {
     fn shown(&self) {
