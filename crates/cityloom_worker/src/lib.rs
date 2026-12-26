@@ -7,6 +7,7 @@ pub mod share_purge;
 pub mod temporal;
 pub mod transit;
 
+use std::collections::HashMap;
 use std::future::{Future, IntoFuture};
 use std::pin::Pin;
 use std::sync::Arc;
@@ -25,7 +26,7 @@ use tokio::time::{Instant, MissedTickBehavior};
 use crate::http::Status;
 use crate::session_cleanup::{SessionActivities, SessionCleanupWorkflow};
 use crate::share_purge::{ShareActivities, SharePurgeWorkflow};
-use crate::temporal::{ConnectError, ConnectErrorKind};
+use crate::temporal::{ConnectError, ConnectErrorKind, JobStatus, Run};
 use crate::transit::{TransitActivities, TransitRefreshWorkflow};
 
 /// The waits between attempts to reach Temporal: doubling from the first to the longest.
@@ -117,6 +118,19 @@ pub async fn run(settings: Settings, stop: impl Future<Output = ()>) -> Result<(
     ran
 }
 
+/// The failed run of each job already warned of, by its time: `/health`'s picture is read again every minute, and a
+/// failed run stays the last one until the next.
+#[derive(Default)]
+struct Warned(HashMap<&'static str, String>);
+
+impl Warned {
+    /// `job`'s last run, when it failed and this is the first time it is seen to have.
+    fn first_time<'a>(&mut self, job: &'a JobStatus) -> Option<&'a Run> {
+        let run = job.last_run.as_ref().filter(|run| run.succeeded == Some(false))?;
+        (self.0.insert(job.id, run.at.clone()).as_ref() != Some(&run.at)).then_some(run)
+    }
+}
+
 /// Waits for the database, then keeps a worker on the Temporal server until `stop`.
 async fn jobs(settings: Settings, status: &Status, stop: impl Future<Output = ()>) -> Result<(), RunError> {
     tokio::pin!(stop);
@@ -155,6 +169,8 @@ async fn jobs(settings: Settings, status: &Status, stop: impl Future<Output = ()
     let store = Arc::new(db::PgJobs::new(pool));
     let mut triggered = false;
     let mut wait = FIRST_RETRY;
+    // Kept across connections, so that a new one does not warn of the same run again.
+    let mut warned = Warned::default();
     // A failure here leaves the program up, saying it is disconnected, and is tried again.
     loop {
         let started = Instant::now();
@@ -165,7 +181,7 @@ async fn jobs(settings: Settings, status: &Status, stop: impl Future<Output = ()
         match prepared {
             Ok(client) => match worker(client.clone(), &store, api.clone()) {
                 Ok(worker) => {
-                    if work(worker, &client, status, stop.as_mut()).await? {
+                    if work(worker, &client, status, &mut warned, stop.as_mut()).await? {
                         return Ok(());
                     }
                     // One that worked for a while starts the waits over.
@@ -235,13 +251,19 @@ async fn bounded<T>(run: impl Future<Output = T>, asked: oneshot::Receiver<()>) 
 
 /// Runs the worker until `stop`, which is `true`, or until it fails or its schedules are gone, which is `false`. Its
 /// run is not `Send`, so it stays on this task.
-async fn work(worker: Worker, client: &temporalio_client::Client, status: &Status, stop: Pin<&mut impl Future<Output = ()>>) -> Result<bool, RunError> {
+async fn work(
+    worker: Worker,
+    client: &temporalio_client::Client,
+    status: &Status,
+    warned: &mut Warned,
+    stop: Pin<&mut impl Future<Output = ()>>,
+) -> Result<bool, RunError> {
     let mut stopped = false;
     let (ask, asked) = oneshot::channel();
     let run = worker.run_until(async {
         tokio::select! {
             () = stop => stopped = true,
-            () = watch(client, status) => {}
+            () = watch(client, status, warned) => {}
         }
         let _ = ask.send(());
     });
@@ -259,7 +281,7 @@ async fn work(worker: Worker, client: &temporalio_client::Client, status: &Statu
 }
 
 /// Keeps `/health`'s picture of the jobs. Returns when a schedule is gone, so the schedules are made again.
-async fn watch(client: &temporalio_client::Client, status: &Status) {
+async fn watch(client: &temporalio_client::Client, status: &Status, warned: &mut Warned) {
     let mut every = tokio::time::interval(REFRESH);
     every.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut first = true;
@@ -271,7 +293,7 @@ async fn watch(client: &temporalio_client::Client, status: &Status) {
                     if first {
                         tracing::info!(job = job.id, next_run = job.next_run.as_deref().unwrap_or("none"), "scheduled");
                     }
-                    if let Some(run) = job.last_run.as_ref().filter(|run| run.succeeded == Some(false)) {
+                    if let Some(run) = warned.first_time(job) {
                         tracing::warn!(job = job.id, at = %run.at, "the last run failed");
                     }
                 }
@@ -406,6 +428,20 @@ mod tests {
         // One that ends by itself is never asked.
         let (_, asked) = oneshot::channel();
         assert_eq!(bounded(async { 8 }, asked).await, Some(8));
+    }
+
+    #[test]
+    fn a_failed_run_is_warned_of_once() {
+        let job = |id, at: &str, succeeded| temporal::JobStatus { id, last_run: Some(temporal::Run { at: at.into(), succeeded }), next_run: None };
+        let mut warned = Warned::default();
+        let mut new = |job: temporal::JobStatus| warned.first_time(&job).map(|run| run.at.clone());
+        assert_eq!(new(job("share-purge", "t1", Some(false))).as_deref(), Some("t1"));
+        assert_eq!(new(job("share-purge", "t1", Some(false))), None, "read again a minute later");
+        assert_eq!(new(job("session-cleanup", "t1", Some(false))).as_deref(), Some("t1"), "another job's");
+        assert_eq!(new(job("share-purge", "t2", None)), None, "still running");
+        assert_eq!(new(job("share-purge", "t2", Some(false))).as_deref(), Some("t2"));
+        assert_eq!(new(job("share-purge", "t3", Some(true))), None);
+        assert_eq!(new(temporal::JobStatus { id: "share-purge", last_run: None, next_run: None }), None);
     }
 
     // Built alone, as it is deployed, this also shows that the HTTPS client finds its TLS provider.
