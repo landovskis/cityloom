@@ -3,13 +3,14 @@
 //! transforms a GTFS feed into its transit network.
 use async_trait::async_trait;
 use cityloom_transitmodel::{Feed, LatestVersion, NewVersion, VersionMeta};
-use sha2::{Digest, Sha256};
+use spool::Download;
 use time::OffsetDateTime;
 use zeroize::Zeroizing;
 
 pub mod days;
 pub mod gtfs;
 pub mod reqwest_api;
+pub mod spool;
 
 /// The largest feed kept; a bigger download is a failure of its feed.
 pub const MAX_FEED_BYTES: usize = 256 * 1024 * 1024;
@@ -58,8 +59,9 @@ impl std::fmt::Debug for TransitKey {
 pub trait TransitlandApi: Send + Sync {
     /// One call: the latest version of a feed (`feed_versions?feed_onestop_id=<id>&limit=1`).
     async fn latest_version(&self, feed_id: &str) -> Result<LatestVersion, TransitError>;
-    /// The file at the agency's address, never through Transitland.
-    async fn download(&self, url: &str) -> Result<Vec<u8>, TransitError>;
+    /// The file at the agency's address, never through Transitland, in a temporary file; one over `MAX_FEED_BYTES`
+    /// is `TooLarge`.
+    async fn download(&self, url: &str) -> Result<Download, TransitError>;
 }
 
 #[async_trait]
@@ -108,12 +110,19 @@ async fn refresh_one(api: &dyn TransitlandApi, repo: &dyn TransitRepo, feed: &Fe
     if repo.has_version(&feed.id, &latest.sha1).await? {
         return Ok(false);
     }
-    let body = api.download(&feed.url).await?;
-    if body.len() > MAX_FEED_BYTES {
-        return Err(TransitError::TooLarge);
-    }
-    let sha256 = hex::encode(Sha256::digest(&body));
-    repo.store(NewVersion { feed_id: feed.id.clone(), transitland_sha1: latest.sha1, sha256, fetched_at: now, source_url: feed.url.clone(), body }).await?;
+    // The file is removed when `download` is dropped, on return.
+    let download = api.download(&feed.url).await?;
+    let (body, byte_size) = (download.file.to_path_buf(), download.byte_size as i64);
+    repo.store(NewVersion {
+        feed_id: feed.id.clone(),
+        transitland_sha1: latest.sha1,
+        sha256: download.sha256,
+        fetched_at: now,
+        source_url: feed.url.clone(),
+        body,
+        byte_size,
+    })
+    .await?;
     Ok(true)
 }
 

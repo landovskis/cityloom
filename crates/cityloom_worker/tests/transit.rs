@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use cityloom_store::clock::FixedClock;
 use cityloom_transitmodel::{Feed, LatestVersion, NewVersion, VersionMeta, retention_cutoff};
+use cityloom_transitmodel_builder::spool::{Download, Spool};
 use cityloom_transitmodel_builder::{TransitError, TransitRepo, TransitlandApi};
 use cityloom_worker::transit::spawn_refresh;
 use time::OffsetDateTime;
@@ -29,8 +30,10 @@ impl TransitlandApi for Recorded {
         self.api_calls.fetch_add(1, Ordering::SeqCst);
         Ok(LatestVersion { sha1: "v1".into(), fetched_at: None })
     }
-    async fn download(&self, _: &str) -> Result<Vec<u8>, TransitError> {
-        Ok(b"PK a tiny feed".to_vec())
+    async fn download(&self, _: &str) -> Result<Download, TransitError> {
+        let mut spool = Spool::new(64)?;
+        spool.push(b"PK a tiny feed")?;
+        spool.finish()
     }
 }
 
