@@ -46,7 +46,7 @@ CARGO = [
     "--color=never",
     "--workspace",
     "--features",
-    "cityloom_server/test-provider",
+    "cityloom_api/test-provider",
     "--message-format=json-render-diagnostics",
     "--",
     "--list",

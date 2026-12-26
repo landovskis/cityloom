@@ -49,18 +49,22 @@ The shared controls' component tests are inline, in `crates/cityloom_ui/src/`: t
 ## The wasm32 build check
 
 `just test-wasm` runs
-`cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_server --exclude cityloom_streetmodel_builder --exclude cityloom_transitmodel_builder`. It
+`cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_api --exclude cityloom_store --exclude cityloom_worker --exclude cityloom_streetmodel_builder --exclude cityloom_transitmodel_builder`. It
 runs no test: it type-checks the code under `cfg(target_arch = "wasm32")`, which `cargo test` on the host does not
 compile.
 
 ## Server tests
 
-The server's tests are `crates/cityloom_server/tests/`: `api`, `area_api`, `area_db`, `areas`, `auth_flow`,
-`data_mount`, `db`, `no_plaintext`, `providers`, `rotate`, `share_api`, `share_db`, `static_files`, `unavailable`,
-`work_api` and `work_db`, with their helpers in `tests/support/mod.rs`.
+The server's tests are in three crates:
+
+- `crates/cityloom_api/tests/`: `api`, `area_api`, `areas`, `auth_flow`, `data_mount`, `providers`, `rotate`,
+  `share_api`, `static_files`, `unavailable` and `work_api`, with their helpers in `tests/support/mod.rs`.
+- `crates/cityloom_store/tests/`, the database: `area_db`, `db`, `no_plaintext`, `share_db`, `transit_db` and `work_db`.
+- `crates/cityloom_worker/tests/`, the background jobs: `jobs_db` (the purges against a database) and `transit` (when
+  the weekly refresh runs).
 
 - A test that needs the database is a `#[sqlx::test]`. It gets a fresh database on the Postgres that `DATABASE_URL`
-  names. `areas`, `data_mount`, `providers`, `static_files` and `unavailable` have none.
+  names. `areas`, `data_mount`, `providers`, `static_files`, `unavailable` and `transit` have none.
 - `TestApp` (in `tests/support/mod.rs`) is the server's router over a `PgRepo` with fixed test keys and a fixed clock.
   Its `Browser` keeps cookies in front of the router, and `sign_in` signs it in through the fake provider.
 - `api`, `area_api`, `auth_flow`, `providers`, `rotate`, `share_api` and `work_api` need the server's
@@ -121,7 +125,7 @@ the fake provider. `tests/e2e/tiers.json` gives each spec exactly one tier:
 `tests/e2e/playwright.config.ts` makes one Playwright project per tier, and throws when a spec is in no tier or in two. With
 `E2E_ARCHIVE=1` only the E2E project runs, with the `archive_also` specs added. Every project is Desktop Chrome at 1440
 by 900. In CI a failed test is retried once, `test.only` fails the run, and two workers run. The server is
-`target/e2e/cityloom_server`, the copy `scripts/pin-server.sh` makes, started with `FAKE_PROVIDER=1` and fixed test
+`target/e2e/cityloom_api`, the copy `scripts/pin-server.sh` makes, started with `FAKE_PROVIDER=1` and fixed test
 keys. Outside CI and archive mode, Playwright reuses a server already on the port. `E2E_PORT` moves the port.
 
 `just e2e` builds the wasm and the server and makes the fixtures' tiles, then runs the three tiers. Given arguments, it

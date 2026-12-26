@@ -125,8 +125,10 @@ _DEPLOYMENT = "deployment"
 def risky(editors: Tuple[str, ...]) -> Tuple[Tuple[str, str], ...]:
     """`RISKY`, with the editor made of the crates in the folders `editors`."""
     return (
-        ("crates/cityloom_server/migrations/**", _STORED),
-        ("crates/cityloom_server/**", f"the server ({_ACCOUNTS})"),
+        ("crates/cityloom_store/migrations/**", _STORED),
+        ("crates/cityloom_store/**", f"the server ({_ACCOUNTS})"),
+        ("crates/cityloom_worker/**", "the background jobs"),
+        ("crates/cityloom_api/**", f"the server ({_ACCOUNTS})"),
         *in_editor_crates(
             (
                 ("src/**/store.rs", _STORED),

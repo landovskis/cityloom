@@ -23,8 +23,8 @@ setup-deploy:
 
 # Build the server as it is deployed (without the test provider) and check that the fake provider is not in it.
 check-no-fake:
-    cargo build --release -p cityloom_server
-    dir=$(./scripts/target-dir.sh) && ./scripts/check-no-fake.sh "$dir/release/cityloom_server"
+    cargo build --release -p cityloom_api
+    dir=$(./scripts/target-dir.sh) && ./scripts/check-no-fake.sh "$dir/release/cityloom_api"
 
 # Build the toolchain images locally (cityloom-<rust|js|docs|e2e>:latest), or only the targets given, with landovskis/build's bake file at the commit that .github/workflows/images.yml pins and the versions CI passes (scripts/ci/image_versions.py).
 images *targets:
@@ -59,17 +59,17 @@ test-host *crates:
     set -eu
     [ -n "${DATABASE_URL:-}" ] || { echo "DATABASE_URL is not set: the server's tests need a Postgres (run 'just db' and export the URL it prints)" >&2; exit 1; }
     case " {{crates}} " in
-        "  ") exec cargo test --workspace --features cityloom_server/test-provider ;;
-        *"-p cityloom_server "* | *" --workspace "*) exec cargo test {{crates}} --features cityloom_server/test-provider ;;
+        "  ") exec cargo test --workspace --features cityloom_api/test-provider ;;
+        *"-p cityloom_api "* | *" --workspace "*) exec cargo test {{crates}} --features cityloom_api/test-provider ;;
         *) exec cargo test {{crates}} ;;
     esac
 
-# A type-check of the wasm-only code that the host tests do not compile: the workspace without the server, `cityloom_streetmodel_builder` and `cityloom_transitmodel_builder`, or the crates given as `-p <crate>`.
+# A type-check of the wasm-only code that the host tests do not compile: the workspace without the API, `cityloom_store`, the worker, `cityloom_streetmodel_builder` and `cityloom_transitmodel_builder`, or the crates given as `-p <crate>`.
 test-wasm *crates:
     #!/usr/bin/env sh
     set -eu
     if [ -z "{{crates}}" ]; then
-        exec cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_server --exclude cityloom_streetmodel_builder --exclude cityloom_transitmodel_builder
+        exec cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_api --exclude cityloom_store --exclude cityloom_worker --exclude cityloom_streetmodel_builder --exclude cityloom_transitmodel_builder
     fi
     exec cargo build --target wasm32-unknown-unknown {{crates}}
 
@@ -93,7 +93,7 @@ db-stop:
 # The test-provider server the browser tests start, pinned for this checkout (scripts/pin-server.sh).
 [private]
 server:
-    cargo build -p cityloom_server --features test-provider
+    cargo build -p cityloom_api --features test-provider
     ./scripts/pin-server.sh
 
 # The browser tests' road data: each OSM fixture of tests/e2e/fixtures imported (`cityloom_streetmodel_builder fixture`) into one network
@@ -150,7 +150,7 @@ format-check:
 # What the SonarCloud analysis reads, in target/sonar: the Rust coverage as LCOV (host tests only: the wasm-only code and the browser tests are not measured), and Clippy's findings as JSON. Sonar judges the findings, so lints are capped at warnings here; a build error still fails. Needs cargo-llvm-cov (`cargo install cargo-llvm-cov --locked`) and the llvm-tools component.
 sonar-reports:
     mkdir -p target/sonar
-    cargo llvm-cov --workspace --exclude cityloom_server --lcov --output-path target/sonar/lcov.info
+    cargo llvm-cov --workspace --exclude cityloom_api --exclude cityloom_store --exclude cityloom_worker --lcov --output-path target/sonar/lcov.info
     cargo clippy --workspace --message-format=json -- --cap-lints warn > target/sonar/clippy.json
 
 # Make a city's data, as its config cities/<city>.toml says (`just prepare montreal`; without a city, the known ones are listed): download its extract into data/ if it is not there, keep its roads (needs osmium-tool), import them once into the whole area's network, cut that along the city's grid into network tiles (`<x>_<y>.json`) in the city's folder of web/data (`metro` for Montréal, else `metro-<city>`) and pack them into data/<city>.citymodel. `--refresh` downloads a newer extract; `--extract <path>` reads another file instead. Runs `cityloom_streetmodel_builder prepare`; arguments go to it.
@@ -175,7 +175,7 @@ importer-check *args:
 
 # Serve the pages at http://127.0.0.1:8137/ (build first). The server answers range requests, as the map's tiles need.
 serve:
-    cargo run -p cityloom_server
+    cargo run -p cityloom_api
 
 # Install the documentation site's packages (once; `just setup` does not).
 setup-docs:

@@ -55,8 +55,8 @@ cityloom_unit_test(
     compile_data = [
         "//:build_script",
         "//:web_pages",
-        "//crates/cityloom_server:accept_rules",
-        "//crates/cityloom_server:places_list",
+        "//crates/cityloom_store:accept_rules",
+        "//crates/cityloom_api:places_list",
         # `across/project_home.rs` reads the project slice's sources.
         "//crates/cityloom_project:sources",
     ],
@@ -92,7 +92,9 @@ cityloom_unit_test(
         "//crates/streets/cityloom_streetsmodel:guard_inputs",
         "//crates/cityloom_report:guard_inputs",
         "//crates/cityloom_report_pdf:guard_inputs",
-        "//crates/cityloom_server:guard_inputs",
+        "//crates/cityloom_api:guard_inputs",
+        "//crates/cityloom_store:guard_inputs",
+        "//crates/cityloom_worker:guard_inputs",
         "//crates/cityloom_shared:guard_inputs",
         "//crates/cityloom_shared:sources",
         "//crates/cityloom_shell:guard_inputs",

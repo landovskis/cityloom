@@ -76,15 +76,18 @@ Who uses what the steps make:
   `scripts/deploy-upload.sh`.
   Only its upload step is given the Railway token.
 - A server reads the archives only when `CITYLOOM_AREAS` names a folder of `.citymodel` files, one per city, Montréal's
-  among them when there are several. At start-up it checks each archive and unpacks it into `DATA_ROOT/<area>/` (`lib.rs::unpack_areas` in `cityloom_server`), and serves
+  among them when there are several. At start-up it checks each archive and unpacks it into `DATA_ROOT/<area>/` (`lib.rs::unpack_areas` in `cityloom_api`), and serves
   `/data/metro/` and `/data/metro-<area>/` from there. Without it, they come from `web/data/`.
 - The E2E tier of the browser tests (`just e2e-archive`) packs `tests/e2e/fixtures/generated/plateau.json` with
   `cityloom_streetmodel_builder pack`, given no city but `--area`, `--out`, `--metro` and `--source`, into `target/e2e-archive`, and runs against a server that unpacks it.
 
 ## The deployed system
 
-The site runs as one server, `cityloom_server`, on Railway, beside a Postgres database. The browser runs the pages and
-the two WebAssembly modules; the server sends them, and keeps accounts, stored work and shared designs.
+The site runs on Railway as two services beside a Postgres database: the server, `cityloom_api`, and the worker,
+`cityloom_worker`. The browser runs the pages and the two WebAssembly modules; the server sends them, and keeps
+accounts, stored work and shared designs. The worker serves nothing: it runs the background jobs, which are the weekly
+fetch of Quebec's transit feeds (with a `TRANSITLAND_API_KEY`) and the daily purges of expired sessions and shares. It
+has no encryption key. Both bring the database to the current schema when they start.
 
 ```mermaid
 flowchart LR
@@ -97,9 +100,12 @@ flowchart LR
   end
   subgraph railway [Railway]
     subgraph image [Alpine image]
-      server[cityloom_server]
+      server[cityloom_api]
       web["web/, the tiles included"]
       places["places/, the metropolitan areas' cuts"]
+    end
+    subgraph jobs [Alpine image]
+      worker[cityloom_worker]
     end
     postgres[("Postgres")]
   end
@@ -119,6 +125,7 @@ flowchart LR
   server --> web
   server --> places
   server -- DATABASE_URL --> postgres
+  worker -- DATABASE_URL --> postgres
   server -- sign-in --> providers
 ```
 
@@ -129,18 +136,23 @@ flowchart LR
 - `just deploy` (`scripts/deploy.sh`) runs `scripts/deploy-build.sh`, `scripts/deploy-tiles.sh`, then `scripts/deploy-upload.sh`. The build
   refuses to run unless every pre-built city of `cities/` has its tiles (`web/data/metro/index.json` for Montréal) and the
   metropolitan areas' places are made (`data/metro-areas/places.json` and `data/metro-areas/cuts/`, by
-  `just places metro-areas`). It runs `scripts/build.sh`, builds `cityloom_server` for `x86_64-unknown-linux-musl` and
-  checks it holds no fake provider (`scripts/check-no-fake.sh`). It then copies `web/`, `places.json` and `cuts/` as
-  `places/` (beside `web/`, which is public), the server and `deploy/Dockerfile` into a folder of their own, which the
-  upload sends with `railway up` to the `cityloom` service. The build is not given the Railway token.
+  `just places metro-areas`). It runs `scripts/build.sh`, builds `cityloom_api` and `cityloom_worker` for
+  `x86_64-unknown-linux-musl` and checks the server holds no fake provider (`scripts/check-no-fake.sh`). It then copies `web/`, `places.json` and `cuts/` as
+  `places/` (beside `web/`, which is public), the server and `deploy/Dockerfile` into one folder, and the worker,
+  `deploy/worker.Dockerfile` and `deploy/worker.railway.json` into another. `scripts/deploy-upload.sh` sends the first
+  with `railway up` to the `cityloom` service, then the second to the `cityloom-worker` service. The build is not given
+  the Railway token.
 - Railway refuses an upload that holds the tiles of three cities, and the places are too large for it as well.
   `scripts/deploy-tiles.sh` takes both out of the folder first. It publishes each city's tiles, and the places, as
   images, `ghcr.io/landovskis/cityloom-tiles:<folder>-<hash>`, where `<hash>` is made from the files, so what has not
   changed is not published again. It adds a `COPY --from` line for each image to the uploaded `Dockerfile`. The package
   must be public, because Railway pulls it without an account: the script stops the deploy when it is not.
 - The image, `deploy/Dockerfile`, is `alpine:3` with `ca-certificates`. Nothing is compiled in it. It holds `places/`
-  and runs `./cityloom_server` with `WEB_ROOT=/app/web`, `CITYLOOM_PLACES=/app/places` and `CACHE_CONTROL=no-cache`,
+  and runs `./cityloom_api` with `WEB_ROOT=/app/web`, `CITYLOOM_PLACES=/app/places` and `CACHE_CONTROL=no-cache`,
   on the port Railway gives in `PORT`.
+- The worker's image, `deploy/worker.Dockerfile`, is the same base with `cityloom_worker` alone. It needs
+  `DATABASE_URL`, and `TRANSITLAND_API_KEY` for the transit feeds; it has no address and no port.
+  `deploy/worker.railway.json` has Railway restart it whenever it stops.
 - The server's routes are `/auth/{provider}/start`, `/auth/{provider}/callback` and `/auth/signout`; `/api/me`,
   `/api/providers` and `/api/me/storage`; `/api/work` (`GET`, `PUT`, `DELETE`); `/api/share` (`POST`, `GET`,
   `DELETE`); and `/api/area` (`POST`). Every other address is the static site. Scripts, styles and WebAssembly are sent under `/v/<build>/`, where
@@ -153,7 +165,7 @@ flowchart LR
 - The four providers are OpenStreetMap, Google, Microsoft and Apple (`osm`, `google`, `microsoft`, `apple`), all as one
   OpenID Connect client.
 - Postgres holds the tables `users`, `identities`, `sessions`, `work`, `shares` and `areas`
-  (`cityloom_server/migrations/`). On Railway, `DATABASE_URL` refers to the Postgres service's. Without `DATABASE_URL`, `/auth/*` and `/api/*` answer 503
+  (`cityloom_store/migrations/`). On Railway, `DATABASE_URL` refers to the Postgres service's. Without `DATABASE_URL`, `/auth/*` and `/api/*` answer 503
   and the site is still served.
 
 How accounts, stored work and shared designs are kept, and how they are encrypted, is on the

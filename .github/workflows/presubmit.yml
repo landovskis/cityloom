@@ -192,7 +192,7 @@ jobs:
           path: |
             web/pkg
             web/vendor
-            target/e2e/cityloom_server
+            target/e2e/cityloom_api
             tests/e2e/fixtures/generated
           if-no-files-found: error
           retention-days: 1

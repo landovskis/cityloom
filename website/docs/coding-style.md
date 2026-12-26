@@ -58,11 +58,11 @@ Clippy denies nothing: it runs only for [SonarCloud](testing/when-tests-run.md#s
 
 ### Errors and refusals
 
-- There is no `unsafe`. Example: `crates/cityloom_server/src/crypto.rs` (`seal`) encrypts without it. **Review**
+- There is no `unsafe`. Example: `crates/cityloom_store/src/crypto.rs` (`seal`) encrypts without it. **Review**
 - The message of almost every `expect` states the fact that makes the failure impossible, in lower case apart from a
-  name such as `HMAC`. Example: `crates/cityloom_server/src/crypto.rs` (`seal`: `"a key is 32 bytes"`). **Review**
+  name such as `HMAC`. Example: `crates/cityloom_store/src/crypto.rs` (`seal`: `"a key is 32 bytes"`). **Review**
 - Outside the tests, almost every `unwrap()` is for a `write!` into a `String` or for the lock of a mutex. Input is
-  never unwrapped. Examples: `map/view/svg.rs` (`map_svg`), `crates/cityloom_server/src/clock.rs` (`FixedClock`).
+  never unwrapped. Examples: `map/view/svg.rs` (`map_svg`), `crates/cityloom_store/src/clock.rs` (`FixedClock`).
   **Review**
 - A refusal of the model is usually an enum with one variant per reason. Example: `street/model/pick.rs`
   (`PickRefusal`). **Review**
@@ -73,7 +73,7 @@ Clippy denies nothing: it runs only for [SonarCloud](testing/when-tests-run.md#s
 ### Ownership and shared state
 
 - The editor shares almost every value with `Rc`; the server and `cityloom_streetmodel_builder` share theirs with `Arc`.
-  Examples: `street/vm/watch.rs` (`SheetWatch`), `crates/cityloom_server/src/app.rs` (`Account`). **Review**
+  Examples: `street/vm/watch.rs` (`SheetWatch`), `crates/cityloom_api/src/app.rs` (`Account`). **Review**
 - A value that is not `Send`, kept in a `StoredValue`, is put there with `new_local`. Example: `street/vm/watch.rs`
   (`SheetWatch::new`). **Tool** (the compiler)
 - A Leptos component usually keeps its view-model in a `Copy` handle over an `Rc`. Examples: `junction/vm/watch.rs`
@@ -180,11 +180,11 @@ rule here that says what a layer does not use is about the code outside tests.
 Where a new test goes is in [Testing](testing/index.md#where-a-new-test-goes).
 
 - The name of almost every Rust test is a sentence that states the behaviour; none has a `test_` prefix. Example:
-  `crates/cityloom_server/src/crypto.rs` (`two_seals_of_one_value_differ`). **Review**
+  `crates/cityloom_store/src/crypto.rs` (`two_seals_of_one_value_differ`). **Review**
 - The unit tests kept in the file they test are almost always in a `mod tests` at its end, with `use super::*`.
   Example: `shared/iso/format.rs` (`tests`). **Review**
 - A fake of a port is named for what it does in place of the port, such as `RecordingAnnouncer`, `MemoryStorage` or
-  `FixedClock`. Examples: `shared/ports.rs` (`RecordingAnnouncer`), `crates/cityloom_server/src/clock.rs`
+  `FixedClock`. Examples: `shared/ports.rs` (`RecordingAnnouncer`), `crates/cityloom_store/src/clock.rs`
   (`FixedClock`). **Review**
 
 ## Other languages
@@ -233,11 +233,11 @@ What belongs in JavaScript is in [Architecture](architecture/index.md#javascript
 ### SQL migrations
 
 - A migration is named `000N_name.sql` and opens with a comment. Its SQL is in lower case and its names are in snake
-  case. Example: `crates/cityloom_server/migrations/0005_shares.sql` (`shares_user`). **Review**
+  case. Example: `crates/cityloom_store/migrations/0005_shares.sql` (`shares_user`). **Review**
 - A merged migration is not changed: a new one is added. Example:
-  `crates/cityloom_server/migrations/0003_work_project_kind.sql` drops and replaces `work_kind_check`, which
+  `crates/cityloom_store/migrations/0003_work_project_kind.sql` drops and replaces `work_kind_check`, which
   `0002_work.sql` made. No check of the pull request looks for a change; when the server starts, its migrator
-  (`migrate` in `crates/cityloom_server/src/db.rs`) refuses an applied migration whose checksum differs. **Review**
+  (`migrate` in `crates/cityloom_store/src/db.rs`) refuses an applied migration whose checksum differs. **Review**
 
 ### Fluent messages
 

@@ -53,13 +53,13 @@ use crate::standards::per_project::{self, Kept, Read};
 pub const MAGIC: &str = "cityloom-share";
 /// The only format this build writes, and the newest it reads.
 pub const FORMAT_VERSION: u32 = 1;
-/// The most a share may weigh: what the server keeps of one (`cityloom_server::share::MAX_BODY_BYTES`).
+/// The most a share may weigh: what the server keeps of one (`cityloom_store::share::MAX_BODY_BYTES`).
 pub const MAX_BYTES: usize = 1024 * 1024;
-/// How long the server keeps a share (`cityloom_server::share::RETENTION_DAYS`), for the words that say so.
+/// How long the server keeps a share (`cityloom_store::share::RETENTION_DAYS`), for the words that say so.
 pub const RETENTION_DAYS: i64 = 90;
-/// How many live shares an account may hold (`cityloom_server::share::MAX_LIVE_SHARES`), for the words that say so.
+/// How many live shares an account may hold (`cityloom_store::share::MAX_LIVE_SHARES`), for the words that say so.
 pub const MAX_LIVE: i64 = 50;
-/// How many shares an account may make in 24 hours, deleted ones too (`cityloom_server::share::MAX_SHARES_PER_DAY`),
+/// How many shares an account may make in 24 hours, deleted ones too (`cityloom_store::share::MAX_SHARES_PER_DAY`),
 /// for the words that say so.
 pub const MAX_PER_DAY: i64 = 100;
 /// The page a share link opens.

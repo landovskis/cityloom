@@ -1,7 +1,7 @@
 name: Browser test setup
 description: >-
   What every browser tier needs and nothing the build needs: Playwright, and the wasm, the pinned test-provider server
-  and the fixtures' network tiles that the `build` job made (web/pkg, web/vendor, target/e2e/cityloom_server,
+  and the fixtures' network tiles that the `build` job made (web/pkg, web/vendor, target/e2e/cityloom_api,
   tests/e2e/fixtures/generated). The caller runs in the e2e image (landovskis/build), which has Node and the
   Chromium the locked Playwright expects, and has checked the repository out.
 
@@ -12,7 +12,7 @@ runs:
       with:
         name: browser-build
     # An artifact keeps no file modes.
-    - run: chmod +x target/e2e/cityloom_server
+    - run: chmod +x target/e2e/cityloom_api
       shell: sh
     - run: npm ci
       shell: sh

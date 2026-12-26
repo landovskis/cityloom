@@ -255,7 +255,7 @@ seule fois toute la région métropolitaine et découpe le réseau (`cityloom_st
 télécharge et dans lesquelles il découpe un lieu. Les rues d’une autre ville sont importées par le serveur à la première
 demande, avec le même importateur. L’importateur a son propre lecteur de fichiers et ses propres règles pour les voies et
 pour la rencontre des rues. Il est derrière la fonctionnalité `import` de `cityloom_streetmodel_builder`, que le serveur
-utilise, et n’atteint jamais le navigateur. Le serveur, `cityloom_server`, n’est pas construit en WebAssembly. [Organisation du
+utilise, et n’atteint jamais le navigateur. Le serveur, `cityloom_api`, et le travailleur, `cityloom_worker`, ne sont pas construits en WebAssembly; ce qu’ils partagent, la base de données, ses migrations, le chiffrement et les règles sur ce qui est conservé, est dans `cityloom_store`. [Organisation du
 dépôt](../project-layout.md#les-caisses) énumère toutes les caisses.
 
 Comment les caisses dépendent les unes des autres, hors de leurs tests (une flèche se lit « dépend de ») :
@@ -272,7 +272,9 @@ flowchart LR
   report[cityloom_report]
   model[cityloom_streetsmodel]
   builder[cityloom_streetmodel_builder]
-  server[cityloom_server]
+  server[cityloom_api]
+  worker[cityloom_worker]
+  store[cityloom_store]
   transit[cityloom_transitmodel]
   fetcher[cityloom_transitmodel_builder]
   editor --> slices
@@ -289,9 +291,14 @@ flowchart LR
   builder -. fonctionnalité import .-> model
   server -- fonctionnalité import --> builder
   server --> model
+  server --> store
+  worker --> store
   fetcher --> transit
-  server --> transit
-  server --> fetcher
+  store --> transit
+  store --> fetcher
+  store -- fonctionnalité import --> builder
+  worker --> transit
+  worker --> fetcher
 ```
 
 `city/import.rs` transforme un réseau en disposition de la ville : les routes deviennent des rues, et la rencontre de

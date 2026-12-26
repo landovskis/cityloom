@@ -29,14 +29,14 @@ It runs `npm ci` at the root (the map's runtime library, MapLibre) and in `tests
 
 ```sh
 just build   # release wasm of both modules, then wasm-bindgen into web/pkg
-just serve   # http://127.0.0.1:8137/ (cargo run -p cityloom_server)
+just serve   # http://127.0.0.1:8137/ (cargo run -p cityloom_api)
 ```
 
 `just build` runs `scripts/build.sh`. It builds the editor and the PDF writer as two WebAssembly modules,
 turns them into JavaScript glue with `wasm-bindgen` in `web/pkg` (not kept in git), and copies the map's libraries into
 `web/vendor`.
 
-`just serve` runs `cargo run -p cityloom_server`, the Rust server. It serves `web/` and answers range requests. Set `E2E_PORT` to use another port. Without `DATABASE_URL` the account routes answer 503 and
+`just serve` runs `cargo run -p cityloom_api`, the Rust server, and not the background jobs: `cargo run -p cityloom_worker`, given the same `DATABASE_URL`, runs those. It serves `web/` and answers range requests. Set `E2E_PORT` to use another port. Without `DATABASE_URL` the account routes answer 503 and
 the pages are signed out.
 
 ## Map data
@@ -271,21 +271,23 @@ order:
 
 1. Add the new key to `DATA_KEYS` (keep the old one) and set `DATA_KEY_CURRENT` to the new id. Deploy, and wait until
    the server runs with these values.
-2. Run `cityloom_server rewrap`. It prints `resealed N data keys`. Run it again until it prints
+2. Run `cityloom_api rewrap`. It prints `resealed N data keys`. Run it again until it prints
    `resealed 0 data keys`.
 3. Only then remove the old key from `DATA_KEYS`, and deploy.
 
 The order matters: a server still running with the old current key keeps wrapping new users under the old key, and
 `rewrap` does not see users created after it started. Removing the old key then leaves those accounts impossible to
 open, and their data is lost. On Railway, open a shell in the running service with `railway ssh` and run
-`/app/cityloom_server rewrap` (the image's `WORKDIR` is `/app`; the service's variables are already in the
+`/app/cityloom_api rewrap` (the image's `WORKDIR` is `/app`; the service's variables are already in the
 environment). To rotate the lookup key, set `OLD_LOOKUP_KEY` to the old one, `LOOKUP_KEY` to the new one, stop the server and
-run `cityloom_server rehash`: a sign-in during the run could create a duplicate account. It prints how many identities
+run `cityloom_api rehash`: a sign-in during the run could create a duplicate account. It prints how many identities
 it checked, how many it rehashed and how many were already on the new key.
 
-`just deploy` builds the wasm and the server for Linux (`x86_64-unknown-linux-musl`), refuses a server that holds the
+`just deploy` builds the wasm, the server and the worker for Linux (`x86_64-unknown-linux-musl`), refuses a server that holds the
 fake provider, publishes the cities' tiles and the places of Canada's metropolitan areas as container images, and uploads the rest of
-`web/` and the binary to Railway. The image reads the places from `CITYLOOM_PLACES=/app/places`; make them first with
+`web/` and the server to the `cityloom` service on Railway, then the worker to the `cityloom-worker` service. Both
+services must exist: `cityloom-worker` has no address, `DATABASE_URL` referring to the Postgres service's, and
+`TRANSITLAND_API_KEY` for the transit feeds. The image reads the places from `CITYLOOM_PLACES=/app/places`; make them first with
 `just places metro-areas` (needs osmium-tool), which downloads Geofabrik's extracts of nine provinces, about 4.5 GB,
 unless `data/` has them.
 It needs `just setup-deploy` (cargo-zigbuild and the musl target), zig (`brew install zig` or
@@ -314,7 +316,7 @@ Run these after registering a provider (see `.env.example` for its variables), w
    (a different made-up leftmost address each time): the last codes must be 429 (burst 20), because the proxy appends
    your real address and that is the key. A request from another network (a phone on mobile data) at the same moment
    must still be answered 303. If the 429 never comes, or the other network is limited too, Railway's proxy does not
-   append the address the way the server assumes; stop and look at `client_address` in `cityloom_server/src/app.rs`.
+   append the address the way the server assumes; stop and look at `client_address` in `cityloom_api/src/app.rs`.
 8. Choose “Store my work on the server” on the Account page, edit a street, and open the site on a second device signed
    in to the same account: the street shows the edit after the tab is shown again.
 

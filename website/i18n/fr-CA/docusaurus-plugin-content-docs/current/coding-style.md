@@ -62,12 +62,12 @@ d’avertissement.
 
 ### Erreurs et refus
 
-- Il n’y a aucun `unsafe`. Exemple : `crates/cityloom_server/src/crypto.rs` (`seal`) chiffre sans lui. **Revue**
+- Il n’y a aucun `unsafe`. Exemple : `crates/cityloom_store/src/crypto.rs` (`seal`) chiffre sans lui. **Revue**
 - Le message de presque chaque `expect` énonce le fait qui rend l’échec impossible, en minuscules sauf pour un nom
-  comme `HMAC`. Exemple : `crates/cityloom_server/src/crypto.rs` (`seal` : `"a key is 32 bytes"`). **Revue**
+  comme `HMAC`. Exemple : `crates/cityloom_store/src/crypto.rs` (`seal` : `"a key is 32 bytes"`). **Revue**
 - Hors des tests, presque chaque `unwrap()` sert à un `write!` dans une `String` ou au verrou d’un mutex. Une donnée
   reçue ne passe jamais par `unwrap()`. Exemples : `map/view/svg.rs` (`map_svg`),
-  `crates/cityloom_server/src/clock.rs` (`FixedClock`). **Revue**
+  `crates/cityloom_store/src/clock.rs` (`FixedClock`). **Revue**
 - Un refus du modèle est le plus souvent une énumération avec une variante par raison. Exemple :
   `street/model/pick.rs` (`PickRefusal`). **Revue**
 - Les mots d’un tel refus sont un message, atteint par sa clé, et l’énumération n’en contient aucun (voir
@@ -77,7 +77,7 @@ d’avertissement.
 ### Possession et état partagé
 
 - L’éditeur partage presque chaque valeur avec `Rc`; le serveur et `cityloom_streetmodel_builder` partagent les leurs avec `Arc`.
-  Exemples : `street/vm/watch.rs` (`SheetWatch`), `crates/cityloom_server/src/app.rs` (`Account`). **Revue**
+  Exemples : `street/vm/watch.rs` (`SheetWatch`), `crates/cityloom_api/src/app.rs` (`Account`). **Revue**
 - Une valeur qui n’est pas `Send`, gardée dans un `StoredValue`, y est mise avec `new_local`. Exemple :
   `street/vm/watch.rs` (`SheetWatch::new`). **Outil** (le compilateur)
 - Un composant Leptos garde le plus souvent son modèle de vue dans une poignée `Copy` sur un `Rc`. Exemples :
@@ -194,12 +194,12 @@ porte sur le code hors des tests.
 L’endroit où va un nouveau test est indiqué dans [Tests](testing/index.md#où-va-un-nouveau-test).
 
 - Le nom de presque chaque test Rust est une phrase qui énonce le comportement; aucun n’a de préfixe `test_`.
-  Exemple : `crates/cityloom_server/src/crypto.rs` (`two_seals_of_one_value_differ`). **Revue**
+  Exemple : `crates/cityloom_store/src/crypto.rs` (`two_seals_of_one_value_differ`). **Revue**
 - Les tests unitaires gardés dans le fichier qu’ils testent sont presque toujours dans un `mod tests` à sa fin, avec
   `use super::*`. Exemple : `shared/iso/format.rs` (`tests`). **Revue**
 - Une doublure d’un port est nommée d’après ce qu’elle fait à la place du port, comme `RecordingAnnouncer`,
   `MemoryStorage` ou `FixedClock`. Exemples : `shared/ports.rs` (`RecordingAnnouncer`),
-  `crates/cityloom_server/src/clock.rs` (`FixedClock`). **Revue**
+  `crates/cityloom_store/src/clock.rs` (`FixedClock`). **Revue**
 
 ## Autres langages
 
@@ -249,11 +249,11 @@ Ce qui relève de JavaScript est décrit dans [Architecture](architecture/index.
 ### Migrations SQL
 
 - Une migration est nommée `000N_name.sql` et s’ouvre sur un commentaire. Son SQL est en minuscules et ses noms sont
-  en snake_case. Exemple : `crates/cityloom_server/migrations/0005_shares.sql` (`shares_user`). **Revue**
+  en snake_case. Exemple : `crates/cityloom_store/migrations/0005_shares.sql` (`shares_user`). **Revue**
 - Une migration fusionnée n’est pas modifiée : une nouvelle est ajoutée. Exemple :
-  `crates/cityloom_server/migrations/0003_work_project_kind.sql` supprime et remplace `work_kind_check`, que
+  `crates/cityloom_store/migrations/0003_work_project_kind.sql` supprime et remplace `work_kind_check`, que
   `0002_work.sql` a créé. Aucune vérification de la demande de fusion ne cherche une modification; au démarrage du
-  serveur, son outil de migration (`migrate` dans `crates/cityloom_server/src/db.rs`) refuse une migration appliquée
+  serveur, son outil de migration (`migrate` dans `crates/cityloom_store/src/db.rs`) refuse une migration appliquée
   dont la somme de contrôle diffère. **Revue**
 
 ### Messages Fluent

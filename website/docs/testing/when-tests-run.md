@@ -111,7 +111,7 @@ version check and the deploys run on the runner itself.
 
 `.github/workflows/sonar.yml` runs on pull requests and on `main`, but not for a change to
 documentation alone. It runs
-`just sonar-reports`: coverage from the host tests (without `cityloom_server`) and Clippy's findings with
+`just sonar-reports`: coverage from the host tests (without `cityloom_api`, `cityloom_store` and `cityloom_worker`) and Clippy's findings with
 `--cap-lints warn`. It has no `-D warnings`.
 
 ## What must pass before a merge

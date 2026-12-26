@@ -180,7 +180,7 @@ jobs:
           path: |
             web/pkg
             web/vendor
-            target/e2e/cityloom_server
+            target/e2e/cityloom_api
             tests/e2e/fixtures/generated
           if-no-files-found: error
           retention-days: 1
@@ -574,7 +574,7 @@ jobs:
         env:
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ github.token }}
-        run: scripts/deploy-tiles.sh "$RUNNER_TEMP/deploy-stage"
+        run: scripts/deploy-tiles.sh "$RUNNER_TEMP/deploy-stage/api"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*

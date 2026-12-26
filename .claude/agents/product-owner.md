@@ -24,9 +24,10 @@ You run the app yourself, built from the head. If any step here fails, the verdi
 3. **Build the head**: `just build` in `<wt>`, always, even when `web/pkg` is there: an older build is invisible to git. What building writes is gitignored.
 4. **The server**, on your port, in the background, its output in a file of the scratch folder. First, nothing listens there (`lsof -nP -iTCP:<port> -sTCP:LISTEN` prints nothing); a server you did not start is another build, so that is `cannot-judge`, and you do not stop it.
    - Ordinarily: `E2E_PORT=<port> just serve`, in `<wt>`.
-   - For a feature of the account, sync or sharing: the test-provider server. `just db` (it starts the database, if it is not running, and prints its `DATABASE_URL`); `just server` in `<wt>`; then start `target/e2e/cityloom_server` from `<wt>` with the variables of `webServer.env` in `tests/e2e/playwright.config.ts`, with `WEB_ROOT=web`, your port in `E2E_PORT` and `BASE_URL`, the archive's two variables left out, and that `DATABASE_URL`.
+   - For a feature of the account, sync or sharing: the test-provider server. `just db` (it starts the database, if it is not running, and prints its `DATABASE_URL`); `just server` in `<wt>`; then start `target/e2e/cityloom_api` from `<wt>` with the variables of `webServer.env` in `tests/e2e/playwright.config.ts`, with `WEB_ROOT=web`, your port in `E2E_PORT` and `BASE_URL`, the archive's two variables left out, and that `DATABASE_URL`.
 
    Wait until `http://127.0.0.1:<port>/map.html` answers and check that the process you started is the one running and listening.
+
 5. **Drive it** with Playwright scripts you write in the scratch folder, as `.cjs` files that `require("@playwright/test")` for its `chromium`, run with `NODE_PATH=<wt>/tests/e2e/node_modules node <script>`. Start as a person would: a fresh browser context with empty storage, at a page they can arrive at, with real input (clicks, keys, typing, the app's own language switch). Do not stub or intercept the network (no `route`), do not put state into storage or the app, and do not call the app's code to do what a person would do by hand. Reading the page to find what to act on, or to see what has focus, is fine. If a person's actions in this environment cannot reach the feature, that is `cannot-judge`.
 6. Take screenshots as PNG files directly in the scratch folder, in no subfolder, each a plain file name of letters, digits, `-` and `.` only, ending `.png` and starting with a letter or a digit. **Look at each one** with Read before you write what it shows.
 7. **Afterwards, whatever the verdict**: close your browsers and stop the server you started, with every process it started (`just serve` runs `cargo`, which runs the server: stopping the first can leave the last). **Nothing may be left listening on your port**: check with `lsof -nP -iTCP:<port> -sTCP:LISTEN`, and stop what is still there when you started it. Then remove the link only if you created it (`rm <wt>/web/data/metro`, no `-r`, no trailing slash), then the `web/data` folder only if you created it (`rmdir`), and check that `git -C <wt> status --porcelain --untracked-files=all` prints nothing. If it does not, or something still listens, remove and stop nothing else: say what is there in your `reason`, as `cannot-judge`.
@@ -55,10 +56,21 @@ A **finding** is a behaviour you observed, the steps to see it again from the st
 Reply with only this JSON object, nothing before or after it and no code fence:
 
 ```json
-{ "verdict": "accept | reject | cannot-judge", "head": "<the full sha you were given>",
-  "criteria": [{ "id": 1, "did": "...", "saw": "...", "screenshot": "<relative to the scratch folder>", "script": "<relative to the scratch folder>" }],
+{
+  "verdict": "accept | reject | cannot-judge",
+  "head": "<the full sha you were given>",
+  "criteria": [
+    {
+      "id": 1,
+      "did": "...",
+      "saw": "...",
+      "screenshot": "<relative to the scratch folder>",
+      "script": "<relative to the scratch folder>"
+    }
+  ],
   "findings": [{ "criterion": 1, "observed": "...", "steps": "..." }],
-  "ideas": ["..."] }
+  "ideas": ["..."]
+}
 ```
 
 A script checks this shape, and refuses a verdict that departs from it:

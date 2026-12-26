@@ -648,6 +648,48 @@ dependencies = [
 ]
 
 [[package]]
+name = "cityloom_api"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "axum-extra",
+ "base64 0.23.1",
+ "chrono",
+ "cityloom_store",
+ "cityloom_streetmodel_builder",
+ "cityloom_streetsmodel",
+ "cookie",
+ "flate2",
+ "governor",
+ "hex",
+ "http",
+ "http-body-util",
+ "jsonwebtoken",
+ "openidconnect",
+ "p256",
+ "percent-encoding",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "sqlx",
+ "subtle",
+ "tempfile",
+ "thiserror 2.0.24",
+ "time",
+ "tokio",
+ "tower",
+ "tower-http 0.7.1",
+ "tower_governor",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
 name = "cityloom_archive"
 version = "0.0.0"
 dependencies = [
@@ -857,52 +899,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cityloom_server"
-version = "0.1.0"
-dependencies = [
- "aes-gcm 0.11.1",
- "async-trait",
- "axum",
- "axum-extra",
- "base64 0.23.1",
- "chrono",
- "cityloom_streetmodel_builder",
- "cityloom_streetsmodel",
- "cityloom_transitmodel",
- "cityloom_transitmodel_builder",
- "cookie",
- "flate2",
- "getrandom 0.4.4",
- "governor",
- "hex",
- "hmac 0.13.0",
- "http",
- "http-body-util",
- "jsonwebtoken",
- "openidconnect",
- "p256",
- "percent-encoding",
- "reqwest",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "sqlx",
- "subtle",
- "tempfile",
- "thiserror 2.0.24",
- "time",
- "tokio",
- "tower",
- "tower-http 0.7.1",
- "tower_governor",
- "tracing",
- "tracing-subscriber",
- "url",
- "uuid",
- "zeroize",
-]
-
-[[package]]
 name = "cityloom_share"
 version = "0.0.0"
 dependencies = [
@@ -967,6 +963,31 @@ dependencies = [
  "serde_json",
  "wasm-bindgen",
  "web-sys",
+]
+
+[[package]]
+name = "cityloom_store"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm 0.11.1",
+ "async-trait",
+ "base64 0.23.1",
+ "cityloom_streetmodel_builder",
+ "cityloom_transitmodel",
+ "cityloom_transitmodel_builder",
+ "getrandom 0.4.4",
+ "hex",
+ "hmac 0.13.0",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "sqlx",
+ "thiserror 2.0.24",
+ "time",
+ "tokio",
+ "tracing",
+ "uuid",
+ "zeroize",
 ]
 
 [[package]]
@@ -1099,6 +1120,23 @@ source = "git+https://github.com/landovskis/design-system?tag=v0.6.0#2a36b5dd6ae
 dependencies = [
  "forge_ui",
  "leptos",
+]
+
+[[package]]
+name = "cityloom_worker"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "cityloom_store",
+ "cityloom_transitmodel",
+ "cityloom_transitmodel_builder",
+ "sqlx",
+ "time",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+ "zeroize",
 ]
 
 [[package]]

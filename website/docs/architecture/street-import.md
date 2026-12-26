@@ -20,7 +20,7 @@ sequenceDiagram
   participant builder as cityloom_streetmodel_builder
   participant osmium as osmium-tool
   participant importer as Importer (import_whole)
-  participant server as cityloom_server
+  participant server as cityloom_api
   participant db as Postgres (areas)
   participant loader as Page (Loader)
   participant city as Page (CityStore)

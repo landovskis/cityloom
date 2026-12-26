@@ -19,8 +19,8 @@ fn the_ftl_files_have_the_same_messages_and_variables() {
 
 #[test]
 fn the_server_stand_in_decides_as_the_shared_truth_table_says() {
-    // The file the server's own unit test reads (cityloom_server/src/work.rs): the stand-in cannot drift from the rule.
-    let cases: Vec<Value> = serde_json::from_str(include_str!("../../../cityloom_server/tests/data/accept_rules.json")).unwrap();
+    // The file the server's own unit test reads (cityloom_store/src/work.rs): the stand-in cannot drift from the rule.
+    let cases: Vec<Value> = serde_json::from_str(include_str!("../../../cityloom_store/tests/data/accept_rules.json")).unwrap();
     assert!(cases.len() >= 7, "the table is not empty");
     let secs = |v: &Value| model::stamp(T0 + v.as_i64().unwrap() as u64 * 1000);
     for case in cases {

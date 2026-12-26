@@ -69,7 +69,7 @@ async function ownSite(index: { tiles: string[] } = METRO_INDEX) {
       probe.close(() => resolve(port));
     });
   });
-  const server: ChildProcess = spawn(fileURLToPath(new URL("../../../target/e2e/cityloom_server", import.meta.url)), {
+  const server: ChildProcess = spawn(fileURLToPath(new URL("../../../target/e2e/cityloom_api", import.meta.url)), {
     env: { WEB_ROOT: root, E2E_PORT: String(port) },
     stdio: "ignore",
   });

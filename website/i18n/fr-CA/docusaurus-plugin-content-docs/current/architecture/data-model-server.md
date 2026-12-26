@@ -5,11 +5,12 @@ sidebar_label: "Modèle de données : serveur"
 
 # Modèle de données : la base de données du serveur
 
-Cette page décrit le schéma Postgres de `cityloom_server` tel que le laissent les migrations `0001` à `0010`
-(`crates/cityloom_server/migrations/`). Le serveur les exécute au démarrage. Les chemins ci-dessous sont relatifs à
-`crates/cityloom_server/`. L’endroit où le serveur et sa base de données fonctionnent est décrit dans
-[Fonctionnement de CityLoom](./runtime.md); ce que garde le navigateur, dans
-[Modèle de données : projets](./data-model-projects.md).
+Cette page décrit le schéma Postgres que partagent le serveur (`cityloom_api`) et le travailleur (`cityloom_worker`),
+tel que le laissent les migrations `0001` à `0010` (`crates/cityloom_store/migrations/`). Les deux les exécutent au
+démarrage, un à la fois grâce à un verrou de la base de données. Les chemins ci-dessous sont relatifs à
+`crates/cityloom_store/`, sauf s’ils nomment une autre caisse. L’endroit où ils fonctionnent avec la base de données est
+décrit dans [Fonctionnement de CityLoom](./runtime.md); ce que garde le navigateur, dans
+[Modèle de données : projets](./data-model-projects.md).
 
 ## Les tables
 
@@ -138,15 +139,15 @@ Les clés du serveur viennent de son environnement (`.env.example`). Cette page 
   qui scelle les nouvelles clés de données. `users.master_key_id` indique quelle clé maîtresse a scellé la clé de données
   de la ligne.
 - `LOOKUP_KEY` est la clé du HMAC qui retrouve une identité (`identities.lookup`).
-- `OLD_LOOKUP_KEY` n’est lue que par `cityloom_server rehash`, quand la clé de recherche change.
+- `OLD_LOOKUP_KEY` n’est lue que par `cityloom_api rehash`, quand la clé de recherche change.
 
 Une valeur scellée est chiffrée en AES-256-GCM et conservée comme un octet de version (`1`), un nonce de 12 octets, le
 texte chiffré et une étiquette de 16 octets (`src/crypto.rs`). Ses données associées sont `<table>.<column>.<row id>`,
 de sorte qu’une valeur ne s’ouvre qu’à l’endroit pour lequel elle a été scellée : une autre ligne, une autre colonne ou
 une autre table la refuse. Les données associées de la clé de données elle-même sont `users.wrapped_key.<user id>`.
 
-`cityloom_server rewrap` scelle de nouveau les clés de données sous la clé maîtresse en vigueur, et
-`cityloom_server rehash` recalcule les empreintes de recherche des identités sous une nouvelle `LOOKUP_KEY`
+`cityloom_api rewrap` scelle de nouveau les clés de données sous la clé maîtresse en vigueur, et
+`cityloom_api rehash` recalcule les empreintes de recherche des identités sous une nouvelle `LOOKUP_KEY`
 (`src/db/rotate.rs`). L’ordre des étapes est dans [Démarrage](../getting-started.md).
 
 ## Comment chaque colonne est conservée
@@ -176,7 +177,7 @@ publiques d’OpenStreetMap, et elle ne contient rien qui appartienne à une per
 | `sessions`              | `user_id`          | En clair                                                                                           | La ligne appartient au compte.                                                                                                                                                                                            |
 | `sessions`              | `created_at`       | En clair                                                                                           | Écrite au début de la session; le serveur ne la lit pas.                                                                                                                                                                  |
 | `sessions`              | `last_seen_at`     | En clair                                                                                           | Une session utilisée plus d’un jour après reçoit 30 jours de plus.                                                                                                                                                        |
-| `sessions`              | `expires_at`       | En clair                                                                                           | Une session qui l’a dépassée est refusée et supprimée, et un passage quotidien supprime les autres.                                                                                                                       |
+| `sessions`              | `expires_at`       | En clair                                                                                           | Une session qui l’a dépassée est refusée et supprimée, et un passage quotidien du travailleur supprime les autres.                                                                                                        |
 | `work`                  | `user_id`          | En clair                                                                                           | La ligne appartient au compte.                                                                                                                                                                                            |
 | `work`                  | `kind`             | En clair                                                                                           | Le serveur fait la correspondance sur elle.                                                                                                                                                                               |
 | `work`                  | `key`              | En clair                                                                                           | Le serveur fait la correspondance sur elle.                                                                                                                                                                               |
@@ -203,7 +204,7 @@ publiques d’OpenStreetMap, et elle ne contient rien qui appartienne à une per
 | `transit_feed_versions` | `feed_id`          | En clair                                                                                           | L’identifiant de flux de Transitland, par lequel le passage hebdomadaire retrouve une version.                                                                                                                            |
 | `transit_feed_versions` | `transitland_sha1` | En clair                                                                                           | Le `sha1` que Transitland donne à la version : une version déjà conservée pour le flux n’est pas téléchargée de nouveau.                                                                                                  |
 | `transit_feed_versions` | `sha256`           | En clair                                                                                           | Notre propre empreinte du fichier tel que téléchargé.                                                                                                                                                                     |
-| `transit_feed_versions` | `fetched_at`       | En clair                                                                                           | Le moment où le serveur a récupéré la version; une version est supprimée 24 mois plus tard, sauf la plus récente d’un flux.                                                                                               |
+| `transit_feed_versions` | `fetched_at`       | En clair                                                                                           | Le moment où le travailleur a récupéré la version; une version est supprimée 24 mois plus tard, sauf la plus récente d’un flux.                                                                                           |
 | `transit_feed_versions` | `source_url`       | En clair                                                                                           | L’adresse de l’agence d’où vient le fichier, jamais un téléchargement de Transitland.                                                                                                                                     |
 | `transit_feed_versions` | `byte_size`        | En clair                                                                                           | La taille de `body`, pour que la liste n’ait pas à lire les octets.                                                                                                                                                       |
 | `transit_feed_versions` | `body`             | En clair, le zip GTFS                                                                              | Le fichier, conservé tel que téléchargé.                                                                                                                                                                                  |
@@ -214,7 +215,7 @@ sur elles, et elles ne disent rien de la personne à elles seules.
 ## Enregistrements de travail et documents du navigateur
 
 Une personne qui stocke son travail sur le serveur a une ligne de `work` pour chaque enregistrement qu’envoie le
-navigateur (`src/api/work.rs`). Le serveur vérifie le genre, la clé et l’heure, et transmet le contenu tel que le
+navigateur (`crates/cityloom_api/src/api/work.rs`). Le serveur vérifie le genre, la clé et l’heure, et transmet le contenu tel que le
 navigateur l’a envoyé, scellé. Chaque genre autre que `project` est une partie des documents d’un projet dans le
 navigateur; un enregistrement `project` est l’entrée du projet dans `cityloom-projects`, qu’aucun projet ne contient
 (`crates/cityloom_project/src/project/records.rs`). Les deux sont décrits dans
@@ -264,15 +265,15 @@ changent, et seulement pour une version plus récente de l’importateur. Aucune
 
 ## Les flux de transport en commun
 
-Avec une `TRANSITLAND_API_KEY`, le serveur récupère les flux GTFS du Québec chaque lundi à 04 h (America/Toronto), dans
-une tâche qui lui est propre (`src/transit.rs`, `transit::spawn_refresh`, lancée une fois les migrations faites; un
+Avec une `TRANSITLAND_API_KEY`, le travailleur récupère les flux GTFS du Québec chaque lundi à 04 h (America/Toronto), dans
+une tâche qui lui est propre (`crates/cityloom_worker/src/transit.rs`, `transit::spawn_refresh`, lancée une fois les migrations faites; un
 déploiement ne lance aucun passage). La récupération est dans `cityloom_transitmodel_builder`, et ce qui est conservé est
 décrit par `cityloom_transitmodel`, toutes deux dans `crates/transit/`. Pour chacun des flux du `transit_feeds.json` du
 premier, il fait un appel à l’API REST de
 Transitland pour obtenir la dernière version, et ne télécharge le fichier à l’adresse même de l’agence que si le `sha1`
 de cette version n’est pas déjà conservé. Un flux qui échoue garde la version précédente et l’échec est journalisé; les
 autres continuent. Après chaque passage, les versions récupérées il y a plus de 24 mois sont supprimées
-(`src/db/transit.rs`, `purge`), sauf la plus récente de chaque flux. Sans la clé, le serveur démarre et journalise que
+(`src/db/transit.rs`, `purge`), sauf la plus récente de chaque flux. Sans la clé, le travailleur journalise que
 les données de transport en commun sont désactivées.
 
 ## Liens de partage
@@ -291,7 +292,7 @@ supprime. Supprimer un partage encore actif retire son contenu et met `deleted` 
 retire son contenu et le laisse expiré. Dans les deux cas, la ligne reste comme marqueur, de sorte que le lien dit que
 le partage a expiré ou a été supprimé, et non qu’il n’a jamais existé.
 
-Une purge s’exécute une fois les migrations faites, puis une fois par jour (`share::spawn_purge`, `src/db/share.rs`,
+Une purge s’exécute une fois les migrations faites, puis une fois par jour (`jobs::spawn_share_purge` du travailleur; `src/db/share.rs`,
 `purge`). Elle retire le contenu de chaque partage expiré et supprime chaque marqueur 365 jours après son expiration
 (`MARKER_DAYS`). La lecture d’un partage expiré retire son contenu aussitôt.
 

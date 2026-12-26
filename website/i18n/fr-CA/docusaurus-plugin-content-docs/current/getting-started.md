@@ -30,14 +30,14 @@ Playwright.
 
 ```sh
 just build   # wasm de production des deux modules, puis wasm-bindgen dans web/pkg
-just serve   # http://127.0.0.1:8137/ (cargo run -p cityloom_server)
+just serve   # http://127.0.0.1:8137/ (cargo run -p cityloom_api)
 ```
 
 `just build` exécute `scripts/build.sh`. Elle construit l’éditeur et le générateur de PDF comme deux modules
 WebAssembly, les transforme en code d’accès JavaScript avec `wasm-bindgen` dans `web/pkg` (non versionné) et copie les
 bibliothèques de la carte dans `web/vendor`.
 
-`just serve` exécute `cargo run -p cityloom_server`, le serveur Rust. Il sert `web/` et répond aux requêtes de plage. Définissez `E2E_PORT` pour utiliser un autre port. Sans `DATABASE_URL`, les
+`just serve` exécute `cargo run -p cityloom_api`, le serveur Rust, et non les tâches de fond : `cargo run -p cityloom_worker`, avec la même `DATABASE_URL`, les exécute. Il sert `web/` et répond aux requêtes de plage. Définissez `E2E_PORT` pour utiliser un autre port. Sans `DATABASE_URL`, les
 routes de compte répondent 503 et les pages n’ont pas de session ouverte.
 
 ## Données cartographiques
@@ -291,23 +291,25 @@ données. Pour renouveler une clé maîtresse, dans cet ordre :
 
 1. Ajoutez la nouvelle clé à `DATA_KEYS` (gardez l’ancienne) et donnez son identifiant à `DATA_KEY_CURRENT`. Déployez,
    puis attendez que le serveur tourne avec ces valeurs.
-2. Exécutez `cityloom_server rewrap`. La commande affiche `resealed N data keys`. Exécutez-la de nouveau jusqu’à ce
+2. Exécutez `cityloom_api rewrap`. La commande affiche `resealed N data keys`. Exécutez-la de nouveau jusqu’à ce
    qu’elle affiche `resealed 0 data keys`.
 3. Seulement alors, retirez l’ancienne clé de `DATA_KEYS` et déployez.
 
 L’ordre compte : un serveur qui tourne encore avec l’ancienne clé courante continue d’envelopper les nouveaux comptes
 avec l’ancienne clé, et `rewrap` ne voit pas les comptes créés après son démarrage. Si l’on retire alors l’ancienne
 clé, ces comptes ne peuvent plus être ouverts et leurs données sont perdues. Sur Railway, ouvrez un terminal dans le
-service en cours d’exécution avec `railway ssh`, puis exécutez `/app/cityloom_server rewrap` (le `WORKDIR` de l’image
+service en cours d’exécution avec `railway ssh`, puis exécutez `/app/cityloom_api rewrap` (le `WORKDIR` de l’image
 est `/app`; les variables du service sont déjà dans l’environnement). Pour renouveler la clé de recherche,
 donnez l’ancienne à `OLD_LOOKUP_KEY` et la nouvelle à `LOOKUP_KEY`, arrêtez le serveur et exécutez
-`cityloom_server rehash` : une connexion pendant l’exécution pourrait créer un compte en double. La commande affiche le
+`cityloom_api rehash` : une connexion pendant l’exécution pourrait créer un compte en double. La commande affiche le
 nombre d’identités vérifiées, le nombre de celles qui ont été recalculées et le nombre de celles qui étaient déjà sur la
 nouvelle clé.
 
-`just deploy` construit le wasm et le serveur pour Linux (`x86_64-unknown-linux-musl`), refuse un serveur qui contient le
+`just deploy` construit le wasm, le serveur et le travailleur pour Linux (`x86_64-unknown-linux-musl`), refuse un serveur qui contient le
 faux fournisseur, publie les tuiles des villes et les lieux des régions métropolitaines du Canada dans des images de conteneur, et
-téléverse le reste de `web/` et le binaire vers Railway. L’image lit les lieux dans `CITYLOOM_PLACES=/app/places`; faites-les d’abord avec
+téléverse le reste de `web/` et le serveur vers le service `cityloom` de Railway, puis le travailleur vers le service
+`cityloom-worker`. Les deux services doivent exister : `cityloom-worker` n’a pas d’adresse, a une `DATABASE_URL` qui
+renvoie à celle du service Postgres, et `TRANSITLAND_API_KEY` pour les flux de transport en commun. L’image lit les lieux dans `CITYLOOM_PLACES=/app/places`; faites-les d’abord avec
 `just places metro-areas` (qui exige osmium-tool et télécharge les extraits de Geofabrik de neuf provinces, environ
 4,5 Go, sauf si `data/` les a déjà).
 Elle exige `just setup-deploy` (cargo-zigbuild et la cible musl), zig (`brew install zig` ou
@@ -340,7 +342,7 @@ session.
    mandataire ajoute votre vraie adresse et que c’est elle, la clé. Une requête venant d’un autre réseau (un téléphone
    en données mobiles) au même moment doit toujours recevoir 303. Si le 429 n’arrive jamais, ou si l’autre réseau est
    limité aussi, le mandataire de Railway n’ajoute pas l’adresse comme le serveur le suppose; arrêtez-vous et examinez
-   `client_address` dans `cityloom_server/src/app.rs`.
+   `client_address` dans `cityloom_api/src/app.rs`.
 8. Choisissez « Stocker mon travail sur le serveur » sur la page Compte, modifiez une rue, puis ouvrez le site sur un
    deuxième appareil connecté au même compte : la rue montre la modification quand l’onglet est affiché de nouveau.
 

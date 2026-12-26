@@ -48,9 +48,14 @@ SHIPPED = {
     },
     "server": {
         # The binary that is deployed, and its library.
-        "targets": ["//crates/cityloom_server:server", "//crates/cityloom_server:cityloom_server_release"],
+        "targets": [
+            "//crates/cityloom_api:server",
+            "//crates/cityloom_api:cityloom_api_release",
+            "//crates/cityloom_worker:server",
+            "//crates/cityloom_worker:cityloom_worker_release",
+        ],
         "platform": None,  # this machine's
-        "packages": ["cityloom_server"],
+        "packages": ["cityloom_api", "cityloom_worker"],
     },
 }
 

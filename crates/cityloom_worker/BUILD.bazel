@@ -1,0 +1,62 @@
+load(
+    "//bazel:crate.bzl",
+    "cityloom_binary",
+    "cityloom_integration_tests",
+    "cityloom_library",
+    "cityloom_unit_test",
+)
+
+_DEPS = [
+    "//crates/cityloom_store",
+    "//crates/transit/cityloom_transitmodel",
+    "//crates/transit/cityloom_transitmodel_builder",
+]
+
+cityloom_library(
+    name = "lib",
+    crate_name = "cityloom_worker",
+    hub = "crates",
+    deps = [dep + ":lib" for dep in _DEPS],
+)
+
+# What the deployed program is built from.
+cityloom_library(
+    name = "server",
+    crate_name = "cityloom_worker",
+    hub = "crates_server",
+    deps = [dep + ":server" for dep in _DEPS],
+)
+
+cityloom_binary(
+    name = "cityloom_worker",
+    crate_name = "cityloom_worker",
+    hub = "crates",
+    deps = [
+        ":lib",
+        "//crates/cityloom_store:lib",
+    ],
+)
+
+cityloom_binary(
+    name = "cityloom_worker_release",
+    crate_name = "cityloom_worker",
+    hub = "crates_server",
+    deps = [
+        ":server",
+        "//crates/cityloom_store:server",
+    ],
+)
+
+cityloom_unit_test(
+    name = "unit",
+    lib = ":lib",
+)
+
+# jobs_db makes a database in the Postgres that DATABASE_URL names (`just db` starts one and prints it), and fails
+# without it. transit runs against a fake.
+cityloom_integration_tests(
+    env_inherit = ["DATABASE_URL"],
+    lib = ":lib",
+    tags = ["resources:postgres:1"],
+    untagged = ["transit"],
+)

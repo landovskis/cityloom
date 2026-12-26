@@ -31,7 +31,7 @@ est le nombre de tests de la fonctionnalité à ce palier.
   - `pages.credits` est à 0 à chaque palier. `tests/e2e/tests/home.spec.ts` et `tests/e2e/tests/about.spec.ts`, qui appartiennent
     à d’autres fonctionnalités, ouvrent `/credits.html`.
   - Les cases Serveur de `projects.share`, `account.sync` et `account.sign-in` laissent de côté `share_api.rs`,
-    `work_api.rs` et `auth_flow.rs` de `crates/cityloom_server/tests/`, qui ne sont pas associés.
+    `work_api.rs` et `auth_flow.rs` de `crates/cityloom_api/tests/`, qui ne sont pas associés.
 
 | Fonctionnalité                                                             |    Modèle | Modèle de vue | Composant |  Garde | Serveur | `cityloom_streetmodel_builder` et `cityloom_model` | Rapport et PDF | Niveau de l’interface | Niveau d’intégration | Niveau de bout en bout |     Total |
 | -------------------------------------------------------------------------- | --------: | ------------: | --------: | -----: | ------: | -------------------------------------------------: | -------------: | --------------------: | -------------------: | ---------------------: | --------: |
@@ -112,9 +112,9 @@ Les nombres ont été lus dans SonarCloud (le projet `alandovskis_cityloom`) le 
 dernière analyse était alors celle du 23 novembre 2026 à 7 h 25 min 52 s UTC, de la révision `0d9cb8b9`, le commit des
 nombres ci-dessus.
 
-- C’est la couverture des tests sur l’hôte seulement, sans `cityloom_server` (`just sonar-reports`, qu’exécute
+- C’est la couverture des tests sur l’hôte seulement, sans `cityloom_api`, `cityloom_store` ni `cityloom_worker` (`just sonar-reports`, qu’exécute
   `.github/workflows/sonar.yml`). Les tests dans le navigateur n’y sont pas.
-- `cityloom_server`, `cityloom_report` et `cityloom_report_pdf` ne sont pas mesurés : `sonar.sources`, dans
+- `cityloom_api`, `cityloom_store`, `cityloom_worker`, `cityloom_report` et `cityloom_report_pdf` ne sont pas mesurés : `sonar.sources`, dans
   `sonar-project.properties`, les laisse de côté. Le code sous `cfg(target_arch = "wasm32")` n’est pas mesuré non
   plus.
 - Le 0,0 de `web/` n’est pas une mesure de ses tests : le seul rapport de couverture est celui de Rust, donc rien ne
@@ -129,7 +129,9 @@ nombres ci-dessus.
 | `cityloom_editor`              |                     95,3 |           79 034 |                3 689 |
 | `cityloom_model`               |                     99,2 |            1 851 |                   15 |
 | `cityloom_streetmodel_builder` |                     97,6 |            3 147 |                   77 |
-| `cityloom_server`              |               non mesuré |       non mesuré |           non mesuré |
+| `cityloom_api`                 |               non mesuré |       non mesuré |           non mesuré |
+| `cityloom_store`               |               non mesuré |       non mesuré |           non mesuré |
+| `cityloom_worker`              |               non mesuré |       non mesuré |           non mesuré |
 | `cityloom_report`              |               non mesuré |       non mesuré |           non mesuré |
 | `cityloom_report_pdf`          |               non mesuré |       non mesuré |           non mesuré |
 | `web/` (pas une caisse)        |                      0,0 |              365 |                  365 |
