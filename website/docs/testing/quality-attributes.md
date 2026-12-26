@@ -31,5 +31,5 @@ The target is WCAG 2.2 AA.
   `no_plaintext.rs` checks the rows hold nothing in the clear.
 - `just check-no-fake` builds the release server and runs `scripts/check-no-fake.sh`, which fails on the fake
   provider's markers, `fake-login` and `fake-apple`.
-- CI's `Release server has no fake provider` job also builds the server with `test-provider` and expects that script to
-  fail on it: a positive control, so the markers cannot drift unseen.
+- The deploy build runs that script on the server it uploads (`scripts/deploy-build.sh`). No check of a pull request
+  does.

@@ -17,8 +17,8 @@ Sa tâche `changes` exécute `scripts/ci/ci_changes.py`, qui décide de ce qui s
 demande de fusion :
 
 - Si les tâches Rust s’exécutent : Unit tests quand une caisse est touchée, la vérification wasm quand une caisse
-  construite pour le navigateur l’est, celle du serveur de publication quand le serveur l’est. Un changement à la
-  documentation ou à une spécification de navigateur n’en touche aucune.
+  construite pour le navigateur l’est. Un changement à la documentation ou à une spécification de navigateur n’en
+  touche aucune.
   Une simple hausse de version (la ligne de version de `crates/cityloom_editor/Cargo.toml` et son entrée dans
   `Cargo.lock`) ne compte pas comme un changement à ces fichiers.
 - Les spécifications de navigateur que ses fichiers peuvent toucher : la première règle de
@@ -40,10 +40,10 @@ demande de fusion :
   le niveau d’intégration et la supprime ensuite, ce qui demande Docker. Pour une seule spécification :
   `just e2e tests/<nom>.spec.ts`.
 
-Les tâches sont Format, Unit tests, Wasm type-check, Release server has no fake provider, Build for the
+Les tâches sont Format, Unit tests, Wasm type-check, Build for the
 browser tests, UI tests, Integration tests et Version bump, et `CI`, qui les rassemble.
 
-Unit tests, la vérification wasm et celle du serveur de publication se construisent avec
+Unit tests et la vérification wasm se construisent avec
 [Bazel](https://bazel.build), par les commandes de `scripts/ci/bazel.sh`. Bazel ne construit, et en prévérification ne
 teste, que ce dont sa cache n’a aucun résultat : ce que le changement touche et ce qui en dépend. Un test s’exécute de
 nouveau quand change ce qu’il déclare dans son `BUILD.bazel`. Une nouvelle caisse a donc besoin d’un `BUILD.bazel`, et un
@@ -60,7 +60,7 @@ après la fusion, avant le déploiement. La tâche « Cache for presubmit's brow
 les dépendances compilées que réutilise la construction des tests de navigateur, faite par Cargo. Elle ne fait rien quand
 elles sont déjà enregistrées, et le déploiement ne l’attend pas.
 
-En postvérification, une seule tâche, « Rust tests and checks », exécute les trois mêmes commandes. Elle exécute tous
+En postvérification, une seule tâche, « Rust tests and checks », exécute les deux mêmes commandes. Elle exécute tous
 les tests, quoi que contienne la cache (`--nocache_test_results`), et enregistre la cache de Bazel que la prévérification
 restaure. Une exécution sans cache, après une nouvelle image d’outils par exemple, construit tout et prend beaucoup plus
 de temps. `.github/workflows/bazel.yml`, exécuté aussi à chaque poussée sur `main`, vérifie que les deux construisent et exécutent les mêmes tests et

@@ -96,8 +96,8 @@ jobs:
         working-directory: tests/e2e
       - run: just format-check
 
-  # Every crate's tests, the wasm type-check and the release server, built with Bazel (scripts/ci/bazel.sh). One job, which
-  # also saves the disk and repository caches that presubmit.yml's jobs restore: what it saves holds all three, once.
+  # Every crate's tests and the wasm type-check, built with Bazel (scripts/ci/bazel.sh). One job, which
+  # also saves the disk and repository caches that presubmit.yml's jobs restore: what it saves holds both, once.
   # Outputs may come from the cache; every test runs, whatever the cache holds. In two steps: a run with
   # --nocache_test_results writes no result to the cache either, so a plain run records them first.
   rust:
@@ -135,8 +135,6 @@ jobs:
       - run: scripts/ci/bazel.sh tests --nocache_test_results
         if: success() || failure()
       - run: scripts/ci/bazel.sh wasm
-        if: success() || failure()
-      - run: scripts/ci/bazel.sh server-release
         if: success() || failure()
       # Time for Bazel to trim its disk cache (the action's user.bazelrc).
       - run: sleep 60

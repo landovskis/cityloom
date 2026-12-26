@@ -16,7 +16,7 @@ fails it. A change to documentation alone (`website/**`, `docs/**`, `**/*.md`, `
 Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from the files the pull request changes:
 
 - Whether the Rust jobs run: Unit tests when some crate is affected, the wasm check when a crate built for the browser
-  is, the release-server check when the server is. A change to documentation or to a browser spec affects none.
+  is. A change to documentation or to a browser spec affects neither.
   A version bump alone (the version line of `crates/cityloom_editor/Cargo.toml` and its entry in `Cargo.lock`) is not a
   change to those files.
 - Which browser specs its files can affect: the first rule of `scripts/ci/spec-map.json` that matches a file
@@ -34,10 +34,10 @@ Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from 
   it makes a database for the integration tier and removes it afterwards, which needs Docker. One spec alone is
   `just e2e tests/<name>.spec.ts`.
 
-The jobs are Format, Unit tests, Wasm type-check, Release server has no fake provider, Build for the
+The jobs are Format, Unit tests, Wasm type-check, Build for the
 browser tests, UI tests, Integration tests and Version bump, and `CI`, which gathers them.
 
-Unit tests, the wasm check and the release-server check build with [Bazel](https://bazel.build), by the commands of
+Unit tests and the wasm check build with [Bazel](https://bazel.build), by the commands of
 `scripts/ci/bazel.sh`. Bazel builds, and in presubmit tests, only what its cache holds no result for: what the change
 touches and what depends on it. A test runs again when something it declares in its `BUILD.bazel` has changed. So a new
 crate needs a `BUILD.bazel`, and a new `src/main.rs` with tests or a new `tests/` folder needs its target there: the
@@ -52,7 +52,7 @@ that only the optimised build has is therefore found after the merge, before the
 presubmit's browser build" saves the compiled dependencies that presubmit's browser build reuses, which Cargo builds. It
 does nothing when they are already saved, and the deploy does not wait for it.
 
-In postsubmit, one job, "Rust tests and checks", runs the same three commands. It runs every test, whatever the cache
+In postsubmit, one job, "Rust tests and checks", runs the same two commands. It runs every test, whatever the cache
 holds (`--nocache_test_results`), and it saves the Bazel cache that presubmit restores. A run with no cache, after a new
 toolchain image for instance, builds everything and takes much longer. `.github/workflows/bazel.yml`, also run on each push to `main`, checks that the
 two build and run the same tests and features, since Cargo still builds what ships; the deploy does not wait for it.
@@ -97,7 +97,7 @@ both languages; a broken link or anchor fails the build. It publishes the site t
 
 The build and test jobs of the three workflows above run in the toolchain images of
 [`landovskis/build`](https://github.com/landovskis/build). Format, the browser build and the browser tiers use the e2e
-image. The unit tests, the wasm check and the release-server check use the Rust image. The documentation build uses the
+image. The unit tests and the wasm check use the Rust image. The documentation build uses the
 docs image. Each workflow's first job, `images` (`.github/workflows/images.yml`), calls the reusable workflow of
 `landovskis/build` at the commit pinned in `images.yml`, and takes the images' tag from it. The tag is a hash of the
 Dockerfiles and bake file of `landovskis/build` and of the versions CityLoom passes: Rust (from `rust-toolchain.toml`),

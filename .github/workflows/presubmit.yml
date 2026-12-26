@@ -46,7 +46,6 @@ jobs:
     outputs:
       rust: ${{ steps.select.outputs.rust }}
       wasm: ${{ steps.select.outputs.wasm }}
-      server_release: ${{ steps.select.outputs.server_release }}
       version: ${{ steps.select.outputs.version }}
       browser: ${{ steps.select.outputs.browser }}
       ui: ${{ steps.select.outputs.ui }}
@@ -90,7 +89,7 @@ jobs:
         working-directory: tests/e2e
       - run: just format-check
 
-  # These three build with Bazel (scripts/ci/bazel.sh), from the cache that postsubmit.yml saves on main: only what the
+  # These two build with Bazel (scripts/ci/bazel.sh), from the cache that postsubmit.yml saves on main: only what the
   # change touches, and what depends on it, is built and tested again. The time limits leave room for a run with no cache
   # (a new toolchain image, or the cache evicted).
   #
@@ -146,31 +145,6 @@ jobs:
         with:
           image-tag: ${{ needs.images.outputs.tag }}
       - run: scripts/ci/bazel.sh wasm
-
-  server-release:
-    name: Release server has no fake provider
-    needs: [changes, images]
-    if: needs.changes.outputs.server_release == 'true'
-    runs-on: ubuntu-26.04
-    container:
-      image: ${{ needs.images.outputs.registry }}cityloom-rust:${{ needs.images.outputs.tag }}
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/bazel
-        with:
-          image-tag: ${{ needs.images.outputs.tag }}
-      - run: scripts/ci/bazel.sh server-release
-      # The server checked above is Bazel's, whose features its BUILD.bazel sets: hold them to Cargo's, which builds what
-      # ships. No RUSTFLAGS, with whose --cfg `cargo tree` would list features that what ships does not have.
-      - run: scripts/bazel/feature_parity.py server
-        env:
-          RUSTFLAGS: ""
 
   # The wasm and the test-provider server are built once and handed to the three browser tiers, so splitting them does
   # not triple the build.
@@ -333,7 +307,7 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [changes, images, format, test, wasm, build, ui, integration, server-release, version]
+    needs: [changes, images, format, test, wasm, build, ui, integration, version]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:

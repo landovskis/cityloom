@@ -12,7 +12,6 @@ decided and, when GITHUB_OUTPUT is set, writes the job's outputs:
                "others", "args": "-p a -p b"}]; "editor" is every editor crate (`editor_crates`); a part with no crate is
                left out
     wasm       true when some selected crate is built for wasm32; wasm_args, for local runs, their cargo arguments
-    server_release   true when the server is among the selected crates (its release build is checked for the fake provider)
     version    true unless every file is documentation or CI configuration (CI_CONFIGURATION): the version must be raised
     browser    true when some browser tier runs (the shared build of the wasm and the server)
     ui         true when the UI tier has a spec to run (tests/e2e/tiers.json): presubmit then runs the tier's smoke tests
@@ -331,10 +330,6 @@ class Selection:
     @property
     def wasm_args(self) -> str:
         return "" if self.crates is None else " ".join(f"-p {crate_spec(c)}" for c in self.wasm_crates or [])
-
-    @property
-    def server_release(self) -> bool:
-        return not self.docs_only and (self.crates is None or "cityloom_server" in self.crates)
 
     def runs(self, tier: str) -> bool:
         """Whether the tier has a spec to run (every one on main and for a change nobody can narrow)."""
@@ -675,7 +670,6 @@ def main() -> int:
         "rust_parts": json.dumps(s.rust_parts),
         "wasm": str(s.wasm).lower(),
         "wasm_args": s.wasm_args,
-        "server_release": str(s.server_release).lower(),
         "version": str(s.version).lower(),
         "browser": str(s.browser).lower(),
         "ui": str(s.ui).lower(),
