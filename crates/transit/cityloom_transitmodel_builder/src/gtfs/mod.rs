@@ -44,23 +44,28 @@ pub enum GtfsError {
 /// The most bytes of an id or a name that is kept.
 pub const TEXT_CAP: usize = 512;
 
-/// The most read from a feed, well above a large city's: the zip may unpack to any size.
-/// A feed past one is refused as `TooLarge`.
+/// The most read from a feed, well above a large city's: the zip may unpack to any size. A feed past one is refused as
+/// `TooLarge`.
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
     /// The unpacked bytes of one file.
     pub file_bytes: u64,
-    /// The rows of one file other than `stop_times.txt`.
-    pub rows: usize,
+    /// What is kept in memory from all the files but `stop_times.txt` and `shapes.txt`: each row's bytes and 64 more,
+    /// and each shape id.
+    pub kept_bytes: u64,
+    /// The rows of `shapes.txt`.
+    pub shape_rows: usize,
     /// The rows of `stop_times.txt`.
     pub stop_time_rows: usize,
-    /// The rows of `stop_times.txt` of one trip.
+    /// The rows with a stop of one kept trip in `stop_times.txt`.
     pub trip_calls: u32,
+    /// The services of the kept trips; choosing the dates looks at each on up to 1,560 dates.
+    pub services: usize,
 }
 
 impl Default for Limits {
     fn default() -> Limits {
-        Limits { file_bytes: 4 << 30, rows: 5_000_000, stop_time_rows: 50_000_000, trip_calls: 5_000 }
+        Limits { file_bytes: 4 << 30, kept_bytes: 512 << 20, shape_rows: 20_000_000, stop_time_rows: 50_000_000, trip_calls: 5_000, services: 100_000 }
     }
 }
 
@@ -73,6 +78,8 @@ pub fn transform(zip: &Path, scratch: &Path, from: Date, feed: &Feed) -> Result<
 /// the feed was fetched. The files written under the directory `scratch` are removed before it returns; the same zip and
 /// date always give the same network.
 pub fn transform_within(zip: &Path, scratch: &Path, from: Date, feed: &Feed, limits: &Limits) -> Result<TransitNetwork, GtfsError> {
+    // Every event of this transform names its feed.
+    let _span = tracing::info_span!("gtfs", feed = %feed.id).entered();
     let mut zip = read::open_zip(zip, *limits)?;
     let mut routes = read::bus_routes(&mut zip)?;
     let agencies = read::agencies_of(&mut zip, &mut routes)?;

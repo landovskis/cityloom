@@ -31,7 +31,8 @@ pub struct ServicePattern {
     /// `"<route>:<direction>:<n>"`, `n` by sorted stop list; the same for the same feed.
     pub id: String,
     pub direction: u8,
-    pub stops: Vec<String>,
+    /// Stop ids, each held once and shared by the patterns that call there.
+    pub stops: Vec<Arc<str>>,
     /// One list, shared by the patterns that follow the same shape.
     pub shape: Arc<[(f64, f64)]>,
     /// The departures from the first stop inside each period on its sampled date, in `Period::ALL` order.

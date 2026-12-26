@@ -1,8 +1,10 @@
 //! The feed's files, each read from the zip as a stream of CSV rows that share one record.
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, BufReader, Read};
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use cityloom_transitmodel::{Agency, Headway, Route, Stop};
@@ -17,6 +19,23 @@ use crate::days::Calendar;
 pub(super) struct Zip {
     archive: zip::ZipArchive<BufReader<File>>,
     limits: Limits,
+    /// What is left of [`Limits::kept_bytes`].
+    budget: Budget,
+}
+
+/// The bytes that may still be kept in memory, shared by the files.
+#[derive(Clone)]
+struct Budget(Rc<Cell<u64>>);
+
+/// The bytes a kept row is counted as, over its own.
+const ROW_COST: u64 = 64;
+
+impl Budget {
+    fn charge(&self, file: &str, bytes: usize) -> Result<(), GtfsError> {
+        let left = self.0.get().checked_sub(bytes as u64 + ROW_COST).ok_or_else(|| too_large(file, "kept_bytes"))?;
+        self.0.set(left);
+        Ok(())
+    }
 }
 
 /// The most bytes read for one record or header. A small compressed file can unpack into a field with no end.
@@ -75,19 +94,30 @@ fn is_our_disk(error: &io::Error) -> bool {
 
 fn read_failure(file: &str, error: &io::Error) -> GtfsError {
     if error.get_ref().is_some_and(|inner| inner.is::<OverLimit>()) {
-        return too_large(file);
+        return too_large(file, "file_bytes");
     }
-    tracing::warn!(file, %error, "a feed file could not be read");
-    if is_our_disk(error) { GtfsError::Scratch } else { malformed(file) }
+    if is_our_disk(error) {
+        tracing::error!(file, %error, "our disk failed while the feed was read");
+        GtfsError::Scratch
+    } else {
+        tracing::warn!(file, %error, "a feed file could not be read");
+        malformed(file)
+    }
 }
 
-fn too_large(file: &str) -> GtfsError {
+fn too_large(file: &str, limit: &str) -> GtfsError {
+    tracing::warn!(file, limit, "the feed is over a limit");
     GtfsError::TooLarge { file: file.to_string() }
 }
 
 /// A copy of a text to keep, if it is at most [`TEXT_CAP`] bytes.
 fn text(file: &str, value: &str) -> Result<String, GtfsError> {
-    if value.len() > TEXT_CAP { Err(too_large(file)) } else { Ok(value.to_string()) }
+    if value.len() > TEXT_CAP { Err(too_large(file, "TEXT_CAP")) } else { Ok(value.to_string()) }
+}
+
+/// The start of a refused value, short enough to show in an error.
+fn shown(value: &str) -> String {
+    value.chars().take(64).collect()
 }
 
 fn malformed(file: &str) -> GtfsError {
@@ -95,7 +125,7 @@ fn malformed(file: &str) -> GtfsError {
 }
 
 fn duplicate(file: &str, id: &str) -> GtfsError {
-    GtfsError::Duplicate { file: file.to_string(), id: id.to_string() }
+    GtfsError::Duplicate { file: file.to_string(), id: shown(id) }
 }
 
 pub(super) fn open_zip(path: &Path, limits: Limits) -> Result<Zip, GtfsError> {
@@ -103,14 +133,17 @@ pub(super) fn open_zip(path: &Path, limits: Limits) -> Result<Zip, GtfsError> {
         tracing::error!(path = %path.display(), %error, "the feed's file could not be opened");
         GtfsError::Scratch
     })?;
-    let archive = zip::ZipArchive::new(BufReader::new(file)).map_err(|error| {
-        tracing::warn!(path = %path.display(), %error, "the feed is not read as a zip");
-        match error {
-            ZipError::Io(error) if is_our_disk(&error) => GtfsError::Scratch,
-            _ => GtfsError::NotAZip,
+    let archive = zip::ZipArchive::new(BufReader::new(file)).map_err(|error| match error {
+        ZipError::Io(error) if is_our_disk(&error) => {
+            tracing::error!(path = %path.display(), %error, "our disk failed while the feed was opened");
+            GtfsError::Scratch
+        }
+        _ => {
+            tracing::warn!(path = %path.display(), %error, "the feed is not read as a zip");
+            GtfsError::NotAZip
         }
     })?;
-    Ok(Zip { archive, limits })
+    Ok(Zip { archive, limits, budget: Budget(Rc::new(Cell::new(limits.kept_bytes))) })
 }
 
 /// One CSV file of the feed: its columns, and its rows still to be read.
@@ -119,17 +152,19 @@ struct Csv<R: Read> {
     columns: HashMap<String, usize>,
     reader: csv::Reader<Capped<R>>,
     max_rows: usize,
+    /// What each row is charged to; `None` for a file whose rows are not kept as they are.
+    budget: Option<Budget>,
 }
 
 impl<R: Read> Csv<R> {
-    fn new(file: &'static str, source: R, max_rows: usize) -> Result<Csv<R>, GtfsError> {
+    fn new(file: &'static str, source: R, max_rows: usize, budget: Option<Budget>) -> Result<Csv<R>, GtfsError> {
         let source = Capped { source, left: RECORD_CAP };
         let mut reader = csv::ReaderBuilder::new().flexible(true).trim(csv::Trim::All).from_reader(source);
         let headers = reader.headers().map_err(|error| Self::failure(file, &error))?;
         // The CSV reader skips a byte order mark it gets in one piece; this takes one it did not.
         let columns = headers.iter().enumerate().map(|(i, name)| (name.trim_start_matches('\u{feff}').to_string(), i)).collect();
         reader.get_mut().left = RECORD_CAP;
-        Ok(Csv { file, columns, reader, max_rows })
+        Ok(Csv { file, columns, reader, max_rows, budget })
     }
 
     fn failure(file: &str, error: &csv::Error) -> GtfsError {
@@ -159,7 +194,10 @@ impl<R: Read> Csv<R> {
             self.reader.get_mut().left = RECORD_CAP;
             rows += 1;
             if rows > self.max_rows {
-                return Err(too_large(self.file));
+                return Err(too_large(self.file, "rows"));
+            }
+            if let Some(budget) = &self.budget {
+                budget.charge(self.file, record.as_slice().len())?;
             }
             row(&record)?;
         }
@@ -170,9 +208,13 @@ impl<R: Read> Csv<R> {
 /// The feed's file of that name, if it has one.
 fn optional<'z>(zip: &'z mut Zip, name: &'static str) -> Result<Option<Csv<impl Read + 'z>>, GtfsError> {
     let limits = zip.limits;
-    let max_rows = if name == "stop_times.txt" { limits.stop_time_rows } else { limits.rows };
+    let (max_rows, budget) = match name {
+        "stop_times.txt" => (limits.stop_time_rows, None),
+        "shapes.txt" => (limits.shape_rows, None),
+        _ => (usize::MAX, Some(zip.budget.clone())),
+    };
     match zip.archive.by_name(name) {
-        Ok(entry) => Csv::new(name, Bounded { source: entry, left: limits.file_bytes }, max_rows).map(Some),
+        Ok(entry) => Csv::new(name, Bounded { source: entry, left: limits.file_bytes }, max_rows, budget).map(Some),
         Err(ZipError::FileNotFound) => Ok(None),
         Err(ZipError::Io(error)) => Err(read_failure(name, &error)),
         Err(_) => Err(malformed(name)),
@@ -193,7 +235,7 @@ fn opt_cell(row: &csv::StringRecord, index: Option<usize>) -> &str {
 
 /// `H:MM:SS` where the hour may pass 24, as seconds.
 fn parse_time(file: &str, value: &str) -> Result<u32, GtfsError> {
-    let bad = || GtfsError::BadTime { file: file.to_string(), value: value.to_string() };
+    let bad = || GtfsError::BadTime { file: file.to_string(), value: shown(value) };
     let mut parts = value.split(':');
     let mut next = |max: u32| -> Result<u32, GtfsError> {
         let part = parts.next().ok_or_else(bad)?;
@@ -211,7 +253,7 @@ fn parse_time(file: &str, value: &str) -> Result<u32, GtfsError> {
 }
 
 fn parse_date(file: &str, value: &str) -> Result<Date, GtfsError> {
-    let bad = || GtfsError::BadDate { file: file.to_string(), value: value.to_string() };
+    let bad = || GtfsError::BadDate { file: file.to_string(), value: shown(value) };
     if value.len() != 8 || !value.bytes().all(|b| b.is_ascii_digit()) {
         return Err(bad());
     }
@@ -407,12 +449,14 @@ pub(super) fn used_stops(stops: &[StopRow], used: &BTreeSet<u32>) -> Result<BTre
 
 /// The ids of the shapes `shapes.txt` has, sorted.
 pub(super) fn shape_ids(zip: &mut Zip) -> Result<Vec<String>, GtfsError> {
+    let budget = zip.budget.clone();
     let Some(t) = optional(zip, "shapes.txt")? else { return Ok(Vec::new()) };
     let file = t.file;
     let id = t.col("shape_id")?;
     let mut ids = BTreeSet::new();
     t.rows(|r| {
         if !ids.contains(cell(r, id)) {
+            budget.charge(file, cell(r, id).len())?;
             ids.insert(text(file, cell(r, id))?);
         }
         Ok(())
@@ -455,6 +499,7 @@ pub(super) struct Trips {
 }
 
 pub(super) fn trips(zip: &mut Zip, routes: &[Route], shape_ids: &[String]) -> Result<Trips, GtfsError> {
+    let most_services = zip.limits.services;
     let t = required(zip, "trips.txt")?;
     let file = t.file;
     let (trip, route, service) = (t.col("trip_id")?, t.col("route_id")?, t.col("service_id")?);
@@ -481,6 +526,9 @@ pub(super) fn trips(zip: &mut Zip, routes: &[Route], shape_ids: &[String]) -> Re
         });
         if kept.is_some() {
             no_nul(file, &[&trip_id, &name])?;
+            if services.len() > most_services {
+                return Err(too_large(file, "services"));
+            }
         }
         list.push((trip_id, kept));
         Ok(())
@@ -511,7 +559,7 @@ pub(super) fn stop_times(zip: &mut Zip, scratch: &Path, stops: &[StopRow], trips
         }
         let times = call_times(file, cell(r, arrival), cell(r, departure))?;
         let Ok(stop) = stops.binary_search_by(|known| known.id.as_str().cmp(stop_id)) else {
-            return Err(GtfsError::DanglingStop { stop_id: stop_id.to_string() });
+            return Err(GtfsError::DanglingStop { stop_id: shown(stop_id) });
         };
         let sequence: u32 = cell(r, sequence).parse().map_err(|_| malformed(file))?;
         let trip_id = cell(r, trip);
@@ -521,7 +569,7 @@ pub(super) fn stop_times(zip: &mut Zip, scratch: &Path, stops: &[StopRow], trips
         };
         if trips.list[trip].1.is_some() {
             if calls[trip] == most_calls {
-                return Err(too_large(file));
+                return Err(too_large(file, "trip_calls"));
             }
             calls[trip] += 1;
             buckets.push(trip_id, &Call { trip: trip as u32, sequence, stop: stop as u32, times })?;

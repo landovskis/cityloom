@@ -236,6 +236,8 @@ impl Patterns {
     ) {
         let mut next: HashMap<(u32, u8), usize> = HashMap::new();
         let mut days: HashMap<&str, ServiceDay> = HashMap::new();
+        // Each id once, shared by the patterns that call there.
+        let ids: HashMap<u32, Arc<str>> = stops.iter().map(|(&index, stop)| (index, stop.id.as_str().into())).collect();
         for ((route, direction, stop_indices), folded) in self.0 {
             let n = next.entry((route, direction)).or_default();
             let id = format!("{}:{direction}:{n}", routes[route as usize].id);
@@ -254,7 +256,7 @@ impl Patterns {
                     .fold(0u32, |sum, (_, (periods, _))| sum.saturating_add(periods[index]))
             });
             let shape = folded.shape.and_then(|(_, shape)| shapes.get(&shape).cloned()).unwrap_or_default();
-            let stops = stop_indices.iter().map(|index| stops[index].id.clone()).collect();
+            let stops = stop_indices.iter().map(|index| Arc::clone(&ids[index])).collect();
             let (timings, trips) = Folded::numbered(folded.timings, folded.trips);
             let service_days = service_days(trips, services, calendar, &mut days);
             routes[route as usize].patterns.push(ServicePattern { id, direction, stops, shape, departures, timings, service_days });

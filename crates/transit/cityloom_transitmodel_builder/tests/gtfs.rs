@@ -82,7 +82,7 @@ fn patterns_group_trips_by_direction_and_stops() {
     files.trip("WK", "T4", 1, &[("C", 8 * H), ("B", 8 * H + 300), ("A", 8 * H + 600)]);
     let feed = files.network();
     let patterns = patterns(&feed);
-    let mut shapes: Vec<(u8, Vec<String>)> = patterns.iter().map(|p| (p.direction, p.stops.clone())).collect();
+    let mut shapes: Vec<(u8, Vec<String>)> = patterns.iter().map(|p| (p.direction, p.stops.iter().map(|id| id.to_string()).collect())).collect();
     shapes.sort();
     let stops = |s: &[&str]| s.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     assert_eq!(shapes, [(0, stops(&["A", "B", "C"])), (0, stops(&["A", "C"])), (1, stops(&["C", "B", "A"]))]);
@@ -303,7 +303,7 @@ fn a_stop_time_with_a_blank_stop_id_is_skipped() {
         "trip_id,arrival_time,departure_time,stop_id,stop_sequence,location_id\n\
          T1,08:00:00,08:00:00,A,1,\nT1,,,,2,zone\nT1,08:10:00,08:10:00,B,3,\n",
     );
-    assert_eq!(only_pattern(&files.network()).stops, ["A", "B"]);
+    assert_eq!(only_pattern(&files.network()).stops.iter().map(|id| &**id).collect::<Vec<_>>(), ["A", "B"]);
 }
 
 #[test]
@@ -818,20 +818,53 @@ fn an_id_or_name_over_the_cap_is_refused() {
 #[test]
 fn a_feed_over_a_limit_is_refused() {
     let mut files = Files::new();
-    files.ab("WK", "T1", 6 * H);
+    files.set("trips.txt", "route_id,service_id,trip_id,direction_id,shape_id\nR1,WK,T1,0,S1\nR1,SA,T2,0,S1\n");
+    files.append("stop_times.txt", "T1,06:00:00,06:00:00,A,1\nT2,07:00:00,07:00:00,B,1\n");
+    files.set("shapes.txt", "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\nS1,45.0,-73.0,1\nS1,45.1,-73.1,2\n");
     assert!(within(&files, &Limits::default()).is_ok());
-    // stop_times.txt has two rows, stops.txt three.
-    let exact = Limits { stop_time_rows: 2, rows: 3, trip_calls: 2, ..Limits::default() };
+    // Two rows each in stop_times.txt and shapes.txt, one call in each trip, two services.
+    let exact = Limits { stop_time_rows: 2, shape_rows: 2, trip_calls: 1, services: 2, ..Limits::default() };
     assert!(within(&files, &exact).is_ok());
     assert_eq!(within(&files, &Limits { stop_time_rows: 1, ..exact }).err(), too_large("stop_times.txt"));
-    assert_eq!(within(&files, &Limits { rows: 2, ..exact }).err(), too_large("stops.txt"));
-    assert_eq!(within(&files, &Limits { trip_calls: 1, ..exact }).err(), too_large("stop_times.txt"));
-    let size = files.0["stop_times.txt"].len() as u64;
+    assert_eq!(within(&files, &Limits { shape_rows: 1, ..exact }).err(), too_large("shapes.txt"));
+    assert_eq!(within(&files, &Limits { trip_calls: 0, ..exact }).err(), too_large("stop_times.txt"));
+    assert_eq!(within(&files, &Limits { services: 1, ..exact }).err(), too_large("trips.txt"));
     let largest = files.0.values().map(|content| content.len() as u64).max().expect("files");
     assert!(within(&files, &Limits { file_bytes: largest, ..Limits::default() }).is_ok());
     files.append("stop_times.txt", &"\n".repeat(largest as usize));
-    assert!(size < largest + 1);
     assert_eq!(within(&files, &Limits { file_bytes: largest, ..Limits::default() }).err(), too_large("stop_times.txt"));
+}
+
+#[test]
+fn what_is_kept_from_all_the_files_shares_one_budget() {
+    let mut files = Files::new();
+    files.ab("WK", "T1", 6 * H);
+    let refused = |files: &Files, kept_bytes| within(files, &Limits { kept_bytes, ..Limits::default() }).err();
+    let least = (0..10_000).find(|&budget| refused(&files, budget).is_none()).expect("the small feed fits");
+    // Six more stops of 100-byte names, which no file alone would pass the budget with.
+    for i in 0..6 {
+        files.append("stops.txt", &format!("D{i},{},45.0,-73.0\n", "n".repeat(100)));
+    }
+    assert_eq!(refused(&files, least + 500), too_large("stops.txt"));
+}
+
+#[test]
+fn a_stop_id_is_held_once_for_the_patterns_that_call_at_it() {
+    let mut files = Files::new();
+    files.ab("WK", "T1", 6 * H).trip("WK", "T2", 0, &[("A", 7 * H), ("C", 8 * H)]);
+    let network = files.network();
+    let patterns = patterns(&network);
+    assert!(std::sync::Arc::ptr_eq(&patterns[0].stops[0], &patterns[1].stops[0]));
+}
+
+#[test]
+fn an_error_shows_only_the_start_of_a_long_value() {
+    let long = "9".repeat(5000);
+    let mut files = Files::new();
+    files.ab("WK", "T1", 6 * H);
+    files.append("stop_times.txt", &format!("T1,{long},{long},C,3\n"));
+    let Some(GtfsError::BadTime { value, .. }) = files.result().err() else { panic!("a bad time") };
+    assert_eq!(value, "9".repeat(64));
 }
 
 #[test]
