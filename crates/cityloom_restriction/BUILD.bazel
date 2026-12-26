@@ -32,7 +32,7 @@ cityloom_library(
     hub = "crates",
     deps = [
         "//crates/cityloom_city:testing",
-        "//crates/cityloom_model:lib",
+        "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/cityloom_shared:testing",
         "//crates/cityloom_street:testing",
         "//crates/cityloom_sync:testing",
@@ -57,5 +57,5 @@ cityloom_unit_test(
         "//crates/cityloom_street:lib": "//crates/cityloom_street:testing",
         "//crates/cityloom_sync:lib": "//crates/cityloom_sync:testing",
     },
-    deps = ["//crates/cityloom_model:lib"],
+    deps = ["//crates/streets/cityloom_streetsmodel:lib"],
 )

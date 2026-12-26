@@ -62,7 +62,7 @@ fn a_street_s_compared_designs_are_checked_against_the_areas_it_lies_in() {
     let area = crate::restriction::store::RestrictionStore::new(own.clone()).all().remove(0);
     let store = crate::restriction::fixtures::bent_store(own);
     // kept with the importer's version, so that a record written over these roads is read again
-    assert!(store.keep_network_from(&crate::restriction::fixtures::bent_network(), Some(&cityloom_model::with_importer("bend"))));
+    assert!(store.keep_network_from(&crate::restriction::fixtures::bent_network(), Some(&cityloom_streetsmodel::with_importer("bend"))));
     let binding = crate::city::binding::CityBinding::street(store, 1);
     // The scenario keeps to the rule the baseline breaks: its sidewalks and nothing with a motor.
     let id = binding.act(Action::Create("Car-free".into())).unwrap().unwrap();
@@ -468,8 +468,8 @@ fn a_street_of_the_city_is_seen_before_and_after_from_one_place_with_words_for_e
 /// with `tags` (none: the network holds no way, so its tags were not kept), and the first piece's uid. `edit` changes the
 /// street before the page opens over it.
 fn sourced_street(locale: Locale, tags: Option<&[(&str, &str)]>, edit: impl FnOnce(&mut crate::street::model::Street)) -> (Rc<StreetVm>, u32) {
-    use cityloom_model::street::{PieceSource, ReadWay, RoadSide};
-    use cityloom_model::{Network, SourceWay};
+    use cityloom_streetsmodel::street::{PieceSource, ReadWay, RoadSide};
+    use cityloom_streetsmodel::{Network, SourceWay};
     let (ports, ..) = crate::shared::ports::test_ports();
     let store = crate::city::store::CityStore::sample(ports.storage.clone());
     let edge = store.open().view(0).edges[0].uid;
@@ -544,7 +544,7 @@ fn a_way_link_s_name_says_what_is_shown_and_that_it_opens_openstreetmap_in_a_new
 #[test]
 fn the_deciding_tags_have_a_visible_label_and_the_rest_are_the_other_tags() {
     let (s, uid) = sourced_street(Locale::En, Some(&[("highway", "residential"), ("name", "Main")]), |street| {
-        read_at_the_right(street, cityloom_model::LaneKind::Driving, cityloom_model::Direction::Forward, false)
+        read_at_the_right(street, cityloom_streetsmodel::LaneKind::Driving, cityloom_streetsmodel::Direction::Forward, false)
     });
     let h = osm_html(&s, uid);
     let id = format!("osm-{uid}-way-7");
@@ -618,20 +618,26 @@ fn an_edited_piece_says_its_tags_describe_it_as_read() {
 
 /// Makes the first piece of `street` one read from the right side of way 7, a lane of `kind` running `direction`,
 /// with `tracks` mapped apart.
-fn read_at_the_right(street: &mut crate::street::model::Street, kind: cityloom_model::LaneKind, direction: cityloom_model::Direction, tracks: bool) {
-    use cityloom_model::street::{ReadLane, RoadSide};
+fn read_at_the_right(
+    street: &mut crate::street::model::Street,
+    kind: cityloom_streetsmodel::LaneKind,
+    direction: cityloom_streetsmodel::Direction,
+    tracks: bool,
+) {
+    use cityloom_streetsmodel::street::{ReadLane, RoadSide};
     let source = street.segments[0].source.as_mut().unwrap();
     source.side = RoadSide::Right;
     source.lanes = vec![ReadLane { kind, direction, width_mm: 2_000, buffer_type: None }];
     if tracks {
-        source.tracks = vec![cityloom_model::WayRef::new(9)];
+        source.tracks = vec![cityloom_streetsmodel::WayRef::new(9)];
     }
 }
 
 #[test]
 fn a_separately_mapped_sidewalk_is_said_to_be_drawn_beside_the_road() {
-    let separate =
-        |street: &mut crate::street::model::Street| read_at_the_right(street, cityloom_model::LaneKind::Sidewalk, cityloom_model::Direction::Both, false);
+    let separate = |street: &mut crate::street::model::Street| {
+        read_at_the_right(street, cityloom_streetsmodel::LaneKind::Sidewalk, cityloom_streetsmodel::Direction::Both, false)
+    };
     let (s, uid) = sourced_street(Locale::En, Some(&[("sidewalk:right", "separate")]), separate);
     let h = osm_html(&s, uid);
     assert!(h.contains("the sidewalk is mapped as a way of its own; the importer still draws it beside the road."), "{h}");
@@ -643,7 +649,9 @@ fn a_separately_mapped_sidewalk_is_said_to_be_drawn_beside_the_road() {
 
 #[test]
 fn a_two_way_track_is_said_to_be_a_way_that_runs_both_ways() {
-    let both = |street: &mut crate::street::model::Street| read_at_the_right(street, cityloom_model::LaneKind::Bike, cityloom_model::Direction::Both, true);
+    let both = |street: &mut crate::street::model::Street| {
+        read_at_the_right(street, cityloom_streetsmodel::LaneKind::Bike, cityloom_streetsmodel::Direction::Both, true)
+    };
     let (s, uid) = sourced_street(Locale::En, Some(&[("highway", "residential")]), both);
     let h = osm_html(&s, uid);
     assert!(h.contains("runs both ways (a cycleway") && h.contains("so the importer read cycleway:right:oneway as no."), "{h}");

@@ -2139,7 +2139,7 @@ mod tests {
     use crate::shared::i18n::Locale;
     use crate::shared::ports::{FakeMapper, MapCall, MapEvent, MemoryStorage, Ports, RecordingAnnouncer, RecordingNavigator, Storage, test_ports};
     use crate::shared::said::say_now;
-    use cityloom_model::{
+    use cityloom_streetsmodel::{
         Control, Direction, Edge, Junction, Lane, LaneKind, Network, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone,
     };
 
@@ -2798,7 +2798,7 @@ mod tests {
         let area = Area::new("Bendville", 45.5, -73.6);
         let stored = CityStore::for_area(storage.clone(), area.clone());
         // kept as this build's tiles make it, so what `before` writes is fresh
-        assert!(stored.keep_network_from(&network, Some(&cityloom_model::with_importer("test"))));
+        assert!(stored.keep_network_from(&network, Some(&cityloom_streetsmodel::with_importer("test"))));
         before(&stored);
         assert!(CityStore::choose(&*storage, &area));
         let (mapper, navigator) = (Rc::new(FakeMapper::default()), Rc::new(RecordingNavigator::default()));

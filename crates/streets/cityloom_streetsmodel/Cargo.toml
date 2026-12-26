@@ -1,5 +1,5 @@
 [package]
-name = "cityloom_model"
+name = "cityloom_streetsmodel"
 version = "0.1.0"
 edition = "2024"
 description = "The plain street network that cityloom_streetmodel_builder's importer produces and the editor reads, and the street as the city keeps it."

@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use cityloom_model::Network;
+use cityloom_streetsmodel::Network;
 
 use crate::city::store::{AREA_KEY, CityStore};
 use crate::shared::area::{Area, default_area};
@@ -11,7 +11,7 @@ use crate::shared::ports::{MemoryStorage, Storage, test_ports};
 /// Keeps `network` as the tiles of this build's importer make it (a checksum with its `+i<N>`), so a record
 /// written over it is fresh.
 fn fresh(store: &CityStore, network: &Network) -> bool {
-    store.keep_network_from(network, Some(&cityloom_model::with_importer("test")))
+    store.keep_network_from(network, Some(&cityloom_streetsmodel::with_importer("test")))
 }
 
 /// Root storage listing one project, `p1`, whose record names the area `area` (an `Area::to_query`, or anything);
@@ -31,7 +31,7 @@ fn mile_end() -> Area {
 }
 
 fn tiny_network() -> Network {
-    use cityloom_model::{Control, Direction, Edge, Junction, Lane, LaneKind, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone};
+    use cityloom_streetsmodel::{Control, Direction, Edge, Junction, Lane, LaneKind, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone};
     let node = |id: u32, x_m, junction| Junction {
         id: NodeId(id),
         provenance: Provenance::of_nodes([NodeRef::new(id as i64)]),

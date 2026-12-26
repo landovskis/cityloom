@@ -141,7 +141,7 @@ def risky(editors: Tuple[str, ...]) -> Tuple[Tuple[str, str], ...]:
         ),
         # Their code runs in the deploy job, while it holds RAILWAY_TOKEN.
         ("crates/streets/cityloom_streetmodel_builder/**", _DEPLOYMENT),
-        ("crates/cityloom_model/**", _DEPLOYMENT),
+        ("crates/streets/cityloom_streetsmodel/**", _DEPLOYMENT),
         ("**/node_modules/**", _DEPENDENCIES),
         ("web/vendor/**", _DEPENDENCIES),
         ("web/pkg/**", "what the build makes"),

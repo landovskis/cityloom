@@ -2,10 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use cityloom_model::street::{
+use cityloom_streetsmodel::street::{
     PieceSource, bike_curbs, class_of, has_empty_buffer, lanes_before_buffers, legacy_pieces, one_way_bike_lanes, piece_sources, pieces, refs,
 };
-use cityloom_model::{Control, Lane, Network, NodeId, Point, Road, RoadType, SourceWay};
+use cityloom_streetsmodel::{Control, Lane, Network, NodeId, Point, Road, RoadType, SourceWay};
 
 use super::model::{City, EdgeDef, Layout, NodeDef};
 use crate::junction::model::{ALL_WAY_STOP, MAX_ARMS, MIN_ARMS, PRIORITY, SIGNAL, UNCONTROLLED};
@@ -229,7 +229,7 @@ impl Layout {
 
 #[cfg(test)]
 mod tests {
-    use cityloom_model::{
+    use cityloom_streetsmodel::{
         BufferType, Control, Direction, Edge, Junction, Lane, LaneKind, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone,
     };
 
@@ -800,7 +800,7 @@ mod tests {
         let mut net = star(&[(200.0, 0.0)]);
         net.roads[0].zones = vec![
             Zone { speed_kmh: Some(30), ..Zone::whole(two_lanes()) },
-            Zone { from: cityloom_model::Coordinate::new(second_m), speed_kmh: Some(40), lanes: four_lanes() },
+            Zone { from: cityloom_streetsmodel::Coordinate::new(second_m), speed_kmh: Some(40), lanes: four_lanes() },
         ];
         net
     }
@@ -935,7 +935,7 @@ mod tests {
         lane_less.roads[0].zones[1].lanes.clear();
         // two starts under a millimetre apart: the same start once rounded
         let mut crowded = zoned_road(80.0);
-        crowded.roads[0].zones.push(Zone { from: cityloom_model::Coordinate::new(80.0002), speed_kmh: Some(50), lanes: two_lanes() });
+        crowded.roads[0].zones.push(Zone { from: cityloom_streetsmodel::Coordinate::new(80.0002), speed_kmh: Some(50), lanes: two_lanes() });
         for net in [lane_less, crowded] {
             let street = &Layout::from_network(&net, "x").edges[0].section;
             assert!(street.zones.is_empty(), "{:?}", street.zones);
@@ -996,7 +996,7 @@ mod tests {
             ];
             let mut net = two_way_road(vec![Zone::whole(lanes)]);
             let tags = [("cycleway:right:separation".to_string(), separation.to_string())].into();
-            net.ways = vec![cityloom_model::SourceWay { id: 100, version: None, tags }];
+            net.ways = vec![cityloom_streetsmodel::SourceWay { id: 100, version: None, tags }];
             let street = section_of(&net);
             let editor = crate::street::model::Editor::from_street(&street, &street, 0);
             let v = editor.view();
@@ -1026,7 +1026,7 @@ mod tests {
 
     #[test]
     fn a_merged_divided_street_s_median_names_no_way() {
-        use cityloom_model::street::RoadSide;
+        use cityloom_streetsmodel::street::RoadSide;
         let median = Lane { buffer_type: Some(BufferType::Verge), ..lane(LaneKind::Buffer, Direction::Forward, 3.0) };
         let lanes = vec![
             on_ways(&[0], lane(LaneKind::Driving, Direction::Backward, 3.3)),
@@ -1044,7 +1044,7 @@ mod tests {
 
     #[test]
     fn an_imported_street_is_read_with_sources_and_each_piece_names_its_lanes_and_ways() {
-        use cityloom_model::street::RoadSide;
+        use cityloom_streetsmodel::street::RoadSide;
         let street = section_of(&crossing_with_ways());
         assert!(street.pieces_sourced);
         assert_eq!(street.segments.len(), 4);
@@ -1109,7 +1109,7 @@ mod tests {
     #[test]
     fn a_road_whose_blocks_differ_only_in_their_ways_is_a_street_of_one_section() {
         let block = |from_m: f64, way: u32| Zone {
-            from: cityloom_model::Coordinate::new(from_m),
+            from: cityloom_streetsmodel::Coordinate::new(from_m),
             speed_kmh: Some(30),
             lanes: vec![on_ways(&[way], lane(LaneKind::Driving, Direction::Backward, 3.0)), on_ways(&[way], lane(LaneKind::Driving, Direction::Forward, 3.0))],
         };
@@ -1128,7 +1128,7 @@ mod tests {
             ])
         };
         let second = Zone {
-            from: cityloom_model::Coordinate::new(80.0),
+            from: cityloom_streetsmodel::Coordinate::new(80.0),
             speed_kmh: Some(40),
             lanes: vec![on_ways(&[1], lane(LaneKind::Driving, Direction::Backward, 3.4)), on_ways(&[1], lane(LaneKind::Driving, Direction::Forward, 3.4))],
         };
@@ -1157,7 +1157,7 @@ mod tests {
 
     #[test]
     fn a_bike_lane_from_a_track_carries_the_tracks_way() {
-        use cityloom_model::SourceWay;
+        use cityloom_streetsmodel::SourceWay;
         let track = Lane { tracks: vec![9001], ..on_ways(&[0], lane(LaneKind::Bike, Direction::Forward, 1.8)) };
         let mut net = two_way_road(vec![Zone::whole(vec![track, on_ways(&[0], lane(LaneKind::Driving, Direction::Forward, 3.3))])]);
         net.ways = vec![SourceWay { id: 9001, version: Some(3), tags: Default::default() }];

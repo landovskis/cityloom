@@ -9,7 +9,7 @@ description = "CityLoom's data preparation: the .citymodel area archive (library
 default = ["cli"]
 cli = ["import", "dep:ureq", "dep:clap", "dep:ctrlc", "dep:toml"]
 # The importer, which makes the network tiles, and a region's places and their cuts.
-import = ["dep:geom", "dep:cityloom_model", "dep:osmpbf", "dep:roxmltree", "dep:country-boundaries", "dep:flate2", "dep:serde", "dep:serde_json"]
+import = ["dep:geom", "dep:cityloom_streetsmodel", "dep:osmpbf", "dep:roxmltree", "dep:country-boundaries", "dep:flate2", "dep:serde", "dep:serde_json"]
 
 [[bin]]
 name = "cityloom_streetmodel_builder"
@@ -28,7 +28,7 @@ ctrlc = { version = "3.5.4", optional = true }
 # A city's config, `cities/<id>.toml`.
 toml = { version = "1.2.1", optional = true, default-features = false, features = ["parse", "serde"] }
 serde = { version = "1.0.230", optional = true, features = ["derive"] }
-cityloom_model = { path = "../../cityloom_model", optional = true }
+cityloom_streetsmodel = { path = "../cityloom_streetsmodel", optional = true }
 geom = { git = "https://github.com/a-b-street/geom", version = "0.1.0", optional = true }
 # The two formats of an OpenStreetMap file.
 osmpbf = { version = "0.3.8", optional = true }

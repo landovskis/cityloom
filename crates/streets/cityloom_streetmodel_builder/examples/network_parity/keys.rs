@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use cityloom_city::city::model::City;
-use cityloom_model::{Network, NodeId};
+use cityloom_streetsmodel::{Network, NodeId};
 
 use crate::diff::{Difference, Kind};
 
@@ -174,7 +174,7 @@ mod tests {
         // the junction takes in one more node, of a larger id: its key, the smallest, stays and its place does not
         let mut after = crossing();
         let junction = after.junctions.iter_mut().find(|j| j.junction && after.roads.iter().filter(|r| r.edge.from == j.id || r.edge.to == j.id).count() > 2);
-        let node = cityloom_model::NodeRef::new(i64::MAX);
+        let node = cityloom_streetsmodel::NodeRef::new(i64::MAX);
         junction.expect("the streets cross").provenance.refs.push(node.into());
         let found = differences(&crossing(), &after);
         assert!(found.iter().any(|d| d.kind == Kind::KeyMoved && d.place.starts_with('n')), "{found:?}");

@@ -15,9 +15,9 @@ pub struct Bounds {
 }
 
 impl Bounds {
-    /// The same box as a `cityloom_model::Frame`.
-    pub fn frame(&self) -> cityloom_model::Frame {
-        cityloom_model::Frame { south: self.south, west: self.west, north: self.north, east: self.east }
+    /// The same box as a `cityloom_streetsmodel::Frame`.
+    pub fn frame(&self) -> cityloom_streetsmodel::Frame {
+        cityloom_streetsmodel::Frame { south: self.south, west: self.west, north: self.north, east: self.east }
     }
 
     /// The box `half_m` metres either way of a point.

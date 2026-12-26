@@ -11,7 +11,7 @@ use crate::shared::i18n::Args;
 use crate::shared::said::{Arg, Said, say};
 use crate::street::vm::osm_source::{OsmSource, Read, WayShown, WayTags, WidthRead};
 use crate::street::vm::watch::SheetWatch;
-use cityloom_model::street::Rewrite;
+use cityloom_streetsmodel::street::Rewrite;
 
 /// The section of piece `uid`.
 pub fn osm_source_section(w: SheetWatch, uid: u32) -> impl IntoView {

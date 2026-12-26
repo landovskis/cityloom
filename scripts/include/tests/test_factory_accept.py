@@ -137,7 +137,7 @@ class Scope(unittest.TestCase):
             ".github/workflows/images.yml",
             "railway.toml",
             ".railwayignore",
-            "crates/cityloom_model/Cargo.toml",
+            "crates/streets/cityloom_streetsmodel/Cargo.toml",
         ]:
             with self.subTest(path):
                 self.assert_refused(edited(path), path)
@@ -213,8 +213,8 @@ class Scope(unittest.TestCase):
         for path in [
             "crates/streets/cityloom_streetmodel_builder/src/lib.rs",
             "crates/streets/cityloom_streetmodel_builder/tests/importer/a.osm",
-            "crates/cityloom_model/src/catalogue.rs",
-            "crates/cityloom_model/tests/import.rs",
+            "crates/streets/cityloom_streetsmodel/src/catalogue.rs",
+            "crates/streets/cityloom_streetsmodel/tests/import.rs",
         ]:
             for variant in (path, path.swapcase()):
                 with self.subTest(variant):
@@ -327,7 +327,7 @@ class Scope(unittest.TestCase):
         self.assert_refused_by_its_own_rule([f"{SRC}/project/migrate/mod.rs"])
 
     def test_another_crates_version_alone_still_refuses(self) -> None:
-        path = "crates/cityloom_model/Cargo.toml"
+        path = "crates/streets/cityloom_streetsmodel/Cargo.toml"
         self.assert_refused({path: ('version = "0.1.0"\n', 'version = "0.2.0"\n')}, path)
 
     def test_a_path_with_a_control_character_refuses(self) -> None:

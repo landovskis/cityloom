@@ -770,7 +770,7 @@ mod tests {
     /// A browser holding project `p1`, whose record names Testville and whose storage has no area of its own, with the
     /// roads of a T junction (node 2) whose first arm is street 1, and the page at `path`.
     fn testville_in_p1(path: &str) -> shared::ports::TestPorts {
-        use cityloom_model::{
+        use cityloom_streetsmodel::{
             Control, Direction, Edge, Junction, Lane, LaneKind, Network, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone,
         };
         let node = |id: u32, x_m, y_m, junction| Junction {
@@ -814,7 +814,7 @@ mod tests {
         assert!(projects.put_raw(project::model::Project { area: area.to_query(), ..p }));
         let own = shared::scoped::in_project(t.ports.clone(), "p1").storage;
         // kept with the importer's version, so that a record written over these roads is read again
-        assert!(city::store::CityStore::for_area(own, area).keep_network_from(&network, Some(&cityloom_model::with_importer("testville"))));
+        assert!(city::store::CityStore::for_area(own, area).keep_network_from(&network, Some(&cityloom_streetsmodel::with_importer("testville"))));
         *t.page.path.borrow_mut() = path.into();
         t
     }

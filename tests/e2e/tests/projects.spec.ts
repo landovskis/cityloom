@@ -369,7 +369,7 @@ test.describe("a project in any town", () => {
   const DATE = "2026-04-23";
   const NEWER = "2026-10-01";
   const IMPORTER = /IMPORTER_VERSION: u32 = (\d+);/.exec(
-    readFileSync(new URL("../../../crates/cityloom_model/src/importer.rs", import.meta.url), "utf8"),
+    readFileSync(new URL("../../../crates/streets/cityloom_streetsmodel/src/importer.rs", import.meta.url), "utf8"),
   )![1];
 
   /** Serves the list of places, and holds each request of streets until the test answers it. */

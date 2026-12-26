@@ -7,13 +7,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use cityloom_model::{Frame, NetworkTile};
 use cityloom_streetmodel_builder::archive::read_index;
 use cityloom_streetmodel_builder::city::{self, City};
 use cityloom_streetmodel_builder::commands::{self, PackArgs};
 use cityloom_streetmodel_builder::metro_index::{Grid, index_json, short_checksum};
 use cityloom_streetmodel_builder::prepare::{self, PrepareArgs, PrepareJob};
 use cityloom_streetmodel_builder::tiles::{self, Margin, TilesJob};
+use cityloom_streetsmodel::{Frame, NetworkTile};
 use sha2::{Digest, Sha256};
 use support::{MONTREAL_GRID, MONTREAL_MARGIN, Reply, TESTVILLE, calls, city_named, fake_tool, quiet_progress, serve, write_city};
 use tempfile::TempDir;

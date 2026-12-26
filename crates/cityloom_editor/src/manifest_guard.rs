@@ -439,7 +439,10 @@ cityloom_street = { path = "crates/cityloom_street", features = ["testing"] }
 
     #[test]
     fn every_slice_may_depend_on_shared_which_depends_on_none() {
-        assert_eq!(of("sync", "[dependencies]\ncityloom_shared = \"1\"\ncityloom_model = \"1\"\ncityloom_report_pdf = \"1\"\n", &[]), Vec::<String>::new());
+        assert_eq!(
+            of("sync", "[dependencies]\ncityloom_shared = \"1\"\ncityloom_streetsmodel = \"1\"\ncityloom_report_pdf = \"1\"\n", &[]),
+            Vec::<String>::new()
+        );
         for on in ["sync", "editor"] {
             let found = of("shared", &format!("[dependencies]\ncityloom_{on} = \"1\"\n"), &[listed("shared", on)]);
             assert_eq!(

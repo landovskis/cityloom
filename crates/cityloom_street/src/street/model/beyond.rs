@@ -8,7 +8,7 @@ use super::StreetExt;
 use super::{Host, LENGTH_TOLERANCE_MM, Segment, Street, ZoneEnd, ZoneFrame, total, transition};
 use crate::shared::catalogue::is_roadway;
 use crate::shared::said::{Arg, Said};
-use cityloom_model::street::same_pieces;
+use cityloom_streetsmodel::street::same_pieces;
 
 /// A kind, and its span across each of the two sections a taper joins, where it has one.
 type SpanChange = (usize, Option<(i32, i32)>, Option<(i32, i32)>);

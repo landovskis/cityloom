@@ -11,7 +11,7 @@ use super::CalmingKind as Kind;
 use super::calming::CalmingKindExt;
 use super::zones::MIN_ZONE_MM;
 use super::{Arg, Editor, Pick, Said, Segment, Speed, snap};
-use cityloom_model::street::speed_in;
+use cityloom_streetsmodel::street::speed_in;
 
 /// The speed limit of a school zone, in kilometres an hour.
 pub const SCHOOL_KMH: u16 = 30;
@@ -178,7 +178,7 @@ mod tests {
         let s = e.snapshot();
         let sections = s.sections();
         assert_eq!((sections[0], sections[2]), (was.sections()[0], was.sections()[1]), "the rest of the pick is as it was");
-        assert!(!cityloom_model::street::same_pieces(sections[1], was.sections()[0]), "the school stretch has the template's pieces");
+        assert!(!cityloom_streetsmodel::street::same_pieces(sections[1], was.sections()[0]), "the school stretch has the template's pieces");
         assert_eq!(s.zones.iter().map(|z| z.speed).collect::<Vec<_>>(), [Speed::Undecided, Speed::Kmh(30), Speed::Undecided]);
         assert_eq!(s.speed, Speed::Kmh(50));
         assert_eq!(s.calming.len(), 1);

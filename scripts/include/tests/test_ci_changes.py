@@ -91,7 +91,7 @@ class EditorCrates(unittest.TestCase):
 
     def test_they_are_read_from_the_manifests_at_any_depth_and_sorted(self):
         with tempfile.TemporaryDirectory() as d:
-            root = manifests(Path(d), {"cityloom_records": MARKED, "a/group/cityloom_editor": MARKED, "cityloom_model": "[package]\n"})
+            root = manifests(Path(d), {"cityloom_records": MARKED, "a/group/cityloom_editor": MARKED, "cityloom_streetsmodel": "[package]\n"})
             self.assertEqual(ci_changes.editor_crates(root), ["cityloom_editor", "cityloom_records"])
             self.assertEqual(
                 ci_changes.editor_crate_folders(root),
@@ -122,9 +122,9 @@ class EditorCrates(unittest.TestCase):
                 {"name": "others", "args": "--workspace --exclude cityloom_editor --exclude cityloom_records"},
             ],
         )
-        s = ci_changes.Selection(editors=TWO_EDITORS, crates=["cityloom_model", "cityloom_records"], tiers=TIERS)
+        s = ci_changes.Selection(editors=TWO_EDITORS, crates=["cityloom_streetsmodel", "cityloom_records"], tiers=TIERS)
         self.assertEqual(
-            s.rust_parts, [{"name": "editor", "args": "-p cityloom_records"}, {"name": "others", "args": "-p cityloom_model"}]
+            s.rust_parts, [{"name": "editor", "args": "-p cityloom_records"}, {"name": "others", "args": "-p cityloom_streetsmodel"}]
         )
 
     def test_a_message_file_of_an_editor_crate_selects_every_editor_crate(self):
@@ -344,7 +344,7 @@ class Crates(unittest.TestCase):
     def test_the_dependents_are_read_from_the_manifests(self):
         d = ci_changes.crate_dependents()
         self.assertEqual(
-            d["cityloom_model"],
+            d["cityloom_streetsmodel"],
             {"cityloom_city", "cityloom_editor", "cityloom_restriction", "cityloom_server", "cityloom_shared", "cityloom_street", "cityloom_streetmodel_builder"},
             "the crates that name it as a path dependency",
         )
@@ -730,7 +730,7 @@ def unhashed(sources: list[str]) -> list[str]:
         uses = r"(?m)^[ \t]*(?:pub(?:\([^)]*\))?\s+)?use\s+([^;]+);"
         rest = re.sub(uses, "", text)
         paths = [path for tree in re.findall(uses, text) for path in use_paths(tree)]
-        paths += [tuple(path.split("::")) for path in re.findall(r"\b(?:crate|super|cityloom_model)::\w+(?:::\w+)*", rest)]
+        paths += [tuple(path.split("::")) for path in re.findall(r"\b(?:crate|super|cityloom_streetsmodel)::\w+(?:::\w+)*", rest)]
         # `importer::{self}` imports the module by its name, so `self` goes before the names are looked for.
         paths = [path[:1] + tuple(name for name in path[1:] if name != "self") for path in paths]
         # A module imported by its name is used through it: `use crate::commands;`, then `commands::now()`.
@@ -738,7 +738,7 @@ def unhashed(sources: list[str]) -> list[str]:
             paths += [("crate", module, item) for item in re.findall(rf"(?<![\w:]){module}::(\w+|\*)", rest)]
         for path in paths:
             root, names = path[0], path[1:]
-            if root == "cityloom_model":
+            if root == "cityloom_streetsmodel":
                 model.update(names[:1])
             elif root in ("crate", "super") and names:
                 used.setdefault(names[0], set()).update(names[1:2])
@@ -761,7 +761,7 @@ def unhashed(sources: list[str]) -> list[str]:
     new += [f"importer::{item}" for item in used.get("importer", ()) if not re.search(definition.format(re.escape(item)), importer)]
     new += [f"commands::{item}" for item in used.get("commands", set()) - {"repo_root", "absolute"}]
     # Road is hashed (road.rs); Frame is four numbers.
-    new += [f"cityloom_model::{item}" for item in model - {"Frame", "Road"}]
+    new += [f"cityloom_streetsmodel::{item}" for item in model - {"Frame", "Road"}]
     return [f"{name} is new: put its file in the places' cache key (postsubmit.yml), or list it in unhashed() with why it decides no place"
             for name in sorted(new)]
 
@@ -1329,7 +1329,7 @@ class Pipelines(unittest.TestCase):
         self.assertEqual(unhashed([(src / name).read_text(encoding="utf-8") for name in ("places.rs", "region.rs")]), [])
 
     # What places.rs and region.rs use today, in one made-up source that each case below adds to.
-    KNOWN = ("use cityloom_model::{Frame, Road};\n"
+    KNOWN = ("use cityloom_streetsmodel::{Frame, Road};\n"
              "use crate::importer::OFF_ROAD_HIGHWAYS;\n"
              "use crate::{archive::is_area, city, commands, metro_index::Grid, places, prepare, progress, replication, tiles};\n"
              "fn f() { commands::repo_root(); commands::absolute(p); }\n")
@@ -1359,7 +1359,7 @@ class Pipelines(unittest.TestCase):
             ("use crate::{places, importer::{self}};\nfn g() { importer::blocks::run(); }", "importer::blocks"),
             ("fn g() { commands::source_time(e, o); }", "commands::source_time"),
             ("use crate::commands::now;", "commands::now"),
-            ("use cityloom_model::{Road,\n    Network};", "cityloom_model::Network"),
+            ("use cityloom_streetsmodel::{Road,\n    Network};", "cityloom_streetsmodel::Network"),
             ("#[cfg(test)]\nfn helper() {}\nuse crate::download;", "download"),
         ):
             with self.subTest(form):

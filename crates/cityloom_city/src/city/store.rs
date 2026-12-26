@@ -5,7 +5,7 @@
 
 use std::rc::Rc;
 
-use cityloom_model::{Network, SourceWay};
+use cityloom_streetsmodel::{Network, SourceWay};
 
 use crate::city::edits::{self, DAMAGED_KEY, Document, Draft, EDITS_KEY, Edits, JUNCTIONS, JunctionRecord, STREETS, StreetRecord};
 use crate::city::model::{City, Layout};
@@ -139,9 +139,9 @@ impl CityStore {
     fn importer(&self) -> Option<u32> {
         #[cfg(any(test, feature = "testing"))]
         if self.sample {
-            return Some(cityloom_model::IMPORTER_VERSION);
+            return Some(cityloom_streetsmodel::IMPORTER_VERSION);
         }
-        cityloom_model::importer_of(&self.checksum()?)
+        cityloom_streetsmodel::importer_of(&self.checksum()?)
     }
 
     /// Keeps the roads around the area (`[lon, lat]` lines, each coordinate to six decimals) with `checksum`, the one
@@ -455,7 +455,7 @@ mod tests {
     /// Keeps `network` as the tiles of this build's importer make it (a checksum with its `+i<N>`), so a record
     /// written over it is fresh.
     fn fresh(store: &CityStore, network: &Network) -> bool {
-        store.keep_network_from(network, Some(&cityloom_model::with_importer("test")))
+        store.keep_network_from(network, Some(&cityloom_streetsmodel::with_importer("test")))
     }
 
     fn store() -> (CityStore, Rc<crate::shared::ports::MemoryStorage>) {
@@ -608,7 +608,7 @@ mod tests {
 
     #[test]
     fn a_street_written_back_keeps_its_pieces_sources() {
-        use cityloom_model::street::{PieceSource, RoadSide};
+        use cityloom_streetsmodel::street::{PieceSource, RoadSide};
         let (store, storage) = store();
         let source = PieceSource {
             kind: 0,
@@ -954,7 +954,9 @@ mod tests {
     }
 
     fn tiny_network() -> Network {
-        use cityloom_model::{Control, Direction, Edge, Junction, Lane, LaneKind, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone};
+        use cityloom_streetsmodel::{
+            Control, Direction, Edge, Junction, Lane, LaneKind, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone,
+        };
         let node = |id: u32, x_m, junction| Junction {
             id: NodeId(id),
             provenance: Provenance::of_nodes([NodeRef::new(id as i64)]),
@@ -984,7 +986,7 @@ mod tests {
     /// `tiny_network` with a sidewalk and a 0.1 m curb on each side. `legacy` makes the curb as importer version 4 did:
     /// a lane of its own that the catalogue makes a 600 mm median.
     fn curbed_network(legacy: bool) -> Network {
-        use cityloom_model::{BufferType, Direction, Lane, LaneKind};
+        use cityloom_streetsmodel::{BufferType, Direction, Lane, LaneKind};
         let mut network = tiny_network();
         let curb = Lane {
             tracks: Vec::new(),
@@ -1029,7 +1031,7 @@ mod tests {
     /// `tiny_network` with a bike lane beside the road: one-way, 1.5 m, as a track mapped as ways of its own was
     /// read before those ways were fetched, or two-way, 3 m, as it is read now.
     fn network_with_bike_lane(two_way: bool) -> Network {
-        use cityloom_model::{Direction, Lane, LaneKind};
+        use cityloom_streetsmodel::{Direction, Lane, LaneKind};
         let mut network = tiny_network();
         let bike = Lane {
             tracks: Vec::new(),
@@ -1065,7 +1067,7 @@ mod tests {
     /// importer version 15 did (`before`: a lane for nobody, of any width) or as it is now: a painted buffer, or
     /// nothing where the width is 0.
     fn network_with_buffers(left_m: f64, right_m: f64, before: bool) -> Network {
-        use cityloom_model::{BufferType, Direction, Lane, LaneKind, SourceWay};
+        use cityloom_streetsmodel::{BufferType, Direction, Lane, LaneKind, SourceWay};
         let mut network = tiny_network();
         let lane = |kind, width_m, buffer_type| Lane {
             tracks: Vec::new(),
@@ -1183,7 +1185,7 @@ mod tests {
 
     #[test]
     fn a_street_only_looked_at_whose_zones_only_the_curb_tells_apart_is_not_an_edit() {
-        use cityloom_model::{Coordinate, Zone};
+        use cityloom_streetsmodel::{Coordinate, Zone};
         // posts beside the bike lanes of the first half only, so that the curb alone tells the halves apart
         let (ports, _, _) = test_ports();
         let area = CityStore::for_area(ports.storage.clone(), Area::new("Testville", 1.0, 2.0));
@@ -1192,7 +1194,7 @@ mod tests {
         let mut painted = road.base_lanes().to_vec();
         painted.iter_mut().for_each(|l| l.ways = vec![1]);
         let half = road.length_m() / 2.0;
-        road.provenance.refs.push(cityloom_model::OsmRef::Way(cityloom_model::WayRef::new(8)));
+        road.provenance.refs.push(cityloom_streetsmodel::OsmRef::Way(cityloom_streetsmodel::WayRef::new(8)));
         road.zones.push(Zone { from: Coordinate::new(half), lanes: painted, ..road.zones[0].clone() });
         now.ways[0].tags = [("cycleway:both:separation".to_string(), "flex_post".to_string())].into();
         assert!(fresh(&area, &now));
@@ -1489,7 +1491,7 @@ mod tests {
         let mut network = tiny_network();
         // a second road of the same way between the same two nodes, along the same line: nothing tells them apart
         let mut twin = network.roads[0].clone();
-        twin.edge.id = cityloom_model::RoadId(2);
+        twin.edge.id = cityloom_streetsmodel::RoadId(2);
         network.roads.push(twin);
         fresh(&area, &network);
         let street = area.open().view(0).edges[0].uid;
@@ -1864,19 +1866,19 @@ mod tests {
     }
 
     /// Three streets that meet at one junction, run by `control`.
-    fn meeting_network(control: cityloom_model::Control) -> Network {
+    fn meeting_network(control: cityloom_streetsmodel::Control) -> Network {
         let mut n = tiny_network();
         let road = n.roads[0].clone();
         for (id, x, y) in [(3, -100.0, 0.0), (4, 0.0, -100.0)] {
             let mut end = n.junctions[1].clone();
-            end.id = cityloom_model::NodeId(id);
-            end.provenance = cityloom_model::Provenance::of_nodes([cityloom_model::NodeRef::new(id as i64)]);
-            end.position = cityloom_model::Point::new(x, y);
+            end.id = cityloom_streetsmodel::NodeId(id);
+            end.provenance = cityloom_streetsmodel::Provenance::of_nodes([cityloom_streetsmodel::NodeRef::new(id as i64)]);
+            end.position = cityloom_streetsmodel::Point::new(x, y);
             n.junctions.push(end);
             let mut arm = road.clone();
-            arm.edge = cityloom_model::Edge { id: cityloom_model::RoadId(id), to: cityloom_model::NodeId(id), ..road.edge };
-            arm.provenance = cityloom_model::Provenance::of_ways([cityloom_model::WayRef::new(id as i64 * 10)]);
-            arm.points[1] = cityloom_model::Point::new(x, y);
+            arm.edge = cityloom_streetsmodel::Edge { id: cityloom_streetsmodel::RoadId(id), to: cityloom_streetsmodel::NodeId(id), ..road.edge };
+            arm.provenance = cityloom_streetsmodel::Provenance::of_ways([cityloom_streetsmodel::WayRef::new(id as i64 * 10)]);
+            arm.points[1] = cityloom_streetsmodel::Point::new(x, y);
             n.roads.push(arm);
         }
         n.junctions[0].junction = true;
@@ -1889,7 +1891,7 @@ mod tests {
         use crate::junction::model::{ALL_WAY_STOP, PRIORITY};
         let (ports, _, _storage) = test_ports();
         let area = CityStore::for_area(ports.storage, Area::new("Testville", 1.0, 2.0));
-        assert!(area.keep_network_from(&meeting_network(cityloom_model::Control::Signs), Some("ab12+i16")));
+        assert!(area.keep_network_from(&meeting_network(cityloom_streetsmodel::Control::Signs), Some("ab12+i16")));
         let node = area.open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
         let id = area.change_junction_scenarios(node, |s, base| s.create("Raised", base.clone())).unwrap();
         let controls = || {
@@ -1899,7 +1901,7 @@ mod tests {
         };
         assert_eq!(controls(), (ALL_WAY_STOP, ALL_WAY_STOP, 0));
 
-        assert!(fresh(&area, &meeting_network(cityloom_model::Control::None)));
+        assert!(fresh(&area, &meeting_network(cityloom_streetsmodel::Control::None)));
         assert_eq!(controls(), (PRIORITY, PRIORITY, 0));
         area.change_junction_scenarios(node, |s, _| s.rename(id, "Raised crossing")).unwrap();
         assert_eq!(controls(), (PRIORITY, PRIORITY, 0), "written with this build's stamp, it is today's in both designs");
@@ -1915,17 +1917,17 @@ mod tests {
             let n = v.nodes.iter().find(|n| n.junction).unwrap();
             (n.uid, n.edited, n.control)
         };
-        assert!(fresh(&area, &meeting_network(cityloom_model::Control::None)));
+        assert!(fresh(&area, &meeting_network(cityloom_streetsmodel::Control::None)));
         let node = edited().0;
         let mut j = area.open().junction_editor(node, 0).unwrap();
         assert!(j.set_control(ALL_WAY_STOP));
         assert!(area.write_junction(node, j.snapshot()));
         assert!(edited().1);
         // the record comes to a device that still has the roads of importer 16, where a scenario is added to it
-        assert!(area.keep_network_from(&meeting_network(cityloom_model::Control::Signs), Some("ab12+i16")));
+        assert!(area.keep_network_from(&meeting_network(cityloom_streetsmodel::Control::Signs), Some("ab12+i16")));
         area.change_junction_scenarios(node, |s, base| s.create("Raised", base.clone())).unwrap();
-        assert_eq!(document(&storage).junctions.values().next().unwrap().import, Some(cityloom_model::IMPORTER_VERSION));
-        assert!(fresh(&area, &meeting_network(cityloom_model::Control::None)));
+        assert_eq!(document(&storage).junctions.values().next().unwrap().import, Some(cityloom_streetsmodel::IMPORTER_VERSION));
+        assert!(fresh(&area, &meeting_network(cityloom_streetsmodel::Control::None)));
         assert_eq!(edited(), (node, true, Some("jn-control-stop")));
     }
 

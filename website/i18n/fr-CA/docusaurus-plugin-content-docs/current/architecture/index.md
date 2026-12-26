@@ -198,7 +198,7 @@ Le navigateur exécute deux modules WebAssembly, tous deux pilotés par `wasm-bi
   simples (`cityloom_report`).
 
 Le réseau de rues d’une ville préparée l’est à l’avance, et non dans le navigateur : `cityloom_streetmodel_builder` importe une
-seule fois toute la région métropolitaine et découpe le réseau (`cityloom_model`) en tuiles JSON que l’éditeur
+seule fois toute la région métropolitaine et découpe le réseau (`cityloom_streetsmodel`) en tuiles JSON que l’éditeur
 télécharge et dans lesquelles il découpe un lieu. Les rues d’une autre ville sont importées par le serveur à la première
 demande, avec le même importateur. L’importateur a son propre lecteur de fichiers et ses propres règles pour les voies et
 pour la rencontre des rues. Il est derrière la fonctionnalité `import` de `cityloom_streetmodel_builder`, que le serveur
@@ -215,7 +215,7 @@ flowchart LR
   end
   ui[cityloom_ui]
   report[cityloom_report]
-  model[cityloom_model]
+  model[cityloom_streetsmodel]
   builder[cityloom_streetmodel_builder]
   server[cityloom_server]
   transit[cityloom_transitmodel]

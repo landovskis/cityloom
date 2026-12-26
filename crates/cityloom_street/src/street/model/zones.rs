@@ -312,7 +312,7 @@ mod tests {
     use crate::street::model::Segment;
     use crate::street::model::Street;
     use crate::street::model::StreetExt;
-    use cityloom_model::street::flip;
+    use cityloom_streetsmodel::street::flip;
 
     fn sample() -> Street {
         Street::sample(0, Side::Right)

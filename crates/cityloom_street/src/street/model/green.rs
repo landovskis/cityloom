@@ -8,7 +8,7 @@
 
 use super::stop::StopExt;
 use super::{Green, GreenKind, TreeSize};
-use cityloom_model::street::sort_green;
+use cityloom_streetsmodel::street::sort_green;
 use serde::Serialize;
 
 use super::curb::{CurbRefusal, Failure, check_rows};

@@ -165,9 +165,9 @@ fn right_after_a_switch_undo_has_nothing_to_undo_and_start_over_touches_only_the
 /// network holding that way; a page opened over it.
 fn sourced_rig(tag: &str) -> (Rig, CityBinding, u32) {
     use crate::city::store::CityStore;
-    use cityloom_model::street::ReadWay;
-    use cityloom_model::street::{PieceSource, RoadSide};
-    use cityloom_model::{Network, SourceWay};
+    use cityloom_streetsmodel::street::ReadWay;
+    use cityloom_streetsmodel::street::{PieceSource, RoadSide};
+    use cityloom_streetsmodel::{Network, SourceWay};
     let (ports, said, storage, time) = test_ports_with_time();
     let store = CityStore::sample(ports.storage.clone());
     let edge = store.open().view(0).edges[0].uid;
@@ -206,7 +206,7 @@ fn the_section_reads_the_kept_networks_ways_once() {
     let (r, binding, uid) = sourced_rig("Main");
     assert_eq!(name_tag(r.vm.osm_source(uid)).as_deref(), Some("Main"));
     // the network goes: what the page read stays
-    assert!(binding.store.keep_network(&cityloom_model::Network::default()));
+    assert!(binding.store.keep_network(&cityloom_streetsmodel::Network::default()));
     assert_eq!(name_tag(r.vm.osm_source(uid)).as_deref(), Some("Main"));
     assert_eq!(r.vm.osm_source(uid + 1000), None, "no such piece");
 }

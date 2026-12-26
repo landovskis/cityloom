@@ -16,7 +16,7 @@ use super::stop_end::stop_gap_mm;
 use super::{Arg, Check, Content, Editor, SNAP_MM, Said, ZoneEnd, ZoneFrame, snap};
 use crate::shared::catalogue::{KINDS, Side, is_roadway};
 use crate::standards::model::{Field, figure_kmh, figure_mm};
-use cityloom_model::street::{max_kmh, speed_in};
+use cityloom_streetsmodel::street::{max_kmh, speed_in};
 
 pub use crate::standards::model::{
     CALMING_JUNCTION_CLEAR_MM, CALMING_STOP_CLEAR_MM, CHICANE_BUILDOUT_MM, CHICANE_GAP_MM, MAX_CHICANE_SPEED_KMH, MAX_TABLE_SPEED_KMH, MIN_FILTER_MM,

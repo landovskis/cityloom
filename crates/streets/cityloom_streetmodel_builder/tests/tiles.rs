@@ -3,9 +3,9 @@ mod support;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use cityloom_model::NetworkTile;
 use cityloom_streetmodel_builder::metro_index::{Grid, index_json, short_checksum};
 use cityloom_streetmodel_builder::tiles::{self, Extract, Margin, TilesJob};
+use cityloom_streetsmodel::NetworkTile;
 use sha2::{Digest, Sha256};
 use support::{MONTREAL_GRID, MONTREAL_MARGIN, calls, fake_tool, quiet_progress};
 

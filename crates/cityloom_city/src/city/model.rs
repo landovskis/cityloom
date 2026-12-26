@@ -318,7 +318,7 @@ fn recorded_street(today: &Street, street: Street) -> Street {
 }
 
 /// Whether `street` is `today`'s as it was imported before the curb of a bike lane was read
-/// (`cityloom_model::street::bike_curbs`), when every bike lane had one; never where that is what `today` is.
+/// (`cityloom_streetsmodel::street::bike_curbs`), when every bike lane had one; never where that is what `today` is.
 fn is_with_every_curb(today: &Street, street: &Street) -> bool {
     let mut before = today.clone();
     let mut given = false;
@@ -2263,14 +2263,14 @@ mod tests {
             if city.streets[&uid] != city.today_streets[&uid]
                 && let Some((key, record)) = city.street_record(uid)
             {
-                e.streets.insert(key, StreetRecord { import: Some(cityloom_model::IMPORTER_VERSION), ..record });
+                e.streets.insert(key, StreetRecord { import: Some(cityloom_streetsmodel::IMPORTER_VERSION), ..record });
             }
         }
         for (uid, state) in city.all_junctions() {
             if !same_junction(state, city.today_junction(uid).unwrap())
                 && let Some((key, record)) = city.junction_record(uid)
             {
-                e.junctions.insert(key, JunctionRecord { import: Some(cityloom_model::IMPORTER_VERSION), ..record });
+                e.junctions.insert(key, JunctionRecord { import: Some(cityloom_streetsmodel::IMPORTER_VERSION), ..record });
             }
         }
         e
@@ -2738,7 +2738,7 @@ mod tests {
         assert!(back.took_street(1).is_none());
         edits.streets.values_mut().for_each(|r| r.import = Some(10));
         assert_eq!(City::load(&edits).streets[&1], City::load(&edits).today_streets[&1]);
-        edits.streets.values_mut().for_each(|r| r.import = Some(cityloom_model::IMPORTER_VERSION));
+        edits.streets.values_mut().for_each(|r| r.import = Some(cityloom_streetsmodel::IMPORTER_VERSION));
         assert_eq!(City::load(&edits).streets, city.streets);
     }
 
@@ -2839,8 +2839,8 @@ mod tests {
     #[test]
     fn a_record_stamped_by_a_newer_importer_is_applied() {
         let (city, mut edits) = edited_city();
-        edits.streets.values_mut().for_each(|r| r.import = Some(cityloom_model::IMPORTER_VERSION + 1));
-        edits.junctions.values_mut().for_each(|r| r.import = Some(cityloom_model::IMPORTER_VERSION + 1));
+        edits.streets.values_mut().for_each(|r| r.import = Some(cityloom_streetsmodel::IMPORTER_VERSION + 1));
+        edits.junctions.values_mut().for_each(|r| r.import = Some(cityloom_streetsmodel::IMPORTER_VERSION + 1));
         let back = City::load(&edits);
         assert_eq!(back.streets, city.streets);
         assert!(back.took_junction(node_uid(1)).is_some());
@@ -3891,7 +3891,7 @@ mod tests {
         assert_eq!(city.streets[&2], today);
         let mut edits = Edits::new();
         let (key, mut record) = city.street_record(2).unwrap();
-        record.import = Some(cityloom_model::IMPORTER_VERSION);
+        record.import = Some(cityloom_streetsmodel::IMPORTER_VERSION);
         record.street = bad;
         edits.streets.insert(key, record);
         let back = City::load(&edits);

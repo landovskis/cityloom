@@ -3,7 +3,9 @@
 
 use std::rc::Rc;
 
-use cityloom_model::{Control, Direction, Edge, Junction, Lane, LaneKind, Network, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone};
+use cityloom_streetsmodel::{
+    Control, Direction, Edge, Junction, Lane, LaneKind, Network, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone,
+};
 
 use crate::city::projection::{self, Projection};
 use crate::city::store::CityStore;

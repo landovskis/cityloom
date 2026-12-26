@@ -5,7 +5,7 @@ pub mod city;
 pub mod commands;
 #[cfg(feature = "cli")]
 pub mod download;
-// OpenStreetMap to the plain street network (`cityloom_model`).
+// OpenStreetMap to the plain street network (`cityloom_streetsmodel`).
 #[cfg(feature = "import")]
 pub mod importer;
 pub mod metro_index;

@@ -183,7 +183,7 @@ The browser runs two WebAssembly modules, both driven by `wasm-bindgen`:
   (krilla) stays out of the editor's module. The editor hands it the report as plain data (`cityloom_report`).
 
 A city's street network is prepared ahead of time, not in the browser: `cityloom_streetmodel_builder` imports the whole
-metropolitan area once and cuts the network (`cityloom_model`) into JSON tiles that the editor fetches and cuts a place
+metropolitan area once and cuts the network (`cityloom_streetsmodel`) into JSON tiles that the editor fetches and cuts a place
 out of. A town's streets are imported by the server when first asked for, with the same importer. The importer has its
 own reader and its own rules for lanes and for how streets meet. It is behind the `import` feature of
 `cityloom_streetmodel_builder`, which the server uses, and never reaches the browser. The server, `cityloom_server`, is not built to WebAssembly.
@@ -201,7 +201,7 @@ flowchart LR
   end
   ui[cityloom_ui]
   report[cityloom_report]
-  model[cityloom_model]
+  model[cityloom_streetsmodel]
   builder[cityloom_streetmodel_builder]
   server[cityloom_server]
   transit[cityloom_transitmodel]

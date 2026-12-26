@@ -11,12 +11,12 @@ editor = true
 [features]
 # For the tests of the crates over this one, and only ever named in `[dev-dependencies]`: Bendville
 # (`restriction::fixtures`), the one-street city their restriction tests are written against.
-testing = ["dep:cityloom_model", "cityloom_city/testing"]
+testing = ["dep:cityloom_streetsmodel", "cityloom_city/testing"]
 
 [dependencies]
 cityloom_city = { path = "../cityloom_city" }
 # Only Bendville, behind `testing`, makes a network.
-cityloom_model = { path = "../cityloom_model", optional = true }
+cityloom_streetsmodel = { path = "../streets/cityloom_streetsmodel", optional = true }
 cityloom_shared = { path = "../cityloom_shared" }
 cityloom_street = { path = "../cityloom_street" }
 cityloom_sync = { path = "../cityloom_sync" }
@@ -25,7 +25,7 @@ serde_json.workspace = true
 
 [dev-dependencies]
 cityloom_city = { path = "../cityloom_city", features = ["testing"] }
-cityloom_model = { path = "../cityloom_model" }
+cityloom_streetsmodel = { path = "../streets/cityloom_streetsmodel" }
 cityloom_shared = { path = "../cityloom_shared", features = ["testing"] }
 cityloom_street = { path = "../cityloom_street", features = ["testing"] }
 cityloom_sync = { path = "../cityloom_sync", features = ["testing"] }

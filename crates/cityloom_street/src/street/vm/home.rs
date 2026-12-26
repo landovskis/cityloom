@@ -6,7 +6,7 @@ use crate::shared::ends::EndView;
 use crate::shared::scenarios::{ScenarioFailure, ScenarioStore};
 use crate::street::model::{Editor, Street};
 use crate::sync::model::Id;
-use cityloom_model::SourceWay;
+use cityloom_streetsmodel::SourceWay;
 
 /// The place of a city a street page edits.
 pub trait StreetHome: ScenarioStore {

@@ -1,7 +1,7 @@
 //! The cross-section editing model. Pure Rust, no browser types, so it is
 //! tested natively. All lengths are integer millimetres.
 //!
-//! The street itself, as OpenStreetMap can describe it, is `cityloom_model::street`, re-exported here: its pieces,
+//! The street itself, as OpenStreetMap can describe it, is `cityloom_streetsmodel::street`, re-exported here: its pieces,
 //! zones, speed limit and what stands along it. This module holds what the editor adds: the rules for changing it
 //! (`Editor`), the checks, the views and the words (`Said`). What the editor reads of a street beyond its data is
 //! `StreetExt`; the `…Ext` traits of the other types hold their thresholds and the keys of the messages that name them.
@@ -15,10 +15,10 @@ use serde::Serialize;
 
 use crate::shared::catalogue::{CURBS, DIRECTIONS, DirectionRule, KINDS, MATERIALS, Mode, PEDESTRIAN_KINDS, REGIONS, Side, StreetClass, class_key, kind_index};
 use crate::shared::provenance::OsmRef;
-pub use cityloom_model::street::{
+pub use cityloom_streetsmodel::street::{
     Calming, CalmingKind, Green, GreenKind, Instance, Piece, Segment, Speed, Stop, StopKind, Street, TreeSize, Use, Variant, Window, Zone, ZoneEnd, ZoneFrame,
 };
-use cityloom_model::street::{SLOT_MIN, settle_zones, settled_class, sort_green, speed_in, total, valid_window, window_mask};
+use cityloom_streetsmodel::street::{SLOT_MIN, settle_zones, settled_class, sort_green, speed_in, total, valid_window, window_mask};
 
 pub use crate::shared::said::{Arg, Said};
 
@@ -3278,8 +3278,8 @@ mod tests {
     }
 
     /// A source for a test piece: nothing but its width and direction matter.
-    fn source_of(kind: usize, width_mm: i32, direction: Option<usize>) -> cityloom_model::street::PieceSource {
-        use cityloom_model::street::{PieceSource, RoadSide};
+    fn source_of(kind: usize, width_mm: i32, direction: Option<usize>) -> cityloom_streetsmodel::street::PieceSource {
+        use cityloom_streetsmodel::street::{PieceSource, RoadSide};
         PieceSource {
             kind,
             read_width_mm: width_mm,

@@ -636,10 +636,10 @@ name = "cityloom_city"
 version = "0.0.0"
 dependencies = [
  "cityloom_junction",
- "cityloom_model",
  "cityloom_shared",
  "cityloom_standards",
  "cityloom_street",
+ "cityloom_streetsmodel",
  "cityloom_sync",
  "serde",
  "serde_json",
@@ -653,7 +653,6 @@ dependencies = [
  "base64 0.23.1",
  "cityloom_city",
  "cityloom_junction",
- "cityloom_model",
  "cityloom_report",
  "cityloom_report_pdf",
  "cityloom_restriction",
@@ -661,6 +660,7 @@ dependencies = [
  "cityloom_shell",
  "cityloom_standards",
  "cityloom_street",
+ "cityloom_streetsmodel",
  "cityloom_sync",
  "cityloom_ui 0.1.0",
  "cityloom_ui 0.6.0",
@@ -698,15 +698,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cityloom_model"
-version = "0.1.0"
-dependencies = [
- "proptest",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "cityloom_report"
 version = "0.1.0"
 dependencies = [
@@ -731,9 +722,9 @@ name = "cityloom_restriction"
 version = "0.0.0"
 dependencies = [
  "cityloom_city",
- "cityloom_model",
  "cityloom_shared",
  "cityloom_street",
+ "cityloom_streetsmodel",
  "cityloom_sync",
  "serde",
  "serde_json",
@@ -749,8 +740,8 @@ dependencies = [
  "axum-extra",
  "base64 0.23.1",
  "chrono",
- "cityloom_model",
  "cityloom_streetmodel_builder",
+ "cityloom_streetsmodel",
  "cityloom_transitmodel",
  "cityloom_transitmodel_builder",
  "cookie",
@@ -789,8 +780,8 @@ dependencies = [
 name = "cityloom_shared"
 version = "0.0.0"
 dependencies = [
- "cityloom_model",
  "cityloom_report",
+ "cityloom_streetsmodel",
  "cityloom_ui 0.6.0",
  "fluent-bundle",
  "fluent-syntax",
@@ -837,11 +828,11 @@ name = "cityloom_street"
 version = "0.0.0"
 dependencies = [
  "any_spawner",
- "cityloom_model",
  "cityloom_report",
  "cityloom_shared",
  "cityloom_shell",
  "cityloom_standards",
+ "cityloom_streetsmodel",
  "cityloom_sync",
  "cityloom_ui 0.1.0",
  "cityloom_ui 0.6.0",
@@ -859,8 +850,8 @@ version = "0.1.0"
 dependencies = [
  "cityloom_city",
  "cityloom_junction",
- "cityloom_model",
  "cityloom_shared",
+ "cityloom_streetsmodel",
  "clap",
  "country-boundaries",
  "ctrlc",
@@ -876,6 +867,15 @@ dependencies = [
  "thiserror 2.0.24",
  "toml",
  "ureq",
+]
+
+[[package]]
+name = "cityloom_streetsmodel"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

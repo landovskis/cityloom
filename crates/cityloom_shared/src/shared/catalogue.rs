@@ -1,7 +1,7 @@
-//! The catalogue of `cityloom_model`, and what the editor adds to it: the regions, the groups of the add menu and the
+//! The catalogue of `cityloom_streetsmodel`, and what the editor adds to it: the regions, the groups of the add menu and the
 //! keys of the messages that name its entries.
 
-pub use cityloom_model::catalogue::*;
+pub use cityloom_streetsmodel::catalogue::*;
 use serde::Serialize;
 
 /// A region carries the rules its streets share. For now that is which side

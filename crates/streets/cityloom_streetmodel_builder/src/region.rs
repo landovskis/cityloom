@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use cityloom_model::Frame;
+use cityloom_streetsmodel::Frame;
 use serde::Deserialize;
 
 use crate::archive::is_area;

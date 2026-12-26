@@ -6,7 +6,7 @@ cityloom_library(
     hub = "crates",
     deps = [
         "//crates/cityloom_junction:lib",
-        "//crates/cityloom_model:lib",
+        "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/cityloom_shared:lib",
         "//crates/cityloom_standards:lib",
         "//crates/cityloom_street:lib",
@@ -20,7 +20,7 @@ cityloom_library(
     hub = "crates_web",
     deps = [
         "//crates/cityloom_junction:web",
-        "//crates/cityloom_model:web",
+        "//crates/streets/cityloom_streetsmodel:web",
         "//crates/cityloom_shared:web",
         "//crates/cityloom_standards:web",
         "//crates/cityloom_street:web",
@@ -36,7 +36,7 @@ cityloom_library(
     hub = "crates",
     deps = [
         "//crates/cityloom_junction:testing",
-        "//crates/cityloom_model:lib",
+        "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/cityloom_shared:testing",
         "//crates/cityloom_standards:testing",
         "//crates/cityloom_street:testing",

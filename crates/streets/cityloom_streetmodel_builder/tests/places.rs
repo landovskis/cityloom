@@ -6,7 +6,6 @@ use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
 
-use cityloom_model::Frame;
 use cityloom_shared::shared::area::Bounds;
 use cityloom_streetmodel_builder::importer::import_whole;
 use cityloom_streetmodel_builder::metro_index::Grid;
@@ -14,6 +13,7 @@ use cityloom_streetmodel_builder::osm::{self, Element};
 use cityloom_streetmodel_builder::places::{self, HALF_M, Place, Places, Position};
 use cityloom_streetmodel_builder::progress::StepError;
 use cityloom_streetmodel_builder::region;
+use cityloom_streetsmodel::Frame;
 use serde_json::Value;
 use support::{TESTVILLE, calls, city_named, fake_tool, quiet_progress, write_city};
 

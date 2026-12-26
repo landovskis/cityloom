@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use cityloom_model::NetworkTile;
+use cityloom_streetsmodel::NetworkTile;
 use clap::{Args, Parser, Subcommand};
 
 use crate::archive::{self, PackInputs};

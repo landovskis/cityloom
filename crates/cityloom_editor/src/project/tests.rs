@@ -355,7 +355,7 @@ fn last_changed_counts_the_projects_own_record() {
 mod freed_streets {
     use std::rc::Rc;
 
-    use cityloom_model::Network;
+    use cityloom_streetsmodel::Network;
 
     use crate::city::store::CityStore;
     use crate::map::vm::MapVm;
@@ -1403,7 +1403,7 @@ mod context {
         assert!(look.storage.read_only());
         let city = CityStore::for_area(look.storage.clone(), default_area());
         assert!(!city.has_network());
-        assert!(city.keep_network_from(&cityloom_model::Network::default(), Some("sum")), "the roads are the person's cache");
+        assert!(city.keep_network_from(&cityloom_streetsmodel::Network::default(), Some("sum")), "the roads are the person's cache");
         assert!(CityStore::for_area(t.ports.storage.clone(), default_area()).has_network(), "kept for every project");
         assert_eq!(city.checksum().as_deref(), Some("sum"));
         GoalChoice::new(look.storage.clone()).set(Some(Goal::Buses));

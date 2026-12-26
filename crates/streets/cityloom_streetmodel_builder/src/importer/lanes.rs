@@ -27,7 +27,7 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::ops::Bound;
 
-use cityloom_model::{BufferType, Direction};
+use cityloom_streetsmodel::{BufferType, Direction};
 
 pub use rules::rules_of;
 

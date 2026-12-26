@@ -9,7 +9,7 @@ use crate::shared::scenarios::{Action, ScenarioFailure, ScenarioStore};
 use crate::street::StreetHome;
 use crate::street::model::Street;
 use crate::sync::model::{Id, Kind};
-use cityloom_model::SourceWay;
+use cityloom_streetsmodel::SourceWay;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Place {
