@@ -6,13 +6,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use cityloom_editor::city::edits::{self, Document, EDITS_KEY, Edits, JunctionRecord, StreetRecord};
-use cityloom_editor::city::model::CityView;
-use cityloom_editor::city::projection::Projection;
-use cityloom_editor::city::store::CityStore;
-use cityloom_editor::junction::model::RING_STEP_MM;
-use cityloom_editor::shared::area::Area;
-use cityloom_editor::shared::ports::{MemoryStorage, Storage};
+use cityloom_city::city::edits::{self, Document, EDITS_KEY, Edits, JunctionRecord, StreetRecord};
+use cityloom_city::city::model::{City, CityView, EdgeView, NodeView};
+use cityloom_city::city::projection::Projection;
+use cityloom_city::city::store::CityStore;
+use cityloom_junction::junction::model::RING_STEP_MM;
+use cityloom_shared::shared::area::Area;
+use cityloom_shared::shared::ports::{MemoryStorage, Storage};
 use cityloom_streetmodel_builder::importer::{Control, Network};
 
 /// The control of the node that stands for the OSM node `osm`.
@@ -24,7 +24,7 @@ pub fn control_at(net: &Network, osm: i64) -> Control {
 /// with the importer's version), so the records written over it are stamped and fresh.
 pub fn store_with(storage: &Rc<MemoryStorage>, area: Area, network: &Network) -> CityStore {
     let store = CityStore::for_area(storage.clone() as Rc<dyn Storage>, area);
-    assert!(store.keep_network_from(network, Some(&cityloom_model::with_importer("test"))));
+    assert!(store.keep_network_from(network, Some(&cityloom_streetsmodel::with_importer("test"))));
     store
 }
 
@@ -79,7 +79,7 @@ pub fn edit_everything(store: &CityStore, storage: &MemoryStorage) -> (Tally, Ta
         match city.street_record(e.uid) {
             Some((key, record)) => {
                 placed.streets.insert(key.clone(), e.shape_mm.iter().map(|p| at.lon_lat(p[0], p[1])).collect());
-                edits.streets.insert(key, StreetRecord { import: Some(cityloom_model::IMPORTER_VERSION), ..record });
+                edits.streets.insert(key, StreetRecord { import: Some(cityloom_streetsmodel::IMPORTER_VERSION), ..record });
                 written.0.push(e.uid);
             }
             None => streets.refused += 1,
@@ -92,7 +92,7 @@ pub fn edit_everything(store: &CityStore, storage: &MemoryStorage) -> (Tally, Ta
         match city.junction_record(n.uid) {
             Some((key, record)) => {
                 placed.junctions.insert(key.clone(), at.lon_lat(n.x_mm, n.y_mm));
-                edits.junctions.insert(key, JunctionRecord { import: Some(cityloom_model::IMPORTER_VERSION), ..record });
+                edits.junctions.insert(key, JunctionRecord { import: Some(cityloom_streetsmodel::IMPORTER_VERSION), ..record });
                 written.1.push(n.uid);
             }
             None => junctions.refused += 1,
@@ -199,14 +199,34 @@ pub fn followed(store: &CityStore, edits: &Edits, placed: &Placed) -> ([Follow; 
     let city = store.open();
     let view = city.view(0);
     let at = projection(store, &view);
+    let mut matched = Matched { city: &city, edits, placed, at, found: BTreeSet::new() };
     let mut out = [Follow::default(); 3];
-    let mut found = BTreeSet::new();
     for n in view.nodes.iter().filter(|n| n.junction) {
-        let Some((_, r)) = city.junction_record(n.uid) else { continue };
+        matched.junction(&mut out[0], n);
+    }
+    for e in &view.edges {
+        matched.street(&mut out, e);
+    }
+    (out, matched.found)
+}
+
+/// What the records are matched against, and the keys of those some place took rightly.
+struct Matched<'a> {
+    city: &'a City,
+    edits: &'a Edits,
+    placed: &'a Placed,
+    at: Projection,
+    found: BTreeSet<String>,
+}
+
+impl Matched<'_> {
+    fn junction(&mut self, follow: &mut Follow, n: &NodeView) {
+        let (city, edits, placed, at) = (self.city, self.edits, self.placed, &self.at);
+        let Some((_, r)) = city.junction_record(n.uid) else { return };
         let from: Vec<_> = edits.junctions.values().filter(|j| !j.nodes.is_disjoint(&r.nodes)).collect();
         if !from.is_empty() {
             let same = from.iter().any(|j| j.nodes == r.nodes && j.arm_streets.len() == r.arm_streets.len());
-            out[0].count(n.edited, same);
+            follow.count(n.edited, same);
         }
         if let Some(took) = city.took_junction(n.uid) {
             // the edit applied is the record's (its mark), and the record was made on this junction: of the same
@@ -216,15 +236,17 @@ pub fn followed(store: &CityStore, edits: &Edits, placed: &Placed) -> ([Follow; 
             let here = metres(at.lon_lat(n.x_mm, n.y_mm), placed.junctions[took]);
             let right = r.state.ring_extra_mm == record.state.ring_extra_mm
                 && (record.nodes == r.nodes || (!record.nodes.is_disjoint(&r.nodes) && here.0.hypot(here.1) < 3.0));
-            out[0].took += 1;
-            out[0].wrong += usize::from(!right);
+            follow.took += 1;
+            follow.wrong += usize::from(!right);
             if right {
-                found.insert(took.to_string());
+                self.found.insert(took.to_string());
             }
         }
     }
-    for e in &view.edges {
-        let Some((key, r)) = city.street_record(e.uid) else { continue };
+
+    fn street(&mut self, out: &mut [Follow; 3], e: &EdgeView) {
+        let (city, edits, placed, at) = (self.city, self.edits, self.placed, &self.at);
+        let Some((key, r)) = city.street_record(e.uid) else { return };
         let from: Vec<(&String, _)> = edits.streets.iter().filter(|(_, s)| !s.ways.is_disjoint(&r.ways) && !s.nodes.is_disjoint(&r.nodes)).collect();
         let cut = key.contains("~x") || from.iter().any(|(k, _)| k.contains("~x"));
         let kind = &mut out[if cut { 1 } else { 2 }];
@@ -245,7 +267,7 @@ pub fn followed(store: &CityStore, edits: &Edits, placed: &Placed) -> ([Follow; 
             kind.took += 1;
             kind.wrong += usize::from(!right);
             if right {
-                found.insert(took.to_string());
+                self.found.insert(took.to_string());
             }
             for (rival, _) in edits.streets.iter().filter(|(k, s)| *k != took && !s.ways.is_disjoint(&r.ways) && !s.nodes.is_disjoint(&record.nodes)) {
                 kind.rivals.1 += 1;
@@ -253,5 +275,4 @@ pub fn followed(store: &CityStore, edits: &Edits, placed: &Placed) -> ([Follow; 
             }
         }
     }
-    (out, found)
 }

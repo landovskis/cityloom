@@ -412,7 +412,7 @@ map-report-def-network = A check that looks across the whole network of streets 
 map-report-def-area = A traffic rule drawn over part of the city, such as car-free or a speed limit.
 map-report-def-placeholder = A figure that stands in for a real one until an authoritative source replaces it.
 map-report-appendix-credits = Credits
-map-report-credits-osm = The streets, lanes and junctions come from OpenStreetMap, © OpenStreetMap contributors, available under the Open Database Licence (opendatacommons.org/licenses/odbl). osm2streets (Apache License 2.0) turns the map data into streets and junctions.
+map-report-credits-osm = The streets, lanes and junctions come from OpenStreetMap, © OpenStreetMap contributors, available under the Open Database Licence (opendatacommons.org/licenses/odbl). How CityLoom turns the map data into streets and junctions was first osm2streets' (Apache License 2.0), and its lines are laid out with osm2streets' geometry library, geom (Apache License 2.0).
 map-report-credits-atlas = The transit priority measures follow the toolbox of the Transit Priority Atlas, published by the Marron Institute. CityLoom is not affiliated with or endorsed by the Atlas or the Marron Institute.
 map-report-credits-software = This report is written with krilla (MIT and Apache 2.0 licences) and set in Noto Sans, © The Noto Project Authors, under the SIL Open Font License 1.1. The full credits are on the application's Credits page.
 

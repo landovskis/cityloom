@@ -1,30 +1,32 @@
 {
-  "_comment": "The product's features, at the level a person tests by hand, so that a test can be mapped to the feature it covers (the test inventory, CLM-44). Each feature: a stable id; its name in English and in fr-CA; the pages of web/ it lives on (none for a feature with no page of its own); the slice of crates/cityloom_editor/src/ or the crate that owns it; the globs of its code, from the repository's root, so that a Rust test is mapped by its file; and the browser specs (tests/e2e/tests/<name>.spec.ts) that cover it. Every slice, every other crate, every page and every spec of tests/e2e/tiers.json belongs to at least one feature: scripts/include/tests/test_features.py (`just test-scripts`) fails otherwise, and when an id repeats, a name is missing, a glob matches no file or a spec does not exist. It also fails when the share of the Rust tests whose file no glob matches goes above `unmapped_limit_percent`, or when that limit is raised: lower it when more tests are mapped. Keep it at tens of features.",
-  "unmapped_limit_percent": 19.47,
+  "_comment": "The product's features, at the level a person tests by hand, so that a test can be mapped to the feature it covers (the test inventory, CLM-44). Each feature: a stable id; its name in English and in fr-CA; the pages of web/ it lives on (none for a feature with no page of its own); the slice of crates/cityloom_editor/src/ or the crate that owns it; the globs of its code, from the repository's root, so that a Rust test is mapped by its file; and the browser specs (tests/e2e/tests/<name>.spec.ts) that cover it. Every slice, every other crate, every page and every spec of tests/e2e/tiers.json belongs to at least one feature.",
   "features": [
     {
       "id": "street.pieces",
       "en": "A street's cross-section is laid out from pieces that are added, removed, resized and rearranged, with Undo and Start over",
       "fr-CA": "La coupe d’une rue se compose d’éléments qu’on ajoute, retire, redimensionne et réorganise, avec Annuler et Recommencer",
       "pages": ["street.html"],
-      "owner": "crates/cityloom_editor/src/street",
+      "owner": "crates/cityloom_street/src/street",
       "code": [
-        "crates/cityloom_editor/src/street/model/pieces.rs",
-        "crates/cityloom_editor/src/street/model/pick.rs",
-        "crates/cityloom_editor/src/street/model/mod.rs",
-        "crates/cityloom_editor/src/street/vm/mod.rs",
-        "crates/cityloom_editor/src/street/vm/row.rs",
-        "crates/cityloom_editor/src/street/vm/add_menu.rs",
-        "crates/cityloom_editor/src/street/vm/keys.rs",
-        "crates/cityloom_editor/src/street/view/piece_list.rs",
-        "crates/cityloom_editor/src/street/view/add_menu.rs",
-        "crates/cityloom_editor/src/street/view/inspector.rs",
-        "crates/cityloom_editor/src/street/vm/osm_source.rs",
-        "crates/cityloom_editor/src/street/view/osm_source.rs",
-        "crates/cityloom_editor/src/street/view/page.rs",
-        "crates/cityloom_editor/src/shared/catalogue.rs",
-        "crates/cityloom_model/src/catalogue.rs",
-        "crates/cityloom_model/src/street/*.rs",
+        "crates/cityloom_editor/src/across/street_vm.rs",
+        "crates/cityloom_editor/src/across/street_view.rs",
+        "crates/cityloom_editor/src/across/street_header.rs",
+        "crates/cityloom_street/src/street/model/pieces.rs",
+        "crates/cityloom_street/src/street/model/pick.rs",
+        "crates/cityloom_street/src/street/model/mod.rs",
+        "crates/cityloom_street/src/street/vm/mod.rs",
+        "crates/cityloom_street/src/street/vm/row.rs",
+        "crates/cityloom_street/src/street/vm/add_menu.rs",
+        "crates/cityloom_street/src/street/vm/keys.rs",
+        "crates/cityloom_street/src/street/view/piece_list.rs",
+        "crates/cityloom_street/src/street/view/add_menu.rs",
+        "crates/cityloom_street/src/street/view/inspector.rs",
+        "crates/cityloom_street/src/street/vm/osm_source.rs",
+        "crates/cityloom_street/src/street/view/osm_source.rs",
+        "crates/cityloom_street/src/street/view/page.rs",
+        "crates/cityloom_shared/src/shared/catalogue.rs",
+        "crates/streets/cityloom_streetsmodel/src/catalogue.rs",
+        "crates/streets/cityloom_streetsmodel/src/street/*.rs",
         "crates/cityloom_ui/src/keys.rs",
         "crates/cityloom_ui/src/radio.rs",
         "crates/cityloom_ui/src/stepper.rs",
@@ -37,11 +39,11 @@
       "en": "A street is drawn in 2.5D, and a piece is chosen by pressing it on the drawing",
       "fr-CA": "Une rue est dessinée en 2,5D, et on choisit un élément en appuyant dessus dans le dessin",
       "pages": ["street.html"],
-      "owner": "crates/cityloom_editor/src/street",
+      "owner": "crates/cityloom_street/src/street",
       "code": [
-        "crates/cityloom_editor/src/street/view/iso/**/*.rs",
-        "crates/cityloom_editor/src/street/view/drawing.rs",
-        "crates/cityloom_editor/src/shared/iso/*.rs"
+        "crates/cityloom_street/src/street/view/iso/**/*.rs",
+        "crates/cityloom_street/src/street/view/drawing.rs",
+        "crates/cityloom_shared/src/shared/iso/*.rs"
       ],
       "specs": ["street-iso"]
     },
@@ -50,15 +52,15 @@
       "en": "A street is split into stretches, each with its own layout, whose boundaries are dragged on the street's plan",
       "fr-CA": "Une rue se divise en tronçons, chacun avec sa propre disposition, dont on glisse les limites sur le plan de la rue",
       "pages": ["street.html"],
-      "owner": "crates/cityloom_editor/src/street",
+      "owner": "crates/cityloom_street/src/street",
       "code": [
-        "crates/cityloom_editor/src/street/model/zones.rs",
-        "crates/cityloom_editor/src/street/model/transition.rs",
-        "crates/cityloom_editor/src/street/model/joint.rs",
-        "crates/cityloom_editor/src/street/model/plan.rs",
-        "crates/cityloom_editor/src/street/vm/plan.rs",
-        "crates/cityloom_editor/src/street/vm/level.rs",
-        "crates/cityloom_editor/src/street/view/plan/**/*.rs"
+        "crates/cityloom_street/src/street/model/zones.rs",
+        "crates/cityloom_street/src/street/model/transition.rs",
+        "crates/cityloom_street/src/street/model/joint.rs",
+        "crates/cityloom_street/src/street/model/plan.rs",
+        "crates/cityloom_street/src/street/vm/plan.rs",
+        "crates/cityloom_street/src/street/vm/level.rs",
+        "crates/cityloom_street/src/street/view/plan/**/*.rs"
       ],
       "specs": ["street", "a11y"]
     },
@@ -67,8 +69,12 @@
       "en": "A street and each of its stretches have a speed limit, imported from OpenStreetMap and changed by the designer",
       "fr-CA": "Une rue et chacun de ses tronçons ont une limite de vitesse, importée d’OpenStreetMap et modifiée par le concepteur",
       "pages": ["street.html"],
-      "owner": "crates/cityloom_editor/src/street",
-      "code": ["crates/cityloom_editor/src/street/model/zone_speed.rs", "crates/cityloom_model/src/street/speed.rs"],
+      "owner": "crates/cityloom_street/src/street",
+      "code": [
+        "crates/cityloom_street/src/street/model/zone_speed.rs",
+        "crates/streets/cityloom_streetsmodel/src/street/speed.rs",
+        "crates/cityloom_editor/src/across/street_zone_speed.rs"
+      ],
       "specs": ["speed"]
     },
     {
@@ -76,12 +82,12 @@
       "en": "Curbside uses (parking, loading, trees, patios, bike parking, platforms) are placed along the curb",
       "fr-CA": "Les usages du bord de rue (stationnement, livraison, arbres, terrasses, stationnement pour vélos, quais) se placent le long de la bordure",
       "pages": ["street.html"],
-      "owner": "crates/cityloom_editor/src/street",
+      "owner": "crates/cityloom_street/src/street",
       "code": [
-        "crates/cityloom_editor/src/street/model/curb*.rs",
-        "crates/cityloom_editor/src/street/model/map_uses.rs",
-        "crates/cityloom_editor/src/street/view/curb_*.rs",
-        "crates/cityloom_model/src/street/curb.rs"
+        "crates/cityloom_street/src/street/model/curb*.rs",
+        "crates/cityloom_street/src/street/model/map_uses.rs",
+        "crates/cityloom_street/src/street/view/curb_*.rs",
+        "crates/streets/cityloom_streetsmodel/src/street/curb.rs"
       ],
       "specs": ["curb"]
     },
@@ -90,11 +96,11 @@
       "en": "Bus stops are added along a street, at the curb, on a bulb or on an island, with or without a shelter",
       "fr-CA": "Des arrêts d’autobus s’ajoutent le long d’une rue, en bordure, sur une avancée ou sur un îlot, avec ou sans abri",
       "pages": ["street.html"],
-      "owner": "crates/cityloom_editor/src/street",
+      "owner": "crates/cityloom_street/src/street",
       "code": [
-        "crates/cityloom_editor/src/street/model/stop*.rs",
-        "crates/cityloom_editor/src/street/view/stop_*.rs",
-        "crates/cityloom_model/src/street/stop.rs"
+        "crates/cityloom_street/src/street/model/stop*.rs",
+        "crates/cityloom_street/src/street/view/stop_*.rs",
+        "crates/streets/cityloom_streetsmodel/src/street/stop.rs"
       ],
       "specs": ["stops"]
     },
@@ -103,11 +109,11 @@
       "en": "Raised elements calm traffic: raised tables, raised crossings, chicanes and modal filters",
       "fr-CA": "Des éléments surélevés apaisent la circulation : plateaux surélevés, passages piétons surélevés, chicanes et filtres modaux",
       "pages": ["street.html"],
-      "owner": "crates/cityloom_editor/src/street",
+      "owner": "crates/cityloom_street/src/street",
       "code": [
-        "crates/cityloom_editor/src/street/model/calming*.rs",
-        "crates/cityloom_editor/src/street/view/calming_*.rs",
-        "crates/cityloom_model/src/street/calming.rs"
+        "crates/cityloom_street/src/street/model/calming*.rs",
+        "crates/cityloom_street/src/street/view/calming_*.rs",
+        "crates/streets/cityloom_streetsmodel/src/street/calming.rs"
       ],
       "specs": ["calming"]
     },
@@ -116,11 +122,11 @@
       "en": "Street trees and green infrastructure (tree pits, planting beds, rain gardens, bioswales) are placed on a street",
       "fr-CA": "Des arbres et des infrastructures vertes (fosses d’arbre, plates-bandes, jardins de pluie, noues végétalisées) se placent dans une rue",
       "pages": ["street.html"],
-      "owner": "crates/cityloom_editor/src/street",
+      "owner": "crates/cityloom_street/src/street",
       "code": [
-        "crates/cityloom_editor/src/street/model/green.rs",
-        "crates/cityloom_editor/src/street/view/green_*.rs",
-        "crates/cityloom_model/src/street/green.rs"
+        "crates/cityloom_street/src/street/model/green.rs",
+        "crates/cityloom_street/src/street/view/green_*.rs",
+        "crates/streets/cityloom_streetsmodel/src/street/green.rs"
       ],
       "specs": ["green"]
     },
@@ -129,13 +135,13 @@
       "en": "A street's checks say whether its pieces fit and meet the standards, and the Impact card says what the last change did",
       "fr-CA": "Les vérifications d’une rue disent si ses éléments tiennent et respectent les normes, et la carte Impact dit ce qu’a changé la dernière modification",
       "pages": ["street.html"],
-      "owner": "crates/cityloom_editor/src/street",
+      "owner": "crates/cityloom_street/src/street",
       "code": [
-        "crates/cityloom_editor/src/street/model/measures.rs",
-        "crates/cityloom_editor/src/street/model/profile.rs",
-        "crates/cityloom_editor/src/street/model/unavailable.rs",
-        "crates/cityloom_editor/src/street/vm/impact.rs",
-        "crates/cityloom_editor/src/shared/check_fold.rs"
+        "crates/cityloom_street/src/street/model/measures.rs",
+        "crates/cityloom_street/src/street/model/profile.rs",
+        "crates/cityloom_street/src/street/model/unavailable.rs",
+        "crates/cityloom_street/src/street/vm/impact.rs",
+        "crates/cityloom_shared/src/shared/check_fold.rs"
       ],
       "specs": ["impact", "street"]
     },
@@ -144,11 +150,11 @@
       "en": "A street is transformed by a template, such as a transit street or a school street, in one step that Undo takes back",
       "fr-CA": "Une rue se transforme d’un coup selon un modèle, comme une rue de transport en commun ou une rue scolaire, et Annuler le défait",
       "pages": ["street.html"],
-      "owner": "crates/cityloom_editor/src/street",
+      "owner": "crates/cityloom_street/src/street",
       "code": [
-        "crates/cityloom_editor/src/street/model/templates.rs",
-        "crates/cityloom_editor/src/street/model/school.rs",
-        "crates/cityloom_editor/src/street/vm/transform.rs"
+        "crates/cityloom_street/src/street/model/templates.rs",
+        "crates/cityloom_street/src/street/model/school.rs",
+        "crates/cityloom_street/src/street/vm/transform.rs"
       ],
       "specs": ["templates"]
     },
@@ -157,8 +163,8 @@
       "en": "A standards profile replaces the built-in thresholds that the street, junction and map checks read",
       "fr-CA": "Un profil de normes remplace les seuils intégrés que lisent les vérifications des rues, des jonctions et de la carte",
       "pages": ["street.html", "intersection.html", "map.html"],
-      "owner": "crates/cityloom_editor/src/standards",
-      "code": ["crates/cityloom_editor/src/standards/*.rs"],
+      "owner": "crates/cityloom_standards/src/standards",
+      "code": ["crates/cityloom_standards/src/standards/*.rs"],
       "specs": ["standards"]
     },
     {
@@ -166,23 +172,26 @@
       "en": "A junction's arms, lanes, turns, crossings and control are drawn and edited, and every part is reached by keyboard or by a tap",
       "fr-CA": "Les branches, voies, virages, passages pour piétons et la signalisation d’une jonction sont dessinés et modifiés, et chaque partie s’atteint au clavier ou d’une touche",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_editor/src/junction",
+      "owner": "crates/cityloom_junction/src/junction",
       "code": [
-        "crates/cityloom_editor/src/junction/model/mod.rs",
-        "crates/cityloom_editor/src/junction/model/geometry.rs",
-        "crates/cityloom_editor/src/junction/model/control.rs",
-        "crates/cityloom_editor/src/junction/model/read_model.rs",
-        "crates/cityloom_editor/src/junction/model/beyond.rs",
-        "crates/cityloom_editor/src/junction/model/curbside.rs",
-        "crates/cityloom_editor/src/junction/model/stops.rs",
-        "crates/cityloom_editor/src/junction/model/paths.rs",
-        "crates/cityloom_editor/src/junction/vm/*.rs",
-        "crates/cityloom_editor/src/junction/view/*.rs",
-        "crates/cityloom_editor/src/junction/view/iso/*.rs",
+        "crates/cityloom_junction/src/junction/model/mod.rs",
+        "crates/cityloom_junction/src/junction/model/geometry.rs",
+        "crates/cityloom_junction/src/junction/model/control.rs",
+        "crates/cityloom_junction/src/junction/model/read_model.rs",
+        "crates/cityloom_junction/src/junction/model/beyond.rs",
+        "crates/cityloom_junction/src/junction/model/curbside.rs",
+        "crates/cityloom_junction/src/junction/model/stops.rs",
+        "crates/cityloom_junction/src/junction/model/paths.rs",
+        "crates/cityloom_junction/src/junction/vm/*.rs",
+        "crates/cityloom_junction/src/junction/view/*.rs",
+        "crates/cityloom_junction/src/junction/view/iso/*.rs",
         "crates/cityloom_ui/src/keys.rs",
         "crates/cityloom_ui/src/radio.rs",
         "crates/cityloom_ui/src/stepper.rs",
-        "crates/cityloom_ui/src/section.rs"
+        "crates/cityloom_ui/src/section.rs",
+        "crates/cityloom_editor/src/across/junction_vm.rs",
+        "crates/cityloom_editor/src/across/junction_view.rs",
+        "crates/cityloom_editor/src/across/junction_model.rs"
       ],
       "specs": ["junction", "junction-a11y", "focus-touch"]
     },
@@ -191,8 +200,8 @@
       "en": "A junction is made a roundabout or a turbo roundabout",
       "fr-CA": "Une jonction devient un carrefour giratoire ou un giratoire turbo",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_editor/src/junction",
-      "code": ["crates/cityloom_editor/src/junction/model/turbo*.rs"],
+      "owner": "crates/cityloom_junction/src/junction",
+      "code": ["crates/cityloom_junction/src/junction/model/turbo*.rs"],
       "specs": ["junction"]
     },
     {
@@ -200,12 +209,12 @@
       "en": "A signalled junction's phases are chosen from ready-made patterns or set by hand, with their timing",
       "fr-CA": "Les phases d’une jonction à feux se choisissent parmi des modèles tout faits ou se règlent à la main, avec leur minutage",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_editor/src/junction",
+      "owner": "crates/cityloom_junction/src/junction",
       "code": [
-        "crates/cityloom_editor/src/junction/model/signal.rs",
-        "crates/cityloom_editor/src/junction/view/phase_svg.rs",
-        "crates/cityloom_editor/src/junction/view/turns.rs",
-        "crates/cityloom_editor/src/junction/view/signal_folds.rs"
+        "crates/cityloom_junction/src/junction/model/signal.rs",
+        "crates/cityloom_junction/src/junction/view/phase_svg.rs",
+        "crates/cityloom_junction/src/junction/view/turns.rs",
+        "crates/cityloom_junction/src/junction/view/signal_folds.rs"
       ],
       "specs": ["junction"]
     },
@@ -214,8 +223,8 @@
       "en": "A signal follows time-of-day plans on a weekly schedule",
       "fr-CA": "Des feux suivent des plans selon l’heure, d’après l’horaire de la semaine",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_editor/src/junction",
-      "code": ["crates/cityloom_editor/src/junction/model/plans.rs"],
+      "owner": "crates/cityloom_junction/src/junction",
+      "code": ["crates/cityloom_junction/src/junction/model/plans.rs"],
       "specs": ["junction", "read-only"]
     },
     {
@@ -223,8 +232,8 @@
       "en": "A signal serves pedestrians on call, by push button or by passive detection",
       "fr-CA": "Des feux servent les piétons sur appel, par bouton-poussoir ou par détection passive",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_editor/src/junction",
-      "code": ["crates/cityloom_editor/src/junction/model/calls.rs"],
+      "owner": "crates/cityloom_junction/src/junction",
+      "code": ["crates/cityloom_junction/src/junction/model/calls.rs"],
       "specs": ["junction", "read-only"]
     },
     {
@@ -232,8 +241,8 @@
       "en": "A signal's green responds to vehicle demand (actuation)",
       "fr-CA": "Le vert des feux répond à la demande des véhicules (à la demande)",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_editor/src/junction",
-      "code": ["crates/cityloom_editor/src/junction/model/actuation.rs"],
+      "owner": "crates/cityloom_junction/src/junction",
+      "code": ["crates/cityloom_junction/src/junction/model/actuation.rs"],
       "specs": ["junction", "read-only"]
     },
     {
@@ -241,8 +250,8 @@
       "en": "A signal detects bicycles and gives them their green",
       "fr-CA": "Des feux détectent les vélos et leur donnent leur vert",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_editor/src/junction",
-      "code": ["crates/cityloom_editor/src/junction/model/bicycles.rs"],
+      "owner": "crates/cityloom_junction/src/junction",
+      "code": ["crates/cityloom_junction/src/junction/model/bicycles.rs"],
       "specs": ["junction", "read-only"]
     },
     {
@@ -250,8 +259,8 @@
       "en": "A signal gives transit priority by early green or green extension",
       "fr-CA": "Des feux donnent la priorité au transport en commun par vert hâtif ou prolongation du vert",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_editor/src/junction",
-      "code": ["crates/cityloom_editor/src/junction/model/transit.rs"],
+      "owner": "crates/cityloom_junction/src/junction",
+      "code": ["crates/cityloom_junction/src/junction/model/transit.rs"],
       "specs": ["junction", "read-only"]
     },
     {
@@ -259,8 +268,8 @@
       "en": "A junction's signal pre-empts for emergency calls",
       "fr-CA": "Les feux d’une jonction accordent la préemption aux appels d’urgence",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_editor/src/junction",
-      "code": ["crates/cityloom_editor/src/junction/model/preemption.rs"],
+      "owner": "crates/cityloom_junction/src/junction",
+      "code": ["crates/cityloom_junction/src/junction/model/preemption.rs"],
       "specs": ["junction", "read-only"]
     },
     {
@@ -268,11 +277,11 @@
       "en": "A street or a junction has named scenarios beside its baseline, made, renamed, duplicated, deleted and switched between",
       "fr-CA": "Une rue ou une jonction a des scénarios nommés à côté de sa référence, qu’on crée, renomme, duplique, supprime et entre lesquels on passe",
       "pages": ["street.html", "intersection.html"],
-      "owner": "crates/cityloom_editor/src/city",
+      "owner": "crates/cityloom_city/src/city",
       "code": [
-        "crates/cityloom_editor/src/city/scenario.rs",
-        "crates/cityloom_editor/src/shared/scenarios.rs",
-        "crates/cityloom_editor/src/shared/scenarios_view.rs"
+        "crates/cityloom_city/src/city/scenario.rs",
+        "crates/cityloom_shared/src/shared/scenarios.rs",
+        "crates/cityloom_shared/src/shared/scenarios_view.rs"
       ],
       "specs": ["scenarios"]
     },
@@ -281,15 +290,17 @@
       "en": "A street or a junction offers headline claims, Before against After, which the advocate chooses, orders and words for each design",
       "fr-CA": "Une rue ou une jonction offre des chiffres clés, avant et après, que la personne qui défend le projet choisit, ordonne et formule pour chaque aménagement",
       "pages": ["street.html", "intersection.html"],
-      "owner": "crates/cityloom_editor/src/shared",
+      "owner": "crates/cityloom_shared/src/shared",
       "code": [
-        "crates/cityloom_editor/src/shared/claims.rs",
-        "crates/cityloom_editor/src/shared/claims_view.rs",
-        "crates/cityloom_editor/src/street/model/claims.rs",
-        "crates/cityloom_editor/src/street/vm/claims.rs",
-        "crates/cityloom_editor/src/junction/model/claims.rs",
-        "crates/cityloom_editor/src/junction/vm/claims.rs",
-        "crates/cityloom_editor/src/shared/claims_page.rs"
+        "crates/cityloom_shared/src/shared/claims.rs",
+        "crates/cityloom_shared/src/shared/claims_view.rs",
+        "crates/cityloom_street/src/street/model/claims.rs",
+        "crates/cityloom_street/src/street/vm/claims.rs",
+        "crates/cityloom_junction/src/junction/model/claims.rs",
+        "crates/cityloom_junction/src/junction/vm/claims.rs",
+        "crates/cityloom_shared/src/shared/claims_page.rs",
+        "crates/cityloom_editor/src/across/street_claims.rs",
+        "crates/cityloom_editor/src/across/junction_claims.rs"
       ],
       "specs": []
     },
@@ -298,16 +309,16 @@
       "en": "A street or junction is seen at eye level, before and after, from a place on its sidewalk or corner that the person chooses",
       "fr-CA": "Une rue ou une jonction se voit à hauteur d’yeux, avant et après, d’un endroit du trottoir ou d’un coin que la personne choisit",
       "pages": ["street.html", "intersection.html", "compare.html"],
-      "owner": "crates/cityloom_editor/src/street",
+      "owner": "crates/cityloom_street/src/street",
       "code": [
-        "crates/cityloom_editor/src/shared/eye_view.rs",
-        "crates/cityloom_editor/src/shared/iso/person.rs",
-        "crates/cityloom_editor/src/junction/*/eye.rs",
-        "crates/cityloom_editor/src/junction/view/iso/eye.rs",
-        "crates/cityloom_editor/src/street/model/walk.rs",
-        "crates/cityloom_editor/src/street/vm/eye.rs",
-        "crates/cityloom_editor/src/street/view/eye.rs",
-        "crates/cityloom_editor/src/street/view/iso/eye.rs"
+        "crates/cityloom_shared/src/shared/eye_view.rs",
+        "crates/cityloom_shared/src/shared/iso/person.rs",
+        "crates/cityloom_junction/src/junction/*/eye.rs",
+        "crates/cityloom_junction/src/junction/view/iso/eye.rs",
+        "crates/cityloom_street/src/street/model/walk.rs",
+        "crates/cityloom_street/src/street/vm/eye.rs",
+        "crates/cityloom_street/src/street/view/eye.rs",
+        "crates/cityloom_street/src/street/view/iso/eye.rs"
       ],
       "specs": ["eye-level"]
     },
@@ -316,12 +327,14 @@
       "en": "Two designs of one street or junction are compared side by side, with what differs in the second",
       "fr-CA": "Deux aménagements d’une même rue ou jonction se comparent côte à côte, avec ce qui diffère dans le second",
       "pages": ["compare.html"],
-      "owner": "crates/cityloom_editor/src/shared",
+      "owner": "crates/cityloom_shared/src/shared",
       "code": [
-        "crates/cityloom_editor/src/shared/compare.rs",
-        "crates/cityloom_editor/src/shared/compare_view.rs",
-        "crates/cityloom_editor/src/street/*/compare.rs",
-        "crates/cityloom_editor/src/junction/*/compare.rs"
+        "crates/cityloom_shared/src/shared/compare.rs",
+        "crates/cityloom_shared/src/shared/compare_view.rs",
+        "crates/cityloom_street/src/street/*/compare.rs",
+        "crates/cityloom_junction/src/junction/*/compare.rs",
+        "crates/cityloom_editor/src/across/street_compare.rs",
+        "crates/cityloom_editor/src/across/junction_compare.rs"
       ],
       "specs": ["compare"]
     },
@@ -353,7 +366,7 @@
       "fr-CA": "Les lieux de la carte se trouvent par leur nom dans la boîte de recherche",
       "pages": ["map.html"],
       "owner": "crates/cityloom_editor/src/map",
-      "code": ["crates/cityloom_editor/src/shared/search.rs"],
+      "code": ["crates/cityloom_shared/src/shared/search.rs"],
       "specs": ["search"]
     },
     {
@@ -363,8 +376,8 @@
       "pages": ["map.html", "street.html", "intersection.html"],
       "owner": "crates/cityloom_editor/src/map",
       "code": [
-        "crates/cityloom_editor/src/shared/goals.rs",
-        "crates/cityloom_editor/src/shared/goals_view.rs",
+        "crates/cityloom_shared/src/shared/goals.rs",
+        "crates/cityloom_shared/src/shared/goals_view.rs",
         "crates/cityloom_editor/src/map/view/goal_view.rs"
       ],
       "specs": ["map"]
@@ -379,7 +392,7 @@
         "crates/cityloom_editor/src/map/model/network.rs",
         "crates/cityloom_editor/src/map/model/corridor.rs",
         "crates/cityloom_editor/src/map/view/network_view.rs",
-        "crates/cityloom_model/src/corridor.rs"
+        "crates/streets/cityloom_streetsmodel/src/corridor.rs"
       ],
       "specs": ["network"]
     },
@@ -388,9 +401,9 @@
       "en": "Rules are declared over an area drawn on the map (car-free, bus and bike only, speed limit, no parking or loading), and streets that break them are flagged",
       "fr-CA": "Des règles se déclarent sur une zone tracée sur la carte (sans voitures, autobus et vélos seulement, limite de vitesse, stationnement et chargement interdits), et les rues qui les enfreignent sont signalées",
       "pages": ["map.html", "street.html"],
-      "owner": "crates/cityloom_editor/src/restriction",
+      "owner": "crates/cityloom_restriction/src/restriction",
       "code": [
-        "crates/cityloom_editor/src/restriction/*.rs",
+        "crates/cityloom_restriction/src/restriction/*.rs",
         "crates/cityloom_editor/src/map/vm/areas.rs",
         "crates/cityloom_editor/src/map/view/areas_view.rs"
       ],
@@ -419,12 +432,13 @@
       "code": [
         "crates/cityloom_editor/src/place/*.rs",
         "crates/cityloom_editor/src/project/loading.rs",
-        "crates/cityloom_editor/src/shared/area.rs",
-        "crates/cityloom_editor/src/shared/tiles.rs",
-        "crates/cityloom_editor/src/city/import.rs",
-        "crates/cityloom_editor/src/city/projection.rs",
-        "crates/cityloom_editor/src/city/model.rs",
-        "crates/cityloom_editor/src/city/model/*.rs"
+        "crates/cityloom_shared/src/shared/area.rs",
+        "crates/cityloom_shared/src/shared/tiles.rs",
+        "crates/cityloom_city/src/city/import.rs",
+        "crates/cityloom_city/src/city/projection.rs",
+        "crates/cityloom_city/src/city/model.rs",
+        "crates/cityloom_editor/src/across/city_model.rs",
+        "crates/cityloom_city/src/city/model/*.rs"
       ],
       "specs": ["world"]
     },
@@ -433,14 +447,15 @@
       "en": "A street's or junction's edits are kept in the browser under its OpenStreetMap ids, and survive a reload",
       "fr-CA": "Les modifications d’une rue ou d’une jonction sont conservées dans le navigateur sous ses identifiants OpenStreetMap, et survivent au rechargement",
       "pages": ["street.html", "intersection.html", "map.html"],
-      "owner": "crates/cityloom_editor/src/city",
+      "owner": "crates/cityloom_city/src/city",
       "code": [
-        "crates/cityloom_editor/src/city/edits.rs",
-        "crates/cityloom_editor/src/city/keys.rs",
-        "crates/cityloom_editor/src/city/store.rs",
-        "crates/cityloom_editor/src/city/binding.rs",
-        "crates/cityloom_editor/src/shared/store.rs",
-        "crates/cityloom_editor/src/shared/scoped.rs"
+        "crates/cityloom_city/src/city/edits.rs",
+        "crates/cityloom_city/src/city/keys.rs",
+        "crates/cityloom_city/src/city/store.rs",
+        "crates/cityloom_editor/src/across/city_store.rs",
+        "crates/cityloom_city/src/city/binding.rs",
+        "crates/cityloom_shared/src/shared/store.rs",
+        "crates/cityloom_shared/src/shared/scoped.rs"
       ],
       "specs": ["edits", "world"]
     },
@@ -452,9 +467,11 @@
       "owner": "crates/streets/cityloom_streetmodel_builder",
       "code": [
         "crates/streets/cityloom_streetmodel_builder/src/importer/**/*.rs",
+        "crates/streets/cityloom_streetmodel_builder/src/osm.rs",
+        "crates/streets/cityloom_streetmodel_builder/src/osm/**/*.rs",
         "crates/streets/cityloom_streetmodel_builder/tests/importer/*.rs",
         "crates/streets/cityloom_streetmodel_builder/examples/network_parity/*.rs",
-        "crates/cityloom_model/src/*.rs"
+        "crates/streets/cityloom_streetsmodel/src/*.rs"
       ],
       "specs": []
     },
@@ -474,8 +491,8 @@
     },
     {
       "id": "data.areas",
-      "en": "The streets of any listed place in Quebec are made when first asked for, and kept",
-      "fr-CA": "Les rues de tout lieu répertorié au Québec sont créées à la première demande, puis conservées",
+      "en": "The streets of any listed place in a Canadian metropolitan area are made when first asked for, and kept",
+      "fr-CA": "Les rues de tout lieu répertorié d’une région métropolitaine du Canada sont créées à la première demande, puis conservées",
       "pages": [],
       "owner": "crates/cityloom_server",
       "code": [
@@ -520,7 +537,7 @@
       "owner": "crates/cityloom_editor/src/project",
       "code": [
         "crates/cityloom_editor/src/project/*.rs",
-        "crates/cityloom_editor/src/shared/project_id.rs",
+        "crates/cityloom_shared/src/shared/project_id.rs",
         "crates/cityloom_ui/src/combobox.rs"
       ],
       "specs": ["home", "projects"]
@@ -571,10 +588,12 @@
       "en": "A design opened read-only can be looked at and chosen in, and no control changes it",
       "fr-CA": "Un aménagement ouvert en lecture seule se consulte et on peut y choisir des éléments, mais aucune commande ne le modifie",
       "pages": ["street.html", "intersection.html", "map.html"],
-      "owner": "crates/cityloom_editor/src/shared",
+      "owner": "crates/cityloom_shared/src/shared",
       "code": [
-        "crates/cityloom_editor/src/shared/locked.rs",
-        "crates/cityloom_editor/src/project/context.rs"
+        "crates/cityloom_shared/src/shared/locked.rs",
+        "crates/cityloom_editor/src/project/context.rs",
+        "crates/cityloom_editor/src/across/street_read_only.rs",
+        "crates/cityloom_editor/src/across/junction_read_only.rs"
       ],
       "specs": ["read-only"]
     },
@@ -586,7 +605,7 @@
       "owner": "crates/cityloom_server",
       "code": [
         "crates/cityloom_editor/src/account/*.rs",
-        "crates/cityloom_editor/src/shell/session*.rs",
+        "crates/cityloom_shell/src/shell/session*.rs",
         "crates/cityloom_server/src/accounts.rs",
         "crates/cityloom_server/src/auth.rs",
         "crates/cityloom_server/src/flow.rs",
@@ -606,11 +625,13 @@
       "en": "A signed-in person's work is kept on the server and merged between devices, also after working offline",
       "fr-CA": "Le travail d’une personne connectée est conservé sur le serveur et fusionné entre ses appareils, même après un travail hors ligne",
       "pages": ["street.html", "intersection.html", "map.html", "account.html"],
-      "owner": "crates/cityloom_editor/src/sync",
+      "owner": "crates/cityloom_sync/src/sync",
       "code": [
-        "crates/cityloom_editor/src/sync/*.rs",
+        "crates/cityloom_sync/src/sync/*.rs",
+        "crates/cityloom_editor/src/across/sync_*.rs",
         "crates/cityloom_editor/src/*/records.rs",
-        "crates/cityloom_editor/src/shared/time.rs",
+        "crates/cityloom_standards/src/*/records.rs",
+        "crates/cityloom_shared/src/shared/time.rs",
         "crates/cityloom_server/src/work.rs",
         "crates/cityloom_server/src/db/work.rs"
       ],
@@ -621,11 +642,12 @@
       "en": "Every page has the top bar, the settings menu (theme, units, region, keyboard shortcuts), the details panel and the notes tray",
       "fr-CA": "Chaque page a la barre du haut, le menu des réglages (thème, unités, région, raccourcis clavier), le panneau des détails et le tiroir des notes",
       "pages": ["index.html", "about.html", "map.html", "street.html", "intersection.html", "account.html", "timeline.html", "share.html", "compare.html"],
-      "owner": "crates/cityloom_editor/src/shell",
+      "owner": "crates/cityloom_shell/src/shell",
       "code": [
-        "crates/cityloom_editor/src/shell/*.rs",
-        "crates/cityloom_editor/src/shared/units.rs",
-        "crates/cityloom_editor/src/shared/shortcut.rs"
+        "crates/cityloom_shell/src/shell/*.rs",
+        "crates/cityloom_editor/src/across/shell_*.rs",
+        "crates/cityloom_shared/src/shared/units.rs",
+        "crates/cityloom_shared/src/shared/shortcut.rs"
       ],
       "specs": ["shell", "editors", "footer"]
     },
@@ -634,12 +656,14 @@
       "en": "Every app page can be read in English or in Canadian French, and the choice is kept",
       "fr-CA": "Chaque page de l’application se lit en anglais ou en français canadien, et le choix est conservé",
       "pages": ["index.html", "about.html", "map.html", "street.html", "intersection.html", "account.html", "timeline.html", "share.html", "compare.html", "present.html"],
-      "owner": "crates/cityloom_editor/src/shared",
+      "owner": "crates/cityloom_shared/src/shared",
       "code": [
+        "crates/cityloom_editor/src/guard_sources.rs",
         "crates/cityloom_editor/src/i18n_guard.rs",
-        "crates/cityloom_editor/src/shared/i18n.rs",
-        "crates/cityloom_editor/src/shared/said.rs",
-        "crates/cityloom_editor/src/shell/i18n/*.ftl"
+        "crates/cityloom_editor/src/manifest_guard.rs",
+        "crates/cityloom_shared/src/shared/i18n.rs",
+        "crates/cityloom_shared/src/shared/said.rs",
+        "crates/cityloom_shell/src/shell/i18n/*.ftl"
       ],
       "specs": ["language"]
     },
@@ -648,9 +672,9 @@
       "en": "Every page is usable by keyboard and screen reader, at any zoom and width, and its colours meet WCAG 2.2 AA",
       "fr-CA": "Chaque page s’utilise au clavier et avec un lecteur d’écran, à tout zoom et toute largeur, et ses couleurs respectent les WCAG 2.2 AA",
       "pages": ["index.html", "about.html", "map.html", "street.html", "intersection.html", "account.html", "timeline.html", "share.html", "compare.html", "present.html"],
-      "owner": "crates/cityloom_editor/src/shared",
+      "owner": "crates/cityloom_shared/src/shared",
       "code": [
-        "crates/cityloom_editor/src/shared/contrast.rs",
+        "crates/cityloom_shared/src/shared/contrast.rs",
         "crates/cityloom_editor/src/ui_guard.rs",
         "web/app.css",
         "web/editor.css",

@@ -56,7 +56,7 @@ mod tests {
 
     #[test]
     fn the_place_ftl_files_have_the_same_messages_and_variables() {
-        use crate::shared::i18n::tests::parity_problems;
+        use crate::shared::testing::parity_problems;
         assert_eq!(parity_problems(RESOURCES.en, RESOURCES.fr), Vec::<String>::new());
     }
 
@@ -90,10 +90,10 @@ mod tests {
         let (ports, page, _) = test_ports_with_page();
         *page.languages.borrow_mut() = vec!["fr-CA".into()];
         let failure = || Err(Said::new("place-roads-not-kept"));
-        let words = |locale| problem_in_words(&crate::i18n_for(locale), failure());
+        let words = |locale| problem_in_words(&crate::shared::testing::i18n_for(locale), failure());
         assert_eq!(detect(&ports), Locale::FrCa);
         assert_eq!(words(detect(&ports)), "Les rues n’ont pas pu être conservées\u{a0}: le stockage est bloqué ou plein");
         assert_eq!(words(Locale::En), "The roads could not be kept: storage is blocked or full");
-        assert_eq!(problem_in_words(&crate::i18n_for(detect(&ports)), Ok(())), "");
+        assert_eq!(problem_in_words(&crate::shared::testing::i18n_for(detect(&ports)), Ok(())), "");
     }
 }

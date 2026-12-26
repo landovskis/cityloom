@@ -1,20 +1,23 @@
-//! The `places` command: a region's extract (downloaded if it is not kept), the osmium steps that keep its roads and
-//! the places inside its boundary, and `places::make`, in `data/<region>`. A region is one file, `regions/<id>.toml`.
+//! The `places` command: for each province of a region, its extract (downloaded if it is not kept) and the osmium
+//! steps that keep its roads and its places; then `places::make_part` for each, which lists those in a city's
+//! metropolitan area (`cities/`), and one list, in `data/<region>`. A region is one file, `regions/<id>.toml`.
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
+use cityloom_streetsmodel::Frame;
 use serde::Deserialize;
 
 use crate::archive::is_area;
 use crate::city;
+use crate::city::last_segment;
 use crate::commands;
 use crate::metro_index::Grid;
-use crate::places::{self, KINDS, Position};
+use crate::places::{self, KINDS, Place, Places, Position};
 use crate::prepare::get_extract;
-use crate::progress::{Progress, Spec, StepError, exit_on_ctrl_c, thousands};
+use crate::progress::{Progress, Spec, StepError, exit_on_ctrl_c_current, thousands};
 use crate::replication::replication_time;
 use crate::tiles;
 
@@ -27,9 +30,24 @@ const REGIONS: &str = "regions";
 pub struct Region {
     /// The file's name, and the folder of its places in `data/`.
     pub id: String,
+    pub province: Vec<Province>,
+}
+
+/// A province with metropolitan areas, read from an extract of its own.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Province {
+    /// Its postal abbreviation, which each of its places is listed with.
+    pub code: String,
+    /// The `ISO3166-2` tag of its boundary relation in the extract.
+    pub iso: String,
     pub extract_url: String,
-    /// The OpenStreetMap relation of its boundary: a place outside it is not listed.
-    pub boundary: u64,
+}
+
+impl Province {
+    fn extract_name(&self) -> &str {
+        city::last_segment(&self.extract_url)
+    }
 }
 
 /// The region `id` of `root/regions`, checked.
@@ -47,8 +65,17 @@ fn load(root: &Path, id: &str) -> Result<Region, String> {
     if region.id != id || !is_area(&region.id) {
         return Err(said(format!("id: must be the file's name, \"{id}\", in lower-case letters, digits and hyphens")));
     }
-    if let Some(fault) = city::url_fault(&region.extract_url) {
-        return Err(said(format!("extract_url: {fault}")));
+    if region.province.is_empty() {
+        return Err(said("province: there is none".to_string()));
+    }
+    for province in &region.province {
+        // the code names a folder
+        if province.code.len() != 2 || !province.code.bytes().all(|b| b.is_ascii_uppercase()) {
+            return Err(said(format!("code: \"{}\" is not two capital letters", province.code)));
+        }
+        if let Some(fault) = city::url_fault(&province.extract_url) {
+            return Err(said(format!("extract_url of {}: {fault}", province.code)));
+        }
     }
     Ok(region)
 }
@@ -56,39 +83,57 @@ fn load(root: &Path, id: &str) -> Result<Region, String> {
 /// Everything `run_job` touches, so a test points the tools and the folders at temporary ones.
 pub struct PlacesJob {
     pub region: Region,
-    pub extract: PathBuf,
+    /// The cities' metropolitan areas: a place in none of them is not listed.
+    listed: Vec<Frame>,
     pub refresh: bool,
+    /// Delete each extract once its province is read, but those a city is made from.
+    pub discard_extracts: bool,
     pub osmium: String,
-    /// osmium's intermediate files.
+    /// The folder of the extracts.
+    pub data: PathBuf,
+    /// osmium's intermediate files, a folder for each province.
     pub work: PathBuf,
     /// The folder of the list of places and the cuts.
     pub out: PathBuf,
     /// The pre-built cities' grids, by id: a place in one has no cut.
     pub grids: Vec<(String, Grid)>,
+    /// The file names of the cities' extracts.
+    cities_extracts: BTreeSet<String>,
 }
 
 /// The job the command line asks for, with the region's paths under `root`; nothing is downloaded or written.
-pub fn job(root: &Path, region: &str, extract: Option<PathBuf>, refresh: bool) -> Result<PlacesJob, String> {
+pub fn job(root: &Path, region: &str, refresh: bool, discard_extracts: bool) -> Result<PlacesJob, String> {
     let region = load(root, region)?;
-    let grids = city::known(root).into_iter().map(|id| city::load(root, &id).map(|city| (id, city.grid.grid()))).collect::<Result<_, _>>()?;
+    let cities = city::known(root).into_iter().map(|id| city::load(root, &id).map(|city| (id, city))).collect::<Result<Vec<_>, _>>()?;
+    let listed = cities.iter().map(|(_, city)| city.listed_frame()).collect();
+    let built = || cities.iter().filter(|(_, city)| city.prebuilt);
+    let cities_extracts = built().flat_map(|(_, city)| city.extract_urls().map(|url| last_segment(url).to_string())).collect();
+    let grids = built().map(|(id, city)| (id.clone(), city.grid.grid())).collect();
     let data = root.join("data");
-    let extract = extract.map_or_else(|| data.join(city::last_segment(&region.extract_url)), |given| commands::absolute(&given));
-    Ok(PlacesJob { extract, refresh, osmium: "osmium".into(), work: data.join("places-work").join(&region.id), out: data.join(&region.id), grids, region })
+    let work = data.join("places-work").join(&region.id);
+    let out = data.join(&region.id);
+    Ok(PlacesJob { listed, refresh, discard_extracts, osmium: "osmium".into(), data, work, out, grids, cities_extracts, region })
 }
 
-/// What the run does, in order.
-pub fn steps(job: &PlacesJob) -> Vec<Spec> {
+/// What one province's part of the run does, in order.
+pub fn steps(job: &PlacesJob, province: &Province) -> Vec<Spec> {
     let spec = |key, group, subject: &str| Spec { key, group, subject: subject.to_string() };
-    let name = job.extract.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    let mut steps = vec![spec("extract", "extract", &name)];
+    let mut steps = vec![spec("extract", "extract", province.extract_name())];
     steps.extend(tiles::road_steps());
     steps.extend([
         spec("boundary", "places", "boundary"),
         spec("names", "places", "named places"),
         spec("inside", "places", "inside the boundary"),
-        spec("cuts", "places", "list and cuts"),
+        spec("cuts", "places", &format!("cuts of {} ({} of {})", province.code, job.position(province), job.region.province.len())),
     ]);
     steps
+}
+
+impl PlacesJob {
+    /// The province's place in the run, from 1.
+    fn position(&self, province: &Province) -> usize {
+        self.region.province.iter().position(|p| p.code == province.code).map_or(0, |at| at + 1)
+    }
 }
 
 /// A time in Unix seconds as its day, `YYYY-MM-DD`.
@@ -133,54 +178,99 @@ fn read(path: &Path) -> Result<Vec<u8>, StepError> {
     fs::read(path).map_err(|e| StepError::new([format!("cannot read {}: {e}", path.display())]))
 }
 
-/// The whole pipeline through `p`, whose steps are `steps(job)`. `job.out` is replaced only once everything is made.
-pub fn run_job(p: &Progress, job: &PlacesJob) -> Result<(), StepError> {
+/// One province's steps through `p` (`steps`): its places, with their cuts written in `cuts`, and the date of its data.
+fn run_province(p: &Progress, job: &PlacesJob, province: &Province, cuts: &Path) -> Result<(String, Vec<Place>), StepError> {
     let osmium = &job.osmium;
+    let extract = job.data.join(province.extract_name());
+    let work = job.work.join(&province.code);
     // the date is the original extract's: the files osmium filters from it carry none
-    let data = p.step("extract", |ctx| {
-        get_extract(ctx, &job.extract, job.refresh, &job.region.extract_url)?;
-        let time = replication_time(&job.extract, osmium).map_err(|e| StepError::new([e]))?;
-        let time = time.ok_or_else(|| StepError::new([format!("{} has no replication time, which dates the places", job.extract.display())]))?;
-        fs::create_dir_all(&job.work)?;
+    let date = p.step("extract", |ctx| {
+        get_extract(ctx, &extract, job.refresh, &province.extract_url)?;
+        let time = replication_time(&extract, osmium).map_err(|e| StepError::new([e]))?;
+        let time = time.ok_or_else(|| StepError::new([format!("{} has no replication time, which dates the places", extract.display())]))?;
+        fs::create_dir_all(&work)?;
         Ok(day(time))
     })?;
-    let roads = tiles::keep_roads(p, osmium, &job.extract, &job.work)?;
-    let (boundary, named, inside) = (job.work.join("boundary.osm.pbf"), job.work.join("named.osm.pbf"), job.work.join("places.osm.pbf"));
+    let roads = tiles::keep_roads(p, osmium, &extract, &work)?;
+    let (boundary, outline) = (work.join("boundary.osm.pbf"), work.join("boundary.geojson"));
+    let (named, inside) = (work.join("named.osm.pbf"), work.join("places.osm.pbf"));
     let overwrite = "--overwrite";
     p.step("boundary", |s| {
-        let relation = format!("r{}", job.region.boundary);
-        s.run(tiles::command(osmium, &[&"getid", &"-r", &"-t", &job.extract, &relation, &"-o", &boundary, &overwrite]))
+        let tag = format!("r/ISO3166-2={}", province.iso);
+        // `-t`: the parts of a province are boundaries of their own, which would be clipped to instead
+        s.run(tiles::command(osmium, &[&"tags-filter", &extract, &tag, &"-t", &"-o", &boundary, &overwrite]))
     })?;
     p.step("names", |s| {
         let kinds = format!("n/place={}", KINDS.join(","));
-        s.run(tiles::command(osmium, &[&"tags-filter", &job.extract, &kinds, &"-R", &"-o", &named, &overwrite]))
+        s.run(tiles::command(osmium, &[&"tags-filter", &extract, &kinds, &"-R", &"-o", &named, &overwrite]))
     })?;
-    p.step("inside", |s| s.run(tiles::command(osmium, &[&"extract", &"-p", &boundary, &named, &"-o", &inside, &overwrite])))?;
-    p.step("cuts", |s| {
-        let partial = job.out.with_extension("partial");
-        // what a stopped run left
-        remove(&partial)?;
-        let list = places::make(&read(&roads)?, &read(&inside)?, &data, &job.grids, &partial).map_err(|e| StepError::new([e]))?;
-        replace(&partial, &job.out)?;
-        let cuts: BTreeSet<String> = list.places.iter().filter(|p| p.city.is_none()).filter_map(|p| Position::of(p.lat, p.lon)).map(|at| at.file()).collect();
-        s.update(None, Some(&format!("{} places, {} cuts, data of {data}", thousands(list.places.len()), thousands(cuts.len()))), None);
-        Ok(())
-    })
+    // an extract reaches a little past its province: without this a place near the border is listed in both
+    p.step("inside", |s| {
+        // through GeoJSON: `extract -p` on the OSM boundary itself leaves out places inside it (Halifax)
+        s.run(tiles::command(osmium, &[&"export", &boundary, &"-f", &"geojson", &"--geometry-types=polygon", &"-o", &outline, &overwrite]))?;
+        s.run(tiles::command(osmium, &[&"extract", &"-p", &outline, &named, &"-o", &inside, &overwrite]))
+    })?;
+    let listed = p.step("cuts", |s| {
+        let listed = places::make_part(&read(&roads)?, &read(&inside)?, &province.code, &job.listed, &job.grids, cuts).map_err(|e| StepError::new([e]))?;
+        s.update(None, Some(&format!("{} places, data of {date}", thousands(listed.len()))), None);
+        Ok(listed)
+    })?;
+    if job.discard_extracts && !job.cities_extracts.contains(province.extract_name()) {
+        fs::remove_file(&extract)?;
+    }
+    Ok((date, listed))
 }
 
-/// The command in the repository, under a display on stderr. A region or a city that cannot be had is said before
-/// anything is shown, downloaded or written. The error is the exit code.
-pub fn run(region: &str, extract: Option<PathBuf>, refresh: bool) -> Result<(), i32> {
+/// The whole pipeline, each province through the `Progress` that `progress` gives for it. `job.out` is replaced only
+/// once everything is made. The list's date is the oldest of the extracts'.
+pub fn run_job(job: &PlacesJob, mut progress: impl FnMut(&Province) -> Arc<Progress>) -> Result<Places, StepError> {
+    let partial = job.out.with_extension("partial");
+    // what a stopped run left
+    remove(&partial)?;
+    let cuts = partial.join("cuts");
+    let (mut listed, mut date): (Vec<Place>, Option<String>) = (Vec::new(), None);
+    for province in &job.region.province {
+        let display = progress(province);
+        let part = run_province(&display, job, province, &cuts);
+        display.close();
+        let (of, part) = part?;
+        listed.extend(part);
+        // written `YYYY-MM-DD`, so the least is the oldest
+        date = Some(match date {
+            Some(date) => date.min(of),
+            None => of,
+        });
+    }
+    let date = date.ok_or_else(|| StepError::new(["the region has no province"]))?;
+    let list = places::write_list(listed, &date, &partial).map_err(|e| StepError::new([e]))?;
+    replace(&partial, &job.out)?;
+    Ok(list)
+}
+
+/// The command in the repository, under a display on stderr for each province. A region or a city that cannot be had
+/// is said before anything is shown, downloaded or written. The error is the exit code.
+pub fn run(region: &str, refresh: bool, discard_extracts: bool) -> Result<(), i32> {
     let root = commands::repo_root();
-    let job = job(&root, region, extract, refresh).map_err(|error| {
+    let job = job(&root, region, refresh, discard_extracts).map_err(|error| {
         eprintln!("{error}");
         1
     })?;
-    let progress = Arc::new(Progress::stderr(steps(&job), root.join("data/logs"), root));
-    exit_on_ctrl_c(&progress).expect("the Ctrl-C handler");
-    let result = run_job(&progress, &job);
-    progress.close();
-    result.map_err(|_| 1)
+    let display = |province: &Province| {
+        let logs = root.join("data/logs").join(&province.code);
+        Arc::new(Progress::stderr(steps(&job, province), logs, root.clone()))
+    };
+    // one handler for the run, told which province's display to close
+    let current = Arc::new(Mutex::new(None));
+    exit_on_ctrl_c_current(&current).expect("the Ctrl-C handler");
+    let list = run_job(&job, |province| {
+        let progress = display(province);
+        *current.lock().unwrap() = Some(Arc::clone(&progress));
+        progress
+    })
+    .map_err(|_| 1)?;
+    let cuts: BTreeSet<String> = list.places.iter().filter(|p| p.city.is_none()).filter_map(|p| Position::of(p.lat, p.lon)).map(|at| at.file()).collect();
+    eprintln!("{} places, {} cuts, data of {}", thousands(list.places.len()), thousands(cuts.len()), list.data);
+    Ok(())
 }
 
 #[cfg(test)]

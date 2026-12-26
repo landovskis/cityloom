@@ -42,7 +42,7 @@ d’avertissement.
   autre forme. Exemple : `street/model/pick.rs` (`PickRefusal`, `said`). **Outil**
 - Le type d’un modèle de vue se termine par `Vm`. Exemple :
   `project/vm.rs` (`ProjectsVm`). **Revue**
-- Un trait qui sert hors de son fichier et ajoute les règles de l’éditeur à un type de `cityloom_model` porte le nom
+- Un trait qui sert hors de son fichier et ajoute les règles de l’éditeur à un type de `cityloom_streetsmodel` porte le nom
   du type suivi de `Ext`. Exemple : `street/model/curb.rs` (`UseExt`). **Revue**
 
 ### Modules et fichiers
@@ -90,7 +90,7 @@ d’avertissement.
   `i32`, dans un champ dont le nom se termine par `_mm` (sauf `cycle`, la largeur de la piste cyclable d’un carrefour
   giratoire). La géométrie qui en est calculée est souvent en `f64`, dans les modèles comme dans le code de dessin. Le
   réseau importé garde la largeur d’une voie en mètres, dans un `f64` (`width_m` dans
-  `crates/cityloom_model/src/lane.rs`). Exemples : `crates/cityloom_model/src/street/calming.rs` (`length_mm`),
+  `crates/streets/cityloom_streetsmodel/src/lane.rs`). Exemples : `crates/streets/cityloom_streetsmodel/src/street/calming.rs` (`length_mm`),
   `junction/model/mod.rs` (`corner_mm`). **Revue**
 - Une longueur est écrite pour la personne par `Units::*_in(…, locale)`, jamais par un `format!("{:.1}")` hors de
   `shared/units.rs`, et un nombre que la personne saisit est lu par `parse_number`. Exemple : `shared/units.rs`
@@ -227,9 +227,6 @@ Ce qui relève de JavaScript est décrit dans [Architecture](architecture/index.
 - Un fichier Python de `scripts/` a une chaîne de documentation à son début et `from __future__ import annotations`,
   et n’importe que la bibliothèque standard et les modules du dépôt. Exemple : `scripts/ci/ci_changes.py`
   (`CI_CONFIGURATION`). **Revue**
-- Un test est une méthode d’une `unittest.TestCase`, presque toujours nommée `test_` suivi d’une phrase. Exemple :
-  `scripts/include/tests/test_factory_gate.py` (`test_the_red_gate_passes_a_red_commit_whose_new_test_fails`).
-  **Revue**
 
 ### Shell
 

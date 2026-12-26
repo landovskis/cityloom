@@ -59,7 +59,7 @@ use crate::shared::project_id::{FIRST, round_trips};
 use crate::shared::said::{Arg, Said};
 use crate::standards::per_project::{self, Kept, Read};
 use crate::sync::model::{Kind, mark, valid_key};
-use cityloom_model::IMPORTER_VERSION;
+use cityloom_streetsmodel::IMPORTER_VERSION;
 
 /// The `kind` field of every archive.
 pub const MAGIC: &str = "cityloom-design";
@@ -233,13 +233,13 @@ impl Archive {
 
 // ---- export ----
 
-/// The archive of this browser's work as text, with those of the presentation's `photos` (by id) it names. Fails only where the edits, the rules or the presentation cannot be
+/// The archive of this browser's work, made by the product's `version`, as text, with those of the presentation's `photos` (by id) it names. Fails only where the edits, the rules or the presentation cannot be
 /// read (damaged, or from a newer build): an archive made then would not hold the work.
-pub fn export(storage: &Rc<dyn Storage>, photos: &[(String, Photo)]) -> Result<String, ArchiveError> {
+pub fn export(storage: &Rc<dyn Storage>, photos: &[(String, Photo)], version: &str) -> Result<String, ArchiveError> {
     let mut doc = Map::new();
     doc.insert("kind".into(), MAGIC.into());
     doc.insert("format_version".into(), FORMAT_VERSION.into());
-    doc.insert("app_version".into(), env!("CARGO_PKG_VERSION").into());
+    doc.insert("app_version".into(), version.into());
     doc.insert("created_at".into(), iso(storage.now_ms()).into());
     let area = CityStore::current_area(&**storage, crate::project::context::area_of(&**storage));
     let mut source = Map::new();
@@ -587,13 +587,10 @@ pub struct Applied {
     pub profile_kept: bool,
 }
 
-/// Imports `archive` as `choice` says. The plan is made again from the storage as it is now; every document is
-/// checked before the first write, and if a write fails the ones made are put back.
-pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice) -> Result<Applied, ArchiveError> {
-    let plan = plan_import(archive, storage)?;
-    let mut done = Applied { same: plan.count(Status::Same), ..Applied::default() };
-    let mut writes: Vec<&Entry> = Vec::new();
-    for e in &plan.entries {
+/// The entries `choice` writes, counting each entry in `done`.
+fn entries_to_write<'a>(entries: &'a [Entry], choice: Choice, done: &mut Applied) -> Vec<&'a Entry> {
+    let mut writes = Vec::new();
+    for e in entries {
         match (e.status, choice) {
             (Status::New, _) => {
                 done.added += 1;
@@ -607,6 +604,15 @@ pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice) -> Re
             (Status::Same, _) => {}
         }
     }
+    writes
+}
+
+/// Imports `archive` as `choice` says. The plan is made again from the storage as it is now; every document is
+/// checked before the first write, and if a write fails the ones made are put back.
+pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice) -> Result<Applied, ArchiveError> {
+    let plan = plan_import(archive, storage)?;
+    let mut done = Applied { same: plan.count(Status::Same), ..Applied::default() };
+    let writes = entries_to_write(&plan.entries, choice, &mut done);
     let profile = match (plan.profile, choice, &archive.standards) {
         (Some(Status::Conflict), Choice::UseArchive, Some(theirs)) => Some(theirs),
         (Some(Status::Conflict), Choice::KeepMine, _) => {

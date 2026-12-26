@@ -82,7 +82,7 @@ pub fn draw_page(ports: Ports, i18n: Rc<crate::shared::i18n::I18n>, shell: Shell
     // The roads around the place, as kept with its roads, fetched only when they are not; drawn as context.
     let store = crate::city::store::CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage));
     let context = Loader::new(ports.clone());
-    let vm = vm::MapVm::new(ports, i18n.clone());
+    let vm = vm::MapVm::new(ports, i18n.clone(), shell.version);
     // What `prepare_city` found, said then and shown here where the map has no roads to draw.
     vm.set_why_no_roads(crate::place::why_no_roads());
     vm.attach();
@@ -130,7 +130,7 @@ pub fn mount_about(i18n: std::rc::Rc<crate::shared::i18n::I18n>, shell: ShellPor
     // The About page shows the city of the project opened last (with none, the default area's, only read).
     let root = browser_ports();
     let ports = crate::project::context::peek(root.clone()).unwrap_or(root);
-    let vm = vm::MapVm::new(ports, i18n.clone());
+    let vm = vm::MapVm::new(ports, i18n.clone(), shell.version);
     let at =
         |id: &str| -> HtmlElement { leptos::prelude::document().get_element_by_id(id).unwrap_or_else(|| panic!("the page has no #{id}")).unchecked_into() };
     // The window title is the page's own and does not wait for the city; it renders nothing.

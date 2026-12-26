@@ -12,8 +12,7 @@ A target's tests are keyed `<package>:unit` (src/lib.rs), `<package>:unit_main` 
 under crates/ (without a group folder such as streets/) and its name, so a crate's folder must be named as its package.
 
 On Bazel's side only what `bazel test //crates/...` runs counts: a `manual` target is left out, so it shows as not run,
-and a target with `args` is refused, since they can leave tests out. .bazelrc must not filter tests either, which
-scripts/include/tests/test_bazel.py holds.
+and a target with `args` is refused, since they can leave tests out. .bazelrc must not filter tests either.
 
 Cargo's side is one command, `cargo test --message-format=json-render-diagnostics -- --list`. Its JSON lines say which
 package and target each test program belongs to; the `Running` line above each list names the program. Cargo writes
@@ -21,8 +20,7 @@ package and target each test program belongs to; the `Running` line above each l
 which keeps them in order. Each list ends with its count, which is checked, so a lost or misplaced line stops the check.
 The doctests have no program of their own, which is why Cargo is asked to list them all rather than each program run.
 
-Tests that use the database need no DATABASE_URL to be listed. Standard library only;
-scripts/include/tests/test_bazel.py tests it.
+Tests that use the database need no DATABASE_URL to be listed. Standard library only.
 """
 
 from __future__ import annotations
@@ -57,7 +55,7 @@ RUST_TESTS = 'kind("rust_test rule", //crates/...)'
 # A wildcard leaves `manual` targets out, but naming them, as this script does to build them, does not.
 BAZEL_TESTS = f'{RUST_TESTS} except attr("tags", "[\\[ ]manual[,\\]]", //crates/...)'
 
-RUNNING = re.compile(r"\s*Running .+ \((.+)\)")
+RUNNING = re.compile(r"\s*Running [^(]+ \((.+)\)")
 DOCTESTS = re.compile(r"\s*Doc-tests (\S+)")
 TEST = re.compile(r"(.+): (?:test|benchmark)")
 COUNT = re.compile(r"(\d+) tests?, (\d+) benchmarks?")
@@ -87,6 +85,28 @@ def key_of(artifact: dict) -> str:
     return f"{package}:{target}"
 
 
+def add_program(programs: dict[str, str], message: dict) -> None:
+    """Adds the test program of one of Cargo's messages, if it reports one, to `programs` (file name to key)."""
+    if message["reason"] != "compiler-artifact" or not message["profile"]["test"] or not message["executable"]:
+        return
+    key = key_of(message)
+    if key in programs.values():
+        raise ValueError(f"{key}: two test programs have this key, so one could hide the other's tests")
+    programs[Path(message["executable"]).name] = key
+
+
+def heading(line: str, programs: dict[str, str]) -> str | None:
+    """The key whose list starts after this line; None when the line starts no list."""
+    if running := RUNNING.fullmatch(line):
+        program = Path(running[1]).name
+        if program not in programs:
+            raise ValueError(f"Cargo ran a test program that it did not report: {program}")
+        return programs[program]
+    if doctests := DOCTESTS.fullmatch(line):
+        return f"{doctests[1]}:doctests"
+    return None
+
+
 def cargo_tests(listing: str) -> Tests:
     """The tests in the output of CARGO, stdout and stderr together."""
     # Each key must get one list and only one: a second would replace the first, a missing one would not be compared.
@@ -94,27 +114,13 @@ def cargo_tests(listing: str) -> Tests:
     sections: dict[str, list[str]] = {}
     lines: list[str] | None = None  # of the section being read
 
-    def start(key: str) -> list[str]:
-        if key in sections:
-            raise ValueError(f"{key}: Cargo lists this key twice, so one list could hide the other")
-        sections[key] = []
-        return sections[key]
-
     for line in listing.splitlines():
         if line.startswith("{"):
-            message = json.loads(line)
-            if message["reason"] == "compiler-artifact" and message["profile"]["test"] and message["executable"]:
-                key = key_of(message)
-                if key in programs.values():
-                    raise ValueError(f"{key}: two test programs have this key, so one could hide the other's tests")
-                programs[Path(message["executable"]).name] = key
-        elif running := RUNNING.fullmatch(line):
-            program = Path(running[1]).name
-            if program not in programs:
-                raise ValueError(f"Cargo ran a test program that it did not report: {program}")
-            lines = start(programs[program])
-        elif doctests := DOCTESTS.fullmatch(line):
-            lines = start(f"{doctests[1]}:doctests")
+            add_program(programs, json.loads(line))
+        elif (key := heading(line, programs)) is not None:
+            if key in sections:
+                raise ValueError(f"{key}: Cargo lists this key twice, so one list could hide the other")
+            lines = sections[key] = []
         elif lines is not None:
             lines.append(line)
     if unlisted := sorted(set(programs.values()) - sections.keys()):
@@ -143,14 +149,21 @@ def differences(cargo: Tests, bazel: Tests) -> list[str]:
         elif theirs and not ours:
             found.append(f"{key}: only Bazel runs this target (tests: {len(theirs)})")
         else:
-            for name in sorted(ours.keys() | theirs.keys()):
-                if name not in theirs:
-                    found.append(f"{key}: Bazel does not run {ours[name]}")
-                elif name not in ours:
-                    found.append(f"{key}: only Bazel runs {theirs[name]}")
-                elif ours[name] != theirs[name]:
-                    side = "Cargo" if ours[name] != name else "Bazel"
-                    found.append(f"{key}: only {side} ignores {name}")
+            found += name_differences(key, ours, theirs)
+    return found
+
+
+def name_differences(key: str, ours: dict[str, str], theirs: dict[str, str]) -> list[str]:
+    """How one target's tests differ: `ours` (Cargo's) and `theirs` map each test's name to how it is listed."""
+    found = []
+    for name in sorted(ours.keys() | theirs.keys()):
+        if name not in theirs:
+            found.append(f"{key}: Bazel does not run {ours[name]}")
+        elif name not in ours:
+            found.append(f"{key}: only Bazel runs {theirs[name]}")
+        elif ours[name] != theirs[name]:
+            side = "Cargo" if ours[name] != name else "Bazel"
+            found.append(f"{key}: only {side} ignores {name}")
     return found
 
 
@@ -184,7 +197,10 @@ def bazel_tests() -> tuple[Tests, Tests]:
         "--output=starlark",
         "--starlark:expr='%s %s' % (target.label, providers(target)['FilesToRunProvider'].executable.path)",
     )
-    programs = dict(line.split(" ", 1) for line in found.splitlines())
+    programs: dict[str, str] = {}
+    for line in found.splitlines():
+        label, program = line.split(" ", 1)
+        programs[label] = program
     subprocess.run(["bazel", "build", *programs], cwd=ROOT, check=True)
     tests: Tests = {}
     ignored: Tests = {}

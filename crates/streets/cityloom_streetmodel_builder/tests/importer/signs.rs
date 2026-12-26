@@ -1,6 +1,6 @@
 //! The stop and yield signs OpenStreetMap has, read into the controls of the junctions they face.
 
-use cityloom_streetmodel_builder::importer::{Control, Network, import, import_in};
+use cityloom_streetmodel_builder::importer::{Control, Network, import};
 
 use crate::common::control_at;
 
@@ -178,14 +178,6 @@ fn an_alley_with_no_name_changes_nothing() {
     assert_eq!(free_at(&read(&tagged(&osm, &[(23, FORWARD), (24, BACKWARD)])), 2).as_deref(), Some(MAIN));
 }
 
-#[test]
-fn a_way_cut_by_the_box_keeps_its_signs() {
-    let osm = tagged(SIGNS, &[(23, FORWARD), (24, BACKWARD)]);
-    // the box leaves out the far ends of all four streets
-    let cut = import_in(osm.as_bytes(), Some([45.4995, -73.6008, 45.5005, -73.5992])).expect("the streets read");
-    assert_eq!(free_at(&cut, 2).as_deref(), Some(MAIN));
-}
-
 /// `SIGNS` with these tags on Main Street's way.
 fn main_street_with(tags: &str) -> String {
     replaced(SIGNS, r#"v="Main Street"/>"#, &format!(r#"v="Main Street"/>{tags}"#))
@@ -300,7 +292,7 @@ fn a_sign_where_nobody_arrives_stops_nobody() {
 
 #[test]
 fn the_editor_shows_what_the_signs_say() {
-    use cityloom_editor::city::model::City;
+    use cityloom_city::city::model::City;
     let shown = |net: &Network| City::from_network(net, "Town").view(0).nodes.iter().find(|n| n.junction).expect("a junction").control.unwrap();
     let wide = main_street_with(r#"<tag k="lanes" v="4"/>"#);
     assert_eq!(shown(&read(&wide)), "jn-control-priority", "nothing mapped");

@@ -7,25 +7,29 @@
 
 pub mod account;
 pub mod archive;
-pub mod city;
-pub mod junction;
+pub use cityloom_city::city;
+pub use cityloom_junction::junction;
 pub mod map;
 pub mod place;
 pub mod presentation;
 pub mod project;
-pub mod restriction;
+pub use cityloom_restriction::restriction;
 pub mod share;
-pub mod shared;
-pub mod shell;
-pub mod standards;
-pub mod street;
-pub mod sync;
 pub mod timeline;
+
+pub use cityloom_shared::shared;
+pub use cityloom_shell::shell;
+pub use cityloom_standards::standards;
+pub use cityloom_street::street;
+pub use cityloom_sync::sync;
 
 use shared::{atlas, json, symbols};
 use wasm_bindgen::prelude::*;
 
 use shared::catalogue::{CURBS, DIRECTIONS, KINDS, MATERIALS, REGIONS};
+
+/// The product's version, which this crate's is. It is handed to the slices: a slice's own crate has another.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Runs as the module loads. The design system's menus listen on the window, before anything a page mounts does, so that
 /// Escape in an open menu closes it alone; a menu opens once the shell has bound what is in it (`shell::view`).
@@ -120,7 +124,7 @@ fn open_street_with_store(ports: shared::ports::Ports, edge: u32) -> Option<(str
     // No street is numbered 0: the page's script gives 0 for an address with no street.
     let found = (edge != 0).then(|| store.open()).and_then(|city| {
         let editor = city.street_editor(edge, store.region())?;
-        let ends = street::vm::home::StreetEnds { ends: city.street_ends(edge), neighbours: city.street_neighbours(edge) };
+        let ends = street::StreetEnds { ends: city.street_ends(edge), neighbours: city.street_neighbours(edge) };
         Some((editor, ends))
     });
     let Some((editor, ends)) = found else {
@@ -132,7 +136,7 @@ fn open_street_with_store(ports: shared::ports::Ports, edge: u32) -> Option<(str
     let shell = shell_ports_over(&root, i18n.clone());
     let areas = restriction::on_street::HeldAreas::holding(&ports, &store, edge);
     let binding = city::binding::CityBinding::street(store.clone(), edge);
-    let vm = street::vm::StreetVm::new(ports, i18n, editor, Some(std::rc::Rc::new(binding)), std::rc::Rc::new(areas));
+    let vm = street::StreetVm::new(ports, i18n, editor, Some(std::rc::Rc::new(binding)), std::rc::Rc::new(areas));
     vm.watch_sync();
     Some((street::Sheet::new(vm, ends, shell::tray::chosen_tab(), shell), store))
 }
@@ -145,16 +149,12 @@ fn compare_street(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I
 }
 
 /// `compare_street`'s view-model, before it is mounted (tests read it on the host).
-fn compare_street_vm(
-    ports: shared::ports::Ports,
-    i18n: std::rc::Rc<shared::i18n::I18n>,
-    edge: u32,
-) -> Option<std::rc::Rc<street::vm::compare::StreetCompareVm>> {
+fn compare_street_vm(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>, edge: u32) -> Option<std::rc::Rc<street::StreetCompareVm>> {
     standards::store::activate(ports.storage.clone());
     let store = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage));
     let areas = restriction::on_street::HeldAreas::holding(&ports, &store, edge);
     let binding = city::binding::CityBinding::street(store, edge);
-    street::vm::compare::StreetCompareVm::new(ports, i18n, std::rc::Rc::new(binding), std::rc::Rc::new(areas))
+    street::StreetCompareVm::new(ports, i18n, std::rc::Rc::new(binding), std::rc::Rc::new(areas))
 }
 
 /// Whether the city of the page's project (`project::context`) has junction `node`. Where it has not, the page has
@@ -219,7 +219,7 @@ fn open_junction_with_store(ports: shared::ports::Ports, node: u32) -> Option<(j
     let i18n = i18n_browser(&ports);
     let shell = shell_ports_over(&root, i18n.clone());
     let binding = city::binding::CityBinding::junction(store.clone(), node);
-    let vm = junction::vm::JunctionVm::new(ports, i18n, junction, Some(std::rc::Rc::new(binding)));
+    let vm = junction::JunctionVm::new(ports, i18n, junction, Some(std::rc::Rc::new(binding)));
     vm.watch_sync();
     Some((junction::Editor::new(vm, shell::tray::chosen_tab(), shell), store))
 }
@@ -235,15 +235,11 @@ fn compare_junction(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n:
 /// `compare_junction`'s view-model, before it is mounted (tests read it on the host). The project's standards profile
 /// is activated first, as for the street's comparison, so both designs are checked under the figures the project's
 /// other pages use.
-fn compare_junction_vm(
-    ports: shared::ports::Ports,
-    i18n: std::rc::Rc<shared::i18n::I18n>,
-    node: u32,
-) -> Option<std::rc::Rc<junction::vm::compare::JunctionCompareVm>> {
+fn compare_junction_vm(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>, node: u32) -> Option<std::rc::Rc<junction::JunctionCompareVm>> {
     standards::store::activate(ports.storage.clone());
     let store = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage));
     let binding = city::binding::CityBinding::junction(store, node);
-    junction::vm::compare::JunctionCompareVm::new(ports, i18n, std::rc::Rc::new(binding))
+    junction::JunctionCompareVm::new(ports, i18n, std::rc::Rc::new(binding))
 }
 
 /// Draws the Profiles section into the street page's `#standards-slot`: the browser's standards profiles, to create,
@@ -410,7 +406,7 @@ pub fn mount_timeline() -> Option<TimelinePage> {
     let i18n = i18n_browser(&ports);
     let project = ports.storage.project();
     let name = project.as_deref().and_then(|id| project::context::find(&*ports.storage, id)).map(|p| p.name).unwrap_or_default();
-    let context = timeline::vm::Context { project_name: name, app_version: env!("CARGO_PKG_VERSION").to_string() };
+    let context = timeline::vm::Context { project_name: name, app_version: VERSION.to_string() };
     timeline::mount_timeline(ports, i18n.clone(), context);
     Some(TimelinePage { i18n, project })
 }
@@ -595,7 +591,7 @@ pub fn mount_share() -> Option<SharePage> {
     let context = share::vm::Context {
         project_name: record.as_ref().map(|p| p.name.clone()).unwrap_or_default(),
         project_area: record.map(|p| p.area).unwrap_or_else(|| shared::area::default_area().to_query()),
-        app_version: env!("CARGO_PKG_VERSION").to_string(),
+        app_version: VERSION.to_string(),
     };
     share::mount_share(ports, i18n.clone(), context);
     Some(SharePage { i18n, project })
@@ -667,8 +663,9 @@ fn shell_ports_over(root: &shared::ports::Ports, i18n: std::rc::Rc<shared::i18n:
         project: std::rc::Rc::new(project::in_shell::ShellProjects::new(root.storage.clone())),
         stale: std::rc::Rc::new(StaleEdits(root.storage.clone())),
         // The archive holds the work of the page's project (the sync keeps the root storage); with none it does nothing.
-        export: archive::vm::ArchiveVm::for_page(root.clone(), i18n),
+        export: archive::vm::ArchiveVm::for_page(root.clone(), i18n, VERSION),
         records: std::rc::Rc::new(record_sources()),
+        version: VERSION,
     }
 }
 
@@ -715,10 +712,16 @@ mod dependency_guard;
 mod figures_guard;
 
 #[cfg(test)]
+mod guard_sources;
+
+#[cfg(test)]
 mod i18n_guard;
 
 #[cfg(test)]
 mod layout_guard;
+
+#[cfg(test)]
+mod manifest_guard;
 
 #[cfg(test)]
 mod ui_guard;
@@ -727,10 +730,32 @@ mod ui_guard;
 mod atlas_contract;
 
 #[cfg(test)]
+mod across;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use shared::i18n::Locale;
     use shared::ports::test_ports_with_page;
+
+    #[test]
+    fn the_registry_holds_every_slice_s_words() {
+        let folders = shared::testing::word_folders();
+        for (folder, words) in &folders {
+            let held = RESOURCES.iter().filter(|r| r.en == words.en && r.fr == words.fr).count();
+            assert_eq!(held, 1, "{} in RESOURCES", folder.display());
+        }
+        assert_eq!(folders.len(), RESOURCES.len(), "an entry of RESOURCES with no i18n folder of an editor crate");
+    }
+
+    #[test]
+    fn the_slices_are_handed_the_product_s_version() {
+        let t = shared::ports::test_ports_full();
+        let projects = project::ProjectStore::new(t.ports.storage.clone());
+        projects.create("Testville").unwrap();
+        let shell = shell_ports_over(&t.ports, i18n_for(Locale::En));
+        assert_eq!(shell.version, env!("CARGO_PKG_VERSION"));
+    }
 
     #[test]
     fn the_page_is_told_the_language_it_starts_in() {
@@ -745,7 +770,7 @@ mod tests {
     /// A browser holding project `p1`, whose record names Testville and whose storage has no area of its own, with the
     /// roads of a T junction (node 2) whose first arm is street 1, and the page at `path`.
     fn testville_in_p1(path: &str) -> shared::ports::TestPorts {
-        use cityloom_model::{
+        use cityloom_streetsmodel::{
             Control, Direction, Edge, Junction, Lane, LaneKind, Network, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone,
         };
         let node = |id: u32, x_m, y_m, junction| Junction {
@@ -789,7 +814,7 @@ mod tests {
         assert!(projects.put_raw(project::model::Project { area: area.to_query(), ..p }));
         let own = shared::scoped::in_project(t.ports.clone(), "p1").storage;
         // kept with the importer's version, so that a record written over these roads is read again
-        assert!(city::store::CityStore::for_area(own, area).keep_network_from(&network, Some(&cityloom_model::with_importer("testville"))));
+        assert!(city::store::CityStore::for_area(own, area).keep_network_from(&network, Some(&cityloom_streetsmodel::with_importer("testville"))));
         *t.page.path.borrow_mut() = path.into();
         t
     }
@@ -1028,6 +1053,7 @@ mod tests {
         let [(_, text)] = &saved[..] else { panic!("the work moved into p1 is offered as a file: {saved:?}") };
         let file: serde_json::Value = serde_json::from_str(text).unwrap();
         assert!(!file["edits"]["streets"].as_object().unwrap().is_empty(), "{text}");
+        assert_eq!(file["app_version"], env!("CARGO_PKG_VERSION"), "the product's version");
         sync::hub::reset();
     }
 

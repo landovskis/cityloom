@@ -9,8 +9,8 @@ project-create-name = Nom du projet
 project-create-submit = Créer le projet
 # La ville ou le village où un nouveau projet est créé, choisi dans la liste des lieux (#132).
 project-place = Ville ou village
-project-place-hint = Un lieu au Québec qui a des rues nommées, ou Toronto ou Vancouver. Le lieu ne peut plus être changé une fois le projet créé.
-project-place-none = Aucun lieu ne correspond. CityLoom couvre les lieux du Québec qui ont des rues nommées, ainsi que Toronto et Vancouver, chacune seulement par le nom de la ville.
+project-place-hint = Un lieu qui a des rues nommées dans une région métropolitaine du Canada. Le lieu ne peut plus être changé une fois le projet créé.
+project-place-none = Aucun lieu ne correspond. CityLoom couvre les lieux qui ont des rues nommées dans les régions métropolitaines du Canada, telles que Statistique Canada les définit.
 project-place-count = { $count ->
     [one] { $count } lieu correspond, { $shown } affiché
    *[other] { $count } lieux correspondent, { $shown } affichés

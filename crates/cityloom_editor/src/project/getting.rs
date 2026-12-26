@@ -231,7 +231,7 @@ impl Getter {
 
 #[cfg(test)]
 pub(super) mod tests {
-    use cityloom_model::{IMPORTER_VERSION, with_importer_version};
+    use cityloom_streetsmodel::{IMPORTER_VERSION, with_importer_version};
 
     use super::*;
     use crate::city::store::{CHECKSUM_KEY, NETWORK_KEY};
@@ -247,7 +247,7 @@ pub(super) mod tests {
 
     /// The streets the server gives for a place of `LIST` at `lat`, `lon`.
     pub(in crate::project) fn streets_at(lat: f64, lon: f64, date: &str) -> AreaStreets {
-        let frame = cityloom_model::Frame { south: lat - 0.02, west: lon - 0.03, north: lat + 0.02, east: lon + 0.03 };
+        let frame = cityloom_streetsmodel::Frame { south: lat - 0.02, west: lon - 0.03, north: lat + 0.02, east: lon + 0.03 };
         let tile = tile(&frame, &[(1, "Rue Saint-Germain", &[(lat, lon - 0.001), (lat, lon + 0.001)])]);
         AreaStreets { tile, checksum: with_importer_version(date, IMPORTER_VERSION) }
     }
@@ -355,7 +355,7 @@ pub(super) mod tests {
     fn a_project_whose_streets_are_kept_already_is_settled_without_asking() {
         let (h, id) = waiting_for_rimouski();
         let streets = rimouski_streets();
-        let t: cityloom_model::NetworkTile = serde_json::from_slice(&streets.tile).unwrap();
+        let t: cityloom_streetsmodel::NetworkTile = serde_json::from_slice(&streets.tile).unwrap();
         // its map page got them meanwhile
         assert!(CityStore::for_area(h.t.ports.storage.clone(), rimouski_area()).keep_network_from(&t.network, Some(&streets.checksum)));
         let h = again(h);
@@ -403,7 +403,7 @@ pub(super) mod tests {
     /// Keeps `rimouski_streets` as a map page or another tab does, while the home page's request is still out.
     fn kept_elsewhere(h: &Home) {
         let streets = rimouski_streets();
-        let tile: cityloom_model::NetworkTile = serde_json::from_slice(&streets.tile).unwrap();
+        let tile: cityloom_streetsmodel::NetworkTile = serde_json::from_slice(&streets.tile).unwrap();
         assert!(CityStore::for_area(h.t.ports.storage.clone(), rimouski_area()).keep_network_from(&tile.network, Some(&streets.checksum)));
     }
 

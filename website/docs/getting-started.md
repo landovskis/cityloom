@@ -73,12 +73,21 @@ A city is one configuration file, `cities/<id>.toml`, checked in. `just prepare 
 - `extract_url`: the `http://` or `https://` address of the city's OpenStreetMap extract. Its last part, a plain file
   name ending in `.osm.pbf`, is the extract's name in `data/`. Two cities share an extract only by giving the same
   address.
+- `more_extract_urls`: optional. Further extracts, for a city that lies in more than one province, as
+  Ottawa-Gatineau does. Each is cut to the city's box and the pieces merged.
 - `tiles`: the folder of its tiles in `web/data`, `metro-<id>`. Montréal's file has no such key: its folder is `metro`.
 - `[grid]`: the tiles, in degrees. `west` and `south` are the south-west corner of tile `0_0`; `tile_width` and
   `tile_height` the size of a tile's core; `columns` and `rows` the number of tiles, west to east and south to north.
   The grid must lie on the earth and hold at least one tile.
 - `[margin]`: how far a tile reaches past its core, in degrees, `lon` and `lat`. Each must be at least the 400 m an area
   reaches from its centre, measured at the grid's edge nearest a pole.
+- `prebuilt`: `false` for a metropolitan area whose tiles the deploy does not make; left out, `true`. A place in such an
+  area has its streets fetched when it is first asked for. The app's catalogue names only pre-built cities.
+- `[listed]`: the rectangle, `west`, `south`, `east` and `north` in degrees, in which `just places` lists places, when
+  that is more than the grid; left out, the grid. Montréal's reaches north of its tiles.
+
+Every metropolitan area of Canada has a file, most with `prebuilt = false`. To build one of them ahead of time, remove
+that line and add the rest of what a new city needs, above.
 
 Each city keeps its own extract, its own work folder, `data/metro-work/<id>`, its own tiles, `web/data/metro-<id>`, and its own
 archive, `data/<id>.citymodel`. A file that misses a key, has one it does not know or fails a
@@ -108,7 +117,7 @@ and E2E browser jobs need none. A pull request, apart from the integration pull 
 `none`. The batch that merges it raises the version on its integration pull request, where CI requires the higher
 version. That pull request is titled `Release <version>: CLM-<a>, CLM-<b>`, or `Release: CLM-<a>` when there is no new
 version. `none` is for a change made only of documentation and CI configuration (`CI_CONFIGURATION` in
-`scripts/ci/ci_changes.py`: `.github/`, `scripts/ci/`, `scripts/include/`, `scripts/check-version.sh` and `.claude/`).
+`scripts/ci/ci_changes.py`: `.github/`, `scripts/ci/`, `scripts/check-version.sh` and `.claude/`).
 
 [Testing](testing/index.md) says which level a test belongs to and where a new one goes, and
 [What must pass before a merge](testing/when-tests-run.md#what-must-pass-before-a-merge) says what must pass before a
@@ -248,8 +257,8 @@ provider is offered only when all of its variables are set. Without the account 
 `/auth/*` and `/api/*` answer 503. `/api/work` has its own rate limit, `WORK_RATE_PERIOD_SECS` (default 1) and
 `WORK_RATE_BURST` (default 60), apart from the sign-in routes' `AUTH_RATE_*`. So have `/api/share`
 (`SHARE_RATE_PERIOD_SECS`, default 1; `SHARE_RATE_BURST`, default 30) and `/api/area` (`AREA_RATE_PERIOD_SECS`,
-default 2; `AREA_RATE_BURST`, default 20). `CITYLOOM_PLACES` is the folder `just places quebec` makes
-(`data/quebec`): the server gives its `places.json` to the home page and imports new areas from its cuts. Without it,
+default 2; `AREA_RATE_BURST`, default 20). `CITYLOOM_PLACES` is the folder `just places metro-areas` makes
+(`data/metro-areas`): the server gives its `places.json` to the home page and imports new areas from its cuts. Without it,
 only the three cities can be chosen.
 
 Register the redirect URL `https://cityloom.app/auth/{osm|google|microsoft|apple}/callback` with each provider.
@@ -272,11 +281,12 @@ run `cityloom_server rehash`: a sign-in during the run could create a duplicate 
 it checked, how many it rehashed and how many were already on the new key.
 
 `just deploy` builds the wasm and the server for Linux (`x86_64-unknown-linux-musl`), refuses a server that holds the
-fake provider, publishes the cities' tiles as container images and uploads the rest of `web/`, Quebec's places and the
-binary to Railway. The image reads those places from `CITYLOOM_PLACES=/app/places`; make them first with
-`just places quebec` (needs osmium-tool), which downloads Geofabrik's Quebec extract unless `data/` has it.
+fake provider, publishes the cities' tiles and the places of Canada's metropolitan areas as container images, and uploads the rest of
+`web/` and the binary to Railway. The image reads the places from `CITYLOOM_PLACES=/app/places`; make them first with
+`just places metro-areas` (needs osmium-tool), which downloads Geofabrik's extracts of nine provinces, about 4.5 GB,
+unless `data/` has them.
 It needs `just setup-deploy` (cargo-zigbuild and the musl target), zig (`brew install zig` or
-`python3 -m pip install ziglang`) and Docker. When the tiles have changed, log in first with an account that may write the
+`python3 -m pip install ziglang`) and Docker. When the tiles or the places have changed, log in first with an account that may write the
 packages of `landovskis`: `docker login ghcr.io`. `just check-no-fake` runs the same check on a
 release build, as CI does.
 

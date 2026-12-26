@@ -4,9 +4,24 @@ resolver = "3"
 members = ["crates/c*", "crates/streets/*", "crates/transit/*"]
 
 [workspace.dependencies]
-# The design system: its stylesheets are vendored in web/design-system (scripts/sync-design-system.sh). Its CityLoom crate
-# is called `cityloom_ui` too, hence the name.
+# The design system: its stylesheets are vendored in web/design-system, copied from that release (a test fails
+# when they differ). Its CityLoom crate is called `cityloom_ui` too, hence the name.
 design_system_cityloom = { package = "cityloom_ui", git = "https://github.com/landovskis/design-system", tag = "v0.6.0" }
+# The third-party crates the editor's crates share. The features a crate needs are named in its own manifest.
+base64 = "0.23.1"
+fluent-bundle = "0.16.0"
+fluent-syntax = "0.12.0"
+js-sys = "0.3.107"
+leptos = "0.8.23"
+serde = "1.0.230"
+serde_json = "1.0.157"
+toml = { version = "1.2.3", default-features = false }
+unic-langid = "0.9.6"
+# `cityloom_editor` keeps a line of its own, which `justfile` and `scripts/ci/image_versions.py` read:
+# `manifest_guard.rs` holds the two equal.
+wasm-bindgen = "0.2.130"
+wasm-bindgen-futures = "0.4.80"
+web-sys = "0.3.107"
 
 [profile.release]
 opt-level = "s"

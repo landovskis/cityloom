@@ -1,0 +1,82 @@
+//! The street page's headline claims (CLM-121): `StreetVm` as a `shared::claims_page::ClaimsPage`, so the claims
+//! panel's host. The claims are the design shown against the street as imported (`street::model::claims`); the
+//! advocate's choice is kept with the design through the page's home (`StreetHome::keep_claims`), never in the
+//! street's history, so choosing a claim is no edit Undo takes back.
+
+use std::rc::{Rc, Weak};
+
+use crate::shared::claims::{Choice, Claim};
+use crate::shared::claims_page::{self, ClaimsPage, ClaimsState};
+use crate::shared::i18n::I18n;
+use crate::shared::ports::Scheduler;
+use crate::shared::units::Units;
+use crate::street::vm::StreetVm;
+
+impl StreetVm {
+    /// Reads the choice of design `scenario` (None: the baseline) as the city keeps it: when the page opens, shows
+    /// another design or the sync brings the place's record.
+    pub(super) fn reload_claims(&self, scenario: Option<u32>) {
+        claims_page::reload(self, self.home.as_ref().and_then(|h| h.claims(scenario)));
+    }
+
+    /// After an edit kept: says, once the edits have settled, which chosen claims it hid or brought back.
+    pub(super) fn watch_claims(&self) {
+        if self.today.is_some() {
+            claims_page::watch(self);
+        }
+    }
+}
+
+impl ClaimsPage for StreetVm {
+    fn i18n(&self) -> Rc<I18n> {
+        self.i18n.clone()
+    }
+
+    fn units(&self) -> Units {
+        StreetVm::units(self)
+    }
+
+    fn units_now(&self) -> Units {
+        StreetVm::units_now(self)
+    }
+
+    fn read_only(&self) -> bool {
+        StreetVm::read_only(self)
+    }
+
+    fn refuse_read_only(&self) -> bool {
+        StreetVm::refuse_read_only(self)
+    }
+
+    /// The design against the street as imported, both read at their first stretch and at noon; none for a street that
+    /// is not of the city.
+    fn offered_claims(&self) -> Vec<Claim> {
+        let Some((before, before_street)) = &self.today else { return Vec::new() };
+        // the design as the report reads it, not the stretch or the time of day the page now shows
+        leptos::prelude::Track::track(&self.core.version());
+        let (after, after_street) = self.core.read(|e| (e.default_view(), e.snapshot()));
+        crate::street::model::claims::claims(before, before_street, &after, &after_street)
+    }
+
+    fn claims_state(&self) -> &ClaimsState {
+        &self.claims
+    }
+
+    fn keep_choice(&self, choice: &Choice) -> bool {
+        // the design's own record must hold what waits to be kept before its choice is written beside it
+        self.flush();
+        self.home.as_ref().is_some_and(|h| h.keep_claims(self.scenarios.active_now(), Some(choice.clone())))
+    }
+
+    fn announce(&self, text: &str) {
+        self.ports.announcer.say(text);
+    }
+
+    fn scheduler(&self) -> Rc<dyn Scheduler> {
+        self.ports.scheduler.clone()
+    }
+
+    fn me(&self) -> Weak<Self> {
+        self.me.clone()
+    }
+}

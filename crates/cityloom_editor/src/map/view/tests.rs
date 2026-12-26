@@ -19,7 +19,7 @@ fn map_vm() -> (Rc<MapVm>, Rc<MemoryStorage>) {
 
 fn map_vm_in(locale: Locale) -> (Rc<MapVm>, Rc<MemoryStorage>) {
     let (ports, _, storage) = test_ports();
-    (MapVm::on_sample(ports, crate::i18n_for(locale)), storage)
+    (MapVm::on_sample(ports, crate::shared::testing::i18n_for(locale)), storage)
 }
 
 fn map_html<V: IntoView + 'static>(f: impl FnOnce() -> V) -> String {
@@ -51,7 +51,7 @@ fn the_map_tools_zoom_in_out_and_to_the_whole_city() {
 fn zoomed_map_vm(locale: Locale, zoom: f64) -> Rc<MapVm> {
     let (ports, ..) = test_ports();
     let mapper = Rc::new(crate::shared::ports::FakeMapper::default());
-    let vm = MapVm::on_sample(crate::shared::ports::Ports { mapper: mapper.clone(), ..ports }, crate::i18n_for(locale));
+    let vm = MapVm::on_sample(crate::shared::ports::Ports { mapper: mapper.clone(), ..ports }, crate::shared::testing::i18n_for(locale));
     vm.attach();
     mapper.say(crate::shared::ports::MapEvent::Zoom { zoom });
     vm
@@ -116,7 +116,7 @@ fn the_selected_streets_panel_names_the_streets_in_the_design_shown() {
 #[test]
 fn a_map_page_with_nothing_to_show_says_why() {
     let (ports, ..) = test_ports();
-    let vm = MapVm::new(ports, crate::i18n_for(Locale::En)); // the default area, whose roads are not kept: so no map
+    let vm = MapVm::new(ports, crate::shared::testing::i18n_for(Locale::En), "9.9.9"); // the default area, whose roads are not kept: so no map
     let h = map_html(|| view! { <map_ui::MapView vm=vm.clone()/> });
     assert!(h.contains("role=\"status\"") && h.contains("The roads of this place could not be loaded"), "{h}");
     assert!(!h.contains("hidden"), "{h}");
@@ -125,7 +125,7 @@ fn a_map_page_with_nothing_to_show_says_why() {
 #[test]
 fn the_note_of_a_map_with_a_known_reason_shows_it_and_is_not_announced_again() {
     let (ports, ..) = test_ports();
-    let vm = MapVm::new(ports, crate::i18n_for(Locale::En));
+    let vm = MapVm::new(ports, crate::shared::testing::i18n_for(Locale::En), "9.9.9");
     vm.set_why_no_roads(Some(crate::shared::said::Said::new("place-area-busy")));
     let h = map_html(|| view! { <map_ui::MapView vm=vm.clone()/> });
     assert!(h.contains("Many towns are being fetched right now.") && !h.contains("could not be loaded"), "{h}");
@@ -135,7 +135,7 @@ fn the_note_of_a_map_with_a_known_reason_shows_it_and_is_not_announced_again() {
 #[test]
 fn a_map_page_whose_area_s_roads_were_not_had_names_the_area() {
     let (ports, _, _) = test_ports(); // the default area, whose roads are not kept
-    let vm = MapVm::new(ports, crate::i18n_for(Locale::En));
+    let vm = MapVm::new(ports, crate::shared::testing::i18n_for(Locale::En), "9.9.9");
     let area = crate::shared::area::default_area().name;
     let h = map_html(|| view! { <map_ui::Status vm=vm.clone()/> });
     assert!(h.contains("class=\"fit bad\"") && h.contains("No roads to show.") && !h.contains("tick"), "{h}");
@@ -159,7 +159,7 @@ fn the_map_opens_the_area_of_its_project_and_offers_no_way_to_change_it() {
     let before: Vec<(String, Option<String>)> = storage.keys().into_iter().map(|k| (k.clone(), storage.recall(&k))).collect();
     let ports = crate::project::context::peek(ports).expect("the page's project");
     assert_eq!(CityStore::current_area(&*ports.storage, crate::project::context::area_of(&*ports.storage)), area);
-    let vm = MapVm::new(ports, crate::i18n_for(Locale::En));
+    let vm = MapVm::new(ports, crate::shared::testing::i18n_for(Locale::En), "9.9.9");
     assert_eq!(vm.title(), area.name);
     let h = map_html(|| view! { <map_ui::TitleBlock vm=vm.clone()/><map_ui::SearchBox vm=vm.clone()/><map_ui::MapTools vm=vm.clone()/> });
     assert!(h.contains(&format!("id=\"tb-street\">{}<", area.name)), "{h}");
@@ -369,7 +369,7 @@ fn every_view_of_the_map_page_speaks_french_with_no_english_left() {
 #[test]
 fn a_french_map_page_with_nothing_to_show_says_why_in_french() {
     let (ports, ..) = test_ports();
-    let vm = MapVm::new(ports, crate::i18n_for(Locale::FrCa));
+    let vm = MapVm::new(ports, crate::shared::testing::i18n_for(Locale::FrCa), "9.9.9");
     let h = map_html(|| view! { <map_ui::MapView vm=vm.clone()/> });
     assert!(h.contains("Les rues de ce lieu n’ont pas pu être chargées"), "{h}");
     let h = map_html(|| view! { <map_ui::Status vm=vm.clone()/> });
@@ -396,7 +396,7 @@ fn the_places_list_and_the_status_follow_a_switch_of_language_without_a_new_view
 
 #[test]
 fn the_map_ftl_files_have_the_same_messages_and_variables() {
-    use crate::shared::i18n::tests::parity_problems;
+    use crate::shared::testing::parity_problems;
     assert_eq!(parity_problems(crate::map::RESOURCES.en, crate::map::RESOURCES.fr), Vec::<String>::new());
 }
 
@@ -407,7 +407,7 @@ fn counted(i18n: &I18n, key: &str, extra: fn(Args) -> Args) -> [String; 3] {
 
 #[test]
 fn zero_and_one_are_singular_in_french_and_zero_is_plural_in_english_in_every_count() {
-    let (en, fr) = (crate::i18n_for(Locale::En), crate::i18n_for(Locale::FrCa));
+    let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
     let none = |a: Args| a;
     let names = |a: Args| a.str("names", "X");
     let shown = |a: Args| a.num("shown", 8);
@@ -498,7 +498,7 @@ const MAP_HTML: &str = include_str!("../../../../../web/map.html");
 #[test]
 fn every_data_i18n_key_in_map_html_exists_in_both_languages() {
     use crate::shell::view::i18n_keys;
-    let (en, fr) = (crate::i18n_for(Locale::En), crate::i18n_for(Locale::FrCa));
+    let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
     let keys = i18n_keys(MAP_HTML);
     assert!(keys.len() > 32, "the page should have been converted: {}", keys.len());
     for (key, _) in keys {
@@ -511,7 +511,7 @@ fn every_data_i18n_key_in_map_html_exists_in_both_languages() {
 
 #[test]
 fn the_english_text_in_map_html_is_the_english_message() {
-    let en = crate::i18n_for(Locale::En);
+    let en = crate::shared::testing::i18n_for(Locale::En);
     for (key, fallback) in crate::shell::view::i18n_keys(MAP_HTML) {
         assert_eq!(fallback, en.tr_now(&key, &Args::new()), "{key}");
     }
@@ -528,7 +528,7 @@ fn map_html_has_a_language_row_and_sets_the_language_in_the_head() {
 #[test]
 fn the_window_title_of_the_map_page_is_its_header_s_message_in_english() {
     // The header sets the title in the language of the page; the markup's own is the English message.
-    let en = crate::i18n_for(Locale::En);
+    let en = crate::shared::testing::i18n_for(Locale::En);
     assert!(MAP_HTML.contains(&format!("<title>{}</title>", en.tr_now("map-page-title", &Args::new()))));
     assert!(!MAP_HTML.contains("<title data-i18n"), "the shell does not write the title");
 }
@@ -540,7 +540,7 @@ const ABOUT_HTML: &str = include_str!("../../../../../web/about.html");
 #[test]
 fn every_data_i18n_key_in_about_html_exists_in_both_languages() {
     use crate::shell::view::i18n_keys;
-    let (en, fr) = (crate::i18n_for(Locale::En), crate::i18n_for(Locale::FrCa));
+    let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
     let keys = i18n_keys(ABOUT_HTML);
     assert!(keys.len() >= 17, "the page should have been converted: {}", keys.len());
     for (key, _) in keys {
@@ -553,7 +553,7 @@ fn every_data_i18n_key_in_about_html_exists_in_both_languages() {
 
 #[test]
 fn the_english_text_in_about_html_is_the_english_message() {
-    let en = crate::i18n_for(Locale::En);
+    let en = crate::shared::testing::i18n_for(Locale::En);
     for (key, fallback) in crate::shell::view::i18n_keys(ABOUT_HTML) {
         assert_eq!(fallback, en.tr_now(&key, &Args::new()), "{key}");
     }
@@ -570,7 +570,7 @@ fn about_html_has_a_language_row_and_sets_the_language_in_the_head() {
 #[test]
 fn the_window_title_of_the_about_page_is_its_heading_in_english() {
     // mount_about sets the title in the language of the page; the markup's own is the English message.
-    let en = crate::i18n_for(Locale::En);
+    let en = crate::shared::testing::i18n_for(Locale::En);
     assert!(ABOUT_HTML.contains(&format!("<title>{}</title>", en.tr_now("map-about-heading", &Args::new()))));
     assert!(!ABOUT_HTML.contains("<title data-i18n"), "the shell does not write the title");
 }
@@ -591,7 +591,7 @@ fn the_about_page_has_one_h1_a_skip_link_to_it_and_the_introduction_under_it() {
 fn the_about_page_sends_to_the_projects_and_never_to_a_map_it_has_no_project_for() {
     assert!(ABOUT_HTML.contains(r#"<a class="btn btn--outline" href="index.html" data-i18n="map-about-open-projects">Open your projects</a>"#));
     assert!(!ABOUT_HTML.contains(r#"href="map.html"#), "no project is open on this page, so no map");
-    let (en, fr) = (crate::i18n_for(Locale::En), crate::i18n_for(Locale::FrCa));
+    let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
     assert_eq!(fr.tr_now("map-about-open-projects", &Args::new()), "Ouvrir vos projets");
     assert_eq!(fr.tr_now("map-about-heading", &Args::new()), "À propos de CityLoom");
     assert_eq!(en.tr_now("map-about-skip", &Args::new()), "Skip to the introduction");
@@ -602,8 +602,8 @@ fn the_about_page_sends_to_the_projects_and_never_to_a_map_it_has_no_project_for
 fn the_openstreetmap_credit_stays_a_link_and_reads_naturally_in_both_languages() {
     assert!(ABOUT_HTML.contains(r#"<a href="https://www.openstreetmap.org/copyright" data-i18n="map-home-osm-contributors">"#));
     let credit = |i18n: &I18n| ["map-home-streets-by", "map-home-osm-contributors"].map(|k| i18n.tr_now(k, &Args::new())).join(" ");
-    assert_eq!(credit(&crate::i18n_for(Locale::En)), "Streets © OpenStreetMap contributors");
-    assert_eq!(credit(&crate::i18n_for(Locale::FrCa)), "Rues © les contributeurs d’OpenStreetMap");
+    assert_eq!(credit(&crate::shared::testing::i18n_for(Locale::En)), "Streets © OpenStreetMap contributors");
+    assert_eq!(credit(&crate::shared::testing::i18n_for(Locale::FrCa)), "Rues © les contributeurs d’OpenStreetMap");
 }
 
 #[test]
@@ -647,7 +647,7 @@ fn ready_areas_vm_off(locale: Locale, areas: &[(&str, Rule)], east: f64) -> Rc<M
         RestrictionStore::new(storage.clone()).add(name, *rule, square([mid[0] + east, mid[1]], 0.0005)).unwrap();
     }
     let mapper = Rc::new(FakeMapper::default());
-    let vm = MapVm::new(Ports { mapper: mapper.clone(), ..ports }, crate::i18n_for(locale));
+    let vm = MapVm::new(Ports { mapper: mapper.clone(), ..ports }, crate::shared::testing::i18n_for(locale), "9.9.9");
     vm.attach();
     mapper.say(MapEvent::Ready);
     vm
@@ -668,7 +668,7 @@ fn read_only_areas_vm() -> Rc<MapVm> {
     RestrictionStore::new(own).add("Car zone", Rule::CarFree, square([mid[0], mid[1]], 0.0005)).unwrap();
     let view: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(storage, "p1").only_to_read());
     let mapper = Rc::new(FakeMapper::default());
-    let vm = MapVm::new(Ports { storage: view, mapper: mapper.clone(), ..ports }, crate::i18n_for(Locale::En));
+    let vm = MapVm::new(Ports { storage: view, mapper: mapper.clone(), ..ports }, crate::shared::testing::i18n_for(Locale::En), "9.9.9");
     vm.attach();
     mapper.say(MapEvent::Ready);
     vm
@@ -890,11 +890,11 @@ fn the_details_are_opened_through_the_shell_s_own_toggle_only_where_they_are_clo
 /// The About page is built before the area's roads are read, so that its words do not wait for them.
 #[test]
 fn a_city_whose_roads_arrive_after_the_page_was_made_is_drawn_and_fitted_on_reopening() {
-    use cityloom_model::{
+    use cityloom_streetsmodel::{
         Control, Direction, Edge, Junction, Lane, LaneKind, Network, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone,
     };
     let (ports, _, storage) = crate::shared::ports::test_ports();
-    let vm = MapVm::new(ports, crate::i18n_for(Locale::En));
+    let vm = MapVm::new(ports, crate::shared::testing::i18n_for(Locale::En), "9.9.9");
     assert!(vm.view().edges.is_empty(), "no roads are kept yet");
     let node = |id, x_m| Junction {
         id: NodeId(id),
@@ -1038,7 +1038,7 @@ mod report {
         let storage = Rc::new(MemoryStorage::default());
         storage.set_now(1_793_966_400_000); // 2026-11-06 12:00:00 UTC
         let ports = Ports { storage: storage.clone(), ..ports };
-        (MapVm::on_sample(ports, crate::i18n_for(locale)), pdf, downloads, storage)
+        (MapVm::on_sample(ports, crate::shared::testing::i18n_for(locale)), pdf, downloads, storage)
     }
 
     fn texts(page: &[Block]) -> Vec<String> {
@@ -1075,10 +1075,18 @@ mod report {
         let joined = cover.join("\n");
         assert!(joined.contains("Design review report"), "{joined}");
         assert!(joined.contains("2026-11-06 12:00 UTC"), "{joined}");
-        assert!(joined.contains(env!("CARGO_PKG_VERSION")), "{joined}");
+        assert!(joined.contains("9.9.9"), "{joined}");
         assert!(joined.contains("Whole city"), "{joined}");
         assert!(joined.contains("design study"), "{joined}");
         assert!(joined.contains("placeholders"), "{joined}");
+    }
+
+    #[test]
+    fn the_report_names_the_version_the_map_was_made_with() {
+        let (ports, ..) = test_ports_with_pdf();
+        let vm = MapVm::new(ports, crate::shared::testing::i18n_for(Locale::En), "8.8.8");
+        let cover = texts(&vm.report_data().pages[0]).join("\n");
+        assert!(cover.contains("8.8.8"), "{cover}");
     }
 
     #[test]
@@ -1132,7 +1140,7 @@ mod report {
     #[test]
     fn a_city_with_no_places_has_no_review_pages_and_no_appendix() {
         let (ports, ..) = test_ports_with_pdf();
-        let vm = MapVm::new(ports, crate::i18n_for(Locale::En));
+        let vm = MapVm::new(ports, crate::shared::testing::i18n_for(Locale::En), "9.9.9");
         assert_eq!(vm.report_data().pages.len(), 2);
     }
 
@@ -1207,7 +1215,7 @@ mod report {
     #[test]
     fn a_city_with_no_places_says_there_is_nothing_to_report() {
         let (ports, ..) = test_ports_with_pdf();
-        let vm = MapVm::new(ports, crate::i18n_for(Locale::En)); // the default area, whose roads are not kept
+        let vm = MapVm::new(ports, crate::shared::testing::i18n_for(Locale::En), "9.9.9"); // the default area, whose roads are not kept
         let data = vm.report_data();
         assert!(!data.pages[1].iter().any(|b| matches!(b, Block::Table { .. })));
         assert!(texts(&data.pages[1]).join("\n").contains("There is nothing to report"));
@@ -1227,7 +1235,7 @@ mod report {
             &crate::map::vm::report::Facts { area: name.to_string(), ..Default::default() },
             "1.0.0",
             0,
-            &crate::i18n_for(Locale::En),
+            &crate::shared::testing::i18n_for(Locale::En),
         );
         assert!(matches!(&built.pages[0][0], Block::Heading { level: 1, text } if text == name));
     }
@@ -1359,7 +1367,7 @@ mod report {
     fn more_than_eight_failing_checks_are_cut_with_a_count() {
         let said = crate::shared::said::Said::new("map-report-pass");
         let checks = pairs(&said, &[(Some(true), Some(false)); 11]);
-        let blocks = crate::map::vm::report::checks_block(&checks, &crate::i18n_for(Locale::En), crate::shared::units::Units::Metres);
+        let blocks = crate::map::vm::report::checks_block(&checks, &crate::shared::testing::i18n_for(Locale::En), crate::shared::units::Units::Metres);
         let (_, rows) = tables(&blocks)[0];
         assert_eq!(rows.len(), 9);
         assert_eq!(rows[8][0], "3 more failing checks");
@@ -1371,7 +1379,7 @@ mod report {
         let said = crate::shared::said::Said::new("map-report-pass");
         let checks =
             pairs(&said, &[(Some(false), Some(true)), (Some(true), Some(false)), (Some(false), Some(false)), (Some(true), Some(true)), (Some(false), None)]);
-        let blocks = crate::map::vm::report::checks_block(&checks, &crate::i18n_for(Locale::En), crate::shared::units::Units::Metres);
+        let blocks = crate::map::vm::report::checks_block(&checks, &crate::shared::testing::i18n_for(Locale::En), crate::shared::units::Units::Metres);
         let (_, rows) = tables(&blocks)[0];
         let states: Vec<(&str, &str)> = rows.iter().map(|r| (r[1].as_str(), r[2].as_str())).collect();
         // those failing now first, then those that only failed before; the passing one is not listed
@@ -1382,7 +1390,7 @@ mod report {
 
     #[test]
     fn the_plural_messages_read_right_in_french_for_zero_one_and_many() {
-        let fr = crate::i18n_for(Locale::FrCa);
+        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
         let line =
             |added: i64, removed: i64| fr.tr_now("map-report-place-pieces", &crate::shared::i18n::Args::new().num("added", added).num("removed", removed));
         assert_eq!(line(2, 0), "Éléments\u{a0}: 2 ajoutés, 0 retiré.");
@@ -1471,7 +1479,7 @@ mod report {
         use crate::restriction::model::{Conflict, Restriction};
         use crate::shared::said::Said;
         for (locale, tag) in [(Locale::En, "en"), (Locale::FrCa, "fr-CA")] {
-            let i18n = crate::i18n_for(locale);
+            let i18n = crate::shared::testing::i18n_for(locale);
             let place = |uid| Place { kind: PlaceKind::Street, uid, name: Said::new("city-unnamed") };
             let network = NetworkReport {
                 findings: Check::ALL
@@ -1549,7 +1557,7 @@ mod report {
         let (pages, left) = crate::map::vm::report::place_pages_up_to(2, &city, &view, 0, &vm.i18n(), vm.units());
         assert_eq!((pages.len(), left), (2, view.edited - 2));
         let facts = crate::map::vm::report::Facts { places: 5, edited: 3, place_pages: pages, left_out: left, ..Default::default() };
-        let data = crate::map::vm::report::build(&facts, "1.0.0", 0, &crate::i18n_for(Locale::En));
+        let data = crate::map::vm::report::build(&facts, "1.0.0", 0, &crate::shared::testing::i18n_for(Locale::En));
         // The facts carry no review pages, so only the appendix follows the two changed places.
         assert_eq!(without_sources(data.pages.clone()).len(), 4 + 1);
         assert!(texts(&data.pages[1]).join("\n").contains("not shown"), "{:?}", texts(&data.pages[1]));
@@ -1569,7 +1577,7 @@ mod report {
     /// The street's claims as the page offers them, worded in English.
     fn offered_claims(storage: &Rc<MemoryStorage>, uid: u32) -> Vec<String> {
         let claims = street_claims_of(storage, uid);
-        let i18n = crate::i18n_for(Locale::En);
+        let i18n = crate::shared::testing::i18n_for(Locale::En);
         claims.iter().map(|c| crate::shared::said::say_now(&i18n, crate::shared::units::Units::Metres, &crate::shared::claims::with_meets(c))).collect()
     }
 
@@ -1760,7 +1768,7 @@ mod report {
         let (ports, pdf, downloads) = test_ports_with_pdf();
         let said = Rc::new(crate::shared::ports::RecordingAnnouncer::default());
         let ports = Ports { announcer: said.clone(), ..ports };
-        let vm = MapVm::on_sample(ports, crate::i18n_for(Locale::En));
+        let vm = MapVm::on_sample(ports, crate::shared::testing::i18n_for(Locale::En));
         vm.download_report();
         pdf.answer_with(Err("boom".to_string()));
         assert!(downloads.saved().is_empty());
@@ -1777,7 +1785,7 @@ mod report {
         let (ports, pdf, downloads) = test_ports_with_pdf();
         let said = Rc::new(crate::shared::ports::RecordingAnnouncer::default());
         let ports = Ports { announcer: said.clone(), ..ports };
-        let vm = MapVm::on_sample(ports, crate::i18n_for(Locale::En));
+        let vm = MapVm::on_sample(ports, crate::shared::testing::i18n_for(Locale::En));
         downloads.fail();
         vm.download_report();
         pdf.answer_with(Ok(b"%PDF".to_vec()));
@@ -1789,7 +1797,7 @@ mod report {
     #[test]
     fn a_failed_report_shows_a_notice_that_the_next_attempt_clears() {
         let (ports, pdf, _downloads) = test_ports_with_pdf();
-        let vm = MapVm::on_sample(ports, crate::i18n_for(Locale::En));
+        let vm = MapVm::on_sample(ports, crate::shared::testing::i18n_for(Locale::En));
         assert!(!vm.report_failed());
         vm.download_report();
         assert!(!vm.report_failed());
@@ -1804,7 +1812,7 @@ mod report {
     #[test]
     fn a_report_that_cannot_be_saved_shows_the_notice_and_dismissing_clears_it() {
         let (ports, pdf, downloads) = test_ports_with_pdf();
-        let vm = MapVm::on_sample(ports, crate::i18n_for(Locale::En));
+        let vm = MapVm::on_sample(ports, crate::shared::testing::i18n_for(Locale::En));
         downloads.fail();
         vm.download_report();
         pdf.answer_with(Ok(b"%PDF".to_vec()));
@@ -1816,7 +1824,7 @@ mod report {
     #[test]
     fn the_notice_is_drawn_as_visible_text_with_a_named_close_button_and_follows_the_language() {
         let (ports, pdf, _d) = test_ports_with_pdf();
-        let vm = MapVm::on_sample(ports, crate::i18n_for(Locale::En));
+        let vm = MapVm::on_sample(ports, crate::shared::testing::i18n_for(Locale::En));
         let none = map_html(|| view! { <map_ui::ReportNotice vm=vm.clone()/> });
         assert!(!none.contains("could not be made"), "{none}");
         vm.download_report();
@@ -1855,7 +1863,7 @@ mod report {
     }
 
     fn built(facts: &crate::map::vm::report::Facts, locale: Locale) -> ReportData {
-        crate::map::vm::report::build(facts, "1.0.0", 0, &crate::i18n_for(locale))
+        crate::map::vm::report::build(facts, "1.0.0", 0, &crate::shared::testing::i18n_for(locale))
     }
 
     #[test]
@@ -1909,7 +1917,7 @@ mod selection {
         use crate::shared::ports::Storage;
         let (ports, _, storage) = test_ports();
         let view: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(storage, "p1").only_to_read());
-        let vm = MapVm::on_sample(crate::shared::ports::Ports { storage: view, ..ports }, crate::i18n_for(Locale::En));
+        let vm = MapVm::on_sample(crate::shared::ports::Ports { storage: view, ..ports }, crate::shared::testing::i18n_for(Locale::En));
         vm.toggle_selected(Some("s-1"));
         let h = map_html(|| view! { <crate::map::view::selection_view::SelectedStreets vm=vm.clone()/> });
         assert!(h.contains("1 street selected.") && h.contains("Clear the selection"), "{h}");
@@ -2380,9 +2388,9 @@ fn the_changes_are_a_level_the_city_leads_to_and_the_path_names() {
     let row = map_html(|| view! { <crate::map::view::details::ChangesRow vm=fr.clone()/> });
     assert!(row.contains(">Modifications<") && row.contains(">Aucune pour l’instant<"), "{row}");
     // what a press does is said for a touch screen too: Add to the selection, not only Shift
-    let en = crate::i18n_for(Locale::En);
+    let en = crate::shared::testing::i18n_for(Locale::En);
     assert!(en.tr_now("map-city-hint", &Args::new()).contains("Add to the selection"));
-    let fr_i18n = crate::i18n_for(Locale::FrCa);
+    let fr_i18n = crate::shared::testing::i18n_for(Locale::FrCa);
     assert!(fr_i18n.tr_now("map-city-hint", &Args::new()).contains(&fr_i18n.tr_now("map-add-selection", &Args::new())));
     vm.show_changes();
     let h = map_html(|| view! { <crate::map::view::details::MapPath vm=vm.clone()/> });

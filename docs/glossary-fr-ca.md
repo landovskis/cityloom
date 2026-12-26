@@ -1,6 +1,6 @@
 # Glossaire anglais / français (Canada)
 
-The French the app speaks (fr-CA), for translators and reviewers. The messages are in `src/shell/i18n/fr.ftl`, `src/street/i18n/fr.ftl`, `src/city/i18n/fr.ftl`, `src/map/i18n/fr.ftl`, `src/place/i18n/fr.ftl`, `src/junction/i18n/fr.ftl`, `src/restriction/i18n/fr.ftl`, `src/account/i18n/fr.ftl`, `src/sync/i18n/fr.ftl`, `src/archive/i18n/fr.ftl`, `src/project/i18n/fr.ftl` and `src/timeline/i18n/fr.ftl`. One term per English word, used everywhere: add a row when a screen needs a new word, and do not translate the same word two ways. The terms in the last section are not settled. MapLibre’s own control strings, the basemap’s labels, OSM data and `web/credits.html` stay English.
+The French the app speaks (fr-CA), for translators and reviewers. The messages are in `crates/cityloom_shell/src/shell/i18n/fr.ftl`, `crates/cityloom_street/src/street/i18n/fr.ftl`, `crates/cityloom_city/src/city/i18n/fr.ftl`, `src/map/i18n/fr.ftl`, `src/place/i18n/fr.ftl`, `crates/cityloom_junction/src/junction/i18n/fr.ftl`, `crates/cityloom_restriction/src/restriction/i18n/fr.ftl`, `src/account/i18n/fr.ftl`, `crates/cityloom_sync/src/sync/i18n/fr.ftl`, `src/archive/i18n/fr.ftl`, `src/project/i18n/fr.ftl` and `src/timeline/i18n/fr.ftl`. One term per English word, used everywhere: add a row when a screen needs a new word, and do not translate the same word two ways. The terms in the last section are not settled. MapLibre’s own control strings, the basemap’s labels, OSM data and `web/credits.html` stay English.
 
 ## Style rules
 
@@ -391,7 +391,7 @@ The French the app speaks (fr-CA), for translators and reviewers. The messages a
 | Home page | area (of a project) | lieu | As the place search: not `zone`, which is an area rule's. |
 | Home page | Town or city (the create form’s field and the label before a project’s, `project-place`) | Ville ou village | The field takes any named place; in a sentence it stays a `lieu`; `zone` is kept for area rules (`règles de zone`) and the map’s drawn areas. |
 | Home page | It cannot be changed once the project is created. (`project-place-hint`) | Le lieu ne peut plus être changé une fois le projet créé. |  |
-| Home page | covered (a place CityLoom has streets for) | couvert | `CityLoom couvre les lieux du Québec qui ont des rues nommées …` |
+| Home page | covered (a place CityLoom has streets for) | couvert | `CityLoom couvre les lieux qui ont des rues nommées dans les régions métropolitaines …` |
 | Home page | map data | données cartographiques |  |
 | Home page | Getting the streets… / Try again / Use the current streets | Chargement des rues… / Réessayer / Utiliser les rues actuelles | As the place search’s `Chargement des rues de X…`. |
 | Home page | Montréal (a metropolitan area of the catalogue, `place-metro-montreal`) | Montréal | The same in both languages. |

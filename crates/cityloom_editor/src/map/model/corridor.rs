@@ -154,6 +154,11 @@ impl Undo {
         self.steps.len()
     }
 
+    /// Whether there is nothing to put back.
+    pub fn is_empty(&self) -> bool {
+        self.steps.is_empty()
+    }
+
     /// Keeps only the steps for these streets: what is left to restore after some could not be.
     pub fn keep_only(&mut self, streets: &[u32]) {
         self.steps.retain(|step| streets.contains(&step.street));

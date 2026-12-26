@@ -266,7 +266,7 @@ mod tests {
 
     /// The drawing in English; the French one is drawn in `map::view::tests` (`the_hero_speaks_french_with_no_english_left`).
     fn en() -> std::rc::Rc<I18n> {
-        crate::i18n_for(crate::shared::i18n::Locale::En)
+        crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En)
     }
 
     /// The stroke widths, in metres, of the lines of one class.

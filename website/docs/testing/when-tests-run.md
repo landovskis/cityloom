@@ -17,7 +17,8 @@ Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from 
 
 - The Rust tests of the crates it touches and of the crates that depend on them. A change to something every crate
   reads, such as `web/`, `Cargo.lock`, the `justfile` or a workflow, runs every crate. The wasm check and the
-  release-server check follow the same crates.
+  release-server check follow the same crates. A changed message file (`i18n/*.ftl`) of a crate of the editor also
+  runs every other crate of the editor, whose tests read all the words.
   A version bump alone (the version line of `crates/cityloom_editor/Cargo.toml` and its entry in `Cargo.lock`) is not a
   change to those files.
 - Which browser specs its files can affect: the first rule of `scripts/ci/spec-map.json` that matches a file
@@ -38,7 +39,8 @@ Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from 
 The jobs are Format, Unit tests, Wasm type-check, Release server has no fake provider, Build for the
 browser tests, UI tests, Integration tests and Version bump, and `CI`, which gathers them.
 
-Unit tests is two jobs that run at once, in presubmit and in postsubmit: the editor's tests, and every other crate's. CI
+Unit tests is two jobs that run at once, in presubmit and in postsubmit: the tests of the editor's crates (those whose
+`Cargo.toml` has `editor = true` under `[package.metadata.cityloom]`), and every other crate's. CI
 builds them with Leptos's `--cfg erase_components`, which compiles the editor's tests in a third of the time. The site is
 built without it, and so are the tests that `just test` and the SonarCloud analysis run. Leptos then puts more empty
 comments (`<!>`) in the HTML, so the tests' `html` helper removes them.
@@ -52,12 +54,6 @@ saved, and the deploy does not wait for it.
 Only runs on main save compiled dependencies; a pull request, its SonarCloud analysis included, just reuses them. A pull
 request that changes a dependency therefore compiles it again at each push, which is quicker than saving it: that took
 up to two minutes in a job, and the copies pushed main's out of the space GitHub gives the repository.
-
-Neither presubmit nor postsubmit runs the script tests (`just test-scripts`). A pull request that breaks one, such as the
-selector's, the issue system's, the feature list's or the Architecture pages' tests, is not stopped by `CI`, and nothing
-in CI catches it later. They still run on the factory's pull requests (its green gate runs them before the pull request
-is opened), in the Documentation workflow for the Architecture pages' test, and wherever a person runs them. Run
-`just test-scripts` before pushing a change that can break them.
 
 ## Postsubmit
 
@@ -81,8 +77,8 @@ confidence (a marked field, argument or match arm, a string that does not end), 
 condition (`cfg(all(test, …))`, the `test-provider` feature) count as changed. A site change whose own run failed is
 still in the next push's diff, and goes out with it.
 When the last deploy cannot be found, the push deploys. Every file git tracks is in `DEPLOY_INPUTS` or in
-`NOT_SERVED`; `just test-scripts` fails on one in neither, so a new kind of file is put on one side by the pull
-request that adds it.
+`NOT_SERVED`. A pull request that adds a new kind of file
+should put it on one side.
 
 ## Documentation
 
@@ -127,7 +123,7 @@ documentation alone. It runs
   coverage of new code of at least 80 % and duplication of at most 3 %.
 - **The version.** The batch that merges a pull request raises the version in `crates/cityloom_editor/Cargo.toml`. A
   change made only of documentation and CI configuration (`CI_CONFIGURATION` in `ci_changes.py`: `.github/**`,
-  `scripts/ci/**`, `scripts/include/**`, `scripts/check-version.sh`, `.claude/**`) needs no release, and the job is
+  `scripts/ci/**`, `scripts/check-version.sh`, `.claude/**`) needs no release, and the job is
   skipped. An edit of the description alone starts no run. `scripts/check-version.sh --pull-request` requires:
   - for a branch `integration/*`, a version above the base's;
   - for a branch `dependabot/*`, the base's version, whatever its description says (Dependabot writes no `Release:`

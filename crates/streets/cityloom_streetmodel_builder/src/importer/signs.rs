@@ -3,14 +3,12 @@
 //! The graph calls every such junction signed, whether anything is mapped there or not. The signs are read here from
 //! the OSM document itself, once the network's roads are final, so that a priority names roads that stay.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
-use abstutil::Tags;
-use osm2streets::osm::{NodeID, WayID};
-use streets_reader::osm_reader::{Document, Way as OsmWay};
-
+use super::document::{Document, Way as OsmWay};
 use super::merge::nearest;
 use super::{Control, Network, NodeId, Point, Road, RoadId};
+use crate::osm::{NodeID, Tags, WayID};
 
 /// How far before its junction a sign may stand, in metres as the crow flies. In Montréal, Toronto and Vancouver 98 %
 /// stand within 20 m; past 50 m about half have another road between, one the network leaves out, and are for that.
@@ -89,7 +87,7 @@ fn approaches(network: &Network) -> HashMap<NodeId, Vec<Approach>> {
 }
 
 fn is_sign(tags: &Tags) -> bool {
-    tags.is_any("highway", vec!["stop", "give_way"])
+    tags.is_any("highway", &["stop", "give_way"])
 }
 
 /// The signs along the ways, each at the junction it faces and on the road it stands on there.
@@ -109,10 +107,8 @@ fn posted(network: &Network, doc: &Document, height: f64, approaches: &HashMap<N
         own_nodes[&junction].iter().filter_map(|n| doc.nodes.get(n)).any(|n| (n.pt.x() - sign.x()).hypot(n.pt.y() - sign.y()) <= REACH_M)
     };
     let mut found: HashMap<NodeId, Posted> = HashMap::new();
-    // the pieces a clip cuts a way into keep all its nodes, so one of them is enough
-    let ways: BTreeMap<WayID, &OsmWay> = doc.ways.iter().map(|(id, w)| (*id, w)).chain(doc.clipped_copied_ways.iter().map(|(id, w)| (*id, w))).collect();
-    for (id, way) in ways {
-        let Some(roads) = roads.get(&id) else { continue };
+    for (id, way) in &doc.ways {
+        let Some(roads) = roads.get(id) else { continue };
         for (at, node) in way.nodes.iter().enumerate().filter(|(_, n)| !junctions.contains_key(n)) {
             let Some(node) = doc.nodes.get(node).filter(|node| is_sign(&node.tags)) else { continue };
             let stands = Point::new(node.pt.x(), height - node.pt.y());
@@ -163,7 +159,7 @@ fn one_way(tags: &Tags) -> Option<bool> {
         Some("yes" | "true" | "1") => Some(true),
         Some("-1" | "reverse") => Some(false),
         Some(_) => None,
-        None => tags.is_any("junction", vec!["roundabout", "circular"]).then_some(true),
+        None => tags.is_any("junction", &["roundabout", "circular"]).then_some(true),
     }
 }
 

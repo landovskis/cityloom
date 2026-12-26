@@ -26,6 +26,7 @@ The code is organised by feature, one folder per slice, not by layer. New code g
 | `restriction/`  | The rules declared over an area of the map.                                                                                                                                                                                                                                                                                                  |
 | `share/`        | Sharing a project by a link: the share format, the share page (making a project's links, opening one) and its calls to the server.                                                                                                                                                                                                           |
 | `shared/`       | The kernel: catalogue, units, ports, a city’s area and the metropolitan areas (`area.rs`), translations, `Said`, the comparison page's frame (`compare.rs`, `compare_view.rs`), a place's scenarios (`scenarios.rs`), a project's storage (`scoped.rs`) and the disabled controls of a read-only page (`locked.rs`). It depends on no slice. |
+| `across/`       | Tests only: those of a lower slice that need a later one, or what `lib.rs` puts together.                                                                                                                                                                                                                                                    |
 | `shell/`        | What every page shares: the settings menu, the details and notes panels, the language switch, the Sign in menu (`session.rs`), the header's Share menu (`share.rs`) and making a copy of a shared design one of the person's projects.                                                                                                       |
 | `standards/`    | Standards profiles: local thresholds that the street, junction and map checks and the report read in place of the built-in ones.                                                                                                                                                                                                             |
 | `street/`       | The street editor, and its half of the comparison page.                                                                                                                                                                                                                                                                                      |
@@ -182,11 +183,10 @@ The browser runs two WebAssembly modules, both driven by `wasm-bindgen`:
   (krilla) stays out of the editor's module. The editor hands it the report as plain data (`cityloom_report`).
 
 A city's street network is prepared ahead of time, not in the browser: `cityloom_streetmodel_builder` imports the whole
-metropolitan area once and cuts the network (`cityloom_model`) into JSON tiles that the editor fetches and cuts a place
+metropolitan area once and cuts the network (`cityloom_streetsmodel`) into JSON tiles that the editor fetches and cuts a place
 out of. A town's streets are imported by the server when first asked for, with the same importer. The importer has its
-own rules for lanes and for how streets meet; [osm2streets](https://github.com/a-b-street/osm2streets) reads the file
-and draws the outline of each junction. Only `cityloom_streetmodel_builder` depends on it, behind its `import` feature, which the
-server uses, so osm2streets never reaches the browser. The server, `cityloom_server`, is not built to WebAssembly.
+own reader and its own rules for lanes and for how streets meet. It is behind the `import` feature of
+`cityloom_streetmodel_builder`, which the server uses, and never reaches the browser. The server, `cityloom_server`, is not built to WebAssembly.
 The transit data has two crates of its own, in `crates/transit/`: `cityloom_transitmodel` (the feeds and their versions
 as they are kept) and `cityloom_transitmodel_builder` (which fetches them).
 [Project layout](../project-layout.md#the-crates) lists every crate.
@@ -201,7 +201,7 @@ flowchart LR
   end
   ui[cityloom_ui]
   report[cityloom_report]
-  model[cityloom_model]
+  model[cityloom_streetsmodel]
   builder[cityloom_streetmodel_builder]
   server[cityloom_server]
   transit[cityloom_transitmodel]

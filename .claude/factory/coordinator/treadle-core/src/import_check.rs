@@ -15,12 +15,26 @@ pub use crate::import_rules::{
 };
 
 /// Only the test-writer writes these (`gate.py` `TEST_FILES`).
-pub const TEST_FILES: &[&str] =
-    &["**/tests.rs", "*/**/tests/**", "tests/e2e/tests/**", "tests/e2e/fixtures/**", "tests/e2e/tiers.json", "scripts/ci/spec-map.json"];
+pub const TEST_FILES: &[&str] = &[
+    "**/tests.rs",
+    "crates/*/src/across/**",
+    "crates/*/src/sync/testing.rs",
+    "crates/*/src/city/model/fixtures.rs",
+    "crates/*/src/restriction/fixtures.rs",
+    "*/**/tests/**",
+    "tests/e2e/tests/**",
+    "tests/e2e/fixtures/**",
+    "tests/e2e/tiers.json",
+    "scripts/ci/spec-map.json",
+];
 
 /// What the implementer may not change either (`gate.py` `GUARDED`): the test files and the checks.
 pub const GUARDED: &[&str] = &[
     "**/tests.rs",
+    "crates/*/src/across/**",
+    "crates/*/src/sync/testing.rs",
+    "crates/*/src/city/model/fixtures.rs",
+    "crates/*/src/restriction/fixtures.rs",
     "*/**/tests/**",
     "tests/e2e/tests/**",
     "tests/e2e/fixtures/**",
@@ -29,10 +43,61 @@ pub const GUARDED: &[&str] = &[
     ".github/**",
     "scripts/**",
     ".claude/**",
+    // The checks, of every editor crate, as `gate.py` builds them from the crates' manifests.
     "crates/cityloom_editor/src/i18n_guard.rs",
+    "crates/cityloom_city/src/i18n_guard.rs",
+    "crates/cityloom_junction/src/i18n_guard.rs",
+    "crates/cityloom_restriction/src/i18n_guard.rs",
+    "crates/cityloom_shared/src/i18n_guard.rs",
+    "crates/cityloom_shell/src/i18n_guard.rs",
+    "crates/cityloom_standards/src/i18n_guard.rs",
+    "crates/cityloom_street/src/i18n_guard.rs",
+    "crates/cityloom_sync/src/i18n_guard.rs",
     "crates/cityloom_editor/src/layout_guard.rs",
+    "crates/cityloom_city/src/layout_guard.rs",
+    "crates/cityloom_junction/src/layout_guard.rs",
+    "crates/cityloom_restriction/src/layout_guard.rs",
+    "crates/cityloom_shared/src/layout_guard.rs",
+    "crates/cityloom_shell/src/layout_guard.rs",
+    "crates/cityloom_standards/src/layout_guard.rs",
+    "crates/cityloom_street/src/layout_guard.rs",
+    "crates/cityloom_sync/src/layout_guard.rs",
     "crates/cityloom_editor/src/dependency_guard.rs",
+    "crates/cityloom_city/src/dependency_guard.rs",
+    "crates/cityloom_junction/src/dependency_guard.rs",
+    "crates/cityloom_restriction/src/dependency_guard.rs",
+    "crates/cityloom_shared/src/dependency_guard.rs",
+    "crates/cityloom_shell/src/dependency_guard.rs",
+    "crates/cityloom_standards/src/dependency_guard.rs",
+    "crates/cityloom_street/src/dependency_guard.rs",
+    "crates/cityloom_sync/src/dependency_guard.rs",
+    "crates/cityloom_editor/src/guard_sources.rs",
+    "crates/cityloom_city/src/guard_sources.rs",
+    "crates/cityloom_junction/src/guard_sources.rs",
+    "crates/cityloom_restriction/src/guard_sources.rs",
+    "crates/cityloom_shared/src/guard_sources.rs",
+    "crates/cityloom_shell/src/guard_sources.rs",
+    "crates/cityloom_standards/src/guard_sources.rs",
+    "crates/cityloom_street/src/guard_sources.rs",
+    "crates/cityloom_sync/src/guard_sources.rs",
+    "crates/cityloom_editor/src/manifest_guard.rs",
+    "crates/cityloom_city/src/manifest_guard.rs",
+    "crates/cityloom_junction/src/manifest_guard.rs",
+    "crates/cityloom_restriction/src/manifest_guard.rs",
+    "crates/cityloom_shared/src/manifest_guard.rs",
+    "crates/cityloom_shell/src/manifest_guard.rs",
+    "crates/cityloom_standards/src/manifest_guard.rs",
+    "crates/cityloom_street/src/manifest_guard.rs",
+    "crates/cityloom_sync/src/manifest_guard.rs",
     "crates/cityloom_editor/src/shared/contrast.rs",
+    "crates/cityloom_city/src/shared/contrast.rs",
+    "crates/cityloom_junction/src/shared/contrast.rs",
+    "crates/cityloom_restriction/src/shared/contrast.rs",
+    "crates/cityloom_shared/src/shared/contrast.rs",
+    "crates/cityloom_shell/src/shared/contrast.rs",
+    "crates/cityloom_standards/src/shared/contrast.rs",
+    "crates/cityloom_street/src/shared/contrast.rs",
+    "crates/cityloom_sync/src/shared/contrast.rs",
 ];
 
 /// The documentation site's configuration, code and dependencies (`gate.py` `SITE_CONFIGURATION`).
@@ -40,8 +105,20 @@ pub const SITE_CONFIGURATION: &[&str] =
     &["website/docusaurus.config.ts", "website/package.json", "website/package-lock.json", "website/tsconfig.json", "website/src/**"];
 
 /// What the tests flow may change besides test files (`gate.py` `TESTS_FLOW_FILES`).
-pub const TESTS_FLOW_FILES: &[&str] =
-    &["scripts/ci/features.json", "scripts/ci/spec-map.json", "tests/e2e/tiers.json", "crates/cityloom_editor/src/shared/contrast.rs"];
+pub const TESTS_FLOW_FILES: &[&str] = &[
+    "scripts/ci/features.json",
+    "scripts/ci/spec-map.json",
+    "tests/e2e/tiers.json",
+    "crates/cityloom_editor/src/shared/contrast.rs",
+    "crates/cityloom_city/src/shared/contrast.rs",
+    "crates/cityloom_junction/src/shared/contrast.rs",
+    "crates/cityloom_restriction/src/shared/contrast.rs",
+    "crates/cityloom_shared/src/shared/contrast.rs",
+    "crates/cityloom_shell/src/shared/contrast.rs",
+    "crates/cityloom_standards/src/shared/contrast.rs",
+    "crates/cityloom_street/src/shared/contrast.rs",
+    "crates/cityloom_sync/src/shared/contrast.rs",
+];
 
 /// The paths of the first rule of `scripts/ci/spec-map.json`, the one marked `docs`: documentation as CI counts it.
 pub const DOCUMENTATION: &[&str] = &["website/**", "docs/**", "**/*.md", "LICENSE*"];
@@ -457,7 +534,21 @@ mod tests {
             "scripts/x.py",
             ".claude/x",
             "crates/cityloom_editor/src/layout_guard.rs",
+            "crates/cityloom_city/src/layout_guard.rs",
+            "crates/cityloom_junction/src/layout_guard.rs",
+            "crates/cityloom_restriction/src/layout_guard.rs",
+            "crates/cityloom_editor/src/guard_sources.rs",
+            "crates/cityloom_city/src/guard_sources.rs",
+            "crates/cityloom_junction/src/guard_sources.rs",
+            "crates/cityloom_restriction/src/guard_sources.rs",
+            "crates/cityloom_editor/src/manifest_guard.rs",
+            "crates/cityloom_city/src/manifest_guard.rs",
+            "crates/cityloom_junction/src/manifest_guard.rs",
+            "crates/cityloom_restriction/src/manifest_guard.rs",
             "crates/cityloom_editor/src/shared/contrast.rs",
+            "crates/cityloom_city/src/shared/contrast.rs",
+            "crates/cityloom_junction/src/shared/contrast.rs",
+            "crates/cityloom_restriction/src/shared/contrast.rs",
             "scripts/include/tests/x.py",
         ] {
             let faults = red(&[modified(path)], &|_| true).unwrap_err();
@@ -482,13 +573,13 @@ mod tests {
     }
     #[test]
     fn red_allows_new_fluent_messages_in_both_languages() {
-        let both = ["crates/cityloom_editor/src/street/i18n/en.ftl", "crates/cityloom_editor/src/street/i18n/fr.ftl"];
+        let both = ["crates/cityloom_street/src/street/i18n/en.ftl", "crates/cityloom_street/src/street/i18n/fr.ftl"];
         let entries = [modified(both[0]), modified(both[1])];
         assert_eq!(red(&entries, &|p| both.contains(&p)), Ok(()));
     }
     #[test]
     fn red_refuses_a_changed_fluent_message() {
-        let path = "crates/cityloom_editor/src/street/i18n/en.ftl";
+        let path = "crates/cityloom_street/src/street/i18n/en.ftl";
         let faults = red(&[modified(path)], &|_| false).unwrap_err();
         assert!(faults[0].contains(path), "{faults:?}");
     }
@@ -722,72 +813,62 @@ mod tests {
         assert!(!is_documentation("crates/x/src/lib.rs"));
     }
 
+    #[test]
+    fn the_tests_moved_out_of_their_slices_stay_test_files() {
+        for path in ["crates/cityloom_editor/src/across/mod.rs", "crates/cityloom_editor/src/across/sync_vm.rs", "crates/cityloom_sync/src/sync/testing.rs"] {
+            assert!(is_test_file(path), "{path}");
+            assert!(is_guarded(path), "{path}");
+        }
+    }
+
     // ---- drift against gate.py
     const GATE_PY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../gate.py");
     const SPEC_MAP: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../scripts/ci/spec-map.json");
 
-    /// The strings of the tuple literal `NAME = ( ... )` of a Python file; `OTHER +` stands for that tuple's strings.
-    fn python_tuple(text: &str, name: &str) -> Result<Vec<String>, String> {
-        let head = format!("\n{name} = ");
-        let start = text.find(&head).ok_or(format!("{name} is not in the file"))? + head.len();
-        let (mut out, mut depth, mut chars) = (Vec::new(), 0usize, text[start..].chars().peekable());
-        let mut word = String::new();
-        let flush = |word: &mut String, out: &mut Vec<String>| -> Result<(), String> {
-            match word.as_str() {
-                "" => {}
-                "TEST_FILES" => out.extend(python_tuple(text, "TEST_FILES")?),
-                other => return Err(format!("{name} uses {other}, which the drift test cannot read")),
-            }
-            word.clear();
-            Ok(())
-        };
-        while let Some(c) = chars.next() {
-            match c {
-                '"' => {
-                    flush(&mut word, &mut out)?;
-                    let mut s = String::new();
-                    loop {
-                        match chars.next() {
-                            Some('"') => break,
-                            Some('\\') => return Err("a backslash in a string".into()),
-                            Some(c) => s.push(c),
-                            None => return Err("an unterminated string".into()),
-                        }
-                    }
-                    out.push(s);
-                }
-                '#' => {
-                    flush(&mut word, &mut out)?;
-                    for c in chars.by_ref() {
-                        if c == '\n' {
-                            break;
-                        }
-                    }
-                }
-                '(' => depth += 1,
-                ')' => {
-                    flush(&mut word, &mut out)?;
-                    depth = depth.checked_sub(1).ok_or("unbalanced")?;
-                    if depth == 0 {
-                        return Ok(out);
-                    }
-                }
-                c if c.is_alphanumeric() || c == '_' => word.push(c),
-                _ => flush(&mut word, &mut out)?,
-            }
+    /// Runs the text of `gate.py`, given on stdin, as the module at `GATE_PY`, and prints the tuples named after it.
+    /// Python evaluates them: some are built from the editor's crates, which no reading of the text would follow.
+    const PRINT_TUPLES: &str = r#"
+import json, os, sys, types
+path, names = sys.argv[1], sys.argv[2:]
+sys.path.insert(0, os.path.dirname(path))
+gate = types.ModuleType("gate")
+gate.__file__ = path
+sys.modules["gate"] = gate
+exec(compile(sys.stdin.read(), path, "exec"), gate.__dict__)
+print(json.dumps({name: getattr(gate, name, None) for name in names}))
+"#;
+
+    /// The tuples `names` of a `gate.py` whose text is `gate_py`.
+    fn python_tuples(gate_py: &str, names: &[&str]) -> Result<serde_json::Value, String> {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let mut python = Command::new("python3")
+            .args(["-I", "-B", "-c", PRINT_TUPLES, GATE_PY])
+            .args(names)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("python3 does not run: {e}"))?;
+        // Taken, so that it is closed once written and Python sees the end of the text.
+        python.stdin.take().ok_or("python3 has no stdin")?.write_all(gate_py.as_bytes()).map_err(|e| e.to_string())?;
+        let out = python.wait_with_output().map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err(format!("gate.py does not run: {}", String::from_utf8_lossy(&out.stderr)));
         }
-        Err(format!("{name} is not closed"))
+        serde_json::from_slice(&out.stdout).map_err(|e| e.to_string())
     }
 
     fn drift(gate_py: &str) -> Vec<String> {
+        let lists = [("TEST_FILES", TEST_FILES), ("GUARDED", GUARDED), ("SITE_CONFIGURATION", SITE_CONFIGURATION), ("TESTS_FLOW_FILES", TESTS_FLOW_FILES)];
+        let theirs = match python_tuples(gate_py, &lists.map(|(name, _)| name)) {
+            Ok(theirs) => theirs,
+            Err(e) => return vec![e],
+        };
         let mut faults = Vec::new();
-        for (name, ours) in
-            [("TEST_FILES", TEST_FILES), ("GUARDED", GUARDED), ("SITE_CONFIGURATION", SITE_CONFIGURATION), ("TESTS_FLOW_FILES", TESTS_FLOW_FILES)]
-        {
-            match python_tuple(gate_py, name) {
-                Ok(theirs) if theirs == ours => {}
-                Ok(theirs) => faults.push(format!("{name} drifted: gate.py has {theirs:?}, Treadle has {ours:?}")),
-                Err(e) => faults.push(e),
+        for (name, ours) in lists {
+            if theirs[name] != serde_json::json!(ours) {
+                faults.push(format!("{name} drifted: gate.py has {}, Treadle has {ours:?}", theirs[name]));
             }
         }
         faults
@@ -801,16 +882,6 @@ mod tests {
     #[test]
     fn a_change_to_a_list_in_gate_py_fails_the_drift_check() {
         let text = std::fs::read_to_string(GATE_PY).unwrap();
-        struct Cleanup(std::path::PathBuf);
-        impl Drop for Cleanup {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_dir_all(&self.0);
-            }
-        }
-        let dir = std::env::temp_dir().join(format!("treadle-drift-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let _cleanup = Cleanup(dir.clone());
-        let copy = dir.join("gate.py");
         for (from, to) in [
             ("\"tests/e2e/tiers.json\",\n    \"scripts/ci/spec-map.json\",\n)", "\"tests/e2e/tiers.json\",\n)"),
             ("    \".claude/**\",\n", "    \".claude/**\",\n    \"extra/**\",\n"),
@@ -818,9 +889,8 @@ mod tests {
             ("\"scripts/ci/features.json\",", "\"scripts/ci/other.json\","),
         ] {
             assert!(text.contains(from), "{from}");
-            std::fs::write(&copy, text.replacen(from, to, 1)).unwrap();
-            let changed = std::fs::read_to_string(&copy).unwrap();
-            assert!(!drift(&changed).is_empty(), "{to}");
+            let faults = drift(&text.replacen(from, to, 1));
+            assert!(faults.iter().any(|fault| fault.contains("drifted")), "{to}: {faults:?}");
         }
     }
     #[test]

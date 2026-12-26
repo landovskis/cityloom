@@ -137,10 +137,6 @@ verify *args:
 # Everything: unit tests, then the browser tests.
 check: test e2e
 
-# The tests of the scripts (scripts/include/tests: the issue system's labels, forms and labeler rules), with the standard library only.
-test-scripts:
-    python3 -m unittest discover -s scripts/include/tests
-
 # Format the Rust (rustfmt.toml), the scripts and the documentation site (.prettierrc.json).
 format:
     cargo fmt
@@ -161,7 +157,7 @@ sonar-reports:
 prepare *args:
     cargo run --release -q -p cityloom_streetmodel_builder -- prepare {{args}}
 
-# Make a region's list of places and the roads near each, in data/<region>, as its config regions/<region>.toml says (`just places quebec`; needs osmium-tool). A place in a pre-built city's grid (cities/) gets no roads of its own: its tiles hold them. `--extract <path>` reads another file than data/<the extract's name>, which is downloaded if it is not there; `--refresh` downloads a newer one. Runs `cityloom_streetmodel_builder places`; arguments go to it.
+# Make a region's list of places and the roads near each, in data/<region>, as its config regions/<region>.toml says (`just places metro-areas`, Canada's metropolitan areas; needs osmium-tool). One province at a time: its extract (data/<its name>, downloaded if it is not there; `--refresh` downloads a newer one), listing the places inside a city's metropolitan area (the grid, or `listed`, of cities/). A place in a pre-built city's grid gets no roads of its own: its tiles hold them. `--discard-extracts` deletes each extract once read, but those a city is made from. Runs `cityloom_streetmodel_builder places`; arguments go to it.
 places *args:
     cargo run --release -q -p cityloom_streetmodel_builder -- places {{args}}
 
@@ -176,10 +172,6 @@ importer-snapshot *inputs:
 # Import the files of data/importer-snapshot again and say what differs (roads, lanes, junctions, the keys of the edits); fails when anything does. `--tolerance-m 0.05` allows positions to be farther apart than 1 cm, `--show 20` shows more of each kind.
 importer-check *args:
     cargo run --release -q -p cityloom_streetmodel_builder --example network_parity -- check data/importer-snapshot {{args}}
-
-# Read the lanes of every way of OSM files (XML or PBF, or folders of them) by the importer's own rules and by osm2streets', and say where they differ, in groups; fails when any does. `--show 5` shows fewer groups.
-lanes-check *inputs:
-    cargo run --release -q -p cityloom_streetmodel_builder --example network_parity -- lanes {{ if inputs == "" { "crates/streets/cityloom_streetmodel_builder/tests/importer tests/e2e/fixtures" } else { inputs } }}
 
 # Serve the pages at http://127.0.0.1:8137/ (build first). The server answers range requests, as the map's tiles need.
 serve:
@@ -197,7 +189,7 @@ docs *args:
 docs-build:
     cd website && npm run build
 
-# Build, then upload the site to Railway (the cityloom project; needs the Railway CLI, logged in, `just prepare`'s tiles and `just places quebec`'s places).
+# Build, then upload the site to Railway (the cityloom project; needs the Railway CLI, logged in, `just prepare`'s tiles and `just places metro-areas`'s places).
 deploy:
     ./scripts/deploy.sh
 

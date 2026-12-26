@@ -13,7 +13,7 @@ script of each criterion it reports as files in the judgment's own scratch folde
 one of the screenshots nor the verdict file. That says nothing of whether the judgment is sound. It fails closed too:
 what the shape does not have is refused.
 
-Standard library only; scripts/include/tests/test_factory_accept.py tests it.
+Standard library only.
 """
 
 from __future__ import annotations
@@ -25,9 +25,18 @@ from typing import Callable, List, Mapping, NamedTuple, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "ci"))
 
-from ci_changes import glob  # noqa: E402
+from ci_changes import EDITOR_FOLDERS, glob  # noqa: E402
 
-_EDITOR = "crates/cityloom_editor"
+_EDITOR = "crates/cityloom_editor"  # where the product's version is
+
+# The folders of the editor's crates, by the mark in their manifests (`ci_changes.editor_crates`), read from the checkout
+# the factory runs from, never from the change it judges. The version's crate is there whatever the manifests say.
+EDITORS = tuple(dict.fromkeys((_EDITOR, *EDITOR_FOLDERS)))
+
+
+def in_editor_crates(rows: Tuple[Tuple[str, str], ...], editors: Tuple[str, ...] = EDITORS) -> Tuple[Tuple[str, str], ...]:
+    """Each row's pattern, from a crate's folder, in every crate of the editor, with its reason."""
+    return tuple((f"{folder}/{pattern}", reason) for pattern, reason in rows for folder in editors)
 
 # Where a feature's own files are, each folder with the types of file it admits: those of source, messages, markup,
 # styles, images, fonts, test data and documentation git tracks there, and no type that only configures a tool. A path
@@ -55,42 +64,57 @@ _TOOLS = "configuration of a tool that builds, checks or reads the change"
 
 # The rules, the standard and what decides whether a check passes. A name that starts `**/` is refused at any depth, an
 # allowed folder's included. These and `RISKY` are matched without regard to case (`_names`).
-PROTECTED = (
-    ("**/.claude/**", "the factory itself"),
-    (".github/**", "the repository's automation and CI"),
-    ("scripts/**", "the scripts that check and ship the product"),
-    (f"{_EDITOR}/src/i18n_guard.rs", "a guard"),
-    (f"{_EDITOR}/src/layout_guard.rs", "a guard"),
-    (f"{_EDITOR}/src/dependency_guard.rs", "a guard"),
-    (f"{_EDITOR}/src/shared/contrast.rs", "a guard"),
-    ("crates/*/src/**/*_guard.rs", "a guard"),
-    ("crates/streets/*/src/**/*_guard.rs", "a guard"),
-    ("crates/transit/*/src/**/*_guard.rs", "a guard"),
-    ("PRODUCT.md", "the standard a feature is judged by"),
-    ("**/CLAUDE.md", "the rules the code is written by"),
-    ("DESIGN.md", "the rules of the design"),
-    ("docs/glossary-fr-ca.md", "the terms of the French wording"),
-    ("justfile", "what the checks run"),
-    ("sonar-project.properties", "what the analysis checks"),
-    ("tests/e2e/playwright.config.ts", "what the browser tests run"),
-    ("**/CLAUDE.local.md", _AGENTS),
-    ("**/AGENTS.md", _AGENTS),
-    ("**/.mcp.json", _AGENTS),
-    ("**/.npmrc", _TOOLS),
-    ("**/npm-shrinkwrap.json", _TOOLS),
-    ("**/tsconfig*.json", _TOOLS),
-    ("**/.cargo/**", _TOOLS),
-    ("**/.prettierrc*", _TOOLS),
-    ("**/.prettierignore", _TOOLS),
-    ("**/.gitattributes", _TOOLS),
-    ("**/.gitmodules", _TOOLS),
-    ("**/prettier.config.*", _TOOLS),
-    ("**/jsconfig*.json", _TOOLS),
-    ("**/.ignore", _TOOLS),
-    ("**/.editorconfig", _TOOLS),
-    ("**/clippy.toml", _TOOLS),
-    ("**/.clippy.toml", _TOOLS),
-)
+def protected(editors: Tuple[str, ...]) -> Tuple[Tuple[str, str], ...]:
+    """`PROTECTED`, with the editor made of the crates in the folders `editors`."""
+    return (
+        ("**/.claude/**", "the factory itself"),
+        (".github/**", "the repository's automation and CI"),
+        ("scripts/**", "the scripts that check and ship the product"),
+        *in_editor_crates(
+            tuple(
+                (f"src/{name}", "a guard")
+                for name in (
+                    "i18n_guard.rs",
+                    "layout_guard.rs",
+                    "dependency_guard.rs",
+                    "guard_sources.rs",  # what the guards see
+                    "manifest_guard.rs",
+                    "shared/contrast.rs",
+                )
+            ),
+            editors,
+        ),
+        ("crates/*/src/**/*_guard.rs", "a guard"),
+        ("crates/streets/*/src/**/*_guard.rs", "a guard"),
+        ("crates/transit/*/src/**/*_guard.rs", "a guard"),
+        ("PRODUCT.md", "the standard a feature is judged by"),
+        ("**/CLAUDE.md", "the rules the code is written by"),
+        ("DESIGN.md", "the rules of the design"),
+        ("docs/glossary-fr-ca.md", "the terms of the French wording"),
+        ("justfile", "what the checks run"),
+        ("sonar-project.properties", "what the analysis checks"),
+        ("tests/e2e/playwright.config.ts", "what the browser tests run"),
+        ("**/CLAUDE.local.md", _AGENTS),
+        ("**/AGENTS.md", _AGENTS),
+        ("**/.mcp.json", _AGENTS),
+        ("**/.npmrc", _TOOLS),
+        ("**/npm-shrinkwrap.json", _TOOLS),
+        ("**/tsconfig*.json", _TOOLS),
+        ("**/.cargo/**", _TOOLS),
+        ("**/.prettierrc*", _TOOLS),
+        ("**/.prettierignore", _TOOLS),
+        ("**/.gitattributes", _TOOLS),
+        ("**/.gitmodules", _TOOLS),
+        ("**/prettier.config.*", _TOOLS),
+        ("**/jsconfig*.json", _TOOLS),
+        ("**/.ignore", _TOOLS),
+        ("**/.editorconfig", _TOOLS),
+        ("**/clippy.toml", _TOOLS),
+        ("**/.clippy.toml", _TOOLS),
+    )
+
+
+PROTECTED = protected(EDITORS)
 
 _ACCOUNTS = "accounts, sign-in, sharing or sync"
 _STORED = "stored data or its migration"
@@ -98,33 +122,43 @@ _DEPENDENCIES = "dependencies or the format they are checked against"
 _DEPLOYMENT = "deployment"
 
 # The first entry that names a path gives its reason.
-RISKY = (
-    ("crates/cityloom_server/migrations/**", _STORED),
-    ("crates/cityloom_server/**", f"the server ({_ACCOUNTS})"),
-    (f"{_EDITOR}/src/**/store.rs", _STORED),
-    (f"{_EDITOR}/src/**/store/**", _STORED),
-    (f"{_EDITOR}/src/project/migrate.rs", _STORED),
-    (f"{_EDITOR}/src/project/migrate/**", _STORED),
-    (f"{_EDITOR}/src/account/**", _ACCOUNTS),
-    (f"{_EDITOR}/src/share/**", _ACCOUNTS),
-    (f"{_EDITOR}/src/sync/**", _ACCOUNTS),
-    # Their code runs in the deploy job, while it holds RAILWAY_TOKEN.
-    ("crates/streets/cityloom_streetmodel_builder/**", _DEPLOYMENT),
-    ("crates/cityloom_model/**", _DEPLOYMENT),
-    ("**/node_modules/**", _DEPENDENCIES),
-    ("web/vendor/**", _DEPENDENCIES),
-    ("web/pkg/**", "what the build makes"),
-    ("**/package.json", _DEPENDENCIES),
-    ("**/package-lock.json", _DEPENDENCIES),
-    ("**/package.yaml", _DEPENDENCIES),
-    ("**/rustfmt.toml", _DEPENDENCIES),
-    ("**/.rustfmt.toml", _DEPENDENCIES),
-    ("deploy/**", _DEPLOYMENT),
-    ("rust-toolchain.toml", _DEPLOYMENT),
-    (".github/workflows/images.yml", _DEPLOYMENT),
-    ("**/railway*", _DEPLOYMENT),
-    ("**/.railway*", _DEPLOYMENT),
-)
+def risky(editors: Tuple[str, ...]) -> Tuple[Tuple[str, str], ...]:
+    """`RISKY`, with the editor made of the crates in the folders `editors`."""
+    return (
+        ("crates/cityloom_server/migrations/**", _STORED),
+        ("crates/cityloom_server/**", f"the server ({_ACCOUNTS})"),
+        *in_editor_crates(
+            (
+                ("src/**/store.rs", _STORED),
+                ("src/**/store/**", _STORED),
+                ("src/project/migrate.rs", _STORED),
+                ("src/project/migrate/**", _STORED),
+                ("src/account/**", _ACCOUNTS),
+                ("src/share/**", _ACCOUNTS),
+                ("src/sync/**", _ACCOUNTS),
+            ),
+            editors,
+        ),
+        # Their code runs in the deploy job, while it holds RAILWAY_TOKEN.
+        ("crates/streets/cityloom_streetmodel_builder/**", _DEPLOYMENT),
+        ("crates/streets/cityloom_streetsmodel/**", _DEPLOYMENT),
+        ("**/node_modules/**", _DEPENDENCIES),
+        ("web/vendor/**", _DEPENDENCIES),
+        ("web/pkg/**", "what the build makes"),
+        ("**/package.json", _DEPENDENCIES),
+        ("**/package-lock.json", _DEPENDENCIES),
+        ("**/package.yaml", _DEPENDENCIES),
+        ("**/rustfmt.toml", _DEPENDENCIES),
+        ("**/.rustfmt.toml", _DEPENDENCIES),
+        ("deploy/**", _DEPLOYMENT),
+        ("rust-toolchain.toml", _DEPLOYMENT),
+        (".github/workflows/images.yml", _DEPLOYMENT),
+        ("**/railway*", _DEPLOYMENT),
+        ("**/.railway*", _DEPLOYMENT),
+    )
+
+
+RISKY = risky(EDITORS)
 
 # The two Cargo files a feature changes, in the editor's version alone; any other change to a Cargo file is refused.
 VERSION_FILES = (f"{_EDITOR}/Cargo.toml", "Cargo.lock")

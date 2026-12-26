@@ -13,17 +13,45 @@ _HUBS = {
     "crates_web": struct(aliases = web_aliases, all_crate_deps = web_deps),
 }
 
+# The crates the editor is made of (`editor = true` in their manifests). Their tests read each other's words.
+_EDITOR_CRATES = [
+    "cityloom_editor",
+    "cityloom_shared",
+    "cityloom_sync",
+    "cityloom_standards",
+    "cityloom_shell",
+    "cityloom_street",
+    "cityloom_junction",
+    "cityloom_city",
+    "cityloom_restriction",
+]
+
+# What a test that reads every editor crate's words takes as data.
+EDITOR_GUARD_INPUTS = ["//crates/{}:guard_inputs".format(crate) for crate in _EDITOR_CRATES]
+
 # Files of a crate's src/ that only `cargo test` compiles (their `mod` lines are under #[cfg(test)]).
 _TEST_ONLY = [
     "src/**/tests.rs",
     "src/**/*_guard.rs",
+    "src/guard_sources.rs",
     "src/**/fixtures.rs",
     "src/atlas_contract.rs",
-    "src/shared/contrast.rs",
+    "src/across/**/*.rs",
     # By path, not by name: cityloom_streetmodel_builder's progress/testing.rs is part of its library.
-    "src/shared/testing.rs",
     "src/street/view/iso/testing.rs",
     "src/testing.rs",
+]
+
+# Files that a library built with its `testing` feature compiles as well (their `mod` lines are under
+# #[cfg(any(test, feature = "testing"))]).
+_TESTING_FEATURE = [
+    "src/shared/contrast.rs",
+    "src/shared/testing.rs",
+    "src/sync/testing.rs",
+    "src/street/model/fixtures.rs",
+    "src/junction/model/fixtures.rs",
+    "src/city/model/fixtures.rs",
+    "src/restriction/fixtures.rs",
 ]
 
 def _crate(name, crate_name, hub, deps, crate_features):
@@ -64,8 +92,22 @@ def cityloom_library(name, crate_name, hub, deps = [], crate_features = [], comp
         crate_features: Its own features.
         compile_data: What it reads at compile time from outside its src/.
     """
+    # What the editor's guards read of every crate of crates/ (cityloom_editor/src/guard_sources.rs): its manifest,
+    # and whether it has words of its own.
+    if name == "lib":
+        native.filegroup(
+            name = "guard_inputs",
+            srcs = ["Cargo.toml"] + native.glob(["src/*/i18n/**"], allow_empty = True),
+            # The tests of every editor crate read the words too.
+            visibility = ["//crates/{}:__pkg__".format(crate) for crate in _EDITOR_CRATES],
+        )
+
+    # A file of _TESTING_FEATURE may match a pattern of _TEST_ONLY (a fixtures.rs): it is added back.
+    srcs = native.glob(["src/**/*.rs"], exclude = _TEST_ONLY + _TESTING_FEATURE)
+    if "testing" in crate_features:
+        srcs = srcs + native.glob(_TESTING_FEATURE, allow_empty = True)
     rust_library(
-        srcs = native.glob(["src/**/*.rs"], exclude = _TEST_ONLY),
+        srcs = srcs,
         # What the sources include_str!: translations and the like. Not the notes.
         compile_data = compile_data + native.glob(
             ["src/**"],
@@ -98,7 +140,7 @@ def _list(value):
     # existing_rule gives a list back as a tuple, which a list cannot be added to. A select() stays as it is.
     return value if type(value) == "select" else list(value)
 
-def _test(lib, crate_name, compile_data, deps, rustc_env = {}, **kwargs):
+def _test(lib, crate_name, compile_data, deps, rustc_env = {}, replaced = {}, **kwargs):
     """A test compiled as its library is, with the dev-dependencies as well.
 
     Args:
@@ -107,6 +149,7 @@ def _test(lib, crate_name, compile_data, deps, rustc_env = {}, **kwargs):
         compile_data: What only the test reads at compile time.
         deps: What it depends on beside the library's dependencies and the dev-dependencies.
         rustc_env: What rustc is told beside what the library's is.
+        replaced: Dependencies of the library that the test takes another target for: label to label.
         **kwargs: The attributes of rust_test.
     """
     library = native.existing_rule(lib.removeprefix(":"))
@@ -131,11 +174,12 @@ def _test(lib, crate_name, compile_data, deps, rustc_env = {}, **kwargs):
         # CARGO_MANIFEST_DIR and the version.
         rustc_env = dict(library["rustc_env"], **rustc_env),
         rustc_env_files = _list(library["rustc_env_files"]),
-        deps = _list(library["deps"]) + third_party.all_crate_deps(normal_dev = True, package_name = package) + deps,
+        deps = [replaced.get(str(dep), dep) for dep in _list(library["deps"])] +
+               third_party.all_crate_deps(normal_dev = True, package_name = package) + deps,
         **kwargs
     )
 
-def cityloom_unit_test(name, lib, data = [], compile_data = [], deps = [], env_inherit = [], size = "medium"):
+def cityloom_unit_test(name, lib, data = [], compile_data = [], deps = [], replaced = {}, env_inherit = [], size = "medium"):
     """The tests in a library's own sources, as `cargo test` runs them.
 
     Not rust_test's `crate`: it takes no sources beside the library's, and the library leaves the test-only files out.
@@ -146,6 +190,7 @@ def cityloom_unit_test(name, lib, data = [], compile_data = [], deps = [], env_i
         data: What the tests read at run time.
         compile_data: What only the tests read at compile time.
         deps: The crates of crates/ only the tests depend on.
+        replaced: The library's dependencies that the tests take with their `testing` feature: label to label.
         env_inherit: The caller's environment variables the tests see.
         size: Bazel's size of the test, which sets its time limit.
     """
@@ -159,6 +204,7 @@ def cityloom_unit_test(name, lib, data = [], compile_data = [], deps = [], env_i
         crate_root = "src/lib.rs",
         data = data,
         deps = deps,
+        replaced = replaced,
         env_inherit = env_inherit,
     )
 

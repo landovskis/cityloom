@@ -1,7 +1,7 @@
 """Bazel, beside Cargo: Cargo.toml and Cargo.lock stay the only list of third-party crates."""
 
 # The release of rust-toolchain.toml. Written again because MODULE.bazel cannot read that file's channel into the host
-# tools below; scripts/include/tests/test_bazel.py fails when the two differ.
+# tools below.
 RUST = "1.100.0"
 
 bazel_dep(name = "platforms", version = "1.1.0")
@@ -40,9 +40,17 @@ shipped_workspace(
     manifest = "//:Cargo.toml",
     members = [
         "cityloom_editor",
-        "cityloom_model",
+        "cityloom_junction",
+        "cityloom_city",
+        "cityloom_restriction",
+        "streets/cityloom_streetsmodel",
         "cityloom_report",
         "cityloom_report_pdf",
+        "cityloom_shared",
+        "cityloom_sync",
+        "cityloom_standards",
+        "cityloom_shell",
+        "cityloom_street",
         "cityloom_ui",
     ],
 )
@@ -53,7 +61,7 @@ shipped_workspace(
     manifest = "//:Cargo.toml",
     members = [
         "streets/cityloom_streetmodel_builder",
-        "cityloom_model",
+        "streets/cityloom_streetsmodel",
         "cityloom_server",
         "transit/cityloom_transitmodel",
         "transit/cityloom_transitmodel_builder",
@@ -72,11 +80,19 @@ crate.from_cargo(
     manifests = [
         "//:Cargo.toml",
         "//:crates/streets/cityloom_streetmodel_builder/Cargo.toml",
+        "//:crates/streets/cityloom_streetsmodel/Cargo.toml",
         "//:crates/cityloom_editor/Cargo.toml",
-        "//:crates/cityloom_model/Cargo.toml",
+        "//:crates/cityloom_junction/Cargo.toml",
+        "//:crates/cityloom_city/Cargo.toml",
+        "//:crates/cityloom_restriction/Cargo.toml",
         "//:crates/cityloom_report/Cargo.toml",
         "//:crates/cityloom_report_pdf/Cargo.toml",
         "//:crates/cityloom_server/Cargo.toml",
+        "//:crates/cityloom_shared/Cargo.toml",
+        "//:crates/cityloom_sync/Cargo.toml",
+        "//:crates/cityloom_standards/Cargo.toml",
+        "//:crates/cityloom_shell/Cargo.toml",
+        "//:crates/cityloom_street/Cargo.toml",
         "//:crates/cityloom_ui/Cargo.toml",
         "//:crates/transit/cityloom_transitmodel/Cargo.toml",
         "//:crates/transit/cityloom_transitmodel_builder/Cargo.toml",
@@ -93,10 +109,18 @@ crate.from_cargo(
     manifests = [
         "@web_workspace//:Cargo.toml",
         "@web_workspace//:crates/cityloom_editor/Cargo.toml",
-        "@web_workspace//:crates/cityloom_model/Cargo.toml",
+        "@web_workspace//:crates/cityloom_junction/Cargo.toml",
+        "@web_workspace//:crates/cityloom_city/Cargo.toml",
+        "@web_workspace//:crates/cityloom_restriction/Cargo.toml",
         "@web_workspace//:crates/cityloom_report/Cargo.toml",
         "@web_workspace//:crates/cityloom_report_pdf/Cargo.toml",
+        "@web_workspace//:crates/cityloom_shared/Cargo.toml",
+        "@web_workspace//:crates/cityloom_sync/Cargo.toml",
+        "@web_workspace//:crates/cityloom_standards/Cargo.toml",
+        "@web_workspace//:crates/cityloom_shell/Cargo.toml",
+        "@web_workspace//:crates/cityloom_street/Cargo.toml",
         "@web_workspace//:crates/cityloom_ui/Cargo.toml",
+        "@web_workspace//:crates/streets/cityloom_streetsmodel/Cargo.toml",
     ],
     skip_cargo_lockfile_overwrite = True,
     supported_platform_triples = [
@@ -112,7 +136,7 @@ crate.from_cargo(
     manifests = [
         "@server_workspace//:Cargo.toml",
         "@server_workspace//:crates/streets/cityloom_streetmodel_builder/Cargo.toml",
-        "@server_workspace//:crates/cityloom_model/Cargo.toml",
+        "@server_workspace//:crates/streets/cityloom_streetsmodel/Cargo.toml",
         "@server_workspace//:crates/cityloom_server/Cargo.toml",
         "@server_workspace//:crates/transit/cityloom_transitmodel/Cargo.toml",
         "@server_workspace//:crates/transit/cityloom_transitmodel_builder/Cargo.toml",

@@ -377,7 +377,7 @@ mod tests {
 
     fn new_vm(locale: Locale) -> (Rc<AccountVm>, TestPorts) {
         let t = test_ports_full();
-        (AccountVm::new(t.ports.clone(), crate::i18n_for(locale)), t)
+        (AccountVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale)), t)
     }
 
     fn identity(id: &str, provider: &str, label: Option<&str>) -> LinkedIdentity {
@@ -679,7 +679,7 @@ mod tests {
 
     fn sync_for(t: &TestPorts) -> Rc<crate::sync::SyncVm> {
         crate::sync::hub::reset();
-        crate::sync::SyncVm::new(t.ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()))
+        crate::sync::SyncVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()))
     }
 
     #[test]

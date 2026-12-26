@@ -11,14 +11,14 @@ test goes and the root of the editor's paths are in the [overview](index.md).
 ## Model unit tests
 
 Each model file keeps its tests beside the code, in a `#[cfg(test)] mod tests`: for example the files of
-`street/model/`, and `crates/cityloom_model/src/cut.rs`, `graph.rs`, `osm.rs`, `importer.rs` and `corridor.rs`. A
+`street/model/`, and `crates/streets/cityloom_streetsmodel/src/cut.rs`, `graph.rs`, `osm.rs`, `importer.rs` and `corridor.rs`. A
 model holds no Leptos and no wording. An edit returns `bool`, and a refusal carries a reason, so a test calls the rule
 and reads what it returns. `cargo test shell::vm` runs one module; a full test name also works.
 
-`crates/cityloom_model/src/street/rules.rs` states rules that hold for every street, such as "a piece nobody edited is
+`crates/streets/cityloom_streetsmodel/src/street/rules.rs` states rules that hold for every street, such as "a piece nobody edited is
 still as read however its street is turned", and tries each on 256 streets made at random with `proptest`. The streets
 are the same on every run, so a pull request never fails for a street it did not cause.
-`PROPTEST_CASES=100000 PROPTEST_RNG_SEED=1 cargo test -p cityloom_model rules` looks further. A rule that only says that
+`PROPTEST_CASES=100000 PROPTEST_RNG_SEED=1 cargo test -p cityloom_streetsmodel rules` looks further. A rule that only says that
 doing something twice gives the street back is not enough: a step left out passes it. Say what doing it once must do.
 
 ## View-model tests
@@ -68,18 +68,18 @@ The server's tests are `crates/cityloom_server/tests/`: `api`, `area_api`, `area
 
 `just test-host` refuses to run without `DATABASE_URL`, whichever crates it tests.
 
-## `cityloom_streetmodel_builder` and `cityloom_model` tests
+## `cityloom_streetmodel_builder` and `cityloom_streetsmodel` tests
 
 `crates/streets/cityloom_streetmodel_builder/tests/` holds the pipeline's tests (`archive`, `city`, `commands`, `ctrl_c`, `download`,
 `places`, `prepare`, `progress`, `replication` and `tiles`) and the importer's, which are one test crate, `tests/importer/`:
-`import.rs`, `real_city.rs`, `clip_agrees.rs` and `projection.rs`, with small OpenStreetMap extracts such as `boulevard.osm` and `split_block.osm`.
-`cityloom_model`'s tests are inline (see [Model unit tests](#model-unit-tests)). `cityloom_model::IMPORTER_VERSION` is
+`import.rs`, `real_city.rs`, `signs.rs`, `sources.rs` and `projection.rs`, with small OpenStreetMap extracts such as `boulevard.osm` and `split_block.osm`.
+`cityloom_streetsmodel`'s tests are inline (see [Model unit tests](#model-unit-tests)). `cityloom_streetsmodel::IMPORTER_VERSION` is
 raised whenever the importer's output changes for the same data.
 
 ### Comparing the importer with itself
 
 The importer's tests check chosen cases. To know that a change leaves everything the importer makes as it was, such as a
-new version of osm2streets, compare whole networks. Before the change:
+part of it rewritten, compare whole networks. Before the change:
 
 ```sh
 just importer-snapshot
@@ -97,18 +97,6 @@ the earth, or a key that edits are kept under. Positions, lengths and widths may
 changes this). The code is in `crates/streets/cityloom_streetmodel_builder/examples/network_parity/`; its own tests run with `cargo
 test`, but no CI job makes the comparison.
 
-The importer has its own rules for reading a street's lanes from its tags (`src/importer/lanes.rs`). They are compared
-with osm2streets' on every way of the files given:
-
-```sh
-just lanes-check data/metro-work/montreal/roads.osm.pbf
-```
-
-The command fails when a way's lanes differ, and shows the ways that differ alike as one group. Streets whose own tags
-disagree on how many lanes there are get counted apart. The painted buffers beside bike lanes (`cycleway:right:buffer`)
-are left out: the importer reads them as buffers, osm2streets as closed lanes. Without a file, the command reads the
-repository's fixtures, which `cargo test` also does.
-
 ## Report and PDF tests
 
 - `cityloom_report` has its tests inline, in `crates/cityloom_report/src/lib.rs`.
@@ -117,20 +105,6 @@ repository's fixtures, which `cargo test` also does.
   dev-dependencies, so it stays out of the editor's own build. `scripts/build.sh` fails if the editor's JavaScript
   exports `report_pdf`.
 - In the browser, `tests/e2e/tests/report.spec.ts` reads the PDF a page makes with `pdfjs-dist`.
-
-## Script tests
-
-`just test-scripts` runs `python3 -m unittest discover -s scripts/include/tests`, with the standard library only. It
-needs Python 3.11 or later (`tomllib`): with an older `python3`, such as the 3.9 that comes with Xcode, some tests fail. The
-tests are `test_ci_changes.py` (CI's change selector, and that every spec is in one tier and one group),
-`test_deploy.py` (the deploy scripts: no build step sees the Railway token, and the upload sends what the build staged),
-`test_factory_config.py`, `test_factory_gate.py`, `test_factory_guard.py` and `test_factory_faults.py` (the software
-factory; the last, the faults its tests flow puts into the code),
-`test_issue_system.py` (the labels, the issue forms and the labeler rules agree), `test_architecture_docs.py` (the
-Architecture pages name every slice, storage key and server table, in both languages) and `test_features.py` (the
-feature list is whole, and the share of Rust tests that no feature names stays within its limit).
-
-No CI workflow runs them; the factory's green gate does (see [when tests run](when-tests-run.md)).
 
 ## Browser tests
 
@@ -167,6 +141,11 @@ The guards are tests about the code itself. They run with the host tests.
   another value in CityLoom, and on a figure of the table that no slice gives a value for.
 - **`layout_guard.rs`** keeps the files of `street/`, `junction/` and `map/` in `model/`, `vm/` and `view/`: their
   roots hold only `mod.rs`, `CLAUDE.md` and `i18n/`.
+- **`manifest_guard.rs`** reads the `Cargo.toml` files. It fails when an editor crate depends on a slice's crate that
+  its `DEPENDS` table does not list, or that is not earlier in the order of the slices, on an entry of the table that no
+  crate uses or that has no reason, on a `testing` or `ssr` feature turned on for what is shipped with the editor, on a
+  crate shipped with the editor that depends on an editor crate, on editor crates that ask for different versions of
+  `wasm-bindgen`, and on a manifest it cannot read.
 - **`ui_guard.rs`** fails when a slice draws its own radio group, stepper or headed section of the details instead of
   `cityloom_ui`'s, or its own question, tabs or scrolling table instead of the design system's.
 - **`atlas_contract.rs`** holds the Atlas table (`shared::atlas::MEASURES`) as a contract: every measure it lists is
@@ -175,4 +154,4 @@ The guards are tests about the code itself. They run with the host tests.
 - **`no_plaintext.rs`** (in the server's tests) reads every column of `users`, `identities`, `sessions`, `work` and
   `shares` as raw bytes and finds nothing the person signed in with.
 
-The first six are `#[cfg(test)]` modules of the editor.
+The first seven are `#[cfg(test)]` modules of the editor.

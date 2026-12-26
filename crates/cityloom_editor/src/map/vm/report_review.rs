@@ -192,11 +192,11 @@ mod tests {
     use crate::shared::units::Units;
 
     fn en() -> std::rc::Rc<I18n> {
-        crate::i18n_for(Locale::En)
+        crate::shared::testing::i18n_for(Locale::En)
     }
 
     fn fr() -> std::rc::Rc<I18n> {
-        crate::i18n_for(Locale::FrCa)
+        crate::shared::testing::i18n_for(Locale::FrCa)
     }
 
     fn place(uid: u32) -> Place {

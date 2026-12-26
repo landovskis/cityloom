@@ -11,12 +11,11 @@ feature. The levels themselves are described in [Levels of tests](levels.md). Th
 (version 0.113.0). No script makes these counts or checks them, so they stay those of that commit until
 the tests are counted again.
 
-There are 5,385 tests: 4,552 Rust tests, 607 Playwright tests and 226 script tests. They are the tests these commands list:
+There are 5,159 tests: 4,552 Rust tests and 607 Playwright tests. They are the tests these commands list:
 
 ```sh
 cargo test --workspace --features cityloom_server/test-provider -- --list   # Rust: 4,552
 cd tests/e2e && npx playwright test --list                                        # Playwright: 607
-python3 -m unittest discover -s scripts/include/tests                       # scripts: 226 (it runs them)
 ```
 
 The Rust list needs no database. The Playwright list needs `npm ci` in `tests/e2e/` and the server that
@@ -37,7 +36,6 @@ How the tests of each feature spread over the levels is in the [Coverage matrix]
   a loop counts once for each turn. With `E2E_ARCHIVE=1`, the E2E project lists the specs of `archive_also` in
   `tests/e2e/tiers.json` too: `map` (38 tests) and `street` (71 tests). These 109 are the UI tier's tests run again, and
   are not counted again.
-- **Script**: one test method of `scripts/include/tests/test_*.py`.
 
 The [wasm32 build check](levels.md#the-wasm32-build-check) runs no test, so it is not here.
 
@@ -63,8 +61,7 @@ A Rust test's level comes from where its file is. The first rule that matches de
 7. **Model**: every other unit test of the editor. It includes the pure SVG renderers of `view/` and `shared/` (such as
    `street/view/iso/`, `street/view/drawing.rs` and `shared/iso/`), and the other files of `shared/`.
 
-A Playwright test's level is the tier of its spec in `tests/e2e/tiers.json`: UI, integration or E2E. A script test's level is
-Script.
+A Playwright test's level is the tier of its spec in `tests/e2e/tiers.json`: UI, integration or E2E.
 
 ### The features of a test
 
@@ -88,11 +85,10 @@ The 45 features are those of `scripts/ci/features.json`.
 | Server                                              | `cargo test` | `crates/cityloom_server/`, without `no_plaintext.rs`                                                                                       |       264 |
 | `cityloom_streetmodel_builder` and `cityloom_model` | `cargo test` | `crates/streets/cityloom_streetmodel_builder/`, `crates/cityloom_model/`                                                                   |       348 |
 | Report and PDF                                      | `cargo test` | `crates/cityloom_report/`, `crates/cityloom_report_pdf/`                                                                                   |        24 |
-| Script                                              | `unittest`   | `scripts/include/tests/`                                                                                                                   |       226 |
 | UI tier                                             | Playwright   | The specs of `ui` in `tests/e2e/tiers.json`                                                                                                |       552 |
 | Integration tier                                    | Playwright   | The specs of `integration` in `tests/e2e/tiers.json`                                                                                       |        34 |
 | E2E tier                                            | Playwright   | The specs of `e2e` in `tests/e2e/tiers.json`                                                                                               |        21 |
-| **Total**                                           |              |                                                                                                                                            | **5,385** |
+| **Total**                                           |              |                                                                                                                                            | **5,159** |
 
 ## By crate and by tier
 
@@ -970,8 +966,8 @@ These specs were written after the commit counted here. Their tests are in no to
 ## Unmapped
 
 These tests belong to no feature: no glob of `scripts/ci/features.json` matches their file. With them, every test is
-on this page: 3,666 mapped and 886 unmapped Rust tests make the 4,552, the 607 Playwright tests are all mapped, and the
-226 script tests are all unmapped. That is 4,273 mapped tests and 1,112 unmapped ones.
+on this page: 3,666 mapped and 886 unmapped Rust tests make the 4,552, and the 607 Playwright tests are all mapped.
+That is 4,273 mapped tests and 886 unmapped ones.
 
 ### Unmapped Rust tests
 
@@ -1040,19 +1036,4 @@ on this page: 3,666 mapped and 886 unmapped Rust tests make the 4,552, the 607 P
 
 ### Unmapped Playwright tests
 
-None: every spec of `tests/e2e/tiers.json` is in a feature, and `scripts/include/tests/test_features.py` fails otherwise.
-
-### Unmapped script tests
-
-No glob covers `scripts/`.
-
-| Test file                                         |   Tests |
-| ------------------------------------------------- | ------: |
-| `scripts/include/tests/test_architecture_docs.py` |      19 |
-| `scripts/include/tests/test_ci_changes.py`        |      71 |
-| `scripts/include/tests/test_factory_config.py`    |       7 |
-| `scripts/include/tests/test_factory_gate.py`      |      63 |
-| `scripts/include/tests/test_factory_guard.py`     |      12 |
-| `scripts/include/tests/test_features.py`          |      21 |
-| `scripts/include/tests/test_issue_system.py`      |      33 |
-| **Total**                                         | **226** |
+None: every spec of `tests/e2e/tiers.json` is in a feature.
