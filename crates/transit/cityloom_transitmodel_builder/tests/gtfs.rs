@@ -835,6 +835,17 @@ fn a_feed_over_a_limit_is_refused() {
     assert_eq!(within(&files, &Limits { file_bytes: largest, ..Limits::default() }).err(), too_large("stop_times.txt"));
 }
 
+#[test]
+fn a_zip_that_unpacks_to_more_than_the_cap_over_all_its_files_is_refused() {
+    let mut files = Files::new();
+    files.ab("WK", "T1", 6 * H);
+    // Every file of this feed is read once, to its end.
+    let total: u64 = files.0.values().map(|content| content.len() as u64).sum();
+    assert!(within(&files, &Limits { total_bytes: total, ..Limits::default() }).is_ok());
+    let over = within(&files, &Limits { total_bytes: total - 1, ..Limits::default() }).err();
+    assert!(matches!(over, Some(GtfsError::TooLarge { .. })), "{over:?}");
+}
+
 /// What the rows of the files that are kept as they are cost: each row's bytes and 64 more.
 fn row_costs(files: &Files) -> u64 {
     files

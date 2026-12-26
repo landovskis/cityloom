@@ -1,5 +1,5 @@
 //! The transit feeds: the weekly run of `cityloom_transitmodel_builder`'s refresh, and the purge after it.
-//! What is kept is `cityloom_store`'s `db/transit.rs`; nothing reads a feed here.
+//! What is kept is `cityloom_store`'s `db/transit.rs`; the refresh also loads each feed's schedule.
 use cityloom_transitmodel::{Feed, retention_cutoff};
 use cityloom_transitmodel_builder::{TransitRepo, TransitlandApi, refresh};
 use time::{Date, Duration, Month, OffsetDateTime, Time, Weekday};
@@ -57,7 +57,15 @@ pub fn spawn_refresh(
             tokio::time::sleep(wait).await;
             let now = clock.now();
             let report = refresh(api.as_ref(), repo.as_ref(), &feeds, now).await;
-            tracing::info!(calls = report.calls, stored = report.stored, skipped = report.skipped, failed = report.failed, "transit feeds refreshed");
+            tracing::info!(
+                calls = report.calls,
+                stored = report.stored,
+                skipped = report.skipped,
+                failed = report.failed,
+                loaded = report.loaded,
+                load_failed = report.load_failed,
+                "transit feeds refreshed"
+            );
             match repo.purge(retention_cutoff(now)).await {
                 Ok(dropped) => tracing::info!(dropped, "old transit feed versions purged"),
                 Err(error) => tracing::warn!(%error, "old transit feed versions could not be purged"),

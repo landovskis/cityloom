@@ -61,16 +61,16 @@ impl TransitRepo for Memory {
         Ok(Vec::new())
     }
     async fn to_load(&self, _: &str, _: i32) -> Result<Option<String>, TransitError> {
-        unimplemented!("a refresh does not load")
+        Ok(None)
     }
     async fn read(&self, _: &str, _: &str, _: &Path) -> Result<(), TransitError> {
-        unimplemented!("a refresh does not load")
+        unimplemented!("nothing is to load")
     }
     async fn save_schedule(&self, _: &str, _: &str, _: i32, _: OffsetDateTime, _: &TransitNetwork) -> Result<(), TransitError> {
-        unimplemented!("a refresh does not load")
+        unimplemented!("nothing is to load")
     }
     async fn save_refusal(&self, _: &str, _: &str, _: i32, _: OffsetDateTime, _: &str) -> Result<(), TransitError> {
-        unimplemented!("a refresh does not load")
+        unimplemented!("nothing is to load")
     }
 }
 

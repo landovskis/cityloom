@@ -50,6 +50,8 @@ pub const TEXT_CAP: usize = 512;
 pub struct Limits {
     /// The unpacked bytes of one file.
     pub file_bytes: u64,
+    /// The unpacked bytes of all that is read of the zip; `shapes.txt`, read twice, counts twice.
+    pub total_bytes: u64,
     /// What is kept of the files, apart from `stop_times.txt`: each row's bytes and 64 more; each shape id, counted
     /// like a row; the bytes of each point of a shape a trip follows; and each copy of the only agency's id given to a
     /// route. It is a count, not the memory used, which may be some times more.
@@ -66,7 +68,15 @@ pub struct Limits {
 
 impl Default for Limits {
     fn default() -> Limits {
-        Limits { file_bytes: 4 << 30, kept_bytes: 512 << 20, shape_rows: 20_000_000, stop_time_rows: 50_000_000, trip_calls: 5_000, services: 100_000 }
+        Limits {
+            file_bytes: 4 << 30,
+            total_bytes: 8 << 30,
+            kept_bytes: 512 << 20,
+            shape_rows: 20_000_000,
+            stop_time_rows: 50_000_000,
+            trip_calls: 5_000,
+            services: 100_000,
+        }
     }
 }
 

@@ -1,6 +1,6 @@
 //! Makes CityLoom's transit data: each chosen feed's latest version is asked of Transitland, downloaded from the
-//! agency's own address and handed to a `TransitRepo`. When to run and where to keep it are the caller's. `gtfs` also
-//! transforms a GTFS feed into its transit network.
+//! agency's own address and handed to a `TransitRepo`, and the schedule of each feed's newest version is read back and
+//! loaded. When to run and where to keep it are the caller's. `gtfs` transforms a GTFS feed into its transit network.
 use std::path::Path;
 
 use async_trait::async_trait;
@@ -11,11 +11,16 @@ use zeroize::Zeroizing;
 
 pub mod days;
 pub mod gtfs;
+mod load;
 pub mod reqwest_api;
 pub mod spool;
 
 /// The largest feed kept; a bigger download is a failure of its feed.
 pub const MAX_FEED_BYTES: usize = 256 * 1024 * 1024;
+
+/// The version of the reader. A kept version of a feed loaded or refused by an older one is loaded again: raise it
+/// with a fix to what is read.
+pub const LOADER_VERSION: i32 = 1;
 
 /// The committed list of feeds (`transit_feeds.json`).
 pub fn feeds() -> Vec<Feed> {
@@ -93,10 +98,14 @@ pub struct Report {
     pub stored: usize,
     pub skipped: usize,
     pub failed: usize,
+    /// Feeds whose schedule was loaded.
+    pub loaded: usize,
+    /// Feeds whose schedule was due and was not loaded: refused, or a failure of ours.
+    pub load_failed: usize,
 }
 
-/// One pass over `feeds`: one Transitland call each, a download only for a version not kept, and a feed that fails
-/// is logged and leaves the others to run.
+/// One pass over `feeds`: one Transitland call each, a download only for a version not kept, then the load of the
+/// schedule if it is due. A feed that fails is logged and leaves the others to run.
 pub async fn refresh(api: &dyn TransitlandApi, repo: &dyn TransitRepo, feeds: &[Feed], now: OffsetDateTime) -> Report {
     let mut report = Report::default();
     for feed in feeds {
@@ -108,6 +117,15 @@ pub async fn refresh(api: &dyn TransitlandApi, repo: &dyn TransitRepo, feeds: &[
                 // The error holds a kind only: no address, header or key.
                 tracing::warn!(feed = %feed.id, %error, "a transit feed could not be fetched; the version before it stays");
                 report.failed += 1;
+            }
+        }
+        // Whatever the fetch did: what is kept may not be loaded yet.
+        match load::load(repo, feed, now).await {
+            Ok(true) => report.loaded += 1,
+            Ok(false) => {}
+            Err(error) => {
+                tracing::warn!(feed = %feed.id, %error, "a transit feed's schedule could not be loaded");
+                report.load_failed += 1;
             }
         }
     }

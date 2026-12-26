@@ -21,9 +21,11 @@ pub(super) struct Zip {
     limits: Limits,
     /// What is left of [`Limits::kept_bytes`].
     budget: Budget,
+    /// What is left of [`Limits::total_bytes`].
+    unpacked: Budget,
 }
 
-/// The bytes that may still be kept in memory, shared by the files.
+/// The bytes that may still be kept in memory, or unpacked, shared by the files.
 #[derive(Clone)]
 struct Budget(Rc<Cell<u64>>);
 
@@ -64,15 +66,21 @@ impl<R: Read> Read for Capped<R> {
     }
 }
 
-/// The error of a file that unpacks past its limit, carried by an `io::Error` through the CSV reader.
+/// The error of a file that unpacks past a limit, the one named, carried by an `io::Error` through the CSV reader.
 #[derive(Debug, thiserror::Error)]
 #[error("a file over the limit")]
-struct OverLimit;
+struct OverLimit(&'static str);
 
-/// One file of the zip, which fails once it has given `left` bytes and has more.
+fn over(limit: &'static str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, OverLimit(limit))
+}
+
+/// One file of the zip, which fails once it has given `left` bytes and has more, or the zip's files have together
+/// given what `total` holds.
 struct Bounded<R> {
     source: R,
     left: u64,
+    total: Budget,
 }
 
 impl<R: Read> Read for Bounded<R> {
@@ -81,12 +89,14 @@ impl<R: Read> Read for Bounded<R> {
             // One byte more tells a file of exactly the limit from a longer one.
             return match self.source.read(&mut [0])? {
                 0 => Ok(0),
-                _ => Err(io::Error::new(io::ErrorKind::InvalidData, OverLimit)),
+                _ => Err(over("file_bytes")),
             };
         }
         let most = usize::try_from(self.left).map_or(buffer.len(), |left| buffer.len().min(left));
         let read = self.source.read(&mut buffer[..most])?;
         self.left -= read as u64;
+        let total = self.total.0.get().checked_sub(read as u64).ok_or_else(|| over("total_bytes"))?;
+        self.total.0.set(total);
         Ok(read)
     }
 }
@@ -98,8 +108,8 @@ fn is_our_disk(error: &io::Error) -> bool {
 }
 
 fn read_failure(file: &str, error: &io::Error) -> GtfsError {
-    if error.get_ref().is_some_and(|inner| inner.is::<OverLimit>()) {
-        return too_large(file, "file_bytes");
+    if let Some(&OverLimit(limit)) = error.get_ref().and_then(|inner| inner.downcast_ref()) {
+        return too_large(file, limit);
     }
     if is_our_disk(error) {
         tracing::error!(file, %error, "our disk failed while the feed was read");
@@ -153,7 +163,7 @@ pub(super) fn open_zip(path: &Path, limits: Limits) -> Result<Zip, GtfsError> {
             GtfsError::NotAZip
         }
     })?;
-    Ok(Zip { archive, limits, budget: Budget(Rc::new(Cell::new(limits.kept_bytes))) })
+    Ok(Zip { archive, limits, budget: Budget(Rc::new(Cell::new(limits.kept_bytes))), unpacked: Budget(Rc::new(Cell::new(limits.total_bytes))) })
 }
 
 /// One CSV file of the feed: its columns, and its rows still to be read.
@@ -223,8 +233,9 @@ fn optional<'z>(zip: &'z mut Zip, name: &'static str) -> Result<Option<Csv<impl 
         "shapes.txt" => (limits.shape_rows, None),
         _ => (usize::MAX, Some(zip.budget.clone())),
     };
+    let total = zip.unpacked.clone();
     match zip.archive.by_name(name) {
-        Ok(entry) => Csv::new(name, Bounded { source: entry, left: limits.file_bytes }, max_rows, budget).map(Some),
+        Ok(entry) => Csv::new(name, Bounded { source: entry, left: limits.file_bytes, total }, max_rows, budget).map(Some),
         Err(ZipError::FileNotFound) => Ok(None),
         Err(ZipError::Io(error)) => Err(read_failure(name, &error)),
         Err(_) => Err(malformed(name)),

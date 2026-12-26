@@ -92,7 +92,7 @@ Qui se sert de ce que produisent les étapes :
 Le site fonctionne sur Railway en deux services à côté d’une base de données Postgres : le serveur, `cityloom_api`, et
 le travailleur, `cityloom_worker`. Le navigateur exécute les pages et les deux modules WebAssembly; le serveur les envoie
 et conserve les comptes, le travail stocké et les aménagements partagés. Le travailleur ne sert rien : il exécute les
-tâches de fond, soit la récupération hebdomadaire des flux de transport en commun du Québec (avec une
+tâches de fond, soit la récupération hebdomadaire des flux de transport en commun du Québec et le chargement de leurs horaires d’autobus (avec une
 `TRANSITLAND_API_KEY`) et les purges quotidiennes des sessions et des partages expirés. Il n’a aucune clé de
 chiffrement. Les deux mettent la base de données au schéma courant à leur démarrage.
 

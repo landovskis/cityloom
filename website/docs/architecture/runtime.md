@@ -86,7 +86,7 @@ Who uses what the steps make:
 The site runs on Railway as two services beside a Postgres database: the server, `cityloom_api`, and the worker,
 `cityloom_worker`. The browser runs the pages and the two WebAssembly modules; the server sends them, and keeps
 accounts, stored work and shared designs. The worker serves nothing: it runs the background jobs, which are the weekly
-fetch of Quebec's transit feeds (with a `TRANSITLAND_API_KEY`) and the daily purges of expired sessions and shares. It
+fetch of Quebec's transit feeds and load of their bus schedules (with a `TRANSITLAND_API_KEY`) and the daily purges of expired sessions and shares. It
 has no encryption key. Both bring the database to the current schema when they start.
 
 ```mermaid
