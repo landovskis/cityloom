@@ -55,15 +55,21 @@ impl<W: Write> Write for Redacting<W> {
 /// `text` with every IP address, and `host`, replaced.
 fn redact(text: &str, host: Option<&str>) -> String {
     let text = match host {
-        Some(host) => text.replace(host, REDACTED),
+        Some(host) => redact_host(text, host),
         None => text.to_string(),
     };
     let in_address = |c: char| c.is_ascii_hexdigit() || matches!(c, '.' | ':' | '[' | ']' | '%');
-    let in_word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
     let mut redacted = String::with_capacity(text.len());
     let mut rest = text.as_str();
     while let Some(start) = rest.find(in_address) {
-        let end = rest[start..].find(|c| !in_address(c)).map_or(rest.len(), |length| start + length);
+        // After a `%` comes a zone's name, of any letters.
+        let mut zone = false;
+        let end = rest[start..]
+            .find(|c: char| {
+                zone |= c == '%';
+                !(in_address(c) || zone && c.is_alphanumeric())
+            })
+            .map_or(rest.len(), |length| start + length);
         let run = &rest[start..end];
         let alone = !in_word(rest[..start].chars().next_back()) && !in_word(rest[end..].chars().next());
         redacted.push_str(&rest[..start]);
@@ -81,21 +87,53 @@ fn redact(text: &str, host: Option<&str>) -> String {
     redacted
 }
 
-/// Where in `run` an address is, punctuation around it left out; the longest first. An IPv6 address without a port is
-/// taken for one only when it stands `alone` and has a digit: `de::add` in a Rust path is one too.
+fn in_word(c: Option<char>) -> bool {
+    c.is_some_and(|c| c.is_alphanumeric() || c == '_')
+}
+
+/// `text` with the server's name replaced where it is not part of a longer one: a name as short as `temporal` is in
+/// the names of the SDK's crates.
+fn redact_host(text: &str, host: &str) -> String {
+    let (lower, host) = (text.to_ascii_lowercase(), host.to_ascii_lowercase());
+    let in_name = |c: Option<char>| in_word(c) || c == Some('-');
+    let mut redacted = String::with_capacity(text.len());
+    let mut copied = 0;
+    for (start, found) in lower.match_indices(&host) {
+        let end = start + found.len();
+        if !in_name(text[..start].chars().next_back()) && !in_name(text[end..].chars().next()) {
+            redacted.push_str(&text[copied..start]);
+            redacted.push_str(REDACTED);
+            copied = end;
+        }
+    }
+    redacted.push_str(&text[copied..]);
+    redacted
+}
+
+/// Where in `run` an address is, the longest first: what is around it is punctuation, or words before or after a `:`
+/// or `.`. An IPv6 address without a port is taken for one only when it is the whole run, stands `alone` and has a
+/// digit: `de::add` in a Rust path is one too.
 fn address_in(run: &str, alone: bool) -> Option<(usize, usize)> {
     let punctuation = |c: char| matches!(c, '.' | ':' | '[' | ']' | '%');
     let leading = run.len() - run.trim_start_matches(punctuation).len();
     let trailing = run.len() - run.trim_end_matches(punctuation).len();
-    let is_address = |s: &str| {
-        s.parse::<SocketAddrV4>().is_ok()
-            || s.parse::<Ipv4Addr>().is_ok()
-            || s.parse::<SocketAddrV6>().is_ok()
-            || (alone && s.contains(|c: char| c.is_ascii_digit()) && s.parse::<Ipv6Addr>().is_ok())
+    let separators = || run.match_indices([':', '.']).map(|(at, _)| at);
+    let starts = (0..=leading).chain(separators().map(|at| at + 1).filter(|&from| from > leading));
+    let ends = || (run.len() - trailing..=run.len()).rev().chain(separators().rev().filter(|&to| to < run.len() - trailing));
+    let is_address = |from: usize, to: usize| {
+        let whole = from <= leading && to >= run.len() - trailing;
+        let text = &run[from..to];
+        // The standard library reads a zone only as a number.
+        let text = match text.split_once('%') {
+            Some((before, after)) => format!("{before}{}", &after[after.find(']').unwrap_or(after.len())..]),
+            None => text.to_string(),
+        };
+        text.parse::<SocketAddrV4>().is_ok()
+            || text.parse::<Ipv4Addr>().is_ok()
+            || text.parse::<SocketAddrV6>().is_ok()
+            || (whole && alone && text.contains(|c: char| c.is_ascii_digit()) && text.parse::<Ipv6Addr>().is_ok())
     };
-    (0..=leading)
-        .flat_map(|from| (run.len() - trailing..=run.len()).rev().map(move |to| (from, to)))
-        .find(|&(from, to)| from < to && is_address(&run[from..to]))
+    starts.flat_map(|from| ends().map(move |to| (from, to))).find(|&(from, to)| from < to && is_address(from, to))
 }
 
 /// A list of what may be logged, not of what may not: a dependency that is new here is silent until it is looked at.
@@ -230,6 +268,15 @@ mod tests {
             assert_eq!(redact(text, None), said, "{text}");
         }
         assert_eq!(redact("to db.internal now", Some("db.internal")), "to [address] now");
+        for (text, said) in [
+            ("source:10.0.0.7", "source:[address]"),
+            ("face:10.0.0.7:7233:dead", "face:[address]:dead"),
+            ("on fe80::1%en0 and [fe80::1%en0]:7233.", "on [address] and [address]."),
+        ] {
+            assert_eq!(redact(text, None), said, "{text}");
+        }
+        // A short host name is only itself.
+        assert_eq!(redact("temporalio_sdk to Temporal:7233, temporal-ui", Some("temporal")), "temporalio_sdk to [address]:7233, temporal-ui");
     }
 
     #[test]

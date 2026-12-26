@@ -291,4 +291,5 @@ async fn a_workflow_that_no_longer_matches_its_history_is_logged() {
     handle.terminate(Default::default()).await.expect("ended");
     let log = String::from_utf8_lossy(&captured.0.lock().unwrap()).into_owned();
     assert!(log.contains("Failing workflow"), "{log}");
+    assert!(!log.contains(address.host_str().expect("a host")), "{log}");
 }
