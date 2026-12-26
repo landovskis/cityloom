@@ -1,4 +1,6 @@
-# Share slice (`src/share/`)
+# Share slice (`cityloom_share/src/share/`)
+
+A crate of its own, `cityloom_share`, which `cityloom_editor` re-exports (`crate::share::…` there). `store`, `text`, `view` and `vm` are private outside tests: the root uses `links`, `model`, `Context`, `mount_share` and `mount_open`. Its `testing` feature, a dev-dependency only, opens the private modules; `lib.rs` below is the editor's.
 
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 

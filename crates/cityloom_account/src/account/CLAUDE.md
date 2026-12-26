@@ -1,4 +1,6 @@
-# Account slice (`src/account/`)
+# Account slice (`cityloom_account/src/account/`)
+
+A crate of its own, `cityloom_account`, which `cityloom_editor` re-exports (`crate::account::…` there). `text`, `view` and `vm` are private outside tests: the root uses `draw_page` and `AccountPage`. Its `testing` feature, a dev-dependency only, opens the private modules. The test of a merge over the real records is the editor's, `src/across/account_vm.rs`.
 
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 
