@@ -278,9 +278,9 @@
       "en": "A street or a junction has named scenarios beside its baseline, made, renamed, duplicated, deleted and switched between",
       "fr-CA": "Une rue ou une jonction a des scénarios nommés à côté de sa référence, qu’on crée, renomme, duplique, supprime et entre lesquels on passe",
       "pages": ["street.html", "intersection.html"],
-      "owner": "crates/cityloom_editor/src/city",
+      "owner": "crates/cityloom_city/src/city",
       "code": [
-        "crates/cityloom_editor/src/city/scenario.rs",
+        "crates/cityloom_city/src/city/scenario.rs",
         "crates/cityloom_shared/src/shared/scenarios.rs",
         "crates/cityloom_shared/src/shared/scenarios_view.rs"
       ],
@@ -402,9 +402,9 @@
       "en": "Rules are declared over an area drawn on the map (car-free, bus and bike only, speed limit, no parking or loading), and streets that break them are flagged",
       "fr-CA": "Des règles se déclarent sur une zone tracée sur la carte (sans voitures, autobus et vélos seulement, limite de vitesse, stationnement et chargement interdits), et les rues qui les enfreignent sont signalées",
       "pages": ["map.html", "street.html"],
-      "owner": "crates/cityloom_editor/src/restriction",
+      "owner": "crates/cityloom_restriction/src/restriction",
       "code": [
-        "crates/cityloom_editor/src/restriction/*.rs",
+        "crates/cityloom_restriction/src/restriction/*.rs",
         "crates/cityloom_editor/src/map/vm/areas.rs",
         "crates/cityloom_editor/src/map/view/areas_view.rs"
       ],
@@ -435,10 +435,11 @@
         "crates/cityloom_editor/src/project/loading.rs",
         "crates/cityloom_shared/src/shared/area.rs",
         "crates/cityloom_shared/src/shared/tiles.rs",
-        "crates/cityloom_editor/src/city/import.rs",
-        "crates/cityloom_editor/src/city/projection.rs",
-        "crates/cityloom_editor/src/city/model.rs",
-        "crates/cityloom_editor/src/city/model/*.rs"
+        "crates/cityloom_city/src/city/import.rs",
+        "crates/cityloom_city/src/city/projection.rs",
+        "crates/cityloom_city/src/city/model.rs",
+        "crates/cityloom_editor/src/across/city_model.rs",
+        "crates/cityloom_city/src/city/model/*.rs"
       ],
       "specs": ["world"]
     },
@@ -447,12 +448,13 @@
       "en": "A street's or junction's edits are kept in the browser under its OpenStreetMap ids, and survive a reload",
       "fr-CA": "Les modifications d’une rue ou d’une jonction sont conservées dans le navigateur sous ses identifiants OpenStreetMap, et survivent au rechargement",
       "pages": ["street.html", "intersection.html", "map.html"],
-      "owner": "crates/cityloom_editor/src/city",
+      "owner": "crates/cityloom_city/src/city",
       "code": [
-        "crates/cityloom_editor/src/city/edits.rs",
-        "crates/cityloom_editor/src/city/keys.rs",
-        "crates/cityloom_editor/src/city/store.rs",
-        "crates/cityloom_editor/src/city/binding.rs",
+        "crates/cityloom_city/src/city/edits.rs",
+        "crates/cityloom_city/src/city/keys.rs",
+        "crates/cityloom_city/src/city/store.rs",
+        "crates/cityloom_editor/src/across/city_store.rs",
+        "crates/cityloom_city/src/city/binding.rs",
         "crates/cityloom_shared/src/shared/store.rs",
         "crates/cityloom_shared/src/shared/scoped.rs"
       ],

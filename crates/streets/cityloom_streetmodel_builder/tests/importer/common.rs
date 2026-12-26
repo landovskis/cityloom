@@ -6,13 +6,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use cityloom_editor::city::edits::{self, Document, EDITS_KEY, Edits, JunctionRecord, StreetRecord};
-use cityloom_editor::city::model::{City, CityView, EdgeView, NodeView};
-use cityloom_editor::city::projection::Projection;
-use cityloom_editor::city::store::CityStore;
-use cityloom_editor::junction::model::RING_STEP_MM;
-use cityloom_editor::shared::area::Area;
-use cityloom_editor::shared::ports::{MemoryStorage, Storage};
+use cityloom_city::city::edits::{self, Document, EDITS_KEY, Edits, JunctionRecord, StreetRecord};
+use cityloom_city::city::model::{City, CityView, EdgeView, NodeView};
+use cityloom_city::city::projection::Projection;
+use cityloom_city::city::store::CityStore;
+use cityloom_junction::junction::model::RING_STEP_MM;
+use cityloom_shared::shared::area::Area;
+use cityloom_shared::shared::ports::{MemoryStorage, Storage};
 use cityloom_streetmodel_builder::importer::{Control, Network};
 
 /// The control of the node that stands for the OSM node `osm`.

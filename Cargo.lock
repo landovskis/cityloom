@@ -632,15 +632,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "cityloom_city"
+version = "0.0.0"
+dependencies = [
+ "cityloom_junction",
+ "cityloom_model",
+ "cityloom_shared",
+ "cityloom_standards",
+ "cityloom_street",
+ "cityloom_sync",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "cityloom_editor"
 version = "2.1.0"
 dependencies = [
  "any_spawner",
  "base64 0.23.1",
+ "cityloom_city",
  "cityloom_junction",
  "cityloom_model",
  "cityloom_report",
  "cityloom_report_pdf",
+ "cityloom_restriction",
  "cityloom_shared",
  "cityloom_shell",
  "cityloom_standards",
@@ -708,6 +724,19 @@ dependencies = [
  "serde_json",
  "ttf-parser",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "cityloom_restriction"
+version = "0.0.0"
+dependencies = [
+ "cityloom_city",
+ "cityloom_model",
+ "cityloom_shared",
+ "cityloom_street",
+ "cityloom_sync",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -828,8 +857,10 @@ dependencies = [
 name = "cityloom_streetmodel_builder"
 version = "0.1.0"
 dependencies = [
- "cityloom_editor",
+ "cityloom_city",
+ "cityloom_junction",
  "cityloom_model",
+ "cityloom_shared",
  "clap",
  "country-boundaries",
  "ctrlc",

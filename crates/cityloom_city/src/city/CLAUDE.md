@@ -1,4 +1,4 @@
-# City, import and persistence (`src/city/`)
+# City, import and persistence (`cityloom_city/src/city/`)
 
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 

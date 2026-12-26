@@ -7,13 +7,13 @@
 
 pub mod account;
 pub mod archive;
-pub mod city;
+pub use cityloom_city::city;
 pub use cityloom_junction::junction;
 pub mod map;
 pub mod place;
 pub mod presentation;
 pub mod project;
-pub mod restriction;
+pub use cityloom_restriction::restriction;
 pub mod share;
 pub mod timeline;
 

@@ -43,6 +43,8 @@ filegroup(
     visibility = [
         "//crates/cityloom_editor:__pkg__",
         "//crates/cityloom_junction:__pkg__",
+        "//crates/cityloom_city:__pkg__",
+        "//crates/cityloom_restriction:__pkg__",
         "//crates/cityloom_shell:__pkg__",
         "//crates/cityloom_standards:__pkg__",
         "//crates/cityloom_street:__pkg__",
