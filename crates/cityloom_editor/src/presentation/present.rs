@@ -79,15 +79,15 @@ pub struct Figures {
 /// What a street's map draws, as far as words tell two designs apart: each stretch's pieces in order and the raised
 /// elements along the street.
 #[derive(PartialEq)]
-pub(super) struct Seen {
+pub struct Seen {
     /// The stretch's name where the street has more than one, and its pieces.
-    pub(super) stretches: Vec<(Option<Said>, Vec<SeenPiece>)>,
+    pub stretches: Vec<(Option<Said>, Vec<SeenPiece>)>,
     /// Where each raised element starts and ends, what it is and the side a chicane starts on.
-    pub(super) raised: Vec<(i32, i32, CalmingKind, Option<Side>)>,
+    pub raised: Vec<(i32, i32, CalmingKind, Option<Side>)>,
 }
 
 #[derive(PartialEq)]
-pub(super) struct SeenPiece {
+pub struct SeenPiece {
     kind: usize,
     width_mm: i32,
     /// Not said, but two pieces that differ by these are not the same.
@@ -114,7 +114,7 @@ impl Seen {
     }
 
     /// "{ name }, seen from above: { pieces }." A list is put together from `say`'s words, two at a time.
-    pub(super) fn said(&self, name: &Said, say: impl Fn(&Said) -> String) -> Said {
+    pub fn said(&self, name: &Said, say: impl Fn(&Said) -> String) -> Said {
         let joined = |key, items: Vec<String>| {
             items.into_iter().reduce(|first, next| say(&Said::new(key).with("first", Arg::Text(first)).with("next", Arg::Text(next)))).unwrap_or_default()
         };
