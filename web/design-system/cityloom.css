@@ -31,7 +31,7 @@
   /* Destructive controls (delete, start over): red text at rest, a red fill with panel-coloured text on hover. */
   --danger: light-dark(#b8231a, #ff8073);
   --danger-ink: light-dark(#ffffff, #1b2127);
-  /* The map's place colours, the same in both themes: cityloom_map/src/map/vm/style.rs paints them in
+  /* The map's place colours, the same in both themes: src/map/vm/style.rs paints them in
      MapLibre, where a CSS variable cannot reach, so the key repeats them here. */
   --map-ok: #4b6b8a;
   --map-changed: #2563eb;
