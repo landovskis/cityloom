@@ -1,1 +1,1 @@
-{ "$schema": "https://railway.com/railway.schema.json", "deploy": { "healthcheckPath": "/health", "restartPolicyType": "ALWAYS" } }
+{ "$schema": "https://railway.com/railway.schema.json", "deploy": { "healthcheckPath": "/health", "restartPolicyType": "ALWAYS", "drainingSeconds": 15 } }
