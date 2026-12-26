@@ -6,7 +6,7 @@ use std::io::Write;
 use cityloom_transitmodel::schedule::{ScheduledPattern, Stop, TransitNetwork};
 use cityloom_transitmodel::{Agency, Period, Route};
 use cityloom_transitmodel_builder::gtfs::{self, GtfsError};
-use support::{CAL, Files, H, MONDAY, transform_bytes};
+use support::{CAL, Files, H, MONDAY, feed, transform_bytes};
 use time::macros::date;
 
 fn only_pattern(network: &TransitNetwork) -> &ScheduledPattern {
@@ -422,9 +422,16 @@ fn an_unwritable_scratch_directory_is_not_the_feeds_fault() {
     let dir = tempfile::tempdir().expect("a temporary directory");
     let zip = dir.path().join("feed.zip");
     std::fs::write(&zip, files.zip()).expect("the zip is written");
-    assert_eq!(gtfs::transform(&zip, &zip, MONDAY), Err(GtfsError::Scratch), "the scratch directory is a file");
-    assert_eq!(gtfs::transform(dir.path(), dir.path(), MONDAY), Err(GtfsError::Scratch), "a zip our disk cannot read");
-    assert_eq!(gtfs::transform(&dir.path().join("gone.zip"), dir.path(), MONDAY), Err(GtfsError::Scratch));
+    assert_eq!(gtfs::transform(&zip, &zip, MONDAY, &feed()), Err(GtfsError::Scratch), "the scratch directory is a file");
+    assert_eq!(gtfs::transform(dir.path(), dir.path(), MONDAY, &feed()), Err(GtfsError::Scratch), "a zip our disk cannot read");
+    assert_eq!(gtfs::transform(&dir.path().join("gone.zip"), dir.path(), MONDAY, &feed()), Err(GtfsError::Scratch));
+}
+
+#[test]
+fn a_network_knows_the_feed_it_was_read_from() {
+    let mut files = Files::new();
+    files.ab("WK", "T1", 8 * H);
+    assert_eq!(files.network().feeds, vec![feed()]);
 }
 
 #[test]

@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use cityloom_transitmodel::Feed;
 use cityloom_transitmodel::schedule::TransitNetwork;
 use cityloom_transitmodel_builder::gtfs::{self, GtfsError};
 use time::Date;
@@ -76,6 +77,11 @@ pub const H: u32 = 3600;
 
 pub const CAL: &str = "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n";
 
+/// The feed the tests' zips are said to be of.
+pub fn feed() -> Feed {
+    Feed { id: "f-test~metro".into(), url: "http://example.test/gtfs.zip".into() }
+}
+
 /// The bytes of a zip read into its transit network, with a scratch directory of its own.
 pub fn transform_bytes(bytes: &[u8], from: Date) -> Result<TransitNetwork, GtfsError> {
     let dir = tempfile::tempdir().expect("a temporary directory");
@@ -83,7 +89,7 @@ pub fn transform_bytes(bytes: &[u8], from: Date) -> Result<TransitNetwork, GtfsE
     std::fs::write(&zip, bytes).expect("the zip is written");
     let scratch = dir.path().join("scratch");
     std::fs::create_dir(&scratch).expect("a scratch directory");
-    let result = gtfs::transform(&zip, &scratch, from);
+    let result = gtfs::transform(&zip, &scratch, from, &feed());
     if result.is_ok() {
         assert_eq!(left_in(&scratch), 0, "no scratch file is left");
     }

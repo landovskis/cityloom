@@ -6,7 +6,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use cityloom_transitmodel_builder::gtfs;
-use support::{Files, H, MONDAY};
+use support::{Files, H, MONDAY, feed};
 
 static LIVE: AtomicUsize = AtomicUsize::new(0);
 static PEAK: AtomicUsize = AtomicUsize::new(0);
@@ -55,7 +55,7 @@ fn peak_of(stops: u32) -> (usize, usize) {
     };
     let before = LIVE.load(Ordering::SeqCst);
     PEAK.store(before, Ordering::SeqCst);
-    let network = gtfs::transform(&zip, dir.path(), MONDAY).expect("the feed is read");
+    let network = gtfs::transform(&zip, dir.path(), MONDAY, &feed()).expect("the feed is read");
     let peak = PEAK.load(Ordering::SeqCst) - before;
     assert_eq!(network.patterns.len(), 1);
     assert_eq!(network.patterns[0].times.len(), stops as usize);

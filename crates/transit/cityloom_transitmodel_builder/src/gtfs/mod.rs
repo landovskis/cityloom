@@ -4,7 +4,7 @@
 //! `stop_times.txt`. It blocks, so it is run on a blocking thread.
 use std::path::Path;
 
-use cityloom_transitmodel::TransitNetwork;
+use cityloom_transitmodel::{Feed, TransitNetwork};
 use time::Date;
 
 use crate::days::sample_dates;
@@ -37,10 +37,10 @@ pub enum GtfsError {
     Scratch,
 }
 
-/// The transit network of the feed in the file at `zip`, with service counted on dates chosen from `from`, the day
+/// The transit network of `feed`, read from its file at `zip`, with service counted on dates chosen from `from`, the day
 /// the feed was fetched. `scratch` is a directory of this call's alone; the same zip and date always give the same
 /// network.
-pub fn transform(zip: &Path, scratch: &Path, from: Date) -> Result<TransitNetwork, GtfsError> {
+pub fn transform(zip: &Path, scratch: &Path, from: Date, feed: &Feed) -> Result<TransitNetwork, GtfsError> {
     let mut zip = read::open_zip(zip)?;
     let mut routes = read::bus_routes(&mut zip)?;
     let agencies = read::agencies_of(&mut zip, &mut routes)?;
@@ -55,5 +55,5 @@ pub fn transform(zip: &Path, scratch: &Path, from: Date) -> Result<TransitNetwor
     let stops = read::used_stops(&stops, &folded.used_stops())?;
     let dates = sample_dates(&calendar, &folded.departures_by_service(&trips.services), from);
     let patterns = folded.into_patterns(&routes, &trips.services, &stops, &shapes, &calendar, dates);
-    Ok(TransitNetwork { agencies, routes, stops: stops.into_values().collect(), patterns, dates })
+    Ok(TransitNetwork { feeds: vec![feed.clone()], agencies, routes, stops: stops.into_values().collect(), patterns, dates })
 }

@@ -1,6 +1,8 @@
 //! What a GTFS feed reads into: agencies, routes, patterns and the periods their service is counted in. No I/O.
 use time::Date;
 
+use crate::Feed;
+
 /// A transit agency.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Agency {
@@ -53,6 +55,8 @@ pub struct ScheduledPattern {
 /// What a feed reads into, each list sorted by id.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TransitNetwork {
+    /// The feeds that contributed to the network.
+    pub feeds: Vec<Feed>,
     pub agencies: Vec<Agency>,
     pub routes: Vec<Route>,
     pub stops: Vec<Stop>,
