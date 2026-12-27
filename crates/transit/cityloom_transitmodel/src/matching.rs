@@ -45,6 +45,9 @@ const BACKWARDS_M: f64 = 1_000.0;
 const TRAVELLED_M: f64 = 1.0;
 /// The most places one shape is matched at: 2 000 km of it. A longer shape is not a route of this network.
 const MAX_SAMPLES: usize = 200_000;
+/// The most runs a path has: 100 km of 50 m blocks. One with more goes back and forth and is no route, and placing
+/// stops along it would cost the square of its runs.
+const MAX_RUNS: usize = 2_000;
 /// Points of a shape nearer together than this are one.
 const SAME_POINT_M: f64 = 0.1;
 /// From stops alone a way is looked for out to this many times the distance between the stops, and this much more.
@@ -175,6 +178,10 @@ struct Bounds {
 impl Bounds {
     /// The part of the segment from `a` to `b` inside the box, as fractions of the way along it.
     fn clip(self, a: Xy, b: Xy) -> Option<(f64, f64)> {
+        // the box of a network with no streets
+        if self.min.0 > self.max.0 {
+            return None;
+        }
         let (mut from, mut to) = (0.0_f64, 1.0_f64);
         for (start, step, min, max) in [(a.0, b.0 - a.0, self.min.0, self.max.0), (a.1, b.1 - a.1, self.min.1, self.max.1)] {
             if step == 0.0 {
@@ -293,6 +300,9 @@ impl Matcher {
         };
 
         let mut runs = self.streets.path(&observations, !from_stops_only);
+        if runs.len() > MAX_RUNS {
+            runs.clear();
+        }
         let (matches, unmatched_stops) = self.streets.match_stops(&called, &runs, self.left_hand, street_stops);
         let matched = !runs.is_empty() && 2 * outside <= points;
         if !matched {
