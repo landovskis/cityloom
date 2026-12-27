@@ -21,9 +21,11 @@ pub(super) struct Zip {
     limits: Limits,
     /// What is left of [`Limits::kept_bytes`].
     budget: Budget,
+    /// What is left of [`Limits::total_bytes`].
+    unpacked: Budget,
 }
 
-/// The bytes that may still be kept in memory, shared by the files.
+/// The bytes that may still be kept in memory, or unpacked, shared by the files.
 #[derive(Clone)]
 struct Budget(Rc<Cell<u64>>);
 
@@ -64,15 +66,21 @@ impl<R: Read> Read for Capped<R> {
     }
 }
 
-/// The error of a file that unpacks past its limit, carried by an `io::Error` through the CSV reader.
+/// The error of a file that unpacks past a limit, the one named, carried by an `io::Error` through the CSV reader.
 #[derive(Debug, thiserror::Error)]
 #[error("a file over the limit")]
-struct OverLimit;
+struct OverLimit(&'static str);
 
-/// One file of the zip, which fails once it has given `left` bytes and has more.
+fn over(limit: &'static str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, OverLimit(limit))
+}
+
+/// One file of the zip, which fails once it has given `left` bytes and has more, or the zip's files have together
+/// given what `total` holds.
 struct Bounded<R> {
     source: R,
     left: u64,
+    total: Budget,
 }
 
 impl<R: Read> Read for Bounded<R> {
@@ -81,12 +89,14 @@ impl<R: Read> Read for Bounded<R> {
             // One byte more tells a file of exactly the limit from a longer one.
             return match self.source.read(&mut [0])? {
                 0 => Ok(0),
-                _ => Err(io::Error::new(io::ErrorKind::InvalidData, OverLimit)),
+                _ => Err(over("file_bytes")),
             };
         }
         let most = usize::try_from(self.left).map_or(buffer.len(), |left| buffer.len().min(left));
         let read = self.source.read(&mut buffer[..most])?;
         self.left -= read as u64;
+        let total = self.total.0.get().checked_sub(read as u64).ok_or_else(|| over("total_bytes"))?;
+        self.total.0.set(total);
         Ok(read)
     }
 }
@@ -98,8 +108,8 @@ fn is_our_disk(error: &io::Error) -> bool {
 }
 
 fn read_failure(file: &str, error: &io::Error) -> GtfsError {
-    if error.get_ref().is_some_and(|inner| inner.is::<OverLimit>()) {
-        return too_large(file, "file_bytes");
+    if let Some(&OverLimit(limit)) = error.get_ref().and_then(|inner| inner.downcast_ref()) {
+        return too_large(file, limit);
     }
     if is_our_disk(error) {
         tracing::error!(file, %error, "our disk failed while the feed was read");
@@ -110,7 +120,7 @@ fn read_failure(file: &str, error: &io::Error) -> GtfsError {
     }
 }
 
-fn too_large(file: &str, limit: &str) -> GtfsError {
+pub(super) fn too_large(file: &str, limit: &str) -> GtfsError {
     tracing::warn!(file, limit, "the feed is over a limit");
     GtfsError::TooLarge { file: file.to_string() }
 }
@@ -153,7 +163,7 @@ pub(super) fn open_zip(path: &Path, limits: Limits) -> Result<Zip, GtfsError> {
             GtfsError::NotAZip
         }
     })?;
-    Ok(Zip { archive, limits, budget: Budget(Rc::new(Cell::new(limits.kept_bytes))) })
+    Ok(Zip { archive, limits, budget: Budget(Rc::new(Cell::new(limits.kept_bytes))), unpacked: Budget(Rc::new(Cell::new(limits.total_bytes))) })
 }
 
 /// One CSV file of the feed: its columns, and its rows still to be read.
@@ -223,8 +233,9 @@ fn optional<'z>(zip: &'z mut Zip, name: &'static str) -> Result<Option<Csv<impl 
         "shapes.txt" => (limits.shape_rows, None),
         _ => (usize::MAX, Some(zip.budget.clone())),
     };
+    let total = zip.unpacked.clone();
     match zip.archive.by_name(name) {
-        Ok(entry) => Csv::new(name, Bounded { source: entry, left: limits.file_bytes }, max_rows, budget).map(Some),
+        Ok(entry) => Csv::new(name, Bounded { source: entry, left: limits.file_bytes, total }, max_rows, budget).map(Some),
         Err(ZipError::FileNotFound) => Ok(None),
         Err(ZipError::Io(error)) => Err(read_failure(name, &error)),
         Err(_) => Err(malformed(name)),
@@ -399,7 +410,10 @@ fn exceptions(zip: &mut Zip, calendar: &mut Calendar) -> Result<bool, GtfsError>
     Ok(true)
 }
 
-/// For each trip of `frequencies.txt`, its windows, sorted.
+/// The longest headway read: a day.
+const MAX_HEADWAY_SECS: u32 = 86_400;
+
+/// For each trip of `frequencies.txt`, its windows, sorted; no two of one trip start at the same time.
 pub(super) fn frequencies(zip: &mut Zip) -> Result<HashMap<String, Vec<Headway>>, GtfsError> {
     let mut out: HashMap<String, Vec<Headway>> = HashMap::new();
     let Some(t) = optional(zip, "frequencies.txt")? else { return Ok(out) };
@@ -407,7 +421,7 @@ pub(super) fn frequencies(zip: &mut Zip) -> Result<HashMap<String, Vec<Headway>>
     let (id, start, end, headway) = (t.col("trip_id")?, t.col("start_time")?, t.col("end_time")?, t.col("headway_secs")?);
     t.rows(|r| {
         let headway: u32 = cell(r, headway).parse().map_err(|_| malformed(file))?;
-        if headway == 0 {
+        if headway == 0 || headway > MAX_HEADWAY_SECS {
             return Err(malformed(file));
         }
         let window = Headway { start: parse_time(file, cell(r, start))?, end: parse_time(file, cell(r, end))?, every: headway };
@@ -415,7 +429,11 @@ pub(super) fn frequencies(zip: &mut Zip) -> Result<HashMap<String, Vec<Headway>>
         Ok(())
     })?;
     out.values_mut().for_each(|windows| windows.sort_unstable());
-    Ok(out)
+    let twice = out.iter().filter(|(_, windows)| windows.windows(2).any(|pair| pair[0].start == pair[1].start));
+    match twice.map(|(trip, _)| trip).min() {
+        Some(trip) => Err(duplicate(file, trip)),
+        None => Ok(out),
+    }
 }
 
 /// A row of `stops.txt`; its coordinates are read only if a pattern uses it.

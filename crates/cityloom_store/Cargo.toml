@@ -27,3 +27,4 @@ zeroize = { version = "1.9.1", features = ["derive"] }
 
 [dev-dependencies]
 tokio = { version = "1.55.0", features = ["test-util"] }
+tracing-subscriber = "0.3.24"

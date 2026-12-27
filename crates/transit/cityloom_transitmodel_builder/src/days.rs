@@ -1,11 +1,11 @@
-//! Which dates a feed's service is counted on: a usual Wednesday, Saturday and Sunday. No I/O.
+//! When a feed's services run, and a usual Wednesday, Saturday and Sunday of all it has. No I/O.
 use std::collections::BTreeMap;
 
 use cityloom_transitmodel::{SampledDates, ServiceDay, Weekly};
 use time::{Date, Duration, Weekday};
 
 /// The dates of one kind of day that are compared.
-const SAMPLE: usize = 8;
+pub(crate) const SAMPLE: usize = 8;
 /// The most weeks looked through from a feed's first date of service: ten years.
 const SCAN_WEEKS: usize = 520;
 
@@ -44,7 +44,7 @@ impl Calendar {
     }
 
     /// The earliest date any of the services could run on: a weekly start or an added date.
-    fn first_date(&self, departures_by_service: &BTreeMap<String, u32>) -> Option<Date> {
+    pub(crate) fn first_date(&self, departures_by_service: &BTreeMap<String, u32>) -> Option<Date> {
         departures_by_service
             .iter()
             .filter(|&(_, &departures)| departures > 0)
@@ -57,20 +57,34 @@ impl Calendar {
             .min()
     }
 
+    /// The latest date any of the services could run on: a weekly end or an added date.
+    pub(crate) fn last_date(&self, departures_by_service: &BTreeMap<String, u32>) -> Option<Date> {
+        departures_by_service
+            .iter()
+            .filter(|&(_, &departures)| departures > 0)
+            .flat_map(|(service, _)| {
+                let end = self.weekly.get(service).filter(|w| w.days.contains(&true) && w.start <= w.end).map(|w| w.end);
+                let added = self.exceptions.get(service).and_then(|dates| dates.iter().rfind(|&(_, &kind)| kind == 1)).map(|(&date, _)| date);
+                [end, added]
+            })
+            .flatten()
+            .max()
+    }
+
     /// The departures of every service that runs on the date.
-    fn departures_on(&self, departures_by_service: &BTreeMap<String, u32>, date: Date) -> u64 {
+    pub(crate) fn departures_on(&self, departures_by_service: &BTreeMap<String, u32>, date: Date) -> u64 {
         departures_by_service.iter().filter(|(service, _)| self.runs_on(service, date)).map(|(_, &departures)| u64::from(departures)).sum()
     }
 }
 
 /// The dates falling on `weekday`, from the first on or after `from`, a week apart.
-fn weekly_from(from: Date, weekday: Weekday) -> impl Iterator<Item = Date> {
+pub(crate) fn weekly_from(from: Date, weekday: Weekday) -> impl Iterator<Item = Date> {
     let ahead = (7 + weekday.number_days_from_monday() - from.weekday().number_days_from_monday()) % 7;
     std::iter::successors(from.checked_add(Duration::days(i64::from(ahead))), |date| date.checked_add(Duration::weeks(1)))
 }
 
 /// Of dates in order with their departures, the earliest one with the upper-median count.
-fn usual(dates: &[(Date, u64)]) -> Option<Date> {
+pub(crate) fn usual(dates: &[(Date, u64)]) -> Option<Date> {
     let mut counts: Vec<u64> = dates.iter().map(|&(_, count)| count).collect();
     counts.sort_unstable();
     let median = *counts.get(counts.len() / 2)?;

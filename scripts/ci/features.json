@@ -525,8 +525,8 @@
     },
     {
       "id": "data.transit",
-      "en": "Quebec's transit feeds are fetched weekly and kept for 24 months",
-      "fr-CA": "Les flux de transport en commun du Québec sont récupérés chaque semaine et conservés 24 mois",
+      "en": "Quebec's transit feeds are fetched weekly and kept for 24 months, and each one's bus schedule is loaded into tables",
+      "fr-CA": "Les flux de transport en commun du Québec sont récupérés chaque semaine et conservés 24 mois, et l’horaire d’autobus de chacun est chargé dans des tables",
       "pages": [],
       "owner": "crates/transit/cityloom_transitmodel_builder",
       "code": [
@@ -540,10 +540,13 @@
         "crates/cityloom_worker/src/lib.rs",
         "crates/cityloom_worker/src/main.rs",
         "crates/cityloom_store/src/db/transit.rs",
+        "crates/cityloom_store/src/db/transit/*.rs",
         "crates/cityloom_store/src/db/copy.rs",
         "crates/cityloom_store/migrations/0010_transit_feeds.sql",
+        "crates/cityloom_store/migrations/0011_transit_schedule.sql",
         "crates/cityloom_worker/tests/transit.rs",
-        "crates/cityloom_store/tests/transit_db.rs"
+        "crates/cityloom_store/tests/transit_db.rs",
+        "crates/cityloom_store/tests/transit_schedule_db.rs"
       ],
       "specs": []
     },
