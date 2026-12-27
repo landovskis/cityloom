@@ -1,12 +1,15 @@
 name: Bazel setup
 description: >-
   What a job that builds with Bazel needs: the tools the Rust image lacks, bazelisk, the settings of CI's Bazel builds,
-  and the disk and repository caches that main saved. It only restores them: postsubmit.yml's rust job alone saves.
-  The caller runs in the Rust image (landovskis/build) and has checked the repository out.
+  and the disk and repository caches that main saved. It only restores them: the caller saves, if it is to
+  (postsubmit.yml's rust and deploy-build jobs). The caller has checked the repository out, and runs in the Rust or e2e
+  image (landovskis/build), as root, or on an Ubuntu runner.
 
 inputs:
   image-tag:
-    description: The toolchain images' tag (images.yml). The system's compiler and linker are part of no Bazel cache key.
+    description: >-
+      The toolchain images' tag (images.yml), or `runner-<label>` for a job on a bare runner. The system's compiler and
+      linker are part of no Bazel cache key, so a job takes only the caches of jobs like it.
     required: true
 
 outputs:
@@ -18,11 +21,12 @@ runs:
   using: composite
   steps:
     # curl to fetch bazelisk, git for the design system's stylesheets and crates, g++ for the libstdc++ that Bazel's C++
-    # toolchain links with, python3 for the parity scripts, and zstd for actions/cache.
+    # toolchain links with, python3 for the scripts, and zstd for actions/cache.
     - shell: sh
       run: |
-        apt-get update
-        apt-get install -y --no-install-recommends ca-certificates curl g++ git python3 zstd
+        [ "$(id -u)" = 0 ] || sudo=sudo
+        ${sudo:-} apt-get update
+        ${sudo:-} apt-get install -y --no-install-recommends ca-certificates curl g++ git python3 zstd
     # bazelisk runs the Bazel release of .bazelversion. The sum is the one that bazelisk's release publishes for this
     # file (bazelisk-linux-amd64.sha256).
     - shell: sh
@@ -30,10 +34,11 @@ runs:
         BAZELISK_VERSION: v1.31.0
         BAZELISK_SHA256: 37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1
       run: |
-        curl -fsSL --proto '=https' --retry 3 -o /usr/local/bin/bazel \
+        [ "$(id -u)" = 0 ] || sudo=sudo
+        ${sudo:-} curl -fsSL --proto '=https' --retry 3 -o /usr/local/bin/bazel \
           "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/bazelisk-linux-amd64"
         echo "$BAZELISK_SHA256  /usr/local/bin/bazel" | sha256sum -c -
-        chmod +x /usr/local/bin/bazel
+        ${sudo:-} chmod +x /usr/local/bin/bazel
     # The caches' folder is written out in full: in a job's container Bazel reads `~` from the user's passwd entry and
     # actions/cache from HOME, which GitHub moves.
     # For every Bazel command of the job, the scripts' too. Bazel trims its disk cache only while it is idle, after five
