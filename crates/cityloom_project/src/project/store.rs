@@ -214,9 +214,9 @@ impl ProjectStore {
     }
 
     /// Blanks what is kept of the streets around `area` (the area query of a project that is gone): the network, its
-    /// checksum, the roads around it and the transit facts. Only for a dated area, whose streets the server gives again, and only where no
-    /// listed project and no copy of a shared design has the same `Area::key`. An area that cannot be read frees
-    /// nothing. An undated area's streets stay: pages in no project read them too.
+    /// checksum, the roads around it and the transit facts. Only for a dated area, whose streets the server gives
+    /// again, and only where no listed project and no copy of a shared design has the same `Area::key`. An area that
+    /// cannot be read frees nothing. An undated area's streets stay: pages in no project read them too.
     fn free_streets(&self, area: &str) {
         let Some(area) = Area::from_query(area).filter(|area| area.data.is_some()) else { return };
         let key = area.key();

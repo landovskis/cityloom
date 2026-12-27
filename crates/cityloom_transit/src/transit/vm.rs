@@ -29,7 +29,7 @@ struct Model {
     today: String,
     kept: Option<Kept>,
     /// The last thing heard was that there are no facts, or that they cannot be had.
-    none: bool,
+    unavailable: bool,
 }
 
 struct Shown {
@@ -42,17 +42,34 @@ impl Presents for Model {
 
     fn present(&self) -> Shown {
         let facts = self.kept.as_ref().map(|kept| &kept.facts);
-        Shown { transit: join(&self.network, &self.frame, facts, &self.today), no_timetable: facts.map_or(self.none, |facts| facts.sources.is_empty()) }
+        Shown { transit: join(&self.network, &self.frame, facts, &self.today), no_timetable: facts.map_or(self.unavailable, |facts| facts.sources.is_empty()) }
     }
 }
 
 /// What the server answers: one of the three.
-#[derive(Deserialize)]
-struct Answer {
-    stamp: Option<String>,
-    facts: Option<UnitFacts>,
-    unchanged: Option<bool>,
-    available: Option<bool>,
+enum Reply {
+    Facts(Kept),
+    Unchanged,
+    Unavailable,
+}
+
+impl Reply {
+    /// The reply a body is; none where it is none of the three.
+    fn parse(body: &[u8]) -> Option<Reply> {
+        #[derive(Deserialize)]
+        struct Body {
+            stamp: Option<String>,
+            facts: Option<UnitFacts>,
+            unchanged: Option<bool>,
+            available: Option<bool>,
+        }
+        match serde_json::from_slice(body).ok()? {
+            Body { stamp: Some(stamp), facts: Some(facts), .. } => Some(Reply::Facts(Kept { stamp, facts })),
+            Body { unchanged: Some(true), .. } => Some(Reply::Unchanged),
+            Body { available: Some(false), .. } => Some(Reply::Unavailable),
+            _ => None,
+        }
+    }
 }
 
 struct Inner {
@@ -90,27 +107,28 @@ impl Inner {
         if ask <= self.taken.get() {
             return;
         }
-        let answer = answer.ok().and_then(|body| serde_json::from_slice::<Answer>(&body).ok());
-        match answer {
-            Some(Answer { stamp: Some(stamp), facts: Some(facts), .. }) => {
-                let kept = Kept { stamp, facts };
+        let Some(reply) = answer.ok().and_then(|body| Reply::parse(&body)) else {
+            // not taken: an earlier ask's answer may still come, and is better than none
+            return self.nothing_to_have();
+        };
+        self.taken.set(ask);
+        match reply {
+            Reply::Facts(kept) => {
                 self.store.keep(&kept);
                 self.core.edit(|model| model.kept = Some(kept));
             }
-            Some(Answer { unchanged: Some(true), .. }) => {}
-            Some(Answer { available: Some(false), .. }) => {
+            Reply::Unchanged => {}
+            Reply::Unavailable => {
                 self.store.drop_kept();
-                self.core.edit(|model| (model.kept, model.none) = (None, true));
+                self.core.edit(|model| (model.kept, model.unavailable) = (None, true));
             }
-            _ => return self.nothing_to_have(),
         }
-        self.taken.set(ask);
     }
 
     /// There is nothing to be had now: said only where nothing is kept.
     fn nothing_to_have(&self) {
-        if self.core.read(|model| model.kept.is_none() && !model.none) {
-            self.core.edit(|model| model.none = true);
+        if self.core.read(|model| model.kept.is_none() && !model.unavailable) {
+            self.core.edit(|model| model.unavailable = true);
         }
     }
 }
@@ -119,6 +137,17 @@ impl Inner {
 fn tile_name(tile: &str) -> &str {
     let file = tile.rsplit_once('/').map_or(tile, |(_, file)| file);
     file.strip_suffix(".json").unwrap_or(file)
+}
+
+/// The names of the tiles to ask for: each once, `MAX_TILES` at most, in the order given.
+fn tile_names(tiles: &[String]) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for name in tiles.iter().map(|tile| tile_name(tile)) {
+        if names.len() < MAX_TILES && !names.iter().any(|held| held == name) {
+            names.push(name.to_string());
+        }
+    }
+    names
 }
 
 /// The handle the pages hold. It is `Copy`, as the slices' view-models' handles are.
@@ -132,22 +161,16 @@ impl TransitVm {
     /// `tiles` are those of the metro index that the area's box touches, the one holding its centre first, as their files
     /// (`Index::tiles_touching`) or names; a dated area needs none.
     pub fn new(ports: Ports, area: Area, tiles: Vec<String>, i18n: Rc<I18n>) -> Self {
-        let mut names: Vec<String> = Vec::new();
-        for name in tiles.iter().map(|tile| tile_name(tile)) {
-            if names.len() < MAX_TILES && !names.iter().any(|held| held == name) {
-                names.push(name.to_string());
-            }
-        }
         let store = TransitStore::new(ports.storage.clone(), &area);
         let model = Model {
             network: CityStore::for_area(ports.storage.clone(), area.clone()).network().unwrap_or_default(),
             frame: area.bounds().frame(),
             today: stamp(ports.storage.now_ms()).chars().take(10).collect(),
             kept: store.kept(),
-            none: false,
+            unavailable: false,
         };
         let core = Core::new(model);
-        let inner = Inner { api: ports.transit.clone(), store, area, tiles: names, i18n, core, asked: Cell::new(0), taken: Cell::new(0) };
+        let inner = Inner { api: ports.transit.clone(), store, area, tiles: tile_names(&tiles), i18n, core, asked: Cell::new(0), taken: Cell::new(0) };
         TransitVm { inner: StoredValue::new_local(Rc::new(inner)) }
     }
 
