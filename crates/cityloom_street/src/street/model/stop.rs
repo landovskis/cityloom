@@ -441,7 +441,48 @@ impl Editor {
     }
 }
 
+/// One stop as a route looking over its stops needs it: where it is, and what the street's own rules say of it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StopReview {
+    pub side: Side,
+    pub name: Option<String>,
+    /// Where it runs, in millimetres from the anchored end, as `Stop`.
+    pub from_mm: i32,
+    pub to_mm: i32,
+    pub shelter: bool,
+    /// What `stop-length` says of it, when it breaks the rule.
+    pub short: Option<Said>,
+    /// What `stop-width` says of it, when it breaks the rule.
+    pub narrow: Option<Said>,
+}
+
+/// The rows of `stop_checks` a `StopReview` carries.
+const LENGTH_ROW: usize = 2;
+const WIDTH_ROW: usize = 3;
+
 impl Editor {
+    /// Every stop of the design with what the length and width rules say of it, from the failures the checks are made
+    /// of.
+    pub fn stop_reviews(&self) -> Vec<StopReview> {
+        let failures = self.stop_failures();
+        let said = |k: usize, rule: usize| failures.iter().find(|f| f.instance == k && f.rule == rule).map(|f| f.detail.clone());
+        self.states[self.cursor]
+            .content
+            .stops
+            .iter()
+            .enumerate()
+            .map(|(k, s)| StopReview {
+                side: s.side,
+                name: s.name.clone(),
+                from_mm: s.from_mm,
+                to_mm: s.to_mm(),
+                shelter: s.shelter,
+                short: said(k, LENGTH_ROW),
+                narrow: said(k, WIDTH_ROW),
+            })
+            .collect()
+    }
+
     /// The rows of the stops, after the curbside ones (only when the street has stops): one per rule, failing with
     /// the first stop that breaks it, which it names in `zone`.
     ///
@@ -1246,5 +1287,19 @@ mod tests {
         assert!(!c.ok);
         assert_eq!(c.detail.key, "check-detail-stop-junction-crossing");
         assert_eq!((mm(&c.detail, "gap"), mm(&c.detail, "need")), (Some(5_000), Some(7_000)));
+    }
+
+    #[test]
+    fn each_stop_is_reviewed_by_the_street_s_own_length_and_width_rules() {
+        let narrow = [("sidewalk", 1000, None), ("travel", 3300, Some(1)), ("bus", 3300, Some(0)), ("sidewalk", 1000, None)];
+        let mut e = with_stop(&narrow, StopKind::Curb);
+        e.add_stop(Side::Right, 40_000, 12_000, StopKind::Curb).unwrap();
+        e.set_stop_shelter(1, false).unwrap();
+        e.set_stop_shelter(0, true).unwrap();
+        let reviews = e.stop_reviews();
+        assert_eq!(reviews.iter().map(|r| (r.side, r.from_mm, r.to_mm, r.shelter)).collect::<Vec<_>>(), [(Side::Right, 10_000, 22_000, true), (Side::Right, 40_000, 52_000, false)]);
+        assert!(reviews.iter().all(|r| r.short.is_none()), "{reviews:?}");
+        assert_eq!(reviews[0].narrow.as_ref().map(|s| s.key), Some("check-detail-stop-width-curb"));
+        assert_eq!(reviews[0].narrow, Some(check(&e, "stop-width").detail), "the finding is the street's own, not measured again");
     }
 }

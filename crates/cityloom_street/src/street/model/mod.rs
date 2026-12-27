@@ -70,7 +70,7 @@ pub use curb_end::EndUse;
 pub use curb_shown::{ShownGreen, ShownInstance, ShownStop};
 pub use green::{GreenCell, GreenExt, GreenForm, GreenKindExt, GreenRefusal, GreenRowView, TreeSizeExt, fills, host_at};
 pub use map_uses::{MapCalming, MapStop, MapUse, MapUses, calming_lifts};
-pub use stop::{MIN_STOP_MM, StopCell, StopKindExt, StopSideView, StopsView};
+pub use stop::{MIN_STOP_MM, StopCell, StopKindExt, StopReview, StopSideView, StopsView};
 pub use stop_end::{EndStop, STOP_CLEAR_MM, stop_gap_mm};
 pub use unavailable::Unavailable;
 pub use walk::{Ahead, EyePoint, SEEN_MM, Thing, Walk, WalkRun, WalkTaper};

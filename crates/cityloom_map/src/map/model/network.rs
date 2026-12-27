@@ -624,6 +624,8 @@ mod tests {
             ends: [end(2, false, false), end(2, false, false)],
             bus_mm: BusWays::default(),
             bus_imported_mm: BusWays::default(),
+            stops: Vec::new(),
+            imported_stops: Vec::new(),
         }
     }
 

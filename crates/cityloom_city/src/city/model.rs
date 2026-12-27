@@ -19,7 +19,7 @@ mod neighbours;
 mod network_read;
 #[cfg(any(test, feature = "testing"))]
 pub use fixtures::NAME;
-pub use network_read::{ArmRead, BusWays, EndRead, NetworkRead, NodeRead, StreetRead};
+pub use network_read::{ArmRead, BusWays, EndRead, NetworkRead, NodeRead, StopRead, StreetRead};
 
 use super::edits::{ArmStreet, Edits, Ids, JunctionRecord, SAME_WAY_DEG, StreetRecord, assign, degrees_apart, is_stale_record};
 use super::scenario::{Scenario, Scenarios};

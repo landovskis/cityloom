@@ -4,9 +4,9 @@
 
 use super::street_note;
 use super::{City, drawn_stretches, node_uid, path_mm, zone_breaks};
-use crate::shared::catalogue::{KINDS, StreetClass};
+use crate::shared::catalogue::{KINDS, REGIONS, StreetClass};
 use crate::shared::said::Said;
-use crate::street::model::{Segment, Street, walkway_access};
+use crate::street::model::{Editor, Segment, Street, ZoneEnd, walkway_access};
 
 /// Something said of each way along a street: forward is from its first end to its last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -19,6 +19,21 @@ impl<T: Copy> BusWays<T> {
     pub fn of(&self, forward: bool) -> T {
         if forward { self.forward } else { self.backward }
     }
+}
+
+/// A CityLoom stop on a street, as a route passing it needs it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StopRead {
+    /// The way along the street it serves: the side the region drives on serves forward.
+    pub forward: bool,
+    /// Where it runs, in millimetres from node `a`.
+    pub from_mm: i32,
+    pub to_mm: i32,
+    pub name: Option<String>,
+    pub shelter: bool,
+    /// What the street's `stop-length` and `stop-width` checks say of it, when it breaks them.
+    pub short: Option<Said>,
+    pub narrow: Option<Said>,
 }
 
 /// One end of a street: the zone that meets the node, as the junction there reads it.
@@ -63,6 +78,9 @@ pub struct StreetRead {
     pub bus_mm: BusWays<i32>,
     /// The same of the street as imported from OpenStreetMap.
     pub bus_imported_mm: BusWays<i32>,
+    /// The stops that can be placed on the road, as it stands and as imported.
+    pub stops: Vec<StopRead>,
+    pub imported_stops: Vec<StopRead>,
 }
 
 /// An arm of a junction.
@@ -95,6 +113,26 @@ pub struct NetworkRead {
 fn bus_ways(section: &[Segment]) -> BusWays<bool> {
     let has = |direction| section.iter().any(|p| KINDS[p.kind].id == "bus" && p.direction == Some(direction));
     BusWays { forward: has(0), backward: has(1) }
+}
+
+/// The stops of `editor`'s street, a road of `length_mm` whose zones are measured from `from_end`.
+fn stop_reads(editor: &Editor, from_end: ZoneEnd, length_mm: i32, region: usize) -> Vec<StopRead> {
+    editor
+        .stop_reviews()
+        .into_iter()
+        .map(|r| {
+            let (from_mm, to_mm) = if from_end == ZoneEnd::First { (r.from_mm, r.to_mm) } else { (length_mm - r.to_mm, length_mm - r.from_mm) };
+            StopRead {
+                forward: r.side == REGIONS[region].drive_side,
+                from_mm,
+                to_mm,
+                name: r.name,
+                shelter: r.shelter,
+                short: r.short,
+                narrow: r.narrow,
+            }
+        })
+        .collect()
 }
 
 fn end_of(street: &Street, first_end: bool) -> EndRead {
@@ -131,6 +169,13 @@ impl City {
             };
             let walkable =
                 !freeway && (now.class == StreetClass::Pedestrian || now.sections().iter().any(|s| s.iter().any(|p| KINDS[p.kind].id == "sidewalk")));
+            // a stop is placed only on the road its street was drawn for, as the map draws it
+            let stops = |street: &Street, editor: &dyn Fn() -> Option<Editor>| match frame {
+                Some(f) if f.from_end == street.from_end && !street.stops.is_empty() => {
+                    editor().map(|e| stop_reads(&e, f.from_end, length_mm, region)).unwrap_or_default()
+                }
+                _ => Vec::new(),
+            };
             streets.push(StreetRead {
                 uid,
                 a: node_uid(e.a),
@@ -146,6 +191,8 @@ impl City {
                 ends,
                 bus_mm: bus_length(now),
                 bus_imported_mm: bus_length(&self.today_streets[&uid]),
+                stops: stops(now, &|| self.street_editor(uid, region)),
+                imported_stops: stops(&self.today_streets[&uid], &|| self.street_editor_today(uid, region)),
             });
         }
         let mut nodes = Vec::new();
@@ -250,5 +297,23 @@ mod tests {
         let at_b = frame.from_end == crate::street::model::ZoneEnd::First;
         assert_eq!(s.bus_mm, BusWays { forward: s.length_mm - break_mm, backward: 0 });
         assert_eq!((s.ends[0].bus_ways.forward, s.ends[1].bus_ways.forward), (!at_b, at_b));
+    }
+
+    #[test]
+    fn a_stop_reads_the_way_it_serves_its_range_from_the_first_node_and_what_the_street_says_of_it() {
+        let mut city = City::new();
+        let mut editor = city.street_editor(2, 0).unwrap();
+        let side = crate::shared::catalogue::REGIONS[0].drive_side;
+        editor.add_stop(side, 20_000, 12_000, crate::street::model::StopKind::Curb).unwrap();
+        let review = editor.stop_reviews().remove(0);
+        assert!(city.keep_street(2, editor.snapshot()));
+        let read = city.network_read(0);
+        let s = read.streets.iter().find(|s| s.uid == 2).unwrap();
+        let from_a = if city.layout.zone_frame(1).unwrap().from_end == crate::street::model::ZoneEnd::First { 20_000 } else { s.length_mm - 32_000 };
+        assert_eq!(s.stops.len(), 1);
+        let stop = &s.stops[0];
+        assert_eq!((stop.forward, stop.from_mm, stop.to_mm), (true, from_a, from_a + 12_000), "the driving side serves forward");
+        assert_eq!((stop.shelter, &stop.short, &stop.narrow), (review.shelter, &review.short, &review.narrow));
+        assert!(s.imported_stops.is_empty(), "the sample has no stop as imported");
     }
 }
