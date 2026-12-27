@@ -1963,6 +1963,8 @@ body.map-page {
     z-index: auto;
     order: 0;
     margin: 0 8px 8px;
+    /* The Notes tab, fixed at the middle of the right edge, can lie over this end: the links stop short of it. */
+    padding-right: 36px;
     border-radius: var(--r-card);
   }
   html:has(.category-rail) {

@@ -307,6 +307,21 @@ test.describe("the rail of the editor's categories", () => {
     });
   }
 
+  // The tab that opens the notes is fixed at the middle of the right edge: in a small window the rail is there too.
+  for (const file of PAGES.map((p) => p.file)) {
+    test(`keeps its names clear of the notes tab on ${file} in a 320 px window`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 568 });
+      await openMap(page, file);
+      const tab = (await page.locator("#notes-toggle").boundingBox())!;
+      for (const link of await page.locator("nav.category-rail a").all()) {
+        for (const part of ["svg", "span"]) {
+          const box = (await link.locator(part).boundingBox())!;
+          expect(overlap(box, tab), `the tab covers ${await link.innerText()}'s ${part}`).toBe(false);
+        }
+      }
+    });
+  }
+
   for (const file of ["transit.html", "cycling.html"]) {
     test(`leads to ${file} when the project's area has no roads, which says so`, async ({ page }) => {
       // no tile holds the area
