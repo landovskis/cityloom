@@ -1,5 +1,11 @@
 //! A service pattern matched to the streets it runs along, and its stops to the street and side they are on. No I/O.
-use std::collections::BTreeMap;
+//!
+//! A pattern is matched as a whole (a Viterbi search): each point of its shape may lie on any street within
+//! `MATCH_THRESHOLD_M` whose traffic runs that way, and the path chosen is the one that stays close to the points and
+//! is about as long, through the network, as the shape is between them. So a street is only changed where the shape
+//! can be driven that way, and a parallel street is not jumped to for one stray point.
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BinaryHeap};
 use std::sync::Arc;
 
 use cityloom_streetsmodel::catalogue::Side;
@@ -9,6 +15,31 @@ use crate::{ServicePattern, Stop};
 
 /// A stop or a shape point farther than this from every road is left unmatched.
 pub const MATCH_THRESHOLD_M: f64 = 30.0;
+
+/// How far apart, at most, the points of a shape are matched: a straight run of a shape may give only its two ends.
+const SAMPLE_M: f64 = 10.0;
+/// How far back along a street a point may fall behind the one before it and still be on the same run of it.
+const JITTER_M: f64 = 10.0;
+/// What each change of street costs, in metres, so that a point at a junction does not add the street beside it.
+const SWITCH_M: f64 = 1.0;
+/// What a gap costs, in metres. A way through the network that is longer than the shape by more than this is not taken.
+const SHAPE_BREAK_M: f64 = 1_000.0;
+/// The same from stops alone, where the way between two stops may well wind.
+const STOPS_BREAK_M: f64 = 10_000.0;
+/// The length of street that gives its heading at a junction.
+const HEADING_M: f64 = 10.0;
+/// How far from a CityLoom stop's span a feed's stop may lie and still be that stop.
+const STREET_STOP_M: f64 = 20.0;
+/// What being across the street from the curb costs a stop, in metres: enough to choose between the two directions of
+/// a street, and no more.
+const FAR_CURB_M: f64 = 0.5;
+/// What a stop costs that lies on an earlier part of the path than the stop before it.
+const BACKWARDS_M: f64 = 1_000.0;
+/// A street reached or left at its node, and travelled no further than this, is not one the pattern runs along.
+const TRAVELLED_M: f64 = 1.0;
+/// The size of the squares the streets are looked up by.
+const CELL_M: f64 = 100.0;
+const EARTH_RADIUS_M: f64 = 6_371_000.0;
 
 /// The latitude and longitude of the network's south-west corner, where its metres are measured from.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -79,8 +110,12 @@ pub struct MatchCounts {
 
 /// The totals of `matches`.
 pub fn match_counts(matches: &[PatternMatch]) -> MatchCounts {
-    let _ = matches;
-    MatchCounts::default()
+    matches.iter().fold(MatchCounts::default(), |sum, m| MatchCounts {
+        patterns: sum.patterns + 1,
+        unmatched_patterns: sum.unmatched_patterns + usize::from(!m.matched),
+        stops: sum.stops + m.stops.len() + m.unmatched_stops.len(),
+        unmatched_stops: sum.unmatched_stops + m.unmatched_stops.len(),
+    })
 }
 
 /// Matches `pattern` to `network`.
@@ -88,6 +123,9 @@ pub fn match_counts(matches: &[PatternMatch]) -> MatchCounts {
 /// `stops` is the feed's stops, sorted by id. `street_stops` is each road's CityLoom stops, with `from_mm` measured
 /// from the road's `edge.from` end and `side` facing from `edge.from` to `edge.to`: a caller whose `Street` measures
 /// from the other end converts them first.
+///
+/// A stop is only matched to a street the pattern runs along. A pattern that is unmatched has no steps, but still
+/// gives the stops of the part of it that lies in the network.
 pub fn match_pattern(
     pattern: &ServicePattern,
     stops: &[Stop],
@@ -95,16 +133,556 @@ pub fn match_pattern(
     street_stops: &BTreeMap<RoadId, Vec<street::Stop>>,
     origin: Origin,
 ) -> PatternMatch {
-    let _ = (stops, network, street_stops, origin);
+    let streets = Streets::new(network);
+    let called: Vec<(&Arc<str>, Option<Xy>)> = pattern
+        .stops
+        .iter()
+        .map(|id| {
+            let stop = stops.binary_search_by(|s| s.id.as_str().cmp(id)).ok().map(|i| &stops[i]);
+            (id, stop.map(|s| origin.local(s.lat, s.lon)))
+        })
+        .collect();
+
+    let from_stops_only = pattern.shape.is_empty();
+    let (observations, points, outside) = if from_stops_only {
+        let seen: Vec<Observation> = called
+            .iter()
+            .filter_map(|&(_, at)| at)
+            .filter_map(|at| {
+                let hits = streets.near(at);
+                (!hits.is_empty()).then_some(Observation { at, hits, after_gap: false })
+            })
+            .collect();
+        let outside = called.len() - seen.len();
+        (seen, called.len(), outside)
+    } else {
+        let shape: Vec<Xy> = pattern.shape.iter().map(|&(lat, lon)| origin.local(lat, lon)).collect();
+        let outside = shape.iter().filter(|&&p| streets.near(p).is_empty()).count();
+        (streets.observe_shape(&shape), shape.len(), outside)
+    };
+
+    let mut runs = streets.path(&observations, if from_stops_only { STOPS_BREAK_M } else { SHAPE_BREAK_M });
+    let (matches, unmatched_stops) = streets.match_stops(&called, &runs, network.left_hand, street_stops);
+    let matched = !runs.is_empty() && 2 * outside <= points;
+    if !matched {
+        runs.clear();
+    }
     PatternMatch {
         pattern_id: pattern.id.clone(),
-        matched: false,
-        from_stops_only: false,
-        steps: Vec::new(),
-        stops: Vec::new(),
-        unmatched_stops: Vec::new(),
-        unmatched_shape_points: 0,
+        matched,
+        from_stops_only,
+        steps: runs.into_iter().map(|run| run.step(&streets)).collect(),
+        stops: matches,
+        unmatched_stops,
+        unmatched_shape_points: if from_stops_only { 0 } else { outside },
     }
+}
+
+/// Metres east and north of the origin.
+type Xy = (f64, f64);
+
+impl Origin {
+    fn local(self, lat: f64, lon: f64) -> Xy {
+        let metres = |degrees: f64| degrees.to_radians() * EARTH_RADIUS_M;
+        (metres(lon - self.west) * self.south.to_radians().cos(), metres(lat - self.south))
+    }
+}
+
+fn distance(a: Xy, b: Xy) -> f64 {
+    (a.0 - b.0).hypot(a.1 - b.1)
+}
+
+/// The nearest point to `p` of the segment from `a` to `b`, as the fraction of the way along it, and how far it is.
+fn project(p: Xy, a: Xy, b: Xy) -> (f64, f64) {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let square = dx * dx + dy * dy;
+    let t = if square > 0.0 { (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / square).clamp(0.0, 1.0) } else { 0.0 };
+    (t, distance(p, (a.0 + t * dx, a.1 + t * dy)))
+}
+
+/// A road that cars or buses run on.
+struct Track {
+    id: RoadId,
+    from: NodeId,
+    to: NodeId,
+    points: Vec<Xy>,
+    /// How far along the road each point is.
+    along: Vec<f64>,
+    forward: bool,
+    backward: bool,
+}
+
+impl Track {
+    fn length(&self) -> f64 {
+        self.along[self.along.len() - 1]
+    }
+
+    /// The point `s` metres from the `from` end, and the direction of the road there, towards its `to` end.
+    fn at(&self, s: f64) -> (Xy, Xy) {
+        let i = self.along.partition_point(|&a| a < s).clamp(1, self.along.len() - 1);
+        let (a, b) = (self.points[i - 1], self.points[i]);
+        let span = self.along[i] - self.along[i - 1];
+        let t = if span > 0.0 { ((s - self.along[i - 1]) / span).clamp(0.0, 1.0) } else { 0.0 };
+        ((a.0 + t * (b.0 - a.0), a.1 + t * (b.1 - a.1)), (b.0 - a.0, b.1 - a.1))
+    }
+}
+
+/// A road travelled one way: its position among the tracks, and whether from its `from` end.
+type Way = (usize, bool);
+
+/// Where a point lies on a track.
+#[derive(Clone, Copy)]
+struct Hit {
+    track: usize,
+    /// Along the road from its `from` end.
+    s: f64,
+    distance: f64,
+}
+
+/// A point of the pattern and the streets it may be on.
+struct Observation {
+    at: Xy,
+    hits: Vec<Hit>,
+    /// Whether the shape was outside the network since the observation before.
+    after_gap: bool,
+}
+
+/// An observation placed on a street travelled one way.
+#[derive(Clone, Copy)]
+struct State {
+    way: Way,
+    s: f64,
+    distance: f64,
+}
+
+/// How the path gets from one observation's state to the next's.
+#[derive(Clone, Copy, PartialEq)]
+enum Link {
+    /// Further along the same run of the same street.
+    Stay,
+    /// Through the node at the end of the street, and along what streets lie between.
+    Route,
+    /// Not at all: the path starts again.
+    Break,
+}
+
+/// A step of the path while it is put together.
+struct Run {
+    way: Way,
+    distances: f64,
+    count: u32,
+    /// The least and the most progress along the way that an observation on the run had.
+    least: f64,
+    most: f64,
+    entered: Option<(NodeId, Turn)>,
+}
+
+impl Run {
+    fn step(self, streets: &Streets) -> Step {
+        let (track, forward) = self.way;
+        Step { road: streets.tracks[track].id, forward, mean_distance_m: self.distances / f64::from(self.count), entered: self.entered }
+    }
+}
+
+/// The shortest way from a node to each node it reaches: the length in millimetres, and the way it arrives by.
+type Reach = BTreeMap<NodeId, (u64, Option<Way>)>;
+
+/// The network as it is searched.
+struct Streets {
+    /// Sorted by road id, so that what is equally good goes to the lowest id.
+    tracks: Vec<Track>,
+    /// The segments of the tracks that come into each square: the track, and the segment's first point.
+    cells: BTreeMap<(i32, i32), Vec<(usize, usize)>>,
+    /// The ways that leave each node.
+    exits: BTreeMap<NodeId, Vec<Way>>,
+}
+
+fn cell(v: f64) -> i32 {
+    (v / CELL_M).floor() as i32
+}
+
+impl Streets {
+    fn new(network: &Network) -> Streets {
+        let mut tracks: Vec<Track> = network
+            .roads
+            .iter()
+            .filter_map(|road| {
+                let points: Vec<Xy> = road.points.iter().map(|p| (p.x_m(), p.y_m())).collect();
+                let (forward, backward) = (road.arrives_at(false), road.arrives_at(true));
+                if points.len() < 2 || !(forward || backward) {
+                    return None;
+                }
+                let along = std::iter::once(0.0)
+                    .chain(points.windows(2).scan(0.0, |sum, w| {
+                        *sum += distance(w[0], w[1]);
+                        Some(*sum)
+                    }))
+                    .collect();
+                Some(Track { id: road.edge.id, from: road.edge.from, to: road.edge.to, points, along, forward, backward })
+            })
+            .collect();
+        tracks.sort_by_key(|t| t.id);
+
+        let mut cells: BTreeMap<(i32, i32), Vec<(usize, usize)>> = BTreeMap::new();
+        let mut exits: BTreeMap<NodeId, Vec<Way>> = BTreeMap::new();
+        for (i, track) in tracks.iter().enumerate() {
+            for (segment, w) in track.points.windows(2).enumerate() {
+                for x in cell(w[0].0.min(w[1].0))..=cell(w[0].0.max(w[1].0)) {
+                    for y in cell(w[0].1.min(w[1].1))..=cell(w[0].1.max(w[1].1)) {
+                        cells.entry((x, y)).or_default().push((i, segment));
+                    }
+                }
+            }
+            if track.forward {
+                exits.entry(track.from).or_default().push((i, true));
+            }
+            if track.backward {
+                exits.entry(track.to).or_default().push((i, false));
+            }
+        }
+        Streets { tracks, cells, exits }
+    }
+
+    /// The nearest place to `p` on each track within the threshold, in track order.
+    fn near(&self, p: Xy) -> Vec<Hit> {
+        let reach = |v: f64| cell(v - MATCH_THRESHOLD_M)..=cell(v + MATCH_THRESHOLD_M);
+        let mut hits: BTreeMap<usize, Hit> = BTreeMap::new();
+        for x in reach(p.0) {
+            for y in reach(p.1) {
+                for &(track, segment) in self.cells.get(&(x, y)).into_iter().flatten() {
+                    if let Some(hit) = self.hit(p, track, segment)
+                        && hits.get(&track).is_none_or(|best| hit.distance < best.distance)
+                    {
+                        hits.insert(track, hit);
+                    }
+                }
+            }
+        }
+        hits.into_values().collect()
+    }
+
+    /// Where `p` lies on one segment of a track, if within the threshold.
+    fn hit(&self, p: Xy, track: usize, segment: usize) -> Option<Hit> {
+        let t = &self.tracks[track];
+        let (fraction, distance) = project(p, t.points[segment], t.points[segment + 1]);
+        let s = t.along[segment] + fraction * (t.along[segment + 1] - t.along[segment]);
+        // to the millimetre, so that streets equally near are equal and the lowest id wins
+        let millimetres = |v: f64| (v * 1_000.0).round() / 1_000.0;
+        (distance <= MATCH_THRESHOLD_M).then_some(Hit { track, s: millimetres(s), distance: millimetres(distance) })
+    }
+
+    /// The observations of a shape: its points and, between two far apart, points along the line joining them.
+    fn observe_shape(&self, shape: &[Xy]) -> Vec<Observation> {
+        let mut samples: Vec<Xy> = shape.iter().take(1).copied().collect();
+        for w in shape.windows(2) {
+            let parts = (distance(w[0], w[1]) / SAMPLE_M).ceil().max(1.0);
+            for k in 1..=parts as u32 {
+                let t = f64::from(k) / parts;
+                samples.push((w[0].0 + t * (w[1].0 - w[0].0), w[0].1 + t * (w[1].1 - w[0].1)));
+            }
+        }
+        let mut seen = Vec::new();
+        let mut after_gap = false;
+        for at in samples {
+            let hits = self.near(at);
+            if hits.is_empty() {
+                after_gap = true;
+            } else {
+                seen.push(Observation { at, hits, after_gap });
+                after_gap = false;
+            }
+        }
+        seen
+    }
+
+    fn start(&self, (track, forward): Way) -> NodeId {
+        let t = &self.tracks[track];
+        if forward { t.from } else { t.to }
+    }
+
+    fn end(&self, (track, forward): Way) -> NodeId {
+        self.start((track, !forward))
+    }
+
+    fn progress(&self, state: &State) -> f64 {
+        if state.way.1 { state.s } else { self.tracks[state.way.0].length() - state.s }
+    }
+
+    /// The shortest ways from `source`, out to `limit` metres.
+    fn reach(&self, source: NodeId, limit: f64) -> Reach {
+        let limit = (limit * 1_000.0) as u64;
+        let mut reach: Reach = BTreeMap::from([(source, (0, None))]);
+        let mut queue = BinaryHeap::from([Reverse((0, source))]);
+        while let Some(Reverse((so_far, node))) = queue.pop() {
+            if reach[&node].0 < so_far {
+                continue;
+            }
+            for &way in self.exits.get(&node).into_iter().flatten() {
+                let length = so_far + (self.tracks[way.0].length() * 1_000.0).round() as u64;
+                let next = self.end(way);
+                if length <= limit && reach.get(&next).is_none_or(|&(best, _)| length < best) {
+                    reach.insert(next, (length, Some(way)));
+                    queue.push(Reverse((length, next)));
+                }
+            }
+        }
+        reach
+    }
+
+    /// The path through the network that best follows the observations, as runs along its streets.
+    fn path(&self, observations: &[Observation], break_m: f64) -> Vec<Run> {
+        let limit = observations.windows(2).map(|w| distance(w[0].at, w[1].at)).fold(0.0, f64::max) + break_m;
+        let mut reaches: BTreeMap<NodeId, Reach> = BTreeMap::new();
+        // for each observation its states, each with the best state before it and the link from that one
+        let mut rows: Vec<Vec<(State, usize, Link)>> = Vec::new();
+        let mut costs: Vec<f64> = Vec::new();
+        for (i, observation) in observations.iter().enumerate() {
+            let states = observation.hits.iter().flat_map(|hit| {
+                let track = &self.tracks[hit.track];
+                [(true, track.forward), (false, track.backward)]
+                    .into_iter()
+                    .filter(|&(_, open)| open)
+                    .map(|(forward, _)| State { way: (hit.track, forward), s: hit.s, distance: hit.distance })
+            });
+            let mut row = Vec::new();
+            let mut next_costs = Vec::new();
+            for state in states {
+                let mut best = (0.0, 0, Link::Break);
+                if let Some(previous) = rows.last() {
+                    let straight = distance(observations[i - 1].at, observation.at);
+                    best.0 = f64::INFINITY;
+                    for (j, &(before, ..)) in previous.iter().enumerate() {
+                        let (cost, link) = if observation.after_gap {
+                            (break_m, Link::Break)
+                        } else {
+                            self.link(&before, &state, straight, break_m, limit, &mut reaches)
+                        };
+                        if costs[j] + cost < best.0 {
+                            best = (costs[j] + cost, j, link);
+                        }
+                    }
+                }
+                next_costs.push(best.0 + state.distance);
+                row.push((state, best.1, best.2));
+            }
+            rows.push(row);
+            costs = next_costs;
+        }
+
+        let mut chosen = Vec::new();
+        let mut at = (0..costs.len()).min_by(|&a, &b| costs[a].total_cmp(&costs[b])).unwrap_or(0);
+        for row in rows.iter().rev() {
+            let (state, before, link) = row[at];
+            chosen.push((state, link));
+            at = before;
+        }
+        chosen.reverse();
+        self.runs(observations, &chosen, &reaches)
+    }
+
+    /// What it costs to go from one state to the next, when the points are `straight` metres apart, and how.
+    fn link(&self, before: &State, after: &State, straight: f64, break_m: f64, limit: f64, reaches: &mut BTreeMap<NodeId, Reach>) -> (f64, Link) {
+        if before.way == after.way {
+            let along = self.progress(after) - self.progress(before);
+            if along >= -JITTER_M {
+                return ((along - straight).abs(), Link::Stay);
+            }
+        }
+        let node = self.end(before.way);
+        let reach = reaches.entry(node).or_insert_with(|| self.reach(node, limit));
+        if let Some(&(between, _)) = reach.get(&self.start(after.way)) {
+            let length = self.tracks[before.way.0].length() - self.progress(before) + between as f64 / 1_000.0 + self.progress(after);
+            let cost = (length - straight).abs() + SWITCH_M;
+            if cost < break_m {
+                return (cost, Link::Route);
+            }
+        }
+        (break_m, Link::Break)
+    }
+
+    /// The runs the chosen states make, with the streets between them that no observation fell on.
+    fn runs(&self, observations: &[Observation], chosen: &[(State, Link)], reaches: &BTreeMap<NodeId, Reach>) -> Vec<Run> {
+        let mut runs: Vec<Run> = Vec::new();
+        for (i, &(state, link)) in chosen.iter().enumerate() {
+            let progress = self.progress(&state);
+            // a short way out of the network and back onto the same place of a street is still the same run of it
+            let near = |run: &Run| (-JITTER_M..=2.0 * MATCH_THRESHOLD_M).contains(&(progress - run.most));
+            let same_run = runs.last().is_some_and(|run| run.way == state.way && (link == Link::Stay || (link == Link::Break && near(run))));
+            if same_run && let Some(run) = runs.last_mut() {
+                run.least = run.least.min(progress);
+                run.most = run.most.max(progress);
+                run.distances += state.distance;
+                run.count += 1;
+                continue;
+            }
+            if link == Link::Route {
+                let source = self.end(chosen[i - 1].0.way);
+                let mut between = Vec::new();
+                let mut node = self.start(state.way);
+                while node != source
+                    && let Some(&(_, Some(way))) = reaches[&source].get(&node)
+                {
+                    between.push(way);
+                    node = self.start(way);
+                }
+                for &way in between.iter().rev() {
+                    let track = &self.tracks[way.0];
+                    let (middle, _) = track.at(track.length() / 2.0);
+                    let (_, off) = project(middle, observations[i - 1].at, observations[i].at);
+                    self.push(&mut runs, way, off, (0.0, track.length()), true);
+                }
+            }
+            self.push(&mut runs, state.way, state.distance, (progress, progress), link == Link::Route);
+        }
+        self.travelled(runs)
+    }
+
+    /// The runs but those at either end of an unbroken stretch that only touch it at a node.
+    fn travelled(&self, runs: Vec<Run>) -> Vec<Run> {
+        let joined: Vec<bool> = runs.iter().map(|run| run.entered.is_some()).chain([false]).collect();
+        let mut kept: Vec<Run> = Vec::new();
+        let mut start_dropped = false;
+        for (i, mut run) in runs.into_iter().enumerate() {
+            let (first, last) = (!joined[i], !joined[i + 1]);
+            if first && !last && run.least > self.tracks[run.way.0].length() - TRAVELLED_M {
+                start_dropped = true;
+                continue;
+            }
+            if last && !first && run.most < TRAVELLED_M {
+                continue;
+            }
+            if std::mem::take(&mut start_dropped) {
+                run.entered = None;
+            }
+            kept.push(run);
+        }
+        kept
+    }
+
+    /// Adds a run; `joined` when it carries on from the last one through a junction.
+    fn push(&self, runs: &mut Vec<Run>, way: Way, distance: f64, (least, most): (f64, f64), joined: bool) {
+        let entered = runs.last().filter(|_| joined).map(|last| (self.start(way), self.turn(last.way, way)));
+        runs.push(Run { way, distances: distance, count: 1, least, most, entered });
+    }
+
+    /// The turn from the end of one way to the start of the next.
+    fn turn(&self, from: Way, to: Way) -> Turn {
+        // the direction travelled between `HEADING_M` from the node and the node
+        let heading = |(track, forward): Way, leaving: bool| {
+            let t = &self.tracks[track];
+            let step = HEADING_M.min(t.length());
+            let (a, b) = if forward == leaving { (0.0, step) } else { (t.length(), t.length() - step) };
+            let (near, far) = (t.at(a).0, t.at(b).0);
+            if leaving { (far.0 - near.0, far.1 - near.1) } else { (near.0 - far.0, near.1 - far.1) }
+        };
+        let (a, b) = (heading(from, false), heading(to, true));
+        let degrees = (a.0 * b.1 - a.1 * b.0).atan2(a.0 * b.0 + a.1 * b.1).to_degrees();
+        match degrees {
+            d if d.abs() < 30.0 => Turn::Straight,
+            d if d.abs() > 150.0 => Turn::UTurn,
+            d if d > 0.0 => Turn::Left,
+            _ => Turn::Right,
+        }
+    }
+
+    /// Each stop on a run of the path, the runs taken in the order the stops are called at; and the stops left over.
+    fn match_stops(
+        &self,
+        called: &[(&Arc<str>, Option<Xy>)],
+        runs: &[Run],
+        left_hand: bool,
+        street_stops: &BTreeMap<RoadId, Vec<street::Stop>>,
+    ) -> (Vec<StopMatch>, Vec<Arc<str>>) {
+        let curb = if left_hand { Side::Left } else { Side::Right };
+        // for each stop, the runs it may be on: the run, the place and the side
+        let places: Vec<Vec<(usize, Hit, Side)>> = called
+            .iter()
+            .map(|&(_, at)| {
+                let Some(at) = at else { return Vec::new() };
+                let near = self.near(at);
+                runs.iter()
+                    .enumerate()
+                    .filter_map(|(k, run)| {
+                        let (track, forward) = run.way;
+                        let hit = *near.iter().find(|hit| hit.track == track)?;
+                        let (on, (dx, dy)) = self.tracks[track].at(hit.s);
+                        let left = dx * (at.1 - on.1) - dy * (at.0 - on.0) > 0.0;
+                        Some((k, hit, if left == forward { Side::Left } else { Side::Right }))
+                    })
+                    .collect()
+            })
+            .collect();
+
+        let chosen = in_order(&places, curb);
+        let mut matches = Vec::new();
+        let mut unmatched = Vec::new();
+        for ((&(id, _), places), chosen) in called.iter().zip(&places).zip(chosen) {
+            let Some(choice) = chosen else {
+                unmatched.push(id.clone());
+                continue;
+            };
+            let (k, hit, side) = places[choice];
+            let (track, forward) = runs[k].way;
+            let road = self.tracks[track].id;
+            let of_road = if forward { side } else { opposite(side) };
+            let street_stop = street_stops.get(&road).and_then(|theirs| stop_at(theirs, of_road, hit.s));
+            matches.push(StopMatch { stop_id: id.clone(), road, side, street_stop, distance_m: hit.distance });
+        }
+        (matches, unmatched)
+    }
+}
+
+fn opposite(side: Side) -> Side {
+    match side {
+        Side::Left => Side::Right,
+        Side::Right => Side::Left,
+    }
+}
+
+/// For each stop, which of its places it takes: those that are nearest in all, while the runs they are on only move
+/// forward from one stop to the next. `None` for a stop with no place.
+fn in_order(places: &[Vec<(usize, Hit, Side)>], curb: Side) -> Vec<Option<usize>> {
+    let cost = |&(_, hit, side): &(usize, Hit, Side)| hit.distance + if side == curb { 0.0 } else { FAR_CURB_M };
+    // for each stop with places: its position, and for each place the least cost to it and the place before
+    let mut rows: Vec<(usize, Vec<(f64, usize)>)> = Vec::new();
+    for (i, here) in places.iter().enumerate().filter(|(_, p)| !p.is_empty()) {
+        let row = here
+            .iter()
+            .map(|place| {
+                let before = rows.last().and_then(|(previous, row)| {
+                    row.iter()
+                        .enumerate()
+                        .map(|(j, &(so_far, _))| (so_far + if places[*previous][j].0 > place.0 { BACKWARDS_M } else { 0.0 }, j))
+                        .min_by(|a, b| a.0.total_cmp(&b.0))
+                });
+                let (so_far, j) = before.unwrap_or((0.0, 0));
+                (so_far + cost(place), j)
+            })
+            .collect();
+        rows.push((i, row));
+    }
+
+    let mut chosen = vec![None; places.len()];
+    let mut at = rows.last().and_then(|(_, row)| (0..row.len()).min_by(|&a, &b| row[a].0.total_cmp(&row[b].0))).unwrap_or(0);
+    for (i, row) in rows.iter().rev() {
+        chosen[*i] = Some(at);
+        at = row[at].1;
+    }
+    chosen
+}
+
+/// The position in `theirs` of the stop on `side` whose span is nearest to `s` metres along the road, if one is near.
+fn stop_at(theirs: &[street::Stop], side: Side, s: f64) -> Option<usize> {
+    let gap = |stop: &street::Stop| {
+        let (from, to) = (f64::from(stop.from_mm) / 1_000.0, f64::from(stop.to_mm()) / 1_000.0);
+        (from - s).max(s - to).max(0.0)
+    };
+    theirs
+        .iter()
+        .enumerate()
+        .filter(|(_, stop)| stop.side == side && gap(stop) <= STREET_STOP_M)
+        .min_by(|a, b| gap(a.1).total_cmp(&gap(b.1)))
+        .map(|(i, _)| i)
 }
 
 #[cfg(test)]
