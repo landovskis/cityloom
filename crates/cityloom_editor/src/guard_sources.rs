@@ -1,8 +1,8 @@
 //! What the guards read: the `.rs` files of every editor crate, each by its path under its crate's `src/`, so a guard
 //! says the same of a file whichever crate holds it, and a slice split between crates is one slice.
 //!
-//! An editor crate is one whose `Cargo.toml` has `editor = true` under `[package.metadata.cityloom]`. `CRATES` names
-//! them, and a test holds it to the manifests.
+//! `CRATES` names the editor's crates, and a test holds it to `EDITOR_CRATES` of `bazel/slices.bzl`, which the Bazel
+//! macros hold to the crate rules.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -106,69 +106,67 @@ pub(crate) mod tests {
     use super::*;
     use crate::dependency_guard::ORDER;
 
-    /// Whether a `Cargo.toml` marks its crate as part of the editor.
-    fn marks_an_editor_crate(manifest: &str) -> bool {
-        let mut lines = manifest.lines().map(str::trim).skip_while(|line| *line != "[package.metadata.cityloom]").skip(1);
-        lines.by_ref().take_while(|line| !line.starts_with('[')).any(|line| line.split_whitespace().collect::<String>() == "editor=true")
-    }
-
-    /// Each crate under `dir`, the workspace's `crates/`: its folder's name, its folder and its manifest. A folder with no
-    /// manifest of its own groups crates (`crates/streets/`).
-    pub(crate) fn crates_under(dir: &Path) -> Vec<(String, PathBuf, String)> {
+    /// Each crate under `dir`, the workspace's `crates/`: its folder's name and its folder. A crate is a folder with a
+    /// `BUILD.bazel`; one without groups crates (`crates/streets/`).
+    fn crates_under(dir: &Path) -> Vec<(String, PathBuf)> {
         let mut out = Vec::new();
         for entry in std::fs::read_dir(dir).into_iter().flatten() {
             let krate = entry.unwrap().path();
-            match std::fs::read_to_string(krate.join("Cargo.toml")) {
-                Ok(manifest) => out.push((krate.file_name().unwrap().to_str().unwrap().to_string(), krate, manifest)),
-                Err(_) if krate.is_dir() => out.extend(crates_under(&krate)),
-                Err(_) => {}
+            if krate.join("BUILD.bazel").is_file() {
+                out.push((krate.file_name().unwrap().to_str().unwrap().to_string(), krate));
+            } else if krate.is_dir() {
+                out.extend(crates_under(&krate));
             }
         }
         out
     }
 
+    /// The strings of the list that `text`, a `.bzl` file, gives `name` at its top level: one string to a line, as
+    /// buildifier writes them.
+    fn starlark_list(text: &str, name: &str) -> Vec<String> {
+        let opening = format!("{name} = [");
+        let mut lines = text.lines().skip_while(|line| *line != opening);
+        assert!(lines.next().is_some(), "no list {name}");
+        let mut out = Vec::new();
+        for line in lines.map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')) {
+            if line == "]" {
+                return out;
+            }
+            let item = line.strip_suffix(',').unwrap_or(line);
+            let item = item.strip_prefix('"').and_then(|item| item.strip_suffix('"'));
+            out.push(item.unwrap_or_else(|| panic!("{name}: cannot read the line {line}")).to_string());
+        }
+        panic!("the list {name} does not end");
+    }
+
+    /// `bazel/slices.bzl`, the rules of which crate may depend on which.
+    fn slices_bzl() -> String {
+        let path = crates_dir().join("../bazel/slices.bzl");
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    }
+
     #[test]
     fn the_guards_see_every_editor_crate() {
-        let mut marked: Vec<String> =
-            crates_under(&crates_dir()).into_iter().filter(|(_, _, manifest)| marks_an_editor_crate(manifest)).map(|(name, ..)| name).collect();
-        marked.sort();
-        let mut listed = CRATES.to_vec();
-        listed.sort_unstable();
-        assert_eq!(listed, marked, "CRATES against the crates of crates/ whose Cargo.toml marks them");
+        assert_eq!(CRATES, starlark_list(&slices_bzl(), "EDITOR_CRATES"), "CRATES against EDITOR_CRATES of bazel/slices.bzl");
         let sources = sources();
         assert!(sources.len() >= 344, "only {} files of the editor crates are read", sources.len());
     }
 
     #[test]
-    fn a_manifest_marks_its_crate_only_in_its_own_table() {
-        assert!(marks_an_editor_crate("[package]\nname = \"a\"\n\n[package.metadata.cityloom]\neditor = true\n\n[dependencies]\n"));
-        for manifest in ["", "[package.metadata.cityloom]\neditor = false\n", "[package.metadata.cityloom]\n[features]\neditor = true\n", "editor = true\n"] {
-            assert!(!marks_an_editor_crate(manifest), "{manifest}");
-        }
+    fn the_crate_rules_rank_the_slices_as_the_guards_do() {
+        assert_eq!(ORDER, starlark_list(&slices_bzl(), "ORDER"), "ORDER of dependency_guard.rs against that of bazel/slices.bzl");
     }
 
-    /// Whether `manifest` depends on the crate `name`, other than for its tests: in a table of dependencies or of the
-    /// build's, a target's included, by its key or its `package`, or in a table of its own.
-    fn depends_on(manifest: &str, name: &str) -> bool {
-        let renamed = format!("package=\"{name}\"");
-        let mut dependencies = false;
-        let mut of_one = false;
-        manifest.lines().map(str::trim).filter(|line| !line.starts_with('#')).any(|line| {
-            let squeezed: String = line.split_whitespace().collect();
-            if let Some(header) = squeezed.strip_prefix('[') {
-                let header = header.split(']').next().unwrap_or_default();
-                let (table, one) = match header.split_once("dependencies.") {
-                    Some((before, one)) => (format!("{before}dependencies"), Some(one.trim_matches(['"', '\'']))),
-                    None => (header.to_string(), None),
-                };
-                let counted = ["dependencies", "build-dependencies"].iter().any(|kind| table == *kind || table.ends_with(&format!(".{kind}")));
-                dependencies = counted && one.is_none();
-                of_one = counted && one.is_some();
-                return counted && one == Some(name);
-            }
-            let key = squeezed.split(['=', '.']).next().unwrap_or_default().trim_matches(['"', '\'']);
-            dependencies && key == name || (dependencies || of_one) && squeezed.contains(&renamed)
-        })
+    #[test]
+    fn a_list_of_a_bzl_file_is_read_line_by_line() {
+        let text = "\"\"\"ORDER = [\"\"\"\nOTHER = [\n    \"c\",\n]\nORDER = [\n    # \"not this\"\n    \"a\",\n\n    \"b\"\n]\n";
+        assert_eq!(starlark_list(text, "ORDER"), ["a", "b"]);
+    }
+
+    #[test]
+    #[should_panic(expected = "cannot read the line")]
+    fn a_list_written_otherwise_is_a_panic() {
+        starlark_list("ORDER = [\n    \"a\", \"b\",\n    other,\n]\n", "ORDER");
     }
 
     /// Whether the crate name `name` is the kernel's or a slice's: `cityloom_shared`, or `cityloom_<slice in ORDER>`, a
@@ -177,28 +175,17 @@ pub(crate) mod tests {
         name.replace('-', "_").strip_prefix("cityloom_").is_some_and(|slice| slice == "shared" || ORDER.contains(&slice))
     }
 
-    /// The crates under `dir` that are not marked as the editor's but look it: named as the kernel's or a slice's crate
-    /// is, by folder or package, with words of their own (`src/*/i18n/`), or depending on a marked one other than for
-    /// their tests. Sorted.
-    ///
-    /// A dependency for the tests does not count: `cityloom_streetmodel_builder` has one on the editor, to hold what it imports to
-    /// what the editor reads, and is no part of the editor. Were it to need the editor to build, it would be listed here.
-    fn unmarked_editor_crates(dir: &Path) -> Vec<String> {
+    /// The crates under `dir` that are not among the editor's `editors` but look it: named as the kernel's or a slice's
+    /// crate is, or with words of their own (`src/*/i18n/`). Sorted. One that depends on an editor crate is refused by
+    /// Bazel (bazel/slices.bzl).
+    fn unmarked_editor_crates(dir: &Path, editors: &[&str]) -> Vec<String> {
         let entries = |dir: &Path| std::fs::read_dir(dir).into_iter().flatten().map(|entry| entry.unwrap().path());
-        let manifests = crates_under(dir);
-        let marked: Vec<&str> = manifests.iter().filter(|(_, _, manifest)| marks_an_editor_crate(manifest)).map(|(name, ..)| name.as_str()).collect();
-        let mut unmarked: Vec<String> = manifests
-            .iter()
-            .filter(|(name, krate, manifest)| {
-                let package = toml::from_str::<toml::Table>(manifest).ok();
-                let package = package.as_ref().and_then(|manifest| manifest.get("package")?.get("name")?.as_str());
-                !marked.contains(&name.as_str())
-                    && (is_the_editor_s_name(name)
-                        || package.is_some_and(is_the_editor_s_name)
-                        || entries(&krate.join("src")).any(|slice| slice.join("i18n").is_dir())
-                        || marked.iter().any(|editor| depends_on(manifest, editor)))
+        let mut unmarked: Vec<String> = crates_under(dir)
+            .into_iter()
+            .filter(|(name, krate)| {
+                !editors.contains(&name.as_str()) && (is_the_editor_s_name(name) || entries(&krate.join("src")).any(|slice| slice.join("i18n").is_dir()))
             })
-            .map(|(name, ..)| name.clone())
+            .map(|(name, _)| name)
             .collect();
         unmarked.sort();
         unmarked
@@ -206,55 +193,25 @@ pub(crate) mod tests {
 
     #[test]
     fn no_crate_that_is_part_of_the_editor_goes_unmarked() {
-        assert_eq!(unmarked_editor_crates(&crates_dir()), Vec::<String>::new(), "mark these with `editor = true` and add them to CRATES");
+        assert_eq!(unmarked_editor_crates(&crates_dir(), CRATES), Vec::<String>::new(), "add these to CRATES and to EDITOR_CRATES of bazel/slices.bzl");
     }
 
     #[test]
-    fn a_dependency_outside_the_tests_is_one_however_it_is_written() {
-        for manifest in [
-            "[dependencies]\ncityloom_editor = { path = \"../cityloom_editor\" }\n",
-            "[dependencies]\ncityloom_editor.workspace = true\n",
-            "[dependencies]\neditor = { package = \"cityloom_editor\", path = \"../cityloom_editor\" }\n",
-            "[dependencies.cityloom_editor]\npath = \"../cityloom_editor\"\n",
-            "[build-dependencies]\ncityloom_editor = \"1\"\n",
-            "[target.'cfg(unix)'.dependencies]\ncityloom_editor = \"1\"\n",
-        ] {
-            assert!(depends_on(manifest, "cityloom_editor"), "{manifest}");
-        }
-        for manifest in [
-            "[package]\nname = \"cityloom_editor\"\n",
-            "[dev-dependencies]\ncityloom_editor = \"1\"\n",
-            "[dev-dependencies.cityloom_editor]\npath = \"..\"\n",
-            "[target.'cfg(unix)'.dev-dependencies]\ncityloom_editor = \"1\"\n",
-            "[dependencies]\ncityloom_editor_extra = \"1\"\n# cityloom_editor = \"1\"\n",
-        ] {
-            assert!(!depends_on(manifest, "cityloom_editor"), "{manifest}");
-        }
-    }
-
-    #[test]
-    fn an_unmarked_crate_with_words_or_on_an_editor_crate_is_found() {
-        let marked = "[package.metadata.cityloom]\neditor = true\n";
-        let user = "[dependencies]\ncityloom_editor = { path = \"../cityloom_editor\" }\n";
-        let tester = "[dev-dependencies]\ncityloom_editor = { path = \"../cityloom_editor\" }\n";
+    fn an_unmarked_crate_with_words_is_found() {
         let dir = crates_with(
             "unmarked",
             &[
-                ("cityloom_editor/Cargo.toml", marked),
+                ("cityloom_editor/BUILD.bazel", ""),
                 ("cityloom_editor/src/street/i18n/en.ftl", ""),
-                ("cityloom_records/Cargo.toml", &format!("{marked}{user}")),
-                ("worded/Cargo.toml", ""),
+                ("worded/BUILD.bazel", ""),
                 ("worded/src/sync/i18n/en.ftl", ""),
-                ("dependent/Cargo.toml", user),
-                ("tester/Cargo.toml", tester),
-                ("tester/src/sync/store.rs", ""),
-                ("group/deep_dependent/Cargo.toml", user),
-                ("group/deep_worded/Cargo.toml", ""),
+                ("wordless/BUILD.bazel", ""),
+                ("wordless/src/sync/store.rs", ""),
+                ("group/deep_worded/BUILD.bazel", ""),
                 ("group/deep_worded/src/sync/i18n/en.ftl", ""),
-                ("group/deep_tester/Cargo.toml", tester),
             ],
         );
-        assert_eq!(unmarked_editor_crates(&dir), ["deep_dependent", "deep_worded", "dependent", "worded"]);
+        assert_eq!(unmarked_editor_crates(&dir, &["cityloom_editor"]), ["deep_worded", "worded"]);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -315,25 +272,21 @@ pub(crate) mod tests {
 
     #[test]
     fn a_crate_named_for_the_kernel_or_a_slice_is_part_of_the_editor() {
-        let marked = "[package.metadata.cityloom]\neditor = true\n";
-        let dir = crates_with(
-            "named",
-            &[
-                ("cityloom_shared/Cargo.toml", ""),
-                ("cityloom_street/Cargo.toml", "[package]\nname = \"cityloom_street\"\n"),
-                ("cityloom_city/Cargo.toml", marked),
-                ("group/cityloom_map/Cargo.toml", ""),
-                ("renamed/Cargo.toml", "[package]\nname = \"cityloom_sync\"\n"),
-                ("cityloom_report/Cargo.toml", "[package]\nname = \"cityloom_report\"\n"),
-                ("cityloom_streetmodel_builder/Cargo.toml", ""),
-                ("street/Cargo.toml", ""),
-                ("cityloom-junction/Cargo.toml", ""),
-                ("hyphenated/Cargo.toml", "[package]\nname = \"cityloom-timeline\"\n"),
-                ("cityloom-report/Cargo.toml", ""),
-            ],
-        );
-        let expected = ["cityloom-junction", "cityloom_map", "cityloom_shared", "cityloom_street", "hyphenated", "renamed"];
-        assert_eq!(unmarked_editor_crates(&dir), expected);
+        let names = [
+            "cityloom_shared",
+            "cityloom_street",
+            "cityloom_city",
+            "group/cityloom_map",
+            "cityloom_report",
+            "cityloom_streetmodel_builder",
+            "street",
+            "cityloom-junction",
+            "cityloom-report",
+        ];
+        let files: Vec<String> = names.iter().map(|name| format!("{name}/BUILD.bazel")).collect();
+        let dir = crates_with("named", &files.iter().map(|file| (file.as_str(), "")).collect::<Vec<_>>());
+        let expected = ["cityloom-junction", "cityloom_map", "cityloom_shared", "cityloom_street"];
+        assert_eq!(unmarked_editor_crates(&dir, &["cityloom_city"]), expected);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

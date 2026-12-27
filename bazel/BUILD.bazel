@@ -1,6 +1,16 @@
 load("@rules_rust_wasm_bindgen//:defs.bzl", "rust_wasm_bindgen_toolchain")
+load(":slices_test.bzl", "slices_test_suite")
 
 # The package of the repository's own Bazel rules.
+
+# The rules of which crate may depend on which (slices.bzl).
+slices_test_suite(name = "all")
+
+# The editor's guards hold their lists to these (guard_sources.rs).
+exports_files(
+    ["slices.bzl"],
+    visibility = ["//crates/cityloom_editor:__pkg__"],
+)
 
 # wasm-bindgen as MODULE.bazel fetches it, for each host that builds. MODULE.bazel registers these.
 [

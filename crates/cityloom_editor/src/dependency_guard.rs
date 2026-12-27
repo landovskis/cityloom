@@ -92,7 +92,8 @@ const SLICES: &[&str] = &[
     "timeline",
 ];
 
-/// The slices, lowest first: each is to be a crate that uses only those before it, and `shared`.
+/// The slices, lowest first: each is to be a crate that uses only those before it, and `shared`. `bazel/slices.bzl` holds
+/// their crates to it, with its own copy of this list, which `guard_sources` holds equal.
 pub(crate) const ORDER: &[&str] = &[
     "sync",
     "standards",

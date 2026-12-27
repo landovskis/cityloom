@@ -1,0 +1,272 @@
+"""Which of the editor's crates may depend on which, and what only the tests may use. The macros of crate.bzl fail on a
+break, so the package does not load; slices_test.bzl holds the rules.
+
+A slice's crate depends on another's only where DEPENDS lists it, with the reason, and never on one that is not before it
+in ORDER. `cityloom_shared` is under all of them: any may depend on it, and it depends on none. `cityloom_editor`, the
+composition root, is over all of them and may depend on any. A dependency for the tests is held as any other is, except
+a crate's on itself. No other crate may depend on an editor crate, but for its tests.
+
+A crate's `testing` library opens what it keeps private, and Leptos's `ssr`, which the hub `crates` has, puts a server's
+rendering in what is shipped. So a library or program takes a `testing` library only if it is one itself, and what is
+shipped, the `web` and `server` targets, takes only `web` and `server` targets of this repository and the third-party
+crates of its own hub. scripts/ci/bazel_complete.py holds those hubs to naming neither feature.
+"""
+
+# The slices, lowest first, as dependency_guard.rs has them (guard_sources.rs holds the two equal).
+ORDER = [
+    "sync",
+    "standards",
+    "shell",
+    "street",
+    "junction",
+    "city",
+    "restriction",
+    "presentation",
+    "timeline",
+    "place",
+    "project",
+    "archive",
+    "share",
+    "account",
+    "map",
+]
+
+# The crates the editor is made of, as guard_sources.rs has them (it holds the two equal).
+EDITOR_CRATES = [
+    "cityloom_editor",
+    "cityloom_shared",
+    "cityloom_sync",
+    "cityloom_standards",
+    "cityloom_shell",
+    "cityloom_street",
+    "cityloom_junction",
+    "cityloom_city",
+    "cityloom_restriction",
+    "cityloom_presentation",
+    "cityloom_timeline",
+    "cityloom_place",
+    "cityloom_project",
+    "cityloom_archive",
+    "cityloom_share",
+    "cityloom_account",
+    "cityloom_map",
+]
+
+# The dependencies between the slices' crates, by slice names: the crate's, then each it may use, with why.
+DEPENDS = {
+    "shell": {
+        "sync": "The shell builds the sync's view-model over the record sources it is handed.",
+    },
+    "standards": {
+        "sync": "A project's standards profile is a record that syncs: it is marked, and the sync reads it through `records`.",
+    },
+    "street": {
+        "shell": "The street page mounts the shell around itself, and its view-model is the shell's target.",
+        "standards": "A street's checks, and the widths its pieces may take, follow the figures of the standards in force.",
+        "sync": "The street's view-model reloads a street that a sync has changed.",
+    },
+    "junction": {
+        "shell": "The junction page mounts the shell around itself, and its view-model is the shell's target.",
+        "standards": "A junction's checks follow the figures of the standards in force.",
+        "street": "A junction is made of the streets that meet at it: its model reads each arm's street.",
+        "sync": "The junction's view-model reloads a junction that a sync has changed.",
+    },
+    "city": {
+        "junction": "A city keeps its junctions' designs, and its binding is the junction page's home.",
+        "standards": "A city's junctions are laid out by the built-in figures, whatever the profile in force.",
+        "street": "A city keeps its streets' designs, and its binding is the street page's home.",
+        "sync": "A city's edits are records that sync: each is marked, and the sync reads them through `records`.",
+    },
+    "restriction": {
+        "city": "A rule checks the streets of the city, placed by the city's projection.",
+        "street": "A rule checks each street's design, and is the street page's check of the areas a street lies in.",
+        "sync": "A rule is a record that syncs: it is marked, and the sync reads it through `records`.",
+    },
+    "presentation": {
+        "city": "A step is a street or a junction of the city, named and drawn from it.",
+        "junction": "A junction step shows the junction's figure.",
+        "street": "A street step shows the street's figures where no map can be drawn, and words its pieces.",
+        "sync": "The presentation and its photos are records that sync: each is marked, and the sync reads them through `records`.",
+    },
+    "timeline": {
+        "city": "A milestone is a snapshot of the city's edits, read from their store and restored to it.",
+        "restriction": "A milestone holds the rules as well as the designs.",
+        "standards": "A milestone records the standards profile it was made under.",
+        "sync": "Milestones are records that sync: each is marked, and the sync reads them through `records`.",
+    },
+    "place": {
+        "city": "The roads got for a place are kept in the city's store.",
+    },
+    "project": {
+        "city": "A project's area, streets and edits are the city's documents: the project lists them, moves and deletes them.",
+        "place": "A new project's place is chosen from those the place slice finds, and its roads are got through that slice's loader.",
+        "presentation": "A project's presentation is among its records, which deleting it blanks and a copy takes.",
+        "restriction": "A project's rules are among its records.",
+        "shell": "The projects are what the shell asks about the page's own: they implement its port.",
+        "standards": "A project's standards profile is one of its records.",
+        "sync": "Projects are records that sync: each is marked, and the sync reads them through `records`.",
+        "timeline": "A project's milestones are among its records.",
+    },
+    "archive": {
+        "city": "An archive carries the city's edits, and is read into its store.",
+        "presentation": "A presentation and its photos travel with the design.",
+        "project": "The archive is of the project the page is opened in, whose record names its area.",
+        "restriction": "An archive carries the rules with the designs.",
+        "shell": "The archive is what the shell's Share menu exports with: it implements the shell's port.",
+        "standards": "A project's standards profile travels with its design.",
+        "sync": "What an import writes is marked to sync.",
+    },
+    "share": {
+        "archive": "A shared design is read as an archive's edits and rules are.",
+        "city": "A shared design carries the city's edits.",
+        "presentation": "A presentation and its photos travel with the design.",
+        "project": "A shared design opens as a copy the project slice keeps, and a project's links end before it does.",
+        "restriction": "A shared design carries the rules with the designs.",
+        "standards": "A project's standards profile travels with its design.",
+        "sync": "A link's times are stamped as the sync's are.",
+    },
+    "account": {
+        "archive": "The account page mounts the archive panel.",
+        "shell": "The account page mounts the shell around itself.",
+        "sync": "The account's choice of where the work is kept starts and stops the sync, through its hub.",
+    },
+    "map": {
+        "city": "The map draws the city, and reaches its documents and projection.",
+        "junction": "The map words the junctions' checks, and its report draws the junctions' figures.",
+        "place": "The map page asks for the roads around its place, and shows why there are none.",
+        "presentation": "The presentation's plan is painted as the map draws a place: the map implements the port.",
+        "project": "The map asks which project a page is opened in, and that project's area.",
+        "restriction": "The map declares the area rules, draws their outlines and tints the streets that break them.",
+        "shell": "The map page mounts the shell around itself, and its view-model is the shell's target.",
+        "standards": "The map activates the standards profile and judges designs by it.",
+        "street": "The map words the streets' checks, and its report draws the streets' figures.",
+    },
+}
+
+# The targets of a crate of crates/ that another may depend on.
+_LIBRARIES = ["lib", "web", "server", "testing"]
+
+# The hubs of what is shipped, each with the name of the targets built from it.
+_SHIPPED = {
+    "crates_web": "web",
+    "crates_server": "server",
+}
+
+def _parsed(label, own):
+    """The crate of crates/ that `label` is in, `own` for a label of its own package, and the target; None outside."""
+    path = label.lstrip("@")
+    if not path.startswith("//"):
+        # "@hub//:name" is a third-party crate's.
+        return None if "//" in path else (own, path.removeprefix(":"))
+    package, _, target = path[2:].partition(":")
+    if not package.startswith("crates/"):
+        return None
+    crate = package.split("/")[-1]
+    return (crate, target or crate)
+
+def _crates_of(labels, own):
+    """The crates of crates/ that `labels` are in, each once, in their order."""
+    found = {}
+    for label in labels:
+        parsed = _parsed(label, own)
+        if parsed:
+            found[parsed[0]] = True
+    return found.keys()
+
+def _rank(crate):
+    """Where the crate is in the order of the crates, `cityloom_shared` under every slice and `cityloom_editor` over
+    them; a name that is none of these has no place."""
+    if not crate.startswith("cityloom_"):
+        return None
+    name = crate.removeprefix("cityloom_")
+    if name == "shared":
+        return 0
+    if name == "editor":
+        return len(ORDER) + 1
+    return ORDER.index(name) + 1 if name in ORDER else None
+
+def editor_faults(crate, deps, dev_deps, depends = DEPENDS, editors = EDITOR_CRATES, unused = False):
+    """What is wrong with the dependencies of a crate of crates/ on its others, by the slices' rules.
+
+    Args:
+        crate: Its folder's name.
+        deps: The labels of what its library or program depends on.
+        dev_deps: Those of what only its tests do.
+        depends: The listed dependencies.
+        editors: The crates the editor is made of.
+        unused: Whether these are all its dependencies, so that a listed pair none of them uses is a fault.
+
+    Returns:
+        The faults, as strings.
+    """
+    if crate not in editors:
+        return [
+            "{}: depends on {}, an editor crate".format(crate, on)
+            for on in _crates_of(deps, crate)
+            if on in editors
+        ]
+    rank = _rank(crate)
+    if rank == None:
+        return ["{}: not named for a slice of ORDER, shared or editor".format(crate)]
+    of = crate.removeprefix("cityloom_")
+    listed = depends.get(of, {})
+    used = {}
+    faults = []
+    for on_crate in _crates_of(deps + dev_deps, crate):
+        below = _rank(on_crate)
+        if below == None or on_crate == crate or of == "editor":
+            continue
+        on = on_crate.removeprefix("cityloom_")
+        if of == "shared":
+            faults.append("{}: depends on {}, and depends on no slice".format(crate, on_crate))
+        elif below >= rank:
+            faults.append("{}: depends on {}, which is not below it".format(crate, on_crate))
+        elif on != "shared":
+            used[on] = True
+            if on not in listed:
+                faults.append("{}: depends on {}, which DEPENDS does not list".format(crate, on_crate))
+    for on, why in listed.items():
+        if not why.strip():
+            faults.append("DEPENDS: {} on {} gives no reason".format(of, on))
+        if unused and on not in used:
+            faults.append("DEPENDS: {} on {} is used by no target".format(of, on))
+    return faults
+
+def target_faults(name, crate, crate_name, hub, crate_features, deps):
+    """What is wrong with a library or program of a crate of crates/, whichever crate it is.
+
+    Args:
+        name: The target.
+        crate: Its crate's folder's name.
+        crate_name: The crate's name, as the code has it.
+        hub: The repository its third-party crates come from.
+        crate_features: Its own features.
+        deps: Its `deps`: the crates of crates/.
+
+    Returns:
+        The faults, as strings.
+    """
+    at = "{}:{}".format(crate, name)
+    if type(deps) != "list":
+        return ["{}: cannot read its deps, which are not a list".format(at)]
+    faults = []
+    if crate_name != crate:
+        faults.append("{}: its crate_name is {}, not its folder's name".format(crate, crate_name))
+    shipped = _SHIPPED.get(hub)
+    if name in _SHIPPED.values() and shipped != name:
+        faults.append("{}: is built with the hub {}, not crates_{}".format(at, hub, name))
+    if name != "testing" and "testing" in crate_features:
+        faults.append("{}: turns on its testing feature, which only the `testing` library may".format(at))
+    if shipped and "ssr" in crate_features:
+        faults.append("{}: turns on its ssr feature".format(at))
+    for label in deps:
+        parsed = _parsed(label, crate)
+        if shipped and label.startswith("@") and not parsed:
+            faults.append("{}: depends on {}: third-party crates are named in `crates`, from its own hub".format(at, label))
+        elif not parsed or parsed[1] not in _LIBRARIES:
+            faults.append("{}: depends on {}, which is not a library of crates/".format(at, label))
+        elif name != "testing" and parsed[1] == "testing":
+            faults.append("{}: depends on {}, which only tests and `testing` libraries may".format(at, label))
+        elif shipped and parsed[1] != shipped:
+            faults.append("{}: depends on {}, which is not a `{}` target".format(at, label, shipped))
+    return faults

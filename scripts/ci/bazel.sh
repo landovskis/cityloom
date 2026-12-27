@@ -44,6 +44,8 @@ case "$command" in
   tests)
     for folder in ${folders[@]+"${folders[@]}"}; do targets+=("//$folder/..."); done
     [ ${#targets[@]} -gt 0 ] || targets=(//crates/...)
+    # The crate rules' own tests (bazel/slices_test.bzl), which take a moment.
+    targets+=(//bazel:all)
     # `erase`: see .bazelrc.
     bazel test --keep_going --config=erase ${options[@]+"${options[@]}"} "${targets[@]}"
     ;;

@@ -721,9 +721,6 @@ mod i18n_guard;
 mod layout_guard;
 
 #[cfg(test)]
-mod manifest_guard;
-
-#[cfg(test)]
 mod ui_guard;
 
 #[cfg(test)]

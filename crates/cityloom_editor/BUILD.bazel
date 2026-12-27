@@ -17,7 +17,6 @@ _CRATES = [
 _DEV_CRATES = [
     "fluent-syntax",
     "proc-macro2",
-    "toml",
 ]
 
 cityloom_library(
@@ -102,7 +101,7 @@ cityloom_unit_test(
     # guard_sources.rs looks at every crate of crates/: a new one is listed here, or its check does not see it.
     data = glob(["src/**"]) + [
         ":guard_inputs",
-        "//:Cargo.toml",
+        "//bazel:slices.bzl",
         "//:cities",
         "//:web_pages",
         "//crates/cityloom_junction:guard_inputs",

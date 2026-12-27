@@ -17,8 +17,7 @@ serde = "1.0.230"
 serde_json = "1.0.157"
 toml = { version = "1.2.3", default-features = false }
 unic-langid = "0.9.6"
-# `cityloom_editor` keeps a line of its own, which `justfile` and `scripts/ci/image_versions.py` read:
-# `manifest_guard.rs` holds the two equal.
+# `cityloom_editor` keeps a line of its own, which `justfile` and `scripts/ci/image_versions.py` read.
 wasm-bindgen = "0.2.130"
 wasm-bindgen-futures = "0.4.80"
 web-sys = "0.3.107"

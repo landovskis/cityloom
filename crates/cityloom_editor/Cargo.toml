@@ -59,5 +59,3 @@ cityloom_street = { path = "../cityloom_street", features = ["testing"] }
 fluent-syntax.workspace = true
 leptos = { workspace = true, features = ["ssr"] }
 proc-macro2 = { version = "1.0.107", features = ["span-locations"] }
-# manifest_guard.rs reads the editor crates' manifests.
-toml = { workspace = true, features = ["parse", "serde", "std"] }

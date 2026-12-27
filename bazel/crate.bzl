@@ -2,34 +2,14 @@
 
 load("@rules_rust//cargo:defs.bzl", "cargo_toml_env_vars")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_shared_library", "rust_test")
+load(":slices.bzl", "EDITOR_CRATES", "editor_faults", "target_faults")
 
 # A third-party crate that the code names otherwise than its package does: its name in the hubs (package_alias in
 # third_party/crates.MODULE.bazel) is the name it is used under.
 _RENAMED = ["design_system_cityloom"]
 
-# The crates the editor is made of (`editor = true` in their manifests). Their tests read each other's words.
-_EDITOR_CRATES = [
-    "cityloom_editor",
-    "cityloom_shared",
-    "cityloom_sync",
-    "cityloom_standards",
-    "cityloom_shell",
-    "cityloom_street",
-    "cityloom_junction",
-    "cityloom_city",
-    "cityloom_restriction",
-    "cityloom_presentation",
-    "cityloom_timeline",
-    "cityloom_place",
-    "cityloom_project",
-    "cityloom_archive",
-    "cityloom_share",
-    "cityloom_account",
-    "cityloom_map",
-]
-
 # What a test that reads every editor crate's words takes as data.
-EDITOR_GUARD_INPUTS = ["//crates/{}:guard_inputs".format(crate) for crate in _EDITOR_CRATES]
+EDITOR_GUARD_INPUTS = ["//crates/{}:guard_inputs".format(crate) for crate in EDITOR_CRATES]
 
 # Files of a crate's src/ that only `cargo test` compiles (their `mod` lines are under #[cfg(test)]).
 _TEST_ONLY = [
@@ -64,8 +44,22 @@ def _aliases(hub, crates):
     """What rustc is told to call those of _RENAMED."""
     return {"@{}//:{}".format(hub, crate): crate for crate in crates if crate in _RENAMED}
 
+def _package_crate():
+    """The folder's name of the package's crate."""
+    return native.package_name().split("/")[-1]
+
+def _check(faults):
+    """Fails the package's loading on a break of the rules of slices.bzl."""
+    if faults:
+        fail("\n".join(["the crate rules (bazel/slices.bzl):"] + faults))
+
 def _crate(name, crate_name, hub, deps, crate_features, crates, proc_macro_crates):
     """The attributes that a library and a binary of a crate of crates/ share."""
+    crate = _package_crate()
+
+    # In this order: the slices' rules cannot read what target_faults refuses.
+    _check(target_faults(name, crate, crate_name, hub, crate_features, deps))
+    _check(editor_faults(crate, deps, []))
 
     # CARGO_PKG_VERSION and the rest of what Cargo tells rustc about the package, so that the version is written once.
     env_vars = name + "_cargo_env"
@@ -113,14 +107,14 @@ def cityloom_library(
         compile_data: What it reads at compile time from outside its src/.
         cdylib: Whether it is linked into a module of its own, as wasm-bindgen reads it, which no crate can depend on.
     """
-    # What the editor's guards read of every crate of crates/ (cityloom_editor/src/guard_sources.rs): its manifest,
-    # and whether it has words of its own.
+    # What the editor's guards read of every crate of crates/ (cityloom_editor/src/guard_sources.rs): its
+    # BUILD.bazel, which makes it a crate, and whether it has words of its own. `shared::testing` reads its manifest.
     if name == "lib":
         native.filegroup(
             name = "guard_inputs",
-            srcs = ["Cargo.toml"] + native.glob(["src/*/i18n/**"], allow_empty = True),
+            srcs = ["BUILD.bazel", "Cargo.toml"] + native.glob(["src/*/i18n/**"], allow_empty = True),
             # The tests of every editor crate read the words too.
-            visibility = ["//crates/{}:__pkg__".format(crate) for crate in _EDITOR_CRATES],
+            visibility = ["//crates/{}:__pkg__".format(crate) for crate in EDITOR_CRATES],
         )
 
     # A file of _TESTING_FEATURE may match a pattern of _TEST_ONLY (a fixtures.rs): it is added back.
@@ -170,6 +164,12 @@ def _test_aliases(library, dev_crates):
     aliases.update(_aliases("crates", dev_crates))
     return aliases
 
+def _check_tests(library, deps, unused = False):
+    """Holds what the tests of `library` depend on, `deps` beside its own, to the slices' rules."""
+
+    # existing_rule gives the third-party crates too, which the rules pass over.
+    _check(editor_faults(_package_crate(), list(library["deps"]), deps, unused = unused))
+
 def _test(
         lib,
         crate_name,
@@ -179,6 +179,7 @@ def _test(
         dev_proc_macro_crates = [],
         rustc_env = {},
         replaced = {},
+        unused = False,
         **kwargs):
     """A test compiled as its library is, with the dev-dependencies as well.
 
@@ -191,11 +192,13 @@ def _test(
         dev_proc_macro_crates: Those of them that are macros.
         rustc_env: What rustc is told beside what the library's is.
         replaced: Dependencies of the library that the test takes another target for: label to label.
+        unused: Whether these are all the crate's tests depend on, so that a listed pair it does not use is a fault.
         **kwargs: The attributes of rust_test.
     """
     library = native.existing_rule(lib.removeprefix(":"))
     if not library:
         fail("{} is not a library of this package declared before its tests".format(lib))
+    _check_tests(library, deps + replaced.values(), unused)
     rust_test(
         aliases = _test_aliases(library, dev_crates + dev_proc_macro_crates),
         compile_data = _list(library["compile_data"]) + compile_data,
@@ -222,6 +225,7 @@ def cityloom_example(name, lib, root, deps = [], dev_crates = [], dev_proc_macro
         dev_proc_macro_crates: Those of them that are macros.
     """
     library = native.existing_rule(lib.removeprefix(":"))
+    _check_tests(library, deps)
     rust_binary(
         name = name,
         # The dev-dependencies are what tests may use, and so is this.
@@ -278,6 +282,8 @@ def cityloom_unit_test(
         dev_proc_macro_crates = dev_proc_macro_crates,
         replaced = replaced,
         env_inherit = env_inherit,
+        # Every editor crate has this test, and it has the dev-dependencies.
+        unused = True,
     )
 
 def cityloom_main_test(name, lib, dev_crates = [], dev_proc_macro_crates = [], size = "medium"):
