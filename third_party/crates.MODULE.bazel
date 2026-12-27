@@ -7,21 +7,15 @@ which the wasm type-check (scripts/ci/bazel.sh) builds; `crates_server` for the 
 
 To add or change a crate, edit its crate.spec and the lists of the BUILD.bazel files that use it, then run
 `CARGO_BAZEL_REPIN=1 bazel mod deps`. And:
-- a crate with two specs, for hubs that ask for different features, has its version in one variable below: change it
-  there;
+- a crate with two specs, for hubs that ask for different features, writes its version in both: keep them the same, and
+  those of the `temporalio-` crates, which are released together. A version is a literal here, never a variable: Renovate
+  (renovate.json) skips a spec whose version it cannot read;
 - `wasm-bindgen` moves together with WASM_BINDGEN in MODULE.bazel, the release of the program that reads its wasm;
 - a crate that the code names otherwise than its package does (`package_alias`) is also named in _RENAMED of
   bazel/crate.bzl, or rustc is not told the name.
 """
 
 crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
-
-# The versions that more than one spec names.
-_LEPTOS = "=0.8.23"
-_SERDE_JSON = "=1.0.157"
-_TEMPORALIO = "=1.4.0"  # the SDK's crates, released together
-_TIME = "=0.3.55"
-_TOKIO = "=1.55.0"
 
 # In the order of the names. A crate that two hubs ask for with the same features is declared once, with both names.
 crate.spec(
@@ -179,7 +173,7 @@ crate.spec(
 )
 crate.spec(
     package = "leptos",
-    version = _LEPTOS,
+    version = "=0.8.23",
     features = [
         "csr",
         "ssr",
@@ -188,7 +182,7 @@ crate.spec(
 )
 crate.spec(
     package = "leptos",
-    version = _LEPTOS,
+    version = "=0.8.23",
     features = ["csr"],
     repositories = ["crates_web"],
 )
@@ -256,7 +250,7 @@ crate.spec(
 )
 crate.spec(
     package = "serde_json",
-    version = _SERDE_JSON,
+    version = "=1.0.157",
     features = [
         "float_roundtrip",
         "raw_value",
@@ -265,7 +259,7 @@ crate.spec(
 )
 crate.spec(
     package = "serde_json",
-    version = _SERDE_JSON,
+    version = "=1.0.157",
     repositories = ["crates_web"],
 )
 crate.spec(
@@ -306,33 +300,33 @@ crate.spec(
 )
 crate.spec(
     package = "temporalio-client",
-    version = _TEMPORALIO,
+    version = "=1.4.0",
     default_features = False,
     features = ["vendored-protox"],
     repositories = ["crates", "crates_server"],
 )
 crate.spec(
     package = "temporalio-common",
-    version = _TEMPORALIO,
+    version = "=1.4.0",
     default_features = False,
     repositories = ["crates", "crates_server"],
 )
 crate.spec(
     package = "temporalio-macros",
-    version = _TEMPORALIO,
+    version = "=1.4.0",
     default_features = False,
     repositories = ["crates", "crates_server"],
 )
 crate.spec(
     package = "temporalio-sdk",
-    version = _TEMPORALIO,
+    version = "=1.4.0",
     default_features = False,
     features = ["testing"],
     repositories = ["crates"],
 )
 crate.spec(
     package = "temporalio-sdk",
-    version = _TEMPORALIO,
+    version = "=1.4.0",
     default_features = False,
     repositories = ["crates_server"],
 )
@@ -343,7 +337,7 @@ crate.spec(
 )
 crate.spec(
     package = "time",
-    version = _TIME,
+    version = "=0.3.55",
     features = [
         "formatting",
         "macros",
@@ -353,12 +347,12 @@ crate.spec(
 )
 crate.spec(
     package = "time",
-    version = _TIME,
+    version = "=0.3.55",
     repositories = ["crates_web"],
 )
 crate.spec(
     package = "tokio",
-    version = _TOKIO,
+    version = "=1.55.0",
     features = [
         "fs",
         "io-util",
@@ -375,7 +369,7 @@ crate.spec(
 )
 crate.spec(
     package = "tokio",
-    version = _TOKIO,
+    version = "=1.55.0",
     features = [
         "fs",
         "io-util",

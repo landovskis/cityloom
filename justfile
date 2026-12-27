@@ -9,6 +9,23 @@ setup:
     npm ci
     cd tests/e2e && npm ci && npx playwright install chromium
 
+# Resolve the third-party crates again, after an edit of third_party/crates.MODULE.bazel or a Renovate pull request: commit what changes (third_party/*.lock, MODULE.bazel.lock). With a crate (`just repin serde`, or `serde@1.0.0`), `cargo update --package` it in the hubs that have it, and leave the others.
+repin crate="":
+    #!/usr/bin/env sh
+    set -eu
+    crate={{quote(crate)}}
+    if [ -z "$crate" ]; then
+        CARGO_BAZEL_REPIN=1 exec bazel mod deps
+    fi
+    # A hub is named as its lock file, and Cargo fails on a package it does not have.
+    hubs=$(grep -lx "name = \"${crate%%@*}\"" third_party/*.lock | sed 's|.*/||; s|\.lock$||' | paste -s -d , -)
+    [ -n "$hubs" ] || { echo "no hub in third_party/ has the crate ${crate%%@*}" >&2; exit 1; }
+    CARGO_BAZEL_REPIN="$crate" CARGO_BAZEL_REPIN_ONLY="$hubs" exec bazel mod deps
+
+# Write VS Code's rust-analyzer settings (.vscode/), which ask Bazel for the crates. Run it once.
+rust-analyzer:
+    bazel run @rules_rust//tools/rust_analyzer:setup -- vscode
+
 # Build the server as it is deployed (without the test provider) and check that the fake provider is not in it.
 check-no-fake:
     bazel build --config=release //crates/cityloom_api:cityloom_api_release

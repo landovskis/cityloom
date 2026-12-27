@@ -46,7 +46,7 @@ CLAUDE_FILES = ".claude/**"
 CI_SCRIPTS = "scripts/ci/**"
 # CI configuration and its tooling: they change nothing the pages show, so they need no version bump (they still run
 # every test).
-CI_CONFIGURATION = (".github/**", CI_SCRIPTS, "scripts/check-version.sh", "scripts/test_check_version.py", CLAUDE_FILES)
+CI_CONFIGURATION = (".github/**", "renovate.json", CI_SCRIPTS, "scripts/check-version.sh", "scripts/test_check_version.py", CLAUDE_FILES)
 # What no Rust crate reads: a change to only these leaves the crates' tests as they were. Anything else outside crates/
 # (web/, tests/e2e/fixtures, third_party/, the justfile, the workflows) runs them: the tests include_str! the pages, read
 # the fixtures and are built by those files. So does BAZEL_COMMANDS, which holds the commands of those checks.
@@ -110,6 +110,7 @@ NOT_SERVED = (
     ".github/actions/browser-tests/**",
     ".github/ISSUE_TEMPLATE/**",
     ".github/dependabot.yml",
+    "renovate.json",
     ".github/issue-flow.json",
     ".github/issue-labeler.yml",
     ".github/labels.yml",
