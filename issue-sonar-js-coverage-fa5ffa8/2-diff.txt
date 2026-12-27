@@ -1,0 +1,42 @@
+diff --git a/sonar-project.properties b/sonar-project.properties
+index 860badc6..07ecff88 100644
+--- a/sonar-project.properties
++++ b/sonar-project.properties
+@@ -10,7 +10,8 @@ sonar.sourceEncoding=UTF-8
+ sonar.exclusions=web/vendor/**,web/design-system/**,web/pkg/**,web/data/**,web/fonts/**,web/glyphs/**,**/node_modules/**,target/**,tests/e2e/fixtures/**
+ 
+ # Unit tests live beside the code in Rust; these files hold only tests and the wording guard.
+-sonar.coverage.exclusions=**/tests.rs,crates/*/src/across/**,crates/cityloom_sync/src/sync/testing.rs,crates/cityloom_city/src/city/model/fixtures.rs,crates/cityloom_restriction/src/restriction/fixtures.rs,crates/cityloom_editor/src/i18n_guard.rs,scripts/**
++# The JavaScript in web/ is thin glue over the WebAssembly, tested only by the browser tests, which report no coverage.
++sonar.coverage.exclusions=**/tests.rs,crates/*/src/across/**,crates/cityloom_sync/src/sync/testing.rs,crates/cityloom_city/src/city/model/fixtures.rs,crates/cityloom_restriction/src/restriction/fixtures.rs,crates/cityloom_editor/src/i18n_guard.rs,scripts/**,web/**/*.js
+ 
+ # Made by `just sonar-reports`.
+ sonar.rust.lcov.reportPaths=target/sonar/lcov.info
+diff --git a/website/docs/testing/coverage-matrix.md b/website/docs/testing/coverage-matrix.md
+index 84f47f08..f75efdbf 100644
+--- a/website/docs/testing/coverage-matrix.md
++++ b/website/docs/testing/coverage-matrix.md
+@@ -113,7 +113,8 @@ analysis was then the one of 23 November 2026 at 07:25:52 UTC, of revision `0d9c
+ - `cityloom_api`, `cityloom_store`, `cityloom_worker`, `cityloom_report` and `cityloom_report_pdf` are not measured: `sonar.sources` in
+   `sonar-project.properties` leaves them out. The code under `cfg(target_arch = "wasm32")` is not measured either.
+ - The 0.0 of `web/` is not a measure of its tests: the only coverage report is the Rust one, so nothing measures
+-  `web/`.
++  `web/`. Since these figures were read, `web/**/*.js` has been left out of coverage; analyses after that
++  change no longer count those lines.
+ - `sonar.coverage.exclusions` leaves out `**/tests.rs`, `i18n_guard.rs` and `scripts/**`. The lines of an inline
+   `#[cfg(test)]` module count as lines.
+ 
+diff --git a/website/i18n/fr-CA/docusaurus-plugin-content-docs/current/testing/coverage-matrix.md b/website/i18n/fr-CA/docusaurus-plugin-content-docs/current/testing/coverage-matrix.md
+index ff6fcd30..bfb040b0 100644
+--- a/website/i18n/fr-CA/docusaurus-plugin-content-docs/current/testing/coverage-matrix.md
++++ b/website/i18n/fr-CA/docusaurus-plugin-content-docs/current/testing/coverage-matrix.md
+@@ -118,7 +118,8 @@ nombres ci-dessus.
+   `sonar-project.properties`, les laisse de côté. Le code sous `cfg(target_arch = "wasm32")` n’est pas mesuré non
+   plus.
+ - Le 0,0 de `web/` n’est pas une mesure de ses tests : le seul rapport de couverture est celui de Rust, donc rien ne
+-  mesure `web/`.
++  mesure `web/`. Depuis la lecture de ces nombres, `web/**/*.js` est laissé hors de la couverture; les analyses
++  qui suivent ce changement ne comptent plus ces lignes.
+ - `sonar.coverage.exclusions` laisse de côté `**/tests.rs`, `i18n_guard.rs` et `scripts/**`. Les lignes d’un module
+   `#[cfg(test)]` placé dans le code comptent comme des lignes.
+ 

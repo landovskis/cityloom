@@ -1,0 +1,16 @@
+$ git ls-files (JavaScript under web/ that web/**/*.js matches)
+web/about.js
+web/account.js
+web/app.js
+web/boot.js
+web/city.js
+web/compare.js
+web/home.js
+web/junction.js
+web/map.js
+web/mapcanvas.js
+web/present.js
+web/report.js
+web/share.js
+web/sw.js
+web/timeline.js
