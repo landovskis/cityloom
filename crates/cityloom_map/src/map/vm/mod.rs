@@ -337,6 +337,13 @@ pub trait PresentationPanel {
     fn summary(&self) -> String;
 }
 
+/// The transit facts of the map's area as the map reaches them. They are another slice's, so the composition root
+/// (`lib.rs`) hands the map one of these.
+pub trait TransitNotice {
+    /// That there is no timetable, in the page's language, where there is none; watched.
+    fn notice(&self) -> Option<String>;
+}
+
 /// A place to open: in a list, or as a link on the map. Its name and small print are data, worded by the view
 /// in the language of the page.
 #[derive(Clone, Debug, PartialEq)]
@@ -515,6 +522,9 @@ pub struct MapVm {
     /// The presentation panel, once the page has made it (`set_presentation`), and the signal that says it has.
     presentation: RefCell<Option<Rc<dyn PresentationPanel>>>,
     presentation_made: ArcRwSignal<bool>,
+    /// The transit facts, once they are made (`set_transit`), and the signal that says they are.
+    transit: RefCell<Option<Rc<dyn TransitNotice>>>,
+    transit_made: ArcRwSignal<bool>,
     /// The announcer the map speaks through, which keeps what it said last (`say_again`).
     said: Rc<LastSaid>,
     /// The last change made to the selected streets, which can be taken back as one step while this page is open.
@@ -596,6 +606,8 @@ impl MapVm {
             shown: ArcRwSignal::new(MapLevel::City),
             presentation: RefCell::new(None),
             presentation_made: ArcRwSignal::new(false),
+            transit: RefCell::new(None),
+            transit_made: ArcRwSignal::new(false),
             said,
             undoable: ArcRwSignal::new(None),
             network: RefCell::new(None),
@@ -1752,6 +1764,20 @@ impl MapVm {
         if let Some(panel) = self.panel() {
             panel.add(key.as_deref());
         }
+    }
+
+    // ---- the transit facts ----
+
+    /// Gives the map the transit facts of its area.
+    pub fn set_transit(&self, transit: Rc<dyn TransitNotice>) {
+        *self.transit.borrow_mut() = Some(transit);
+        self.transit_made.set(true);
+    }
+
+    /// That there is no timetable, where there is none. Watched; none before the facts are made.
+    pub fn transit_notice(&self) -> Option<String> {
+        self.transit_made.track();
+        self.transit.borrow().as_ref().and_then(|transit| transit.notice())
     }
 
     /// Shows the places changed in the details.

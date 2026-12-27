@@ -2467,3 +2467,46 @@ fn the_presentation_is_a_level_the_city_leads_to_and_the_path_names() {
     let city = &notes[notes.find(r#"id="map-city""#).unwrap()..];
     assert!(city.contains(r#"id="map-presentation-row-slot""#));
 }
+
+// ---- the transit notice ---------------------------------------------------------------------
+
+/// The transit facts as the map asks them: whether there is a timetable, said in the page's words.
+struct Timetable {
+    i18n: Rc<I18n>,
+    none: bool,
+}
+
+impl crate::map::vm::TransitNotice for Timetable {
+    fn notice(&self) -> Option<String> {
+        self.none.then(|| self.i18n.tr("transit-none", &Args::new()))
+    }
+}
+
+fn transit_line(vm: &Rc<MapVm>) -> String {
+    let vm = vm.clone();
+    map_html(move || view! { <map_ui::details::TransitLine vm=vm.clone()/> })
+}
+
+#[test]
+fn the_city_level_says_no_timetable_is_available() {
+    for (locale, said) in [(Locale::En, "No timetable is available."), (Locale::FrCa, "Aucun horaire n’est disponible.")] {
+        let (vm, _) = map_vm_in(locale);
+        assert!(!transit_line(&vm).contains("<p"), "nothing before the facts are asked for");
+        vm.set_transit(Rc::new(Timetable { i18n: vm.i18n().clone(), none: true }));
+        let h = transit_line(&vm);
+        assert!(h.contains(r#"role="status""#) && h.contains(&format!(">{said}</p>")), "{h}");
+    }
+    let notes = &MAP_HTML[MAP_HTML.find(r#"id="notes""#).unwrap()..];
+    let city = &notes[notes.find(r#"id="map-city""#).unwrap()..];
+    assert!(city.contains(r#"id="map-transit-slot""#));
+}
+
+#[test]
+fn with_facts_it_says_nothing() {
+    for locale in [Locale::En, Locale::FrCa] {
+        let (vm, _) = map_vm_in(locale);
+        vm.set_transit(Rc::new(Timetable { i18n: vm.i18n().clone(), none: false }));
+        let h = transit_line(&vm);
+        assert!(!h.contains("<p"), "{h}");
+    }
+}

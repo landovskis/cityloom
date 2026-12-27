@@ -818,6 +818,7 @@ const NOT_MESSAGE_IDS: &[(&str, &str)] = &[
     ("presentation-lacking-notice", "the class of the notice for places without the scenario chosen"),
     ("map-presentation", "the id of the map page's presentation level"),
     ("map-presentation-row-slot", "the id of the map page's element the city's presentation row is mounted into"),
+    ("map-transit-slot", "the id of the map page's element the line about timetables is mounted into"),
     ("presentation-slot", "the id of the map page's element the panel is mounted into"),
     ("present-before", "the id of the present page's Before canvas"),
     ("present-after", "the id of the present page's After canvas"),
