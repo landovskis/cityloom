@@ -58,9 +58,9 @@ async fn facts_are_replaced_by_unit(pool: PgPool) {
 }
 
 /// What `areas` gives, as comparable values.
-async fn units(r: &dyn FactsRepo, only_without_facts: bool) -> Vec<(i32, i32, Date, Vec<u8>)> {
+async fn units(r: &dyn FactsRepo, only_without_facts: bool) -> Vec<(i32, i32, Date)> {
     let units: Vec<AreaUnit> = r.areas(only_without_facts).await.unwrap();
-    units.into_iter().map(|u| (u.lat_e4, u.lon_e4, u.date, u.tile)).collect()
+    units.into_iter().map(|u| (u.lat_e4, u.lon_e4, u.date)).collect()
 }
 
 #[sqlx::test]
@@ -73,7 +73,7 @@ async fn areas_without_facts_are_listed(pool: PgPool) {
     for (at, data, tile) in [(north, DATA, 3), (AT, later, 2), (AT, DATA, 1)] {
         api.keep(at, data, &Kept { osm: vec![0], tile: vec![tile], importer: 1 }, t0()).await.unwrap();
     }
-    let all = [(AT.lat_e4, AT.lon_e4, DATA, vec![1]), (AT.lat_e4, AT.lon_e4, later, vec![2]), (north.lat_e4, north.lon_e4, DATA, vec![3])];
+    let all = [(AT.lat_e4, AT.lon_e4, DATA), (AT.lat_e4, AT.lon_e4, later), (north.lat_e4, north.lon_e4, DATA)];
     assert_eq!(units(&jobs, false).await, all);
     assert_eq!(units(&jobs, true).await, all);
 
@@ -84,4 +84,17 @@ async fn areas_without_facts_are_listed(pool: PgPool) {
 
     assert_eq!(units(&api, false).await, all);
     assert_eq!(units(&api, true).await, all[1..]);
+}
+
+#[sqlx::test]
+async fn an_areas_tile_is_read_one_at_a_time(pool: PgPool) {
+    let jobs = PgJobs::new(pool.clone());
+    let api = repo(pool);
+    api.keep(AT, DATA, &Kept { osm: vec![0], tile: vec![0x1f, 0x8b, 0, 1], importer: 1 }, t0()).await.unwrap();
+    api.keep(AT, date!(2027 - 01 - 01), &Kept { osm: vec![0], tile: vec![2], importer: 1 }, t0()).await.unwrap();
+
+    assert_eq!(jobs.area_tile(AT.lat_e4, AT.lon_e4, DATA).await, Ok(Some(vec![0x1f, 0x8b, 0, 1])));
+    assert_eq!(api.area_tile(AT.lat_e4, AT.lon_e4, date!(2027 - 01 - 01)).await, Ok(Some(vec![2])));
+    // An area that is gone.
+    assert_eq!(jobs.area_tile(AT.lat_e4 + 1, AT.lon_e4, DATA).await, Ok(None));
 }

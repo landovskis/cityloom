@@ -191,7 +191,13 @@ async fn pattern_timings(tx: &mut PgConnection, version: Uuid) -> Result<HashMap
     for row in rows(tx, "transit_pattern_timings", version).await? {
         let arrivals: Vec<Option<i32>> = get(&row, "arrival_s")?;
         let departures: Vec<Option<i32>> = get(&row, "departure_s")?;
-        let timing = zipped(arrivals, departures, "transit_pattern_timings.departure_s")?.map(|(arrival, departure)| arrival.zip(departure)).collect();
+        let timing = zipped(arrivals, departures, "transit_pattern_timings.departure_s")?
+            .map(|call| match call {
+                (Some(arrival), Some(departure)) => Ok(Some((arrival, departure))),
+                (None, None) => Ok(None),
+                _ => Err(corrupt("transit_pattern_timings.departure_s")),
+            })
+            .collect::<Result<_, _>>()?;
         timings.entry(get(&row, "pattern_id")?).or_default().insert(number(&row, "timing")?, timing);
     }
     Ok(in_order(timings))

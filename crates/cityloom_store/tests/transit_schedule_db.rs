@@ -289,6 +289,21 @@ async fn the_loaded_version_is_read_and_not_a_newer_one(pool: PgPool) {
     assert_eq!((read[0].version.as_str(), &read[0].network), ("sha256-of-s1", &network("one")));
 }
 
+/// A call has both times or neither, as `save_schedule` writes it.
+#[sqlx::test]
+async fn a_call_with_one_time_of_two_is_not_read(pool: PgPool) {
+    let r = PgJobs::new(pool.clone());
+    store(&r, "f-a", "s1", t0(), b"PK").await;
+    save(&r, "f-a", "s1", 1, &network("a")).await;
+    for query in [
+        "update transit_pattern_timings set arrival_s = '{NULL,600}' where pattern_id = '10:0:0' and timing = 1",
+        "update transit_pattern_timings set arrival_s = '{0,600}', departure_s = '{0,NULL}' where pattern_id = '10:0:0' and timing = 1",
+    ] {
+        sqlx::query(query).execute(&pool).await.unwrap();
+        assert_eq!(r.schedules(&[feed("f-a")]).await, Err(TransitError::Store), "{query}");
+    }
+}
+
 #[sqlx::test]
 async fn a_schedule_larger_than_one_piece_of_the_copy_is_saved_whole(pool: PgPool) {
     let r = PgJobs::new(pool.clone());

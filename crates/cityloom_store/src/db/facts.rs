@@ -2,7 +2,7 @@
 //! The facts are public data, so they are stored as they are, not sealed.
 use async_trait::async_trait;
 use sqlx::{PgPool, Row};
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 
 use super::{PgJobs, PgRepo, unavailable};
 use crate::accounts::RepoError;
@@ -45,7 +45,7 @@ async fn remove_facts(pool: &PgPool, area: &str, tile: &str) -> Result<(), RepoE
 /// The keys of an area's facts are those of `facts::area_key` and its data date.
 async fn areas(pool: &PgPool, only_without_facts: bool) -> Result<Vec<AreaUnit>, RepoError> {
     let rows = sqlx::query(
-        "select lat_e4, lon_e4, data_date, tile from areas a where not $1 or not exists \
+        "select lat_e4, lon_e4, data_date from areas a where not $1 or not exists \
          (select 1 from transit_facts f where f.area = 'at:' || a.lat_e4 || ',' || a.lon_e4 and f.tile = to_char(a.data_date, 'YYYY-MM-DD')) \
          order by lat_e4, lon_e4, data_date",
     )
@@ -59,10 +59,19 @@ async fn areas(pool: &PgPool, only_without_facts: bool) -> Result<Vec<AreaUnit>,
                 lat_e4: row.try_get("lat_e4").map_err(unavailable)?,
                 lon_e4: row.try_get("lon_e4").map_err(unavailable)?,
                 date: row.try_get("data_date").map_err(unavailable)?,
-                tile: row.try_get("tile").map_err(unavailable)?,
             })
         })
         .collect()
+}
+
+async fn area_tile(pool: &PgPool, lat_e4: i32, lon_e4: i32, date: Date) -> Result<Option<Vec<u8>>, RepoError> {
+    sqlx::query_scalar("select tile from areas where lat_e4 = $1 and lon_e4 = $2 and data_date = $3")
+        .bind(lat_e4)
+        .bind(lon_e4)
+        .bind(date)
+        .fetch_optional(pool)
+        .await
+        .map_err(unavailable)
 }
 
 /// The two databases answer alike, each over its pool.
@@ -88,6 +97,10 @@ macro_rules! facts_repo {
 
             async fn areas(&self, only_without_facts: bool) -> Result<Vec<AreaUnit>, RepoError> {
                 areas(&self.pool, only_without_facts).await
+            }
+
+            async fn area_tile(&self, lat_e4: i32, lon_e4: i32, date: Date) -> Result<Option<Vec<u8>>, RepoError> {
+                area_tile(&self.pool, lat_e4, lon_e4, date).await
             }
         }
     };

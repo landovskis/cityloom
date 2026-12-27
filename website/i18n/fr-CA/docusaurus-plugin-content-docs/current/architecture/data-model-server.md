@@ -301,7 +301,7 @@ publiques, qui ne contiennent rien qui appartienne à une personne.
 | `transit_pattern_service` | `period`                 | En clair                                                                                           | Le nom de la plage horaire, comme `weekday_midday`.                                                                                                                                                                       |
 | `transit_pattern_service` | `trips`                  | En clair                                                                                           | Les départs du premier arrêt pendant la plage horaire, à la date retenue pour la saison.                                                                                                                                  |
 | `transit_pattern_service` | `buses_per_hour`         | En clair                                                                                           | `trips` divisé par le nombre d’heures de la plage.                                                                                                                                                                        |
-| `transit_facts`           | `area`                   | En clair                                                                                           | L’identifiant d’une métropole, ou `at:<lat_e4>,<lon_e4>` pour un lieu conservé : avec `tile`, l’unité.                                                                                                                    |
+| `transit_facts`           | `area`                   | En clair                                                                                           | L’identifiant d’une métropole, ou `at:<lat_e4>,<lon_e4>` pour un lieu conservé : avec `tile`, l’unité.                                                                                                                    |
 | `transit_facts`           | `tile`                   | En clair                                                                                           | `<x>_<y>`, la tuile d’une métropole, ou la date des données d’un lieu conservé.                                                                                                                                           |
 | `transit_facts`           | `stamp`                  | En clair                                                                                           | Elle change quand les renseignements changent.                                                                                                                                                                            |
 | `transit_facts`           | `facts`                  | En clair, JSON `UnitFacts` compressé (gzip)                                                        | Ce que les horaires disent des rues et des carrefours de l’unité.                                                                                                                                                         |
@@ -445,9 +445,9 @@ erDiagram
 ## Les renseignements sur le transport en commun
 
 Une ligne de `transit_facts` conserve ce que les horaires de transport en commun disent des rues et des carrefours d’une
-unité (`src/facts.rs`, `src/db/facts.rs`) : la tuile d’une métropole, ou un lieu de `areas`, dont `area` est
+unité (`src/facts.rs`, `src/db/facts.rs`) : la tuile d’une métropole, ou un lieu de `areas`, dont `area` est
 `at:<lat_e4>,<lon_e4>` et dont `tile` est la date des données. Conserver de nouveau les renseignements d’une unité les
-remplace. Ils ne sont tirés que de données publiques et ne renvoient à aucune autre table : la purge d’un flux les
+remplace. Ils ne sont tirés que de données publiques et ne renvoient à aucune autre table : la purge d’un flux les
 laisse.
 
 ## Liens de partage

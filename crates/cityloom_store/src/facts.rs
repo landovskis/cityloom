@@ -19,8 +19,6 @@ pub struct AreaUnit {
     pub lon_e4: i32,
     /// The date of the area's data.
     pub date: Date,
-    /// Its streets: a gzipped `NetworkTile` in JSON.
-    pub tile: Vec<u8>,
 }
 
 /// The `area` the facts of a kept area are kept under; its `tile` is the data date, as `2026-12-01`.
@@ -45,4 +43,8 @@ pub trait FactsRepo: Send + Sync {
 
     /// The kept areas, or only those that have no facts, in order of position and date.
     async fn areas(&self, only_without_facts: bool) -> Result<Vec<AreaUnit>, RepoError>;
+
+    /// The streets of one kept area, a gzipped `NetworkTile` in JSON; None when the area is gone. Apart from `areas`,
+    /// so that the tiles of every area, which grow for ever, are never held at once.
+    async fn area_tile(&self, lat_e4: i32, lon_e4: i32, date: Date) -> Result<Option<Vec<u8>>, RepoError>;
 }
