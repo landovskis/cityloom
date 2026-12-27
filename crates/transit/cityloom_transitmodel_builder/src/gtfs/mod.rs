@@ -11,7 +11,7 @@ use time::Date;
 
 use crate::seasons::seasons;
 
-mod patterns;
+pub(crate) mod patterns;
 mod read;
 
 /// Why a feed was refused, or `Scratch`: our own disk failed, which says nothing of the feed.

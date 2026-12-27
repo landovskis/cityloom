@@ -9,7 +9,9 @@ pub mod bus;
 pub mod facts;
 pub mod schedule;
 pub use bus::{BusRoute, BusRoutes, BusUse, TransitTile};
-pub use facts::{FACTS_VERSION, JunctionFacts, OsmRoute, Passage, RouteFacts, SeasonDates, Source, StopFacts, StreetFacts, TravelTime, TurnKind, UnitFacts};
+pub use facts::{
+    FACTS_VERSION, JunctionFacts, OsmPassage, OsmRoute, Passage, RouteFacts, SeasonDates, Source, StopFacts, StreetFacts, TravelTime, TurnKind, UnitFacts,
+};
 pub use schedule::{Agency, DayKind, Headway, Period, Route, SampledDates, Season, ServiceDay, ServicePattern, Stop, Timing, TransitNetwork, Trip, Weekly};
 
 /// A chosen feed: its Transitland feed id and the agency's download address.

@@ -71,6 +71,8 @@ pub struct StreetFacts {
 /// A bus route OpenStreetMap maps, as far as the street's facts need it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OsmRoute {
+    /// The relation's id.
+    pub id: i64,
     /// The number or letters riders know it by (`ref`).
     pub reference: String,
     pub name: String,
@@ -121,6 +123,12 @@ pub struct StopFacts {
     pub name: String,
     /// Whether it is served travelling forward along the street.
     pub forward: bool,
+    /// Where the feed puts it, to five decimals.
+    pub lon: f64,
+    pub lat: f64,
+    /// The ids of this source's routes that serve it on this street this way, sorted, each once.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub routes: Vec<String>,
 }
 
 /// What the transit network says of one junction.
@@ -131,9 +139,18 @@ pub struct JunctionFacts {
     /// The passages of the feeds' routes through the junction.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub routes: Vec<Passage>,
-    /// The references of the OpenStreetMap bus routes through the junction; only where `routes` is empty.
+    /// The OpenStreetMap bus routes through the junction, in order of id; only where `routes` is empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub osm: Vec<String>,
+    pub osm: Vec<OsmPassage>,
+}
+
+/// An OpenStreetMap bus route through a junction.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OsmPassage {
+    /// The relation's id.
+    pub id: i64,
+    /// The number or letters riders know it by (`ref`); empty when it has none.
+    pub reference: String,
 }
 
 /// One route's passage through a junction: which streets it comes from and goes to, and how it turns.
@@ -188,8 +205,17 @@ mod tests {
                     backward: Some(vec![[6, 5, 4, 3, 2, 1]]),
                 }],
                 travel: vec![TravelTime { source: 0, forward: true, season: 0, seconds: [Some(120), None, Some(90), None, Some(60), Some(60)] }],
-                stops: vec![StopFacts { source: 0, id: "s1".to_owned(), name: "Main & First".to_owned(), forward: false }],
+                stops: vec![StopFacts {
+                    source: 0,
+                    id: "s1".to_owned(),
+                    name: "Main & First".to_owned(),
+                    forward: false,
+                    lon: -75.70001,
+                    lat: 45.40001,
+                    routes: vec!["r1".to_owned()],
+                }],
                 osm: vec![OsmRoute {
+                    id: 7,
                     reference: "2".to_owned(),
                     name: "Two".to_owned(),
                     operator: "Example Operator".to_owned(),
@@ -205,7 +231,7 @@ mod tests {
                     Passage { source: 0, route: "r1".to_owned(), from_ways: vec![101], to_ways: vec![104], turn: TurnKind::Right },
                     Passage { source: 0, route: "r1".to_owned(), from_ways: vec![101], to_ways: vec![101], turn: TurnKind::UTurn },
                 ],
-                osm: vec!["2".to_owned()],
+                osm: vec![OsmPassage { id: 7, reference: "2".to_owned() }],
             }],
         }
     }
@@ -230,6 +256,14 @@ mod tests {
         assert_eq!(json, r#"{"source":0,"route":"r1","turn":"u_turn"}"#);
         let back: Passage = serde_json::from_str(&json).expect("passage deserialises");
         assert_eq!(back, passage);
+    }
+
+    #[test]
+    fn a_stop_no_route_serves_writes_no_route_list() {
+        let stop = StopFacts { source: 0, id: "s1".to_owned(), name: "First".to_owned(), forward: true, lon: -75.5, lat: 45.5, routes: vec![] };
+        let json = serde_json::to_string(&stop).expect("stop serialises");
+        assert_eq!(json, r#"{"source":0,"id":"s1","name":"First","forward":true,"lon":-75.5,"lat":45.5}"#);
+        assert_eq!(serde_json::from_str::<StopFacts>(&json).expect("stop deserialises"), stop);
     }
 
     #[test]
