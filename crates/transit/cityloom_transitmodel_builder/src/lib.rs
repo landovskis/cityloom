@@ -1,6 +1,7 @@
 //! Makes CityLoom's transit data: each chosen feed's latest version is asked of Transitland, downloaded from the
 //! agency's own address and handed to a `TransitRepo`, and the schedule of each feed's newest version is read back and
-//! loaded. When to run and where to keep it are the caller's. `gtfs` transforms a GTFS feed into its transit network.
+//! loaded. When to run and where to keep it are the caller's. `gtfs` transforms a GTFS feed into its transit network, and
+//! `matching` puts its patterns and stops on the project's streets.
 use std::path::Path;
 
 use async_trait::async_trait;
@@ -12,9 +13,12 @@ use zeroize::Zeroizing;
 pub mod days;
 pub mod gtfs;
 mod load;
+pub mod matching;
 pub mod reqwest_api;
 mod seasons;
 pub mod spool;
+
+pub use matching::{MATCH_THRESHOLD_M, MatchCounts, Matcher, PatternMatch, Step, StopMatch, Turn, Unmatched, UnmatchedStop, match_counts, match_pattern};
 
 /// The largest feed kept; a bigger download is a failure of its feed.
 pub const MAX_FEED_BYTES: usize = 256 * 1024 * 1024;
