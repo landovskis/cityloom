@@ -128,6 +128,7 @@ NOT_SERVED = (
     ".github/workflows/presubmit.yml",
     ".github/workflows/docs.yml",
     ".github/workflows/sonar.yml",
+    ".github/workflows/codeql.yml",
     ".github/workflows/labels.yml",
     ".github/workflows/issue-labels.yml",
     CI_SCRIPTS,

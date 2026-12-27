@@ -68,8 +68,7 @@ construit tout et prend beaucoup plus de temps.
 Un fichier de verrouillage de `third_party/` qui n’est pas à jour fait échouer toute tâche qui construit : `just repin` le
 met à jour.
 
-Seules les exécutions sur main enregistrent la cache de Bazel; une demande de tirage, y compris son analyse SonarCloud,
-ne fait que la réutiliser. Celle qui change une dépendance la recompile donc à chaque poussée, ce qui est plus rapide que
+Seules les exécutions sur main enregistrent la cache de Bazel; une demande de tirage ne fait que la réutiliser. Celle qui change une dépendance la recompile donc à chaque poussée, ce qui est plus rapide que
 de l’enregistrer, et ses copies chasseraient celles de main de l’espace que GitHub accorde au dépôt.
 
 ## Flux de postvérification
@@ -125,10 +124,15 @@ s’exécutent directement sur l’exécuteur (runner).
 
 ## SonarCloud
 
-`.github/workflows/sonar.yml` s’exécute pour les demandes de fusion et sur `main`, mais pas pour un
-changement qui ne touche que la documentation. Il
+`.github/workflows/sonar.yml` s’exécute sur `main`, après la fusion, mais pas pour un changement qui ne
+touche que la documentation. Il ne s’exécute pas pour les demandes de fusion. Il
 exécute `just sonar-reports` : la couverture des tests sur l’hôte (sans `cityloom_api`, `cityloom_store` et `cityloom_worker`) et les constats de Clippy
 limités à des avertissements. Il ne refuse pas les avertissements.
+
+## CodeQL
+
+`.github/workflows/codeql.yml` s’exécute sur `main`, après la fusion, et une fois par semaine. Il ne s’exécute pas pour les
+demandes de fusion.
 
 ## Ce qui doit réussir avant une fusion
 
@@ -137,15 +141,6 @@ limités à des avertissements. Il ne refuse pas les avertissements.
   `Main` du dépôt refuse une fusion sans elle, ou depuis une branche qui n’est pas à jour avec `main`, et personne ne le
   contourne. C’est pourquoi le flux de prévérification démarre pour chaque demande de fusion : une demande qui ne le
   démarrerait pas ne pourrait jamais être fusionnée.
-- **SonarCloud.** Son analyse ne fait pas partie de `CI`, et GitHub ne l’exige pour aucune fusion. L’agent
-  d’intégration (`.claude/agents/integrate.md`) attend la vérification `SonarCloud analysis` sur la demande de fusion
-  d’intégration d’un lot chaque fois que le flux de travail s’exécute pour elle (un changement qui dépasse la
-  documentation), et ne fusionne aucun lot sur lequel elle échoue. La vérification `SonarCloud Code Analysis` de
-  SonarCloud lui-même, sa barrière de qualité, n’apparaît pas sur toutes les demandes de fusion : l’agent
-  d’intégration ne l’attend pas et, quand elle est présente, son échec arrête aussi le lot. L’agent de fusion
-  (`.claude/agents/merge.md`) exige tout de même aucun problème ouvert et aucun point chaud sur la demande de fusion,
-  et la barrière de qualité à `OK`. Les autres conditions de la barrière sont une couverture du nouveau code d’au
-  moins 80 % et une duplication d’au plus 3 %.
 - **La version.** Le lot qui fusionne une demande de fusion augmente la version de `version.bzl`.
   Un changement qui ne touche que la documentation et la configuration de l’intégration continue (`CI_CONFIGURATION`
   dans `ci_changes.py` : `.github/**`, `scripts/ci/**`, `scripts/check-version.sh`,
