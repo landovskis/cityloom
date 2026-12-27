@@ -664,7 +664,7 @@ impl Streets {
             at = before;
         }
         chosen.reverse();
-        self.runs(observations, &chosen, &reaches)
+        self.runs(&chosen, &reaches)
     }
 
     /// What it costs to go from one state to the next, whose points `chord` joins, and how.
@@ -722,7 +722,7 @@ impl Streets {
     }
 
     /// The runs the chosen states make, with the streets between them that no observation fell on.
-    fn runs(&self, observations: &[Observation], chosen: &[(State, Link)], reaches: &Reaches) -> Vec<Run> {
+    fn runs(&self, chosen: &[(State, Link)], reaches: &Reaches) -> Vec<Run> {
         let mut runs: Vec<Run> = Vec::new();
         for (i, &(state, link)) in chosen.iter().enumerate() {
             let progress = self.progress(&state);
