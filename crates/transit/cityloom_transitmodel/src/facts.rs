@@ -1,0 +1,220 @@
+//! The transit facts of a unit: what the worker computes for each street and junction of it, and what the server serves
+//! and the editor reads. The types only; no I/O.
+
+use serde::{Deserialize, Serialize};
+
+/// The version of the facts' format; a reader refuses a version it does not know.
+pub const FACTS_VERSION: u32 = 1;
+
+/// The transit facts of one unit: the feeds they were computed from, then the streets and junctions they describe.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct UnitFacts {
+    /// The feeds the facts were computed from; a route's `source` indexes this list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<Source>,
+    /// The streets of the unit that some transit route or OpenStreetMap route runs along.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub streets: Vec<StreetFacts>,
+    /// The junctions that some transit route or OpenStreetMap route passes through.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub junctions: Vec<JunctionFacts>,
+}
+
+/// A feed the facts were computed from, as the version that was read.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Source {
+    /// The Transitland feed id.
+    pub feed: String,
+    /// Our own hash of the file, lower-case hex SHA-256.
+    pub version: String,
+    /// The day the file was fetched, `YYYY-MM-DD`.
+    pub fetched: String,
+    /// The names of the agencies the feed holds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub agencies: Vec<String>,
+    /// The seasons the facts are counted in, in the order the departures and travel times refer to them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub seasons: Vec<SeasonDates>,
+}
+
+/// The first and last day of a season, `YYYY-MM-DD`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SeasonDates {
+    pub start: String,
+    pub end: String,
+}
+
+/// What the transit network says of one street.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StreetFacts {
+    /// The OpenStreetMap ways the street is made of.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ways: Vec<i64>,
+    /// The street's line as `[lon, lat]` points, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub line: Vec<[f64; 2]>,
+    /// The transit routes that run along the street, from the feeds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub routes: Vec<RouteFacts>,
+    /// How long the street takes to cross, by source, season and direction.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub travel: Vec<TravelTime>,
+    /// The stops on the street.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stops: Vec<StopFacts>,
+    /// The bus routes OpenStreetMap maps along the street; only where `routes` is empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub osm: Vec<OsmRoute>,
+}
+
+/// A bus route OpenStreetMap maps, as far as the street's facts need it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OsmRoute {
+    /// The number or letters riders know it by (`ref`).
+    pub reference: String,
+    pub name: String,
+    pub operator: String,
+    /// Whether it runs forward along the street, from its first node to its last.
+    pub forward: bool,
+    /// Whether it runs backward along the street.
+    pub backward: bool,
+}
+
+/// A transit route of a feed that runs along a street.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RouteFacts {
+    /// Index into `UnitFacts::sources`.
+    pub source: u32,
+    /// The route's id in its feed.
+    pub id: String,
+    pub short_name: String,
+    pub long_name: String,
+    pub agency: String,
+    /// Departures per season when it runs forward along the street, in `Period::ALL` order; `None` when it does not.
+    pub forward: Option<Vec<[u32; 6]>>,
+    /// Departures per season when it runs backward along the street, in `Period::ALL` order; `None` when it does not.
+    pub backward: Option<Vec<[u32; 6]>>,
+}
+
+/// How long a street takes to cross, for one season and direction of one source.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct TravelTime {
+    /// Index into `UnitFacts::sources`.
+    pub source: u32,
+    pub forward: bool,
+    /// Index into the source's `seasons`.
+    pub season: u32,
+    /// Seconds to cross, in `Period::ALL` order; `None` for a period with no service.
+    pub seconds: [Option<u32>; 6],
+}
+
+/// A stop of a feed on a street.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StopFacts {
+    /// Index into `UnitFacts::sources`.
+    pub source: u32,
+    /// The stop's id in its feed.
+    pub id: String,
+    pub name: String,
+    /// Whether it is served travelling forward along the street.
+    pub forward: bool,
+}
+
+/// What the transit network says of one junction.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct JunctionFacts {
+    /// The junction's OpenStreetMap node.
+    pub node: i64,
+    /// The passages of the feeds' routes through the junction.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub routes: Vec<Passage>,
+    /// The references of the OpenStreetMap bus routes through the junction; only where `routes` is empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub osm: Vec<String>,
+}
+
+/// One route's passage through a junction: which streets it comes from and goes to, and how it turns.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Passage {
+    /// Index into `UnitFacts::sources`.
+    pub source: u32,
+    /// The route's id in its feed.
+    pub route: String,
+    /// The ways of the street it comes from.
+    pub from_ways: Vec<i64>,
+    /// The ways of the street it goes to.
+    pub to_ways: Vec<i64>,
+    pub turn: TurnKind,
+}
+
+/// How a route turns at a junction.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TurnKind {
+    Straight,
+    Left,
+    Right,
+    UTurn,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn every_field_filled() -> UnitFacts {
+        UnitFacts {
+            sources: vec![Source {
+                feed: "f-example-transit".to_owned(),
+                version: "0123456789abcdef".to_owned(),
+                fetched: "2026-12-25".to_owned(),
+                agencies: vec!["Example Transit".to_owned()],
+                seasons: vec![SeasonDates { start: "2026-01-01".to_owned(), end: "2026-06-30".to_owned() }],
+            }],
+            streets: vec![StreetFacts {
+                ways: vec![101, 102],
+                line: vec![[-75.7, 45.4], [-75.71, 45.41]],
+                routes: vec![RouteFacts {
+                    source: 0,
+                    id: "r1".to_owned(),
+                    short_name: "1".to_owned(),
+                    long_name: "Main Street".to_owned(),
+                    agency: "Example Transit".to_owned(),
+                    forward: Some(vec![[1, 2, 3, 4, 5, 6]]),
+                    backward: Some(vec![[6, 5, 4, 3, 2, 1]]),
+                }],
+                travel: vec![TravelTime { source: 0, forward: true, season: 0, seconds: [Some(120), None, Some(90), None, Some(60), Some(60)] }],
+                stops: vec![StopFacts { source: 0, id: "s1".to_owned(), name: "Main & First".to_owned(), forward: false }],
+                osm: vec![OsmRoute {
+                    reference: "2".to_owned(),
+                    name: "Two".to_owned(),
+                    operator: "Example Operator".to_owned(),
+                    forward: true,
+                    backward: true,
+                }],
+            }],
+            junctions: vec![JunctionFacts {
+                node: 42,
+                routes: vec![
+                    Passage { source: 0, route: "r1".to_owned(), from_ways: vec![101], to_ways: vec![102], turn: TurnKind::Straight },
+                    Passage { source: 0, route: "r1".to_owned(), from_ways: vec![101], to_ways: vec![103], turn: TurnKind::Left },
+                    Passage { source: 0, route: "r1".to_owned(), from_ways: vec![101], to_ways: vec![104], turn: TurnKind::Right },
+                    Passage { source: 0, route: "r1".to_owned(), from_ways: vec![101], to_ways: vec![101], turn: TurnKind::UTurn },
+                ],
+                osm: vec!["2".to_owned()],
+            }],
+        }
+    }
+
+    #[test]
+    fn unit_facts_round_trip() {
+        let facts = every_field_filled();
+        let json = serde_json::to_string(&facts).expect("facts serialise");
+        let back: UnitFacts = serde_json::from_str(&json).expect("facts deserialise");
+        assert_eq!(back, facts);
+    }
+
+    #[test]
+    fn empty_facts_write_no_lists() {
+        assert_eq!(serde_json::to_string(&UnitFacts::default()).expect("facts serialise"), "{}");
+    }
+}
