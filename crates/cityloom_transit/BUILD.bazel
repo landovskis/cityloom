@@ -1,0 +1,61 @@
+load("//bazel:crate.bzl", "cityloom_library", "cityloom_unit_test")
+
+# The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel: none yet.
+_CRATES = []
+
+cityloom_library(
+    name = "lib",
+    crate_name = "cityloom_transit",
+    hub = "crates",
+    crates = _CRATES,
+    deps = [
+        "//crates/cityloom_city:lib",
+        "//crates/streets/cityloom_streetsmodel:lib",
+        "//crates/transit/cityloom_transitmodel:lib",
+        "//crates/cityloom_shared:lib",
+    ],
+)
+
+cityloom_library(
+    name = "web",
+    crate_name = "cityloom_transit",
+    hub = "crates_web",
+    crates = _CRATES,
+    deps = [
+        "//crates/cityloom_city:web",
+        "//crates/streets/cityloom_streetsmodel:web",
+        "//crates/transit/cityloom_transitmodel:web",
+        "//crates/cityloom_shared:web",
+    ],
+)
+
+# `lib` with the `testing` feature, for the tests of the crates that use it.
+cityloom_library(
+    name = "testing",
+    crate_features = ["testing"],
+    crate_name = "cityloom_transit",
+    hub = "crates",
+    crates = _CRATES,
+    deps = [
+        "//crates/cityloom_city:testing",
+        "//crates/streets/cityloom_streetsmodel:lib",
+        "//crates/transit/cityloom_transitmodel:lib",
+        "//crates/cityloom_shared:testing",
+    ],
+)
+
+# What the editor's guards walk.
+filegroup(
+    name = "sources",
+    srcs = glob(["src/**"]),
+    visibility = ["//crates/cityloom_editor:__pkg__"],
+)
+
+cityloom_unit_test(
+    name = "unit",
+    lib = ":lib",
+    replaced = {
+        "//crates/cityloom_city:lib": "//crates/cityloom_city:testing",
+        "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",
+    },
+)

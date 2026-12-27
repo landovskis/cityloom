@@ -443,6 +443,15 @@
       "specs": ["world"]
     },
     {
+      "id": "city.transit",
+      "en": "An area's streets and junctions are given the bus routes, frequencies, travel times and stops that use them",
+      "fr-CA": "Les rues et les jonctions d’une zone reçoivent les lignes d’autobus, les fréquences, les temps de parcours et les arrêts qui les concernent",
+      "pages": [],
+      "owner": "crates/cityloom_transit/src/transit",
+      "code": ["crates/cityloom_transit/src/transit/*.rs", "crates/cityloom_transit/src/transit/model/*.rs"],
+      "specs": []
+    },
+    {
       "id": "city.edits",
       "en": "A street's or junction's edits are kept in the browser under its OpenStreetMap ids, and survive a reload",
       "fr-CA": "Les modifications d’une rue ou d’une jonction sont conservées dans le navigateur sous ses identifiants OpenStreetMap, et survivent au rechargement",

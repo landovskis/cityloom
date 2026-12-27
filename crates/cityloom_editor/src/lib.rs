@@ -16,6 +16,7 @@ pub use cityloom_project::project;
 pub use cityloom_restriction::restriction;
 pub use cityloom_share::share;
 pub use cityloom_timeline::timeline;
+pub use cityloom_transit::transit;
 
 pub use cityloom_shared::shared;
 pub use cityloom_shell::shell;

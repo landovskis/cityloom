@@ -36,6 +36,7 @@ code va dans la tranche qui possède la fonctionnalité.
 | `street/`       | L’éditeur de rue, et sa moitié de la page de comparaison.                                                                                                                                                                                                                                                                                                                              |
 | `sync/`         | Conserve le travail d’une personne connectée sur le serveur, quand elle l’a choisi, et le fusionne entre ses appareils.                                                                                                                                                                                                                                                                |
 | `timeline/`     | Les jalons d’un projet et leur page, `timeline.html`.                                                                                                                                                                                                                                                                                                                                  |
+| `transit/`      | Les autobus de la zone d’un projet : les données calculées pour chaque rue et jonction (lignes, fréquences, temps de parcours, arrêts), rattachées aux routes de la zone.                                                                                                                                                                                                              |
 
 Une tranche peut utiliser le `model` d’une autre tranche, les modules ouverts à toute tranche (`city::store`,
 `city::projection`, `city::edits`, `restriction::store` et
@@ -76,7 +77,7 @@ toutes : elle seule construit le module WebAssembly de l’éditeur, et elle co
 `across/` et la version du produit. `EDITOR_CRATES`, dans `bazel/slices.bzl`, nomme ces caisses.
 
 Les tranches ont un ordre, et une caisse ne dépend que de celles qui la précèdent : `sync`, `standards`, `shell`,
-`street`, `junction`, `city`, `restriction`, `presentation`, `timeline`, `place`, `project`, `archive`, `share`,
+`street`, `junction`, `city`, `restriction`, `presentation`, `timeline`, `place`, `transit`, `project`, `archive`, `share`,
 `account`, `map`.
 
 Trois choses tiennent les frontières :
@@ -108,6 +109,7 @@ flowchart LR
   restriction --> city
   presentation --> city
   place --> city
+  transit --> city
   timeline --> restriction
   project --> place
   project --> presentation
