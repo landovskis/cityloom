@@ -82,6 +82,16 @@ Three things hold the boundaries:
 - [`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/cityloom_editor/src/dependency_guard.rs)
   holds what a slice may use of one it depends on, and the layers inside a slice.
 
+### Plugins
+
+A plugin is a feature the core is not to know by name. `street` and `junction` are plugins of the **streets** category;
+**transit** and **cycling** have none yet. Each declares a `Plugin` (from `cityloom_plugin`: its id, category and words),
+and `cityloom_editor` lists them, at build time: the editor stays one WebAssembly module.
+
+`bazel/slices.bzl` holds two rules. A plugin depends on another only of its own category, and a crate that is not a
+plugin, the core, depends on no plugin. The core does not meet the second yet: `CORE_STILL_USES` lists the pairs still to
+be removed, and it only shrinks.
+
 A test of a crate above may need what a slice keeps private. Each slice therefore has a `testing` library, built with
 the `testing` feature, which makes its `vm`, its `view` and its test helpers visible. Only tests and other `testing`
 libraries may depend on it: the crate rules refuse it in what is shipped. [Testing one feature crate](../testing/index.md#testing-one-feature-crate) says where such tests are.
@@ -254,6 +264,7 @@ flowchart LR
     editor[cityloom_editor]
     slices["the slices' 15 crates"]
     shared[cityloom_shared]
+    plugin[cityloom_plugin]
     pdf[cityloom_report_pdf]
   end
   ui[cityloom_ui]
@@ -274,6 +285,9 @@ flowchart LR
   slices --> ui
   slices --> model
   slices --> report
+  editor --> plugin
+  slices --> plugin
+  shared --> plugin
   shared --> model
   shared --> report
 

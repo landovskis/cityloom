@@ -89,6 +89,17 @@ Trois choses tiennent les frontières :
 - [`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/cityloom_editor/src/dependency_guard.rs)
   tient ce qu’une tranche peut utiliser d’une tranche dont elle dépend, ainsi que les couches dans une tranche.
 
+### Modules d’extension
+
+Un module d’extension est une fonctionnalité que le noyau n’a pas à connaître par son nom. `street` et `junction` sont des
+modules d’extension de la catégorie **streets** (rues) ; les catégories **transit** et **cycling** n’en ont pas encore.
+Chacun déclare un `Plugin` (de `cityloom_plugin` : son identifiant, sa catégorie et ses textes), et `cityloom_editor`
+les énumère, à la construction : l’éditeur reste un seul module WebAssembly.
+
+`bazel/slices.bzl` tient deux règles. Un module d’extension ne dépend que d’un autre de sa propre catégorie, et une caisse
+qui n’en est pas un, le noyau, ne dépend d’aucun. Le noyau ne respecte pas encore la seconde : `CORE_STILL_USES` énumère
+les paires qui restent à retirer, et cette liste ne fait que diminuer.
+
 Un test d’une caisse plus haute peut avoir besoin de ce qu’une tranche garde privé. Chaque tranche a donc une
 bibliothèque `testing`, construite avec la fonctionnalité `testing`, qui rend visibles son `vm`, sa `view` et ses aides de
 test. Seuls les tests et les autres bibliothèques `testing` peuvent en dépendre : les règles des caisses la refusent dans
@@ -272,6 +283,7 @@ flowchart LR
     editor[cityloom_editor]
     slices["les 15 caisses des tranches"]
     shared[cityloom_shared]
+    plugin[cityloom_plugin]
     pdf[cityloom_report_pdf]
   end
   ui[cityloom_ui]
@@ -292,6 +304,9 @@ flowchart LR
   slices --> ui
   slices --> model
   slices --> report
+  editor --> plugin
+  slices --> plugin
+  shared --> plugin
   shared --> model
   shared --> report
 
