@@ -19,7 +19,7 @@ mod neighbours;
 mod network_read;
 #[cfg(any(test, feature = "testing"))]
 pub use fixtures::NAME;
-pub use network_read::{ArmRead, EndRead, NetworkRead, NodeRead, StreetRead};
+pub use network_read::{ArmRead, BusWays, EndRead, NetworkRead, NodeRead, StreetRead};
 
 use super::edits::{ArmStreet, Edits, Ids, JunctionRecord, SAME_WAY_DEG, StreetRecord, assign, degrees_apart, is_stale_record};
 use super::scenario::{Scenario, Scenarios};
@@ -1671,18 +1671,8 @@ fn zone_breaks(street: &Street, frame: Option<ZoneFrame>) -> Vec<i32> {
 /// The street's pieces as they are at `time_min`, stretch by stretch from node `a`, each zone's own between the
 /// boundaries drawn (`breaks_mm`, see `zone_breaks`). With none drawn, the first zone's cover the whole length.
 fn piece_stretches(street: &Street, breaks_mm: &[i32], length_mm: i32, row_mm: i32, time_min: i32) -> Vec<PieceStretch> {
-    // the sections of the zones drawn, in their order from node `a`
-    let mut sections = street.sections();
-    sections.truncate(breaks_mm.len() + 1);
-    if !breaks_mm.is_empty() && street.from_end == ZoneEnd::Last {
-        sections.reverse();
-    }
-    let starts = std::iter::once(0).chain(breaks_mm.iter().copied());
-    let ends = breaks_mm.iter().copied().chain(std::iter::once(length_mm));
-    starts
-        .zip(ends)
-        .zip(sections)
-        .map(|((from_mm, to_mm), section)| {
+    drawn_stretches(street, breaks_mm, length_mm)
+        .map(|(from_mm, to_mm, section)| {
             let mut left = -row_mm / 2;
             let pieces = section
                 .iter()
@@ -1695,6 +1685,18 @@ fn piece_stretches(street: &Street, breaks_mm: &[i32], length_mm: i32, row_mm: i
             PieceStretch { from_mm, to_mm, pieces }
         })
         .collect()
+}
+
+/// The sections of the zones drawn on a road of `length_mm`, in their order from node `a`, each with where it runs.
+fn drawn_stretches<'a>(street: &'a Street, breaks_mm: &[i32], length_mm: i32) -> impl Iterator<Item = (i32, i32, &'a [crate::street::model::Segment])> {
+    let mut sections = street.sections();
+    sections.truncate(breaks_mm.len() + 1);
+    if !breaks_mm.is_empty() && street.from_end == ZoneEnd::Last {
+        sections.reverse();
+    }
+    let starts: Vec<i32> = std::iter::once(0).chain(breaks_mm.iter().copied()).collect();
+    let ends: Vec<i32> = breaks_mm.iter().copied().chain(std::iter::once(length_mm)).collect();
+    starts.into_iter().zip(ends).zip(sections).map(|((from_mm, to_mm), section)| (from_mm, to_mm, section))
 }
 
 /// The curbside uses and stops of the street laid on the road, or `None` where the programme cannot be placed: gated

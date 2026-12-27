@@ -473,11 +473,11 @@ mod tests {
     }
 
     use super::*;
-    use crate::city::model::{ArmRead, EndRead, NodeRead, StreetRead};
+    use crate::city::model::{ArmRead, BusWays, EndRead, NodeRead, StreetRead};
     use crate::standards::model::{MAX_BLOCK_MM, MAX_CROSSING_WIDTH_MM, Standards};
 
     fn end(lanes: usize, bike: bool, bus: bool) -> EndRead {
-        EndRead { lanes, bike, bus, sidewalk: true }
+        EndRead { lanes, bike, bus, bus_ways: BusWays { forward: bus, backward: bus }, sidewalk: true }
     }
 
     fn street(uid: u32, a: u32, b: u32) -> StreetRead {
@@ -494,6 +494,8 @@ mod tests {
             bike: false,
             walkway_ok: true,
             ends: [end(2, false, false), end(2, false, false)],
+            bus_mm: BusWays::default(),
+            bus_imported_mm: BusWays::default(),
         }
     }
 
