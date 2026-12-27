@@ -293,6 +293,38 @@ crate.spec(
     repositories = ["crates", "crates_server"],
 )
 crate.spec(
+    package = "temporalio-client",
+    version = "=1.4.0",
+    default_features = False,
+    features = ["vendored-protox"],
+    repositories = ["crates", "crates_server"],
+)
+crate.spec(
+    package = "temporalio-common",
+    version = "=1.4.0",
+    default_features = False,
+    repositories = ["crates", "crates_server"],
+)
+crate.spec(
+    package = "temporalio-macros",
+    version = "=1.4.0",
+    default_features = False,
+    repositories = ["crates", "crates_server"],
+)
+crate.spec(
+    package = "temporalio-sdk",
+    version = "=1.4.0",
+    default_features = False,
+    features = ["testing"],
+    repositories = ["crates"],
+)
+crate.spec(
+    package = "temporalio-sdk",
+    version = "=1.4.0",
+    default_features = False,
+    repositories = ["crates_server"],
+)
+crate.spec(
     package = "thiserror",
     version = "=2.0.24",
     repositories = ["crates", "crates_server"],

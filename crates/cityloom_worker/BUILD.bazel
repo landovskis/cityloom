@@ -8,11 +8,19 @@ load(
 
 # The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
 _CRATES = [
+    "axum",
+    "serde",
+    "serde_json",
+    "temporalio-client",
+    "temporalio-common",
+    "temporalio-sdk",
     "time",
     "tokio",
     "tracing",
     "tracing-subscriber",
+    "url",
 ]
+_PROC_MACRO_CRATES = ["temporalio-macros"]
 _DEV_CRATES = [
     "sqlx",
     "uuid",
@@ -31,6 +39,7 @@ cityloom_library(
     crate_name = "cityloom_worker",
     hub = "crates",
     crates = _CRATES,
+    proc_macro_crates = _PROC_MACRO_CRATES,
     deps = [dep + ":lib" for dep in _DEPS],
 )
 
@@ -40,6 +49,7 @@ cityloom_library(
     crate_name = "cityloom_worker",
     hub = "crates_server",
     crates = _CRATES,
+    proc_macro_crates = _PROC_MACRO_CRATES,
     deps = [dep + ":server" for dep in _DEPS],
 )
 
@@ -48,6 +58,7 @@ cityloom_binary(
     crate_name = "cityloom_worker",
     hub = "crates",
     crates = _CRATES,
+    proc_macro_crates = _PROC_MACRO_CRATES,
     deps = [
         ":lib",
         "//crates/cityloom_store:lib",
@@ -59,6 +70,7 @@ cityloom_binary(
     crate_name = "cityloom_worker",
     hub = "crates_server",
     crates = _CRATES,
+    proc_macro_crates = _PROC_MACRO_CRATES,
     deps = [
         ":server",
         "//crates/cityloom_store:server",
