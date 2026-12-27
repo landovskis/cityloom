@@ -62,7 +62,7 @@ Les fichiers du premier niveau :
 
 ## Les caisses
 
-Il y a 30 caisses, toutes dans `crates/`, les deux des données cyclables dans `crates/cycling/`, les
+Il y a 32 caisses, toutes dans `crates/`, les deux des données cyclables dans `crates/cycling/`, les
 deux des données de rues dans `crates/streets/` et les deux des données de transport en commun dans `crates/transit/`. Celles qui s’exécutent dans le navigateur sont
 construites en WebAssembly.
 

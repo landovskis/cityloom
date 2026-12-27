@@ -59,7 +59,7 @@ The files at the top level:
 
 ## The crates
 
-There are 30 crates, all in `crates/`, the cycling data's two in `crates/cycling/`, the street data's two in
+There are 32 crates, all in `crates/`, the cycling data's two in `crates/cycling/`, the street data's two in
 `crates/streets/` and the transit data's two in `crates/transit/`. Those that run in the browser are built to WebAssembly.
 
 | Crate                           | Runs in                   | What it is                                                                                                                                                                                                                                                                 |
