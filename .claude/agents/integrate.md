@@ -41,7 +41,7 @@ Merging to `main` deploys to production (the Postsubmit workflow's `Deploy to Ra
 - Never use `gh pr merge --admin`, `--auto`, `--squash` or `--rebase`. The one `gh pr merge` you ever run is step 8's, on the integration PR.
 - Never skip, cancel or disable a check, edit `.github/`, or re-run a check to get it green. The one exception is the single infrastructure re-run of **A failed check** in step 6.
 - Never dismiss a code-scanning or Dependabot alert, or a review.
-- Never change a file by judgment. The only commits you make are the merge commits `batch.py merge` makes on the integration branch and the one version commit of step 4, which holds only what `batch.py bump` and `cargo update -q -p cityloom_editor` wrote.
+- Never change a file by judgment. The only commits you make are the merge commits `batch.py merge` makes on the integration branch and the one version commit of step 4, which holds only what `batch.py bump` wrote.
 - Never run `git merge`, `git rebase`, `git cherry-pick`, `git revert` or `git commit --amend` yourself, and never resolve a conflict, even when it looks obvious.
 - Never force-push, and never push a commit to `main` or to a PR's branch. You push only twice: the integration branch (step 5), and the deletion of an included PR's branch (step 9).
 - You delete only these: the integration branch (on `origin` and the local one, where this runbook says), the integration worktree `<W>`, and, after step 9 has read a PR as `MERGED`, that included PR's branch on `origin`. Nothing else.
@@ -174,14 +174,13 @@ After the last PR:
 
    It must show a version, then `exit 0`. Anything else: STOP. When every included level is `none`, `<version>` is the words `no version`; otherwise it is the version printed.
 
-2. `cd <W> && cargo update -q -p cityloom_editor`. A failure: STOP.
-3. `git -C <W> diff --numstat` must print either nothing, or lines that each read `1	1	Cargo.lock` or `1	1	crates/cityloom_editor/Cargo.toml`. And `git -C <W> diff -U0 | grep -E '^[-+]' | grep -vE '^(---|\+\+\+) '` must print only lines starting `-version = "` or `+version = "`. Anything else: STOP.
-4. - It printed nothing: make no commit. (Every level `none`, or a PR's own commits already brought this version.)
+2. `git -C <W> diff --numstat` must print either nothing, or the one line `1	1	version.bzl`. And `git -C <W> diff -U0 | grep -E '^[-+]' | grep -vE '^(---|\+\+\+) '` must print only lines starting `-VERSION = "` or `+VERSION = "`. Anything else: STOP.
+3. - It printed nothing: make no commit. (Every level `none`, or a PR's own commits already brought this version.)
    - It printed lines and `<version>` is `no version`: STOP.
-   - Otherwise: `git -C <W> commit -q -m "Raise the version to <version>" -- Cargo.lock crates/cityloom_editor/Cargo.toml`.
-5. `git -C <W> status --porcelain --untracked-files=normal` must print nothing. Then `cd <W> && scripts/check-version.sh <start>` when `<version>` is a number, or `cd <W> && scripts/check-version.sh --unchanged <start>` when it is `no version`. It must exit 0. Either fails: STOP.
+   - Otherwise: `git -C <W> commit -q -m "Raise the version to <version>" -- version.bzl`.
+4. `git -C <W> status --porcelain --untracked-files=normal` must print nothing. Then `cd <W> && scripts/check-version.sh <start>` when `<version>` is a number, or `cd <W> && scripts/check-version.sh --unchanged <start>` when it is `no version`. It must exit 0. Either fails: STOP.
 
-**During Resume**, do 4.1 to 4.4 only, then return to **Resume**.
+**During Resume**, do 4.1 to 4.3 only, then return to **Resume**.
 
 ## 5. Test, push, open the integration PR
 

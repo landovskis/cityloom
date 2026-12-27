@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fails unless crates/cityloom_editor/Cargo.toml's version is what the change must have, compared with the base branch's
+# Fails unless version.bzl's VERSION, the product's version, is what the change must have, compared with the base branch's
 # (major for a breaking change, minor for a feature, patch for a fix).
 #   scripts/check-version.sh [--unchanged | --pull-request] [base-ref]   (default origin/main)
 #   (no flag)       a semantic version higher than the base's
@@ -37,24 +37,36 @@ if [ "$mode" = pull-request ]; then
       ;;
   esac
 fi
-version_of() { sed -n 's/^version = "\(.*\)"$/\1/p' | head -n 1; }
-head_version=$(version_of < crates/cityloom_editor/Cargo.toml)
-# The version file moved from the root Cargo.toml; a base from before the move still has it there.
-base_toml=$(git show "$base_ref:crates/cityloom_editor/Cargo.toml" 2>/dev/null || git show "$base_ref:Cargo.toml")
-base_version=$(printf '%s\n' "$base_toml" | version_of)
+version_of() { sed -n 's/^VERSION = "\(.*\)"$/\1/p' | head -n 1; }
+manifest_version_of() { sed -n 's/^version = "\(.*\)"$/\1/p' | head -n 1; }
+[ -f version.bzl ] || { echo "version.bzl is missing: it holds the product's version" >&2; exit 1; }
+head_version=$(version_of < version.bzl)
+# A base from before version.bzl has the version in the editor's manifest, and before that in the root one.
+if base_file=$(git show "$base_ref:version.bzl" 2>/dev/null); then
+  base_version=$(printf '%s\n' "$base_file" | version_of)
+else
+  base_file=$(git show "$base_ref:crates/cityloom_editor/Cargo.toml" 2>/dev/null || git show "$base_ref:Cargo.toml")
+  base_version=$(printf '%s\n' "$base_file" | manifest_version_of)
+fi
+# While Cargo builds the editor too, its manifest says the same version.
+if [ -f crates/cityloom_editor/Cargo.toml ]; then
+  cargo_version=$(manifest_version_of < crates/cityloom_editor/Cargo.toml)
+  [ "$cargo_version" = "$head_version" ] ||
+    { echo "crates/cityloom_editor/Cargo.toml has version '$cargo_version' and version.bzl '$head_version': they must be the same" >&2; exit 1; }
+fi
 for v in "$head_version" "$base_version"; do
   printf '%s\n' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "version '$v' is not MAJOR.MINOR.PATCH" >&2; exit 1; }
 done
 if [ "$mode" = unchanged ]; then
   if [ "$head_version" != "$base_version" ]; then
-    echo "Leave the version in crates/cityloom_editor/Cargo.toml as it is (the integration branch raises it): $head_version is not $base_ref's $base_version" >&2
+    echo "Leave the version in version.bzl as it is (the integration branch raises it): $head_version is not $base_ref's $base_version" >&2
     exit 1
   fi
   echo "version $base_version unchanged"
   exit 0
 fi
 if [ "$head_version" = "$base_version" ] || [ "$(printf '%s\n%s\n' "$base_version" "$head_version" | sort -V | tail -n 1)" != "$head_version" ]; then
-  echo "Bump the version in crates/cityloom_editor/Cargo.toml (and run cargo update -p cityloom_editor): $head_version is not above $base_ref's $base_version" >&2
+  echo "Bump the version in version.bzl: $head_version is not above $base_ref's $base_version" >&2
   exit 1
 fi
 echo "version $base_version -> $head_version"

@@ -1,5 +1,6 @@
 load("@rules_rust_wasm_bindgen//:defs.bzl", "rust_wasm_bindgen")
 load("//bazel:crate.bzl", "cityloom_library", "cityloom_unit_test")
+load("//:version.bzl", "VERSION")
 
 # The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
 _CRATES = [
@@ -23,6 +24,7 @@ cityloom_library(
     name = "lib",
     crate_name = "cityloom_editor",
     hub = "crates",
+    version = VERSION,
     crates = _CRATES,
     deps = [
         "//crates/cityloom_junction:lib",
@@ -50,6 +52,7 @@ cityloom_library(
     cdylib = True,
     crate_name = "cityloom_editor",
     hub = "crates_web",
+    version = VERSION,
     crates = _CRATES,
     deps = [
         "//crates/cityloom_junction:web",

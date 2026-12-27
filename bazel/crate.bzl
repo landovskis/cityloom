@@ -1,6 +1,5 @@
 """How a crate of crates/ is built by Bazel."""
 
-load("@rules_rust//cargo:defs.bzl", "cargo_toml_env_vars")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_shared_library", "rust_test")
 load(":slices.bzl", "EDITOR_CRATES", "editor_faults", "target_faults")
 
@@ -53,20 +52,13 @@ def _check(faults):
     if faults:
         fail("\n".join(["the crate rules (bazel/slices.bzl):"] + faults))
 
-def _crate(name, crate_name, hub, deps, crate_features, crates, proc_macro_crates):
+def _crate(name, crate_name, hub, deps, crate_features, crates, proc_macro_crates, version = None):
     """The attributes that a library and a binary of a crate of crates/ share."""
     crate = _package_crate()
 
     # In this order: the slices' rules cannot read what target_faults refuses.
     _check(target_faults(name, crate, crate_name, hub, crate_features, deps))
     _check(editor_faults(crate, deps, []))
-
-    # CARGO_PKG_VERSION and the rest of what Cargo tells rustc about the package, so that the version is written once.
-    env_vars = name + "_cargo_env"
-    cargo_toml_env_vars(
-        name = env_vars,
-        src = "Cargo.toml",
-    )
 
     return {
         "name": name,
@@ -75,11 +67,9 @@ def _crate(name, crate_name, hub, deps, crate_features, crates, proc_macro_crate
         "crate_name": crate_name,
         "edition": "2024",
         "proc_macro_deps": _labels(hub, proc_macro_crates),
-        "rustc_env": {
-            "CARGO_MANIFEST_DIR": native.package_name(),
-            "CARGO_MANIFEST_PATH": native.package_name() + "/Cargo.toml",
-        },
-        "rustc_env_files": [":" + env_vars],
+        "rustc_env": {"CARGO_MANIFEST_DIR": native.package_name()},
+        # CARGO_PKG_VERSION; rules_rust's own default when None.
+        "version": version,
         "visibility": ["//visibility:public"],
         "deps": _labels(hub, crates) + deps,
     }
@@ -93,7 +83,8 @@ def cityloom_library(
         proc_macro_crates = [],
         crate_features = [],
         compile_data = [],
-        cdylib = False):
+        cdylib = False,
+        version = None):
     """A crate of crates/ as Cargo builds it without its tests.
 
     Args:
@@ -106,6 +97,7 @@ def cityloom_library(
         crate_features: Its own features.
         compile_data: What it reads at compile time from outside its src/.
         cdylib: Whether it is linked into a module of its own, as wasm-bindgen reads it, which no crate can depend on.
+        version: The CARGO_PKG_VERSION its code is compiled with: the editor's alone has one, the product's.
     """
     # What the editor's guards read of every crate of crates/ (cityloom_editor/src/guard_sources.rs): its
     # BUILD.bazel, which makes it a crate, and whether it has words of its own. `shared::testing` reads its manifest.
@@ -134,7 +126,7 @@ def cityloom_library(
             ],
         ),
         target_compatible_with = ["@platforms//cpu:wasm32"] if name == "web" else [],
-        **_crate(name, crate_name, hub, deps, crate_features, crates, proc_macro_crates)
+        **_crate(name, crate_name, hub, deps, crate_features, crates, proc_macro_crates, version)
     )
 
 def cityloom_binary(name, crate_name, hub, deps, crates = [], proc_macro_crates = [], crate_features = []):
@@ -206,9 +198,9 @@ def _test(
         crate_name = crate_name or library["crate_name"],
         edition = library["edition"],
         proc_macro_deps = _list(library["proc_macro_deps"]) + _labels("crates", dev_proc_macro_crates),
-        # CARGO_MANIFEST_DIR and the version.
+        # CARGO_MANIFEST_DIR.
         rustc_env = dict(library["rustc_env"], **rustc_env),
-        rustc_env_files = _list(library["rustc_env_files"]),
+        version = library["version"],
         deps = [replaced.get(str(dep), dep) for dep in _list(library["deps"])] + _labels("crates", dev_crates) + deps,
         **kwargs
     )
@@ -237,7 +229,7 @@ def cityloom_example(name, lib, root, deps = [], dev_crates = [], dev_proc_macro
         edition = library["edition"],
         proc_macro_deps = _list(library["proc_macro_deps"]) + _labels("crates", dev_proc_macro_crates),
         rustc_env = library["rustc_env"],
-        rustc_env_files = _list(library["rustc_env_files"]),
+        version = library["version"],
         deps = [lib] + _list(library["deps"]) + _labels("crates", dev_crates) + deps,
     )
 
