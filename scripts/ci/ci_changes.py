@@ -114,6 +114,7 @@ NOT_SERVED = (
     ".github/issue-labeler.yml",
     ".github/labels.yml",
     ".github/workflows/presubmit.yml",
+    ".github/workflows/temp-proof.yml",
     ".github/workflows/docs.yml",
     ".github/workflows/sonar.yml",
     ".github/workflows/labels.yml",
