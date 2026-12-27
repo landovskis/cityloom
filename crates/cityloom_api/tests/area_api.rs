@@ -1,7 +1,7 @@
 #![cfg(feature = "test-provider")]
 mod support;
 
-use std::io::{Read as _, Write as _};
+use std::io::Read as _;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -16,9 +16,7 @@ use cityloom_store::clock::SystemClock;
 use cityloom_streetmodel_builder::places::{Places, Position};
 use cityloom_streetsmodel::{IMPORTER_VERSION, NetworkTile};
 use cityloom_transitmodel::TransitTile;
-use flate2::Compression;
 use flate2::read::GzDecoder;
-use flate2::write::GzEncoder;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use support::*;
@@ -67,12 +65,6 @@ fn unzipped(bytes: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     GzDecoder::new(bytes).read_to_end(&mut out).expect("gzip");
     out
-}
-
-fn gzipped(bytes: &[u8]) -> Vec<u8> {
-    let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
-    encoder.write_all(bytes).unwrap();
-    encoder.finish().unwrap()
 }
 
 fn tile(json: &[u8]) -> NetworkTile {
@@ -228,9 +220,9 @@ async fn data_that_is_gone_names_the_date_there_is(pool: PgPool) {
 #[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn a_place_with_no_street_says_so(pool: PgPool) {
     let empty: Import = Arc::new(|osm| {
-        import_tile(osm).map(|mut tile| {
-            tile.tile.network.roads.clear();
-            tile
+        import_tile(osm).map(|mut read| {
+            read.tile.network.roads.clear();
+            read
         })
     });
     let app = TestApp::with_areas(pool, Some(source()), empty, Limits::default(), GENEROUS);

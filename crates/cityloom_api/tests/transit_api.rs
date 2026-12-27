@@ -1,15 +1,11 @@
 #![cfg(feature = "test-provider")]
 mod support;
 
-use std::io::Write as _;
-
 use axum::body::Body;
 use axum::http::{StatusCode, header};
 use cityloom_api::config::RateLimit;
 use cityloom_store::facts::{FactsRepo, KeptFacts, area_key};
 use cityloom_transitmodel::facts::{JunctionFacts, Passage, RouteFacts, Source, StopFacts, StreetFacts, TravelTime, TurnKind, UnitFacts};
-use flate2::Compression;
-use flate2::write::GzEncoder;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
@@ -27,12 +23,6 @@ async fn send(b: &mut Browser, origin: Option<&str>, body: impl Into<Body>) -> R
 
 async fn ask(app: &TestApp, body: &Value) -> Reply {
     send(&mut app.browser(), Some(ORIGIN), body.to_string()).await
-}
-
-fn gzipped(bytes: &[u8]) -> Vec<u8> {
-    let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
-    encoder.write_all(bytes).unwrap();
-    encoder.finish().unwrap()
 }
 
 async fn keep_bytes(app: &TestApp, area: &str, tile: &str, stamp: &str, facts: Vec<u8>) {
