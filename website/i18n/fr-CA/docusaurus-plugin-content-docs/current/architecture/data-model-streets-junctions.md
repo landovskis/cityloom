@@ -46,6 +46,10 @@ erDiagram
   Network ||--o{ Road : "roads"
   Network ||--o{ Corridor : "corridors (conservés seulement s’il y en a)"
   Network ||--o{ SourceWay : "ways (les chemins OSM lus, par ordre d’id)"
+  Network ||--o{ BusRoute : "bus_routes (relations de trajet OSM, par ordre d’id)"
+  Road ||--o{ BusUse : "buses"
+  BusUse }o--|| BusRoute : "route"
+  Junction }o--o{ BusRoute : "buses"
   Road ||--|| Edge : "edge"
   Edge }o--|| Junction : "from"
   Edge }o--|| Junction : "to"
@@ -105,6 +109,19 @@ erDiagram
   Corridor {
     UserClass user
   }
+  BusRoute {
+    i64 id "une relation OSM"
+    string ref "facultatif"
+    string name "facultatif"
+    string operator "facultatif"
+    string to "facultatif, la destination"
+    u32 missing "chemins sur aucune rue"
+    u32 gaps "chemins non reliés au précédent"
+  }
+  BusUse {
+    i64 route "id du BusRoute"
+    Direction travel "facultatif"
+  }
   OsmRef {
     i64 id "un chemin ou un nœud"
     i32 version "facultatif"
@@ -144,6 +161,15 @@ erDiagram
   heures qui se chevauchent ou qui passent minuit.
 - `Corridor` (`corridor.rs`) : les routes qui servent une catégorie d’usagers (piétons, cyclistes, transport en commun
   ou conducteurs), reliées bout à bout. `Network::derive_corridors` les crée.
+- `BusRoute` et `BusUse` (`bus.rs`) : un trajet d’autobus est une relation OpenStreetMap (`type=route`,
+  `route=bus`); chaque sens d’une ligne est donc habituellement un trajet à part. `ref`, `name` et `operator` viennent de
+  sa relation maîtresse (« route master ») quand il n’en a pas. Les `buses` d’une route disent quels trajets y passent
+  et, seulement quand une relation du schéma actuel (`public_transport:version=2`) le dit, dans quel sens; ceux d’une
+  jonction disent quels trajets la traversent. `missing` compte les chemins du trajet qui ne sont sur aucune rue de la
+  zone importée, et `gaps` le nombre de fois qu’un chemin n’est pas relié à celui qui le précède dans la liste; rien
+  n’est comblé. Une tuile ou un lieu découpé d’un réseau conserve les trajets de ce qu’il contient. Aucun n’a d’horaire.
+  Un réseau fait avant eux n’en a aucun. Un lieu importé seul à partir de son fichier de routes, qui ne contient aucune
+  relation, n’en a aucun non plus.
 - `Provenance` (`provenance.rs`) : les objets OpenStreetMap dont une route ou une jonction a été faite. Chaque `OsmRef`
   est un chemin (`WayRef`) ou un nœud (`NodeRef`), avec son `id` OSM et la `version` qu’il avait quand les données ont
   été lues, lorsqu’elle est connue (`osm.rs`). Ceux d’une route sont des chemins, ceux d’une jonction des nœuds; la clé

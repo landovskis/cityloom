@@ -8,8 +8,9 @@ This page describes the test data. The levels that use it are in [Levels of test
 
 ## OpenStreetMap fixtures and tiles
 
-The browser tests' road data are `tests/e2e/fixtures/plateau.osm.pbf`, `turbo.osm.pbf` and `open-ends.osm.pbf`.
-`open-ends.osm` is the OSM XML source of `open-ends.osm.pbf`, with its `<bounds>` element; it is not read by the tests.
+The browser tests' road data are `tests/e2e/fixtures/plateau.osm.pbf`, `turbo.osm.pbf`, `open-ends.osm.pbf`
+and `bus-route.osm.pbf` (a bus line along two streets, read by the importer's tests). `open-ends.osm` and `bus-route.osm`
+are the OSM XML sources of the last two, with their `<bounds>` element; they are not read by the tests.
 `just e2e-fixtures` imports each `.osm.pbf` into one network tile, `tests/e2e/fixtures/generated/<name>.json`
 (`cityloom_streetmodel_builder fixture`; ignored by git). It is a private recipe, so `just` does not list it; every browser recipe
 runs it first. In CI, the `build` job runs it once and hands the tiles on in the `browser-build` artifact, with the

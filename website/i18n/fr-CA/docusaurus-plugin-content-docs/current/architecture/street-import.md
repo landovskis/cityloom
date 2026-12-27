@@ -125,7 +125,8 @@ flowchart TD
   subgraph finish ["Terminer, sur les routes qui restent"]
     signs[Lire les panneaux d’arrêt et de cédez le passage] --> lanes[Disposer les voies de chaque route]
     lanes --> corridors[Trouver les corridors]
-    corridors --> used[Ne garder que les chemins dont les routes sont faites]
+    corridors --> routes[Garder les trajets d’autobus sur leurs rues et jonctions]
+    routes --> used[Ne garder que les chemins dont les routes sont faites]
   end
 
   country --> keep
@@ -137,6 +138,8 @@ flowchart TD
 
 - `osm.rs`, à côté de `importer/`, lit le fichier, XML ou PBF. Un fichier endommagé, ou sans limites ni nœuds qui disent où
   il se trouve, arrête l’importation avec une erreur. Seul un fichier PBF coupé exactement entre deux de ses blocs passe pour entier.
+- Les trajets d’autobus (`importer/routes.rs`) sont lus en dernier, des relations du fichier, quand les routes sont
+  définitives.
 - Le pays est celui qui contient le coin sud-ouest des données (`importer/country.rs`).
 - Les deux questions du groupe du réseau sont posées pour chaque route; chaque étape parcourt tout le réseau avant la
   suivante.

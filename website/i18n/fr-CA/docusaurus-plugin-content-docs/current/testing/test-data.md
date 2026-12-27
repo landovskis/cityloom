@@ -8,9 +8,10 @@ Cette page décrit les données d’essai. Les paliers qui s’en servent sont d
 
 ## Données d’essai OpenStreetMap et tuiles
 
-Les données routières des tests dans le navigateur sont `tests/e2e/fixtures/plateau.osm.pbf`, `turbo.osm.pbf` et
-`open-ends.osm.pbf`. `open-ends.osm` est la source OSM XML de `open-ends.osm.pbf`, avec son élément `<bounds>`; les
-tests ne le lisent pas. `just e2e-fixtures` importe chaque `.osm.pbf` en une tuile du réseau,
+Les données routières des tests dans le navigateur sont `tests/e2e/fixtures/plateau.osm.pbf`, `turbo.osm.pbf`,
+`open-ends.osm.pbf` et `bus-route.osm.pbf` (une ligne d’autobus sur deux rues, lue par les tests de l’importateur).
+`open-ends.osm` et `bus-route.osm` sont les sources OSM XML des deux derniers, avec leur élément `<bounds>`; les tests
+ne les lisent pas. `just e2e-fixtures` importe chaque `.osm.pbf` en une tuile du réseau,
 `tests/e2e/fixtures/generated/<nom>.json` (`cityloom_streetmodel_builder fixture`; ignorée par Git). C’est une recette privée, que
 `just` n’énumère donc pas; chaque recette de navigateur l’exécute d’abord. Dans l’intégration continue, la tâche
 `build` l’exécute une fois et transmet les tuiles dans l’artefact `browser-build`, avec le wasm, `web/vendor` et le
