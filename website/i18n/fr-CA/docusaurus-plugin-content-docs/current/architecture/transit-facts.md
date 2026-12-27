@@ -105,7 +105,10 @@ dans le corps de la requête et n’est jamais journalisée.
 
 ## Comment la page les rattache
 
-La page de la carte fait sa demande une fois ses routes prêtes (`cityloom_editor/src/lib.rs`, `transit_notice`). La
+La page de la carte fait sa demande une fois ses routes prêtes (`cityloom_editor/src/lib.rs`, `transit_notice`). Pour
+une zone sans date, elle demande toutes les tuiles situées à 500 m ou moins de la zone, soit la marge des tuiles : une
+route appartient à la tuile qui contient son milieu, qui, pour une route entrant dans la zone, peut se trouver au-delà de
+la limite d’une tuile. La
 tranche du transport en commun (`cityloom_transit/src/transit/`) découpe la réponse à la zone du lieu élargie de 100 m,
 la conserve dans le navigateur sous `cityloom-transit:<area key>` et, à la visite suivante, affiche d’abord ce qui est
 conservé.

@@ -18,8 +18,8 @@ use crate::shared::time::stamp;
 use crate::transit::model::{AreaTransit, JunctionTransit, StreetTransit, cut, join};
 use crate::transit::store::{Kept, TransitStore};
 
-/// The most tiles the server takes in one request. An area is 800 m across and a tile's core about 2 km, so it reaches
-/// four at most.
+/// The most tiles the server takes in one request. The box asked for is at most 1.8 km across and a tile's core about
+/// 2 km, so it reaches four at most.
 const MAX_TILES: usize = 4;
 /// How far past the area's box the streets of the facts that are kept may be, in metres.
 const MARGIN_M: f64 = 100.0;
@@ -164,7 +164,7 @@ pub struct TransitVm {
 
 impl TransitVm {
     /// The facts of `area`, whose roads are kept already: those kept are shown, and nothing is asked until `refresh`.
-    /// `tiles` are those of the metro index that the area's box touches, the one holding its centre first, as their files
+    /// `tiles` are those of the metro index that the area's box, widened, touches, the one holding its centre first, as their files
     /// (`Index::tiles_touching`) or names; a dated area needs none.
     pub fn new(ports: Ports, area: Area, tiles: Vec<String>, i18n: Rc<I18n>) -> Self {
         let store = TransitStore::new(ports.storage.clone(), &area);

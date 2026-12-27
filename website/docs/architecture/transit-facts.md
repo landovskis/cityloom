@@ -94,7 +94,9 @@ facts unpacked for one answer. It builds two answers at a time; a request that w
 
 ## How the page joins them
 
-The map page asks once its roads are ready (`cityloom_editor/src/lib.rs`, `transit_notice`). The transit slice
+The map page asks once its roads are ready (`cityloom_editor/src/lib.rs`, `transit_notice`). For an area with no
+date it asks for every tile within 500 m of the area's box, the tiles' own margin: a road belongs to the tile holding its
+midpoint, which for a road entering the area may be past a tile seam. The transit slice
 (`cityloom_transit/src/transit/`) cuts the answer to the area plus 100 m, keeps it in the browser under
 `cityloom-transit:<area key>` and shows the kept facts first on the next visit.
 
