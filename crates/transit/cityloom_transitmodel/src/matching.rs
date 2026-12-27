@@ -1432,6 +1432,23 @@ mod tests {
     }
 
     #[test]
+    fn from_stops_alone_a_very_long_way_round_is_not_taken() {
+        // the only way from road 1 to road 2, 20 m apart, goes `north` metres up and back
+        let joined = |north: f64| {
+            let top = 100.0 + north;
+            let up = [(100.0, 100.0), (100.0, top), (120.0, top), (120.0, 100.0)];
+            let net = network(&[
+                (1, 1, 2, &[(0.0, 100.0), (100.0, 100.0)], Direction::Forward),
+                (2, 3, 4, &[(120.0, 100.0), (220.0, 100.0)], Direction::Forward),
+                (3, 2, 3, &up, Direction::Forward),
+            ]);
+            path(&matched(&net, &[], &[("a", (50.0, 92.0)), ("b", (170.0, 92.0))]))
+        };
+        assert_eq!(joined(500.0), [(1, true), (3, true), (2, true)]);
+        assert_eq!(joined(1_500.0), [(1, true), (2, true)]);
+    }
+
+    #[test]
     fn counts_add_up_over_several_matches() {
         let net = straight();
         let all = [
