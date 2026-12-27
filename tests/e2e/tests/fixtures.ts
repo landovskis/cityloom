@@ -7,7 +7,6 @@ import {
   type Browser,
   type BrowserContext,
   type BrowserContextOptions,
-  type ConsoleMessage,
   type Locator,
   type Page,
 } from "@playwright/test";
@@ -23,11 +22,6 @@ export const SOURCED_EDITS_VERSION = 25;
 /** `just e2e-archive`: the server serves the Plateau's tile from an unpacked `.citymodel` archive, so the
  *  fixtures do not route them (a route would answer before the server and the run would prove nothing). */
 const FROM_ARCHIVE = !!process.env.E2E_ARCHIVE;
-
-/** The console error the map's ask for timetables (`/api/transit`) leaves where it cannot have them, which it only says
- *  there are none of: a server with no database answers 503, and offline nothing answers. Any other answer is a fault. */
-export const noTimetables = (m: ConsoleMessage) =>
-  new URL(m.location().url || "http://x/").pathname === "/api/transit" && /status of 503|net::ERR_/.test(m.text());
 
 /** Every test fails if its page throws or logs a console error. Each test gets a
  *  fresh browser context, so the page starts with empty storage.
@@ -59,7 +53,6 @@ export const test = base.extend<{ errors: string[]; world: void }>({
         // with no account side and an older server answer those with 401, 503 or 404, which the browser logs, and a sync that cannot reach `/api/work` (offline, signed out, storage off) logs the
         // same; `sync.spec.ts` checks what the sync does about it.
         if (/^\/api\/(me|providers|work)$/.test(new URL(m.location().url || "http://x/").pathname)) return;
-        if (noTimetables(m)) return;
         // A spec that makes the account side fail on purpose (a 401 for an ended session, a 500) says so with an
         // annotation, and only the changes under /api/me are let through for it.
         const path = new URL(m.location().url || "http://x/").pathname;
@@ -108,6 +101,9 @@ export async function serveWorld(page: Page) {
   // The home page's list of places: the server serves its tests' own (playwright.config.ts), so it is stubbed empty
   // here, and only the pre-built cities are offered.
   await page.route("**/data/places.json", (route) => route.fulfill({ json: { data: "2026-04-23", places: [] } }));
+  // The map asks for timetables: there are none, in every tier (a server with no database would answer 503). A spec
+  // that needs the real server's answer unroutes it.
+  await page.route("**/api/transit", (route) => route.fulfill({ json: { available: false } }));
   if (FROM_ARCHIVE) return;
   await page.route("**/data/metro/index.json", (route) =>
     route.fulfill({

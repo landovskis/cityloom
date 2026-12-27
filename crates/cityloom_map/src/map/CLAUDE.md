@@ -19,7 +19,7 @@ Loaded when working in this folder; the root `CLAUDE.md` has the project-wide ru
 - The city is read on open, on `pageshow` and when another tab writes edits; edits made on a street/junction page show on next load (known limit).
 
 ## Transit notice (CLM-139)
-- At the city's level, under the network checks, `details::TransitLine` (`#map-transit-slot`, a `role="status"` around `#map-transit`) says there is no timetable. The facts are the transit slice's, reached through the `TransitNotice` port: `lib.rs::transit_notice` makes them, with the tiles of the metro index (none for a dated area) and asks for newer ones, then hands them to the map through `MapPage::transit_taker`. Nothing is said until they are made and an answer, or kept facts, say there is none; an index or a server that never answers leaves the page as it is.
+- At the city's level, low in it (under the key, just above the fine print, so a late answer moves no control), `details::TransitLine` (`#map-transit-slot`, a `role="status"` around `#map-transit`) says there is no timetable. The facts are the transit slice's, reached through the `TransitNotice` port: `lib.rs::transit_notice` makes them, with the tiles of the metro index (none for a dated area) and asks for newer ones, then hands them to the map through `MapPage::transit_taker`. Nothing is said until they are made and an answer, or kept facts, say there is none; an index or a server that never answers leaves the page as it is.
 
 ## Read-only (#222)
 

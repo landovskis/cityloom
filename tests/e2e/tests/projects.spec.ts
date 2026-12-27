@@ -4,7 +4,6 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Browser, Locator, Page, Route } from "@playwright/test";
 
 import {
-  noTimetables,
   PLATEAU_TILE,
   createProject,
   expect,
@@ -42,7 +41,7 @@ async function freshBrowser(browser: Browser, baseURL: string, seed: Record<stri
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
-    if (m.type() !== "error" || noTimetables(m)) return;
+    if (m.type() !== "error") return;
     if (/^\/api\/(me|providers|work)$/.test(new URL(m.location().url || "http://x/").pathname)) return;
     errors.push(m.text());
   });
