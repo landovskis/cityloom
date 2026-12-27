@@ -1,0 +1,47 @@
+just test-host (at 4fca364c):
+INFO: Build completed successfully, 2733 total actions
+Executed 61 out of 78 tests: 78 tests pass.
+just test-wasm (at 4fca364c):
+INFO: Build completed successfully, 503 total actions
+just format-check (at 4fca364c):
+INFO: Build completed successfully, 124 total actions
+All matched files use Prettier code style!
+
+Run 1, just verify with DATABASE_URL exported: every integration failure was 'the server's account side is off' (39 of them, none when the variable is unset)
+    [ui] › tests/map.spec.ts:741:3 › the roads around the place › a later open draws the context kept and asks for no tile 
+    [ui] › tests/map.spec.ts:754:3 › the roads around the place › roads kept without their context have it fetched once, then kept 
+    [ui] › tests/map.spec.ts:873:3 › the zone boundaries on the map › a boundary with a transition is a band along the street 
+
+Run 2, just verify, DATABASE_URL unset
+    [ui] › tests/street.spec.ts:978:3 › changing part of a street › the 2.5D shows the run where the pick starts, with its neighbour across a boundary 
+  1 failed
+  1 skipped
+  645 passed (6.0m)
+  39 passed (52.2s)
+  161 passed (1.4m)
+
+Run 3, just e2e tests/street.spec.ts tests/map.spec.ts, high load
+    [ui] › tests/street.spec.ts:543:3 › what the street editor keeps in the city › a piece's OpenStreetMap source is in French when the page is 
+    [ui] › tests/street.spec.ts:563:3 › what the street editor keeps in the city › a change is kept even when the page is left at once 
+  2 failed
+  125 passed (2.3m)
+
+Run 4, the six tests below, load average over 100
+    [ui] › tests/map.spec.ts:741:3 › the roads around the place › a later open draws the context kept and asks for no tile 
+    [ui] › tests/map.spec.ts:873:3 › the zone boundaries on the map › a boundary with a transition is a band along the street 
+    [ui] › tests/street.spec.ts:543:3 › what the street editor keeps in the city › a piece's OpenStreetMap source is in French when the page is 
+    [ui] › tests/street.spec.ts:563:3 › what the street editor keeps in the city › a change is kept even when the page is left at once 
+    [ui] › tests/street.spec.ts:978:3 › changing part of a street › the 2.5D shows the run where the pick starts, with its neighbour across a boundary 
+  5 failed
+  1 passed (50.1s)
+
+Run 5, the same six, after the load average fell to 22
+  ✓  6 [ui] › tests/street.spec.ts:543:3 › what the street editor keeps in the city › a piece's OpenStreetMap source is in French when the page is (12.7s)
+  ✓  5 [ui] › tests/street.spec.ts:563:3 › what the street editor keeps in the city › a change is kept even when the page is left at once (13.4s)
+  ✓  3 [ui] › tests/street.spec.ts:978:3 › changing part of a street › the 2.5D shows the run where the pick starts, with its neighbour across a boundary (13.7s)
+  ✓  4 [ui] › tests/map.spec.ts:741:3 › the roads around the place › a later open draws the context kept and asks for no tile (18.8s)
+  ✓  1 [ui] › tests/map.spec.ts:873:3 › the zone boundaries on the map › a boundary with a transition is a band along the street (19.3s)
+  ✓  2 [ui] › tests/map.spec.ts:754:3 › the roads around the place › roads kept without their context have it fetched once, then kept (22.5s)
+  6 passed (26.7s)
+
+Editor build graph, transit libraries (bazel query): none

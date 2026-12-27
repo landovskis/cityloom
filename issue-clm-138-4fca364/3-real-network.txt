@@ -1,0 +1,9 @@
+roads 4957 tracks 4855 index 3.513458ms
+offset 0 noise 0: 242/253 exact, 2 with extra roads (4 extra, 14 missing) mean time 89.935724ms
+   stops 3705: unmatched 0, other road 2, wrong side 0; breaks 2; routes with an invented U-turn 0; with an extra road over 20 m 2
+   stops only: median (29.055916ms, 18, 25) worst (430.564792ms, 18, 24)
+offset 4 noise 0: 241/249 exact, 3 with extra roads (3 extra, 10 missing) mean time 29.586694ms
+   stops 3483: unmatched 0, other road 6, wrong side 0; breaks 3; routes with an invented U-turn 1; with an extra road over 20 m 1
+offset 0 noise 4: 236/246 exact, 6 with extra roads (11 extra, 12 missing) mean time 19.046954ms
+   stops 3466: unmatched 0, other road 3, wrong side 0; breaks 1; routes with an invented U-turn 5; with an extra road over 20 m 3
+stops only, 30 stops: 137.407333ms, 1206 steps

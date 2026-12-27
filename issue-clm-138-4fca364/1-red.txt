@@ -1,0 +1,33 @@
+Commit cbf8dfe9: the first tests, against stubs
+test matching::tests::a_one_way_pair_is_matched_by_direction ... FAILED
+test matching::tests::a_pattern_with_no_shape_and_no_stop_in_the_area_is_unmatched ... FAILED
+test matching::tests::a_pattern_without_a_shape_is_matched_from_its_stops_alone ... FAILED
+test matching::tests::a_route_out_and_back_gives_each_stop_the_side_it_stands_on ... FAILED
+test matching::tests::a_shape_mostly_outside_is_unmatched_but_keeps_the_stops_it_passes ... FAILED
+test matching::tests::a_shape_that_comes_back_is_not_joined_through_streets_it_did_not_take ... FAILED
+test matching::tests::a_shape_that_doubles_back_is_a_u_turn ... FAILED
+test matching::tests::a_shape_that_leaves_the_area_leaves_its_outside_points_out_and_counts_them ... FAILED
+test matching::tests::a_shape_wholly_outside_leaves_the_pattern_unmatched ... FAILED
+test matching::tests::a_stop_between_parallel_streets_picks_the_nearer_one ... FAILED
+test matching::tests::a_stop_beyond_the_threshold_is_left_unmatched_and_counted ... FAILED
+test matching::tests::a_stop_by_a_corner_stays_on_the_street_the_route_runs_on ... FAILED
+test matching::tests::a_stop_id_the_feed_does_not_hold_is_unmatched ... FAILED
+test matching::tests::a_stop_is_matched_to_the_street_stop_there_when_there_is_one ... FAILED
+test matching::tests::a_straight_street_is_one_step_with_a_small_distance ... FAILED
+test matching::tests::a_street_shorter_than_the_sampling_is_still_a_step ... FAILED
+test matching::tests::a_turn_at_a_junction_is_recorded ... FAILED
+test matching::tests::counts_add_up_over_several_matches ... FAILED
+test matching::tests::from_stops_alone_the_way_between_stops_respects_one_way_roads ... FAILED
+test matching::tests::from_stops_alone_the_way_goes_past_a_stop_that_is_left_out ... FAILED
+test matching::tests::of_two_close_parallel_streets_the_shape_picks_the_one_it_follows ... FAILED
+test matching::tests::stops_on_a_straight_street_get_the_side_of_travel ... FAILED
+test matching::tests::the_same_input_gives_the_same_match ... FAILED
+test result: FAILED. 3 passed; 23 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+Commit c622837e: tests for the first review's findings, before the fix
+test matching::tests::a_long_way_round_is_not_taken_to_fill_a_missing_link ... FAILED
+test matching::tests::a_route_that_turns_round_in_the_middle_of_a_block_goes_both_ways_along_it ... FAILED
+test matching::tests::a_shape_against_a_one_way_street_is_unmatched ... FAILED
+test matching::tests::a_stop_outside_a_sharp_bend_is_on_the_outside ... FAILED
+test matching::tests::roads_cut_back_from_their_junction_still_meet_there ... FAILED
+test result: FAILED. 33 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
