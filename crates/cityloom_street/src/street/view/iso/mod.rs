@@ -1210,7 +1210,7 @@ mod tests {
     }
 
     /// Not a check: prints how long the markup of some streets is, at 1050 and 600 px.
-    /// `bazel test //crates/cityloom_street:unit --test_arg=--ignored --test_arg=markup_size --test_output=all`.
+    /// `bazel test //crates/cityloom_street:unit --test_arg=--ignored --test_arg=markup_size --test_arg=--nocapture --test_output=all`.
     #[test]
     #[ignore]
     fn markup_size() {
