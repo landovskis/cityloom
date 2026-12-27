@@ -164,7 +164,7 @@ erDiagram
 - `BusRoute` et `BusUse` (`bus.rs`) : un trajet d’autobus est une relation OpenStreetMap (`type=route`,
   `route=bus`); chaque sens d’une ligne est donc habituellement un trajet à part. `ref`, `name` et `operator` viennent de
   sa relation maîtresse (« route master ») quand il n’en a pas. Les `buses` d’une route disent quels trajets y passent
-  et, seulement quand une relation du schéma actuel (`public_transport:version=2`) le dit, dans quel sens; ceux d’une
+  et, seulement quand une relation du schéma actuel (`public_transport:version=2`) le dit et qu’aucune rue à sens unique ne montre que son ordre est faux, dans quel sens; ceux d’une
   jonction disent quels trajets la traversent. `missing` compte les chemins du trajet qui ne sont sur aucune rue de la
   zone importée, et `gaps` le nombre de fois qu’un chemin n’est pas relié à celui qui le précède dans la liste; rien
   n’est comblé. Une tuile ou un lieu découpé d’un réseau conserve les trajets de ce qu’il contient. Aucun n’a d’horaire.

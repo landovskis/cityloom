@@ -158,7 +158,7 @@ erDiagram
 - `BusRoute` and `BusUse` (`bus.rs`): a bus route is one OpenStreetMap relation (`type=route`, `route=bus`), so each
   way a line runs is usually a route of its own; `ref`, `name` and `operator` come from its route master where it has
   none of its own. A road's `buses` say which routes drive it and, only where a relation of the current scheme
-  (`public_transport:version=2`) tells, which way; a junction's say which routes pass it. `missing` counts the route's
+  (`public_transport:version=2`) tells and no one-way street shows its order to be wrong, which way; a junction's say which routes pass it. `missing` counts the route's
   ways that are on no street of the area imported, and `gaps` how often one does not join the way listed before it;
   nothing is filled in. A tile or a place cut from a network keeps the routes of what it holds. None has a timetable. A
   network made before them has none. A place imported on its own from its file of roads, which holds no relations, has

@@ -357,3 +357,39 @@ fn a_piece_of_a_cross_street_inside_a_divided_streets_junction_is_not_missing() 
     assert_eq!(junction(&net, 1).id, junction(&net, 3).id);
     assert_eq!(net.bus_route(100).unwrap().missing, 0);
 }
+
+/// What a route from Side Street (way 20, one way from node 2 to node 4) along Main Street to North Street says of its
+/// directions, with these tags on Side and North Street.
+fn down_side_street(side: &[(&str, &str)], north: &[(&str, &str)]) -> Network {
+    let ways: [Way; 4] = [(10, &[1, 2], Some("Main Street")), (11, &[2, 3, 6], Some("Main Street")), SIDE, NORTH];
+    let file = osm(&NODES, &ways, &[route(100, &[20, 11, 30], BUS)]);
+    let file = [(20, side), (30, north)]
+        .into_iter()
+        .flat_map(|(way, of)| of.iter().map(move |&tag| (way, tag)))
+        .fold(file, |file, (way, tag)| tagged(&file, way, tag));
+    importer::import(file.as_bytes()).unwrap()
+}
+
+#[test]
+fn an_order_that_drives_a_one_way_street_backwards_is_not_read_as_a_direction() {
+    // the route comes down Side Street, which is one way up
+    let net = down_side_street(&[("oneway", "yes")], &[]);
+    for (a, b) in [(4, 2), (2, 3), (3, 5)] {
+        assert_eq!(uses(&net, a, b), [(100, None)], "{a}-{b}");
+    }
+}
+
+#[test]
+fn a_one_way_street_that_agrees_with_the_order_keeps_its_direction_past_one_that_does_not() {
+    let net = down_side_street(&[("oneway", "yes")], &[("oneway", "yes")]);
+    assert_eq!(uses(&net, 3, 5), [(100, Some("->"))]);
+    assert_eq!((uses(&net, 4, 2), uses(&net, 2, 3)), (vec![(100, None)], vec![(100, None)]));
+}
+
+#[test]
+fn buses_let_back_along_a_one_way_street_do_not_doubt_the_order() {
+    for tag in [("oneway:bus", "no"), ("oneway:psv", "no"), ("busway", "opposite_lane")] {
+        let net = down_side_street(&[("oneway", "yes"), tag], &[]);
+        assert_eq!(uses(&net, 2, 3), [(100, Some("->"))], "{tag:?}");
+    }
+}

@@ -9,7 +9,8 @@
 //! stretch lies along.
 //!
 //! Which way a route drives a street is told only for a relation of the current scheme (`public_transport:version=2`,
-//! one relation each way, its ways in the order driven); an older relation lists both ways at once. Nothing is
+//! one relation each way, its ways in the order driven); an older relation lists both ways at once. Where that order
+//! drives a one-way street backwards, it is not the order driven there (`doubt_the_order`). Nothing is
 //! guessed: a way on no street is counted (`BusRoute::missing`; a piece that lies within a junction is the
 //! junction's, not missing) and so is a way that does not join the one before it (`BusRoute::gaps`), no street is put
 //! between them, and a stretch that lies along two streets alike is given to neither.
@@ -40,7 +41,8 @@ pub fn read_routes(net: &mut Network, doc: &Document) {
         let Path { runs, missing, gaps } = path_of(relation, doc, &streets);
         let mut used = false;
         for run in &runs {
-            let steps = steps_of(run, driven);
+            let mut steps = steps_of(run, driven);
+            doubt_the_order(&mut steps, doc);
             let junctions: Vec<usize> = steps.iter().flat_map(|s| [s.from, s.to]).filter_map(|n| streets.junction_at.get(&n).copied()).collect();
             for junction in junctions {
                 let at = at_junctions.entry(junction).or_default();
@@ -206,6 +208,36 @@ fn meeting(nodes: &[NodeID], next: &[NodeID], entry: At) -> At {
         [node] => At::Node(node),
         _ => At::Unknown,
     }
+}
+
+/// Takes the direction from the steps where a one-way street shows the list's order to be wrong: the street itself, and
+/// the two-way streets from it up to a one-way street that agrees with the order. Relations listed backwards, in part or
+/// whole, are common.
+fn doubt_the_order(steps: &mut [Step], doc: &Document) {
+    // of a step on a one-way street, whether it is driven the way traffic goes
+    let agrees: Vec<Option<bool>> = steps.iter().map(|step| Some(step.forward? == one_way_for_buses(doc.ways.get(&step.way)?)?)).collect();
+    // the nearest such answer at each step or before it, and at it or after it
+    let nearest = |last: &mut Option<bool>, answer: &Option<bool>| {
+        *last = answer.or(*last);
+        Some(*last)
+    };
+    let before: Vec<Option<bool>> = agrees.iter().scan(None, nearest).collect();
+    let mut after: Vec<Option<bool>> = agrees.iter().rev().scan(None, nearest).collect();
+    after.reverse();
+    for ((step, before), after) in steps.iter_mut().zip(before).zip(after) {
+        if before == Some(false) || after == Some(false) {
+            step.forward = None;
+        }
+    }
+}
+
+/// Whether buses drive a way only the way it is drawn, or only against it; none where they may go both ways.
+fn one_way_for_buses(way: &Way) -> Option<bool> {
+    let let_back = way.tags.is("oneway:bus", "no")
+        || way.tags.is("oneway:psv", "no")
+        || ["busway", "busway:left", "busway:right"].iter().any(|key| way.tags.is_any(key, &["opposite", "opposite_lane"]))
+        || ["lanes:bus:backward", "lanes:psv:backward"].iter().any(|&key| way.tags.get(key).is_some());
+    ring_drawn(way).filter(|_| !let_back)
 }
 
 /// Whether a ring is driven the way it is drawn, where its tags say it is one way.
