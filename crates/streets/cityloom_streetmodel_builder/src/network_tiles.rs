@@ -79,7 +79,7 @@ pub fn cut(network: &Network, frame: &Frame, grid: &Grid, margin: &Margin) -> Ve
                 roads.iter().flat_map(|&i| [network.roads[i].edge.from, network.roads[i].edge.to]).filter_map(|id| junction_at.get(&id).copied()).collect();
             junctions.sort_unstable();
             junctions.dedup();
-            // without the ways, which the tile takes from the whole network once it knows its roads
+            // without the ways and bus routes, which the tile takes from the whole network once it knows what it holds
             let near = Network {
                 bus_routes: Vec::new(),
                 ways: Vec::new(),
@@ -90,6 +90,7 @@ pub fn cut(network: &Network, frame: &Frame, grid: &Grid, margin: &Margin) -> Ve
             };
             let mut held = near.reaching(frame, &rect(grid, margin, x, y));
             held.ways = network.ways_for(&held.roads);
+            held.bus_routes = network.bus_routes_for(&held.roads, &held.junctions);
             if !held.roads.is_empty() {
                 tiles.push((x, y, NetworkTile { frame: *frame, network: held }));
             }
@@ -217,6 +218,34 @@ mod tests {
         let tiles = cut(&whole, &frame(), &small_grid(), &MARGIN);
         let ways = |tile: &NetworkTile| tile.network.ways.iter().map(|w| w.id).collect::<Vec<_>>();
         assert_eq!((ways(&tiles[0].2), ways(&tiles[1].2)), (vec![501, 502], vec![502]));
+    }
+
+    #[test]
+    fn a_tile_keeps_the_bus_routes_of_what_it_holds_and_the_tiles_together_those_of_the_whole() {
+        let mut whole = network();
+        whole.bus_routes = [7, 8, 9]
+            .into_iter()
+            .map(|id| cityloom_streetsmodel::BusRoute {
+                id,
+                reference: Some(id.to_string()),
+                name: None,
+                operator: None,
+                destination: None,
+                missing: 0,
+                gaps: 0,
+            })
+            .collect();
+        // route 7 on road 1 (tile 0_0 alone), route 8 on road 2 (both), route 9 at junction 4 (both)
+        whole.roads[0].buses = vec![cityloom_streetsmodel::BusUse { route: 7, travel: Some(Direction::Forward) }];
+        whole.roads[1].buses = vec![cityloom_streetsmodel::BusUse { route: 8, travel: None }];
+        whole.junctions[3].buses = vec![9];
+        let tiles = cut(&whole, &frame(), &small_grid(), &MARGIN);
+        let routes = |network: &Network| network.bus_routes.iter().map(|r| r.id).collect::<Vec<_>>();
+        assert_eq!((routes(&tiles[0].2.network), routes(&tiles[1].2.network)), (vec![7, 8, 9], vec![8, 9]));
+        // the second tile first, so route 7 comes in after the others
+        let mut together = tiles[1].2.network.clone();
+        together.absorb(&tiles[0].2.network);
+        assert_eq!(together.bus_routes, whole.bus_routes);
     }
 
     #[test]
