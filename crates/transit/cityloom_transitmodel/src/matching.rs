@@ -439,10 +439,11 @@ impl Streets {
         for (i, observation) in observations.iter().enumerate() {
             let states = observation.hits.iter().flat_map(|hit| {
                 let track = &self.tracks[hit.track];
-                [(true, track.forward), (false, track.backward)]
-                    .into_iter()
-                    .filter(|&(_, open)| open)
-                    .map(|(forward, _)| State { way: (hit.track, forward), s: hit.s, distance: hit.distance })
+                [(true, track.forward), (false, track.backward)].into_iter().filter(|&(_, open)| open).map(|(forward, _)| State {
+                    way: (hit.track, forward),
+                    s: hit.s,
+                    distance: hit.distance,
+                })
             });
             let mut row = Vec::new();
             let mut next_costs = Vec::new();
@@ -452,11 +453,8 @@ impl Streets {
                     let straight = distance(observations[i - 1].at, observation.at);
                     best.0 = f64::INFINITY;
                     for (j, &(before, ..)) in previous.iter().enumerate() {
-                        let (cost, link) = if observation.after_gap {
-                            (break_m, Link::Break)
-                        } else {
-                            self.link(&before, &state, straight, break_m, limit, &mut reaches)
-                        };
+                        let (cost, link) =
+                            if observation.after_gap { (break_m, Link::Break) } else { self.link(&before, &state, straight, break_m, limit, &mut reaches) };
                         if costs[j] + cost < best.0 {
                             best = (costs[j] + cost, j, link);
                         }
@@ -677,12 +675,7 @@ fn stop_at(theirs: &[street::Stop], side: Side, s: f64) -> Option<usize> {
         let (from, to) = (f64::from(stop.from_mm) / 1_000.0, f64::from(stop.to_mm()) / 1_000.0);
         (from - s).max(s - to).max(0.0)
     };
-    theirs
-        .iter()
-        .enumerate()
-        .filter(|(_, stop)| stop.side == side && gap(stop) <= STREET_STOP_M)
-        .min_by(|a, b| gap(a.1).total_cmp(&gap(b.1)))
-        .map(|(i, _)| i)
+    theirs.iter().enumerate().filter(|(_, stop)| stop.side == side && gap(stop) <= STREET_STOP_M).min_by(|a, b| gap(a.1).total_cmp(&gap(b.1))).map(|(i, _)| i)
 }
 
 #[cfg(test)]
@@ -723,7 +716,13 @@ mod tests {
             .collect();
         let junctions = nodes
             .into_iter()
-            .map(|(id, (x, y))| Junction { id: NodeId(id), provenance: Provenance::default(), position: Point::new(x, y), junction: false, control: Control::None })
+            .map(|(id, (x, y))| Junction {
+                id: NodeId(id),
+                provenance: Provenance::default(),
+                position: Point::new(x, y),
+                junction: false,
+                control: Control::None,
+            })
             .collect();
         Network { junctions, roads, ..Network::default() }
     }
@@ -893,10 +892,7 @@ mod tests {
 
     /// A one-way pair 20 m apart: road 1 runs east, road 2 (drawn eastward) runs west.
     fn pair() -> Network {
-        network(&[
-            (1, 1, 2, &[(0.0, 100.0), (300.0, 100.0)], Direction::Forward),
-            (2, 3, 4, &[(0.0, 120.0), (300.0, 120.0)], Direction::Backward),
-        ])
+        network(&[(1, 1, 2, &[(0.0, 100.0), (300.0, 100.0)], Direction::Forward), (2, 3, 4, &[(0.0, 120.0), (300.0, 120.0)], Direction::Backward)])
     }
 
     #[test]
