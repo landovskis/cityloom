@@ -1052,3 +1052,31 @@ Cela fait 4 273 tests associés et 886 non associés.
 ### Tests Playwright non associés
 
 Aucun : chaque spécification d’`tests/e2e/tiers.json` est dans une fonctionnalité.
+
+## Ajoutés depuis ce commit : les renseignements sur le transport en commun
+
+Les tests des renseignements sur le transport en commun (CLM-139), par fichier. Ils ne sont pas dans les comptes
+ci-dessus, qui restent ceux du commit `0d9cb8b9`. Pour un fichier qui existait déjà, seuls les tests ajoutés sont
+comptés.
+
+| Fichier de test ou spécification                                      | Palier                | Tests ajoutés |
+| --------------------------------------------------------------------- | --------------------- | ------------: |
+| `crates/cityloom_api/src/config.rs`                                   | Serveur               |             1 |
+| `crates/cityloom_api/tests/area_api.rs`                               | Serveur               |             1 |
+| `crates/cityloom_api/tests/transit_api.rs`                            | Serveur               |            12 |
+| `crates/cityloom_store/tests/transit_facts_db.rs`                     | Serveur               |             3 |
+| `crates/cityloom_store/tests/transit_schedule_db.rs`                  | Serveur               |             5 |
+| `crates/cityloom_worker/src/lib.rs`                                   | Serveur               |             2 |
+| `crates/cityloom_worker/src/tiles.rs`                                 | Serveur               |             7 |
+| `crates/cityloom_worker/tests/facts.rs`                               | Serveur               |            22 |
+| `crates/cityloom_editor/src/lib.rs`                                   | Modèle                |             5 |
+| `crates/cityloom_map/src/map/view/tests.rs`                           | Composant             |             2 |
+| `crates/cityloom_shared/src/shared/platform.rs`                       | Modèle                |             1 |
+| `crates/cityloom_shared/src/shared/ports.rs`                          | Modèle                |             2 |
+| `crates/cityloom_transit/src/transit/model/tests.rs`                  | Composant             |            20 |
+| `crates/cityloom_transit/src/transit/tests.rs`                        | Composant             |            24 |
+| `crates/transit/cityloom_transitmodel/src/facts.rs`                   | Modèle                |             5 |
+| `crates/transit/cityloom_transitmodel_builder/src/aggregate/tests.rs` | Modèle                |            31 |
+| `tests/e2e/tests/map.spec.ts`                                         | Niveau de l’interface |             1 |
+
+Cela fait 143 tests Rust (serveur 53, modèle 44, composant 46) et 1 test Playwright.

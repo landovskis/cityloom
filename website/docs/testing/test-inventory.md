@@ -1041,3 +1041,30 @@ That is 4,273 mapped tests and 886 unmapped ones.
 ### Unmapped Playwright tests
 
 None: every spec of `tests/e2e/tiers.json` is in a feature.
+
+## Added since that commit: transit facts
+
+The tests of the transit facts (CLM-139), by file. They are not in the counts above, which stay those of commit
+`0d9cb8b9`. For a file that was there before, only the tests added are counted.
+
+| Test file or spec                                                     | Level     | Tests added |
+| --------------------------------------------------------------------- | --------- | ----------: |
+| `crates/cityloom_api/src/config.rs`                                   | Server    |           1 |
+| `crates/cityloom_api/tests/area_api.rs`                               | Server    |           1 |
+| `crates/cityloom_api/tests/transit_api.rs`                            | Server    |          12 |
+| `crates/cityloom_store/tests/transit_facts_db.rs`                     | Server    |           3 |
+| `crates/cityloom_store/tests/transit_schedule_db.rs`                  | Server    |           5 |
+| `crates/cityloom_worker/src/lib.rs`                                   | Server    |           2 |
+| `crates/cityloom_worker/src/tiles.rs`                                 | Server    |           7 |
+| `crates/cityloom_worker/tests/facts.rs`                               | Server    |          22 |
+| `crates/cityloom_editor/src/lib.rs`                                   | Model     |           5 |
+| `crates/cityloom_map/src/map/view/tests.rs`                           | Component |           2 |
+| `crates/cityloom_shared/src/shared/platform.rs`                       | Model     |           1 |
+| `crates/cityloom_shared/src/shared/ports.rs`                          | Model     |           2 |
+| `crates/cityloom_transit/src/transit/model/tests.rs`                  | Component |          20 |
+| `crates/cityloom_transit/src/transit/tests.rs`                        | Component |          24 |
+| `crates/transit/cityloom_transitmodel/src/facts.rs`                   | Model     |           5 |
+| `crates/transit/cityloom_transitmodel_builder/src/aggregate/tests.rs` | Model     |          31 |
+| `tests/e2e/tests/map.spec.ts`                                         | UI tier   |           1 |
+
+That is 143 Rust tests (server 53, model 44, component 46) and 1 Playwright test.
