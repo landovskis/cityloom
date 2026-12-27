@@ -14,6 +14,7 @@ cityloom_library(
     hub = "crates",
     crates = _CRATES,
     deps = [
+        "//crates/cityloom_plugin:lib",
         "//crates/cityloom_shared:lib",
         "//crates/cityloom_sync:lib",
         "//crates/cityloom_ui:lib",
@@ -26,6 +27,7 @@ cityloom_library(
     hub = "crates_web",
     crates = _CRATES,
     deps = [
+        "//crates/cityloom_plugin:web",
         "//crates/cityloom_shared:web",
         "//crates/cityloom_sync:web",
         "//crates/cityloom_ui:web",
@@ -40,6 +42,7 @@ cityloom_library(
     hub = "crates",
     crates = _CRATES,
     deps = [
+        "//crates/cityloom_plugin:lib",
         "//crates/cityloom_shared:testing",
         "//crates/cityloom_sync:testing",
         "//crates/cityloom_ui:lib",

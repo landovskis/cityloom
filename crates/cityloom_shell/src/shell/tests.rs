@@ -221,6 +221,40 @@ fn the_sign_in_menu_is_drawn_for_each_state_in_each_language() {
 }
 
 #[test]
+fn the_rail_links_each_category_by_name_and_marks_the_current_one_in_each_language() {
+    use crate::shared::testing::{count, html};
+    use crate::shell::{CategoryRail, RailItem};
+    use cityloom_plugin::Category;
+    use leptos::prelude::*;
+
+    let files = ["map.html", "transit.html", "cycling.html"];
+    for (locale, label, names) in
+        [(Locale::En, "Categories", ["Streets", "Transit", "Cycling"]), (Locale::FrCa, "Catégories", ["Rues", "Transport collectif", "Vélo"])]
+    {
+        let i18n = crate::shared::testing::i18n_for(locale);
+        let items: Vec<RailItem> =
+            [Category::Streets, Category::Transit, Category::Cycling].into_iter().zip(files).map(|(category, file)| RailItem { category, file }).collect();
+        let page = html(move || view! { <CategoryRail items=items current=Category::Transit i18n=i18n/> }.into_any());
+
+        let nav = &page[page.find("<nav").expect("a nav")..];
+        let nav = &nav[..nav.find('>').unwrap()];
+        assert!(nav.contains(r#"class="category-rail""#) && nav.contains(r#"data-covers="""#), "{page}");
+        assert!(nav.contains(&format!(r#"aria-label="{label}""#)), "{locale:?} labels it {label}: {page}");
+
+        let links: Vec<&str> = page.split("<a ").skip(1).map(|link| link.split("</a>").next().unwrap()).collect();
+        assert_eq!(links.len(), 3, "{page}");
+        for ((link, file), (name, category)) in links.iter().zip(files).zip(names.iter().zip(["streets", "transit", "cycling"])) {
+            let tag = &link[..link.find('>').unwrap()];
+            assert!(tag.contains(&format!(r#"href="{file}""#)) && tag.contains(&format!(r#"data-category="{category}""#)), "{link}");
+            assert!(link.contains(&format!("<span>{name}</span>")), "{locale:?} says {name}: {link}");
+            assert!(link.contains("<svg") && link.contains(r#"aria-hidden="true""#), "the icon is hidden from a screen reader: {link}");
+            assert_eq!(tag.contains(r#"aria-current="page""#), file == "transit.html", "{link}");
+        }
+        assert_eq!(count(&page, "aria-current"), 1, "{page}");
+    }
+}
+
+#[test]
 fn the_editors_open_with_a_skip_link_to_the_drawing_that_shows_on_focus() {
     for (page, html) in [("street", include_str!("../../../../web/street.html")), ("intersection", include_str!("../../../../web/intersection.html"))] {
         // the body's tag may carry a class (`tray-page`)

@@ -199,6 +199,7 @@ const MIGRATED: &[&str] = &[
     "shell/session_view.rs",
     "shell/mod.rs",
     "shell/ports.rs",
+    "shell/rail.rs",
     "project/in_shell.rs",
     "project/loading.rs",
     "map/vm/mod.rs",
