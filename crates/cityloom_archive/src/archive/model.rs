@@ -34,7 +34,8 @@
 //! scenarios, which do not exist yet: version 1 neither writes nor reads them.
 //!
 //! **What is not in it:** the sync document (`cityloom-sync`), anything of the account or the session, the language and
-//! theme, and each area's street network (`cityloom-network:<key>`, which the area's roads re-derive from OpenStreetMap).
+//! theme, each area's street network (`cityloom-network:<key>`, which the area's roads re-derive from OpenStreetMap) and
+//! its transit facts (`cityloom-transit:<key>`, which the server gives again).
 //! `area` and `source` say what the design was made on; importing never changes the chosen area.
 //!
 //! **Importing never overwrites silently.** `plan_import` compares the archive with local work place by place: `New`

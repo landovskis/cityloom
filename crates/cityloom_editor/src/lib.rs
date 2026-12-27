@@ -686,6 +686,7 @@ const CORE_RESOURCES: &[shared::i18n::Resources] = &[
     city::RESOURCES,
     map::RESOURCES,
     place::RESOURCES,
+    transit::RESOURCES,
     restriction::RESOURCES,
     sync::RESOURCES,
     archive::RESOURCES,

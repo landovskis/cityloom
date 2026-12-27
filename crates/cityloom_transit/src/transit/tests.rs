@@ -1,0 +1,344 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use cityloom_streetsmodel::{Edge, Network, NodeId, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone};
+use cityloom_transitmodel::{Period, RouteFacts, SeasonDates, Source, StopFacts, StreetFacts, TravelTime, UnitFacts};
+use serde_json::{Value, json};
+
+use super::RESOURCES;
+use super::model::Provider;
+use super::store::TRANSIT_KEY;
+use super::vm::TransitVm;
+use crate::city::store::CityStore;
+use crate::shared::area::Area;
+use crate::shared::i18n::Locale;
+use crate::shared::ports::{Storage, TestPorts, TransitAnswer, TransitApi, test_ports_full};
+use crate::shared::testing::{i18n_for, parity_problems};
+
+const NONE: &str = "No timetable is available.";
+
+fn area() -> Area {
+    Area::new("Inland", 45.371, -74.078)
+}
+
+fn dated() -> Area {
+    Area::new("Rimouski", 48.4489, -68.524).dated("2026-04-23")
+}
+
+fn key(area: &Area) -> String {
+    format!("{TRANSIT_KEY}:{}", area.key())
+}
+
+/// One road of way 10, 200 m from west to east.
+fn network() -> Network {
+    let road = Road {
+        edge: Edge { id: RoadId(1), from: NodeId(1), to: NodeId(2) },
+        provenance: Provenance::of_ways([WayRef::new(10)]),
+        against: Vec::new(),
+        name: "Rue".to_owned(),
+        road_type: RoadType::Local,
+        zones: vec![Zone::whole(vec![])],
+        points: vec![Point::new(100.0, 300.0), Point::new(300.0, 300.0)],
+    };
+    Network { roads: vec![road], ..Network::default() }
+}
+
+/// Route 24 along the road of `area`, with `departures` in the morning peak of each season.
+fn facts(area: &Area, departures: &[u32]) -> UnitFacts {
+    let at = |x: f64| area.bounds().frame().lon_lat(x, 300.0);
+    let [lon, lat] = at(200.0);
+    let mut seconds = [None; 6];
+    seconds[0] = Some(40);
+    UnitFacts {
+        sources: vec![Source {
+            feed: "f-stm".to_owned(),
+            version: "abc".to_owned(),
+            fetched: "2026-02-20".to_owned(),
+            agencies: vec![],
+            seasons: vec![
+                SeasonDates { start: "2026-01-01".to_owned(), end: "2026-06-30".to_owned() },
+                SeasonDates { start: "2026-07-01".to_owned(), end: "2026-12-31".to_owned() },
+            ],
+        }],
+        streets: vec![StreetFacts {
+            ways: vec![10],
+            line: vec![at(100.0), at(300.0)],
+            routes: vec![RouteFacts {
+                source: 0,
+                id: "24".to_owned(),
+                short_name: "24".to_owned(),
+                long_name: "Sherbrooke".to_owned(),
+                agency: "STM".to_owned(),
+                forward: Some(departures.iter().map(|&n| [n, 0, 0, 0, 0, 0]).collect()),
+                backward: None,
+            }],
+            travel: vec![TravelTime { source: 0, forward: true, season: 0, seconds }],
+            stops: vec![StopFacts {
+                source: 0,
+                id: "s1".to_owned(),
+                name: "Sherbrooke / Peel".to_owned(),
+                forward: true,
+                lon,
+                lat,
+                routes: vec!["24".to_owned()],
+            }],
+            osm: vec![],
+        }],
+        junctions: vec![],
+    }
+}
+
+fn given(stamp: &str, facts: &UnitFacts) -> Result<Vec<u8>, ()> {
+    Ok(json!({ "stamp": stamp, "facts": facts }).to_string().into_bytes())
+}
+
+fn said(body: &str) -> Result<Vec<u8>, ()> {
+    Ok(body.as_bytes().to_vec())
+}
+
+/// Ports whose storage holds the area's roads.
+fn world(area: &Area) -> TestPorts {
+    let t = test_ports_full();
+    assert!(CityStore::for_area(t.ports.storage.clone(), area.clone()).keep_network(&network()));
+    t
+}
+
+/// The view-model as a page makes it, given the files the tile index names.
+fn page(t: &TestPorts, area: &Area) -> TransitVm {
+    TransitVm::new(t.ports.clone(), area.clone(), vec!["data/metro/12_9.json".to_owned()], i18n_for(Locale::En))
+}
+
+/// Ports with facts of stamp `s1` kept for the area, as an earlier visit left them.
+fn kept(area: &Area) -> TestPorts {
+    let t = world(area);
+    let vm = page(&t, area);
+    vm.refresh();
+    assert!(t.transit.answer(given("s1", &facts(area, &[12, 24]))));
+    t
+}
+
+fn asked(t: &TestPorts) -> Value {
+    let calls = t.transit.calls();
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    serde_json::from_str(&calls[0]).unwrap()
+}
+
+fn morning(vm: &TransitVm) -> Option<f64> {
+    vm.street(RoadId(1)).and_then(|s| s.routes[0].buses_per_hour).map(|(forward, _)| forward[0])
+}
+
+#[test]
+fn the_transit_ftl_files_have_the_same_messages_and_variables() {
+    assert_eq!(parity_problems(RESOURCES.en, RESOURCES.fr), Vec::<String>::new());
+}
+
+#[test]
+fn reads_the_facts_of_a_fixture_area_through_the_ports() {
+    let area = area();
+    let t = world(&area);
+    let vm = page(&t, &area);
+    assert_eq!((vm.street(RoadId(1)), vm.notice()), (None, None), "nothing said before an answer");
+    vm.refresh();
+    assert_eq!(asked(&t), json!({ "area": "montreal", "tiles": ["12_9"] }));
+    assert!(t.transit.answer(given("s1", &facts(&area, &[12]))));
+
+    let street = vm.street(RoadId(1)).unwrap();
+    assert_eq!(street.provider, Provider::Feed);
+    assert_eq!(
+        street.routes.iter().map(|r| (r.reference.as_str(), r.name.as_str(), r.forward, r.backward)).collect::<Vec<_>>(),
+        [("24", "Sherbrooke", true, false)]
+    );
+    assert_eq!(Period::ALL[0].buses_per_hour(12), 4.0);
+    assert_eq!(morning(&vm), Some(4.0));
+    assert_eq!(street.travel[0].seconds[0], Some(40));
+    assert_eq!(street.stops.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Sherbrooke / Peel"]);
+    assert_eq!(street.routes[0].source.as_ref().map(|s| s.date.as_str()), Some("2026-02-20"));
+    assert_eq!(vm.junction(NodeId(1)), None);
+    assert_eq!(vm.notice(), None);
+    let stored: Value = serde_json::from_str(&t.storage.recall(&key(&area)).unwrap()).unwrap();
+    assert_eq!(stored["stamp"], "s1");
+    assert_eq!(serde_json::from_value::<UnitFacts>(stored["facts"].clone()).unwrap(), facts(&area, &[12]));
+}
+
+#[test]
+fn a_dated_area_is_asked_by_position_and_date() {
+    let area = dated();
+    let t = world(&area);
+    let vm = page(&t, &area);
+    vm.refresh();
+    assert_eq!(asked(&t), json!({ "lat": 48.4489, "lon": -68.524, "data": "2026-04-23" }));
+    assert!(t.transit.answer(given("s1", &facts(&area, &[12]))));
+    assert_eq!(morning(&vm), Some(4.0));
+    page(&t, &area).refresh();
+    assert_eq!(asked(&t), json!({ "lat": 48.4489, "lon": -68.524, "data": "2026-04-23", "have": "s1" }));
+}
+
+#[test]
+fn the_tiles_asked_are_the_names_each_once_and_four_at_most() {
+    let t = test_ports_full();
+    let toronto = crate::shared::area::metro("toronto").unwrap().start();
+    let tiles = ["data/metro-toronto/1_1.json", "1_2", "data/metro-toronto/1_1.json", "2_1", "2_2", "3_3"].map(str::to_owned).to_vec();
+    TransitVm::new(t.ports.clone(), toronto, tiles, i18n_for(Locale::En)).refresh();
+    assert_eq!(asked(&t), json!({ "area": "toronto", "tiles": ["1_1", "1_2", "2_1", "2_2"] }));
+}
+
+#[test]
+fn with_no_tile_nothing_is_asked_and_it_says_no_timetable() {
+    let area = area();
+    let t = world(&area);
+    let vm = TransitVm::new(t.ports.clone(), area, vec![], i18n_for(Locale::En));
+    vm.refresh();
+    assert!(t.transit.calls().is_empty());
+    assert_eq!(vm.notice().as_deref(), Some(NONE));
+}
+
+#[test]
+fn kept_facts_show_offline() {
+    let area = area();
+    let t = kept(&area);
+    let vm = page(&t, &area);
+    assert_eq!(morning(&vm), Some(4.0), "before any answer");
+    vm.refresh();
+    assert_eq!(asked(&t)["have"], "s1");
+    assert!(t.transit.answer(Err(())));
+    assert_eq!(morning(&vm), Some(4.0));
+}
+
+#[test]
+fn the_figures_are_of_todays_season() {
+    let area = area();
+    let t = kept(&area);
+    // 2026-10-01
+    t.storage.set_now(1_790_812_800_000);
+    assert_eq!(morning(&page(&t, &area)), Some(8.0));
+}
+
+#[test]
+fn a_new_version_replaces_the_kept_facts() {
+    let area = area();
+    let t = kept(&area);
+    let vm = page(&t, &area);
+    vm.refresh();
+    assert!(t.transit.answer(given("s2", &facts(&area, &[24]))));
+    assert_eq!(morning(&vm), Some(8.0));
+    assert_eq!(morning(&page(&t, &area)), Some(8.0));
+    page(&t, &area).refresh();
+    assert_eq!(asked(&t)["have"], "s2");
+}
+
+#[test]
+fn unchanged_keeps_them() {
+    let area = area();
+    let t = kept(&area);
+    let before = t.storage.recall(&key(&area));
+    let vm = page(&t, &area);
+    vm.refresh();
+    assert!(t.transit.answer(said(r#"{"unchanged":true}"#)));
+    assert_eq!((morning(&vm), vm.notice()), (Some(4.0), None));
+    assert_eq!(t.storage.recall(&key(&area)), before);
+}
+
+#[test]
+fn available_false_drops_them_and_says_no_timetable() {
+    let area = area();
+    let t = kept(&area);
+    let vm = page(&t, &area);
+    vm.refresh();
+    assert!(t.transit.answer(said(r#"{"available":false}"#)));
+    assert_eq!((morning(&vm), vm.notice().as_deref()), (None, Some(NONE)));
+    assert_eq!(t.storage.recall(&key(&area)).unwrap_or_default(), "");
+    let again = page(&t, &area);
+    again.refresh();
+    assert_eq!(asked(&t).get("have"), None);
+}
+
+#[test]
+fn a_failed_ask_keeps_them_without_a_notice() {
+    let area = area();
+    let t = kept(&area);
+    let vm = page(&t, &area);
+    vm.refresh();
+    assert!(t.transit.answer(Err(())));
+    assert_eq!((morning(&vm), vm.notice()), (Some(4.0), None));
+}
+
+#[test]
+fn a_failed_ask_with_nothing_kept_says_no_timetable_in_the_pages_language() {
+    let area = area();
+    for (answer, locale, words) in [(Err(()), Locale::En, NONE), (said("<html>"), Locale::FrCa, "Aucun horaire n’est disponible.")] {
+        let t = world(&area);
+        let vm = TransitVm::new(t.ports.clone(), area.clone(), vec!["12_9".to_owned()], i18n_for(locale));
+        vm.refresh();
+        assert!(t.transit.answer(answer));
+        assert_eq!(vm.notice().as_deref(), Some(words));
+    }
+}
+
+#[test]
+fn facts_of_no_timetable_say_so() {
+    let area = area();
+    let t = world(&area);
+    let vm = page(&t, &area);
+    vm.refresh();
+    assert!(t.transit.answer(given("s1", &UnitFacts::default())));
+    assert_eq!(vm.notice().as_deref(), Some(NONE));
+    assert_eq!(page(&t, &area).notice().as_deref(), Some(NONE), "kept");
+}
+
+#[test]
+fn kept_facts_that_do_not_parse_are_asked_again() {
+    let area = area();
+    let t = world(&area);
+    assert!(t.storage.remember(&key(&area), r#"{"stamp":"s1","facts":{"streets":1}}"#));
+    let vm = page(&t, &area);
+    assert_eq!((vm.street(RoadId(1)), vm.notice()), (None, None));
+    vm.refresh();
+    assert_eq!(asked(&t).get("have"), None);
+}
+
+#[test]
+fn a_refused_write_still_shows_the_facts() {
+    let area = area();
+    let t = world(&area);
+    t.storage.refuse(&key(&area));
+    let vm = page(&t, &area);
+    vm.refresh();
+    assert!(t.transit.answer(given("s1", &facts(&area, &[12]))));
+    assert_eq!((morning(&vm), vm.notice()), (Some(4.0), None));
+    assert_eq!(t.storage.recall(&key(&area)), None);
+}
+
+/// A server whose calls a test answers in any order.
+#[derive(Default)]
+struct OutOfOrder(RefCell<Vec<Option<TransitAnswer>>>);
+
+impl TransitApi for OutOfOrder {
+    fn ask(&self, _: &str, done: TransitAnswer) {
+        self.0.borrow_mut().push(Some(done));
+    }
+}
+
+impl OutOfOrder {
+    fn answer(&self, call: usize, result: Result<Vec<u8>, ()>) {
+        let done = self.0.borrow_mut()[call].take().unwrap();
+        done(result);
+    }
+}
+
+#[test]
+fn an_ask_never_answered_does_not_stop_the_next_and_a_late_answer_does_not_undo_it() {
+    let area = area();
+    let mut t = world(&area);
+    let server = Rc::new(OutOfOrder::default());
+    t.ports.transit = server.clone();
+    let vm = page(&t, &area);
+    vm.refresh();
+    vm.refresh();
+    server.answer(1, given("s2", &facts(&area, &[24])));
+    assert_eq!(morning(&vm), Some(8.0));
+    server.answer(0, given("s1", &facts(&area, &[12])));
+    assert_eq!(morning(&vm), Some(8.0));
+    vm.refresh();
+    server.answer(2, given("s3", &facts(&area, &[36])));
+    assert_eq!(morning(&vm), Some(12.0));
+}

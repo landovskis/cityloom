@@ -176,7 +176,8 @@ impl CityStore {
         self.network().map(|n| n.ways).unwrap_or_default()
     }
 
-    fn network(&self) -> Option<Network> {
+    /// The street network kept for the area, as cut to its box and in that box's frame; none where none is kept.
+    pub fn network(&self) -> Option<Network> {
         serde_json::from_str(&self.storage.recall(&self.key(NETWORK_KEY))?).ok()
     }
 

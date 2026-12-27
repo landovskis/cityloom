@@ -1,0 +1,186 @@
+//! The transit facts of the area a page works in: those kept, shown at once, and those the server gives.
+
+use std::cell::Cell;
+use std::rc::Rc;
+
+use cityloom_streetsmodel::{Frame, Network, NodeId, RoadId};
+use leptos::prelude::*;
+use serde::Deserialize;
+
+use cityloom_transitmodel::UnitFacts;
+
+use crate::city::store::CityStore;
+use crate::shared::area::{Area, default_metro, metro_of};
+use crate::shared::core::{Core, Presents};
+use crate::shared::i18n::{Args, I18n};
+use crate::shared::ports::{Ports, TransitApi};
+use crate::shared::time::stamp;
+use crate::transit::model::{AreaTransit, JunctionTransit, StreetTransit, join};
+use crate::transit::store::{Kept, TransitStore};
+
+/// The most tiles the server takes in one request. An area is 800 m across and a tile's core about 2 km, so it reaches
+/// four at most.
+const MAX_TILES: usize = 4;
+
+struct Model {
+    network: Network,
+    frame: Frame,
+    /// `YYYY-MM-DD`, UTC.
+    today: String,
+    kept: Option<Kept>,
+    /// The last thing heard was that there are no facts, or that they cannot be had.
+    none: bool,
+}
+
+struct Shown {
+    transit: AreaTransit,
+    no_timetable: bool,
+}
+
+impl Presents for Model {
+    type View = Shown;
+
+    fn present(&self) -> Shown {
+        let facts = self.kept.as_ref().map(|kept| &kept.facts);
+        Shown { transit: join(&self.network, &self.frame, facts, &self.today), no_timetable: facts.map_or(self.none, |facts| facts.sources.is_empty()) }
+    }
+}
+
+/// What the server answers: one of the three.
+#[derive(Deserialize)]
+struct Answer {
+    stamp: Option<String>,
+    facts: Option<UnitFacts>,
+    unchanged: Option<bool>,
+    available: Option<bool>,
+}
+
+struct Inner {
+    api: Rc<dyn TransitApi>,
+    store: TransitStore,
+    area: Area,
+    /// Their names, `x_y`.
+    tiles: Vec<String>,
+    i18n: Rc<I18n>,
+    core: Core<Model>,
+    /// How many asks were made, and the latest of them whose answer was taken.
+    asked: Cell<u64>,
+    taken: Cell<u64>,
+}
+
+impl Inner {
+    /// The body of the ask, with the stamp of what is kept. None where there is nothing to ask by: an area with no date
+    /// that no tile holds. A position goes here, in the body, and nowhere else.
+    fn body(&self) -> Option<String> {
+        let mut body = match &self.area.data {
+            Some(data) => serde_json::json!({ "lat": self.area.lat, "lon": self.area.lon, "data": data }),
+            None if self.tiles.is_empty() => return None,
+            // the city whose tiles the area's roads are read from (`shared::area::tiles_of`)
+            None => serde_json::json!({ "area": metro_of(&self.area).unwrap_or_else(default_metro).id, "tiles": self.tiles }),
+        };
+        if let Some(have) = self.core.read(|model| model.kept.as_ref().map(|kept| kept.stamp.clone())) {
+            body["have"] = have.into();
+        }
+        Some(body.to_string())
+    }
+
+    /// Takes the answer to ask number `ask`, unless a later ask's was already taken. An answer that did not come, or
+    /// that is none of the three, leaves what is kept.
+    fn answered(&self, ask: u64, answer: Result<Vec<u8>, ()>) {
+        if ask <= self.taken.get() {
+            return;
+        }
+        let answer = answer.ok().and_then(|body| serde_json::from_slice::<Answer>(&body).ok());
+        match answer {
+            Some(Answer { stamp: Some(stamp), facts: Some(facts), .. }) => {
+                let kept = Kept { stamp, facts };
+                self.store.keep(&kept);
+                self.core.edit(|model| model.kept = Some(kept));
+            }
+            Some(Answer { unchanged: Some(true), .. }) => {}
+            Some(Answer { available: Some(false), .. }) => {
+                self.store.drop_kept();
+                self.core.edit(|model| (model.kept, model.none) = (None, true));
+            }
+            _ => return self.nothing_to_have(),
+        }
+        self.taken.set(ask);
+    }
+
+    /// There is nothing to be had now: said only where nothing is kept.
+    fn nothing_to_have(&self) {
+        if self.core.read(|model| model.kept.is_none() && !model.none) {
+            self.core.edit(|model| model.none = true);
+        }
+    }
+}
+
+/// The file or name of a tile (`data/metro/12_9.json`, or `12_9`) as the server names it (`12_9`).
+fn tile_name(tile: &str) -> &str {
+    let file = tile.rsplit_once('/').map_or(tile, |(_, file)| file);
+    file.strip_suffix(".json").unwrap_or(file)
+}
+
+/// The handle the pages hold. It is `Copy`, as the slices' view-models' handles are.
+#[derive(Clone, Copy)]
+pub struct TransitVm {
+    inner: StoredValue<Rc<Inner>, LocalStorage>,
+}
+
+impl TransitVm {
+    /// The facts of `area`, whose roads are kept already: those kept are shown, and nothing is asked until `refresh`.
+    /// `tiles` are those of the metro index that the area's box touches, the one holding its centre first, as their files
+    /// (`Index::tiles_touching`) or names; a dated area needs none.
+    pub fn new(ports: Ports, area: Area, tiles: Vec<String>, i18n: Rc<I18n>) -> Self {
+        let mut names: Vec<String> = Vec::new();
+        for name in tiles.iter().map(|tile| tile_name(tile)) {
+            if names.len() < MAX_TILES && !names.iter().any(|held| held == name) {
+                names.push(name.to_string());
+            }
+        }
+        let store = TransitStore::new(ports.storage.clone(), &area);
+        let model = Model {
+            network: CityStore::for_area(ports.storage.clone(), area.clone()).network().unwrap_or_default(),
+            frame: area.bounds().frame(),
+            today: stamp(ports.storage.now_ms()).chars().take(10).collect(),
+            kept: store.kept(),
+            none: false,
+        };
+        let core = Core::new(model);
+        let inner = Inner { api: ports.transit.clone(), store, area, tiles: names, i18n, core, asked: Cell::new(0), taken: Cell::new(0) };
+        TransitVm { inner: StoredValue::new_local(Rc::new(inner)) }
+    }
+
+    /// Asks the server for newer facts than those kept. The answer may never come: nothing waits for it.
+    pub fn refresh(&self) {
+        let Some(inner) = self.inner.try_get_value() else { return };
+        let Some(body) = inner.body() else { return inner.nothing_to_have() };
+        let ask = inner.asked.get() + 1;
+        inner.asked.set(ask);
+        let vm = *self;
+        inner.api.ask(
+            &body,
+            Box::new(move |answer| {
+                // the page may have dropped the view-model since
+                if let Some(inner) = vm.inner.try_get_value() {
+                    inner.answered(ask, answer);
+                }
+            }),
+        );
+    }
+
+    /// What is known of the road; drawn again when the facts change.
+    pub fn street(&self, road: RoadId) -> Option<StreetTransit> {
+        self.inner.with_value(|inner| inner.core.view().transit.streets.get(&road).cloned())
+    }
+
+    /// The same for the junction at `node`.
+    pub fn junction(&self, node: NodeId) -> Option<JunctionTransit> {
+        self.inner.with_value(|inner| inner.core.view().transit.junctions.get(&node).cloned())
+    }
+
+    /// That there is no timetable, in the page's language, where there is none.
+    pub fn notice(&self) -> Option<String> {
+        self.inner.with_value(|inner| inner.core.view().no_timetable.then(|| inner.i18n.tr("transit-none", &Args::new())))
+    }
+}

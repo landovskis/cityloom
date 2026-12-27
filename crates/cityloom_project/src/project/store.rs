@@ -14,6 +14,7 @@ use crate::project::model::{Project, Refused, clean_name};
 use crate::project::{copies, getting};
 use crate::restriction::store::RestrictionStore;
 use crate::shared::area::{Area, default_area, default_metro};
+use crate::shared::keys::TRANSIT_KEY;
 use crate::shared::ports::{PhotoStore, Storage};
 use crate::shared::project_id::{photo_key, round_trips, split_key, valid, wire_key};
 use crate::shared::scoped::{SCOPED_KEYS, ScopedStorage};
@@ -213,7 +214,7 @@ impl ProjectStore {
     }
 
     /// Blanks what is kept of the streets around `area` (the area query of a project that is gone): the network, its
-    /// checksum and the roads around it. Only for a dated area, whose streets the server gives again, and only where no
+    /// checksum, the roads around it and the transit facts. Only for a dated area, whose streets the server gives again, and only where no
     /// listed project and no copy of a shared design has the same `Area::key`. An area that cannot be read frees
     /// nothing. An undated area's streets stay: pages in no project read them too.
     fn free_streets(&self, area: &str) {
@@ -224,7 +225,7 @@ impl ProjectStore {
         if projects.chain(copies).any(|other| Area::from_query(&other).is_some_and(|other| other.key() == key)) {
             return;
         }
-        for base in [NETWORK_KEY, CHECKSUM_KEY, CONTEXT_KEY] {
+        for base in [NETWORK_KEY, CHECKSUM_KEY, CONTEXT_KEY, TRANSIT_KEY] {
             let name = format!("{base}:{key}");
             if self.storage.recall(&name).is_some() {
                 self.storage.remember(&name, "");

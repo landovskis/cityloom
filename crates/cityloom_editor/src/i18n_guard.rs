@@ -10,7 +10,7 @@ use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
 use crate::guard_sources;
 
-/// The `.rs` files of `account`, `archive`, `map`, `place`, `junction`, `city`, `restriction`, `sync`, `project`, `timeline`, `standards`, `share` and `presentation` that are not in `MIGRATED`, and why. Every other
+/// The `.rs` files of `account`, `archive`, `map`, `place`, `junction`, `city`, `restriction`, `sync`, `project`, `timeline`, `standards`, `share`, `presentation` and `transit` that are not in `MIGRATED`, and why. Every other
 /// one is, and a test fails on a file of these slices that is in neither list, so a new file is scanned from
 /// the day it is added.
 const LEFT_OUT: &[(&str, &str)] = &[
@@ -32,6 +32,9 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("presentation/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
     ("presentation/offline.rs", "the paths of the files a presentation keeps to run offline (the font names are folders); it holds no wording"),
     ("presentation/tests.rs", "test-only"),
+    ("transit/store.rs", "storage keys and persistence; it holds no wording"),
+    ("transit/tests.rs", "test-only"),
+    ("transit/model/tests.rs", "test-only"),
     ("standards/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
     ("standards/per_project.rs", "a project's profile document and its storage keys; it holds no wording (its keys are kebab-case, but not messages)"),
     ("standards/tests.rs", "test-only"),
@@ -98,6 +101,9 @@ const MIGRATED: &[&str] = &[
     "restriction/records.rs",
     "timeline/records.rs",
     "presentation/records.rs",
+    "transit/mod.rs",
+    "transit/model.rs",
+    "transit/vm.rs",
     "standards/records.rs",
     "project/records.rs",
     "sync/source.rs",
@@ -1067,7 +1073,7 @@ fn dead_entries<'a>(entries: &'a [(&'a str, &'a str)], sources: &[&str]) -> Vec<
 
 /// The slices whose every file is in `MIGRATED` or `LEFT_OUT`.
 const TRANSLATED: &[&str] =
-    &["account", "archive", "map", "place", "junction", "city", "restriction", "sync", "project", "timeline", "standards", "share", "presentation"];
+    &["account", "archive", "map", "place", "junction", "city", "restriction", "sync", "project", "timeline", "standards", "share", "presentation", "transit"];
 
 /// The files of `slices` in `sources` that are in neither list. A slice that no editor crate has a file of is a panic.
 fn unlisted<'a>(sources: &'a guard_sources::Sources, slices: &[&str], migrated: &[&str], left_out: &[(&str, &str)]) -> Vec<&'a str> {
