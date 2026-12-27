@@ -187,7 +187,7 @@ jobs:
 
   # Each run of the rust job and of deploy-build saves a cache of a few GB under a new key: keep the newest of each kind,
   # so that the older ones do not push the other caches out of the 10 GB the repository has. Its failure only warns: the
-  # integrate agent and Treadle take a failed job of this workflow for a failed deploy.
+  # integrate agent takes a failed job of this workflow for a failed deploy.
   bazel-cache-prune:
     name: Remove older Bazel caches
     needs: rust

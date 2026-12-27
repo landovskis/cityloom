@@ -108,8 +108,7 @@ Only the browser tests reach these, so a change to them needs a spec:
 
 ## Policies
 
-- **Test first.** Write the failing test, then the code. In the software factory only the test-writer writes tests:
-  `guard.py` refuses the implementer's change to one, and a test it believes wrong is a question for a person.
+- **Test first.** Write the failing test, then the code.
 - **Never weaken a test to make it pass.** No `#[ignore]`, `test.skip` or `test.fixme`, no looser assertion, no
   longer timeout, no added retry (`.claude/agents/merge.md`).
 - **A flaky test is a bug.** It gets an issue and is fixed, not run again until it passes. For example, CLM-22: a test

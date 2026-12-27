@@ -168,24 +168,4 @@ avec `--cap-lints warn`. Il n’a pas de `-D warnings`.
   exécution de Postsubmit sur `main` a réussi. Juste avant, il relit chaque demande de fusion, et reconstruit le lot
   sans celle où des modifications sont demandées ou dont la tête a changé. Un test, une vérification du formatage ou une
   vérification de l’intégration continue en échec ne fusionne rien. L’agent de déploiement (`.claude/agents/deploy.md`)
-  suit ensuite l’unique déploiement du lot et vérifie le site en ligne. Dans l’usine logicielle, la tête de chaque
-  demande de fusion est d’abord approuvée, par une personne ou, pour une fonctionnalité que l’agent responsable de
-  produit de l’usine peut accepter (les conditions sont dans `.claude/skills/factory-accept/SKILL.md`), par
-  l’acceptation de cet agent.
-- **Les barrières de l’usine** (`.claude/factory/gate.py`, décrites dans `.claude/factory/README.md`), pour un billet
-  que l’usine construit :
-  - `red` : les nouveaux tests compilent, chaque nouveau test échoue, et chaque ancien test réussit;
-  - `green` : chaque test réussit avec `-D warnings`, la mise en forme tient, la ligne de version est celle de la base,
-    et aucun fichier de test, bloc `#[cfg(test)]`, vérification ou fichier de l’usine n’a changé depuis le commit rouge;
-  - `docs` : seule la documentation a changé, chaque page a sa page dans l’autre langue, et le site passe Prettier et
-    se construit;
-  - `tests`, pour un billet qui ne demande que des tests d’un code qui fonctionne déjà : seuls des tests ont changé,
-    la ligne de version est celle de la base, chaque test existant est tel qu’il était, chaque test réussit comme pour
-    `green`, et chaque nouveau test échoue sous au moins un défaut du code que le plan nomme (par mutation : la barrière
-    introduit chaque défaut, tiré de `.claude/factory/faults.py` et de `cargo-mutants`, exécute les nouveaux tests et le
-    retire);
-  - `faults` : avant qu’un plan de ce flux soit publié, chaque fonction, message et déclaration que ses défauts nomment
-    existe et donne un défaut. Elle ne construit rien;
-  - `resolved`, après qu’un agent a rebasé une demande de fusion en conflit avec `main` : l’historique a gardé les
-    tests et les vérifications des deux côtés, sans marqueur de conflit et avec la ligne de version de la base. Elle
-    n’exécute aucun test : les barrières du flux s’exécutent ensuite.
+  suit ensuite l’unique déploiement du lot et vérifie le site en ligne.

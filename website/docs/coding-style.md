@@ -258,13 +258,13 @@ What belongs in JavaScript is in [Architecture](architecture/index.md#javascript
 ## Commits and pull requests
 
 - The title of a pull request is one line that says what the change does. It begins with a capital and has no final
-  period and no type prefix such as `feat:`. Example: `.claude/skills/factory-evidence/SKILL.md`
-  (`<what it does> (CLM-<n>)`). **Review**
+  period and no type prefix such as `feat:`. Example:
+  `Keep a junction's folded options reachable by heading`. **Review**
 - After what the change does, the title gives the issue's key, and no version. Example:
   `Keep a junction's folded options reachable by heading (CLM-50)`. The integration pull request is the exception: its
   title is `Release <version>: CLM-<a>, CLM-<b>`, or `Release: CLM-<a>` when there is no new version. **Review**
 - A pull request does what its issue asks and nothing else: no refactor, rename or fix elsewhere. Example:
-  `.claude/agents/reviewer.md` (Scope). **Review**
+  `.claude/agents/merge.md` (What may change). **Review**
 - Each change is a commit of its own, made once its tests pass. Example: `CLAUDE.md` (Conventions and gotchas).
   **Review**
 - A pull request, apart from the integration pull request, does not raise the version in
@@ -275,5 +275,5 @@ What belongs in JavaScript is in [Architecture](architecture/index.md#javascript
   batch, and raises the version and updates `Cargo.lock` once for it, on the integration pull request, where presubmit
   requires the higher version (see
   [What must pass before a merge](testing/when-tests-run.md#what-must-pass-before-a-merge)). Example:
-  `.claude/factory/batch.py` (`next_version`). **Tool** (presubmit's Version bump job) for leaving the version of a
+  `scripts/batch.py` (`next_version`). **Tool** (presubmit's Version bump job) for leaving the version of a
   pull request with that line as it is, **Review** for the choice of level.

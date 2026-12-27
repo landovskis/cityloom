@@ -113,9 +113,7 @@ Seuls les tests dans le navigateur atteignent ce qui suit; un changement à ces 
 
 ## Règles
 
-- **Le test d’abord.** Écrire le test qui échoue, puis le code. Dans l’usine logicielle, seul l’agent qui écrit les
-  tests en écrit : `guard.py` refuse la modification d’un test par l’agent d’implémentation, et un test qu’il croit
-  faux est une question pour une personne.
+- **Le test d’abord.** Écrire le test qui échoue, puis le code.
 - **Ne jamais affaiblir un test pour le faire réussir.** Pas de `#[ignore]`, de `test.skip` ni de `test.fixme`, pas
   d’assertion plus lâche, pas de délai plus long, pas de reprise ajoutée (`.claude/agents/merge.md`).
 - **Un test instable est un bogue.** Il reçoit un billet et est corrigé, pas exécuté de nouveau jusqu’à ce qu’il

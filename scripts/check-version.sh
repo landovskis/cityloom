@@ -26,7 +26,7 @@ if [ "$mode" = pull-request ]; then
     dependabot/*|renovate/*) mode=unchanged ;;
     *)
       # GitHub may end the description's lines with CR LF: [[:space:]] takes the CR. In the C locale it takes ASCII's
-      # spaces alone, whatever the machine's locale, as the factory's batch.py does.
+      # spaces alone, whatever the machine's locale, as scripts/batch.py does.
       levels=$(printf '%s\n' "$PR_BODY" | LC_ALL=C sed -n 's/^Release: \([a-z]*\)[[:space:]]*$/\1/p' |
         { grep -Ex 'patch|minor|major|none' || :; } | sort -u)
       case "$levels" in

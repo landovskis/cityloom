@@ -145,22 +145,4 @@ documentation alone. It runs
   when every check passed or was skipped (`CI` is always one of them), GitHub says `CLEAN` and
   `main`'s last Postsubmit run succeeded. Just before, it reads each pull request again, and builds the batch again
   without one that has requested changes or a new head. A failing test, format check or CI check merges nothing. The
-  deploy agent (`.claude/agents/deploy.md`) then watches the batch's one deploy and checks the live site. In the
-  software factory, each pull request's head is approved first: by a person or, for a feature that the factory's product
-  owner agent may accept (the conditions are in `.claude/skills/factory-accept/SKILL.md`), by that agent's acceptance of
-  it.
-- **The factory's gates** (`.claude/factory/gate.py`, described in `.claude/factory/README.md`), for an issue the
-  factory builds:
-  - `red`: the new tests compile, every new test fails, and every old test passes;
-  - `green`: every test passes with `-D warnings`, formatting holds, the version line is the base's, and no test file,
-    `#[cfg(test)]` block, check or factory file changed since the red commit;
-  - `docs`: only documentation changed, every page has its page in the other language, and the site passes Prettier
-    and builds;
-  - `tests`, for an issue that asks only for tests of code that already works: only tests changed, the version line is
-    the base's, every existing test is as it was, every test passes as for `green`, and each new test fails under at least
-    one fault of the code the plan names (mutation: the gate puts each fault in, from `.claude/factory/faults.py` and
-    `cargo-mutants`, runs the new tests and takes it back);
-  - `faults`: before a plan of that flow is posted, every function, message and declaration its faults name is there
-    and yields a fault. It builds nothing;
-  - `resolved`, after an agent rebased a pull request that conflicted with `main`: the history kept both sides' tests
-    and checks, with no conflict marker and the base's version line. It runs no test: the flow's own gates run next.
+  deploy agent (`.claude/agents/deploy.md`) then watches the batch's one deploy and checks the live site.

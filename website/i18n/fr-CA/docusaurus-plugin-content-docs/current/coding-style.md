@@ -277,14 +277,14 @@ Ce qui relève de JavaScript est décrit dans [Architecture](architecture/index.
 ## Commits et demandes de fusion
 
 - Le titre d’une demande de fusion est une ligne qui dit ce que fait le changement. Il commence par une majuscule et
-  n’a ni point final ni préfixe de type comme `feat:`. Exemple : `.claude/skills/factory-evidence/SKILL.md`
-  (`<what it does> (CLM-<n>)`). **Revue**
+  n’a ni point final ni préfixe de type comme `feat:`. Exemple :
+  `Keep a junction's folded options reachable by heading`. **Revue**
 - Après ce que fait le changement, le titre donne la clé du billet, et aucune version. Exemple :
   `Keep a junction's folded options reachable by heading (CLM-50)`. La demande de fusion d’intégration fait exception :
   son titre est `Release <version>: CLM-<a>, CLM-<b>`, ou `Release: CLM-<a>` quand il n’y a pas de nouvelle version.
   **Revue**
 - Une demande de fusion fait ce que demande son billet et rien d’autre : aucun remaniement, renommage ni correctif
-  ailleurs. Exemple : `.claude/agents/reviewer.md` (Scope). **Revue**
+  ailleurs. Exemple : `.claude/agents/merge.md` (What may change). **Revue**
 - Chaque changement est un commit distinct, fait une fois que ses tests réussissent. Exemple : `CLAUDE.md`
   (Conventions and gotchas). **Revue**
 - Une demande de fusion, sauf la demande de fusion d’intégration, n’augmente pas la version dans
@@ -295,5 +295,5 @@ Ce qui relève de JavaScript est décrit dans [Architecture](architecture/index.
   fusionne les demandes de fusion en lot, et augmente la version et met à jour `Cargo.lock` une seule fois pour le lot,
   sur la demande de fusion d’intégration, où le flux de prévérification exige la version supérieure (voir
   [Ce qui doit réussir avant une fusion](testing/when-tests-run.md#ce-qui-doit-réussir-avant-une-fusion)). Exemple :
-  `.claude/factory/batch.py` (`next_version`). **Outil** (la tâche Version bump du flux de prévérification) pour que
+  `scripts/batch.py` (`next_version`). **Outil** (la tâche Version bump du flux de prévérification) pour que
   la version d’une demande de fusion qui porte cette ligne reste telle quelle, **Revue** pour le choix du niveau.

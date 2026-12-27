@@ -52,6 +52,10 @@ CI_CONFIGURATION = (
     CI_SCRIPTS,
     "scripts/check-version.sh",
     "scripts/test_check_version.py",
+    "scripts/batch.py",
+    "scripts/test_batch.py",
+    "scripts/app_token.py",
+    "scripts/test_app_token.py",
     CLAUDE_FILES,
 )
 # What no Rust crate reads: a change to only these leaves the crates' tests as they were. Anything else outside crates/
@@ -130,6 +134,10 @@ NOT_SERVED = (
     "scripts/e2e-archive.sh",
     "scripts/check-version.sh",
     "scripts/test_check_version.py",
+    "scripts/batch.py",
+    "scripts/test_batch.py",
+    "scripts/app_token.py",
+    "scripts/test_app_token.py",
     "scripts/pin-server.sh",
     "scripts/temporal-image-test.sh",
     "sonar-project.properties",

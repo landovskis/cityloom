@@ -7,8 +7,6 @@ description: Use before opening or updating a CityLoom pull request, before call
 
 Presubmit runs only the browser tests tagged `@smoke`. Whatever else a change breaks shows after the merge, on `main`, and stops the deploy. So the whole selection runs here first, and someone uses the change once.
 
-Not for the software factory's pull requests: `factory-evidence` and `factory-accept` cover those.
-
 ## 1. Run the tests
 
 Commit, and merge `origin/main` first if it moved: `main` takes only a branch that is up to date.
