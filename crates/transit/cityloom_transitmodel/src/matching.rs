@@ -70,7 +70,7 @@ pub struct Step {
     /// Whether the pattern runs from the road's `edge.from` to its `edge.to`.
     pub forward: bool,
     /// How far the pattern's points on the road are from its centre line, on average.
-    pub mean_distance_m: f64,
+    pub mean_distance_m: Option<f64>,
     /// The junction the pattern came through to reach the road and the turn it took there; `None` for the first step,
     /// for the first step after a gap, and where the pattern turns round in the middle of a street.
     pub entered: Option<(NodeId, Turn)>,
@@ -414,7 +414,7 @@ struct Run {
 impl Run {
     fn step(self, streets: &Streets) -> Step {
         let (track, forward) = self.way;
-        Step { road: streets.tracks[track].id, forward, mean_distance_m: self.distances / f64::from(self.count), entered: self.entered }
+        Step { road: streets.tracks[track].id, forward, mean_distance_m: Some(self.distances / f64::from(self.count)), entered: self.entered }
     }
 }
 
@@ -997,7 +997,7 @@ mod tests {
         assert!(m.matched);
         assert!(!m.from_stops_only);
         assert_eq!(path(&m), [(1, true)]);
-        assert!((m.steps[0].mean_distance_m - 1.0).abs() < 0.1, "{}", m.steps[0].mean_distance_m);
+        assert!((m.steps[0].mean_distance_m.unwrap() - 1.0).abs() < 0.1, "{:?}", m.steps[0].mean_distance_m);
         assert_eq!(m.steps[0].entered, None);
         assert_eq!(m.unmatched_shape_points, 0);
     }
@@ -1183,7 +1183,7 @@ mod tests {
         assert_eq!(path(&m), [(1, true), (2, true)]);
         assert_eq!(turns(&m), [None, Some((2, Turn::Left))]);
         assert_eq!(sides(&m), [("a", 1, Side::Right), ("b", 2, Side::Right)]);
-        assert!((m.steps[0].mean_distance_m - 8.0).abs() < 0.1, "{}", m.steps[0].mean_distance_m);
+        assert!((m.steps[0].mean_distance_m.unwrap() - 8.0).abs() < 0.1, "{:?}", m.steps[0].mean_distance_m);
     }
 
     #[test]
@@ -1446,6 +1446,34 @@ mod tests {
         };
         assert_eq!(joined(500.0), [(1, true), (3, true), (2, true)]);
         assert_eq!(joined(1_500.0), [(1, true), (2, true)]);
+    }
+
+    #[test]
+    fn a_street_no_point_fell_on_has_no_distance() {
+        // road 3 is the only way from road 1 to road 4, and no stop is on it
+        let net = network(&[
+            two_way(1, 1, 2, &[(0.0, 100.0), (100.0, 100.0)]),
+            two_way(3, 2, 3, &[(100.0, 100.0), (100.0, 250.0), (300.0, 250.0), (300.0, 100.0)]),
+            two_way(4, 3, 4, &[(300.0, 100.0), (400.0, 100.0)]),
+        ]);
+        let m = matched(&net, &[], &[("a", (50.0, 92.0)), ("b", (350.0, 92.0))]);
+        assert_eq!(path(&m), [(1, true), (3, true), (4, true)]);
+        assert_eq!(m.steps.iter().map(|s| s.mean_distance_m.is_some()).collect::<Vec<_>>(), [true, false, true]);
+    }
+
+    #[test]
+    fn the_limit_from_stops_alone_holds_whatever_was_searched_before() {
+        let up = [(100.0, 100.0), (100.0, 1_600.0), (120.0, 1_600.0), (120.0, 100.0)];
+        let net = network(&[
+            (1, 1, 2, &[(0.0, 100.0), (100.0, 100.0)], Direction::Forward),
+            (2, 3, 4, &[(120.0, 100.0), (220.0, 100.0)], Direction::Forward),
+            (3, 2, 3, &up, Direction::Forward),
+            two_way(9, 5, 6, &[(900.0, 100.0), (1_000.0, 100.0)]),
+        ]);
+        // the leg to the far stop searches widely from node 2 before the short leg is looked at
+        let stops = [("a", (50.0, 92.0)), ("far", (950.0, 92.0)), ("c", (60.0, 92.0)), ("d", (170.0, 92.0))];
+        let m = matched(&net, &[], &stops);
+        assert!(!path(&m).contains(&(3, true)), "{:?}", path(&m));
     }
 
     #[test]
