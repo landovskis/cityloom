@@ -9,6 +9,10 @@ use time::{Date, Duration, Month, OffsetDateTime, Time, Weekday};
 #[async_trait]
 pub trait AfterRefresh: Send + Sync {
     async fn after_refresh(&self, now: OffsetDateTime);
+
+    /// The lock the refresh holds while it runs, which `after_refresh` takes for itself, so that the memory peaks of the
+    /// two never add up.
+    fn turns(&self) -> std::sync::Arc<tokio::sync::Mutex<()>>;
 }
 
 /// The first Sunday on or after `from`.
@@ -64,8 +68,11 @@ pub fn spawn_refresh(
             let now = clock.now();
             let wait = std::time::Duration::try_from(next_run(now) - now).unwrap_or(std::time::Duration::from_secs(60));
             tokio::time::sleep(wait).await;
+            let turns = after.turns();
+            let turn = turns.lock().await;
             let now = clock.now();
             let report = refresh(api.as_ref(), repo.as_ref(), &feeds, now).await;
+            drop(turn);
             tracing::info!(
                 calls = report.calls,
                 stored = report.stored,

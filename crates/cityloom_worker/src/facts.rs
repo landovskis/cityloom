@@ -3,16 +3,17 @@
 //! `cityloom_transitmodel_builder`'s `aggregate.rs`.
 //!
 //! A kept area's position is never logged, nor the key its facts are kept under, which holds it.
+use std::collections::HashSet;
 use std::fmt;
 use std::io::Read;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use cityloom_store::clock::Clock;
 use cityloom_store::db::PgJobs;
-use cityloom_store::facts::{FactsRepo, KeptFacts, area_key};
+use cityloom_store::facts::{AreaUnit, FactsRepo, KeptFacts, area_key};
 use cityloom_streetsmodel::{Frame, with_importer};
 use cityloom_transitmodel::facts::FACTS_VERSION;
 use cityloom_transitmodel::{Feed, TransitTile};
@@ -22,7 +23,7 @@ use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use sha2::{Digest, Sha256};
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
 
@@ -31,6 +32,9 @@ use crate::transit::AfterRefresh;
 
 /// The metro areas whose tiles have facts: those of Quebec's feeds, by the ids of `cities/`.
 pub const CITIES: [&str; 7] = ["montreal", "quebec", "sherbrooke", "trois-rivieres", "saguenay", "drummondville", "ottawa-gatineau"];
+
+/// The hex digits of a tile's SHA-256 that `index.json` keeps (`cityloom_streetmodel_builder`'s `metro_index`).
+const CHECKSUM_DIGITS: usize = 16;
 
 /// The largest tile of a kept area that is unpacked.
 const MAX_AREA_BYTES: u64 = 64 * 1024 * 1024;
@@ -54,6 +58,13 @@ enum Failure {
     Database,
     Unreadable,
     Panicked,
+}
+
+impl Failure {
+    /// Whether the unit's own data caused it, so that trying again with the same would fail the same.
+    fn lasting(self) -> bool {
+        matches!(self, Failure::Unreadable | Failure::Panicked)
+    }
 }
 
 impl fmt::Display for Failure {
@@ -145,6 +156,10 @@ async fn compute_tile(
         Ok(None) => return Err(Failure::Fetch("the site does not have it")),
         Err(_) => return Err(Failure::Fetch("it could not be fetched")),
     };
+    // what a cache or a deploy under way serves may not be what the index was made from: it must not be stamped as it
+    if index.checksums.get(name).is_some_and(|sum| sha256_hex(&bytes).get(..CHECKSUM_DIGITS) != Some(sum.as_str())) {
+        return Err(Failure::Fetch("it is not the file the index names"));
+    }
     // an index made before the checksums were has none: the file's own says whether it changed
     let stamp = match listed {
         Some(stamp) => stamp,
@@ -195,11 +210,18 @@ pub async fn compute_tiles(site: &dyn TileSite, repo: &dyn FactsRepo, schedules:
     report
 }
 
+/// A kept area: its position and the date of its data.
+type AreaId = (i32, i32, Date);
+
+fn id(unit: &AreaUnit) -> AreaId {
+    (unit.lat_e4, unit.lon_e4, unit.date)
+}
+
 /// One kept area; None when it is gone. An empty one is kept, so that the catch-up does not take it up again.
 async fn compute_area(
     repo: &dyn FactsRepo,
     schedules: &Arc<[Schedule]>,
-    (lat_e4, lon_e4, date): (i32, i32, time::Date),
+    (lat_e4, lon_e4, date): AreaId,
     now: OffsetDateTime,
 ) -> Result<Option<Outcome>, Failure> {
     let Some(bytes) = repo.area_tile(lat_e4, lon_e4, date).await.map_err(|_| Failure::Database)? else { return Ok(None) };
@@ -213,28 +235,36 @@ async fn compute_area(
     Ok(Some(if empty { Outcome::Empty } else { Outcome::Made }))
 }
 
-/// The facts of the kept areas, or only of those that have none.
-pub async fn compute_areas(repo: &dyn FactsRepo, schedules: &Arc<[Schedule]>, only_new: bool, now: OffsetDateTime) -> Report {
-    let mut report = Report::default();
-    let areas = match repo.areas(only_new).await {
-        Ok(areas) => areas,
-        Err(e) => {
-            tracing::warn!(%e, "the areas could not be listed");
-            report.failed += 1;
-            return report;
-        }
-    };
+/// Computes each of `areas`; beside the report, those whose failure is `lasting`.
+async fn compute_each(repo: &dyn FactsRepo, schedules: &Arc<[Schedule]>, areas: &[AreaUnit], now: OffsetDateTime) -> (Report, HashSet<AreaId>) {
+    let (mut report, mut lasting) = (Report::default(), HashSet::new());
     for unit in areas {
-        match compute_area(repo, schedules, (unit.lat_e4, unit.lon_e4, unit.date), now).await {
+        match compute_area(repo, schedules, id(unit), now).await {
             Ok(Some(outcome)) => report.count(outcome),
             Ok(None) => {}
             Err(why) => {
                 report.failed += 1;
+                if why.lasting() {
+                    lasting.insert(id(unit));
+                }
                 tracing::warn!(area = "on demand", tile = %unit.date, %why, "the transit facts of an area could not be computed");
             }
         }
     }
-    report
+    (report, lasting)
+}
+
+/// The kept areas, or only those with no facts; None, and a warning, when they cannot be listed.
+async fn list(repo: &dyn FactsRepo, only_new: bool) -> Option<Vec<AreaUnit>> {
+    repo.areas(only_new).await.map_err(|e| tracing::warn!(%e, "the areas could not be listed")).ok()
+}
+
+/// The facts of the kept areas, or only of those that have none.
+pub async fn compute_areas(repo: &dyn FactsRepo, schedules: &Arc<[Schedule]>, only_new: bool, now: OffsetDateTime) -> Report {
+    match list(repo, only_new).await {
+        Some(areas) => compute_each(repo, schedules, &areas, now).await.0,
+        None => Report { failed: 1, ..Report::default() },
+    }
 }
 
 /// Where a run's schedules come from.
@@ -263,12 +293,15 @@ pub struct FactsJob {
     /// Without one (`SITE_URL` is unset) the tiles are left out.
     site: Option<Arc<dyn TileSite>>,
     schedules: Arc<dyn ScheduleSource>,
-    running: Mutex<()>,
+    running: Arc<Mutex<()>>,
+    /// The areas whose own data failed the last computation of them: the catch-up leaves them out, or it would load the
+    /// schedules for them every hour for ever. The weekly run, and a restart, try them again.
+    unreadable: std::sync::Mutex<HashSet<AreaId>>,
 }
 
 impl FactsJob {
     pub fn new(repo: Arc<dyn FactsRepo>, site: Option<Arc<dyn TileSite>>, schedules: Arc<dyn ScheduleSource>) -> FactsJob {
-        FactsJob { repo, site, schedules, running: Mutex::new(()) }
+        FactsJob { repo, site, schedules, running: Arc::default(), unreadable: std::sync::Mutex::default() }
     }
 
     async fn load(&self) -> Option<Arc<[Schedule]>> {
@@ -281,16 +314,23 @@ impl FactsJob {
         }
     }
 
-    /// Computes the areas that have no facts, loading the schedules only when there is one.
+    fn unreadable(&self) -> std::sync::MutexGuard<'_, HashSet<AreaId>> {
+        // only ever a whole set is put in or added to it, so one left by a panic is whole
+        self.unreadable.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Computes the areas that have no facts, loading the schedules only when there is one to try.
     async fn new_areas(&self, now: OffsetDateTime) {
         let _running = self.running.lock().await;
-        match self.repo.areas(true).await {
-            Ok(areas) if areas.is_empty() => return,
-            Ok(_) => {}
-            Err(e) => return tracing::warn!(%e, "the areas could not be listed"),
+        let Some(mut areas) = list(self.repo.as_ref(), true).await else { return };
+        areas.retain(|unit| !self.unreadable().contains(&id(unit)));
+        if areas.is_empty() {
+            return;
         }
         let Some(schedules) = self.load().await else { return };
-        log("new areas", compute_areas(self.repo.as_ref(), &schedules, true, now).await);
+        let (report, lasting) = compute_each(self.repo.as_ref(), &schedules, &areas, now).await;
+        self.unreadable().extend(lasting);
+        log("new areas", report);
     }
 }
 
@@ -305,10 +345,19 @@ impl AfterRefresh for FactsJob {
         let _running = self.running.lock().await;
         let Some(schedules) = self.load().await else { return };
         match &self.site {
+            // a database that is new or restored has none until a refresh loads one: what the tiles have is better
+            Some(_) if schedules.is_empty() => tracing::warn!("no schedule is loaded: the transit facts of the metro tiles are left as they are"),
             Some(site) => log("tiles", compute_tiles(site.as_ref(), self.repo.as_ref(), &schedules, now).await),
             None => tracing::warn!("SITE_URL is not set or is not an address: the transit facts of the metro tiles are not computed"),
         }
-        log("areas", compute_areas(self.repo.as_ref(), &schedules, false, now).await);
+        let Some(areas) = list(self.repo.as_ref(), false).await else { return };
+        let (report, lasting) = compute_each(self.repo.as_ref(), &schedules, &areas, now).await;
+        *self.unreadable() = lasting;
+        log("areas", report);
+    }
+
+    fn turns(&self) -> Arc<Mutex<()>> {
+        self.running.clone()
     }
 }
 

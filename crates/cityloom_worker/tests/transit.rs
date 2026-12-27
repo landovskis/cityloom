@@ -40,12 +40,15 @@ impl TransitlandApi for Recorded {
 
 /// Counts the refreshes it follows.
 #[derive(Default)]
-struct Followed(AtomicUsize);
+struct Followed(AtomicUsize, Arc<tokio::sync::Mutex<()>>);
 
 #[async_trait]
 impl AfterRefresh for Followed {
     async fn after_refresh(&self, _: OffsetDateTime) {
         self.0.fetch_add(1, Ordering::SeqCst);
+    }
+    fn turns(&self) -> Arc<tokio::sync::Mutex<()>> {
+        self.1.clone()
     }
 }
 
@@ -124,7 +127,11 @@ async fn the_refresh_task_waits_for_ready_then_runs_on_the_next_monday() {
     assert_eq!(api.api_calls(), 0, "not before Monday");
 
     clock.set(datetime!(2026-12-28 09:00:01 UTC));
+    let computing = followed.1.clone().lock_owned().await;
     tokio::time::advance(hours(10)).await;
+    settle().await;
+    assert_eq!(api.api_calls(), 0, "not while facts are being computed");
+    drop(computing);
     settle().await;
     assert_eq!(api.api_calls(), 1, "Monday 04:00 Toronto");
     assert_eq!(*repo.kept.lock().unwrap(), vec![f.id.clone()]);

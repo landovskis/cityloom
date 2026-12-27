@@ -48,7 +48,13 @@ pub fn start(settings: Settings, clock: Arc<dyn Clock>) -> Result<Vec<JoinHandle
         jobs::spawn_share_purge(store.clone(), clock.clone(), ready.clone()),
     ];
     let feeds = cityloom_transitmodel_builder::feeds();
-    let site = settings.site_url.and_then(|url| HttpSite::new(&url).ok()).map(|site| Arc::new(site) as Arc<dyn TileSite>);
+    let site = settings.site_url.and_then(|url| match HttpSite::new(&url) {
+        Ok(site) => Some(Arc::new(site) as Arc<dyn TileSite>),
+        Err(_) => {
+            tracing::warn!("SITE_URL is not an http(s) address: the transit facts of the metro tiles are not computed");
+            None
+        }
+    });
     let schedules = Arc::new(KeptSchedules { store: store.clone(), feeds: feeds.clone() });
     let facts = Arc::new(FactsJob::new(store.clone(), site, schedules));
     running.push(facts::spawn_new_areas(facts.clone(), clock.clone(), ready.clone()));
@@ -128,6 +134,48 @@ mod tests {
     fn the_refusal_of_a_database_url_never_holds_it() {
         let error = start(settings(&[("DATABASE_URL", "secret-nonsense")]), Arc::new(SystemClock)).unwrap_err();
         assert!(!error.contains("secret-nonsense"), "{error}");
+    }
+
+    /// What this thread has logged. The subscriber is the process's, since one set for a thread alone can miss a message
+    /// that another thread's test logged first.
+    fn logged() -> String {
+        String::from_utf8(LOG.take()).unwrap()
+    }
+
+    thread_local! {
+        static LOG: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+
+    struct ThreadLog;
+
+    impl std::io::Write for ThreadLog {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            LOG.with_borrow_mut(|log| log.extend_from_slice(bytes));
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// Starts keeping what is logged, and forgets what this thread has logged so far.
+    fn keep_logs() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            let subscriber = tracing_subscriber::fmt().with_ansi(false).with_writer(|| ThreadLog).finish();
+            tracing::subscriber::set_global_default(subscriber).unwrap();
+        });
+        LOG.take();
+    }
+
+    #[tokio::test]
+    async fn a_site_url_that_is_no_address_is_warned_of_without_its_value() {
+        keep_logs();
+        let jobs = start(settings(&[("DATABASE_URL", "postgres://invalid.invalid/none"), ("SITE_URL", "secret-nonsense")]), Arc::new(SystemClock)).unwrap();
+        jobs.iter().for_each(|job| job.abort());
+        let log = logged();
+        assert!(log.contains("WARN") && log.contains("SITE_URL"), "{log}");
+        assert!(!log.contains("secret-nonsense"), "{log}");
     }
 
     // Built alone, as it is deployed, this also shows that the HTTPS client finds its TLS provider.

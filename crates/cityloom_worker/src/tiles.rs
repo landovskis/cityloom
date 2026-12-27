@@ -12,6 +12,12 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_BYTES: usize = 64 * 1024 * 1024;
 const MAX_REDIRECTS: usize = 5;
 
+/// Whether a redirect from `first` to `next`, the `hops`th, is followed: on the site's own host only, and never from
+/// https down to http.
+fn follows(first: &url::Url, next: &url::Url, hops: usize) -> bool {
+    next.host_str() == first.host_str() && (next.scheme() == first.scheme() || next.scheme() == "https") && hops <= MAX_REDIRECTS
+}
+
 /// The files of the site.
 #[async_trait]
 pub trait TileSite: Send + Sync {
@@ -67,12 +73,9 @@ impl HttpSite {
         if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
             return Err(TransitError::Malformed);
         }
-        // Only the site's own host is followed, and never from https down to http.
         let same_site = redirect::Policy::custom(|attempt| {
-            let first = &attempt.previous()[0];
-            let next = attempt.url();
-            let stays = next.host_str() == first.host_str() && (next.scheme() == first.scheme() || next.scheme() == "https");
-            if stays && attempt.previous().len() <= MAX_REDIRECTS { attempt.follow() } else { attempt.stop() }
+            let previous = attempt.previous();
+            if follows(&previous[0], attempt.url(), previous.len()) { attempt.follow() } else { attempt.stop() }
         });
         let client = reqwest::Client::builder().redirect(same_site).timeout(TIMEOUT).build().map_err(|_| TransitError::Network)?;
         Ok(HttpSite { client, base: base.trim_end_matches('/').to_string() })
@@ -158,6 +161,29 @@ mod tests {
         // `localhost` is the same machine under another name, so a followed redirect would be answered.
         let away = get(|port| vec![moved(format!("http://localhost:{port}/x")), answer("200 OK", "Content-Length: 2\r\n", "ok")], 10).await;
         assert_eq!(away, Err(TransitError::Status(302)));
+    }
+
+    #[tokio::test]
+    async fn redirects_are_followed_up_to_a_limit() {
+        let chain = |redirects: usize| {
+            move |_| {
+                let moved = answer("302 Found", "Location: /again\r\nContent-Length: 0\r\n", "");
+                let mut answers = vec![moved; redirects];
+                answers.push(answer("200 OK", "Content-Length: 2\r\n", "ok"));
+                answers
+            }
+        };
+        assert_eq!(get(chain(MAX_REDIRECTS), 10).await, Ok(Some(b"ok".to_vec())));
+        assert_eq!(get(chain(MAX_REDIRECTS + 1), 10).await, Err(TransitError::Status(302)));
+    }
+
+    #[test]
+    fn a_redirect_never_goes_from_https_down_to_http() {
+        let url = |url: &str| url::Url::parse(url).unwrap();
+        assert!(!follows(&url("https://site.example/a"), &url("http://site.example/a"), 1));
+        assert!(follows(&url("http://site.example/a"), &url("https://site.example/a"), 1));
+        assert!(follows(&url("https://site.example/a"), &url("https://site.example/b"), 1));
+        assert!(!follows(&url("https://site.example/a"), &url("https://other.example/a"), 1));
     }
 
     #[test]

@@ -23,6 +23,7 @@ use cityloom_worker::transit::AfterRefresh;
 use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
+use sha2::{Digest, Sha256};
 use time::macros::{date, datetime};
 use time::{Date, OffsetDateTime};
 
@@ -61,6 +62,11 @@ fn tile_bytes() -> Vec<u8> {
     };
     let network = Network { junctions: vec![junction(1, 0.0), junction(2, 400.0)], roads: vec![road], ..Network::default() };
     serde_json::to_vec(&TransitTile { tile: NetworkTile { frame: FRAME, network }, bus_routes: BusRoutes::default() }).unwrap()
+}
+
+/// A file's checksum as `index.json` has it.
+fn sum(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)[..8].iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// The index of a grid whose tile 0_0 holds the street and whose tile 9_9 is elsewhere.
@@ -153,9 +159,9 @@ impl Site {
         site
     }
 
-    /// Quebec's index naming tile 0_0 with `checksum`, and that tile.
-    fn quebec(checksum: &str) -> Site {
-        Site::with(&[(INDEX, index(&[("0_0", checksum)])), (TILE, tile_bytes())])
+    /// Quebec's index naming tile 0_0, and that tile.
+    fn quebec() -> Site {
+        Site::with(&[(INDEX, index(&[("0_0", &sum(&tile_bytes()))])), (TILE, tile_bytes())])
     }
 
     fn put(&self, path: &str, answer: Result<Vec<u8>, TransitError>) {
@@ -180,6 +186,8 @@ impl TileSite for Site {
 struct Memory {
     facts: Mutex<BTreeMap<(String, String), (String, Vec<u8>)>>,
     areas: Mutex<BTreeMap<(i32, i32, Date), Vec<u8>>>,
+    /// The latitudes of the areas whose tile the database fails to read.
+    broken: Mutex<Vec<i32>>,
 }
 
 impl Memory {
@@ -224,6 +232,9 @@ impl FactsRepo for Memory {
             .collect())
     }
     async fn area_tile(&self, lat_e4: i32, lon_e4: i32, date: Date) -> Result<Option<Vec<u8>>, RepoError> {
+        if self.broken.lock().unwrap().contains(&lat_e4) {
+            return Err(RepoError::Unavailable);
+        }
         Ok(self.areas.lock().unwrap().get(&(lat_e4, lon_e4, date)).cloned())
     }
 }
@@ -234,7 +245,7 @@ fn report(made: usize, unchanged: usize, empty: usize, failed: usize) -> Report 
 
 #[tokio::test]
 async fn a_tile_a_feed_reaches_is_stored() {
-    let (site, repo) = (Site::quebec("abc"), Memory::default());
+    let (site, repo) = (Site::quebec(), Memory::default());
     assert_eq!(compute_tiles(&site, &repo, &schedules("v1"), NOW).await, report(1, 0, 0, 0));
     let facts = unpacked(&repo.kept("quebec", "0_0").expect("stored"));
     assert_eq!(facts.sources[0].feed, "f-one");
@@ -243,7 +254,7 @@ async fn a_tile_a_feed_reaches_is_stored() {
 
 #[tokio::test]
 async fn an_unchanged_stamp_is_not_recomputed() {
-    let (site, repo) = (Site::quebec("abc"), Memory::default());
+    let (site, repo) = (Site::quebec(), Memory::default());
     compute_tiles(&site, &repo, &schedules("v1"), NOW).await;
     let first = repo.kept("quebec", "0_0").unwrap().stamp;
     assert_eq!(first.len(), 64, "a hex SHA-256: {first}");
@@ -255,7 +266,10 @@ async fn an_unchanged_stamp_is_not_recomputed() {
     let second = repo.kept("quebec", "0_0").unwrap().stamp;
     assert_ne!(first, second);
 
-    site.put(INDEX, Ok(index(&[("0_0", "def")])));
+    let mut changed = tile_bytes();
+    changed.push(b' ');
+    site.put(INDEX, Ok(index(&[("0_0", &sum(&changed))])));
+    site.put(TILE, Ok(changed));
     assert_eq!(compute_tiles(&site, &repo, &schedules("v2"), NOW).await, report(1, 0, 0, 0), "a changed tile");
     assert_ne!(repo.kept("quebec", "0_0").unwrap().stamp, second);
 }
@@ -263,7 +277,7 @@ async fn an_unchanged_stamp_is_not_recomputed() {
 #[tokio::test]
 async fn a_tile_no_feed_reaches_is_not_stored() {
     // Tile 9_9's core is far from the street, so it owns none of it.
-    let site = Site::with(&[(INDEX, index(&[("9_9", "abc")])), ("data/metro-quebec/9_9.json", tile_bytes())]);
+    let site = Site::with(&[(INDEX, index(&[("9_9", &sum(&tile_bytes()))])), ("data/metro-quebec/9_9.json", tile_bytes())]);
     let repo = Memory::default();
     let old = KeptFacts { stamp: "old".into(), facts: gzip(b"{}") };
     repo.keep_facts("quebec", "9_9", &old, NOW).await.unwrap();
@@ -282,7 +296,7 @@ async fn a_city_with_no_index_is_skipped() {
 #[tokio::test]
 async fn one_bad_tile_does_not_stop_the_others() {
     let site = Site::with(&[
-        (INDEX, index(&[("0_0", "a"), ("1_0", "b"), ("2_0", "c"), ("3_0", "d")])),
+        (INDEX, index(&[("0_0", &sum(&tile_bytes())), ("1_0", &sum(b"not a tile")), ("2_0", "c"), ("3_0", "d")])),
         (TILE, tile_bytes()),
         ("data/metro-quebec/1_0.json", b"not a tile".to_vec()),
     ]);
@@ -327,13 +341,21 @@ async fn an_area_no_feed_reaches_is_stored_empty() {
     assert_eq!(compute_areas(&repo, &schedules("v1"), true, NOW).await, Report::default(), "not taken up again");
 }
 
-/// What the log subscriber of a test writes.
-#[derive(Clone, Default)]
-struct Log(Arc<Mutex<Vec<u8>>>);
+/// What this thread has logged. The subscriber is the process's, since one set for a thread alone can miss a message
+/// that another thread's test logged first.
+fn logged() -> String {
+    String::from_utf8(LOG.take()).unwrap()
+}
 
-impl Write for Log {
+thread_local! {
+    static LOG: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+struct ThreadLog;
+
+impl Write for ThreadLog {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(bytes);
+        LOG.with_borrow_mut(|log| log.extend_from_slice(bytes));
         Ok(bytes.len())
     }
     fn flush(&mut self) -> std::io::Result<()> {
@@ -341,18 +363,24 @@ impl Write for Log {
     }
 }
 
+/// Starts keeping what is logged, and forgets what this thread has logged so far.
+fn keep_logs() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let subscriber = tracing_subscriber::fmt().with_ansi(false).with_writer(|| ThreadLog).finish();
+        tracing::subscriber::set_global_default(subscriber).unwrap();
+    });
+    LOG.take();
+}
+
 #[tokio::test]
 async fn a_bad_area_is_logged_without_its_position_and_the_others_go_on() {
     let repo = Memory::default();
     repo.add_area(455_000, b"not gzip".to_vec());
     repo.add_area(455_001, gzip(&tile_bytes()));
-    let log = Log::default();
-    let written = log.clone();
-    let subscriber = tracing_subscriber::fmt().with_ansi(false).with_writer(move || written.clone()).finish();
-    let guard = tracing::subscriber::set_default(subscriber);
+    keep_logs();
     assert_eq!(compute_areas(&repo, &schedules("v1"), false, NOW).await, report(1, 0, 0, 1));
-    drop(guard);
-    let log = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+    let log = logged();
     assert!(log.contains("2026-12-01"), "{log}");
     for position in ["455000", "455_000", "45.5", "735900", "at:"] {
         assert!(!log.contains(position), "{log}");
@@ -375,14 +403,28 @@ fn every_city_listed_has_a_config() {
 }
 
 /// Schedules that count how often they are loaded.
-#[derive(Default)]
-struct Loads(AtomicUsize);
+struct Loads {
+    count: AtomicUsize,
+    schedules: Vec<Schedule>,
+}
+
+impl Default for Loads {
+    fn default() -> Loads {
+        Loads { count: AtomicUsize::new(0), schedules: vec![schedule("v1")] }
+    }
+}
+
+impl Loads {
+    fn count(&self) -> usize {
+        self.count.load(Ordering::SeqCst)
+    }
+}
 
 #[async_trait]
 impl ScheduleSource for Loads {
     async fn load(&self) -> Result<Vec<Schedule>, TransitError> {
-        self.0.fetch_add(1, Ordering::SeqCst);
-        Ok(vec![schedule("v1")])
+        self.count.fetch_add(1, Ordering::SeqCst);
+        Ok(self.schedules.clone())
     }
 }
 
@@ -390,9 +432,9 @@ impl ScheduleSource for Loads {
 async fn after_a_refresh_the_tiles_and_every_area_are_computed() {
     let (repo, loads) = (Arc::new(Memory::default()), Arc::new(Loads::default()));
     repo.add_area(455_000, gzip(&tile_bytes()));
-    FactsJob::new(repo.clone(), Some(Arc::new(Site::quebec("abc"))), loads.clone()).after_refresh(NOW).await;
+    FactsJob::new(repo.clone(), Some(Arc::new(Site::quebec())), loads.clone()).after_refresh(NOW).await;
     assert_eq!(repo.units(), 2);
-    assert_eq!(loads.0.load(Ordering::SeqCst), 1, "the schedules are loaded once a run");
+    assert_eq!(loads.count(), 1, "the schedules are loaded once a run");
 }
 
 #[tokio::test]
@@ -401,6 +443,15 @@ async fn without_a_site_the_areas_are_still_computed() {
     repo.add_area(455_000, gzip(&tile_bytes()));
     FactsJob::new(repo.clone(), None, Arc::new(Loads::default())).after_refresh(NOW).await;
     assert_eq!(repo.units(), 1);
+}
+
+/// Waits, for half a minute at most, for what a blocking thread does, which the paused clock does not wait for.
+async fn wait_until(done: impl Fn() -> bool) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while !done() {
+        assert!(std::time::Instant::now() < deadline, "it did not happen");
+        tokio::task::yield_now().await;
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -415,17 +466,14 @@ async fn new_areas_are_looked_for_each_hour_and_the_schedules_loaded_only_for_on
     pass(10).await;
     ready.store(true, Ordering::Release);
     pass(10).await;
-    assert_eq!(loads.0.load(Ordering::SeqCst), 0, "there is no new area");
+    assert_eq!(loads.count(), 0, "there is no new area");
 
     repo.add_area(455_000, gzip(&tile_bytes()));
     pass(3600).await;
-    // The computation is on a blocking thread, which the paused clock does not wait for.
-    while repo.units() == 0 {
-        tokio::task::yield_now().await;
-    }
-    assert_eq!(loads.0.load(Ordering::SeqCst), 1);
+    wait_until(|| repo.units() > 0).await;
+    assert_eq!(loads.count(), 1);
     pass(3600).await;
-    assert_eq!(loads.0.load(Ordering::SeqCst), 1, "it has its facts");
+    assert_eq!(loads.count(), 1, "it has its facts");
     handle.abort();
 }
 
@@ -460,7 +508,117 @@ async fn schedules_that_cannot_be_read_change_no_facts() {
     repo.add_area(455_000, gzip(&tile_bytes()));
     let old = KeptFacts { stamp: "old".into(), facts: gzip(b"{}") };
     repo.keep_facts("quebec", "0_0", &old, NOW).await.unwrap();
-    FactsJob::new(repo.clone(), Some(Arc::new(Site::quebec("abc"))), Arc::new(Unreadable)).after_refresh(NOW).await;
+    FactsJob::new(repo.clone(), Some(Arc::new(Site::quebec())), Arc::new(Unreadable)).after_refresh(NOW).await;
     assert_eq!(repo.units(), 1);
     assert_eq!(repo.kept("quebec", "0_0").unwrap().stamp, "old");
+}
+
+/// The hourly job over `repo`, ready, having made its first pass; with the count of its schedule loads.
+async fn hourly(repo: &Arc<Memory>, source: Vec<Schedule>) -> (Arc<FactsJob>, Arc<Loads>, tokio::task::JoinHandle<()>) {
+    let loads = Arc::new(Loads { count: AtomicUsize::new(0), schedules: source });
+    let job = Arc::new(FactsJob::new(repo.clone(), None, loads.clone()));
+    let handle = spawn_new_areas(job.clone(), Arc::new(FixedClock::new(NOW)), Arc::new(AtomicBool::new(true)));
+    wait_until(|| loads.count() == 1).await;
+    // the pass holds the job's turn until it is done
+    drop(job.turns().lock_owned().await);
+    (job, loads, handle)
+}
+
+/// Lets an hour pass, and whatever pass it starts end.
+async fn an_hour(job: &FactsJob) {
+    tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+    for _ in 0..100 {
+        tokio::task::yield_now().await;
+    }
+    drop(job.turns().lock_owned().await);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_area_that_cannot_be_read_is_not_taken_up_again_each_hour() {
+    let repo = Arc::new(Memory::default());
+    repo.add_area(455_000, b"not gzip".to_vec());
+    let (job, loads, handle) = hourly(&repo, vec![schedule("v1")]).await;
+    an_hour(&job).await;
+    assert_eq!(loads.count(), 1);
+
+    repo.add_area(455_001, gzip(&tile_bytes()));
+    an_hour(&job).await;
+    wait_until(|| repo.units() == 1).await;
+    assert_eq!(loads.count(), 2, "another new area is still computed");
+
+    job.after_refresh(NOW).await;
+    assert_eq!(loads.count(), 3, "the weekly run tries it again");
+    an_hour(&job).await;
+    assert_eq!(loads.count(), 3, "and it failed again");
+
+    repo.areas.lock().unwrap().insert((455_000, -735_900, date!(2026 - 12 - 01)), gzip(&tile_bytes()));
+    job.after_refresh(NOW).await;
+    assert_eq!(repo.units(), 2, "mended, the weekly run computes it");
+    handle.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_area_that_panics_the_computation_is_not_taken_up_again_each_hour() {
+    let repo = Arc::new(Memory::default());
+    repo.add_area(455_000, gzip(&tile_bytes()));
+    let (job, loads, handle) = hourly(&repo, vec![panicking_schedule()]).await;
+    an_hour(&job).await;
+    assert_eq!(loads.count(), 1);
+    handle.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_area_the_database_failed_on_is_taken_up_again() {
+    let repo = Arc::new(Memory::default());
+    repo.add_area(455_000, gzip(&tile_bytes()));
+    repo.broken.lock().unwrap().push(455_000);
+    let (job, loads, handle) = hourly(&repo, vec![schedule("v1")]).await;
+    repo.broken.lock().unwrap().clear();
+    an_hour(&job).await;
+    wait_until(|| repo.units() == 1).await;
+    assert_eq!(loads.count(), 2);
+    handle.abort();
+}
+
+/// A feed whose trip names timings it does not have, which panics the computation of a unit its route runs in.
+fn panicking_schedule() -> Schedule {
+    let mut schedule = schedule("v1");
+    schedule.network.routes[0].patterns[0].service_days[0].trips[0].timing = 9;
+    schedule
+}
+
+#[tokio::test]
+async fn a_unit_that_panics_does_not_stop_the_others() {
+    // Tile 9_9 owns none of the street, so its computation stops short of the fault.
+    let site = Site::with(&[
+        (INDEX, index(&[("0_0", &sum(&tile_bytes())), ("9_9", &sum(&tile_bytes()))])),
+        (TILE, tile_bytes()),
+        ("data/metro-quebec/9_9.json", tile_bytes()),
+    ]);
+    let schedules: Arc<[Schedule]> = Arc::from([panicking_schedule()]);
+    assert_eq!(compute_tiles(&site, &Memory::default(), &schedules, NOW).await, report(0, 0, 1, 1));
+}
+
+#[tokio::test]
+async fn a_tile_that_is_not_the_one_the_index_names_is_not_kept() {
+    let site = Site::with(&[(INDEX, index(&[("0_0", &sum(b"the newer tile"))])), (TILE, tile_bytes())]);
+    let repo = Memory::default();
+    let old = KeptFacts { stamp: "old".into(), facts: gzip(b"{}") };
+    repo.keep_facts("quebec", "0_0", &old, NOW).await.unwrap();
+    assert_eq!(compute_tiles(&site, &repo, &schedules("v1"), NOW).await, report(0, 0, 0, 1));
+    assert_eq!(repo.kept("quebec", "0_0").unwrap().stamp, "old");
+}
+
+#[tokio::test]
+async fn with_no_schedule_loaded_the_tiles_are_left_alone() {
+    let repo = Arc::new(Memory::default());
+    repo.add_area(455_000, gzip(&tile_bytes()));
+    let old = KeptFacts { stamp: "old".into(), facts: gzip(b"{}") };
+    repo.keep_facts("quebec", "0_0", &old, NOW).await.unwrap();
+    let site = Arc::new(Site::quebec());
+    let none = Arc::new(Loads { count: AtomicUsize::new(0), schedules: Vec::new() });
+    FactsJob::new(repo.clone(), Some(site.clone()), none).after_refresh(NOW).await;
+    assert_eq!(repo.kept("quebec", "0_0").unwrap().stamp, "old");
+    assert!(site.asked.lock().unwrap().is_empty());
+    assert_eq!(repo.units(), 2, "the area is computed");
 }
