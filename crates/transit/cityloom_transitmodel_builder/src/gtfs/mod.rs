@@ -95,7 +95,7 @@ pub fn transform(zip: &Path, scratch: &Path, from: Date, feed: &Feed) -> Result<
 }
 
 /// The transit network of `feed`, read from its file at `zip`, with service counted on dates of each of its seasons,
-/// chosen from `from`, the day the feed was fetched. The files written under the directory `scratch` are removed before it returns; the same zip and
+/// chosen from `from`, the day the feed is loaded. The files written under the directory `scratch` are removed before it returns; the same zip and
 /// date always give the same network.
 pub fn transform_within(zip: &Path, scratch: &Path, from: Date, feed: &Feed, limits: &Limits) -> Result<TransitNetwork, GtfsError> {
     // Every event of this transform names its feed.

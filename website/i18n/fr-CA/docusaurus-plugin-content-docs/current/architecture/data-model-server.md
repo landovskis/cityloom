@@ -14,7 +14,7 @@ décrit dans [Fonctionnement de CityLoom](./runtime.md); ce que garde le navigat
 
 ## Les tables
 
-La base de données compte dix-neuf tables. Ni `users`, ni `areas`, ni `transit_feed_versions` ne renvoient à une autre
+La base de données compte vingt tables. Ni `users`, ni `areas`, ni `transit_feed_versions` ne renvoient à une autre
 table. `identities`, `sessions`, `work` et `shares` renvoient à `users`, par la clé étrangère
 `user_id references users (id) on delete cascade` : une suppression en cascade. Les treize autres, l’horaire de transport
 en commun, renvoient à `transit_feed_versions` par `version_id`, aussi avec `on delete cascade`; elles sont dessinées
@@ -282,7 +282,7 @@ publiques, qui ne contiennent rien qui appartienne à une personne.
 | `transit_seasons`         | `version_id`             | En clair                                                                                           | La version conservée d’où vient la ligne.                                                                                                                                                                                 |
 | `transit_seasons`         | `season`                 | En clair                                                                                           | Le numéro de la saison, à partir de 0 dans l’ordre de leur début.                                                                                                                                                         |
 | `transit_seasons`         | `start_date`             | En clair                                                                                           | Le lundi de sa première semaine, ou la première date de service du flux quand aucune saison n’a été trouvée.                                                                                                              |
-| `transit_seasons`         | `end_date`               | En clair                                                                                           | Le dimanche de sa dernière semaine, ou la dernière date de service du flux quand aucune saison n’a été trouvée.                                                                                                           |
+| `transit_seasons`         | `end_date`               | En clair                                                                                           | La veille du début de la saison suivante, le dimanche de la dernière semaine parcourue pour la dernière, ou la dernière date de service du flux quand aucune saison n’a été trouvée.                                      |
 | `transit_seasons`         | `weekday_date`           | En clair                                                                                           | La date sur laquelle son service de semaine est compté; null quand elle n’en a pas.                                                                                                                                       |
 | `transit_seasons`         | `saturday_date`          | En clair                                                                                           | Comme `weekday_date`, pour le samedi.                                                                                                                                                                                     |
 | `transit_seasons`         | `sunday_date`            | En clair                                                                                           | Comme `weekday_date`, pour le dimanche.                                                                                                                                                                                   |
@@ -381,19 +381,22 @@ anciennes du flux. Seules les lignes d’autobus sont lues. Le répertoire est e
 
 - **Les saisons.** Un flux peut contenir plusieurs horaires, comme celui d’automne et celui d’hiver, et le service est
   compté pour chacun. Les semaines commencent le lundi et sont parcourues à partir de la plus tardive de la première date
-  de service du flux et du 365e jour avant la récupération, jusqu’à sa dernière date de service, au plus 156 semaines.
-  Une semaine est reconnue par les paires de parcours type et de début de voyage qui roulent son mercredi. Une semaine se
-  joint à celles qui la précèdent quand elle partage au moins 0,8 des paires de leur première semaine (l’indice de
-  Jaccard). Une suite d’au moins 4 semaines avec des voyages est une saison; une saison semblable à la précédente en fait
-  partie, de sorte que des semaines de congé entre les deux ne la coupent pas. Une saison dont la dernière semaine
-  précède celle de la récupération est écartée. Un flux auquel il ne reste aucune saison en a une seule, de tout ce qu’il
-  contient.
+  de service du flux et du 365e jour avant le jour du chargement, jusqu’à sa dernière date de service, au plus
+  156 semaines. Une semaine est reconnue par les paires de parcours type et de début de voyage qui roulent son mercredi;
+  un voyage sans départ n’en ajoute aucune. Une semaine se joint à la suite de semaines qui la précède quand elle partage
+  au moins 0,8 des paires de la première semaine de la suite (l’indice de Jaccard). Une suite se joint au plus récent
+  groupe de suites qui la précède dont la première semaine est semblable à la sienne, et absorbe les groupes entre les
+  deux, si chacun d’eux compte moins de 4 semaines, de sorte que les semaines de congé et les courtes suites comptent
+  dans leur saison; une suite sans voyage ne se joint à aucun. Un groupe d’au moins 4 semaines avec des voyages est une
+  saison. Une saison dure jusqu’à la veille du début de la suivante, et la dernière jusqu’au dimanche de la dernière
+  semaine parcourue. Une saison terminée avant la semaine du chargement est écartée. Un flux auquel il ne reste aucune
+  saison en a une seule, de tout ce qu’il contient.
 - **Les dates.** Pour la semaine, le samedi et le dimanche, jusqu’à 8 dates de ce genre (les mercredis pour la semaine)
-  de la saison qui ont un départ sont comparées : celles à partir du jour de la récupération, puis les plus récentes
-  avant ce jour. Celle qui a le nombre médian de départs est retenue (la médiane supérieure d’un nombre pair, puis la
-  plus tôt), de sorte qu’un jour férié est écarté. Un genre sans service dans la saison n’a ni date ni voyage. La saison
-  unique d’un flux sans saison trouvée prend les dates des 8 prochaines semaines qui ont un départ ou, pour un genre qui
-  n’en a pas là, les 8 premières dates semblables à partir de la première date de service du flux.
+  de la saison qui ont un départ sont comparées : celles à partir du jour du chargement, puis les plus récentes avant ce
+  jour. Celle qui a le nombre médian de départs est retenue (la médiane supérieure d’un nombre pair, puis la plus tôt),
+  de sorte qu’un jour férié est écarté. Un genre sans service dans la saison n’a ni date ni voyage. La saison unique d’un
+  flux sans saison trouvée prend les dates des 8 prochaines semaines qui ont un départ ou, pour un genre qui n’en a pas
+  là, les 8 premières dates semblables à partir de la première date de service du flux.
 - **Le refus.** Un flux que le lecteur ne peut pas prendre (pas un zip, un fichier ou une colonne manquants, une valeur
   mal formée, ou une limite dépassée, comme 8 Gio décompressés pour l’ensemble des fichiers lus, 10 000 000 de points de
   tracé sur l’ensemble des parcours types, 1 000 000 d’arrêts sur l’ensemble des parcours types ou 1 000 000 de parcours types multipliés par les saisons, qui empêchent un seul

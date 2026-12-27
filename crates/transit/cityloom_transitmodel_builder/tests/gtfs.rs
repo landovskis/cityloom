@@ -935,7 +935,7 @@ fn a_headway_trip_weighs_as_its_departures_when_the_dates_are_chosen() {
         exceptions.push_str(&format!("WK,{date},2\n{service},{date},1\n"));
     }
     files.set("calendar_dates.txt", &exceptions);
-    // No timetable lasts four weeks, so the feed has one season, sampled from the day of the fetch.
+    // No timetable lasts four weeks, so the feed has one season, sampled from the day of the load.
     files.set("calendar.txt", &format!("{CAL}WK,1,1,1,1,1,0,0,20260101,20260225\n"));
     // Of eight Wednesdays, three run 24, three 10 and two 2: the upper median is 10. Counted as one departure, H1 would
     // make it 2.
@@ -1212,4 +1212,71 @@ fn weeks_are_compared_past_sixty_four_trips_and_services() {
         files.ab(id, &format!("A{i}"), 5 * H + 60 * i as u32).ab(id, &format!("B{i}"), 12 * H + 60 * i as u32);
     }
     assert_eq!(files.network().seasons.len(), 2);
+}
+
+/// The network's seasons as `(start, end)`.
+fn spans(network: &TransitNetwork) -> Vec<(Date, Date)> {
+    network.seasons.iter().map(|season| (season.start, season.end)).collect()
+}
+
+#[test]
+fn short_runs_before_and_between_count_toward_their_season() {
+    // Two weeks, two holiday weeks, then ten.
+    let mut files = Files::new();
+    files.set("calendar.txt", &weekday_calendar(&[("WK", "20260105", "20260412")]));
+    files.ab("WK", "T1", 8 * H);
+    holidays(&mut files, &["20260121", "20260128"]);
+    assert_eq!(spans(&files.network()), [(date!(2026 - 01 - 05), date!(2026 - 04 - 12))]);
+
+    // No run of the timetable lasts four weeks: three, a holiday, three, a holiday, three.
+    let mut files = Files::new();
+    files.set("calendar.txt", &weekday_calendar(&[("WK", "20260106", "20260320")]));
+    files.ab("WK", "T1", 8 * H);
+    holidays(&mut files, &["20260128", "20260225"]);
+    assert_eq!(spans(&files.network()), [(date!(2026 - 01 - 05), date!(2026 - 03 - 22))]);
+}
+
+#[test]
+fn weeks_with_no_trips_do_not_gather_the_weeks_between_them() {
+    let mut files = Files::new();
+    // The week of 29 December has no Wednesday of service, and nor has that of 26 January.
+    files.set("calendar.txt", &weekday_calendar(&[("WK", "20260101", "20260220")]));
+    files.set("calendar_dates.txt", "service_id,date,exception_type\nWK,20260128,2\n");
+    files.ab("WK", "T1", 8 * H);
+    assert_eq!(spans(&files.network()), [(date!(2026 - 01 - 05), date!(2026 - 02 - 22))]);
+}
+
+#[test]
+fn a_season_lasts_until_the_next_one_starts() {
+    let mut files = Files::new();
+    files.set("calendar.txt", &weekday_calendar(&[("FALL", "20260105", "20260301"), ("HOL", "20260302", "20260315"), ("WINTER", "20260316", "20260510")]));
+    files.ab("FALL", "F1", 8 * H).ab("HOL", "H1", 12 * H).ab("HOL", "H2", 13 * H).ab("WINTER", "W1", 9 * H);
+    // Loaded during the holiday.
+    let network = files.network_from(date!(2026 - 03 - 04));
+    assert_eq!(
+        seasons(&network),
+        [
+            (date!(2026 - 01 - 05), date!(2026 - 03 - 15), Some(date!(2026 - 01 - 21))),
+            (date!(2026 - 03 - 16), date!(2026 - 05 - 10), Some(date!(2026 - 03 - 18))),
+        ]
+    );
+    assert_eq!(only_pattern(&network).departures, [[1, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0]]);
+    assert_eq!(spans(&files.network_from(date!(2026 - 03 - 16))), [(date!(2026 - 03 - 16), date!(2026 - 05 - 10))]);
+}
+
+#[test]
+fn the_last_season_lasts_to_the_end_of_the_feed() {
+    let mut files = Files::new();
+    files.set("calendar.txt", &weekday_calendar(&[("WK", "20260105", "20260301"), ("END", "20260302", "20260311")]));
+    files.ab("WK", "T1", 8 * H).ab("END", "E1", 9 * H);
+    assert_eq!(spans(&files.network()), [(date!(2026 - 01 - 05), date!(2026 - 03 - 15))]);
+}
+
+#[test]
+fn a_trip_that_never_leaves_does_not_make_a_timetable() {
+    let mut files = Files::new();
+    files.set("calendar.txt", &weekday_calendar(&[("WK", "20260105", "20260426"), ("NONE", "20260302", "20260426")]));
+    files.ab("WK", "T1", 8 * H).ab("NONE", "N1", 14 * H).ab("NONE", "N2", 15 * H);
+    files.set("frequencies.txt", &format!("{FREQUENCIES}N1,14:00:00,14:00:00,600\nN2,15:00:00,15:00:00,600\n"));
+    assert_eq!(files.network().seasons.len(), 1);
 }

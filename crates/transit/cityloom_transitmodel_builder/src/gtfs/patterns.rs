@@ -241,10 +241,15 @@ impl Patterns {
         out
     }
 
-    /// The (pattern, trip start) pairs, numbered, of each service's trips.
+    /// The (pattern, trip start) pairs, numbered, of each service's trips; a trip with no departure has none.
     pub fn pairs_by_service(&self, services: &[String]) -> BTreeMap<String, Vec<u32>> {
-        let mut trips: Vec<(u32, u32, u32)> =
-            self.0.values().zip(0..).flat_map(|(folded, pattern)| folded.trips.iter().map(move |(service, trip)| (pattern, trip.start, *service))).collect();
+        let leaves = |trip: &Trip| trip.headways.is_empty() || departures(&trip.headways, 0, u32::MAX) > 0;
+        let mut trips: Vec<(u32, u32, u32)> = self
+            .0
+            .values()
+            .zip(0..)
+            .flat_map(|(folded, pattern)| folded.trips.iter().filter(|(_, trip)| leaves(trip)).map(move |(service, trip)| (pattern, trip.start, *service)))
+            .collect();
         trips.sort_unstable();
         let mut out: BTreeMap<String, Vec<u32>> = BTreeMap::new();
         for (of_pair, pair) in trips.chunk_by(|a, b| (a.0, a.1) == (b.0, b.1)).zip(0..) {

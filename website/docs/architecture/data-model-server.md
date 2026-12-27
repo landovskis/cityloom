@@ -13,7 +13,7 @@ they and the database run is on [How CityLoom runs](./runtime.md); what the brow
 
 ## The tables
 
-The database has nineteen tables. Neither `users`, `areas` nor `transit_feed_versions` refers to another table.
+The database has twenty tables. Neither `users`, `areas` nor `transit_feed_versions` refers to another table.
 `identities`, `sessions`, `work` and `shares` refer to `users`, by the foreign key
 `user_id references users (id) on delete cascade`. The other thirteen, the transit schedule, refer to
 `transit_feed_versions` by `version_id`, also `on delete cascade`; they are drawn under
@@ -277,7 +277,7 @@ public data, and holds nothing of a person's.
 | `transit_seasons`         | `version_id`             | In the clear                                                                                 | The kept version the row was read from.                                                                                                                                                       |
 | `transit_seasons`         | `season`                 | In the clear                                                                                 | The season’s number, from 0 in the order of their start.                                                                                                                                      |
 | `transit_seasons`         | `start_date`             | In the clear                                                                                 | The Monday of its first week, or the feed’s first date of service when no season was found.                                                                                                   |
-| `transit_seasons`         | `end_date`               | In the clear                                                                                 | The Sunday of its last week, or the feed’s last date of service when no season was found.                                                                                                     |
+| `transit_seasons`         | `end_date`               | In the clear                                                                                 | The day before the next season starts, the Sunday of the last week looked through for the last one, or the feed’s last date of service when no season was found.                              |
 | `transit_seasons`         | `weekday_date`           | In the clear                                                                                 | The date its weekday service is counted on; null when it has none.                                                                                                                            |
 | `transit_seasons`         | `saturday_date`          | In the clear                                                                                 | As `weekday_date`, for Saturday.                                                                                                                                                              |
 | `transit_seasons`         | `sunday_date`            | In the clear                                                                                 | As `weekday_date`, for Sunday.                                                                                                                                                                |
@@ -366,17 +366,20 @@ versions. Only bus routes are read. The directory is removed afterwards.
 
 - **Seasons.** A feed may hold several timetables, such as a fall one and a winter one, and service is counted for each.
   Weeks start on Monday, and are looked through from the later of the feed's first date of service and 365 days before
-  the fetch, to its last date of service, at most 156 weeks. A week is known by the pairs of pattern and trip start that
-  run on its Wednesday. A week joins the weeks before it when it shares at least 0.8 of their first week's pairs (the
-  Jaccard index). A run of 4 weeks or more with trips is a season; a season like the one before it is part of it, so
-  that holiday weeks between them do not split it. A season whose last week is before the week of the fetch is dropped.
-  A feed with no season left has one, of all it has.
+  the day of the load, to its last date of service, at most 156 weeks. A week is known by the pairs of pattern and trip
+  start that run on its Wednesday; a trip with no departure adds none. A week joins the run of weeks before it when it
+  shares at least 0.8 of the run's first week's pairs (the Jaccard index). A run joins the latest group of runs before it
+  whose first week is similar to its own, taking in the groups between them, if each of those is shorter than 4 weeks, so
+  that holiday weeks and short runs count toward their season; a run with no trips joins none. A group of 4 weeks or more
+  with trips is a season. A season lasts until the day before the next one starts, and the last one until the Sunday of
+  the last week looked through. A season that ended before the week of the load is dropped. A feed with no season left
+  has one, of all it has.
 - **Dates.** For each of weekday, Saturday and Sunday, up to 8 dates of that kind (Wednesdays for weekdays) of the season
-  that have a departure are compared: those from the day of the fetch, then the latest before it. The one with the
-  median number of departures is used (the upper median of an even count, then the earliest), so that a holiday is passed
-  over. A kind with no service in the season has no date and no trips. The one season of a feed with none found takes the
-  dates of the next 8 weeks that have a departure, or, for a kind with none there, the first 8 such dates from the feed's
-  first date of service.
+  that have a departure are compared: those from the day of the load, then the latest before it. The one with the median
+  number of departures is used (the upper median of an even count, then the earliest), so that a holiday is passed over.
+  A kind with no service in the season has no date and no trips. The one season of a feed with none found takes the dates
+  of the next 8 weeks that have a departure, or, for a kind with none there, the first 8 such dates from the feed's first
+  date of service.
 - **Refusal.** A feed the reader cannot take (not a zip, a missing file or column, a malformed value, or over a limit,
   such as 8 GiB unpacked over the files read, 10,000,000 shape points over all patterns, 1,000,000 pattern stops over all
   patterns or 1,000,000 patterns times seasons, which keep one feed from filling the database) is recorded in `transit_loads` with `failed_at` and
