@@ -71,6 +71,14 @@ fn every_goal_and_check_a_plugin_s_page_takes_is_one_the_map_has() {
     }
 }
 
+/// A page left out of `PROJECT_PAGES` would be linked without its project.
+#[test]
+fn every_plugin_s_page_opens_inside_a_project() {
+    for plugin in PLUGINS {
+        assert!(crate::shared::project_id::PROJECT_PAGES.contains(&plugin.page.file), "{}: {}", plugin.id, plugin.page.file);
+    }
+}
+
 /// `page` without the section headed `heading`, its lines and all.
 fn without_section(page: &str, heading: &str) -> String {
     let open = page.find(&format!(r#"<section aria-labelledby="{heading}">"#)).unwrap_or_else(|| panic!("no section {heading}"));
