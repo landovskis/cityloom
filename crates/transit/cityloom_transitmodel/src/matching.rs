@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BinaryHeap};
 use std::sync::Arc;
 
 use cityloom_streetsmodel::catalogue::Side;
-use cityloom_streetsmodel::{Network, NodeId, RoadId, street};
+use cityloom_streetsmodel::{Frame, Network, NodeId, RoadId, street};
 
 use crate::{ServicePattern, Stop};
 
@@ -46,13 +46,6 @@ const TRAVELLED_M: f64 = 1.0;
 /// The size of the squares the streets are looked up by.
 const CELL_M: f64 = 100.0;
 const EARTH_RADIUS_M: f64 = 6_371_000.0;
-
-/// The latitude and longitude of the network's south-west corner, where its metres are measured from.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Origin {
-    pub south: f64,
-    pub west: f64,
-}
 
 /// The turn taken at a junction, as the geometry has it, whichever side traffic keeps to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -91,6 +84,23 @@ pub struct StopMatch {
     pub distance_m: f64,
 }
 
+/// Why a stop of a pattern is unmatched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unmatched {
+    /// The feed's stops do not hold its id.
+    NotInFeed,
+    /// No street is within the threshold of it.
+    NoStreetNear,
+    /// There are streets near it, but the pattern does not run along them.
+    OffRoute,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnmatchedStop {
+    pub stop_id: Arc<str>,
+    pub reason: Unmatched,
+}
+
 /// A service pattern as matched to a network.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PatternMatch {
@@ -101,7 +111,9 @@ pub struct PatternMatch {
     pub from_stops_only: bool,
     pub steps: Vec<Step>,
     pub stops: Vec<StopMatch>,
-    pub unmatched_stops: Vec<Arc<str>>,
+    pub unmatched_stops: Vec<UnmatchedStop>,
+    /// How many points the shape has; 0 for none.
+    pub shape_points: usize,
     /// The points of the shape with no street in reach that runs the way the shape does there.
     pub unmatched_shape_points: usize,
 }
@@ -138,7 +150,7 @@ pub fn match_pattern(
     stops: &[Stop],
     network: &Network,
     street_stops: &BTreeMap<RoadId, Vec<street::Stop>>,
-    origin: Origin,
+    frame: Frame,
 ) -> PatternMatch {
     let streets = Streets::new(network);
     let called: Vec<(&Arc<str>, Option<Xy>)> = pattern
@@ -146,7 +158,7 @@ pub fn match_pattern(
         .iter()
         .map(|id| {
             let stop = stops.binary_search_by(|s| s.id.as_str().cmp(id)).ok().map(|i| &stops[i]);
-            (id, stop.map(|s| origin.local(s.lat, s.lon)))
+            (id, stop.map(|s| frame.local(s.lon, s.lat).into()))
         })
         .collect();
 
@@ -163,7 +175,7 @@ pub fn match_pattern(
         let outside = called.len() - seen.len();
         (seen, called.len(), outside)
     } else {
-        let shape: Vec<Xy> = pattern.shape.iter().map(|&(lat, lon)| origin.local(lat, lon)).collect();
+        let shape: Vec<Xy> = pattern.shape.iter().map(|&(lat, lon)| frame.local(lon, lat).into()).collect();
         let (seen, outside) = streets.observe_shape(&shape);
         (seen, shape.len(), outside)
     };
@@ -180,20 +192,14 @@ pub fn match_pattern(
         from_stops_only,
         steps: runs.into_iter().map(|run| run.step(&streets)).collect(),
         stops: matches,
-        unmatched_stops,
+        unmatched_stops: unmatched_stops.into_iter().map(|stop_id| UnmatchedStop { stop_id, reason: Unmatched::NoStreetNear }).collect(),
+        shape_points: 0,
         unmatched_shape_points: if from_stops_only { 0 } else { outside },
     }
 }
 
 /// Metres east and north of the origin.
 type Xy = (f64, f64);
-
-impl Origin {
-    fn local(self, lat: f64, lon: f64) -> Xy {
-        let metres = |degrees: f64| degrees.to_radians() * EARTH_RADIUS_M;
-        (metres(lon - self.west) * self.south.to_radians().cos(), metres(lat - self.south))
-    }
-}
 
 fn distance(a: Xy, b: Xy) -> f64 {
     (a.0 - b.0).hypot(a.1 - b.1)
@@ -211,6 +217,39 @@ fn project(p: Xy, a: Xy, b: Xy) -> (f64, f64) {
 fn unit(v: Xy) -> Xy {
     let length = v.0.hypot(v.1);
     if length > 0.0 { (v.0 / length, v.1 / length) } else { (0.0, 0.0) }
+}
+
+/// A box in the network's metres.
+#[derive(Clone, Copy)]
+struct Bounds {
+    min: Xy,
+    max: Xy,
+}
+
+/// A place a shape is matched at.
+struct Sample {
+    at: Xy,
+    /// How many points of the shape it stands for.
+    points: usize,
+}
+
+fn samples(shape: &[Xy], _bounds: Bounds) -> Option<Vec<Sample>> {
+    Some(shape.iter().map(|&at| Sample { at, points: 1 }).collect())
+}
+
+/// Matches patterns to one network.
+pub struct Matcher {
+    frame: Frame,
+}
+
+impl Matcher {
+    pub fn new(_network: &Network, frame: Frame) -> Matcher {
+        Matcher { frame }
+    }
+
+    pub fn match_pattern(&self, pattern: &ServicePattern, stops: &[Stop], street_stops: &BTreeMap<RoadId, Vec<street::Stop>>) -> PatternMatch {
+        match_pattern(pattern, stops, &Network::default(), street_stops, self.frame)
+    }
 }
 
 /// A road that cars or buses run on.
@@ -791,11 +830,11 @@ mod tests {
     use cityloom_streetsmodel::street::{Stop as StreetStop, StopKind};
     use cityloom_streetsmodel::{Control, Direction, Edge, Junction, Lane, LaneKind, Point, Provenance, Road, RoadType, Zone};
 
-    const ORIGIN: Origin = Origin { south: 45.5, west: -73.6 };
-    const M_PER_DEGREE: f64 = 6_371_000.0 * std::f64::consts::PI / 180.0;
+    const FRAME: Frame = Frame { south: 45.5, west: -73.6, north: 45.52, east: -73.57 };
 
     fn lat_lon((x, y): (f64, f64)) -> (f64, f64) {
-        (ORIGIN.south + y / M_PER_DEGREE, ORIGIN.west + x / (M_PER_DEGREE * ORIGIN.south.to_radians().cos()))
+        let [lon, lat] = FRAME.lon_lat(x, y);
+        (lat, lon)
     }
 
     /// Each road is its id, its end nodes, its points and the direction of its one driving lane.
@@ -860,7 +899,7 @@ mod tests {
         let mut feed: Vec<Stop> = stops.iter().map(|&(id, at)| stop(id, at)).collect();
         feed.sort_by(|a, b| a.id.cmp(&b.id));
         let ids: Vec<&str> = stops.iter().map(|&(id, _)| id).collect();
-        match_pattern(&pattern(shape, &ids), &feed, net, &BTreeMap::new(), ORIGIN)
+        match_pattern(&pattern(shape, &ids), &feed, net, &BTreeMap::new(), FRAME)
     }
 
     fn path(m: &PatternMatch) -> Vec<(u32, bool)> {
@@ -873,6 +912,10 @@ mod tests {
 
     fn sides(m: &PatternMatch) -> Vec<(&str, u32, Side)> {
         m.stops.iter().map(|s| (&*s.stop_id, s.road.0, s.side)).collect()
+    }
+
+    fn left_out(m: &PatternMatch) -> Vec<(&str, Unmatched)> {
+        m.unmatched_stops.iter().map(|s| (&*s.stop_id, s.reason)).collect()
     }
 
     fn straight() -> Network {
@@ -909,7 +952,7 @@ mod tests {
         let places = [("near", (55.0, 92.0)), ("none", (130.0, 92.0)), ("opposite", (195.0, 108.0))];
         let feed: Vec<Stop> = places.iter().map(|&(id, at)| stop(id, at)).collect();
         let found = |shape: &[(f64, f64)], ids: &[&str]| {
-            let m = match_pattern(&pattern(shape, ids), &feed, &straight(), &theirs, ORIGIN);
+            let m = match_pattern(&pattern(shape, ids), &feed, &straight(), &theirs, FRAME);
             m.stops.iter().map(|s| s.street_stop).collect::<Vec<_>>()
         };
         assert_eq!(found(&[(0.0, 100.0), (300.0, 100.0)], &["near", "none", "opposite"]), [Some(1), None, None]);
@@ -1020,7 +1063,7 @@ mod tests {
         assert!(m.matched);
         assert_eq!(path(&m), [(1, true)]);
         assert_eq!(m.unmatched_shape_points, 1);
-        assert_eq!(m.unmatched_stops, [Arc::from("out")]);
+        assert_eq!(left_out(&m), [("out", Unmatched::NoStreetNear)]);
     }
 
     #[test]
@@ -1059,7 +1102,7 @@ mod tests {
         let stops = [("near", (50.0, 90.0)), ("far", (150.0, 100.0 - MATCH_THRESHOLD_M - 10.0))];
         let m = matched(&straight(), &[(20.0, 100.0), (280.0, 100.0)], &stops);
         assert_eq!(sides(&m), [("near", 1, Side::Right)]);
-        assert_eq!(m.unmatched_stops, [Arc::from("far")]);
+        assert_eq!(left_out(&m), [("far", Unmatched::NoStreetNear)]);
         assert_eq!(match_counts(&[m]), MatchCounts { patterns: 1, unmatched_patterns: 0, stops: 2, unmatched_stops: 1 });
     }
 
@@ -1078,7 +1121,7 @@ mod tests {
     fn from_stops_alone_the_way_goes_past_a_stop_that_is_left_out() {
         let m = matched(&crossroads(), &[], &[("a", (50.0, 192.0)), ("far", (100.0, 300.0)), ("b", (350.0, 192.0))]);
         assert_eq!(path(&m), [(1, true), (4, true)]);
-        assert_eq!(m.unmatched_stops, [Arc::from("far")]);
+        assert_eq!(left_out(&m), [("far", Unmatched::NoStreetNear)]);
     }
 
     #[test]
@@ -1115,9 +1158,9 @@ mod tests {
 
     #[test]
     fn a_stop_id_the_feed_does_not_hold_is_unmatched() {
-        let m = match_pattern(&pattern(&[(20.0, 100.0), (280.0, 100.0)], &["ghost"]), &[], &straight(), &BTreeMap::new(), ORIGIN);
+        let m = match_pattern(&pattern(&[(20.0, 100.0), (280.0, 100.0)], &["ghost"]), &[], &straight(), &BTreeMap::new(), FRAME);
         assert!(m.stops.is_empty());
-        assert_eq!(m.unmatched_stops, [Arc::from("ghost")]);
+        assert_eq!(left_out(&m), [("ghost", Unmatched::NotInFeed)]);
     }
 
     #[test]
@@ -1214,7 +1257,7 @@ mod tests {
         )]);
         // the road starts 35 m from the junction at x = 200: 60 m along it is x = 295, and x = 260 is 25 m along
         let feed = [stop("here", (300.0, 92.0)), stop("short", (262.0, 92.0))];
-        let m = match_pattern(&pattern(&[(20.0, 100.0), (380.0, 100.0)], &["short", "here"]), &feed, &t_junction(35.0), &theirs, ORIGIN);
+        let m = match_pattern(&pattern(&[(20.0, 100.0), (380.0, 100.0)], &["short", "here"]), &feed, &t_junction(35.0), &theirs, FRAME);
         assert_eq!(m.stops.iter().map(|s| s.street_stop).collect::<Vec<_>>(), [None, Some(0)]);
     }
 
@@ -1269,6 +1312,54 @@ mod tests {
         let m = matched(&straight(), &[(200.0, 100.0), (295.0, 100.0), (200.0, 100.0)], &[]);
         assert_eq!(path(&m), [(1, true), (1, false)]);
         assert_eq!(turns(&m), [None, Some((2, Turn::UTurn))]);
+    }
+
+    #[test]
+    fn a_stop_by_a_street_the_pattern_does_not_run_along_is_off_the_route() {
+        let m = matched(&crossroads(), &[(20.0, 200.0), (380.0, 200.0)], &[("a", (208.0, 300.0))]);
+        assert_eq!(left_out(&m), [("a", Unmatched::OffRoute)]);
+    }
+
+    #[test]
+    fn a_match_says_how_many_points_its_shape_has() {
+        let m = matched(&straight(), &[(20.0, 100.0), (280.0, 100.0), (280.0, 500.0)], &[]);
+        assert_eq!((m.unmatched_shape_points, m.shape_points), (1, 3));
+    }
+
+    #[test]
+    fn one_matcher_serves_several_patterns() {
+        let net = straight();
+        let matcher = Matcher::new(&net, FRAME);
+        for shape in [[(20.0, 100.0), (280.0, 100.0)], [(280.0, 100.0), (20.0, 100.0)]] {
+            let p = pattern(&shape, &[]);
+            assert_eq!(matcher.match_pattern(&p, &[], &BTreeMap::new()), match_pattern(&p, &[], &net, &BTreeMap::new(), FRAME));
+        }
+    }
+
+    #[test]
+    fn a_stray_point_far_away_is_not_sampled_all_the_way_to() {
+        let shape = [(20.0, 100.0), (-6_000_000.0, -5_000_000.0), (280.0, 100.0)];
+        let samples = samples(&shape, Bounds { min: (-50.0, 50.0), max: (350.0, 150.0) }).unwrap();
+        assert!(samples.len() < 100, "{}", samples.len());
+        assert_eq!(samples.iter().map(|s| s.points).sum::<usize>(), 3);
+        let m = matched(&straight(), &[(20.0, 100.0), (150.0, 100.0), (-6_000_000.0, -5_000_000.0), (200.0, 100.0), (280.0, 100.0)], &[]);
+        assert!(m.matched);
+        assert_eq!(m.unmatched_shape_points, 1);
+    }
+
+    #[test]
+    fn repeated_points_are_sampled_once_and_all_counted() {
+        let shape = vec![(20.0, 100.0); 10_000];
+        let samples = samples(&shape, Bounds { min: (0.0, 0.0), max: (300.0, 200.0) }).unwrap();
+        assert_eq!((samples.len(), samples[0].points), (1, 10_000));
+    }
+
+    #[test]
+    fn a_shape_too_long_to_follow_is_unmatched() {
+        let shape: Vec<(f64, f64)> = (0..10_000).map(|i| (if i % 2 == 0 { 0.0 } else { 300.0 }, 100.0)).collect();
+        let m = matched(&straight(), &shape, &[]);
+        assert!(!m.matched);
+        assert_eq!(m.unmatched_shape_points, 10_000);
     }
 
     #[test]

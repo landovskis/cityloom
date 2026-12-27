@@ -6,7 +6,7 @@ use time::{Date, OffsetDateTime};
 
 pub mod matching;
 pub mod schedule;
-pub use matching::{MATCH_THRESHOLD_M, MatchCounts, Origin, PatternMatch, Step, StopMatch, Turn, match_counts, match_pattern};
+pub use matching::{MATCH_THRESHOLD_M, MatchCounts, Matcher, PatternMatch, Step, StopMatch, Turn, Unmatched, UnmatchedStop, match_counts, match_pattern};
 pub use schedule::{Agency, DayKind, Headway, Period, Route, SampledDates, Season, ServiceDay, ServicePattern, Stop, Timing, TransitNetwork, Trip, Weekly};
 
 /// A chosen feed: its Transitland feed id and the agency's download address.
