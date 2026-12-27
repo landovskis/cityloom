@@ -1489,4 +1489,20 @@ mod tests {
         assert!(found[0].said.args.iter().any(|(k, v)| *k == "stop" && *v == Arg::Said(Box::new(Said::new("net-stops-noname")))), "{:?}", found[0].said);
         assert_eq!(report.route_stops[0].after.short_or_narrow, 1);
     }
+
+    #[test]
+    fn partway_is_judged_in_the_way_the_route_goes_and_a_lane_that_only_begins_there_has_not_stopped() {
+        let mut r = line();
+        r.streets[0].length_mm = 100_000;
+        r.streets[0].bus_mm = BusWays { forward: 40_000, backward: 40_000 };
+        // the lanes are both at node b: forward they only begin partway, backward they stop partway
+        r.streets[0].ends = [end(2, false, false), end(2, false, false)];
+        r.streets[0].ends[1].bus_ways = BusWays { forward: true, backward: true };
+        let partway = |forward| {
+            let route = RouteRead { runs: vec![run(1, forward)], ..route("12", &[]) };
+            check(&r, &[route]).findings.iter().any(|f| f.said.key == "net-routes-partway")
+        };
+        assert!(!partway(true));
+        assert!(partway(false));
+    }
 }
