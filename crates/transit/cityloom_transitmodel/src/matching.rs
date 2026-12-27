@@ -1018,6 +1018,58 @@ mod tests {
     }
 
     #[test]
+    fn where_traffic_keeps_left_a_route_out_and_back_has_its_stops_on_the_left() {
+        let mut net = straight();
+        net.left_hand = true;
+        let stops = [("out", (150.0, 108.0)), ("back", (150.0, 92.0))];
+        let m = matched(&net, &[(20.0, 100.0), (300.0, 100.0), (20.0, 100.0)], &stops);
+        assert_eq!(sides(&m), [("out", 1, Side::Left), ("back", 1, Side::Left)]);
+    }
+
+    #[test]
+    fn a_street_no_car_or_bus_runs_on_is_passed_over() {
+        let mut net = network(&[two_way(1, 1, 2, &[(0.0, 100.0), (300.0, 100.0)]), two_way(2, 3, 4, &[(0.0, 110.0), (300.0, 110.0)])]);
+        net.roads[1].zones[0].lanes[0].kind = LaneKind::Bike;
+        let m = matched(&net, &[(20.0, 109.0), (280.0, 109.0)], &[]);
+        assert_eq!(path(&m), [(1, true)]);
+        net.roads[1].zones[0].lanes[0].kind = LaneKind::Bus;
+        assert_eq!(path(&matched(&net, &[(20.0, 109.0), (280.0, 109.0)], &[])), [(2, true)]);
+    }
+
+    #[test]
+    fn a_street_only_touched_at_its_node_is_no_step_at_either_end() {
+        let shape = [(20.0, 200.0), (200.0, 200.0), (200.0, 380.0)];
+        // the shape ends on the corner, and starts on it
+        assert_eq!(path(&matched(&crossroads(), &shape[..2], &[])), [(1, true)]);
+        let after = matched(&crossroads(), &shape[1..], &[]);
+        assert_eq!((path(&after), turns(&after)), (vec![(2, true)], vec![None]));
+    }
+
+    #[test]
+    fn a_pattern_with_half_its_points_outside_is_still_matched() {
+        let m = matched(&straight(), &[(20.0, 100.0), (280.0, 100.0), (280.0, 400.0), (280.0, 500.0)], &[]);
+        assert!(m.matched);
+        assert_eq!(m.unmatched_shape_points, 2);
+    }
+
+    #[test]
+    fn streets_with_no_way_between_them_are_steps_with_no_junction() {
+        let net = network(&[two_way(1, 1, 2, &[(0.0, 100.0), (100.0, 100.0)]), two_way(2, 3, 4, &[(101.0, 100.0), (200.0, 100.0)])]);
+        let m = matched(&net, &[(10.0, 100.0), (190.0, 100.0)], &[]);
+        assert_eq!(path(&m), [(1, true), (2, true)]);
+        assert_eq!(turns(&m), [None, None]);
+    }
+
+    #[test]
+    fn a_network_with_no_streets_or_a_shape_of_one_point_does_not_panic() {
+        let empty = matched(&Network::default(), &[(20.0, 100.0)], &[("a", (20.0, 100.0))]);
+        assert!(!empty.matched && empty.stops.is_empty());
+        let one = matched(&straight(), &[(20.0, 100.0)], &[("a", (20.0, 92.0))]);
+        assert!(one.matched);
+        assert_eq!(one.steps.len(), 1);
+    }
+
+    #[test]
     fn counts_add_up_over_several_matches() {
         let net = straight();
         let all = [
