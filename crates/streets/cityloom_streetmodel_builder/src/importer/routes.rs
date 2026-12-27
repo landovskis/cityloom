@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::document::{Document, Relation, Way};
 use super::merge::nearest;
-use crate::importer::{BusRoute, BusUse, Direction, Network, Point};
+use crate::importer::{BusRoute, BusUse, Direction, Network, NodeId, Point, Road};
 use crate::osm::{MemberKind, NodeID, WayID};
 
 /// Two streets whose distances from a stretch differ by no more than this are as near, in metres.
@@ -246,21 +246,21 @@ impl<'a> Streets<'a> {
             .copied()
             .filter(|&road| ends_match(road) && stretch.iter().all(|step| self.ways.get(&step.way).is_some_and(|roads| roads.contains(&road))));
         let road = self.nearest_of(net, found.collect(), stretch)?;
-        let of = &net.roads[road];
-        // by the junctions where they tell, else by how the way lies along the road
-        let by_ends = (of.edge.from != of.edge.to)
-            .then(|| {
-                if from == Some(of.edge.from) || to == Some(of.edge.to) { Some(true) } else { None }
-                    .or_else(|| (from.is_some() || to.is_some()).then_some(false))
-            })
-            .flatten();
-        let by_way = || {
-            let position = of.provenance.refs.iter().position(|r| r.id() == first.way.0)?;
-            Some(first.forward? != of.drawn_against(position as u32))
-        };
-        let along = first.forward.and_then(|_| by_ends.or_else(by_way));
-        Some((road, along.map(|along| if along { Direction::Forward } else { Direction::Backward })))
+        let along = direction_along(&net.roads[road], from, to, first);
+        Some((road, along))
     }
+}
+
+/// Which way along `of` a stretch goes: by the junctions at its ends (`from`, `to`) where they tell, else by how its
+/// first way lies along the road; none where the way it is driven is not told.
+fn direction_along(of: &Road, from: Option<NodeId>, to: Option<NodeId>, first: &Step) -> Option<Direction> {
+    let forward = first.forward?;
+    let way = |along| if along { Direction::Forward } else { Direction::Backward };
+    if of.edge.from != of.edge.to && (from.is_some() || to.is_some()) {
+        return Some(way(from == Some(of.edge.from) || to == Some(of.edge.to)));
+    }
+    let position = of.provenance.refs.iter().position(|r| r.id() == first.way.0)?;
+    Some(way(forward != of.drawn_against(position as u32)))
 }
 
 /// The ways a route drives a street in all the times it does: none where one of them is not told.

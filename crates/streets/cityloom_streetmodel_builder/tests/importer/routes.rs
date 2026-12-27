@@ -226,3 +226,18 @@ fn a_route_round_a_roundabout_takes_the_part_it_drives() {
     // the southern half, from node 2 by node 7 to node 3
     assert!(south(used[0]) < south(unused[0]));
 }
+
+#[test]
+fn a_street_a_route_drives_out_and_back_is_run_both_ways() {
+    // west along Main Street to its end, then back as far as Side Street
+    let net = read(&STREETS, &[route(100, &[30, 10, 10, 20], BUS)]);
+    assert_eq!(uses(&net, 1, 2), [(100, Some("<->"))]);
+    assert_eq!(uses(&net, 2, 3), [(100, Some("<-"))]);
+}
+
+#[test]
+fn a_way_the_data_lacks_in_the_middle_of_a_route_is_counted_as_missing_only() {
+    let net = read(&STREETS, &[route(100, &[20, 999, 30], BUS)]);
+    let of = net.bus_route(100).unwrap();
+    assert_eq!((of.missing, of.gaps), (1, 0));
+}
