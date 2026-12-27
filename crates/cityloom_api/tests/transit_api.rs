@@ -194,6 +194,7 @@ async fn a_bad_body_is_refused(pool: PgPool) {
 
 #[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
 async fn facts_that_cannot_be_read_are_unavailable(pool: PgPool) {
+    let sink = capture_logs();
     let app = TestApp::new(pool);
     keep_bytes(&app, "montreal", "1_1", "s", b"not gzip".to_vec()).await;
     keep_bytes(&app, "montreal", "1_2", "s", gzipped(b"not JSON")).await;
@@ -210,6 +211,11 @@ async fn facts_that_cannot_be_read_are_unavailable(pool: PgPool) {
         refused(&ask(&app, &tiles(names)).await, StatusCode::SERVICE_UNAVAILABLE, "unavailable");
     }
     assert_eq!(ask(&app, &tiles(&["1_5"])).await.status, StatusCode::OK);
+    // anyone can ask again and again for what is kept wrong, so it is no `error` line for each call
+    let logs = sink.text();
+    let why: Vec<_> = logs.lines().filter(|line| line.contains("kept transit facts cannot be served")).collect();
+    assert_eq!(why.len(), 5, "{logs}");
+    assert!(why.iter().all(|line| line.contains("WARN")), "{logs}");
 }
 
 #[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]

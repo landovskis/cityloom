@@ -178,8 +178,8 @@ async fn answer(a: &Account, Asked { units, have }: Asked) -> Result<Response, R
         given(stamp, kept)
     });
     let body = built.await.unwrap_or(Err("reading them panicked")).map_err(|why| {
-        // the unit is not named: the key of an area holds its position
-        tracing::error!(why, "kept transit facts cannot be served");
+        // the unit is not named: the key of an area holds its position. No `error`: anyone can ask for it again and again
+        tracing::warn!(why, "kept transit facts cannot be served");
         json_error(StatusCode::SERVICE_UNAVAILABLE, "unavailable")
     })?;
     let mut res = Body::from(body).into_response();
