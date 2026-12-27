@@ -14,7 +14,6 @@ pub mod style;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::rc::{Rc, Weak};
-use std::sync::Arc;
 
 use leptos::prelude::*;
 
@@ -343,6 +342,9 @@ pub trait PresentationPanel {
 pub trait TransitNotice {
     /// That there is no timetable, in the page's language, where there is none; watched.
     fn notice(&self) -> Option<String>;
+
+    /// The transit routes that run on the area's roads, for the checks that follow them; watched.
+    fn routes(&self) -> Vec<RouteRead>;
 }
 
 /// A place to open: in a list, or as a link on the map. Its name and small print are data, worded by the view
@@ -540,9 +542,7 @@ pub struct MapVm {
     /// The last change made to the selected streets, which can be taken back as one step while this page is open.
     undoable: ArcRwSignal<Option<(Op, corridor::Undo)>>,
     /// The network findings for the city view they were made from: the rules run again only when the city changes.
-    network: RefCell<Option<(Rc<CityView>, Arc<Vec<RouteRead>>, Rc<NetworkReport>)>>,
-    /// The transit routes on the network, as last handed to the map; none until then.
-    routes: ArcRwSignal<Arc<Vec<RouteRead>>>,
+    network: RefCell<Option<(Rc<CityView>, Vec<RouteRead>, Rc<NetworkReport>)>>,
     /// The streets inside every area, for the city view and the areas they were found from: the status line, the
     /// checks lead and the city's Area rules row all count them, and they are found again only when either changes.
     area_findings: RefCell<Option<AreaFindings>>,
@@ -623,7 +623,6 @@ impl MapVm {
             said,
             undoable: ArcRwSignal::new(None),
             network: RefCell::new(None),
-            routes: ArcRwSignal::new(Arc::default()),
             area_findings: RefCell::new(None),
             report_running: Cell::new(false),
             report_failed: ArcRwSignal::new(false),
@@ -938,7 +937,7 @@ impl MapVm {
     /// network findings already worked out, with no rule run again.
     pub fn report_data(&self) -> cityloom_report::ReportData {
         let v = self.core.view_now();
-        let network = self.network_report_of(v.clone(), self.routes.get_untracked());
+        let network = self.network_report_of(v.clone(), untrack(|| self.transit_routes()));
         let by = |severity| network.findings.iter().filter(|f| f.severity == severity).count();
         let facts = report::Facts {
             area: v.name.to_string(),
@@ -1019,14 +1018,14 @@ impl MapVm {
 
     /// Every finding of the network checks, found again when the city changes.
     fn network_report(&self) -> Rc<NetworkReport> {
-        self.network_report_of(self.view(), self.routes.get())
+        self.network_report_of(self.view(), self.transit_routes())
     }
 
     /// The same for a view already in hand (a command reads it untracked).
-    fn network_report_of(&self, view: Rc<CityView>, routes: Arc<Vec<RouteRead>>) -> Rc<NetworkReport> {
+    fn network_report_of(&self, view: Rc<CityView>, routes: Vec<RouteRead>) -> Rc<NetworkReport> {
         if let Some((seen, seen_routes, found)) = &*self.network.borrow()
             && Rc::ptr_eq(seen, &view)
-            && Arc::ptr_eq(seen_routes, &routes)
+            && *seen_routes == routes
         {
             return found.clone();
         }
@@ -1672,13 +1671,6 @@ impl MapVm {
         }
     }
 
-    /// The transit routes that run on the network, for the check that follows them; the check is offered only while
-    /// there are some. Like the context, they are no part of the city and are never stored.
-    #[cfg_attr(not(any(test, feature = "testing")), expect(dead_code, reason = "called once the editor has CLM-139's transit facts to hand over"))]
-    pub fn show_routes(&self, routes: Vec<RouteRead>) {
-        self.routes.set(Arc::new(routes));
-    }
-
     /// Sends the context kept, if there is any, to the map: once, which holds it across a new style.
     fn send_context(&self) {
         let lines = self.context.borrow();
@@ -1844,6 +1836,13 @@ impl MapVm {
     pub fn set_transit(&self, transit: Rc<dyn TransitNotice>) {
         *self.transit.borrow_mut() = Some(transit);
         self.transit_made.set(true);
+    }
+
+    /// The routes of the transit facts; none before they are made. Like the context, they are no part of the city and
+    /// are never stored. Watched.
+    fn transit_routes(&self) -> Vec<RouteRead> {
+        self.transit_made.track();
+        self.transit.borrow().as_ref().map(|transit| transit.routes()).unwrap_or_default()
     }
 
     /// That there is no timetable, where there is none. Watched; none before the facts are made.
@@ -2600,6 +2599,23 @@ mod tests {
     use crate::map::model::network::{RouteRun, RouteStop};
 
     /// A route along street 10 both ways.
+    /// Transit facts that are these routes.
+    struct Routes(Vec<RouteRead>);
+
+    impl TransitNotice for Routes {
+        fn notice(&self) -> Option<String> {
+            None
+        }
+
+        fn routes(&self) -> Vec<RouteRead> {
+            self.0.clone()
+        }
+    }
+
+    fn show_routes(vm: &MapVm, routes: Vec<RouteRead>) {
+        vm.set_transit(Rc::new(Routes(routes)));
+    }
+
     fn route_12() -> RouteRead {
         RouteRead {
             turns: Vec::new(),
@@ -2614,12 +2630,12 @@ mod tests {
     fn with_routes_the_map_lists_each_with_its_share_in_the_route_check() {
         let (vm, ..) = vm();
         assert!(vm.network_rules().iter().all(|r| r.id != "routes"), "with no route known there is no check to pass");
-        vm.show_routes(vec![route_12()]);
+        show_routes(&vm, vec![route_12()]);
         let check = found(&vm, "routes");
         assert_eq!((check.label.as_str(), check.count), ("Transit lanes along routes", 0));
         assert_eq!(check.routes.len(), 1);
         assert!(check.routes[0].text.starts_with("Route 12 (STM): a transit lane along 0 % (before: 0 %) of "), "{}", check.routes[0].text);
-        vm.show_routes(Vec::new());
+        show_routes(&vm, Vec::new());
         assert!(vm.network_rules().iter().all(|r| r.id != "routes"));
     }
 
@@ -2627,7 +2643,7 @@ mod tests {
     fn the_route_stops_check_lists_each_route_s_stops_under_its_counts() {
         let (vm, ..) = vm();
         let stop = RouteStop { street: 10, forward: true, at_mm: 1_000, name: "Main / First".into() };
-        vm.show_routes(vec![RouteRead { stops: vec![stop], ..route_12() }]);
+        show_routes(&vm, vec![RouteRead { stops: vec![stop], ..route_12() }]);
         let check = found(&vm, "route-stops");
         assert_eq!((check.label.as_str(), check.count), ("Stops along routes", 1));
         assert_eq!(check.routes.len(), 1);
@@ -2639,7 +2655,7 @@ mod tests {
     #[test]
     fn a_route_with_no_agency_is_named_by_its_number_alone() {
         let (vm, ..) = vm();
-        vm.show_routes(vec![RouteRead { agency: String::new(), ..route_12() }]);
+        show_routes(&vm, vec![RouteRead { agency: String::new(), ..route_12() }]);
         assert!(found(&vm, "routes").routes[0].text.starts_with("Route 12: "), "{}", found(&vm, "routes").routes[0].text);
     }
 
@@ -2837,13 +2853,13 @@ mod tests {
     fn junctions_that_could_not_be_read_are_said_and_not_taken_for_nothing_found() {
         let (vm, ..) = vm();
         *vm.network.borrow_mut() =
-            Some((vm.view(), vm.routes.get_untracked(), Rc::new(NetworkReport { findings: Vec::new(), unreadable: 1, routes: vec![], route_stops: vec![] })));
+            Some((vm.view(), vm.transit_routes(), Rc::new(NetworkReport { findings: Vec::new(), unreadable: 1, routes: vec![], route_stops: vec![] })));
         assert_eq!(
             vm.network_lead(),
             "The network checks found nothing across the streets and junctions. 1 junction could not be read, so its crossings are not checked."
         );
         *vm.network.borrow_mut() =
-            Some((vm.view(), vm.routes.get_untracked(), Rc::new(NetworkReport { findings: Vec::new(), unreadable: 3, routes: vec![], route_stops: vec![] })));
+            Some((vm.view(), vm.transit_routes(), Rc::new(NetworkReport { findings: Vec::new(), unreadable: 3, routes: vec![], route_stops: vec![] })));
         assert!(vm.network_lead().ends_with("3 junctions could not be read, so their crossings are not checked."));
         vm.i18n().set(Locale::FrCa);
         assert!(vm.network_lead().contains("3 jonctions n’ont pas pu être lues"), "{}", vm.network_lead());

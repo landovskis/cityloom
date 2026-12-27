@@ -379,12 +379,23 @@ fn presentation_panel(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18
     std::rc::Rc::new(PanelOnMap(presentation::mount_panel(ports, i18n, store, copied)))
 }
 
-/// The transit facts as the map reaches them.
-struct TransitOnMap(transit::TransitVm);
+/// The transit facts as the map reaches them, with what puts them on the city's streets: the roads kept for the area,
+/// its frame and the street each road became.
+struct TransitOnMap {
+    facts: transit::TransitVm,
+    network: cityloom_streetsmodel::Network,
+    frame: cityloom_streetsmodel::Frame,
+    streets: std::collections::BTreeMap<cityloom_streetsmodel::RoadId, (u32, i32)>,
+}
 
 impl map::TransitNotice for TransitOnMap {
     fn notice(&self) -> Option<String> {
-        self.0.notice()
+        self.facts.notice()
+    }
+
+    fn routes(&self) -> Vec<map::model::network::RouteRead> {
+        let (street, junction) = (|road| self.facts.street(road), |node| self.facts.junction(node));
+        map::model::transit_routes::routes(&self.network, &self.frame, &self.streets, street, junction)
     }
 }
 
@@ -406,9 +417,11 @@ fn transit_notice(
     let bounds = shared::area::Bounds::around(area.lat, area.lon, shared::area::HALF_M + TILE_MARGIN_M);
     let fetcher = ports.fetcher.clone();
     let make = move |tiles: Vec<String>| {
-        let vm = transit::TransitVm::new(ports, area, tiles, i18n);
-        vm.refresh();
-        made(std::rc::Rc::new(TransitOnMap(vm)));
+        let network = city::store::CityStore::for_area(ports.storage.clone(), area.clone()).network().unwrap_or_default();
+        let (frame, streets) = (area.bounds().frame(), city::import::road_streets(&network));
+        let facts = transit::TransitVm::new(ports, area, tiles, i18n);
+        facts.refresh();
+        made(std::rc::Rc::new(TransitOnMap { facts, network, frame, streets }));
     };
     if dated {
         return make(Vec::new());
@@ -974,6 +987,32 @@ mod tests {
                 assert!((1..=4).contains(&asked.len()), "{north} {east}: {asked:?}");
             }
         }
+    }
+
+    #[test]
+    fn the_map_is_handed_the_routes_of_the_facts_on_the_roads_of_its_area() {
+        let mut t = testville_in_p1("/map.html?project=p1");
+        let fetcher = std::rc::Rc::new(shared::ports::FakeFetcher::default());
+        t.ports.fetcher = fetcher.clone();
+        t.ports.storage = shared::scoped::in_project(t.ports.clone(), "p1").storage;
+        let area = panel_city(&t.ports).area().clone();
+        let network = city::store::CityStore::for_area(t.ports.storage.clone(), area.clone()).network().expect("kept for p1");
+        let frame = area.bounds().frame();
+        let road = &network.roads[0];
+        let line: Vec<[f64; 2]> = road.points.iter().map(|p| frame.lon_lat(p.x_m(), p.y_m())).collect();
+        let route =
+            serde_json::json!({ "source": 0, "id": "r24", "short_name": "24", "long_name": "Sherbrooke", "agency": "STM", "forward": [[1, 1, 1, 1, 1, 1]] });
+        let facts = serde_json::json!({
+            "sources": [{ "feed": "f", "version": "v", "fetched": "2026-04-01", "agencies": [], "seasons": [] }],
+            "streets": [{ "ways": [1], "line": line, "routes": [route] }],
+        });
+        let handed = handed_notice(&t, area.clone());
+        fetcher.answer(Ok(shared::tiles::testing::covering(area.lat, area.lon, None, "A road").0));
+        let map = handed.borrow().clone().expect("handed to the map");
+        assert!(map.routes().is_empty(), "nothing is known before an answer");
+        t.transit.answer(Ok(serde_json::json!({ "stamp": "s", "facts": facts }).to_string().into_bytes()));
+        let routes = map.routes();
+        assert_eq!(routes.iter().map(|r| (r.name.as_str(), r.agency.as_str(), r.runs.len())).collect::<Vec<_>>(), [("24", "STM", 1)], "{routes:?}");
     }
 
     #[test]

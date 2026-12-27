@@ -2490,6 +2490,10 @@ impl crate::map::vm::TransitNotice for Timetable {
     fn notice(&self) -> Option<String> {
         self.none.then(|| self.i18n.tr("transit-none", &Args::new()))
     }
+
+    fn routes(&self) -> Vec<crate::map::model::network::RouteRead> {
+        Vec::new()
+    }
 }
 
 fn transit_line(vm: &Rc<MapVm>) -> String {
