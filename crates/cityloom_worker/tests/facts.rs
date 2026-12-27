@@ -428,3 +428,39 @@ async fn new_areas_are_looked_for_each_hour_and_the_schedules_loaded_only_for_on
     assert_eq!(loads.0.load(Ordering::SeqCst), 1, "it has its facts");
     handle.abort();
 }
+
+#[tokio::test]
+async fn without_checksums_the_tiles_own_bytes_say_whether_it_changed() {
+    let index = br#"{"lon0":-73.6,"lat0":45.5,"dlon":0.03,"dlat":0.02,"tiles":["0_0"]}"#.to_vec();
+    let site = Site::with(&[(INDEX, index), (TILE, tile_bytes())]);
+    let repo = Memory::default();
+    assert_eq!(compute_tiles(&site, &repo, &schedules("v1"), NOW).await, report(1, 0, 0, 0));
+    assert_eq!(compute_tiles(&site, &repo, &schedules("v1"), NOW).await, report(0, 1, 0, 0));
+    assert_eq!(site.tiles_asked(), 2, "it is fetched to be compared");
+
+    let mut changed = tile_bytes();
+    changed.push(b' ');
+    site.put(TILE, Ok(changed));
+    assert_eq!(compute_tiles(&site, &repo, &schedules("v1"), NOW).await, report(1, 0, 0, 0));
+}
+
+/// Schedules that cannot be read.
+struct Unreadable;
+
+#[async_trait]
+impl ScheduleSource for Unreadable {
+    async fn load(&self) -> Result<Vec<Schedule>, TransitError> {
+        Err(TransitError::Store)
+    }
+}
+
+#[tokio::test]
+async fn schedules_that_cannot_be_read_change_no_facts() {
+    let repo = Arc::new(Memory::default());
+    repo.add_area(455_000, gzip(&tile_bytes()));
+    let old = KeptFacts { stamp: "old".into(), facts: gzip(b"{}") };
+    repo.keep_facts("quebec", "0_0", &old, NOW).await.unwrap();
+    FactsJob::new(repo.clone(), Some(Arc::new(Site::quebec("abc"))), Arc::new(Unreadable)).after_refresh(NOW).await;
+    assert_eq!(repo.units(), 1);
+    assert_eq!(repo.kept("quebec", "0_0").unwrap().stamp, "old");
+}
