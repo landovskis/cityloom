@@ -1,18 +1,12 @@
 # Common operations. `just` lists them.
 
-wasm_bindgen := `sed -n 's/^wasm-bindgen = "\(.*\)"/\1/p' crates/cityloom_editor/Cargo.toml`
-
 [private]
 default:
     @just --list
 
-# Install what building and the browser tests need (once). rustup installs the Rust release of rust-toolchain.toml on
-# the first cargo run.
+# Install what building and the browser tests need (once). Bazel fetches the Rust release and its tools itself.
 setup:
     npm ci
-    cargo install wasm-bindgen-cli --version {{wasm_bindgen}} --root .tools
-    # The factory's tests gate reads this from the main checkout's .tools, whichever worktree asks.
-    cargo install cargo-mutants --version 27.1.0 --locked --root "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.tools"
     cd tests/e2e && npm ci && npx playwright install chromium
 
 # Build the server as it is deployed (without the test provider) and check that the fake provider is not in it.
@@ -215,4 +209,4 @@ temporal-image-test:
 # Remove build output.
 clean:
     bazel clean
-    rm -rf web/pkg tests/e2e/test-results tests/e2e/playwright-report
+    rm -rf web/pkg target tests/e2e/test-results tests/e2e/playwright-report

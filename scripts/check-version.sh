@@ -48,12 +48,6 @@ else
   base_file=$(git show "$base_ref:crates/cityloom_editor/Cargo.toml" 2>/dev/null || git show "$base_ref:Cargo.toml")
   base_version=$(printf '%s\n' "$base_file" | manifest_version_of)
 fi
-# While Cargo builds the editor too, its manifest says the same version.
-if [ -f crates/cityloom_editor/Cargo.toml ]; then
-  cargo_version=$(manifest_version_of < crates/cityloom_editor/Cargo.toml)
-  [ "$cargo_version" = "$head_version" ] ||
-    { echo "crates/cityloom_editor/Cargo.toml has version '$cargo_version' and version.bzl '$head_version': they must be the same" >&2; exit 1; }
-fi
 for v in "$head_version" "$base_version"; do
   printf '%s\n' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "version '$v' is not MAJOR.MINOR.PATCH" >&2; exit 1; }
 done

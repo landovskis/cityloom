@@ -1,8 +1,0 @@
-[package]
-name = "cityloom_cyclemodel_builder"
-version = "0.1.0"
-edition = "2024"
-description = "Makes CityLoom's cycling data."
-
-[dependencies]
-cityloom_cyclemodel = { path = "../cityloom_cyclemodel" }

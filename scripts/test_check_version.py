@@ -97,13 +97,6 @@ class CheckVersion(unittest.TestCase):
         env = {"HEAD_REF": "alex/x", "PR_BODY": "Release: patch\r\n"}
         self.assertEqual(self.passes("--pull-request", **env), "version 2.0.0 unchanged")
 
-    def test_a_manifest_that_still_exists_must_say_the_same_version(self) -> None:
-        self.commit({"version.bzl": bzl("1.2.3"), EDITOR_TOML: manifest("1.2.3")})
-        self.write({"version.bzl": bzl("1.2.4")})
-        self.assertIn(EDITOR_TOML, self.fails())
-        self.write({EDITOR_TOML: manifest("1.2.4")})
-        self.passes()
-
     def test_a_head_without_version_bzl_fails(self) -> None:
         self.commit({EDITOR_TOML: manifest("1.2.3")})
         self.fails("--unchanged")

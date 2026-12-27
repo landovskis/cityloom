@@ -100,11 +100,11 @@ def cityloom_library(
         version: The CARGO_PKG_VERSION its code is compiled with: the editor's alone has one, the product's.
     """
     # What the editor's guards read of every crate of crates/ (cityloom_editor/src/guard_sources.rs): its
-    # BUILD.bazel, which makes it a crate, and whether it has words of its own. `shared::testing` reads its manifest.
+    # BUILD.bazel, which makes it a crate, and whether it has words of its own.
     if name == "lib":
         native.filegroup(
             name = "guard_inputs",
-            srcs = ["BUILD.bazel", "Cargo.toml"] + native.glob(["src/*/i18n/**"], allow_empty = True),
+            srcs = ["BUILD.bazel"] + native.glob(["src/*/i18n/**"], allow_empty = True),
             # The tests of every editor crate read the words too.
             visibility = ["//crates/{}:__pkg__".format(crate) for crate in EDITOR_CRATES],
         )

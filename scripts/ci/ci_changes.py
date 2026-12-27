@@ -6,12 +6,9 @@
 Reads the files the change touches (git diff base..head) and the rules in scripts/ci/spec-map.json, prints what it
 decided and, when GITHUB_OUTPUT is set, writes the job's outputs:
 
-    rust       true when some Rust crate has tests to run: the changed crates and every crate that depends on them (a
-               change to anything else Rust reads, such as web/, Cargo.lock or a workflow, runs every crate)
-    rust_parts for local runs (the verify skill; CI's Bazel jobs choose by their cache): their tests in two parts, run at once, as JSON: [{"name": "editor", "args": "-p cityloom_editor"}, {"name":
-               "others", "args": "-p a -p b"}]; "editor" is every editor crate (`editor_crates`); a part with no crate is
-               left out
-    wasm       true when some selected crate is built for wasm32; wasm_args, for local runs, their cargo arguments
+    rust       true when the change touches something Rust reads, such as a crate, web/ or a workflow; Bazel's cache then
+               says what to build and test
+    wasm       the same: the wasm32 type-check
     version    true unless every file is documentation or CI configuration (CI_CONFIGURATION): the version must be raised
     browser    true when some browser tier runs (the shared build of the wasm and the server)
     ui         true when the UI tier has a spec to run (tests/e2e/tiers.json): presubmit then runs the tier's smoke tests
@@ -25,7 +22,7 @@ decided and, when GITHUB_OUTPUT is set, writes the job's outputs:
 
 Only a pull request is narrowed. postsubmit.yml, which checks main, runs every spec and does not call this. Anything
 doubtful runs every spec too: no files, a base that is not there, a file no rule names. A version bump alone
-(the version in the editor's Cargo.toml and its line of Cargo.lock) is not a change to those files.
+(the VERSION of version.bzl) is not a change to that file.
 
 Standard library only.
 """
@@ -40,62 +37,21 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from itertools import takewhile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-EDITOR_TOML = "crates/cityloom_editor/Cargo.toml"  # where the product's version is
+VERSION_FILE = "version.bzl"  # where the product's version is
 TIERS = ("ui", "integration", "e2e")  # the tiers of tests/e2e/tiers.json, and the CI job of each
 CLAUDE_FILES = ".claude/**"
 CI_SCRIPTS = "scripts/ci/**"
-CARGO_TOML = "Cargo.toml"
-CARGO_LOCK = "Cargo.lock"
 # CI configuration and its tooling: they change nothing the pages show, so they need no version bump (they still run
 # every test).
 CI_CONFIGURATION = (".github/**", CI_SCRIPTS, "scripts/check-version.sh", "scripts/test_check_version.py", CLAUDE_FILES)
 # What no Rust crate reads: a change to only these leaves the crates' tests as they were. Anything else outside crates/
-# (web/, tests/e2e/fixtures, Cargo.lock, the justfile, the workflows) runs every crate: the tests include_str! the pages, read the
-# fixtures and are built by those files. So does BAZEL_COMMANDS, which holds the commands of those checks.
+# (web/, tests/e2e/fixtures, third_party/, the justfile, the workflows) runs them: the tests include_str! the pages, read
+# the fixtures and are built by those files. So does BAZEL_COMMANDS, which holds the commands of those checks.
 RUST_NEUTRAL = ("tests/e2e/tests/**", "website/**", CI_SCRIPTS, CLAUDE_FILES)
 BAZEL_COMMANDS = "scripts/ci/bazel.sh"
-# `just test-wasm` leaves these out: they are not built for the browser.
-NOT_WASM = ("cityloom_api", "cityloom_store", "cityloom_worker", "cityloom_streetmodel_builder", "cityloom_transitmodel_builder", "cityloom_cyclemodel_builder")
-CRATES = ROOT / "crates"
-MESSAGES = "**/i18n/*.ftl"  # the words; the tests of every editor crate read all of them from disk
-
-
-def marks_an_editor_crate(manifest: str) -> bool:
-    """Whether a `Cargo.toml` marks its crate as part of the editor, `editor = true` under `[package.metadata.cityloom]`,
-    read as the editor's `guard_sources.rs` reads it: no tomllib, which Python has only from 3.11."""
-    lines = [line.strip() for line in manifest.splitlines()]
-    if "[package.metadata.cityloom]" not in lines:
-        return False
-    table = takewhile(lambda line: not line.startswith("["), lines[lines.index("[package.metadata.cityloom]") + 1 :])
-    return any("".join(line.split()) == "editor=true" for line in table)
-
-
-def editor_crate_folders(root: Path = ROOT) -> dict[str, str]:
-    """Each editor crate's folder from `root`, by its name, however deep in crates/: a folder with no Cargo.toml of its
-    own groups crates."""
-    found, todo = {}, [root / "crates"]
-    while todo:
-        for entry in todo.pop().iterdir():
-            manifest = entry / "Cargo.toml"
-            if manifest.is_file():
-                if marks_an_editor_crate(manifest.read_text(encoding="utf-8")):
-                    found[entry.name] = entry.relative_to(root).as_posix()
-            elif entry.is_dir():
-                todo.append(entry)
-    return dict(sorted(found.items()))
-
-
-def editor_crates(root: Path = ROOT) -> list[str]:
-    """The crates the editor is made of, sorted."""
-    return list(editor_crate_folders(root))
-
-
-EDITOR_CRATES = tuple(editor_crates())
-EDITOR_FOLDERS = tuple(editor_crate_folders().values())
 # What `just deploy` and postsubmit.yml's deploy jobs build the site from (scripts/deploy*.sh, scripts/build.sh, the tile
 # cache's key): a push to main that changes one of these since the last deploy deploys; any other does not.
 DEPLOY_INPUTS = (
@@ -104,8 +60,6 @@ DEPLOY_INPUTS = (
     "deploy/**",
     "cities/**",
     "regions/**",
-    CARGO_TOML,
-    CARGO_LOCK,
     # What Bazel builds with: the dependencies, the Rust release, the flags and the targets.
     "MODULE.bazel*",
     "**/BUILD.bazel",
@@ -123,30 +77,24 @@ DEPLOY_INPUTS = (
     "scripts/deploy-build.sh",
     "scripts/deploy-tiles.sh",
     "scripts/deploy-upload.sh",
-    "scripts/target-dir.sh",
     "scripts/retry.sh",
     "scripts/check-no-fake.sh",
     "scripts/precompress.mjs",
     ".github/workflows/postsubmit.yml",  # the deploy jobs' own steps
-    "rust-toolchain.toml",  # the Rust release CI tests on
 )
 # Inside a folder of DEPLOY_INPUTS, and not served: the tests, the guards, the notes.
-def carved_out(editors: tuple[str, ...]) -> tuple[str, ...]:
-    """`CARVED_OUT`, with the editor made of the crates in the folders `editors`."""
-    return (
-        "**/tests.rs",
-        "crates/*/tests/**",
-        "crates/cycling/*/tests/**",
-        "crates/streets/*/tests/**",
-        "crates/transit/*/tests/**",
-        # guard_sources.rs: what the guards read, test-only as they are
-        *(f"{folder}/src/{name}" for name in ("*_guard.rs", "guard_sources.rs") for folder in editors),
-        "**/*.md",
-        "deploy/temporal/**",  # the Temporal server's image, deployed by hand (`just deploy-temporal`)
-    )
-
-
-CARVED_OUT = carved_out(EDITOR_FOLDERS)
+CARVED_OUT = (
+    "**/tests.rs",
+    "crates/*/tests/**",
+    "crates/cycling/*/tests/**",
+    "crates/streets/*/tests/**",
+    "crates/transit/*/tests/**",
+    # The editor's guards and what they read, test-only as they are.
+    "crates/cityloom_editor/src/*_guard.rs",
+    "crates/cityloom_editor/src/guard_sources.rs",
+    "**/*.md",
+    "deploy/temporal/**",  # the Temporal server's image, deployed by hand (`just deploy-temporal`)
+)
 # Everything else git tracks. A new kind of
 # file is put on one side by the pull request that adds it.
 NOT_SERVED = (
@@ -165,7 +113,6 @@ NOT_SERVED = (
     ".github/issue-flow.json",
     ".github/issue-labeler.yml",
     ".github/labels.yml",
-    ".github/workflows/bazel.yml",
     ".github/workflows/presubmit.yml",
     ".github/workflows/docs.yml",
     ".github/workflows/sonar.yml",
@@ -184,7 +131,6 @@ NOT_SERVED = (
     ".gitignore",
     ".env.example",
     ".bazelignore",
-    "scripts/bazel/**",
 )
 
 
@@ -223,118 +169,22 @@ def is_docs(rules: dict, path: str) -> bool:
     return rule is not None and bool(rule.get("docs"))
 
 
-def crate_dirs(root: Path = ROOT) -> dict[str, Path]:
-    """Each crate's folder by its name: a folder of crates/ with a Cargo.toml, or one of a group folder (crates/cycling/, crates/streets/, crates/transit/),
-    which is a folder of crates/ without one."""
-    found = {}
-    for entry in (root / "crates").iterdir():
-        inside = [entry] if (entry / CARGO_TOML).is_file() else [d for d in entry.glob("*") if (d / CARGO_TOML).is_file()]
-        found.update({d.name: d for d in inside})
-    return found
-
-
-def crate_dependents() -> dict[str, set[str]]:
-    """For each crate of crates/, the crates that depend on it by path (`x = { path = "../x" }`), from their Cargo.toml."""
-    dirs = crate_dirs()
-    names = {d.resolve(): name for name, d in dirs.items()}
-    dependents: dict[str, set[str]] = {name: set() for name in dirs}
-    for name, folder in dirs.items():
-        toml = (folder / CARGO_TOML).read_text(encoding="utf-8")
-        for path in re.findall(r'path\s*=\s*"(\.\./[\w./-]+)"', toml):
-            dep = names.get((folder / path).resolve())
-            if dep:
-                dependents[dep].add(name)
-    return dependents
-
-
-def crate_spec(crate: str, root: Path = ROOT) -> str:
-    """What `cargo -p` calls a crate of crates/: its name, or `name@version` when Cargo.lock has another package of that
-    name (the design system has a `cityloom_ui` too), which cargo refuses to choose between."""
-    try:
-        packages = re.findall(rf'(?m)^name = "{re.escape(crate)}"$', (root / CARGO_LOCK).read_text(encoding="utf-8"))
-        folder = crate_dirs(root).get(crate, root / "crates" / crate)
-        manifest = (folder / CARGO_TOML).read_text(encoding="utf-8")
-    except OSError:
-        return crate
-    version = re.search(r'(?m)^version = "([^"]+)"', manifest)
-    return f"{crate}@{version.group(1)}" if len(packages) > 1 and version else crate
-
-
-def rust_crates(
-    rules: dict, files: list[str], dependents: dict[str, set[str]], editors: tuple[str, ...] = EDITOR_CRATES
-) -> list[str] | None:
-    """The crates whose tests a change needs, sorted: the crates it touches and every crate depending on them, directly or
-    not. A message file of an editor crate also runs every other one. None is every crate (a file that no crate owns and
-    that the crates may read). Empty is none."""
-    touched: set[str] = set()
-    for f in files:
-        if f != BAZEL_COMMANDS and (is_docs(rules, f) or any(glob(p, f) for p in RUST_NEUTRAL)):
-            continue
-        # crates/<crate>/... or crates/<group>/<crate>/...
-        folders = f.split("/")[1:-1] if f.startswith("crates/") else []
-        owner = next((part for part in folders[:2] if part in dependents), None)
-        if owner not in dependents:
-            return None
-        touched.add(owner)
-        if owner in editors and glob(MESSAGES, f):
-            touched.update(editors)
-    return with_dependents(touched, dependents)
-
-
-def with_dependents(crates: set[str], dependents: dict[str, set[str]]) -> list[str]:
-    """These crates and every crate that depends on one of them, directly or not, sorted."""
-    closure, todo = set(crates), list(crates)
-    while todo:
-        for user in dependents[todo.pop()]:
-            if user not in closure:
-                closure.add(user)
-                todo.append(user)
-    return sorted(closure)
-
-
 @dataclass
 class Selection:
     docs_only: bool = False
     version: bool = True
     all: bool = False
-    crates: list[str] | None = None  # None: every crate
+    rust_read: bool = True  # whether some changed file is one Rust reads
     specs: list[str] = field(default_factory=list)
     tiers: dict = field(default_factory=dict)  # tests/e2e/tiers.json
-    editors: tuple[str, ...] = EDITOR_CRATES
 
     @property
     def rust(self) -> bool:
-        return not self.docs_only and (self.crates is None or bool(self.crates))
-
-    @property
-    def rust_parts(self) -> list[dict[str, str]]:
-        """The editor's tests, which take as long as every other crate's, and the others', each with its cargo arguments."""
-        if not self.rust:
-            return []
-
-        def named(crates: list[str]) -> str:
-            return " ".join(f"-p {crate_spec(c)}" for c in crates)
-
-        if self.crates is None:
-            editor = named(list(self.editors))
-            others = " ".join(["--workspace", *(f"--exclude {c}" for c in self.editors)])
-        else:
-            editor = named([c for c in self.crates if c in self.editors])
-            others = named([c for c in self.crates if c not in self.editors])
-        return [{"name": name, "args": args} for name, args in (("editor", editor), ("others", others)) if args]
-
-    @property
-    def wasm_crates(self) -> list[str] | None:
-        """The selected crates `just test-wasm` builds; None when it builds the whole workspace."""
-        return None if self.crates is None else [c for c in self.crates if c not in NOT_WASM]
+        return not self.docs_only and self.rust_read
 
     @property
     def wasm(self) -> bool:
-        return not self.docs_only and (self.crates is None or bool(self.wasm_crates))
-
-    @property
-    def wasm_args(self) -> str:
-        return "" if self.crates is None else " ".join(f"-p {crate_spec(c)}" for c in self.wasm_crates or [])
+        return self.rust
 
     def runs(self, tier: str) -> bool:
         """Whether the tier has a spec to run (every one on main and for a change nobody can narrow)."""
@@ -389,13 +239,16 @@ def asked_specs(rules: dict, every_spec: list[str], f: str) -> set[str] | None:
     return set() if is_docs(rules, f) else specs_for(rules, every_spec, f)
 
 
+def rust_reads(rules: dict, f: str) -> bool:
+    return f == BAZEL_COMMANDS or not (is_docs(rules, f) or any(glob(p, f) for p in RUST_NEUTRAL))
+
+
 def select(
     rules: dict,
     every_spec: list[str],
     files: list[str],
     tiers: dict,
     empty_means_none: bool = False,
-    dependents: dict[str, set[str]] | None = None,
 ) -> Selection:
     if not files:
         return Selection(all=not empty_means_none, tiers=tiers)
@@ -408,18 +261,14 @@ def select(
         docs_only=docs == len(files),
         version=no_version < len(files),
         all=everything,
-        crates=rust_crates(rules, files, dependents if dependents is not None else crate_dependents()),
+        rust_read=any(rust_reads(rules, f) for f in files),
         specs=sorted(every_spec if everything else chosen),
         tiers=tiers,
     )
 
 
-def normalize_toml(text: str) -> str:
-    return re.sub(r'(?m)^version = ".*"$', 'version = "-"', text, count=1)
-
-
-def normalize_lock(text: str) -> str:
-    return re.sub(r'(name = "cityloom_editor"\nversion = ")[^"]*', r"\1-", text)
+def normalize_version(text: str) -> str:
+    return re.sub(r'(?m)^VERSION = ".*"$', 'VERSION = "-"', text, count=1)
 
 
 REVISION = re.compile(r"[0-9a-fA-F]{7,64}|HEAD")
@@ -439,11 +288,11 @@ def changed_files(base: str, head: str, repo: Path | None = None) -> list[str] |
     try:
         diff = git("diff", "--name-only", "--no-renames", base, head, "--", repo=repo)
         files = [f for f in diff.splitlines() if f]
-        for name, norm in ((EDITOR_TOML, normalize_toml), (CARGO_LOCK, normalize_lock)):
-            if name in files and norm(git("show", f"{base}:{name}", repo=repo)) == norm(
-                git("show", f"{head}:{name}", repo=repo)
-            ):
-                files.remove(name)
+        # Listed at both ends: a version.bzl added or removed is a change, and `git show` fails where it is not there.
+        if VERSION_FILE in files and all(git("ls-tree", rev, "--", VERSION_FILE, repo=repo) for rev in (base, head)):
+            old, new = (git("show", f"{rev}:{VERSION_FILE}", repo=repo) for rev in (base, head))
+            if normalize_version(old) == normalize_version(new):
+                files.remove(VERSION_FILE)
         return files
     except subprocess.CalledProcessError:
         return None
@@ -464,7 +313,7 @@ STRING = re.compile(r"[bc]?\"(?:[^\"\\]|\\.)*\"", re.DOTALL)
 CHAR = re.compile(r"b?'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]{1,6}\}|.)|[^'\\\n])'")
 LIFETIME = re.compile(r"'(?:r#)?[^\W\d]\w*")
 WORD = re.compile(r"(?:r#)?\w+")  # identifiers, keywords and numbers (a number's parts may split; both sides alike)
-MARK = ["#", "[", "cfg", "(", "test", ")", "]"]  # exactly #[cfg(test)]: the code that only `cargo test` builds
+MARK = ["#", "[", "cfg", "(", "test", ")", "]"]  # exactly #[cfg(test)]: the code that only the test targets build
 PAIRS = {")": "(", "]": "[", "}": "{"}
 ANGLES = {"<": 1, ">": -1, ">>": -2}  # how each changes the depth of generics
 
@@ -672,9 +521,7 @@ def main() -> int:
         s = Selection(all=True, version=s.version, tiers=tiers)
     out = {
         "rust": str(s.rust).lower(),
-        "rust_parts": json.dumps(s.rust_parts),
         "wasm": str(s.wasm).lower(),
-        "wasm_args": s.wasm_args,
         "version": str(s.version).lower(),
         "browser": str(s.browser).lower(),
         "ui": str(s.ui).lower(),

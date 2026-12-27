@@ -1,4 +1,4 @@
-# Bazel beside Cargo. MODULE.bazel declares the dependencies and the Rust release.
+# MODULE.bazel declares the dependencies and the Rust release.
 
 # Outside the workspace's own output folder, so every worktree shares what any of them built. Bazel removes the oldest
 # entries past the size.

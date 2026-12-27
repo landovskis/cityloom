@@ -5,8 +5,7 @@ bazel/slices.bzl, or what is shipped is built with a test feature.
     scripts/ci/bazel_complete.py
 
 `bazel test //crates/...` runs only the targets the BUILD.bazel files declare: a new crate, `main.rs` with tests, test
-file or example without one would pass unrun. This reads the files alone, in a second, with neither Bazel nor Cargo;
-scripts/bazel/test_parity.py compares the two builds test by test, on main. The editor's guards read every crate of
+file or example without one would pass unrun. This reads the files alone, in a second, without Bazel. The editor's guards read every crate of
 crates/, and under Bazel only those its BUILD.bazel lists: an unlisted one would pass unchecked. The crate rules are
 checked by the macros of bazel/crate.bzl, so a crate declares its targets with those. What is shipped takes third-party
 crates from the hubs `crates_web` and `crates_server`, which name neither `ssr` (Leptos's server-side rendering) nor
@@ -19,7 +18,6 @@ from __future__ import annotations
 import ast
 import re
 import sys
-import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -33,6 +31,17 @@ TEST_FEATURES = ["ssr", "testing"]
 
 def has_tests(path: Path) -> bool:
     return HAS_TEST.search(path.read_text(encoding="utf-8")) is not None
+
+
+def tested_examples(crate: Path) -> list[str]:
+    """The names of the examples that hold tests: examples/<name>.rs, or the folder examples/<name>/."""
+    return sorted(
+        {
+            source.relative_to(crate / "examples").parts[0].removesuffix(".rs")
+            for source in (crate / "examples").rglob("*.rs")
+            if has_tests(source)
+        }
+    )
 
 
 def missing_in(crate: Path) -> list[str]:
@@ -51,10 +60,9 @@ def missing_in(crate: Path) -> list[str]:
         found.append("tests in src/main.rs and no cityloom_main_test")
     if any((crate / "tests").glob("*.rs")) and "cityloom_integration_tests(" not in rules:
         found.append("tests/ and no cityloom_integration_tests")
-    manifest = tomllib.loads((crate / "Cargo.toml").read_text(encoding="utf-8"))
-    for example in manifest.get("example", []):
-        if example.get("test") and f'"{example["name"]}"' not in rules:
-            found.append(f"the tested example {example['name']} has no target")
+    for name in tested_examples(crate):
+        if f'"{name}"' not in rules:
+            found.append(f"the tested example {name} has no target")
     return found
 
 
@@ -119,14 +127,12 @@ def unseen(root: Path, crates: list[Path]) -> list[str]:
     rules = (editor / "BUILD.bazel").read_text(encoding="utf-8")
     found = []
     listed = editor_crates(root)
+    names = {crate.name for crate in crates}
+    found += [f"bazel/slices.bzl: EDITOR_CRATES names {name}, which is no crate" for name in listed if name not in names]
     for crate in crates:
-        manifest = tomllib.loads((crate / "Cargo.toml").read_text(encoding="utf-8"))
-        marked = manifest.get("package", {}).get("metadata", {}).get("cityloom", {}).get("editor")
         package = "" if crate == editor else f"//{crate.relative_to(root).as_posix()}"
-        wanted = ["guard_inputs"] + (["sources"] if marked and crate != editor else [])
+        wanted = ["guard_inputs"] + (["sources"] if crate.name in listed and crate != editor else [])
         name = crate.relative_to(root).as_posix()
-        if bool(marked) != (crate.name in listed):
-            found.append(f"{name}: `editor = true` in its Cargo.toml and EDITOR_CRATES of bazel/slices.bzl differ")
         found += [
             f'{name}: not in data of crates/cityloom_editor/BUILD.bazel: "{package}:{target}"'
             for target in wanted
@@ -135,8 +141,20 @@ def unseen(root: Path, crates: list[Path]) -> list[str]:
     return found
 
 
+def crate_folders(folder: Path) -> list[Path]:
+    """The crates under `folder`: a folder with a BUILD.bazel, or with sources or tests that need one. Any other groups
+    crates (crates/streets/)."""
+    found = []
+    for entry in sorted(folder.iterdir()) if folder.is_dir() else []:
+        if any((entry / name).exists() for name in ("BUILD.bazel", "src", "tests", "examples")):
+            found.append(entry)
+        elif entry.is_dir():
+            found += crate_folders(entry)
+    return found
+
+
 def missing(root: Path) -> list[str]:
-    crates = sorted(manifest.parent for manifest in (root / "crates").rglob("Cargo.toml"))
+    crates = crate_folders(root / "crates")
     if not crates:
         return ["no crate found under crates/"]
     found = [f"{crate.relative_to(root)}: {what}" for crate in crates for what in missing_in(crate)]

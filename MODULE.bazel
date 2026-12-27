@@ -1,6 +1,6 @@
-"""Bazel, beside Cargo. The third-party crates are declared in third_party/crates.MODULE.bazel."""
+"""The build. The third-party crates are declared in third_party/crates.MODULE.bazel."""
 
-# The release of rust-toolchain.toml. Written again because MODULE.bazel cannot read that file.
+# The Rust release: its one home. scripts/ci/image_versions.py reads this line, for CI's toolchain images.
 RUST = "1.100.0"
 
 bazel_dep(name = "platforms", version = "1.1.0")

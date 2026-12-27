@@ -25,7 +25,7 @@ _CRATES = [
 ]
 _PROC_MACRO_CRATES = ["async-trait"]
 
-# What `sqlx::migrate!` reads while the library compiles. build.rs only tells Cargo to watch the folder.
+# What `sqlx::migrate!` reads while the library compiles.
 _MIGRATIONS = glob(["migrations/**"])
 
 _DEPS = [

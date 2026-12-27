@@ -69,40 +69,62 @@ class Hubs(unittest.TestCase):
 
 
 class Crates(unittest.TestCase):
-    def crate(self, build: str, mark: bool, listed: str = "") -> list[str]:
-        """`missing` of a repository with the one crate cityloom_sync, beside the editor's."""
+    """`missing` of a repository with no manifest: the crate cityloom_sync, in a group folder, beside the editor's."""
+
+    SYNC = "crates/group/cityloom_sync"
+
+    def crate(self, files: dict[str, str], build: str | None = "", listed: str = "") -> list[str]:
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            table = "[package.metadata.cityloom]\neditor = true\n" if mark else ""
-            data = '"//crates/cityloom_sync:guard_inputs" "//crates/cityloom_sync:sources"'
-            files = {
+            data = f'"//{self.SYNC}:guard_inputs" "//{self.SYNC}:sources"'
+            everything = {
                 "bazel/slices.bzl": f'EDITOR_CRATES = [\n    "cityloom_editor",\n{listed}]\n',
                 "third_party/crates.MODULE.bazel": "",
-                "crates/cityloom_editor/Cargo.toml": "[package.metadata.cityloom]\neditor = true\n",
+                "crates/cityloom_editor/src/lib.rs": "",
                 "crates/cityloom_editor/BUILD.bazel": f'":guard_inputs" {data}',
-                "crates/cityloom_sync/Cargo.toml": table,
-                "crates/cityloom_sync/BUILD.bazel": build,
+                **{f"{self.SYNC}/{path}": text for path, text in files.items()},
             }
-            for path, text in files.items():
+            if build is not None:
+                everything[f"{self.SYNC}/BUILD.bazel"] = build
+            for path, text in everything.items():
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 (root / path).write_text(text, encoding="utf-8")
             return bazel_complete.missing(root)
 
+    def fault(self, what: str) -> str:
+        return f"{self.SYNC}: {what}"
+
     def test_a_crate_declared_with_the_repository_s_macros_passes(self) -> None:
-        self.assertEqual(
-            self.crate('load("//bazel:crate.bzl", "cityloom_library")\n', True, '    "cityloom_sync",\n'), []
-        )
+        build = 'load("//bazel:crate.bzl", "cityloom_library")\n'
+        self.assertEqual(self.crate({"src/lib.rs": ""}, build, '    "cityloom_sync",\n'), [])
+
+    def test_a_crate_without_a_build_file_fails(self) -> None:
+        for files in [{"src/lib.rs": ""}, {"src/main.rs": ""}, {"tests/x.rs": ""}]:
+            self.assertIn(self.fault("no BUILD.bazel"), self.crate(files, None), files)
+
+    def test_tests_with_no_target_fail(self) -> None:
+        test = "#[test]\nfn t() {}\n"
+        for files, what in [
+            ({"src/lib.rs": test}, "tests in src/ and no cityloom_unit_test"),
+            ({"src/main.rs": test}, "tests in src/main.rs and no cityloom_main_test"),
+            ({"src/lib.rs": "", "tests/x.rs": test}, "tests/ and no cityloom_integration_tests"),
+            ({"src/lib.rs": "", "examples/tool.rs": test}, "the tested example tool has no target"),
+            ({"src/lib.rs": "", "examples/tool/main.rs": "", "examples/tool/a.rs": test}, "the tested example tool has no target"),
+        ]:
+            self.assertEqual(self.crate(files), [self.fault(what)], files)
+
+    def test_an_example_without_tests_needs_no_target(self) -> None:
+        self.assertEqual(self.crate({"src/lib.rs": "", "examples/tool.rs": "fn main() {}\n"}), [])
 
     def test_a_crate_that_loads_the_rust_rules_itself_fails(self) -> None:
-        fault = "BUILD.bazel loads rules_rust's rules, which the crate rules of bazel/slices.bzl do not see"
+        fault = self.fault("BUILD.bazel loads rules_rust's rules, which the crate rules of bazel/slices.bzl do not see")
         for repository in ["@rules_rust", "@@rules_rust"]:
             build = f'load("{repository}//rust:defs.bzl", "rust_library")\n'
-            self.assertEqual(self.crate(build, False), [f"crates/cityloom_sync: {fault}"], repository)
+            self.assertEqual(self.crate({"src/lib.rs": ""}, build), [fault], repository)
 
-    def test_the_manifest_s_mark_is_held_to_the_crate_rules_list(self) -> None:
-        fault = "crates/cityloom_sync: `editor = true` in its Cargo.toml and EDITOR_CRATES of bazel/slices.bzl differ"
-        self.assertIn(fault, self.crate("", True))
-        self.assertIn(fault, self.crate("", False, '    "cityloom_sync",\n'))
+    def test_a_listed_editor_crate_that_is_not_there_fails(self) -> None:
+        fault = "bazel/slices.bzl: EDITOR_CRATES names cityloom_gone, which is no crate"
+        self.assertIn(fault, self.crate({"src/lib.rs": ""}, "", '    "cityloom_gone",\n'))
 
 
 if __name__ == "__main__":
