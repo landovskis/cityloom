@@ -43,9 +43,14 @@ const FAR_CURB_M: f64 = 0.5;
 const BACKWARDS_M: f64 = 1_000.0;
 /// A street reached or left at its node, and travelled no further than this, is not one the pattern runs along.
 const TRAVELLED_M: f64 = 1.0;
+/// The most places one shape is matched at: 2 000 km of it. A longer shape is not a route of this network.
+const MAX_SAMPLES: usize = 200_000;
+/// Points of a shape nearer together than this are one.
+const SAME_POINT_M: f64 = 0.1;
+/// From stops alone a way is looked for out to this many times the distance between the stops, and this much more.
+const STOPS_REACH: (f64, f64) = (4.0, 2_000.0);
 /// The size of the squares the streets are looked up by.
 const CELL_M: f64 = 100.0;
-const EARTH_RADIUS_M: f64 = 6_371_000.0;
 
 /// The turn taken at a junction, as the geometry has it, whichever side traffic keeps to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,8 +71,8 @@ pub struct Step {
     pub forward: bool,
     /// How far the pattern's points on the road are from its centre line, on average.
     pub mean_distance_m: f64,
-    /// The junction the pattern came through to reach the road and the turn it took there; `None` for the first step
-    /// for the first after a gap, and where the pattern turns round in the middle of a street.
+    /// The junction the pattern came through to reach the road and the turn it took there; `None` for the first step,
+    /// for the first step after a gap, and where the pattern turns round in the middle of a street.
     pub entered: Option<(NodeId, Turn)>,
 }
 
@@ -95,6 +100,7 @@ pub enum Unmatched {
     OffRoute,
 }
 
+/// A stop of a pattern that is matched to no street.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnmatchedStop {
     pub stop_id: Arc<str>,
@@ -137,67 +143,6 @@ pub fn match_counts(matches: &[PatternMatch]) -> MatchCounts {
     })
 }
 
-/// Matches `pattern` to `network`.
-///
-/// `stops` is the feed's stops, sorted by id. `street_stops` is each road's CityLoom stops, with `from_mm` measured
-/// from the road's `edge.from` end and `side` facing from `edge.from` to `edge.to`: a caller whose `Street` measures
-/// from the other end converts them first.
-///
-/// A stop is only matched to a street the pattern runs along. A pattern that is unmatched has no steps, but still
-/// gives the stops of the part of it that lies in the network.
-pub fn match_pattern(
-    pattern: &ServicePattern,
-    stops: &[Stop],
-    network: &Network,
-    street_stops: &BTreeMap<RoadId, Vec<street::Stop>>,
-    frame: Frame,
-) -> PatternMatch {
-    let streets = Streets::new(network);
-    let called: Vec<(&Arc<str>, Option<Xy>)> = pattern
-        .stops
-        .iter()
-        .map(|id| {
-            let stop = stops.binary_search_by(|s| s.id.as_str().cmp(id)).ok().map(|i| &stops[i]);
-            (id, stop.map(|s| frame.local(s.lon, s.lat).into()))
-        })
-        .collect();
-
-    let from_stops_only = pattern.shape.is_empty();
-    let (observations, points, outside) = if from_stops_only {
-        let seen: Vec<Observation> = called
-            .iter()
-            .filter_map(|&(_, at)| at)
-            .filter_map(|at| {
-                let states = streets.states(at, None);
-                (!states.is_empty()).then_some(Observation { at, states, after_gap: false })
-            })
-            .collect();
-        let outside = called.len() - seen.len();
-        (seen, called.len(), outside)
-    } else {
-        let shape: Vec<Xy> = pattern.shape.iter().map(|&(lat, lon)| frame.local(lon, lat).into()).collect();
-        let (seen, outside) = streets.observe_shape(&shape);
-        (seen, shape.len(), outside)
-    };
-
-    let mut runs = streets.path(&observations, !from_stops_only);
-    let (matches, unmatched_stops) = streets.match_stops(&called, &runs, network.left_hand, street_stops);
-    let matched = !runs.is_empty() && 2 * outside <= points;
-    if !matched {
-        runs.clear();
-    }
-    PatternMatch {
-        pattern_id: pattern.id.clone(),
-        matched,
-        from_stops_only,
-        steps: runs.into_iter().map(|run| run.step(&streets)).collect(),
-        stops: matches,
-        unmatched_stops: unmatched_stops.into_iter().map(|stop_id| UnmatchedStop { stop_id, reason: Unmatched::NoStreetNear }).collect(),
-        shape_points: 0,
-        unmatched_shape_points: if from_stops_only { 0 } else { outside },
-    }
-}
-
 /// Metres east and north of the origin.
 type Xy = (f64, f64);
 
@@ -226,6 +171,24 @@ struct Bounds {
     max: Xy,
 }
 
+impl Bounds {
+    /// The part of the segment from `a` to `b` inside the box, as fractions of the way along it.
+    fn clip(self, a: Xy, b: Xy) -> Option<(f64, f64)> {
+        let (mut from, mut to) = (0.0_f64, 1.0_f64);
+        for (start, step, min, max) in [(a.0, b.0 - a.0, self.min.0, self.max.0), (a.1, b.1 - a.1, self.min.1, self.max.1)] {
+            if step == 0.0 {
+                if start < min || start > max {
+                    return None;
+                }
+            } else {
+                let (one, other) = ((min - start) / step, (max - start) / step);
+                (from, to) = (from.max(one.min(other)), to.min(one.max(other)));
+            }
+        }
+        (from <= to).then_some((from, to))
+    }
+}
+
 /// A place a shape is matched at.
 struct Sample {
     at: Xy,
@@ -233,23 +196,129 @@ struct Sample {
     points: usize,
 }
 
-fn samples(shape: &[Xy], _bounds: Bounds) -> Option<Vec<Sample>> {
-    Some(shape.iter().map(|&at| Sample { at, points: 1 }).collect())
+/// The places a shape is matched at: its points and, along the lines joining them, places `SAMPLE_M` apart at most.
+/// Only what lies in `bounds` is filled in, so a stray point far away costs nothing. `None` for a shape that would need
+/// more than `MAX_SAMPLES`.
+fn samples(shape: &[Xy], bounds: Bounds) -> Option<Vec<Sample>> {
+    let mut samples: Vec<Sample> = Vec::new();
+    let mut add = |at: Xy, points: usize| {
+        match samples.last_mut() {
+            Some(last) if distance(last.at, at) < SAME_POINT_M => last.points += points,
+            _ => samples.push(Sample { at, points }),
+        }
+        samples.len() <= MAX_SAMPLES
+    };
+    let mut room = shape.first().is_none_or(|&first| add(first, 1));
+    for w in shape.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let parts = (distance(a, b) / SAMPLE_M).ceil().max(1.0);
+        if let Some((from, to)) = bounds.clip(a, b) {
+            let mut k = (from * parts).floor().max(1.0);
+            while room && k < parts && k <= (to * parts).ceil() {
+                let t = k / parts;
+                room = add((a.0 + t * (b.0 - a.0), a.1 + t * (b.1 - a.1)), 0);
+                k += 1.0;
+            }
+        }
+        room = room && add(b, 1);
+        if !room {
+            return None;
+        }
+    }
+    room.then_some(samples)
 }
 
-/// Matches patterns to one network.
+/// Matches patterns to one network. Making one indexes the network's streets, so make one and match every pattern with
+/// it.
 pub struct Matcher {
     frame: Frame,
+    streets: Streets,
+    left_hand: bool,
+    /// The box outside which no point can be near a street.
+    bounds: Bounds,
 }
 
 impl Matcher {
-    pub fn new(_network: &Network, frame: Frame) -> Matcher {
-        Matcher { frame }
+    /// A matcher for `network`, whose metres `frame` places on the earth.
+    pub fn new(network: &Network, frame: Frame) -> Matcher {
+        let streets = Streets::new(network);
+        let margin = MATCH_THRESHOLD_M + SHAPE_HEADING_M;
+        let bounds = streets.tracks.iter().flat_map(|t| &t.points).fold(
+            Bounds { min: (f64::INFINITY, f64::INFINITY), max: (f64::NEG_INFINITY, f64::NEG_INFINITY) },
+            |b, p| Bounds { min: (b.min.0.min(p.0 - margin), b.min.1.min(p.1 - margin)), max: (b.max.0.max(p.0 + margin), b.max.1.max(p.1 + margin)) },
+        );
+        Matcher { frame, streets, left_hand: network.left_hand, bounds }
     }
 
+    /// Matches `pattern` to the network.
+    ///
+    /// `stops` is the feed's stops, sorted by id. `street_stops` is each road's CityLoom stops, with `from_mm` measured
+    /// from the road's `edge.from` end and `side` facing from `edge.from` to `edge.to`: a caller whose `Street`
+    /// measures from the other end converts them first.
+    ///
+    /// A stop is only matched to a street the pattern runs along. A pattern that is unmatched has no steps, but still
+    /// gives the stops of the part of it that lies in the network.
     pub fn match_pattern(&self, pattern: &ServicePattern, stops: &[Stop], street_stops: &BTreeMap<RoadId, Vec<street::Stop>>) -> PatternMatch {
-        match_pattern(pattern, stops, &Network::default(), street_stops, self.frame)
+        debug_assert!(stops.is_sorted_by(|a, b| a.id < b.id), "the stops are not sorted by id");
+        let local = |lat, lon| Xy::from(self.frame.local(lon, lat));
+        let called: Vec<(&Arc<str>, Option<Xy>)> = pattern
+            .stops
+            .iter()
+            .map(|id| {
+                let stop = stops.binary_search_by(|s| s.id.as_str().cmp(id)).ok().map(|i| &stops[i]);
+                (id, stop.map(|s| local(s.lat, s.lon)))
+            })
+            .collect();
+
+        let from_stops_only = pattern.shape.is_empty();
+        let (observations, points, outside) = if from_stops_only {
+            let seen: Vec<Observation> = called
+                .iter()
+                .filter_map(|&(_, at)| at)
+                .filter_map(|at| {
+                    let states = self.streets.states(at, None);
+                    (!states.is_empty()).then_some(Observation { at, states, after_gap: false })
+                })
+                .collect();
+            let outside = called.len() - seen.len();
+            (seen, called.len(), outside)
+        } else {
+            let shape: Vec<Xy> = pattern.shape.iter().map(|&(lat, lon)| local(lat, lon)).collect();
+            let (seen, outside) = match samples(&shape, self.bounds) {
+                Some(samples) => self.streets.observe(&samples),
+                None => (Vec::new(), shape.len()),
+            };
+            (seen, shape.len(), outside)
+        };
+
+        let mut runs = self.streets.path(&observations, !from_stops_only);
+        let (matches, unmatched_stops) = self.streets.match_stops(&called, &runs, self.left_hand, street_stops);
+        let matched = !runs.is_empty() && 2 * outside <= points;
+        if !matched {
+            runs.clear();
+        }
+        PatternMatch {
+            pattern_id: pattern.id.clone(),
+            matched,
+            from_stops_only,
+            steps: runs.into_iter().map(|run| run.step(&self.streets)).collect(),
+            stops: matches,
+            unmatched_stops,
+            shape_points: pattern.shape.len(),
+            unmatched_shape_points: if from_stops_only { 0 } else { outside },
+        }
     }
+}
+
+/// Matches `pattern` to `network`, as a `Matcher` made for this one pattern would.
+pub fn match_pattern(
+    pattern: &ServicePattern,
+    stops: &[Stop],
+    network: &Network,
+    street_stops: &BTreeMap<RoadId, Vec<street::Stop>>,
+    frame: Frame,
+) -> PatternMatch {
+    Matcher::new(network, frame).match_pattern(pattern, stops, street_stops)
 }
 
 /// A road that cars or buses run on.
@@ -351,14 +420,14 @@ impl Run {
 
 /// The way the shape runs at sample `i`, from a little before it to a little after; none where it turns back on
 /// itself there, or is a single point.
-fn heading(samples: &[(Xy, bool)], i: usize) -> Option<Xy> {
-    let far = |mut others: Box<dyn Iterator<Item = &(Xy, bool)> + '_>| {
-        let (mut at, mut walked) = (samples[i].0, 0.0);
+fn heading(samples: &[Sample], i: usize) -> Option<Xy> {
+    let far = |mut others: Box<dyn Iterator<Item = &Sample> + '_>| {
+        let (mut at, mut walked) = (samples[i].at, 0.0);
         while walked < SHAPE_HEADING_M
-            && let Some(&(next, _)) = others.next()
+            && let Some(next) = others.next()
         {
-            walked += distance(at, next);
-            at = next;
+            walked += distance(at, next.at);
+            at = next.at;
         }
         at
     };
@@ -371,13 +440,14 @@ fn heading(samples: &[(Xy, bool)], i: usize) -> Option<Xy> {
 struct Search {
     /// What a gap costs.
     break_m: f64,
-    /// How far through the network ways are looked for.
-    limit: f64,
     has_shape: bool,
 }
 
 /// The shortest way from a node to each node it reaches: the length in millimetres, and the way it arrives by.
 type Reach = BTreeMap<NodeId, (u64, Option<Way>)>;
+
+/// What has been searched from each node, and how far.
+type Reaches = BTreeMap<NodeId, (f64, Reach)>;
 
 /// The network as it is searched.
 struct Streets {
@@ -494,28 +564,18 @@ impl Streets {
         states
     }
 
-    /// The observations of a shape: its points and, between two far apart, points along the line joining them; and
-    /// how many of its points are on no street.
-    fn observe_shape(&self, shape: &[Xy]) -> (Vec<Observation>, usize) {
-        // each sample, and whether it is a point of the shape
-        let mut samples: Vec<(Xy, bool)> = shape.iter().take(1).map(|&p| (p, true)).collect();
-        for w in shape.windows(2) {
-            let parts = (distance(w[0], w[1]) / SAMPLE_M).ceil().max(1.0);
-            for k in 1..=parts as u32 {
-                let t = f64::from(k) / parts;
-                samples.push(((w[0].0 + t * (w[1].0 - w[0].0), w[0].1 + t * (w[1].1 - w[0].1)), f64::from(k) == parts));
-            }
-        }
+    /// The observations of a shape's samples, and how many of its points are on no street.
+    fn observe(&self, samples: &[Sample]) -> (Vec<Observation>, usize) {
         let mut seen = Vec::new();
         let mut after_gap = false;
         let mut outside = 0;
-        for (i, &(at, is_point)) in samples.iter().enumerate() {
-            let states = self.states(at, heading(&samples, i));
+        for (i, sample) in samples.iter().enumerate() {
+            let states = self.states(sample.at, heading(samples, i));
             if states.is_empty() {
                 after_gap = true;
-                outside += usize::from(is_point);
+                outside += sample.points;
             } else {
-                seen.push(Observation { at, states, after_gap });
+                seen.push(Observation { at: sample.at, states, after_gap });
                 after_gap = false;
             }
         }
@@ -559,8 +619,7 @@ impl Streets {
     /// The path through the network that best follows the observations, as runs along its streets.
     fn path(&self, observations: &[Observation], has_shape: bool) -> Vec<Run> {
         let break_m = if has_shape { SHAPE_BREAK_M } else { STOPS_BREAK_M };
-        let limit = observations.windows(2).map(|w| distance(w[0].at, w[1].at)).fold(0.0, f64::max) + break_m;
-        let mut reaches: BTreeMap<NodeId, Reach> = BTreeMap::new();
+        let mut reaches = Reaches::new();
         // for each observation its states, each with the best state before it and the link from that one
         let mut rows: Vec<Vec<(State, usize, Link)>> = Vec::new();
         let mut costs: Vec<f64> = Vec::new();
@@ -577,7 +636,7 @@ impl Streets {
                             (break_m, Link::Break)
                         } else {
                             let reaches = &mut reaches;
-                            self.link(&before, &state, chord, Search { break_m, limit, has_shape }, reaches)
+                            self.link(&before, &state, chord, Search { break_m, has_shape }, reaches)
                         };
                         if costs[j] + cost < best.0 {
                             best = (costs[j] + cost, j, link);
@@ -603,7 +662,7 @@ impl Streets {
     }
 
     /// What it costs to go from one state to the next, whose points `chord` joins, and how.
-    fn link(&self, before: &State, after: &State, chord: (Xy, Xy), search: Search, reaches: &mut BTreeMap<NodeId, Reach>) -> (f64, Link) {
+    fn link(&self, before: &State, after: &State, chord: (Xy, Xy), search: Search, reaches: &mut Reaches) -> (f64, Link) {
         let straight = distance(chord.0, chord.1);
         let mut best = (search.break_m, Link::Break);
         if before.way == after.way {
@@ -618,7 +677,12 @@ impl Streets {
             }
         }
         let node = self.end(before.way);
-        let reach = reaches.entry(node).or_insert_with(|| self.reach(node, search.limit));
+        let limit = if search.has_shape { straight + search.break_m } else { search.break_m.min(STOPS_REACH.0 * straight + STOPS_REACH.1) };
+        // a search that went far enough before is kept; a further one finds the same ways, and more
+        let (searched, reach) = reaches.entry(node).or_insert_with(|| (limit, self.reach(node, limit)));
+        if *searched < limit {
+            (*searched, *reach) = (limit, self.reach(node, limit));
+        }
         if let Some(&(between, _)) = reach.get(&self.start(after.way)) {
             let length = self.tracks[before.way.0].length() - self.progress(before) + between as f64 / 1_000.0 + self.progress(after);
             let cost = (length - straight).abs() + SWITCH_M;
@@ -651,7 +715,7 @@ impl Streets {
     }
 
     /// The runs the chosen states make, with the streets between them that no observation fell on.
-    fn runs(&self, observations: &[Observation], chosen: &[(State, Link)], reaches: &BTreeMap<NodeId, Reach>) -> Vec<Run> {
+    fn runs(&self, observations: &[Observation], chosen: &[(State, Link)], reaches: &Reaches) -> Vec<Run> {
         let mut runs: Vec<Run> = Vec::new();
         for (i, &(state, link)) in chosen.iter().enumerate() {
             let progress = self.progress(&state);
@@ -667,7 +731,7 @@ impl Streets {
             }
             if link == Link::Route {
                 let source = self.end(chosen[i - 1].0.way);
-                for way in self.between(&reaches[&source], source, state.way) {
+                for way in self.between(&reaches[&source].1, source, state.way) {
                     let (_, off) = project(self.middle(way), observations[i - 1].at, observations[i].at);
                     self.push(&mut runs, way, off, (0.0, self.tracks[way.0].length()), true);
                 }
@@ -733,7 +797,7 @@ impl Streets {
         runs: &[Run],
         left_hand: bool,
         street_stops: &BTreeMap<RoadId, Vec<street::Stop>>,
-    ) -> (Vec<StopMatch>, Vec<Arc<str>>) {
+    ) -> (Vec<StopMatch>, Vec<UnmatchedStop>) {
         let curb = if left_hand { Side::Left } else { Side::Right };
         // for each stop, the runs it may be on: the run, the place and the side
         let places: Vec<Vec<(usize, Hit, Side)>> = called
@@ -760,9 +824,14 @@ impl Streets {
         let chosen = in_order(&places, curb);
         let mut matches = Vec::new();
         let mut unmatched = Vec::new();
-        for ((&(id, _), places), chosen) in called.iter().zip(&places).zip(chosen) {
+        for ((&(id, at), places), chosen) in called.iter().zip(&places).zip(chosen) {
             let Some(choice) = chosen else {
-                unmatched.push(id.clone());
+                let reason = match at {
+                    None => Unmatched::NotInFeed,
+                    Some(at) if self.near(at).is_empty() => Unmatched::NoStreetNear,
+                    Some(_) => Unmatched::OffRoute,
+                };
+                unmatched.push(UnmatchedStop { stop_id: id.clone(), reason });
                 continue;
             };
             let (k, hit, side) = places[choice];
