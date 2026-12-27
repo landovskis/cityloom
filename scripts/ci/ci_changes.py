@@ -134,6 +134,7 @@ def carved_out(editors: tuple[str, ...]) -> tuple[str, ...]:
         *(f"{folder}/src/{name}" for name in ("*_guard.rs", "guard_sources.rs") for folder in editors),
         "**/*.md",
         "crates/**/BUILD.bazel",  # Bazel's, which no deploy runs
+        "deploy/temporal/**",  # the Temporal server's image, deployed by hand (`just deploy-temporal`)
     )
 
 
@@ -166,6 +167,7 @@ NOT_SERVED = (
     "scripts/e2e-archive.sh",
     "scripts/check-version.sh",
     "scripts/pin-server.sh",
+    "scripts/temporal-image-test.sh",
     "sonar-project.properties",
     "rustfmt.toml",
     ".prettierrc.json",

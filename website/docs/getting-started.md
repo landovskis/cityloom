@@ -327,6 +327,76 @@ Microsoft: sign in once with a personal account and once with a work or school a
 Google: until the consent screen is verified, Google shows an "unverified app" warning; that is expected.
 Key rotation: `rewrap` only after the server runs on the new current key, repeated until it prints `resealed 0 data keys`, and the old key removed last; `rehash` needs the server stopped (see above). Check the printed line.
 
+## The Temporal server
+
+The background jobs are to move to a self-hosted Temporal server, the Railway service `cityloom-temporal`, built from
+`deploy/temporal/`; nothing uses it yet. It has no public address and no authorizer: only the project's private network reaches it. It keeps
+its data in two databases of the site's Postgres, `temporal` and `temporal_visibility`, which it makes and migrates at
+each start (`deploy/temporal/start.sh`).
+
+### First set-up
+
+1. As `postgres`, on the site's database, list the roles and databases with `\du` and `\l`. The next step revokes
+   `connect` on the site's database from `PUBLIC`: any other role that is not a superuser and has no grant of its own on
+   that database would be locked out. Grant it `connect` first.
+2. Run `deploy/temporal/role.sql` once, as the Postgres superuser, on the site's database, with the new role's password
+   in the environment variable `TEMPORAL_PASSWORD`. Never pass it as `-v password=`, which puts it on the command line.
+   It needs `psql` 15 or later (for `\getenv`).
+
+   The password must be letters and digits only, such as the output of `openssl rand -hex 32`: keep it for step 4.
+   Temporal writes it unescaped into its configuration file, so a `"` or a `\` in it stops the server at its start, and
+   nothing says so before. Do not press Enter at an empty prompt: the script would then make a role with no password,
+   and cannot be run again, since the role exists (set the password with `\password temporal` instead).
+
+   ```sh
+   read -rs TEMPORAL_PASSWORD && export TEMPORAL_PASSWORD
+   psql -v ON_ERROR_STOP=1 -h <host> -p <port> -U postgres -d <site database> -f deploy/temporal/role.sql
+   unset TEMPORAL_PASSWORD
+   ```
+
+   It makes the role `temporal` (it may log in and make databases, with at most 40 connections).
+
+3. Check that the role cannot reach the site's data: this must answer `f` (false).
+
+   ```sql
+   select has_database_privilege('temporal', '<site database>', 'connect');
+   ```
+
+4. Create the service `cityloom-temporal` on Railway with these variables:
+
+   | Variable         | Value                                     |
+   | ---------------- | ----------------------------------------- |
+   | `POSTGRES_SEEDS` | The Postgres host, on the private network |
+   | `DB_PORT`        | Its port (5432 if unset)                  |
+   | `POSTGRES_USER`  | `temporal`                                |
+   | `POSTGRES_PWD`   | The password of step 2                    |
+
+5. Deploy it with `just deploy-temporal` (needs the Railway CLI, logged in). No workflow deploys it.
+6. After the first start, read its log, and check that the role holds at most 28 connections:
+
+   ```sql
+   select count(*) from pg_stat_activity where usename = 'temporal';
+   ```
+
+### Settings that are fixed, and upgrades
+
+- The image sets `NUM_HISTORY_SHARDS=512`. It is permanent: once the server has started on its databases, it cannot be
+  changed.
+- Upgrade one minor version at a time. Change the two `FROM` tags of `deploy/temporal/Dockerfile` (the server and
+  `admin-tools`, of the same release) and the `temporalio/admin-tools` tag pinned in `scripts/temporal-image-test.sh`,
+  run `just temporal-image-test` (Docker; no CI job runs it), then `just deploy-temporal`. The start script migrates the
+  schema. Dependabot does not watch these tags.
+- Redeploying the server may run the old and the new one at once for a short time. They can then contend for the history
+  shards, and together approach the role's limit of 40 connections. This has not been tested.
+
+### Rotate the role's password
+
+1. As `postgres`, in `psql`, run `\password temporal` and type the new password, again letters and digits only (such as
+   from `openssl rand -hex 32`: a `"` or a `\` stops the server at its start). `psql` sends only its hash, so the
+   password is not in Postgres's log or in your shell's history.
+2. Set `POSTGRES_PWD` on `cityloom-temporal` to the new password and redeploy the service. Do this at once: until then
+   the server cannot open new connections.
+
 ## This documentation
 
 ```sh
