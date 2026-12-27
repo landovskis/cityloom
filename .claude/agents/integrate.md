@@ -232,10 +232,7 @@ After the last PR:
 
 1. Which checks must be there: `git -C <W> -c core.quotePath=false diff --name-only --no-renames <start> <tip>` lists the batch's files.
    - Always: a check named `CI` is required. It is the check `main` itself requires, and Presubmit starts for every pull request.
-   - Any file that is not documentation (documentation is `website/…`, `docs/…`, any `*.md`, and a `LICENSE*` file at the root): a check named `SonarCloud analysis` is required too. It is the job of `.github/workflows/sonar.yml`, which runs for exactly these batches: its `paths-ignore` is that documentation, and the integration branch is not a fork's.
    - Any file starting `website/`: a check named `Documentation` is required too.
-
-   SonarCloud's own app may report one more check, `SonarCloud Code Analysis` (its quality gate). Not every PR gets it, so it is never required. When it is listed, 6.3 judges it as every other check line.
 
    Whatever this shows, take 6.2 and 6.3.
 

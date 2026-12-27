@@ -217,8 +217,8 @@ ne couvre, ce palier et le numéro de son billet.
   sauf le test de connexion et de synchronisation de `account-server.spec.ts`.
 - SonarCloud ne mesure que la couverture des tests sur l’hôte : ni le code propre au wasm, ni les tests dans le
   navigateur, ni `cityloom_api`, `cityloom_store`, `cityloom_worker`, `cityloom_report` ou `cityloom_report_pdf`, que `sonar-project.properties` laisse
-  de côté. Ses nombres sont dans [Couverture de lignes](coverage-matrix.md#couverture-de-lignes). SonarCloud ne bloque
-  pas une fusion.
+  de côté. Ses nombres sont dans [Couverture de lignes](coverage-matrix.md#couverture-de-lignes). Elle n’est mesurée que sur `main`
+  et ne bloque pas une fusion.
 - `CI` est la seule vérification exigée sur `main` : ni SonarCloud ni la vérification Documentation ne le sont.
 - L’archive du niveau de bout en bout est une seule tuile du Plateau. Aucun test ne s’exécute sur les vraies données de
   Montréal, que seul le déploiement produit.
@@ -227,4 +227,4 @@ ne couvre, ce palier et le numéro de son billet.
   se font à la main.
 - Clippy n’est jamais rendu bloquant dans l’intégration continue : seul SonarCloud l’exécute, avec
   `--cap-lints warn`.
-- Une demande de fusion venant d’une bifurcation ou de Dependabot ne reçoit aucune analyse SonarCloud.
+- Aucune demande de fusion ne reçoit d’analyse SonarCloud : ses constats n’apparaissent qu’après la fusion.

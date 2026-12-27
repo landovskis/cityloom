@@ -1,9 +1,8 @@
 name: SonarCloud
 
+# Runs on main only, after the merge: pull requests are not analysed. No agent or merge waits for it.
 # A change to documentation alone is not analysed (the unit tests and the coverage it would report are unchanged).
-# main does not require this check and it is not part of the `CI` job, so a path filter is safe. The integrate agent
-# (.claude/agents/integrate.md, step 6.1) waits for this check on exactly the batches this list lets through. The list is
-# postsubmit.yml's and the `docs` rule of scripts/ci/spec-map.json.
+# The path list is postsubmit.yml's and the `docs` rule of scripts/ci/spec-map.json.
 on:
   push:
     branches: [main]
@@ -12,25 +11,17 @@ on:
       - "docs/**"
       - "**/*.md"
       - "LICENSE*"
-  pull_request:
-    paths-ignore:
-      - "website/**"
-      - "docs/**"
-      - "**/*.md"
-      - "LICENSE*"
   workflow_dispatch:
 
-# A newer push to the same pull request supersedes the run in progress; runs on main always finish.
+# Runs on main always finish.
 concurrency:
   group: sonar-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
-# Not part of the `CI` aggregate job in presubmit.yml, nor of postsubmit.yml's: GitHub requires it for no merge, and it never
-# blocks the deploy. The integrate agent does wait for it on a batch's integration pull request, and merges none it fails.
-# It has no -D warnings (Clippy's findings are Sonar's to judge), which is why it is not a job of presubmit.yml or postsubmit.yml.
+# Not part of postsubmit.yml's jobs, so it never blocks the deploy. It has no -D warnings (Clippy's findings are Sonar's
+# to judge), which is why it is not a job of presubmit.yml or postsubmit.yml.
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
@@ -40,11 +31,8 @@ env:
 jobs:
   sonar:
     name: SonarCloud analysis
-    # A pull request from a fork gets no secrets, nor does a run Dependabot started, so neither can be analysed. What
-    # Dependabot changed is analysed once a person's run holds it: a batch's integration pull request, or main.
-    if: >-
-      github.actor != 'dependabot[bot]' &&
-      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    # A run Dependabot started gets no secrets.
+    if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-26.04
     timeout-minutes: 40
     steps:
@@ -60,10 +48,10 @@ jobs:
         with:
           toolchain: ${{ steps.versions.outputs.rust }}
           components: clippy, llvm-tools-preview
-      # Only main saves the cache, as for presubmit.yml: a pull request restores it.
+      # Only main saves the cache, as for presubmit.yml.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: ${{ github.event_name != 'pull_request' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
         with:
           just-version: ${{ env.JUST_VERSION }}

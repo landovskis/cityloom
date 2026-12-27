@@ -57,7 +57,7 @@ holds (`--nocache_test_results`), and it saves the Bazel cache that presubmit re
 toolchain image for instance, builds everything and takes much longer. `.github/workflows/bazel.yml`, also run on each push to `main`, checks that the
 two build and run the same tests and features, since Cargo still builds what ships; the deploy does not wait for it.
 
-Only runs on main save compiled dependencies, Bazel's and Cargo's; a pull request, its SonarCloud analysis included,
+Only runs on main save compiled dependencies, Bazel's and Cargo's; a pull request
 just reuses them. A pull request that changes a dependency therefore compiles it again at each push, which is quicker
 than saving it, and its copies would push main's out of the space GitHub gives the repository.
 
@@ -109,10 +109,14 @@ version check and the deploys run on the runner itself.
 
 ## SonarCloud
 
-`.github/workflows/sonar.yml` runs on pull requests and on `main`, but not for a change to
-documentation alone. It runs
+`.github/workflows/sonar.yml` runs on `main`, after the merge, but not for a change to documentation
+alone. It does not run on pull requests. It runs
 `just sonar-reports`: coverage from the host tests (without `cityloom_api`, `cityloom_store` and `cityloom_worker`) and Clippy's findings with
 `--cap-lints warn`. It has no `-D warnings`.
+
+## CodeQL
+
+`.github/workflows/codeql.yml` runs on `main`, after the merge, and once a week. It does not run on pull requests.
 
 ## What must pass before a merge
 
@@ -120,13 +124,6 @@ documentation alone. It runs
   It is the one check `main` requires: the repository's `Main` ruleset refuses a merge without it, or from a branch that
   is not up to date with `main`, and nobody bypasses it. Presubmit starts for every pull request for that reason: one
   that did not start it could never merge.
-- **SonarCloud.** It is not part of `CI`, and GitHub requires it for no merge. The integrate agent
-  (`.claude/agents/integrate.md`) waits for the `SonarCloud analysis` check on a batch's integration pull request whenever
-  the workflow runs for it (a change beyond documentation), and merges no batch on which it fails. SonarCloud's own
-  `SonarCloud Code Analysis` check, its quality gate, is not on every pull request: the integrate agent does not wait for
-  one, and when one is listed, its failure stops the batch too. The merge agent (`.claude/agents/merge.md`) still
-  requires no open issue and no hotspot on the pull request, and the quality gate `OK`. The gate's other conditions are
-  coverage of new code of at least 80 % and duplication of at most 3 %.
 - **The version.** The batch that merges a pull request raises the version in `crates/cityloom_editor/Cargo.toml`. A
   change made only of documentation and CI configuration (`CI_CONFIGURATION` in `ci_changes.py`: `.github/**`,
   `scripts/ci/**`, `scripts/check-version.sh`, `.claude/**`) needs no release, and the job is
