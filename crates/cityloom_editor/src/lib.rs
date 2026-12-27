@@ -740,14 +740,15 @@ mod across;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cityloom_plugin::Category;
+    use cityloom_plugin::{Category, Page};
     use shared::i18n::Locale;
     use shared::ports::test_ports_with_page;
 
     #[test]
     fn a_plugin_of_another_category_is_heard_with_no_change_to_the_core() {
         let words = shared::i18n::Resources { en: "stand-in-hello = Hello\n", fr: "stand-in-hello = Bonjour\n" };
-        let stand_in = Plugin { id: "stand-in", category: Category::Transit, words };
+        let page = Page { file: "stand-in.html", map: None };
+        let stand_in = Plugin { id: "stand-in", category: Category::Transit, words, page };
         let plugins: Vec<Plugin> = PLUGINS.iter().copied().chain([stand_in]).collect();
         let said = |locale| i18n_with(locale, &plugins).tr_now("stand-in-hello", &shared::i18n::Args::new());
         assert_eq!((said(Locale::En), said(Locale::FrCa)), ("Hello".into(), "Bonjour".into()));
@@ -757,6 +758,12 @@ mod tests {
     fn street_and_junction_are_the_streets_plugins() {
         let held: Vec<_> = PLUGINS.iter().map(|p| (p.id, p.category)).collect();
         assert_eq!(held, [("street", Category::Streets), ("junction", Category::Streets)]);
+    }
+
+    #[test]
+    fn the_street_and_junction_pages_are_their_plugins() {
+        let held: Vec<_> = PLUGINS.iter().map(|p| (p.id, p.page.file, p.page.map)).collect();
+        assert_eq!(held, [("street", "street.html", None), ("junction", "intersection.html", None)]);
     }
 
     #[test]
