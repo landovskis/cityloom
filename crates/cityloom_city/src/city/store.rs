@@ -958,7 +958,6 @@ mod tests {
             Control, Direction, Edge, Junction, Lane, LaneKind, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone,
         };
         let node = |id: u32, x_m, junction| Junction {
-            buses: Vec::new(),
             id: NodeId(id),
             provenance: Provenance::of_nodes([NodeRef::new(id as i64)]),
             position: Point::new(x_m, 0.0),
@@ -968,13 +967,11 @@ mod tests {
         let lane =
             |kind, way| Lane { tracks: Vec::new(), ways: Vec::new(), kind, direction: way, width_m: 3.0, buffer_type: None, windows: vec![], shape: vec![] };
         Network {
-            bus_routes: Vec::new(),
             ways: Vec::new(),
             left_hand: false,
             corridors: vec![],
             junctions: vec![node(1, 0.0, false), node(2, 100.0, false)],
             roads: vec![Road {
-                buses: Vec::new(),
                 edge: Edge { id: RoadId(1), from: NodeId(1), to: NodeId(2) },
                 provenance: Provenance::of_ways([WayRef::new(7)]),
                 against: Vec::new(),

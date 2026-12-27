@@ -20,15 +20,15 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::document::{Document, Relation, Way};
 use super::merge::nearest;
-use crate::importer::{BusRoute, BusUse, Direction, Network, NodeId, Point, Road};
+use crate::importer::{BusRoute, BusRoutes, BusUse, Direction, Network, NodeId, Point, Road};
 use crate::osm::{MemberKind, NodeID, WayID};
 
 /// Two streets whose distances from a stretch differ by no more than this are as near, in metres.
 const ALIKE_M: f64 = 0.1;
 
-/// Keeps on each road and junction of `net` the bus routes of `doc` that use it, and in the network each route used.
-/// Run once the roads are as they stay.
-pub fn read_routes(net: &mut Network, doc: &Document) {
+/// The bus routes of `doc` that use a road or junction of `net`, and which each uses. Run once the roads are as they
+/// stay.
+pub fn read_routes(net: &Network, doc: &Document) -> BusRoutes {
     let streets = Streets::of(net, doc);
     let masters = masters_of(doc);
     let mut routes = Vec::new();
@@ -72,13 +72,12 @@ pub fn read_routes(net: &mut Network, doc: &Document) {
             });
         }
     }
-    for (road, uses) in on_roads {
-        net.roads[road].buses = uses.into_iter().map(|(route, travels)| BusUse { route, travel: both(&travels) }).collect();
+    let uses = |uses: BTreeMap<i64, Vec<Option<Direction>>>| uses.into_iter().map(|(route, travels)| BusUse { route, travel: both(&travels) }).collect();
+    BusRoutes {
+        routes,
+        roads: on_roads.into_iter().map(|(road, of)| (net.roads[road].edge.id, uses(of))).collect(),
+        junctions: at_junctions.into_iter().map(|(junction, routes)| (net.junctions[junction].id, routes)).collect(),
     }
-    for (junction, routes) in at_junctions {
-        net.junctions[junction].buses = routes;
-    }
-    net.bus_routes = routes;
 }
 
 /// The route master of each route that has one; of two, the first by id.

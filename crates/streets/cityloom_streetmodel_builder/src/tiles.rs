@@ -266,27 +266,28 @@ pub fn run(p: &Progress, job: &TilesJob) -> Result<(), StepError> {
     })?;
     let roads = keep_roads(p, job.osmium, &metro, job.work, true)?;
 
-    let (network, frame) = p.step("import", |s| {
+    let (network, frame, routes) = p.step("import", |s| {
         // the importer takes the file's bytes; they go once it has read them
         let osm = fs::read(&roads).map_err(|e| StepError::new([format!("cannot read {}: {e}", roads.display())]))?;
-        let (network, frame) = crate::importer::import_whole(&osm).map_err(|e| StepError::new([format!("cannot import {}: {e}", roads.display())]))?;
-        let missing: u32 = network.bus_routes.iter().map(|route| route.missing).sum();
+        let (network, frame, routes) =
+            crate::importer::import_with_routes(&osm).map_err(|e| StepError::new([format!("cannot import {}: {e}", roads.display())]))?;
+        let missing: u32 = routes.routes.iter().map(|route| route.missing).sum();
         let detail = format!(
             "{} roads, {} junctions, {} bus routes ({} of their ways on no street)",
             thousands(network.roads.len()),
             thousands(network.junctions.len()),
-            thousands(network.bus_routes.len()),
+            thousands(routes.routes.len()),
             thousands(missing as usize),
         );
         s.update(None, Some(&detail), None);
-        Ok((network, frame))
+        Ok((network, frame, routes))
     })?;
     let named = p.step("tiles", |s| {
         for old in tile_files(job.out)? {
             fs::remove_file(old)?;
         }
         fs::create_dir_all(job.out)?;
-        let tiles = network_tiles::cut(&network, &frame, &job.grid, &job.margin);
+        let tiles = network_tiles::cut(&network, &routes, &frame, &job.grid, &job.margin);
         // the tiles hold all of the network they need, so it goes before they are written
         drop(network);
         let named = network_tiles::write(job.out, &tiles)?;

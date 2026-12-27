@@ -7,7 +7,6 @@
 //!
 //! Positions in the network are metres from the south-west corner of the data: `x` east, `y` north.
 
-mod bus;
 pub mod catalogue;
 mod corridor;
 mod cut;
@@ -26,7 +25,6 @@ mod road_type;
 pub mod street;
 mod zone;
 
-pub use bus::{BusRoute, BusUse};
 pub use corridor::{Corridor, UserClass};
 pub use cut::NetworkTile;
 pub use frame::Frame;

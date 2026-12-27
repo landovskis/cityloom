@@ -462,7 +462,6 @@ mod tests {
 
     fn road(refs: Vec<WayRef>, against: Vec<u32>) -> Road {
         Road {
-            buses: Vec::new(),
             edge: Edge { id: RoadId(1), from: NodeId(1), to: NodeId(2) },
             provenance: Provenance::of_ways(refs),
             against,

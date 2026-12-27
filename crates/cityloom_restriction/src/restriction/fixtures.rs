@@ -16,7 +16,6 @@ use crate::shared::ports::Storage;
 /// One street of two driving lanes that bends: east for 80 m, then north-east to 100 m east and 50 m north.
 pub fn bent_network() -> Network {
     let node = |id: u32, x_m, y_m| Junction {
-        buses: Vec::new(),
         id: NodeId(id),
         provenance: Provenance::of_nodes([NodeRef::new(id as i64)]),
         position: Point::new(x_m, y_m),
@@ -34,13 +33,11 @@ pub fn bent_network() -> Network {
         shape: vec![],
     };
     Network {
-        bus_routes: Vec::new(),
         ways: Vec::new(),
         left_hand: false,
         corridors: vec![],
         junctions: vec![node(1, 0.0, 0.0), node(2, 100.0, 50.0)],
         roads: vec![Road {
-            buses: Vec::new(),
             edge: Edge { id: RoadId(1), from: NodeId(1), to: NodeId(2) },
             provenance: Provenance::of_ways([WayRef::new(7)]),
             against: Vec::new(),

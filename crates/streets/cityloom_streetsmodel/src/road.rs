@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{BusUse, Direction, Edge, Lane, LaneKind, OsmRef, Point, Provenance, RoadType, Street, Zone};
+use crate::{Direction, Edge, Lane, LaneKind, OsmRef, Point, Provenance, RoadType, Street, Zone};
 
 /// A road of the network, by its id in it. Not an OSM way: see `WayRef`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -26,9 +26,6 @@ pub struct Road {
     /// The road divided lengthways, in order from `edge.from`: at least one, the first starting at 0 and each one
     /// after further along than the one before. A road made from one OSM way has one.
     pub zones: Vec<Zone>,
-    /// The bus routes that run along it, each once, in order of route id.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub buses: Vec<BusUse>,
     /// The road's centre line.
     pub points: Vec<Point>,
 }
@@ -122,7 +119,6 @@ mod tests {
 
     fn road_of(zones: Vec<Zone>) -> Road {
         Road {
-            buses: Vec::new(),
             edge: Edge { id: RoadId(1), from: NodeId(1), to: NodeId(2) },
             provenance: Provenance::of_ways([WayRef::with_version(5, 49), WayRef::new(7)]),
             against: Vec::new(),

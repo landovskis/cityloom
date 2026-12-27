@@ -15,6 +15,7 @@ mod routes;
 mod signs;
 
 pub use cityloom_streetsmodel::*;
+pub use cityloom_transitmodel::{BusRoute, BusRoutes, BusUse, TransitTile};
 use graph::{Graph, NodeNo};
 use lanes::{Kind, WayLane};
 use std::collections::{BTreeMap, HashSet};
@@ -29,6 +30,11 @@ pub fn import(osm: &[u8]) -> Result<Network, String> {
 
 /// The same, with the frame its positions are in: the box of the data, whose south-west corner is the network's origin.
 pub fn import_whole(osm: &[u8]) -> Result<(Network, Frame), String> {
+    import_with_routes(osm).map(|(network, frame, _)| (network, frame))
+}
+
+/// The same, with the bus routes on the network's streets and junctions.
+pub fn import_with_routes(osm: &[u8]) -> Result<(Network, Frame, BusRoutes), String> {
     let mut doc = Document::read(osm)?;
     let left_hand = is_left_hand(&doc);
     let sources = prepare_ways(&mut doc);
@@ -41,7 +47,7 @@ pub fn import_whole(osm: &[u8]) -> Result<(Network, Frame), String> {
     // which streets stop, now that the roads a junction's control names are the ones that stay
     signs::read_signs(&mut network, &doc, height);
     // the bus routes, which name their ways and are kept on the roads that are left
-    routes::read_routes(&mut network, &doc);
+    let bus_routes = routes::read_routes(&network, &doc);
     // merging changes a road's lanes, so their shapes are laid out last
     network.roads.iter_mut().for_each(Road::lay_out_lanes);
     // and the corridors, which name the roads that are left
@@ -49,7 +55,7 @@ pub fn import_whole(osm: &[u8]) -> Result<(Network, Frame), String> {
     // the tags of the ways the roads and their lanes were read from, as OSM has them
     network.ways = sources.ways.into_values().collect();
     network.keep_used_ways();
-    Ok((network, frame_of(&doc.bounds)))
+    Ok((network, frame_of(&doc.bounds), bus_routes))
 }
 
 /// The box the network's positions are in, as a frame.
@@ -422,7 +428,6 @@ fn convert(graph: &Graph, height: f64, doc: &Document, tracks: &BTreeMap<(i64, &
     let mut net = Network { left_hand: graph.left_hand, ..Network::default() };
     for j in graph.junctions.values() {
         net.junctions.push(Junction {
-            buses: Vec::new(),
             id: node_id(j.id),
             provenance: Provenance::of_nodes(j.nodes.iter().map(|n| NodeRef { id: n.0, version: doc.nodes.get(n).and_then(|node| node.version) })),
             position: point(&j.place),
@@ -458,7 +463,6 @@ fn convert(graph: &Graph, height: f64, doc: &Document, tracks: &BTreeMap<(i64, &
         };
         let lanes = join_two_way_bike_lanes(r.lanes.iter().map(lane).collect());
         net.roads.push(Road {
-            buses: Vec::new(),
             edge: Edge { id: RoadId(r.id.0 as u32), from: node_id(r.from), to: node_id(r.to) },
             provenance: Provenance::of_ways(r.ways.iter().map(|w| WayRef { id: w.0, version: doc.ways.get(w).and_then(|way| way.version) })),
             against: runs.iter().enumerate().filter(|(_, (_, against))| *against).map(|(i, _)| i as u32).collect(),
@@ -581,14 +585,7 @@ mod tests {
 
     /// A node that is not a junction, with no control.
     fn plain_node(id: u32, x_m: f64, y_m: f64) -> Junction {
-        Junction {
-            buses: Vec::new(),
-            id: NodeId(id),
-            provenance: Provenance::default(),
-            position: Point::new(x_m, y_m),
-            junction: false,
-            control: Control::None,
-        }
+        Junction { id: NodeId(id), provenance: Provenance::default(), position: Point::new(x_m, y_m), junction: false, control: Control::None }
     }
 
     fn street(id: u32, name: &str, from: u32, to: u32, points: &[(f64, f64)], lanes: &[Direction]) -> Road {
@@ -603,7 +600,6 @@ mod tests {
             shape: vec![],
         };
         Road {
-            buses: Vec::new(),
             edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
             provenance: Provenance::of_ways([WayRef::new(id as i64)]),
             against: Vec::new(),
@@ -622,7 +618,6 @@ mod tests {
         // merge folds 5 into 1.
         use Direction::*;
         let mut net = Network {
-            bus_routes: Vec::new(),
             ways: Vec::new(),
             left_hand: false,
             corridors: vec![],

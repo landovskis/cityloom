@@ -9,6 +9,7 @@ use std::fs;
 use std::path::Path;
 
 use cityloom_streetsmodel::{Frame, Network, NetworkTile, NodeId};
+use cityloom_transitmodel::{BusRoutes, TransitTile};
 use sha2::{Digest, Sha256};
 
 use crate::metro_index::{Grid, short_checksum};
@@ -40,7 +41,7 @@ fn span(from: f64, to: f64, origin: f64, size: f64, margin: f64, count: u16) -> 
 }
 
 /// The tiles of the grid that hold a road, `x` outer and `y` inner; each tile's frame is `frame`, the whole area's.
-pub fn cut(network: &Network, frame: &Frame, grid: &Grid, margin: &Margin) -> Vec<(u16, u16, NetworkTile)> {
+pub fn cut(network: &Network, routes: &BusRoutes, frame: &Frame, grid: &Grid, margin: &Margin) -> Vec<(u16, u16, TransitTile)> {
     let (width_m, height_m) = (frame.width_m(), frame.height_m());
     // Which roads each tile's box may hold, in the network's order: a road is looked at for the few tiles its own
     // box comes near, not for every tile.
@@ -79,9 +80,8 @@ pub fn cut(network: &Network, frame: &Frame, grid: &Grid, margin: &Margin) -> Ve
                 roads.iter().flat_map(|&i| [network.roads[i].edge.from, network.roads[i].edge.to]).filter_map(|id| junction_at.get(&id).copied()).collect();
             junctions.sort_unstable();
             junctions.dedup();
-            // without the ways and bus routes, which the tile takes from the whole network once it knows what it holds
+            // without the ways, which the tile takes from the whole network once it knows its roads
             let near = Network {
-                bus_routes: Vec::new(),
                 ways: Vec::new(),
                 left_hand: network.left_hand,
                 junctions: junctions.iter().map(|&i| network.junctions[i].clone()).collect(),
@@ -90,9 +90,9 @@ pub fn cut(network: &Network, frame: &Frame, grid: &Grid, margin: &Margin) -> Ve
             };
             let mut held = near.reaching(frame, &rect(grid, margin, x, y));
             held.ways = network.ways_for(&held.roads);
-            held.bus_routes = network.bus_routes_for(&held.roads, &held.junctions);
             if !held.roads.is_empty() {
-                tiles.push((x, y, NetworkTile { frame: *frame, network: held }));
+                let bus_routes = routes.within(&held, &Default::default());
+                tiles.push((x, y, TransitTile { tile: NetworkTile { frame: *frame, network: held }, bus_routes }));
             }
         }
     }
@@ -101,7 +101,7 @@ pub fn cut(network: &Network, frame: &Frame, grid: &Grid, margin: &Margin) -> Ve
 
 /// Writes each tile to `out/<x>_<y>.json`, compact, one at a time; returns each tile's name and short checksum, in
 /// the tiles' order, as `index_json` takes them.
-pub fn write(out: &Path, tiles: &[(u16, u16, NetworkTile)]) -> Result<Vec<(String, String)>, StepError> {
+pub fn write(out: &Path, tiles: &[(u16, u16, TransitTile)]) -> Result<Vec<(String, String)>, StepError> {
     let mut named = Vec::with_capacity(tiles.len());
     for (x, y, tile) in tiles {
         let name = format!("{x}_{y}");
@@ -140,7 +140,6 @@ mod tests {
 
     fn junction(id: u32, p: Point) -> Junction {
         Junction {
-            buses: Vec::new(),
             id: NodeId(id),
             provenance: Provenance::of_nodes([NodeRef::with_version(1000 + i64::from(id), 1)]),
             position: p,
@@ -161,7 +160,6 @@ mod tests {
             shape: vec![],
         };
         Road {
-            buses: Vec::new(),
             edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
             provenance: Provenance::of_ways([WayRef::with_version(500 + i64::from(id), 1)]),
             against: Vec::new(),
@@ -178,7 +176,6 @@ mod tests {
         let (a, b) = (at(-73.59, 45.505), at(-73.585, 45.505));
         let (c, d) = (at(-73.578, 45.506), at(-73.570, 45.506));
         Network {
-            bus_routes: Vec::new(),
             ways: Vec::new(),
             left_hand: false,
             junctions: vec![junction(1, a), junction(2, b), junction(3, c), junction(4, d)],
@@ -187,24 +184,24 @@ mod tests {
         }
     }
 
-    fn ids(tile: &NetworkTile) -> (Vec<u32>, Vec<u32>) {
-        (tile.network.roads.iter().map(|r| r.edge.id.0).collect(), tile.network.junctions.iter().map(|j| j.id.0).collect())
+    fn ids(tile: &TransitTile) -> (Vec<u32>, Vec<u32>) {
+        (tile.tile.network.roads.iter().map(|r| r.edge.id.0).collect(), tile.tile.network.junctions.iter().map(|j| j.id.0).collect())
     }
 
     #[test]
     fn a_road_is_in_every_tile_whose_widened_core_it_reaches_and_empty_tiles_are_left_out() {
         let whole = network();
-        let tiles = cut(&whole, &frame(), &small_grid(), &MARGIN);
+        let tiles = cut(&whole, &BusRoutes::default(), &frame(), &small_grid(), &MARGIN);
         let at: Vec<(u16, u16)> = tiles.iter().map(|(x, y, _)| (*x, *y)).collect();
         assert_eq!(at, [(0, 0), (1, 0)]);
         assert_eq!(ids(&tiles[0].2), (vec![1, 2], vec![1, 2, 3, 4]));
         assert_eq!(ids(&tiles[1].2), (vec![2], vec![3, 4]));
         // the same road, the same ids, the whole area's positions
-        assert_eq!(tiles[0].2.network.roads[1], whole.roads[1]);
-        assert_eq!(tiles[1].2.network.roads[0], whole.roads[1]);
+        assert_eq!(tiles[0].2.tile.network.roads[1], whole.roads[1]);
+        assert_eq!(tiles[1].2.tile.network.roads[0], whole.roads[1]);
         for (_, _, tile) in &tiles {
-            assert_eq!(tile.frame, frame());
-            assert!(tile.network.corridors.is_empty());
+            assert_eq!(tile.tile.frame, frame());
+            assert!(tile.tile.network.corridors.is_empty());
         }
     }
 
@@ -215,37 +212,29 @@ mod tests {
             .into_iter()
             .map(|id| cityloom_streetsmodel::SourceWay { id, version: Some(1), tags: [("highway".to_string(), "residential".to_string())].into() })
             .collect();
-        let tiles = cut(&whole, &frame(), &small_grid(), &MARGIN);
-        let ways = |tile: &NetworkTile| tile.network.ways.iter().map(|w| w.id).collect::<Vec<_>>();
+        let tiles = cut(&whole, &BusRoutes::default(), &frame(), &small_grid(), &MARGIN);
+        let ways = |tile: &TransitTile| tile.tile.network.ways.iter().map(|w| w.id).collect::<Vec<_>>();
         assert_eq!((ways(&tiles[0].2), ways(&tiles[1].2)), (vec![501, 502], vec![502]));
     }
 
     #[test]
-    fn a_tile_keeps_the_bus_routes_of_what_it_holds_and_the_tiles_together_those_of_the_whole() {
-        let mut whole = network();
-        whole.bus_routes = [7, 8, 9]
-            .into_iter()
-            .map(|id| cityloom_streetsmodel::BusRoute {
-                id,
-                reference: Some(id.to_string()),
-                name: None,
-                operator: None,
-                destination: None,
-                missing: 0,
-                gaps: 0,
-            })
-            .collect();
-        // route 7 on road 1 (tile 0_0 alone), route 8 on road 2 (both), route 9 at junction 4 (both)
-        whole.roads[0].buses = vec![cityloom_streetsmodel::BusUse { route: 7, travel: Some(Direction::Forward) }];
-        whole.roads[1].buses = vec![cityloom_streetsmodel::BusUse { route: 8, travel: None }];
-        whole.junctions[3].buses = vec![9];
-        let tiles = cut(&whole, &frame(), &small_grid(), &MARGIN);
-        let routes = |network: &Network| network.bus_routes.iter().map(|r| r.id).collect::<Vec<_>>();
-        assert_eq!((routes(&tiles[0].2.network), routes(&tiles[1].2.network)), (vec![7, 8, 9], vec![8, 9]));
-        // the second tile first, so route 7 comes in after the others
-        let mut together = tiles[1].2.network.clone();
-        together.absorb(&tiles[0].2.network);
-        assert_eq!(together.bus_routes, whole.bus_routes);
+    fn a_tile_carries_the_bus_routes_of_what_it_holds() {
+        // route 7 on road 1 (tile 0_0 alone), route 8 on road 2 (both)
+        let routes = BusRoutes {
+            routes: [7, 8]
+                .into_iter()
+                .map(|id| cityloom_transitmodel::BusRoute { id, reference: None, name: None, operator: None, destination: None, missing: 0, gaps: 0 })
+                .collect(),
+            roads: [
+                (RoadId(1), vec![cityloom_transitmodel::BusUse { route: 7, travel: None }]),
+                (RoadId(2), vec![cityloom_transitmodel::BusUse { route: 8, travel: None }]),
+            ]
+            .into(),
+            junctions: Default::default(),
+        };
+        let tiles = cut(&network(), &routes, &frame(), &small_grid(), &MARGIN);
+        let ids = |tile: &TransitTile| tile.bus_routes.routes.iter().map(|r| r.id).collect::<Vec<_>>();
+        assert_eq!((ids(&tiles[0].2), ids(&tiles[1].2)), (vec![7, 8], vec![8]));
     }
 
     #[test]
@@ -253,14 +242,13 @@ mod tests {
         // 300 m east of tile 0_0's core (its margin is about 500 m) and inside 1_0's core
         let (a, b) = (at(-73.5705, 45.51), at(-73.5700, 45.51));
         let whole = Network {
-            bus_routes: Vec::new(),
             ways: Vec::new(),
             left_hand: false,
             junctions: vec![junction(1, a), junction(2, b)],
             roads: vec![road(7, 1, 2, &[a, b])],
             corridors: vec![],
         };
-        let at: Vec<(u16, u16)> = cut(&whole, &frame(), &small_grid(), &MARGIN).iter().map(|(x, y, _)| (*x, *y)).collect();
+        let at: Vec<(u16, u16)> = cut(&whole, &BusRoutes::default(), &frame(), &small_grid(), &MARGIN).iter().map(|(x, y, _)| (*x, *y)).collect();
         assert_eq!(at, [(0, 0), (1, 0)]);
     }
 
@@ -269,14 +257,15 @@ mod tests {
         // 300 m east of tile 0_0's core and inside 1_0's core: within a margin of 500 m, past one of 80 m
         let (a, b) = (at(-73.5705, 45.51), at(-73.5700, 45.51));
         let whole = Network {
-            bus_routes: Vec::new(),
             ways: Vec::new(),
             left_hand: false,
             junctions: vec![junction(1, a), junction(2, b)],
             roads: vec![road(7, 1, 2, &[a, b])],
             corridors: vec![],
         };
-        let holding = |margin: &Margin| -> Vec<(u16, u16)> { cut(&whole, &frame(), &small_grid(), margin).iter().map(|(x, y, _)| (*x, *y)).collect() };
+        let holding = |margin: &Margin| -> Vec<(u16, u16)> {
+            cut(&whole, &BusRoutes::default(), &frame(), &small_grid(), margin).iter().map(|(x, y, _)| (*x, *y)).collect()
+        };
         assert_eq!(holding(&MARGIN), [(0, 0), (1, 0)]);
         assert_eq!(holding(&Margin { lon: 0.001, lat: 0.001 }), [(1, 0)]);
     }
@@ -286,13 +275,13 @@ mod tests {
         let osm = fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/importer/data/plateau.osm")).unwrap();
         let (whole, frame) = crate::importer::import_whole(&osm).unwrap();
         let grid = Grid { lon0: -74.4, lat0: 45.2, dlon: 0.0257, dlat: 0.018, nx: 51, ny: 34 };
-        let tiles = cut(&whole, &frame, &grid, &MARGIN);
+        let tiles = cut(&whole, &BusRoutes::default(), &frame, &grid, &MARGIN);
         let mut expected = Vec::new();
         for x in 0..grid.nx {
             for y in 0..grid.ny {
                 let held = whole.reaching(&frame, &rect(&grid, &MARGIN, x, y));
                 if !held.roads.is_empty() {
-                    expected.push((x, y, NetworkTile { frame, network: held }));
+                    expected.push((x, y, TransitTile { tile: NetworkTile { frame, network: held }, bus_routes: BusRoutes::default() }));
                 }
             }
         }
@@ -302,7 +291,7 @@ mod tests {
 
     #[test]
     fn written_tiles_parse_back_and_their_checksums_are_the_files() {
-        let tiles = cut(&network(), &frame(), &small_grid(), &MARGIN);
+        let tiles = cut(&network(), &BusRoutes::default(), &frame(), &small_grid(), &MARGIN);
         let dir = tempfile::tempdir().unwrap();
         let named = write(dir.path(), &tiles).unwrap();
         let names: Vec<&str> = named.iter().map(|(n, _)| n.as_str()).collect();
@@ -311,7 +300,7 @@ mod tests {
             let bytes = fs::read(dir.path().join(format!("{name}.json"))).unwrap();
             let digest: [u8; 32] = Sha256::digest(&bytes).into();
             assert_eq!(*sum, short_checksum(&digest));
-            assert_eq!(serde_json::from_slice::<NetworkTile>(&bytes).unwrap(), *tile);
+            assert_eq!(serde_json::from_slice::<TransitTile>(&bytes).unwrap(), *tile);
             assert!(!bytes.contains(&b'\n'), "compact JSON");
         }
         let index = index_json(&small_grid(), &named);
@@ -320,7 +309,7 @@ mod tests {
 
     #[test]
     fn writing_twice_gives_the_same_bytes() {
-        let tiles = cut(&network(), &frame(), &small_grid(), &MARGIN);
+        let tiles = cut(&network(), &BusRoutes::default(), &frame(), &small_grid(), &MARGIN);
         let (one, two) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         assert_eq!(write(one.path(), &tiles).unwrap(), write(two.path(), &tiles).unwrap());
         for name in ["0_0", "1_0"] {

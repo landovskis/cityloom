@@ -266,7 +266,6 @@ fn joined(a: &Road, b: &Road) -> Road {
     provenance.extend(b.provenance.clone());
     let against = a.against.iter().copied().chain(b_here.against.iter().map(|w| w + shift)).collect();
     Road {
-        buses: Vec::new(),
         edge: a.edge,
         provenance,
         against,
@@ -367,7 +366,6 @@ mod tests {
 
     fn node(id: u32, x_m: f64, y_m: f64) -> Junction {
         Junction {
-            buses: Vec::new(),
             id: NodeId(id),
             provenance: Provenance::of_nodes([NodeRef::with_version(id as i64, id as i32 + 100)]),
             position: Point::new(x_m, y_m),
@@ -391,7 +389,6 @@ mod tests {
     /// A one-way carriageway of two lanes, with a sidewalk on its right: lanes left to right as seen along the road.
     fn oneway(id: u32, name: &str, from: u32, to: u32, points: Vec<Point>) -> Road {
         Road {
-            buses: Vec::new(),
             edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
             provenance: Provenance::of_ways([WayRef::with_version(id as i64 * 10, id as i32 + 50)]),
             against: Vec::new(),
@@ -413,7 +410,6 @@ mod tests {
         west.points = vec![Point::new(300.0, 0.0), Point::new(150.0, 10.0), Point::new(0.0, 0.0)];
         let east = oneway(1, "Boulevard", 1, 2, vec![Point::new(0.0, 0.0), Point::new(150.0, -10.0), Point::new(300.0, 0.0)]);
         let cross = |id: u32, from: u32, to: u32, y| Road {
-            buses: Vec::new(),
             edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
             provenance: Provenance::of_ways([WayRef::new(id as i64)]),
             against: Vec::new(),
@@ -423,7 +419,6 @@ mod tests {
             points: vec![Point::new(0.0, 0.0), Point::new(0.0, y)],
         };
         Network {
-            bus_routes: Vec::new(),
             ways: Vec::new(),
             left_hand: false,
             corridors: vec![],
@@ -444,7 +439,6 @@ mod tests {
     /// each half; at its east end a street 6 m wide goes on to the east, and one crosses between the halves.
     fn between_halves() -> Network {
         let street = |id: u32, from: u32, to: u32, points: Vec<Point>| Road {
-            buses: Vec::new(),
             edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
             provenance: Provenance::of_ways([WayRef::new(id as i64)]),
             against: Vec::new(),
@@ -454,7 +448,6 @@ mod tests {
             points,
         };
         Network {
-            bus_routes: Vec::new(),
             ways: Vec::new(),
             left_hand: false,
             corridors: vec![],
@@ -566,7 +559,6 @@ mod tests {
         net.roads.iter_mut().find(|r| r.edge.id == RoadId(2)).unwrap().points = vec![Point::new(300.0, 20.0), Point::new(150.0, 30.0), Point::new(0.0, 20.0)];
         net.roads.iter_mut().find(|r| r.edge.id == RoadId(1)).unwrap().points = vec![Point::new(0.0, 0.0), Point::new(150.0, -10.0), Point::new(300.0, 0.0)];
         net.roads.push(Road {
-            buses: Vec::new(),
             edge: Edge { id: RoadId(9), from: NodeId(1), to: NodeId(5) },
             provenance: Provenance::of_ways([WayRef::new(9)]),
             against: Vec::new(),

@@ -42,10 +42,6 @@ erDiagram
   Network ||--o{ Road : "roads"
   Network ||--o{ Corridor : "corridors (kept only when there are some)"
   Network ||--o{ SourceWay : "ways (the OSM ways read, in order of id)"
-  Network ||--o{ BusRoute : "bus_routes (OSM route relations, in order of id)"
-  Road ||--o{ BusUse : "buses"
-  BusUse }o--|| BusRoute : "route"
-  Junction }o--o{ BusRoute : "buses"
   Road ||--|| Edge : "edge"
   Edge }o--|| Junction : "from"
   Edge }o--|| Junction : "to"
@@ -105,19 +101,6 @@ erDiagram
   Corridor {
     UserClass user
   }
-  BusRoute {
-    i64 id "an OSM relation"
-    string ref "optional"
-    string name "optional"
-    string operator "optional"
-    string to "optional, where it goes"
-    u32 missing "ways on no street"
-    u32 gaps "ways that do not join the one before"
-  }
-  BusUse {
-    i64 route "BusRoute id"
-    Direction travel "optional"
-  }
   OsmRef {
     i64 id "a way or a node"
     i32 version "optional"
@@ -155,14 +138,6 @@ erDiagram
   run past midnight.
 - `Corridor` (`corridor.rs`): the roads that serve one class of user (pedestrian, cyclist, transit or driver), joined
   end to end. `Network::derive_corridors` makes them.
-- `BusRoute` and `BusUse` (`bus.rs`): a bus route is one OpenStreetMap relation (`type=route`, `route=bus`), so each
-  way a line runs is usually a route of its own; `ref`, `name` and `operator` come from its route master where it has
-  none of its own. A road's `buses` say which routes drive it and, only where a relation of the current scheme
-  (`public_transport:version=2`) tells and no one-way street shows its order to be wrong, which way; a junction's say which routes pass it. `missing` counts the route's
-  ways that are on no street of the area imported, and `gaps` how often one does not join the way listed before it;
-  nothing is filled in. A tile or a place cut from a network keeps the routes of what it holds. None has a timetable. A
-  network made before them has none. A place imported on its own from its file of roads, which holds no relations, has
-  none either.
 - `Provenance` (`provenance.rs`): the OpenStreetMap things a road or a junction was made from. Each `OsmRef` is a way
   (`WayRef`) or a node (`NodeRef`), with its OSM `id` and the `version` it had when the data was read, when that is
   known (`osm.rs`). A road's are ways and a junction's are nodes; the key an edit is kept under comes from them.
@@ -170,6 +145,46 @@ erDiagram
   tags as OpenStreetMap has them, before the importer reads any of them otherwise. The network keeps each way its roads
   and lanes name once, in order of id (`Network::keep_used_ways`), and a tile or a place cut from it keeps those of
   its own roads (`Network::ways_for`). A network kept before them has none.
+
+## Bus routes
+
+The bus routes OpenStreetMap maps are transit data, so they are not in the network: they are in
+`cityloom_transitmodel` (`bus.rs`), beside it, by the ids of its roads and junctions. A tile of the city archive is a
+`TransitTile`: the `NetworkTile` with its routes.
+
+```mermaid
+erDiagram
+  TransitTile ||--|| NetworkTile : "frame and network"
+  TransitTile ||--o| BusRoutes : "bus_routes (left out when none)"
+  BusRoutes ||--o{ BusRoute : "routes"
+  BusRoutes ||--o{ BusUse : "roads, by RoadId"
+  BusRoutes }o--o{ BusRoute : "junctions, by NodeId"
+  BusUse }o--|| BusRoute : "route"
+  BusRoute {
+    i64 id "an OSM relation"
+    string ref "optional"
+    string name "optional"
+    string operator "optional"
+    string to "optional, where it goes"
+    u32 missing "ways on no street"
+    u32 gaps "ways that do not join the one before"
+  }
+  BusUse {
+    i64 route "BusRoute id"
+    Direction travel "optional"
+  }
+```
+
+- A bus route is one OpenStreetMap relation (`type=route`, `route=bus`), so each way a line runs is usually a route of
+  its own; `ref`, `name` and `operator` come from its route master where it has none of its own.
+- `roads` says which routes drive each road and, only where a relation of the current scheme
+  (`public_transport:version=2`) tells and no one-way street shows its order to be wrong, which way; `junctions` says
+  which routes pass each junction.
+- `missing` counts the route's ways that are on no street of the area imported, and `gaps` how often one does not join
+  the way listed before it; nothing is filled in. None has a timetable.
+- `BusRoutes::within` keeps the routes of a part of the network, following a cut road's pieces by the ids
+  `Network::clip_to_pieces` gives, and `BusRoutes::absorb` puts the tiles' together. A tile made before them has none.
+  A place imported on its own from its file of roads, which holds no relations, has none either.
 
 ## The street
 

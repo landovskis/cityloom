@@ -897,7 +897,6 @@ fn a_city_whose_roads_arrive_after_the_page_was_made_is_drawn_and_fitted_on_reop
     let vm = MapVm::new(ports, crate::shared::testing::i18n_for(Locale::En), "9.9.9");
     assert!(vm.view().edges.is_empty(), "no roads are kept yet");
     let node = |id, x_m| Junction {
-        buses: Vec::new(),
         id: NodeId(id),
         provenance: Provenance::of_nodes([NodeRef::new(id as i64)]),
         position: Point::new(x_m, 0.0),
@@ -915,13 +914,11 @@ fn a_city_whose_roads_arrive_after_the_page_was_made_is_drawn_and_fitted_on_reop
         shape: vec![],
     };
     let network = Network {
-        bus_routes: Vec::new(),
         ways: Vec::new(),
         left_hand: false,
         corridors: vec![],
         junctions: vec![node(1, 0.0), node(2, 100.0)],
         roads: vec![Road {
-            buses: Vec::new(),
             edge: Edge { id: RoadId(1), from: NodeId(1), to: NodeId(2) },
             provenance: Provenance::of_ways([WayRef::new(7)]),
             against: Vec::new(),
