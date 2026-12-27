@@ -7,7 +7,9 @@ rm -rf "$work"
 mkdir -p "$work/in/metro" "$work/areas" "$work/data"
 cp tests/e2e/fixtures/generated/plateau.json "$work/in/metro/0_0.json"
 printf '{"lon0":-73.6078,"lat0":45.5161,"dlon":0.0257,"dlat":0.018,"tiles":["0_0"]}\n' > "$work/in/metro/index.json"
-cargo run -q -p cityloom_streetmodel_builder -- pack --metro "$work/in/metro" \
-    --out "$work/areas/plateau.citymodel" --area plateau --source plateau.osm.pbf --created 0
+# `bazel run` starts the program in its own folder, so the paths are absolute.
+bazel run --config=erase //crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder -- pack \
+    --metro "$PWD/$work/in/metro" --out "$PWD/$work/areas/plateau.citymodel" \
+    --area plateau --source plateau.osm.pbf --created 0
 cd tests/e2e
 E2E_ARCHIVE=1 npx playwright test --project=e2e "$@"

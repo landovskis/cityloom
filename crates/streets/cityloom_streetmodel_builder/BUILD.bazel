@@ -1,6 +1,29 @@
-load("//bazel:crate.bzl", "cityloom_binary", "cityloom_integration_tests", "cityloom_library", "cityloom_unit_test")
+load(
+    "//bazel:crate.bzl",
+    "cityloom_binary",
+    "cityloom_example",
+    "cityloom_integration_tests",
+    "cityloom_library",
+    "cityloom_unit_test",
+)
 
-# The features Cargo's default turns on: the command line, and the importer under it.
+# The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
+_SERVER_CRATES = [
+    "country-boundaries",
+    "flate2",
+    "geom",
+    "osmpbf",
+    "roxmltree",
+    "serde",
+    "serde_json",
+    "sha2",
+    "tar",
+    "thiserror",
+]
+_CRATES = _SERVER_CRATES + ["clap", "ctrlc", "toml", "ureq"]
+_DEV_CRATES = ["tempfile"]
+
+# Its features: the command line, and the importer under it.
 _COMMAND_LINE = [
     "cli",
     "default",
@@ -12,6 +35,7 @@ cityloom_library(
     crate_features = _COMMAND_LINE,
     crate_name = "cityloom_streetmodel_builder",
     hub = "crates",
+    crates = _CRATES,
     deps = [
         "//crates/streets/cityloom_streetsmodel:lib",
     ],
@@ -23,6 +47,7 @@ cityloom_library(
     crate_features = ["import"],
     crate_name = "cityloom_streetmodel_builder",
     hub = "crates_server",
+    crates = _SERVER_CRATES,
     deps = [
         "//crates/streets/cityloom_streetsmodel:server",
     ],
@@ -33,10 +58,27 @@ cityloom_binary(
     crate_features = _COMMAND_LINE,
     crate_name = "cityloom_streetmodel_builder",
     hub = "crates",
+    crates = _CRATES,
     deps = [
         ":lib",
         "//crates/streets/cityloom_streetsmodel:lib",
     ],
+)
+
+# What the parity example and the tests use of the editor.
+_EDITOR = [
+    "//crates/cityloom_city:lib",
+    "//crates/cityloom_junction:lib",
+    "//crates/cityloom_shared:lib",
+]
+
+# `just importer-snapshot` and `just importer-check`; its tests are `network_parity` below.
+cityloom_example(
+    name = "network_parity_program",
+    lib = ":lib",
+    dev_crates = _DEV_CRATES,
+    root = "examples/network_parity/main.rs",
+    deps = _EDITOR,
 )
 
 # What the tests read beside their own sources, at compile time or at run time: the importer's OpenStreetMap data, and
@@ -53,6 +95,7 @@ cityloom_unit_test(
     compile_data = _TEST_FILES,
     data = _TEST_FILES,
     lib = ":lib",
+    dev_crates = _DEV_CRATES,
 )
 
 cityloom_integration_tests(
@@ -61,14 +104,11 @@ cityloom_integration_tests(
     # A test reads every source to hold them to naming no city.
     data = _TEST_FILES + glob(["src/**"]),
     lib = ":lib",
+    dev_crates = _DEV_CRATES,
     roots = {
         "importer": "tests/importer/main.rs",
         "network_parity": "examples/network_parity/main.rs",
     },
     shared = ["tests/support/mod.rs"],
-    deps = [
-        "//crates/cityloom_city:lib",
-        "//crates/cityloom_junction:lib",
-        "//crates/cityloom_shared:lib",
-    ],
+    deps = _EDITOR,
 )

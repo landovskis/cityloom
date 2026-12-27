@@ -33,15 +33,7 @@ permissions:
   packages: read
 
 env:
-  CARGO_TERM_COLOR: always
-  CARGO_INCREMENTAL: "0"
-  RUSTFLAGS: -D warnings
-  # Debug info is most of what the linker does for the test binaries, and no CI log shows it.
-  CARGO_PROFILE_DEV_DEBUG: "0"
-  CARGO_PROFILE_TEST_DEBUG: "0"
   JUST_VERSION: 1.59.0
-  # Turns off the Rust image's sccache (landovskis/build's rust image): CI keeps its cargo output with rust-cache.
-  RUSTC_WRAPPER: ""
 
 # Actions are pinned to a commit; Dependabot proposes the updates.
 jobs:
@@ -68,6 +60,9 @@ jobs:
         env:
           BASE: ${{ steps.base.outputs.sha }}
         run: scripts/ci/ci_changes.py --event push --base "$BASE"
+      # The tests of the scripts that decide what CI runs and what it ships.
+      - run: python3 -m unittest discover -s scripts/ci -p 'test_*.py'
+      - run: python3 -m unittest discover -s scripts -p 'test_*.py'
 
   # The toolchain images the build and test jobs run in: their tag, and a build and push only when GHCR lacks them.
   images:
@@ -92,12 +87,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/bazel
+        with:
+          image-tag: ${{ needs.images.outputs.tag }}
       - run: npm ci
         working-directory: tests/e2e
       - run: just format-check
 
-  # Every crate's tests and the wasm type-check, built with Bazel (scripts/ci/bazel.sh). One job, which
-  # also saves the disk and repository caches that presubmit.yml's jobs restore: what it saves holds both, once.
+  # Every crate's tests, the wasm type-check and the builds of presubmit's browser build, built with Bazel
+  # (scripts/ci/bazel.sh). One job, which also saves the disk and repository caches that presubmit.yml's jobs restore:
+  # what it saves holds all of them, once.
   # Outputs may come from the cache; every test runs, whatever the cache holds. In two steps: a run with
   # --nocache_test_results writes no result to the cache either, so a plain run records them first.
   rust:
@@ -136,6 +135,9 @@ jobs:
         if: success() || failure()
       - run: scripts/ci/bazel.sh wasm
         if: success() || failure()
+      # What presubmit's browser build takes from the cache: no other job here builds with its settings.
+      - run: scripts/ci/bazel.sh browser
+        if: success() || failure()
       # Time for Bazel to trim its disk cache (the action's user.bazelrc).
       - run: sleep 60
         if: (success() || failure()) && github.ref == 'refs/heads/main'
@@ -162,17 +164,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The Rust cache below keeps <workspace>/target, not the image's CARGO_TARGET_DIR (/target): build there instead.
-      - run: echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-
-      # wasm-bindgen-cli, at the version the editor pins, is in the image.
+      - uses: ./.github/actions/bazel
+        with:
+          image-tag: ${{ needs.images.outputs.tag }}
       - run: npm ci
       - run: just build
       # The server the tiers start, copied to target/e2e (scripts/pin-server.sh).
       - run: just server
       # The OSM fixtures as network tiles (tests/e2e/fixtures/generated), which every tier serves or packs: made here, where
-      # Rust and its cache already are, so the UI and integration jobs need no toolchain.
+      # Bazel and its cache already are, so the UI and integration jobs need no toolchain.
       - run: just e2e-fixtures
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -185,46 +185,9 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # The cache presubmit.yml's browser build restores: a pull request finds only the caches of its own branch and of main, and
-  # main builds the site with other settings. The key and the commands are that job's. With the cache there already, it stops
-  # after looking. It checks nothing, so neither All checks nor the deploy waits for it.
-  presubmit-cache:
-    name: Cache for presubmit's browser build
-    needs: images
-    runs-on: ubuntu-26.04
-    container:
-      image: ${{ needs.images.outputs.registry }}cityloom-e2e:${{ needs.images.outputs.tag }}
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
-    timeout-minutes: 30
-    env:
-      CARGO_PROFILE_RELEASE_LTO: "off"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # The Rust cache below keeps <workspace>/target, not the image's CARGO_TARGET_DIR (/target): build there instead.
-      - run: echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        id: cache
-        with:
-          shared-key: presubmit-browser-build
-          lookup-only: true
-      - run: npm ci
-        if: steps.cache.outputs.cache-hit != 'true'
-      - run: ./scripts/build.sh
-        if: steps.cache.outputs.cache-hit != 'true'
-      - run: node scripts/precompress.mjs --quick web/pkg web/vendor
-        if: steps.cache.outputs.cache-hit != 'true'
-      - run: just server
-        if: steps.cache.outputs.cache-hit != 'true'
-      - run: just e2e-fixtures
-        if: steps.cache.outputs.cache-hit != 'true'
-
-  # Each run of the rust job saves a cache of about 2 GB under a new key: keep the newest, so that the older ones do not
-  # push the other caches out of the 10 GB the repository has. Its failure only warns: the integrate agent and Treadle
-  # take a failed job of this workflow for a failed deploy.
+  # Each run of the rust job and of deploy-build saves a cache of a few GB under a new key: keep the newest of each kind,
+  # so that the older ones do not push the other caches out of the 10 GB the repository has. Its failure only warns: the
+  # integrate agent takes a failed job of this workflow for a failed deploy.
   bazel-cache-prune:
     name: Remove older Bazel caches
     needs: rust
@@ -240,8 +203,8 @@ jobs:
         run: |
           set -o pipefail
           warn() { echo "::warning::older Bazel caches were not removed"; }
-          gh cache list --key bazel-v1- --ref refs/heads/main --sort created_at --order desc --limit 100 --json id \
-            --jq '.[1:][].id' | while read -r id; do gh cache delete "$id" || warn; done || warn
+          gh cache list --key bazel-v1- --ref refs/heads/main --sort created_at --order desc --limit 100 --json id,key \
+            --jq 'group_by(.key | startswith("bazel-v1-runner-"))[] | .[1:][].id' | while read -r id; do gh cache delete "$id" || warn; done || warn
 
   # UI tier (tests/e2e/tiers.json): one page, the network stubbed, the static server only. No database, no archive.
   # It is the longest job and main runs every spec, so it is split over runners: Playwright gives each shard a share of
@@ -319,7 +282,7 @@ jobs:
           if-no-files-found: ignore
 
   # E2E tier: the whole path from data to page. The archive is packed from the fixtures (cityloom_streetmodel_builder, so this job has
-  # Rust, and no database) and unpacked by a fresh server; the delivery specs read the real server's headers and ranges.
+  # Bazel, and no database) and unpacked by a fresh server; the delivery specs read the real server's headers and ranges.
   e2e:
     name: E2E tests
     needs: [images, build]
@@ -334,9 +297,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The Rust cache below keeps <workspace>/target, not the image's CARGO_TARGET_DIR (/target): build there instead.
-      - run: echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: ./.github/actions/bazel
+        with:
+          image-tag: ${{ needs.images.outputs.tag }}
       - uses: ./.github/actions/browser-tests
       - run: scripts/e2e-archive.sh
       - name: Keep the report and traces of a failed run
@@ -386,17 +349,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The Rust release CI's images are built on (rust-toolchain.toml), so what CI tested is what this builds.
-      - id: versions
-        run: scripts/ci/image_versions.py
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+      # On the runner and not in a toolchain image: it needs `gh` (scripts/ci/city_data.py), which the images lack. Its
+      # cache is its own, saved below.
+      - uses: ./.github/actions/bazel
+        id: bazel
         with:
-          toolchain: ${{ steps.versions.outputs.rust }}
-          targets: wasm32-unknown-unknown, x86_64-unknown-linux-musl
-      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
-        with:
-          version: 0.17.1
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+          image-tag: runner-ubuntu-26.04
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
         with:
           just-version: ${{ env.JUST_VERSION }}
@@ -405,25 +363,11 @@ jobs:
           node-version: lts/*
           cache: npm
           cache-dependency-path: package-lock.json
-
-      # wasm-bindgen-cli and cargo-zigbuild take minutes to compile, so keep them (in a cache of their own, apart from the
-      # browser tests') for as long as the wasm-bindgen version and the suffix below hold; the Railway CLI is pinned.
-      - id: wasm-bindgen
-        run: echo "version=$(just --evaluate wasm_bindgen)" >> "$GITHUB_OUTPUT"
-      - id: deploy-tools
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .tools
-          key: deploy-tools-${{ runner.os }}-${{ steps.wasm-bindgen.outputs.version }}-zigbuild-1
-      - if: steps.deploy-tools.outputs.cache-hit != 'true'
-        run: |
-          cargo install wasm-bindgen-cli --version ${{ steps.wasm-bindgen.outputs.version }} --root .tools
-          cargo install cargo-zigbuild --locked --root .tools
       - run: npm ci
 
       # Each city's tiles are made from a Geofabrik extract of 1 GB or more and take a long time, so keep them until the
       # code that makes them, or the city's config, changes. They are kept as artifacts, not in the Actions cache, which the
-      # Rust caches fill: each deploy takes the newest of main's by name and uploads it again, so none expires while
+      # Bazel caches fill: each deploy takes the newest of main's by name and uploads it again, so none expires while
       # deploys go on. The upload comes before the build, so what was prepared
       # is kept when the build fails. Delete the artifacts of a city's name to take a newer extract. A name hashes only the
       # sources that decide the tiles: cityloom_streetmodel_builder's tiles, metro_index and
@@ -530,6 +474,12 @@ jobs:
           overwrite: true
 
       - run: scripts/deploy-build.sh "$RUNNER_TEMP/deploy-stage"
+      # Time for Bazel to trim its disk cache (the action's user.bazelrc).
+      - run: sleep 60
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /var/tmp/cityloom-ci-bazel
+          key: ${{ steps.bazel.outputs.key }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: deploy-stage

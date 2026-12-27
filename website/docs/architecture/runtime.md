@@ -53,7 +53,7 @@ flowchart LR
   `networks/<x>_<y>.json`.
 
 `just pack <id>` runs only the last step, and refuses tiles of another grid than the city's.
-`cargo run -p cityloom_streetmodel_builder --release -- tiles <id>` or `-- pack <id>` runs one step.
+`bazel run -c opt //crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder -- tiles <id>` or `-- pack <id>` runs one step.
 The steps write their logs in `data/logs`.
 
 [Importing the streets](./street-import.md) shows what the importer does, step by step.

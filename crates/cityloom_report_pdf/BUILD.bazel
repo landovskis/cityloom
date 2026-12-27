@@ -1,9 +1,20 @@
+load("@rules_rust_wasm_bindgen//:defs.bzl", "rust_wasm_bindgen")
 load("//bazel:crate.bzl", "cityloom_integration_tests", "cityloom_library", "cityloom_unit_test")
+
+# The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
+_CRATES = [
+    "krilla",
+    "serde_json",
+    "ttf-parser",
+    "wasm-bindgen",
+]
+_DEV_CRATES = ["lopdf"]
 
 cityloom_library(
     name = "lib",
     crate_name = "cityloom_report_pdf",
     hub = "crates",
+    crates = _CRATES,
     deps = [
         "//crates/cityloom_report:lib",
     ],
@@ -11,20 +22,39 @@ cityloom_library(
 
 cityloom_library(
     name = "web",
+    cdylib = True,
     crate_name = "cityloom_report_pdf",
     hub = "crates_web",
+    crates = _CRATES,
     deps = [
         "//crates/cityloom_report:web",
     ],
 )
 
+# The module the pages load, and its JavaScript. `manual`: only scripts/build.sh asks for it, so that `bazel test
+# //crates/...` does not build the site's wasm and wasm-bindgen as well.
+rust_wasm_bindgen(
+    name = "bindgen",
+    bindgen_flags = [
+        "--no-typescript",
+        "--remove-name-section",
+        "--remove-producers-section",
+    ],
+    out_name = "cityloom_report_pdf",
+    tags = ["manual"],
+    target = "web",
+    wasm_file = ":web",
+)
+
 cityloom_unit_test(
     name = "unit",
     lib = ":lib",
+    dev_crates = _DEV_CRATES,
 )
 
 cityloom_integration_tests(
     # The fonts the tests write their documents with.
     compile_data = ["//:web_fonts"],
     lib = ":lib",
+    dev_crates = _DEV_CRATES,
 )

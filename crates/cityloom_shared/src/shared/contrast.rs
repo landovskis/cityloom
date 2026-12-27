@@ -810,7 +810,7 @@ mod tests {
         declares(app, ".maplibregl-ctrl-attrib a:focus-visible", &["outline: 2px solid var(--attrib-ring);", "box-shadow: 0 0 0 4px var(--attrib-halo);"]);
     }
 
-    /// The vendored files are the design system's at the release `Cargo.toml` pins: after moving that `tag`, copy
+    /// The vendored files are the design system's at the release third_party/ pins: after moving that `tag`, copy
     /// them again from the design system's `styles/` at it.
     #[test]
     fn the_vendored_design_system_is_the_pinned_release_s() {
@@ -828,7 +828,7 @@ mod tests {
             let ours = std::fs::read(dir.join(name)).unwrap_or_else(|e| panic!("web/design-system/{name}: {e}"));
             assert!(
                 ours == bytes,
-                "web/design-system/{name} differs from the pinned design system: copy it from the design system's styles/ at the tag in Cargo.toml"
+                "web/design-system/{name} differs from the pinned design system: copy it from the design system's styles/ at the tag in third_party/crates.MODULE.bazel"
             );
         }
     }

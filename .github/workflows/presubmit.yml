@@ -18,20 +18,8 @@ permissions:
   # The build and test jobs run in the toolchain images of landovskis/build, pulled from GHCR (images.yml).
   packages: read
 
-env:
-  CARGO_TERM_COLOR: always
-  CARGO_INCREMENTAL: "0"
-  RUSTFLAGS: -D warnings
-  # Debug info is most of what the linker does for the test binaries, and no CI log shows it.
-  CARGO_PROFILE_DEV_DEBUG: "0"
-  CARGO_PROFILE_TEST_DEBUG: "0"
-  JUST_VERSION: 1.59.0
-  # Turns off the Rust image's sccache (landovskis/build's rust image): CI keeps its cargo output with rust-cache.
-  RUSTC_WRAPPER: ""
-
-# Caches are only restored here (the browser build's Rust cache with `save-if: false`, Bazel's by its action):
-# postsubmit.yml saves each of them on main. Saving one takes a job up to two minutes, and the caches of pull requests would
-# push main's out of the 10 GB the repository has.
+# Bazel's cache is only restored here (./.github/actions/bazel): postsubmit.yml saves it on main. Saving one takes a job
+# up to two minutes, and the caches of pull requests would push main's out of the 10 GB the repository has.
 
 # Actions are pinned to a commit; Dependabot proposes the updates.
 jobs:
@@ -61,6 +49,9 @@ jobs:
         run: scripts/ci/ci_changes.py --event pull_request --base "$BASE"
       # A test that Bazel has no target for would pass without running.
       - run: scripts/ci/bazel_complete.py
+      # The tests of the scripts that decide what CI runs and what it ships.
+      - run: python3 -m unittest discover -s scripts/ci -p 'test_*.py'
+      - run: python3 -m unittest discover -s scripts -p 'test_*.py'
 
   # The toolchain images the build and test jobs run in: their tag, and a build and push only when GHCR lacks them.
   images:
@@ -85,6 +76,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/bazel
+        with:
+          image-tag: ${{ needs.images.outputs.tag }}
       - run: npm ci
         working-directory: tests/e2e
       - run: just format-check
@@ -160,31 +154,25 @@ jobs:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 30
-    # The browser tests wait for this job, so it leaves out what only the released site needs, about a third of its time:
-    # link-time optimisation and the smallest compressed copies (`just build` is scripts/build.sh and then
+    # The browser tests wait for this job, so it leaves out what only the released site needs: the single codegen unit
+    # (scripts/build.sh --quick) and the smallest compressed copies (`just build` is scripts/build.sh and then
     # scripts/precompress.mjs at its best level).
-    # postsubmit.yml builds and tests the site as it is deployed, and its presubmit-cache job saves the cache for these settings.
-    env:
-      CARGO_PROFILE_RELEASE_LTO: "off"
+    # postsubmit.yml builds and tests the site as it is deployed, and its rust job puts these builds in the cache
+    # (scripts/ci/bazel.sh browser).
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The Rust cache below keeps <workspace>/target, not the image's CARGO_TARGET_DIR (/target): build there instead.
-      - run: echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: ./.github/actions/bazel
         with:
-          save-if: false
-          shared-key: presubmit-browser-build
-
-      # wasm-bindgen-cli, at the version the editor pins, is in the image.
+          image-tag: ${{ needs.images.outputs.tag }}
       - run: npm ci
-      - run: ./scripts/build.sh
+      - run: ./scripts/build.sh --quick
       - run: node scripts/precompress.mjs --quick web/pkg web/vendor
       # The server the tiers start, copied to target/e2e (scripts/pin-server.sh).
       - run: just server
       # The OSM fixtures as network tiles (tests/e2e/fixtures/generated), which every tier serves or packs: made here, where
-      # Rust and its cache already are, so the UI and integration jobs need no toolchain.
+      # Bazel and its cache already are, so the UI and integration jobs need no toolchain.
       - run: just e2e-fixtures
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -276,10 +264,10 @@ jobs:
   # No E2E tier here: it packs and unpacks an archive and reads the real server's headers, which only main needs to prove
   # (postsubmit.yml runs it, in full, before the deploy).
 
-  # The version in crates/cityloom_editor/Cargo.toml (semantic versioning), which the pages show in the menu
+  # The version in version.bzl (semantic versioning), which the pages show in the menu
   # (scripts/check-version.sh --pull-request). Four cases:
   #   - an integration/* branch raises it above the base's, once for the pull requests it gathers;
-  #   - a dependabot/* branch leaves it as the base's, whatever its description quotes;
+  #   - a dependabot/* or renovate/* branch leaves it as the base's, whatever its description quotes;
   #   - else, a pull request whose description has a `Release:` line leaves it as the base's: its integration branch
   #     raises it (two different levels fail);
   #   - else, the pull request raises it.

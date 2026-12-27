@@ -6,7 +6,7 @@ here patches such a repository: it fetches `styles/` into the crate's folder and
 """
 
 def _git_source(lock, crate):
-    """The remote and commit that Cargo.lock pins the git crate `crate` to."""
+    """The remote and commit that the lock pins the git crate `crate` to."""
     for package in lock.split("[[package]]"):
         lines = package.split("\n")
         if "name = \"%s\"" % crate not in lines:
@@ -15,7 +15,7 @@ def _git_source(lock, crate):
             if line.startswith("source = \"git+"):
                 source = line.removeprefix("source = \"git+").removesuffix("\"")
                 return source.split("#")[0].split("?")[0], source.split("#")[1]
-    fail("Cargo.lock has no git crate named " + crate)
+    fail("the lock has no git crate named " + crate)
 
 _SCRIPT = """set -eu
 git init --quiet .styles_checkout
@@ -45,6 +45,6 @@ design_system_styles = repository_rule(
     doc = "add_styles.sh, the patch that gives a crate of the design system its stylesheets.",
     attrs = {
         "crate": attr.string(mandatory = True, doc = "A crate of the design system, to find its commit by."),
-        "lockfile": attr.label(mandatory = True, doc = "The workspace's Cargo.lock."),
+        "lockfile": attr.label(mandatory = True, doc = "The lock of the hub that has the crate (third_party/<hub>.lock)."),
     },
 )

@@ -11,10 +11,13 @@ argument to list them.
 
 ## What you need
 
-- A Rust toolchain with the `wasm32-unknown-unknown` target. `rust-toolchain.toml` pins the release (with rustfmt, clippy and
-  the target), so with [rustup](https://rustup.rs/) the first `cargo` run installs it.
+- [Bazelisk](https://github.com/bazelbuild/bazelisk), installed as `bazel`: it runs the Bazel release that
+  `.bazelversion` names, and Bazel fetches the Rust release (`RUST` in `MODULE.bazel`) and its tools itself. No Rust
+  installation is needed.
+- A C and C++ toolchain (the command-line tools of Xcode on macOS, gcc and g++ on Linux), git and Python 3.
 - Node.js and npm.
 - `just`.
+- Docker, for the Postgres of the server's tests (`just db`).
 
 `just setup` installs the rest, once:
 
@@ -22,21 +25,22 @@ argument to list them.
 just setup
 ```
 
-It runs `npm ci` at the root (the map's runtime library, MapLibre) and in `tests/e2e` (Playwright), installs
-`wasm-bindgen-cli` at the version pinned in `crates/cityloom_editor/Cargo.toml` into `.tools`, and installs Playwright's Chromium.
+It runs `npm ci` at the root (the map's runtime library, MapLibre) and in `tests/e2e` (Playwright), and installs
+Playwright's Chromium. The first build also downloads the Rust release and the third-party crates, and takes much longer
+than the later ones.
 
 ## Build and serve
 
 ```sh
 just build   # release wasm of both modules, then wasm-bindgen into web/pkg
-just serve   # http://127.0.0.1:8137/ (cargo run -p cityloom_api)
+just serve   # http://127.0.0.1:8137/
 ```
 
 `just build` runs `scripts/build.sh`. It builds the editor and the PDF writer as two WebAssembly modules,
 turns them into JavaScript glue with `wasm-bindgen` in `web/pkg` (not kept in git), and copies the map's libraries into
 `web/vendor`.
 
-`just serve` runs `cargo run -p cityloom_api`, the Rust server, and not the background jobs: `cargo run -p cityloom_worker`, given the same `DATABASE_URL`, runs those. It serves `web/` and answers range requests. Set `E2E_PORT` to use another port. Without `DATABASE_URL` the account routes answer 503 and
+`just serve` runs the Rust server as it is deployed (`//crates/cityloom_api:cityloom_api_release`), and not the background jobs: `bazel run //crates/cityloom_worker:cityloom_worker`, given the same `DATABASE_URL`, runs those. It serves `web/` and answers range requests. Set `E2E_PORT` to use another port. Without `DATABASE_URL` the account routes answer 503 and
 the pages are signed out.
 
 ## Map data
@@ -45,7 +49,7 @@ the pages are signed out.
 just prepare montreal
 ```
 
-This runs `cityloom_streetmodel_builder`, the repository's Rust tool (`cargo run -p cityloom_streetmodel_builder -- prepare`; its arguments are
+This runs `cityloom_streetmodel_builder`, the repository's Rust tool (`bazel run -c opt //crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder -- prepare`; its arguments are
 the recipe's), for the city of `cities/montreal.toml`. It downloads the city's OpenStreetMap extract, Geofabrik's Quebec
 extract, into `data/` if it is not there (about 1.2 GB; `just prepare montreal --refresh` takes a newer one, and
 `just prepare montreal --extract <path>` reads another file instead). It then keeps the metropolitan area's roads (needs
@@ -92,7 +96,7 @@ that line and add the rest of what a new city needs, above.
 Each city keeps its own extract, its own work folder, `data/metro-work/<id>`, its own tiles, `web/data/metro-<id>`, and its own
 archive, `data/<id>.citymodel`. A file that misses a key, has one it does not know or fails a
 check is refused before anything is downloaded, with the file and the key named. The builder's test
-`every_city_file_loads` (`cargo test -p cityloom_streetmodel_builder --test city`) loads every file of `cities/`, so a new city is
+`every_city_file_loads` (`bazel test //crates/streets/cityloom_streetmodel_builder:city`) loads every file of `cities/`, so a new city is
 checked with the other tests.
 
 Opening a place needs the road tiles: without them no place opens, the default one included, and the page that opens it says the place is not covered.
@@ -101,22 +105,22 @@ Opening a place needs the road tiles: without them no place opens, the default o
 
 ```sh
 just db            # a throwaway Postgres in Docker for the server's tests and the account spec
-just test          # cargo test --workspace, and a wasm32 build of the code plain `cargo test` does not compile; needs `DATABASE_URL`
+just test          # every crate's tests, and a wasm32 build of the code the host tests do not compile; needs `DATABASE_URL`
 just e2e           # builds, then runs the three tiers of Playwright tests in tests/e2e/ (`just e2e-ui`, `just e2e-integration` and `just e2e-archive` run one each); the integration tier needs `DATABASE_URL`
 just check         # both
 just format        # rustfmt and Prettier
 just format-check  # the same, without changing anything
 ```
 
-Each feature of the editor is a crate of its own, so `cargo test -p cityloom_street` tests one alone;
+Each feature of the editor is a crate of its own, so `just test-host cityloom_street` tests one alone;
 [Testing one feature crate](testing/index.md#testing-one-feature-crate) says which tests are elsewhere.
 
 CI is two workflows. `.github/workflows/presubmit.yml` checks every pull request and `.github/workflows/postsubmit.yml` checks `main` in full once the
-pull request is merged, then deploys it. Both run `just format-check`, `just test` and the browser tests with `RUSTFLAGS=-D warnings`, so a new compiler warning fails
+pull request is merged, then deploys it. Both run `just format-check`, `just test` and the browser tests with compiler warnings denied (Bazel's `--config=ci`), so a new compiler warning fails
 them; presubmit leaves out the E2E tier (the packed archive) and all but the smoke tests of the UI and integration tiers, which only postsubmit runs. A workflow of its own, `.github/workflows/docs.yml`, checks and builds this documentation (what `just docs-build` runs) when a change
 touches `website/`, and publishes it to GitHub Pages from main. For a change to documentation alone, presubmit runs only its formatting job and postsubmit does not start. Their `test` and integration jobs run a Postgres service; the UI
 and E2E browser jobs need none. A pull request, apart from the integration pull request, does not raise the version in
-`crates/cityloom_editor/Cargo.toml`: its description asks for a release on a line `Release: patch`, `minor`, `major` or
+`version.bzl`: its description asks for a release on a line `Release: patch`, `minor`, `major` or
 `none`. The batch that merges it raises the version on its integration pull request, where CI requires the higher
 version. That pull request is titled `Release <version>: CLM-<a>, CLM-<b>`, or `Release: CLM-<a>` when there is no new
 version. `none` is for a change made only of documentation and CI configuration (`CI_CONFIGURATION` in
@@ -130,92 +134,49 @@ merge.
 `export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:55432/cityloom`. The server's tests and the account spec
 (`tests/e2e/tests/account-server.spec.ts`) need it, and say so when it is missing. `just db-stop` removes the container.
 
+## Third-party crates
+
+The third-party crates are declared in `third_party/crates.MODULE.bazel`, each at an exact version, and a lock file in
+`third_party/` pins all that they depend on. After an edit of that file, resolve them again and commit what changes:
+
+```sh
+just repin                  # every hub
+just repin serde            # that crate alone
+just repin getrandom@0.3.4  # one of two versions of a crate
+```
+
+Renovate opens the pull requests that update the crates and the Bazel modules (`renovate.json`). CI fails on a lock
+that is not up to date.
+
+## Your editor
+
+`just rust-analyzer`, run once, writes VS Code's rust-analyzer settings in `.vscode/`, which ask Bazel for the crates.
+
+## Disk space
+
+Bazel keeps each worktree's build output outside it. Before you remove a worktree, run `bazel clean --expunge` in it.
+The results that worktrees share are in `~/.cache/cityloom-bazel`, which Bazel keeps under 10 GB.
+
 ## In containers
 
-CI builds and tests in four toolchain images, and the same images let you do it without installing the tools on the
-host. Each one holds tools only: the checkout is mounted at `/src` and the usual commands run inside the container.
-[`landovskis/build`](https://github.com/landovskis/build) says what each image holds (`cityloom-rust`, `cityloom-js`,
-`cityloom-docs` and `cityloom-e2e`) and how it is made. `just images` builds them here, from the release of
-`landovskis/build` that `.github/workflows/images.yml` pins and with the versions CI uses (`rust-toolchain.toml`, the
-`wasm-bindgen` line of `crates/cityloom_editor/Cargo.toml` and Playwright's lock):
+CI builds and tests in four toolchain images, `cityloom-rust`, `cityloom-js`, `cityloom-docs` and `cityloom-e2e`, which
+[`landovskis/build`](https://github.com/landovskis/build) makes. `just images` builds them here, from the release of
+`landovskis/build` that `.github/workflows/images.yml` pins and with the versions CI uses (`RUST` and `WASM_BINDGEN` of
+`MODULE.bazel`, and Playwright's lock). It downloads `landovskis/build` over HTTPS and needs Docker with `buildx`:
 
 ```sh
 just images        # all four; cityloom-rust is built before cityloom-e2e, which starts from it
 just images docs   # or only the ones named
 ```
 
-The build downloads `landovskis/build` over HTTPS and needs Docker with `buildx`. Build the images again after a pull
-that changes one of those versions. Otherwise `scripts/build.sh` fails on a wasm-bindgen version mismatch, or Playwright
-reports that its browser executable does not exist.
-
-The host's `node_modules`, `.tools` and `target` can hold files built for another platform. On macOS, for example,
-`wasm-bindgen` in `.tools/bin` is a macOS binary, and `build.sh` puts `.tools/bin` first on its `PATH`. So the runs below
-mount named volumes over these directories, and Cargo builds into a volume at `/target`. The volumes keep the
-container's own copies from one run to the next, so the host's files are never touched.
-
-Every checkout is mounted at the same `/src`. If two checkouts shared a target volume, Cargo could take one's build for
-the other's. So each checkout's volumes are named after its folder and a checksum of its path, for example
-`cityloom-main-4046072687-target`. The name says which checkout a volume belongs to, and the checksum keeps apart two
-checkouts whose folders have the same name. Set the prefix once in the shell, at the checkout's root:
+The images hold no Bazel: each CI job that builds Rust installs Bazelisk and the tools Bazel needs first
+(`.github/actions/bazel`). On your machine, run the `just` recipes directly. The documentation needs only Node, so the
+docs image can build and serve it without installing Node on the host. Each checkout gets a volume of its own for the
+packages, named after its folder and a checksum of its path. Set the prefix once in the shell, at the checkout's root:
 
 ```sh
 v=cityloom-$(basename "$PWD" | tr -c 'A-Za-z0-9_.\n-' '-')-$(pwd -P | cksum | cut -d ' ' -f 1)
 ```
-
-The exception is `cityloom-cargo`, which every checkout shares, even when several containers run at once. It holds
-Cargo's downloads (the registry and the git dependencies) along with the locks that guard them. A checkout's target
-volume is large: about 9 GB after `scripts/build.sh` and `just test-host`, and about 12 GB after rebuilding and testing
-the editor following an edit; the browser tests add to it. Before you remove a worktree, remove its volumes. Run
-this from the worktree's root, with `v` set as above:
-
-```sh
-docker volume ls -q --filter "name=^$v-" | xargs docker volume rm
-```
-
-The other shared volume is `cityloom-sccache`, the compile cache. In these images rustc runs through
-[sccache](https://github.com/mozilla/sccache), so a crate compiled once is reused by other checkouts and by new target
-volumes. Mount the volume in any other command that compiles Rust too: without it the build works, but its cache is lost
-with the container. Run every command that mounts it with `--user`, because a run as root can leave folders in it that
-later runs cannot write to. The cache is capped at 10 GB, only approximately while containers run at once, and a running
-container may not see what another adds. sccache does not cache binaries, tests, build scripts, procedural macros or
-`cdylib` crates, such as the editor. `sccache --show-stats` counts one container's compiles, so run it in the same
-container, after the build.
-
-Every container that mounts `cityloom-sccache` or `cityloom-cargo` can write to it, and later builds use what is there.
-Build code that you do not trust only in a separate, throwaway clone, and mount neither of the two. Such code can also
-leave files in the clone and in its own volumes, and `scripts/build.sh` runs the tools it finds in `.tools/bin`. So
-afterwards, remove that clone and its volumes, and run none of its files. If either shared volume may have been tampered
-with, stop the containers and remove every CityLoom build volume, because each checkout's volumes can hold output built
-from the shared ones. Then start again from a fresh clone:
-`docker volume ls -q --filter "name=^cityloom-" | xargs docker volume rm`.
-
-To keep target volumes small and let sccache work, incremental builds are off, and debug info keeps only files and line
-numbers. Backtraces name lines, but a debugger shows no variables. To get them back, add
-`-e CARGO_PROFILE_DEV_DEBUG=full` to the command. To turn incremental builds back on, add
-`-e CARGO_INCREMENTAL=1 -e RUSTC_WRAPPER=`: sccache refuses incremental builds, so this turns it off as well. A target
-volume made before these settings keeps its old files until it is removed.
-
-`--user` makes the files the container writes into the checkout belong to you. You need it on Linux. On macOS it does
-no harm.
-
-Build the pages in three steps, which are what `just build` does on the host. The Rust image has no Node, so the first
-and last steps run in the JS image: `npm ci`, then `scripts/build.sh` (the wasm, and MapLibre copied into `web/vendor`)
-in the Rust image, then the compressed copies that the server sends:
-
-```sh
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/src -v "$v-node-modules":/src/node_modules cityloom-js npm ci
-```
-
-```sh
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/src -v "$v-node-modules":/src/node_modules -v "$v-tools":/src/.tools -v "$v-target":/target -v cityloom-cargo:/cargo -v cityloom-sccache:/sccache cityloom-rust ./scripts/build.sh
-```
-
-```sh
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/src cityloom-js node scripts/precompress.mjs web/pkg web/vendor
-```
-
-If you skip the last step, the server still works. It skips a compressed copy that is older than its file and
-compresses that file on the fly.
 
 Build the documentation site in English and fr-CA:
 
@@ -231,26 +192,12 @@ for the French site.
 docker run --rm -it --user "$(id -u):$(id -g)" -p 127.0.0.1:3000:3000 -v "$PWD":/src -v "$v-website-node-modules":/src/website/node_modules -w /src/website cityloom-docs npm run start -- --host 0.0.0.0
 ```
 
-Run the UI tier of the browser tests. Run the JS image's `npm ci` from above first, because the build copies MapLibre
-from the root's `node_modules`. `just e2e*` also writes into the checkout's `target/`: the pinned server goes in
-`target/e2e` and the archive in `target/e2e-archive`. So one more volume covers the checkout's `target/`. And an empty
-`web/data` hides the city data that `just prepare` leaves in the checkout. That data is real OpenStreetMap tiles, which the
-tests would otherwise reach in place of their fixtures. CI has none, so the tests see what they see in CI:
+`--user` makes the files the container writes into the checkout belong to you. You need it on Linux. Before you remove a
+worktree, remove its volumes, with `v` set as above:
 
 ```sh
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/src -v "$v-node-modules":/src/node_modules -v "$v-e2e-node-modules":/src/tests/e2e/node_modules -v "$v-tools":/src/.tools -v "$v-target":/target -v "$v-checkout-target":/src/target --mount type=tmpfs,dst=/src/web/data -v cityloom-cargo:/cargo -v cityloom-sccache:/sccache cityloom-e2e sh -c 'cd tests/e2e && npm ci && cd ../.. && just e2e-ui'
+docker volume ls -q --filter "name=^$v-" | xargs docker volume rm
 ```
-
-The integration tier, and `just test` for the server's tests, need a Postgres. Start one on the host with `just db`. It
-listens on the host's 127.0.0.1 only, so how the container reaches it depends on the platform:
-
-- macOS and Windows (Docker Desktop): change the URL's host part to `host.docker.internal`, for example
-  `-e DATABASE_URL=postgres://postgres:postgres@host.docker.internal:55432/cityloom`.
-- Linux: add `--network host` and pass the URL that `just db` prints, unchanged.
-
-`just test` needs more memory than Docker Desktop's default 8 GB when Cargo builds in parallel. Compiling the editor's
-tests and linking the test binaries get killed for lack of memory, even with three jobs. Either give the Docker VM more
-memory, or run one job at a time with `-e CARGO_BUILD_JOBS=1`.
 
 ## Accounts and deployment
 
@@ -290,8 +237,7 @@ services must exist: `cityloom-worker` has no address, `DATABASE_URL` referring 
 `TRANSITLAND_API_KEY` for the transit feeds. The image reads the places from `CITYLOOM_PLACES=/app/places`; make them first with
 `just places metro-areas` (needs osmium-tool), which downloads Geofabrik's extracts of nine provinces, about 4.5 GB,
 unless `data/` has them.
-It needs `just setup-deploy` (cargo-zigbuild and the musl target), zig (`brew install zig` or
-`python3 -m pip install ziglang`) and Docker. When the tiles or the places have changed, log in first with an account that may write the
+It needs Bazel, which fetches zig, the C compiler and linker of the static server, Node and Docker. When the tiles or the places have changed, log in first with an account that may write the
 packages of `landovskis`: `docker login ghcr.io`. `just check-no-fake` runs the same check on a
 release build, as CI does.
 

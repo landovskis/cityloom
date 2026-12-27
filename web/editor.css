@@ -259,7 +259,7 @@
 
 /* ---- the editors' layout: the drawing's column, the details on the right, the notes as a tray under it -----
    Layout option 1 of the editors' review (docs/superpowers/specs/2026-11-14-street-editor-layout-design.md), on the
-   street page and, since CLM-32, the junction page (docs/superpowers/specs/2026-11-22-junction-editor-layout-design.md):
+   street page and, since CLM-32, the junction page:
    both bodies carry .tray-page, and everything here is under it. The compare page shares this file. The column
    is three parts: the title and tools, which never scroll away; the drawing and the strips, which scroll; and the
    notes' tray, whose handle (the status line, the tabs, the toggle) is always in view and whose body opens above it.

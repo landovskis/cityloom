@@ -73,8 +73,7 @@ enregistrements implémente dans son `records.rs`; `lib.rs` réunit les sources.
 Chaque tranche est une caisse, `cityloom_<tranche>`, dont le code est dans `crates/cityloom_<tranche>/src/<tranche>/`.
 `cityloom_shared`, le noyau, est sous toutes les autres. `cityloom_editor`, la racine de composition, est au-dessus de
 toutes : elle seule construit le module WebAssembly de l’éditeur, et elle contient `lib.rs`, les gardes, les tests de
-`across/` et la version du produit. Ces caisses portent `editor = true` sous `[package.metadata.cityloom]` dans leur
-`Cargo.toml`.
+`across/` et la version du produit. `EDITOR_CRATES`, dans `bazel/slices.bzl`, nomme ces caisses.
 
 Les tranches ont un ordre, et une caisse ne dépend que de celles qui la précèdent : `sync`, `standards`, `shell`,
 `street`, `junction`, `city`, `restriction`, `presentation`, `timeline`, `place`, `project`, `archive`, `share`,
@@ -84,16 +83,16 @@ Trois choses tiennent les frontières :
 
 - Le compilateur refuse un cycle entre caisses et l’usage de ce qu’une autre caisse garde privé. Les modules `vm` et
   `view` d’une tranche sont privés à sa caisse; ce dont d’autres caisses ont besoin est réexporté par son nom.
-- [`manifest_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/cityloom_editor/src/manifest_guard.rs)
-  refuse une dépendance entre les caisses de deux tranches que son tableau `DEPENDS` n’énumère pas, chacune avec sa
-  raison, ou qui va à l’encontre de l’ordre.
+- [`bazel/slices.bzl`](https://github.com/alandovskis/cityloom/blob/main/bazel/slices.bzl) refuse une dépendance
+  entre les caisses de deux tranches que sa table `DEPENDS` n’énumère pas, chacune avec sa raison, ou qui va à
+  l’encontre de l’ordre. Le paquet d’une telle caisse ne se charge pas.
 - [`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/cityloom_editor/src/dependency_guard.rs)
   tient ce qu’une tranche peut utiliser d’une tranche dont elle dépend, ainsi que les couches dans une tranche.
 
 Un test d’une caisse plus haute peut avoir besoin de ce qu’une tranche garde privé. Chaque tranche a donc une
-fonctionnalité `testing`, qui rend visibles son `vm`, son `view` et ses outils de test, et que seules les dépendances de
-développement activent : la garde des manifestes la refuse dans ce qui est livré.
-[Tester la caisse d’une tranche](../testing/index.md#tester-la-caisse-dune-tranche) dit où se trouvent ces tests.
+bibliothèque `testing`, construite avec la fonctionnalité `testing`, qui rend visibles son `vm`, sa `view` et ses aides de
+test. Seuls les tests et les autres bibliothèques `testing` peuvent en dépendre : les règles des caisses la refusent dans
+ce qui est livré. [Tester la caisse d’une tranche](../testing/index.md#tester-la-caisse-dune-tranche) dit où se trouvent ces tests.
 
 Les dépendances entre les caisses des tranches, nommées ici sans `cityloom_` (une flèche se lit « dépend de »). Celle qui
 découle d’autres dépendances n’est pas tracée, et chacune peut aussi dépendre de `shared` :

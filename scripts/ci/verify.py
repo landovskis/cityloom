@@ -52,14 +52,11 @@ def changed(base: str, repo: Path = ROOT) -> list[str]:
     except subprocess.CalledProcessError:
         sys.exit(f"verify: cannot compare with {base}: fetch it, or name another with --base")
     files = set(ci_changes.git("diff", "--name-only", "--no-renames", start, "--", repo=repo).splitlines())
-    for name, norm in (
-        (ci_changes.EDITOR_TOML, ci_changes.normalize_toml),
-        ("Cargo.lock", ci_changes.normalize_lock),
-    ):
-        if name in files and (repo / name).exists():
-            before = ci_changes.git("show", f"{start}:{name}", repo=repo)
-            if norm(before) == norm((repo / name).read_text(encoding="utf-8")):
-                files.remove(name)
+    name = ci_changes.VERSION_FILE
+    if name in files and (repo / name).exists() and ci_changes.git("ls-tree", start, "--", name, repo=repo):
+        before = ci_changes.git("show", f"{start}:{name}", repo=repo)
+        if ci_changes.normalize_version(before) == ci_changes.normalize_version((repo / name).read_text(encoding="utf-8")):
+            files.remove(name)
     files.update(ci_changes.git("ls-files", "--others", "--exclude-standard", repo=repo).splitlines())
     return sorted(files)
 

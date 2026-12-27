@@ -1,5 +1,5 @@
 //! The Atlas table is a contract: every measure it says CityLoom models is built, and nothing is built that it
-//! does not list. Run by `cargo test`; no screen takes part, so the tabs that list the measures can go.
+//! does not list. Run by `just test-host`; no screen takes part, so the tabs that list the measures can go.
 
 use std::collections::BTreeSet;
 

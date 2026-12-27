@@ -267,8 +267,34 @@ pub fn import(input: &Path, out: &Path) -> Result<(), String> {
     fs::write(out, json).map_err(|e| format!("cannot write {}: {e}", out.display()))
 }
 
+/// The repository: the workspace `bazel run` was started in, where the program itself runs in a folder of Bazel's; else
+/// the folder above the crate it was built from.
 pub(crate) fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(3).expect("the crate lies in the repository's crates folder").to_path_buf()
+    repo_root_from(std::env::var_os("BUILD_WORKSPACE_DIRECTORY").map(PathBuf::from))
+}
+
+fn repo_root_from(workspace: Option<PathBuf>) -> PathBuf {
+    workspace
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(3).expect("the crate lies in the repository's crates folder").to_path_buf())
+}
+
+/// The folder `bazel run` was typed in; none when the program was not started by it, as then it runs there itself.
+fn caller_dir_from(working: Option<PathBuf>) -> Option<PathBuf> {
+    working.filter(|dir| dir.is_absolute())
+}
+
+/// `command` with each path it was given read from `caller`. Every field is named, so that a new path is not missed.
+fn from_caller(mut command: Command, caller: Option<&Path>) -> Command {
+    let Some(caller) = caller else { return command };
+    let join = |path: &mut PathBuf| *path = caller.join(&*path);
+    match &mut command {
+        Command::Prepare { city: _, extract, refresh: _ } => extract.iter_mut().for_each(join),
+        Command::Places { region: _, refresh: _, discard_extracts: _ } => {}
+        Command::Tiles { city: _, workdir, extract, out } => [workdir, extract, out].into_iter().flatten().for_each(join),
+        Command::Pack(PackArgs { city: _, area: _, out, metro, source: _, source_time: _, created: _ }) => [out, metro].into_iter().flatten().for_each(join),
+        Command::Fixture { input, out } | Command::Import { input, out } => [input, out].into_iter().for_each(join),
+    }
+    command
 }
 
 /// An absolute path: a path handed to a tool must not start with `-`.
@@ -282,7 +308,8 @@ pub(crate) fn now() -> i64 {
 
 /// Runs a command; the error is the exit code.
 pub fn dispatch(cli: Cli) -> Result<(), i32> {
-    match cli.command {
+    let caller = caller_dir_from(std::env::var_os("BUILD_WORKING_DIRECTORY").map(PathBuf::from));
+    match from_caller(cli.command, caller.as_deref()) {
         Command::Pack(args) => {
             let root = repo_root();
             let job = pack_job(&root, args).map_err(|error| {
@@ -329,5 +356,54 @@ pub fn dispatch(cli: Cli) -> Result<(), i32> {
             eprintln!("{error}");
             1
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `line` as typed in `/w/sub`, the command's paths as the program then reads them.
+    fn typed_in_w_sub(line: &[&str]) -> Command {
+        let cli = Cli::try_parse_from(std::iter::once(&"cityloom_streetmodel_builder").chain(line)).unwrap();
+        from_caller(cli.command, caller_dir_from(Some("/w/sub".into())).as_deref())
+    }
+
+    #[test]
+    fn the_repository_is_the_workspace_bazel_names() {
+        assert_eq!(repo_root_from(Some("/w".into())), Path::new("/w"));
+    }
+
+    #[test]
+    fn without_bazel_it_is_above_the_crate() {
+        assert_eq!(repo_root_from(None).join("crates/streets/cityloom_streetmodel_builder"), Path::new(env!("CARGO_MANIFEST_DIR")));
+    }
+
+    #[test]
+    fn a_relative_extract_is_read_from_where_the_command_was_typed() {
+        let Command::Prepare { extract, .. } = typed_in_w_sub(&["prepare", "montreal", "--extract", "x.pbf"]) else { panic!("not prepare") };
+        assert_eq!(extract, Some("/w/sub/x.pbf".into()));
+    }
+
+    #[test]
+    fn every_path_typed_is_read_from_where_the_command_was_typed() {
+        let Command::Tiles { workdir, extract, out, .. } = typed_in_w_sub(&["tiles", "montreal", "work", "--extract", "/abs/x.pbf", "--out", "out"]) else {
+            panic!("not tiles")
+        };
+        assert_eq!((workdir, extract, out), (Some("/w/sub/work".into()), Some("/abs/x.pbf".into()), Some("/w/sub/out".into())));
+        let Command::Pack(args) = typed_in_w_sub(&["pack", "--out", "a.citymodel", "--metro", "metro", "--source", "x.pbf"]) else { panic!("not pack") };
+        // `--source` is a name kept in the archive, not a path.
+        assert_eq!((args.out, args.metro, args.source), (Some("/w/sub/a.citymodel".into()), Some("/w/sub/metro".into()), Some("x.pbf".into())));
+        let Command::Fixture { input, out } = typed_in_w_sub(&["fixture", "in.osm", "out.json"]) else { panic!("not fixture") };
+        assert_eq!((input, out), ("/w/sub/in.osm".into(), "/w/sub/out.json".into()));
+        let Command::Import { input, out } = typed_in_w_sub(&["import", "in.osm", "out.json"]) else { panic!("not import") };
+        assert_eq!((input, out), ("/w/sub/in.osm".into(), "/w/sub/out.json".into()));
+    }
+
+    #[test]
+    fn without_bazel_a_typed_path_stays_as_it_is() {
+        let cli = Cli::try_parse_from(["cityloom_streetmodel_builder", "prepare", "--extract", "x.pbf"]).unwrap();
+        let Command::Prepare { extract, .. } = from_caller(cli.command, caller_dir_from(None).as_deref()) else { panic!("not prepare") };
+        assert_eq!(extract, Some("x.pbf".into()));
     }
 }

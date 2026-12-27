@@ -67,7 +67,7 @@ implements in its `records.rs`; `lib.rs` puts the sources together. The street, 
 Each slice is a crate, `cityloom_<slice>`, whose code is in `crates/cityloom_<slice>/src/<slice>/`. `cityloom_shared`, the
 kernel, is under all of them. `cityloom_editor`, the composition root, is over all of them: it is the only one that
 builds the editor's WebAssembly module, and it holds `lib.rs`, the guards, the tests of `across/` and the product's
-version. These crates carry `editor = true` under `[package.metadata.cityloom]` in their `Cargo.toml`.
+version. `EDITOR_CRATES` in `bazel/slices.bzl` names these crates.
 
 The slices are in an order, and a crate depends only on those before it: `sync`, `standards`, `shell`, `street`,
 `junction`, `city`, `restriction`, `presentation`, `timeline`, `place`, `project`, `archive`, `share`, `account`, `map`.
@@ -76,15 +76,15 @@ Three things hold the boundaries:
 
 - The compiler refuses a cycle between crates, and a use of what another crate keeps private. A slice's `vm` and `view`
   are private to its crate; what other crates need of them is re-exported by name.
-- [`manifest_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/cityloom_editor/src/manifest_guard.rs)
-  refuses a dependency between two slices' crates that its `DEPENDS` table does not list, each with its reason, or that
-  goes against the order.
+- [`bazel/slices.bzl`](https://github.com/alandovskis/cityloom/blob/main/bazel/slices.bzl) refuses a dependency
+  between two slices' crates that its `DEPENDS` table does not list, each with its reason, or that goes against the
+  order. The package of such a crate does not load.
 - [`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/cityloom_editor/src/dependency_guard.rs)
   holds what a slice may use of one it depends on, and the layers inside a slice.
 
-A test of a crate above may need what a slice keeps private. Each slice therefore has a `testing` feature, which makes
-its `vm`, its `view` and its test helpers visible, and only dev-dependencies turn it on: the manifest guard refuses it
-in what is shipped. [Testing one feature crate](../testing/index.md#testing-one-feature-crate) says where such tests are.
+A test of a crate above may need what a slice keeps private. Each slice therefore has a `testing` library, built with
+the `testing` feature, which makes its `vm`, its `view` and its test helpers visible. Only tests and other `testing`
+libraries may depend on it: the crate rules refuse it in what is shipped. [Testing one feature crate](../testing/index.md#testing-one-feature-crate) says where such tests are.
 
 The dependencies between the slices' crates, named here without `cityloom_` (an arrow reads "depends on"). One that
 follows from others is not drawn, and every one of them may also depend on `shared`:

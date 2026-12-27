@@ -5,7 +5,27 @@ load(
     "cityloom_unit_test",
 )
 
-# What `sqlx::migrate!` reads while the library compiles. build.rs only tells Cargo to watch the folder.
+# The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
+_CRATES = [
+    "aes-gcm",
+    "base64",
+    "getrandom",
+    "hex",
+    "hmac",
+    "serde",
+    "serde_json",
+    "sha2",
+    "sqlx",
+    "thiserror",
+    "time",
+    "tokio",
+    "tracing",
+    "uuid",
+    "zeroize",
+]
+_PROC_MACRO_CRATES = ["async-trait"]
+
+# What `sqlx::migrate!` reads while the library compiles.
 _MIGRATIONS = glob(["migrations/**"])
 
 _DEPS = [
@@ -20,6 +40,8 @@ cityloom_library(
     compile_data = _MIGRATIONS,
     crate_name = "cityloom_store",
     hub = "crates",
+    crates = _CRATES,
+    proc_macro_crates = _PROC_MACRO_CRATES,
     deps = [dep + ":lib" for dep in _DEPS],
 )
 
@@ -29,6 +51,8 @@ cityloom_library(
     compile_data = _MIGRATIONS,
     crate_name = "cityloom_store",
     hub = "crates_server",
+    crates = _CRATES,
+    proc_macro_crates = _PROC_MACRO_CRATES,
     deps = [dep + ":server" for dep in _DEPS],
 )
 
@@ -50,8 +74,9 @@ cityloom_unit_test(
 
 # These make databases in the Postgres that DATABASE_URL names (`just db` starts one and prints it), and fail without it.
 cityloom_integration_tests(
+    dev_crates = ["tracing-subscriber"],
     env_inherit = ["DATABASE_URL"],
     lib = ":lib",
-    # One database test binary at a time, as under Cargo: each takes 20 connections or more of Postgres's 100.
+    # One database test binary at a time: each takes 20 connections or more of Postgres's 100.
     tags = ["resources:postgres:1"],
 )

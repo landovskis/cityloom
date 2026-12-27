@@ -14,13 +14,13 @@ chaque palier, l’endroit où va un nouveau test et la racine des chemins de l�
 Chaque fichier du modèle garde ses tests à côté du code, dans un `#[cfg(test)] mod tests` : par exemple les fichiers
 de `street/model/`, et `crates/streets/cityloom_streetsmodel/src/cut.rs`, `graph.rs`, `osm.rs`, `importer.rs` et `corridor.rs`. Un
 modèle ne contient ni Leptos ni formulation. Une modification renvoie un `bool`, et un refus porte une raison : un test
-appelle donc la règle et lit ce qu’elle renvoie. `cargo test shell::vm` exécute un seul module; le nom complet d’un
+appelle donc la règle et lit ce qu’elle renvoie. `bazel test //crates/cityloom_shell:unit --test_arg=shell::vm` exécute un seul module; le nom complet d’un
 test fonctionne aussi.
 
 `crates/streets/cityloom_streetsmodel/src/street/rules.rs` énonce des règles vraies pour toute rue, comme « un élément que personne n’a
 modifié reste tel qu’il a été lu, de quelque façon que sa rue soit tournée », et essaie chacune sur 256 rues créées
 au hasard avec `proptest`. Les rues sont les mêmes à chaque exécution : une demande de fusion n’échoue donc jamais à cause
-d’une rue dont elle n’est pas responsable. `PROPTEST_CASES=100000 PROPTEST_RNG_SEED=1 cargo test -p cityloom_streetsmodel rules`
+d’une rue dont elle n’est pas responsable. `bazel test //crates/streets/cityloom_streetsmodel:unit --test_arg=rules --test_env=PROPTEST_CASES=100000 --test_env=PROPTEST_RNG_SEED=1`
 cherche plus loin. Une règle qui dit seulement que faire une chose deux fois redonne la rue ne suffit pas : une étape
 oubliée la respecte. Il faut dire ce que la faire une seule fois doit donner.
 
@@ -48,14 +48,14 @@ balisage. Ils se trouvent dans le `tests.rs` de chaque tranche : `account`, `ar
 
 Les tests de composant des commandes partagées sont dans le code, dans `crates/cityloom_ui/src/` : les `mod tests` de
 `radio.rs`, de `stepper.rs` et de `section.rs`, avec la fonction `testing::html` propre à cette caisse
-(`testing.rs`). `cargo test -p cityloom_ui@0.1.0` les exécute : le système de design a une caisse du même nom, et cargo a donc besoin de la version.
+(`testing.rs`). `just test-host cityloom_ui` les exécute.
 
 ## La vérification de la construction wasm32
 
-`just test-wasm` exécute
-`cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_api --exclude cityloom_store --exclude cityloom_worker --exclude cityloom_streetmodel_builder --exclude cityloom_transitmodel_builder --exclude cityloom_cyclemodel_builder`. Elle
-n’exécute aucun test : elle vérifie les types du code sous `cfg(target_arch = "wasm32")`, que `cargo test` sur l’hôte
-ne compile pas.
+`just test-wasm` exécute `scripts/ci/bazel.sh wasm` : un `bazel build --platforms=//bazel/triples:wasm` des cibles `web`
+de l’éditeur, du générateur de PDF du rapport et des modèles cyclable et de transport collectif, et donc de toutes les
+caisses sous eux. La recette n’exécute aucun test : elle vérifie les types du code sous `cfg(target_arch = "wasm32")`, que
+les tests sur l’hôte ne compilent pas.
 
 ## Tests du serveur
 
@@ -107,7 +107,7 @@ just importer-check
 La commande importe de nouveau les mêmes fichiers et échoue dès que quelque chose diffère : une route, une voie, une
 jonction, une source, l’emplacement sur la Terre ou une clé sous laquelle des modifications sont gardées. Les
 positions, les longueurs et les largeurs peuvent différer de 1 cm (`--tolerance-m` change cet écart). Le code est
-dans `crates/streets/cityloom_streetmodel_builder/examples/network_parity/`; ses propres tests s’exécutent avec `cargo test`, mais
+dans `crates/streets/cityloom_streetmodel_builder/examples/network_parity/`; ses propres tests s’exécutent avec ceux de l’outil, mais
 aucune tâche de CI ne fait la comparaison.
 
 ## Tests du rapport et du PDF
@@ -162,12 +162,6 @@ Les gardes sont des tests sur le code lui-même. Ils s’exécutent avec les tes
 - **`layout_guard.rs`** garde les fichiers de `street/`, `junction/` et `map/` dans `model/`, `vm/` et `view/` : leur
   racine ne contient que `mod.rs`, `CLAUDE.md` et `i18n/`. Elle ne laisse aussi à `cityloom_editor/src/` aucun dossier
   sauf `across/`.
-- **`manifest_guard.rs`** lit les fichiers `Cargo.toml`. Il échoue quand une caisse de l’éditeur dépend de la caisse
-  d’une tranche que son tableau `DEPENDS` n’énumère pas, ou qui ne la précède pas dans l’ordre des tranches, sur une
-  entrée du tableau qu’aucune caisse n’utilise ou qui n’a pas de raison, sur une fonctionnalité `testing` ou `ssr`
-  activée pour ce qui est livré avec l’éditeur, sur une caisse livrée avec l’éditeur qui dépend d’une caisse de
-  l’éditeur, sur des caisses de l’éditeur qui demandent des versions différentes de `wasm-bindgen`, et sur un manifeste
-  qu’il ne peut pas lire.
 - **`ui_guard.rs`** échoue quand une tranche dessine elle-même un groupe de boutons radio, des boutons plus et moins ou une
   section des détails avec son titre au lieu d’utiliser ceux de `cityloom_ui`, ou une question, des onglets ou un
   tableau à défilement au lieu d’utiliser ceux du système de design.
@@ -178,4 +172,9 @@ Les gardes sont des tests sur le code lui-même. Ils s’exécutent avec les tes
 - **`no_plaintext.rs`** (dans les tests du serveur) lit chaque colonne de `users`, `identities`, `sessions`, `work` et
   `shares` en octets bruts et n’y trouve rien de ce avec quoi la personne s’est connectée.
 
-Les sept premiers sont des modules `#[cfg(test)]` de `cityloom_editor`; `contrast.rs` est dans `cityloom_shared`.
+Les six premiers sont des modules `#[cfg(test)]` de `cityloom_editor`; `contrast.rs` est dans `cityloom_shared`.
+
+Quelle caisse peut dépendre de laquelle n’est pas un test du code, mais une règle de la construction :
+`bazel/slices.bzl` fait échouer le chargement d’un paquet dont le `BUILD.bazel` nomme une dépendance que sa table
+`DEPENDS` n’énumère pas, ou qui va à l’encontre de l’ordre des tranches, et tient les bibliothèques `testing` hors de ce
+qui est livré. `bazel/slices_test.bzl` porte ces règles, et `just test-host` l’exécute.

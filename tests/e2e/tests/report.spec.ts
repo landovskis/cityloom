@@ -11,9 +11,7 @@ import { expect, forgive, live, mapReady, openJunction, openStreet, test } from 
 // place and the sources pages; the `cityloom_report`
 // module, loaded on first use by `web/report.js`) and saves it. The file is read back with pdf.js.
 
-const VERSION = readFileSync(new URL("../../../crates/cityloom_editor/Cargo.toml", import.meta.url), "utf8").match(
-  /^version = "(.+)"$/m,
-)![1];
+const VERSION = readFileSync(new URL("../../../version.bzl", import.meta.url), "utf8").match(/^VERSION = "(.+)"$/m)![1];
 
 /** Downloads from the map page that is open already. */
 async function downloadHere(page: Page): Promise<{ file: Download; bytes: Buffer }> {

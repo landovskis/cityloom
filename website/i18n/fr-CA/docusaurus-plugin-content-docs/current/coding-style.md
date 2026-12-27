@@ -28,7 +28,7 @@ gardes et `across/` sont dans `crates/cityloom_editor/src/`, sauf `shared/contra
   forme](getting-started.md#tests-et-mise-en-forme)); pour `website/` seul, le flux de travail Documentation exécute
   la vérification de Prettier. Exemple : `justfile` (`format`). **Outil**
 - Le code compile sans avertissement : l’intégration continue refuse chaque avertissement du compilateur. Exemple :
-  `.github/workflows/presubmit.yml` (`RUSTFLAGS`). **Outil**
+  `.github/actions/bazel/action.yml` (`--config=ci`). **Outil**
 - Aucun outil de mise en forme ne couvre le reste, comme `web/*.css`, le HTML, `scripts/`, le SQL, les fichiers `.ftl`
   et le Markdown hors de `website/` et de `tests/e2e/` : ils sont mis en forme à la main. Exemple : `web/app.css` (`:root`).
   **Revue**
@@ -277,23 +277,23 @@ Ce qui relève de JavaScript est décrit dans [Architecture](architecture/index.
 ## Commits et demandes de fusion
 
 - Le titre d’une demande de fusion est une ligne qui dit ce que fait le changement. Il commence par une majuscule et
-  n’a ni point final ni préfixe de type comme `feat:`. Exemple : `.claude/skills/factory-evidence/SKILL.md`
-  (`<what it does> (CLM-<n>)`). **Revue**
+  n’a ni point final ni préfixe de type comme `feat:`. Exemple :
+  `Keep a junction's folded options reachable by heading`. **Revue**
 - Après ce que fait le changement, le titre donne la clé du billet, et aucune version. Exemple :
   `Keep a junction's folded options reachable by heading (CLM-50)`. La demande de fusion d’intégration fait exception :
   son titre est `Release <version>: CLM-<a>, CLM-<b>`, ou `Release: CLM-<a>` quand il n’y a pas de nouvelle version.
   **Revue**
 - Une demande de fusion fait ce que demande son billet et rien d’autre : aucun remaniement, renommage ni correctif
-  ailleurs. Exemple : `.claude/agents/reviewer.md` (Scope). **Revue**
+  ailleurs. Exemple : `.claude/agents/merge.md` (What may change). **Revue**
 - Chaque changement est un commit distinct, fait une fois que ses tests réussissent. Exemple : `CLAUDE.md`
   (Conventions and gotchas). **Revue**
 - Une demande de fusion, sauf la demande de fusion d’intégration, n’augmente pas la version dans
-  `crates/cityloom_editor/Cargo.toml`. Sa description demande une version sur une ligne à part : `Release: major` pour
+  `version.bzl`. Sa description demande une version sur une ligne à part : `Release: major` pour
   un changement incompatible, `Release: minor` pour une fonctionnalité, `Release: patch` pour un correctif, ou
-  `Release: none` pour la seule documentation et la seule configuration de l’intégration continue. Dependabot n’écrit
-  pas cette ligne : une personne l’ajoute avant que la demande de fusion entre dans un lot. L’agent d’intégration
-  fusionne les demandes de fusion en lot, et augmente la version et met à jour `Cargo.lock` une seule fois pour le lot,
+  `Release: none` pour la seule documentation et la seule configuration de l’intégration continue. Dependabot et Renovate n’écrivent
+  pas cette ligne : une personne l’ajoute avant que la demande de fusion entre dans un lot. L’agent d’intégration
+  fusionne les demandes de fusion en lot, et augmente la version une seule fois pour le lot,
   sur la demande de fusion d’intégration, où le flux de prévérification exige la version supérieure (voir
   [Ce qui doit réussir avant une fusion](testing/when-tests-run.md#ce-qui-doit-réussir-avant-une-fusion)). Exemple :
-  `.claude/factory/batch.py` (`next_version`). **Outil** (la tâche Version bump du flux de prévérification) pour que
+  `scripts/batch.py` (`next_version`). **Outil** (la tâche Version bump du flux de prévérification) pour que
   la version d’une demande de fusion qui porte cette ligne reste telle quelle, **Revue** pour le choix du niveau.

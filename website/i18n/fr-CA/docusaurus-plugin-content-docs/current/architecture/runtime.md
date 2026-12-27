@@ -57,7 +57,7 @@ flowchart LR
   SHA-256), puis `networks/<x>_<y>.json`.
 
 `just pack <id>` n’exécute que la dernière étape, et refuse les tuiles d’une autre grille que celle de la ville.
-`cargo run -p cityloom_streetmodel_builder --release -- tiles <id>` ou `-- pack <id>` exécute une seule étape. Les étapes écrivent leurs journaux dans `data/logs`.
+`bazel run -c opt //crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder -- tiles <id>` ou `-- pack <id>` exécute une seule étape. Les étapes écrivent leurs journaux dans `data/logs`.
 
 [Importation des rues](./street-import.md) montre ce que fait l’importateur, étape par étape.
 

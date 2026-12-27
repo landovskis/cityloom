@@ -19,45 +19,52 @@ concurrency:
 
 permissions:
   contents: read
+  # The analysis runs in the Rust image of landovskis/build, pulled from GHCR (images.yml).
+  packages: read
 
 # Not part of postsubmit.yml's jobs, so it never blocks the deploy. It has no -D warnings (Clippy's findings are Sonar's
 # to judge), which is why it is not a job of presubmit.yml or postsubmit.yml.
-env:
-  CARGO_TERM_COLOR: always
-  CARGO_INCREMENTAL: "0"
-  JUST_VERSION: 1.59.0
 
 # Actions are pinned to a commit; Dependabot proposes the updates.
 jobs:
+  # The toolchain images: their tag, and a build and push only when GHCR lacks them.
+  images:
+    name: Toolchain images
+    uses: ./.github/workflows/images.yml
+    permissions:
+      contents: read
+      packages: write
+
   sonar:
     name: SonarCloud analysis
     # A run Dependabot started gets no secrets.
     if: github.actor != 'dependabot[bot]'
+    needs: images
     runs-on: ubuntu-26.04
-    timeout-minutes: 40
+    # The image the tests run in, so that main's Bazel cache serves what coverage does not instrument.
+    container:
+      image: ${{ needs.images.outputs.registry }}cityloom-rust:${{ needs.images.outputs.tag }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    # Coverage builds the crates instrumented, which main's cache does not hold.
+    timeout-minutes: 60
     steps:
+      # What the image lacks before the checkout (git, for a clone with its history) and for the scanner (unzip; gpg and
+      # dirmngr, which check its signature).
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl dirmngr git gpg unzip
       # The whole history, so Sonar can tell what is new code and blame it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      # The Rust release CI's images are built on (rust-toolchain.toml), so what CI tested is what this builds.
-      - id: versions
-        run: scripts/ci/image_versions.py
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+      # The checkout is the runner's user's, and the job's is root.
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: ./.github/actions/bazel
         with:
-          toolchain: ${{ steps.versions.outputs.rust }}
-          components: clippy, llvm-tools-preview
-      # Only main saves the cache, as for presubmit.yml.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
-        with:
-          just-version: ${{ env.JUST_VERSION }}
-      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
-        with:
-          tool: cargo-llvm-cov
+          image-tag: ${{ needs.images.outputs.tag }}
       - run: just sonar-reports
       - uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
         env:

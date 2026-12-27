@@ -47,8 +47,6 @@ website/node_modules/
 website/build/
 website/.docusaurus/
 
-# The Treadle GUI's front end, built by .claude/factory/coordinator/build-gui.sh (trunk).
-.claude/factory/coordinator/treadle-gui/dist/
 
 # Python: the scripts' bytecode.
 __pycache__/
@@ -56,3 +54,6 @@ __pycache__/
 # Bazel: the links to its output folders, and one person's own options (.bazelrc imports it).
 /bazel-*
 /user.bazelrc
+
+# What `just rust-analyzer` writes of this machine's: the tools VS Code's settings name.
+/.vscode/.rules_rust_analyzer/

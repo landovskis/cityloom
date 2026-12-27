@@ -24,21 +24,16 @@ pub fn word_folders() -> Vec<(PathBuf, Resources)> {
     word_folders_under(&Path::new(env!("CARGO_MANIFEST_DIR")).join(".."))
 }
 
-/// `word_folders`, of the crates under `dir` whose manifest marks them as the editor's (`editor = true` under
-/// `[package.metadata.cityloom]`). A folder with no manifest of its own groups crates (`crates/streets/`).
+/// `word_folders`, of the crates under `dir`. A crate with words is an editor crate (the editor's guards hold that). A
+/// crate is a folder with a `BUILD.bazel`; one without groups crates (`crates/streets/`).
 fn word_folders_under(dir: &Path) -> Vec<(PathBuf, Resources)> {
     let mut out = Vec::new();
     for folder in folders_in(dir) {
-        let Ok(manifest) = std::fs::read_to_string(folder.join("Cargo.toml")) else {
+        if !folder.join("BUILD.bazel").is_file() {
             out.extend(word_folders_under(&folder));
             continue;
-        };
-        let manifest: toml::Table = toml::from_str(&manifest).unwrap_or_else(|e| panic!("{}: {e}", folder.display()));
-        let marked = manifest.get("package").and_then(|p| p.get("metadata")?.get("cityloom")?.get("editor")?.as_bool());
-        if marked != Some(true) {
-            continue;
         }
-        // Bazel's runfiles hold a crate's manifest and words only, so one with no words, the composition root, has no
+        // Bazel's runfiles hold a crate's BUILD.bazel and words only, so one with no words, the composition root, has no
         // src/ in the tests of the other crates.
         let src = folder.join("src");
         if !src.is_dir() {
@@ -176,22 +171,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_words_are_those_of_every_marked_crate_however_deep() {
+    fn the_words_are_those_of_every_crate_however_deep() {
         let dir = std::env::temp_dir().join(format!("cityloom-testing-words-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let marked = "[package.metadata.cityloom]\neditor = true\n";
         for (path, text) in [
-            ("near/Cargo.toml", marked),
+            ("near/BUILD.bazel", ""),
             ("near/src/street/i18n/en.ftl", "near-en"),
             ("near/src/street/i18n/fr.ftl", "near-fr"),
             ("near/src/plain/mod.rs", ""),
-            // A crate with no words may have no src/ in Bazel's runfiles, which hold its manifest and its words.
-            ("wordless/Cargo.toml", marked),
-            ("group/deep/Cargo.toml", marked),
+            // A crate with no words may have no src/ in Bazel's runfiles, which hold its BUILD.bazel and its words.
+            ("wordless/BUILD.bazel", ""),
+            ("group/deep/BUILD.bazel", ""),
             ("group/deep/src/city/i18n/en.ftl", "deep-en"),
             ("group/deep/src/city/i18n/fr.ftl", "deep-fr"),
-            ("unmarked/Cargo.toml", "[package]\nname = \"unmarked\"\n"),
-            ("unmarked/src/map/i18n/en.ftl", "no"),
         ] {
             let path = dir.join(path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();

@@ -13,12 +13,12 @@ test goes and the root of the editor's paths are in the [overview](index.md).
 Each model file keeps its tests beside the code, in a `#[cfg(test)] mod tests`: for example the files of
 `street/model/`, and `crates/streets/cityloom_streetsmodel/src/cut.rs`, `graph.rs`, `osm.rs`, `importer.rs` and `corridor.rs`. A
 model holds no Leptos and no wording. An edit returns `bool`, and a refusal carries a reason, so a test calls the rule
-and reads what it returns. `cargo test shell::vm` runs one module; a full test name also works.
+and reads what it returns. `bazel test //crates/cityloom_shell:unit --test_arg=shell::vm` runs one module; a full test name also works.
 
 `crates/streets/cityloom_streetsmodel/src/street/rules.rs` states rules that hold for every street, such as "a piece nobody edited is
 still as read however its street is turned", and tries each on 256 streets made at random with `proptest`. The streets
 are the same on every run, so a pull request never fails for a street it did not cause.
-`PROPTEST_CASES=100000 PROPTEST_RNG_SEED=1 cargo test -p cityloom_streetsmodel rules` looks further. A rule that only says that
+`bazel test //crates/streets/cityloom_streetsmodel:unit --test_arg=rules --test_env=PROPTEST_CASES=100000 --test_env=PROPTEST_RNG_SEED=1` looks further. A rule that only says that
 doing something twice gives the street back is not enough: a step left out passes it. Say what doing it once must do.
 
 ## View-model tests
@@ -44,14 +44,13 @@ markup. They are in each slice's `tests.rs`: `account`, `archive`, `junction/vie
 
 The shared controls' component tests are inline, in `crates/cityloom_ui/src/`: the `mod tests` of `radio.rs`,
 `stepper.rs` and `section.rs`, with that crate's own `testing::html` (`testing.rs`).
-`cargo test -p cityloom_ui@0.1.0` runs them: the design system has a crate of the same name, so cargo needs the version.
+`just test-host cityloom_ui` runs them.
 
 ## The wasm32 build check
 
-`just test-wasm` runs
-`cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_api --exclude cityloom_store --exclude cityloom_worker --exclude cityloom_streetmodel_builder --exclude cityloom_transitmodel_builder --exclude cityloom_cyclemodel_builder`. It
-runs no test: it type-checks the code under `cfg(target_arch = "wasm32")`, which `cargo test` on the host does not
-compile.
+`just test-wasm` runs `scripts/ci/bazel.sh wasm`: a `bazel build --platforms=//bazel/triples:wasm` of the `web` targets
+of the editor, the report's PDF writer and the cycling and transit models, and so of every crate under them. It runs no
+test: it type-checks the code under `cfg(target_arch = "wasm32")`, which the host tests do not compile.
 
 ## Server tests
 
@@ -98,8 +97,8 @@ just importer-check
 
 It imports the same files again and fails when anything differs: a road, a lane, a junction, a source, the place on
 the earth, or a key that edits are kept under. Positions, lengths and widths may differ by 1 cm (`--tolerance-m`
-changes this). The code is in `crates/streets/cityloom_streetmodel_builder/examples/network_parity/`; its own tests run with `cargo
-test`, but no CI job makes the comparison.
+changes this). The code is in `crates/streets/cityloom_streetmodel_builder/examples/network_parity/`; its own tests run with the
+builder's, but no CI job makes the comparison.
 
 ## Report and PDF tests
 
@@ -145,11 +144,6 @@ The guards are tests about the code itself. They run with the host tests.
   another value in CityLoom, and on a figure of the table that no slice gives a value for.
 - **`layout_guard.rs`** keeps the files of `street/`, `junction/` and `map/` in `model/`, `vm/` and `view/`: their
   roots hold only `mod.rs`, `CLAUDE.md` and `i18n/`. It also lets `cityloom_editor/src/` hold no folder but `across/`.
-- **`manifest_guard.rs`** reads the `Cargo.toml` files. It fails when an editor crate depends on a slice's crate that
-  its `DEPENDS` table does not list, or that is not earlier in the order of the slices, on an entry of the table that no
-  crate uses or that has no reason, on a `testing` or `ssr` feature turned on for what is shipped with the editor, on a
-  crate shipped with the editor that depends on an editor crate, on editor crates that ask for different versions of
-  `wasm-bindgen`, and on a manifest it cannot read.
 - **`ui_guard.rs`** fails when a slice draws its own radio group, stepper or headed section of the details instead of
   `cityloom_ui`'s, or its own question, tabs or scrolling table instead of the design system's.
 - **`atlas_contract.rs`** holds the Atlas table (`shared::atlas::MEASURES`) as a contract: every measure it lists is
@@ -158,4 +152,9 @@ The guards are tests about the code itself. They run with the host tests.
 - **`no_plaintext.rs`** (in the server's tests) reads every column of `users`, `identities`, `sessions`, `work` and
   `shares` as raw bytes and finds nothing the person signed in with.
 
-The first seven are `#[cfg(test)]` modules of `cityloom_editor`; `contrast.rs` is in `cityloom_shared`.
+The first six are `#[cfg(test)]` modules of `cityloom_editor`; `contrast.rs` is in `cityloom_shared`.
+
+Which crate may depend on which is not a test of the code but a rule of the build: `bazel/slices.bzl`, which fails the
+loading of a package whose `BUILD.bazel` names a dependency that its `DEPENDS` table does not list, or that goes against
+the order of the slices, and which keeps `testing` libraries out of what is shipped. `bazel/slices_test.bzl` holds those
+rules, and `just test-host` runs it.

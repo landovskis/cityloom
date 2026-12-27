@@ -2,7 +2,7 @@
 
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 
-The background jobs, a program and a Railway service (`cityloom-worker`) of their own. It serves nothing, has no port and holds no encryption key: it uses `cityloom_store`'s `PgJobs`. Not built to wasm. `cargo run -p cityloom_worker` runs it.
+The background jobs, a program and a Railway service (`cityloom-worker`) of their own. It serves nothing, has no port and holds no encryption key: it uses `cityloom_store`'s `PgJobs`. Not built to wasm. `bazel run //crates/cityloom_worker:cityloom_worker` runs it.
 
 - Variables: `DATABASE_URL` and `TRANSITLAND_API_KEY` (and `RUST_LOG`; without it the filter is `info`). Unset or blank counts as unset. Without a usable `DATABASE_URL` it says why and waits to be stopped: exiting would only have Railway start it again (`deploy/worker.railway.json`: restart `ALWAYS`).
 - `start` makes no connection: each job waits for `db::spawn_migrations` (`ready`).

@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
 // E2E_PORT moves the server off 8137 when another one already holds that port.
 const port = process.env.E2E_PORT ?? 8137;
 
-// The server `just e2e` built and pinned (scripts/pin-server.sh): a copy, so a target directory shared with other checkouts
-// cannot swap it during the run. Running Playwright by hand after a `cargo build` needs `./scripts/pin-server.sh` first.
+// The server `just e2e` built and pinned (scripts/pin-server.sh): a copy, so a later build cannot swap it during the run.
+// Running Playwright by hand after a change to the server needs `just server` first.
 const server = fileURLToPath(new URL("../../target/e2e/cityloom_api", import.meta.url));
 if (!existsSync(server)) {
   throw new Error(

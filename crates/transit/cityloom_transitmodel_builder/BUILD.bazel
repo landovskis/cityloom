@@ -1,5 +1,26 @@
 load("//bazel:crate.bzl", "cityloom_integration_tests", "cityloom_library", "cityloom_unit_test")
 
+# The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
+_CRATES = [
+    "csv",
+    "hex",
+    "http",
+    "reqwest",
+    "serde",
+    "serde_json",
+    "sha2",
+    "tempfile",
+    "thiserror",
+    "time",
+    "tokio",
+    "tracing",
+    "url",
+    "zeroize",
+    "zip",
+]
+_PROC_MACRO_CRATES = ["async-trait"]
+_DEV_CRATES = ["tracing-subscriber"]
+
 # The committed list of feeds, which `include_str!` reads while the library compiles.
 _COMPILE_DATA = ["transit_feeds.json"]
 
@@ -8,6 +29,8 @@ cityloom_library(
     compile_data = _COMPILE_DATA,
     crate_name = "cityloom_transitmodel_builder",
     hub = "crates",
+    crates = _CRATES,
+    proc_macro_crates = _PROC_MACRO_CRATES,
     deps = [
         "//crates/transit/cityloom_transitmodel:lib",
     ],
@@ -18,6 +41,8 @@ cityloom_library(
     compile_data = _COMPILE_DATA,
     crate_name = "cityloom_transitmodel_builder",
     hub = "crates_server",
+    crates = _CRATES,
+    proc_macro_crates = _PROC_MACRO_CRATES,
     deps = [
         "//crates/transit/cityloom_transitmodel:server",
     ],
@@ -26,9 +51,11 @@ cityloom_library(
 cityloom_unit_test(
     name = "unit",
     lib = ":lib",
+    dev_crates = _DEV_CRATES,
 )
 
 cityloom_integration_tests(
     lib = ":lib",
+    dev_crates = _DEV_CRATES,
     shared = glob(["tests/support/*.rs"]),
 )

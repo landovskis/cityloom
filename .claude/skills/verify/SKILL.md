@@ -7,22 +7,20 @@ description: Use before opening or updating a CityLoom pull request, before call
 
 Presubmit runs only the browser tests tagged `@smoke`. Whatever else a change breaks shows after the merge, on `main`, and stops the deploy. So the whole selection runs here first, and someone uses the change once.
 
-Not for the software factory's pull requests: `factory-evidence` and `factory-accept` cover those.
-
 ## 1. Run the tests
 
 Commit, and merge `origin/main` first if it moved: `main` takes only a branch that is up to date.
 
 ```sh
-python3 scripts/ci/ci_changes.py --base "$(git merge-base origin/main HEAD)"   # the crates affected: `rust_parts` and `wasm_args`
-just test-host <args>   # once for each `args` of `rust_parts`, when `rust` is true; needs DATABASE_URL: `just db` prints it
-just test-wasm <wasm_args>   # when `wasm` is true
+python3 scripts/ci/ci_changes.py --base "$(git merge-base origin/main HEAD)"   # prints what CI would run: `rust` and `wasm`, among others
+just test-host       # when `rust` is true; needs DATABASE_URL: `just db` prints it
+just test-wasm       # when `wasm` is true
 just format-check
 just docs-build      # when website/ changed (`just setup-docs` once)
 just verify          # the browser tests the change needs, in all three tiers; `--list` says which
 ```
 
-Run only the crates the selector prints, not `just test`: postsubmit runs the whole suite on `main` after the merge. It compares commits only, and takes a commit id or `HEAD` as its base: given a branch name it selects everything. Empty `wasm_args` with `wasm` true means every crate, and `just test-wasm` then takes no argument. When `rust` and `wasm` are false, run neither.
+Bazel builds and tests only what its cache holds no result for, so the whole of `just test-host` and `just test-wasm` costs what the change touches and what depends on it. The selector compares commits only, and takes a commit id or `HEAD` as its base: given a branch name it selects everything. When `rust` and `wasm` are false, run neither.
 
 Run `just verify` as it is. Its list comes from the files changed, by CI's own rules, and a test often breaks on a page the change does not name: a button added to the junction's tools broke `editors.spec.ts`. It counts uncommitted files, takes a free port and makes its own database. A branch cut from another one is compared with it: `just verify --base <branch>`. The full list takes minutes, so run it in the background. After a fix, run the failed spec alone (`just e2e tests/<name>.spec.ts`), then `just verify` once more on the final code.
 
@@ -60,7 +58,7 @@ In the pull request's body, from output you have seen, never in advance:
 ## Proof
 
 - `just verify`: ui (every spec), integration, e2e passed at <commit>. <a test that failed, and why>
-- `just test-host <args>`, `just test-wasm <args>`, `just format-check`: passed. <or "not run: no Rust change">
+- `just test-host`, `just test-wasm`, `just format-check`: passed. <or "not run: no Rust change">
 - Used it: <what was done, on which page, and what was seen>. <screenshot, for a visual change>
 - Not checked: <what, and why>.
 ```

@@ -1,4 +1,4 @@
-# Bazel beside Cargo. MODULE.bazel declares the dependencies and the Rust release.
+# MODULE.bazel declares the dependencies and the Rust release.
 
 # Outside the workspace's own output folder, so every worktree shares what any of them built. Bazel removes the oldest
 # entries past the size.
@@ -9,9 +9,10 @@ build --experimental_disk_cache_gc_max_size=10G
 test --test_output=errors
 
 # The tests tagged `resources:postgres:1` take turns on the one Postgres. A tag is on a test's compile too: it is taken
-# off there, so that they compile side by side and `bazel build` needs to be told of no resource.
+# off there, and on its format and lint checks, so that they run side by side and `bazel build` needs to be told of no
+# resource.
 test --local_resources=postgres=1
-build --modify_execution_info=Rustc=-resources:postgres:1
+build --modify_execution_info=Rustc|Rustfmt|Clippy=-resources:postgres:1
 
 # `--config=ci`: a compiler warning fails, as under CI's RUSTFLAGS=-D warnings.
 build:ci --@rules_rust//rust/settings:extra_rustc_flag=-Dwarnings
@@ -20,6 +21,57 @@ build:ci --@rules_rust//rust/settings:extra_rustc_flag=-Dwarnings
 # macros too, as RUSTFLAGS would. CI tests with it (scripts/ci/bazel.sh); what ships is built without it.
 build:erase --@rules_rust//rust/settings:extra_rustc_flag=--cfg=erase_components
 build:erase --@rules_rust//rust/settings:extra_exec_rustc_flag=--cfg=erase_components
+
+# `--config=release`: what ships, optimised for size across the whole program.
+build:release -c opt
+build:release --@rules_rust//rust/settings:lto=fat
+build:release --@rules_rust//rust/settings:extra_rustc_flag=-Copt-level=s
+
+# `--config=release-server`: the static Linux server and worker that are deployed.
+build:release-server --config=release
+build:release-server --platforms=//bazel/triples:x86_64_musl
+# Its own output folder (bazel-out/<cpu>-opt-musl): the platform does not name one, so a host `--config=release` build
+# (`just check-no-fake`) would write its program over the one that scripts/deploy-build.sh is about to copy.
+build:release-server --platform_suffix=musl
+build:release-server --extra_toolchains=@zig_sdk//toolchain:linux_amd64_musl
+# The C of ring and aws-lc-sys at -Os too. `-c opt` puts -O2 in their CFLAGS, after the level the build script picks
+# itself (MODULE.bazel's `opt_level`), and `--copt` does not reach it: the `cc` crate reads this variable after CFLAGS.
+build:release-server --action_env=CFLAGS_x86_64_unknown_linux_musl=-Os
+
+# `--config=release-wasm`: the site's wasm, without `release`'s link-time optimisation, which makes the editor's download
+# (brotli) 6 % larger though the file itself is 9 % smaller. One codegen unit: the editor is split into a crate for each
+# feature, and with the default 16 the copies of generic code each crate makes are not all merged, which grows the
+# download. It costs build time, so it is set here and not in `release`, which the server builds with too.
+build:release-wasm --config=release
+build:release-wasm --@rules_rust//rust/settings:lto=off
+build:release-wasm --@rules_rust//rust/settings:codegen_units=1
+build:release-wasm --platforms=//bazel/triples:wasm
+
+# `--config=release-quick`: the same with the default codegen units, a faster build for one that nobody downloads.
+build:release-quick --config=release
+build:release-quick --@rules_rust//rust/settings:lto=off
+build:release-quick --platforms=//bazel/triples:wasm
+
+# Formatting: rustfmt.toml. `just format` and `just format-check` use these.
+build --@rules_rust//rust/settings:rustfmt.toml=//:rustfmt.toml
+# `--config=rustfmt`: fails on a file of a target that rustfmt would change.
+build:rustfmt --aspects=@rules_rust//rust:defs.bzl%rustfmt_aspect
+build:rustfmt --output_groups=rustfmt_checks
+
+# `--config=clippy`: what Clippy says of the targets, as JSON in a file for each (scripts/ci/clippy_report.py), lints
+# capped at warnings, so that only a compile error fails. There is no clippy.toml and no lint is configured.
+build:clippy --aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect
+build:clippy --output_groups=clippy_output
+build:clippy --@rules_rust//rust/settings:clippy_output_diagnostics=true
+build:clippy --@rules_rust//rust/settings:clippy_error_format=json
+
+# `bazel coverage`: one LCOV file for all the tests, at `bazel info output_path`/_coverage/_coverage_report.dat.
+coverage --combined_report=lcov
+coverage --instrumentation_filter=^//crates
+# A crate's unit tests compile its sources themselves, so they are instrumented as test targets or not at all.
+coverage --instrument_test_targets
+# Instrumented tests run several times as long: the editor's pass the limit of their size.
+coverage --test_timeout=1800
 
 # One person's own options, not in git.
 try-import %workspace%/user.bazelrc

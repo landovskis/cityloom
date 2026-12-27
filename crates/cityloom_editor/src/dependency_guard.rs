@@ -37,8 +37,7 @@
 //! - It reads names, not resolved items: an item one slice re-exports counts as that slice's. A root's `pub use` of a
 //!   slice's item under a name of the root's own counts as that name, whichever crate the slice is in.
 //! - `ALLOWED` lets a root module that is not a slice, or a function of the root, pass as a target; `ORDER` does not.
-//! - It does not see a path in a string (`#[serde(with = "..")]`), a path through a name `Cargo.toml` gives an editor
-//!   crate (`package = ".."`), or what a macro builds.
+//! - It does not see a path in a string (`#[serde(with = "..")]`), or what a macro builds.
 //! - Only exactly `cfg(test)` is test code: what is under `cfg(any(.., test))` is production.
 //! - After the first braces of an item, a statement or a list's element under `#[cfg(test)]`, the rest of it (an `else`,
 //!   a method call) is production.
@@ -92,7 +91,8 @@ const SLICES: &[&str] = &[
     "timeline",
 ];
 
-/// The slices, lowest first: each is to be a crate that uses only those before it, and `shared`.
+/// The slices, lowest first: each is to be a crate that uses only those before it, and `shared`. `bazel/slices.bzl` holds
+/// their crates to it, with its own copy of this list, which `guard_sources` holds equal.
 pub(crate) const ORDER: &[&str] = &[
     "sync",
     "standards",

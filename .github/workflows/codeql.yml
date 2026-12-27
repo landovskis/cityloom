@@ -34,6 +34,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The Rust extractor needs a project file, and the build is Bazel's: rules_rust writes the rust-project.json it
+      # reads. Without the flag it would leave bazel-* links to Bazel's output in the tree that is analysed.
+      - if: matrix.language == 'rust'
+        uses: ./.github/actions/bazel
+        with:
+          image-tag: runner-ubuntu-26.04
+      - if: matrix.language == 'rust'
+        run: bazel run --experimental_convenience_symlinks=ignore @rules_rust//tools/rust_analyzer:gen_rust_project
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}

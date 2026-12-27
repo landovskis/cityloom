@@ -16,7 +16,7 @@ Il y a 5 159 tests : 4 552 tests Rust et 607 tests Playwright. Ce sont les te
 commandes :
 
 ```sh
-cargo test --workspace --features cityloom_server/test-provider -- --list   # Rust : 4 552
+bazel test //crates/... --test_arg=--list --test_output=all   # Rust : 4 552
 cd tests/e2e && npx playwright test --list                                        # Playwright : 607
 ```
 
@@ -88,13 +88,13 @@ Les 45 fonctionnalités sont celles de `scripts/ci/features.json`.
 
 | Palier                                             | Exécuté par  | Fichiers                                                                                                                                      |     Tests |
 | -------------------------------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | --------: |
-| Modèle                                             | `cargo test` | Tout autre test unitaire de l’éditeur                                                                                                         |     2 328 |
-| Modèle de vue                                      | `cargo test` | Dans l’éditeur, un fichier sous un dossier `vm/` ou nommé `vm.rs`                                                                             |       664 |
-| Composant                                          | `cargo test` | Dans l’éditeur, un fichier nommé `tests.rs`                                                                                                   |       871 |
-| Garde                                              | `cargo test` | Dans l’éditeur, `i18n_guard.rs`, `layout_guard.rs`, `atlas_contract.rs`, `shared/contrast.rs`, `crates/cityloom_server/tests/no_plaintext.rs` |        53 |
-| Serveur                                            | `cargo test` | `crates/cityloom_server/`, sans `no_plaintext.rs`                                                                                             |       264 |
-| `cityloom_streetmodel_builder` et `cityloom_model` | `cargo test` | `crates/streets/cityloom_streetmodel_builder/`, `crates/streets/cityloom_streetsmodel/`                                                       |       348 |
-| Rapport et PDF                                     | `cargo test` | `crates/cityloom_report/`, `crates/cityloom_report_pdf/`                                                                                      |        24 |
+| Modèle                                             | `bazel test` | Tout autre test unitaire de l’éditeur                                                                                                         |     2 328 |
+| Modèle de vue                                      | `bazel test` | Dans l’éditeur, un fichier sous un dossier `vm/` ou nommé `vm.rs`                                                                             |       664 |
+| Composant                                          | `bazel test` | Dans l’éditeur, un fichier nommé `tests.rs`                                                                                                   |       871 |
+| Garde                                              | `bazel test` | Dans l’éditeur, `i18n_guard.rs`, `layout_guard.rs`, `atlas_contract.rs`, `shared/contrast.rs`, `crates/cityloom_server/tests/no_plaintext.rs` |        53 |
+| Serveur                                            | `bazel test` | `crates/cityloom_server/`, sans `no_plaintext.rs`                                                                                             |       264 |
+| `cityloom_streetmodel_builder` et `cityloom_model` | `bazel test` | `crates/streets/cityloom_streetmodel_builder/`, `crates/streets/cityloom_streetsmodel/`                                                       |       348 |
+| Rapport et PDF                                     | `bazel test` | `crates/cityloom_report/`, `crates/cityloom_report_pdf/`                                                                                      |        24 |
 | Niveau de l’interface                              | Playwright   | Les spécifications de `ui` dans `tests/e2e/tiers.json`                                                                                        |       552 |
 | Niveau d’intégration                               | Playwright   | Les spécifications d’`integration` dans `tests/e2e/tiers.json`                                                                                |        34 |
 | Niveau de bout en bout                             | Playwright   | Les spécifications d’`e2e` dans `tests/e2e/tiers.json`                                                                                        |        21 |

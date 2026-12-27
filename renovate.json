@@ -1,0 +1,17 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["schedule:weekly"],
+  "enabledManagers": ["bazel-module"],
+  "packageRules": [
+    {
+      "description": "Minor and patch updates in one pull request a week; a major one gets its own.",
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "bazel modules and crates"
+    },
+    {
+      "description": "These move with WASM_BINDGEN and its sha256s in MODULE.bazel, which a person changes: apart from the group, so that it is not held up.",
+      "matchDepNames": ["js-sys", "wasm-bindgen", "wasm-bindgen-futures", "web-sys"],
+      "groupName": "wasm-bindgen"
+    }
+  ]
+}
