@@ -265,6 +265,7 @@ net-stops-row-no-agency = Route { $route }: { $stops ->
     [one] 1 stop
    *[other] { $stops } stops
 }; without a shelter { $shelter } (before: { $shelterbefore }); boarding area short or narrow { $size } (before: { $sizebefore }); no CityLoom stop { $unmatched } (before: { $unmatchedbefore })
+net-stops-line = { $stop }: { $what }
 net-stops-matched = CityLoom stop { $name }
 net-stops-noname = with no name
 net-stops-unnamed = unnamed

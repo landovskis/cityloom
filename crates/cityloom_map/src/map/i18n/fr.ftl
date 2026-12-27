@@ -261,6 +261,7 @@ net-stops-row-no-agency = Ligne { $route } : { $stops ->
     [one] { $stops } arrêt
    *[other] { $stops } arrêts
 }; sans abribus : { $shelter } (avant : { $shelterbefore }); quai court ou étroit : { $size } (avant : { $sizebefore }); sans arrêt CityLoom : { $unmatched } (avant : { $unmatchedbefore })
+net-stops-line = { $stop } : { $what }
 net-stops-matched = arrêt CityLoom { $name }
 net-stops-noname = sans nom
 net-stops-unnamed = sans nom

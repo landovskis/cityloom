@@ -1150,7 +1150,7 @@ impl MapVm {
             parts.push(self.word("net-stops-shelterless"));
         }
         parts.extend(stop.no_area.iter().chain(&stop.short).chain(&stop.narrow).map(|detail| self.say(detail)));
-        format!("{}: {}", named(&stop.name), parts.join("; "))
+        self.i18n.tr("net-stops-line", &Args::new().str("stop", named(&stop.name)).str("what", parts.join("; ")))
     }
 
     fn network_item(&self, f: &NetworkFinding) -> NetworkItem {
@@ -2650,6 +2650,8 @@ mod tests {
         assert!(check.routes[0].text.starts_with("Route 12 (STM): 1 stop"), "{}", check.routes[0].text);
         assert_eq!(check.routes[0].stops, ["Main / First: no CityLoom stop"]);
         assert!(check.items[0].text.contains("Main / First"), "{}", check.items[0].text);
+        vm.i18n().set(Locale::FrCa);
+        assert_eq!(found(&vm, "route-stops").routes[0].stops, ["Main / First\u{a0}: aucun arrêt CityLoom"]);
     }
 
     #[test]
