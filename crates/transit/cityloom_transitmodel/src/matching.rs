@@ -1065,6 +1065,92 @@ mod tests {
         assert_eq!(one.steps.len(), 1);
     }
 
+    /// Moves the ends of a straight road back from its junctions, as the importer does.
+    fn cut_back(net: &mut Network, id: u32, at_from: f64, at_to: f64) {
+        let road = net.roads.iter_mut().find(|r| r.edge.id == RoadId(id)).unwrap();
+        let (a, b) = (road.points[0], road.points[1]);
+        let (length, dx, dy) = (a.distance(b), b.x_m() - a.x_m(), b.y_m() - a.y_m());
+        let along = |s: f64| Point::new(a.x_m() + dx * s / length, a.y_m() + dy * s / length);
+        road.points = vec![along(at_from), along(length - at_to)];
+    }
+
+    /// Road 1 east to node 9, road 2 on from it, road 3 up to it from the south.
+    fn t_junction(cut: f64) -> Network {
+        let mut net = network(&[
+            two_way(1, 1, 9, &[(0.0, 100.0), (200.0, 100.0)]),
+            two_way(2, 9, 2, &[(200.0, 100.0), (400.0, 100.0)]),
+            two_way(3, 3, 9, &[(200.0, 0.0), (200.0, 100.0)]),
+        ]);
+        cut_back(&mut net, 1, 0.0, cut);
+        cut_back(&mut net, 2, cut, 0.0);
+        cut_back(&mut net, 3, 0.0, 5.0);
+        net
+    }
+
+    #[test]
+    fn roads_cut_back_from_their_junction_still_meet_there() {
+        for cut in [12.0, 35.0] {
+            let m = matched(&t_junction(cut), &[(20.0, 100.0), (380.0, 100.0)], &[]);
+            assert_eq!(path(&m), [(1, true), (2, true)], "cut {cut}");
+            assert_eq!(turns(&m), [None, Some((9, Turn::Straight))], "cut {cut}");
+            let turned = matched(&t_junction(cut), &[(20.0, 100.0), (200.0, 100.0), (200.0, 20.0)], &[]);
+            assert_eq!(path(&turned), [(1, true), (3, false)], "cut {cut}");
+            assert_eq!(turns(&turned), [None, Some((9, Turn::Right))], "cut {cut}");
+        }
+    }
+
+    #[test]
+    fn a_street_stop_is_measured_from_the_end_of_the_road_not_of_the_junction() {
+        let theirs = BTreeMap::from([(
+            RoadId(2),
+            vec![StreetStop { side: Side::Right, from_mm: 60_000, length_mm: 12_000, kind: StopKind::Curb, shelter: false, name: None }],
+        )]);
+        // the road starts 35 m from the junction at x = 200: 60 m along it is x = 295, and x = 260 is 25 m along
+        let feed = [stop("here", (300.0, 92.0)), stop("short", (262.0, 92.0))];
+        let m = match_pattern(&pattern(&[(20.0, 100.0), (380.0, 100.0)], &["short", "here"]), &feed, &t_junction(35.0), &theirs, ORIGIN);
+        assert_eq!(m.stops.iter().map(|s| s.street_stop).collect::<Vec<_>>(), [None, Some(0)]);
+    }
+
+    #[test]
+    fn a_shape_against_a_one_way_street_is_unmatched() {
+        let net = network(&[(1, 1, 2, &[(0.0, 100.0), (600.0, 100.0)], Direction::Forward)]);
+        let m = matched(&net, &[(580.0, 100.0), (20.0, 100.0)], &[("a", (300.0, 108.0))]);
+        assert!(!m.matched, "{:?}", path(&m));
+        assert!(m.stops.is_empty());
+        assert_eq!(m.unmatched_shape_points, 2);
+    }
+
+    #[test]
+    fn a_route_that_turns_round_in_the_middle_of_a_block_goes_both_ways_along_it() {
+        for far in [100.0, 140.0] {
+            let stops = [("out", (60.0, 92.0)), ("back", (60.0, 108.0))];
+            let m = matched(&straight(), &[(10.0, 100.0), (far, 100.0), (10.0, 100.0)], &stops);
+            assert_eq!(path(&m), [(1, true), (1, false)], "{far}");
+            assert_eq!(turns(&m), [None, None], "no junction there: {far}");
+            assert_eq!(sides(&m), [("out", 1, Side::Right), ("back", 1, Side::Right)], "{far}");
+        }
+    }
+
+    #[test]
+    fn a_long_way_round_is_not_taken_to_fill_a_missing_link() {
+        let net = network(&[
+            two_way(1, 1, 2, &[(0.0, 100.0), (200.0, 100.0)]),
+            two_way(2, 3, 4, &[(210.0, 100.0), (400.0, 100.0)]),
+            two_way(3, 2, 5, &[(200.0, 100.0), (200.0, 500.0)]),
+            two_way(4, 5, 3, &[(200.0, 500.0), (210.0, 100.0)]),
+        ]);
+        let m = matched(&net, &[(20.0, 100.0), (380.0, 100.0)], &[]);
+        assert_eq!(path(&m), [(1, true), (2, true)]);
+        assert_eq!(turns(&m), [None, None]);
+    }
+
+    #[test]
+    fn a_stop_outside_a_sharp_bend_is_on_the_outside() {
+        let net = network(&[two_way(1, 1, 2, &[(0.0, 100.0), (100.0, 100.0), (13.0, 150.0)])]);
+        let m = matched(&net, &[(0.0, 100.0), (100.0, 100.0), (13.0, 150.0)], &[("a", (110.0, 102.0))]);
+        assert_eq!(sides(&m), [("a", 1, Side::Right)]);
+    }
+
     #[test]
     fn counts_add_up_over_several_matches() {
         let net = straight();
