@@ -119,10 +119,10 @@ flowchart TD
   end
 
   subgraph finish ["Finish, on the roads that are left"]
-    signs[Read the stop and yield signs] --> lanes[Lay out each road's lanes]
+    signs[Read the stop and yield signs] --> routes[Keep the bus routes on their streets and junctions]
+    routes --> lanes[Lay out each road's lanes]
     lanes --> corridors[Find the corridors]
-    corridors --> routes[Keep the bus routes on their streets and junctions]
-    routes --> used[Keep only the ways the roads were made from]
+    corridors --> used[Keep only the ways the roads were made from]
   end
 
   country --> keep
@@ -134,7 +134,7 @@ flowchart TD
 
 - `osm.rs`, beside `importer/`, reads the file, XML or PBF. A damaged file, or one with neither a box nor nodes to say where
   it is, stops the import with an error. Only a PBF file cut exactly between two of its blocks passes for a whole one.
-- The bus routes (`importer/routes.rs`) are read last, from the relations of the file, once the roads are as they stay.
+- The bus routes (`importer/routes.rs`) are read from the relations of the file once the roads are as they stay.
 - The country is the one that holds the south-west corner of the data (`importer/country.rs`).
 - The two questions in the network group are asked of every road; each step runs over the whole network before the next.
 - The last group comes after merging because merging changes which roads there are and which lanes they have.

@@ -1,17 +1,20 @@
 //! OpenStreetMap's bus route relations, on the streets and junctions of the network.
 //!
-//! A route's ways are walked in the order its relation lists them. Where a way joins the one before it and the one
-//! after it, the route drives only the part between, which is how it can turn off halfway along a way or take part of
-//! a roundabout; the first and the last way of such a run are taken to their far end. A way that joins neither is taken
-//! whole. Each stretch between two junctions is then the street made of those ways that joins them; where that could be
-//! two streets (the halves of a ring), it is the one the stretch lies along.
+//! A route's ways are walked in the order its relation lists them. Where the data settles where the route comes onto a
+//! way and where it leaves it, only the part between is the route's, which is how it can turn off halfway along a way
+//! or take part of a roundabout; at the route's own start and end, that part runs to the way's far end. Where the data
+//! does not settle it (ways that meet twice, a way turned round on partway, a way beside one that is missing, a loop not
+//! tagged one way), the whole way is the route's, with no direction. Each stretch between two junctions is then the
+//! street made of those ways that joins them; where that could be two streets (the halves of a ring), it is the one the
+//! stretch lies along.
 //!
 //! Which way a route drives a street is told only for a relation of the current scheme (`public_transport:version=2`,
 //! one relation each way, its ways in the order driven); an older relation lists both ways at once. Nothing is
-//! guessed: a way on no street is counted (`BusRoute::missing`) and so is a way that does not join the one before it
-//! (`BusRoute::gaps`), no street is put between them, and a stretch that lies along two streets alike is given to
-//! neither.
+//! guessed: a way on no street is counted (`BusRoute::missing`; a piece that lies within a junction is the
+//! junction's, not missing) and so is a way that does not join the one before it (`BusRoute::gaps`), no street is put
+//! between them, and a stretch that lies along two streets alike is given to neither.
 
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::document::{Document, Relation, Way};
@@ -34,7 +37,7 @@ pub fn read_routes(net: &mut Network, doc: &Document) {
     // the document's relations are in order of id, so each list made of them is too
     for (&id, relation) in doc.relations.iter().filter(|(_, r)| r.tags.is("type", "route")) {
         let driven = relation.tags.is("public_transport:version", "2");
-        let (runs, missing, gaps) = runs_of(relation, doc, &streets);
+        let Path { runs, missing, gaps } = path_of(relation, doc, &streets);
         let mut used = false;
         for run in &runs {
             let steps = steps_of(run, driven);
@@ -87,34 +90,58 @@ fn masters_of(doc: &Document) -> HashMap<i64, &Relation> {
     masters
 }
 
-/// The route's path as runs of ways that each join the one before, with how many of its ways are on no street and how
-/// many do not join the one before.
-fn runs_of<'a>(relation: &Relation, doc: &'a Document, streets: &Streets) -> (Vec<Vec<(WayID, &'a Way)>>, u32, u32) {
-    let (mut runs, mut missing, mut gaps): (Vec<Vec<(WayID, &Way)>>, u32, u32) = (Vec::new(), 0, 0);
+/// A route's ways as the data holds them.
+struct Path<'a> {
+    runs: Vec<Run<'a>>,
+    /// How many of its ways are on no street, nor within a junction.
+    missing: u32,
+    /// How many of its ways do not join the one listed before.
+    gaps: u32,
+}
+
+/// Ways of a route that each join the one before.
+#[derive(Default)]
+struct Run<'a> {
+    ways: Vec<(WayID, &'a Way)>,
+    /// Whether the route itself starts, or ends, with this run: else it breaks off where a way is missing or does not
+    /// join.
+    starts: bool,
+    ends: bool,
+}
+
+fn path_of<'a>(relation: &Relation, doc: &'a Document, streets: &Streets) -> Path<'a> {
+    let (mut runs, mut missing, mut gaps): (Vec<Run>, u32, u32) = (Vec::new(), 0, 0);
+    // stops and platforms are beside the path, not of it
+    let members: Vec<WayID> = relation
+        .members
+        .iter()
+        .filter(|m| m.kind == MemberKind::Way && !m.role.starts_with("platform") && !m.role.starts_with("stop"))
+        .map(|m| WayID(m.id))
+        .collect();
     // whether the member before is a way the data holds
     let mut after_way = false;
-    // stops and platforms are beside the path, not of it
-    let path = relation.members.iter().filter(|m| m.kind == MemberKind::Way && !m.role.starts_with("platform") && !m.role.starts_with("stop"));
-    for member in path {
-        let id = WayID(member.id);
-        if !streets.ways.contains_key(&id) {
+    for (i, &id) in members.iter().enumerate() {
+        let way = doc.ways.get(&id);
+        if !streets.ways.contains_key(&id) && !way.is_some_and(|way| streets.within_a_junction(way)) {
             missing += 1;
         }
-        let Some(way) = doc.ways.get(&id) else {
+        let Some(way) = way else {
             after_way = false;
-            runs.push(Vec::new());
+            runs.push(Run::default());
             continue;
         };
-        let joins = runs.last().and_then(|run| run.last()).is_some_and(|(_, before)| way.nodes.iter().any(|n| before.nodes.contains(n)));
+        let joins = runs.last().and_then(|run| run.ways.last()).is_some_and(|(_, before)| way.nodes.iter().any(|n| before.nodes.contains(n)));
         if !joins {
             gaps += u32::from(after_way);
-            runs.push(Vec::new());
+            runs.push(Run { starts: i == 0, ..Run::default() });
         }
-        runs.last_mut().expect("a run was made").push((id, way));
+        let run = runs.last_mut().expect("a run was made");
+        run.ways.push((id, way));
+        run.ends = i + 1 == members.len();
         after_way = true;
     }
-    runs.retain(|run| !run.is_empty());
-    (runs, missing, gaps)
+    runs.retain(|run| !run.ways.is_empty());
+    Path { runs, missing, gaps }
 }
 
 /// From one node of a way to the next, as a route drives it.
@@ -126,18 +153,28 @@ struct Step {
     forward: Option<bool>,
 }
 
+/// Where a route comes onto a way, or leaves it.
+#[derive(Clone, Copy)]
+enum At {
+    /// The route itself starts or ends on the way.
+    End,
+    Node(NodeID),
+    /// The data does not settle it.
+    Unknown,
+}
+
 /// The steps of a run, way after way. `driven` is whether the relation lists its ways in the order driven.
-fn steps_of(run: &[(WayID, &Way)], driven: bool) -> Vec<Step> {
+fn steps_of(run: &Run, driven: bool) -> Vec<Step> {
     let mut steps = Vec::new();
-    // where the way before was left
-    let mut entry = None;
-    for (i, &(id, way)) in run.iter().enumerate() {
-        let next = run.get(i + 1).map(|(_, way)| *way);
-        let exit = next.and_then(|next| {
-            let shared = || way.nodes.iter().filter(|n| next.nodes.contains(n));
-            shared().find(|&&n| Some(n) != entry).or_else(|| shared().next()).copied()
-        });
-        let (nodes, forward) = part(&way.nodes, entry, exit);
+    let mut entry = if run.starts { At::End } else { At::Unknown };
+    for (i, &(id, way)) in run.ways.iter().enumerate() {
+        let exit = match run.ways.get(i + 1) {
+            Some(&(next_id, next)) if next_id == id => turn_of(&next.nodes, entry),
+            Some(&(_, next)) => meeting(&way.nodes, &next.nodes, entry),
+            None if run.ends => At::End,
+            None => At::Unknown,
+        };
+        let (nodes, forward) = part(way, entry, exit);
         let forward = forward.filter(|_| driven);
         steps.extend(nodes.windows(2).map(|pair| Step { from: pair[0], to: pair[1], way: id, forward }));
         entry = exit;
@@ -145,29 +182,74 @@ fn steps_of(run: &[(WayID, &Way)], driven: bool) -> Vec<Step> {
     steps
 }
 
+/// Where a route turns round on a way it lists twice running: its far end, when it came on at the other.
+fn turn_of(nodes: &[NodeID], entry: At) -> At {
+    match (entry, nodes) {
+        (At::Node(entry), [first, .., last]) if first != last && entry == *first => At::Node(*last),
+        (At::Node(entry), [first, .., last]) if first != last && entry == *last => At::Node(*first),
+        _ => At::Unknown,
+    }
+}
+
+/// Where a route leaves a way for the next: the node they share, other than the one it came on at where there is
+/// another; unknown where there are two or more.
+fn meeting(nodes: &[NodeID], next: &[NodeID], entry: At) -> At {
+    let mut shared: Vec<NodeID> = nodes.iter().copied().filter(|n| next.contains(n)).collect();
+    shared.sort_unstable_by_key(|n| n.0);
+    shared.dedup();
+    if let At::Node(entry) = entry
+        && shared.len() > 1
+    {
+        shared.retain(|&n| n != entry);
+    }
+    match shared[..] {
+        [node] => At::Node(node),
+        _ => At::Unknown,
+    }
+}
+
+/// Whether a ring is driven the way it is drawn, where its tags say it is one way.
+fn ring_drawn(way: &Way) -> Option<bool> {
+    if way.tags.is("oneway", "-1") {
+        Some(false)
+    } else if way.tags.is_any("junction", &["roundabout", "circular"]) || way.tags.is_any("oneway", &["yes", "true", "1"]) {
+        Some(true)
+    } else {
+        None
+    }
+}
+
 /// The nodes of a way a route drives, in the order driven, and whether that is the way's own order (none where it cannot
-/// be told): from where it came onto the way (`entry`) to where it leaves (`exit`).
-fn part(nodes: &[NodeID], entry: Option<NodeID>, exit: Option<NodeID>) -> (Vec<NodeID>, Option<bool>) {
-    let whole = || nodes.to_vec();
-    let at = |node: NodeID| nodes.iter().position(|&n| n == node);
-    let (from, to) = (entry.and_then(at), exit.and_then(at));
-    let last = nodes.len() - 1;
+/// be told, and then the whole way): from where it came onto the way (`entry`) to where it leaves (`exit`).
+fn part(way: &Way, entry: At, exit: At) -> (Vec<NodeID>, Option<bool>) {
+    let nodes = &way.nodes;
+    let whole = || (nodes.clone(), None);
+    let last = nodes.len().saturating_sub(1);
     let closed = last > 1 && nodes[0] == nodes[last];
-    match (from, to) {
-        // round a ring, which is driven the way it is drawn
-        (Some(from), Some(to)) if closed && from != to => {
-            let ring = &nodes[..last];
-            let steps = (to % last + last - from % last) % last;
-            ((0..=steps).map(|i| ring[(from + i) % last]).collect(), Some(true))
+    let at = |node: NodeID| nodes.iter().position(|&n| n == node);
+    let between = |from: usize, to: usize| match from.cmp(&to) {
+        Ordering::Less => (nodes[from..=to].to_vec(), Some(true)),
+        Ordering::Greater => (nodes[to..=from].iter().rev().copied().collect(), Some(false)),
+        Ordering::Equal => whole(),
+    };
+    match (entry, exit) {
+        (At::Node(entry), At::Node(exit)) => {
+            let (Some(from), Some(to)) = (at(entry), at(exit)) else { return whole() };
+            if !closed {
+                return between(from, to);
+            }
+            let (Some(drawn), true) = (ring_drawn(way), entry != exit) else { return whole() };
+            // round the ring, the way it is driven
+            let (from, to) = (from % last, to % last);
+            let steps = if drawn { (to + last - from) % last } else { (from + last - to) % last };
+            ((0..=steps).map(|i| nodes[if drawn { from + i } else { from + last - i } % last]).collect(), Some(drawn))
         }
-        (Some(from), Some(to)) if from < to => (nodes[from..=to].to_vec(), Some(true)),
-        (Some(from), Some(to)) if from > to => (nodes[to..=from].iter().rev().copied().collect(), Some(false)),
-        // the run starts or ends on this way: it is taken from, or to, its far end
-        (None, Some(end)) if !closed && end == last => (whole(), Some(true)),
-        (None, Some(0)) if !closed => (nodes.iter().rev().copied().collect(), Some(false)),
-        (Some(0), None) if !closed => (whole(), Some(true)),
-        (Some(end), None) if !closed && end == last => (nodes.iter().rev().copied().collect(), Some(false)),
-        _ => (whole(), None),
+        // the route starts or ends on this way: it is taken from, or to, its far end
+        (At::End, At::Node(exit)) if !closed && at(exit) == Some(last) => (nodes.clone(), Some(true)),
+        (At::End, At::Node(exit)) if !closed && at(exit) == Some(0) => (nodes.iter().rev().copied().collect(), Some(false)),
+        (At::Node(entry), At::End) if !closed && at(entry) == Some(0) => (nodes.clone(), Some(true)),
+        (At::Node(entry), At::End) if !closed && at(entry) == Some(last) => (nodes.iter().rev().copied().collect(), Some(false)),
+        _ => whole(),
     }
 }
 
@@ -222,6 +304,12 @@ impl<'a> Streets<'a> {
             [(near, road), (next, _), ..] if next - near > ALIKE_M => Some(road),
             _ => None,
         }
+    }
+
+    /// Whether every node of the way is of one junction: a piece the junction took in.
+    fn within_a_junction(&self, way: &Way) -> bool {
+        let mut of = way.nodes.iter().map(|node| self.junction_at.get(node));
+        of.next().flatten().is_some_and(|first| of.all(|junction| junction == Some(first)))
     }
 
     /// The one road a stretch of a route is on, and which way along it the stretch goes. A stretch runs from junction
