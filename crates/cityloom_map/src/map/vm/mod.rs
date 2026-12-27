@@ -2749,6 +2749,14 @@ mod tests {
     }
 
     #[test]
+    fn the_report_keeps_every_check_on_a_page_given_only_some() {
+        let (vm, ..) = vm();
+        let all = format!("{:?}", vm.report_data().pages);
+        vm.set_tools(Tools::only(&[], &["cycling"], "map-page-title"));
+        assert_eq!(format!("{:?}", vm.report_data().pages), all);
+    }
+
+    #[test]
     fn a_goal_the_page_does_not_offer_is_shown_as_none_and_kept() {
         let (vm, _, storage) = vm();
         vm.goal().set(Some(Goal::Buses));

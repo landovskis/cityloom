@@ -53,6 +53,13 @@ mod tests {
     }
 
     #[test]
+    fn what_is_given_keeps_the_fixed_order() {
+        let tools = Tools::only(&["buses", "through-traffic"], &["walking", "cycling"], "t");
+        assert_eq!(tools.goals, [Goal::ThroughTraffic, Goal::Buses]);
+        assert_eq!(tools.checks, [Check::Cycling, Check::Walking]);
+    }
+
+    #[test]
     fn nothing_taken_away_is_everything() {
         assert_eq!(Tools::without(&[], &[]), Tools::all());
         assert_eq!((Tools::all().goals, Tools::all().checks), (Goal::ALL.to_vec(), Check::ALL.to_vec()));
