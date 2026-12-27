@@ -1483,6 +1483,20 @@ mod tests {
     }
 
     #[test]
+    fn a_network_with_no_streets_fills_in_no_shape() {
+        let empty = Bounds { min: (f64::INFINITY, f64::INFINITY), max: (f64::NEG_INFINITY, f64::NEG_INFINITY) };
+        assert_eq!(samples(&[(0.0, 0.0), (5_000.0, 5_000.0)], empty).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_path_that_keeps_turning_back_is_not_a_route() {
+        let shape: Vec<(f64, f64)> = (0..2_200).map(|i| (if i % 2 == 0 { 100.0 } else { 200.0 }, 100.0)).collect();
+        let m = matched(&straight(), &shape, &[("a", (150.0, 92.0))]);
+        assert!(!m.matched);
+        assert!(m.stops.is_empty() && m.steps.is_empty());
+    }
+
+    #[test]
     fn counts_add_up_over_several_matches() {
         let net = straight();
         let all = [
