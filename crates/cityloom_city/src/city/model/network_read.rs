@@ -316,4 +316,34 @@ mod tests {
         assert_eq!((stop.shelter, &stop.short, &stop.narrow), (review.shelter, &review.short, &review.narrow));
         assert!(s.imported_stops.is_empty(), "the sample has no stop as imported");
     }
+
+    #[test]
+    fn an_imported_stop_stays_in_the_before_and_a_stop_on_the_other_side_serves_backward() {
+        let mut city = City::new();
+        let near = crate::shared::catalogue::REGIONS[0].drive_side;
+        let far = if near == crate::shared::catalogue::Side::Right { crate::shared::catalogue::Side::Left } else { crate::shared::catalogue::Side::Right };
+        let mut editor = city.street_editor(2, 0).unwrap();
+        editor.add_stop_named(far, 20_000, 12_000, crate::street::model::StopKind::Curb, false, Some("Far")).unwrap();
+        let street = editor.snapshot();
+        city.streets.insert(2, street.clone());
+        city.today_streets.insert(2, street.clone());
+        let mut now = street;
+        now.stops.clear();
+        city.streets.insert(2, now);
+        let read = city.network_read(0);
+        let s = read.streets.iter().find(|s| s.uid == 2).unwrap();
+        assert!(s.stops.is_empty());
+        assert_eq!(s.imported_stops.iter().map(|x| (x.forward, x.name.as_deref())).collect::<Vec<_>>(), [(false, Some("Far"))]);
+    }
+
+    #[test]
+    fn zones_measured_from_the_far_end_put_a_stop_as_far_from_the_first_node() {
+        let mut city = City::new();
+        let mut editor = city.street_editor(2, 0).unwrap();
+        editor.add_stop(crate::shared::catalogue::REGIONS[0].drive_side, 20_000, 12_000, crate::street::model::StopKind::Curb).unwrap();
+        let from_a = stop_reads(&editor, ZoneEnd::First, 100_000, 0);
+        let from_b = stop_reads(&editor, ZoneEnd::Last, 100_000, 0);
+        assert_eq!((from_a[0].from_mm, from_a[0].to_mm), (20_000, 32_000));
+        assert_eq!((from_b[0].from_mm, from_b[0].to_mm), (68_000, 80_000));
+    }
 }
