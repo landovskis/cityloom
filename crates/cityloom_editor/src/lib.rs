@@ -318,7 +318,7 @@ pub fn mount_map(canvas: shared::platform::MapCanvas) -> Option<MapPage> {
     // One instance for the page: the shell switches it and the map's words follow.
     let i18n = i18n_browser(&ports);
     let shell = shell_ports(i18n.clone());
-    Some(map::draw_page(ports, i18n, shell, Box::new(presentation_panel)))
+    Some(map::draw_page(ports, i18n, shell, Box::new(presentation_panel), map::model::tools::Tools::all()))
 }
 
 /// Draws the Account page and loads the account (`account::draw_page`). It is in no project.

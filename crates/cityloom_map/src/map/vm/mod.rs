@@ -23,6 +23,7 @@ use crate::city::store::CityStore;
 use crate::map::model::corridor::{self, Op, Outcome, Plan, Report};
 use crate::map::model::editable;
 use crate::map::model::network::{self, Check, NetworkFinding, NetworkReport, Place, PlaceKind, Severity};
+use crate::map::model::tools::Tools;
 use crate::map::vm::areas::AreasVm;
 #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
 use crate::map::vm::camera::Insets;
@@ -503,6 +504,8 @@ pub struct MapVm {
     areas: Rc<AreasVm>,
     /// The planning goal chosen (#72): it marks network checks and offers a change to review, and changes nothing.
     goal: crate::shared::goals::GoalChoice,
+    /// The goals and checks the page offers, and its title: set once, before the page is mounted.
+    tools: RefCell<Tools>,
     /// The streets selected on the map, and in the Selected streets panel.
     selection: Rc<SelectionVm>,
     /// The change picked for the selected streets, and how far it has got.
@@ -570,6 +573,7 @@ impl MapVm {
             core,
             store,
             goal: crate::shared::goals::GoalChoice::new(ports.storage.clone()),
+            tools: RefCell::new(Tools::all()),
             ports,
             i18n,
             version,
@@ -1024,13 +1028,14 @@ impl MapVm {
         self.i18n.tr(key, &Args::new().num("n", n as i64))
     }
 
-    /// The one line above the network checks: how many findings there are, and how many junctions could not be read.
+    /// The one line above the network checks: how many findings the page's checks have, and how many junctions could not be read.
     pub fn network_lead(&self) -> String {
         if self.has_no_places() {
             return self.word("net-no-places");
         }
         let report = self.network_report();
-        let n = report.findings.len();
+        let checks = &self.tools.borrow().checks;
+        let n = report.findings.iter().filter(|f| checks.contains(&f.rule)).count();
         let mut lead = if n == 0 { self.word("net-lead-none") } else { self.i18n.tr("net-lead", &Args::new().num("n", n as i64)) };
         if report.unreadable > 0 {
             lead.push(' ');
@@ -1046,10 +1051,10 @@ impl MapVm {
         self.say(&crate::standards::model::in_force())
     }
 
-    /// The six checks, each with its count and its findings (the first `NETWORK_SHOWN` of them), in a fixed order.
+    /// The page's checks, each with its count and its findings (the first `NETWORK_SHOWN` of them), in a fixed order.
     /// None when the city has no places.
     pub fn network_rules(&self) -> Vec<NetworkCheck> {
-        Check::ALL.into_iter().filter_map(|rule| self.network_check(rule)).collect()
+        self.tools.borrow().checks.iter().filter_map(|&rule| self.network_check(rule)).collect()
     }
 
     /// The check `rule` with what it found in the city; none in a city with no places, which offers no checks. The
@@ -1418,9 +1423,9 @@ impl MapVm {
         self.set_shown(MapLevel::Areas);
     }
 
-    /// Shows the network check `id` and its findings; an id that is no check changes nothing.
+    /// Shows the network check `id` and its findings; an id that is no check of the page changes nothing.
     pub fn show_check(&self, id: &str) {
-        if network::Check::ALL.iter().any(|c| c.id() == id) {
+        if self.tools.borrow().checks.iter().any(|c| c.id() == id) {
             self.set_shown(MapLevel::Check(id.to_string()));
         }
     }
@@ -1660,6 +1665,23 @@ impl MapVm {
             .into_iter()
             .map(|(id, key)| (id, self.word(key)))
             .collect()
+    }
+
+    // ---- what the page is given ----
+
+    /// Gives the page its goals, checks and title. Called before the page is mounted, so nothing watches it.
+    pub fn set_tools(&self, tools: Tools) {
+        *self.tools.borrow_mut() = tools;
+    }
+
+    /// What the page is given.
+    pub fn tools(&self) -> Tools {
+        self.tools.borrow().clone()
+    }
+
+    /// The goal the page shows: the one kept, if the page offers it. Watched.
+    pub fn shown_goal(&self) -> Option<crate::shared::goals::Goal> {
+        self.goal.get().filter(|g| self.tools.borrow().goals.contains(g))
     }
 
     // ---- the selected streets ----
@@ -2143,12 +2165,14 @@ impl crate::shell::Target for MapVm {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::map::model::tools::Tools;
     use crate::map::vm::camera::Insets;
     use crate::restriction::draw::Draw;
     use crate::restriction::fixtures::{bent_midpoint, square};
     use crate::restriction::model::Conflict;
     use crate::restriction::store::RestrictionStore;
     use crate::shared::area::Area;
+    use crate::shared::goals::{GOAL_KEY, Goal};
     use crate::shared::i18n::Locale;
     use crate::shared::ports::{FakeMapper, MapCall, MapEvent, MemoryStorage, Ports, RecordingAnnouncer, RecordingNavigator, Storage, test_ports};
     use crate::shared::said::say_now;
@@ -2701,6 +2725,37 @@ mod tests {
         assert!(vm.network_lead().ends_with("3 junctions could not be read, so their crossings are not checked."));
         vm.i18n().set(Locale::FrCa);
         assert!(vm.network_lead().contains("3 jonctions n’ont pas pu être lues"), "{}", vm.network_lead());
+    }
+
+    #[test]
+    fn only_the_checks_given_are_rows_counted_and_shown() {
+        let (vm, _, _) = vm();
+        vm.set_tools(Tools::only(&[], &["cycling"], "map-page-title"));
+        assert_eq!(vm.network_rules().iter().map(|r| r.id).collect::<Vec<_>>(), ["cycling"]);
+        vm.show_check("transit");
+        assert_eq!(vm.level(), MapLevel::City, "a check the page lacks is not shown");
+    }
+
+    #[test]
+    fn the_lead_counts_only_the_findings_of_the_checks_given() {
+        let (vm, ..) = vm();
+        let finding = |rule| NetworkFinding { rule, severity: Severity::Problem, said: Said::new("net-cycling-island"), places: Vec::new() };
+        let findings = [Check::Cycling, Check::Transit, Check::Cycling, Check::Walking].map(finding).to_vec();
+        *vm.network.borrow_mut() = Some((vm.view(), Rc::new(NetworkReport { findings, unreadable: 0 })));
+        vm.set_tools(Tools::only(&[], &["cycling"], "map-page-title"));
+        assert_eq!(vm.network_lead(), "The network checks found 2 findings across the streets and junctions.");
+        vm.set_tools(Tools::only(&[], &["access"], "map-page-title"));
+        assert_eq!(vm.network_lead(), "The network checks found nothing across the streets and junctions.");
+    }
+
+    #[test]
+    fn a_goal_the_page_does_not_offer_is_shown_as_none_and_kept() {
+        let (vm, _, storage) = vm();
+        vm.goal().set(Some(Goal::Buses));
+        assert_eq!(vm.shown_goal(), Some(Goal::Buses), "every goal is offered until the page says which");
+        vm.set_tools(Tools::without(&["buses"], &["transit"]));
+        assert_eq!(vm.shown_goal(), None);
+        assert_eq!(storage.recall(GOAL_KEY).as_deref(), Some("buses"));
     }
 
     #[test]
