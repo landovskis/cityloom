@@ -615,7 +615,7 @@ crate.annotation(
     repositories = ["crates"],
 )
 
-# Cargo tells each crate the path of its manifest, and rules_rust does not. This one's macro makes symbol names from a
+# rules_rust does not tell a crate the path of its manifest. This one's macro makes symbol names from a
 # hash of it, so it has to be set and to differ from any other crate's.
 crate.annotation(
     crate = "wasm_split_helpers",

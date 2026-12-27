@@ -37,8 +37,8 @@ cityloom_library(
     ],
 )
 
-# `lib` with the `testing` feature, for the tests of the crates that use it: Bazel does not turn a feature on for a
-# test as Cargo's dev-dependencies do.
+# `lib` with the `testing` feature, for the tests of the crates that use it: a feature is a target's own, and a test
+# cannot turn one on for a library it depends on.
 cityloom_library(
     name = "testing",
     # What `shared::contrast` includes.

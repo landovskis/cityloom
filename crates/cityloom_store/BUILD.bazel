@@ -77,6 +77,6 @@ cityloom_integration_tests(
     dev_crates = ["tracing-subscriber"],
     env_inherit = ["DATABASE_URL"],
     lib = ":lib",
-    # One database test binary at a time, as under Cargo: each takes 20 connections or more of Postgres's 100.
+    # One database test binary at a time: each takes 20 connections or more of Postgres's 100.
     tags = ["resources:postgres:1"],
 )

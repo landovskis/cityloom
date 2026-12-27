@@ -25,7 +25,7 @@ def diagnostic(code, message="unneeded `return` statement", line=3):
 
 
 class Convert(unittest.TestCase):
-    def test_a_clippy_lint_is_wrapped_as_cargo_would(self):
+    def test_a_clippy_lint_is_wrapped_as_sonar_reads_it(self):
         line = diagnostic("clippy::needless_return")
         converted = clippy_report.convert([line + "\n"], ".")
         self.assertEqual([json.loads(c) for c in converted], [{"manifest_path": ".", "message": json.loads(line)}])

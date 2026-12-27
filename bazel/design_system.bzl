@@ -45,6 +45,6 @@ design_system_styles = repository_rule(
     doc = "add_styles.sh, the patch that gives a crate of the design system its stylesheets.",
     attrs = {
         "crate": attr.string(mandatory = True, doc = "A crate of the design system, to find its commit by."),
-        "lockfile": attr.label(mandatory = True, doc = "The lock of the hub that has the crate, in Cargo's format."),
+        "lockfile": attr.label(mandatory = True, doc = "The lock of the hub that has the crate (third_party/<hub>.lock)."),
     },
 )

@@ -36,7 +36,7 @@ third-party content, stored as a phone stores a portrait (1200 × 900 pixels on 
 
 ## The fake sign-in provider
 
-The server's `test-provider` feature (`crates/cityloom_api/Cargo.toml`) adds `src/fake_provider.rs`, an OpenID
+The server's `test-provider` feature (`crates/cityloom_api/BUILD.bazel`, which gives it to the test library and program, not to what is deployed) adds `src/fake_provider.rs`, an OpenID
 provider served by the server itself. Tests choose who signs in with the `fake-login` cookie. The browser tests start
 the server with `FAKE_PROVIDER=1`, and `account-server.spec.ts` uses a unique `sub` per test.
 

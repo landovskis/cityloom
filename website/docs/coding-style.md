@@ -26,8 +26,8 @@ with a slice's folder (`street/…`) is in that slice's crate, `crates/cityloom_
 - rustfmt lays out the Rust, and Prettier lays out `tests/e2e/`, `web/*.js` and `website/`. `just format` runs both and
   `just format-check` only checks, as CI does (see [Tests and formatting](getting-started.md#tests-and-formatting));
   for `website/` alone, the Documentation workflow runs the Prettier check. Example: `justfile` (`format`). **Tool**
-- The code compiles with no warning: CI denies every compiler warning. Example: `.github/workflows/presubmit.yml`
-  (`RUSTFLAGS`). **Tool**
+- The code compiles with no warning: CI denies every compiler warning. Example: `.github/actions/bazel/action.yml`
+  (`--config=ci`). **Tool**
 - No formatter covers the rest, such as `web/*.css`, the HTML, `scripts/`, the SQL, the `.ftl` files, and the Markdown
   outside `website/` and `tests/e2e/`: these are laid out by hand. Example: `web/app.css` (`:root`). **Review**
 
@@ -268,11 +268,11 @@ What belongs in JavaScript is in [Architecture](architecture/index.md#javascript
 - Each change is a commit of its own, made once its tests pass. Example: `CLAUDE.md` (Conventions and gotchas).
   **Review**
 - A pull request, apart from the integration pull request, does not raise the version in
-  `crates/cityloom_editor/Cargo.toml`. Its description asks for a release on a line of its own: `Release: major` for a
+  `version.bzl`. Its description asks for a release on a line of its own: `Release: major` for a
   breaking change, `Release: minor` for a feature, `Release: patch` for a
-  fix, or `Release: none` for only documentation and CI configuration. Dependabot writes no such line: a person adds
+  fix, or `Release: none` for only documentation and CI configuration. Dependabot and Renovate write no such line: a person adds
   it before the pull request goes in a batch. The integrate agent merges pull requests as a
-  batch, and raises the version and updates `Cargo.lock` once for it, on the integration pull request, where presubmit
+  batch, and raises the version once for it, on the integration pull request, where presubmit
   requires the higher version (see
   [What must pass before a merge](testing/when-tests-run.md#what-must-pass-before-a-merge)). Example:
   `scripts/batch.py` (`next_version`). **Tool** (presubmit's Version bump job) for leaving the version of a

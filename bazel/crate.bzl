@@ -10,7 +10,7 @@ _RENAMED = ["design_system_cityloom"]
 # What a test that reads every editor crate's words takes as data.
 EDITOR_GUARD_INPUTS = ["//crates/{}:guard_inputs".format(crate) for crate in EDITOR_CRATES]
 
-# Files of a crate's src/ that only `cargo test` compiles (their `mod` lines are under #[cfg(test)]).
+# Files of a crate's src/ that only the tests compile (their `mod` lines are under #[cfg(test)]).
 _TEST_ONLY = [
     "src/**/tests.rs",
     "src/**/*_guard.rs",
@@ -85,7 +85,7 @@ def cityloom_library(
         compile_data = [],
         cdylib = False,
         version = None):
-    """A crate of crates/ as Cargo builds it without its tests.
+    """A crate of crates/, without its tests.
 
     Args:
         name: The target. `web` is the one built for the browser, and only for it.
@@ -244,12 +244,12 @@ def cityloom_unit_test(
         replaced = {},
         env_inherit = [],
         size = "medium"):
-    """The tests in a library's own sources, as `cargo test` runs them.
+    """The tests in a library's own sources.
 
     Not rust_test's `crate`: it takes no sources beside the library's, and the library leaves the test-only files out.
 
     Args:
-        name: The target: `unit`, which is how the tests are compared with Cargo's.
+        name: The target: `unit`, in every crate.
         lib: The library tested, one of this package from the hub `crates`.
         data: What the tests read at run time.
         compile_data: What only the tests read at compile time.
@@ -279,10 +279,10 @@ def cityloom_unit_test(
     )
 
 def cityloom_main_test(name, lib, dev_crates = [], dev_proc_macro_crates = [], size = "medium"):
-    """The tests in src/main.rs, which `cargo test` runs apart from the library's.
+    """The tests in src/main.rs, a test binary apart from the library's.
 
     Args:
-        name: The target: `unit_main`, which is how the tests are compared with Cargo's.
+        name: The target: `unit_main`, in every crate that has one.
         lib: The package's library, one of this package from the hub `crates`. The program's name is the library's.
         dev_crates: The third-party crates only the tests depend on, by their names in the hub `crates`.
         dev_proc_macro_crates: Those of them that are macros.
@@ -315,11 +315,11 @@ def cityloom_integration_tests(
         size = "medium",
         tags = [],
         untagged = []):
-    """The tests of a package's tests/ folder, under Cargo's names for them.
+    """The tests of a package's tests/ folder, a target for each.
 
     Every tests/*.rs is a test, named after the file: a new one needs no edit here. A test that is a folder,
-    tests/<name>/main.rs, is named in `roots`, and the package does not load until it is. So is an example whose tests
-    Cargo runs (`test = true` in Cargo.toml).
+    tests/<name>/main.rs, is named in `roots`, and the package does not load until it is. So is an example that has
+    tests to run.
 
     Args:
         lib: The library tested, one of this package from the hub `crates`.
@@ -333,7 +333,7 @@ def cityloom_integration_tests(
         roots: Each test that is a folder, or an example with tests: its name to its root file. Its sources are the
             folder's .rs files.
         binaries: The package's programs, cityloom_binary targets such as ":name". Every test can run them:
-            env!("CARGO_BIN_EXE_name") is the program's path. Unlike Cargo's, the path is relative to the workspace's
+            env!("CARGO_BIN_EXE_name") is the program's path. The path is relative to the workspace's
             folder among the runfiles, so it breaks for a test that changes its working folder.
         size: Bazel's size of each test, which sets its time limit.
         tags: Bazel's tags of each test that `untagged` does not name, so that a new test gets them.
@@ -341,7 +341,7 @@ def cityloom_integration_tests(
     """
     for main in native.glob(["tests/*/main.rs"], allow_empty = True):
         if main not in roots.values():
-            fail("{}/{} is a test to Cargo and not to Bazel: name it in `roots`".format(native.package_name(), main))
+            fail("{}/{} is a test that no target runs: name it in `roots`".format(native.package_name(), main))
 
     # Each test's name to its root file and the sources of its own.
     tests = {

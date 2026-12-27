@@ -33,7 +33,7 @@ done
 # Bazel's outputs cannot be written to, and the next build and precompress.mjs write here.
 chmod -R u+w web/pkg
 # The editor must not carry the PDF writer (krilla): a crate that depends on `cityloom_report_pdf` would pull it in.
-# `cargo tree -p cityloom_editor -e normal | grep -c krilla` must print 0.
+# `bazel query 'somepath(//crates/cityloom_editor:web, @crates_web//:krilla)'` must print nothing.
 if grep -q report_pdf web/pkg/cityloom_editor.js; then
   echo "web/pkg/cityloom_editor.js exports report_pdf: the editor links the PDF writer (cityloom_report_pdf)" >&2
   exit 1

@@ -9,7 +9,7 @@ setup:
     npm ci
     cd tests/e2e && npm ci && npx playwright install chromium
 
-# Resolve the third-party crates again, after an edit of third_party/crates.MODULE.bazel or a Renovate pull request: commit what changes (third_party/*.lock, MODULE.bazel.lock). With a crate (`just repin serde`), `cargo update --package` it in the hubs that have it, and leave the others; a crate that a lock has in two versions is named `name@version` (`just repin getrandom@0.3.4`).
+# Resolve the third-party crates again, after an edit of third_party/crates.MODULE.bazel or a Renovate pull request: commit what changes (third_party/*.lock, MODULE.bazel.lock). With a crate (`just repin serde`), update that crate alone in the hubs that have it, and leave the others; a crate that a lock has in two versions is named `name@version` (`just repin getrandom@0.3.4`).
 repin crate="":
     #!/usr/bin/env sh
     set -eu
@@ -17,7 +17,7 @@ repin crate="":
     if [ -z "$crate" ]; then
         CARGO_BAZEL_REPIN=1 exec bazel mod deps
     fi
-    # A hub is named as its lock file, and Cargo fails on a package or version it does not have.
+    # A hub is named as its lock file, and a repin fails on a package or version that the hub does not have.
     name=${crate%%@*}
     version=
     case "$crate" in *@*) version=${crate#*@}; version=${version%%=*} ;; esac

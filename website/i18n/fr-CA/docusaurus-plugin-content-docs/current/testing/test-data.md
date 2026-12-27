@@ -38,7 +38,7 @@ l’orientation EXIF 6). `node fixtures/make-photo.mjs`, exécutée depuis `test
 
 ## Le faux fournisseur de connexion
 
-La fonctionnalité `test-provider` du serveur (`crates/cityloom_api/Cargo.toml`) ajoute `src/fake_provider.rs`, un
+La fonctionnalité `test-provider` du serveur (`crates/cityloom_api/BUILD.bazel`, qui la donne à la bibliothèque et au programme de test, pas à ce qui est déployé) ajoute `src/fake_provider.rs`, un
 fournisseur OpenID servi par le serveur lui-même. Les tests choisissent qui se connecte avec le témoin `fake-login`.
 Les tests dans le navigateur démarrent le serveur avec `FAKE_PROVIDER=1`, et `account-server.spec.ts` utilise un `sub`
 unique par test.

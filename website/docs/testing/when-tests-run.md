@@ -9,16 +9,16 @@ This page says what each workflow runs, and what must pass before a merge. The l
 
 ## Presubmit
 
-`.github/workflows/presubmit.yml` runs on every pull request, with `RUSTFLAGS=-D warnings`, so a new compiler warning
-fails it. A change to documentation alone (`website/**`, `docs/**`, `**/*.md`, `LICENSE*`) runs only its Format job:
+`.github/workflows/presubmit.yml` runs on every pull request, with compiler warnings denied (Bazel's `--config=ci`), so a new
+compiler warning fails it. A change to documentation alone (`website/**`, `docs/**`, `**/*.md`, `LICENSE*`) runs only its Format job:
 `changes` skips the others, and `CI` passes.
 
 Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from the files the pull request changes:
 
 - Whether the Rust jobs run: Unit tests when some crate is affected, the wasm check when a crate built for the browser
   is. A change to documentation or to a browser spec affects neither.
-  A version bump alone (the version line of `crates/cityloom_editor/Cargo.toml` and its entry in `Cargo.lock`) is not a
-  change to those files.
+  A version bump alone (the `VERSION` line of `version.bzl`) is not a
+  change to that file.
 - Which browser specs its files can affect: the first rule of `scripts/ci/spec-map.json` that matches a file
   decides, by group. A file no rule matches runs every spec.
   A page's own files in `web/` run that page's group and `@cross`, the cross-page specs. What every page loads
@@ -42,31 +42,32 @@ Unit tests and the wasm check build with [Bazel](https://bazel.build), by the co
 touches and what depends on it. A test runs again when something it declares in its `BUILD.bazel` has changed. So a new
 crate needs a `BUILD.bazel`, and a new `src/main.rs` with tests or a new `tests/` folder needs its target there: the
 `changes` job fails without (`scripts/ci/bazel_complete.py`). The tests are built with Leptos's `--cfg erase_components`,
-which compiles the editor's tests in a third of the time. The site is built without it, and so are the tests that
-`just test` and the SonarCloud analysis run. Leptos then puts more empty comments (`<!>`) in the HTML, so the tests'
+which compiles the editor's tests in a third of the time. `just test` and the SonarCloud analysis use it too; the site
+is built without it. Leptos then puts more empty comments (`<!>`) in the HTML, so the tests'
 `html` helper removes them.
 
 Presubmit builds the site for the browser tests without link-time optimisation and compresses it at the fastest level,
 which saves about a third of that job. Postsubmit builds it as it is deployed and runs every browser test on that build. A fault
-that only the optimised build has is therefore found after the merge, before the deploy. The postsubmit job "Cache for
-presubmit's browser build" saves the compiled dependencies that presubmit's browser build reuses, which Cargo builds. It
-does nothing when they are already saved, and the deploy does not wait for it.
+that only the optimised build has is therefore found after the merge, before the deploy. Postsubmit's `Rust tests and checks` job also builds what presubmit's browser build builds
+(`scripts/ci/bazel.sh browser`), so that the cache holds it.
 
-In postsubmit, one job, "Rust tests and checks", runs the same two commands. It runs every test, whatever the cache
-holds (`--nocache_test_results`), and it saves the Bazel cache that presubmit restores. A run with no cache, after a new
-toolchain image for instance, builds everything and takes much longer. `.github/workflows/bazel.yml`, also run on each push to `main`, checks that the
-two build and run the same tests and features, since Cargo still builds what ships; the deploy does not wait for it.
+In postsubmit, one job, "Rust tests and checks", runs `scripts/ci/bazel.sh tests`, `wasm` and `browser`. It runs the
+tests twice: once as usual, which records their results, then with `--nocache_test_results`, so that every test runs
+whatever the cache holds. It saves the Bazel cache that presubmit restores. A run with no cache, after a new toolchain
+image for instance, builds everything and takes much longer.
 
-Only runs on main save compiled dependencies, Bazel's and Cargo's; a pull request, its SonarCloud analysis included,
-just reuses them. A pull request that changes a dependency therefore compiles it again at each push, which is quicker
-than saving it, and its copies would push main's out of the space GitHub gives the repository.
+A crate lock in `third_party/` that is not up to date fails any job that builds: `just repin` updates it.
+
+Only runs on main save Bazel's cache; a pull request, its SonarCloud analysis included, just reuses it. A pull request
+that changes a dependency therefore compiles it again at each push, which is quicker than saving it, and its copies would
+push main's out of the space GitHub gives the repository.
 
 ## Postsubmit
 
 `.github/workflows/postsubmit.yml` runs on every push to `main` (but not for a change to documentation alone)
 and by hand. It runs
 every check and every spec, with the UI tier in six Playwright shards, and the E2E tier through
-`scripts/e2e-archive.sh`. It also sets `RUSTFLAGS=-D warnings`, and its runs are never cancelled. Its `All checks` job
+`scripts/e2e-archive.sh`. It denies compiler warnings too, and its runs are never cancelled. Its `All checks` job
 fails when a job failed or was cancelled, and the deploy waits for it. The deploy runs on a push to `main` only; a run
 by hand never deploys. It is two jobs: `Build for deploy`, then `Deploy to Railway`, which uploads what the first one
 built and alone is given the Railway token.
@@ -75,7 +76,7 @@ Its `Changes` job decides only whether the push deploys; no check waits for it. 
 deployed (`scripts/ci/last_deploy.py`: the newest earlier run whose `Deploy to Railway` succeeded) and diffs the push
 from it with `scripts/ci/ci_changes.py --event push`. The deploy runs only when a file the site is built from changed,
 by the list `DEPLOY_INPUTS` of `ci_changes.py`: the crates (but their tests and guards), `web/`, `deploy/`, `cities/`,
-`regions/`, the manifests, the justfile and the scripts the deploy runs. A merge of CI configuration, or of tests
+`regions/`, `third_party/`, `version.bzl`, Bazel's files, the justfile and the scripts the deploy runs. A merge of CI configuration, or of tests
 in their own files (the specs, `tests.rs`, `crates/*/tests/`), passes every check and skips the deploy. So does a test added inside a
 source file: a changed Rust file counts only when it differs outside its `#[cfg(test)]` items (`outside_tests`, which
 compares the two sides' tokens without whitespace, comments or those items). A file that scanner cannot read with
@@ -100,8 +101,8 @@ The build and test jobs of the three workflows above run in the toolchain images
 image. The unit tests and the wasm check use the Rust image. The documentation build uses the
 docs image. Each workflow's first job, `images` (`.github/workflows/images.yml`), calls the reusable workflow of
 `landovskis/build` at the commit pinned in `images.yml`, and takes the images' tag from it. The tag is a hash of the
-Dockerfiles and bake file of `landovskis/build` and of the versions CityLoom passes: Rust (from `rust-toolchain.toml`),
-wasm-bindgen (the `wasm-bindgen` line of `crates/cityloom_editor/Cargo.toml`) and Playwright
+Dockerfiles and bake file of `landovskis/build` and of the versions CityLoom passes: Rust (`RUST` of `MODULE.bazel`),
+wasm-bindgen (`WASM_BINDGEN` of `MODULE.bazel`) and Playwright
 (`tests/e2e/package-lock.json`). If GHCR already holds the four images at that tag, the job does nothing. Otherwise it
 builds them and pushes them, so a pull request that changes an image is tested on its own images. A pull request from a
 fork cannot push. Its run fails when its images are missing, until a maintainer's run has pushed them. The selector, the
@@ -112,7 +113,7 @@ version check and the deploys run on the runner itself.
 `.github/workflows/sonar.yml` runs on pull requests and on `main`, but not for a change to
 documentation alone. It runs
 `just sonar-reports`: coverage from the host tests (without `cityloom_api`, `cityloom_store` and `cityloom_worker`) and Clippy's findings with
-`--cap-lints warn`. It has no `-D warnings`.
+lints capped at warnings. It does not deny warnings.
 
 ## What must pass before a merge
 
@@ -127,13 +128,13 @@ documentation alone. It runs
   one, and when one is listed, its failure stops the batch too. The merge agent (`.claude/agents/merge.md`) still
   requires no open issue and no hotspot on the pull request, and the quality gate `OK`. The gate's other conditions are
   coverage of new code of at least 80 % and duplication of at most 3 %.
-- **The version.** The batch that merges a pull request raises the version in `crates/cityloom_editor/Cargo.toml`. A
+- **The version.** The batch that merges a pull request raises the version in `version.bzl`. A
   change made only of documentation and CI configuration (`CI_CONFIGURATION` in `ci_changes.py`: `.github/**`,
   `scripts/ci/**`, `scripts/check-version.sh`, `.claude/**`) needs no release, and the job is
   skipped. An edit of the description alone starts no run. `scripts/check-version.sh --pull-request` requires:
   - for a branch `integration/*`, a version above the base's;
-  - for a branch `dependabot/*`, the base's version, whatever its description says (Dependabot writes no `Release:`
-    line; to merge one that touches product code in a batch, a person adds the line first);
+  - for a branch `dependabot/*` or `renovate/*`, the base's version, whatever its description says (neither writes a
+    `Release:` line; to merge one that touches product code in a batch, a person adds the line first);
   - else, for a pull request whose description has a `Release:` line, the base's version (lines with two different
     levels fail);
   - else, a version above the base's.

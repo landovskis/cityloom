@@ -56,7 +56,7 @@ class Selections(unittest.TestCase):
             self.assertFalse(ci_changes.served(f"crates/cityloom_editor/src/{name}"), name)
         self.assertTrue(ci_changes.served("crates/cityloom_editor/src/lib.rs"))
 
-    def test_no_output_of_the_cargo_arguments(self) -> None:
+    def test_no_output_of_crate_arguments(self) -> None:
         self.assertFalse(hasattr(ci_changes.Selection, "rust_parts"))
         self.assertFalse(hasattr(ci_changes.Selection, "wasm_args"))
 

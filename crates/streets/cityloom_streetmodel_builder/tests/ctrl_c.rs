@@ -1,5 +1,5 @@
 //! A real Ctrl-C to a real process. The test binary runs itself again, with `CHILD` set, as the process that gets the
-//! signal: that works wherever the tests are built (plain `cargo test`, `cargo test --tests`, `cargo llvm-cov`), where
+//! signal: that works wherever the tests are built (`bazel test`, `bazel coverage`), where
 //! a separately built example is not always there.
 
 use std::io::{BufRead, BufReader, Read};

@@ -19,11 +19,11 @@ This repository holds three surfaces: a city map (`map.html`), the street cross-
 [`just`](https://just.systems) wraps the common operations (`just` lists them):
 
 ```sh
-just setup    # once: wasm-bindgen-cli at the version Cargo.toml pins (into .tools) and the browser tests' dependencies
+just setup    # once: the npm packages and Playwright's Chromium, for the build and the browser tests
 just build    # the WebAssembly module, into web/pkg
-just serve    # http://127.0.0.1:8137/ (cargo run -p cityloom_api); the background jobs are cargo run -p cityloom_worker
+just serve    # http://127.0.0.1:8137/; the background jobs are bazel run //crates/cityloom_worker:cityloom_worker
 just db       # a throwaway Postgres in Docker, for the server's tests and the account spec
-just test     # cargo test, and a type-check of the wasm-only code
+just test     # the Rust tests, and a type-check of the wasm-only code
 just e2e      # all three tiers of browser tests after a fresh build; arguments run just those specs, e.g. `just e2e tests/street.spec.ts`
 just e2e-ui           # one tier alone: UI (no database, no archive)
 just e2e-integration  # the real server and a Postgres (`DATABASE_URL`)
@@ -32,11 +32,11 @@ just check    # test, then e2e
 just format   # rustfmt and Prettier (just format-check only checks)
 ```
 
-Without `just`: `cargo test --workspace --features cityloom_api/test-provider` (the server's tests need a Postgres: `just db` starts one and prints the `DATABASE_URL` to export; `just test` checks both), `./scripts/build.sh`, `cargo run -p cityloom_api`, and `cargo build -p cityloom_api --features test-provider && ./scripts/pin-server.sh` then `cd tests/e2e && npx playwright test` (the tests start the pinned copy of the server).
+The build is [Bazel](https://bazel.build)'s: install [Bazelisk](https://github.com/bazelbuild/bazelisk), which runs the release that `.bazelversion` names, and Bazel fetches the Rust release and its tools itself. `just` runs Bazel for every Rust step, so no Rust installation is needed.
 
 The server's tests and the account spec need a Postgres: `just db`, then `export DATABASE_URL=...` as it prints.
 
-A [Bazel](https://bazel.build) build sits beside Cargo. `bazel test //crates/...` runs the Rust tests (the server's need the same `DATABASE_URL`), and the Rust checks of pull requests and of `main` run it (`scripts/ci/bazel.sh`); `just`, the browser tests' build and the deploy still use Cargo. A new crate needs a `BUILD.bazel` and its `Cargo.toml` in the lists of `MODULE.bazel`: `manifests` of the hub `crates` and, if it ships, `members` and `manifests` of the web's or the server's. Run `bazel clean --expunge` before you remove a worktree, because Bazel keeps that worktree's build output outside it.
+A new crate needs a `BUILD.bazel`, and its third-party crates are declared in `third_party/crates.MODULE.bazel` (`just repin` resolves them again). Run `bazel clean --expunge` before you remove a worktree, because Bazel keeps that worktree's build output outside it.
 
 ## End-to-end tests
 
@@ -44,7 +44,7 @@ Playwright drives the built pages in Chromium (`tests/e2e/`). `just e2e` builds 
 
 ## Continuous integration
 
-`.github/workflows/presubmit.yml` runs on pull requests and `.github/workflows/postsubmit.yml` on pushes to `main`: formatting, the unit tests (with warnings denied), and the browser tests, each through `just`. Presubmit runs only the browser specs a change can affect and checks the version; its final `CI` job passes only if all of its jobs did, and `main` requires that one check, on a branch up to date with it. Postsubmit runs every spec and then deploys. A failed browser run keeps its Playwright report and traces as an artifact. Actions are pinned to a commit, and Dependabot proposes weekly updates for them, the Cargo dependencies and the browser tests' npm packages.
+`.github/workflows/presubmit.yml` runs on pull requests and `.github/workflows/postsubmit.yml` on pushes to `main`: formatting, the unit tests (with warnings denied), and the browser tests, each through `just`. Presubmit runs only the browser specs a change can affect and checks the version; its final `CI` job passes only if all of its jobs did, and `main` requires that one check, on a branch up to date with it. Postsubmit runs every spec and then deploys. A failed browser run keeps its Playwright report and traces as an artifact. Actions are pinned to a commit, and Dependabot proposes weekly updates for them and the npm packages; Renovate proposes those of the Bazel modules and the Rust crates.
 
 ## The Montréal data
 
@@ -72,7 +72,7 @@ A city is one file, `cities/<id>.toml`, checked in. `just prepare <id>` reads it
 
 Every metropolitan area of Canada has a file, most with `prebuilt = false`.
 
-Each city keeps its own extract, its own work folder, `data/metro-work/<id>`, its own tiles, `web/data/metro-<id>`, and its own archive, `data/<id>.citymodel`. A file that misses a key, has one it does not know or fails a check is refused before anything is downloaded, with the file and the key named. The builder's test `every_city_file_loads` (`cargo test -p cityloom_streetmodel_builder --test city`) loads every file of `cities/`.
+Each city keeps its own extract, its own work folder, `data/metro-work/<id>`, its own tiles, `web/data/metro-<id>`, and its own archive, `data/<id>.citymodel`. A file that misses a key, has one it does not know or fails a check is refused before anything is downloaded, with the file and the key named. The builder's test `every_city_file_loads` (`bazel test //crates/streets/cityloom_streetmodel_builder:city`) loads every file of `cities/`.
 
 ## Montréal metro tiles
 

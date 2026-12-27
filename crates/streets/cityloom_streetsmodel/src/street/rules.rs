@@ -2,7 +2,8 @@
 //! of is found: a piece turned in one place and not in another, a zone that settles a second time.
 //!
 //! The streets are the same on every run, so a pull request never fails for a street it did not cause. To look
-//! further, `PROPTEST_CASES=100000 PROPTEST_RNG_SEED=1 cargo test -p cityloom_streetsmodel rules`. A failure prints the
+//! further, `bazel test //crates/streets/cityloom_streetsmodel:unit --test_arg=rules --test_env=PROPTEST_CASES=100000
+//! --test_env=PROPTEST_RNG_SEED=1`. A failure prints the
 //! smallest street that breaks the rule: give that street a test of its own beside the code it is about.
 
 use proptest::collection::vec;

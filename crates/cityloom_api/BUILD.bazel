@@ -131,7 +131,7 @@ cityloom_integration_tests(
     lib = ":lib",
     dev_crates = _DEV_CRATES,
     shared = ["tests/support/mod.rs"],
-    # One database test binary at a time, as under Cargo: each takes 20 connections or more of Postgres's 100, and Bazel
+    # One database test binary at a time: each takes 20 connections or more of Postgres's 100, and Bazel
     # would run them all side by side. .bazelrc says that there is one `postgres` to take.
     tags = ["resources:postgres:1"],
     # These use no database. A new test is taken to use it until it is named here. Take a name off when that test starts

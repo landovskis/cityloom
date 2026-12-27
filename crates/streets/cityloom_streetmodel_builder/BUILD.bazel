@@ -23,7 +23,7 @@ _SERVER_CRATES = [
 _CRATES = _SERVER_CRATES + ["clap", "ctrlc", "toml", "ureq"]
 _DEV_CRATES = ["tempfile"]
 
-# The features Cargo's default turns on: the command line, and the importer under it.
+# Its features: the command line, and the importer under it.
 _COMMAND_LINE = [
     "cli",
     "default",

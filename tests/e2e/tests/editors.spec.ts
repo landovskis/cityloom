@@ -31,7 +31,7 @@ for (const p of [
 
 // The street editor (layout option 1 of the editors' review): one panel on the right for what is chosen, and the
 // notes as a tray under the drawing whose handle is the status line and the notes' tabs. The junction editor has the
-// same layout (CLM-32, docs/superpowers/specs/2026-11-22-junction-editor-layout-design.md).
+// same layout (CLM-32).
 for (const p of [
   { name: "street", open: openStreet },
   { name: "junction", open: openJunction },

@@ -15,7 +15,7 @@ the tests are counted again.
 There are 5,159 tests: 4,552 Rust tests and 607 Playwright tests. They are the tests these commands list:
 
 ```sh
-cargo test --workspace --features cityloom_server/test-provider -- --list   # Rust: 4,552
+bazel test //crates/... --test_arg=--list --test_output=all   # Rust: 4,552
 cd tests/e2e && npx playwright test --list                                        # Playwright: 607
 ```
 
@@ -82,13 +82,13 @@ The 45 features are those of `scripts/ci/features.json`.
 
 | Level                                               | Runner       | Files                                                                                                                                      |     Tests |
 | --------------------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | --------: |
-| Model                                               | `cargo test` | Every other unit test of the editor                                                                                                        |     2,328 |
-| View-model                                          | `cargo test` | In the editor, a file under a `vm/` folder or named `vm.rs`                                                                                |       664 |
-| Component                                           | `cargo test` | In the editor, a file named `tests.rs`                                                                                                     |       871 |
-| Guard                                               | `cargo test` | The editor's `i18n_guard.rs`, `layout_guard.rs`, `atlas_contract.rs`, `shared/contrast.rs`, `crates/cityloom_server/tests/no_plaintext.rs` |        53 |
-| Server                                              | `cargo test` | `crates/cityloom_server/`, without `no_plaintext.rs`                                                                                       |       264 |
-| `cityloom_streetmodel_builder` and `cityloom_model` | `cargo test` | `crates/streets/cityloom_streetmodel_builder/`, `crates/streets/cityloom_streetsmodel/`                                                    |       348 |
-| Report and PDF                                      | `cargo test` | `crates/cityloom_report/`, `crates/cityloom_report_pdf/`                                                                                   |        24 |
+| Model                                               | `bazel test` | Every other unit test of the editor                                                                                                        |     2,328 |
+| View-model                                          | `bazel test` | In the editor, a file under a `vm/` folder or named `vm.rs`                                                                                |       664 |
+| Component                                           | `bazel test` | In the editor, a file named `tests.rs`                                                                                                     |       871 |
+| Guard                                               | `bazel test` | The editor's `i18n_guard.rs`, `layout_guard.rs`, `atlas_contract.rs`, `shared/contrast.rs`, `crates/cityloom_server/tests/no_plaintext.rs` |        53 |
+| Server                                              | `bazel test` | `crates/cityloom_server/`, without `no_plaintext.rs`                                                                                       |       264 |
+| `cityloom_streetmodel_builder` and `cityloom_model` | `bazel test` | `crates/streets/cityloom_streetmodel_builder/`, `crates/streets/cityloom_streetsmodel/`                                                    |       348 |
+| Report and PDF                                      | `bazel test` | `crates/cityloom_report/`, `crates/cityloom_report_pdf/`                                                                                   |        24 |
 | UI tier                                             | Playwright   | The specs of `ui` in `tests/e2e/tiers.json`                                                                                                |       552 |
 | Integration tier                                    | Playwright   | The specs of `integration` in `tests/e2e/tiers.json`                                                                                       |        34 |
 | E2E tier                                            | Playwright   | The specs of `e2e` in `tests/e2e/tiers.json`                                                                                               |        21 |

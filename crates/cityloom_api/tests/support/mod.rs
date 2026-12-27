@@ -1,7 +1,7 @@
 #![cfg(feature = "test-provider")]
 // Every file in `tests/` is its own crate and says `mod support;`, so each compiles all of this and uses only some
-// of it: `InProcess` is unused in `static_files.rs`, `Browser` in `providers.rs`. CI builds with
-// `RUSTFLAGS=-D warnings`, which would turn those `dead_code` warnings into errors; this is the one place that
+// of it: `InProcess` is unused in `static_files.rs`, `Browser` in `providers.rs`. CI denies compiler
+// warnings (`--config=ci`), which would turn those `dead_code` warnings into errors; this is the one place that
 // allows them, and it covers everything added to the file later.
 #![allow(dead_code)]
 //! Plays the network and the browser for the integration tests.

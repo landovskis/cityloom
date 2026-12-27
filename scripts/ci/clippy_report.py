@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turn Bazel's Clippy diagnostics into the report SonarCloud imports, which is Cargo's `--message-format=json`.
+"""Turn Bazel's Clippy diagnostics into the report SonarCloud imports: a JSON line for each lint, `manifest_path` and rustc's `message`.
 
     scripts/ci/clippy_report.py <build-events.json> > clippy.json
 
@@ -20,7 +20,7 @@ MANIFEST = "."
 
 
 def convert(diagnostics: Iterable[str], manifest: str) -> list[str]:
-    """Cargo's line for each Clippy lint among rustc's JSON diagnostics, once each."""
+    """The report's line for each Clippy lint among rustc's JSON diagnostics, once each."""
     # A crate is built more than once (its `lib` and `server`), and each build says the same.
     converted: dict[str, None] = {}
     for line in diagnostics:

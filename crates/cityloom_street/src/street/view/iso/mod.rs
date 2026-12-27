@@ -1210,7 +1210,7 @@ mod tests {
     }
 
     /// Not a check: prints how long the markup of some streets is, at 1050 and 600 px.
-    /// `cargo test street::view::iso::tests::markup_size -- --ignored --nocapture`.
+    /// `bazel test //crates/cityloom_street:unit --test_arg=--ignored --test_arg=markup_size --test_output=all`.
     #[test]
     #[ignore]
     fn markup_size() {
@@ -1225,7 +1225,9 @@ mod tests {
 
     /// Not a check: writes `target/iso-preview-light.html` and `target/iso-preview-dark.html`, the 2.5D of
     /// every sample street and of `furnished()` at three widths with the page's styles and hatches, to look at
-    /// in a browser. `cargo test street::view::iso::tests::preview -- --ignored`.
+    /// in a browser. From the repository's root:
+    /// `bazel build //crates/cityloom_street:unit && mkdir -p target && bazel-bin/crates/cityloom_street/unit --ignored
+    /// street::view::iso::tests::preview`. Under Bazel the stylesheets' links are relative and do not load.
     #[test]
     #[ignore]
     fn preview() {
