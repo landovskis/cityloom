@@ -1,5 +1,4 @@
-//! Reads the files of OpenStreetMap, XML or PBF: their nodes and ways, one after another. Relations are left out, as
-//! nothing here uses them.
+//! Reads the files of OpenStreetMap, XML or PBF: their nodes, ways and relations, one after another.
 
 mod pbf;
 mod xml;
@@ -15,7 +14,23 @@ pub struct NodeID(pub i64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct WayID(pub i64);
 
-/// What OpenStreetMap says of a node or a way, by key.
+/// What a relation's member is, numbered as PBF numbers them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MemberKind {
+    Node,
+    Way,
+    Relation,
+}
+
+/// A member of a relation: what it is, its id and the part it plays.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Member {
+    pub kind: MemberKind,
+    pub id: i64,
+    pub role: String,
+}
+
+/// What OpenStreetMap says of a node, a way or a relation, by key.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Tags(pub BTreeMap<String, String>);
 
@@ -79,6 +94,12 @@ pub enum Element {
         tags: Tags,
         version: Option<i32>,
     },
+    Relation {
+        id: i64,
+        /// In the relation's order, which a route's ways are listed in.
+        members: Vec<Member>,
+        tags: Tags,
+    },
 }
 
 /// Hands each element of a file to `each`, in the file's order. A file that is damaged, or that lacks part of an
@@ -117,7 +138,7 @@ mod tests {
  <node id="1" lat="45.501" lon="-73.599" version="4"><tag k="highway" v="stop"/><tag k="stop" v="all"/></node>
  <node id="-2" lat="45.502" lon="-73.598"/>
  <way id="10" version="7"><nd ref="1"/><nd ref="-2"/><tag k="name" v="Rue Émile &amp; fils"/></way>
- <relation id="20"><member type="way" ref="10" role=""/><tag k="type" v="route"/></relation>
+ <relation id="20"><member type="way" ref="10" role=""/><member type="node" ref="1" role="stop"/><member type="relation" ref="21" role=""/><tag k="type" v="route"/></relation>
 </osm>"#;
 
     fn tags(pairs: &[(&str, &str)]) -> Tags {
@@ -136,6 +157,15 @@ mod tests {
             Element::Node { id: NodeID(1), lon: -73.599, lat: 45.501, tags: tags(&[("highway", "stop"), ("stop", "all")]), version: Some(4) },
             Element::Node { id: NodeID(-2), lon: -73.598, lat: 45.502, tags: tags(&[]), version: None },
             Element::Way { id: WayID(10), nodes: vec![NodeID(1), NodeID(-2)], tags: tags(&[("name", "Rue Émile & fils")]), version: Some(7) },
+            Element::Relation {
+                id: 20,
+                members: vec![
+                    Member { kind: MemberKind::Way, id: 10, role: String::new() },
+                    Member { kind: MemberKind::Node, id: 1, role: "stop".into() },
+                    Member { kind: MemberKind::Relation, id: 21, role: String::new() },
+                ],
+                tags: tags(&[("type", "route")]),
+            },
         ]
     }
 
@@ -154,7 +184,7 @@ mod tests {
     }
 
     #[test]
-    fn a_file_gives_its_box_its_nodes_and_its_ways() {
+    fn a_file_gives_its_box_its_nodes_its_ways_and_its_relations() {
         assert_eq!(elements(XML.as_bytes()).unwrap(), expected());
     }
 
@@ -162,7 +192,9 @@ mod tests {
     fn both_formats_say_the_same() {
         // a node comes alone or with others in one list
         for dense in [false, true] {
-            let mut file = Pbf { dense, relation: true, ..Pbf::default() };
+            let mut file = Pbf { dense, ..Pbf::default() };
+            let members = vec![(MemberKind::Way, 10, ""), (MemberKind::Node, 1, "stop"), (MemberKind::Relation, 21, "")];
+            file.relations = vec![(20, members, vec![("type", "route")])];
             file.header_box = Some([45.5, -73.6, 45.51, -73.59]);
             file.nodes = vec![(1, 45.501, -73.599, vec![("highway", "stop"), ("stop", "all")], 4), (-2, 45.502, -73.598, vec![], 0)];
             file.ways = vec![(10, vec![1, -2], vec![("name", "Rue Émile & fils")], 7)];
@@ -249,6 +281,11 @@ mod tests {
         }
         let lost = elements(&pbf(&Pbf { ways: vec![(10, vec![1], vec![("name", "Rue A")], 1)], no_texts: true, ..Pbf::default() }));
         assert!(lost.unwrap_err().contains("way 10"));
+        let lost = elements(&pbf(&Pbf { relations: vec![(20, vec![], vec![("type", "route")])], no_texts: true, ..Pbf::default() }));
+        assert!(lost.unwrap_err().contains("relation 20"));
+        let relations = vec![(20, vec![(MemberKind::Way, 10, "stop")], vec![])];
+        let lost = elements(&pbf(&Pbf { relations, no_texts: true, ..Pbf::default() }));
+        assert!(lost.unwrap_err().contains("relation 20"), "a role's text");
     }
 
     #[test]
@@ -270,6 +307,9 @@ mod tests {
             (r#"<node id="1" lat="45.5" lon="-73.6"><tag v="stop"/></node>"#, "k"),
             (r#"<node id="1" lat="45.5" lon="-73.6"><tag k="highway"/></node>"#, "v"),
             (r#"<way id="10"><nd/></way>"#, "ref"),
+            (r#"<relation><tag k="type" v="route"/></relation>"#, "id"),
+            (r#"<relation id="20"><member type="way" role=""/></relation>"#, "ref"),
+            (r#"<relation id="20"><member type="area" ref="1" role=""/></relation>"#, "type"),
             (r#"<bounds minlat="45.5" minlon="-73.6" maxlat="45.51"/>"#, "maxlon"),
         ] {
             let error = elements(osm(inside).as_bytes()).unwrap_err();

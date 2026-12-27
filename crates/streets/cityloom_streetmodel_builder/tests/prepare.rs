@@ -114,7 +114,7 @@ fn the_whole_pipeline_runs_in_order_against_fake_tools() {
         "osmium",
         // the import needs real OSM data: osmium's merge writes a small extract of the Plateau as the roads
         &format!(
-            r#"if [ "$1" = merge ]; then cp '{}' "$5"; fi"#,
+            r#"if [ "$1" = merge ]; then for a; do if [ "$before" = -o ]; then cp '{}' "$a"; fi; before="$a"; done; fi"#,
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/e2e/fixtures/plateau.osm.pbf").display()
         ),
     );

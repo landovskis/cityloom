@@ -154,6 +154,48 @@ erDiagram
   ou un lieu découpé dans le réseau conserve ceux de ses propres routes (`Network::ways_for`). Un réseau conservé avant
   eux n’en a aucun.
 
+## Trajets d’autobus
+
+Les trajets d’autobus que cartographie OpenStreetMap sont des données de transport en commun; ils ne sont donc pas dans
+le réseau : ils sont dans `cityloom_transitmodel` (`bus.rs`), à côté, selon les identifiants de ses routes et de ses
+jonctions. Une tuile de l’archive d’une ville est un `TransitTile` : le `NetworkTile` avec ses trajets.
+
+```mermaid
+erDiagram
+  TransitTile ||--|| NetworkTile : "frame et network"
+  TransitTile ||--o| BusRoutes : "bus_routes (absent s’il n’y en a pas)"
+  BusRoutes ||--o{ BusRoute : "routes"
+  BusRoutes ||--o{ BusUse : "roads, par RoadId"
+  BusRoutes }o--o{ BusRoute : "junctions, par NodeId"
+  BusUse }o--|| BusRoute : "route"
+  BusRoute {
+    i64 id "une relation OSM"
+    string ref "facultatif"
+    string name "facultatif"
+    string operator "facultatif"
+    string to "facultatif, la destination"
+    u32 missing "chemins sur aucune rue"
+    u32 gaps "chemins non reliés au précédent"
+  }
+  BusUse {
+    i64 route "id du BusRoute"
+    Direction travel "facultatif"
+  }
+```
+
+- Un trajet d’autobus est une relation OpenStreetMap (`type=route`, `route=bus`); chaque sens d’une ligne est donc
+  habituellement un trajet à part. `ref`, `name` et `operator` viennent de sa relation maîtresse (« route master ») quand
+  il n’en a pas.
+- `roads` dit quels trajets passent sur chaque route et, seulement quand une relation du schéma actuel
+  (`public_transport:version=2`) le dit et qu’aucune rue à sens unique ne montre que son ordre est faux, dans quel sens;
+  `junctions` dit quels trajets traversent chaque jonction.
+- `missing` compte les chemins du trajet qui ne sont sur aucune rue de la zone importée, et `gaps` le nombre de fois
+  qu’un chemin n’est pas relié à celui qui le précède dans la liste; rien n’est comblé. Aucun n’a d’horaire.
+- `BusRoutes::within` conserve les trajets d’une partie du réseau, en suivant les morceaux d’une route découpée par les
+  identifiants que donne `Network::clip_to_pieces`, et `BusRoutes::absorb` réunit ceux des tuiles. Une tuile faite avant
+  eux n’en a aucun. Un lieu importé seul à partir de son fichier de routes, qui ne contient aucune relation, n’en a aucun
+  non plus.
+
 ## La rue
 
 Une rue est conservée en millimètres entiers (`i32`). Elle est vue de sa première extrémité vers sa seconde.

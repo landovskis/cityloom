@@ -191,7 +191,8 @@ fn run_province(p: &Progress, job: &PlacesJob, province: &Province, cuts: &Path)
         fs::create_dir_all(&work)?;
         Ok(day(time))
     })?;
-    let roads = tiles::keep_roads(p, osmium, &extract, &work)?;
+    // a place's cut holds ways only
+    let roads = tiles::keep_roads(p, osmium, &extract, &work, false)?;
     let (boundary, outline) = (work.join("boundary.osm.pbf"), work.join("boundary.geojson"));
     let (named, inside) = (work.join("named.osm.pbf"), work.join("places.osm.pbf"));
     let overwrite = "--overwrite";

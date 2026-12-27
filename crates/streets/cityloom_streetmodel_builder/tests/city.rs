@@ -115,7 +115,7 @@ fn plateau() -> PathBuf {
 }
 
 fn fake_osmium(dir: &Path) -> String {
-    let body = format!(r#"if [ "$1" = merge ]; then cp '{}' "$5"; fi"#, plateau().display());
+    let body = format!(r#"if [ "$1" = merge ]; then for a; do if [ "$before" = -o ]; then cp '{}' "$a"; fi; before="$a"; done; fi"#, plateau().display());
     fake_tool(dir, "osmium", &body).display().to_string()
 }
 

@@ -1,10 +1,12 @@
 //! Transit data as CityLoom keeps it: the chosen feeds, their versions and how long they stay; and the transit network
-//! read from a feed. No I/O.
+//! read from a feed, and the bus routes OpenStreetMap maps. No I/O.
 use std::path::PathBuf;
 
 use time::{Date, OffsetDateTime};
 
+pub mod bus;
 pub mod schedule;
+pub use bus::{BusRoute, BusRoutes, BusUse, TransitTile};
 pub use schedule::{Agency, DayKind, Headway, Period, Route, SampledDates, Season, ServiceDay, ServicePattern, Stop, Timing, TransitNetwork, Trip, Weekly};
 
 /// A chosen feed: its Transitland feed id and the agency's download address.

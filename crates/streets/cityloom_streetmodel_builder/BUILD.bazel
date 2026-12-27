@@ -38,6 +38,7 @@ cityloom_library(
     crates = _CRATES,
     deps = [
         "//crates/streets/cityloom_streetsmodel:lib",
+        "//crates/transit/cityloom_transitmodel:lib",
     ],
 )
 
@@ -50,6 +51,7 @@ cityloom_library(
     crates = _SERVER_CRATES,
     deps = [
         "//crates/streets/cityloom_streetsmodel:server",
+        "//crates/transit/cityloom_transitmodel:server",
     ],
 )
 
@@ -62,6 +64,7 @@ cityloom_binary(
     deps = [
         ":lib",
         "//crates/streets/cityloom_streetsmodel:lib",
+        "//crates/transit/cityloom_transitmodel:lib",
     ],
 )
 
