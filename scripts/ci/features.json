@@ -342,7 +342,7 @@
       "id": "map.city",
       "en": "The city map shows the project's area with its streets and junctions, and opens each in its editor",
       "fr-CA": "La carte de la ville montre la zone du projet avec ses rues et ses jonctions, et ouvre chacune dans son éditeur",
-      "pages": ["map.html"],
+      "pages": ["map.html", "transit.html", "cycling.html"],
       "owner": "crates/cityloom_map/src/map",
       "code": [
         "crates/cityloom_map/src/map/mod.rs",
@@ -364,7 +364,7 @@
       "id": "map.search",
       "en": "Places of the map are found by name from the search box",
       "fr-CA": "Les lieux de la carte se trouvent par leur nom dans la boîte de recherche",
-      "pages": ["map.html"],
+      "pages": ["map.html", "transit.html", "cycling.html"],
       "owner": "crates/cityloom_map/src/map",
       "code": ["crates/cityloom_shared/src/shared/search.rs"],
       "specs": ["search"]
@@ -373,7 +373,7 @@
       "id": "map.goals",
       "en": "A planning goal chosen on the map is followed on the street and junction pages",
       "fr-CA": "Un objectif de planification choisi sur la carte se suit sur les pages de rue et de jonction",
-      "pages": ["map.html", "street.html", "intersection.html"],
+      "pages": ["map.html", "transit.html", "street.html", "intersection.html"],
       "owner": "crates/cityloom_map/src/map",
       "code": [
         "crates/cityloom_shared/src/shared/goals.rs",
@@ -386,7 +386,7 @@
       "id": "map.network-checks",
       "en": "The network checks find dead ends, missing crossings, broken cycling links and transit corridors across the area",
       "fr-CA": "Les vérifications du réseau repèrent culs-de-sac, passages pour piétons manquants, liens cyclables rompus et axes de transport en commun dans la zone",
-      "pages": ["map.html"],
+      "pages": ["map.html", "transit.html", "cycling.html"],
       "owner": "crates/cityloom_map/src/map",
       "code": [
         "crates/cityloom_map/src/map/model/network.rs",
@@ -401,7 +401,7 @@
       "id": "map.area-rules",
       "en": "Rules are declared over an area drawn on the map (car-free, bus and bike only, speed limit, no parking or loading), and streets that break them are flagged",
       "fr-CA": "Des règles se déclarent sur une zone tracée sur la carte (sans voitures, autobus et vélos seulement, limite de vitesse, stationnement et chargement interdits), et les rues qui les enfreignent sont signalées",
-      "pages": ["map.html", "street.html"],
+      "pages": ["map.html", "transit.html", "cycling.html", "street.html"],
       "owner": "crates/cityloom_restriction/src/restriction",
       "code": [
         "crates/cityloom_restriction/src/restriction/*.rs",
@@ -414,7 +414,7 @@
       "id": "map.report",
       "en": "The design review report is downloaded as a PDF, in the page's language",
       "fr-CA": "Le rapport d’examen de l’aménagement se télécharge en PDF, dans la langue de la page",
-      "pages": ["map.html", "street.html", "intersection.html"],
+      "pages": ["map.html", "transit.html", "cycling.html", "street.html", "intersection.html"],
       "owner": "crates/cityloom_report",
       "code": [
         "crates/cityloom_report/src/*.rs",
