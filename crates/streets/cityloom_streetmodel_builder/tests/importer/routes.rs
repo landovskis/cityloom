@@ -1,0 +1,228 @@
+//! OpenStreetMap's bus routes, kept on the streets and junctions they use.
+
+use cityloom_streetmodel_builder::importer::{self, Direction, Junction, Network, NodeId, Road};
+
+/// The map the tests run on: Main Street runs east (way 10: nodes 1, 2, 3, 6), Side Street goes north from node 2 (way
+/// 20: 2, 4) and North Street north from node 3 (way 30: 3, 5).
+///
+/// ```text
+///         4           5
+///         |           |
+///   1 --- 2 --------- 3 --- 6
+/// ```
+const NODES: [(i64, f64, f64); 6] = [(1, 0.0, 0.0), (2, 1.0, 0.0), (3, 3.0, 0.0), (6, 4.0, 0.0), (4, 1.0, 2.0), (5, 3.0, 2.0)];
+
+type Tags<'a> = &'a [(&'a str, &'a str)];
+/// An id, its nodes and its name; none for a way with no name, which is no street of the network.
+type Way<'a> = (i64, &'a [i64], Option<&'a str>);
+
+const MAIN: Way = (10, &[1, 2, 3, 6], Some("Main Street"));
+const SIDE: Way = (20, &[2, 4], Some("Side Street"));
+const NORTH: Way = (30, &[3, 5], Some("North Street"));
+const STREETS: [Way; 3] = [MAIN, SIDE, NORTH];
+
+const BUS: Tags = &[("type", "route"), ("route", "bus"), ("public_transport:version", "2")];
+
+fn tags(tags: Tags) -> String {
+    tags.iter().map(|(k, v)| format!(r#"<tag k="{k}" v="{v}"/>"#)).collect()
+}
+
+/// A route of these ways in order, each with no role.
+fn route(id: i64, ways: &[i64], of: Tags) -> String {
+    let members: Vec<(i64, &str)> = ways.iter().map(|&way| (way, "")).collect();
+    with_roles(id, &members, of)
+}
+
+fn with_roles(id: i64, ways: &[(i64, &str)], of: Tags) -> String {
+    let members: String = ways.iter().map(|(way, role)| format!(r#"<member type="way" ref="{way}" role="{role}"/>"#)).collect();
+    format!(r#"<relation id="{id}">{members}{}</relation>"#, tags(of))
+}
+
+fn osm(nodes: &[(i64, f64, f64)], ways: &[Way], relations: &[String]) -> String {
+    let nodes: String = nodes.iter().map(|(id, x, y)| format!(r#"<node id="{id}" lat="{}" lon="{}"/>"#, 45.501 + y * 0.001, -73.599 + x * 0.001)).collect();
+    let ways: String = ways
+        .iter()
+        .map(|(id, of, name)| {
+            let of: String = of.iter().map(|node| format!(r#"<nd ref="{node}"/>"#)).collect();
+            let name = name.map_or_else(String::new, |name| tags(&[("name", name)]));
+            format!(r#"<way id="{id}">{of}{}{name}</way>"#, tags(&[("highway", "residential")]))
+        })
+        .collect();
+    let bounds = r#"<bounds minlat="45.5" minlon="-73.6" maxlat="45.51" maxlon="-73.59"/>"#;
+    format!(r#"<?xml version="1.0"?><osm>{bounds}{nodes}{ways}{}</osm>"#, relations.concat())
+}
+
+fn read(ways: &[Way], relations: &[String]) -> Network {
+    importer::import(osm(&NODES, ways, relations).as_bytes()).unwrap()
+}
+
+/// The junction standing for this OSM node.
+fn junction(net: &Network, node: i64) -> &Junction {
+    net.junctions.iter().find(|j| j.provenance.nodes().any(|n| n.id == node)).unwrap_or_else(|| panic!("no junction at node {node}"))
+}
+
+/// The road between the junctions of these OSM nodes, and whether it is drawn from the first to the second.
+fn road(net: &Network, a: i64, b: i64) -> (&Road, bool) {
+    let (a_id, b_id): (NodeId, NodeId) = (junction(net, a).id, junction(net, b).id);
+    let found = net.roads.iter().find(|r| (r.edge.from, r.edge.to) == (a_id, b_id) || (r.edge.from, r.edge.to) == (b_id, a_id));
+    let road = found.unwrap_or_else(|| panic!("no road between nodes {a} and {b}"));
+    (road, road.edge.from == a_id)
+}
+
+/// How the routes use the road from node `a` to node `b`: each route with whether it runs from `a` to `b` or the other
+/// way (`Some("->")`, `Some("<-")`, `Some("<->")`), or none where the data does not tell.
+fn uses(net: &Network, a: i64, b: i64) -> Vec<(i64, Option<&'static str>)> {
+    let (road, drawn_from_a) = road(net, a, b);
+    let word = |travel: Direction| match (travel, drawn_from_a) {
+        (Direction::Both, _) => "<->",
+        (Direction::Forward, true) | (Direction::Backward, false) => "->",
+        _ => "<-",
+    };
+    road.buses.iter().map(|bus| (bus.route, bus.travel.map(word))).collect()
+}
+
+fn routes_at(net: &Network, node: i64) -> Vec<i64> {
+    junction(net, node).buses.clone()
+}
+
+#[test]
+fn a_route_is_kept_on_every_street_and_junction_it_uses_with_the_way_it_runs() {
+    // down Side Street, east on Main, up North Street
+    let net = read(&STREETS, &[route(100, &[20, 10, 30], BUS)]);
+    assert_eq!(uses(&net, 4, 2), [(100, Some("->"))]);
+    assert_eq!(uses(&net, 2, 3), [(100, Some("->"))]);
+    assert_eq!(uses(&net, 3, 5), [(100, Some("->"))]);
+    // Main Street's way goes on past both turns, where the route does not
+    assert_eq!((uses(&net, 1, 2), uses(&net, 3, 6)), (vec![], vec![]));
+    for node in [4, 2, 3, 5] {
+        assert_eq!(routes_at(&net, node), [100], "node {node}");
+    }
+    assert_eq!((routes_at(&net, 1), routes_at(&net, 6)), (vec![], vec![]));
+    let kept = net.bus_route(100).expect("the route");
+    assert_eq!((kept.missing, kept.gaps), (0, 0));
+}
+
+#[test]
+fn the_way_back_runs_the_other_way_and_the_two_are_listed_in_order() {
+    let net = read(&STREETS, &[route(101, &[30, 10, 20], BUS), route(100, &[20, 10, 30], BUS)]);
+    assert_eq!(uses(&net, 2, 3), [(100, Some("->")), (101, Some("<-"))]);
+    assert_eq!(uses(&net, 4, 2), [(100, Some("->")), (101, Some("<-"))]);
+}
+
+#[test]
+fn a_way_drawn_against_the_route_does_not_turn_it_round() {
+    let east_to_west: Way = (10, &[6, 3, 2, 1], Some("Main Street"));
+    let net = read(&[east_to_west, SIDE, NORTH], &[route(100, &[20, 10, 30], BUS)]);
+    assert_eq!(uses(&net, 2, 3), [(100, Some("->"))]);
+}
+
+#[test]
+fn a_street_of_two_ways_says_which_way_the_route_runs_on_it() {
+    // nodes 2 and 3 with a plain split between them: one road of two ways that meet head on
+    let nodes = [NODES.as_slice(), &[(7, 2.0, 0.0)]].concat();
+    let ways: [Way; 4] = [(10, &[1, 2, 7], Some("Main Street")), (11, &[6, 3, 7], Some("Main Street")), SIDE, NORTH];
+    let net = importer::import(osm(&nodes, &ways, &[route(100, &[20, 10, 11, 30], BUS)]).as_bytes()).unwrap();
+    assert_eq!(uses(&net, 2, 3), [(100, Some("->"))]);
+}
+
+#[test]
+fn a_route_that_ends_within_a_block_is_kept_on_that_street() {
+    let nodes = [NODES.as_slice(), &[(7, 2.0, 0.0)]].concat();
+    let ways: [Way; 5] = [(10, &[1, 2], Some("Main Street")), (11, &[2, 7], Some("Main Street")), (12, &[7, 3, 6], Some("Main Street")), SIDE, NORTH];
+    let net = importer::import(osm(&nodes, &ways, &[route(100, &[20, 11], BUS)]).as_bytes()).unwrap();
+    assert_eq!(uses(&net, 2, 3), [(100, Some("->"))]);
+    assert_eq!(uses(&net, 1, 2), vec![]);
+    assert_eq!(routes_at(&net, 3), Vec::<i64>::new());
+}
+
+#[test]
+fn a_way_joined_partway_at_the_end_of_a_route_is_kept_whole_with_no_direction() {
+    let nodes = [NODES.as_slice(), &[(7, 2.0, 0.0)]].concat();
+    let ways: [Way; 4] = [(10, &[1, 2, 7], Some("Main Street")), (11, &[7, 3, 6], Some("Main Street")), SIDE, NORTH];
+    let net = importer::import(osm(&nodes, &ways, &[route(100, &[20, 10], BUS)]).as_bytes()).unwrap();
+    // which way it turns at node 2 is not told
+    assert_eq!((uses(&net, 1, 2), uses(&net, 2, 3)), (vec![(100, None)], vec![(100, None)]));
+}
+
+#[test]
+fn a_way_that_is_no_street_of_the_network_is_counted_and_the_rest_kept() {
+    let unnamed: Way = (30, &[3, 5], None);
+    let net = read(&[MAIN, SIDE, unnamed], &[route(100, &[20, 10, 30], BUS), route(101, &[99, 20, 10], BUS)]);
+    assert_eq!(uses(&net, 2, 3).iter().map(|u| u.0).collect::<Vec<_>>(), [100, 101]);
+    assert_eq!(net.bus_route(100).unwrap().missing, 1, "a way with no name");
+    assert_eq!(net.bus_route(101).unwrap().missing, 1, "a way the data lacks");
+}
+
+#[test]
+fn ways_listed_out_of_order_are_kept_and_counted_with_no_direction_guessed() {
+    // Side and North do not meet: Main, which joins them, is listed last
+    let net = read(&STREETS, &[route(100, &[20, 30, 10], BUS)]);
+    assert_eq!(uses(&net, 4, 2), [(100, None)]);
+    assert_eq!(net.bus_route(100).unwrap().gaps, 1);
+    assert!(uses(&net, 2, 3).iter().any(|u| u.0 == 100));
+}
+
+#[test]
+fn a_route_of_the_old_scheme_says_no_direction() {
+    let old: Tags = &[("type", "route"), ("route", "bus")];
+    let net = read(&STREETS, &[route(100, &[20, 10, 30], old)]);
+    assert_eq!(uses(&net, 2, 3), [(100, None)]);
+    assert_eq!(routes_at(&net, 2), [100]);
+}
+
+#[test]
+fn stops_and_platforms_are_not_the_routes_path() {
+    let members = [(99, "platform"), (98, "platform_exit_only"), (97, "stop"), (20, ""), (10, "forward"), (30, "")];
+    let net = read(&STREETS, &[with_roles(100, &members, BUS)]);
+    assert_eq!(uses(&net, 2, 3), [(100, Some("->"))]);
+    assert_eq!((net.bus_route(100).unwrap().missing, net.bus_route(100).unwrap().gaps), (0, 0));
+}
+
+#[test]
+fn a_route_is_named_by_its_own_tags_and_else_by_its_route_masters() {
+    let own: Tags = &[("type", "route"), ("route", "bus"), ("ref", "24"), ("to", "Victoria")];
+    let master = format!(
+        r#"<relation id="200"><member type="relation" ref="100" role=""/><member type="relation" ref="101" role=""/>{}</relation>"#,
+        tags(&[("type", "route_master"), ("route_master", "bus"), ("ref", "24M"), ("name", "Sherbrooke"), ("operator", "STM")])
+    );
+    let net = read(&STREETS, &[route(100, &[20, 10], own), route(101, &[10, 20], BUS), master]);
+    let first = net.bus_route(100).unwrap();
+    assert_eq!(
+        (first.reference.as_deref(), first.name.as_deref(), first.operator.as_deref(), first.destination.as_deref()),
+        (Some("24"), Some("Sherbrooke"), Some("STM"), Some("Victoria"))
+    );
+    assert_eq!(net.bus_route(101).unwrap().reference.as_deref(), Some("24M"));
+    assert!(net.bus_route(200).is_none(), "a master is no route of its own");
+}
+
+#[test]
+fn a_tram_route_is_not_a_bus_route_and_a_route_with_no_street_is_not_kept() {
+    let tram: Tags = &[("type", "route"), ("route", "tram")];
+    let net = read(&STREETS, &[route(100, &[20, 10], tram), route(101, &[99], BUS)]);
+    assert!(net.bus_routes.is_empty() && net.roads.iter().all(|r| r.buses.is_empty()), "{:?}", net.bus_routes);
+}
+
+#[test]
+fn routes_add_no_street_and_change_none() {
+    let with = read(&STREETS, &[route(100, &[20, 10, 30], BUS)]);
+    let mut bare = with.clone();
+    bare.bus_routes.clear();
+    bare.roads.iter_mut().for_each(|r| r.buses.clear());
+    bare.junctions.iter_mut().for_each(|j| j.buses.clear());
+    assert_eq!(bare, read(&STREETS, &[]));
+}
+
+#[test]
+fn a_route_round_a_roundabout_takes_the_part_it_drives() {
+    // a named ring through nodes 2, 7, 3 and 8, driven one way; the route comes in from node 1 and leaves by node 6
+    let nodes = [(1, 0.0, 1.0), (2, 1.0, 1.0), (7, 2.0, 0.0), (3, 3.0, 1.0), (8, 2.0, 2.0), (6, 4.0, 1.0)];
+    let ways: [Way; 3] = [(10, &[1, 2], Some("Main Street")), (50, &[2, 7, 3, 8, 2], Some("Ring")), (40, &[3, 6], Some("East Street"))];
+    let net = importer::import(osm(&nodes, &ways, &[route(100, &[10, 50, 40], BUS)]).as_bytes()).unwrap();
+    let ring: Vec<_> = net.roads.iter().filter(|r| r.name == "Ring").collect();
+    assert_eq!(ring.len(), 2, "cut where the streets meet it");
+    let south = |r: &Road| r.points.iter().map(|p| p.y_m()).fold(f64::INFINITY, f64::min);
+    let (used, unused): (Vec<&Road>, Vec<&Road>) = ring.into_iter().partition(|r| !r.buses.is_empty());
+    assert_eq!((used.len(), unused.len()), (1, 1));
+    // the southern half, from node 2 by node 7 to node 3
+    assert!(south(used[0]) < south(unused[0]));
+}

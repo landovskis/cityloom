@@ -1,8 +1,8 @@
 //! OpenStreetMap's PBF, its binary format.
 
-use osmpbf::{BlobDecode, BlobReader, Element as Raw};
+use osmpbf::{BlobDecode, BlobReader, Element as Raw, RelMemberType};
 
-use super::{Element, NodeID, Tags, WayID, on_earth};
+use super::{Element, Member, MemberKind, NodeID, Tags, WayID, on_earth};
 
 /// The features a file may need of its reader. One with any other (a history, which has every version of an element) is
 /// refused.
@@ -30,9 +30,7 @@ pub fn read(osm: &[u8], mut each: impl FnMut(Element)) -> Result<(), String> {
             }
             BlobDecode::OsmData(block) => {
                 for raw in block.elements() {
-                    if let Some(element) = element(&raw, block.raw_stringtable())? {
-                        each(on_earth(element)?);
-                    }
+                    each(on_earth(element(&raw, block.raw_stringtable())?)?);
                 }
             }
             BlobDecode::Unknown(kind) => return Err(format!("the PBF file has a block of no known kind: {kind}")),
@@ -43,9 +41,9 @@ pub fn read(osm: &[u8], mut each: impl FnMut(Element)) -> Result<(), String> {
     }
 }
 
-/// A node or a way, whose tags are places in the block's `texts`; none for a relation.
-fn element(raw: &Raw, texts: &[Vec<u8>]) -> Result<Option<Element>, String> {
-    Ok(Some(match raw {
+/// A node, a way or a relation, whose tags are places in the block's `texts`.
+fn element(raw: &Raw, texts: &[Vec<u8>]) -> Result<Element, String> {
+    Ok(match raw {
         Raw::Node(node) => {
             let tags = tags(node.raw_tags().map(|(k, v)| (k as usize, v as usize)), texts).ok_or_else(|| lost("node", node.id()))?;
             Element::Node { id: NodeID(node.id()), lon: node.lon(), lat: node.lat(), tags, version: node.info().version() }
@@ -58,14 +56,31 @@ fn element(raw: &Raw, texts: &[Vec<u8>]) -> Result<Option<Element>, String> {
             let tags = tags(way.raw_tags().map(|(k, v)| (k as usize, v as usize)), texts).ok_or_else(|| lost("way", way.id()))?;
             Element::Way { id: WayID(way.id()), nodes: way.refs().map(NodeID).collect(), tags, version: way.info().version() }
         }
-        Raw::Relation(_) => return Ok(None),
-    }))
+        Raw::Relation(relation) => {
+            let lost = || lost("relation", relation.id());
+            let tags = tags(relation.raw_tags().map(|(k, v)| (k as usize, v as usize)), texts).ok_or_else(lost)?;
+            let member = |member: osmpbf::RelMember| {
+                let kind = match member.member_type {
+                    RelMemberType::Node => MemberKind::Node,
+                    RelMemberType::Way => MemberKind::Way,
+                    RelMemberType::Relation => MemberKind::Relation,
+                };
+                let role = text(texts, member.role_sid as usize).ok_or_else(lost)?;
+                Ok::<_, String>(Member { kind, id: member.member_id, role })
+            };
+            Element::Relation { id: relation.id(), members: relation.members().map(member).collect::<Result<_, _>>()?, tags }
+        }
+    })
+}
+
+/// The text at this place of the block's `texts`; none where it is not there.
+fn text(texts: &[Vec<u8>], at: usize) -> Option<String> {
+    texts.get(at).and_then(|text| std::str::from_utf8(text).ok()).map(str::to_owned)
 }
 
 /// The library's own tags stop at the first whose text is not there.
 fn tags(at: impl Iterator<Item = (usize, usize)>, texts: &[Vec<u8>]) -> Option<Tags> {
-    let text = |at: usize| texts.get(at).and_then(|text| std::str::from_utf8(text).ok()).map(str::to_owned);
-    at.map(|(key, value)| Some((text(key)?, text(value)?))).collect()
+    at.map(|(key, value)| Some((text(texts, key)?, text(texts, value)?))).collect()
 }
 
 fn lost(kind: &str, id: i64) -> String {

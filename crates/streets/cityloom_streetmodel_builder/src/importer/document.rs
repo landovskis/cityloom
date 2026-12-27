@@ -4,13 +4,21 @@ use std::collections::BTreeMap;
 
 use geom::{GPSBounds, LonLat, Pt2D};
 
-use crate::osm::{self, Element, NodeID, Tags, WayID};
+use crate::osm::{self, Element, Member, NodeID, Tags, WayID};
 
 pub struct Document {
     /// The box the places are in: the one the file names, else that of its nodes.
     pub bounds: GPSBounds,
     pub nodes: BTreeMap<NodeID, Node>,
     pub ways: BTreeMap<WayID, Way>,
+    /// The bus routes and their route masters, by id; no other relation is used.
+    pub relations: BTreeMap<i64, Relation>,
+}
+
+pub struct Relation {
+    /// In the file's order.
+    pub members: Vec<Member>,
+    pub tags: Tags,
 }
 
 pub struct Node {
@@ -35,12 +43,18 @@ impl Document {
         let mut named = None;
         let mut read_nodes = Vec::new();
         let mut read_ways = Vec::new();
+        let mut read_relations = Vec::new();
         osm::read(osm, |element| match element {
             Element::Bounds { south, west, north, east } => {
                 named.get_or_insert_with(|| GPSBounds::from(vec![LonLat::new(west, south), LonLat::new(east, north)]));
             }
             Element::Node { id, lon, lat, tags, version } => read_nodes.push((id, LonLat::new(lon, lat), tags, version)),
             Element::Way { id, nodes, tags, version } => read_ways.push((id, nodes, tags, version)),
+            Element::Relation { id, members, tags } => {
+                if (tags.is("type", "route") && tags.is("route", "bus")) || (tags.is("type", "route_master") && tags.is("route_master", "bus")) {
+                    read_relations.push((id, Relation { members, tags }));
+                }
+            }
         })?;
 
         // the places are measured from the box, which may be known only once every node is read
@@ -51,7 +65,7 @@ impl Document {
         if bounds.min_lon == bounds.max_lon || bounds.min_lat == bounds.max_lat {
             return Err("the box of the data has no size".into());
         }
-        let mut document = Document { bounds, nodes: BTreeMap::new(), ways: BTreeMap::new() };
+        let mut document = Document { bounds, nodes: BTreeMap::new(), ways: BTreeMap::new(), relations: BTreeMap::new() };
         for (id, at, tags, version) in read_nodes {
             let node = Node { pt: at.to_pt(&document.bounds), tags, version };
             if document.nodes.insert(id, node).is_some() {
@@ -66,6 +80,11 @@ impl Document {
             let pts = nodes.iter().map(|node| document.nodes[node].pt).collect();
             if document.ways.insert(id, Way { nodes, pts, tags, version }).is_some() {
                 return Err(format!("way {} is in the data twice", id.0));
+            }
+        }
+        for (id, relation) in read_relations {
+            if document.relations.insert(id, relation).is_some() {
+                return Err(format!("relation {id} is in the data twice"));
             }
         }
         Ok(document)
@@ -116,6 +135,26 @@ mod tests {
             assert!(way.tags.is("highway", "service"));
             assert_eq!(corners(&document), [45.5, -73.6, 45.51, -73.59]);
         }
+    }
+
+    #[test]
+    fn the_relations_of_bus_routes_are_kept_and_no_other() {
+        let relation = |id, tags: &[(&str, &str)]| {
+            let tags: String = tags.iter().map(|(k, v)| format!(r#"<tag k="{k}" v="{v}"/>"#)).collect();
+            format!(r#"<relation id="{id}">{tags}</relation>"#)
+        };
+        let inside = [
+            NODES.to_string(),
+            relation(1, &[("type", "route"), ("route", "bus")]),
+            relation(2, &[("type", "route_master"), ("route_master", "bus")]),
+            relation(3, &[("type", "route"), ("route", "tram")]),
+            relation(4, &[("type", "route"), ("route", "trolleybus")]),
+            relation(5, &[("type", "restriction")]),
+        ];
+        let document = read(&inside.concat()).unwrap();
+        assert_eq!(document.relations.keys().copied().collect::<Vec<_>>(), [1, 2]);
+        let twice = format!("{NODES}{0}{0}", relation(1, &[("type", "route"), ("route", "bus")]));
+        assert!(read(&twice).err().unwrap().contains("relation 1"));
     }
 
     #[test]

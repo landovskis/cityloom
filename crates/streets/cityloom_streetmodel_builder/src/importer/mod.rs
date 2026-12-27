@@ -11,6 +11,7 @@ mod graph;
 mod lanes;
 mod merge;
 mod middle;
+mod routes;
 mod signs;
 
 pub use cityloom_streetsmodel::*;
@@ -39,6 +40,8 @@ pub fn import_whole(osm: &[u8]) -> Result<(Network, Frame), String> {
     merge_streets(&mut network, through);
     // which streets stop, now that the roads a junction's control names are the ones that stay
     signs::read_signs(&mut network, &doc, height);
+    // the bus routes, which name their ways and are kept on the roads that are left
+    routes::read_routes(&mut network, &doc);
     // merging changes a road's lanes, so their shapes are laid out last
     network.roads.iter_mut().for_each(Road::lay_out_lanes);
     // and the corridors, which name the roads that are left
