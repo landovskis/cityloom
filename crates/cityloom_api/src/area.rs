@@ -98,7 +98,8 @@ impl Source {
 /// Reads the OSM XML of a place's roads into its streets and the bus routes on them.
 pub type Import = Arc<dyn Fn(&[u8]) -> Result<TransitTile, String> + Send + Sync>;
 
-/// The `Import` the server runs.
+/// The `Import` the server runs. The cuts the places builder makes hold ways only, so an area made from one has no bus
+/// route.
 pub fn import_tile(osm: &[u8]) -> Result<TransitTile, String> {
     import_with_routes(osm).map(|(network, frame, bus_routes)| TransitTile { tile: NetworkTile { frame, network }, bus_routes })
 }
