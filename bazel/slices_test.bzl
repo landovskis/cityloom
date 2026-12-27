@@ -211,6 +211,27 @@ def _depends_impl(ctx):
             asserts.true(env, ORDER.index(on) < ORDER.index(of) and why.strip() != "", "{} on {}".format(of, on))
     return unittest.end(env)
 
+def _plugins_impl(ctx):
+    env = unittest.begin(ctx)
+    plugins = {"street": "streets", "junction": "streets", "city": "transit"}
+
+    def of(slice, deps, core_uses = {}, dev_deps = [], unused = False):
+        depends = {slice: {"street": "a reason"}}
+        return editor_faults("cityloom_" + slice, deps, dev_deps, depends = depends, plugins = plugins, core_uses = core_uses, unused = unused)
+
+    asserts.equals(env, [], of("junction", [_lib("street")]))
+    asserts.equals(env, ["cityloom_city: depends on cityloom_street, a plugin of another category"], of("city", [_lib("street")]))
+    core = ["cityloom_map: is core, and depends on cityloom_street, a plugin"]
+    asserts.equals(env, core, of("map", [_lib("street")]))
+    asserts.equals(env, core, of("map", [], dev_deps = [_lib("street", "testing")]))
+    asserts.equals(env, [], of("map", [_lib("street")], {"map": ["street"]}))
+    asserts.equals(
+        env,
+        ["DEPENDS: map on street is used by no target", "CORE_STILL_USES: map on street is used by no target"],
+        of("map", [], {"map": ["street"]}, unused = True),
+    )
+    return unittest.end(env)
+
 # A rule has to be a global of its file, or Bazel refuses it.
 _unlisted_test = unittest.make(_unlisted_impl)
 _order_test = unittest.make(_order_impl)
@@ -225,6 +246,7 @@ _testing_test = unittest.make(_testing_impl)
 _shipped_test = unittest.make(_shipped_impl)
 _unreadable_test = unittest.make(_unreadable_impl)
 _depends_test = unittest.make(_depends_impl)
+_plugins_test = unittest.make(_plugins_impl)
 
 def slices_test_suite(name):
     unittest.suite(
@@ -242,4 +264,5 @@ def slices_test_suite(name):
         _shipped_test,
         _unreadable_test,
         _depends_test,
+        _plugins_test,
     )
