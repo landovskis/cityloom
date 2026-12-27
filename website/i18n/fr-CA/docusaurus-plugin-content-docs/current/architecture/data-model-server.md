@@ -304,7 +304,7 @@ publiques, qui ne contiennent rien qui appartienne à une personne.
 | `transit_facts`           | `area`                   | En clair                                                                                           | L’identifiant d’une métropole, ou `at:<lat_e4>,<lon_e4>` pour un lieu conservé : avec `tile`, l’unité.                                                                                                                    |
 | `transit_facts`           | `tile`                   | En clair                                                                                           | `<x>_<y>`, la tuile d’une métropole, ou la date des données d’un lieu conservé.                                                                                                                                           |
 | `transit_facts`           | `stamp`                  | En clair                                                                                           | Elle change quand les renseignements changent.                                                                                                                                                                            |
-| `transit_facts`           | `facts`                  | En clair, JSON `UnitFacts` compressé (gzip)                                                        | Ce que les horaires disent des rues et des carrefours de l’unité.                                                                                                                                                         |
+| `transit_facts`           | `facts`                  | En clair, JSON `UnitFacts` compressé (gzip)                                                        | Ce que les horaires disent des rues et des jonctions de l’unité.                                                                                                                                                          |
 | `transit_facts`           | `made_at`                | En clair                                                                                           | Le moment où les renseignements ont été conservés la dernière fois.                                                                                                                                                       |
 
 Le commentaire de la table `work` donne la raison de ses colonnes en clair : le serveur fait la correspondance et trie
@@ -444,9 +444,10 @@ erDiagram
 
 ## Les renseignements sur le transport en commun
 
-Une ligne de `transit_facts` conserve ce que les horaires de transport en commun disent des rues et des carrefours d’une
+Une ligne de `transit_facts` conserve ce que les horaires de transport en commun disent des rues et des jonctions d’une
 unité (`src/facts.rs`, `src/db/facts.rs`) : la tuile d’une métropole, ou un lieu de `areas`, dont `area` est
-`at:<lat_e4>,<lon_e4>` et dont `tile` est la date des données. Conserver de nouveau les renseignements d’une unité les
+`at:<lat_e4>,<lon_e4>` et dont `tile` est la date des données. Leur calcul, leur transmission et leur rattachement sont décrits sous
+[Les renseignements sur le transport en commun](./transit-facts.md). Conserver de nouveau les renseignements d’une unité les
 remplace. Ils ne sont tirés que de données publiques et ne renvoient à aucune autre table : la purge d’un flux les
 laisse.
 

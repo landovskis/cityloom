@@ -1,0 +1,118 @@
+---
+title: Transit facts
+sidebar_label: Transit facts
+---
+
+# Transit facts
+
+This page follows what CityLoom knows of the buses on a street or junction, the transit facts, from the schedules to the
+page. The worker computes them ahead of time, the server serves them and the page joins them to its own roads. Where the
+schedules come from and how they are loaded is under [Transit feeds](./data-model-server.md#transit-feeds), the table
+that keeps the facts under [Transit facts](./data-model-server.md#transit-facts). Paths below are relative to `crates/`.
+
+So far the only thing a page shows of them is the map's line saying that no timetable is available. The routes,
+frequencies, travel times and stops reach the page's view-model, `TransitVm`, and no view draws them yet.
+
+```mermaid
+flowchart LR
+  feeds[("Loaded schedules<br/>Postgres")]
+  site["The site<br/>metro tiles"]
+  areas[("areas<br/>Postgres")]
+  worker["cityloom_worker<br/>FactsJob"]
+  facts[("transit_facts<br/>Postgres")]
+  api["cityloom_api<br/>POST /api/transit"]
+  page["Page<br/>TransitVm"]
+
+  feeds --> worker
+  site -- "SITE_URL" --> worker
+  areas --> worker
+  worker --> facts
+  facts --> api
+  api --> page
+```
+
+## Units
+
+Facts are computed one unit at a time (`cityloom_worker/src/facts.rs`):
+
+- a **tile** of one of the metro areas `montreal`, `quebec`, `sherbrooke`, `trois-rivieres`, `saguenay`, `drummondville`
+  and `ottawa-gatineau` (`CITIES`), fetched from the site. It owns the streets whose midpoint, and the junctions whose
+  position, lie in the tile's square, so that the margin a tile shares with its neighbours is not counted twice;
+- a **kept area** of the `areas` table, a place the server imported on request. It owns all of its streets and
+  junctions.
+
+## How they are computed
+
+`unit_facts` (`transit/cityloom_transitmodel_builder/src/aggregate.rs`) takes the unit's streets, its OpenStreetMap bus
+routes and every loaded schedule.
+
+- **Matching.** The part of each route pattern's shape inside the unit (or, without a shape, its stops there) is matched
+  to the streets (`matching.rs`); a shape point or stop more than 30 m from every road is left unmatched. Only streets
+  with an OpenStreetMap way get facts.
+- **Routes.** Each street a route runs along gets, for each direction and each of the feed's seasons, the departures of
+  its patterns in six periods: the weekday morning peak (06:00 to 09:00), midday (09:00 to 15:00), evening peak (15:00
+  to 18:00) and evening (18:00 to 23:00), then Saturday and Sunday (07:00 to 22:00). They are counted from the pattern's
+  first stop, on the season's sampled Wednesday, Saturday and Sunday.
+- **Travel times.** For each direction, season and period, the median time the departures take to cross the street, read
+  from their stop times and interpolated between stops (`aggregate/travel.rs`). A street that a pattern's line does not
+  cross from end to end has no time from it.
+- **Stops.** Each stop goes on the street it is matched to, with the direction and the routes that serve it.
+- **Junctions.** Each route through a junction gives the ways it comes from and goes to, and whether it goes straight,
+  turns left, turns right or makes a U-turn.
+- **OpenStreetMap.** A street or junction with no route from a feed gets the bus routes OpenStreetMap maps there, with
+  no frequency and no travel time.
+
+The facts (`UnitFacts`, `transit/cityloom_transitmodel/src/facts.rs`) list their sources: the feed, the version read,
+the day it was fetched, its agencies and its seasons. A feed that says nothing of the unit is not listed.
+
+## When they are computed and how they are kept
+
+- After each weekly refresh of the feeds, every tile and then every kept area. The refresh runs only with a
+  `TRANSITLAND_API_KEY`, and there is none at start-up: after a deploy, tiles get facts the following Monday.
+- Every hour, the kept areas that have no facts, with or without the key.
+
+The worker reads the tiles from the site at `SITE_URL`, which has to be set on the worker. Without it the tiles are
+skipped with a warning, and the areas are still computed. With no schedule loaded at all, the tiles are left as they
+are.
+
+Each row of `transit_facts` holds the gzipped JSON and a `stamp`: a hash of the format's version (`FACTS_VERSION`), the
+version of each feed and the unit's own data. A unit whose stamp would be the same is not computed again, so a change to
+the computation alone takes effect only once `FACTS_VERSION` is raised.
+
+## How they are served
+
+`POST /api/transit` (`cityloom_api/src/api/transit.rs`) answers anyone. The body names either a metro area and one to
+four of its tiles, `{"area", "tiles"}`, or a kept area by position and data date, `{"lat", "lon", "data"}`. Either may
+carry `have`, the stamp of what the asker holds. The answer is one of:
+
+- `{"stamp", "facts"}`: the facts of the units asked, joined over one list of sources;
+- `{"unchanged": true}`: the stamp is the asker's;
+- `{"available": false}`: none of the units has facts.
+
+The route has the Origin check, its own rate limit per address, a 1 KiB limit on the body and a 32 MiB limit on the
+facts unpacked for one answer. It builds two answers at a time; a request that waits 5 seconds for its turn is answered 503. A position is sent in the body only and is never logged.
+
+## How the page joins them
+
+The map page asks once its roads are ready (`cityloom_editor/src/lib.rs`, `transit_notice`). The transit slice
+(`cityloom_transit/src/transit/`) cuts the answer to the area plus 100 m, keeps it in the browser under
+`cityloom-transit:<area key>` and shows the kept facts first on the next visit.
+
+The page's roads are not the worker's: a street may be cut at the area's edge or merged. `join` (`model.rs`) gives a
+road the stored street that shares an OpenStreetMap way with it, lies within 5 m of its midpoint and runs along it, the
+nearest if several do. It swaps the directions where the road runs the other way, gives each stop to one of the roads
+that took its street, and finds the roads a route enters and leaves a junction by. Of each source it shows one season:
+the one that holds today, else the next one, else the last.
+
+The map says **No timetable is available** when the facts have no feed among their sources, or when nothing is kept and
+the server has no facts or did not answer.
+
+## Known limits
+
+- **Areas made on request have no OpenStreetMap bus routes in production.** The road cuts the server imports them from
+  hold ways only. Where no feed covers such an area, it has no bus information at all.
+- **Only Montreal has tile facts.** Of the metro areas listed under [Units](#units), it is the only one whose tiles are
+  built ahead of time and deployed. In the others, facts exist only for areas made on request.
+- **Matching has not been tried on real data.** The aggregation is tested on small made-up networks and schedules. It
+  has not been checked against a real feed and real streets.
+- A piece of a cut street shows the travel time of the whole stored street.

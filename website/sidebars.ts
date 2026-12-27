@@ -17,6 +17,7 @@ const sidebars: SidebarsConfig = {
         "architecture/index",
         "architecture/runtime",
         "architecture/street-import",
+        "architecture/transit-facts",
         "architecture/data-model-projects",
         "architecture/data-model-streets-junctions",
         "architecture/data-model-server",

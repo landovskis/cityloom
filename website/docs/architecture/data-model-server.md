@@ -427,7 +427,7 @@ erDiagram
 
 A row of `transit_facts` keeps what the transit schedules say of the streets and junctions of one unit (`src/facts.rs`,
 `src/db/facts.rs`): a metro's tile, or an area of `areas`, whose `area` is `at:<lat_e4>,<lon_e4>` and whose `tile` is the
-date of its data. Keeping a unit's facts again replaces them. It is made from public data only and refers to no other
+date of its data. How the facts are computed, served and joined is on [Transit facts](./transit-facts.md). Keeping a unit's facts again replaces them. It is made from public data only and refers to no other
 table, so a feed's purge leaves it.
 
 The worker writes them (`crates/cityloom_worker/src/facts.rs`): after each weekly pass over the feeds, the tiles of

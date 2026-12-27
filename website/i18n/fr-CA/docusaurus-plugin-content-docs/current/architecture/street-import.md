@@ -12,7 +12,7 @@ les réglages et le déploiement qui l’entourent. L’importateur est `importe
 
 ## Qui demande quoi à qui
 
-Le même importateur (`import_whole`) s’exécute à deux endroits, et jamais dans le navigateur. Les rues d’une ville
+Le même importateur (`import_with_routes`) s’exécute à deux endroits, et jamais dans le navigateur. Les rues d’une ville
 préparée sont importées à l’avance et découpées en tuiles; celles d’une autre ville sont importées par le serveur la
 première fois que quelqu’un y ouvre un lieu, puis conservées.
 
@@ -21,7 +21,7 @@ sequenceDiagram
   actor dev as Développeur ou tâche de déploiement
   participant builder as cityloom_streetmodel_builder
   participant osmium as osmium-tool
-  participant importer as Importateur (import_whole)
+  participant importer as Importateur (import_with_routes)
   participant server as cityloom_api
   participant db as Postgres (areas)
   participant loader as Page (Loader)
@@ -87,7 +87,7 @@ sequenceDiagram
 
 ## Ce que fait l’importateur
 
-`import_whole`, dans `importer/mod.rs`, exécute ces étapes dans cet ordre. Chaque groupe est une partie du code, nommée
+`import_with_routes`, dans `importer/mod.rs`, exécute ces étapes dans cet ordre. Chaque groupe est une partie du code, nommée
 avec lui.
 
 ```mermaid
