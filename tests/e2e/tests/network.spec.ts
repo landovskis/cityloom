@@ -8,7 +8,7 @@ import { expect, live, mapReady, test, transform } from "./fixtures";
 // `cycling.html` and `transit.html`, and the rail on the three leads from one to another. They are worked out when the
 // map reads the city, so an edit made on a street page shows on the map's next load.
 
-/** Each map page's checks, in the order its rows have. */
+/** Each map page's checks. */
 const PAGES = [
   { file: "map.html", rules: ["access", "crossings", "lanes", "walking"] },
   { file: "cycling.html", rules: ["cycling"] },
@@ -87,10 +87,10 @@ test.describe("the network checks on the map page", () => {
       const total = Object.values(await counts(page)).reduce((a, b) => a + b, 0);
       await expect(page.locator("#network-lead")).toHaveText(
         total === 0
-          ? "The network checks found nothing across the streets and junctions."
+          ? "The checks on this page found nothing across the streets and junctions."
           : total === 1
-            ? "The network checks found 1 finding across the streets and junctions."
-            : `The network checks found ${total} findings across the streets and junctions.`,
+            ? "The checks on this page found 1 finding across the streets and junctions."
+            : `The checks on this page found ${total} findings across the streets and junctions.`,
       );
     });
   }
