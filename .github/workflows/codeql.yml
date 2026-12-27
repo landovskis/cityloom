@@ -34,8 +34,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The Rust extractor reads a Cargo.toml or a rust-project.json, and the build is Bazel's: rules_rust writes the
-      # latter. Without the flag it would leave bazel-* links to Bazel's output in the tree that is analysed.
+      # The Rust extractor needs a project file, and the build is Bazel's: rules_rust writes the rust-project.json it
+      # reads. Without the flag it would leave bazel-* links to Bazel's output in the tree that is analysed.
       - if: matrix.language == 'rust'
         uses: ./.github/actions/bazel
         with:
