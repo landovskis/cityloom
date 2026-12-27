@@ -1012,6 +1012,8 @@ mod tests {
         let piece = place.roads.iter().find(|r| r.name == "Road 2").unwrap();
         assert_ne!(piece.edge.id, RoadId(2), "it was cut");
         assert_eq!(piece.buses, [BusUse { route: 2, travel: Some(Direction::Forward) }]);
+        assert_eq!(junction_of(&place, NodeId(2)).buses, [4], "a kept junction keeps its routes");
+        assert_eq!(junction_of(&place, piece.edge.to).buses, [] as [i64; 0], "the end made by cutting has none");
     }
 
     #[test]

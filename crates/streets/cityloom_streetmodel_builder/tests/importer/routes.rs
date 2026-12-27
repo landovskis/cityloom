@@ -241,3 +241,12 @@ fn a_way_the_data_lacks_in_the_middle_of_a_route_is_counted_as_missing_only() {
     let of = net.bus_route(100).unwrap();
     assert_eq!((of.missing, of.gaps), (1, 0));
 }
+
+#[test]
+fn an_area_with_no_bus_route_is_written_as_one_was_before_routes_and_reads_back() {
+    let net = read(&STREETS, &[]);
+    let written = serde_json::to_string(&net).unwrap();
+    // so a tile of an archive made before routes is one like this, and still opens
+    assert!(!written.contains("\"buses\"") && !written.contains("\"bus_routes\""), "{written}");
+    assert_eq!(serde_json::from_str::<Network>(&written).unwrap(), net);
+}
