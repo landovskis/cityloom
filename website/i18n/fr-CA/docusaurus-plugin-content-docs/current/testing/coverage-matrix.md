@@ -118,7 +118,8 @@ nombres ci-dessus.
   `sonar-project.properties`, les laisse de côté. Le code sous `cfg(target_arch = "wasm32")` n’est pas mesuré non
   plus.
 - Le 0,0 de `web/` n’est pas une mesure de ses tests : le seul rapport de couverture est celui de Rust, donc rien ne
-  mesure `web/`.
+  mesure `web/`. Depuis la lecture de ces nombres, `web/**/*.js` est laissé hors de la couverture; les analyses
+  qui suivent ce changement ne comptent plus ces lignes.
 - `sonar.coverage.exclusions` laisse de côté `**/tests.rs`, `i18n_guard.rs` et `scripts/**`. Les lignes d’un module
   `#[cfg(test)]` placé dans le code comptent comme des lignes.
 

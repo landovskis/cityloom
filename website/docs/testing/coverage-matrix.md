@@ -113,7 +113,8 @@ analysis was then the one of 23 November 2026 at 07:25:52 UTC, of revision `0d9c
 - `cityloom_api`, `cityloom_store`, `cityloom_worker`, `cityloom_report` and `cityloom_report_pdf` are not measured: `sonar.sources` in
   `sonar-project.properties` leaves them out. The code under `cfg(target_arch = "wasm32")` is not measured either.
 - The 0.0 of `web/` is not a measure of its tests: the only coverage report is the Rust one, so nothing measures
-  `web/`.
+  `web/`. Since these figures were read, `web/**/*.js` has been left out of coverage; analyses after that
+  change no longer count those lines.
 - `sonar.coverage.exclusions` leaves out `**/tests.rs`, `i18n_guard.rs` and `scripts/**`. The lines of an inline
   `#[cfg(test)]` module count as lines.
 
