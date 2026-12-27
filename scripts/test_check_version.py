@@ -97,6 +97,12 @@ class CheckVersion(unittest.TestCase):
         env = {"HEAD_REF": "alex/x", "PR_BODY": "Release: patch\r\n"}
         self.assertEqual(self.passes("--pull-request", **env), "version 2.0.0 unchanged")
 
+    def test_an_update_bot_branch_leaves_the_version_whatever_it_quotes(self) -> None:
+        self.commit({"version.bzl": bzl("2.0.0")})
+        for branch in ["dependabot/npm_and_yarn/x", "renovate/bazel-modules-and-crates"]:
+            env = {"HEAD_REF": branch, "PR_BODY": "Release: minor\nRelease: major\n"}
+            self.assertEqual(self.passes("--pull-request", **env), "version 2.0.0 unchanged")
+
     def test_a_head_without_version_bzl_fails(self) -> None:
         self.commit({EDITOR_TOML: manifest("1.2.3")})
         self.fails("--unchanged")

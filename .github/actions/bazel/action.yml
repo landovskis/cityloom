@@ -43,6 +43,7 @@ runs:
     # actions/cache from HOME, which GitHub moves.
     # The limit has to hold all that postsubmit.yml's rust job builds (tests, wasm, browser): under it, what was built
     # first is removed before the cache is saved, and built again by every run that restores it.
+    # A stale third_party/*.lock fails the job: Bazel would otherwise regenerate it here and pass (`just repin` updates it).
     # For every Bazel command of the job, the scripts' too. Bazel trims its disk cache only while it is idle, after five
     # minutes by default, which no job waits: here after a second (the job that saves it waits a minute).
     - shell: sh
@@ -54,6 +55,7 @@ runs:
           'build --experimental_disk_cache_gc_idle_delay=1s' \
           'common --repository_cache=/var/tmp/cityloom-ci-bazel/repo' \
           'common --repo_contents_cache=' \
+          'common --repo_env=CARGO_BAZEL_LOCKFILE_MODE=error' \
           > user.bazelrc
     # The Postgres release is in the key because a test's cached result does not depend on the server it ran against:
     # raise it here when the workflows' `postgres:` image is raised.

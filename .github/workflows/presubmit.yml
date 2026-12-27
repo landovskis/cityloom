@@ -267,7 +267,7 @@ jobs:
   # The version in version.bzl (semantic versioning), which the pages show in the menu
   # (scripts/check-version.sh --pull-request). Four cases:
   #   - an integration/* branch raises it above the base's, once for the pull requests it gathers;
-  #   - a dependabot/* branch leaves it as the base's, whatever its description quotes;
+  #   - a dependabot/* or renovate/* branch leaves it as the base's, whatever its description quotes;
   #   - else, a pull request whose description has a `Release:` line leaves it as the base's: its integration branch
   #     raises it (two different levels fail);
   #   - else, the pull request raises it.
