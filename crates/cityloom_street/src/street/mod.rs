@@ -27,10 +27,10 @@ use leptos::prelude::*;
 use leptos::web_sys::HtmlElement;
 use wasm_bindgen::prelude::*;
 
-use cityloom_plugin::{Category, Plugin};
 use crate::shared::i18n::Resources;
 use crate::shared::locked::locked;
 use crate::shell::ShellPorts;
+use cityloom_plugin::{Category, Plugin};
 
 /// What the street page says, in both languages.
 pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
