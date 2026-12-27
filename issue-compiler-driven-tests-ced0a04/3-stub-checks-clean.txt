@@ -1,0 +1,4 @@
+$ cargo check --tests --keep-going -p cityloom_share
+    Checking cityloom_share v0.0.0 (<worktree>/crates/cityloom_share)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.84s
+exit=0

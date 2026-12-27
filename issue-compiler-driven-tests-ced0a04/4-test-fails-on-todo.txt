@@ -1,0 +1,27 @@
+$ cargo test -p cityloom_share labels_a_share_with_its_name
+   Compiling cityloom_timeline v0.0.0 (<worktree>/crates/cityloom_timeline)
+   Compiling cityloom_project v0.0.0 (<worktree>/crates/cityloom_project)
+   Compiling cityloom_archive v0.0.0 (<worktree>/crates/cityloom_archive)
+   Compiling cityloom_share v0.0.0 (<worktree>/crates/cityloom_share)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 19s
+     Running unittests src/lib.rs (<worktree>/target/debug/build/cityloom_share/7b93adfeaadd13d9/out/cityloom_share-7b93adfeaadd13d9)
+
+running 1 test
+test compiler_driven_demo::labels_a_share_with_its_name ... FAILED
+
+failures:
+
+---- compiler_driven_demo::labels_a_share_with_its_name stdout ----
+
+thread 'compiler_driven_demo::labels_a_share_with_its_name' (1705488) panicked at crates/cityloom_share/src/lib.rs:25:5:
+not yet implemented
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    compiler_driven_demo::labels_a_share_with_its_name
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 73 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p cityloom_share --lib`
+exit=101

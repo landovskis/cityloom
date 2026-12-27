@@ -1,0 +1,27 @@
+$ cargo check --tests --keep-going -p cityloom_share
+    Checking forge_ui v0.6.0 (https://github.com/landovskis/design-system?tag=v0.6.0#2a36b5dd)
+    Checking cityloom_ui v0.6.0 (https://github.com/landovskis/design-system?tag=v0.6.0#2a36b5dd)
+    Checking cityloom_shared v0.0.0 (<worktree>/crates/cityloom_shared)
+    Checking cityloom_ui v0.1.0 (<worktree>/crates/cityloom_ui)
+    Checking cityloom_sync v0.0.0 (<worktree>/crates/cityloom_sync)
+    Checking cityloom_standards v0.0.0 (<worktree>/crates/cityloom_standards)
+    Checking cityloom_shell v0.0.0 (<worktree>/crates/cityloom_shell)
+    Checking cityloom_street v0.0.0 (<worktree>/crates/cityloom_street)
+    Checking cityloom_junction v0.0.0 (<worktree>/crates/cityloom_junction)
+    Checking cityloom_city v0.0.0 (<worktree>/crates/cityloom_city)
+    Checking cityloom_restriction v0.0.0 (<worktree>/crates/cityloom_restriction)
+    Checking cityloom_presentation v0.0.0 (<worktree>/crates/cityloom_presentation)
+    Checking cityloom_place v0.0.0 (<worktree>/crates/cityloom_place)
+    Checking cityloom_timeline v0.0.0 (<worktree>/crates/cityloom_timeline)
+    Checking cityloom_project v0.0.0 (<worktree>/crates/cityloom_project)
+    Checking cityloom_archive v0.0.0 (<worktree>/crates/cityloom_archive)
+    Checking cityloom_share v0.0.0 (<worktree>/crates/cityloom_share)
+error[E0425]: cannot find function `share_label` in module `super`
+  --> crates/cityloom_share/src/lib.rs:20:27
+   |
+20 |         assert_eq!(super::share_label("Main"), "Shared: Main");
+   |                           ^^^^^^^^^^^ not found in `super`
+
+For more information about this error, try `rustc --explain E0425`.
+error: could not compile `cityloom_share` (lib test) due to 1 previous error
+exit=101
