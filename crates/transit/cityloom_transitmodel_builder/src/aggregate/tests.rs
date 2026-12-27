@@ -495,3 +495,55 @@ fn a_shape_ending_well_short_of_a_street_end_does_not_time_it() {
     assert!(timed(395.0));
     assert!(!timed(385.0));
 }
+
+#[test]
+fn a_two_point_shape_across_a_box_wider_than_its_streets_still_matches() {
+    // a street far to the west and one far to the east, so that the box cuts the shape far from any street
+    let mut network = plus();
+    for (id, from, to) in [(5, -150.0, -100.0), (6, 500.0, 550.0)] {
+        let mut road = network.roads[0].clone();
+        road.edge = Edge { id: RoadId(id), from: NodeId(10 * id), to: NodeId(10 * id + 1) };
+        road.provenance = Provenance::of_ways([WayRef::new(i64::from(id) * 1000)]);
+        road.points = vec![Point::new(from, 400.0), Point::new(to, 400.0)];
+        network.roads.push(road);
+    }
+    let shape = [(-1000.0, 200.0), (1000.0, 200.0)];
+    let schedules = [schedule("f-one", vec![pattern("10:0:0", &shape, &[], &[(at(7, 0), &[])])])];
+    let bus_routes = BusRoutes::default();
+    let facts = unit_facts(&Unit { network: &network, bus_routes: &bus_routes, frame: FRAME, core: None }, &schedules);
+    assert_eq!(ways(&facts), [WEST, EAST]);
+}
+
+#[test]
+fn junctions_that_share_their_openstreetmap_node_are_one() {
+    let mut network = plus();
+    network.junctions[3].provenance = Provenance::of_nodes([NodeRef::new(MIDDLE)]);
+    let mut bus_routes = openstreetmap();
+    bus_routes.junctions = [(NodeId(4), vec![1]), (NodeId(5), vec![2])].into();
+    let facts = unit_facts(&Unit { network: &network, bus_routes: &bus_routes, frame: FRAME, core: None }, &[]);
+    let [junction] = &facts.junctions[..] else { panic!("one junction: {:?}", facts.junctions) };
+    assert_eq!(junction.osm.iter().map(|p| p.id).collect::<Vec<_>>(), [1, 2]);
+}
+
+#[test]
+fn a_street_at_a_north_south_seam_is_stored_by_one_unit() {
+    let schedules = [schedule("f-one", both_ways())];
+    // the seam runs along the west and east streets
+    let seam = FRAME.lon_lat(0.0, 200.0)[1];
+    let half = |south: f64, north: f64| Some(Frame { south, west: FRAME.west, north, east: FRAME.east });
+    let openstreetmap = openstreetmap();
+    let below = facts_of(half(FRAME.south, seam), &openstreetmap, &schedules);
+    let above = facts_of(half(seam, FRAME.north), &openstreetmap, &schedules);
+    assert!(ways(&below).is_empty(), "{:?}", ways(&below));
+    assert_eq!(ways(&above), [WEST, EAST, NORTH]);
+}
+
+#[test]
+fn a_line_that_leaves_the_box_and_returns_is_two_runs() {
+    let cut = [0.0, 0.0, 10.0, 10.0];
+    let line = [(5.0, 5.0), (5.0, 15.0), (5.0, 25.0), (8.0, 25.0), (8.0, 5.0), (8.0, 8.0)];
+    assert_eq!(ground::runs(&line, cut), [vec![(5.0, 5.0), (5.0, 10.0)], vec![(8.0, 10.0), (8.0, 5.0), (8.0, 8.0)]]);
+    // across the box with both ends outside, and along it outside an edge
+    assert_eq!(ground::runs(&[(5.0, -5.0), (5.0, 15.0)], cut), [vec![(5.0, 0.0), (5.0, 10.0)]]);
+    assert!(ground::runs(&[(11.0, 0.0), (11.0, 10.0)], cut).is_empty());
+}

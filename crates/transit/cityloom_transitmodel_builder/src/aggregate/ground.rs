@@ -10,6 +10,9 @@ use cityloom_transitmodel::{BusRoutes, ServicePattern, Stop};
 use super::Unit;
 use crate::matching::MATCH_THRESHOLD_M;
 
+/// How far apart, at most, the points of a run given to the matcher are.
+const RUN_STEP_M: f64 = 10.0;
+
 /// Metres east and north of the frame's south-west corner.
 pub(super) type Xy = (f64, f64);
 
@@ -29,6 +32,8 @@ pub(super) struct Ground<'a> {
     frame: Frame,
     core: Option<Frame>,
     roads: BTreeMap<RoadId, &'a Road>,
+    /// The roads facts are kept of: those with an OpenStreetMap way whose length has its middle in the core.
+    kept: BTreeMap<RoadId, &'a Road>,
     junctions: BTreeMap<NodeId, &'a Junction>,
     /// The box outside which nothing is near a road: south, west, north, east, in degrees.
     cut: Option<[f64; 4]>,
@@ -47,14 +52,18 @@ impl<'a> Ground<'a> {
             let [east, north] = unit.frame.lon_lat(e + MATCH_THRESHOLD_M, n + MATCH_THRESHOLD_M);
             [south, west, north, east]
         });
-        Ground {
+        let mut ground = Ground {
             bus_routes: unit.bus_routes,
             frame: unit.frame,
             core: unit.core,
             roads: unit.network.roads.iter().map(|r| (r.edge.id, r)).collect(),
+            kept: BTreeMap::new(),
             junctions: unit.network.junctions.iter().map(|j| (j.id, j)).collect(),
             cut,
-        }
+        };
+        let keeps = |road: &Road| road.provenance.ways().next().is_some() && middle(road).is_some_and(|at| ground.owns(at));
+        ground.kept = ground.roads.iter().filter(|&(_, &road)| keeps(road)).map(|(&id, &road)| (id, road)).collect();
+        ground
     }
 
     pub fn local(&self, (lat, lon): (f64, f64)) -> Xy {
@@ -71,11 +80,6 @@ impl<'a> Ground<'a> {
         self.core.is_none_or(|core| (core.west..core.east).contains(&lon) && (core.south..core.north).contains(&lat))
     }
 
-    /// Whether facts are kept of the road: it has an OpenStreetMap way and the middle of its length is the unit's.
-    fn keeps(&self, road: &Road) -> bool {
-        road.provenance.ways().next().is_some() && middle(road).is_some_and(|at| self.owns(at))
-    }
-
     /// The first and last point of a road's centre line.
     pub fn ends(&self, id: RoadId) -> Option<(Xy, Xy)> {
         let points = &self.roads.get(&id)?.points;
@@ -85,12 +89,12 @@ impl<'a> Ground<'a> {
 
     /// The road, if facts are kept of it.
     pub fn street(&self, id: RoadId) -> Option<&'a Road> {
-        self.roads.get(&id).copied().filter(|road| self.keeps(road))
+        self.kept.get(&id).copied()
     }
 
     /// The roads facts are kept of.
     pub fn streets(&self) -> impl Iterator<Item = &'a Road> + '_ {
-        self.roads.values().copied().filter(|road| self.keeps(road))
+        self.kept.values().copied()
     }
 
     /// The junction's OpenStreetMap node, the lowest if it stands for several, if facts are kept of it.
@@ -135,6 +139,21 @@ impl<'a> Ground<'a> {
         left == (side == Side::Left)
     }
 
+    /// The line with points added so that none is more than `RUN_STEP_M` from the next. The matcher takes a shape as
+    /// being of the network by the share of its points that are on a street, so the points must stand for its length:
+    /// the ends the box cuts may be far from any street.
+    fn filled(&self, line: &[(f64, f64)]) -> Vec<(f64, f64)> {
+        let mut filled: Vec<(f64, f64)> = line.first().copied().into_iter().collect();
+        for w in line.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            let (from, to) = (self.local(a), self.local(b));
+            let parts = ((to.0 - from.0).hypot(to.1 - from.1) / RUN_STEP_M).ceil().max(1.0) as u32;
+            filled.extend((1..parts).map(|k| f64::from(k) / f64::from(parts)).map(|t| (a.0 + t * (b.0 - a.0), a.1 + t * (b.1 - a.1))));
+            filled.push(b);
+        }
+        filled
+    }
+
     /// The parts of the pattern to match: one for each run of its shape inside the box, or, for a pattern without a
     /// shape, one with the stops inside it. Each carries only what matching reads.
     pub fn cut(&self, pattern: &ServicePattern, stops: &[Stop]) -> Vec<ServicePattern> {
@@ -158,7 +177,7 @@ impl<'a> Ground<'a> {
                 .collect();
             return if inside.is_empty() { Vec::new() } else { vec![part(inside, Vec::new())] };
         }
-        runs(&pattern.shape, cut).into_iter().map(|run| part(pattern.stops.clone(), run)).collect()
+        runs(&pattern.shape, cut).into_iter().map(|run| part(pattern.stops.clone(), self.filled(&run))).collect()
     }
 }
 
@@ -177,7 +196,7 @@ fn middle(road: &Road) -> Option<Xy> {
 }
 
 /// The stretches of a `(lat, lon)` line that lie in the box, each ending where the line leaves it.
-fn runs(shape: &[(f64, f64)], [south, west, north, east]: [f64; 4]) -> Vec<Vec<(f64, f64)>> {
+pub(super) fn runs(shape: &[(f64, f64)], [south, west, north, east]: [f64; 4]) -> Vec<Vec<(f64, f64)>> {
     let mut runs: Vec<Vec<(f64, f64)>> = Vec::new();
     // whether the last run reaches the end of the segment before, inside the box
     let mut open = false;

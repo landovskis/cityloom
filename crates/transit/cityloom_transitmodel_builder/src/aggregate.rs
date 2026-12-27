@@ -78,13 +78,14 @@ struct Street {
 }
 
 /// A passage in the order it is listed: source, route, the ways from and to, and the turn.
-type PassageKey = (u32, String, Vec<i64>, Vec<i64>, u8);
+type PassageKey = (u32, String, Vec<i64>, Vec<i64>, TurnKind);
 
 /// What the schedules have said so far of what the unit owns.
 #[derive(Default)]
 struct Found {
     streets: BTreeMap<RoadId, Street>,
-    junctions: BTreeMap<NodeId, BTreeSet<PassageKey>>,
+    /// By the junction's OpenStreetMap node, which more than one junction of the network may stand for.
+    junctions: BTreeMap<i64, BTreeSet<PassageKey>>,
 }
 
 impl Found {
@@ -148,14 +149,12 @@ impl Found {
         let mut said = false;
         for steps in matches.iter().flat_map(|m| m.steps.windows(2)) {
             let Some((node, turn)) = steps[1].entered else { continue };
-            if ground.junction(node).is_none() {
-                continue;
-            }
+            let Some(node) = ground.junction(node) else { continue };
             let turn = match turn {
-                Turn::Straight => 0,
-                Turn::Left => 1,
-                Turn::Right => 2,
-                Turn::UTurn => 3,
+                Turn::Straight => TurnKind::Straight,
+                Turn::Left => TurnKind::Left,
+                Turn::Right => TurnKind::Right,
+                Turn::UTurn => TurnKind::UTurn,
             };
             self.junctions.entry(node).or_default().insert((source, route.id.clone(), ground.ways(steps[0].road), ground.ways(steps[1].road), turn));
             said = true;
@@ -216,24 +215,25 @@ impl Found {
         streets
             .sort_by(|a, b| a.ways.cmp(&b.ways).then_with(|| a.line.iter().flatten().map(|v| v.to_bits()).cmp(b.line.iter().flatten().map(|v| v.to_bits()))));
 
-        let mut junctions: BTreeMap<i64, JunctionFacts> = BTreeMap::new();
+        let mut nodes: BTreeMap<i64, Vec<NodeId>> = BTreeMap::new();
         for (id, node) in ground.junctions() {
-            let routes: Vec<Passage> = self
-                .junctions
-                .remove(&id)
-                .unwrap_or_default()
-                .into_iter()
-                .map(|(source, route, from_ways, to_ways, turn)| {
-                    let turn = [TurnKind::Straight, TurnKind::Left, TurnKind::Right, TurnKind::UTurn][usize::from(turn)].clone();
-                    Passage { source, route, from_ways, to_ways, turn }
-                })
-                .collect();
-            let osm = if routes.is_empty() { osm_passages(ground.bus_routes, id) } else { Vec::new() };
-            if !routes.is_empty() || !osm.is_empty() {
-                junctions.insert(node, JunctionFacts { node, routes, osm });
-            }
+            nodes.entry(node).or_default().push(id);
         }
-        UnitFacts { sources, streets, junctions: junctions.into_values().collect() }
+        let junctions: Vec<JunctionFacts> = nodes
+            .into_iter()
+            .filter_map(|(node, ids)| {
+                let routes: Vec<Passage> = self
+                    .junctions
+                    .remove(&node)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|(source, route, from_ways, to_ways, turn)| Passage { source, route, from_ways, to_ways, turn })
+                    .collect();
+                let osm = if routes.is_empty() { osm_passages(ground.bus_routes, &ids) } else { Vec::new() };
+                (!routes.is_empty() || !osm.is_empty()).then_some(JunctionFacts { node, routes, osm })
+            })
+            .collect();
+        UnitFacts { sources, streets, junctions }
     }
 }
 
@@ -257,9 +257,9 @@ fn osm_routes(bus_routes: &BusRoutes, road: RoadId) -> Vec<OsmRoute> {
     routes.into_values().collect()
 }
 
-/// OpenStreetMap's routes through a junction, each once, in order of id.
-fn osm_passages(bus_routes: &BusRoutes, junction: NodeId) -> Vec<OsmPassage> {
-    let ids: BTreeSet<i64> = bus_routes.at_junction(junction).iter().copied().collect();
+/// OpenStreetMap's routes through the junctions of one node, each once, in order of id.
+fn osm_passages(bus_routes: &BusRoutes, junctions: &[NodeId]) -> Vec<OsmPassage> {
+    let ids: BTreeSet<i64> = junctions.iter().flat_map(|&junction| bus_routes.at_junction(junction)).copied().collect();
     ids.into_iter()
         .filter_map(|id| bus_routes.route(id))
         .map(|route| OsmPassage { id: route.id, reference: route.reference.clone().unwrap_or_default() })

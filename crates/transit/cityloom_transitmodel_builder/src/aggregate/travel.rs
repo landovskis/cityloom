@@ -226,56 +226,78 @@ impl Line {
         (along, (distance * 1_000.0).round() / 1_000.0, past)
     }
 
-    /// Puts each place on the line, none before the one it follows, so that they are as near to it as can be in all;
-    /// of equally good placings, the earliest.
+    /// Puts each place on the line, none before the one it follows, choosing for each the segment that makes their
+    /// total distance least, the earliest of equals. Within a segment a place that falls behind the one before it is
+    /// put level with it and the earlier one is not moved back, so this is not always the nearest placing in all.
     fn project_in_order(&self, places: &[Xy]) -> Vec<Place> {
-        /// One place on one segment: the least total distance to it, where it is, and the segment of the place before.
+        /// One place on one segment: the least total distance to it, and where it is.
+        #[derive(Clone, Copy)]
         struct Choice {
             total: f64,
             along: f64,
-            before: usize,
-            reached: bool,
         }
         let segments = self.points.len() - 1;
-        let mut rows: Vec<Vec<Choice>> = Vec::new();
+        // for each place and segment, only the segment of the place before is kept: there may be many of both
+        let mut before: Vec<Vec<u32>> = Vec::with_capacity(places.len());
+        let mut row: Vec<Choice> = Vec::new();
         for &p in places {
             // the cheapest of the previous place's segments before this one
             let mut earlier: Option<(f64, usize)> = None;
-            let row = (0..segments)
+            let mut back = Vec::with_capacity(segments);
+            let next = (0..segments)
                 .map(|i| {
-                    let choice = |before: usize, so_far: f64, least: f64| {
-                        let (along, distance, past) = self.nearest(i, p, least);
-                        Choice { total: so_far + distance, along, before, reached: distance <= MATCH_THRESHOLD_M && past <= END_SLACK_M }
+                    let choice = |j: usize, so_far: f64, least: f64| {
+                        let (along, distance, _) = self.nearest(i, p, least);
+                        (j, Choice { total: so_far + distance, along })
                     };
-                    let Some(previous) = rows.last() else { return choice(0, 0.0, 0.0) };
-                    let here = choice(i, previous[i].total, previous[i].along);
-                    let best = match earlier {
-                        Some((total, j)) => {
-                            let jumped = choice(j, total, 0.0);
-                            if jumped.total <= here.total { jumped } else { here }
+                    let (j, best) = match row.get(i) {
+                        None => choice(0, 0.0, 0.0),
+                        Some(&previous) => {
+                            let here = choice(i, previous.total, previous.along);
+                            let best = match earlier {
+                                Some((total, j)) => {
+                                    let jumped = choice(j, total, 0.0);
+                                    if jumped.1.total <= here.1.total { jumped } else { here }
+                                }
+                                None => here,
+                            };
+                            if earlier.is_none_or(|(total, _)| previous.total < total) {
+                                earlier = Some((previous.total, i));
+                            }
+                            best
                         }
-                        None => here,
                     };
-                    if earlier.is_none_or(|(total, _)| previous[i].total < total) {
-                        earlier = Some((previous[i].total, i));
-                    }
+                    back.push(j as u32);
                     best
                 })
                 .collect();
-            rows.push(row);
+            row = next;
+            before.push(back);
         }
 
-        let mut at = rows.last().and_then(|row| (0..row.len()).min_by(|&a, &b| row[a].total.total_cmp(&row[b].total))).unwrap_or(0);
-        let mut placed: Vec<Place> = rows
+        let mut at = (0..row.len()).min_by(|&a, &b| row[a].total.total_cmp(&row[b].total)).unwrap_or(0);
+        let mut chosen: Vec<usize> = before
             .iter()
             .rev()
-            .map(|row| {
-                let choice = &row[at];
-                at = choice.before;
-                Place { along: choice.along, reached: choice.reached }
+            .map(|back| {
+                let segment = at;
+                at = back[segment] as usize;
+                segment
             })
             .collect();
-        placed.reverse();
-        placed
+        chosen.reverse();
+
+        // walked forward again, each place lies where the choice of its segment put it
+        let (mut segment, mut along) = (0, 0.0);
+        places
+            .iter()
+            .zip(chosen)
+            .map(|(&p, next)| {
+                let least = if next == segment { along } else { 0.0 };
+                let (at, distance, past) = self.nearest(next, p, least);
+                (segment, along) = (next, at);
+                Place { along, reached: distance <= MATCH_THRESHOLD_M && past <= END_SLACK_M }
+            })
+            .collect()
     }
 }
