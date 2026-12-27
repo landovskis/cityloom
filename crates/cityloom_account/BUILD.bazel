@@ -1,9 +1,19 @@
 load("//bazel:crate.bzl", "EDITOR_GUARD_INPUTS", "cityloom_library", "cityloom_unit_test")
 
+# The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
+_CRATES = [
+    "design_system_cityloom",
+    "leptos",
+    "wasm-bindgen",
+    "web-sys",
+]
+_DEV_CRATES = ["serde_json"]
+
 cityloom_library(
     name = "lib",
     crate_name = "cityloom_account",
     hub = "crates",
+    crates = _CRATES,
     deps = [
         "//crates/cityloom_archive:lib",
         "//crates/cityloom_shared:lib",
@@ -17,6 +27,7 @@ cityloom_library(
     name = "web",
     crate_name = "cityloom_account",
     hub = "crates_web",
+    crates = _CRATES,
     deps = [
         "//crates/cityloom_archive:web",
         "//crates/cityloom_shared:web",
@@ -32,6 +43,7 @@ cityloom_library(
     crate_features = ["testing"],
     crate_name = "cityloom_account",
     hub = "crates",
+    crates = _CRATES,
     deps = [
         "//crates/cityloom_archive:testing",
         "//crates/cityloom_shared:testing",
@@ -59,6 +71,7 @@ cityloom_unit_test(
         "//crates/cityloom_shared:sources",
     ],
     lib = ":lib",
+    dev_crates = _DEV_CRATES,
     replaced = {
         "//crates/cityloom_archive:lib": "//crates/cityloom_archive:testing",
         "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",

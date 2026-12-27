@@ -1,17 +1,11 @@
 """How a crate of crates/ is built by Bazel."""
 
-load("@crates//:defs.bzl", crates_aliases = "aliases", crates_deps = "all_crate_deps")
-load("@crates_server//:defs.bzl", server_aliases = "aliases", server_deps = "all_crate_deps")
-load("@crates_web//:defs.bzl", web_aliases = "aliases", web_deps = "all_crate_deps")
 load("@rules_rust//cargo:defs.bzl", "cargo_toml_env_vars")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_shared_library", "rust_test")
 
-# Each hub of MODULE.bazel: the functions that list its crates.
-_HUBS = {
-    "crates": struct(aliases = crates_aliases, all_crate_deps = crates_deps),
-    "crates_server": struct(aliases = server_aliases, all_crate_deps = server_deps),
-    "crates_web": struct(aliases = web_aliases, all_crate_deps = web_deps),
-}
+# A third-party crate that the code names otherwise than its package does: its name in the hubs (package_alias in
+# third_party/crates.MODULE.bazel) is the name it is used under.
+_RENAMED = ["design_system_cityloom"]
 
 # The crates the editor is made of (`editor = true` in their manifests). Their tests read each other's words.
 _EDITOR_CRATES = [
@@ -62,9 +56,16 @@ _TESTING_FEATURE = [
     "src/restriction/fixtures.rs",
 ]
 
-def _crate(name, crate_name, hub, deps, crate_features):
+def _labels(hub, crates):
+    """The targets of the hub's third-party crates."""
+    return ["@{}//:{}".format(hub, crate) for crate in crates]
+
+def _aliases(hub, crates):
+    """What rustc is told to call those of _RENAMED."""
+    return {"@{}//:{}".format(hub, crate): crate for crate in crates if crate in _RENAMED}
+
+def _crate(name, crate_name, hub, deps, crate_features, crates, proc_macro_crates):
     """The attributes that a library and a binary of a crate of crates/ share."""
-    third_party = _HUBS[hub]
 
     # CARGO_PKG_VERSION and the rest of what Cargo tells rustc about the package, so that the version is written once.
     env_vars = name + "_cargo_env"
@@ -75,28 +76,39 @@ def _crate(name, crate_name, hub, deps, crate_features):
 
     return {
         "name": name,
-        "aliases": third_party.aliases(package_name = native.package_name()),
+        "aliases": _aliases(hub, crates + proc_macro_crates),
         "crate_features": crate_features,
         "crate_name": crate_name,
         "edition": "2024",
-        "proc_macro_deps": third_party.all_crate_deps(proc_macro = True, package_name = native.package_name()),
+        "proc_macro_deps": _labels(hub, proc_macro_crates),
         "rustc_env": {
             "CARGO_MANIFEST_DIR": native.package_name(),
             "CARGO_MANIFEST_PATH": native.package_name() + "/Cargo.toml",
         },
         "rustc_env_files": [":" + env_vars],
         "visibility": ["//visibility:public"],
-        "deps": third_party.all_crate_deps(normal = True, package_name = native.package_name()) + deps,
+        "deps": _labels(hub, crates) + deps,
     }
 
-def cityloom_library(name, crate_name, hub, deps = [], crate_features = [], compile_data = [], cdylib = False):
+def cityloom_library(
+        name,
+        crate_name,
+        hub,
+        deps = [],
+        crates = [],
+        proc_macro_crates = [],
+        crate_features = [],
+        compile_data = [],
+        cdylib = False):
     """A crate of crates/ as Cargo builds it without its tests.
 
     Args:
         name: The target. `web` is the one built for the browser, and only for it.
         crate_name: The crate's name.
-        hub: The repository its third-party crates come from, one of _HUBS.
+        hub: The repository its third-party crates come from, a hub of third_party/crates.MODULE.bazel.
         deps: The crates of crates/ it depends on.
+        crates: The third-party crates it depends on, by their names in the hub.
+        proc_macro_crates: Those of them that are macros.
         crate_features: Its own features.
         compile_data: What it reads at compile time from outside its src/.
         cdylib: Whether it is linked into a module of its own, as wasm-bindgen reads it, which no crate can depend on.
@@ -128,29 +140,46 @@ def cityloom_library(name, crate_name, hub, deps = [], crate_features = [], comp
             ],
         ),
         target_compatible_with = ["@platforms//cpu:wasm32"] if name == "web" else [],
-        **_crate(name, crate_name, hub, deps, crate_features)
+        **_crate(name, crate_name, hub, deps, crate_features, crates, proc_macro_crates)
     )
 
-def cityloom_binary(name, crate_name, hub, deps, crate_features = []):
+def cityloom_binary(name, crate_name, hub, deps, crates = [], proc_macro_crates = [], crate_features = []):
     """The program of a crate of crates/: its src/main.rs.
 
     Args:
         name: The target, and the file it makes.
         crate_name: The crate's name.
-        hub: The repository its third-party crates come from, one of _HUBS.
+        hub: The repository its third-party crates come from, a hub of third_party/crates.MODULE.bazel.
         deps: The crates of crates/ it uses, its own library among them.
+        crates: The third-party crates it depends on, by their names in the hub.
+        proc_macro_crates: Those of them that are macros.
         crate_features: Its own features.
     """
     rust_binary(
         srcs = ["src/main.rs"],
-        **_crate(name, crate_name, hub, deps, crate_features)
+        **_crate(name, crate_name, hub, deps, crate_features, crates, proc_macro_crates)
     )
 
 def _list(value):
     # existing_rule gives a list back as a tuple, which a list cannot be added to. A select() stays as it is.
     return value if type(value) == "select" else list(value)
 
-def _test(lib, crate_name, compile_data, deps, rustc_env = {}, replaced = {}, **kwargs):
+def _test_aliases(library, dev_crates):
+    """The library's renamed crates and those of the dev-dependencies, of the hub `crates`."""
+    aliases = dict(library["aliases"])
+    aliases.update(_aliases("crates", dev_crates))
+    return aliases
+
+def _test(
+        lib,
+        crate_name,
+        compile_data,
+        deps,
+        dev_crates = [],
+        dev_proc_macro_crates = [],
+        rustc_env = {},
+        replaced = {},
+        **kwargs):
     """A test compiled as its library is, with the dev-dependencies as well.
 
     Args:
@@ -158,6 +187,8 @@ def _test(lib, crate_name, compile_data, deps, rustc_env = {}, replaced = {}, **
         crate_name: The test's crate's name, or None for the library's.
         compile_data: What only the test reads at compile time.
         deps: What it depends on beside the library's dependencies and the dev-dependencies.
+        dev_crates: The third-party crates only the tests depend on, by their names in the hub `crates`.
+        dev_proc_macro_crates: Those of them that are macros.
         rustc_env: What rustc is told beside what the library's is.
         replaced: Dependencies of the library that the test takes another target for: label to label.
         **kwargs: The attributes of rust_test.
@@ -165,31 +196,21 @@ def _test(lib, crate_name, compile_data, deps, rustc_env = {}, replaced = {}, **
     library = native.existing_rule(lib.removeprefix(":"))
     if not library:
         fail("{} is not a library of this package declared before its tests".format(lib))
-    third_party = _HUBS["crates"]
-    package = native.package_name()
     rust_test(
-        aliases = third_party.aliases(
-            normal = True,
-            normal_dev = True,
-            proc_macro = True,
-            proc_macro_dev = True,
-            package_name = package,
-        ),
+        aliases = _test_aliases(library, dev_crates + dev_proc_macro_crates),
         compile_data = _list(library["compile_data"]) + compile_data,
         crate_features = _list(library["crate_features"]),
         crate_name = crate_name or library["crate_name"],
         edition = library["edition"],
-        proc_macro_deps = _list(library["proc_macro_deps"]) +
-                          third_party.all_crate_deps(proc_macro_dev = True, package_name = package),
+        proc_macro_deps = _list(library["proc_macro_deps"]) + _labels("crates", dev_proc_macro_crates),
         # CARGO_MANIFEST_DIR and the version.
         rustc_env = dict(library["rustc_env"], **rustc_env),
         rustc_env_files = _list(library["rustc_env_files"]),
-        deps = [replaced.get(str(dep), dep) for dep in _list(library["deps"])] +
-               third_party.all_crate_deps(normal_dev = True, package_name = package) + deps,
+        deps = [replaced.get(str(dep), dep) for dep in _list(library["deps"])] + _labels("crates", dev_crates) + deps,
         **kwargs
     )
 
-def cityloom_example(name, lib, root, deps = []):
+def cityloom_example(name, lib, root, deps = [], dev_crates = [], dev_proc_macro_crates = []):
     """An example of a package as a program, to `bazel run`: compiled as the tests are, with the dev-dependencies.
 
     Args:
@@ -197,33 +218,36 @@ def cityloom_example(name, lib, root, deps = []):
         lib: The package's library, one of this package from the hub `crates`.
         root: The example's main.rs. Its sources are the .rs files of that folder.
         deps: The crates of crates/ it depends on beside the library's.
+        dev_crates: The third-party crates only the tests and examples depend on, by their names in the hub `crates`.
+        dev_proc_macro_crates: Those of them that are macros.
     """
     library = native.existing_rule(lib.removeprefix(":"))
-    third_party = _HUBS["crates"]
-    package = native.package_name()
     rust_binary(
         name = name,
         # The dev-dependencies are what tests may use, and so is this.
         testonly = True,
         srcs = native.glob([root.rsplit("/", 1)[0] + "/**/*.rs"]),
-        aliases = third_party.aliases(
-            normal = True,
-            normal_dev = True,
-            proc_macro = True,
-            proc_macro_dev = True,
-            package_name = package,
-        ),
+        aliases = _test_aliases(library, dev_crates + dev_proc_macro_crates),
         crate_features = _list(library["crate_features"]),
         crate_root = root,
         edition = library["edition"],
-        proc_macro_deps = _list(library["proc_macro_deps"]) +
-                          third_party.all_crate_deps(proc_macro_dev = True, package_name = package),
+        proc_macro_deps = _list(library["proc_macro_deps"]) + _labels("crates", dev_proc_macro_crates),
         rustc_env = library["rustc_env"],
         rustc_env_files = _list(library["rustc_env_files"]),
-        deps = [lib] + _list(library["deps"]) + third_party.all_crate_deps(normal_dev = True, package_name = package) + deps,
+        deps = [lib] + _list(library["deps"]) + _labels("crates", dev_crates) + deps,
     )
 
-def cityloom_unit_test(name, lib, data = [], compile_data = [], deps = [], replaced = {}, env_inherit = [], size = "medium"):
+def cityloom_unit_test(
+        name,
+        lib,
+        data = [],
+        compile_data = [],
+        deps = [],
+        dev_crates = [],
+        dev_proc_macro_crates = [],
+        replaced = {},
+        env_inherit = [],
+        size = "medium"):
     """The tests in a library's own sources, as `cargo test` runs them.
 
     Not rust_test's `crate`: it takes no sources beside the library's, and the library leaves the test-only files out.
@@ -234,6 +258,8 @@ def cityloom_unit_test(name, lib, data = [], compile_data = [], deps = [], repla
         data: What the tests read at run time.
         compile_data: What only the tests read at compile time.
         deps: The crates of crates/ only the tests depend on.
+        dev_crates: The third-party crates only the tests depend on, by their names in the hub `crates`.
+        dev_proc_macro_crates: Those of them that are macros.
         replaced: The library's dependencies that the tests take with their `testing` feature: label to label.
         env_inherit: The caller's environment variables the tests see.
         size: Bazel's size of the test, which sets its time limit.
@@ -248,16 +274,20 @@ def cityloom_unit_test(name, lib, data = [], compile_data = [], deps = [], repla
         crate_root = "src/lib.rs",
         data = data,
         deps = deps,
+        dev_crates = dev_crates,
+        dev_proc_macro_crates = dev_proc_macro_crates,
         replaced = replaced,
         env_inherit = env_inherit,
     )
 
-def cityloom_main_test(name, lib, size = "medium"):
+def cityloom_main_test(name, lib, dev_crates = [], dev_proc_macro_crates = [], size = "medium"):
     """The tests in src/main.rs, which `cargo test` runs apart from the library's.
 
     Args:
         name: The target: `unit_main`, which is how the tests are compared with Cargo's.
         lib: The package's library, one of this package from the hub `crates`. The program's name is the library's.
+        dev_crates: The third-party crates only the tests depend on, by their names in the hub `crates`.
+        dev_proc_macro_crates: Those of them that are macros.
         size: Bazel's size of the test, which sets its time limit.
     """
     _test(
@@ -269,6 +299,8 @@ def cityloom_main_test(name, lib, size = "medium"):
         crate_name = None,
         crate_root = "src/main.rs",
         deps = [lib],
+        dev_crates = dev_crates,
+        dev_proc_macro_crates = dev_proc_macro_crates,
     )
 
 def cityloom_integration_tests(
@@ -276,6 +308,8 @@ def cityloom_integration_tests(
         data = [],
         compile_data = [],
         deps = [],
+        dev_crates = [],
+        dev_proc_macro_crates = [],
         env_inherit = [],
         shared = [],
         roots = {},
@@ -294,6 +328,8 @@ def cityloom_integration_tests(
         data: What the tests read at run time.
         compile_data: What they read at compile time.
         deps: The crates of crates/ only the tests depend on.
+        dev_crates: The third-party crates only the tests depend on, by their names in the hub `crates`.
+        dev_proc_macro_crates: Those of them that are macros.
         env_inherit: The caller's environment variables the tests see.
         shared: The sources every test has beside its own, such as tests/support/mod.rs.
         roots: Each test that is a folder, or an example with tests: its name to its root file. Its sources are the
@@ -344,6 +380,8 @@ def cityloom_integration_tests(
             crate_root = root,
             data = data + binaries,
             deps = [lib] + deps,
+            dev_crates = dev_crates,
+            dev_proc_macro_crates = dev_proc_macro_crates,
             env_inherit = env_inherit,
             rustc_env = programs,
             tags = [] if name in untagged else tags,

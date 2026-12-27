@@ -1,0 +1,2 @@
+# The locks of the third-party crates' hubs (crates.MODULE.bazel).
+exports_files(glob(["*.lock"]))

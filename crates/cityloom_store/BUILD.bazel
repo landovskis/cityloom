@@ -5,6 +5,26 @@ load(
     "cityloom_unit_test",
 )
 
+# The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
+_CRATES = [
+    "aes-gcm",
+    "base64",
+    "getrandom",
+    "hex",
+    "hmac",
+    "serde",
+    "serde_json",
+    "sha2",
+    "sqlx",
+    "thiserror",
+    "time",
+    "tokio",
+    "tracing",
+    "uuid",
+    "zeroize",
+]
+_PROC_MACRO_CRATES = ["async-trait"]
+
 # What `sqlx::migrate!` reads while the library compiles. build.rs only tells Cargo to watch the folder.
 _MIGRATIONS = glob(["migrations/**"])
 
@@ -20,6 +40,8 @@ cityloom_library(
     compile_data = _MIGRATIONS,
     crate_name = "cityloom_store",
     hub = "crates",
+    crates = _CRATES,
+    proc_macro_crates = _PROC_MACRO_CRATES,
     deps = [dep + ":lib" for dep in _DEPS],
 )
 
@@ -29,6 +51,8 @@ cityloom_library(
     compile_data = _MIGRATIONS,
     crate_name = "cityloom_store",
     hub = "crates_server",
+    crates = _CRATES,
+    proc_macro_crates = _PROC_MACRO_CRATES,
     deps = [dep + ":server" for dep in _DEPS],
 )
 

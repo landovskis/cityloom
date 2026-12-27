@@ -6,6 +6,20 @@ load(
     "cityloom_unit_test",
 )
 
+# The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
+_CRATES = [
+    "time",
+    "tokio",
+    "tracing",
+    "tracing-subscriber",
+]
+_DEV_CRATES = [
+    "sqlx",
+    "uuid",
+    "zeroize",
+]
+_DEV_PROC_MACRO_CRATES = ["async-trait"]
+
 _DEPS = [
     "//crates/cityloom_store",
     "//crates/transit/cityloom_transitmodel",
@@ -16,6 +30,7 @@ cityloom_library(
     name = "lib",
     crate_name = "cityloom_worker",
     hub = "crates",
+    crates = _CRATES,
     deps = [dep + ":lib" for dep in _DEPS],
 )
 
@@ -24,6 +39,7 @@ cityloom_library(
     name = "server",
     crate_name = "cityloom_worker",
     hub = "crates_server",
+    crates = _CRATES,
     deps = [dep + ":server" for dep in _DEPS],
 )
 
@@ -31,6 +47,7 @@ cityloom_binary(
     name = "cityloom_worker",
     crate_name = "cityloom_worker",
     hub = "crates",
+    crates = _CRATES,
     deps = [
         ":lib",
         "//crates/cityloom_store:lib",
@@ -41,6 +58,7 @@ cityloom_binary(
     name = "cityloom_worker_release",
     crate_name = "cityloom_worker",
     hub = "crates_server",
+    crates = _CRATES,
     deps = [
         ":server",
         "//crates/cityloom_store:server",
@@ -50,6 +68,8 @@ cityloom_binary(
 cityloom_unit_test(
     name = "unit",
     lib = ":lib",
+    dev_crates = _DEV_CRATES,
+    dev_proc_macro_crates = _DEV_PROC_MACRO_CRATES,
 )
 
 # jobs_db makes a database in the Postgres that DATABASE_URL names (`just db` starts one and prints it), and fails
@@ -57,6 +77,8 @@ cityloom_unit_test(
 cityloom_integration_tests(
     env_inherit = ["DATABASE_URL"],
     lib = ":lib",
+    dev_crates = _DEV_CRATES,
+    dev_proc_macro_crates = _DEV_PROC_MACRO_CRATES,
     tags = ["resources:postgres:1"],
     untagged = ["transit"],
 )

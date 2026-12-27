@@ -7,6 +7,37 @@ load(
     "cityloom_unit_test",
 )
 
+# The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
+_CRATES = [
+    "clap",
+    "country-boundaries",
+    "ctrlc",
+    "flate2",
+    "geom",
+    "osmpbf",
+    "roxmltree",
+    "serde",
+    "serde_json",
+    "sha2",
+    "tar",
+    "thiserror",
+    "toml",
+    "ureq",
+]
+_SERVER_CRATES = [
+    "country-boundaries",
+    "flate2",
+    "geom",
+    "osmpbf",
+    "roxmltree",
+    "serde",
+    "serde_json",
+    "sha2",
+    "tar",
+    "thiserror",
+]
+_DEV_CRATES = ["tempfile"]
+
 # The features Cargo's default turns on: the command line, and the importer under it.
 _COMMAND_LINE = [
     "cli",
@@ -19,6 +50,7 @@ cityloom_library(
     crate_features = _COMMAND_LINE,
     crate_name = "cityloom_streetmodel_builder",
     hub = "crates",
+    crates = _CRATES,
     deps = [
         "//crates/streets/cityloom_streetsmodel:lib",
     ],
@@ -30,6 +62,7 @@ cityloom_library(
     crate_features = ["import"],
     crate_name = "cityloom_streetmodel_builder",
     hub = "crates_server",
+    crates = _SERVER_CRATES,
     deps = [
         "//crates/streets/cityloom_streetsmodel:server",
     ],
@@ -40,6 +73,7 @@ cityloom_binary(
     crate_features = _COMMAND_LINE,
     crate_name = "cityloom_streetmodel_builder",
     hub = "crates",
+    crates = _CRATES,
     deps = [
         ":lib",
         "//crates/streets/cityloom_streetsmodel:lib",
@@ -57,6 +91,7 @@ _EDITOR = [
 cityloom_example(
     name = "network_parity_program",
     lib = ":lib",
+    dev_crates = _DEV_CRATES,
     root = "examples/network_parity/main.rs",
     deps = _EDITOR,
 )
@@ -75,6 +110,7 @@ cityloom_unit_test(
     compile_data = _TEST_FILES,
     data = _TEST_FILES,
     lib = ":lib",
+    dev_crates = _DEV_CRATES,
 )
 
 cityloom_integration_tests(
@@ -83,6 +119,7 @@ cityloom_integration_tests(
     # A test reads every source to hold them to naming no city.
     data = _TEST_FILES + glob(["src/**"]),
     lib = ":lib",
+    dev_crates = _DEV_CRATES,
     roots = {
         "importer": "tests/importer/main.rs",
         "network_parity": "examples/network_parity/main.rs",

@@ -1,10 +1,30 @@
 load("@rules_rust_wasm_bindgen//:defs.bzl", "rust_wasm_bindgen")
 load("//bazel:crate.bzl", "cityloom_library", "cityloom_unit_test")
 
+# The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
+_CRATES = [
+    "any_spawner",
+    "base64",
+    "design_system_cityloom",
+    "js-sys",
+    "leptos",
+    "serde",
+    "serde_json",
+    "wasm-bindgen",
+    "wasm-bindgen-futures",
+    "web-sys",
+]
+_DEV_CRATES = [
+    "fluent-syntax",
+    "proc-macro2",
+    "toml",
+]
+
 cityloom_library(
     name = "lib",
     crate_name = "cityloom_editor",
     hub = "crates",
+    crates = _CRATES,
     deps = [
         "//crates/cityloom_junction:lib",
         "//crates/cityloom_city:lib",
@@ -31,6 +51,7 @@ cityloom_library(
     cdylib = True,
     crate_name = "cityloom_editor",
     hub = "crates_web",
+    crates = _CRATES,
     deps = [
         "//crates/cityloom_junction:web",
         "//crates/cityloom_city:web",
@@ -130,6 +151,7 @@ cityloom_unit_test(
         "//crates/transit/cityloom_transitmodel_builder:guard_inputs",
     ],
     lib = ":lib",
+    dev_crates = _DEV_CRATES,
     replaced = {
         "//crates/cityloom_junction:lib": "//crates/cityloom_junction:testing",
         "//crates/cityloom_city:lib": "//crates/cityloom_city:testing",

@@ -1,9 +1,16 @@
 load("//bazel:crate.bzl", "EDITOR_GUARD_INPUTS", "cityloom_library", "cityloom_unit_test")
 
+# The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
+_CRATES = [
+    "serde",
+    "serde_json",
+]
+
 cityloom_library(
     name = "lib",
     crate_name = "cityloom_city",
     hub = "crates",
+    crates = _CRATES,
     deps = [
         "//crates/cityloom_junction:lib",
         "//crates/streets/cityloom_streetsmodel:lib",
@@ -18,6 +25,7 @@ cityloom_library(
     name = "web",
     crate_name = "cityloom_city",
     hub = "crates_web",
+    crates = _CRATES,
     deps = [
         "//crates/cityloom_junction:web",
         "//crates/streets/cityloom_streetsmodel:web",
@@ -34,6 +42,7 @@ cityloom_library(
     crate_features = ["testing"],
     crate_name = "cityloom_city",
     hub = "crates",
+    crates = _CRATES,
     deps = [
         "//crates/cityloom_junction:testing",
         "//crates/streets/cityloom_streetsmodel:lib",
