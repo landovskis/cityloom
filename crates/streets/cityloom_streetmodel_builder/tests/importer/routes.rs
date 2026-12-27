@@ -263,3 +263,20 @@ fn the_bus_route_fixture_keeps_its_line_both_ways_on_the_streets_it_uses() {
     assert_eq!(uses(&net, 2, 3), []);
     assert_eq!(routes_at(&net, 2), [100, 101]);
 }
+
+#[test]
+fn a_divided_streets_two_carriageways_made_one_road_keep_the_route_of_each() {
+    // Main Street one way east (way 10) and one way west (way 11), about 20 m apart, between two streets that cross both
+    let nodes = [(1, 1.0, 0.0), (2, 3.0, 0.0), (3, 1.0, 0.2), (4, 3.0, 0.2), (5, 1.0, -2.0), (6, 1.0, 2.0), (7, 3.0, -2.0), (8, 3.0, 2.0)];
+    let main = |id: i64, of: &str| {
+        let of: String = of.split(' ').map(|node| format!(r#"<nd ref="{node}"/>"#)).collect();
+        format!(r#"<way id="{id}">{of}{}</way>"#, tags(&[("highway", "residential"), ("name", "Main Street"), ("oneway", "yes")]))
+    };
+    let routes = [route(100, &[10, 30], BUS), route(101, &[11, 20], BUS)];
+    let ways = [(20, &[5, 1, 3, 6][..], Some("Side Street")), (30, &[7, 2, 4, 8][..], Some("North Street"))];
+    let halves = format!("{}{}<relation id=\"100\"", main(10, "1 2"), main(11, "4 3"));
+    let file = osm(&nodes, &ways, &routes).replace("<relation id=\"100\"", &halves);
+    let net = importer::import(file.as_bytes()).unwrap();
+    assert_eq!(uses(&net, 1, 2), [(100, Some("->")), (101, Some("<-"))]);
+    assert_eq!(junction(&net, 1).id, junction(&net, 3).id, "the two halves end at one junction");
+}
