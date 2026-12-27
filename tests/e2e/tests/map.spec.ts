@@ -129,6 +129,14 @@ test.describe("the city map", () => {
     expect(kinds.sort()).toEqual(["LineString", "Point", "Polygon"]);
   });
 
+  test("asks for the area's timetables and says when there is none", async ({ page }) => {
+    await page.route("**/api/transit", (route) => route.fulfill({ json: { available: false } }));
+    const asked = page.waitForRequest("**/api/transit");
+    await page.reload();
+    expect((await asked).postDataJSON()).toEqual({ area: "montreal", tiles: ["0_0"] });
+    await expect(page.locator("#map-transit")).toHaveText("No timetable is available.");
+  });
+
   test("has no list of places and no left panel: the map runs to the edge of the window", async ({ page }) => {
     await expect(page.locator("#places-panel")).toHaveCount(0);
     await expect(page.locator("#reset")).toHaveCount(0);

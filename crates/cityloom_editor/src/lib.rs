@@ -928,6 +928,32 @@ mod tests {
     }
 
     #[test]
+    fn a_dated_area_s_transit_notice_is_asked_at_once_and_needs_no_index() {
+        let mut t = shared::ports::test_ports_full();
+        let fetcher = std::rc::Rc::new(shared::ports::FakeFetcher::default());
+        t.ports.fetcher = fetcher.clone();
+        let handed = handed_notice(&t, shared::area::default_area().dated("2026-04-23"));
+        assert!(handed.borrow().is_some() && fetcher.asked().is_empty());
+        let calls = t.transit.calls();
+        assert_eq!(calls.len(), 1);
+        assert!(calls[0].contains(r#""data":"2026-04-23""#), "{}", calls[0]);
+    }
+
+    #[test]
+    fn without_the_tile_index_nothing_is_asked_and_the_notice_says_no_timetable() {
+        for index in [Err("offline".to_string()), Ok(b"not an index".to_vec())] {
+            let mut t = shared::ports::test_ports_full();
+            let fetcher = std::rc::Rc::new(shared::ports::FakeFetcher::default());
+            t.ports.fetcher = fetcher.clone();
+            let handed = handed_notice(&t, shared::area::default_area());
+            fetcher.answer(index);
+            assert!(t.transit.calls().is_empty());
+            let notice = handed.borrow().clone().expect("handed to the map all the same");
+            assert_eq!(notice.notice().as_deref(), Some("Aucun horaire n’est disponible."));
+        }
+    }
+
+    #[test]
     fn a_page_s_roads_are_got_in_its_project_and_worded_in_the_language_it_starts_in() {
         use shared::ports::Storage;
         let t = testville_in_p1("/map.html?project=p1");

@@ -449,7 +449,7 @@
       "pages": ["map.html"],
       "owner": "crates/cityloom_transit/src/transit",
       "code": ["crates/cityloom_transit/src/transit/*.rs", "crates/cityloom_transit/src/transit/model/*.rs"],
-      "specs": []
+      "specs": ["map"]
     },
     {
       "id": "city.edits",
