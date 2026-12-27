@@ -69,7 +69,8 @@ pub struct Step {
     pub road: RoadId,
     /// Whether the pattern runs from the road's `edge.from` to its `edge.to`.
     pub forward: bool,
-    /// How far the pattern's points on the road are from its centre line, on average.
+    /// How far the pattern's points on the road are from its centre line, on average; `None` for a road it must have
+    /// taken to get from one point to the next but that no point fell on.
     pub mean_distance_m: Option<f64>,
     /// The junction the pattern came through to reach the road and the turn it took there; `None` for the first step,
     /// for the first step after a gap, and where the pattern turns round in the middle of a street.
@@ -414,7 +415,12 @@ struct Run {
 impl Run {
     fn step(self, streets: &Streets) -> Step {
         let (track, forward) = self.way;
-        Step { road: streets.tracks[track].id, forward, mean_distance_m: Some(self.distances / f64::from(self.count)), entered: self.entered }
+        Step {
+            road: streets.tracks[track].id,
+            forward,
+            mean_distance_m: (self.count > 0).then(|| self.distances / f64::from(self.count)),
+            entered: self.entered,
+        }
     }
 }
 
@@ -683,7 +689,8 @@ impl Streets {
         if *searched < limit {
             (*searched, *reach) = (limit, self.reach(node, limit));
         }
-        if let Some(&(between, _)) = reach.get(&self.start(after.way)) {
+        // a search kept from before may have gone further than this step may
+        if let Some(&(between, _)) = reach.get(&self.start(after.way)).filter(|&&(between, _)| between as f64 <= limit * 1_000.0) {
             let length = self.tracks[before.way.0].length() - self.progress(before) + between as f64 / 1_000.0 + self.progress(after);
             let cost = (length - straight).abs() + SWITCH_M;
             // a shape says where the pattern runs: no street it does not pass by is taken to join two of its points
@@ -732,11 +739,10 @@ impl Streets {
             if link == Link::Route {
                 let source = self.end(chosen[i - 1].0.way);
                 for way in self.between(&reaches[&source].1, source, state.way) {
-                    let (_, off) = project(self.middle(way), observations[i - 1].at, observations[i].at);
-                    self.push(&mut runs, way, off, (0.0, self.tracks[way.0].length()), true);
+                    self.push(&mut runs, way, None, (0.0, self.tracks[way.0].length()), true);
                 }
             }
-            self.push(&mut runs, state.way, state.distance, (progress, progress), link == Link::Route);
+            self.push(&mut runs, state.way, Some(state.distance), (progress, progress), link == Link::Route);
         }
         self.travelled(runs)
     }
@@ -765,9 +771,9 @@ impl Streets {
     }
 
     /// Adds a run; `joined` when it carries on from the last one through a junction.
-    fn push(&self, runs: &mut Vec<Run>, way: Way, distance: f64, (least, most): (f64, f64), joined: bool) {
+    fn push(&self, runs: &mut Vec<Run>, way: Way, distance: Option<f64>, (least, most): (f64, f64), joined: bool) {
         let entered = runs.last().filter(|_| joined).map(|last| (self.start(way), self.turn(last.way, way)));
-        runs.push(Run { way, distances: distance, count: 1, least, most, entered });
+        runs.push(Run { way, distances: distance.unwrap_or(0.0), count: u32::from(distance.is_some()), least, most, entered });
     }
 
     /// The turn from the end of one way to the start of the next.
