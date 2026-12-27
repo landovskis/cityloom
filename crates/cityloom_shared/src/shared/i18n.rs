@@ -39,11 +39,7 @@ impl Locale {
 }
 
 /// One slice's messages, as the text of its two `.ftl` files.
-#[derive(Clone, Copy)]
-pub struct Resources {
-    pub en: &'static str,
-    pub fr: &'static str,
-}
+pub use cityloom_plugin::Words as Resources;
 
 /// The named values a message is given.
 #[derive(Default)]

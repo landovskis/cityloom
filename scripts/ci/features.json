@@ -686,6 +686,7 @@
         "crates/cityloom_editor/src/guard_sources.rs",
         "crates/cityloom_editor/src/i18n_guard.rs",
         "crates/cityloom_shared/src/shared/i18n.rs",
+        "crates/cityloom_plugin/src/lib.rs",
         "crates/cityloom_shared/src/shared/said.rs",
         "crates/cityloom_shell/src/shell/i18n/*.ftl"
       ],
