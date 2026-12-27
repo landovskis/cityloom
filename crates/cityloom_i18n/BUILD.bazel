@@ -1,0 +1,42 @@
+load("//bazel:crate.bzl", "cityloom_library", "cityloom_unit_test")
+
+# The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
+_WEB_CRATES = [
+    "fluent-bundle",
+    "leptos",
+    "unic-langid",
+]
+
+# `parity_problems` reads the syntax tree.
+_CRATES = _WEB_CRATES + ["fluent-syntax"]
+
+cityloom_library(
+    name = "lib",
+    crate_name = "cityloom_i18n",
+    hub = "crates",
+    crates = _CRATES,
+    deps = ["//crates/cityloom_plugin:lib"],
+)
+
+cityloom_library(
+    name = "web",
+    crate_name = "cityloom_i18n",
+    hub = "crates_web",
+    crates = _WEB_CRATES,
+    deps = ["//crates/cityloom_plugin:web"],
+)
+
+# `lib` with the `testing` feature, which opens `parity_problems`.
+cityloom_library(
+    name = "testing",
+    crate_features = ["testing"],
+    crate_name = "cityloom_i18n",
+    hub = "crates",
+    crates = _CRATES,
+    deps = ["//crates/cityloom_plugin:lib"],
+)
+
+cityloom_unit_test(
+    name = "unit",
+    lib = ":lib",
+)
