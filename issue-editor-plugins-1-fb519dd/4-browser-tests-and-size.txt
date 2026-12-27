@@ -1,0 +1,22 @@
+$ just verify   (head fb519dd1, fresh database)
+  2 failed
+    [ui] › tests/language.spec.ts:299:1 › a junction that cannot be drawn says so, keeps its shell and follows the language 
+    [ui] › tests/language.spec.ts:331:1 › a junction that cannot be drawn fits the page in French ─
+  1 skipped
+  644 passed (10.2m)   ui
+  39 passed (1.1m)     integration
+  161 passed (2.2m)    e2e
+
+$ just e2e tests/language.spec.ts
+  21 passed (10.8s)
+
+$ just e2e tests/language.spec.ts --repeat-each=15 -g cannot
+  30 passed (31.4s)
+
+wasm bytes: web/pkg/cityloom_editor_bg.wasm
+  before (fe3ce8c8) 10357698
+  after  (fb519dd1) 10357941  (+243, +0.002%)
+
+$ just e2e-ui   (second full UI run, same head fb519dd1)
+  1 skipped
+  646 passed (7.4m)

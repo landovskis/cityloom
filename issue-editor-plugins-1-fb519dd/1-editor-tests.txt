@@ -1,0 +1,16 @@
+$ bazel test --config=erase //crates/cityloom_editor:unit --test_arg=plugin
+test tests::street_and_junction_are_the_streets_plugins ... ok
+test tests::no_two_plugins_share_an_id ... ok
+test guard_sources::tests::the_crate_rules_give_each_plugin_the_category_it_declares ... ok
+test tests::a_plugin_of_another_category_is_heard_with_no_change_to_the_core ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 640 filtered out; finished in 0.03s
+$ bazel test --config=erase //crates/cityloom_editor:unit --test_arg=share_an_id
+test tests::no_two_plugins_share_an_id ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 643 filtered out; finished in 0.00s
+$ bazel test --config=erase //crates/cityloom_editor:unit --test_arg=the_crate_rules
+test guard_sources::tests::the_crate_rules_rank_the_slices_as_the_guards_do ... ok
+test guard_sources::tests::the_crate_rules_give_each_plugin_the_category_it_declares ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 642 filtered out; finished in 0.00s
+$ bazel test --config=erase //crates/cityloom_editor:unit --test_arg=registry_holds
+test tests::the_registry_holds_every_slice_s_words ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 643 filtered out; finished in 0.01s

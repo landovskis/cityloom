@@ -1,0 +1,17 @@
+$ bazel test //bazel/...
+//bazel:all_test_0                                                       PASSED in 0.2s
+//bazel:all_test_1                                                       PASSED in 0.2s
+//bazel:all_test_10                                                      PASSED in 0.2s
+//bazel:all_test_11                                                      PASSED in 0.2s
+//bazel:all_test_12                                                      PASSED in 0.2s
+//bazel:all_test_13                                                      PASSED in 0.2s
+//bazel:all_test_14                                                      PASSED in 0.3s
+//bazel:all_test_2                                                       PASSED in 0.2s
+//bazel:all_test_3                                                       PASSED in 0.3s
+//bazel:all_test_4                                                       PASSED in 0.2s
+//bazel:all_test_5                                                       PASSED in 0.2s
+//bazel:all_test_6                                                       PASSED in 0.2s
+//bazel:all_test_7                                                       PASSED in 0.2s
+//bazel:all_test_8                                                       PASSED in 0.1s
+//bazel:all_test_9                                                       PASSED in 0.2s
+Executed 15 out of 15 tests: 15 tests pass.

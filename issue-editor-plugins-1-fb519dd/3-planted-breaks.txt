@@ -1,0 +1,36 @@
+# planted: both plugins declared "transit" in bazel/slices.bzl, the code still says streets
+FAIL: //crates/cityloom_editor:unit (Exit 101) (see ~/Library/Caches/bazel/_bazel_alex/3e4e9a5e9bf7c266270c4a71435dbc05/execroot/_main/bazel-out/darwin_arm64-fastbuild/testlogs/crates/cityloom_editor/unit/test.log)
+test guard_sources::tests::the_crate_rules_rank_the_slices_as_the_guards_do ... ok
+test guard_sources::tests::the_crate_rules_give_each_plugin_the_category_it_declares ... FAILED
+thread 'guard_sources::tests::the_crate_rules_give_each_plugin_the_category_it_declares' (17927465) panicked at crates/cityloom_editor/src/guard_sources.rs:194:9:
+assertion `left == right` failed: PLUGINS of bazel/slices.bzl against that of lib.rs
+  left: {"junction": "transit", "street": "transit"}
+ right: {"junction": "streets", "street": "streets"}
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 642 filtered out; finished in 0.00s
+INFO: Build completed, 1 test FAILED, 3 total actions
+//crates/cityloom_editor:unit                                            FAILED in 0.2s
+Executed 1 out of 1 test: 1 fails locally.
+
+# planted: only junction declared "transit" (a plugin of another category than the one it depends on)
+ERROR: Traceback (most recent call last):
+Error in fail: the crate rules (bazel/slices.bzl):
+cityloom_junction: depends on cityloom_street, a plugin of another category
+ERROR: package contains errors: crates/cityloom_junction: Traceback (most recent call last):
+Error in fail: the crate rules (bazel/slices.bzl):
+cityloom_junction: depends on cityloom_street, a plugin of another category
+
+# planted: the city entry removed from CORE_STILL_USES
+ERROR: Traceback (most recent call last):
+Error in fail: the crate rules (bazel/slices.bzl):
+cityloom_city: is core, and depends on cityloom_junction, a plugin
+cityloom_city: is core, and depends on cityloom_street, a plugin
+ERROR: package contains errors: crates/cityloom_city: Traceback (most recent call last):
+Error in fail: the crate rules (bazel/slices.bzl):
+
+# planted: street::PLUGIN listed twice in cityloom_editor
+test tests::no_two_plugins_share_an_id ... FAILED
+thread 'tests::no_two_plugins_share_an_id' (18339932) panicked at crates/cityloom_editor/src/lib.rs:766:9:
+assertion `left == right` failed: ids two plugins declare
+  left: ["street"]
+ right: []
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 643 filtered out; finished in 0.00s
