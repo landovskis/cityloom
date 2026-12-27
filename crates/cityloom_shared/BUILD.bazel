@@ -1,20 +1,6 @@
 load("//bazel:crate.bzl", "EDITOR_GUARD_INPUTS", "cityloom_library", "cityloom_unit_test")
 
 # The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
-_CRATES = [
-    "design_system_cityloom",
-    "fluent-bundle",
-    "fluent-syntax",
-    "js-sys",
-    "leptos",
-    "serde",
-    "serde_json",
-    "toml",
-    "unic-langid",
-    "wasm-bindgen",
-    "wasm-bindgen-futures",
-    "web-sys",
-]
 _WEB_CRATES = [
     "design_system_cityloom",
     "fluent-bundle",
@@ -27,6 +13,7 @@ _WEB_CRATES = [
     "wasm-bindgen-futures",
     "web-sys",
 ]
+_CRATES = _WEB_CRATES + ["fluent-syntax", "toml"]
 
 cityloom_library(
     name = "lib",

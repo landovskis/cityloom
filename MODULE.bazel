@@ -1,7 +1,6 @@
 """Bazel, beside Cargo. The third-party crates are declared in third_party/crates.MODULE.bazel."""
 
-# The release of rust-toolchain.toml. Written again because MODULE.bazel cannot read that file's channel into the host
-# tools below.
+# The release of rust-toolchain.toml. Written again because MODULE.bazel cannot read that file.
 RUST = "1.100.0"
 
 bazel_dep(name = "platforms", version = "1.1.0")
@@ -69,8 +68,8 @@ use_repo(zig, "zig_sdk")
 # .bazelrc's `release-server` adds it instead.
 
 # wasm-bindgen, which writes the wasm's JavaScript: the programs its project releases, one for each host that builds. Its
-# release has to be that of the `wasm-bindgen` crate in third_party/crates_web.lock, or it refuses the wasm. To update it, change the version
-# here and take each sha256 from the release's `<archive>.sha256sum` file, on
+# release has to be that of the `wasm-bindgen` crate in third_party/crates_web.lock, or it refuses the wasm. To update
+# it, change the version here and take each sha256 from the release's `<archive>.sha256sum` file, on
 # https://github.com/wasm-bindgen/wasm-bindgen/releases.
 WASM_BINDGEN = "0.2.130"
 

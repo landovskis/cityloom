@@ -8,22 +8,6 @@ load(
 )
 
 # The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
-_CRATES = [
-    "clap",
-    "country-boundaries",
-    "ctrlc",
-    "flate2",
-    "geom",
-    "osmpbf",
-    "roxmltree",
-    "serde",
-    "serde_json",
-    "sha2",
-    "tar",
-    "thiserror",
-    "toml",
-    "ureq",
-]
 _SERVER_CRATES = [
     "country-boundaries",
     "flate2",
@@ -36,6 +20,7 @@ _SERVER_CRATES = [
     "tar",
     "thiserror",
 ]
+_CRATES = _SERVER_CRATES + ["clap", "ctrlc", "toml", "ureq"]
 _DEV_CRATES = ["tempfile"]
 
 # The features Cargo's default turns on: the command line, and the importer under it.
