@@ -41,6 +41,8 @@ runs:
         ${sudo:-} chmod +x /usr/local/bin/bazel
     # The caches' folder is written out in full: in a job's container Bazel reads `~` from the user's passwd entry and
     # actions/cache from HOME, which GitHub moves.
+    # The limit has to hold all that postsubmit.yml's rust job builds (tests, wasm, browser): under it, what was built
+    # first is removed before the cache is saved, and built again by every run that restores it.
     # For every Bazel command of the job, the scripts' too. Bazel trims its disk cache only while it is idle, after five
     # minutes by default, which no job waits: here after a second (the job that saves it waits a minute).
     - shell: sh
@@ -48,7 +50,7 @@ runs:
         printf '%s\n' \
           'build --config=ci' \
           'build --disk_cache=/var/tmp/cityloom-ci-bazel/disk' \
-          'build --experimental_disk_cache_gc_max_size=6500M' \
+          'build --experimental_disk_cache_gc_max_size=10G' \
           'build --experimental_disk_cache_gc_idle_delay=1s' \
           'common --repository_cache=/var/tmp/cityloom-ci-bazel/repo' \
           'common --repo_contents_cache=' \
