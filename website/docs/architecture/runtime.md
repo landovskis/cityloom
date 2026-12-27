@@ -157,13 +157,17 @@ flowchart LR
   `deploy/worker.railway.json` has Railway restart it whenever it stops.
 - The server's routes are `/auth/{provider}/start`, `/auth/{provider}/callback` and `/auth/signout`; `/api/me`,
   `/api/providers` and `/api/me/storage`; `/api/work` (`GET`, `PUT`, `DELETE`); `/api/share` (`POST`, `GET`,
-  `DELETE`); and `/api/area` (`POST`). Every other address is the static site. Scripts, styles and WebAssembly are sent under `/v/<build>/`, where
+  `DELETE`); `/api/area` (`POST`) and `/api/transit` (`POST`). Every other address is the static site. Scripts, styles and WebAssembly are sent under `/v/<build>/`, where
   `<build>` is a hash of their content that the server computes.
 - `/api/area` answers the streets of a place, and anyone may ask without signing in. Its guards are the Origin check and
   a rate limit per address (`AREA_RATE_PERIOD_SECS`, default 2, and `AREA_RATE_BURST`, default 20). A new area is
   imported from the folder `CITYLOOM_PLACES` names (`places.json` and `cuts/`, as `just places` makes them) and kept in
   Postgres; without the variable only the kept areas are answered. A folder that is set and cannot be read stops the
   server.
+- `/api/transit` answers the transit facts the worker kept for the tiles of a metro area or for an area made on request,
+  and anyone may ask without signing in. A position is sent in the body, never in the address, and is not logged. Its
+  guards are the Origin check and a rate limit per address (`TRANSIT_RATE_PERIOD_SECS`, default 2, and
+  `TRANSIT_RATE_BURST`, default 20).
 - The four providers are OpenStreetMap, Google, Microsoft and Apple (`osm`, `google`, `microsoft`, `apple`), all as one
   OpenID Connect client.
 - Postgres holds the tables `users`, `identities`, `sessions`, `work`, `shares` and `areas`

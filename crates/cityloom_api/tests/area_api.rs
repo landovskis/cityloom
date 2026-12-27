@@ -15,6 +15,7 @@ use cityloom_store::area::{AreaRepo, Kept};
 use cityloom_store::clock::SystemClock;
 use cityloom_streetmodel_builder::places::{Places, Position};
 use cityloom_streetsmodel::{IMPORTER_VERSION, NetworkTile};
+use cityloom_transitmodel::TransitTile;
 use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
@@ -102,6 +103,33 @@ async fn anyone_gets_the_streets_of_a_listed_place_and_the_same_ones_again(pool:
     dated["data"] = json!(DATA);
     let again = ask(&mut app.browser(), &dated).await;
     assert_eq!((again.status, again.bytes == first.bytes), (StatusCode::OK, true));
+}
+
+/// A places folder of one place whose street a bus route runs along.
+fn folder_with_a_bus_route() -> tempfile::TempDir {
+    let folder = tempfile::tempdir().unwrap();
+    let places = json!({ "data": DATA, "places": [{ "name": "Here", "kind": "town", "lat": 45.505, "lon": -73.595, "province": "QC" }] });
+    std::fs::write(folder.path().join("places.json"), places.to_string()).unwrap();
+    let xml = r#"<?xml version="1.0"?><osm><bounds minlat="45.5" minlon="-73.6" maxlat="45.51" maxlon="-73.59"/>
+        <node id="1" lat="45.505" lon="-73.596"/><node id="2" lat="45.505" lon="-73.594"/>
+        <way id="10"><nd ref="1"/><nd ref="2"/><tag k="highway" v="residential"/><tag k="name" v="Main Street"/></way>
+        <relation id="100"><member type="way" ref="10" role=""/><tag k="type" v="route"/><tag k="route" v="bus"/><tag k="ref" v="7"/></relation></osm>"#;
+    std::fs::create_dir(folder.path().join("cuts")).unwrap();
+    let cut = Position::of(45.505, -73.595).unwrap().file();
+    std::fs::write(folder.path().join("cuts").join(cut), gzipped(xml.as_bytes())).unwrap();
+    folder
+}
+
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
+async fn an_areas_tile_carries_its_bus_routes(pool: PgPool) {
+    let folder = folder_with_a_bus_route();
+    let app = TestApp::with_areas(pool, Some(Source::open(folder.path()).unwrap()), Arc::new(import_tile), Limits::default(), GENEROUS);
+    let r = ask(&mut app.browser(), &json!({ "lat": 45.505, "lon": -73.595 })).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let read: TransitTile = serde_json::from_slice(&r.bytes).unwrap();
+    assert_eq!(read.bus_routes.routes.iter().map(|route| route.id).collect::<Vec<_>>(), [100]);
+    // what reads only the streets, as the editor does, still does
+    assert_eq!(tile(&r.bytes), read.tile);
 }
 
 #[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
@@ -201,7 +229,7 @@ async fn data_that_is_gone_names_the_date_there_is(pool: PgPool) {
 async fn a_place_with_no_street_says_so(pool: PgPool) {
     let empty: Import = Arc::new(|osm| {
         import_tile(osm).map(|mut tile| {
-            tile.network.roads.clear();
+            tile.tile.network.roads.clear();
             tile
         })
     });

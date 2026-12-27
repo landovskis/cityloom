@@ -46,6 +46,10 @@ pub struct Account {
     pub areas: Arc<crate::area::Areas>,
     /// `/api/area`'s own limit: it needs no account and may cost an import.
     pub area_rate: RateLimit,
+    /// The transit facts the worker computes (`/api/transit`).
+    pub facts: Arc<dyn cityloom_store::facts::FactsRepo>,
+    /// `/api/transit`'s own limit: it needs no account.
+    pub transit_rate: RateLimit,
     /// False until the migrations have run once; `require_ready` answers 503 on `/auth/*` and `/api/*` meanwhile.
     pub ready: Arc<AtomicBool>,
     #[cfg(feature = "test-provider")]

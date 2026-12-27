@@ -11,8 +11,8 @@ Workspace binary and library, the server. What it shares with the worker (databa
 - `config`: env into `Config` (`.env.example`); key fields `Zeroizing`. `AccountSide::Off(OffReason)` when `DATABASE_URL` or a key variable is missing/invalid: `/auth/*` and `/api/*` answer 503, site still served. A database down at start-up is not `Off`: lazy pool, `require_ready` answers 503 until a background task has migrated.
 - `session`: `__Host-cityloom-session`, 30 days sliding, refreshed after a day. `flow`: `__Host-cityloom-flow`, encrypted, ten minutes, `safe_return`.
 - `providers`: one OpenID Connect client for OpenStreetMap, Google, Microsoft, Apple. `apple.rs` signs/renews Apple's client secret; `microsoft.rs` checks the issuer against the token's own tenant.
-- `auth`, `api` (`api/work.rs` is `/api/work`, see `crates/cityloom_sync/src/sync/CLAUDE.md`).
-- `app`: router, Origin check on changes, `require_ready`, request logs without queries (and without a share's token: `loggable_path`). Rate limits keyed on the rightmost `X-Forwarded-For` (Railway's proxy appends it; `client_address`): `/auth` `AUTH_RATE_PERIOD_SECS`/`AUTH_RATE_BURST` (6 s, 20); `/api/work` own limiter `WORK_RATE_PERIOD_SECS`/`WORK_RATE_BURST` (1 s, 60); `/api/share` own limiter `SHARE_RATE_PERIOD_SECS`/`SHARE_RATE_BURST` (1 s, 30); `/api/area` own limiter `AREA_RATE_PERIOD_SECS`/`AREA_RATE_BURST` (2 s, 20). `tests/e2e/playwright.config.ts` raises the bursts.
+- `auth`, `api` (`api/transit.rs` is `/api/transit`, below; `api/work.rs` is `/api/work`, see `crates/cityloom_sync/src/sync/CLAUDE.md`).
+- `app`: router, Origin check on changes, `require_ready`, request logs without queries (and without a share's token: `loggable_path`). Rate limits keyed on the rightmost `X-Forwarded-For` (Railway's proxy appends it; `client_address`): `/auth` `AUTH_RATE_PERIOD_SECS`/`AUTH_RATE_BURST` (6 s, 20); `/api/work` own limiter `WORK_RATE_PERIOD_SECS`/`WORK_RATE_BURST` (1 s, 60); `/api/share` own limiter `SHARE_RATE_PERIOD_SECS`/`SHARE_RATE_BURST` (1 s, 30); `/api/area` own limiter `AREA_RATE_PERIOD_SECS`/`AREA_RATE_BURST` (2 s, 20); `/api/transit` own limiter `TRANSIT_RATE_PERIOD_SECS`/`TRANSIT_RATE_BURST` (2 s, 20). `tests/e2e/playwright.config.ts` raises the bursts.
 - `fake_provider`: feature `test-provider` only, never in a release (`scripts/check-no-fake.sh`); tests pick who signs in with the `fake-login` cookie.
 
 ## Shared designs (`share.rs`, migration `0005_shares.sql`)
@@ -25,9 +25,15 @@ Workspace binary and library, the server. What it shares with the worker (databa
 
 ## Areas route (`api/area.rs`)
 
-- `POST /api/area` (Origin-checked, no sign-in), body `{"lat": 48.4489, "lon": -68.524, "data": "2026-04-23"}` (`data` optional; at most 1 KB, no other field) answers `200`, the area's `NetworkTile` in JSON with `Area-Checksum: <data date>+i<importer that made the tile>` (`with_importer_version`). The kept gzip is sent as it is when `Accept-Encoding` allows gzip, else unzipped; `Vary: accept-encoding` on both.
+- `POST /api/area` (Origin-checked, no sign-in), body `{"lat": 48.4489, "lon": -68.524, "data": "2026-04-23"}` (`data` optional; at most 1 KB, no other field) answers `200`, the area's `TransitTile` in JSON (a `NetworkTile` with the OpenStreetMap bus routes on it, which what reads only streets skips; areas kept before CLM-139 have none) with `Area-Checksum: <data date>+i<importer that made the tile>` (`with_importer_version`). The kept gzip is sent as it is when `Accept-Encoding` allows gzip, else unzipped; `Vary: accept-encoding` on both.
 - Errors `{"error": …}`: `400 bad-request`, `403 origin`, `404 not-covered`, `410 data-gone` (with `current`, the date of the data there is), `422 no-roads`, `429 too-many` (with the limiter's `Retry-After`), `503 busy`, `503 unavailable`, `504 timeout`; without the database or before the migrations, `503 account-unavailable`, not counted against the limit.
 - `CITYLOOM_PLACES` (the folder of `places.json` and `cuts/`, `area::Source`): unset or empty, only kept areas are answered; set and unreadable, the server does not start, even with the account side off. `/data/places.json` is that folder's `places.json` (`static_files`), for anyone, with or without the account side; without the variable it is a 404, never a file of `web/data/`, and nothing else of the folder is served. The deploy ships the folder as the image's `/app/places` and `deploy/Dockerfile` sets the variable, so a deploy needs `just places metro-areas`, and a folder the user `app` cannot read takes the site down. A request answered with a current or newly made area logs no position, and no request logs who asked; a failure's line may name the position, and so does the warning when a kept area cannot be remade, though that request succeeds.
+
+## Transit facts route (`api/transit.rs`)
+
+- `POST /api/transit` (Origin-checked, no sign-in; the data is public), body at most 1 KB with no other field: `{"area": "<city id>", "tiles": ["x_y", …]}` (1 to 4 tiles, each once) or `{"lat", "lon", "data": "YYYY-MM-DD"}` (rounded as `/api/area` rounds it), each with an optional `"have": "<stamp>"`. It only reads what the worker kept (`FactsRepo`).
+- `200`: `{"available": false}` when no unit has facts, `{"unchanged": true}` when `have` is the stamp, else `{"stamp", "facts": UnitFacts}`. With several tiles asked for, the stamp is the SHA-256 of the stamps of those found, in request order, joined by line breaks, their lists are concatenated and `source` indexes remapped onto one list without duplicates.
+- Errors: `400 bad-request`, `403 origin`, `429 too-many`, `503 unavailable` (the store is down, or kept facts cannot be read or unpack to more than 32 MiB in all), and `503 account-unavailable` as for `/api/area`. The log never holds a position or an area's key.
 
 ## Auth rules
 
@@ -64,4 +70,4 @@ Workspace binary and library, the server. What it shares with the worker (databa
 
 ## Tests
 
-`cityloom_api/tests/`: `auth_flow`, `api`, `rotate`, `providers`, `static_files`, `unavailable`, `work_api`, `share_api`, `area_api` (with `data/places/`, a one-place folder), `areas`, `data_mount`. The database tests are in `cityloom_store/tests/`.
+`cityloom_api/tests/`: `auth_flow`, `api`, `rotate`, `providers`, `static_files`, `unavailable`, `work_api`, `share_api`, `transit_api`, `area_api` (with `data/places/`, a one-place folder), `areas`, `data_mount`. The database tests are in `cityloom_store/tests/`.

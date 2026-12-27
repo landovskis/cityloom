@@ -327,6 +327,9 @@ The server also keeps shared designs at `/api/share`: the snapshot a share link 
 And it answers the streets of a place at `/api/area`, which anyone may ask without signing in: the first request
 imports the roads and keeps the area, and nothing of who asked is kept or, when it succeeds, logged.
 
+At `/api/transit` it answers, to anyone, the transit facts the worker computed for the streets of a metro area's tile or
+of such an area. A position is never logged.
+
 ## Cloud edits
 
 A person who chose "Store my work on the server" has the work of every project kept under their account: the projects

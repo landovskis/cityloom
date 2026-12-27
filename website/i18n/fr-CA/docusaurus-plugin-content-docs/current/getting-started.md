@@ -221,7 +221,8 @@ clé. Le volet des comptes exige `BASE_URL`, `DATABASE_URL`, `COOKIE_KEY`, `DATA
 site est servi et `/auth/*` et `/api/*` répondent 503. `/api/work` a sa propre limite de débit, `WORK_RATE_PERIOD_SECS` (1 par défaut) et `WORK_RATE_BURST` (60 par
 défaut), distincte des `AUTH_RATE_*` des routes de connexion. `/api/share` a aussi la sienne
 (`SHARE_RATE_PERIOD_SECS`, 1 par défaut; `SHARE_RATE_BURST`, 30 par défaut), de même que `/api/area`
-(`AREA_RATE_PERIOD_SECS`, 2 par défaut; `AREA_RATE_BURST`, 20 par défaut). `CITYLOOM_PLACES` est le dossier que fait
+(`AREA_RATE_PERIOD_SECS`, 2 par défaut; `AREA_RATE_BURST`, 20 par défaut) et `/api/transit`
+(`TRANSIT_RATE_PERIOD_SECS`, 2 par défaut; `TRANSIT_RATE_BURST`, 20 par défaut). `CITYLOOM_PLACES` est le dossier que fait
 `just places metro-areas` (`data/metro-areas`) : le serveur donne son `places.json` à la page d’accueil et importe les nouveaux
 lieux de ses découpes. Sans lui, seules les trois villes peuvent être choisies.
 

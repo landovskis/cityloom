@@ -206,8 +206,9 @@ account side needs `BASE_URL`, `DATABASE_URL`, `COOKIE_KEY`, `DATA_KEYS`, `DATA_
 provider is offered only when all of its variables are set. Without the account variables the site is served and
 `/auth/*` and `/api/*` answer 503. `/api/work` has its own rate limit, `WORK_RATE_PERIOD_SECS` (default 1) and
 `WORK_RATE_BURST` (default 60), apart from the sign-in routes' `AUTH_RATE_*`. So have `/api/share`
-(`SHARE_RATE_PERIOD_SECS`, default 1; `SHARE_RATE_BURST`, default 30) and `/api/area` (`AREA_RATE_PERIOD_SECS`,
-default 2; `AREA_RATE_BURST`, default 20). `CITYLOOM_PLACES` is the folder `just places metro-areas` makes
+(`SHARE_RATE_PERIOD_SECS`, default 1; `SHARE_RATE_BURST`, default 30), `/api/area` (`AREA_RATE_PERIOD_SECS`,
+default 2; `AREA_RATE_BURST`, default 20) and `/api/transit` (`TRANSIT_RATE_PERIOD_SECS`, default 2;
+`TRANSIT_RATE_BURST`, default 20). `CITYLOOM_PLACES` is the folder `just places metro-areas` makes
 (`data/metro-areas`): the server gives its `places.json` to the home page and imports new areas from its cuts. Without it,
 only the three cities can be chosen.
 

@@ -348,6 +348,9 @@ Il fournit aussi les rues d’un lieu à `/api/area`, que n’importe qui peut d
 demande importe les chemins et conserve le lieu, et rien de la personne qui fait la demande n’est conservé ni, quand la
 demande réussit, journalisé.
 
+À `/api/transit`, il fournit à n’importe qui les renseignements sur le transport en commun que le travailleur a calculés
+pour les rues d’une tuile de métropole ou d’un tel lieu. Une position n’est jamais journalisée.
+
 ## Modifications dans le nuage
 
 Une personne qui a choisi « Stocker mon travail sur le serveur » voit le travail de chacun de ses projets conservé sous
