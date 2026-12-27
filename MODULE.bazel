@@ -123,7 +123,8 @@ use_repo(rust_host_tools, "cargo_tools")
 
 # The third-party crates, from Cargo.toml and Cargo.lock. `crates` is the whole workspace, for tests and tools. What
 # ships comes from a hub over a cut-down copy of the workspace (bazel/shipped.bzl), so that it has Cargo's features:
-# scripts/bazel/feature_parity.py checks that.
+# scripts/bazel/feature_parity.py checks that. The web hub has two crates more, transitmodel and cyclemodel, which the site
+# does not ship: the wasm type-check (scripts/ci/bazel.sh) builds them.
 shipped_workspace = use_repo_rule("//bazel:shipped.bzl", "shipped_workspace")
 
 shipped_workspace(
@@ -152,6 +153,8 @@ shipped_workspace(
         "cityloom_shell",
         "cityloom_street",
         "cityloom_ui",
+        "cycling/cityloom_cyclemodel",
+        "transit/cityloom_transitmodel",
     ],
 )
 
@@ -243,6 +246,8 @@ crate.from_cargo(
         "@web_workspace//:crates/cityloom_street/Cargo.toml",
         "@web_workspace//:crates/cityloom_ui/Cargo.toml",
         "@web_workspace//:crates/streets/cityloom_streetsmodel/Cargo.toml",
+        "@web_workspace//:crates/cycling/cityloom_cyclemodel/Cargo.toml",
+        "@web_workspace//:crates/transit/cityloom_transitmodel/Cargo.toml",
     ],
     skip_cargo_lockfile_overwrite = True,
     supported_platform_triples = [

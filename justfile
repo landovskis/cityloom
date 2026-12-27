@@ -54,7 +54,7 @@ test-host *crates:
     [ -n "${DATABASE_URL:-}" ] || { echo "DATABASE_URL is not set: the server's tests need a Postgres (run 'just db' and export the URL it prints)" >&2; exit 1; }
     exec scripts/ci/bazel.sh tests {{crates}}
 
-# A type-check of the wasm-only code that the host tests do not compile: the editor and the report's PDF with every crate under them, or the crate folders given (`just test-wasm cityloom_street`).
+# A type-check of the wasm-only code that the host tests do not compile: the editor and the report's PDF with every crate under them and the cycling and transit models, or the crate folders given (`just test-wasm cityloom_street`).
 test-wasm *crates:
     scripts/ci/bazel.sh wasm {{crates}}
 

@@ -5,3 +5,9 @@ cityloom_library(
     crate_name = "cityloom_cyclemodel",
     hub = "crates",
 )
+
+cityloom_library(
+    name = "web",
+    crate_name = "cityloom_cyclemodel",
+    hub = "crates_web",
+)

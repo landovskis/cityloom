@@ -7,6 +7,12 @@ cityloom_library(
 )
 
 cityloom_library(
+    name = "web",
+    crate_name = "cityloom_transitmodel",
+    hub = "crates_web",
+)
+
+cityloom_library(
     name = "server",
     crate_name = "cityloom_transitmodel",
     hub = "crates_server",
