@@ -570,7 +570,9 @@ fn line_stop(street: u32, name: &str, matched: Option<&StopRead>) -> LineStop {
 /// CityLoom stops the route passes.
 fn stops_of(ctx: &Ctx, line: &Line, of: impl Fn(&StreetRead) -> &[StopRead]) -> Vec<LineStop> {
     let mut found = Vec::new();
-    for (i, forward) in in_order(ctx, &line.runs) {
+    // and after them the ways a stop is served that no run goes, so that no timetable stop is left out
+    let unrun: BTreeSet<(usize, bool)> = line.stops.iter().map(|s| (s.0, s.1)).filter(|way| !line.runs.contains(way)).collect();
+    for (i, forward) in in_order(ctx, &line.runs).into_iter().chain(unrun) {
         let street = &ctx.read.streets[i];
         let mut here: Vec<(i32, LineStop)> = if line.stops.is_empty() {
             of(street)
@@ -1375,5 +1377,22 @@ mod tests {
         let named = measure_said(Said::new("x"), "net-stops-measure", &detail, Some("Guide"));
         assert_eq!(named.key, "net-stops-measure-standard");
         assert!(named.args.iter().any(|(k, v)| *k == "standard" && *v == Arg::Text("Guide".into())), "{named:?}");
+    }
+
+    #[test]
+    fn westbound_stops_are_in_the_order_passed() {
+        let at = |street, at_mm, name| RouteStop { forward: false, ..feed_stop(street, at_mm, name) };
+        let runs = [1, 2].map(|street| RouteRun { street, forward: false }).to_vec();
+        let route = RouteRead { runs, ..eastbound(&[], vec![at(1, 20_000, "Last"), at(2, 70_000, "First"), at(1, 60_000, "Third"), at(2, 30_000, "Second")]) };
+        let report = check(&line(), &[route]);
+        assert_eq!(report.route_stops[0].stops.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["First", "Second", "Third", "Last"]);
+    }
+
+    #[test]
+    fn a_timetable_stop_served_a_way_the_route_is_not_read_to_run_is_still_listed() {
+        let stops = vec![feed_stop(1, 10_000, "Along"), RouteStop { forward: false, ..feed_stop(1, 10_000, "Against") }];
+        let report = check(&line(), &[eastbound(&[1], stops)]);
+        assert_eq!(report.route_stops[0].stops.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Along", "Against"]);
+        assert_eq!(report.route_stops[0].after.unmatched, 2);
     }
 }
