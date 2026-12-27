@@ -459,7 +459,7 @@ async fn new_areas_are_looked_for_each_hour_and_the_schedules_loaded_only_for_on
     let (repo, loads) = (Arc::new(Memory::default()), Arc::new(Loads::default()));
     let job = Arc::new(FactsJob::new(repo.clone(), None, loads.clone()));
     let ready = Arc::new(AtomicBool::new(false));
-    let handle = spawn_new_areas(job, Arc::new(FixedClock::new(NOW)), ready.clone());
+    let handle = spawn_new_areas(job.clone(), Arc::new(FixedClock::new(NOW)), ready.clone());
     // The clock is paused: each sleep lets the job do all it can first.
     let pass = |seconds| tokio::time::sleep(std::time::Duration::from_secs(seconds));
 
@@ -469,7 +469,10 @@ async fn new_areas_are_looked_for_each_hour_and_the_schedules_loaded_only_for_on
     assert_eq!(loads.count(), 0, "there is no new area");
 
     repo.add_area(455_000, gzip(&tile_bytes()));
+    let refreshing = job.turns().lock_owned().await;
     pass(3600).await;
+    assert_eq!(loads.count(), 0, "not while the feeds are being refreshed");
+    drop(refreshing);
     wait_until(|| repo.units() > 0).await;
     assert_eq!(loads.count(), 1);
     pass(3600).await;

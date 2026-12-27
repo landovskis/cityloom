@@ -14,6 +14,7 @@ use async_trait::async_trait;
 use cityloom_store::clock::Clock;
 use cityloom_store::db::PgJobs;
 use cityloom_store::facts::{AreaUnit, FactsRepo, KeptFacts, area_key};
+use cityloom_streetmodel_builder::metro_index::short_checksum;
 use cityloom_streetsmodel::{Frame, with_importer};
 use cityloom_transitmodel::facts::FACTS_VERSION;
 use cityloom_transitmodel::{Feed, TransitTile};
@@ -32,9 +33,6 @@ use crate::transit::AfterRefresh;
 
 /// The metro areas whose tiles have facts: those of Quebec's feeds, by the ids of `cities/`.
 pub const CITIES: [&str; 7] = ["montreal", "quebec", "sherbrooke", "trois-rivieres", "saguenay", "drummondville", "ottawa-gatineau"];
-
-/// The hex digits of a tile's SHA-256 that `index.json` keeps (`cityloom_streetmodel_builder`'s `metro_index`).
-const CHECKSUM_DIGITS: usize = 16;
 
 /// The largest tile of a kept area that is unpacked.
 const MAX_AREA_BYTES: u64 = 64 * 1024 * 1024;
@@ -157,7 +155,7 @@ async fn compute_tile(
         Err(_) => return Err(Failure::Fetch("it could not be fetched")),
     };
     // what a cache or a deploy under way serves may not be what the index was made from: it must not be stamped as it
-    if index.checksums.get(name).is_some_and(|sum| sha256_hex(&bytes).get(..CHECKSUM_DIGITS) != Some(sum.as_str())) {
+    if index.checksums.get(name).is_some_and(|sum| short_checksum(&Sha256::digest(&bytes).into()) != *sum) {
         return Err(Failure::Fetch("it is not the file the index names"));
     }
     // an index made before the checksums were has none: the file's own says whether it changed

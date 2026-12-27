@@ -45,6 +45,8 @@ struct Followed(AtomicUsize, Arc<tokio::sync::Mutex<()>>);
 #[async_trait]
 impl AfterRefresh for Followed {
     async fn after_refresh(&self, _: OffsetDateTime) {
+        // as the facts' run does: the refresh must have let go
+        let _turn = self.1.lock().await;
         self.0.fetch_add(1, Ordering::SeqCst);
     }
     fn turns(&self) -> Arc<tokio::sync::Mutex<()>> {
