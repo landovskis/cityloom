@@ -17,6 +17,7 @@ sha2 = "0.11.3"
 tempfile = "3.27.0"
 thiserror = "2.0.24"
 time = { version = "0.3.55", features = ["parsing"] }
+tokio = { version = "1.55.0", features = ["rt"] }
 tracing = "0.1.45"
 url = "2.5.8"
 zeroize = "1.9.1"
@@ -24,5 +25,5 @@ zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 time = { version = "0.3.55", features = ["macros"] }
-tokio = { version = "1.55.0", features = ["macros", "rt"] }
+tokio = { version = "1.55.0", features = ["macros"] }
 tracing-subscriber = "0.3.24"

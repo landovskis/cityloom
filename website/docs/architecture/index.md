@@ -242,7 +242,8 @@ database, its migrations, the encryption and the rules over what is kept, is `ci
 The cycling data has two crates of its own, in `crates/cycling/`: `cityloom_cyclemodel` and `cityloom_cyclemodel_builder`, both empty so far.
 The transit data has two crates of its own, in `crates/transit/`: `cityloom_transitmodel` (the feeds and their versions
 as they are kept, and the transit network read from a feed) and `cityloom_transitmodel_builder` (which fetches the feeds
-and also transforms a GTFS feed into that network).
+and also transforms a GTFS feed into that network). After fetching the feeds, the worker's weekly run loads each network,
+its bus schedule, into [the transit schedule tables](./data-model-server.md#transit-feeds).
 [Project layout](../project-layout.md#the-crates) lists every crate.
 
 How the crates depend on one another, outside their tests (an arrow reads "depends on"):
