@@ -354,3 +354,71 @@ fn a_junction_without_a_feed_gives_openstreetmaps_routes() {
     let route = JunctionRoute { id: "7".to_owned(), reference: "24".to_owned(), turn: None, from: None, to: None, source: None };
     assert_eq!(area.junctions, BTreeMap::from([(NodeId(5), JunctionTransit { provider: Provider::OpenStreetMap, routes: vec![route] })]));
 }
+
+fn stop_ids(area: &AreaTransit, road: u32) -> Vec<&str> {
+    area.streets.get(&RoadId(road)).map_or_else(Vec::new, |s| s.stops.iter().map(|s| s.id.as_str()).collect())
+}
+
+#[test]
+fn a_street_with_only_stops_keeps_them_as_the_feeds() {
+    let mut s = street(&[10], &[(100.0, 300.0), (300.0, 300.0)]);
+    s.stops = vec![stop("a", true, 150.0, 296.0)];
+    let turned = network(vec![road(1, 2, 1, &[10], &[(300.0, 300.0), (100.0, 300.0)])], vec![]);
+    let found = joined(&turned, &facts(vec![s])).streets.remove(&RoadId(1)).expect("the road has facts");
+    assert_eq!((found.provider, found.routes.len(), found.travel.len()), (Provider::Feed, 0, 0));
+    assert_eq!(found.stops.len(), 1);
+    assert!(!found.stops[0].forward);
+
+    let nothing = street(&[10], &[(100.0, 300.0), (300.0, 300.0)]);
+    assert!(joined(&one_road(), &facts(vec![nothing])).streets.is_empty());
+}
+
+#[test]
+fn a_street_with_stops_and_openstreetmaps_routes_keeps_both() {
+    let mut s = street(&[10], &[(100.0, 300.0), (300.0, 300.0)]);
+    s.stops = vec![stop("a", true, 150.0, 296.0)];
+    s.osm = vec![osm_route(7, true, false)];
+    let found = joined(&one_road(), &facts(vec![s])).streets.remove(&RoadId(1)).expect("the road has facts");
+    assert_eq!(found.provider, Provider::OpenStreetMap);
+    assert_eq!((found.routes[0].id.as_str(), found.stops[0].id.as_str()), ("7", "a"));
+}
+
+#[test]
+fn each_stop_goes_to_the_nearest_piece_of_its_street() {
+    let mut s = street(&[10], &[(0.0, 300.0), (400.0, 300.0)]);
+    s.routes = vec![route("r", Some(&[1]), None)];
+    s.stops = vec![stop("west", true, 50.0, 296.0), stop("east", true, 350.0, 296.0), stop("between", true, 210.0, 296.0)];
+    let pieces = network(vec![road(1, 1, 2, &[10], &[(0.0, 300.0), (180.0, 300.0)]), road(2, 3, 4, &[10], &[(220.0, 300.0), (400.0, 300.0)])], vec![]);
+    let area = joined(&pieces, &facts(vec![s.clone()]));
+    assert_eq!(stop_ids(&area, 1), ["west"]);
+    assert_eq!(stop_ids(&area, 2), ["east", "between"]);
+    // a single piece has them all, those beyond its ends too
+    let one = network(vec![road(1, 1, 2, &[10], &[(0.0, 300.0), (180.0, 300.0)])], vec![]);
+    assert_eq!(stop_ids(&joined(&one, &facts(vec![s])), 1), ["west", "east", "between"]);
+}
+
+#[test]
+fn a_short_road_beside_a_streets_end_does_not_take_it() {
+    let mut s = street(&[10], &[(100.0, 300.0), (300.0, 300.0)]);
+    s.routes = vec![route("r", Some(&[1]), None)];
+    let taken = |points: &[(f64, f64)]| !joined(&network(vec![road(1, 1, 2, &[10], points)], vec![]), &facts(vec![s.clone()])).streets.is_empty();
+    assert!(!taken(&[(301.0, 300.0), (309.0, 300.0)]), "the next road along the way");
+    assert!(!taken(&[(301.0, 300.0), (304.0, 300.0)]), "a shorter one");
+    assert!(!taken(&[(91.0, 300.0), (99.0, 300.0)]), "the one before");
+    assert!(!taken(&[(200.0, 296.0), (200.0, 304.0)]), "one across it");
+    assert!(taken(&[(292.0, 300.0), (300.0, 300.0)]), "its own last stretch");
+    assert!(taken(&[(0.0, 300.0), (400.0, 300.0)]), "a road that runs on past both ends");
+}
+
+#[test]
+fn a_junction_route_does_not_leave_by_the_road_it_arrives_by() {
+    let mut without_east = crossroads();
+    without_east.roads.remove(1);
+    let through = |turn| {
+        let mut facts = facts(vec![]);
+        facts.junctions = vec![JunctionFacts { node: 100, routes: vec![passage("r", 10, 10, turn)], osm: vec![] }];
+        ways_through(&joined(&without_east, &facts).junctions[&NodeId(5)])
+    };
+    assert_eq!(through(TurnKind::Straight), [(Some(TurnKind::Straight), Some(1), None)]);
+    assert_eq!(through(TurnKind::UTurn), [(Some(TurnKind::UTurn), Some(1), Some(1))]);
+}
