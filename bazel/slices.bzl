@@ -3,7 +3,10 @@ break, so the package does not load; slices_test.bzl holds the rules.
 
 A slice's crate depends on another's only where DEPENDS lists it, with the reason, and never on one that is not before it
 in ORDER. `cityloom_shared` is under all of them: any may depend on it, and it depends on none. `cityloom_editor`, the
-composition root, is over all of them and may depend on any. A dependency for the tests is held as any other is, except
+composition root, is over all of them and may depend on any. The slices of PLUGINS are the editor's plugins, each with its category. A plugin depends on another only of its own
+category, and a slice that is not a plugin, the core, on none, but for the pairs CORE_STILL_USES still lists.
+
+A dependency for the tests is held as any other is, except
 a crate's on itself. No other crate may depend on an editor crate, but for its tests.
 
 A crate's `testing` library opens what it keeps private, and Leptos's `ssr`, which the hub `crates` has, puts a server's
@@ -143,6 +146,22 @@ DEPENDS = {
     },
 }
 
+# The plugins, by slice names, each with its category, one to a line: guard_sources.rs holds them to what the code
+# declares.
+PLUGINS = {
+    "junction": "streets",
+    "street": "streets",
+}
+
+# The core slices that still depend on a plugin, each with those it uses. It only shrinks: no pair is added, and the
+# work that takes the streets out of the core empties it.
+CORE_STILL_USES = {
+    "city": ["junction", "street"],
+    "map": ["junction", "street"],
+    "presentation": ["junction", "street"],
+    "restriction": ["street"],
+}
+
 # The targets of a crate of crates/ that another may depend on.
 _LIBRARIES = ["lib", "web", "server", "testing"]
 
@@ -185,7 +204,7 @@ def _rank(crate):
         return len(ORDER) + 1
     return ORDER.index(name) + 1 if name in ORDER else None
 
-def editor_faults(crate, deps, dev_deps, depends = DEPENDS, editors = EDITOR_CRATES, unused = False):
+def editor_faults(crate, deps, dev_deps, depends = DEPENDS, editors = EDITOR_CRATES, unused = False, plugins = PLUGINS, core_uses = CORE_STILL_USES):
     """What is wrong with the dependencies of a crate of crates/ on its others, by the slices' rules.
 
     Args:
@@ -195,6 +214,8 @@ def editor_faults(crate, deps, dev_deps, depends = DEPENDS, editors = EDITOR_CRA
         depends: The listed dependencies.
         editors: The crates the editor is made of.
         unused: Whether these are all its dependencies, so that a listed pair none of them uses is a fault.
+        plugins: The plugins' categories.
+        core_uses: The plugins each core slice still depends on.
 
     Returns:
         The faults, as strings.
@@ -225,11 +246,21 @@ def editor_faults(crate, deps, dev_deps, depends = DEPENDS, editors = EDITOR_CRA
             used[on] = True
             if on not in listed:
                 faults.append("{}: depends on {}, which DEPENDS does not list".format(crate, on_crate))
+            if on not in plugins:
+                continue
+            if of in plugins:
+                if plugins[of] != plugins[on]:
+                    faults.append("{}: depends on {}, a plugin of another category".format(crate, on_crate))
+            elif on not in core_uses.get(of, []):
+                faults.append("{}: is core, and depends on {}, a plugin".format(crate, on_crate))
     for on, why in listed.items():
         if not why.strip():
             faults.append("DEPENDS: {} on {} gives no reason".format(of, on))
         if unused and on not in used:
             faults.append("DEPENDS: {} on {} is used by no target".format(of, on))
+    for on in core_uses.get(of, []):
+        if unused and on not in used:
+            faults.append("CORE_STILL_USES: {} on {} is used by no target".format(of, on))
     return faults
 
 def target_faults(name, crate, crate_name, hub, crate_features, deps):

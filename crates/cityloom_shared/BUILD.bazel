@@ -23,6 +23,7 @@ cityloom_library(
     deps = [
         "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/cityloom_report:lib",
+        "//crates/cityloom_plugin:lib",
     ],
 )
 
@@ -34,6 +35,7 @@ cityloom_library(
     deps = [
         "//crates/streets/cityloom_streetsmodel:web",
         "//crates/cityloom_report:web",
+        "//crates/cityloom_plugin:web",
     ],
 )
 
@@ -50,6 +52,7 @@ cityloom_library(
     deps = [
         "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/cityloom_report:lib",
+        "//crates/cityloom_plugin:lib",
     ],
 )
 

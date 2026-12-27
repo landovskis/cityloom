@@ -110,6 +110,16 @@ flowchart LR
   map --> project
 ```
 
+### Plugins
+
+A plugin is a feature the core is not to know by name. `street` and `junction` are plugins of the **streets** category;
+**transit** and **cycling** have none yet. Each declares a `Plugin` (from `cityloom_plugin`: its id, category and words),
+and `cityloom_editor` lists them, at build time: the editor stays one WebAssembly module.
+
+`bazel/slices.bzl` holds two rules. A plugin depends on another only of its own category, and a crate that is not a
+plugin, the core, depends on no plugin. The core does not meet the second yet: `CORE_STILL_USES` lists the pairs still to
+be removed, and it only shrinks.
+
 ## Layers inside a slice
 
 A slice holds, as it needs them, these layers:
@@ -254,6 +264,7 @@ flowchart LR
     editor[cityloom_editor]
     slices["the slices' 15 crates"]
     shared[cityloom_shared]
+    plugin[cityloom_plugin]
     pdf[cityloom_report_pdf]
   end
   ui[cityloom_ui]
@@ -274,6 +285,9 @@ flowchart LR
   slices --> ui
   slices --> model
   slices --> report
+  editor --> plugin
+  slices --> plugin
+  shared --> plugin
   shared --> model
   shared --> report
 

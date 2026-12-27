@@ -139,6 +139,25 @@ pub(crate) mod tests {
         panic!("the list {name} does not end");
     }
 
+    /// `starlark_list` for a dict of strings: one `"key": "value",` to a line.
+    fn starlark_dict(text: &str, name: &str) -> BTreeMap<String, String> {
+        let opening = format!("{name} = {{");
+        let mut lines = text.lines().skip_while(|line| *line != opening);
+        assert!(lines.next().is_some(), "no dict {name}");
+        let mut out = BTreeMap::new();
+        for line in lines.map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')) {
+            if line == "}" {
+                return out;
+            }
+            let item = line.strip_suffix(',').unwrap_or(line);
+            let quoted = |text: &str| text.strip_prefix('"').and_then(|text| text.strip_suffix('"')).map(str::to_string);
+            let entry = item.split_once(": ").and_then(|(key, value)| quoted(key).zip(quoted(value)));
+            let (key, value) = entry.unwrap_or_else(|| panic!("{name}: cannot read the line {line}"));
+            out.insert(key, value);
+        }
+        panic!("the dict {name} does not end");
+    }
+
     /// `bazel/slices.bzl`, the rules of which crate may depend on which.
     fn slices_bzl() -> String {
         let path = crates_dir().join("../bazel/slices.bzl");
@@ -161,6 +180,18 @@ pub(crate) mod tests {
     fn a_list_of_a_bzl_file_is_read_line_by_line() {
         let text = "\"\"\"ORDER = [\"\"\"\nOTHER = [\n    \"c\",\n]\nORDER = [\n    # \"not this\"\n    \"a\",\n\n    \"b\"\n]\n";
         assert_eq!(starlark_list(text, "ORDER"), ["a", "b"]);
+    }
+
+    #[test]
+    fn a_dict_of_a_bzl_file_is_read_line_by_line() {
+        let text = "OTHER = {\n    \"c\": \"d\",\n}\nPLUGINS = {\n    # \"not\": \"this\",\n    \"a\": \"x\",\n\n    \"b\": \"y\"\n}\n";
+        assert_eq!(starlark_dict(text, "PLUGINS"), BTreeMap::from([("a".into(), "x".into()), ("b".into(), "y".into())]));
+    }
+
+    #[test]
+    fn the_crate_rules_give_each_plugin_the_category_it_declares() {
+        let declared: BTreeMap<String, String> = crate::PLUGINS.iter().map(|p| (p.id.to_string(), p.category.id().to_string())).collect();
+        assert_eq!(starlark_dict(&slices_bzl(), "PLUGINS"), declared, "PLUGINS of bazel/slices.bzl against that of lib.rs");
     }
 
     #[test]

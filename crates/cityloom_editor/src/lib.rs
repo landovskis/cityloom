@@ -23,6 +23,7 @@ pub use cityloom_standards::standards;
 pub use cityloom_street::street;
 pub use cityloom_sync::sync;
 
+use cityloom_plugin::Plugin;
 use shared::{atlas, json, symbols};
 use wasm_bindgen::prelude::*;
 
@@ -674,15 +675,16 @@ fn shell_ports(i18n: std::rc::Rc<shared::i18n::I18n>) -> shell::ShellPorts {
     shell_ports_over(&shared::platform::browser_ports(), i18n)
 }
 
-/// Every slice's messages, in one place: a slice's `.ftl` files are registered here.
-const RESOURCES: &[shared::i18n::Resources] = &[
+/// The plugins the editor is built with.
+const PLUGINS: &[Plugin] = &[street::PLUGIN, junction::PLUGIN];
+
+/// The messages of every slice that is not a plugin: its `.ftl` files are registered here.
+const CORE_RESOURCES: &[shared::i18n::Resources] = &[
     shell::RESOURCES,
     account::RESOURCES,
-    street::RESOURCES,
     city::RESOURCES,
     map::RESOURCES,
     place::RESOURCES,
-    junction::RESOURCES,
     restriction::RESOURCES,
     sync::RESOURCES,
     archive::RESOURCES,
@@ -695,7 +697,13 @@ const RESOURCES: &[shared::i18n::Resources] = &[
 
 /// The words of the app in `locale`.
 pub fn i18n_for(locale: shared::i18n::Locale) -> std::rc::Rc<shared::i18n::I18n> {
-    shared::i18n::I18n::new(locale, RESOURCES)
+    i18n_with(locale, PLUGINS)
+}
+
+/// The words of the core and of `plugins`, in `locale`.
+fn i18n_with(locale: shared::i18n::Locale, plugins: &[Plugin]) -> std::rc::Rc<shared::i18n::I18n> {
+    let words: Vec<_> = CORE_RESOURCES.iter().copied().chain(plugins.iter().map(|p| p.words)).collect();
+    shared::i18n::I18n::new(locale, &words)
 }
 
 /// The words of the app in the language a page starts in, which the document then says it is in.
@@ -732,17 +740,41 @@ mod across;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cityloom_plugin::Category;
     use shared::i18n::Locale;
     use shared::ports::test_ports_with_page;
 
     #[test]
+    fn a_plugin_of_another_category_is_heard_with_no_change_to_the_core() {
+        let words = shared::i18n::Resources { en: "stand-in-hello = Hello\n", fr: "stand-in-hello = Bonjour\n" };
+        let stand_in = Plugin { id: "stand-in", category: Category::Transit, words };
+        let plugins: Vec<Plugin> = PLUGINS.iter().copied().chain([stand_in]).collect();
+        let said = |locale| i18n_with(locale, &plugins).tr_now("stand-in-hello", &shared::i18n::Args::new());
+        assert_eq!((said(Locale::En), said(Locale::FrCa)), ("Hello".into(), "Bonjour".into()));
+    }
+
+    #[test]
+    fn street_and_junction_are_the_streets_plugins() {
+        let held: Vec<_> = PLUGINS.iter().map(|p| (p.id, p.category)).collect();
+        assert_eq!(held, [("street", Category::Streets), ("junction", Category::Streets)]);
+    }
+
+    #[test]
+    fn no_two_plugins_share_an_id() {
+        let mut seen = std::collections::BTreeSet::new();
+        let twice: Vec<_> = PLUGINS.iter().map(|p| p.id).filter(|id| !seen.insert(*id)).collect();
+        assert_eq!(twice, Vec::<&str>::new(), "ids two plugins declare");
+    }
+
+    #[test]
     fn the_registry_holds_every_slice_s_words() {
         let folders = shared::testing::word_folders();
+        let all: Vec<_> = CORE_RESOURCES.iter().copied().chain(PLUGINS.iter().map(|p| p.words)).collect();
         for (folder, words) in &folders {
-            let held = RESOURCES.iter().filter(|r| r.en == words.en && r.fr == words.fr).count();
+            let held = all.iter().filter(|r| r.en == words.en && r.fr == words.fr).count();
             assert_eq!(held, 1, "{} in RESOURCES", folder.display());
         }
-        assert_eq!(folders.len(), RESOURCES.len(), "an entry of RESOURCES with no i18n folder of an editor crate");
+        assert_eq!(folders.len(), all.len(), "an entry of CORE_RESOURCES or PLUGINS with no i18n folder of an editor crate");
     }
 
     #[test]
