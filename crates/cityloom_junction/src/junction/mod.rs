@@ -26,12 +26,16 @@ use leptos::prelude::*;
 use leptos::web_sys::HtmlElement;
 use wasm_bindgen::prelude::*;
 
+use cityloom_plugin::{Category, Plugin};
 use crate::shared::i18n::{I18n, Resources};
 use crate::shared::said::Said;
 use crate::shell::ShellPorts;
 
 /// What the junction says, in both languages.
 pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
+
+/// The junction editor, as the composition root lists it.
+pub const PLUGIN: Plugin = Plugin { id: "junction", category: Category::Streets, words: RESOURCES };
 
 /// One junction being edited. The page drives it through the components the
 /// module mounts; the script only starts it up and hands it what the shell
