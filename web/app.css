@@ -1917,12 +1917,6 @@ body.map-page {
   text-align: center;
   text-decoration: none;
 }
-/* Under 900px a control the keyboard focuses scrolls clear of the rail along the foot, as of the bar at the top. */
-@media (max-width: 899px) {
-  html:has(.category-rail) {
-    scroll-padding-bottom: 64px;
-  }
-}
 .category-rail a:hover {
   background: var(--fill);
 }
@@ -1939,7 +1933,8 @@ body.map-page {
   }
   .category-rail {
     position: fixed;
-    top: calc(var(--pad) + var(--bar-h) + 12px);
+    /* Under the bar as measured (`--bar-stuck`), where it wraps and is taller than `--bar-h`. */
+    top: max(calc(var(--pad) + var(--bar-h) + 12px), var(--bar-stuck, 0px));
     bottom: auto;
     left: var(--pad);
     flex-direction: column;
@@ -1950,6 +1945,34 @@ body.map-page {
     flex: none;
     min-height: 56px;
     overflow-wrap: anywhere;
+  }
+}
+/* Under 900px a control the keyboard focuses scrolls clear of the rail along the foot, as of the bar at the top. */
+@media (max-width: 899px) {
+  html:has(.category-rail) {
+    scroll-padding-bottom: 64px;
+  }
+}
+/* Where such a window is also short (a phone on its side, or a small one upright), a pinned rail would cover the map's
+   attribution, zoom buttons or status line: it stands under the top bar and scrolls with the page. Under a bar of
+   three rows the foot of the map is clear of the rail only from about 722px of height. */
+@media (max-width: 899px) and (max-height: 740px) {
+  .category-rail {
+    position: static;
+    /* A flex item keeps its `z-index` when static: it would paint over the Notes tab and the sticky bar. */
+    z-index: auto;
+    order: 0;
+    margin: 0 8px 8px;
+    border-radius: var(--r-card);
+  }
+  html:has(.category-rail) {
+    scroll-padding-bottom: 0;
+  }
+}
+/* Not with the other floating cards' print rule: that one comes before `.category-rail`, which would win over it. */
+@media print {
+  .category-rail {
+    display: none;
   }
 }
 .map-go {
