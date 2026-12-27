@@ -56,7 +56,7 @@ What a command must print is its standard output. A hint or notice `gh` writes t
 
 **STOP** means: run nothing more that changes anything, and report with `Stopped at:` (**Report**). Leave the branch, the worktree and any integration PR as they are, unless the step says otherwise. A `gh` or `git` command that fails where this runbook gives it no other way on is a STOP.
 
-**Long commands** (tests, `--watch`, step 9's wait): give them the longest time limit your shell tool allows, or run them in the background, and wait until they end. A command cut off by a time limit has not ended: for `--watch`, run it again; for `just test`, run it again in the background.
+**Long commands** (tests, `--watch`, step 9's wait): give them the longest time limit your shell tool allows, or run them in the background, and wait until they end. A command cut off by a time limit has not ended: for `--watch`, run it again; for the tests of step 5.3, run it again in the background.
 
 ## 1. Before anything
 
@@ -175,7 +175,7 @@ After the last PR:
 3. Test, then check the format, each as one command with the printed `<url>`:
 
    ```sh
-   cd <W> && DATABASE_URL=<url> RUSTFLAGS="-D warnings" just test > <W>-test.log 2>&1; echo "exit $?"
+   cd <W> && DATABASE_URL=<url> just test-host --config=ci > <W>-test.log 2>&1 && just test-wasm --config=ci >> <W>-test.log 2>&1; echo "exit $?"
    ```
 
    ```sh
@@ -185,11 +185,11 @@ After the last PR:
 4. When either command did not print `exit 0`, look for a real failure in **both** logs, as one command:
 
    ```sh
-   grep -nE "test result: FAILED|FAILED \(|✘|Error: expect|^[[:space:]]*[1-9][0-9]* (failed|flaky)|error\[E[0-9]+\]|^[[:space:]]*--> [^ ]+\.rs:[0-9]+:[0-9]+|Diff in |Code style issues" <W>-test.log <W>-format.log | grep -v "error\[E0463\]" | head -n 40
+   grep -nE "test result: FAILED|^FAIL: //|^//[^ ]+ +FAILED in |the crate rules \(bazel/slices\.bzl\)|FAILED \(|✘|Error: expect|^[[:space:]]*[1-9][0-9]* (failed|flaky)|error\[E[0-9]+\]|^[[:space:]]*--> [^ ]+\.rs:[0-9]+:[0-9]+|Diff in |Code style issues" <W>-test.log <W>-format.log | grep -v "error\[E0463\]" | head -n 40
    ```
 
-   - Any line: **RED**. A failed test (cargo's `test result: FAILED`, a Playwright test), a compiler error (an error code, or a place in a `.rs` file) or a format finding **wins**: the batch is RED even when text that looks like a broken setup (a refused connection, a full disk, a missing tool) is in the same log or the other one. Quote these lines, and the names of the failed tests (`grep -nE "^test .* FAILED$|^---- " <W>-test.log | head -n 40`).
-   - No line: the failure is not shown to be the batch's (a broken setup: database, tools, disk, network, a missing target). STOP, quoting `tail -n 40` of each log whose command failed. `could not compile` alone, and `error[E0463]` (a crate or target that is not installed), are not a real failure.
+   - Any line: **RED**. A failed test (a Rust test's `test result: FAILED`, Bazel's `FAIL: //…` or `//… FAILED in` line, a Playwright test), a broken crate rule, a compiler error (an error code, or a place in a `.rs` file) or a format finding **wins**: the batch is RED even when text that looks like a broken setup (a refused connection, a full disk, a missing tool) is in the same log or the other one. Quote these lines, and the names of the failed tests (`grep -nE "^test .* FAILED$|^---- " <W>-test.log | head -n 40`).
+   - No line: the failure is not shown to be the batch's (a broken setup: database, tools, disk, network, a missing target). STOP, quoting `tail -n 40` of each log whose command failed. A `FAILED TO BUILD` or `Build did NOT complete successfully` line with no line of the grep, and `error[E0463]` (a crate or target that is not installed), are not a real failure.
 
 5. `git -C <W> status --porcelain --untracked-files=normal` must print nothing, and `git -C <W> rev-parse HEAD` must still print `<tip>`. Otherwise STOP.
 6. Push: `git -C <W> push origin HEAD:refs/heads/integration/<stamp>`. Refused: STOP.
@@ -257,7 +257,7 @@ For every other `fail` or `cancel` line:
 - Otherwise the number after `/actions/runs/` is `<run>`. Read its log as one command:
 
   ```sh
-  log=$(mktemp); if gh run view <run> --repo alandovskis/cityloom --log-failed > "$log"; then echo "== infrastructure"; grep -niE "The runner has received a shutdown signal|lost communication with the server|Operation timed out|Connection timed out|network timeout|spurious network error|ETIMEDOUT|ECONNRESET|(HTTP|status code:?|status:) *50[0-4]|50[0-4] (Internal Server Error|Bad Gateway|Service Unavailable|Gateway Time-?out)" "$log" | head -n 20; echo "== the batch"; grep -nE "test result: FAILED|panicked at|error\[E[0-9]+\]|could not compile|Diff in |Code style issues|AssertionError|FAILED \(|✘|Error: expect|[1-9][0-9]* (failed|flaky)" "$log" | head -n 20; else echo "log not read"; fi
+  log=$(mktemp); if gh run view <run> --repo alandovskis/cityloom --log-failed > "$log"; then echo "== infrastructure"; grep -niE "The runner has received a shutdown signal|lost communication with the server|Operation timed out|Connection timed out|network timeout|ETIMEDOUT|ECONNRESET|(HTTP|status code:?|status:) *50[0-4]|50[0-4] (Internal Server Error|Bad Gateway|Service Unavailable|Gateway Time-?out)" "$log" | head -n 20; echo "== the batch"; grep -nE "test result: FAILED|FAIL: //|the crate rules \(bazel/slices\.bzl\)|panicked at|error\[E[0-9]+\]|Compiling Rust .* failed|Diff in |Code style issues|AssertionError|FAILED \(|✘|Error: expect|[1-9][0-9]* (failed|flaky)" "$log" | head -n 20; else echo "log not read"; fi
   ```
 
   - It is an **infrastructure failure** only when all three hold: no line is under `== the batch`; at least one line is under `== infrastructure`; and that line says the runner was lost, or that fetching a tool, a crate, a package or an image timed out or got a registry's 5xx. So the log shows only an infrastructure error, with no failing test and no compiler message. A test that fails only sometimes is not infrastructure.
@@ -437,7 +437,7 @@ State left: branch alex/clm-12-… not deleted: BLOCKED: …
 A red batch (a PR with no issue is listed without one):
 
 ```
-Red: just test: test result: FAILED, test shared::ports::tests::reads_the_port
+Red: just test-host: test result: FAILED, test shared::ports::tests::reads_the_port
 Included: #48 <head> CLM-12 patch; #51 <head> minor
 Left out: #50, head moved: OPEN false main <sha>
 State left: integration PR #<B> closed, branch integration/<stamp> kept on origin

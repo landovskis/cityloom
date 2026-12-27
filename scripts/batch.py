@@ -149,7 +149,8 @@ def _resolve_version(repo: Path, path: str, stages: dict[int, tuple[str, str]]) 
     """A conflicting file merged with the product's version set aside, then given ours back. None when that is not
     enough: the file is not version.bzl, a side does not have it as a file with that version in one place, or something
     else conflicts."""
-    if path != ci_changes.VERSION_FILE or sorted(stages) != [1, 2, 3] or not all(m.startswith("100") for m, _ in stages.values()):
+    is_file = all(mode.startswith("100") for mode, _ in stages.values())
+    if path != ci_changes.VERSION_FILE or sorted(stages) != [1, 2, 3] or not is_file:
         return None
     versions: dict[int, str] = {}
     with tempfile.TemporaryDirectory() as folder:
