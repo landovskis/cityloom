@@ -342,3 +342,64 @@ fn an_ask_never_answered_does_not_stop_the_next_and_a_late_answer_does_not_undo_
     server.answer(2, given("s3", &facts(&area, &[36])));
     assert_eq!(morning(&vm), Some(12.0));
 }
+
+/// Two asks of a new page, to be answered in any order.
+fn two_asks(area: &Area) -> (TestPorts, Rc<OutOfOrder>, TransitVm) {
+    let mut t = world(area);
+    let server = Rc::new(OutOfOrder::default());
+    t.ports.transit = server.clone();
+    let vm = page(&t, area);
+    vm.refresh();
+    vm.refresh();
+    (t, server, vm)
+}
+
+#[test]
+fn an_earlier_answer_is_taken_when_a_later_ask_failed() {
+    let area = area();
+    let (_t, server, vm) = two_asks(&area);
+    server.answer(1, Err(()));
+    assert_eq!(vm.notice().as_deref(), Some(NONE));
+    server.answer(0, given("s1", &facts(&area, &[12])));
+    assert_eq!((morning(&vm), vm.notice()), (Some(4.0), None));
+}
+
+#[test]
+fn earlier_facts_do_not_return_after_a_later_answer_of_none() {
+    let area = area();
+    let (t, server, vm) = two_asks(&area);
+    server.answer(1, said(r#"{"available":false}"#));
+    server.answer(0, given("s1", &facts(&area, &[12])));
+    assert_eq!((morning(&vm), vm.notice().as_deref()), (None, Some(NONE)));
+    assert_eq!(t.storage.recall(&key(&area)), None);
+}
+
+#[test]
+fn a_body_that_is_none_of_the_three_answers_keeps_what_is_kept() {
+    let area = area();
+    let t = kept(&area);
+    let before = t.storage.recall(&key(&area));
+    for body in ["{}", r#"{"stamp":"s2"}"#, r#"{"unchanged":false}"#, r#"{"available":true}"#, r#"{"stamp":"s2","facts":{"streets":1}}"#] {
+        let vm = page(&t, &area);
+        vm.refresh();
+        assert!(t.transit.answer(said(body)));
+        assert_eq!((morning(&vm), vm.notice()), (Some(4.0), None), "{body}");
+        assert_eq!(t.storage.recall(&key(&area)), before, "{body}");
+    }
+}
+
+#[test]
+fn facts_that_come_later_clear_the_notice() {
+    let area = area();
+    for none in [said(r#"{"available":false}"#), Err(())] {
+        let t = world(&area);
+        let vm = page(&t, &area);
+        vm.refresh();
+        assert!(t.transit.answer(none));
+        assert_eq!(vm.notice().as_deref(), Some(NONE));
+        vm.refresh();
+        assert!(t.transit.answer(given("s1", &facts(&area, &[12]))));
+        assert_eq!((morning(&vm), vm.notice()), (Some(4.0), None));
+        assert_eq!(morning(&page(&t, &area)), Some(4.0), "kept");
+    }
+}
