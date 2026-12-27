@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 HAS_TEST = re.compile(r"^\s*#\[(?:(?:\w+::)*test\b|cfg\(test\b)", re.MULTILINE)
-RUST_RULES = re.compile(r'^load\(\s*"@rules_rust//rust[:/]', re.MULTILINE)
+RUST_RULES = re.compile(r'^load\(\s*"@{1,2}rules_rust//rust[:/]', re.MULTILINE)
 
 SHIPPED_HUBS = ["crates_server", "crates_web"]
 TEST_FEATURES = ["ssr", "testing"]

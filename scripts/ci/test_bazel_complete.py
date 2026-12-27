@@ -94,13 +94,10 @@ class Crates(unittest.TestCase):
         )
 
     def test_a_crate_that_loads_the_rust_rules_itself_fails(self) -> None:
-        build = 'load("@rules_rust//rust:defs.bzl", "rust_library")\n'
-        self.assertEqual(
-            self.crate(build, False),
-            [
-                "crates/cityloom_sync: BUILD.bazel loads rules_rust's rules, which the crate rules of bazel/slices.bzl do not see"
-            ],
-        )
+        fault = "BUILD.bazel loads rules_rust's rules, which the crate rules of bazel/slices.bzl do not see"
+        for repository in ["@rules_rust", "@@rules_rust"]:
+            build = f'load("{repository}//rust:defs.bzl", "rust_library")\n'
+            self.assertEqual(self.crate(build, False), [f"crates/cityloom_sync: {fault}"], repository)
 
     def test_the_manifest_s_mark_is_held_to_the_crate_rules_list(self) -> None:
         fault = "crates/cityloom_sync: `editor = true` in its Cargo.toml and EDITOR_CRATES of bazel/slices.bzl differ"
