@@ -6,14 +6,15 @@ sidebar_label: "Data model: server"
 # Data model: the server's database
 
 This page describes the Postgres schema that the server (`cityloom_api`) and the worker (`cityloom_worker`) share, as
-migrations `0001` to `0011` leave it (`crates/cityloom_store/migrations/`). Both run them at start-up, one at a time
+migrations `0001` to `0012` leave it (`crates/cityloom_store/migrations/`). Both run them at start-up, one at a time
 under a database lock. The paths below are relative to `crates/cityloom_store/` unless they name another crate. Where
 they and the database run is on [How CityLoom runs](./runtime.md); what the browser keeps is on
 [Data model: projects](./data-model-projects.md).
 
 ## The tables
 
-The database has twenty tables. Neither `users`, `areas` nor `transit_feed_versions` refers to another table.
+The database has twenty-one tables. None of `users`, `areas`, `transit_feed_versions` and `transit_facts` refers to
+another table.
 `identities`, `sessions`, `work` and `shares` refer to `users`, by the foreign key
 `user_id references users (id) on delete cascade`. The other thirteen, the transit schedule, refer to
 `transit_feed_versions` by `version_id`, also `on delete cascade`; they are drawn under
@@ -79,6 +80,13 @@ erDiagram
     integer importer
     timestamptz created_at
   }
+  transit_facts {
+    text area PK
+    text tile PK
+    text stamp
+    bytea facts "gzipped JSON"
+    timestamptz made_at
+  }
   transit_feed_versions {
     uuid id PK
     text feed_id "Transitland feed id"
@@ -140,7 +148,8 @@ Later migrations changed the tables of earlier ones:
 - `0008_work_standards_kind.sql` drops and adds `work_kind_check` again, adding the kind `standards`.
 
 `0009_areas.sql` makes `areas`, `0010_transit_feeds.sql` makes `transit_feed_versions` and `0011_transit_schedule.sql`
-makes the thirteen transit schedule tables; none changes an earlier table.
+makes the thirteen transit schedule tables, and `0012_transit_facts.sql` makes `transit_facts`; none of the four
+changes an earlier table.
 
 ## Keys and secrets
 
@@ -163,7 +172,7 @@ recomputes the identity lookups under a new `LOOKUP_KEY` (`src/db/rotate.rs`). T
 ## How each column is stored
 
 "Sealed" means AES-256-GCM under the person's data key, unless the row says otherwise. The row id in the associated
-data is given for each. Nothing of `areas`, `transit_feed_versions` or the transit schedule tables is sealed: it is
+data is given for each. Nothing of `areas`, `transit_feed_versions`, `transit_facts` or the transit schedule tables is sealed: it is
 public data, and holds nothing of a person's.
 
 | Table                     | Column                   | Stored as                                                                                    | Why                                                                                                                                                                                           |
@@ -287,6 +296,11 @@ public data, and holds nothing of a person's.
 | `transit_pattern_service` | `period`                 | In the clear                                                                                 | The period’s name, such as `weekday_midday`.                                                                                                                                                  |
 | `transit_pattern_service` | `trips`                  | In the clear                                                                                 | The departures from the first stop inside the period on the season’s sampled date.                                                                                                            |
 | `transit_pattern_service` | `buses_per_hour`         | In the clear                                                                                 | `trips` divided by the hours of the period.                                                                                                                                                   |
+| `transit_facts`           | `area`                   | In the clear                                                                                 | A metro id, or `at:<lat_e4>,<lon_e4>` for a kept area: with `tile`, the unit.                                                                                                                 |
+| `transit_facts`           | `tile`                   | In the clear                                                                                 | `<x>_<y>`, a metro's tile, or the date of a kept area's data.                                                                                                                                 |
+| `transit_facts`           | `stamp`                  | In the clear                                                                                 | Changes when the facts do.                                                                                                                                                                    |
+| `transit_facts`           | `facts`                  | In the clear, gzipped `UnitFacts` JSON                                                       | What the schedules say of the unit's streets and junctions.                                                                                                                                   |
+| `transit_facts`           | `made_at`                | In the clear                                                                                 | When the facts were last kept.                                                                                                                                                                |
 
 The `work` table's own comment gives the reason for its clear columns: the server matches and sorts on them, and they
 say nothing about the person by themselves.
@@ -409,6 +423,13 @@ erDiagram
   transit_feed_versions ||--o{ transit_pattern_service : "is read into"
 ```
 
+## Transit facts
+
+A row of `transit_facts` keeps what the transit schedules say of the streets and junctions of one unit (`src/facts.rs`,
+`src/db/facts.rs`): a metro's tile, or an area of `areas`, whose `area` is `at:<lat_e4>,<lon_e4>` and whose `tile` is the
+date of its data. Keeping a unit's facts again replaces them. It is made from public data only and refers to no other
+table, so a feed's purge leaves it.
+
 ## Share links
 
 A share link carries a token: 32 random bytes in base64url. The server never stores the token and never logs it. A
@@ -436,8 +457,8 @@ while the account's row is locked, over indexes that the markers do not grow.
 
 **Deleting an account** deletes its `users` row (`src/db.rs`, `delete_user`). The foreign keys remove the rest at
 once: every row of `identities`, `sessions`, `work` and `shares` of the account, the markers of its shares included. A
-link to one of its shares then answers `404 not-found`, as a link that never was. The `areas`, `transit_feed_versions` and transit schedule rows
-stay: they are no account's.
+link to one of its shares then answers `404 not-found`, as a link that never was. The `areas`, `transit_feed_versions`, `transit_facts` and
+transit schedule rows stay: they are no account's.
 
 **Turning storage off** (`set_storage`, in one transaction) records the choice, deletes every `work` row of the account
 and sets `work_rev` and `work_floor` back to 0. The account, its identities, its sessions and its shares stay. Turning

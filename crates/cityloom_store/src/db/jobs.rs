@@ -6,7 +6,8 @@ use time::OffsetDateTime;
 use super::unavailable;
 use crate::accounts::{RepoError, SessionPurge};
 
-/// The database for the jobs. `SharePurge` is in `db/share.rs`, `TransitRepo` in `db/transit.rs`.
+/// The database for the jobs. `SharePurge` is in `db/share.rs`, `TransitRepo` in `db/transit.rs`,
+/// `FactsRepo` in `db/facts.rs`.
 pub struct PgJobs {
     pub(super) pool: PgPool,
 }

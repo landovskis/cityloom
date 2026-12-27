@@ -5,6 +5,7 @@ pub mod area;
 pub mod clock;
 pub mod crypto;
 pub mod db;
+pub mod facts;
 pub mod share;
 pub mod shutdown;
 pub mod work;
