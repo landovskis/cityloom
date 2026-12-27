@@ -41,9 +41,10 @@ pub fn round_trips(project: &str, key: &str) -> bool {
     split_key(&wire_key(project, key)) == (project, key)
 }
 
-/// The pages that open inside a project: the map, the two editors, the timeline, the page that shares it, the one
+/// The pages that open inside a project: the map and its transit and cycling pages, the two editors, the timeline, the page that shares it, the one
 /// that compares the designs of a place and the one that presents it.
-pub const PROJECT_PAGES: [&str; 7] = ["map.html", "street.html", "intersection.html", "timeline.html", "share.html", "compare.html", "present.html"];
+pub const PROJECT_PAGES: [&str; 9] =
+    ["map.html", "transit.html", "cycling.html", "street.html", "intersection.html", "timeline.html", "share.html", "compare.html", "present.html"];
 
 /// What a page's address carries to open its project read-only: the design can be looked at, not changed. Nothing
 /// on a page adds it or takes it away (`link_in` keeps it on the links between a project's pages); the share link

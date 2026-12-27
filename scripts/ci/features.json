@@ -666,7 +666,7 @@
       "id": "shell.settings",
       "en": "Every page has the top bar, the settings menu (theme, units, region, keyboard shortcuts), the details panel and the notes tray",
       "fr-CA": "Chaque page a la barre du haut, le menu des réglages (thème, unités, région, raccourcis clavier), le panneau des détails et le tiroir des notes",
-      "pages": ["index.html", "about.html", "map.html", "street.html", "intersection.html", "account.html", "timeline.html", "share.html", "compare.html"],
+      "pages": ["index.html", "about.html", "map.html", "transit.html", "cycling.html", "street.html", "intersection.html", "account.html", "timeline.html", "share.html", "compare.html"],
       "owner": "crates/cityloom_shell/src/shell",
       "code": [
         "crates/cityloom_shell/src/shell/*.rs",
@@ -680,7 +680,7 @@
       "id": "shell.language",
       "en": "Every app page can be read in English or in Canadian French, and the choice is kept",
       "fr-CA": "Chaque page de l’application se lit en anglais ou en français canadien, et le choix est conservé",
-      "pages": ["index.html", "about.html", "map.html", "street.html", "intersection.html", "account.html", "timeline.html", "share.html", "compare.html", "present.html"],
+      "pages": ["index.html", "about.html", "map.html", "transit.html", "cycling.html", "street.html", "intersection.html", "account.html", "timeline.html", "share.html", "compare.html", "present.html"],
       "owner": "crates/cityloom_shared/src/shared",
       "code": [
         "crates/cityloom_editor/src/guard_sources.rs",
@@ -696,7 +696,7 @@
       "id": "shell.accessibility",
       "en": "Every page is usable by keyboard and screen reader, at any zoom and width, and its colours meet WCAG 2.2 AA",
       "fr-CA": "Chaque page s’utilise au clavier et avec un lecteur d’écran, à tout zoom et toute largeur, et ses couleurs respectent les WCAG 2.2 AA",
-      "pages": ["index.html", "about.html", "map.html", "street.html", "intersection.html", "account.html", "timeline.html", "share.html", "compare.html", "present.html"],
+      "pages": ["index.html", "about.html", "map.html", "transit.html", "cycling.html", "street.html", "intersection.html", "account.html", "timeline.html", "share.html", "compare.html", "present.html"],
       "owner": "crates/cityloom_shared/src/shared",
       "code": [
         "crates/cityloom_shared/src/shared/contrast.rs",

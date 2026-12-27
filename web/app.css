@@ -1887,6 +1887,71 @@ details.src ul {
 body.map-page {
   --lw: 0px;
 }
+/* The rail of the editor's categories on the map pages (`shell::CategoryRail`): under 900px a row along the foot of the
+   window, which the page scrolls behind and so ends on; wider, a card down the left of the map, under the top bar. */
+.category-rail {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  order: 5;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.category-rail a {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px;
+  border-radius: var(--r-ctl);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+}
+/* Under 900px a control the keyboard focuses scrolls clear of the rail along the foot, as of the bar at the top. */
+@media (max-width: 899px) {
+  html:has(.category-rail) {
+    scroll-padding-bottom: 64px;
+  }
+}
+.category-rail a:hover {
+  background: var(--fill);
+}
+.category-rail a[aria-current="page"] {
+  background: var(--accent-wash);
+  color: var(--accent);
+  font-weight: 700;
+}
+@media (min-width: 900px) {
+  /* What stands clear of a left panel stands clear of the rail: the map's scale and the status line. */
+  body.map-page {
+    --rail-w: 88px;
+    --lw: calc(var(--rail-w) + var(--pad));
+  }
+  .category-rail {
+    position: fixed;
+    top: calc(var(--pad) + var(--bar-h) + 12px);
+    bottom: auto;
+    left: var(--pad);
+    flex-direction: column;
+    width: var(--rail-w);
+    border-radius: var(--r-card);
+  }
+  .category-rail a {
+    flex: none;
+    min-height: 56px;
+    overflow-wrap: anywhere;
+  }
+}
 .map-go {
   margin: 4px 0;
 }

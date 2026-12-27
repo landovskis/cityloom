@@ -41,7 +41,7 @@
     { "paths": ["web/street.html", "web/app.js"], "specs": ["@street", "@cross"] },
     { "paths": ["web/editor.css", "web/tray.css"], "specs": ["@street", "@junction", "@cross"] },
     { "paths": ["web/intersection.html", "web/junction.js"], "specs": ["@junction", "@cross"] },
-    { "paths": ["web/map.html", "web/map.js", "web/report.js"], "specs": ["@map", "@presentation", "@cross"] },
+    { "paths": ["web/map.html", "web/transit.html", "web/cycling.html", "web/map.js", "web/report.js"], "specs": ["@map", "@presentation", "@cross"] },
     { "paths": ["web/mapcanvas.js", "web/vendor/**", "web/glyphs/**", "package.json", "package-lock.json"], "specs": ["@map", "@home", "@cross"] },
     { "paths": ["web/index.html", "web/home.js", "web/home.css", "web/about.html", "web/about.js", "web/about.css"], "specs": ["@home", "@cross"] },
     { "paths": ["web/account.html", "web/account.js", "web/account.css"], "specs": ["@account", "@cross"] },

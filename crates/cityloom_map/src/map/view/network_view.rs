@@ -12,7 +12,7 @@ use crate::shared::bind::Bound;
 
 type Vm = Bound<MapVm>;
 
-/// The line above the checks: how many findings there are in all.
+/// The line above the checks: how many findings the page's checks have.
 #[component]
 pub fn NetworkLead(vm: Rc<MapVm>) -> impl IntoView {
     let vm = Bound::new(vm);

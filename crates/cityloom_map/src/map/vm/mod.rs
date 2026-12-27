@@ -1028,7 +1028,8 @@ impl MapVm {
         self.i18n.tr(key, &Args::new().num("n", n as i64))
     }
 
-    /// The one line above the network checks: how many findings the page's checks have, and how many junctions could not be read.
+    /// The one line above the network checks: how many findings the page's checks have and, on a page that checks crossings,
+    /// how many junctions could not be read.
     pub fn network_lead(&self) -> String {
         if self.has_no_places() {
             return self.word("net-no-places");
@@ -1037,7 +1038,7 @@ impl MapVm {
         let checks = &self.tools.borrow().checks;
         let n = report.findings.iter().filter(|f| checks.contains(&f.rule)).count();
         let mut lead = if n == 0 { self.word("net-lead-none") } else { self.i18n.tr("net-lead", &Args::new().num("n", n as i64)) };
-        if report.unreadable > 0 {
+        if report.unreadable > 0 && checks.contains(&Check::Crossings) {
             lead.push(' ');
             lead.push_str(&self.i18n.tr("net-unreadable", &Args::new().num("n", report.unreadable as i64)));
         }
@@ -2725,6 +2726,14 @@ mod tests {
         assert!(vm.network_lead().ends_with("3 junctions could not be read, so their crossings are not checked."));
         vm.i18n().set(Locale::FrCa);
         assert!(vm.network_lead().contains("3 jonctions n’ont pas pu être lues"), "{}", vm.network_lead());
+    }
+
+    #[test]
+    fn a_page_without_the_crossings_check_says_nothing_of_the_junctions_that_could_not_be_read() {
+        let (vm, ..) = vm();
+        vm.set_tools(Tools::only(&[], &["cycling"], "map-page-title"));
+        *vm.network.borrow_mut() = Some((vm.view(), Rc::new(NetworkReport { findings: Vec::new(), unreadable: 3 })));
+        assert_eq!(vm.network_lead(), "The network checks found nothing across the streets and junctions.");
     }
 
     #[test]
