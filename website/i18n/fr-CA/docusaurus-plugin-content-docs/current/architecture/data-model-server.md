@@ -16,7 +16,7 @@ décrit dans [Fonctionnement de CityLoom](./runtime.md); ce que garde le navigat
 
 La base de données compte dix-neuf tables. Ni `users`, ni `areas`, ni `transit_feed_versions` ne renvoient à une autre
 table. `identities`, `sessions`, `work` et `shares` renvoient à `users`, par la clé étrangère
-`user_id references users (id) on delete cascade` : une suppression en cascade. Les douze autres, l’horaire de transport
+`user_id references users (id) on delete cascade` : une suppression en cascade. Les treize autres, l’horaire de transport
 en commun, renvoient à `transit_feed_versions` par `version_id`, aussi avec `on delete cascade`; elles sont dessinées
 sous [Les flux de transport en commun](#les-flux-de-transport-en-commun).
 
@@ -126,7 +126,8 @@ Les tables de l’horaire de transport en commun n’ont pas d’index hormis le
 `transit_patterns (version_id, pattern_id)`, `transit_pattern_stops (version_id, pattern_id, seq)`,
 `transit_pattern_timings (version_id, pattern_id, timing)`, `transit_services (version_id, service_id)`,
 `transit_service_dates (version_id, service_id, date)`, `transit_trips (version_id, trip_id)`,
-`transit_trip_headways (version_id, trip_id, start_s)` et `transit_pattern_service (version_id, pattern_id, period)`.
+`transit_trip_headways (version_id, trip_id, start_s)`, `transit_seasons (version_id, season)` et
+`transit_pattern_service (version_id, pattern_id, season, period)`.
 Aucune ne renvoie à une autre de ces tables.
 
 Des migrations ultérieures ont modifié les tables de migrations antérieures :
@@ -141,7 +142,7 @@ Des migrations ultérieures ont modifié les tables de migrations antérieures 
 - `0008_work_standards_kind.sql` supprime et ajoute de nouveau `work_kind_check`, en y ajoutant le genre `standards`.
 
 `0009_areas.sql` crée `areas`, `0010_transit_feeds.sql` crée `transit_feed_versions` et `0011_transit_schedule.sql` crée
-les douze tables de l’horaire de transport en commun; aucune ne modifie une table antérieure.
+les treize tables de l’horaire de transport en commun; aucune ne modifie une table antérieure.
 
 ## Clés et secrets
 
@@ -227,9 +228,6 @@ publiques, qui ne contiennent rien qui appartienne à une personne.
 | `transit_loads`           | `attempt_loader_version` | En clair                                                                                           | La version du lecteur qui a fait les essais inachevés; null dès qu’un chargement se termine.                                                                                                                              |
 | `transit_loads`           | `attempts`               | En clair                                                                                           | Le nombre d’essais de chargement de ce lecteur qui ne sont pas terminés.                                                                                                                                                  |
 | `transit_loads`           | `loaded_at`              | En clair                                                                                           | Le moment du chargement de l’horaire; null s’il n’a jamais été chargé.                                                                                                                                                    |
-| `transit_loads`           | `weekday_date`           | En clair                                                                                           | La date sur laquelle le service de semaine est compté; null quand le flux n’en a pas.                                                                                                                                     |
-| `transit_loads`           | `saturday_date`          | En clair                                                                                           | Comme `weekday_date`, pour le samedi.                                                                                                                                                                                     |
-| `transit_loads`           | `sunday_date`            | En clair                                                                                           | Comme `weekday_date`, pour le dimanche.                                                                                                                                                                                   |
 | `transit_loads`           | `failed_at`              | En clair                                                                                           | Le moment où le lecteur a refusé la version; null s’il ne l’a pas fait.                                                                                                                                                   |
 | `transit_loads`           | `error`                  | En clair                                                                                           | La raison du refus, d’au plus 512 octets. Elle peut citer une valeur du flux.                                                                                                                                             |
 | `transit_agencies`        | `version_id`             | En clair                                                                                           | La version conservée d’où vient la ligne.                                                                                                                                                                                 |
@@ -281,10 +279,18 @@ publiques, qui ne contiennent rien qui appartienne à une personne.
 | `transit_trip_headways`   | `start_s`                | En clair                                                                                           | Le début de la fenêtre, en secondes après minuit.                                                                                                                                                                         |
 | `transit_trip_headways`   | `end_s`                  | En clair                                                                                           | Sa fin, non comprise.                                                                                                                                                                                                     |
 | `transit_trip_headways`   | `headway_s`              | En clair                                                                                           | Les secondes entre les départs.                                                                                                                                                                                           |
+| `transit_seasons`         | `version_id`             | En clair                                                                                           | La version conservée d’où vient la ligne.                                                                                                                                                                                 |
+| `transit_seasons`         | `season`                 | En clair                                                                                           | Le numéro de la saison, à partir de 0 dans l’ordre de leur début.                                                                                                                                                         |
+| `transit_seasons`         | `start_date`             | En clair                                                                                           | Le lundi de sa première semaine, ou la première date de service du flux quand aucune saison n’a été trouvée.                                                                                                              |
+| `transit_seasons`         | `end_date`               | En clair                                                                                           | Le dimanche de sa dernière semaine, ou la dernière date de service du flux quand aucune saison n’a été trouvée.                                                                                                           |
+| `transit_seasons`         | `weekday_date`           | En clair                                                                                           | La date sur laquelle son service de semaine est compté; null quand elle n’en a pas.                                                                                                                                       |
+| `transit_seasons`         | `saturday_date`          | En clair                                                                                           | Comme `weekday_date`, pour le samedi.                                                                                                                                                                                     |
+| `transit_seasons`         | `sunday_date`            | En clair                                                                                           | Comme `weekday_date`, pour le dimanche.                                                                                                                                                                                   |
 | `transit_pattern_service` | `version_id`             | En clair                                                                                           | La version conservée d’où vient la ligne.                                                                                                                                                                                 |
 | `transit_pattern_service` | `pattern_id`             | En clair                                                                                           | La variante.                                                                                                                                                                                                              |
+| `transit_pattern_service` | `season`                 | En clair                                                                                           | La saison des départs, selon sa numérotation dans `transit_seasons`.                                                                                                                                                      |
 | `transit_pattern_service` | `period`                 | En clair                                                                                           | Le nom de la plage horaire, comme `weekday_midday`.                                                                                                                                                                       |
-| `transit_pattern_service` | `trips`                  | En clair                                                                                           | Les départs du premier arrêt pendant la plage horaire, à la date retenue.                                                                                                                                                 |
+| `transit_pattern_service` | `trips`                  | En clair                                                                                           | Les départs du premier arrêt pendant la plage horaire, à la date retenue pour la saison.                                                                                                                                  |
 | `transit_pattern_service` | `buses_per_hour`         | En clair                                                                                           | `trips` divisé par le nombre d’heures de la plage.                                                                                                                                                                        |
 
 Le commentaire de la table `work` donne la raison de ses colonnes en clair : le serveur fait la correspondance et trie
@@ -373,14 +379,24 @@ Le fichier est relu de la base de données 1 Mio à la fois dans un répertoire
 (`gtfs::transform`) et enregistré avec `COPY` en une seule transaction, qui supprime aussi l’horaire des versions plus
 anciennes du flux. Seules les lignes d’autobus sont lues. Le répertoire est ensuite supprimé.
 
-- **Les dates.** Pour la semaine, le samedi et le dimanche, les dates de ce genre (les mercredis pour la semaine) des 8
-  prochaines semaines qui ont un départ sont comparées, et celle qui a le nombre médian de départs est retenue (la
-  médiane supérieure d’un nombre pair, puis la plus tôt), de sorte qu’un jour férié est écarté. Un genre sans une telle
-  date prend les 8 premières dates semblables à partir de la première date de service du flux; un genre sans service n’a
-  ni date ni voyage.
+- **Les saisons.** Un flux peut contenir plusieurs horaires, comme celui d’automne et celui d’hiver, et le service est
+  compté pour chacun. Les semaines commencent le lundi et sont parcourues à partir de la plus tardive de la première date
+  de service du flux et du 365e jour avant la récupération, jusqu’à sa dernière date de service, au plus 156 semaines.
+  Une semaine est reconnue par les paires de parcours type et de début de voyage qui roulent son mercredi. Une semaine se
+  joint à celles qui la précèdent quand elle partage au moins 0,8 des paires de leur première semaine (l’indice de
+  Jaccard). Une suite d’au moins 4 semaines avec des voyages est une saison; une saison semblable à la précédente en fait
+  partie, de sorte que des semaines de congé entre les deux ne la coupent pas. Une saison dont la dernière semaine
+  précède celle de la récupération est écartée. Un flux auquel il ne reste aucune saison en a une seule, de tout ce qu’il
+  contient.
+- **Les dates.** Pour la semaine, le samedi et le dimanche, jusqu’à 8 dates de ce genre (les mercredis pour la semaine)
+  de la saison qui ont un départ sont comparées : celles à partir du jour de la récupération, puis les plus récentes
+  avant ce jour. Celle qui a le nombre médian de départs est retenue (la médiane supérieure d’un nombre pair, puis la
+  plus tôt), de sorte qu’un jour férié est écarté. Un genre sans service dans la saison n’a ni date ni voyage. La saison
+  unique d’un flux sans saison trouvée prend les dates des 8 prochaines semaines qui ont un départ ou, pour un genre qui
+  n’en a pas là, les 8 premières dates semblables à partir de la première date de service du flux.
 - **Le refus.** Un flux que le lecteur ne peut pas prendre (pas un zip, un fichier ou une colonne manquants, une valeur
   mal formée, ou une limite dépassée, comme 8 Gio décompressés pour l’ensemble des fichiers lus, 10 000 000 de points de
-  tracé sur l’ensemble des parcours types ou 1 000 000 d’arrêts sur l’ensemble des parcours types, qui empêchent un seul
+  tracé sur l’ensemble des parcours types, 1 000 000 d’arrêts sur l’ensemble des parcours types ou 1 000 000 de parcours types multipliés par les saisons, qui empêchent un seul
   flux de remplir la base de données) est consigné dans `transit_loads` avec `failed_at` et `error`, et le même lecteur
   ne le réessaie pas. La raison est journalisée sans caractères de contrôle avant d’être enregistrée. L’horaire qu’avait le flux reste, et
   une version chargée auparavant par un lecteur plus ancien garde `loaded_at`. Cet horaire disparaît avec sa version
@@ -404,6 +420,7 @@ erDiagram
   transit_feed_versions ||--o{ transit_service_dates : "lue en"
   transit_feed_versions ||--o{ transit_trips : "lue en"
   transit_feed_versions ||--o{ transit_trip_headways : "lue en"
+  transit_feed_versions ||--o{ transit_seasons : "lue en"
   transit_feed_versions ||--o{ transit_pattern_service : "lue en"
 ```
 

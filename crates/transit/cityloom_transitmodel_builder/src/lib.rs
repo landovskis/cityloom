@@ -13,6 +13,7 @@ pub mod days;
 pub mod gtfs;
 mod load;
 pub mod reqwest_api;
+mod seasons;
 pub mod spool;
 
 /// The largest feed kept; a bigger download is a failure of its feed.

@@ -15,7 +15,7 @@ they and the database run is on [How CityLoom runs](./runtime.md); what the brow
 
 The database has nineteen tables. Neither `users`, `areas` nor `transit_feed_versions` refers to another table.
 `identities`, `sessions`, `work` and `shares` refer to `users`, by the foreign key
-`user_id references users (id) on delete cascade`. The other twelve, the transit schedule, refer to
+`user_id references users (id) on delete cascade`. The other thirteen, the transit schedule, refer to
 `transit_feed_versions` by `version_id`, also `on delete cascade`; they are drawn under
 [Transit feeds](#transit-feeds).
 
@@ -124,8 +124,9 @@ The transit schedule tables have no index beyond their primary keys, which each 
 `transit_stops (version_id, stop_id)`, `transit_patterns (version_id, pattern_id)`,
 `transit_pattern_stops (version_id, pattern_id, seq)`, `transit_pattern_timings (version_id, pattern_id, timing)`,
 `transit_services (version_id, service_id)`, `transit_service_dates (version_id, service_id, date)`,
-`transit_trips (version_id, trip_id)`, `transit_trip_headways (version_id, trip_id, start_s)` and
-`transit_pattern_service (version_id, pattern_id, period)`. None refers to another of them.
+`transit_trips (version_id, trip_id)`, `transit_trip_headways (version_id, trip_id, start_s)`,
+`transit_seasons (version_id, season)` and
+`transit_pattern_service (version_id, pattern_id, season, period)`. None refers to another of them.
 
 Later migrations changed the tables of earlier ones:
 
@@ -139,7 +140,7 @@ Later migrations changed the tables of earlier ones:
 - `0008_work_standards_kind.sql` drops and adds `work_kind_check` again, adding the kind `standards`.
 
 `0009_areas.sql` makes `areas`, `0010_transit_feeds.sql` makes `transit_feed_versions` and `0011_transit_schedule.sql`
-makes the twelve transit schedule tables; none changes an earlier table.
+makes the thirteen transit schedule tables; none changes an earlier table.
 
 ## Keys and secrets
 
@@ -222,9 +223,6 @@ public data, and holds nothing of a person's.
 | `transit_loads`           | `attempt_loader_version` | In the clear                                                                                 | The version of the reader that made the unfinished tries; null once one finishes.                                                                                                             |
 | `transit_loads`           | `attempts`               | In the clear                                                                                 | How many tries at loading by that reader have not finished.                                                                                                                                   |
 | `transit_loads`           | `loaded_at`              | In the clear                                                                                 | When the schedule was loaded; null if it never was.                                                                                                                                           |
-| `transit_loads`           | `weekday_date`           | In the clear                                                                                 | The date weekday service is counted on; null when the feed has none.                                                                                                                          |
-| `transit_loads`           | `saturday_date`          | In the clear                                                                                 | As `weekday_date`, for Saturday.                                                                                                                                                              |
-| `transit_loads`           | `sunday_date`            | In the clear                                                                                 | As `weekday_date`, for Sunday.                                                                                                                                                                |
 | `transit_loads`           | `failed_at`              | In the clear                                                                                 | When the reader refused the version; null if it did not.                                                                                                                                      |
 | `transit_loads`           | `error`                  | In the clear                                                                                 | The reason for the refusal, at most 512 bytes. It may quote a value of the feed.                                                                                                              |
 | `transit_agencies`        | `version_id`             | In the clear                                                                                 | The kept version the row was read from.                                                                                                                                                       |
@@ -276,10 +274,18 @@ public data, and holds nothing of a person's.
 | `transit_trip_headways`   | `start_s`                | In the clear                                                                                 | The window’s start, in seconds after midnight.                                                                                                                                                |
 | `transit_trip_headways`   | `end_s`                  | In the clear                                                                                 | Its end, not included.                                                                                                                                                                        |
 | `transit_trip_headways`   | `headway_s`              | In the clear                                                                                 | The seconds between departures.                                                                                                                                                               |
+| `transit_seasons`         | `version_id`             | In the clear                                                                                 | The kept version the row was read from.                                                                                                                                                       |
+| `transit_seasons`         | `season`                 | In the clear                                                                                 | The season’s number, from 0 in the order of their start.                                                                                                                                      |
+| `transit_seasons`         | `start_date`             | In the clear                                                                                 | The Monday of its first week, or the feed’s first date of service when no season was found.                                                                                                   |
+| `transit_seasons`         | `end_date`               | In the clear                                                                                 | The Sunday of its last week, or the feed’s last date of service when no season was found.                                                                                                     |
+| `transit_seasons`         | `weekday_date`           | In the clear                                                                                 | The date its weekday service is counted on; null when it has none.                                                                                                                            |
+| `transit_seasons`         | `saturday_date`          | In the clear                                                                                 | As `weekday_date`, for Saturday.                                                                                                                                                              |
+| `transit_seasons`         | `sunday_date`            | In the clear                                                                                 | As `weekday_date`, for Sunday.                                                                                                                                                                |
 | `transit_pattern_service` | `version_id`             | In the clear                                                                                 | The kept version the row was read from.                                                                                                                                                       |
 | `transit_pattern_service` | `pattern_id`             | In the clear                                                                                 | The pattern.                                                                                                                                                                                  |
+| `transit_pattern_service` | `season`                 | In the clear                                                                                 | The season the departures are of, as `transit_seasons` numbers it.                                                                                                                            |
 | `transit_pattern_service` | `period`                 | In the clear                                                                                 | The period’s name, such as `weekday_midday`.                                                                                                                                                  |
-| `transit_pattern_service` | `trips`                  | In the clear                                                                                 | The departures from the first stop inside the period on the sampled date.                                                                                                                     |
+| `transit_pattern_service` | `trips`                  | In the clear                                                                                 | The departures from the first stop inside the period on the season’s sampled date.                                                                                                            |
 | `transit_pattern_service` | `buses_per_hour`         | In the clear                                                                                 | `trips` divided by the hours of the period.                                                                                                                                                   |
 
 The `work` table's own comment gives the reason for its clear columns: the server matches and sorts on them, and they
@@ -358,13 +364,22 @@ The file is read back from the database 1 MiB at a time into a temporary directo
 (`gtfs::transform`) and saved with `COPY` in one transaction, which also deletes the schedule of the feed's older
 versions. Only bus routes are read. The directory is removed afterwards.
 
-- **Dates.** For each of weekday, Saturday and Sunday, the dates of that kind (Wednesdays for weekdays) of the next 8
-  weeks that have a departure are compared, and the one with the median number of departures is used (the upper median
-  of an even count, then the earliest), so that a holiday is passed over. A kind with no such date uses the first 8 such
-  dates from the feed's first date of service; a kind with no service has no date and no trips.
+- **Seasons.** A feed may hold several timetables, such as a fall one and a winter one, and service is counted for each.
+  Weeks start on Monday, and are looked through from the later of the feed's first date of service and 365 days before
+  the fetch, to its last date of service, at most 156 weeks. A week is known by the pairs of pattern and trip start that
+  run on its Wednesday. A week joins the weeks before it when it shares at least 0.8 of their first week's pairs (the
+  Jaccard index). A run of 4 weeks or more with trips is a season; a season like the one before it is part of it, so
+  that holiday weeks between them do not split it. A season whose last week is before the week of the fetch is dropped.
+  A feed with no season left has one, of all it has.
+- **Dates.** For each of weekday, Saturday and Sunday, up to 8 dates of that kind (Wednesdays for weekdays) of the season
+  that have a departure are compared: those from the day of the fetch, then the latest before it. The one with the
+  median number of departures is used (the upper median of an even count, then the earliest), so that a holiday is passed
+  over. A kind with no service in the season has no date and no trips. The one season of a feed with none found takes the
+  dates of the next 8 weeks that have a departure, or, for a kind with none there, the first 8 such dates from the feed's
+  first date of service.
 - **Refusal.** A feed the reader cannot take (not a zip, a missing file or column, a malformed value, or over a limit,
-  such as 8 GiB unpacked over the files read, 10,000,000 shape points over all patterns or 1,000,000 pattern stops over
-  all patterns, which keep one feed from filling the database) is recorded in `transit_loads` with `failed_at` and
+  such as 8 GiB unpacked over the files read, 10,000,000 shape points over all patterns, 1,000,000 pattern stops over all
+  patterns or 1,000,000 patterns times seasons, which keep one feed from filling the database) is recorded in `transit_loads` with `failed_at` and
   `error`, and is not tried again by the same reader. The reason is logged without control characters before it is
   saved. The schedule the feed had stays, and a version loaded before by an older reader keeps
   `loaded_at`. That schedule goes with its version when the purge drops it, 24 months after it was fetched.
@@ -386,6 +401,7 @@ erDiagram
   transit_feed_versions ||--o{ transit_service_dates : "is read into"
   transit_feed_versions ||--o{ transit_trips : "is read into"
   transit_feed_versions ||--o{ transit_trip_headways : "is read into"
+  transit_feed_versions ||--o{ transit_seasons : "is read into"
   transit_feed_versions ||--o{ transit_pattern_service : "is read into"
 ```
 

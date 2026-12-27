@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use time::{Date, OffsetDateTime};
 
 pub mod schedule;
-pub use schedule::{Agency, DayKind, Headway, Period, Route, SampledDates, ServiceDay, ServicePattern, Stop, Timing, TransitNetwork, Trip, Weekly};
+pub use schedule::{Agency, DayKind, Headway, Period, Route, SampledDates, Season, ServiceDay, ServicePattern, Stop, Timing, TransitNetwork, Trip, Weekly};
 
 /// A chosen feed: its Transitland feed id and the agency's download address.
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]

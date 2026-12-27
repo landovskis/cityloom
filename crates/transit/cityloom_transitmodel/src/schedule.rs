@@ -35,8 +35,9 @@ pub struct ServicePattern {
     pub stops: Vec<Arc<str>>,
     /// One list, shared by the patterns that follow the same shape.
     pub shape: Arc<[(f64, f64)]>,
-    /// The departures from the first stop inside each period on its sampled date, in `Period::ALL` order.
-    pub departures: [u32; 6],
+    /// For each of the network's seasons, in their order, the departures from the first stop inside each period on the
+    /// season's sampled date, in `Period::ALL` order.
+    pub departures: Vec<[u32; 6]>,
     /// Each timing of the trips, once, in the order of their first use by the trips in id order, whatever their
     /// service.
     pub timings: Vec<Timing>,
@@ -119,10 +120,19 @@ pub struct TransitNetwork {
     pub agencies: Vec<Agency>,
     pub routes: Vec<Route>,
     pub stops: Vec<Stop>,
+    /// The feed's scheduled seasons, sorted by start; at least one.
+    pub seasons: Vec<Season>,
+}
+
+/// A stretch of weeks with much the same timetable, and the dates its service is counted on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Season {
+    pub start: Date,
+    pub end: Date,
     pub dates: SampledDates,
 }
 
-/// The date each kind of day is counted on; `None` for a kind the feed has no service on.
+/// The date each kind of day is counted on; `None` for a kind with no service there.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SampledDates {
     pub weekday: Option<Date>,

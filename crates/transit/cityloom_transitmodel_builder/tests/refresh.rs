@@ -425,7 +425,8 @@ async fn a_new_version_is_loaded() {
     let network = repo.schedule(&f.id, "v1");
     assert_eq!(network.routes.iter().map(|route| route.id.as_str()).collect::<Vec<_>>(), ["R1"]);
     assert_eq!(network.feeds, std::slice::from_ref(&f));
-    assert_eq!(network.dates.weekday, Some(time::macros::date!(2026 - 12 - 30)), "counted from the day of the run");
+    // The one Wednesday left from the day of the run, and the seven before it: the earliest of equals.
+    assert_eq!(network.seasons[0].dates.weekday, Some(time::macros::date!(2026 - 11 - 11)), "counted from the day of the run");
     let (by, at, _) = repo.load(&f.id, "v1").unwrap();
     assert_eq!((by, at), (LOADER_VERSION, now()));
     assert_scratch_removed(&repo);

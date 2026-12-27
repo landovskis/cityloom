@@ -1,5 +1,5 @@
 //! Turns a GTFS feed (a zip on disk) into its transit network: the bus routes, their service patterns, service days
-//! and trips, the stops and the departures of each period. The zip is read as a stream and `stop_times.txt` is split
+//! and trips, the stops, the scheduled seasons and the departures of each period in each. The zip is read as a stream and `stop_times.txt` is split
 //! into bucket files by trip, of which one at a time is held. Memory grows with the trips, stops, shapes, service dates,
 //! frequencies and patterns, with each pattern's distinct timings times its stops (all the rows of `stop_times.txt`
 //! when no two trips keep the same time) and with one bucket; [`Limits`] bounds what a feed can ask for. It blocks, so
@@ -9,7 +9,7 @@ use std::path::Path;
 use cityloom_transitmodel::{Feed, TransitNetwork};
 use time::Date;
 
-use crate::days::sample_dates;
+use crate::seasons::seasons;
 
 mod patterns;
 mod read;
@@ -66,8 +66,10 @@ pub struct Limits {
     pub pattern_shape_points: usize,
     /// The stops of all the patterns, a stop counted once for each time a pattern calls there.
     pub pattern_stops: usize,
-    /// The services of the kept trips; choosing the dates looks at each on up to 1,584 dates.
+    /// The services of the kept trips; choosing the seasons and their dates looks at each on up to 1,740 dates.
     pub services: usize,
+    /// The patterns times the seasons: each keeps its departures of each period.
+    pub pattern_seasons: usize,
 }
 
 impl Default for Limits {
@@ -82,6 +84,7 @@ impl Default for Limits {
             services: 100_000,
             pattern_shape_points: 10_000_000,
             pattern_stops: 1_000_000,
+            pattern_seasons: 1_000_000,
         }
     }
 }
@@ -91,8 +94,8 @@ pub fn transform(zip: &Path, scratch: &Path, from: Date, feed: &Feed) -> Result<
     transform_within(zip, scratch, from, feed, &Limits::default())
 }
 
-/// The transit network of `feed`, read from its file at `zip`, with service counted on dates chosen from `from`, the day
-/// the feed was fetched. The files written under the directory `scratch` are removed before it returns; the same zip and
+/// The transit network of `feed`, read from its file at `zip`, with service counted on dates of each of its seasons,
+/// chosen from `from`, the day the feed was fetched. The files written under the directory `scratch` are removed before it returns; the same zip and
 /// date always give the same network.
 pub fn transform_within(zip: &Path, scratch: &Path, from: Date, feed: &Feed, limits: &Limits) -> Result<TransitNetwork, GtfsError> {
     // Every event of this transform names its feed.
@@ -112,7 +115,8 @@ pub fn transform_within(zip: &Path, scratch: &Path, from: Date, feed: &Feed, lim
     let shapes = read::shapes(&mut zip, &shape_ids, &folded.used_shapes())?;
     folded.check_size(&shapes, limits)?;
     let stops = read::used_stops(&stops, &folded.used_stops())?;
-    let dates = sample_dates(&calendar, &folded.departures_by_service(&trips.services), from);
-    folded.put_under(&mut routes, &trips.services, &stops, &shapes, &calendar, dates)?;
-    Ok(TransitNetwork { feeds: vec![feed.clone()], agencies, routes, stops: stops.into_values().collect(), dates })
+    let seasons = seasons(&calendar, &folded.departures_by_service(&trips.services), &folded.pairs_by_service(&trips.services), from);
+    folded.check_seasons(seasons.len(), limits)?;
+    folded.put_under(&mut routes, &trips.services, &stops, &shapes, &calendar, &seasons)?;
+    Ok(TransitNetwork { feeds: vec![feed.clone()], agencies, routes, stops: stops.into_values().collect(), seasons })
 }

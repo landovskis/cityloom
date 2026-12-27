@@ -4,7 +4,7 @@ mod support;
 use std::io::Write;
 
 use cityloom_transitmodel::schedule::{ServiceDay, ServicePattern, Stop, TransitNetwork, Weekly};
-use cityloom_transitmodel::{Agency, Headway, Period, Route, Trip};
+use cityloom_transitmodel::{Agency, Headway, Period, Route, SampledDates, Season, Trip};
 use cityloom_transitmodel_builder::gtfs::{self, GtfsError, Limits};
 use support::{CAL, Files, H, MONDAY, feed, hms, left_in, transform_bytes};
 use time::Date;
@@ -35,9 +35,21 @@ fn trip_ids(pattern: &ServicePattern) -> Vec<&str> {
     trips(pattern).into_iter().map(|trip| trip.id.as_str()).collect()
 }
 
+/// The dates of the only season.
+fn dates(network: &TransitNetwork) -> SampledDates {
+    assert_eq!(network.seasons.len(), 1, "one season: {:?}", network.seasons);
+    network.seasons[0].dates
+}
+
+/// The departures of a pattern of a feed of one season.
+fn departures(pattern: &ServicePattern) -> [u32; 6] {
+    assert_eq!(pattern.departures.len(), 1, "one season: {:?}", pattern.departures);
+    pattern.departures[0]
+}
+
 fn rate(pattern: &ServicePattern, period: Period) -> f64 {
     let index = Period::ALL.iter().position(|&p| p == period).expect("a period");
-    period.buses_per_hour(pattern.departures[index])
+    period.buses_per_hour(departures(pattern)[index])
 }
 
 /// The seconds from the departure at one stop to the arrival at a later one, both by position in the pattern.
@@ -154,14 +166,14 @@ fn calendar_start_and_end_dates_limit_service() {
     files.set("calendar.txt", &format!("{CAL}WK,1,1,1,1,1,0,0,20260201,20261231\n"));
     files.ab("WK", "T1", 8 * H);
     let feed = files.network();
-    assert_eq!(feed.dates.weekday, Some(date!(2026 - 02 - 04)), "the Wednesdays before the start date are passed over");
+    assert_eq!(dates(&feed).weekday, Some(date!(2026 - 02 - 04)), "the Wednesdays before the start date are passed over");
     assert_close(rate(only_pattern(&feed), Period::WeekdayMorningPeak), 1.0 / 3.0, "after the start date");
 
     let mut ended = Files::new();
     ended.set("calendar.txt", &format!("{CAL}WK,1,1,1,1,1,0,0,20260101,20260106\n"));
     ended.ab("WK", "T1", 8 * H);
     let feed = ended.network();
-    assert_eq!(feed.dates.weekday, None, "no Wednesday has service");
+    assert_eq!(dates(&feed).weekday, None, "no Wednesday has service");
     assert_close(rate(only_pattern(&feed), Period::WeekdayMorningPeak), 0.0, "the service ended on the Tuesday");
 }
 
@@ -171,7 +183,7 @@ fn calendar_dates_add_and_remove_service() {
     files.set("calendar_dates.txt", "service_id,date,exception_type\nWK,20260107,2\nEX,20260107,1\n");
     files.ab("WK", "W1", 8 * H).ab("EX", "E1", 8 * H).ab("EX", "E2", 7 * H);
     let feed = files.network();
-    assert_eq!(feed.dates.weekday, Some(date!(2026 - 01 - 14)), "the unusual Wednesday is passed over");
+    assert_eq!(dates(&feed).weekday, Some(date!(2026 - 01 - 14)), "the unusual Wednesday is passed over");
     assert_close(rate(only_pattern(&feed), Period::WeekdayMorningPeak), 1.0 / 3.0, "an ordinary week");
     // With the service ending on the 7th, that Wednesday is the only one.
     files.set("calendar.txt", &format!("{CAL}WK,1,1,1,1,1,0,0,20260101,20260107\n"));
@@ -185,7 +197,7 @@ fn calendar_dates_add_and_remove_service() {
     let feed = only_dates.network();
     assert_close(rate(only_pattern(&feed), Period::WeekdayMorningPeak), 1.0 / 3.0, "added by a date alone");
     let later = only_dates.network_from(date!(2026 - 01 - 12));
-    assert_eq!(later.dates.weekday, Some(date!(2026 - 01 - 07)), "no later date: the feed's own is used");
+    assert_eq!(dates(&later).weekday, Some(date!(2026 - 01 - 07)), "no later date: the feed's own is used");
     assert_close(rate(only_pattern(&later), Period::WeekdayMorningPeak), 1.0 / 3.0, "the feed's own date");
 }
 
@@ -330,7 +342,7 @@ fn rows_of_a_trip_may_be_spread_and_unordered() {
     lines[1..].reverse();
     files.set("stop_times.txt", &(lines.join("\n") + "\n"));
     assert_eq!(files.network(), sorted);
-    assert_eq!(only_pattern(&sorted).departures[0], 100);
+    assert_eq!(departures(only_pattern(&sorted))[0], 100);
 }
 
 #[test]
@@ -923,9 +935,11 @@ fn a_headway_trip_weighs_as_its_departures_when_the_dates_are_chosen() {
         exceptions.push_str(&format!("WK,{date},2\n{service},{date},1\n"));
     }
     files.set("calendar_dates.txt", &exceptions);
+    // No timetable lasts four weeks, so the feed has one season, sampled from the day of the fetch.
+    files.set("calendar.txt", &format!("{CAL}WK,1,1,1,1,1,0,0,20260101,20260225\n"));
     // Of eight Wednesdays, three run 24, three 10 and two 2: the upper median is 10. Counted as one departure, H1 would
     // make it 2.
-    assert_eq!(files.network().dates.weekday, Some(date!(2026 - 01 - 28)));
+    assert_eq!(dates(&files.network()).weekday, Some(date!(2026 - 01 - 28)));
 }
 
 /// The smallest [`Limits::kept_bytes`] the feed is read under.
@@ -1026,7 +1040,176 @@ fn more_departures_in_a_period_than_can_be_kept_are_refused() {
     // A departure a second from each of 25,000 times before 07:00: 54,000 of each are inside Saturday's period.
     let windows = |trip: &str| (0..25_000).map(|from| format!("{trip},{},100:00:00,1\n", hms(from))).collect::<String>();
     files.set("frequencies.txt", &format!("{FREQUENCIES}{}", windows("T1")));
-    assert_eq!(only_pattern(&files.network()).departures[4], 1_350_000_001, "and T2's own departure");
+    assert_eq!(departures(only_pattern(&files.network()))[4], 1_350_000_001, "and T2's own departure");
     files.append("frequencies.txt", &windows("T2"));
     assert_eq!(files.result().err(), Some(GtfsError::Malformed { file: "frequencies.txt".into() }));
+}
+
+/// The network's seasons as `(start, end, weekday date)`.
+fn seasons(network: &TransitNetwork) -> Vec<(Date, Date, Option<Date>)> {
+    network.seasons.iter().map(|&Season { start, end, dates }| (start, end, dates.weekday)).collect()
+}
+
+/// Weekday services of `(id, first date, last date)` as `calendar.txt`.
+fn weekday_calendar(services: &[(&str, &str, &str)]) -> String {
+    services.iter().fold(String::from(CAL), |rows, (id, start, end)| rows + &format!("{id},1,1,1,1,1,0,0,{start},{end}\n"))
+}
+
+#[test]
+fn two_timetables_give_two_seasons_with_their_own_dates_and_departures() {
+    let mut files = Files::new();
+    files.set("calendar.txt", &weekday_calendar(&[("FALL", "20260105", "20260301"), ("WINTER", "20260302", "20260426")]));
+    files.ab("FALL", "F1", 8 * H).ab("WINTER", "W1", 9 * H).ab("WINTER", "W2", 10 * H);
+    let network = files.network();
+    assert_eq!(
+        seasons(&network),
+        [
+            (date!(2026 - 01 - 05), date!(2026 - 03 - 01), Some(date!(2026 - 01 - 07))),
+            (date!(2026 - 03 - 02), date!(2026 - 04 - 26), Some(date!(2026 - 03 - 04))),
+        ]
+    );
+    assert_eq!(only_pattern(&network).departures, [[1, 0, 0, 0, 0, 0], [0, 2, 0, 0, 0, 0]]);
+}
+
+/// `WK` but for the Wednesdays `holidays`, when `HOL` runs instead.
+fn holidays(files: &mut Files, holidays: &[&str]) {
+    let rows = holidays.iter().map(|date| format!("WK,{date},2\nHOL,{date},1\n")).collect::<String>();
+    files.set("calendar_dates.txt", &format!("service_id,date,exception_type\n{rows}"));
+    files.ab("HOL", "H1", 12 * H).ab("HOL", "H2", 13 * H);
+}
+
+#[test]
+fn two_holiday_weeks_inside_a_season_do_not_split_it() {
+    let mut files = Files::new();
+    files.set("calendar.txt", &weekday_calendar(&[("WK", "20260105", "20260315")]));
+    files.ab("WK", "T1", 8 * H);
+    holidays(&mut files, &["20260204", "20260211"]);
+    assert_eq!(seasons(&files.network()), [(date!(2026 - 01 - 05), date!(2026 - 03 - 15), Some(date!(2026 - 01 - 07)))]);
+}
+
+#[test]
+fn a_short_tail_of_the_old_season_is_kept_and_sampled_from_its_regular_weeks() {
+    let mut files = Files::new();
+    files.set("calendar.txt", &weekday_calendar(&[("WK", "20251103", "20260201"), ("NEW", "20260202", "20260426")]));
+    files.ab("WK", "T1", 8 * H).ab("NEW", "N1", 9 * H);
+    // A holiday week a month before the fetch, which has two weeks of the old season left.
+    holidays(&mut files, &["20251224"]);
+    let network = files.network_from(date!(2026 - 01 - 19));
+    assert_eq!(
+        seasons(&network),
+        [
+            (date!(2025 - 11 - 03), date!(2026 - 02 - 01), Some(date!(2025 - 12 - 10))),
+            (date!(2026 - 02 - 02), date!(2026 - 04 - 26), Some(date!(2026 - 02 - 04))),
+        ]
+    );
+    assert_eq!(only_pattern(&network).departures, [[1, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0]]);
+}
+
+#[test]
+fn a_season_that_ended_before_the_week_of_the_fetch_is_dropped() {
+    let mut files = Files::new();
+    files.set("calendar.txt", &weekday_calendar(&[("OLD", "20251006", "20260104"), ("NEW", "20260105", "20260329")]));
+    files.ab("OLD", "O1", 8 * H).ab("NEW", "N1", 9 * H);
+    let network = files.network_from(date!(2026 - 01 - 07));
+    assert_eq!(seasons(&network), [(date!(2026 - 01 - 05), date!(2026 - 03 - 29), Some(date!(2026 - 01 - 07)))]);
+    assert_eq!(departures(only_pattern(&network)), [0, 1, 0, 0, 0, 0]);
+}
+
+#[test]
+fn a_feed_with_no_run_of_four_weeks_has_one_season_of_all_it_has() {
+    let mut files = Files::new();
+    files.set("calendar.txt", &weekday_calendar(&[("WK", "20260107", "20260125")]));
+    files.ab("WK", "T1", 8 * H);
+    assert_eq!(seasons(&files.network()), [(date!(2026 - 01 - 07), date!(2026 - 01 - 25), Some(date!(2026 - 01 - 07)))]);
+}
+
+#[test]
+fn a_feed_of_a_service_id_per_date_is_grouped_by_its_trips() {
+    let mut files = Files::new();
+    files.without("calendar.txt");
+    let mut rows = String::from("service_id,date,exception_type\n");
+    let mut wednesday = date!(2026 - 01 - 07);
+    for week in 0..12 {
+        let (year, month, day) = wednesday.to_calendar_date();
+        rows.push_str(&format!("D{week},{year}{:02}{day:02},1\n", u8::from(month)));
+        files.ab(&format!("D{week}"), &format!("T{week}"), if week < 6 { 8 * H } else { 9 * H });
+        wednesday += time::Duration::weeks(1);
+    }
+    files.set("calendar_dates.txt", &rows);
+    assert_eq!(
+        seasons(&files.network()),
+        [
+            (date!(2026 - 01 - 05), date!(2026 - 02 - 15), Some(date!(2026 - 01 - 07))),
+            (date!(2026 - 02 - 16), date!(2026 - 03 - 29), Some(date!(2026 - 02 - 18))),
+        ]
+    );
+}
+
+#[test]
+fn weeks_that_share_four_trips_in_five_are_one_season() {
+    let build = |extra: u32| {
+        let mut files = Files::new();
+        files.set("calendar.txt", &format!("{}MORE,1,1,1,1,1,0,0,20260302,20260426\n", weekday_calendar(&[("WK", "20260105", "20260426")])));
+        for i in 0..4 {
+            files.ab("WK", &format!("T{i}"), (8 + i) * H);
+        }
+        for i in 0..extra {
+            files.ab("MORE", &format!("M{i}"), (14 + i) * H);
+        }
+        files.network().seasons.len()
+    };
+    assert_eq!(build(1), 1);
+    assert_eq!(build(2), 2);
+}
+
+#[test]
+fn every_season_is_held_to_what_can_be_kept() {
+    let mut files = Files::new();
+    files.set("calendar.txt", &weekday_calendar(&[("FALL", "20260105", "20260301"), ("WINTER", "20260302", "20260426")]));
+    // Saturdays of the second season alone.
+    files.append("calendar.txt", "SA,0,0,0,0,0,1,0,20260302,20260426\n");
+    files.ab("FALL", "F1", 8 * H).ab("WINTER", "W1", 9 * H).ab("SA", "T1", 8 * H).ab("SA", "T2", 8 * H);
+    let windows = |trip: &str| (0..25_000).map(|from| format!("{trip},{},100:00:00,1\n", hms(from))).collect::<String>();
+    files.set("frequencies.txt", &format!("{FREQUENCIES}{}", windows("T1")));
+    assert_eq!(files.network().seasons.len(), 2);
+    files.append("frequencies.txt", &windows("T2"));
+    assert_eq!(files.result().err(), Some(GtfsError::Malformed { file: "frequencies.txt".into() }));
+}
+
+#[test]
+fn the_seasons_of_all_the_patterns_are_limited() {
+    let mut files = Files::new();
+    files.set("calendar.txt", &weekday_calendar(&[("FALL", "20260105", "20260301"), ("WINTER", "20260302", "20260426")]));
+    files.ab("FALL", "F1", 8 * H).ab("WINTER", "W1", 9 * H);
+    files.trip("FALL", "F2", 1, &[("B", 8 * H), ("A", 9 * H)]);
+    let exact = Limits { pattern_seasons: 4, ..Limits::default() };
+    assert!(within(&files, &exact).is_ok());
+    assert_eq!(within(&files, &Limits { pattern_seasons: 3, ..exact }).err(), too_large("calendar.txt"));
+    assert_eq!(Limits::default().pattern_seasons, 1_000_000);
+}
+
+#[test]
+fn four_weeks_make_a_season_and_it_is_kept_in_the_week_it_ends() {
+    let mut files = Files::new();
+    files.set("calendar.txt", &weekday_calendar(&[("FOUR", "20260105", "20260201"), ("NEXT", "20260202", "20260329")]));
+    files.ab("FOUR", "F1", 8 * H).ab("NEXT", "N1", 9 * H);
+    let first = (date!(2026 - 01 - 05), date!(2026 - 02 - 01));
+    // Fetched on the last day of the first season's last week, then the day after.
+    let of = |from| seasons(&files.network_from(from)).into_iter().map(|(start, end, _)| (start, end)).collect::<Vec<_>>();
+    assert_eq!(of(date!(2026 - 02 - 01)), [first, (date!(2026 - 02 - 02), date!(2026 - 03 - 29))]);
+    assert_eq!(of(date!(2026 - 02 - 02)), [(date!(2026 - 02 - 02), date!(2026 - 03 - 29))]);
+}
+
+#[test]
+fn weeks_are_compared_past_sixty_four_trips_and_services() {
+    let mut files = Files::new();
+    let ids: Vec<String> = (0..70).map(|i| format!("S{i:02}")).collect();
+    let services: Vec<(&str, &str, &str)> =
+        ids.iter().enumerate().map(|(i, id)| if i < 35 { (id.as_str(), "20260105", "20260301") } else { (id.as_str(), "20260302", "20260426") }).collect();
+    files.set("calendar.txt", &weekday_calendar(&services));
+    for (i, id) in ids.iter().enumerate() {
+        // Two trips each, all at their own times: 140 pairs.
+        files.ab(id, &format!("A{i}"), 5 * H + 60 * i as u32).ab(id, &format!("B{i}"), 12 * H + 60 * i as u32);
+    }
+    assert_eq!(files.network().seasons.len(), 2);
 }

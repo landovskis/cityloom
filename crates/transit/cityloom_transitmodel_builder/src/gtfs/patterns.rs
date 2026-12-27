@@ -6,7 +6,7 @@ use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use cityloom_transitmodel::{DayKind, Headway, Period, Route, SampledDates, ServiceDay, ServicePattern, Stop, Timing, Trip};
+use cityloom_transitmodel::{DayKind, Headway, Period, Route, Season, ServiceDay, ServicePattern, Stop, Timing, Trip};
 
 use super::read::{Trips, too_large};
 use super::{GtfsError, Limits};
@@ -241,8 +241,30 @@ impl Patterns {
         out
     }
 
+    /// The (pattern, trip start) pairs, numbered, of each service's trips.
+    pub fn pairs_by_service(&self, services: &[String]) -> BTreeMap<String, Vec<u32>> {
+        let mut trips: Vec<(u32, u32, u32)> =
+            self.0.values().zip(0..).flat_map(|(folded, pattern)| folded.trips.iter().map(move |(service, trip)| (pattern, trip.start, *service))).collect();
+        trips.sort_unstable();
+        let mut out: BTreeMap<String, Vec<u32>> = BTreeMap::new();
+        for (of_pair, pair) in trips.chunk_by(|a, b| (a.0, a.1) == (b.0, b.1)).zip(0..) {
+            for &(_, _, service) in of_pair {
+                out.entry(services[service as usize].clone()).or_default().push(pair);
+            }
+        }
+        out
+    }
+
+    /// Refuses patterns and seasons whose departures, kept for each of both, are too many.
+    pub fn check_seasons(&self, seasons: usize, limits: &Limits) -> Result<(), GtfsError> {
+        if self.0.len().saturating_mul(seasons) > limits.pattern_seasons {
+            return Err(too_large("calendar.txt", "pattern_seasons"));
+        }
+        Ok(())
+    }
+
     /// Puts each pattern under its route, numbered by its stops within a route and direction, and sorts each route's
-    /// patterns by id. A period with more departures than an `i32` holds, which only `frequencies.txt` can ask for, is
+    /// patterns by id. A period of a season with more departures than an `i32` holds, which only `frequencies.txt` can ask for, is
     /// refused.
     pub fn put_under(
         self,
@@ -251,30 +273,39 @@ impl Patterns {
         stops: &BTreeMap<u32, Stop>,
         shapes: &HashMap<u32, Arc<[(f64, f64)]>>,
         calendar: &Calendar,
-        dates: SampledDates,
+        seasons: &[Season],
     ) -> Result<(), GtfsError> {
         let mut next: HashMap<(u32, u8), usize> = HashMap::new();
         let mut days: HashMap<&str, ServiceDay> = HashMap::new();
         // Each id once, shared by the patterns that call there.
         let ids: HashMap<u32, Arc<str>> = stops.iter().map(|(&index, stop)| (index, stop.id.as_str().into())).collect();
+        // For each season, whether each service runs on the date of each kind of day.
+        let running: Vec<[Vec<bool>; 3]> = seasons
+            .iter()
+            .map(|season| {
+                [season.dates.weekday, season.dates.saturday, season.dates.sunday]
+                    .map(|date| services.iter().map(|service| date.is_some_and(|date| calendar.runs_on(service, date))).collect())
+            })
+            .collect();
         for ((route, direction, stop_indices), folded) in self.0 {
             let n = next.entry((route, direction)).or_default();
             let id = format!("{}:{direction}:{n}", routes[route as usize].id);
             *n += 1;
-            let departures = std::array::from_fn(|index| {
-                let date = match Period::ALL[index].day_kind() {
-                    DayKind::Weekday => dates.weekday,
-                    DayKind::Saturday => dates.saturday,
-                    DayKind::Sunday => dates.sunday,
-                };
-                let Some(date) = date else { return 0 };
-                folded
-                    .services
-                    .iter()
-                    .filter(|&(&service, _)| calendar.runs_on(&services[service as usize], date))
-                    .fold(0u32, |sum, (_, (periods, _))| sum.saturating_add(periods[index]))
-            });
-            if departures.iter().any(|&count| i32::try_from(count).is_err()) {
+            let departures: Vec<[u32; 6]> = running
+                .iter()
+                .map(|days| {
+                    std::array::from_fn(|index| {
+                        let day = match Period::ALL[index].day_kind() {
+                            DayKind::Weekday => &days[0],
+                            DayKind::Saturday => &days[1],
+                            DayKind::Sunday => &days[2],
+                        };
+                        let of_day = folded.services.iter().filter(|&(&service, _)| day[service as usize]);
+                        of_day.fold(0u32, |sum, (_, (periods, _))| sum.saturating_add(periods[index]))
+                    })
+                })
+                .collect();
+            if departures.iter().flatten().any(|&count| i32::try_from(count).is_err()) {
                 tracing::warn!(file = "frequencies.txt", "a period has more departures than can be kept");
                 return Err(GtfsError::Malformed { file: "frequencies.txt".to_string() });
             }

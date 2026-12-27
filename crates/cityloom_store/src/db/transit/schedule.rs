@@ -19,7 +19,7 @@ macro_rules! delete {
     };
 }
 
-const DELETES: [&str; 12] = [
+const DELETES: [&str; 13] = [
     delete!("transit_loads"),
     delete!("transit_agencies"),
     delete!("transit_routes"),
@@ -32,6 +32,7 @@ const DELETES: [&str; 12] = [
     delete!("transit_trips"),
     delete!("transit_trip_headways"),
     delete!("transit_pattern_service"),
+    delete!("transit_seasons"),
 ];
 
 /// A number as an `int4`, which every count and time of a feed that was read fits; one that does not is refused, and
@@ -121,24 +122,13 @@ pub(super) async fn save(
     trips(&mut tx, version, network).await?;
     trip_headways(&mut tx, version, network).await?;
     pattern_service(&mut tx, version, network).await?;
+    seasons(&mut tx, version, network).await?;
 
     // Last, with the rows it speaks of.
-    let mut table = Table::open(
-        &mut tx,
-        "copy transit_loads (version_id, loader_version, loaded_at, weekday_date, saturday_date, sunday_date) from stdin (format binary)",
-        version,
-        5,
-    )
-    .await?;
+    let mut table = Table::open(&mut tx, "copy transit_loads (version_id, loader_version, loaded_at) from stdin (format binary)", version, 2).await?;
     let row = table.row().await?;
     row.int4(loader_version);
     row.timestamptz(at);
-    for date in [network.dates.weekday, network.dates.saturday, network.dates.sunday] {
-        match date {
-            Some(date) => row.date(date),
-            None => row.null(),
-        }
-    }
     table.finish().await?;
     tx.commit().await.map_err(store_error)
 }
@@ -295,15 +285,37 @@ async fn trip_headways(tx: &mut PgConnection, version: Uuid, network: &TransitNe
 }
 
 async fn pattern_service(tx: &mut PgConnection, version: Uuid, network: &TransitNetwork) -> Result<(), TransitError> {
-    let statement = "copy transit_pattern_service (version_id, pattern_id, period, trips, buses_per_hour) from stdin (format binary)";
-    let mut table = Table::open(tx, statement, version, 4).await?;
+    let statement = "copy transit_pattern_service (version_id, pattern_id, season, period, trips, buses_per_hour) from stdin (format binary)";
+    let mut table = Table::open(tx, statement, version, 5).await?;
     for pattern in network.routes.iter().flat_map(|route| &route.patterns) {
-        for (period, departures) in Period::ALL.into_iter().zip(pattern.departures) {
-            let row = table.row().await?;
-            row.text(&pattern.id);
-            row.text(period.name());
-            row.int4(int4("transit_pattern_service.trips", departures)?);
-            row.float8(period.buses_per_hour(departures));
+        for (season, counts) in pattern.departures.iter().enumerate() {
+            let season = int4("transit_pattern_service.season", season)?;
+            for (period, &departures) in Period::ALL.into_iter().zip(counts) {
+                let row = table.row().await?;
+                row.text(&pattern.id);
+                row.int4(season);
+                row.text(period.name());
+                row.int4(int4("transit_pattern_service.trips", departures)?);
+                row.float8(period.buses_per_hour(departures));
+            }
+        }
+    }
+    table.finish().await
+}
+
+async fn seasons(tx: &mut PgConnection, version: Uuid, network: &TransitNetwork) -> Result<(), TransitError> {
+    let statement = "copy transit_seasons (version_id, season, start_date, end_date, weekday_date, saturday_date, sunday_date) from stdin (format binary)";
+    let mut table = Table::open(tx, statement, version, 6).await?;
+    for (number, season) in network.seasons.iter().enumerate() {
+        let row = table.row().await?;
+        row.int4(int4("transit_seasons.season", number)?);
+        row.date(season.start);
+        row.date(season.end);
+        for date in [season.dates.weekday, season.dates.saturday, season.dates.sunday] {
+            match date {
+                Some(date) => row.date(date),
+                None => row.null(),
+            }
         }
     }
     table.finish().await
