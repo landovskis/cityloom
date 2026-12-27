@@ -1259,6 +1259,19 @@ mod tests {
     }
 
     #[test]
+    fn a_shape_that_ends_or_starts_at_a_cut_back_junction_takes_no_step_beyond_it() {
+        assert_eq!(path(&matched(&t_junction(12.0), &[(20.0, 100.0), (200.0, 100.0)], &[])), [(1, true)]);
+        assert_eq!(path(&matched(&t_junction(12.0), &[(200.0, 100.0), (380.0, 100.0)], &[])), [(2, true)]);
+    }
+
+    #[test]
+    fn near_the_end_of_a_street_a_route_turns_round_at_the_node() {
+        let m = matched(&straight(), &[(200.0, 100.0), (295.0, 100.0), (200.0, 100.0)], &[]);
+        assert_eq!(path(&m), [(1, true), (1, false)]);
+        assert_eq!(turns(&m), [None, Some((2, Turn::UTurn))]);
+    }
+
+    #[test]
     fn counts_add_up_over_several_matches() {
         let net = straight();
         let all = [
