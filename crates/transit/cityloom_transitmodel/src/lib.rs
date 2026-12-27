@@ -1,5 +1,6 @@
 //! Transit data as CityLoom keeps it: the chosen feeds, their versions and how long they stay; and the transit network
-//! read from a feed, and the bus routes OpenStreetMap maps. No I/O.
+//! read from a feed, the bus routes OpenStreetMap maps, and the unit facts (`facts`): what the transit network says of
+//! each street and junction of a unit. No I/O.
 use std::path::PathBuf;
 
 use time::{Date, OffsetDateTime};

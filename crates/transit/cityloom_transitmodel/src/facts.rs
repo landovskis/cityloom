@@ -3,7 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
-/// The version of the facts' format; a reader refuses a version it does not know.
+/// The version of the facts' format. It is part of the stamp of kept facts, so a change to the format makes them be
+/// computed again.
 pub const FACTS_VERSION: u32 = 1;
 
 /// The transit facts of one unit: the feeds they were computed from, then the streets and junctions they describe.
@@ -91,8 +92,10 @@ pub struct RouteFacts {
     pub long_name: String,
     pub agency: String,
     /// Departures per season when it runs forward along the street, in `Period::ALL` order; `None` when it does not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub forward: Option<Vec<[u32; 6]>>,
     /// Departures per season when it runs backward along the street, in `Period::ALL` order; `None` when it does not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backward: Option<Vec<[u32; 6]>>,
 }
 
@@ -141,8 +144,10 @@ pub struct Passage {
     /// The route's id in its feed.
     pub route: String,
     /// The ways of the street it comes from.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub from_ways: Vec<i64>,
     /// The ways of the street it goes to.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub to_ways: Vec<i64>,
     pub turn: TurnKind,
 }
@@ -216,5 +221,31 @@ mod tests {
     #[test]
     fn empty_facts_write_no_lists() {
         assert_eq!(serde_json::to_string(&UnitFacts::default()).expect("facts serialise"), "{}");
+    }
+
+    #[test]
+    fn empty_passage_writes_neither_way_list() {
+        let passage = Passage { source: 0, route: "r1".to_owned(), from_ways: vec![], to_ways: vec![], turn: TurnKind::UTurn };
+        let json = serde_json::to_string(&passage).expect("passage serialises");
+        assert_eq!(json, r#"{"source":0,"route":"r1","turn":"u_turn"}"#);
+        let back: Passage = serde_json::from_str(&json).expect("passage deserialises");
+        assert_eq!(back, passage);
+    }
+
+    #[test]
+    fn route_without_a_direction_writes_no_key_for_it() {
+        let route = RouteFacts {
+            source: 0,
+            id: "r1".to_owned(),
+            short_name: "1".to_owned(),
+            long_name: "Main Street".to_owned(),
+            agency: "Example Transit".to_owned(),
+            forward: None,
+            backward: None,
+        };
+        let json = serde_json::to_string(&route).expect("route serialises");
+        assert_eq!(json, r#"{"source":0,"id":"r1","short_name":"1","long_name":"Main Street","agency":"Example Transit"}"#);
+        let back: RouteFacts = serde_json::from_str(&json).expect("route deserialises");
+        assert_eq!(back, route);
     }
 }
