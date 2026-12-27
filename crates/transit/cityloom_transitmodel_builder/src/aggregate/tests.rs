@@ -431,3 +431,36 @@ fn the_same_input_gives_the_same_facts() {
     assert_eq!(json(&schedules), json(&turned));
     assert_eq!(facts_of(None, &openstreetmap(), &schedules).sources.len(), 2);
 }
+
+#[test]
+fn each_season_and_kind_of_day_is_counted_apart() {
+    let mut schedule = schedule("f-one", vec![pattern("10:0:0", EASTBOUND, &["a", "b", "c"], &[(at(8, 0), EVERY_MINUTE)])]);
+    // the second season runs on Saturdays only
+    let dates = SampledDates { weekday: None, saturday: Some(date!(2026 - 07 - 11)), sunday: None };
+    schedule.network.seasons.push(Season { start: date!(2026 - 07 - 01), end: date!(2026 - 12 - 31), dates });
+    let pattern = &mut schedule.network.routes[0].patterns[0];
+    pattern.departures = vec![[1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 1, 0]];
+    pattern.service_days[0].weekly.as_mut().expect("a weekly service").days = [true; 7];
+    let facts = facts_of(None, &BusRoutes::default(), &[schedule]);
+    let east = street(&facts, EAST);
+    assert_eq!(east.routes[0].forward, Some(vec![[1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 1, 0]]));
+    let seen: Vec<(u32, [Option<u32>; 6])> = east.travel.iter().map(|t| (t.season, t.seconds)).collect();
+    assert_eq!(seen, [(0, [Some(60), None, None, None, None, None]), (1, [None, None, None, None, Some(60), None])]);
+}
+
+#[test]
+fn a_junction_keeps_each_kind_of_turn() {
+    let to = |id: &str, end: (f64, f64)| pattern(id, &[(0.0, 200.0), (200.0, 200.0), end], &[], &[(at(7, 0), &[])]);
+    let facts = facts(vec![to("10:0:0", (200.0, 0.0)), to("10:0:1", (400.0, 200.0)), to("10:0:2", (0.0, 200.0))]);
+    let [junction] = &facts.junctions[..] else { panic!("one junction: {:?}", facts.junctions) };
+    let turns: Vec<(&[i64], TurnKind)> = junction.routes.iter().map(|p| (p.to_ways.as_slice(), p.turn.clone())).collect();
+    assert_eq!(turns, [([WEST].as_slice(), TurnKind::UTurn), ([EAST].as_slice(), TurnKind::Straight), ([SOUTH].as_slice(), TurnKind::Right)]);
+}
+
+#[test]
+fn a_shape_that_leaves_the_unit_and_returns_counts_once() {
+    let shape = [(0.0, 200.0), (400.0, 200.0), (900.0, 200.0), (900.0, 900.0), (0.0, 900.0), (0.0, 200.0), (400.0, 200.0)];
+    let facts = facts(vec![pattern("10:0:0", &shape, &[], &[(at(7, 0), &[])])]);
+    assert_eq!(street(&facts, EAST).routes[0].forward, counts(1, 0));
+    assert_eq!(street(&facts, EAST).routes[0].backward, None);
+}
