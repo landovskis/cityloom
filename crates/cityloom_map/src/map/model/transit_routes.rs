@@ -50,9 +50,15 @@ pub fn routes(
     junction: impl Fn(NodeId) -> Option<JunctionTransit>,
 ) -> Vec<RouteRead> {
     let mut found: BTreeMap<Key, Found> = BTreeMap::new();
-    for road in &network.roads {
-        let Some(&(uid, length_mm)) = streets.get(&road.edge.id) else { continue };
-        let Some(facts) = street(road.edge.id) else { continue };
+    let known: Vec<(&Road, u32, i32, StreetTransit)> = network
+        .roads
+        .iter()
+        .filter_map(|road| {
+            let &(uid, length_mm) = streets.get(&road.edge.id)?;
+            Some((road, uid, length_mm, street(road.edge.id)?))
+        })
+        .collect();
+    for &(road, uid, _, ref facts) in &known {
         for route in &facts.routes {
             let feed = route.source.as_ref().map(|s| s.feed.clone());
             let line = found.entry((feed, route.id.clone())).or_default();
@@ -63,6 +69,9 @@ pub fn routes(
                 [(true, route.forward), (false, route.backward)].into_iter().filter(|&(_, runs)| runs).map(|(forward, _)| RouteRun { street: uid, forward }),
             );
         }
+    }
+    // the stops after every road's routes are known: a stop may be on a road read before any its route runs
+    for &(road, uid, length_mm, ref facts) in &known {
         for stop in &facts.stops {
             let at_mm = (along(road, frame.local(stop.lon, stop.lat)) * f64::from(length_mm)).round() as i32;
             for id in &stop.routes {
@@ -219,5 +228,20 @@ mod tests {
         };
         assert_eq!(said(2), [(5, 6)], "node 2 says the only turn there");
         assert_eq!(said(3), [(5, 6), (6, 5)], "node 2 says nothing, so both ways are open there");
+    }
+
+    #[test]
+    fn a_stop_is_its_route_s_wherever_that_route_is_read_first() {
+        let found = routes(
+            &network(),
+            &frame(),
+            &streets(),
+            |road| match road.0 {
+                1 => facts(vec![], vec![stop(150.0, 300.0, &["r"])]),
+                _ => facts(vec![route("r", Some(feed()), true, false)], vec![]),
+            },
+            |_| None,
+        );
+        assert_eq!(found[0].stops.iter().map(|s| s.street).collect::<Vec<_>>(), [5]);
     }
 }
