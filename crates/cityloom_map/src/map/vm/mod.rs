@@ -1674,6 +1674,7 @@ impl MapVm {
 
     /// The transit routes that run on the network, for the check that follows them; the check is offered only while
     /// there are some. Like the context, they are no part of the city and are never stored.
+    #[cfg_attr(not(test), expect(dead_code, reason = "called once the editor has CLM-139's transit facts to hand over"))]
     pub fn show_routes(&self, routes: Vec<RouteRead>) {
         self.routes.set(Arc::new(routes));
     }
