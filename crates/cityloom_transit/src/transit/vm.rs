@@ -10,17 +10,19 @@ use serde::Deserialize;
 use cityloom_transitmodel::UnitFacts;
 
 use crate::city::store::CityStore;
-use crate::shared::area::{Area, default_metro, metro_of};
+use crate::shared::area::{Area, Bounds, HALF_M, default_metro, metro_of};
 use crate::shared::core::{Core, Presents};
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::ports::{Ports, TransitApi};
 use crate::shared::time::stamp;
-use crate::transit::model::{AreaTransit, JunctionTransit, StreetTransit, join};
+use crate::transit::model::{AreaTransit, JunctionTransit, StreetTransit, cut, join};
 use crate::transit::store::{Kept, TransitStore};
 
 /// The most tiles the server takes in one request. An area is 800 m across and a tile's core about 2 km, so it reaches
 /// four at most.
 const MAX_TILES: usize = 4;
+/// How far past the area's box the streets of the facts that are kept may be, in metres.
+const MARGIN_M: f64 = 100.0;
 
 struct Model {
     network: Network,
@@ -113,7 +115,11 @@ impl Inner {
         };
         self.taken.set(ask);
         match reply {
-            Reply::Facts(kept) => {
+            Reply::Facts(Kept { stamp, facts }) => {
+                // the answer is of whole tiles: only the area's part is held, in the page and in storage
+                let within = Bounds::around(self.area.lat, self.area.lon, HALF_M + MARGIN_M);
+                let facts = self.core.read(|model| cut(facts, &within, &model.network));
+                let kept = Kept { stamp, facts };
                 self.store.keep(&kept);
                 self.core.edit(|model| model.kept = Some(kept));
             }

@@ -1,10 +1,12 @@
 //! The transit facts of an area's own roads and junctions: the worker's `UnitFacts`, which name streets by their
 //! OpenStreetMap ways and lines, joined to the editor's network, whose roads may be cut pieces or merged streets.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use cityloom_streetsmodel::{Frame, Network, NodeId, Road, RoadId};
 use cityloom_transitmodel::{JunctionFacts, Passage, Period, SeasonDates, StopFacts, StreetFacts, TurnKind, UnitFacts};
+
+use crate::shared::area::Bounds;
 
 #[cfg(test)]
 mod tests;
@@ -110,6 +112,41 @@ const NEAR_M: f64 = 5.0;
 const HEADING_M: f64 = 10.0;
 const STRAIGHT_DEGREES: f64 = 30.0;
 const U_TURN_DEGREES: f64 = 150.0;
+
+/// Whether the segment from `a` to `b`, as `[lon, lat]`, has any point in the box.
+fn crosses(a: [f64; 2], b: [f64; 2], within: &Bounds) -> bool {
+    // the part of the segment, from 0 at `a` to 1 at `b`, that is between both pairs of edges
+    let (mut enters, mut leaves) = (0.0_f64, 1.0_f64);
+    for (from, step, low, high) in [(a[0], b[0] - a[0], within.west, within.east), (a[1], b[1] - a[1], within.south, within.north)] {
+        if step == 0.0 {
+            if from < low || from > high {
+                return false;
+            }
+            continue;
+        }
+        let (one, other) = ((low - from) / step, (high - from) / step);
+        enters = enters.max(one.min(other));
+        leaves = leaves.min(one.max(other));
+    }
+    enters <= leaves
+}
+
+/// The facts of the box `within` alone, the server's being of whole tiles: the streets whose line reaches into it, and
+/// the junctions that are one of `network` or that a route takes from or to a way of those streets. Every source stays,
+/// so that a box with no street of a timetable is not taken for one with no timetable.
+pub fn cut(mut facts: UnitFacts, within: &Bounds, network: &Network) -> UnitFacts {
+    facts.streets.retain(|street| {
+        let line = &street.line;
+        // a line of one point is a segment from it to itself
+        line.iter().zip(line.iter().skip(1).chain(line.last())).any(|(&a, &b)| crosses(a, b, within))
+    });
+    let ways: BTreeSet<i64> = facts.streets.iter().flat_map(|street| &street.ways).copied().collect();
+    let nodes: BTreeSet<i64> = network.junctions.iter().flat_map(|junction| junction.provenance.nodes()).map(|node| node.id).collect();
+    facts.junctions.retain(|junction| {
+        nodes.contains(&junction.node) || junction.routes.iter().any(|passage| passage.from_ways.iter().chain(&passage.to_ways).any(|way| ways.contains(way)))
+    });
+    facts
+}
 
 /// Metres east and north of the frame's south-west corner.
 type Xy = (f64, f64);

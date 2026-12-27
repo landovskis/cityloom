@@ -1,8 +1,11 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use cityloom_streetsmodel::{Edge, Network, NodeId, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone};
-use cityloom_transitmodel::{Period, RouteFacts, SeasonDates, Source, StopFacts, StreetFacts, TravelTime, UnitFacts};
+use cityloom_streetsmodel::{Control, Edge, Junction, Network, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone};
+use cityloom_transitmodel::{
+    JunctionFacts, OsmPassage, Passage, Period, RouteFacts, SeasonDates, Source, StopFacts, StreetFacts, TravelTime, TurnKind, UnitFacts,
+};
+use leptos::prelude::Owner;
 use serde_json::{Value, json};
 
 use super::RESOURCES;
@@ -292,6 +295,7 @@ fn kept_facts_that_do_not_parse_are_asked_again() {
     assert!(t.storage.remember(&key(&area), r#"{"stamp":"s1","facts":{"streets":1}}"#));
     let vm = page(&t, &area);
     assert_eq!((vm.street(RoadId(1)), vm.notice()), (None, None));
+    assert_eq!(t.storage.recall(&key(&area)).as_deref(), Some(""), "removed");
     vm.refresh();
     assert_eq!(asked(&t).get("have"), None);
 }
@@ -402,4 +406,95 @@ fn facts_that_come_later_clear_the_notice() {
         assert_eq!((morning(&vm), vm.notice()), (Some(4.0), None));
         assert_eq!(morning(&page(&t, &area)), Some(4.0), "kept");
     }
+}
+
+#[test]
+fn a_refused_write_drops_the_older_kept_facts() {
+    let area = area();
+    let t = kept(&area);
+    let vm = page(&t, &area);
+    vm.refresh();
+    // as a full storage: nothing may grow
+    t.storage.hold_at_most(t.storage.held());
+    assert!(t.transit.answer(given("a-much-longer-stamp", &facts(&area, &[24, 24]))));
+    assert_eq!(morning(&vm), Some(8.0));
+    assert_eq!(t.storage.recall(&key(&area)).as_deref(), Some(""));
+}
+
+#[test]
+fn an_answer_after_the_view_model_is_gone_is_ignored() {
+    let area = area();
+    let t = world(&area);
+    let owner = Owner::new();
+    let vm = owner.with(|| page(&t, &area));
+    vm.refresh();
+    owner.cleanup();
+    assert!(t.transit.answer(given("s1", &facts(&area, &[12]))));
+    assert_eq!(t.storage.recall(&key(&area)), None);
+    vm.refresh();
+    assert!(t.transit.calls().is_empty());
+}
+
+/// A stored street of `way` from `from` to `to`, in metres from the south-west corner of `area`'s box, with nothing on it.
+fn street_at(area: &Area, way: i64, from: (f64, f64), to: (f64, f64)) -> StreetFacts {
+    let at = |(x, y): (f64, f64)| area.bounds().frame().lon_lat(x, y);
+    StreetFacts { ways: vec![way], line: vec![at(from), at(to)], routes: vec![], travel: vec![], stops: vec![], osm: vec![] }
+}
+
+/// A junction at `node` that the feed's route 24 goes straight through, from way `from` to way `to`.
+fn passed(node: i64, from: i64, to: i64) -> JunctionFacts {
+    let passage = Passage { source: 0, route: "24".to_owned(), from_ways: vec![from], to_ways: vec![to], turn: TurnKind::Straight };
+    JunctionFacts { node, routes: vec![passage], osm: vec![] }
+}
+
+/// A junction at `node` with a route of OpenStreetMap's, which names no way.
+fn mapped(node: i64) -> JunctionFacts {
+    JunctionFacts { node, routes: vec![], osm: vec![OsmPassage { id: 7, reference: "2".to_owned() }] }
+}
+
+/// The streets (by way) and junctions (by node) kept for `area`.
+fn stored(t: &TestPorts, area: &Area) -> (Vec<i64>, Vec<i64>, usize) {
+    let value: Value = serde_json::from_str(&t.storage.recall(&key(area)).unwrap()).unwrap();
+    let facts: UnitFacts = serde_json::from_value(value["facts"].clone()).unwrap();
+    (facts.streets.iter().map(|s| s.ways[0]).collect(), facts.junctions.iter().map(|j| j.node).collect(), facts.sources.len())
+}
+
+#[test]
+fn only_the_facts_of_the_area_are_kept() {
+    let area = area();
+    let t = test_ports_full();
+    let mut network = network();
+    let provenance = Provenance::of_nodes([NodeRef::new(501)]);
+    network.junctions = vec![Junction { id: NodeId(1), provenance, position: Point::new(100.0, 300.0), junction: true, control: Control::None }];
+    assert!(CityStore::for_area(t.ports.storage.clone(), area.clone()).keep_network(&network));
+    let mut all = facts(&area, &[12]);
+    all.streets.extend([
+        // across the box, both of its points outside
+        street_at(&area, 11, (-500.0, 400.0), (1500.0, 400.0)),
+        // within the margin, and past it
+        street_at(&area, 12, (880.0, 300.0), (890.0, 300.0)),
+        street_at(&area, 13, (950.0, 300.0), (990.0, 300.0)),
+        street_at(&area, 99, (3000.0, 3000.0), (3200.0, 3000.0)),
+    ]);
+    all.junctions = vec![passed(500, 10, 77), passed(502, 77, 11), passed(503, 99, 13), mapped(501), mapped(504)];
+    let vm = page(&t, &area);
+    vm.refresh();
+    assert!(t.transit.answer(given("s1", &all)));
+    assert_eq!(stored(&t, &area), (vec![10, 11, 12], vec![500, 502, 501], 1));
+    assert_eq!(morning(&vm), Some(4.0));
+    assert!(vm.junction(NodeId(1)).is_some());
+}
+
+#[test]
+fn an_area_with_no_street_of_a_loaded_timetable_does_not_say_there_is_none() {
+    let area = area();
+    let t = world(&area);
+    let mut far = facts(&area, &[12]);
+    far.streets = vec![street_at(&area, 99, (3000.0, 3000.0), (3200.0, 3000.0))];
+    let vm = page(&t, &area);
+    vm.refresh();
+    assert!(t.transit.answer(given("s1", &far)));
+    assert_eq!(vm.notice(), None);
+    assert_eq!(stored(&t, &area), (vec![], vec![], 1));
+    assert_eq!(page(&t, &area).notice(), None);
 }
