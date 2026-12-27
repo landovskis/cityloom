@@ -1297,7 +1297,10 @@ mod tests {
         e.set_stop_shelter(1, false).unwrap();
         e.set_stop_shelter(0, true).unwrap();
         let reviews = e.stop_reviews();
-        assert_eq!(reviews.iter().map(|r| (r.side, r.from_mm, r.to_mm, r.shelter)).collect::<Vec<_>>(), [(Side::Right, 10_000, 22_000, true), (Side::Right, 40_000, 52_000, false)]);
+        assert_eq!(
+            reviews.iter().map(|r| (r.side, r.from_mm, r.to_mm, r.shelter)).collect::<Vec<_>>(),
+            [(Side::Right, 10_000, 22_000, true), (Side::Right, 40_000, 52_000, false)]
+        );
         assert!(reviews.iter().all(|r| r.short.is_none()), "{reviews:?}");
         assert_eq!(reviews[0].narrow.as_ref().map(|s| s.key), Some("check-detail-stop-width-curb"));
         assert_eq!(reviews[0].narrow, Some(check(&e, "stop-width").detail), "the finding is the street's own, not measured again");

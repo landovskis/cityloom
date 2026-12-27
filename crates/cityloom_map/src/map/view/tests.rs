@@ -1503,6 +1503,7 @@ mod report {
                         imported_mm: 0,
                     })
                     .collect(),
+                route_stops: Vec::new(),
             };
             let rule = Rule::SpeedLimit { kmh: 30 };
             let areas: Vec<_> = (0..5)

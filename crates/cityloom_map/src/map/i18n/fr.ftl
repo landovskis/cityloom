@@ -251,6 +251,24 @@ net-more-routes = { $n ->
     [one] 1 autre ligne n’est pas affichée.
    *[other] { $n } autres lignes ne sont pas affichées.
 }
+net-rule-route-stops = Arrêts le long des lignes
+net-stops-row = Ligne { $route } ({ $agency }) : { $stops ->
+    [one] 1 arrêt
+   *[other] { $stops } arrêts
+}; sans abribus : { $shelter } (avant : { $shelterbefore }); quai court ou étroit : { $size } (avant : { $sizebefore }); sans arrêt CityLoom : { $unmatched } (avant : { $unmatchedbefore })
+net-stops-row-no-agency = Ligne { $route } : { $stops ->
+    [one] 1 arrêt
+   *[other] { $stops } arrêts
+}; sans abribus : { $shelter } (avant : { $shelterbefore }); quai court ou étroit : { $size } (avant : { $sizebefore }); sans arrêt CityLoom : { $unmatched } (avant : { $unmatchedbefore })
+net-stops-matched = arrêt CityLoom { $name }
+net-stops-unnamed = sans nom
+net-stops-none = aucun arrêt CityLoom
+net-stops-shelterless = sans abribus
+net-stops-change = Avant { $before }, Après { $after }
+net-stops-unmatched = La ligne { $route } s’arrête à { $stop } sur { $street }, où il n’y a aucun arrêt CityLoom.
+net-stops-no-shelter = Ligne { $route } : l’arrêt { $stop } sur { $street } n’a pas d’abribus.
+net-stops-measure = Ligne { $route }, arrêt { $stop } sur { $street }. { $what }
+net-stops-measure-standard = Ligne { $route }, arrêt { $stop } sur { $street }. { $what } Norme : { $standard }.
 net-severity-problem = Problème
 net-severity-notice = À noter
 net-lanes = { $n ->
@@ -505,3 +523,8 @@ map-report-col-route = Ligne
 map-report-col-length = Longueur dans le secteur
 map-report-col-lane-before = Avec voie réservée, Avant
 map-report-col-lane-after = Avec voie réservée, Après
+map-report-stops-caption = Arrêts le long de chaque ligne
+map-report-col-stops = Arrêts
+map-report-col-shelterless = Sans abribus
+map-report-col-size = Court ou étroit
+map-report-col-unmatched = Sans arrêt CityLoom

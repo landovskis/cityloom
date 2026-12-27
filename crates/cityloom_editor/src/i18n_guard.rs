@@ -746,6 +746,8 @@ const NOT_MESSAGE_IDS: &[(&str, &str)] = &[
     ("net-crossings", "the id of a network check in the sources registry, not a message"),
     ("net-transit", "the id of a network check in the sources registry, not a message"),
     ("net-routes", "the id of a network check in the sources registry, not a message"),
+    ("route-stops", "a network check's id: its element ids and the tail of its message keys"),
+    ("net-route-stops", "the id of a network check in the sources registry, not a message"),
     ("net-walking", "the id of a network check in the sources registry, not a message"),
     ("lane-drop", "the id of a check, not a message"),
     ("curb-length", "the id of a check, not a message"),

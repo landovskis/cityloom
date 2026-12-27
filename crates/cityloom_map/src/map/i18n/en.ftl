@@ -255,6 +255,24 @@ net-more-routes = { $n ->
     [one] 1 more route is not shown.
    *[other] { $n } more routes are not shown.
 }
+net-rule-route-stops = Stops along routes
+net-stops-row = Route { $route } ({ $agency }): { $stops ->
+    [one] 1 stop
+   *[other] { $stops } stops
+}; without a shelter { $shelter } (before: { $shelterbefore }); boarding area short or narrow { $size } (before: { $sizebefore }); no CityLoom stop { $unmatched } (before: { $unmatchedbefore })
+net-stops-row-no-agency = Route { $route }: { $stops ->
+    [one] 1 stop
+   *[other] { $stops } stops
+}; without a shelter { $shelter } (before: { $shelterbefore }); boarding area short or narrow { $size } (before: { $sizebefore }); no CityLoom stop { $unmatched } (before: { $unmatchedbefore })
+net-stops-matched = CityLoom stop { $name }
+net-stops-unnamed = unnamed
+net-stops-none = no CityLoom stop
+net-stops-shelterless = no shelter
+net-stops-change = Before { $before }, After { $after }
+net-stops-unmatched = Route { $route } stops at { $stop } on { $street }, where there is no CityLoom stop.
+net-stops-no-shelter = Route { $route }: the stop { $stop } on { $street } has no shelter.
+net-stops-measure = Route { $route }, stop { $stop } on { $street }. { $what }
+net-stops-measure-standard = Route { $route }, stop { $stop } on { $street }. { $what } Standard: { $standard }.
 net-severity-problem = Problem
 net-severity-notice = Notice
 net-lanes = { $n ->
@@ -509,3 +527,8 @@ map-report-col-route = Route
 map-report-col-length = Length in the area
 map-report-col-lane-before = With a transit lane, Before
 map-report-col-lane-after = With a transit lane, After
+map-report-stops-caption = Stops along each route
+map-report-col-stops = Stops
+map-report-col-shelterless = Without a shelter
+map-report-col-size = Short or narrow
+map-report-col-unmatched = No CityLoom stop

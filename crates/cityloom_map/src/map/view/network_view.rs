@@ -61,7 +61,17 @@ pub fn NetworkCheckPane(vm: Rc<MapVm>) -> impl IntoView {
         let source = vm.with(|v| crate::shared::sources_view::source_note_under(rule.source, &rule.profile_figures, &rule.label, v.i18n(), v.units()));
         let mark = goal_mark(vm, rule.id);
         let routes = (!rule.routes.is_empty()).then(|| {
-            let lines = rule.routes.into_iter().map(|line| view! { <li>{line}</li> }).collect_view();
+            let lines = rule
+                .routes
+                .into_iter()
+                .map(|line| {
+                    let stops = (!line.stops.is_empty()).then(|| {
+                        let stops = line.stops.into_iter().map(|s| view! { <li>{s}</li> }).collect_view();
+                        view! { <ol class="net-stops">{stops}</ol> }
+                    });
+                    view! { <li>{line.text}{stops}</li> }
+                })
+                .collect_view();
             view! { <ul class="places-list net-routes">{lines}</ul> }
         });
         let items = rule.items.into_iter().map(|item| finding(vm, item)).collect_view();

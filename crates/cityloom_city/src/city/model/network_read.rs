@@ -122,15 +122,7 @@ fn stop_reads(editor: &Editor, from_end: ZoneEnd, length_mm: i32, region: usize)
         .into_iter()
         .map(|r| {
             let (from_mm, to_mm) = if from_end == ZoneEnd::First { (r.from_mm, r.to_mm) } else { (length_mm - r.to_mm, length_mm - r.from_mm) };
-            StopRead {
-                forward: r.side == REGIONS[region].drive_side,
-                from_mm,
-                to_mm,
-                name: r.name,
-                shelter: r.shelter,
-                short: r.short,
-                narrow: r.narrow,
-            }
+            StopRead { forward: r.side == REGIONS[region].drive_side, from_mm, to_mm, name: r.name, shelter: r.shelter, short: r.short, narrow: r.narrow }
         })
         .collect()
 }
