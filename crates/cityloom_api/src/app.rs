@@ -27,6 +27,11 @@ use cityloom_store::clock::Clock;
 /// How often the rate limiter forgets the addresses that have been quiet long enough to have their full allowance back.
 const LIMITER_CLEANUP: std::time::Duration = std::time::Duration::from_secs(60);
 
+/// How many transit answers are built at once.
+pub const TRANSIT_AT_ONCE: usize = 2;
+/// How long a request for transit facts waits for its turn.
+pub const TRANSIT_QUEUE: std::time::Duration = std::time::Duration::from_secs(5);
+
 pub struct Account {
     pub repo: Arc<dyn Repo>,
     pub work: Arc<dyn cityloom_store::work::WorkRepo>,
@@ -50,6 +55,10 @@ pub struct Account {
     pub facts: Arc<dyn cityloom_store::facts::FactsRepo>,
     /// `/api/transit`'s own limit: it needs no account.
     pub transit_rate: RateLimit,
+    /// The turns `/api/transit` builds answers in, `TRANSIT_AT_ONCE` of them: each may unpack tens of megabytes.
+    pub transit_turns: Arc<tokio::sync::Semaphore>,
+    /// How long a request waits for its turn.
+    pub transit_queue: std::time::Duration,
     /// False until the migrations have run once; `require_ready` answers 503 on `/auth/*` and `/api/*` meanwhile.
     pub ready: Arc<AtomicBool>,
     #[cfg(feature = "test-provider")]

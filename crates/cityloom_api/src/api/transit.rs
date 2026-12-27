@@ -1,6 +1,6 @@
 //! `POST /api/transit`: the transit facts the worker kept (`FactsRepo`) of a metro area's tiles, or of an area made on
 //! request, for anyone, signed in or not: they are public data. The guards are the Origin check, a rate limit per
-//! address, the size of the body and that of the unpacked facts. A position comes in the body, as for `/api/area`, and
+//! address, the size of the body and that of the unpacked facts, and only so many answers are built at once. A position comes in the body, as for `/api/area`, and
 //! is never logged, nor the key its facts are kept under, which holds it.
 use std::io::Read as _;
 use std::sync::Arc;
@@ -13,13 +13,14 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Router, middleware};
 use cityloom_store::accounts::RepoError;
-use cityloom_store::facts::{FactsRepo, area_key};
+use cityloom_store::facts::area_key;
 use cityloom_streetmodel_builder::places::Position;
 use cityloom_transitmodel::facts::UnitFacts;
 use flate2::read::GzDecoder;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tower_governor::GovernorLayer;
+use tower_http::compression::{CompressionLayer, CompressionLevel};
 
 use crate::app::{Account, json_error, json_response, rate_limit, require_origin};
 use crate::area;
@@ -143,7 +144,8 @@ fn given(stamp: String, kept: Vec<Vec<u8>>) -> Result<Vec<u8>, &'static str> {
 }
 
 /// The answer to what was asked.
-async fn answer(repo: &dyn FactsRepo, Asked { units, have }: Asked) -> Result<Response, Response> {
+async fn answer(a: &Account, Asked { units, have }: Asked) -> Result<Response, Response> {
+    let repo = a.facts.as_ref();
     let unavailable = |_: RepoError| json_error(StatusCode::SERVICE_UNAVAILABLE, "unavailable");
     let unchanged = || json_response(StatusCode::OK, serde_json::json!({ "unchanged": true }));
     // the stamps alone first, so that nothing is read for who has these facts
@@ -156,6 +158,9 @@ async fn answer(repo: &dyn FactsRepo, Asked { units, have }: Asked) -> Result<Re
             return Ok(unchanged());
         }
     }
+    // held from before the facts are read until the answer is built: that is what takes memory
+    let turn = tokio::time::timeout(a.transit_queue, a.transit_turns.clone().acquire_owned()).await;
+    let Ok(Ok(turn)) = turn else { return Err(json_error(StatusCode::SERVICE_UNAVAILABLE, "unavailable")) };
     let (mut stamps, mut kept) = (Vec::new(), Vec::new());
     for (area, tile) in &units {
         if let Some(facts) = repo.facts(area, tile).await.map_err(unavailable)? {
@@ -167,7 +172,12 @@ async fn answer(repo: &dyn FactsRepo, Asked { units, have }: Asked) -> Result<Re
         return Ok(json_response(StatusCode::OK, serde_json::json!({ "available": false })));
     }
     let stamp = stamp_of(&stamps, units.len());
-    let body = tokio::task::spawn_blocking(move || given(stamp, kept)).await.unwrap_or(Err("reading them panicked")).map_err(|why| {
+    let built = tokio::task::spawn_blocking(move || {
+        // held until the answer is built, whoever still waits for it
+        let _turn = turn;
+        given(stamp, kept)
+    });
+    let body = built.await.unwrap_or(Err("reading them panicked")).map_err(|why| {
         // the unit is not named: the key of an area holds its position
         tracing::error!(why, "kept transit facts cannot be served");
         json_error(StatusCode::SERVICE_UNAVAILABLE, "unavailable")
@@ -182,14 +192,15 @@ async fn find(State(a): State<Arc<Account>>, body: Result<Bytes, BytesRejection>
     let Some(asked) = body.ok().and_then(|body| asked(&body)) else {
         return json_error(StatusCode::BAD_REQUEST, "bad-request");
     };
-    answer(a.facts.as_ref(), asked).await.unwrap_or_else(|refusal| refusal)
+    answer(&a, asked).await.unwrap_or_else(|refusal| refusal)
 }
 
-/// The route, behind its own rate limit (counted per address as `/auth`'s is) and the Origin check.
+/// The route, behind its own rate limit (counted per address as `/auth`'s is) and the Origin check, its answers
+/// compressed for who accepts it.
 pub fn routes(account: Arc<Account>) -> Router<Arc<Account>> {
     let limit = rate_limit(account.transit_rate);
     Router::new()
-        .route("/api/transit", post(find))
+        .route("/api/transit", post(find).layer(CompressionLayer::new().quality(CompressionLevel::Fastest)))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .route_layer(middleware::from_fn_with_state(account, require_origin))
         .layer(GovernorLayer::new(limit).error_handler(super::area::limited))

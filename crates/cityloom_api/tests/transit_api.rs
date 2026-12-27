@@ -1,15 +1,21 @@
 #![cfg(feature = "test-provider")]
 mod support;
 
+use std::io::Read as _;
+use std::sync::Arc;
+use std::time::Duration;
+
 use axum::body::Body;
 use axum::http::{StatusCode, header};
 use cityloom_api::config::RateLimit;
 use cityloom_store::facts::{FactsRepo, KeptFacts, area_key};
 use cityloom_transitmodel::facts::{JunctionFacts, Passage, RouteFacts, Source, StopFacts, StreetFacts, TravelTime, TurnKind, UnitFacts};
+use flate2::read::GzDecoder;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use support::*;
+use tokio::sync::Semaphore;
 
 const ORIGIN: &str = "http://127.0.0.1:8137";
 
@@ -204,6 +210,67 @@ async fn facts_that_cannot_be_read_are_unavailable(pool: PgPool) {
         refused(&ask(&app, &tiles(names)).await, StatusCode::SERVICE_UNAVAILABLE, "unavailable");
     }
     assert_eq!(ask(&app, &tiles(&["1_5"])).await.status, StatusCode::OK);
+}
+
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
+async fn an_answer_that_gets_no_turn_is_unavailable(pool: PgPool) {
+    let turns = Arc::new(Semaphore::new(1));
+    let app = TestApp::with_transit_turns(pool, turns.clone(), Duration::from_millis(20));
+    let kept = facts(&["f-a"], 0, 7);
+    keep(&app, "montreal", "1_2", "stamp-1", &kept).await;
+
+    let held = turns.clone().acquire_owned().await.unwrap();
+    refused(&ask(&app, &tiles(&["1_2"])).await, StatusCode::SERVICE_UNAVAILABLE, "unavailable");
+    // who has the facts already needs none: nothing is read or built
+    let mut unchanged = tiles(&["1_2"]);
+    unchanged["have"] = json!("stamp-1");
+    answered(&ask(&app, &unchanged).await, json!({ "unchanged": true }));
+
+    drop(held);
+    // and each answer gives its turn back
+    for _ in 0..3 {
+        answered(&ask(&app, &tiles(&["1_2"])).await, json!({ "stamp": "stamp-1", "facts": kept }));
+    }
+    assert_eq!(turns.available_permits(), 1);
+}
+
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
+async fn a_request_waits_for_its_turn(pool: PgPool) {
+    let turns = Arc::new(Semaphore::new(1));
+    let app = TestApp::with_transit_turns(pool, turns.clone(), Duration::from_secs(30));
+    keep(&app, "montreal", "1_2", "stamp-1", &facts(&["f-a"], 0, 7)).await;
+    let held = turns.acquire_owned().await.unwrap();
+    let body = tiles(&["1_2"]);
+    let release = async {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        drop(held);
+    };
+    let (r, ()) = tokio::join!(ask(&app, &body), release);
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+}
+
+#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
+async fn an_answer_is_compressed_for_who_accepts_it(pool: PgPool) {
+    let app = TestApp::new(pool);
+    keep(&app, "montreal", "1_2", "stamp-1", &facts(&["f-a"], 0, 7)).await;
+    let body = tiles(&["1_2"]);
+    let plain = ask(&app, &body).await;
+    assert!(plain.headers.get(header::CONTENT_ENCODING).is_none());
+
+    let req = http::Request::builder()
+        .method("POST")
+        .uri("/api/transit")
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::ACCEPT_ENCODING, "gzip")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let r = app.browser().send(req).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.headers[header::CONTENT_ENCODING], "gzip");
+    assert_eq!(r.headers[header::VARY], "accept-encoding");
+    let mut unzipped = Vec::new();
+    GzDecoder::new(r.bytes.as_slice()).read_to_end(&mut unzipped).unwrap();
+    assert_eq!(unzipped, plain.bytes);
 }
 
 #[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]

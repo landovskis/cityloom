@@ -260,6 +260,8 @@ fn account_with(
         area_rate: GENEROUS,
         facts: Arc::new(NoFacts),
         transit_rate: GENEROUS,
+        transit_turns: Arc::new(tokio::sync::Semaphore::new(2)),
+        transit_queue: std::time::Duration::from_secs(5),
         ready: Arc::new(std::sync::atomic::AtomicBool::new(true)), // `#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]` has migrated the database already
         fake: Some(fake),
     }
@@ -414,6 +416,10 @@ impl TestApp {
     /// The transit route's own limit (the others keep the generous one).
     pub fn with_transit_rate(pool: PgPool, transit_rate: RateLimit) -> TestApp {
         TestApp::build(pool, GENEROUS, GENEROUS, GENEROUS, None, |account, _| account.transit_rate = transit_rate)
+    }
+    /// The turns the transit answers are built in, held by the test too, and how long a request waits for one.
+    pub fn with_transit_turns(pool: PgPool, turns: Arc<tokio::sync::Semaphore>, queue: std::time::Duration) -> TestApp {
+        TestApp::build(pool, GENEROUS, GENEROUS, GENEROUS, None, |account, _| (account.transit_turns, account.transit_queue) = (turns, queue))
     }
     /// Areas over the database, made from `source` by `import`, behind their own limit (the others keep the generous
     /// one).

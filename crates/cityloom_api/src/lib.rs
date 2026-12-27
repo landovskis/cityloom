@@ -63,6 +63,8 @@ pub async fn build_account(
         area_rate: config.area_rate,
         facts,
         transit_rate: config.transit_rate,
+        transit_turns: std::sync::Arc::new(tokio::sync::Semaphore::new(app::TRANSIT_AT_ONCE)),
+        transit_queue: app::TRANSIT_QUEUE,
         ready,
         #[cfg(feature = "test-provider")]
         fake,
