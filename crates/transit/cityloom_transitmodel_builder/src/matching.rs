@@ -11,7 +11,7 @@ use std::sync::Arc;
 use cityloom_streetsmodel::catalogue::Side;
 use cityloom_streetsmodel::{Frame, Network, NodeId, RoadId, street};
 
-use crate::{ServicePattern, Stop};
+use cityloom_transitmodel::{ServicePattern, Stop};
 
 /// A stop or a shape point farther than this from every road is left unmatched.
 pub const MATCH_THRESHOLD_M: f64 = 30.0;
