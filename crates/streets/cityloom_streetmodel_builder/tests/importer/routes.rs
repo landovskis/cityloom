@@ -250,3 +250,16 @@ fn an_area_with_no_bus_route_is_written_as_one_was_before_routes_and_reads_back(
     assert!(!written.contains("\"buses\"") && !written.contains("\"bus_routes\""), "{written}");
     assert_eq!(serde_json::from_str::<Network>(&written).unwrap(), net);
 }
+
+#[test]
+fn the_bus_route_fixture_keeps_its_line_both_ways_on_the_streets_it_uses() {
+    let net = importer::import(include_bytes!("../../../../../tests/e2e/fixtures/bus-route.osm.pbf")).unwrap();
+    let lines: Vec<_> = net.bus_routes.iter().map(|r| (r.id, r.reference.as_deref(), r.operator.as_deref(), r.destination.as_deref())).collect();
+    assert_eq!(lines, [(100, Some("24"), Some("STM"), Some("East End")), (101, Some("24"), Some("STM"), Some("West End"))]);
+    assert!(net.bus_routes.iter().all(|r| (r.missing, r.gaps) == (0, 0)));
+    // out up Main Street and along Side Street, back the other way
+    assert_eq!(uses(&net, 1, 2), [(100, Some("->")), (101, Some("<-"))]);
+    assert_eq!(uses(&net, 2, 4), [(100, Some("->")), (101, Some("<-"))]);
+    assert_eq!(uses(&net, 2, 3), []);
+    assert_eq!(routes_at(&net, 2), [100, 101]);
+}
