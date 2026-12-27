@@ -137,7 +137,8 @@ fn read_roads(osm: &[u8]) -> Result<Roads, String> {
         Element::Way { id, nodes, tags, version } => {
             roads.ways.push(Way { id: id.0, nodes: nodes.into_iter().map(|NodeID(n)| n).collect(), version, tags });
         }
-        Element::Bounds { .. } => {}
+        // a cut holds ways and nodes alone
+        Element::Bounds { .. } | Element::Relation { .. } => {}
     })
     .map_err(|e| format!("cannot read the roads: {e}"))?;
     roads.ways.sort_by_key(|way| way.id);

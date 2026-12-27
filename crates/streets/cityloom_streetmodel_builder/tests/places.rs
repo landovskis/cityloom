@@ -79,7 +79,7 @@ fn elements(osm: &[u8]) -> (Vec<(i64, Option<i32>, Tags)>, Vec<(i64, Option<i32>
     osm::read(osm, |element| match element {
         Element::Node { id, version, tags, .. } => nodes.push((id.0, version, tags.0)),
         Element::Way { id, version, nodes, tags } => ways.push((id.0, version, nodes.iter().map(|n| n.0).collect(), tags.0)),
-        Element::Bounds { .. } => {}
+        Element::Bounds { .. } | Element::Relation { .. } => {}
     })
     .unwrap();
     (nodes, ways)

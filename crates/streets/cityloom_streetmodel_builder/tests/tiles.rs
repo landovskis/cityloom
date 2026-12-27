@@ -17,9 +17,9 @@ fn plateau() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/e2e/fixtures/plateau.osm.pbf")
 }
 
-/// A fake osmium body: `merge` copies `roads` to its output (`-o`, the fifth argument); every other call does nothing.
+/// A fake osmium body: `merge` copies `roads` to its output (the argument after `-o`); every other call does nothing.
 fn merge_writes(roads: &Path) -> String {
-    format!(r#"if [ "$1" = merge ]; then cp '{}' "$5"; fi"#, roads.display())
+    format!(r#"if [ "$1" = merge ]; then for a; do if [ "$before" = -o ]; then cp '{}' "$a"; fi; before="$a"; done; fi"#, roads.display())
 }
 
 #[test]
@@ -109,7 +109,9 @@ fn osmium_is_called_with_the_scripts_arguments_and_cuts_no_tiles() {
         format!("tags-filter {work}/metro.osm.pbf w/highway={HIGHWAYS},cycleway -o {work}/streets.osm.pbf --overwrite"),
         format!("tags-filter {work}/metro.osm.pbf w/bicycle=designated -o {work}/designated.osm.pbf --overwrite"),
         format!("tags-filter {work}/designated.osm.pbf w/highway=path,footway -o {work}/designated-tracks.osm.pbf --overwrite"),
-        format!("merge {work}/streets.osm.pbf {work}/designated-tracks.osm.pbf -o {work}/roads.osm.pbf --overwrite"),
+        // the bus routes' relations alone: their ways are the streets kept above
+        format!("tags-filter -R {work}/metro.osm.pbf r/route=bus r/route_master=bus -o {work}/bus-routes.osm.pbf --overwrite"),
+        format!("merge {work}/streets.osm.pbf {work}/designated-tracks.osm.pbf {work}/bus-routes.osm.pbf -o {work}/roads.osm.pbf --overwrite"),
     ];
     assert_eq!(calls(s.dir.path(), "osmium"), expected);
 }

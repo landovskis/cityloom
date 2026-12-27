@@ -11,9 +11,11 @@ mod graph;
 mod lanes;
 mod merge;
 mod middle;
+mod routes;
 mod signs;
 
 pub use cityloom_streetsmodel::*;
+pub use cityloom_transitmodel::{BusRoute, BusRoutes, BusUse, TransitTile};
 use graph::{Graph, NodeNo};
 use lanes::{Kind, WayLane};
 use std::collections::{BTreeMap, HashSet};
@@ -28,6 +30,11 @@ pub fn import(osm: &[u8]) -> Result<Network, String> {
 
 /// The same, with the frame its positions are in: the box of the data, whose south-west corner is the network's origin.
 pub fn import_whole(osm: &[u8]) -> Result<(Network, Frame), String> {
+    import_with_routes(osm).map(|(network, frame, _)| (network, frame))
+}
+
+/// The same, with the bus routes on the network's streets and junctions.
+pub fn import_with_routes(osm: &[u8]) -> Result<(Network, Frame, BusRoutes), String> {
     let mut doc = Document::read(osm)?;
     let left_hand = is_left_hand(&doc);
     let sources = prepare_ways(&mut doc);
@@ -39,6 +46,8 @@ pub fn import_whole(osm: &[u8]) -> Result<(Network, Frame), String> {
     merge_streets(&mut network, through);
     // which streets stop, now that the roads a junction's control names are the ones that stay
     signs::read_signs(&mut network, &doc, height);
+    // the bus routes, which name their ways and are kept on the roads that are left
+    let bus_routes = routes::read_routes(&network, &doc);
     // merging changes a road's lanes, so their shapes are laid out last
     network.roads.iter_mut().for_each(Road::lay_out_lanes);
     // and the corridors, which name the roads that are left
@@ -46,7 +55,7 @@ pub fn import_whole(osm: &[u8]) -> Result<(Network, Frame), String> {
     // the tags of the ways the roads and their lanes were read from, as OSM has them
     network.ways = sources.ways.into_values().collect();
     network.keep_used_ways();
-    Ok((network, frame_of(&doc.bounds)))
+    Ok((network, frame_of(&doc.bounds), bus_routes))
 }
 
 /// The box the network's positions are in, as a frame.
