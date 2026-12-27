@@ -77,6 +77,7 @@ const SLICES: &[&str] = &[
     "account",
     "archive",
     "city",
+    "cycling",
     "junction",
     "map",
     "place",
@@ -89,6 +90,7 @@ const SLICES: &[&str] = &[
     "street",
     "sync",
     "timeline",
+    "transit",
 ];
 
 /// The slices, lowest first: each is to be a crate that uses only those before it, and `shared`. `bazel/slices.bzl` holds
@@ -99,6 +101,8 @@ pub(crate) const ORDER: &[&str] = &[
     "shell",
     "street",
     "junction",
+    "transit",
+    "cycling",
     "city",
     "restriction",
     "presentation",

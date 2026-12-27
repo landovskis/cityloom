@@ -8,6 +8,7 @@
 pub use cityloom_account::account;
 pub use cityloom_archive::archive;
 pub use cityloom_city::city;
+pub use cityloom_cycling::cycling;
 pub use cityloom_junction::junction;
 pub use cityloom_map::map;
 pub use cityloom_place::place;
@@ -16,6 +17,7 @@ pub use cityloom_project::project;
 pub use cityloom_restriction::restriction;
 pub use cityloom_share::share;
 pub use cityloom_timeline::timeline;
+pub use cityloom_transit::transit;
 
 pub use cityloom_shared::shared;
 pub use cityloom_shell::shell;
@@ -676,7 +678,7 @@ fn shell_ports(i18n: std::rc::Rc<shared::i18n::I18n>) -> shell::ShellPorts {
 }
 
 /// The plugins the editor is built with.
-const PLUGINS: &[Plugin] = &[street::PLUGIN, junction::PLUGIN];
+const PLUGINS: &[Plugin] = &[street::PLUGIN, junction::PLUGIN, transit::PLUGIN, cycling::PLUGIN];
 
 /// The messages of every slice that is not a plugin: its `.ftl` files are registered here.
 const CORE_RESOURCES: &[shared::i18n::Resources] = &[
@@ -740,7 +742,7 @@ mod across;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cityloom_plugin::{Category, Page};
+    use cityloom_plugin::{Category, MapTools, Page};
     use shared::i18n::Locale;
     use shared::ports::test_ports_with_page;
 
@@ -755,15 +757,25 @@ mod tests {
     }
 
     #[test]
-    fn street_and_junction_are_the_streets_plugins() {
+    fn the_plugins_and_their_categories() {
         let held: Vec<_> = PLUGINS.iter().map(|p| (p.id, p.category)).collect();
-        assert_eq!(held, [("street", Category::Streets), ("junction", Category::Streets)]);
+        assert_eq!(held, [("street", Category::Streets), ("junction", Category::Streets), ("transit", Category::Transit), ("cycling", Category::Cycling)]);
     }
 
     #[test]
-    fn the_street_and_junction_pages_are_their_plugins() {
+    fn each_plugin_declares_its_page() {
         let held: Vec<_> = PLUGINS.iter().map(|p| (p.id, p.page.file, p.page.map)).collect();
-        assert_eq!(held, [("street", "street.html", None), ("junction", "intersection.html", None)]);
+        let transit = MapTools { goals: &["buses"], checks: &["transit"], title: "transit-page-title" };
+        let cycling = MapTools { goals: &[], checks: &["cycling"], title: "cycling-page-title" };
+        assert_eq!(
+            held,
+            [
+                ("street", "street.html", None),
+                ("junction", "intersection.html", None),
+                ("transit", "transit.html", Some(transit)),
+                ("cycling", "cycling.html", Some(cycling)),
+            ]
+        );
     }
 
     #[test]

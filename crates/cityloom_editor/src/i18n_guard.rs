@@ -10,7 +10,7 @@ use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
 use crate::guard_sources;
 
-/// The `.rs` files of `account`, `archive`, `map`, `place`, `junction`, `city`, `restriction`, `sync`, `project`, `timeline`, `standards`, `share` and `presentation` that are not in `MIGRATED`, and why. Every other
+/// The `.rs` files of `account`, `archive`, `map`, `place`, `junction`, `city`, `restriction`, `sync`, `project`, `timeline`, `standards`, `share`, `presentation`, `transit` and `cycling` that are not in `MIGRATED`, and why. Every other
 /// one is, and a test fails on a file of these slices that is in neither list, so a new file is scanned from
 /// the day it is added.
 const LEFT_OUT: &[(&str, &str)] = &[
@@ -247,6 +247,8 @@ const MIGRATED: &[&str] = &[
     "junction/vm/watch.rs",
     "junction/vm/keys.rs",
     "junction/mod.rs",
+    "transit/mod.rs",
+    "cycling/mod.rs",
     "junction/view/mod.rs",
     "junction/view/page.rs",
     "junction/view/notes.rs",
@@ -1066,8 +1068,23 @@ fn dead_entries<'a>(entries: &'a [(&'a str, &'a str)], sources: &[&str]) -> Vec<
 }
 
 /// The slices whose every file is in `MIGRATED` or `LEFT_OUT`.
-const TRANSLATED: &[&str] =
-    &["account", "archive", "map", "place", "junction", "city", "restriction", "sync", "project", "timeline", "standards", "share", "presentation"];
+const TRANSLATED: &[&str] = &[
+    "account",
+    "archive",
+    "map",
+    "place",
+    "junction",
+    "city",
+    "restriction",
+    "sync",
+    "project",
+    "timeline",
+    "standards",
+    "share",
+    "presentation",
+    "transit",
+    "cycling",
+];
 
 /// The files of `slices` in `sources` that are in neither list. A slice that no editor crate has a file of is a panic.
 fn unlisted<'a>(sources: &'a guard_sources::Sources, slices: &[&str], migrated: &[&str], left_out: &[(&str, &str)]) -> Vec<&'a str> {

@@ -743,6 +743,24 @@
         "crates/cityloom_store/src/shutdown.rs"
       ],
       "specs": ["delivery", "serve"]
+    },
+    {
+      "id": "transit.page",
+      "en": "The transit page shows the city map with the buses goal and the transit check",
+      "fr-CA": "La page du transport collectif présente la carte de la ville avec l’objectif des autobus et la vérification du transport collectif",
+      "pages": ["transit.html"],
+      "owner": "crates/cityloom_transit/src/transit",
+      "code": ["crates/cityloom_transit/src/transit/mod.rs", "web/transit.html"],
+      "specs": ["network"]
+    },
+    {
+      "id": "cycling.page",
+      "en": "The cycling page shows the city map with the cycling check",
+      "fr-CA": "La page du vélo présente la carte de la ville avec la vérification cyclable",
+      "pages": ["cycling.html"],
+      "owner": "crates/cityloom_cycling/src/cycling",
+      "code": ["crates/cityloom_cycling/src/cycling/mod.rs", "web/cycling.html"],
+      "specs": ["network"]
     }
   ]
 }
