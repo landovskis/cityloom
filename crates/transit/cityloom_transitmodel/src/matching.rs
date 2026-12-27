@@ -50,7 +50,8 @@ const MAX_SAMPLES: usize = 200_000;
 const MAX_RUNS: usize = 2_000;
 /// Points of a shape nearer together than this are one.
 const SAME_POINT_M: f64 = 0.1;
-/// From stops alone a way is looked for out to this many times the distance between the stops, and this much more.
+/// From stops alone a way is looked for out to this many times the distance between the stops and this much more, but
+/// never past `STOPS_BREAK_M`.
 const STOPS_REACH: (f64, f64) = (4.0, 2_000.0);
 /// The size of the squares the streets are looked up by.
 const CELL_M: f64 = 100.0;
@@ -124,7 +125,8 @@ pub struct PatternMatch {
     pub unmatched_stops: Vec<UnmatchedStop>,
     /// How many points the shape has; 0 for none.
     pub shape_points: usize,
-    /// The points of the shape with no street in reach that runs the way the shape does there.
+    /// The points of the shape with no street in reach that runs the way the shape does there; all of them for a shape
+    /// too long to follow.
     pub unmatched_shape_points: usize,
 }
 
