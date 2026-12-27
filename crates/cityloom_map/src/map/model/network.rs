@@ -151,6 +151,14 @@ pub struct NetworkReport {
     pub routes: Vec<RouteCoverage>,
 }
 
+impl NetworkReport {
+    /// Whether `rule` had something to judge: the route check has nothing with no route known, and finding nothing
+    /// would read as a pass.
+    pub fn judged(&self, rule: Check) -> bool {
+        rule != Check::Routes || !self.routes.is_empty()
+    }
+}
+
 /// Every finding of the checks over the network and the routes on it, by check and then by place.
 pub fn check(read: &NetworkRead, routes: &[RouteRead]) -> NetworkReport {
     let ctx = Ctx::new(read);

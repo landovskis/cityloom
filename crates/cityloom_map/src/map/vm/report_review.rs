@@ -45,7 +45,7 @@ fn place_names(places: &[Place], i18n: &I18n, units: Units) -> String {
     if more == 0 { names } else { i18n.tr_now("map-report-places-and-more", &Args::new().str("names", names).num("n", more as i64)) }
 }
 
-/// The network checks: a table of the six checks with Pass, Notice or Fail, then, for each that found something,
+/// The network checks: a table of the checks with Pass, Notice or Fail, then, for each that found something,
 /// its findings.
 pub fn network_page(report: &NetworkReport, i18n: &I18n, units: Units) -> Vec<Block> {
     let (pass, fail, notice) = (say(i18n, "map-report-pass"), say(i18n, "map-report-fail"), say(i18n, "map-report-notice"));
@@ -57,10 +57,9 @@ pub fn network_page(report: &NetworkReport, i18n: &I18n, units: Units) -> Vec<Bl
     }
     page.push(Block::Paragraph { text: say(i18n, "net-note") });
     let of = |rule: Check| report.findings.iter().filter(move |f| f.rule == rule);
-    // the route check is listed only where routes are known: with none, no findings is no pass
     let rows = Check::ALL
         .iter()
-        .filter(|&&rule| rule != Check::Routes || !report.routes.is_empty())
+        .filter(|&&rule| report.judged(rule))
         .map(|&rule| {
             let result = if of(rule).any(|f| f.severity == Severity::Problem) {
                 fail.clone()

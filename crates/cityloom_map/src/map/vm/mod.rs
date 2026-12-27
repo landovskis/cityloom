@@ -1078,8 +1078,7 @@ impl MapVm {
             return None;
         }
         let report = self.network_report();
-        // with no route known there is nothing to judge, and no findings would read as a pass
-        if rule == Check::Routes && report.routes.is_empty() {
+        if !report.judged(rule) {
             return None;
         }
         let routes = if rule == Check::Routes { report.routes.iter().map(|r| self.route_line(r)).collect() } else { Vec::new() };
@@ -2583,7 +2582,7 @@ mod tests {
     }
 
     #[test]
-    fn the_network_checks_are_six_rules_with_a_count_each_and_the_hand_made_city_passes_them() {
+    fn with_no_routes_the_network_checks_are_six_rules_with_a_count_each_and_the_hand_made_city_passes_them() {
         let (vm, ..) = vm();
         let rules = vm.network_rules();
         assert_eq!(rules.iter().map(|r| r.id).collect::<Vec<_>>(), ["cycling", "access", "crossings", "lanes", "transit", "walking"]);
