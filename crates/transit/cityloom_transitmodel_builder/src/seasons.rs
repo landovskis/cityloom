@@ -117,7 +117,12 @@ fn season_groups(runs: Vec<Run>, signatures: &[Signature]) -> Vec<Run> {
             None => groups.push(run),
         }
     }
+    // The first season has none before it to take in the short runs that lead to it, so it starts with them.
+    let served = groups.iter().find(|group| !signatures[group.signature].is_empty()).map(|group| group.first);
     groups.retain(|group| group.weeks >= SEASON_WEEKS && !signatures[group.signature].is_empty());
+    if let (Some(season), Some(served)) = (groups.first_mut(), served) {
+        season.first = served;
+    }
     groups
 }
 

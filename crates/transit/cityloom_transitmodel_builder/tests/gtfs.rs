@@ -1237,6 +1237,15 @@ fn short_runs_before_and_between_count_toward_their_season() {
 }
 
 #[test]
+fn a_short_timetable_before_the_first_season_counts_toward_it() {
+    // Three weeks of one timetable, loaded in the first, then nine of another.
+    let mut files = Files::new();
+    files.set("calendar.txt", &weekday_calendar(&[("NOW", "20260105", "20260125"), ("NEXT", "20260126", "20260329")]));
+    files.ab("NOW", "T1", 8 * H).ab("NEXT", "N1", 9 * H).ab("NEXT", "N2", 10 * H);
+    assert_eq!(spans(&files.network_from(date!(2026 - 01 - 07))), [(date!(2026 - 01 - 05), date!(2026 - 03 - 29))]);
+}
+
+#[test]
 fn weeks_with_no_trips_do_not_gather_the_weeks_between_them() {
     let mut files = Files::new();
     // The week of 29 December has no Wednesday of service, and nor has that of 26 January.
