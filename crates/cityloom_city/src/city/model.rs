@@ -431,6 +431,11 @@ impl Layout {
         })
     }
 
+    /// How long street `edge` is as laid out, in millimetres.
+    pub(super) fn street_length_mm(&self, edge: usize) -> i32 {
+        path_mm(&self.shape_of(edge)).round() as i32
+    }
+
     /// Where street `edge` lies as loaded, for its zones: its length along the centreline and the end they are
     /// measured from, the first end when it is an OpenStreetMap node, else the second, else none (the road is cut by
     /// the area's box at both ends, so no end is a place to measure from).

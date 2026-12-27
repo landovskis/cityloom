@@ -148,6 +148,7 @@ DEPENDS = {
         "shell": "The map page mounts the shell around itself, and its view-model is the shell's target.",
         "standards": "The map activates the standards profile and judges designs by it.",
         "street": "The map words the streets' checks, and its report draws the streets' figures.",
+        "transit": "The network checks follow the routes made of the transit facts of the roads.",
     },
 }
 
