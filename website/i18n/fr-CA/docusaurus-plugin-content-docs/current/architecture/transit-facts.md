@@ -40,7 +40,7 @@ flowchart LR
 Les renseignements sont calculés une unité à la fois (`cityloom_worker/src/facts.rs`) :
 
 - une **tuile** de l’une des régions métropolitaines `montreal`, `quebec`, `sherbrooke`, `trois-rivieres`, `saguenay`,
-  `drummondville` et `ottawa-gatineau` (`CITIES`), lue sur le site. Elle possède les rues dont le milieu, et les
+  `drummondville`, `ottawa-gatineau`, `toronto` et `vancouver` (`CITIES`), lue sur le site. Elle possède les rues dont le milieu, et les
   jonctions dont la position, sont dans le carré de la tuile, pour que la marge qu’une tuile partage avec ses voisines
   ne soit pas comptée deux fois;
 - un **lieu conservé** de la table `areas`, que le serveur a importé à la demande. Il possède toutes ses rues et
@@ -125,9 +125,11 @@ quand rien n’est conservé et que le serveur n’a pas de renseignements ou n�
 - **Les lieux créés à la demande n’ont aucun trajet d’autobus d’OpenStreetMap en production.** Les découpes de routes à
   partir desquelles le serveur les importe ne contiennent que des voies (`way`). Là où aucun flux ne couvre un tel lieu,
   il n’a aucun renseignement sur les autobus.
-- **Seul Montréal a des renseignements par tuile.** Parmi les régions métropolitaines énumérées sous
-  [Les unités](#les-unités), c’est la seule dont les tuiles sont préparées à l’avance et déployées. Dans les autres, il
-  n’y en a que pour les lieux créés à la demande.
+- **Seuls Montréal, Toronto et Vancouver ont des renseignements par tuile.** Parmi les régions métropolitaines
+  énumérées sous [Les unités](#les-unités), ce sont les seules dont les tuiles sont préparées à l’avance et déployées.
+  Dans les autres, il n’y en a que pour les lieux créés à la demande.
+- **Toronto et Vancouver n’ont aucun horaire.** Les flux sont ceux du Québec; leurs renseignements ne contiennent donc
+  que les trajets d’autobus indiqués par OpenStreetMap.
 - **L’appariement n’a pas été essayé sur des données réelles.** Le calcul est vérifié sur de petits réseaux et horaires
   inventés. Il n’a pas été confronté à un flux réel et à de vraies rues.
 - Un morceau d’une rue coupée affiche le temps de parcours de toute la rue enregistrée.

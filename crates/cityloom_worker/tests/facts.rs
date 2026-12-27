@@ -2,6 +2,7 @@
 //! tested in `cityloom_transitmodel_builder`.
 use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Write};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -387,12 +388,35 @@ async fn a_bad_area_is_logged_without_its_position_and_the_others_go_on() {
     }
 }
 
+/// A config of `cities/` without `prebuilt = false` is a metro area whose tiles are deployed, as
+/// `scripts/deploy-build.sh` reads it.
+#[test]
+fn every_city_with_deployed_tiles_is_listed() {
+    let cities = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../cities");
+    let mut deployed = Vec::new();
+    for entry in std::fs::read_dir(cities).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|extension| extension != "toml") {
+            continue;
+        }
+        let config = std::fs::read_to_string(&path).unwrap();
+        let held_back = config.lines().any(|line| line.strip_prefix("prebuilt").is_some_and(|rest| rest.trim_start_matches([' ', '=']).starts_with("false")));
+        if !held_back {
+            deployed.push(path.file_stem().unwrap().to_string_lossy().into_owned());
+        }
+    }
+    deployed.sort();
+    assert!(deployed.iter().any(|id| id == "montreal"), "{deployed:?}");
+    let missing: Vec<_> = deployed.iter().filter(|id| !CITIES.contains(&id.as_str())).collect();
+    assert!(missing.is_empty(), "deployed, so their tiles need transit facts, but not in CITIES: {missing:?}");
+}
+
 #[test]
 fn every_city_listed_has_a_config() {
     macro_rules! configs {
         ($($id:literal),*) => { [$(($id, include_str!(concat!("../../../cities/", $id, ".toml")))),*] };
     }
-    let configs = configs!("montreal", "quebec", "sherbrooke", "trois-rivieres", "saguenay", "drummondville", "ottawa-gatineau");
+    let configs = configs!("montreal", "quebec", "sherbrooke", "trois-rivieres", "saguenay", "drummondville", "ottawa-gatineau", "toronto", "vancouver");
     assert_eq!(configs.map(|(id, _)| id), CITIES);
     for (id, config) in configs {
         assert!(config.lines().any(|line| line == format!("id = \"{id}\"")), "{id}");

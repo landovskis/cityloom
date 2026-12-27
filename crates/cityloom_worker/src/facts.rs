@@ -31,8 +31,9 @@ use tokio::task::JoinHandle;
 use crate::tiles::{Index, TileSite, city_folder};
 use crate::transit::AfterRefresh;
 
-/// The metro areas whose tiles have facts: those of Quebec's feeds, by the ids of `cities/`.
-pub const CITIES: [&str; 7] = ["montreal", "quebec", "sherbrooke", "trois-rivieres", "saguenay", "drummondville", "ottawa-gatineau"];
+/// The metro areas whose tiles have facts, by the ids of `cities/`: those the feeds, which are Quebec's, reach, and
+/// those whose tiles are deployed, whose bus routes OpenStreetMap maps make facts where no feed does.
+pub const CITIES: [&str; 9] = ["montreal", "quebec", "sherbrooke", "trois-rivieres", "saguenay", "drummondville", "ottawa-gatineau", "toronto", "vancouver"];
 
 /// The largest tile of a kept area that is unpacked.
 const MAX_AREA_BYTES: u64 = 64 * 1024 * 1024;

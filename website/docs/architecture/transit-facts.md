@@ -35,8 +35,8 @@ flowchart LR
 
 Facts are computed one unit at a time (`cityloom_worker/src/facts.rs`):
 
-- a **tile** of one of the metro areas `montreal`, `quebec`, `sherbrooke`, `trois-rivieres`, `saguenay`, `drummondville`
-  and `ottawa-gatineau` (`CITIES`), fetched from the site. It owns the streets whose midpoint, and the junctions whose
+- a **tile** of one of the metro areas `montreal`, `quebec`, `sherbrooke`, `trois-rivieres`, `saguenay`,
+  `drummondville`, `ottawa-gatineau`, `toronto` and `vancouver` (`CITIES`), fetched from the site. It owns the streets whose midpoint, and the junctions whose
   position, lie in the tile's square, so that the margin a tile shares with its neighbours is not counted twice;
 - a **kept area** of the `areas` table, a place the server imported on request. It owns all of its streets and
   junctions.
@@ -111,8 +111,11 @@ the server has no facts or did not answer.
 
 - **Areas made on request have no OpenStreetMap bus routes in production.** The road cuts the server imports them from
   hold ways only. Where no feed covers such an area, it has no bus information at all.
-- **Only Montreal has tile facts.** Of the metro areas listed under [Units](#units), it is the only one whose tiles are
-  built ahead of time and deployed. In the others, facts exist only for areas made on request.
+- **Only Montreal, Toronto and Vancouver have tile facts.** Of the metro areas listed under [Units](#units), they are
+  the only ones whose tiles are built ahead of time and deployed. In the others, facts exist only for areas made on
+  request.
+- **Toronto and Vancouver have no timetable.** The feeds are Quebec's, so their facts hold only the bus routes
+  OpenStreetMap maps.
 - **Matching has not been tried on real data.** The aggregation is tested on small made-up networks and schedules. It
   has not been checked against a real feed and real streets.
 - A piece of a cut street shows the travel time of the whole stored street.

@@ -91,9 +91,10 @@ cityloom_unit_test(
 )
 
 # jobs_db makes a database in the Postgres that DATABASE_URL names (`just db` starts one and prints it), and fails
-# without it. facts and transit run against fakes; facts reads the cities' configs.
+# without it. facts and transit run against fakes; facts reads the cities' configs, and lists the folder.
 cityloom_integration_tests(
     compile_data = ["//:cities"],
+    data = ["//:cities"],
     env_inherit = ["DATABASE_URL"],
     lib = ":lib",
     dev_crates = _DEV_CRATES,
