@@ -72,7 +72,8 @@ the day it was fetched, its agencies and its seasons. A feed that says nothing o
 - Every hour, the kept areas that have no facts, with or without the key.
 
 The worker reads the tiles from the site at `SITE_URL`, which has to be set on the worker. Without it the tiles are
-skipped with a warning, and the areas are still computed. With no schedule loaded at all, the tiles are left as they
+skipped with a warning, and the areas are still computed. With a `TRANSITLAND_API_KEY` and no `SITE_URL`, the worker
+also warns of it as it starts. With no schedule loaded at all, the tiles are left as they
 are.
 
 Each row of `transit_facts` holds the gzipped JSON and a `stamp`: a hash of the format's version (`FACTS_VERSION`), the

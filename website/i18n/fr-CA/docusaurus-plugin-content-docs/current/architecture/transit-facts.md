@@ -80,7 +80,8 @@ l’unité n’y figure pas.
 - Toutes les heures, les lieux conservés qui n’en ont pas, avec ou sans la clé.
 
 Le travailleur lit les tuiles sur le site à l’adresse `SITE_URL`, qui doit être définie pour le travailleur. Sans elle,
-les tuiles sont ignorées avec un avertissement, et les lieux sont tout de même calculés. Si aucun horaire n’est chargé,
+les tuiles sont ignorées avec un avertissement, et les lieux sont tout de même calculés. Avec une
+`TRANSITLAND_API_KEY` et sans `SITE_URL`, le travailleur l’indique aussi à son démarrage. Si aucun horaire n’est chargé,
 les tuiles restent telles quelles.
 
 Chaque ligne de `transit_facts` contient le JSON compressé avec gzip et une `stamp` : une empreinte de la version du

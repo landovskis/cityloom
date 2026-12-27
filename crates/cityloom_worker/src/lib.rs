@@ -48,6 +48,10 @@ pub fn start(settings: Settings, clock: Arc<dyn Clock>) -> Result<Vec<JoinHandle
         jobs::spawn_share_purge(store.clone(), clock.clone(), ready.clone()),
     ];
     let feeds = cityloom_transitmodel_builder::feeds();
+    // with a key the next word of it would otherwise be Monday's run
+    if settings.transit.is_some() && settings.site_url.is_none() {
+        tracing::warn!("SITE_URL is not set: the transit facts of the metro tiles will not be computed until it is");
+    }
     let site = settings.site_url.and_then(|url| match HttpSite::new(&url) {
         Ok(site) => Some(Arc::new(site) as Arc<dyn TileSite>),
         Err(_) => {
@@ -176,6 +180,20 @@ mod tests {
         let log = logged();
         assert!(log.contains("WARN") && log.contains("SITE_URL"), "{log}");
         assert!(!log.contains("secret-nonsense"), "{log}");
+    }
+
+    #[tokio::test]
+    async fn a_transit_key_without_a_site_url_is_warned_of_at_start() {
+        let base = [("DATABASE_URL", "postgres://invalid.invalid/none"), ("TRANSITLAND_API_KEY", "tl-secret")];
+        let site = [base[0], base[1], ("SITE_URL", "https://site.invalid")];
+        for (pairs, warned) in [(&base[..], true), (&site[..], false), (&base[..1], false)] {
+            keep_logs();
+            let jobs = start(settings(pairs), Arc::new(SystemClock)).unwrap();
+            jobs.iter().for_each(|job| job.abort());
+            let log = logged();
+            assert_eq!(log.lines().any(|line| line.contains("WARN") && line.contains("SITE_URL")), warned, "{log}");
+            assert!(!log.contains("tl-secret"), "{log}");
+        }
     }
 
     // Built alone, as it is deployed, this also shows that the HTTPS client finds its TLS provider.
