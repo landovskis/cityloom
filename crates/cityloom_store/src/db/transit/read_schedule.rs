@@ -40,6 +40,20 @@ async fn rows(tx: &mut PgConnection, table: &'static str, version: Uuid) -> Resu
     sqlx::query(AssertSqlSafe(format!("select * from {table} where version_id = $1"))).bind(version).fetch_all(tx).await.map_err(store_error)
 }
 
+/// Each key's values, in the order of their numbers.
+fn in_order<T>(numbered: HashMap<String, BTreeMap<u32, T>>) -> HashMap<String, Vec<T>> {
+    numbered.into_iter().map(|(key, values)| (key, values.into_values().collect())).collect()
+}
+
+/// Two arrays of one row, which hold one value each for the same things, paired; refused by the `column` of the second
+/// when their lengths differ.
+fn zipped<A, B>(first: Vec<A>, second: Vec<B>, column: &'static str) -> Result<impl Iterator<Item = (A, B)>, TransitError> {
+    if first.len() != second.len() {
+        return Err(corrupt(column));
+    }
+    Ok(first.into_iter().zip(second))
+}
+
 impl PgJobs {
     /// The schedule of each feed's loaded version, in the order of `feeds`; a feed with none is left out.
     pub async fn schedules(&self, feeds: &[Feed]) -> Result<Vec<Schedule>, TransitError> {
@@ -145,14 +159,11 @@ async fn patterns(tx: &mut PgConnection, version: Uuid) -> Result<BTreeMap<Strin
         let id: String = get(&row, "pattern_id")?;
         let lats: Vec<f64> = get(&row, "shape_lats")?;
         let lons: Vec<f64> = get(&row, "shape_lons")?;
-        if lats.len() != lons.len() {
-            return Err(corrupt("transit_patterns.shape_lons"));
-        }
         let pattern = ServicePattern {
             id: id.clone(),
             direction: number(&row, "direction")?,
             stops: stops.remove(&id).unwrap_or_default(),
-            shape: lats.into_iter().zip(lons).collect::<Vec<_>>().into(),
+            shape: zipped(lats, lons, "transit_patterns.shape_lons")?.collect::<Vec<_>>().into(),
             departures: departures.remove(&id).unwrap_or_default(),
             timings: timings.remove(&id).unwrap_or_default(),
             service_days: service_days.remove(&id).unwrap_or_default(),
@@ -171,7 +182,7 @@ async fn pattern_stops(tx: &mut PgConnection, version: Uuid) -> Result<HashMap<S
         let shared = Arc::clone(ids.entry(stop).or_insert_with_key(|stop| stop.as_str().into()));
         calls.entry(get(&row, "pattern_id")?).or_default().insert(number(&row, "seq")?, shared);
     }
-    Ok(calls.into_iter().map(|(pattern, stops)| (pattern, stops.into_values().collect())).collect())
+    Ok(in_order(calls))
 }
 
 /// Each pattern's timings, by their number.
@@ -180,13 +191,10 @@ async fn pattern_timings(tx: &mut PgConnection, version: Uuid) -> Result<HashMap
     for row in rows(tx, "transit_pattern_timings", version).await? {
         let arrivals: Vec<Option<i32>> = get(&row, "arrival_s")?;
         let departures: Vec<Option<i32>> = get(&row, "departure_s")?;
-        if arrivals.len() != departures.len() {
-            return Err(corrupt("transit_pattern_timings.departure_s"));
-        }
-        let timing = arrivals.into_iter().zip(departures).map(|(arrival, departure)| arrival.zip(departure)).collect();
+        let timing = zipped(arrivals, departures, "transit_pattern_timings.departure_s")?.map(|(arrival, departure)| arrival.zip(departure)).collect();
         timings.entry(get(&row, "pattern_id")?).or_default().insert(number(&row, "timing")?, timing);
     }
-    Ok(timings.into_iter().map(|(pattern, timings)| (pattern, timings.into_values().collect())).collect())
+    Ok(in_order(timings))
 }
 
 /// Each pattern's departures in each period, by season. `buses_per_hour` follows from them.
@@ -198,7 +206,7 @@ async fn pattern_service(tx: &mut PgConnection, version: Uuid) -> Result<HashMap
         let seasons = counts.entry(get(&row, "pattern_id")?).or_default();
         seasons.entry(number(&row, "season")?).or_default()[period] = number(&row, "trips")?;
     }
-    Ok(counts.into_iter().map(|(pattern, seasons)| (pattern, seasons.into_values().collect())).collect())
+    Ok(in_order(counts))
 }
 
 /// Each service with no trips yet, as a pattern's day starts from it.
