@@ -1065,7 +1065,7 @@ impl MapVm {
         self.say(&crate::standards::model::in_force())
     }
 
-    /// The six checks, each with its count and its findings (the first `NETWORK_SHOWN` of them), in a fixed order.
+    /// The checks, each with its count and its findings (the first `NETWORK_SHOWN` of them), in a fixed order.
     /// None when the city has no places.
     pub fn network_rules(&self) -> Vec<NetworkCheck> {
         Check::ALL.into_iter().filter_map(|rule| self.network_check(rule)).collect()

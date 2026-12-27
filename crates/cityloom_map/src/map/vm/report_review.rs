@@ -97,7 +97,7 @@ pub fn network_page(report: &NetworkReport, i18n: &I18n, units: Units) -> Vec<Bl
             page.push(Block::Paragraph { text: count(i18n, "net-more-findings", found.len() - MAX_ROWS) });
         }
     }
-    if !report.routes.is_empty() {
+    if report.judged(Check::Routes) {
         page.push(route_table(&report.routes, i18n, units));
         if report.routes.len() > MAX_ROUTE_ROWS {
             page.push(Block::Paragraph { text: count(i18n, "net-more-routes", report.routes.len() - MAX_ROUTE_ROWS) });
