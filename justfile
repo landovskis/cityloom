@@ -111,7 +111,7 @@ e2e-fixtures:
     mkdir -p tests/e2e/fixtures/generated
     # `bazel run` starts the program in its own folder, so the paths are absolute. `erase` as `server`, whose build this
     # one then shares.
-    for name in plateau turbo open-ends; do
+    for name in plateau turbo open-ends bus-route; do
         bazel run --config=erase //crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder -- \
             fixture "$PWD/tests/e2e/fixtures/$name.osm.pbf" "$PWD/tests/e2e/fixtures/generated/$name.json"
     done

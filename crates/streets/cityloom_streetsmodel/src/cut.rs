@@ -87,6 +87,12 @@ impl Network {
     /// for its position and the pieces its priority names. The roads are taken in order of id, and the result's roads,
     /// junctions and priority lists are sorted by id, so the order the network holds them in makes no difference.
     pub fn clip_to(&self, from: &Frame, to: &Frame) -> Network {
+        self.clip_to_pieces(from, to).0
+    }
+
+    /// `clip_to`, with the road each piece made by cutting was a piece of, by the piece's id; a road left whole keeps
+    /// its id and is not there. What is kept by road id beside the network follows its roads by this.
+    pub fn clip_to_pieces(&self, from: &Frame, to: &Frame) -> (Network, BTreeMap<RoadId, RoadId>) {
         let degrees = Degrees::of(from);
         let metres = Metres::of(to);
         let mut next_road = self.roads.iter().map(|r| r.edge.id.0).max().map_or(0, |id| id + 1);
@@ -94,6 +100,7 @@ impl Network {
         let mut roads = Vec::new();
         let mut ends = Vec::new();
         let mut whole: BTreeSet<RoadId> = BTreeSet::new();
+        let mut origins: BTreeMap<RoadId, RoadId> = BTreeMap::new();
         // (the road cut, the junction of its own a piece reaches) -> the piece
         let mut pieces_at: BTreeMap<(RoadId, NodeId), RoadId> = BTreeMap::new();
         let mut in_order: Vec<&Road> = self.roads.iter().collect();
@@ -129,6 +136,7 @@ impl Network {
                 }
                 let id = RoadId(next_road);
                 next_road += 1;
+                origins.insert(id, road.edge.id);
                 let mut end = |at: Point| {
                     let node = NodeId(next_node);
                     next_node += 1;
@@ -168,7 +176,7 @@ impl Network {
         let ways = self.ways_for(&roads);
         let mut place = Network { left_hand: self.left_hand, junctions, roads, corridors: Vec::new(), ways };
         place.derive_corridors();
-        place
+        (place, origins)
     }
 
     /// The centre line of each road, as `[lon, lat]`, with every stretch that lies in `rect` (a Frame, as lon/lat)
@@ -585,6 +593,15 @@ mod tests {
         b.junctions[0].control = Control::Priority(vec![RoadId(2)]);
         a.absorb(&b);
         assert_eq!(a, whole);
+    }
+
+    #[test]
+    fn clip_to_pieces_says_which_road_each_piece_was_cut_from() {
+        let net = network(vec![road(7, 1, 2, &[(500.0, 500.0), (800.0, 500.0)]), road(3, 3, 1, &[(450.0, 500.0), (500.0, 500.0)])]);
+        let (place, origins) = net.clip_to_pieces(&frame(), &middle());
+        assert_eq!(place, net.clip_to(&frame(), &middle()));
+        let piece = place.roads.iter().find(|r| r.edge.id != RoadId(3)).expect("the cut road");
+        assert_eq!(origins, [(piece.edge.id, RoadId(7))].into(), "a road left whole keeps its id and is not there");
     }
 
     #[test]

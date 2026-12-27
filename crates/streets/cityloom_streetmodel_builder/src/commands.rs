@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use cityloom_streetsmodel::NetworkTile;
+use cityloom_transitmodel::{BusRoutes, TransitTile};
 use clap::{Args, Parser, Subcommand};
 
 use crate::archive::{self, PackInputs};
@@ -253,17 +254,27 @@ pub fn run_pack(p: &Progress, job: &PackJob) -> Result<(), StepError> {
 /// `cityloom_streetmodel_builder fixture`: the whole of `input`, imported, as one `NetworkTile` in compact JSON at `out`.
 pub fn fixture(input: &Path, out: &Path) -> Result<(), String> {
     let osm = fs::read(input).map_err(|e| format!("cannot read {}: {e}", input.display()))?;
-    let (network, frame) = crate::importer::import_whole(&osm).map_err(|e| format!("cannot import {}: {e}", input.display()))?;
-    let json = serde_json::to_vec(&NetworkTile { frame, network }).map_err(|e| format!("cannot write {}: {e}", out.display()))?;
+    let (network, frame, bus_routes) = crate::importer::import_with_routes(&osm).map_err(|e| format!("cannot import {}: {e}", input.display()))?;
+    let json =
+        serde_json::to_vec(&TransitTile { tile: NetworkTile { frame, network }, bus_routes }).map_err(|e| format!("cannot write {}: {e}", out.display()))?;
     fs::write(out, json).map_err(|e| format!("cannot write {}: {e}", out.display()))
 }
 
-/// `cityloom_streetmodel_builder import`: `input` (OSM XML or PBF), imported, as one `Network` in compact JSON at `out`; nothing is
-/// written when it cannot be read or imported.
+/// What `import` writes.
+#[derive(serde::Serialize)]
+struct Imported {
+    #[serde(flatten)]
+    network: cityloom_streetsmodel::Network,
+    #[serde(skip_serializing_if = "BusRoutes::is_empty")]
+    bus_routes: BusRoutes,
+}
+
+/// `cityloom_streetmodel_builder import`: `input` (OSM XML or PBF), imported, as one `Network`, with its bus routes, in compact JSON
+/// at `out`; nothing is written when it cannot be read or imported.
 pub fn import(input: &Path, out: &Path) -> Result<(), String> {
     let osm = fs::read(input).map_err(|e| format!("cannot read {}: {e}", input.display()))?;
-    let network = crate::importer::import(&osm).map_err(|e| format!("cannot import {}: {e}", input.display()))?;
-    let json = serde_json::to_string(&network).map_err(|e| format!("cannot write {}: {e}", out.display()))?;
+    let (network, _, bus_routes) = crate::importer::import_with_routes(&osm).map_err(|e| format!("cannot import {}: {e}", input.display()))?;
+    let json = serde_json::to_string(&Imported { network, bus_routes }).map_err(|e| format!("cannot write {}: {e}", out.display()))?;
     fs::write(out, json).map_err(|e| format!("cannot write {}: {e}", out.display()))
 }
 

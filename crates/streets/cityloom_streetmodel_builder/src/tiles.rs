@@ -209,8 +209,8 @@ pub fn index(grid: &Grid, mut named: Vec<(String, String)>) -> String {
 }
 
 /// Keeps the roads of `input`, the streets and the bike tracks, in a file in `work`, which it gives: the steps of
-/// `road_steps`.
-pub(crate) fn keep_roads(p: &Progress, osmium: &str, input: &Path, work: &Path) -> Result<PathBuf, StepError> {
+/// `road_steps`. With `bus_routes`, the file holds the bus route relations too.
+pub(crate) fn keep_roads(p: &Progress, osmium: &str, input: &Path, work: &Path, bus_routes: bool) -> Result<PathBuf, StepError> {
     let (streets, roads) = (work.join("streets.osm.pbf"), work.join("roads.osm.pbf"));
     let (designated, tracks) = (work.join("designated.osm.pbf"), work.join("designated-tracks.osm.pbf"));
     let overwrite = "--overwrite";
@@ -223,8 +223,16 @@ pub(crate) fn keep_roads(p: &Progress, osmium: &str, input: &Path, work: &Path) 
         s.run(command(osmium, &[&"tags-filter", &designated, &format!("w/highway={OFF_ROAD}"), &"-o", &tracks, &overwrite]))
     })?;
     p.step("merge", |s| {
+        let routes = work.join("bus-routes.osm.pbf");
+        let mut args: Vec<&dyn AsRef<std::ffi::OsStr>> = vec![&"merge", &streets, &tracks];
+        if bus_routes {
+            // the relations alone (`-R`): the ways they list that are streets are kept above
+            s.run(command(osmium, &[&"tags-filter", &"-R", &input, &"r/route=bus", &"r/route_master=bus", &"-o", &routes, &overwrite]))?;
+            args.push(&routes);
+        }
+        args.extend([&"-o" as &dyn AsRef<std::ffi::OsStr>, &roads, &overwrite]);
         // a node or way in both files is written once
-        s.run(command(osmium, &[&"merge", &streets, &tracks, &"-o", &roads, &overwrite]))
+        s.run(command(osmium, &args))
     })?;
     Ok(roads)
 }
@@ -256,22 +264,30 @@ pub fn run(p: &Progress, job: &TilesJob) -> Result<(), StepError> {
         args.extend([&"-o" as &dyn AsRef<std::ffi::OsStr>, &metro, &"--overwrite"]);
         s.run(command(job.osmium, &args))
     })?;
-    let roads = keep_roads(p, job.osmium, &metro, job.work)?;
+    let roads = keep_roads(p, job.osmium, &metro, job.work, true)?;
 
-    let (network, frame) = p.step("import", |s| {
+    let (network, frame, routes) = p.step("import", |s| {
         // the importer takes the file's bytes; they go once it has read them
         let osm = fs::read(&roads).map_err(|e| StepError::new([format!("cannot read {}: {e}", roads.display())]))?;
-        let (network, frame) = crate::importer::import_whole(&osm).map_err(|e| StepError::new([format!("cannot import {}: {e}", roads.display())]))?;
-        let detail = format!("{} roads, {} junctions", thousands(network.roads.len()), thousands(network.junctions.len()));
+        let (network, frame, routes) =
+            crate::importer::import_with_routes(&osm).map_err(|e| StepError::new([format!("cannot import {}: {e}", roads.display())]))?;
+        let missing: u32 = routes.routes.iter().map(|route| route.missing).sum();
+        let detail = format!(
+            "{} roads, {} junctions, {} bus routes ({} of their ways on no street)",
+            thousands(network.roads.len()),
+            thousands(network.junctions.len()),
+            thousands(routes.routes.len()),
+            thousands(missing as usize),
+        );
         s.update(None, Some(&detail), None);
-        Ok((network, frame))
+        Ok((network, frame, routes))
     })?;
     let named = p.step("tiles", |s| {
         for old in tile_files(job.out)? {
             fs::remove_file(old)?;
         }
         fs::create_dir_all(job.out)?;
-        let tiles = network_tiles::cut(&network, &frame, &job.grid, &job.margin);
+        let tiles = network_tiles::cut(&network, &routes, &frame, &job.grid, &job.margin);
         // the tiles hold all of the network they need, so it goes before they are written
         drop(network);
         let named = network_tiles::write(job.out, &tiles)?;
