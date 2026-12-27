@@ -65,11 +65,12 @@ Les tests du serveur sont répartis dans trois caisses :
   `share_api`, `static_files`, `unavailable` et `work_api`, avec leurs outils dans `tests/support/mod.rs`.
 - `crates/cityloom_store/tests/`, la base de données : `area_db`, `db`, `no_plaintext`, `share_db`, `transit_db` et
   `work_db`.
-- `crates/cityloom_worker/tests/`, les tâches de fond : `jobs_db` (les purges contre une base de données) et `transit`
-  (le moment de la récupération hebdomadaire).
+- `crates/cityloom_worker/tests/`, les tâches de fond : `jobs_db` (les purges contre une base de données), `transit`
+  (le moment de la récupération hebdomadaire) et `facts` (les renseignements sur le transport en commun calculés, contre
+  un faux site et un faux entrepôt).
 
 - Un test qui a besoin de la base de données est un `#[sqlx::test]`. Il reçoit une base de données neuve sur le
-  Postgres que nomme `DATABASE_URL`. `areas`, `data_mount`, `providers`, `static_files`, `unavailable` et `transit` n’en ont
+  Postgres que nomme `DATABASE_URL`. `areas`, `data_mount`, `providers`, `static_files`, `unavailable`, `facts` et `transit` n’en ont
   aucun.
 - `TestApp` (dans `tests/support/mod.rs`) est le routeur du serveur sur un `PgRepo`, avec des clés de test fixes et
   une horloge fixe. Son `Browser` garde des témoins devant le routeur, et `sign_in` le connecte par le faux

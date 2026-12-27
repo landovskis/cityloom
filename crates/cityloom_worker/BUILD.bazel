@@ -9,8 +9,11 @@ load(
 # The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
 _CRATES = [
     "axum",
+    "flate2",
+    "reqwest",
     "serde",
     "serde_json",
+    "sha2",
     "temporalio-client",
     "temporalio-common",
     "temporalio-sdk",
@@ -20,16 +23,19 @@ _CRATES = [
     "tracing-subscriber",
     "url",
 ]
-_PROC_MACRO_CRATES = ["temporalio-macros"]
+_PROC_MACRO_CRATES = [
+    "async-trait",
+    "temporalio-macros",
+]
 _DEV_CRATES = [
     "sqlx",
     "uuid",
     "zeroize",
 ]
-_DEV_PROC_MACRO_CRATES = ["async-trait"]
 
 _DEPS = [
     "//crates/cityloom_store",
+    "//crates/streets/cityloom_streetsmodel",
     "//crates/transit/cityloom_transitmodel",
     "//crates/transit/cityloom_transitmodel_builder",
 ]
@@ -81,16 +87,18 @@ cityloom_unit_test(
     name = "unit",
     lib = ":lib",
     dev_crates = _DEV_CRATES,
-    dev_proc_macro_crates = _DEV_PROC_MACRO_CRATES,
 )
 
 # jobs_db makes a database in the Postgres that DATABASE_URL names (`just db` starts one and prints it), and fails
-# without it. transit runs against a fake.
+# without it. facts and transit run against fakes; facts reads the cities' configs.
 cityloom_integration_tests(
+    compile_data = ["//:cities"],
     env_inherit = ["DATABASE_URL"],
     lib = ":lib",
     dev_crates = _DEV_CRATES,
-    dev_proc_macro_crates = _DEV_PROC_MACRO_CRATES,
     tags = ["resources:postgres:1"],
-    untagged = ["transit"],
+    untagged = [
+        "facts",
+        "transit",
+    ],
 )

@@ -1,5 +1,7 @@
 //! CityLoom's background jobs, a program of their own: it serves nothing and holds no encryption key.
+pub mod facts;
 pub mod jobs;
+pub mod tiles;
 pub mod transit;
 
 use std::future::Future;
@@ -12,22 +14,28 @@ use cityloom_transitmodel_builder::TransitKey;
 use cityloom_transitmodel_builder::reqwest_api::ReqwestTransitland;
 use tokio::task::JoinHandle;
 
+use crate::facts::{FactsJob, KeptSchedules};
+use crate::tiles::{HttpSite, TileSite};
+
 /// The worker's environment variables.
 pub struct Settings {
     /// `DATABASE_URL`; unset or blank is `None`.
     pub database_url: Option<String>,
     /// `TRANSITLAND_API_KEY`; unset or blank, transit data is off.
     pub transit: Option<TransitKey>,
+    /// `SITE_URL`, where the site serves the metro tiles; unset or blank, their transit facts are not computed.
+    pub site_url: Option<String>,
 }
 
 impl Settings {
     pub fn from_lookup(get: &dyn Fn(&str) -> Option<String>) -> Settings {
         let set = |name: &str| get(name).map(|value| value.trim().to_string()).filter(|value| !value.is_empty());
-        Settings { database_url: set("DATABASE_URL"), transit: set("TRANSITLAND_API_KEY").map(TransitKey::new) }
+        Settings { database_url: set("DATABASE_URL"), transit: set("TRANSITLAND_API_KEY").map(TransitKey::new), site_url: set("SITE_URL") }
     }
 }
 
-/// Starts the jobs: the migrations, the two purges and, with a Transitland key, the weekly refresh. No connection is
+/// Starts the jobs: the migrations, the two purges, the hourly transit facts of new areas and, with a Transitland key,
+/// the weekly refresh, after which all transit facts are computed. No connection is
 /// made here, so a database that is down only makes them wait. The error never holds a secret.
 pub fn start(settings: Settings, clock: Arc<dyn Clock>) -> Result<Vec<JoinHandle<()>>, String> {
     let url = settings.database_url.ok_or("DATABASE_URL is not set")?;
@@ -39,10 +47,15 @@ pub fn start(settings: Settings, clock: Arc<dyn Clock>) -> Result<Vec<JoinHandle
         jobs::spawn_session_cleanup(store.clone(), clock.clone(), ready.clone()),
         jobs::spawn_share_purge(store.clone(), clock.clone(), ready.clone()),
     ];
+    let feeds = cityloom_transitmodel_builder::feeds();
+    let site = settings.site_url.and_then(|url| HttpSite::new(&url).ok()).map(|site| Arc::new(site) as Arc<dyn TileSite>);
+    let schedules = Arc::new(KeptSchedules { store: store.clone(), feeds: feeds.clone() });
+    let facts = Arc::new(FactsJob::new(store.clone(), site, schedules));
+    running.push(facts::spawn_new_areas(facts.clone(), clock.clone(), ready.clone()));
     if let Some(key) = settings.transit {
         let api = Arc::new(ReqwestTransitland::new(key));
         let next = transit::next_run(clock.now());
-        running.push(transit::spawn_refresh(store, api, clock, ready, cityloom_transitmodel_builder::feeds()));
+        running.push(transit::spawn_refresh(store, api, clock, ready, feeds, facts));
         tracing::info!(next = %next, "transit data is on: the feeds are fetched weekly");
     } else {
         tracing::info!("transit data is off: TRANSITLAND_API_KEY is not set");
@@ -77,6 +90,8 @@ mod tests {
     fn blank_values_are_unset() {
         let s = settings(&[("DATABASE_URL", "  "), ("TRANSITLAND_API_KEY", "   ")]);
         assert!(s.database_url.is_none() && s.transit.is_none());
+        assert!(settings(&[("SITE_URL", " ")]).site_url.is_none());
+        assert_eq!(settings(&[("SITE_URL", " https://site.example\n")]).site_url.as_deref(), Some("https://site.example"));
         let s = settings(&[]);
         assert!(s.database_url.is_none() && s.transit.is_none());
     }
@@ -98,7 +113,7 @@ mod tests {
     async fn without_a_usable_database_it_waits_to_be_stopped() {
         for url in [None, Some("not a url")] {
             let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
-            let settings = Settings { database_url: url.map(String::from), transit: None };
+            let settings = Settings { database_url: url.map(String::from), transit: None, site_url: None };
             let running = tokio::spawn(run(settings, async {
                 let _ = stopped.await;
             }));
@@ -120,9 +135,9 @@ mod tests {
     async fn a_transit_key_adds_the_refresh_job() {
         let url = ("DATABASE_URL", "postgres://invalid.invalid/none");
         let without = start(settings(&[url]), Arc::new(SystemClock)).unwrap();
-        let with = start(settings(&[url, ("TRANSITLAND_API_KEY", "k")]), Arc::new(SystemClock)).unwrap();
-        assert_eq!(without.len(), 3, "the migrations and the two purges");
-        assert_eq!(with.len(), 4, "and the refresh");
+        let with = start(settings(&[url, ("TRANSITLAND_API_KEY", "k"), ("SITE_URL", "https://site.invalid")]), Arc::new(SystemClock)).unwrap();
+        assert_eq!(without.len(), 4, "the migrations, the two purges and the facts of new areas");
+        assert_eq!(with.len(), 5, "and the refresh");
         without.iter().chain(&with).for_each(|job| job.abort());
     }
 }

@@ -450,6 +450,11 @@ unité (`src/facts.rs`, `src/db/facts.rs`) : la tuile d’une métropole, ou un
 remplace. Ils ne sont tirés que de données publiques et ne renvoient à aucune autre table : la purge d’un flux les
 laisse.
 
+Le travailleur les écrit (`crates/cityloom_worker/src/facts.rs`) : après chaque passage hebdomadaire sur les flux, les
+tuiles des régions métropolitaines du Québec, lues sur le site, et chaque lieu conservé; puis, toutes les heures, les
+lieux qui n’ont pas encore de ligne. Une unité dont la `stamp` ne changerait pas n’est pas recalculée. Une tuile dont les
+horaires et les trajets d’autobus d’OpenStreetMap ne disent rien n’a pas de ligne; un lieu en a toujours une.
+
 ## Liens de partage
 
 Un lien de partage porte un jeton : 32 octets aléatoires en base64url. Le serveur ne conserve jamais le jeton et ne le

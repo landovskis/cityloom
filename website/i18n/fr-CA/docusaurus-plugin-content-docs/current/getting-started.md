@@ -251,7 +251,7 @@ nouvelle clé.
 faux fournisseur, publie les tuiles des villes et les lieux des régions métropolitaines du Canada dans des images de conteneur, et
 téléverse le reste de `web/` et le serveur vers le service `cityloom` de Railway, puis le travailleur vers le service
 `cityloom-worker`. Les deux services doivent exister : `cityloom-worker` n’a pas d’adresse, a une `DATABASE_URL` qui
-renvoie à celle du service Postgres, et `TRANSITLAND_API_KEY` pour les flux de transport en commun. L’image lit les lieux dans `CITYLOOM_PLACES=/app/places`; faites-les d’abord avec
+renvoie à celle du service Postgres, `TRANSITLAND_API_KEY` pour les flux de transport en commun et `SITE_URL`, l’adresse du site, pour les renseignements sur le transport en commun de ses tuiles. L’image lit les lieux dans `CITYLOOM_PLACES=/app/places`; faites-les d’abord avec
 `just places metro-areas` (qui exige osmium-tool et télécharge les extraits de Geofabrik de neuf provinces, environ
 4,5 Go, sauf si `data/` les a déjà).
 Elle exige Bazel, qui télécharge zig, le compilateur C et l’éditeur de liens du serveur statique, Node et Docker. Si les tuiles ou les lieux ont changé, connectez-vous d’abord avec un compte qui peut

@@ -234,7 +234,7 @@ it checked, how many it rehashed and how many were already on the new key.
 fake provider, publishes the cities' tiles and the places of Canada's metropolitan areas as container images, and uploads the rest of
 `web/` and the server to the `cityloom` service on Railway, then the worker to the `cityloom-worker` service. Both
 services must exist: `cityloom-worker` has no address, `DATABASE_URL` referring to the Postgres service's, and
-`TRANSITLAND_API_KEY` for the transit feeds. The image reads the places from `CITYLOOM_PLACES=/app/places`; make them first with
+`TRANSITLAND_API_KEY` for the transit feeds and `SITE_URL`, the site's address, for the transit facts of its tiles. The image reads the places from `CITYLOOM_PLACES=/app/places`; make them first with
 `just places metro-areas` (needs osmium-tool), which downloads Geofabrik's extracts of nine provinces, about 4.5 GB,
 unless `data/` has them.
 It needs Bazel, which fetches zig, the C compiler and linker of the static server, Node and Docker. When the tiles or the places have changed, log in first with an account that may write the

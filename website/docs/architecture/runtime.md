@@ -86,7 +86,8 @@ Who uses what the steps make:
 The site runs on Railway as two services beside a Postgres database: the server, `cityloom_api`, and the worker,
 `cityloom_worker`. The browser runs the pages and the two WebAssembly modules; the server sends them, and keeps
 accounts, stored work and shared designs. The worker serves nothing: it runs the background jobs, which are the weekly
-fetch of Quebec's transit feeds and load of their bus schedules (with a `TRANSITLAND_API_KEY`) and the daily purges of expired sessions and shares. It
+fetch of Quebec's transit feeds and load of their bus schedules (with a `TRANSITLAND_API_KEY`), the computing of what
+those schedules say of the streets, and the daily purges of expired sessions and shares. It
 has no encryption key. Both bring the database to the current schema when they start.
 
 ```mermaid
@@ -151,7 +152,8 @@ flowchart LR
   and runs `./cityloom_api` with `WEB_ROOT=/app/web`, `CITYLOOM_PLACES=/app/places` and `CACHE_CONTROL=no-cache`,
   on the port Railway gives in `PORT`.
 - The worker's image, `deploy/worker.Dockerfile`, is the same base with `cityloom_worker` alone. It needs
-  `DATABASE_URL`, and `TRANSITLAND_API_KEY` for the transit feeds; it has no address and no port.
+  `DATABASE_URL`, `TRANSITLAND_API_KEY` for the transit feeds and `SITE_URL` (the site's address, which it reads the metro
+  tiles from) for their transit facts; it has no address and no port.
   `deploy/worker.railway.json` has Railway restart it whenever it stops.
 - The server's routes are `/auth/{provider}/start`, `/auth/{provider}/callback` and `/auth/signout`; `/api/me`,
   `/api/providers` and `/api/me/storage`; `/api/work` (`GET`, `PUT`, `DELETE`); `/api/share` (`POST`, `GET`,

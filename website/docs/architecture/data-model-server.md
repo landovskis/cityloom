@@ -430,6 +430,11 @@ A row of `transit_facts` keeps what the transit schedules say of the streets and
 date of its data. Keeping a unit's facts again replaces them. It is made from public data only and refers to no other
 table, so a feed's purge leaves it.
 
+The worker writes them (`crates/cityloom_worker/src/facts.rs`): after each weekly pass over the feeds, the tiles of
+Quebec's metro areas, read from the site, and every kept area; and each hour the areas that have no row yet. A unit whose
+`stamp` would not change is not computed again. A tile the schedules and OpenStreetMap's bus routes say nothing of has no
+row; an area always has one.
+
 ## Share links
 
 A share link carries a token: 32 random bytes in base64url. The server never stores the token and never logs it. A

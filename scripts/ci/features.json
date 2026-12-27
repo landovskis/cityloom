@@ -537,6 +537,8 @@
         "crates/transit/cityloom_transitmodel_builder/tests/support/*.rs",
         "crates/transit/cityloom_transitmodel_builder/transit_feeds.json",
         "crates/cityloom_worker/src/transit.rs",
+        "crates/cityloom_worker/src/facts.rs",
+        "crates/cityloom_worker/src/tiles.rs",
         "crates/cityloom_worker/src/lib.rs",
         "crates/cityloom_worker/src/main.rs",
         "crates/cityloom_store/src/db/transit.rs",
@@ -545,6 +547,7 @@
         "crates/cityloom_store/migrations/0010_transit_feeds.sql",
         "crates/cityloom_store/migrations/0011_transit_schedule.sql",
         "crates/cityloom_worker/tests/transit.rs",
+        "crates/cityloom_worker/tests/facts.rs",
         "crates/cityloom_store/tests/transit_db.rs",
         "crates/cityloom_store/tests/transit_schedule_db.rs"
       ],

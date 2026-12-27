@@ -1,8 +1,15 @@
 //! The transit feeds: the weekly run of `cityloom_transitmodel_builder`'s refresh, which fetches, purges and loads.
 //! What is kept is `cityloom_store`'s `db/transit.rs`.
+use async_trait::async_trait;
 use cityloom_transitmodel::Feed;
 use cityloom_transitmodel_builder::{TransitRepo, TransitlandApi, refresh};
 use time::{Date, Duration, Month, OffsetDateTime, Time, Weekday};
+
+/// What runs once a refresh is done, with what it loaded.
+#[async_trait]
+pub trait AfterRefresh: Send + Sync {
+    async fn after_refresh(&self, now: OffsetDateTime);
+}
 
 /// The first Sunday on or after `from`.
 fn sunday_from(from: Date) -> Date {
@@ -39,13 +46,15 @@ pub fn next_run(after: OffsetDateTime) -> OffsetDateTime {
     }
 }
 
-/// Waits for the migrations (`ready`), then each Monday 04:00 America/Toronto refreshes. No start-up pass.
+/// Waits for the migrations (`ready`), then each Monday 04:00 America/Toronto refreshes and runs `after`. No start-up
+/// pass.
 pub fn spawn_refresh(
     repo: std::sync::Arc<dyn TransitRepo>,
     api: std::sync::Arc<dyn TransitlandApi>,
     clock: std::sync::Arc<dyn cityloom_store::clock::Clock>,
     ready: std::sync::Arc<std::sync::atomic::AtomicBool>,
     feeds: Vec<Feed>,
+    after: std::sync::Arc<dyn AfterRefresh>,
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         while !ready.load(std::sync::atomic::Ordering::Acquire) {
@@ -66,6 +75,7 @@ pub fn spawn_refresh(
                 load_failed = report.load_failed,
                 "transit feeds refreshed"
             );
+            after.after_refresh(clock.now()).await;
         }
     })
 }
