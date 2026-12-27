@@ -761,11 +761,9 @@ mod tests {
 
     #[test]
     fn no_two_plugins_share_an_id() {
-        let mut ids: Vec<_> = PLUGINS.iter().map(|p| p.id).collect();
-        ids.sort_unstable();
-        let all = ids.len();
-        ids.dedup();
-        assert_eq!(ids.len(), all, "{ids:?}");
+        let mut seen = std::collections::BTreeSet::new();
+        let twice: Vec<_> = PLUGINS.iter().map(|p| p.id).filter(|id| !seen.insert(*id)).collect();
+        assert_eq!(twice, Vec::<&str>::new(), "ids two plugins declare");
     }
 
     #[test]

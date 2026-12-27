@@ -1,7 +1,7 @@
 """Tests of slices.bzl."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
-load(":slices.bzl", "DEPENDS", "EDITOR_CRATES", "ORDER", "editor_faults", "target_faults")
+load(":slices.bzl", "CORE_STILL_USES", "DEPENDS", "EDITOR_CRATES", "ORDER", "PLUGINS", "editor_faults", "target_faults")
 
 def _lib(slice, target = "lib"):
     return "//crates/cityloom_{}:{}".format(slice, target)
@@ -232,6 +232,18 @@ def _plugins_impl(ctx):
     )
     return unittest.end(env)
 
+def _tables_impl(ctx):
+    env = unittest.begin(ctx)
+
+    # A name that is no slice's is one the rules would never look up.
+    for name in PLUGINS:
+        asserts.true(env, name in ORDER, "PLUGINS: " + name)
+    for of, ons in CORE_STILL_USES.items():
+        asserts.true(env, of in ORDER and of not in PLUGINS, "CORE_STILL_USES: {} is no core slice".format(of))
+        for on in ons:
+            asserts.true(env, on in PLUGINS, "CORE_STILL_USES: {} on {}, no plugin".format(of, on))
+    return unittest.end(env)
+
 # A rule has to be a global of its file, or Bazel refuses it.
 _unlisted_test = unittest.make(_unlisted_impl)
 _order_test = unittest.make(_order_impl)
@@ -247,6 +259,7 @@ _shipped_test = unittest.make(_shipped_impl)
 _unreadable_test = unittest.make(_unreadable_impl)
 _depends_test = unittest.make(_depends_impl)
 _plugins_test = unittest.make(_plugins_impl)
+_tables_test = unittest.make(_tables_impl)
 
 def slices_test_suite(name):
     unittest.suite(
@@ -265,4 +278,5 @@ def slices_test_suite(name):
         _unreadable_test,
         _depends_test,
         _plugins_test,
+        _tables_test,
     )
