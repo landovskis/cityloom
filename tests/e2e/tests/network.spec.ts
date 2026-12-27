@@ -4,10 +4,16 @@ import { expect, live, mapReady, test, transform } from "./fixtures";
 
 // The network checks look across the whole city: a row for each in the city's level of the map's details, with its
 // count, leading to the check's own level, where its findings name the places they concern; a place pressed there is
-// shown in the details, from where Open opens it. They are worked out when the map reads the city, so an edit made on
-// a street page shows on the map's next load.
+// shown in the details, from where Open opens it. Streets has four on `map.html`; Cycling and Transit have their one on
+// `cycling.html` and `transit.html`, and the rail on the three leads from one to another. They are worked out when the
+// map reads the city, so an edit made on a street page shows on the map's next load.
 
-const RULES = ["cycling", "access", "crossings", "lanes", "transit", "walking"];
+/** Each map page's checks, in the order its rows have. */
+const PAGES = [
+  { file: "map.html", rules: ["access", "crossings", "lanes", "walking"] },
+  { file: "cycling.html", rules: ["cycling"] },
+  { file: "transit.html", rules: ["transit"] },
+];
 
 /** The city's row for the check `id`. */
 const row = (page: Page, id: string) => page.locator(`#network-slot .net-rule[data-rule="${id}"]`);
@@ -39,45 +45,55 @@ const hrefOf = (hot: string) =>
     ? `street.html?street=${hot.slice(2)}&project=first`
     : `intersection.html?junction=${hot.slice(2)}&project=first`;
 
-async function openMap(page: Page) {
-  await page.goto("/map.html");
+/** Opens a map page and waits for its checks, which are the ones it is given and no other. */
+async function openMap(page: Page, file = "map.html") {
+  await page.goto(`/${file}`);
+  await checksShown(page, file);
+}
+
+/** The map page `file` is drawn, with its own checks' rows. */
+async function checksShown(page: Page, file: string) {
   await mapReady(page);
-  await expect(page.locator("#network-slot .net-rule")).toHaveCount(6);
+  const { rules } = PAGES.find((p) => p.file === file)!;
+  await expect(page.locator("#network-slot .net-rule")).toHaveCount(rules.length);
+  for (const id of rules) await expect(row(page, id)).toHaveCount(1);
 }
 
 test.describe("the network checks on the map page", () => {
-  test("have a heading, a lead, a row with its count for each of the six checks, and each check a level", async ({
-    page,
-  }) => {
-    await openMap(page);
-    await expect(page.locator("#network-panel")).toBeVisible();
-    await expect(page.getByRole("heading", { level: 2, name: "Network checks" })).toBeVisible();
-    for (const id of RULES) {
-      const n = (await counts(page))[id];
-      const words = n === 0 ? "no findings" : n === 1 ? "1 finding" : `${n} findings`;
-      // the row is a button whose name says the check and its count
-      const go = page.locator(`#net-go-${id}`);
-      await expect(go).toBeVisible();
-      await expect(go).toContainText(words);
-      await openCheck(page, id);
-      const name = (await go.locator("b").textContent())!;
-      await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
-      await expect(page.locator("#map-path-current")).toHaveText(name);
-      await expect(shown(page).locator(".net-count")).toHaveText(words);
-      await expect(shown(page)).toContainText("These look across the whole network");
-      await expect(shown(page).locator("ul.net-findings > li")).toHaveCount(Math.min(n, 50));
-      await page.locator("#map-path-city").click();
-      await expect(page.locator("#map-city")).toBeVisible();
-    }
-    const total = Object.values(await counts(page)).reduce((a, b) => a + b, 0);
-    await expect(page.locator("#network-lead")).toHaveText(
-      total === 0
-        ? "The network checks found nothing across the streets and junctions."
-        : total === 1
-          ? "The network checks found 1 finding across the streets and junctions."
-          : `The network checks found ${total} findings across the streets and junctions.`,
-    );
-  });
+  for (const { file, rules } of PAGES) {
+    test(`on ${file} have a heading, a lead, a row with its count for each check, and each check a level`, async ({
+      page,
+    }) => {
+      await openMap(page, file);
+      await expect(page.locator("#network-panel")).toBeVisible();
+      await expect(page.getByRole("heading", { level: 2, name: "Network checks" })).toBeVisible();
+      for (const id of rules) {
+        const n = (await counts(page))[id];
+        const words = n === 0 ? "no findings" : n === 1 ? "1 finding" : `${n} findings`;
+        // the row is a button whose name says the check and its count
+        const go = page.locator(`#net-go-${id}`);
+        await expect(go).toBeVisible();
+        await expect(go).toContainText(words);
+        await openCheck(page, id);
+        const name = (await go.locator("b").textContent())!;
+        await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
+        await expect(page.locator("#map-path-current")).toHaveText(name);
+        await expect(shown(page).locator(".net-count")).toHaveText(words);
+        await expect(shown(page)).toContainText("These look across the whole network");
+        await expect(shown(page).locator("ul.net-findings > li")).toHaveCount(Math.min(n, 50));
+        await page.locator("#map-path-city").click();
+        await expect(page.locator("#map-city")).toBeVisible();
+      }
+      const total = Object.values(await counts(page)).reduce((a, b) => a + b, 0);
+      await expect(page.locator("#network-lead")).toHaveText(
+        total === 0
+          ? "The network checks found nothing across the streets and junctions."
+          : total === 1
+            ? "The network checks found 1 finding across the streets and junctions."
+            : `The network checks found ${total} findings across the streets and junctions.`,
+      );
+    });
+  }
 
   test("are counted apart from the places' own checks", async ({ page }) => {
     await openMap(page);
@@ -139,7 +155,7 @@ test.describe("the network checks on the map page", () => {
   });
 
   test("a finding goes when the street it concerns is edited, at the map's next load", async ({ page }) => {
-    await openMap(page);
+    await openMap(page, "cycling.html");
     await openCheck(page, "cycling");
     // the smallest cycling link that is cut off, and the street at the head of it
     const target = await page.evaluate(() => {
@@ -162,9 +178,7 @@ test.describe("the network checks on the map page", () => {
       await page.keyboard.press("Delete");
     }
     await expect(bikes).toHaveCount(0);
-    await page.goto("/map.html"); // leaving the page keeps what was waiting to be kept
-    await mapReady(page);
-    await expect(page.locator("#network-slot .net-rule")).toHaveCount(6);
+    await openMap(page, "cycling.html"); // leaving the page keeps what was waiting to be kept
     await openCheck(page, "cycling");
     await expect(shown(page).locator(`.net-link[data-hot="${target.hot}"]`)).toHaveCount(0);
     expect(await shown(page).innerText()).not.toEqual(before);
@@ -222,9 +236,7 @@ test.describe("the network checks on the map page", () => {
     }
     expect(removed, "the junction has a crossing across Rue Waverly").toBe(true);
     await expect(crossings).toHaveCount(n - 1);
-    await page.goto("/map.html"); // leaving the page keeps what was waiting to be kept
-    await mapReady(page);
-    await expect(page.locator("#network-slot .net-rule")).toHaveCount(6);
+    await openMap(page); // leaving the page keeps what was waiting to be kept
     await openCheck(page, "walking");
     await expect(island(street)).toHaveCount(1);
     await expect(island(street).locator(`.net-link[data-hot="${junction}"]`)).toHaveCount(1);
@@ -233,9 +245,7 @@ test.describe("the network checks on the map page", () => {
     // a pedestrian street needs no crossing to be walked on to: making the street one joins the route
     await page.goto("/" + hrefOf(street));
     await transform(page, ".ped-item", "ped");
-    await page.goto("/map.html");
-    await mapReady(page);
-    await expect(page.locator("#network-slot .net-rule")).toHaveCount(6);
+    await openMap(page);
     await openCheck(page, "walking");
     await expect(island(street)).toHaveCount(0);
     expect(await total()).toBeLessThan(cut);
@@ -245,10 +255,100 @@ test.describe("the network checks on the map page", () => {
 
   test("are worded in French when the page is", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("cityloom-lang", "fr-CA"));
-    await openMap(page);
+    await openMap(page, "cycling.html");
     await expect(page.getByRole("heading", { level: 2, name: "Vérifications du réseau" })).toBeVisible();
     await expect(row(page, "cycling")).toContainText("Liens cyclables");
     await openCheck(page, "cycling");
     await expect(page.getByRole("heading", { level: 2, name: "Liens cyclables" })).toBeVisible();
   });
+});
+
+/** The rail's link to a category's page. */
+const railLink = (page: Page, category: "streets" | "transit" | "cycling") =>
+  page.locator(`nav.category-rail a[data-category="${category}"]`);
+
+type Box = { x: number; y: number; width: number; height: number };
+
+/** Whether two boxes share any area. */
+const overlap = (a: Box, b: Box) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/** The rail shares no area with any of `others`, each of them shown. */
+async function expectRailApart(page: Page, others: string[]) {
+  const rail = (await page.locator("nav.category-rail").boundingBox())!;
+  for (const other of others) {
+    await expect(page.locator(other)).toBeVisible();
+    const box = (await page.locator(other).boundingBox())!;
+    expect(overlap(rail, box), `the rail ${JSON.stringify(rail)} covers ${other} ${JSON.stringify(box)}`).toBe(false);
+  }
+}
+
+/** What stands over the map on a phone. */
+const MAP_CONTROLS = [".zoom-dock", ".maplibregl-ctrl-attrib"];
+
+test.describe("the rail of the editor's categories", () => {
+  for (const view of ["", "&view=1"]) {
+    test(`leads from page to page in the project${view && ", read-only as it was"}, and marks the one shown`, async ({
+      page,
+    }) => {
+      await page.goto(`/map.html?project=first${view}`);
+      await checksShown(page, "map.html");
+      for (const [category, file] of [
+        ["transit", "transit.html"],
+        ["cycling", "cycling.html"],
+        ["streets", "map.html"],
+      ] as const) {
+        await railLink(page, category).click();
+        await expect(page).toHaveURL(new RegExp(`/${file.replace(".", "\\.")}\\?project=first${view}$`));
+        await checksShown(page, file);
+        await expect(railLink(page, category)).toHaveAttribute("aria-current", "page");
+        await expect(page.locator("nav.category-rail a[aria-current]")).toHaveCount(1);
+      }
+    });
+  }
+
+  for (const file of ["transit.html", "cycling.html"]) {
+    test(`leads to ${file} when the project's area has no roads, which says so`, async ({ page }) => {
+      // no tile holds the area
+      await page.route("**/data/metro/index.json", (route) =>
+        route.fulfill({ json: { lon0: 0, lat0: 0, dlon: 1, dlat: 1, tiles: [] } }),
+      );
+      await page.goto(`/${file}?project=first`);
+      await expect(page.locator(".map-canvas-note")).toHaveText(
+        "CityLoom has no street data for Plateau Mont-Royal, Montréal.",
+      );
+      await expect(page.locator("#fit")).toHaveText("No roads to show.");
+      await expect(page.locator("nav.category-rail a")).toHaveCount(3);
+    });
+  }
+
+  // Where the window is narrow and short the rail stands under the top bar; where it is tall, along the foot, and the
+  // page, the notes under the map in it, scrolls behind it and ends above it. A phone starts with the notes closed.
+  for (const file of PAGES.map((p) => p.file)) {
+    for (const [size, width, height] of [
+      ["short", 375, 667],
+      ["tall", 390, 844],
+    ] as const) {
+      test(`covers neither the notes, the zoom buttons nor the attribution on ${file} on a ${size} phone`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height });
+        await openMap(page, file);
+        await expect(page.locator("#notes")).toBeHidden();
+        await expectRailApart(page, MAP_CONTROLS);
+        await page.keyboard.press("]");
+        await expect(page.locator("#notes")).toBeVisible();
+        if (size === "short") {
+          await expectRailApart(page, ["#notes", ...MAP_CONTROLS]);
+          return;
+        }
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        await expect
+          .poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight - scrollY))
+          .toBeLessThanOrEqual(1);
+        // scrolled to the end, the map is above the window: only the notes are left beside the rail
+        await expectRailApart(page, ["#notes"]);
+      });
+    }
+  }
 });

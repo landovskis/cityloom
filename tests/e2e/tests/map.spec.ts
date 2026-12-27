@@ -354,11 +354,13 @@ test.describe("the city map", () => {
     await expect(page.locator(".maplibregl-ctrl-scale")).toBeVisible();
     // the attribution starts open, as a line of text
     await expect(page.locator(".maplibregl-ctrl-attrib")).toContainText("OpenStreetMap");
-    const map = await box("#map-canvas");
+    const rail = await box("nav.category-rail");
     const scale = await box(".maplibregl-ctrl-scale");
-    expect(scale.x - map.x).toBeLessThan(24);
+    // at the foot of the map's left side, just past the rail of the categories
+    expect(scale.x - (rail.x + rail.width)).toBeGreaterThanOrEqual(0);
+    expect(scale.x - (rail.x + rail.width)).toBeLessThan(24);
     const attribution = await box(".maplibregl-ctrl-attrib");
-    for (const covers of ["#notes", ".statusbar", "#map-tools-slot"]) {
+    for (const covers of ["#notes", ".statusbar", "#map-tools-slot", "nav.category-rail"]) {
       expect(overlaps(scale, await box(covers)), `the scale under ${covers}`).toBe(false);
       expect(overlaps(attribution, await box(covers)), `the attribution under ${covers}`).toBe(false);
     }
