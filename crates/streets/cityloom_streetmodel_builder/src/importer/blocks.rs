@@ -186,7 +186,7 @@ fn joined(pieces: Vec<Road>) -> Road {
     }
     against.sort_unstable();
     against.dedup();
-    Road { edge, provenance, against, name, road_type, zones, points }
+    Road { buses: Vec::new(), edge, provenance, against, name, road_type, zones, points }
 }
 
 /// Whether two zones' lanes are the same across the road, lane by lane; see `Lane::same_section`.
@@ -203,6 +203,7 @@ mod tests {
 
     fn node(id: u32, x_m: f64, y_m: f64) -> Junction {
         Junction {
+            buses: Vec::new(),
             id: NodeId(id),
             provenance: Provenance::of_nodes([NodeRef::with_version(id as i64, id as i32 + 100)]),
             position: Point::new(x_m, y_m),
@@ -231,6 +232,7 @@ mod tests {
 
     fn two_way(id: u32, name: &str, from: u32, to: u32, points: &[(f64, f64)], lanes: Vec<Lane>, speed: Option<u16>) -> Road {
         Road {
+            buses: Vec::new(),
             edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
             provenance: Provenance::of_ways([WayRef::with_version(id as i64 * 10, id as i32 + 50)]),
             against: Vec::new(),
@@ -251,6 +253,7 @@ mod tests {
     /// has 4 at 40.
     fn block() -> Network {
         Network {
+            bus_routes: Vec::new(),
             ways: Vec::new(),
             left_hand: false,
             corridors: vec![],
@@ -396,6 +399,7 @@ mod tests {
     #[test]
     fn a_ring_of_connections_is_left_alone() {
         let mut net = Network {
+            bus_routes: Vec::new(),
             ways: Vec::new(),
             left_hand: false,
             corridors: vec![],

@@ -81,6 +81,7 @@ pub fn cut(network: &Network, frame: &Frame, grid: &Grid, margin: &Margin) -> Ve
             junctions.dedup();
             // without the ways, which the tile takes from the whole network once it knows its roads
             let near = Network {
+                bus_routes: Vec::new(),
                 ways: Vec::new(),
                 left_hand: network.left_hand,
                 junctions: junctions.iter().map(|&i| network.junctions[i].clone()).collect(),
@@ -138,6 +139,7 @@ mod tests {
 
     fn junction(id: u32, p: Point) -> Junction {
         Junction {
+            buses: Vec::new(),
             id: NodeId(id),
             provenance: Provenance::of_nodes([NodeRef::with_version(1000 + i64::from(id), 1)]),
             position: p,
@@ -158,6 +160,7 @@ mod tests {
             shape: vec![],
         };
         Road {
+            buses: Vec::new(),
             edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
             provenance: Provenance::of_ways([WayRef::with_version(500 + i64::from(id), 1)]),
             against: Vec::new(),
@@ -174,6 +177,7 @@ mod tests {
         let (a, b) = (at(-73.59, 45.505), at(-73.585, 45.505));
         let (c, d) = (at(-73.578, 45.506), at(-73.570, 45.506));
         Network {
+            bus_routes: Vec::new(),
             ways: Vec::new(),
             left_hand: false,
             junctions: vec![junction(1, a), junction(2, b), junction(3, c), junction(4, d)],
@@ -220,6 +224,7 @@ mod tests {
         // 300 m east of tile 0_0's core (its margin is about 500 m) and inside 1_0's core
         let (a, b) = (at(-73.5705, 45.51), at(-73.5700, 45.51));
         let whole = Network {
+            bus_routes: Vec::new(),
             ways: Vec::new(),
             left_hand: false,
             junctions: vec![junction(1, a), junction(2, b)],
@@ -235,6 +240,7 @@ mod tests {
         // 300 m east of tile 0_0's core and inside 1_0's core: within a margin of 500 m, past one of 80 m
         let (a, b) = (at(-73.5705, 45.51), at(-73.5700, 45.51));
         let whole = Network {
+            bus_routes: Vec::new(),
             ways: Vec::new(),
             left_hand: false,
             junctions: vec![junction(1, a), junction(2, b)],

@@ -384,6 +384,7 @@ mod tests {
     /// Two streets crossing at a signalled junction, with a dead end on each arm.
     fn crossing() -> Network {
         let node = |id: u32, x_m, y_m, junction, control| Junction {
+            buses: Vec::new(),
             id: NodeId(id),
             provenance: Provenance::of_nodes([NodeRef::new(id as i64 * 10)]),
             position: Point::new(x_m, y_m),
@@ -391,6 +392,7 @@ mod tests {
             control,
         };
         let road = |id: u32, name: &str, to: u32, points| Road {
+            buses: Vec::new(),
             edge: Edge { id: RoadId(id), from: NodeId(1), to: NodeId(to) },
             provenance: Provenance::of_ways([WayRef::new(id as i64 * 100)]),
             against: Vec::new(),
@@ -405,6 +407,7 @@ mod tests {
             points,
         };
         Network {
+            bus_routes: Vec::new(),
             ways: Vec::new(),
             left_hand: false,
             corridors: vec![],
@@ -595,6 +598,7 @@ mod tests {
         for (i, &(x, y)) in ends.iter().enumerate() {
             let id = i as u32 + 2;
             net.junctions.push(Junction {
+                buses: Vec::new(),
                 id: NodeId(id),
                 provenance: Provenance::of_nodes([NodeRef::new(id as i64)]),
                 position: Point::new(x, y),

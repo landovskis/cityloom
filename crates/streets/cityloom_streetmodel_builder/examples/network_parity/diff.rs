@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use cityloom_streetsmodel::{Control, Frame, Junction, Lane, Network, NodeId, Point, Provenance, Road, RoadId, SourceWay, Zone};
+use cityloom_streetsmodel::{BusRoute, Control, Frame, Junction, Lane, Network, NodeId, Point, Provenance, Road, RoadId, SourceWay, Zone};
 
 /// What about a place differs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -24,6 +24,7 @@ pub enum Kind {
     JunctionSource,
     JunctionPosition,
     SourceWay,
+    BusRoute,
     DrivingSide,
     Frame,
     Derived,
@@ -57,7 +58,7 @@ pub struct Report {
 /// compile here until it is compared or left out. What they are made of (`Edge`, `Provenance`) is not.
 pub fn compare(before: &Network, after: &Network, tolerance_m: f64) -> Report {
     let mut report = Report::default();
-    let Network { left_hand, junctions: _, roads: _, corridors: _, ways } = before;
+    let Network { left_hand, junctions: _, roads: _, corridors: _, ways, bus_routes } = before;
     if *left_hand != after.left_hand {
         report.add(Kind::DrivingSide, "the network", format!("left-hand traffic was {left_hand}, is {}", after.left_hand));
     }
@@ -65,6 +66,7 @@ pub fn compare(before: &Network, after: &Network, tolerance_m: f64) -> Report {
     compare_roads(&old, &new, tolerance_m, &mut report);
     compare_junctions(&old, &new, tolerance_m, &mut report);
     compare_ways(ways, &after.ways, &mut report);
+    compare_bus_routes(bus_routes, &after.bus_routes, &mut report);
     report
 }
 
@@ -228,7 +230,8 @@ fn compare_roads(old: &Places, new: &Places, tolerance_m: f64, report: &mut Repo
 
 fn compare_road(place: &str, was: &Road, is: &Road, tolerance_m: f64, report: &mut Report) {
     // `versions` reads the provenance and `against`; the caller compares `edge`
-    let Road { edge: _, provenance: _, against: _, name, road_type, zones: _, points } = was;
+    let Road { edge: _, provenance: _, against: _, name, road_type, zones: _, points, buses } = was;
+    report.same(Kind::BusRoute, place, buses, &is.buses);
     report.same(Kind::RoadName, place, name, &is.name);
     report.same(Kind::RoadType, place, road_type, &is.road_type);
     let versions = |road: &Road| road.provenance.ways().enumerate().map(|(i, w)| (w.id, w.version, road.drawn_against(i as u32))).collect::<BTreeSet<_>>();
@@ -327,7 +330,8 @@ fn compare_junctions(old: &Places, new: &Places, tolerance_m: f64, report: &mut 
         let word = |j: &Junction| format!("junction {nodes} at {:.1}, {:.1} m", j.position.x_m(), j.position.y_m());
         for (was, is) in &found.both {
             let place = word(was);
-            let Junction { id: _, provenance, position, junction, control } = was;
+            let Junction { id: _, provenance, position, junction, control, buses } = was;
+            report.same(Kind::BusRoute, &place, buses, &is.buses);
             report.same(Kind::JunctionKind, &place, junction, &is.junction);
             report.same(Kind::JunctionControl, &place, &control_at(old, control), &control_at(new, &is.control));
             let versions = |p: &Provenance| p.nodes().collect::<BTreeSet<_>>();
@@ -365,6 +369,17 @@ fn compare_ways(old: &[SourceWay], new: &[SourceWay], report: &mut Report) {
     }
 }
 
+fn compare_bus_routes(old: &[BusRoute], new: &[BusRoute], report: &mut Report) {
+    if !new.is_sorted_by(|a, b| a.id < b.id) {
+        report.add(Kind::BusRoute, "the network", "its bus routes are not each once, in order of id, as they are looked up".into());
+    }
+    let by_id = |routes: &'_ [BusRoute]| routes.iter().map(|r| (r.id, r.clone())).collect::<BTreeMap<_, _>>();
+    let (old, new) = (by_id(old), by_id(new));
+    for id in old.keys().chain(new.keys()).collect::<BTreeSet<_>>() {
+        report.same(Kind::BusRoute, &format!("bus route {id}"), &old.get(id), &new.get(id));
+    }
+}
+
 /// How far apart two lines run: the farthest any point of one lies from the other line.
 fn line_apart(a: &[Point], b: &[Point]) -> f64 {
     let farthest = |from: &[Point], to: &[Point]| from.iter().map(|p| to_line(*p, to)).fold(0.0, f64::max);
@@ -393,7 +408,7 @@ fn road_words((ways, [a, b]): &RoadPlace, road: &Road) -> String {
 
 #[cfg(test)]
 mod tests {
-    use cityloom_streetsmodel::{BufferType, Coordinate, Direction, Edge, Hours, LaneKind, NodeRef, RoadType, WayRef, Window};
+    use cityloom_streetsmodel::{BufferType, BusUse, Coordinate, Direction, Edge, Hours, LaneKind, NodeRef, RoadType, WayRef, Window};
 
     use super::*;
 
@@ -405,6 +420,7 @@ mod tests {
 
     fn junction(id: u32, x_m: f64, y_m: f64) -> Junction {
         Junction {
+            buses: Vec::new(),
             id: NodeId(id),
             provenance: Provenance::of_nodes([NodeRef::with_version(100 + i64::from(id), 1)]),
             position: Point::new(x_m, y_m),
@@ -415,6 +431,7 @@ mod tests {
 
     fn road(id: u32, (from, to): (u32, u32), points: &[(f64, f64)]) -> Road {
         Road {
+            buses: Vec::new(),
             edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
             provenance: Provenance::of_ways([WayRef::with_version(10 + i64::from(id), 1)]),
             against: vec![],
@@ -432,6 +449,7 @@ mod tests {
     fn network() -> Network {
         let way = |id| SourceWay { id, version: Some(1), tags: [("highway".to_string(), "residential".to_string())].into() };
         Network {
+            bus_routes: Vec::new(),
             left_hand: false,
             junctions: vec![junction(1, 0.0, 0.0), junction(2, 100.0, 0.0), junction(3, 200.0, 0.0)],
             roads: vec![road(1, (1, 2), &[(0.0, 0.0), (50.0, 5.0), (100.0, 0.0)]), road(2, (2, 3), &[(100.0, 0.0), (200.0, 0.0)])],
@@ -448,6 +466,14 @@ mod tests {
 
     fn after_lane(change: impl FnOnce(&mut Lane)) -> Vec<Kind> {
         after(|n| change(&mut n.roads[0].zones[0].lanes[0]))
+    }
+
+    #[test]
+    fn the_bus_routes_and_who_uses_them_are_compared() {
+        let route = BusRoute { id: 5, reference: None, name: None, operator: None, destination: None, missing: 0, gaps: 0 };
+        assert_eq!(after(|n| n.bus_routes = vec![route.clone()]), [Kind::BusRoute]);
+        assert_eq!(after(|n| n.roads[0].buses = vec![BusUse { route: 5, travel: None }]), [Kind::BusRoute]);
+        assert_eq!(after(|n| n.junctions[0].buses = vec![5]), [Kind::BusRoute]);
     }
 
     #[test]

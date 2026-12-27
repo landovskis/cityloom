@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
-use crate::{Corridor, Junction, Road, SourceWay};
+use crate::{BusRoute, Corridor, Junction, Road, SourceWay};
 
 /// The street network.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -18,6 +18,10 @@ pub struct Network {
     /// Empty in a network kept before they were.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ways: Vec<SourceWay>,
+    /// The bus routes its roads and junctions name, each once, in order of id. Empty where OpenStreetMap maps none,
+    /// and in a network made before they were read.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bus_routes: Vec<BusRoute>,
 }
 
 impl Network {
@@ -25,6 +29,19 @@ impl Network {
     /// is in order of id, each once, as `keep_used_ways` leaves it.
     pub fn source_way(&self, id: i64) -> Option<&SourceWay> {
         self.ways.binary_search_by_key(&id, |w| w.id).ok().map(|i| &self.ways[i])
+    }
+
+    /// The bus route of this id; none where no road or junction of the network names it.
+    pub fn bus_route(&self, id: i64) -> Option<&BusRoute> {
+        self.bus_routes.binary_search_by_key(&id, |r| r.id).ok().map(|i| &self.bus_routes[i])
+    }
+
+    /// Of `bus_routes`, those `roads` or `junctions` name, in order of id: what a network of these, taken from this
+    /// one, keeps.
+    pub fn bus_routes_for(&self, roads: &[Road], junctions: &[Junction]) -> Vec<BusRoute> {
+        let used: BTreeSet<i64> =
+            roads.iter().flat_map(|r| r.buses.iter().map(|b| b.route)).chain(junctions.iter().flat_map(|j| j.buses.iter().copied())).collect();
+        used.into_iter().filter_map(|id| self.bus_route(id).cloned()).collect()
     }
 
     /// Keeps of `ways` only those a road was made from (its `provenance`) or a lane is the track of (its `tracks`),
@@ -73,6 +90,7 @@ mod tests {
             shape: vec![],
         };
         Road {
+            buses: Vec::new(),
             edge: Edge { id: RoadId(1), from: NodeId(1), to: NodeId(2) },
             provenance: Provenance::of_ways(ways.iter().map(|&id| WayRef::with_version(id, 1))),
             against: Vec::new(),

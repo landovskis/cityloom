@@ -25,6 +25,9 @@ pub struct Junction {
     /// Where three or more roads meet and traffic gives way, as opposed to a street running off the data or ending.
     pub junction: bool,
     pub control: Control,
+    /// The bus routes that pass it, by `BusRoute::id`, each once, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub buses: Vec<i64>,
 }
 
 #[cfg(test)]
@@ -33,7 +36,7 @@ mod tests {
     use crate::NodeRef;
 
     fn node(provenance: Provenance) -> Junction {
-        Junction { id: NodeId(1), provenance, position: Point::new(1.0, 2.0), junction: false, control: Control::None }
+        Junction { buses: Vec::new(), id: NodeId(1), provenance, position: Point::new(1.0, 2.0), junction: false, control: Control::None }
     }
 
     #[test]

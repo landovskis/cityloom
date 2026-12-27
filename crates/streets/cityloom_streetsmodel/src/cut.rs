@@ -23,13 +23,14 @@ const MIN_CUT_PIECE_M: f64 = 1.0;
 
 impl Network {
     /// Roads whose centre line reaches into `rect` (a Frame, as lon/lat), whole, with the junctions they use;
-    /// priority controls keep only roads present, sorted by id; corridors cleared. `from` is this network's frame.
+    /// priority controls keep only roads present, sorted by id; corridors cleared; the OSM ways and bus routes those
+    /// name kept. `from` is this network's frame.
     pub fn reaching(&self, from: &Frame, rect: &Frame) -> Network {
         let degrees = Degrees::of(from);
         let roads: Vec<Road> = self.roads.iter().filter(|r| reaches(&degrees.line(&r.points), rect)).cloned().collect();
         let used: BTreeSet<NodeId> = roads.iter().flat_map(|r| [r.edge.from, r.edge.to]).collect();
         let present: BTreeSet<RoadId> = roads.iter().map(|r| r.edge.id).collect();
-        let junctions = self
+        let junctions: Vec<Junction> = self
             .junctions
             .iter()
             .filter(|j| used.contains(&j.id))
@@ -43,7 +44,8 @@ impl Network {
             })
             .collect();
         let ways = self.ways_for(&roads);
-        Network { left_hand: self.left_hand, junctions, roads, corridors: Vec::new(), ways }
+        let bus_routes = self.bus_routes_for(&roads, &junctions);
+        Network { left_hand: self.left_hand, junctions, roads, corridors: Vec::new(), ways, bus_routes }
     }
 
     /// Union by id: roads and junctions of `other` this network lacks are added (same frame assumed). Where both hold
@@ -51,13 +53,16 @@ impl Network {
     /// priority roads only `other`'s names (a tile leaves out those it lacks), its list then sorted by id, the order
     /// `reaching` and `clip_to` give, so that merged tiles cut as the whole network does. The corridors are left as
     /// they are: they are derived once the network is cut (`clip_to`). The OSM ways of `other` this network lacks are
-    /// added, in order of id.
+    /// added, in order of id, and so are its bus routes.
     pub fn absorb(&mut self, other: &Network) {
         let roads: BTreeSet<RoadId> = self.roads.iter().map(|r| r.edge.id).collect();
         self.roads.extend(other.roads.iter().filter(|r| !roads.contains(&r.edge.id)).cloned());
         let ways: BTreeSet<i64> = self.ways.iter().map(|w| w.id).collect();
         self.ways.extend(other.ways.iter().filter(|w| !ways.contains(&w.id)).cloned());
         self.ways.sort_by_key(|w| w.id);
+        let routes: BTreeSet<i64> = self.bus_routes.iter().map(|r| r.id).collect();
+        self.bus_routes.extend(other.bus_routes.iter().filter(|r| !routes.contains(&r.id)).cloned());
+        self.bus_routes.sort_by_key(|r| r.id);
         for theirs in &other.junctions {
             match self.junctions.iter_mut().find(|j| j.id == theirs.id) {
                 None => self.junctions.push(theirs.clone()),
@@ -132,7 +137,14 @@ impl Network {
                 let mut end = |at: Point| {
                     let node = NodeId(next_node);
                     next_node += 1;
-                    ends.push(Junction { id: node, provenance: Provenance::default(), position: at, junction: false, control: Control::None });
+                    ends.push(Junction {
+                        id: node,
+                        provenance: Provenance::default(),
+                        position: at,
+                        junction: false,
+                        control: Control::None,
+                        buses: Vec::new(),
+                    });
                     node
                 };
                 let start = if piece.from_start {
@@ -166,7 +178,8 @@ impl Network {
         junctions.sort_by_key(|j| j.id);
         roads.sort_by_key(|r| r.edge.id);
         let ways = self.ways_for(&roads);
-        let mut place = Network { left_hand: self.left_hand, junctions, roads, corridors: Vec::new(), ways };
+        let bus_routes = self.bus_routes_for(&roads, &junctions);
+        let mut place = Network { left_hand: self.left_hand, junctions, roads, corridors: Vec::new(), ways, bus_routes };
         place.derive_corridors();
         place
     }
@@ -448,7 +461,8 @@ fn zones_between(zones: &[Zone], start: f64, end: f64) -> Vec<Zone> {
 mod tests {
     use super::*;
     use crate::{
-        Control, Corridor, Direction, Edge, Junction, Lane, LaneKind, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, UserClass, WayRef, Zone,
+        BusRoute, BusUse, Control, Corridor, Direction, Edge, Junction, Lane, LaneKind, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, UserClass,
+        WayRef, Zone,
     };
 
     /// About a kilometre on each side, in Montreal.
@@ -475,6 +489,7 @@ mod tests {
 
     fn junction(id: u32, x: f64, y: f64) -> Junction {
         Junction {
+            buses: Vec::new(),
             id: NodeId(id),
             provenance: Provenance::of_nodes([NodeRef::with_version(1000 + id as i64, 3)]),
             position: Point::new(x, y),
@@ -489,6 +504,7 @@ mod tests {
 
     fn road(id: u32, from: u32, to: u32, points: &[(f64, f64)]) -> Road {
         Road {
+            buses: Vec::new(),
             edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
             provenance: Provenance::of_ways([WayRef::with_version(500 + id as i64, 2)]),
             against: Vec::new(),
@@ -509,7 +525,7 @@ mod tests {
                 }
             }
         }
-        Network { ways: Vec::new(), left_hand: false, junctions, roads, corridors: vec![] }
+        Network { bus_routes: Vec::new(), ways: Vec::new(), left_hand: false, junctions, roads, corridors: vec![] }
     }
 
     fn road_ids(net: &Network) -> Vec<u32> {
@@ -962,5 +978,50 @@ mod tests {
         b.ways = [502, 503, 900].into_iter().map(source).collect();
         a.absorb(&b);
         assert_eq!(way_ids(&a), [501, 502, 503, 900]);
+    }
+
+    fn route(id: i64) -> BusRoute {
+        BusRoute { id, reference: Some(id.to_string()), name: None, operator: None, destination: None, missing: 0, gaps: 0 }
+    }
+
+    /// Route 1 runs on road 1, route 2 on road 2 (crossing the middle's east edge), route 3 on road 3 outside it, and
+    /// route 4 only through road 1's second junction.
+    fn with_buses() -> Network {
+        let mut net = with_ways();
+        for (road, id) in [(0, 1), (1, 2), (2, 3)] {
+            net.roads[road].buses = vec![BusUse { route: id, travel: Some(Direction::Forward) }];
+        }
+        net.junctions[1].buses = vec![4];
+        net.bus_routes = [1, 2, 3, 4].into_iter().map(route).collect();
+        net
+    }
+
+    fn route_ids(net: &Network) -> Vec<i64> {
+        net.bus_routes.iter().map(|r| r.id).collect()
+    }
+
+    #[test]
+    fn reaching_keeps_exactly_the_bus_routes_of_what_it_keeps() {
+        assert_eq!(route_ids(&with_buses().reaching(&frame(), &middle())), [1, 2, 4]);
+    }
+
+    #[test]
+    fn a_piece_of_a_cut_road_keeps_the_roads_bus_routes() {
+        let place = with_buses().clip_to(&frame(), &middle());
+        assert_eq!(route_ids(&place), [1, 2, 4]);
+        let piece = place.roads.iter().find(|r| r.name == "Road 2").unwrap();
+        assert_ne!(piece.edge.id, RoadId(2), "it was cut");
+        assert_eq!(piece.buses, [BusUse { route: 2, travel: Some(Direction::Forward) }]);
+    }
+
+    #[test]
+    fn absorbing_adds_the_bus_routes_this_network_lacks_each_once_in_order() {
+        let whole = with_buses();
+        let mut a = network(whole.roads[..1].to_vec());
+        a.bus_routes = [1, 4].into_iter().map(route).collect();
+        let mut b = network(whole.roads[1..].to_vec());
+        b.bus_routes = [2, 3, 4].into_iter().map(route).collect();
+        a.absorb(&b);
+        assert_eq!(route_ids(&a), [1, 2, 3, 4]);
     }
 }

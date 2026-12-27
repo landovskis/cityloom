@@ -419,6 +419,7 @@ fn convert(graph: &Graph, height: f64, doc: &Document, tracks: &BTreeMap<(i64, &
     let mut net = Network { left_hand: graph.left_hand, ..Network::default() };
     for j in graph.junctions.values() {
         net.junctions.push(Junction {
+            buses: Vec::new(),
             id: node_id(j.id),
             provenance: Provenance::of_nodes(j.nodes.iter().map(|n| NodeRef { id: n.0, version: doc.nodes.get(n).and_then(|node| node.version) })),
             position: point(&j.place),
@@ -454,6 +455,7 @@ fn convert(graph: &Graph, height: f64, doc: &Document, tracks: &BTreeMap<(i64, &
         };
         let lanes = join_two_way_bike_lanes(r.lanes.iter().map(lane).collect());
         net.roads.push(Road {
+            buses: Vec::new(),
             edge: Edge { id: RoadId(r.id.0 as u32), from: node_id(r.from), to: node_id(r.to) },
             provenance: Provenance::of_ways(r.ways.iter().map(|w| WayRef { id: w.0, version: doc.ways.get(w).and_then(|way| way.version) })),
             against: runs.iter().enumerate().filter(|(_, (_, against))| *against).map(|(i, _)| i as u32).collect(),
@@ -576,7 +578,14 @@ mod tests {
 
     /// A node that is not a junction, with no control.
     fn plain_node(id: u32, x_m: f64, y_m: f64) -> Junction {
-        Junction { id: NodeId(id), provenance: Provenance::default(), position: Point::new(x_m, y_m), junction: false, control: Control::None }
+        Junction {
+            buses: Vec::new(),
+            id: NodeId(id),
+            provenance: Provenance::default(),
+            position: Point::new(x_m, y_m),
+            junction: false,
+            control: Control::None,
+        }
     }
 
     fn street(id: u32, name: &str, from: u32, to: u32, points: &[(f64, f64)], lanes: &[Direction]) -> Road {
@@ -591,6 +600,7 @@ mod tests {
             shape: vec![],
         };
         Road {
+            buses: Vec::new(),
             edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
             provenance: Provenance::of_ways([WayRef::new(id as i64)]),
             against: Vec::new(),
@@ -609,6 +619,7 @@ mod tests {
         // merge folds 5 into 1.
         use Direction::*;
         let mut net = Network {
+            bus_routes: Vec::new(),
             ways: Vec::new(),
             left_hand: false,
             corridors: vec![],

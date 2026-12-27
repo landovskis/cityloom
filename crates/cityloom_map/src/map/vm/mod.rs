@@ -2768,6 +2768,7 @@ mod tests {
     /// `area_vm_all`, after `before` has changed the stored city.
     fn area_vm_over(before: impl FnOnce(&CityStore)) -> (Rc<MapVm>, Rc<FakeMapper>, Rc<RecordingNavigator>, Rc<RecordingAnnouncer>, Rc<MemoryStorage>) {
         let node = |id: u32, x_m, y_m| Junction {
+            buses: Vec::new(),
             id: NodeId(id),
             provenance: Provenance::of_nodes([NodeRef::new(id as i64)]),
             position: Point::new(x_m, y_m),
@@ -2785,11 +2786,13 @@ mod tests {
             shape: vec![],
         };
         let network = Network {
+            bus_routes: Vec::new(),
             ways: Vec::new(),
             left_hand: false,
             corridors: vec![],
             junctions: vec![node(1, 0.0, 0.0), node(2, 100.0, 50.0)],
             roads: vec![Road {
+                buses: Vec::new(),
                 edge: Edge { id: RoadId(1), from: NodeId(1), to: NodeId(2) },
                 provenance: Provenance::of_ways([WayRef::new(7)]),
                 against: Vec::new(),
@@ -2863,6 +2866,7 @@ mod tests {
     fn where_three_streets_meet_the_shape_between_them_is_editable_with_all_of_them_and_not_with_one_cut() {
         // three streets from one node not marked a junction, east, north and west, 100 m each
         let node = |id: u32, x_m, y_m| Junction {
+            buses: Vec::new(),
             id: NodeId(id),
             provenance: Provenance::of_nodes([NodeRef::new(id as i64)]),
             position: Point::new(x_m, y_m),
@@ -2880,6 +2884,7 @@ mod tests {
             shape: vec![],
         };
         let arm = |id: u32, x_m: f64, y_m: f64| Road {
+            buses: Vec::new(),
             edge: Edge { id: RoadId(id), from: NodeId(1), to: NodeId(id) },
             provenance: Provenance::of_ways([WayRef::new(id as i64 + 10)]),
             against: Vec::new(),
@@ -2889,6 +2894,7 @@ mod tests {
             points: vec![Point::new(0.0, 0.0), Point::new(x_m, y_m)],
         };
         let network = Network {
+            bus_routes: Vec::new(),
             ways: Vec::new(),
             left_hand: false,
             corridors: vec![],

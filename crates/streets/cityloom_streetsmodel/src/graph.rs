@@ -112,9 +112,16 @@ mod tests {
     #[test]
     fn a_network_has_a_node_for_each_junction_and_an_edge_for_each_road() {
         use crate::{Control, Junction, Point, Provenance, Road, RoadType, Zone};
-        let junction =
-            |id: u32| Junction { id: NodeId(id), provenance: Provenance::default(), position: Point::new(0.0, 0.0), junction: false, control: Control::None };
+        let junction = |id: u32| Junction {
+            buses: Vec::new(),
+            id: NodeId(id),
+            provenance: Provenance::default(),
+            position: Point::new(0.0, 0.0),
+            junction: false,
+            control: Control::None,
+        };
         let road = Road {
+            buses: Vec::new(),
             edge: Edge { id: RoadId(7), from: NodeId(1), to: NodeId(2) },
             provenance: Provenance::default(),
             against: Vec::new(),
@@ -123,7 +130,14 @@ mod tests {
             zones: vec![Zone::whole(vec![])],
             points: vec![],
         };
-        let net = Network { ways: Vec::new(), left_hand: false, junctions: vec![junction(1), junction(2)], roads: vec![road], corridors: vec![] };
+        let net = Network {
+            bus_routes: Vec::new(),
+            ways: Vec::new(),
+            left_hand: false,
+            junctions: vec![junction(1), junction(2)],
+            roads: vec![road],
+            corridors: vec![],
+        };
         assert_eq!(net.nodes(), [Node { id: NodeId(1) }, Node { id: NodeId(2) }]);
         assert_eq!(net.edges(), [edge(7, 1, 2)]);
     }

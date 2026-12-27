@@ -73,6 +73,7 @@ mod tests {
 
     fn road(id: u32, from: u32, to: u32, lanes: &[LaneKind]) -> Road {
         Road {
+            buses: Vec::new(),
             edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
             provenance: Provenance::default(),
             against: Vec::new(),
@@ -85,9 +86,16 @@ mod tests {
 
     fn network(roads: Vec<Road>) -> Network {
         let nodes = (1..=6)
-            .map(|id| Junction { id: NodeId(id), provenance: Provenance::default(), position: Point::new(0.0, 0.0), junction: false, control: Control::None })
+            .map(|id| Junction {
+                buses: Vec::new(),
+                id: NodeId(id),
+                provenance: Provenance::default(),
+                position: Point::new(0.0, 0.0),
+                junction: false,
+                control: Control::None,
+            })
             .collect();
-        Network { ways: Vec::new(), left_hand: false, junctions: nodes, roads, corridors: vec![] }
+        Network { bus_routes: Vec::new(), ways: Vec::new(), left_hand: false, junctions: nodes, roads, corridors: vec![] }
     }
 
     fn roads_of(net: &Network, user: UserClass) -> Vec<Vec<u32>> {
