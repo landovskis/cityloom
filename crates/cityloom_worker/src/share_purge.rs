@@ -2,12 +2,16 @@
 //! markers. A link to an expired share is refused on read anyway, so a missed run serves nothing it should not.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use cityloom_store::share::{Purged, SharePurge};
+use temporalio_client::schedules::ScheduleAction;
 use temporalio_macros::{activities, workflow, workflow_methods};
 use temporalio_sdk::activities::{ActivityContext, ActivityError};
-use temporalio_sdk::{ApplicationFailure, WorkflowContext, WorkflowResult};
+use temporalio_sdk::{ApplicationFailure, WorkerOptionsBuilder, WorkflowContext, WorkflowRegistrationError, WorkflowResult};
 use time::OffsetDateTime;
+
+use crate::jobs::{Job, JobSpec, Schedule};
 
 pub struct ShareActivities {
     pub repo: Arc<dyn SharePurge>,
@@ -43,6 +47,24 @@ impl SharePurgeWorkflow {
         let now = crate::unix_seconds(ctx.workflow_time());
         ctx.execute_activity(ShareActivities::purge_shares, now, crate::purge_options()).await?;
         Ok(())
+    }
+}
+
+pub struct ShareJob {
+    pub repo: Arc<dyn SharePurge>,
+}
+
+impl Job for ShareJob {
+    fn spec(&self) -> JobSpec {
+        JobSpec { id: "share-purge", schedule: Schedule::Daily, run_timeout: Duration::from_secs(2 * 60 * 60), run_at_start: true }
+    }
+
+    fn action(&self, task_queue: &str) -> ScheduleAction {
+        ScheduleAction::start_workflow(SharePurgeWorkflow::run, (), task_queue, self.spec().id)
+    }
+
+    fn register(&self, options: WorkerOptionsBuilder) -> Result<WorkerOptionsBuilder, WorkflowRegistrationError> {
+        options.register_activities(ShareActivities { repo: self.repo.clone() }).register_workflow::<SharePurgeWorkflow>()
     }
 }
 

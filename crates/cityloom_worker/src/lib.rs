@@ -1,6 +1,7 @@
 //! CityLoom's background jobs, a program of their own: it serves `/health` and nothing else, and holds no encryption
 //! key. The jobs are Temporal workflows, run by a worker in this process.
 pub mod http;
+pub mod jobs;
 pub mod logging;
 pub mod session_cleanup;
 pub mod share_purge;
@@ -24,10 +25,8 @@ use tokio::sync::oneshot;
 use tokio::time::{Instant, MissedTickBehavior};
 
 use crate::http::Status;
-use crate::session_cleanup::{SessionActivities, SessionCleanupWorkflow};
-use crate::share_purge::{ShareActivities, SharePurgeWorkflow};
+use crate::jobs::Job;
 use crate::temporal::{ConnectError, ConnectErrorKind, JobStatus, Run};
-use crate::transit::{TransitActivities, TransitRefreshWorkflow};
 
 /// The waits between attempts to reach Temporal: doubling from the first to the longest.
 const FIRST_RETRY: Duration = Duration::from_secs(1);
@@ -167,6 +166,7 @@ async fn jobs(settings: Settings, status: &Status, stop: impl Future<Output = ()
         None => tracing::info!("transit data is off: TRANSITLAND_API_KEY is not set"),
     }
     let store = Arc::new(db::PgJobs::new(pool));
+    let list = jobs::all(store, api, cityloom_transitmodel_builder::feeds());
     let mut triggered = false;
     let mut wait = FIRST_RETRY;
     // Kept across connections, so that a new one does not warn of the same run again.
@@ -176,12 +176,12 @@ async fn jobs(settings: Settings, status: &Status, stop: impl Future<Output = ()
         let started = Instant::now();
         let prepared = tokio::select! {
             () = &mut stop => return Ok(()),
-            prepared = prepare(&address, &mut triggered) => prepared,
+            prepared = prepare(&address, &list, &mut triggered) => prepared,
         };
         match prepared {
-            Ok(client) => match worker(client.clone(), &store, api.clone()) {
+            Ok(client) => match worker(client.clone(), &list) {
                 Ok(worker) => {
-                    if work(worker, &client, status, &mut warned, stop.as_mut()).await? {
+                    if work(worker, &client, &list, status, &mut warned, stop.as_mut()).await? {
                         return Ok(());
                     }
                     // One that worked for a while starts the waits over.
@@ -203,12 +203,12 @@ async fn jobs(settings: Settings, status: &Status, stop: impl Future<Output = ()
 }
 
 /// Connects, and makes the namespace and the schedules. The purges are run once for each start of the program.
-async fn prepare(address: &url::Url, triggered: &mut bool) -> Result<temporalio_client::Client, ConnectError> {
+async fn prepare(address: &url::Url, jobs: &[Box<dyn Job>], triggered: &mut bool) -> Result<temporalio_client::Client, ConnectError> {
     let client = temporal::connect(address).await?;
     temporal::ensure_namespace(&client).await?;
-    temporal::ensure_schedules(&client).await?;
+    temporal::ensure_schedules(&client, jobs).await?;
     if !*triggered {
-        temporal::trigger_purges(&client).await?;
+        temporal::trigger_at_start(&client, jobs).await?;
         *triggered = true;
     }
     Ok(client)
@@ -219,16 +219,12 @@ fn transit_api(key: Option<TransitKey>) -> Option<Arc<dyn TransitlandApi>> {
     key.map(|key| Arc::new(ReqwestTransitland::new(key)) as Arc<dyn TransitlandApi>)
 }
 
-/// A worker of the three workflows. The error is a fixed sentence: the SDK's words can hold the server's address.
-fn worker(client: temporalio_client::Client, store: &Arc<db::PgJobs>, api: Option<Arc<dyn TransitlandApi>>) -> Result<Worker, &'static str> {
+/// A worker of every job's workflow. The error is a fixed sentence: the SDK's words can hold the server's address.
+fn worker(client: temporalio_client::Client, jobs: &[Box<dyn Job>]) -> Result<Worker, &'static str> {
     let runtime = Runtime::from_current_tokio(Default::default()).map_err(|_| "no runtime")?;
-    let options = WorkerOptions::new(temporal::TASK_QUEUE)
-        .register_activities(TransitActivities { repo: store.clone(), api, feeds: cityloom_transitmodel_builder::feeds() })
-        .register_activities(ShareActivities { repo: store.clone() })
-        .register_activities(SessionActivities { repo: store.clone() })
-        .register_workflow::<TransitRefreshWorkflow>()
-        .and_then(|options| options.register_workflow::<SharePurgeWorkflow>())
-        .and_then(|options| options.register_workflow::<SessionCleanupWorkflow>())
+    let options = jobs
+        .iter()
+        .try_fold(WorkerOptions::new(temporal::TASK_QUEUE), |options, job| job.register(options))
         .map_err(|_| "a workflow could not be registered")?
         .build();
     Worker::new(&runtime, client, options).map_err(|_| "the worker was refused")
@@ -254,6 +250,7 @@ async fn bounded<T>(run: impl Future<Output = T>, asked: oneshot::Receiver<()>) 
 async fn work(
     worker: Worker,
     client: &temporalio_client::Client,
+    jobs: &[Box<dyn Job>],
     status: &Status,
     warned: &mut Warned,
     stop: Pin<&mut impl Future<Output = ()>>,
@@ -263,7 +260,7 @@ async fn work(
     let run = worker.run_until(async {
         tokio::select! {
             () = stop => stopped = true,
-            () = watch(client, status, warned) => {}
+            () = watch(client, jobs, status, warned) => {}
         }
         let _ = ask.send(());
     });
@@ -281,15 +278,15 @@ async fn work(
 }
 
 /// Keeps `/health`'s picture of the jobs. Returns when a schedule is gone, so the schedules are made again.
-async fn watch(client: &temporalio_client::Client, status: &Status, warned: &mut Warned) {
+async fn watch(client: &temporalio_client::Client, jobs: &[Box<dyn Job>], status: &Status, warned: &mut Warned) {
     let mut every = tokio::time::interval(REFRESH);
     every.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut first = true;
     loop {
         every.tick().await;
-        match temporal::job_statuses(client).await {
-            Ok(jobs) => {
-                for job in &jobs {
+        match temporal::job_statuses(client, jobs).await {
+            Ok(statuses) => {
+                for job in &statuses {
                     if first {
                         tracing::info!(job = job.id, next_run = job.next_run.as_deref().unwrap_or("none"), "scheduled");
                     }
@@ -298,7 +295,7 @@ async fn watch(client: &temporalio_client::Client, status: &Status, warned: &mut
                     }
                 }
                 first = false;
-                status.connected(jobs);
+                status.connected(statuses);
             }
             Err(error) => {
                 tracing::warn!(%error, "Temporal does not answer");

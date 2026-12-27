@@ -538,6 +538,7 @@
         "crates/transit/cityloom_transitmodel_builder/transit_feeds.json",
         "crates/cityloom_worker/src/transit.rs",
         "crates/cityloom_worker/src/temporal.rs",
+        "crates/cityloom_worker/src/jobs.rs",
         "crates/cityloom_worker/src/lib.rs",
         "crates/cityloom_worker/src/main.rs",
         "crates/cityloom_store/src/db/transit.rs",
