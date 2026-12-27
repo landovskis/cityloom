@@ -464,3 +464,34 @@ fn a_shape_that_leaves_the_unit_and_returns_counts_once() {
     assert_eq!(street(&facts, EAST).routes[0].forward, counts(1, 0));
     assert_eq!(street(&facts, EAST).routes[0].backward, None);
 }
+
+#[test]
+fn a_wait_at_a_stop_counts_for_neither_street_beside_it() {
+    let mut pattern = pattern("10:0:0", EASTBOUND, &["a", "b", "c"], &[(at(7, 0), EVERY_MINUTE)]);
+    // half a minute at the middle stop
+    pattern.timings[0] = vec![Some((0, 0)), Some((60, 90)), Some((150, 150))];
+    let facts = facts(vec![pattern]);
+    assert_eq!(travel(&facts, WEST, true).and_then(|t| t[0]), Some(57));
+    assert_eq!(travel(&facts, EAST, true).and_then(|t| t[0]), Some(60));
+}
+
+#[test]
+fn the_median_is_over_the_trips_of_all_patterns() {
+    let slow: &[Option<i32>] = &[Some(0), Some(120), Some(240)];
+    let facts = facts(vec![
+        pattern("10:0:0", EASTBOUND, &["a", "b", "c"], &[(at(7, 0), EVERY_MINUTE)]),
+        pattern("10:0:1", EASTBOUND, &["a", "b", "c"], &[(at(7, 10), slow), (at(7, 20), slow), (at(7, 30), slow)]),
+    ]);
+    assert_eq!(travel(&facts, EAST, true).and_then(|t| t[0]), Some(120));
+}
+
+#[test]
+fn a_shape_ending_well_short_of_a_street_end_does_not_time_it() {
+    let timed = |end: f64| {
+        let calls: &[Option<i32>] = &[Some(0), Some(60), Some(120)];
+        let facts = facts(vec![pattern("10:0:0", &[(0.0, 200.0), (end, 200.0)], &["a", "b", "c"], &[(at(7, 0), calls)])]);
+        travel(&facts, EAST, true).is_some()
+    };
+    assert!(timed(395.0));
+    assert!(!timed(385.0));
+}
