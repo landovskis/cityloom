@@ -1494,6 +1494,15 @@ mod report {
                     })
                     .collect(),
                 unreadable: 7,
+                routes: (0..crate::map::vm::report_review::MAX_ROUTE_ROWS + 3)
+                    .map(|n| crate::map::model::network::RouteCoverage {
+                        name: n.to_string(),
+                        agency: "Société de transport de Montréal".into(),
+                        length_mm: 12_000_000,
+                        lane_mm: 3_000_000,
+                        imported_mm: 0,
+                    })
+                    .collect(),
             };
             let rule = Rule::SpeedLimit { kmh: 30 };
             let areas: Vec<_> = (0..5)

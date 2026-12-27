@@ -213,4 +213,42 @@ mod tests {
         assert_eq!(s.bus_imported_mm, BusWays::default(), "the sample has no transit lane as imported");
         assert!(s.ends.iter().all(|e| e.bus_ways == BusWays { forward: false, backward: true }));
     }
+
+    #[test]
+    fn a_lane_as_imported_stays_in_the_before_when_the_street_no_longer_has_it() {
+        let mut city = City::new();
+        let uid = with_bus_lane(&mut city, 0);
+        city.today_streets.insert(uid, city.streets[&uid].clone());
+        let mut street = city.street_editor(uid, 0).unwrap().snapshot();
+        for p in &mut street.segments {
+            if KINDS[p.kind].id == "bus" {
+                p.kind = crate::shared::catalogue::kind_index("travel").unwrap();
+            }
+        }
+        assert!(city.keep_street(uid, street));
+        let read = city.network_read(0);
+        let s = read.streets.iter().find(|s| s.uid == uid).unwrap();
+        assert_eq!((s.bus_mm, s.bus_imported_mm), (BusWays::default(), BusWays { forward: s.length_mm, backward: 0 }));
+    }
+
+    #[test]
+    fn a_lane_in_one_zone_counts_that_zone_s_length_and_only_its_end() {
+        let mut city = City::new();
+        let kind = |id| crate::shared::catalogue::kind_index(id).unwrap();
+        let mut editor = city.street_editor(2, 0).unwrap();
+        let frame = city.layout.zone_frame(1).unwrap();
+        assert!(editor.split_zone(Some(frame.length_mm / 2)).is_ok());
+        let mut street = editor.snapshot();
+        let mut own = street.zones[1].segments.clone().unwrap_or_else(|| street.segments.clone());
+        own.iter_mut().find(|p| p.kind == kind("travel") && p.direction == Some(0)).unwrap().kind = kind("bus");
+        street.zones[1].segments = Some(own);
+        let break_mm = street.zones[1].from_mm;
+        assert!(city.keep_street(2, street));
+        let read = city.network_read(0);
+        let s = read.streets.iter().find(|s| s.uid == 2).unwrap();
+        // the second zone is the far one from the end the zones are measured from
+        let at_b = frame.from_end == crate::street::model::ZoneEnd::First;
+        assert_eq!(s.bus_mm, BusWays { forward: s.length_mm - break_mm, backward: 0 });
+        assert_eq!((s.ends[0].bus_ways.forward, s.ends[1].bus_ways.forward), (!at_b, at_b));
+    }
 }

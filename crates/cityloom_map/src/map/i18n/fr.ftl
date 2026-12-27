@@ -242,6 +242,15 @@ net-rule-crossings = Passages pour piétons
 net-rule-lanes = Nombre de voies
 net-rule-transit = Axes de transport en commun
 net-rule-walking = Parcours piétons
+net-rule-routes = Voies réservées le long des lignes
+net-routes-row = Ligne { $route } ({ $agency }) : voie réservée sur { $after } % (avant : { $before } %) de { $length }
+net-routes-row-no-agency = Ligne { $route } : voie réservée sur { $after } % (avant : { $before } %) de { $length }
+net-routes-percent = { $n } %
+net-routes-break = { $at } : la ligne { $route } quitte la voie réservée de { $street } et continue sur { $next } sans voie réservée.
+net-more-routes = { $n ->
+    [one] 1 autre ligne n’est pas affichée.
+   *[other] { $n } autres lignes ne sont pas affichées.
+}
 net-severity-problem = Problème
 net-severity-notice = À noter
 net-lanes = { $n ->
@@ -491,3 +500,8 @@ corridor-undo-failed = { $count ->
     [one] { $count } rue n’a pas pu être rétablie; les autres ont été rétablies.
    *[other] { $count } rues n’ont pas pu être rétablies; les autres ont été rétablies.
 }
+map-report-routes-caption = Voies réservées le long de chaque ligne
+map-report-col-route = Ligne
+map-report-col-length = Longueur dans le secteur
+map-report-col-lane-before = Avec voie réservée, Avant
+map-report-col-lane-after = Avec voie réservée, Après

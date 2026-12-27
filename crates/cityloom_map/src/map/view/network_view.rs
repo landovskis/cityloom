@@ -60,6 +60,10 @@ pub fn NetworkCheckPane(vm: Rc<MapVm>) -> impl IntoView {
         let Some(rule) = vm.with(|v| v.shown_check()) else { return ().into_any() };
         let source = vm.with(|v| crate::shared::sources_view::source_note_under(rule.source, &rule.profile_figures, &rule.label, v.i18n(), v.units()));
         let mark = goal_mark(vm, rule.id);
+        let routes = (!rule.routes.is_empty()).then(|| {
+            let lines = rule.routes.into_iter().map(|line| view! { <li>{line}</li> }).collect_view();
+            view! { <ul class="places-list net-routes">{lines}</ul> }
+        });
         let items = rule.items.into_iter().map(|item| finding(vm, item)).collect_view();
         view! {
             <div class="insp-head">
@@ -71,6 +75,7 @@ pub fn NetworkCheckPane(vm: Rc<MapVm>) -> impl IntoView {
             {mark.map(|m| view! { <span class="goal-mark">{m}</span> })}
             <p class="hint">{vm.with(|v| v.word("net-note"))}</p>
             {source}
+            {routes}
             <ul class="checks places-list net-findings" data-rule=rule.id data-count=rule.count>{items}</ul>
             {rule.more.map(|m| view! { <p class="hint net-more">{m}</p> })}
         }

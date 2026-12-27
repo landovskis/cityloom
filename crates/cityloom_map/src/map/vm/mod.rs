@@ -14,6 +14,7 @@ pub mod style;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::rc::{Rc, Weak};
+use std::sync::Arc;
 
 use leptos::prelude::*;
 
@@ -22,7 +23,7 @@ use crate::city::projection::Projection;
 use crate::city::store::CityStore;
 use crate::map::model::corridor::{self, Op, Outcome, Plan, Report};
 use crate::map::model::editable;
-use crate::map::model::network::{self, Check, NetworkFinding, NetworkReport, Place, PlaceKind, Severity};
+use crate::map::model::network::{self, Check, NetworkFinding, NetworkReport, Place, PlaceKind, RouteCoverage, RouteRead, Severity};
 use crate::map::vm::areas::AreasVm;
 #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
 use crate::map::vm::camera::Insets;
@@ -444,6 +445,8 @@ pub struct NetworkCheck {
     pub items: Vec<NetworkItem>,
     /// `12 more findings are not shown.`, when findings are left out (`count` is still all of them).
     pub more: Option<String>,
+    /// For the route check, each route and its share with a transit lane, the worst first; empty for the others.
+    pub routes: Vec<String>,
     /// The ids of the figures the rule reads that the standards profile in force sets apart from the built-in ones, so
     /// its source note says the profile set it.
     pub profile_figures: Vec<&'static str>,
@@ -530,7 +533,9 @@ pub struct MapVm {
     /// The last change made to the selected streets, which can be taken back as one step while this page is open.
     undoable: ArcRwSignal<Option<(Op, corridor::Undo)>>,
     /// The network findings for the city view they were made from: the rules run again only when the city changes.
-    network: RefCell<Option<(Rc<CityView>, Rc<NetworkReport>)>>,
+    network: RefCell<Option<(Rc<CityView>, Arc<Vec<RouteRead>>, Rc<NetworkReport>)>>,
+    /// The transit routes on the network, as last handed to the map; none until then.
+    routes: ArcRwSignal<Arc<Vec<RouteRead>>>,
     /// The streets inside every area, for the city view and the areas they were found from: the status line, the
     /// checks lead and the city's Area rules row all count them, and they are found again only when either changes.
     area_findings: RefCell<Option<AreaFindings>>,
@@ -611,6 +616,7 @@ impl MapVm {
             said,
             undoable: ArcRwSignal::new(None),
             network: RefCell::new(None),
+            routes: ArcRwSignal::new(Arc::default()),
             area_findings: RefCell::new(None),
             report_running: Cell::new(false),
             report_failed: ArcRwSignal::new(false),
@@ -925,7 +931,7 @@ impl MapVm {
     /// network findings already worked out, with no rule run again.
     pub fn report_data(&self) -> cityloom_report::ReportData {
         let v = self.core.view_now();
-        let network = self.network_report_of(v.clone());
+        let network = self.network_report_of(v.clone(), self.routes.get_untracked());
         let by = |severity| network.findings.iter().filter(|f| f.severity == severity).count();
         let facts = report::Facts {
             area: v.name.to_string(),
@@ -1006,18 +1012,19 @@ impl MapVm {
 
     /// Every finding of the network checks, found again when the city changes.
     fn network_report(&self) -> Rc<NetworkReport> {
-        self.network_report_of(self.view())
+        self.network_report_of(self.view(), self.routes.get())
     }
 
     /// The same for a view already in hand (a command reads it untracked).
-    fn network_report_of(&self, view: Rc<CityView>) -> Rc<NetworkReport> {
-        if let Some((seen, found)) = &*self.network.borrow()
+    fn network_report_of(&self, view: Rc<CityView>, routes: Arc<Vec<RouteRead>>) -> Rc<NetworkReport> {
+        if let Some((seen, seen_routes, found)) = &*self.network.borrow()
             && Rc::ptr_eq(seen, &view)
+            && Arc::ptr_eq(seen_routes, &routes)
         {
             return found.clone();
         }
-        let found = Rc::new(network::check(&self.core.read(|m| m.city.network_read(m.region))));
-        *self.network.borrow_mut() = Some((view, found.clone()));
+        let found = Rc::new(network::check(&self.core.read(|m| m.city.network_read(m.region)), &routes));
+        *self.network.borrow_mut() = Some((view, routes, found.clone()));
         found
     }
 
@@ -1071,7 +1078,12 @@ impl MapVm {
             return None;
         }
         let report = self.network_report();
-        Some(self.check_of(rule, report.findings.iter().filter(|f| f.rule == rule).collect()))
+        // with no route known there is nothing to judge, and no findings would read as a pass
+        if rule == Check::Routes && report.routes.is_empty() {
+            return None;
+        }
+        let routes = if rule == Check::Routes { report.routes.iter().map(|r| self.route_line(r)).collect() } else { Vec::new() };
+        Some(NetworkCheck { routes, ..self.check_of(rule, report.findings.iter().filter(|f| f.rule == rule).collect()) })
     }
 
     /// One check with its count (all the findings) and the first of them.
@@ -1086,7 +1098,19 @@ impl MapVm {
             items: found.into_iter().take(NETWORK_SHOWN).map(|f| self.network_item(f)).collect(),
             more: (hidden > 0).then(|| self.i18n.tr("net-more-findings", &Args::new().num("n", hidden as i64))),
             profile_figures: crate::standards::model::set_apart(rule.fields()),
+            routes: Vec::new(),
         }
+    }
+
+    fn route_line(&self, r: &RouteCoverage) -> String {
+        let key = if r.agency.is_empty() { "net-routes-row-no-agency" } else { "net-routes-row" };
+        let args = Args::new()
+            .str("route", r.name.clone())
+            .str("agency", r.agency.clone())
+            .str("length", self.units().length_whole_in(r.length_clamped_mm(), self.i18n.locale()))
+            .num("after", r.percent(r.lane_mm))
+            .num("before", r.percent(r.imported_mm));
+        self.i18n.tr(key, &args)
     }
 
     fn network_item(&self, f: &NetworkFinding) -> NetworkItem {
@@ -1605,6 +1629,12 @@ impl MapVm {
         if self.canvas.get_untracked() == CanvasState::Ready {
             self.send_context();
         }
+    }
+
+    /// The transit routes that run on the network, for the check that follows them; the check is offered only while
+    /// there are some. Like the context, they are no part of the city and are never stored.
+    pub fn show_routes(&self, routes: Vec<RouteRead>) {
+        self.routes.set(Arc::new(routes));
     }
 
     /// Sends the context kept, if there is any, to the map: once, which holds it across a new style.
@@ -2525,6 +2555,33 @@ mod tests {
         vm.network_rules().into_iter().find(|r| r.id == id).unwrap()
     }
 
+    use crate::map::model::network::RouteRun;
+
+    /// A route along street 10 both ways.
+    fn route_12() -> RouteRead {
+        RouteRead { name: "12".into(), agency: "STM".into(), runs: vec![RouteRun { street: 10, forward: true }, RouteRun { street: 10, forward: false }] }
+    }
+
+    #[test]
+    fn with_routes_the_map_lists_each_with_its_share_in_the_route_check() {
+        let (vm, ..) = vm();
+        assert!(vm.network_rules().iter().all(|r| r.id != "routes"), "with no route known there is no check to pass");
+        vm.show_routes(vec![route_12()]);
+        let check = found(&vm, "routes");
+        assert_eq!((check.label.as_str(), check.count), ("Transit lanes along routes", 0));
+        assert_eq!(check.routes.len(), 1);
+        assert!(check.routes[0].starts_with("Route 12 (STM): a transit lane along 0 % (before: 0 %) of "), "{}", check.routes[0]);
+        vm.show_routes(Vec::new());
+        assert!(vm.network_rules().iter().all(|r| r.id != "routes"));
+    }
+
+    #[test]
+    fn a_route_with_no_agency_is_named_by_its_number_alone() {
+        let (vm, ..) = vm();
+        vm.show_routes(vec![RouteRead { agency: String::new(), ..route_12() }]);
+        assert!(found(&vm, "routes").routes[0].starts_with("Route 12: "), "{}", found(&vm, "routes").routes[0]);
+    }
+
     #[test]
     fn the_network_checks_are_six_rules_with_a_count_each_and_the_hand_made_city_passes_them() {
         let (vm, ..) = vm();
@@ -2718,12 +2775,12 @@ mod tests {
     #[test]
     fn junctions_that_could_not_be_read_are_said_and_not_taken_for_nothing_found() {
         let (vm, ..) = vm();
-        *vm.network.borrow_mut() = Some((vm.view(), Rc::new(NetworkReport { findings: Vec::new(), unreadable: 1 })));
+        *vm.network.borrow_mut() = Some((vm.view(), vm.routes.get_untracked(), Rc::new(NetworkReport { findings: Vec::new(), unreadable: 1, routes: vec![] })));
         assert_eq!(
             vm.network_lead(),
             "The network checks found nothing across the streets and junctions. 1 junction could not be read, so its crossings are not checked."
         );
-        *vm.network.borrow_mut() = Some((vm.view(), Rc::new(NetworkReport { findings: Vec::new(), unreadable: 3 })));
+        *vm.network.borrow_mut() = Some((vm.view(), vm.routes.get_untracked(), Rc::new(NetworkReport { findings: Vec::new(), unreadable: 3, routes: vec![] })));
         assert!(vm.network_lead().ends_with("3 junctions could not be read, so their crossings are not checked."));
         vm.i18n().set(Locale::FrCa);
         assert!(vm.network_lead().contains("3 jonctions n’ont pas pu être lues"), "{}", vm.network_lead());

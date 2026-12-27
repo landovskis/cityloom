@@ -246,6 +246,15 @@ net-rule-crossings = Crossings
 net-rule-lanes = Lane counts
 net-rule-transit = Transit corridors
 net-rule-walking = Walking routes
+net-rule-routes = Transit lanes along routes
+net-routes-row = Route { $route } ({ $agency }): a transit lane along { $after } % (before: { $before } %) of { $length }
+net-routes-row-no-agency = Route { $route }: a transit lane along { $after } % (before: { $before } %) of { $length }
+net-routes-percent = { $n } %
+net-routes-break = { $at }: route { $route } leaves the transit lane of { $street } and goes on along { $next } without one.
+net-more-routes = { $n ->
+    [one] 1 more route is not shown.
+   *[other] { $n } more routes are not shown.
+}
 net-severity-problem = Problem
 net-severity-notice = Notice
 net-lanes = { $n ->
@@ -495,3 +504,8 @@ corridor-undo-failed = { $count ->
     [one] 1 street could not be written back; the others were restored.
    *[other] { $count } streets could not be written back; the others were restored.
 }
+map-report-routes-caption = Transit lanes along each route
+map-report-col-route = Route
+map-report-col-length = Length in the area
+map-report-col-lane-before = With a transit lane, Before
+map-report-col-lane-after = With a transit lane, After
