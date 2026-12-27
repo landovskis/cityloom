@@ -358,6 +358,81 @@ Renouvellement des clés : `rewrap` seulement quand le serveur tourne avec la n
 `resealed 0 data keys`, l’ancienne clé étant retirée en dernier; `rehash` exige que le serveur soit arrêté (voir plus
 haut). Vérifiez la ligne affichée.
 
+## Le serveur Temporal
+
+Les tâches de fond doivent passer à un serveur Temporal hébergé par nos soins, le service Railway `cityloom-temporal`,
+construit à partir de `deploy/temporal/`; rien ne l’utilise encore. Il n’a ni adresse publique ni contrôle d’autorisation (_authorizer_) : seul le
+réseau privé du projet l’atteint. Il conserve ses données dans deux bases de données du Postgres du site, `temporal` et
+`temporal_visibility`, qu’il crée et fait migrer à chaque démarrage (`deploy/temporal/start.sh`).
+
+### Première mise en place
+
+1. En tant que `postgres`, sur la base de données du site, listez les rôles et les bases de données avec `\du` et `\l`.
+   L’étape suivante retire à `PUBLIC` le droit `connect` sur la base de données du site : tout autre rôle qui n’est pas
+   un superutilisateur et n’a pas son propre droit sur cette base en serait exclu. Accordez-lui d’abord `connect`.
+2. Exécutez `deploy/temporal/role.sql` une seule fois, en tant que superutilisateur Postgres, sur la base de données du
+   site, avec le mot de passe du nouveau rôle dans la variable d’environnement `TEMPORAL_PASSWORD`. Ne le passez jamais
+   avec `-v password=`, qui le met sur la ligne de commande. Il faut `psql` 15 ou plus récent (pour `\getenv`).
+
+   Le mot de passe ne doit contenir que des lettres et des chiffres, comme le résultat d’`openssl rand -hex 32` :
+   conservez-le pour l’étape 4. Temporal l’écrit sans échappement dans son fichier de configuration : un `"` ou un `\`
+   empêche le serveur de démarrer, et rien ne le signale avant. N’appuyez pas sur Entrée sans avoir rien saisi : le
+   script créerait un rôle sans mot de passe et ne pourrait pas être exécuté de nouveau, puisque le rôle existe
+   (définissez plutôt le mot de passe avec `\password temporal`).
+
+   ```sh
+   read -rs TEMPORAL_PASSWORD && export TEMPORAL_PASSWORD
+   psql -v ON_ERROR_STOP=1 -h <hôte> -p <port> -U postgres -d <base du site> -f deploy/temporal/role.sql
+   unset TEMPORAL_PASSWORD
+   ```
+
+   Le script crée le rôle `temporal` (il peut se connecter et créer des bases de données, avec au plus 40 connexions).
+
+3. Vérifiez que le rôle ne peut pas atteindre les données du site : la réponse doit être `f` (faux).
+
+   ```sql
+   select has_database_privilege('temporal', '<base du site>', 'connect');
+   ```
+
+4. Créez le service `cityloom-temporal` sur Railway avec ces variables :
+
+   | Variable         | Valeur                                  |
+   | ---------------- | --------------------------------------- |
+   | `POSTGRES_SEEDS` | L’hôte de Postgres, sur le réseau privé |
+   | `DB_PORT`        | Son port (5432 si elle est absente)     |
+   | `POSTGRES_USER`  | `temporal`                              |
+   | `POSTGRES_PWD`   | Le mot de passe de l’étape 2            |
+
+5. Déployez-le avec `just deploy-temporal` (exige la CLI de Railway, avec une session ouverte). Aucun flux de CI ne le
+   déploie.
+6. Après le premier démarrage, lisez son journal et vérifiez que le rôle tient au plus 28 connexions :
+
+   ```sql
+   select count(*) from pg_stat_activity where usename = 'temporal';
+   ```
+
+### Réglages permanents et mises à niveau
+
+- L’image définit `NUM_HISTORY_SHARDS=512`. Ce nombre de partitions d’historique est permanent : une fois que le serveur
+  a démarré sur ses bases de données, on ne peut plus le changer.
+- Mettez à niveau une version mineure à la fois. Changez les deux étiquettes `FROM` de `deploy/temporal/Dockerfile` (le
+  serveur et `admin-tools`, de la même version) ainsi que l’étiquette `temporalio/admin-tools` fixée dans
+  `scripts/temporal-image-test.sh`, exécutez `just temporal-image-test` (Docker; aucune tâche de CI ne
+  l’exécute), puis `just deploy-temporal`. Le script de démarrage fait migrer le schéma. Dependabot ne surveille pas
+  ces étiquettes.
+- Le redéploiement du serveur peut exécuter brièvement l’ancien et le nouveau en même temps. Ils peuvent alors se
+  disputer les partitions d’historique et, ensemble, approcher la limite de 40 connexions du rôle. Cela n’a pas été
+  vérifié.
+
+### Renouveler le mot de passe du rôle
+
+1. En tant que `postgres`, dans `psql`, exécutez `\password temporal` et tapez le nouveau mot de passe, lui aussi formé
+   de lettres et de chiffres seulement (par exemple avec `openssl rand -hex 32` : un `"` ou un `\` empêche le serveur de
+   démarrer). `psql` n’envoie que son empreinte : le mot de passe n’est ni dans le journal de Postgres ni dans
+   l’historique de votre interpréteur de commandes.
+2. Donnez le nouveau mot de passe à `POSTGRES_PWD` sur `cityloom-temporal` et redéployez le service. Faites-le tout de
+   suite : d’ici là, le serveur ne peut pas ouvrir de nouvelles connexions.
+
 ## Cette documentation
 
 ```sh
