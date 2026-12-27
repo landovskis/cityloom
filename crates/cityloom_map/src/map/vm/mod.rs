@@ -1150,7 +1150,7 @@ impl MapVm {
         if stop.shelter == Some(false) {
             parts.push(self.word("net-stops-shelterless"));
         }
-        parts.extend(stop.short.iter().chain(&stop.narrow).map(|detail| self.say(detail)));
+        parts.extend(stop.no_area.iter().chain(&stop.short).chain(&stop.narrow).map(|detail| self.say(detail)));
         format!("{}: {}", named(&stop.name), parts.join("; "))
     }
 
@@ -1674,7 +1674,7 @@ impl MapVm {
 
     /// The transit routes that run on the network, for the check that follows them; the check is offered only while
     /// there are some. Like the context, they are no part of the city and are never stored.
-    #[cfg_attr(not(test), expect(dead_code, reason = "called once the editor has CLM-139's transit facts to hand over"))]
+    #[cfg_attr(not(any(test, feature = "testing")), expect(dead_code, reason = "called once the editor has CLM-139's transit facts to hand over"))]
     pub fn show_routes(&self, routes: Vec<RouteRead>) {
         self.routes.set(Arc::new(routes));
     }
@@ -2602,6 +2602,7 @@ mod tests {
     /// A route along street 10 both ways.
     fn route_12() -> RouteRead {
         RouteRead {
+            turns: Vec::new(),
             name: "12".into(),
             agency: "STM".into(),
             runs: vec![RouteRun { street: 10, forward: true }, RouteRun { street: 10, forward: false }],

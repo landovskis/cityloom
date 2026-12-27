@@ -34,6 +34,8 @@ pub struct StopRead {
     /// What the street's `stop-length` and `stop-width` checks say of it, when it breaks them.
     pub short: Option<Said>,
     pub narrow: Option<Said>,
+    /// Why it has no boarding area, where it has none.
+    pub no_area: Option<Said>,
 }
 
 /// One end of a street: the zone that meets the node, as the junction there reads it.
@@ -122,7 +124,16 @@ fn stop_reads(editor: &Editor, from_end: ZoneEnd, length_mm: i32, region: usize)
         .into_iter()
         .map(|r| {
             let (from_mm, to_mm) = if from_end == ZoneEnd::First { (r.from_mm, r.to_mm) } else { (length_mm - r.to_mm, length_mm - r.from_mm) };
-            StopRead { forward: r.side == REGIONS[region].drive_side, from_mm, to_mm, name: r.name, shelter: r.shelter, short: r.short, narrow: r.narrow }
+            StopRead {
+                forward: r.side == REGIONS[region].drive_side,
+                from_mm,
+                to_mm,
+                name: r.name,
+                shelter: r.shelter,
+                short: r.short,
+                narrow: r.narrow,
+                no_area: r.no_area,
+            }
         })
         .collect()
 }
@@ -163,7 +174,12 @@ impl City {
                 !freeway && (now.class == StreetClass::Pedestrian || now.sections().iter().any(|s| s.iter().any(|p| KINDS[p.kind].id == "sidewalk")));
             // a stop is placed only on the road its street was drawn for, as the map draws it
             let stops = |street: &Street, editor: &dyn Fn() -> Option<Editor>| match frame {
-                Some(f) if f.from_end == street.from_end && !street.stops.is_empty() => {
+                // as `map_uses` gates it
+                Some(f)
+                    if f.from_end == street.from_end
+                        && street.length_mm.is_none_or(|drawn| (drawn - f.length_mm).abs() <= super::LENGTH_TOLERANCE_MM)
+                        && !street.stops.is_empty() =>
+                {
                     editor().map(|e| stop_reads(&e, f.from_end, length_mm, region)).unwrap_or_default()
                 }
                 _ => Vec::new(),
@@ -337,5 +353,29 @@ mod tests {
         let from_b = stop_reads(&editor, ZoneEnd::Last, 100_000, 0);
         assert_eq!((from_a[0].from_mm, from_a[0].to_mm), (20_000, 32_000));
         assert_eq!((from_b[0].from_mm, from_b[0].to_mm), (68_000, 80_000));
+    }
+
+    #[test]
+    fn a_stop_drawn_for_a_road_of_another_length_is_not_placed_and_one_with_no_boarding_area_says_so() {
+        let mut city = City::new();
+        let kind = |id| crate::shared::catalogue::kind_index(id).unwrap();
+        let near = crate::shared::catalogue::REGIONS[0].drive_side;
+        let mut editor = city.street_editor(2, 0).unwrap();
+        editor.add_stop(near, 20_000, 12_000, crate::street::model::StopKind::Curb).unwrap();
+        let street = editor.snapshot();
+        let mut bare = street.clone();
+        for p in &mut bare.segments {
+            if p.kind == kind("travel") || p.kind == kind("bus") {
+                p.kind = kind("parking");
+                p.direction = None;
+            }
+        }
+        city.streets.insert(2, bare);
+        let read = city.network_read(0);
+        let stop = &read.streets.iter().find(|s| s.uid == 2).unwrap().stops[0];
+        assert_eq!(stop.no_area.as_ref().map(|s| s.key), Some("check-detail-stop-lane"));
+        let drawn = city.layout.zone_frame(1).unwrap().length_mm + 5_000;
+        city.streets.insert(2, Street { length_mm: Some(drawn), ..street });
+        assert!(city.network_read(0).streets.iter().find(|s| s.uid == 2).unwrap().stops.is_empty());
     }
 }

@@ -246,6 +246,7 @@ net-rule-routes = Voies réservées le long des lignes
 net-routes-row = Ligne { $route } ({ $agency }) : voie réservée sur { $after } % (avant : { $before } %) de { $length }
 net-routes-row-no-agency = Ligne { $route } : voie réservée sur { $after } % (avant : { $before } %) de { $length }
 net-routes-percent = { $n } %
+net-routes-partway = La voie réservée de la ligne { $route } s’arrête au milieu du tronçon { $street }.
 net-routes-break = { $at } : la ligne { $route } quitte la voie réservée de { $street } et continue sur { $next } sans voie réservée.
 net-more-routes = { $n ->
     [one] 1 autre ligne n’est pas affichée.
@@ -253,14 +254,15 @@ net-more-routes = { $n ->
 }
 net-rule-route-stops = Arrêts le long des lignes
 net-stops-row = Ligne { $route } ({ $agency }) : { $stops ->
-    [one] 1 arrêt
+    [one] { $stops } arrêt
    *[other] { $stops } arrêts
 }; sans abribus : { $shelter } (avant : { $shelterbefore }); quai court ou étroit : { $size } (avant : { $sizebefore }); sans arrêt CityLoom : { $unmatched } (avant : { $unmatchedbefore })
 net-stops-row-no-agency = Ligne { $route } : { $stops ->
-    [one] 1 arrêt
+    [one] { $stops } arrêt
    *[other] { $stops } arrêts
 }; sans abribus : { $shelter } (avant : { $shelterbefore }); quai court ou étroit : { $size } (avant : { $sizebefore }); sans arrêt CityLoom : { $unmatched } (avant : { $unmatchedbefore })
 net-stops-matched = arrêt CityLoom { $name }
+net-stops-noname = sans nom
 net-stops-unnamed = sans nom
 net-stops-none = aucun arrêt CityLoom
 net-stops-shelterless = sans abribus

@@ -454,9 +454,13 @@ pub struct StopReview {
     pub short: Option<Said>,
     /// What `stop-width` says of it, when it breaks the rule.
     pub narrow: Option<Said>,
+    /// What `stop-lane` or `stop-kind` says of it where it has no boarding area to measure.
+    pub no_area: Option<Said>,
 }
 
 /// The rows of `stop_checks` a `StopReview` carries.
+const LANE_ROW: usize = 0;
+const KIND_ROW: usize = 1;
 const LENGTH_ROW: usize = 2;
 const WIDTH_ROW: usize = 3;
 
@@ -479,6 +483,7 @@ impl Editor {
                 shelter: s.shelter,
                 short: said(k, LENGTH_ROW),
                 narrow: said(k, WIDTH_ROW),
+                no_area: said(k, LANE_ROW).or_else(|| said(k, KIND_ROW)),
             })
             .collect()
     }

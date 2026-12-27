@@ -250,6 +250,7 @@ net-rule-routes = Transit lanes along routes
 net-routes-row = Route { $route } ({ $agency }): a transit lane along { $after } % (before: { $before } %) of { $length }
 net-routes-row-no-agency = Route { $route }: a transit lane along { $after } % (before: { $before } %) of { $length }
 net-routes-percent = { $n } %
+net-routes-partway = The transit lane of route { $route } stops partway along { $street }.
 net-routes-break = { $at }: route { $route } leaves the transit lane of { $street } and goes on along { $next } without one.
 net-more-routes = { $n ->
     [one] 1 more route is not shown.
@@ -265,6 +266,7 @@ net-stops-row-no-agency = Route { $route }: { $stops ->
    *[other] { $stops } stops
 }; without a shelter { $shelter } (before: { $shelterbefore }); boarding area short or narrow { $size } (before: { $sizebefore }); no CityLoom stop { $unmatched } (before: { $unmatchedbefore })
 net-stops-matched = CityLoom stop { $name }
+net-stops-noname = with no name
 net-stops-unnamed = unnamed
 net-stops-none = no CityLoom stop
 net-stops-shelterless = no shelter
