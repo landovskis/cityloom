@@ -12,7 +12,7 @@ use crate::shared::photo_plan;
 use crate::shared::ports::{
     Account, AccountError, Announcer, Answer, ArchiveFiles, AreaAnswer, AreaApi, AreaFailure, Downloads, Fetched, Fetcher, Me, Navigator, Page, PdfWriter,
     Photo, PhotoError, PhotoPicker, PhotoStore, Picked, Ports, ProviderInfo, Scheduler, Screen, ShareAnswer, ShareApi, ShareFailure, ShareMade, Storage,
-    WorkAnswer, WorkAsk, WorkError, WorkPage, WorkPushed, WorkPut, WorkSync,
+    TransitAnswer, TransitApi, WorkAnswer, WorkAsk, WorkError, WorkPage, WorkPushed, WorkPut, WorkSync,
 };
 use crate::shared::{live, store};
 
@@ -610,6 +610,44 @@ impl AreaApi for BrowserAreas {
     }
 }
 
+struct BrowserTransit;
+
+/// `POST api/transit`, relative to the page. The browser unzips the answer itself.
+#[cfg(target_arch = "wasm32")]
+async fn transit_api(json: &str) -> Result<Vec<u8>, ()> {
+    use crate::shared::ports::transit_answer;
+    use wasm_bindgen::JsCast;
+    use wasm_bindgen_futures::JsFuture;
+    let init = web_sys::RequestInit::new();
+    init.set_method("POST");
+    let headers = web_sys::Headers::new().map_err(|_| ())?;
+    headers.set("content-type", "application/json").map_err(|_| ())?;
+    init.set_headers(&headers);
+    init.set_body(&wasm_bindgen::JsValue::from_str(json));
+    let request = web_sys::Request::new_with_str_and_init("api/transit", &init).map_err(|_| ())?;
+    let window = web_sys::window().ok_or(())?;
+    let response: web_sys::Response = JsFuture::from(window.fetch_with_request(&request)).await.map_err(|_| ())?.dyn_into().map_err(|_| ())?;
+    let body = match response.array_buffer() {
+        Ok(promise) => JsFuture::from(promise).await.ok().map(|buffer| js_sys::Uint8Array::new(&buffer).to_vec()),
+        Err(_) => None,
+    };
+    transit_answer(response.status(), body)
+}
+
+impl TransitApi for BrowserTransit {
+    #[cfg(target_arch = "wasm32")]
+    fn ask(&self, body: &str, done: TransitAnswer) {
+        let json = body.to_string();
+        wasm_bindgen_futures::spawn_local(async move { done(transit_api(&json).await) });
+    }
+
+    /// Natively there is no network.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn ask(&self, _body: &str, done: TransitAnswer) {
+        done(Err(()));
+    }
+}
+
 struct BrowserPage;
 
 impl Page for BrowserPage {
@@ -1104,6 +1142,7 @@ pub fn browser_ports() -> Ports {
         photo_picker: Rc::new(BrowserPicker),
         offline: Rc::new(BrowserOffline::default()),
         areas: Rc::new(BrowserAreas),
+        transit: Rc::new(BrowserTransit),
     }
 }
 
@@ -1117,6 +1156,14 @@ pub fn browser_ports_in(project: &str) -> Ports {
 mod tests {
     use super::*;
     use std::cell::RefCell;
+
+    #[test]
+    fn natively_the_browser_transit_has_no_answer() {
+        let got = Rc::new(RefCell::new(None));
+        let g = got.clone();
+        browser_ports().transit.ask("{}", Box::new(move |r| *g.borrow_mut() = Some(r)));
+        assert_eq!(*got.borrow(), Some(Err(())));
+    }
 
     #[test]
     fn a_projects_browser_ports_keep_its_keys_apart_and_share_the_page_storage() {
