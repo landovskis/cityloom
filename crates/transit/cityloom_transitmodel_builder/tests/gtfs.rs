@@ -1246,6 +1246,19 @@ fn a_short_timetable_before_the_first_season_counts_toward_it() {
 }
 
 #[test]
+fn only_the_first_season_starts_with_the_earliest_short_timetable() {
+    // A week with no Wednesday of service, two timetables of two weeks each, then two seasons.
+    let mut files = Files::new();
+    let services = [("A", "20260101", "20260118"), ("B", "20260119", "20260201"), ("FALL", "20260202", "20260329"), ("WINTER", "20260330", "20260524")];
+    files.set("calendar.txt", &weekday_calendar(&services));
+    files.ab("A", "A1", 6 * H).ab("B", "B1", 7 * H).ab("FALL", "F1", 8 * H).ab("WINTER", "W1", 9 * H);
+    assert_eq!(
+        spans(&files.network_from(date!(2026 - 01 - 07))),
+        [(date!(2026 - 01 - 05), date!(2026 - 03 - 29)), (date!(2026 - 03 - 30), date!(2026 - 05 - 24))]
+    );
+}
+
+#[test]
 fn weeks_with_no_trips_do_not_gather_the_weeks_between_them() {
     let mut files = Files::new();
     // The week of 29 December has no Wednesday of service, and nor has that of 26 January.
