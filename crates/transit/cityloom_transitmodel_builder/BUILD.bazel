@@ -32,6 +32,7 @@ cityloom_library(
     crates = _CRATES,
     proc_macro_crates = _PROC_MACRO_CRATES,
     deps = [
+        "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/transit/cityloom_transitmodel:lib",
     ],
 )
@@ -44,6 +45,7 @@ cityloom_library(
     crates = _CRATES,
     proc_macro_crates = _PROC_MACRO_CRATES,
     deps = [
+        "//crates/streets/cityloom_streetsmodel:server",
         "//crates/transit/cityloom_transitmodel:server",
     ],
 )
