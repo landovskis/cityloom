@@ -2,12 +2,17 @@
 # those folders and copies web/ whole: their file groups belong here.
 
 load("@npm//:defs.bzl", "npm_link_all_packages")
+load("//bazel:site.bzl", "site")
 
 npm_link_all_packages(name = "node_modules")
 
 exports_files([
     "MODULE.bazel",
     "rustfmt.toml",
+    # //:site compresses with it (bazel/site.bzl)
+    "scripts/precompress.mjs",
+    # a browser spec reads the version the pages show
+    "version.bzl",
 ])
 
 # The pages as the deploy copies them, less what a build makes or fetches.
@@ -56,5 +61,19 @@ alias(
 filegroup(
     name = "build_script",
     srcs = ["scripts/build.sh"],
+    visibility = ["//visibility:public"],
+)
+
+# The site as it is served, without web/data: what the browser tests are run against. `manual`: it builds the wasm as it
+# ships, which `bazel test //crates/...` needs none of.
+site(
+    name = "site",
+    maplibre = "//:node_modules/maplibre-gl/dir",
+    modules = [
+        "//crates/cityloom_editor:bindgen",
+        "//crates/cityloom_report_pdf:bindgen",
+    ],
+    pages = [":web_pages"],
+    tags = ["manual"],
     visibility = ["//visibility:public"],
 )

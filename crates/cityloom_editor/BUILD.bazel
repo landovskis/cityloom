@@ -93,6 +93,7 @@ rust_wasm_bindgen(
     out_name = "cityloom_editor",
     tags = ["manual"],
     target = "web",
+    visibility = ["//:__pkg__"],
     wasm_file = ":web",
 )
 

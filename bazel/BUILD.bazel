@@ -1,7 +1,11 @@
+load("@aspect_rules_js//js:defs.bzl", "js_test")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@rules_rust_wasm_bindgen//:defs.bzl", "rust_wasm_bindgen_toolchain")
 load(":slices_test.bzl", "slices_test_suite")
 
 # The package of the repository's own Bazel rules.
+
+exports_files(["precompress_site.mjs"])
 
 # The rules of which crate may depend on which (slices.bzl).
 slices_test_suite(name = "all")
@@ -50,3 +54,21 @@ exports_files(
         ("chromium_headless_shell_files", "files"),
     ]
 ]
+
+# `//:site` with the default codegen units and the fastest compression, for a build that nobody downloads, as
+# scripts/build.sh --quick.
+bool_flag(
+    name = "site_quick",
+    build_setting_default = False,
+    visibility = ["//visibility:public"],
+)
+
+# What `//:site` holds.
+js_test(
+    name = "site_test",
+    size = "small",
+    data = ["//:site"],
+    entry_point = "site.test.mjs",
+    env = {"SITE": "$(rootpath //:site)"},
+    tags = ["manual"],
+)
