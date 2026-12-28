@@ -195,6 +195,26 @@ fn with_no_tile_nothing_is_asked_and_it_says_no_timetable() {
     assert_eq!(vm.notice().as_deref(), Some(NONE));
 }
 
+// Until facts are held, nothing is known of any street: that is not that no route uses it.
+#[test]
+fn facts_are_known_once_an_answer_or_a_kept_copy_is_held() {
+    let area = area();
+    let t = world(&area);
+    let vm = page(&t, &area);
+    assert!(!vm.known(), "nothing kept");
+    vm.refresh();
+    assert!(!vm.known(), "still loading");
+    assert!(t.transit.answer(Err(())));
+    assert!(!vm.known(), "none came");
+    vm.refresh();
+    assert!(t.transit.answer(given("s1", &facts(&area, &[12, 24]))));
+    assert!(vm.known(), "answered");
+    assert!(page(&t, &area).known(), "kept");
+    vm.refresh();
+    assert!(t.transit.answer(said(r#"{"available":false}"#)));
+    assert!(!vm.known(), "the server has none");
+}
+
 #[test]
 fn kept_facts_show_offline() {
     let area = area();
@@ -497,4 +517,38 @@ fn an_area_with_no_street_of_a_loaded_timetable_does_not_say_there_is_none() {
     assert_eq!(vm.notice(), None);
     assert_eq!(stored(&t, &area), (vec![], vec![], 1));
     assert_eq!(page(&t, &area).notice(), None);
+}
+
+#[test]
+fn facts_are_confirmed_only_once_the_server_answers_for_them() {
+    let area = area();
+    let t = kept(&area);
+    for answer in [given("s2", &facts(&area, &[3, 6])), said(r#"{"unchanged":true}"#)] {
+        let vm = page(&t, &area);
+        assert!(vm.known() && !vm.confirmed(), "kept, not asked");
+        vm.refresh();
+        assert!(!vm.confirmed(), "pending");
+        assert!(t.transit.answer(Err(())));
+        assert!(vm.known() && !vm.confirmed(), "failed");
+        vm.refresh();
+        assert!(t.transit.answer(answer));
+        assert!(vm.confirmed());
+        // a later ask that fails takes nothing back
+        vm.refresh();
+        assert!(t.transit.answer(Err(())));
+        assert!(vm.confirmed());
+    }
+}
+
+#[test]
+fn an_answer_of_no_facts_takes_back_what_was_confirmed() {
+    let area = area();
+    let t = kept(&area);
+    let vm = page(&t, &area);
+    vm.refresh();
+    assert!(t.transit.answer(said(r#"{"unchanged":true}"#)));
+    assert!(vm.confirmed());
+    vm.refresh();
+    assert!(t.transit.answer(said(r#"{"available":false}"#)));
+    assert!(!vm.confirmed() && !vm.known());
 }

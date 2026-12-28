@@ -87,6 +87,7 @@ const MIGRATED: &[&str] = &[
     "restriction/model.rs",
     "restriction/on_street.rs",
     "street/model/claims.rs",
+    "street/model/transit_claims.rs",
     "junction/model/claims.rs",
     "street/model/calming.rs",
     "street/model/curb.rs",
@@ -103,6 +104,7 @@ const MIGRATED: &[&str] = &[
     "presentation/records.rs",
     "transit/mod.rs",
     "transit/model.rs",
+    "transit/on_place.rs",
     "transit/vm.rs",
     "standards/records.rs",
     "project/records.rs",
@@ -1021,6 +1023,7 @@ const NOT_MESSAGE_IDS: &[(&str, &str)] = &[
     ("plan-taper", "a CSS class of the street's plan (street/view/plan/mod.rs)"),
     ("plan-thing-mark", "a CSS class of the street's plan (street/view/plan/mod.rs)"),
     ("plan-thing", "a CSS class of the street's plan (street/view/plan/mod.rs)"),
+    ("claims-h", "the id of the claims heading, which takes the focus after an update (shared/claims_view.rs)"),
 ];
 
 /// The message-id-shaped literals in `src` as `(line, literal)`.

@@ -1135,6 +1135,21 @@ claim-corners = { $count ->
    *[other] { $count } corners tightened
 }: fastest turn { $before } before, { $after } after.
 claim-control = Control: { $before } before, { $after } after.
+claim-signal-priority = Signal priority for buses: { $arms }.
+claim-priority-arm = { $arm }: { $gives } ({ $served })
+claim-priority-early-green = early green
+claim-priority-extension = green extension
+claim-priority-both = early green and green extension
+claim-queue-jump = { $count ->
+    [one] Queue jump for buses added
+   *[other] Queue jumps for buses added
+}: { $arms }.
+claim-queue-arm = { $arm }: { $served }
+claim-arm-routes = { $count ->
+    [one] route
+   *[other] routes
+} { $routes }
+claim-arm-routes-more = { $first }, { $rest }
 
 # The eye-level view of the junction (CLM-118): what a person on one of its corners sees across a crossing.
 eye-jn-title = The junction from a corner
