@@ -40,6 +40,9 @@ pub enum Line {
     Unknown,
 }
 
+/// What a sum of per-route figures, each departures over a window's hours, can fall short of its true value by.
+const ROUNDING: f64 = 1e-9;
+
 /// The street's buses per hour in `period`; a route with no timetable adds nothing.
 ///
 /// # Panics
@@ -61,12 +64,15 @@ pub fn line(street: &MapStreet, period: usize) -> Option<Line> {
     if street.openstreetmap {
         return Some(Line::Unknown);
     }
-    let band = match buses(street, period) {
+    let buses = buses(street, period);
+    if buses <= 0.0 {
+        return None;
+    }
+    let band = match buses + ROUNDING {
         n if n >= 20.0 => Band::From20,
         n if n >= 10.0 => Band::From10,
         n if n >= 5.0 => Band::From5,
-        n if n > 0.0 => Band::Under5,
-        _ => return None,
+        _ => Band::Under5,
     };
     Some(Line::Band(band))
 }
@@ -95,6 +101,15 @@ mod tests {
     fn bands_start_at_their_figure() {
         for (per_hour, band) in [(4.9, Band::Under5), (5.0, Band::From5), (10.0, Band::From10), (20.0, Band::From20)] {
             assert_eq!(line(&street(&[per_hour]), 0), Some(Line::Band(band)), "{per_hour}");
+        }
+    }
+
+    #[test]
+    fn a_sum_of_quotients_on_a_figure_is_in_its_band() {
+        // departures in the 3 h morning peak, over its hours: 15, 30 and 60 in all
+        for (departures, band) in [([4, 3, 4, 4], Band::From5), ([8, 7, 7, 8], Band::From10), ([16, 14, 14, 16], Band::From20)] {
+            let per_hour = departures.map(|d| f64::from(d) / 3.0);
+            assert_eq!(line(&street(&per_hour), 0), Some(Line::Band(band)), "{departures:?}");
         }
     }
 
