@@ -1052,7 +1052,8 @@ mod tests {
             shape: vec![],
         };
         let road = Road {
-            edge: Edge { id: RoadId(1), from: NodeId(1), to: NodeId(2) },
+            // not 1, the street's uid, so that one taken for the other is caught
+            edge: Edge { id: RoadId(7), from: NodeId(1), to: NodeId(2) },
             provenance: Provenance::of_ways([WayRef::new(10)]),
             against: Vec::new(),
             name: "Rue".to_owned(),
