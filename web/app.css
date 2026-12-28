@@ -1953,6 +1953,17 @@ body.map-page {
     scroll-padding-bottom: 64px;
   }
 }
+/* The rail sticks to the foot only of a page that reaches it: sticky moves nothing below where the flow puts it. Where
+   the panels are shorter than the window (the notes closed), the page fills it all the same and the map takes the room.
+   Not in print, whose map has its own height. */
+@media screen and (max-width: 899px) {
+  body.map-page {
+    min-height: 100dvh;
+  }
+  body.map-page .stage {
+    flex-grow: 1;
+  }
+}
 /* Where such a window is also short (a phone on its side, or a small one upright), a pinned rail would cover the map's
    attribution, zoom buttons or status line: it stands under the top bar and scrolls with the page. Under a bar of
    three rows the foot of the map is clear of the rail only from about 722px of height. */

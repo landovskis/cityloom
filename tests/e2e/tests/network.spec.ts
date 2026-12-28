@@ -338,18 +338,28 @@ test.describe("the rail of the editor's categories", () => {
   }
 
   // Where the window is narrow and short the rail stands under the top bar; where it is tall, along the foot, and the
-  // page, the notes under the map in it, scrolls behind it and ends above it. A phone starts with the notes closed.
+  // page, the notes under the map in it, scrolls behind it and ends above it. A phone starts with the notes closed. A
+  // page shorter than a tall window still ends at its foot, and the rail with it.
   for (const file of PAGES.map((p) => p.file)) {
     for (const [size, width, height] of [
       ["short", 375, 667],
       ["tall", 390, 844],
+      ["tall", 360, 800],
+      ["tall", 800, 1000],
     ] as const) {
-      test(`covers neither the notes, the zoom buttons nor the attribution on ${file} on a ${size} phone`, async ({
+      test(`covers neither the notes, the zoom buttons nor the attribution on ${file} in a ${size} ${width}x${height} window`, async ({
         page,
       }) => {
         await page.setViewportSize({ width, height });
         await openMap(page, file);
         await expect(page.locator("#notes")).toBeHidden();
+        if (size === "tall") {
+          const rail = (await page.locator("nav.category-rail").boundingBox())!;
+          expect(
+            Math.abs(rail.y + rail.height - height),
+            `the rail ${JSON.stringify(rail)} is not at the foot`,
+          ).toBeLessThanOrEqual(1);
+        }
         await expectRailApart(page, MAP_CONTROLS);
         await page.keyboard.press("]");
         await expect(page.locator("#notes")).toBeVisible();
