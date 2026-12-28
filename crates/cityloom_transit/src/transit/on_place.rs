@@ -24,8 +24,9 @@ pub struct PlaceOnCity {
 enum Place {
     /// Its road, and its length as the city measures it, which the claims place stops by.
     Street { road: Road, length_mm: Option<i32>, frame: Frame },
-    /// Its node, and the key of each road of the network that the city has a street of.
-    Junction { node: NodeId, keys: BTreeMap<RoadId, String> },
+    /// Its node, the key of each road of the network that the city has a street of, and the node each road starts
+    /// from and ends at.
+    Junction { node: NodeId, keys: BTreeMap<RoadId, String>, ends: BTreeMap<RoadId, (NodeId, NodeId)> },
     /// The network has no such place: nothing is ever known of it.
     Nowhere,
 }
@@ -48,7 +49,8 @@ impl PlaceOnCity {
             let (roads, nodes) = City::network_ids(&network);
             let city = store.open();
             let keys = roads.into_iter().filter_map(|(uid, road)| Some((road, city.street_key(uid)?))).collect();
-            Some(Place::Junction { node: *nodes.get(&node)?, keys })
+            let ends = network.roads.iter().map(|r| (r.edge.id, (r.edge.from, r.edge.to))).collect();
+            Some(Place::Junction { node: *nodes.get(&node)?, keys, ends })
         });
         PlaceOnCity::at(place)
     }
@@ -76,7 +78,14 @@ impl PlaceTransit for PlaceOnCity {
             Place::Street { road, length_mm, frame } => {
                 Some(TransitCopy { street: Some(street_facts(vm.street(road.edge.id), road, *length_mm, frame)), junction: None })
             }
-            Place::Junction { node, keys } => Some(TransitCopy { street: None, junction: Some(junction_facts(vm.junction(*node), keys)) }),
+            Place::Junction { node, keys, ends } => {
+                // whether the route leaves towards the junction by the road at some time of the season, where the
+                // road's facts say: a passage is of any season's patterns
+                let runs = |road: RoadId, id: &str, feed: &FeedRef| {
+                    ends.get(&road).is_none_or(|&(from, to)| departs_towards(vm.street(road), (from, to), *node, id, feed))
+                };
+                Some(TransitCopy { street: None, junction: Some(junction_facts(vm.junction(*node), keys, runs)) })
+            }
             Place::Nowhere => None,
         }
     }
@@ -119,13 +128,23 @@ fn street_facts(found: Option<StreetTransit>, road: &Road, length_mm: Option<i32
     StreetPlaceFacts { sources: sources(used), routes, stops: stops.collect() }
 }
 
-/// A feed's routes that arrive by a street of the city, each once for each street.
-fn junction_facts(found: Option<JunctionTransit>, keys: &BTreeMap<RoadId, String>) -> JunctionPlaceFacts {
+/// Whether the route (its id and feed) has a departure towards `node` along the road from `from` to `to`, by the
+/// road's facts; true where they do not list it with figures, which says nothing either way.
+fn departs_towards(road: Option<StreetTransit>, (from, to): (NodeId, NodeId), node: NodeId, id: &str, feed: &FeedRef) -> bool {
+    let listed = road.into_iter().flat_map(|street| street.routes).find(|r| r.id == id && r.source.as_ref() == Some(feed));
+    let Some((forward, backward)) = listed.and_then(|r| r.buses_per_hour) else { return true };
+    let some = |figures: [f64; 6]| figures.iter().any(|&buses| buses > 0.0);
+    to == node && some(forward) || from == node && some(backward)
+}
+
+/// A feed's routes that arrive by a street of the city, each once for each street, of those `runs` there now.
+fn junction_facts(found: Option<JunctionTransit>, keys: &BTreeMap<RoadId, String>, runs: impl Fn(RoadId, &str, &FeedRef) -> bool) -> JunctionPlaceFacts {
     let Some(found) = found.filter(|j| j.provider == Provider::Feed) else { return JunctionPlaceFacts::default() };
     let mut routes: Vec<ArmRoute> = Vec::new();
     let mut used: Vec<&FeedRef> = Vec::new();
     for r in &found.routes {
-        let (Some(source), Some(from)) = (&r.source, r.from.and_then(|road| keys.get(&road))) else { continue };
+        let (Some(source), Some(road)) = (&r.source, r.from) else { continue };
+        let Some(from) = keys.get(&road).filter(|_| runs(road, &r.id, source)) else { continue };
         let route = ArmRoute { from: from.clone(), reference: r.reference.clone(), feed: source.feed.clone(), agency: r.agency.clone() };
         if !routes.contains(&route) {
             routes.push(route);
@@ -169,12 +188,12 @@ mod tests {
             arriving("10", None, Some("f-c")),
             arriving("11", Some(1), None),
         ];
-        let found = junction_facts(Some(JunctionTransit { provider: Provider::Feed, routes: routes.clone() }), &keys);
+        let found = junction_facts(Some(JunctionTransit { provider: Provider::Feed, routes: routes.clone() }), &keys, |_, _, _| true);
         assert_eq!(found.routes.iter().map(|r| (r.from.as_str(), r.reference.as_str())).collect::<Vec<_>>(), [("w1", "80"), ("w1", "24")]);
         assert_eq!(found.sources.iter().map(|s| s.feed.as_str()).collect::<Vec<_>>(), ["f-a", "f-b"]);
         let openstreetmaps = JunctionTransit { provider: Provider::OpenStreetMap, routes };
-        assert_eq!(junction_facts(Some(openstreetmaps), &keys), JunctionPlaceFacts::default());
-        assert_eq!(junction_facts(None, &keys), JunctionPlaceFacts::default());
+        assert_eq!(junction_facts(Some(openstreetmaps), &keys, |_, _, _| true), JunctionPlaceFacts::default());
+        assert_eq!(junction_facts(None, &keys, |_, _, _| true), JunctionPlaceFacts::default());
     }
 
     #[test]

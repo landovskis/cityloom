@@ -344,3 +344,36 @@ fn facts_kept_from_an_earlier_visit_do_not_replace_a_newer_copy() {
     check("failed");
     sync::hub::reset();
 }
+
+// The worker keeps a passage for every season's patterns, so a junction hears of routes that do not run now.
+#[test]
+fn a_junction_names_no_route_without_a_departure_towards_it_this_season() {
+    let seasons = |today: &str| {
+        let mut facts = facts(EASTWARD);
+        // the season holding every day the test may run, then one long past
+        facts.sources[0].seasons =
+            vec![SeasonDates { start: "1900-01-01".into(), end: today.into() }, SeasonDates { start: "1800-01-01".into(), end: "1899-12-31".into() }];
+        // route 24 runs now; route 80 ran only then
+        facts.streets[0].routes[0].forward = Some(vec![[5, 0, 0, 0, 0, 0], [5, 0, 0, 0, 0, 0]]);
+        facts.streets[1].routes[0].backward = Some(vec![[0; 6], [9, 0, 0, 0, 0, 0]]);
+        facts
+    };
+    let arriving = |facts: &UnitFacts| {
+        let junction = current(PlaceOnCity::junction, 2, facts).and_then(|c| c.junction).expect("the junction's facts");
+        junction.routes.into_iter().map(|r| r.reference).collect::<Vec<_>>()
+    };
+    let facts = seasons("9999-12-31");
+    assert_eq!(arriving(&facts), ["24"]);
+
+    // departures away from the junction are none towards it: way 1 runs `forward` into the junction
+    let mut away = facts.clone();
+    away.streets[0].routes[0].forward = Some(vec![[0; 6], [5, 0, 0, 0, 0, 0]]);
+    away.streets[0].routes[0].backward = Some(vec![[7, 0, 0, 0, 0, 0]; 2]);
+    assert_eq!(arriving(&away), Vec::<String>::new());
+
+    // a road whose facts do not list the route says nothing of it
+    let mut unlisted = facts;
+    unlisted.streets[1].routes.clear();
+    // kept, with no number: no street lists it to give one
+    assert_eq!(arriving(&unlisted), ["24", ""]);
+}
