@@ -1,6 +1,10 @@
 # The workspace's root package. web/, cities/ and regions/ get no BUILD.bazel of their own, because the deploy reads
 # those folders and copies web/ whole: their file groups belong here.
 
+load("@npm//:defs.bzl", "npm_link_all_packages")
+
+npm_link_all_packages(name = "node_modules")
+
 exports_files(["rustfmt.toml"])
 
 # The pages as the deploy copies them, less what a build makes or fetches.
@@ -38,14 +42,10 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-# The small OpenStreetMap extracts that the end-to-end tests draw, and that tests of the crates read too: all of them,
-# since some list the folder and check what they find.
-filegroup(
+# The small OpenStreetMap extracts that the end-to-end tests draw, and that tests of the crates read too.
+alias(
     name = "osm_fixtures",
-    srcs = glob([
-        "tests/e2e/fixtures/*.osm",
-        "tests/e2e/fixtures/*.osm.pbf",
-    ]),
+    actual = "//tests/e2e:osm_fixtures",
     visibility = ["//visibility:public"],
 )
 

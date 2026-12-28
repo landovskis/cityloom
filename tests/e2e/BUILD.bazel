@@ -1,0 +1,23 @@
+# The browser tests' package: its npm packages, and the programs they bring.
+load("@npm//:defs.bzl", "npm_link_all_packages")
+load("@npm//tests/e2e:@playwright/test/package_json.bzl", playwright_bin = "bin")
+load("@npm//tests/e2e:prettier/package_json.bzl", prettier_bin = "bin")
+
+npm_link_all_packages(name = "node_modules")
+
+# `bazel run //tests/e2e:playwright -- <args>`.
+playwright_bin.playwright_binary(name = "playwright")
+
+# `just format` and `just format-check`.
+prettier_bin.prettier_binary(name = "prettier")
+
+# The small OpenStreetMap extracts that the browser tests draw, and that tests of the crates read too: all of them, since
+# some list the folder and check what they find.
+filegroup(
+    name = "osm_fixtures",
+    srcs = glob([
+        "fixtures/*.osm",
+        "fixtures/*.osm.pbf",
+    ]),
+    visibility = ["//visibility:public"],
+)

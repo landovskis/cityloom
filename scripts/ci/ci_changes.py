@@ -82,6 +82,9 @@ DEPLOY_INPUTS = (
     ".github/actions/bazel/**",  # the Bazel setup of the deploy's build
     "package.json",
     "package-lock.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "REPO.bazel",
     "justfile",
     "scripts/build.sh",
     "scripts/deploy.sh",

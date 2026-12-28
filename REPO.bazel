@@ -1,0 +1,4 @@
+"""Folders Bazel does not look into."""
+
+# What pnpm, npm or `npx` installed.
+ignore_directories(["**/node_modules"])
