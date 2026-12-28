@@ -10,6 +10,9 @@ use crate::sync::model::Id;
 pub trait JunctionHome: ScenarioStore {
     /// The junction's uid, which its pages' addresses name. None where the place is no junction.
     fn node(&self) -> Option<u32>;
+    /// The key city street `edge` is kept under, by which the facts of the junction's buses name the streets they
+    /// arrive by. None where it has none of its own.
+    fn street_key(&self, edge: u32) -> Option<String>;
     /// The junction editor on the junction with scenario `scenario`'s design (`None`: the baseline), as kept now.
     fn junction_editor(&self, scenario: Option<u32>) -> Option<Junction>;
     /// The junction editor on the junction as it was imported: the Before its claims are made against. None where it

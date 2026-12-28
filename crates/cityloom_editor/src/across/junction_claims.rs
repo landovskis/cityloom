@@ -10,6 +10,7 @@ use crate::junction::vm::JunctionVm;
 use crate::shared::claims::{ClaimKey, ClaimKind, ClaimsHost, with_meets};
 use crate::shared::claims_page::SETTLE_MS;
 use crate::shared::i18n::Locale;
+use crate::shared::place_facts::{ArmRoute, FakeTransit, FeedDate, JunctionPlaceFacts, TransitCopy};
 use crate::shared::ports::{ManualScheduler, MemoryStorage, Ports, RecordingAnnouncer, Storage, test_ports, test_ports_with_time};
 use crate::shared::scenarios::ScenarioHost;
 use crate::shared::scoped::ScopedStorage;
@@ -242,4 +243,39 @@ fn a_place_that_is_no_drawable_junction_has_no_before() {
     let (ports, ..) = test_ports();
     let vm = JunctionVm::new(ports, crate::shared::testing::i18n_for(Locale::En), Junction::new(0), Some(Rc::new(binding)));
     assert_eq!(vm.shown(), Default::default(), "so its page offers nothing");
+}
+
+// ---- the buses of the junction (CLM-145) ----
+
+#[test]
+fn a_queue_jump_is_claimed_for_the_routes_that_arrive_by_the_street_and_keeps_them() {
+    let (ports, ..) = test_ports_with_time();
+    let store = CityStore::sample(ports.storage.clone());
+    let node = store.open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
+    let junction = store.open().junction_editor(node, 0).unwrap();
+    let keys: Vec<String> = junction.current().arms.iter().filter_map(|a| store.open().street_key(a.edge)).collect();
+    assert!(!keys.is_empty(), "the streets have keys");
+    let facts = |version: &str, reference: &str| {
+        let sources = vec![FeedDate { feed: "f-a".into(), version: version.into(), date: "2026-09-01".into() }];
+        let route = |from: &String| ArmRoute { from: from.clone(), reference: reference.into(), feed: "f-a".into(), agency: "STM".into() };
+        TransitCopy { street: None, junction: Some(JunctionPlaceFacts { sources, routes: keys.iter().map(route).collect() }) }
+    };
+    let transit = FakeTransit::holding(Some(facts("v1", "24")));
+    let binding = CityBinding::junction(store, node);
+    let i18n = crate::shared::testing::i18n_for(Locale::En);
+    let vm = JunctionVm::with_transit(ports, i18n, junction, Some(Rc::new(binding.clone())), Rc::new(transit.clone()));
+    let uids: Vec<u32> = vm.read(|j| j.current().arms.iter().map(|a| a.uid).collect());
+    assert!(uids.iter().any(|&uid| vm.apply(|j| j.set_approach(uid, 2))), "a queue jump on some street");
+    let claim = |vm: &JunctionVm| {
+        let shown = vm.shown();
+        shown.chosen.into_iter().map(|(c, _)| c).chain(shown.rest).find(|c| c.key.kind == ClaimKind::QueueJump).expect("a queue jump claim")
+    };
+    assert!(format!("{:?}", claim(&vm).said).contains("\"24\""), "{:?}", claim(&vm).said);
+    assert!(vm.set_note(ClaimKey::of(ClaimKind::QueueJump), "By the school"));
+    assert_eq!(binding.claims(None).and_then(|c| c.transit), Some(facts("v1", "24")));
+    transit.set(Some(facts("v2", "80")));
+    assert!(format!("{:?}", claim(&vm).said).contains("\"24\""), "the figures kept");
+    assert!(vm.replaced().is_some());
+    assert!(vm.update_figures());
+    assert!(format!("{:?}", claim(&vm).said).contains("\"80\""), "{:?}", claim(&vm).said);
 }

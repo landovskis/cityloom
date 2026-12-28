@@ -198,6 +198,10 @@ impl JunctionHome for CityBinding {
         }
     }
 
+    fn street_key(&self, edge: u32) -> Option<String> {
+        self.store.open().street_key(edge)
+    }
+
     fn junction_editor(&self, scenario: Option<u32>) -> Option<Junction> {
         CityBinding::junction_editor(self, scenario)
     }

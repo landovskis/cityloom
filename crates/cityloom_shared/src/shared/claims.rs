@@ -180,6 +180,15 @@ pub trait ClaimsHost {
     fn set_note(&self, key: ClaimKey, text: &str) -> bool;
     /// Tracked: why the words last typed for `key` were refused, until words are taken for it or the choice is reloaded.
     fn note_refused(&self, key: ClaimKey) -> Option<Said>;
+    /// Tracked: where the design keeps timetable figures and the schedule they came from has been replaced, the oldest
+    /// date only they have, then the oldest only the current facts have (`TransitCopy::replaced_by`). `None` while
+    /// facts are unavailable.
+    fn replaced(&self) -> Option<(Option<String>, Option<String>)>;
+    /// Takes the current figures in place of the ones kept, where they were replaced. Whether they were taken.
+    fn update_figures(&self) -> bool;
+    /// Tracked: for the view to call whenever the facts change, so that the claims they hide or bring back are not
+    /// said as an edit's doing.
+    fn follow_facts(&self);
 }
 
 /// What a place shows of `offered` (in the fixed order) given the advocate's `choice`; `None`, never chosen, chooses

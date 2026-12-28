@@ -1018,6 +1018,7 @@ const NOT_MESSAGE_IDS: &[(&str, &str)] = &[
     ("plan-taper", "a CSS class of the street's plan (street/view/plan/mod.rs)"),
     ("plan-thing-mark", "a CSS class of the street's plan (street/view/plan/mod.rs)"),
     ("plan-thing", "a CSS class of the street's plan (street/view/plan/mod.rs)"),
+    ("claims-h", "the id of the claims heading, which takes the focus after an update (shared/claims_view.rs)"),
 ];
 
 /// The message-id-shaped literals in `src` as `(line, literal)`.

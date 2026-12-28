@@ -138,7 +138,8 @@ fn open_street_with_store(ports: shared::ports::Ports, edge: u32) -> Option<(str
     let shell = shell_ports_over(&root, i18n.clone());
     let areas = restriction::on_street::HeldAreas::holding(&ports, &store, edge);
     let binding = city::binding::CityBinding::street(store.clone(), edge);
-    let vm = street::StreetVm::new(ports, i18n, editor, Some(std::rc::Rc::new(binding)), std::rc::Rc::new(areas));
+    let transit = std::rc::Rc::new(shared::place_facts::NoTransit);
+    let vm = street::StreetVm::with_transit(ports, i18n, editor, Some(std::rc::Rc::new(binding)), std::rc::Rc::new(areas), transit);
     vm.watch_sync();
     Some((street::Sheet::new(vm, ends, shell::tray::chosen_tab(), shell), store))
 }
@@ -221,7 +222,8 @@ fn open_junction_with_store(ports: shared::ports::Ports, node: u32) -> Option<(j
     let i18n = i18n_browser(&ports);
     let shell = shell_ports_over(&root, i18n.clone());
     let binding = city::binding::CityBinding::junction(store.clone(), node);
-    let vm = junction::JunctionVm::new(ports, i18n, junction, Some(std::rc::Rc::new(binding)));
+    let transit = std::rc::Rc::new(shared::place_facts::NoTransit);
+    let vm = junction::JunctionVm::with_transit(ports, i18n, junction, Some(std::rc::Rc::new(binding)), transit);
     vm.watch_sync();
     Some((junction::Editor::new(vm, shell::tray::chosen_tab(), shell), store))
 }

@@ -9,6 +9,7 @@ use crate::junction::vm::JunctionVm;
 use crate::shared::claims::{Choice, Claim};
 use crate::shared::claims_page::{self, ClaimsPage, ClaimsState};
 use crate::shared::i18n::I18n;
+use crate::shared::place_facts::TransitCopy;
 use crate::shared::ports::Scheduler;
 use crate::shared::units::Units;
 
@@ -56,7 +57,14 @@ impl ClaimsPage for JunctionVm {
         if !self.read(|j| j.changed()) {
             return Vec::new();
         }
-        crate::junction::model::claims::claims(before, &after, None, &Default::default())
+        let facts = ClaimsPage::facts(self);
+        let junction = facts.as_ref().and_then(|f| f.junction.as_ref());
+        // the facts name the streets the buses arrive by with their keys: each arm's, from the city
+        let arm_keys = self.read(|j| {
+            let arms = &j.current().arms;
+            arms.iter().filter_map(|a| Some((a.uid, self.home.as_ref()?.street_key(a.edge)?))).collect()
+        });
+        crate::junction::model::claims::claims(before, &after, junction, &arm_keys)
     }
 
     fn claims_state(&self) -> &ClaimsState {
@@ -79,6 +87,10 @@ impl ClaimsPage for JunctionVm {
 
     fn me(&self) -> Weak<Self> {
         self.me.clone()
+    }
+
+    fn current_transit(&self) -> Option<TransitCopy> {
+        self.transit.current()
     }
 }
 

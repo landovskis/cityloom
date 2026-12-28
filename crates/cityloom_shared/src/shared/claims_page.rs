@@ -11,6 +11,7 @@ use leptos::prelude::*;
 
 use crate::shared::claims::{Choice, Claim, ClaimKey, ClaimsHost, Shown, shown, with_meets};
 use crate::shared::i18n::{Args, I18n};
+use crate::shared::place_facts::TransitCopy;
 use crate::shared::ports::Scheduler;
 use crate::shared::said::{Arg, Said, say_now};
 use crate::shared::units::Units;
@@ -48,6 +49,14 @@ pub trait ClaimsPage: Sized + 'static {
     fn announce(&self, text: &str);
     fn scheduler(&self) -> Rc<dyn Scheduler>;
     fn me(&self) -> Weak<Self>;
+    /// Tracked: the facts of the place as they are now (`PlaceTransit::current`).
+    fn current_transit(&self) -> Option<TransitCopy>;
+
+    /// Tracked: the facts the claims of the design shown are made from: the copy its choice keeps, else the current ones.
+    fn facts(&self) -> Option<TransitCopy> {
+        let kept = self.claims_state().choice.with(|choice| choice.as_ref().and_then(|c| c.transit.clone()));
+        kept.or_else(|| self.current_transit())
+    }
 }
 
 /// Takes `choice` as the one kept for the design shown (when the page opens, shows another design, or the sync brings
@@ -137,6 +146,10 @@ fn change<P: ClaimsPage>(page: &P, f: impl FnOnce(&mut Choice, &[ClaimKey]) -> b
     if !f(&mut choice, &keys) {
         return Changed::No;
     }
+    // the first change made with a feed's figures keeps them, so the claims chosen do not move under the advocate
+    if choice.transit.is_none() {
+        choice.transit = figures_now(page);
+    }
     if !page.keep_choice(&choice) {
         say(page, &Said::new("not-kept"));
         return Changed::NotKept;
@@ -150,6 +163,11 @@ fn change<P: ClaimsPage>(page: &P, f: impl FnOnce(&mut Choice, &[ClaimKey]) -> b
     state.choice.set(Some(choice));
     settle(page);
     Changed::Kept(claims)
+}
+
+/// The current facts, where they hold figures worth keeping with a design: a feed's.
+fn figures_now<P: ClaimsPage>(page: &P) -> Option<TransitCopy> {
+    untrack(|| page.current_transit()).filter(TransitCopy::has_feed_figures)
 }
 
 /// Takes away the refusal shown under `key`'s field, if it is that claim's: its words were taken.
@@ -232,5 +250,314 @@ impl<P: ClaimsPage> ClaimsHost for P {
                 !ClaimsPage::read_only(self) && shown_now(self).chosen.iter().any(|(c, _)| c.key == key)
             }
         }
+    }
+
+    fn replaced(&self) -> Option<(Option<String>, Option<String>)> {
+        // read first, so that the caller follows the facts even while the choice keeps no copy
+        let current = self.current_transit()?;
+        self.claims_state().choice.with(|choice| choice.as_ref()?.transit.as_ref()?.replaced_by(&current))
+    }
+
+    fn update_figures(&self) -> bool {
+        // what was last said, so that a claim an edit hid and not yet said is counted too
+        let before = self.claims_state().hidden.borrow().clone();
+        let changed = change(self, |choice, _| {
+            if untrack(|| self.replaced()).is_none() {
+                return false;
+            }
+            choice.transit = figures_now(self);
+            true
+        });
+        let Changed::Kept(_) = changed else { return false };
+        // one announcement: the live region keeps only the last thing said
+        let i18n = ClaimsPage::i18n(self);
+        let mut said = i18n.tr_now("claims-updated", &Args::new());
+        let dropped = shown_now(self).hidden.iter().filter(|k| !before.contains(k)).count();
+        if dropped > 0 {
+            said.push(' ');
+            said.push_str(&i18n.tr_now("claims-dropped", &Args::new().num("count", dropped as i64)));
+        }
+        self.announce(&said);
+        true
+    }
+
+    fn follow_facts(&self) {
+        // followed, then taken as said: what the facts hide or bring back is no edit's doing
+        let _ = self.current_transit();
+        settle(self);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shared::claims::{Chosen, ClaimKind, source_line};
+    use crate::shared::i18n::Locale;
+    use crate::shared::place_facts::{FakeTransit, FeedDate, PlaceRoute, PlaceTransit, StreetPlaceFacts};
+    use crate::shared::ports::{Announcer, ManualScheduler, RecordingAnnouncer, test_ports_with_time};
+
+    /// A page whose design offers a bus-lane claim naming the routes of its facts, where they have one, and always the
+    /// speed limit and walking claims.
+    struct Page {
+        me: Weak<Page>,
+        said: Rc<RecordingAnnouncer>,
+        time: Rc<ManualScheduler>,
+        state: ClaimsState,
+        transit: FakeTransit,
+        kept: RefCell<Option<Choice>>,
+        read_only: bool,
+        keeps: Cell<bool>,
+    }
+
+    impl ClaimsPage for Page {
+        fn i18n(&self) -> Rc<I18n> {
+            crate::shared::testing::i18n_for(Locale::En)
+        }
+        fn units(&self) -> Units {
+            Units::Metres
+        }
+        fn units_now(&self) -> Units {
+            Units::Metres
+        }
+        fn read_only(&self) -> bool {
+            self.read_only
+        }
+        fn refuse_read_only(&self) -> bool {
+            if self.read_only {
+                self.said.say("refused");
+            }
+            self.read_only
+        }
+        fn offered_claims(&self) -> Vec<Claim> {
+            let claim = |kind, text: String, source| Claim {
+                key: ClaimKey::of(kind),
+                said: Said::new("claim-text").with("text", Arg::Text(text)),
+                rules: Vec::new(),
+                meets: None,
+                source,
+            };
+            let facts = self.facts().and_then(|f| f.street).filter(|f| !f.routes.is_empty());
+            let bus = facts.map(|f| {
+                let routes: Vec<&str> = f.routes.iter().map(|r| r.reference.as_str()).collect();
+                claim(ClaimKind::BusLane, format!("Bus lane: {}", routes.join(", ")), Some(source_line(&[], &f.sources)))
+            });
+            let rest = [(ClaimKind::Speed, "Speed"), (ClaimKind::Walking, "Walking")];
+            bus.into_iter().chain(rest.map(|(kind, text)| claim(kind, text.to_string(), None))).collect()
+        }
+        fn claims_state(&self) -> &ClaimsState {
+            &self.state
+        }
+        fn keep_choice(&self, choice: &Choice) -> bool {
+            if self.keeps.get() {
+                *self.kept.borrow_mut() = Some(choice.clone());
+            }
+            self.keeps.get()
+        }
+        fn announce(&self, text: &str) {
+            self.said.say(text);
+        }
+        fn scheduler(&self) -> Rc<dyn Scheduler> {
+            self.time.clone()
+        }
+        fn me(&self) -> Weak<Self> {
+            self.me.clone()
+        }
+        fn current_transit(&self) -> Option<TransitCopy> {
+            self.transit.current()
+        }
+    }
+
+    fn opened(facts: Option<TransitCopy>, choice: Option<Choice>, read_only: bool) -> Rc<Page> {
+        let (_, said, _, time) = test_ports_with_time();
+        let page = Rc::new_cyclic(|me| Page {
+            me: me.clone(),
+            said,
+            time,
+            state: ClaimsState::default(),
+            transit: FakeTransit::holding(facts),
+            kept: RefCell::new(choice.clone()),
+            read_only,
+            keeps: Cell::new(true),
+        });
+        reload(&*page, choice);
+        page
+    }
+
+    fn page(facts: Option<TransitCopy>) -> Rc<Page> {
+        opened(facts, None, false)
+    }
+
+    /// Facts of one feed, fetched on `date`, with route `reference`; OpenStreetMap's route where `version` is empty.
+    fn facts(version: &str, date: &str, reference: &str) -> TransitCopy {
+        let feed = (!version.is_empty()).then(|| FeedDate { feed: "f-a".into(), version: version.into(), date: date.into() });
+        let route = PlaceRoute { reference: reference.into(), feed: feed.as_ref().map(|f| f.feed.clone()), ..Default::default() };
+        let street = StreetPlaceFacts { sources: feed.into_iter().collect(), routes: vec![route], stops: Vec::new() };
+        TransitCopy { street: Some(street), junction: None }
+    }
+
+    fn old() -> TransitCopy {
+        facts("v1", "2026-09-01", "24")
+    }
+
+    fn new() -> TransitCopy {
+        facts("v2", "2026-12-21", "80")
+    }
+
+    fn gone() -> TransitCopy {
+        TransitCopy { street: Some(StreetPlaceFacts::default()), junction: None }
+    }
+
+    fn words(page: &Page) -> Vec<String> {
+        page.shown().chosen.iter().map(|(c, _)| say_now(&ClaimsPage::i18n(page), Units::Metres, &c.said)).collect()
+    }
+
+    fn kept_copy(page: &Page) -> Option<TransitCopy> {
+        page.kept.borrow().as_ref().and_then(|c| c.transit.clone())
+    }
+
+    fn key(kind: ClaimKind) -> ClaimKey {
+        ClaimKey::of(kind)
+    }
+
+    #[test]
+    fn the_first_change_keeps_a_copy_and_later_facts_do_not_move_the_claims() {
+        type Change = fn(&Page) -> bool;
+        let changes: [Change; 3] =
+            [|p| p.drop_claim(key(ClaimKind::Walking)), |p| p.move_claim(key(ClaimKind::Speed), -1), |p| p.set_note(key(ClaimKind::Speed), "Here")];
+        for change in changes {
+            let p = page(Some(old()));
+            assert_eq!(kept_copy(&p), None, "none before a change");
+            assert!(change(&p));
+            assert_eq!(kept_copy(&p), Some(old()));
+            p.transit.set(Some(new()));
+            assert!(words(&p).contains(&"Bus lane: 24".to_string()), "{:?}", words(&p));
+            assert_eq!(p.facts(), Some(old()));
+            // a later change keeps the copy made first
+            assert!(p.drop_claim(key(ClaimKind::BusLane)));
+            assert!(p.choose(key(ClaimKind::BusLane)));
+            assert_eq!(kept_copy(&p), Some(old()));
+        }
+        let p = opened(Some(old()), Some(Choice { chosen: Vec::new(), transit: None }), false);
+        assert!(p.choose(key(ClaimKind::Speed)));
+        assert_eq!(kept_copy(&p), Some(old()), "a choice kept with no copy takes one at its next change");
+    }
+
+    #[test]
+    fn a_change_that_changes_nothing_keeps_no_copy() {
+        let p = page(Some(old()));
+        assert!(!p.choose(key(ClaimKind::Speed)), "already chosen by default");
+        assert!(p.set_note(key(ClaimKind::Speed), ""));
+        assert_eq!(*p.kept.borrow(), None);
+    }
+
+    #[test]
+    fn no_copy_is_kept_from_openstreetmap_or_no_facts() {
+        for current in [None, Some(facts("", "", "24")), Some(gone())] {
+            let p = page(current.clone());
+            assert!(p.drop_claim(key(ClaimKind::Walking)), "{current:?}");
+            assert_eq!(kept_copy(&p), None, "{current:?}");
+            // so the claims go on following the facts, until a change finds a feed's figures
+            p.transit.set(Some(new()));
+            assert_eq!(p.facts(), Some(new()));
+            assert!(p.choose(key(ClaimKind::Walking)));
+            assert_eq!(kept_copy(&p), Some(new()));
+        }
+    }
+
+    #[test]
+    fn a_replaced_schedule_is_said_with_both_dates_and_update_takes_it() {
+        let p = page(Some(old()));
+        assert_eq!(p.replaced(), None, "no copy, nothing replaced");
+        assert!(p.set_note(key(ClaimKind::BusLane), "School side"));
+        assert_eq!(p.replaced(), None);
+        p.transit.set(Some(new()));
+        assert_eq!(p.replaced(), Some((Some("2026-09-01".to_string()), Some("2026-12-21".to_string()))));
+        p.said.take();
+
+        assert!(p.update_figures());
+        assert_eq!(kept_copy(&p), Some(new()));
+        assert_eq!(p.kept.borrow().as_ref().unwrap().chosen[0], Chosen { key: key(ClaimKind::BusLane), note: "School side".into() });
+        assert_eq!(p.replaced(), None);
+        assert!(words(&p).contains(&"Bus lane: 80".to_string()));
+        p.time.advance(SETTLE_MS);
+        assert_eq!(p.said.take(), vec!["The figures have been updated."]);
+        assert!(!p.update_figures(), "nothing replaced, nothing to update");
+        assert_eq!(p.said.take(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_claim_gone_after_the_update_is_hidden() {
+        let p = page(Some(old()));
+        assert!(p.set_note(key(ClaimKind::BusLane), "School side"));
+        p.transit.set(Some(gone()));
+        assert_eq!(p.replaced(), Some((Some("2026-09-01".to_string()), None)));
+        assert!(words(&p).contains(&"Bus lane: 24".to_string()), "the copy still holds it");
+        p.said.take();
+        assert!(p.update_figures());
+        assert_eq!(kept_copy(&p), None, "no feed covers the place any more");
+        assert_eq!(p.shown().hidden, [key(ClaimKind::BusLane)]);
+        assert_eq!(p.kept.borrow().as_ref().unwrap().chosen.len(), 3, "it stays chosen, with its words");
+        p.time.advance(SETTLE_MS);
+        assert_eq!(p.said.take(), vec!["The figures have been updated. A chosen claim no longer holds and is hidden."]);
+    }
+
+    #[test]
+    fn nothing_is_replaced_while_facts_are_unavailable() {
+        let p = page(Some(old()));
+        assert!(p.set_note(key(ClaimKind::Speed), "Here"));
+        p.transit.set(None);
+        p.said.take();
+        assert_eq!(p.replaced(), None);
+        assert!(!p.update_figures());
+        assert_eq!(kept_copy(&p), Some(old()));
+        assert!(words(&p).contains(&"Bus lane: 24".to_string()));
+        assert_eq!(p.said.take(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn read_only_shows_the_notice_and_refuses() {
+        let choice = Choice { chosen: vec![Chosen { key: key(ClaimKind::BusLane), note: String::new() }], transit: Some(old()) };
+        let p = opened(Some(new()), Some(choice.clone()), true);
+        assert!(p.replaced().is_some());
+        assert!(!p.update_figures());
+        assert_eq!(p.said.take(), vec!["refused"]);
+        assert_eq!(*p.kept.borrow(), Some(choice));
+        assert_eq!(p.facts(), Some(old()));
+    }
+
+    #[test]
+    fn an_update_that_cannot_be_kept_says_so_and_changes_nothing() {
+        let p = page(Some(old()));
+        assert!(p.set_note(key(ClaimKind::Speed), "Here"));
+        p.transit.set(Some(new()));
+        p.keeps.set(false);
+        p.said.take();
+        assert!(!p.update_figures());
+        assert_eq!(p.facts(), Some(old()));
+        assert!(p.replaced().is_some());
+        assert_eq!(p.said.take().len(), 1);
+    }
+
+    #[test]
+    fn facts_arriving_late_are_not_announced() {
+        let chosen = |kind| Chosen { key: key(kind), note: "Kept".into() };
+        let choice = Choice { chosen: vec![chosen(ClaimKind::BusLane), chosen(ClaimKind::Speed)], transit: None };
+        let p = opened(None, Some(choice.clone()), false);
+        assert_eq!(p.shown().hidden, [key(ClaimKind::BusLane)]);
+        p.transit.set(Some(old()));
+        p.follow_facts();
+        p.time.advance(SETTLE_MS);
+        assert_eq!(p.said.take(), Vec::<String>::new());
+        assert!(p.shown().hidden.is_empty(), "the chosen claim is shown, with its words");
+        assert_eq!(*p.kept.borrow(), Some(choice), "nothing written");
+        // an edit after they arrived is not told that they brought the claim back
+        watch(&*p);
+        p.time.advance(SETTLE_MS);
+        assert_eq!(p.said.take(), Vec::<String>::new());
+        // and one that hides it again is told
+        p.transit.set(Some(gone()));
+        watch(&*p);
+        p.time.advance(SETTLE_MS);
+        assert_eq!(p.said.take(), vec!["A chosen claim no longer holds and is hidden."]);
     }
 }

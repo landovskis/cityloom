@@ -8,6 +8,7 @@ use std::rc::{Rc, Weak};
 use crate::shared::claims::{Choice, Claim};
 use crate::shared::claims_page::{self, ClaimsPage, ClaimsState};
 use crate::shared::i18n::I18n;
+use crate::shared::place_facts::TransitCopy;
 use crate::shared::ports::Scheduler;
 use crate::shared::units::Units;
 use crate::street::vm::StreetVm;
@@ -55,7 +56,9 @@ impl ClaimsPage for StreetVm {
         // the design as the report reads it, not the stretch or the time of day the page now shows
         leptos::prelude::Track::track(&self.core.version());
         let (after, after_street) = self.core.read(|e| (e.default_view(), e.snapshot()));
-        crate::street::model::claims::claims(before, before_street, &after, &after_street, None)
+        let facts = ClaimsPage::facts(self);
+        let street = facts.as_ref().and_then(|f| f.street.as_ref());
+        crate::street::model::claims::claims(before, before_street, &after, &after_street, street)
     }
 
     fn claims_state(&self) -> &ClaimsState {
@@ -78,5 +81,9 @@ impl ClaimsPage for StreetVm {
 
     fn me(&self) -> Weak<Self> {
         self.me.clone()
+    }
+
+    fn current_transit(&self) -> Option<TransitCopy> {
+        self.transit.current()
     }
 }

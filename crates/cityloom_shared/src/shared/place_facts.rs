@@ -120,6 +120,29 @@ impl PlaceTransit for NoTransit {
     }
 }
 
+/// Facts a test sets and changes (`set`), tracked as a real adapter's are.
+#[cfg(any(test, feature = "testing"))]
+#[derive(Clone, Default)]
+pub struct FakeTransit(leptos::prelude::ArcRwSignal<Option<TransitCopy>>);
+
+#[cfg(any(test, feature = "testing"))]
+impl FakeTransit {
+    pub fn holding(facts: Option<TransitCopy>) -> FakeTransit {
+        FakeTransit(leptos::prelude::ArcRwSignal::new(facts))
+    }
+
+    pub fn set(&self, facts: Option<TransitCopy>) {
+        leptos::prelude::Set::set(&self.0, facts);
+    }
+}
+
+#[cfg(any(test, feature = "testing"))]
+impl PlaceTransit for FakeTransit {
+    fn current(&self) -> Option<TransitCopy> {
+        leptos::prelude::Get::get(&self.0)
+    }
+}
+
 impl TransitCopy {
     /// Whether it says anything from a feed: it has some source and some route, which on a street is a feed's and not only
     /// OpenStreetMap's.

@@ -94,6 +94,12 @@ claims-back = { $count ->
     [one] Un chiffre caché tient de nouveau et est affiché.
    *[other] { $count } chiffres cachés tiennent de nouveau et sont affichés.
 }
+claims-replaced-both = L’horaire a été remplacé. Ces chiffres viennent de l’horaire du { $old }; l’horaire actuel est celui du { $new }.
+claims-replaced-added = L’horaire a été remplacé. Un horaire du { $new } s’est ajouté depuis que ces chiffres ont été conservés.
+claims-replaced-gone = L’horaire a été remplacé. L’horaire du { $old }, d’où viennent ces chiffres, n’est plus en vigueur.
+claims-replaced = L’horaire a été remplacé depuis que ces chiffres ont été conservés.
+claims-update = Mettre à jour les chiffres
+claims-updated = Les chiffres ont été mis à jour.
 claims-told-chosen = Choisi : { $claim }
 claims-told-dropped = Retiré : { $claim }
 claims-moved = { $claim } : maintenant { $position } sur { $count }.

@@ -21,6 +21,7 @@ use crate::junction::vm::home::JunctionHome;
 use crate::shared::core::{Core, Presents};
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::keeper::Keeper;
+use crate::shared::place_facts::{NoTransit, PlaceTransit};
 use crate::shared::ports::Ports;
 use crate::shared::said::Said;
 use crate::shared::said::say_now;
@@ -49,6 +50,8 @@ pub struct JunctionVm {
     /// The place of the city the junction is in; none for a junction of no city (a sandbox).
     home: Option<Rc<dyn JunctionHome>>,
     goal: crate::shared::goals::GoalChoice,
+    /// What is known of the buses of the junction, for its claims (`vm::claims`).
+    transit: Rc<dyn PlaceTransit>,
     /// Whether the details show the signal plan, a level of its own under the junction's (nothing chosen).
     #[cfg(any(test, feature = "testing"))]
     pub plan: ArcRwSignal<bool>,
@@ -100,8 +103,13 @@ enum PatternNote {
 
 impl JunctionVm {
     /// A junction to edit, saying what it says in the language of `i18n`. Given its `home` in the city, what is made
-    /// is written back to it; otherwise it is a sandbox.
+    /// is written back to it; otherwise it is a sandbox. It knows nothing of the junction's buses (`with_transit`).
     pub fn new(ports: Ports, i18n: Rc<I18n>, junction: Junction, home: Option<Rc<dyn JunctionHome>>) -> Rc<JunctionVm> {
+        JunctionVm::with_transit(ports, i18n, junction, home, Rc::new(NoTransit))
+    }
+
+    /// `new`, with where the junction's claims learn of its buses.
+    pub fn with_transit(ports: Ports, i18n: Rc<I18n>, junction: Junction, home: Option<Rc<dyn JunctionHome>>, transit: Rc<dyn PlaceTransit>) -> Rc<JunctionVm> {
         let today = home.as_ref().and_then(|h| h.junction_editor_today()).map(|j| Rc::new(j.view()));
         let vm = Rc::new_cyclic(|me: &std::rc::Weak<JunctionVm>| {
             let keeper = home.is_some().then(|| {
@@ -130,6 +138,7 @@ impl JunctionVm {
                 keeper,
                 home,
                 goal,
+                transit,
                 plan: ArcRwSignal::new(false),
                 passes: Default::default(),
                 scenarios,
@@ -940,6 +949,9 @@ mod tests {
     impl JunctionHome for FakeHome {
         fn node(&self) -> Option<u32> {
             Some(1)
+        }
+        fn street_key(&self, _: u32) -> Option<String> {
+            None
         }
         fn junction_editor(&self, _: Option<u32>) -> Option<Junction> {
             None
