@@ -2757,14 +2757,14 @@ fn the_list_names_each_street_under_its_band() {
 #[test]
 fn a_street_s_details_say_its_routes_agency_and_date() {
     for (locale, heading, period, figure, none, stm) in [
-        (Locale::En, "Bus routes", "Weekdays, 6 a.m. to 9 a.m.", "6.3 buses per hour", "No bus in this period", "STM, data fetched on 2026-12-01"),
+        (Locale::En, "Bus routes", "Weekdays, 6 a.m. to 9 a.m.", "6.3 buses per hour", "No bus in this period", "STM, data fetched on December 1, 2026"),
         (
             Locale::FrCa,
             "Lignes d’autobus",
             "En semaine, de 6\u{a0}h à 9\u{a0}h",
             "6,3 autobus par heure",
             "Aucun autobus pendant cette plage horaire",
-            "STM, données obtenues le 2026-12-01",
+            "STM, données obtenues le 1er décembre 2026",
         ),
     ] {
         let (vm, _) = map_vm_in(locale);
@@ -2800,6 +2800,20 @@ fn a_street_only_openstreetmap_knows_says_its_frequency_is_unknown() {
         assert_eq!(count(section, unknown), 2, "{section}");
         assert!(section.contains("Operator") && section.contains(unnumbered), "{section}");
         assert!(!section.contains("2026-") && !section.contains("6 a.m.") && !section.contains("6\u{a0}h"), "no date and no period: {section}");
+    }
+}
+
+// A feed's agency is empty where the feed does not name the route's.
+#[test]
+fn a_route_with_no_agency_says_only_the_day_its_data_was_fetched() {
+    for (locale, said) in [(Locale::En, "Data fetched on December 1, 2026"), (Locale::FrCa, "Données obtenues le 1er décembre 2026")] {
+        let (vm, _) = map_vm_in(locale);
+        let street = uids(&vm)[0];
+        vm.pick(Some(&format!("s-{street}")));
+        let route = MapRoute { agency: String::new(), ..feed_route("24", 6.0) };
+        hand_buses(&vm, true, vec![(street, MapStreet { routes: vec![route], openstreetmap: false })]);
+        let h = place_pane(&vm);
+        assert!(h.contains(&format!("<small>{said}</small>")), "{h}");
     }
 }
 

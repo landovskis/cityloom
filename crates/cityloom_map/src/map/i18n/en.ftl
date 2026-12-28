@@ -518,3 +518,4 @@ map-transit-per-hour = { $n } buses per hour
 map-transit-no-bus = No bus in this period
 map-transit-no-number = Route with no number
 map-transit-source = { $agency }, data fetched on { $date }
+map-transit-source-date = Data fetched on { $date }

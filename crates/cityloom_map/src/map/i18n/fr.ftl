@@ -514,3 +514,4 @@ map-transit-per-hour = { $n } autobus par heure
 map-transit-no-bus = Aucun autobus pendant cette plage horaire
 map-transit-no-number = Ligne sans numéro
 map-transit-source = { $agency }, données obtenues le { $date }
+map-transit-source-date = Données obtenues le { $date }

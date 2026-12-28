@@ -12,6 +12,7 @@ use crate::map::vm::{Hot, MapVm, NetworkPlace, parse_hot, style};
 use crate::shared::i18n::{Args, Locale};
 use crate::shared::keys::MAP_TRANSIT_KEY;
 use crate::shared::ports::Storage;
+use crate::shared::time::day_text;
 use crate::shared::units::Units;
 
 /// How many periods there are (`map::model::transit`): a period is under this.
@@ -241,10 +242,12 @@ impl MapVm {
             Some(buses) if buses > 0.0 => self.i18n.tr("map-transit-per-hour", &Args::new().str("n", per_hour(buses, locale))),
             Some(_) => self.word("map-transit-no-bus"),
         };
-        let source = match (&route.fetched, route.agency.is_empty()) {
-            (Some(date), _) => Some(self.i18n.tr("map-transit-source", &Args::new().str("agency", route.agency.as_str()).str("date", date.as_str()))),
-            (None, false) => Some(route.agency.clone()),
-            (None, true) => None,
+        let fetched = route.fetched.as_deref().and_then(|date| day_text(&self.i18n, date));
+        let agency = (!route.agency.is_empty()).then(|| route.agency.clone());
+        let source = match (agency, fetched) {
+            (Some(agency), Some(date)) => Some(self.i18n.tr("map-transit-source", &Args::new().str("agency", agency).str("date", date))),
+            (None, Some(date)) => Some(self.i18n.tr("map-transit-source-date", &Args::new().str("date", date))),
+            (agency, None) => agency,
         };
         let reference = if route.reference.is_empty() { self.word("map-transit-no-number") } else { route.reference.clone() };
         PickedRoute { reference, figure, source }
