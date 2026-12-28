@@ -87,6 +87,7 @@ const MIGRATED: &[&str] = &[
     "restriction/model.rs",
     "restriction/on_street.rs",
     "street/model/claims.rs",
+    "street/model/transit_claims.rs",
     "junction/model/claims.rs",
     "street/model/calming.rs",
     "street/model/curb.rs",

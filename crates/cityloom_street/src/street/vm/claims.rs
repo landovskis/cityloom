@@ -55,7 +55,7 @@ impl ClaimsPage for StreetVm {
         // the design as the report reads it, not the stretch or the time of day the page now shows
         leptos::prelude::Track::track(&self.core.version());
         let (after, after_street) = self.core.read(|e| (e.default_view(), e.snapshot()));
-        crate::street::model::claims::claims(before, before_street, &after, &after_street)
+        crate::street::model::claims::claims(before, before_street, &after, &after_street, None)
     }
 
     fn claims_state(&self) -> &ClaimsState {

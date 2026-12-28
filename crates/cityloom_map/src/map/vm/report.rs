@@ -260,7 +260,7 @@ fn street_page(city: &City, uid: u32, zones: usize, name: String, region: usize,
     if zones > 1 {
         page.push(Block::Paragraph { text: tr("map-report-place-zones", &Args::new().num("zones", zones as i64)) });
     }
-    let claims = crate::street::model::claims::claims(&before, &before_street, &after, &after_street);
+    let claims = crate::street::model::claims::claims(&before, &before_street, &after, &after_street, None);
     page.extend(claims_block(&claims, city.street_claims(uid, None).as_ref(), i18n, units));
     let length = |mm: i32| units.length_fine_in(mm, locale);
     let mut lines = Vec::new();

@@ -5,16 +5,20 @@
 
 use crate::shared::catalogue::{KINDS, Mode};
 use crate::shared::claims::{CheckRead, Claim, ClaimKey, ClaimKind, judged, listed};
+use crate::shared::place_facts::StreetPlaceFacts;
+use crate::street::model::transit_claims::bus_lane;
 use crate::street::model::{Arg, CalmingKind, CalmingKindExt, GreenKind, Said, SegView, Street, View};
 
 /// The raised elements in the order a claim lists them.
 const RAISED: [CalmingKind; 4] = [CalmingKind::Table, CalmingKind::Crossing, CalmingKind::Chicane, CalmingKind::ModalFilter];
 
-/// The claims of a street whose Before is `before` (its view and street) and whose After is `after`.
-pub fn claims(before: &View, before_street: &Street, after: &View, after_street: &Street) -> Vec<Claim> {
+/// The claims of a street whose Before is `before` (its view and street) and whose After is `after`. `transit` is what
+/// is known of its buses; with none, no transit claim is offered.
+pub fn claims(before: &View, before_street: &Street, after: &View, after_street: &Street, transit: Option<&StreetPlaceFacts>) -> Vec<Claim> {
     let checks: Vec<CheckRead> = after.checks.iter().map(|c| (c.id, c.ok, c.profile_figures.as_slice())).collect();
     let claim = |kind: ClaimKind, said: Said, rules: Vec<&'static str>| judged(ClaimKey::of(kind), said, rules, &checks);
     let mut out = Vec::new();
+    out.extend(transit.and_then(|facts| bus_lane(before_street, after_street, facts)));
     // the street's own limit: a stretch's own is no claim of the whole street
     if before.street_speed_kmh != after.street_speed_kmh {
         let said = Said::new("claim-speed").with("before", speed(before.street_speed_kmh)).with("after", speed(after.street_speed_kmh));
@@ -109,7 +113,7 @@ mod tests {
     /// The claims of `after` against Sample Street 1 as Before.
     fn claims_of(after: &Street) -> Vec<Claim> {
         let before = Street::sample(0, Side::Right);
-        claims(&view(&before, &before), &before, &view(&before, after), after)
+        claims(&view(&before, &before), &before, &view(&before, after), after, None)
     }
 
     fn kinds(claims: &[Claim]) -> Vec<ClaimKind> {
@@ -172,9 +176,9 @@ mod tests {
         before.speed = crate::street::model::Speed::NotSet;
         let mut after = before.clone();
         after.speed = crate::street::model::Speed::Kmh(30);
-        let c = claims(&view(&before, &before), &before, &view(&before, &after), &after);
+        let c = claims(&view(&before, &before), &before, &view(&before, &after), &after, None);
         assert_eq!(en(&said(&c, ClaimKind::Speed)), "Speed limit goes from no limit to 30 km/h.");
-        let back = claims(&view(&after, &after), &after, &view(&after, &before), &before);
+        let back = claims(&view(&after, &after), &after, &view(&after, &before), &before, None);
         assert_eq!(en(&said(&back, ClaimKind::Speed)), "Speed limit goes from 30 km/h to no limit.");
     }
 

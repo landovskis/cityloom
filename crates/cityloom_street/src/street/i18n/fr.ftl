@@ -905,6 +905,26 @@ src-figure-taper-added-over = Rapport de l’empattement d’une voie ajoutée, 
 src-figure-taper-bike = Rapport de l’empattement d’une bande cyclable
 src-figure-refuge-road = Largeur minimale de la chaussée pour un îlot refuge
 src-figure-junction-ramp = Rampe d’une traversée surélevée à une intersection
+claim-bus-lane = Voie réservée aux autobus : { $count ->
+    [one] ligne
+   *[other] lignes
+} { $routes }, { $buses } autobus par heure ({ $period }). Longueur de la rue avec une voie réservée aux autobus : { $before_pct } % avant, { $after_pct } % après.
+claim-bus-lane-no-timetable = Voie réservée aux autobus : { $count ->
+    [one] ligne
+   *[other] lignes
+} { $routes }. Longueur de la rue avec une voie réservée aux autobus : { $before_pct } % avant, { $after_pct } % après.
+claim-bus-lane-hours = { $claim } Heures de la voie : { $hours }.
+claim-hours-range = { $from }–{ $to }
+claim-hours-all-day = toute la journée
+claim-hours-days = { $days } { $hours }
+claim-hours-more = { $first }, { $rest }
+claim-days-range = { $from }-{ $to }
+claim-period-weekday-morning-peak = pointe du matin en semaine
+claim-period-weekday-midday = milieu de journée en semaine
+claim-period-weekday-evening-peak = pointe de l’après-midi en semaine
+claim-period-weekday-evening = soirée en semaine
+claim-period-saturday = samedi
+claim-period-sunday = dimanche
 claim-speed = La limite de vitesse passe de { $before } à { $after }.
 claim-no-limit = aucune limite
 claim-raised = Éléments surélevés : { $changes }.

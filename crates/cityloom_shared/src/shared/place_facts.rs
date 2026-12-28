@@ -5,6 +5,9 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
+/// The periods `PlaceRoute::hourly` gives figures for, for the slices that read them.
+pub use cityloom_transitmodel::Period;
+
 fn is_empty<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
 }

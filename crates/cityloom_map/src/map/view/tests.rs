@@ -1571,7 +1571,7 @@ mod report {
     fn street_claims_of(storage: &Rc<MemoryStorage>, uid: u32) -> Vec<crate::shared::claims::Claim> {
         let city = CityStore::sample(storage.clone()).open();
         let (before, after) = (city.street_editor_today(uid, 0).unwrap(), city.street_editor(uid, 0).unwrap());
-        crate::street::model::claims::claims(&before.view(), &before.snapshot(), &after.view(), &after.snapshot())
+        crate::street::model::claims::claims(&before.view(), &before.snapshot(), &after.view(), &after.snapshot(), None)
     }
 
     /// The street's claims as the page offers them, worded in English.

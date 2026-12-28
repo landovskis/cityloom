@@ -902,6 +902,29 @@ src-figure-taper-added-over = Taper ratio of an added lane, over 60 km/h
 src-figure-taper-bike = Taper ratio of a bike lane
 src-figure-refuge-road = Narrowest roadway that can have a refuge island
 src-figure-junction-ramp = Ramp of a raised crossing at a junction
+claim-bus-lane = Bus lane: { $count ->
+    [one] route
+   *[other] routes
+} { $routes }, { $buses } { $buses ->
+    [one] bus
+   *[other] buses
+} per hour ({ $period }). Street length with a bus lane: { $before_pct } % before, { $after_pct } % after.
+claim-bus-lane-no-timetable = Bus lane: { $count ->
+    [one] route
+   *[other] routes
+} { $routes }. Street length with a bus lane: { $before_pct } % before, { $after_pct } % after.
+claim-bus-lane-hours = { $claim } The lane operates { $hours }.
+claim-hours-range = { $from }–{ $to }
+claim-hours-all-day = all day
+claim-hours-days = { $days } { $hours }
+claim-hours-more = { $first }, { $rest }
+claim-days-range = { $from }-{ $to }
+claim-period-weekday-morning-peak = weekday morning peak
+claim-period-weekday-midday = weekday midday
+claim-period-weekday-evening-peak = weekday evening peak
+claim-period-weekday-evening = weekday evening
+claim-period-saturday = Saturday
+claim-period-sunday = Sunday
 claim-speed = Speed limit goes from { $before } to { $after }.
 claim-no-limit = no limit
 claim-raised = Raised elements: { $changes }.
