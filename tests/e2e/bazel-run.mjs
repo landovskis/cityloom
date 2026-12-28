@@ -67,9 +67,6 @@ function playwright(cli, args, options) {
   return new Promise((done) => child.on("close", (code) => done(code ?? 1)));
 }
 
-/** Whether the arguments pick tests of their own, so that not every spec of the tier is to run. */
-const narrowed = (args) => args.some((a) => /\.spec\.ts|^(--grep|--grep-invert|--shard|-g)(=|$)/.test(a) || !a.startsWith("-"));
-
 async function main([tier, ...args]) {
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => stop(signal));
   const dir = process.env.CITYLOOM_E2E_DIR ?? dirname(fileURLToPath(import.meta.url));
@@ -107,20 +104,19 @@ async function main([tier, ...args]) {
   for (const name of ["CITYLOOM_E2E_SERVER", "CITYLOOM_E2E_CHROMIUM"]) if (env[name]) env[name] = resolve(env[name]);
   const options = { cwd: dir, env };
 
-  if (!narrowed(args)) {
-    let listed = "";
-    const listing = spawn(process.execPath, [cli, "test", "--list", `--project=${tier}`], { ...options, stdio: ["ignore", "pipe", "inherit"] });
-    listing.stdout.on("data", (chunk) => (listed += chunk));
-    const code = await new Promise((done) => listing.on("close", done));
-    if (code !== 0) return code;
-    const found = new Set([...listed.matchAll(/› (?:.*\/)?([\w.-]+)\.spec\.ts:/g)].map((m) => m[1]));
-    const tiers = JSON.parse(readFileSync(join(dir, "tiers.json"), "utf8"));
-    const expected = [...tiers[tier], ...(tier === "e2e" && env.E2E_ARCHIVE ? tiers.archive_also : [])];
-    const missing = expected.filter((spec) => !found.has(spec));
-    if (missing.length) {
-      console.error(`Playwright does not find these specs of the ${tier} tier (tiers.json): ${missing.join(", ")}`);
-      return 1;
-    }
+  // Whatever the arguments run, Playwright must find every spec of the tier: one it cannot see would never fail.
+  let listed = "";
+  const listing = spawn(process.execPath, [cli, "test", "--list", `--project=${tier}`], { ...options, stdio: ["ignore", "pipe", "inherit"] });
+  listing.stdout.on("data", (chunk) => (listed += chunk));
+  const code = await new Promise((done) => listing.on("close", done));
+  if (code !== 0) return code;
+  const found = new Set([...listed.matchAll(/› (?:.*\/)?([\w.-]+)\.spec\.ts:/g)].map((m) => m[1]));
+  const tiers = JSON.parse(readFileSync(join(dir, "tiers.json"), "utf8"));
+  const expected = [...tiers[tier], ...(tier === "e2e" && env.E2E_ARCHIVE ? tiers.archive_also : [])];
+  const missing = expected.filter((spec) => !found.has(spec));
+  if (missing.length) {
+    console.error(`Playwright does not find these specs of the ${tier} tier (tiers.json): ${missing.join(", ")}`);
+    return 1;
   }
   return playwright(cli, [`--project=${tier}`, ...args], { ...options, stdio: "inherit" });
 }

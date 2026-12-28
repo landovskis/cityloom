@@ -100,12 +100,34 @@ test("a spec of the tier that Playwright does not find fails the run, by name", 
   assert.match(said, /two/);
 });
 
-test("a watched run keeps the home folder and takes the installed browser, outside a test too", async () => {
-  const { dir, env } = stub([]);
+for (const narrowing of [["--shard=1/2"], ["--grep=@smoke"], ["tests/one.spec.ts"]]) {
+  test(`the specs are checked when the run is narrowed by ${narrowing}`, async () => {
+    const { env } = stub(["one"]);
+    const runner = spawn(process.execPath, [RUNNER, "ui", ...narrowing], {
+      env,
+      stdio: ["ignore", "ignore", "pipe"],
+      // without the check the stub waits for ever; SIGTERM stops it and what it started
+      timeout: 20_000,
+    });
+    let said = "";
+    runner.stderr.on("data", (chunk) => (said += chunk));
+    assert.notEqual(await exited(runner), 0);
+    assert.match(said, /two/);
+  });
+}
+
+/** A Playwright that lists `specs` and, run, only says what environment it got. */
+const tellsItsEnvironment = (dir, specs) =>
   writeFileSync(
     join(dir, "cli.js"),
-    `require("node:fs").writeFileSync(${JSON.stringify(join(dir, "env"))}, JSON.stringify(process.env));`,
+    `if (process.argv.includes("--list")) {
+       for (const spec of ${JSON.stringify(specs)}) console.log("  [ui] › " + spec + ".spec.ts:1:1 › a test");
+     } else require("node:fs").writeFileSync(${JSON.stringify(join(dir, "env"))}, JSON.stringify(process.env));`,
   );
+
+test("a watched run keeps the home folder and takes the installed browser, outside a test too", async () => {
+  const { dir, env } = stub([]);
+  tellsItsEnvironment(dir, ["one", "two"]);
   // as `bazel run`, which sets no TEST_TMPDIR
   delete env.TEST_TMPDIR;
   const runner = spawn(process.execPath, [RUNNER, "ui", "--headed", "tests/one.spec.ts"], { env: { ...env, CITYLOOM_E2E_CHROMIUM: "chromium" }, stdio: "inherit" });
@@ -134,10 +156,7 @@ test("the integration tier without a database fails, naming DATABASE_URL", async
 
 test("over the archive, the server gets a folder of areas and one for its data", async () => {
   const { dir, env } = stub([]);
-  writeFileSync(
-    join(dir, "cli.js"),
-    `require("node:fs").writeFileSync(${JSON.stringify(join(dir, "env"))}, JSON.stringify(process.env));`,
-  );
+  tellsItsEnvironment(dir, ["four"]);
   writeFileSync(join(dir, "plateau.citymodel"), "packed", { mode: 0o444 });
   symlinkSync(join(dir, "plateau.citymodel"), join(dir, "linked.citymodel"));
   const archive = { E2E_ARCHIVE: "1", CITYLOOM_E2E_ARCHIVE: join(dir, "linked.citymodel") };
