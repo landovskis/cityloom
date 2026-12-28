@@ -50,7 +50,12 @@ function stub(specs) {
      if (process.argv.includes("--list")) {
        for (const spec of ${JSON.stringify(specs)}) console.log("  [ui] › " + spec + ".spec.ts:1:1 › a test");
      } else {
-       const grandchild = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+       // as Playwright starts its web server: in a group of its own, stopped only by Playwright itself, on SIGINT
+       const grandchild = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", detached: true });
+       process.on("SIGINT", () => {
+         process.kill(-grandchild.pid, "SIGKILL");
+         process.exit(130);
+       });
        writeFileSync(${JSON.stringify(join(dir, "pids"))}, JSON.stringify([process.pid, grandchild.pid]));
        setInterval(() => {}, 1000);
      }`,

@@ -49,13 +49,15 @@ export function freePort() {
   });
 }
 
-// Playwright runs in a group of its own, so that stopping the test stops the browsers and the server it started.
+// Playwright runs in a group of its own, with its browsers. The server it starts has a group of its own, which only
+// Playwright stops, and it does that on SIGINT: so that is what it is sent, whatever stopped the run (Bazel sends
+// SIGTERM). The whole group is killed if it has not ended well inside Bazel's grace period of 15 s.
 let group;
-function stop(signal) {
+function stop() {
   if (group === undefined) process.exit(1);
   try {
-    process.kill(-group, signal);
-    setTimeout(() => process.kill(-group, "SIGKILL"), 5000).unref();
+    process.kill(-group, "SIGINT");
+    setTimeout(() => process.kill(-group, "SIGKILL"), 10_000).unref();
   } catch {
     // the group is gone already
   }
@@ -69,7 +71,7 @@ function playwright(cli, args, options) {
 }
 
 async function main([tier, ...args]) {
-  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => stop(signal));
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, stop);
   const dir = process.env.CITYLOOM_E2E_DIR ?? dirname(fileURLToPath(import.meta.url));
   const cli =
     process.env.CITYLOOM_E2E_CLI ?? join(dirname(createRequire(join(dir, "package.json")).resolve("@playwright/test/package.json")), "cli.js");
