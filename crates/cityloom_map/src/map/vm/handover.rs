@@ -7,11 +7,30 @@ use crate::map::model::corridor::{self, Op, UndoStep};
 use crate::map::vm::{MapVm, Stage};
 use crate::street::model::Street;
 
-/// The file of the page it is for, the project, the selected streets, the change picked, whether it was under review,
+/// How long what a press kept waits for its page, in milliseconds: a press whose page never opened must not bring the
+/// selection back hours later.
+const KEPT_FOR_MS: u64 = 2 * 60 * 1000;
+
+/// When it was kept, the file of the page it is for, the project, the selected streets (each with its key, which
+/// outlasts new map data, where it has one), the change picked, whether it was under review,
 /// and the change to take back with each street as it was and as it was left.
-type Handover = (String, Option<String>, Vec<u32>, String, bool, Option<(String, Vec<(u32, Street, Street)>)>);
+type Handover = (u64, String, Option<String>, Vec<(u32, Option<String>)>, String, bool, Option<(String, Vec<(u32, Street, Street)>)>);
 
 impl MapVm {
+    fn street_key(&self, uid: u32) -> Option<String> {
+        self.core.read(|m| m.city.street_key(uid))
+    }
+
+    /// The street that was `uid`, with `key`, on the page before: none when the map no longer has it.
+    fn street_again(&self, uid: u32, key: Option<String>) -> Option<u32> {
+        let Some(key) = key else { return Some(uid) };
+        let is_it = |u: u32| self.street_key(u).as_ref() == Some(&key);
+        if is_it(uid) {
+            return Some(uid);
+        }
+        self.view().edges.iter().map(|e| e.uid).find(|&u| is_it(u))
+    }
+
     /// Keeps what the page at `file` is to carry on with: the rail calls it as its link is pressed.
     pub fn hand_over(&self, file: &str) {
         let undo = self.undoable.get_untracked().map(|(op, undo)| {
@@ -19,9 +38,10 @@ impl MapVm {
             (op.id().to_string(), steps)
         });
         let kept: Handover = (
+            self.ports.storage.now_ms(),
             file.to_string(),
             self.project(),
-            self.selection.streets_now(),
+            self.selection.streets_now().into_iter().map(|uid| (uid, self.street_key(uid))).collect(),
             self.corridor_op.get_untracked().id().to_string(),
             matches!(self.corridor.get_untracked(), Stage::Reviewing(_)),
             undo,
@@ -35,13 +55,14 @@ impl MapVm {
     /// kept is used up either way.
     pub fn take_over(&self) {
         let Some(kept) = self.ports.page.take_kept() else { return };
-        let Ok((file, project, streets, op, reviewing, undo)) = serde_json::from_str::<Handover>(&kept) else { return };
+        let Ok((at, file, project, streets, op, reviewing, undo)) = serde_json::from_str::<Handover>(&kept) else { return };
         let path = self.ports.page.path();
         let here = path.split(['?', '#']).next().and_then(|path| path.rsplit('/').next());
-        if here != Some(file.as_str()) || project != self.project() {
+        let late = self.ports.storage.now_ms().wrapping_sub(at) > KEPT_FOR_MS;
+        if here != Some(file.as_str()) || project != self.project() || late {
             return;
         }
-        self.selection.restore(streets);
+        self.selection.restore(streets.into_iter().filter_map(|(uid, key)| self.street_again(uid, key)).collect());
         self.show_selection();
         if let Some(op) = Op::from_id(&op) {
             self.corridor_op.set(op);
@@ -63,6 +84,7 @@ impl MapVm {
 mod tests {
     use std::rc::Rc;
 
+    use super::KEPT_FOR_MS;
     use crate::map::model::corridor::{self, Op, Outcome};
     use crate::map::vm::{MapVm, Stage};
     use crate::shared::i18n::Locale;
@@ -149,7 +171,7 @@ mod tests {
     #[test]
     fn what_another_project_or_nothing_readable_left_is_used_up_and_ignored() {
         let (ports, ..) = test_ports_with_page();
-        for kept in [r#"["transit.html","p9",[1],"greenway",false,null]"#, "not json", r#"["transit.html"]"#] {
+        for kept in [r#"[0,"transit.html","p9",[[1,null]],"greenway",false,null]"#, "not json", r#"["transit.html"]"#] {
             ports.page.keep_for_next(kept);
             assert!(page(&ports, "/transit.html").selection().streets().is_empty(), "{kept}");
             assert_eq!(ports.page.take_kept(), None, "{kept}");
@@ -159,7 +181,7 @@ mod tests {
     #[test]
     fn an_undo_of_an_unknown_change_is_dropped_and_the_selection_still_arrives() {
         let (ports, ..) = test_ports_with_page();
-        ports.page.keep_for_next(r#"["transit.html",null,[1],"gone",true,["gone",[]]]"#);
+        ports.page.keep_for_next(r#"[0,"transit.html",null,[[1,null]],"gone",true,["gone",[]]]"#);
         let to = page(&ports, "/transit.html");
         assert_eq!((to.selection().streets(), to.corridor_undo_label()), (vec![1], None));
     }
@@ -186,9 +208,29 @@ mod tests {
     #[test]
     fn a_read_only_page_gets_the_selection_but_no_review() {
         let (ports, ..) = test_ports_with_page();
-        ports.page.keep_for_next(r#"["transit.html","p1",[1],"greenway",true,null]"#);
+        ports.page.keep_for_next(r#"[0,"transit.html","p1",[[1,null]],"greenway",true,null]"#);
         let view: Rc<dyn Storage> = Rc::new(ScopedStorage::new(Rc::new(MemoryStorage::default()), "p1").only_to_read());
         let to = page(&Ports { storage: view, ..ports }, "/transit.html");
         assert_eq!((to.selection().streets(), to.corridor_stage()), (vec![1], Stage::Idle));
+    }
+
+    #[test]
+    fn what_no_page_took_up_soon_is_dropped() {
+        let (ports, ..) = test_ports_with_page();
+        ports.page.keep_for_next(r#"[0,"transit.html",null,[[1,null]],"greenway",false,null]"#);
+        assert_eq!(page(&ports, "/transit.html").selection().streets(), vec![1], "kept at the time it is now");
+        let late = format!(r#"[{},"transit.html",null,[[1,null]],"greenway",false,null]"#, ports.storage.now_ms().wrapping_sub(KEPT_FOR_MS + 1));
+        ports.page.keep_for_next(&late);
+        assert!(page(&ports, "/transit.html").selection().streets().is_empty());
+    }
+
+    #[test]
+    fn a_street_is_found_again_by_its_key_whatever_its_number_and_one_that_is_gone_is_dropped() {
+        let (ports, ..) = test_ports_with_page();
+        let from = page(&ports, "/map.html");
+        let (uid, key) = from.view().edges.iter().find_map(|e| Some((e.uid, from.street_key(e.uid)?))).expect("a street of the sample city with a key");
+        let kept = format!(r#"[0,"transit.html",null,[[9999,"{key}"],[{uid},"w0~gone~x"]],"greenway",false,null]"#);
+        ports.page.keep_for_next(&kept);
+        assert_eq!(page(&ports, "/transit.html").selection().streets(), vec![uid]);
     }
 }

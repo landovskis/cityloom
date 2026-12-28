@@ -620,7 +620,8 @@ impl Page for BrowserPage {
     fn keep_for_next(&self, value: &str) {
         #[cfg(target_arch = "wasm32")]
         if let Ok(Some(tab)) = leptos::prelude::window().session_storage() {
-            // A full tab store loses only what would have been carried over.
+            // A full tab store loses only what would have been carried over: never leaves an older entry to be taken.
+            let _ = tab.remove_item(KEPT);
             let _ = tab.set_item(KEPT, value);
         }
         #[cfg(not(target_arch = "wasm32"))]
