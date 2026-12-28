@@ -359,6 +359,9 @@ test.describe("the rail of the editor's categories", () => {
             Math.abs(rail.y + rail.height - height),
             `the rail ${JSON.stringify(rail)} is not at the foot`,
           ).toBeLessThanOrEqual(1);
+          // the map takes the room to spare: no empty strip is left between the footer and the rail
+          const foot = (await page.locator("footer.site-foot").boundingBox())!;
+          expect(rail.y - (foot.y + foot.height), "a gap above the rail").toBeLessThanOrEqual(1);
         }
         await expectRailApart(page, MAP_CONTROLS);
         await page.keyboard.press("]");
