@@ -322,7 +322,7 @@ fn junction_page(city: &City, uid: u32, name: &str, failing: &[crate::shared::sa
         return page;
     };
     let (before, after) = (before.view(), after.view());
-    let claims = crate::junction::model::claims::claims(&before, &after);
+    let claims = crate::junction::model::claims::claims(&before, &after, None, &Default::default());
     page.extend(claims_block(&claims, city.junction_claims(uid, None).as_ref(), i18n, units));
     let control = |v: &crate::junction::model::read_model::JView| tr(crate::junction::model::control_key(v.control_index), &Args::new());
     let key = if before.control_index == after.control_index { "map-report-place-control-same" } else { "map-report-place-control" };

@@ -249,6 +249,29 @@ pub fn listed(items: Vec<Said>) -> Option<Said> {
     items.into_iter().rev().reduce(|rest, first| Said::new("claim-list-more").with("first", Arg::Said(Box::new(first))).with("rest", Arg::Said(Box::new(rest))))
 }
 
+/// How `routes`, each a number and its agency, are named, one for each number of an agency: with the agency where the
+/// number is under more than one among `among`, all the routes the claim says.
+pub fn route_names(routes: &[(&str, &str)], among: &[(&str, &str)]) -> Vec<Said> {
+    let mut each: Vec<(&str, &str)> = Vec::new();
+    for &(reference, agency) in routes {
+        let one = (reference.trim(), agency.trim());
+        if !each.contains(&one) {
+            each.push(one);
+        }
+    }
+    let text = |text: &str| Arg::Text(text.to_string());
+    let shared = |reference: &str, agency: &str| among.iter().any(|&(r, a)| r.trim() == reference && a.trim() != agency);
+    each.into_iter()
+        .map(|(reference, agency)| {
+            if !agency.is_empty() && shared(reference, agency) {
+                Said::new("claim-route-agency").with("reference", text(reference)).with("agency", text(agency))
+            } else {
+                Said::new("claim-text").with("text", text(reference))
+            }
+        })
+        .collect()
+}
+
 /// The line under a transit claim: "STM, schedule of 2026-12-21", each agency and date once and in order, blank ones
 /// left out; "Schedule of 2026-12-21" where no agency has a name; "Routes from OpenStreetMap" where the claim rests on
 /// no feed.

@@ -87,7 +87,7 @@ fn a_junction_changed_only_by_its_streets_offers_nothing_as_the_report_gives_it_
     let (ports, said, storage, time) = test_ports_with_time();
     change_a_street_of(&storage);
     let r = open(storage, ports, said, time);
-    let moved = crate::junction::model::claims::claims(r.vm.today.as_ref().unwrap(), &r.vm.view());
+    let moved = crate::junction::model::claims::claims(r.vm.today.as_ref().unwrap(), &r.vm.view(), None, &Default::default());
     assert!(!moved.is_empty(), "the street's change reaches the junction's figures");
     let s = r.vm.shown();
     assert!(s.chosen.is_empty() && s.rest.is_empty(), "nothing offered that no command could keep");

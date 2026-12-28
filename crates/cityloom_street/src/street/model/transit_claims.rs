@@ -4,7 +4,7 @@
 use cityloom_streetsmodel::street::window_mask;
 
 use crate::shared::catalogue::kind_index;
-use crate::shared::claims::{Claim, ClaimKey, ClaimKind, judged, listed, source_line};
+use crate::shared::claims::{self, Claim, ClaimKey, ClaimKind, judged, listed, source_line};
 use crate::shared::place_facts::{Period, PlaceRoute, PlaceStop, StreetPlaceFacts};
 use crate::street::model::stop::stop_stands;
 use crate::street::model::{Arg, SLOT_MIN, Said, Segment, Stop, StopKind, Street, ZoneEnd};
@@ -309,25 +309,12 @@ fn percent(share: f64) -> i64 {
     }
 }
 
-/// The routes as they are listed, and how many they are: one by its number and agency, with the agency where the number
-/// is under more than one.
+/// The routes as they are listed, and how many they are.
 fn route_names(routes: &[(&PlaceRoute, bool, bool)]) -> Option<(Said, i64)> {
-    let mut each: Vec<(&str, &str)> = Vec::new();
-    for (route, ..) in routes {
-        let one = (route.reference.trim(), route.agency.trim());
-        if !each.contains(&one) {
-            each.push(one);
-        }
-    }
-    let text = |text: &str| Arg::Text(text.to_string());
-    let names = each.iter().map(|&(reference, agency)| {
-        if !agency.is_empty() && each.iter().any(|&(r, a)| r == reference && a != agency) {
-            Said::new("claim-route-agency").with("reference", text(reference)).with("agency", text(agency))
-        } else {
-            Said::new("claim-text").with("text", text(reference))
-        }
-    });
-    Some((listed(names.collect())?, each.len() as i64))
+    let each: Vec<(&str, &str)> = routes.iter().map(|(route, ..)| (route.reference.as_str(), route.agency.as_str())).collect();
+    let names = claims::route_names(&each, &each);
+    let count = names.len() as i64;
+    Some((listed(names)?, count))
 }
 
 /// The period of `periods` with the most buses, and the hundredths of buses per hour then, summed over `routes`, each

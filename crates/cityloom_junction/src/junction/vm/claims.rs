@@ -56,7 +56,7 @@ impl ClaimsPage for JunctionVm {
         if !self.read(|j| j.changed()) {
             return Vec::new();
         }
-        crate::junction::model::claims::claims(before, &after)
+        crate::junction::model::claims::claims(before, &after, None, &Default::default())
     }
 
     fn claims_state(&self) -> &ClaimsState {

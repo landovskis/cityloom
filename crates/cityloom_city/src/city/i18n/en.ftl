@@ -63,6 +63,7 @@ scenario-gone = That scenario is no longer here: it was deleted elsewhere. Now s
 scenario-gone-edit = That scenario is no longer here: it was deleted elsewhere, so your last change to it was not kept. Now showing the baseline.
 claim-text = { $text }
 claim-list-more = { $first }; { $rest }
+claim-route-agency = { $reference } ({ $agency })
 claim-meets = { $claim } Meets { $sources }.
 claim-source-feed = { $agencies }, schedule of { $date }
 claim-source-date = Schedule of { $date }

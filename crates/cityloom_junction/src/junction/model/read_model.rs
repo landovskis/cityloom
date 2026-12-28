@@ -535,6 +535,15 @@ pub struct TransitView {
     pub gate_yields: bool,
     /// The arm is dead-ended: its street stops short of the junction.
     pub dead: bool,
+    /// The design lets a bus reach the junction by this arm: a driving lane or a bus lane comes in, and it is no dead end.
+    #[serde(skip)]
+    pub buses_enter: bool,
+    /// The arm has a queue jump that the checks find nothing missing for.
+    #[serde(skip)]
+    pub queue_jump: bool,
+    /// The signal priority its buses are given whatever plan runs (`transit::held_priority`).
+    #[serde(skip)]
+    pub priority: Option<transit::Mode>,
     /// Where each measure is labelled with its Atlas code, in the order they are drawn.
     pub tags: Vec<MeasureTag>,
     /// The Atlas codes of the measures on this arm.
@@ -1694,6 +1703,10 @@ impl Junction {
             arms.push(built.view());
         }
 
+        for a in &mut arms {
+            a.transit.priority = transit::held_priority(self.current(), region, a.uid);
+        }
+
         // Corners, the pavement wedges and the carriageway core.
         let ring = lay.ring.as_ref();
         let turbo_shape = scene.turbo_shape();
@@ -2608,8 +2621,10 @@ fn transit_view(s: &State, a: &Arm, l: &ArmLayout, off: f64, far: f64, has_cross
     let lane_w = TRANSIT_LANE_MM as f64;
 
     let bus = a.bus_lane.then(|| poly(&at_arm.lane_strip(0.0, lane_w, l.mouth, len)));
+    let unmet = at_arm.problems.len();
     let queue_pts = at_arm.queue_jump();
     let loop_pts = at_arm.virtual_loop();
+    let queue_jump = (queue_pts.is_some() || loop_pts.is_some()) && at_arm.problems.len() == unmet;
     let gate = at_arm.gate();
     let (stop_poly, stop_at) = at_arm.stop();
     at_arm.stop_twice(kerb_side);
@@ -2629,6 +2644,9 @@ fn transit_view(s: &State, a: &Arm, l: &ArmLayout, off: f64, far: f64, has_cross
     let has_rule_mark = cap.is_some() || island.is_some() || matches!(a.rule, RULE_AROUND | RULE_WITHIN);
     let rule_tag = has_rule_mark.then(|| MeasureTag { code: RULES[a.rule].code, at: icon_at });
     tags.extend([stop_tag, filter_tag, rule_tag].into_iter().flatten());
+
+    // A bus piece with no direction runs both ways.
+    let bus_lane_in = l.prof.pieces.iter().any(|p| KINDS[p.kind].id == "bus" && p.direction != Some("away"));
 
     TransitView {
         bus_lane: a.bus_lane,
@@ -2653,6 +2671,10 @@ fn transit_view(s: &State, a: &Arm, l: &ArmLayout, off: f64, far: f64, has_cross
         approach_kind: approach_kind(a.approach),
         gate_yields: a.approach == GATE_YIELD,
         dead: a.rule == RULE_DEAD_END,
+        buses_enter: a.rule != RULE_DEAD_END && !a.is_pedestrian() && (!l.prof.enter_x.is_empty() || bus_lane_in),
+        queue_jump,
+        // of all the plans: set once the arms are built, from the junction as kept
+        priority: None,
         tags,
         codes: measure_codes(a),
     }

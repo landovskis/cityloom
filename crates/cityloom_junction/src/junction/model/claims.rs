@@ -2,19 +2,24 @@
 //! crossing, the longest walk without a refuge, the crossings added, the corners tightened and the control. Data only
 //! (`shared::claims::Claim`), in the fixed order of `ClaimKind`; a claim whose value did not change is not offered.
 //! Before's arms are its own, numbered by the junction made from the city, so an arm of After is paired with the one
-//! of Before that carries the same street (`ArmView.edge`), or the same uid on a junction that is no city's.
+//! of Before that carries the same street (`ArmView.edge`), or the same uid on a junction that is no city's. The claims
+//! of what the design gives buses (CLM-145) come first, and only with the place's facts.
 
-use crate::junction::model::control_key;
+use std::collections::BTreeMap;
+
 use crate::junction::model::read_model::{ArmView, CornerView, JView};
-use crate::shared::claims::{CheckRead, Claim, ClaimKey, ClaimKind, judged};
+use crate::junction::model::transit::Mode;
+use crate::junction::model::{APPROACHES, control_key};
+use crate::shared::claims::{CheckRead, Claim, ClaimKey, ClaimKind, judged, listed, route_names, source_line};
+use crate::shared::place_facts::{ArmRoute, JunctionPlaceFacts};
 use crate::shared::said::{Arg, Said};
 
 /// The claims of a junction whose Before is `before` and whose After is `after`.
-pub fn claims(before: &JView, after: &JView) -> Vec<Claim> {
+pub fn claims(before: &JView, after: &JView, transit: Option<&JunctionPlaceFacts>, arm_keys: &BTreeMap<u32, String>) -> Vec<Claim> {
     let checks: Vec<CheckRead> = after.checks.iter().map(|c| (c.id, c.ok, c.profile_figures.as_slice())).collect();
     let claim = |kind: ClaimKind, arm: Option<u32>, said: Said, rules: Vec<&'static str>| judged(ClaimKey { kind, arm }, said, rules, &checks);
     let partner = |a: &ArmView| before.arms.iter().find(|b| paired(b, a));
-    let mut out = Vec::new();
+    let mut out = transit.map_or_else(Vec::new, |facts| buses(before, after, facts, arm_keys));
     for a in &after.arms {
         let (Some(b), Some(ac)) = (partner(a), a.crossing.as_ref()) else { continue };
         let Some(bc) = b.crossing.as_ref() else { continue };
@@ -58,6 +63,101 @@ pub fn claims(before: &JView, after: &JView) -> Vec<Claim> {
     out
 }
 
+/// The claims of what the design gives the buses that arrive (CLM-145): signal priority, then queue jumps, each where
+/// Before did not have it, on an arm a bus may still enter by and a route of `facts` arrives by. Feed facts only.
+fn buses(before: &JView, after: &JView, facts: &JunctionPlaceFacts, arm_keys: &BTreeMap<u32, String>) -> Vec<Claim> {
+    let was = |a: &ArmView| before.arms.iter().find(|b| paired(b, a)).map(|b| &b.transit);
+    let gains = |a: &ArmView| {
+        let had = was(a).and_then(|t| t.priority);
+        let mode = a.transit.priority?;
+        let more = (mode.early_green() && !had.is_some_and(Mode::early_green)) || (mode.extends() && !had.is_some_and(Mode::extends));
+        more.then_some(match mode {
+            Mode::EarlyGreen => "claim-priority-early-green",
+            Mode::Extension => "claim-priority-extension",
+            Mode::Both => "claim-priority-both",
+        })
+    };
+    let priority = arriving(after, facts, arm_keys, gains);
+    let queue = |a: &ArmView| (a.transit.queue_jump && was(a).is_none_or(|t| !is_queue_jump(t.approach))).then_some(());
+    let queue = arriving(after, facts, arm_keys, queue);
+
+    let mut out = Vec::new();
+    if !priority.is_empty() {
+        out.push(arms_claim(ClaimKind::SignalPriority, "claim-signal-priority", priority, facts, |arm, gives, served| {
+            Said::new("claim-priority-arm").with("arm", arm).with("gives", Arg::Msg(gives)).with("served", served)
+        }));
+    }
+    if !queue.is_empty() {
+        out.push(arms_claim(ClaimKind::QueueJump, "claim-queue-jump", queue, facts, |arm, (), served| {
+            Said::new("claim-queue-arm").with("arm", arm).with("served", served)
+        }));
+    }
+    out
+}
+
+/// An arm of the design, what it gives its buses, and the routes that arrive by it.
+struct Arriving<'a, T> {
+    arm: &'a ArmView,
+    gives: T,
+    routes: Vec<&'a ArmRoute>,
+}
+
+/// The arms `gives` something that a bus may enter by and a route arrives by. A route with no number cannot be named,
+/// and one whose feed `facts` has no date for has no source to show.
+fn arriving<'a, T>(
+    after: &'a JView,
+    facts: &'a JunctionPlaceFacts,
+    arm_keys: &BTreeMap<u32, String>,
+    gives: impl Fn(&ArmView) -> Option<T>,
+) -> Vec<Arriving<'a, T>> {
+    let named = |r: &ArmRoute| !r.reference.trim().is_empty() && facts.sources.iter().any(|s| s.feed == r.feed);
+    after
+        .arms
+        .iter()
+        .filter(|a| a.transit.buses_enter)
+        .filter_map(|arm| {
+            let key = arm_keys.get(&arm.uid)?;
+            let routes: Vec<&ArmRoute> = facts.routes.iter().filter(|r| r.from == *key && named(r)).collect();
+            let gives = gives(arm).filter(|_| !routes.is_empty())?;
+            Some(Arriving { arm, gives, routes })
+        })
+        .collect()
+}
+
+/// The claim of `kind` saying `key` of `arms`, each as `entry` says it, with the line that says where the routes come from.
+fn arms_claim<T>(kind: ClaimKind, key: &'static str, arms: Vec<Arriving<T>>, facts: &JunctionPlaceFacts, entry: impl Fn(Arg, T, Arg) -> Said) -> Claim {
+    let routes: Vec<&ArmRoute> = arms.iter().flat_map(|a| a.routes.iter().copied()).collect();
+    let names = |routes: &[&ArmRoute]| routes.iter().map(|r| (r.reference.clone(), r.agency.clone())).collect::<Vec<_>>();
+    let all = names(&routes);
+    let all: Vec<(&str, &str)> = all.iter().map(|(r, a)| (r.as_str(), a.as_str())).collect();
+    let count = arms.len() as i64;
+    let entries = arms.into_iter().map(|a| {
+        let own: Vec<(&str, &str)> = a.routes.iter().map(|r| (r.reference.as_str(), r.agency.as_str())).collect();
+        let named = route_names(&own, &all);
+        let count = named.len() as i64;
+        let list = named
+            .into_iter()
+            .rev()
+            .reduce(|rest, first| Said::new("claim-arm-routes-more").with("first", Arg::Said(Box::new(first))).with("rest", Arg::Said(Box::new(rest))));
+        let list = list.map_or_else(|| Arg::Text(String::new()), |said| Arg::Said(Box::new(said)));
+        let served = Said::new("claim-arm-routes").with("count", Arg::Num(count)).with("routes", list);
+        entry(Arg::Said(Box::new(a.arm.label.clone())), a.gives, Arg::Said(Box::new(served)))
+    });
+    let arms = listed(entries.collect()).map_or_else(|| Arg::Text(String::new()), |said| Arg::Said(Box::new(said)));
+    let said = Said::new(key).with("count", Arg::Num(count)).with("arms", arms);
+    let feeds: Vec<&str> = routes.iter().map(|r| r.feed.as_str()).collect();
+    let agencies: Vec<String> = routes.iter().map(|r| r.agency.clone()).collect();
+    let sources: Vec<_> = facts.sources.iter().filter(|s| feeds.contains(&s.feed.as_str())).cloned().collect();
+    let mut claim = judged(ClaimKey::of(kind), said, Vec::new(), &[]);
+    claim.source = Some(source_line(&agencies, &sources));
+    claim
+}
+
+/// Whether approach measure `approach` (an index into `APPROACHES`) is a queue jump; a bus gate is not.
+fn is_queue_jump(approach: usize) -> bool {
+    APPROACHES[approach].id.starts_with("queue-")
+}
+
 /// Whether arm `b` of Before is arm `a` of After: the same street, or the same uid on a junction that is no city's.
 fn paired(b: &ArmView, a: &ArmView) -> bool {
     if a.edge != 0 || b.edge != 0 { a.edge == b.edge } else { a.uid == b.uid }
@@ -82,7 +182,10 @@ fn fastest(corners: &[CornerView]) -> Arg {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::junction::model::Junction;
+    use crate::junction::model::plans::{DEFAULT_PLAN, DayType};
+    use crate::junction::model::transit::Mode;
+    use crate::junction::model::{Junction, PRIORITY, RULE_DEAD_END, junction_biked};
+    use crate::shared::place_facts::FeedDate;
     use crate::shared::testing::{en, fr};
 
     fn arm_of(j: &Junction, bearing: i32) -> u32 {
@@ -102,13 +205,13 @@ mod tests {
         let before = Junction::new(n);
         let mut j = Junction::new(n);
         edit(&mut j);
-        claims(&before.view(), &j.view())
+        claims(&before.view(), &j.view(), None, &BTreeMap::new())
     }
 
     #[test]
     fn an_unchanged_junction_offers_no_claims() {
         let j = Junction::new(0);
-        assert!(claims(&j.view(), &j.view()).is_empty());
+        assert!(claims(&j.view(), &j.view(), None, &BTreeMap::new()).is_empty());
     }
 
     #[test]
@@ -143,7 +246,7 @@ mod tests {
         assert!(before.set_crossing(arm, false));
         let mut j = before.clone();
         assert!(j.set_crossing(arm, true));
-        let c = claims(&before.view(), &j.view());
+        let c = claims(&before.view(), &j.view(), None, &BTreeMap::new());
         assert_eq!(kinds(&c), [ClaimKind::CrossingsAdded]);
         assert_eq!(en(&c[0].said), "One crossing added.");
         assert_eq!(fr(&c[0].said), "Une traversée ajoutée.");
@@ -197,7 +300,7 @@ mod tests {
         for x in &mut a.corners {
             x.uid += 50;
         }
-        let c = claims(&b, &a);
+        let c = claims(&b, &a, None, &BTreeMap::new());
         assert_eq!(kinds(&c), [ClaimKind::Crossing]);
         assert_eq!(c[0].key.arm, Some(arm + 50), "the key holds the design's arm");
     }
@@ -212,5 +315,199 @@ mod tests {
             assert!(j.set_control(crate::junction::model::ALL_WAY_STOP));
         });
         assert_eq!(kinds(&c), [ClaimKind::Crossing, ClaimKind::LongestStage, ClaimKind::Corners, ClaimKind::Control]);
+    }
+
+    // ---- what the design gives the buses that arrive (CLM-145) ----
+
+    fn key_of(uid: u32) -> String {
+        format!("w{uid}")
+    }
+
+    fn route(from: u32, reference: &str, agency: &str, feed: &str) -> ArmRoute {
+        ArmRoute { from: key_of(from), reference: reference.to_owned(), feed: feed.to_owned(), agency: agency.to_owned() }
+    }
+
+    fn facts(routes: Vec<ArmRoute>) -> JunctionPlaceFacts {
+        let feed = |feed: &str, date: &str| FeedDate { feed: feed.to_owned(), version: "v1".to_owned(), date: date.to_owned() };
+        JunctionPlaceFacts { sources: vec![feed("f-a", "2026-12-21"), feed("f-b", "2026-11-02")], routes }
+    }
+
+    /// The transit claims of `j` against `before`, with `facts`.
+    fn buses(before: &Junction, j: &Junction, facts: &JunctionPlaceFacts) -> Vec<Claim> {
+        let keys = j.current().arms.iter().map(|a| (a.uid, key_of(a.uid))).collect();
+        let mut c = claims(&before.view(), &j.view(), Some(facts), &keys);
+        c.retain(|c| matches!(c.key.kind, ClaimKind::SignalPriority | ClaimKind::QueueJump));
+        c
+    }
+
+    /// A signal with a bus lane on its north and east streets, as imported; its north and east streets.
+    fn signal() -> (Junction, u32, u32) {
+        let mut j = junction_biked();
+        let (n, e) = (arm_of(&j, 0), arm_of(&j, 90));
+        assert!(j.set_bus_lane(n, true) && j.set_bus_lane(e, true));
+        (j, n, e)
+    }
+
+    fn label(j: &Junction, uid: u32) -> String {
+        en(&j.view().arms.iter().find(|a| a.uid == uid).unwrap().label)
+    }
+
+    #[test]
+    fn priority_is_claimed_for_each_arm_a_route_arrives_by() {
+        let (before, n, e) = signal();
+        let mut j = before.clone();
+        assert!(j.set_transit_priority(n, Some(Mode::EarlyGreen)) && j.set_transit_priority(e, Some(Mode::Both)));
+        let f = facts(vec![route(n, "24", "STM", "f-a"), route(n, "55", "STM", "f-a"), route(e, "80", "STM", "f-a")]);
+        let c = buses(&before, &j, &f);
+        assert_eq!(kinds(&c), [ClaimKind::SignalPriority]);
+        assert_eq!((c[0].key.arm, c[0].meets.is_none(), c[0].rules.is_empty()), (None, true, true));
+        let (north, east) = (label(&j, n), label(&j, e));
+        assert_eq!(
+            en(&c[0].said),
+            format!("Signal priority for buses: {north}: early green (routes 24, 55); {east}: early green and green extension (route 80).")
+        );
+        let said = fr(&c[0].said);
+        assert!(said.starts_with("Priorité aux feux pour les autobus\u{a0}: "), "{said}");
+        assert!(said.contains(": vert hâtif (lignes 24, 55); "), "{said}");
+        assert!(said.ends_with(": vert hâtif et prolongation du vert (ligne 80)."), "{said}");
+        assert_eq!(en(c[0].source.as_ref().unwrap()), "STM, schedule of 2026-12-21", "only the feeds of the routes said");
+        // An extension alone is said as such.
+        assert!(j.set_transit_priority(n, Some(Mode::Extension)) && j.set_transit_priority(e, None));
+        let c = buses(&before, &j, &f);
+        assert_eq!(en(&c[0].said), format!("Signal priority for buses: {north}: green extension (routes 24, 55)."));
+    }
+
+    #[test]
+    fn an_arm_no_route_arrives_by_is_left_out() {
+        let (before, n, e) = signal();
+        let mut j = before.clone();
+        assert!(j.set_transit_priority(n, Some(Mode::Both)) && j.set_transit_priority(e, Some(Mode::Both)));
+        assert!(j.set_approach(n, 2) && j.set_approach(e, 2));
+        let c = buses(&before, &j, &facts(vec![route(e, "80", "STM", "f-a"), route(n, " ", "STM", "f-a")]));
+        assert_eq!(kinds(&c), [ClaimKind::SignalPriority, ClaimKind::QueueJump]);
+        for claim in &c {
+            let said = en(&claim.said);
+            assert!(said.contains(&label(&j, e)) && !said.contains(&label(&j, n)), "a route with no number is not named: {said}");
+        }
+        assert!(buses(&before, &j, &facts(Vec::new())).is_empty(), "no route, no claim");
+        let keys = BTreeMap::new();
+        assert!(claims(&before.view(), &j.view(), Some(&facts(vec![route(e, "80", "STM", "f-a")])), &keys).iter().all(|c| c.source.is_none()));
+        assert!(claims(&before.view(), &j.view(), None, &keys).iter().all(|c| c.source.is_none()), "no facts, no claim");
+    }
+
+    #[test]
+    fn a_number_under_two_agencies_is_named_with_its_agency() {
+        let (before, n, e) = signal();
+        let mut j = before.clone();
+        assert!(j.set_approach(n, 2) && j.set_approach(e, 2));
+        let f = facts(vec![route(n, "24", "STM", "f-a"), route(n, "24", "STM", "f-a"), route(e, "24", "RTL", "f-b")]);
+        let c = buses(&before, &j, &f);
+        let (north, east) = (label(&j, n), label(&j, e));
+        assert_eq!(en(&c[0].said), format!("Queue jumps for buses added: {north}: route 24 (STM); {east}: route 24 (RTL)."));
+        assert_eq!(en(c[0].source.as_ref().unwrap()), "RTL; STM, schedule of 2026-11-02; 2026-12-21");
+    }
+
+    #[test]
+    fn priority_without_a_signal_offers_nothing() {
+        let (before, n, _) = signal();
+        let mut j = before.clone();
+        assert!(j.set_transit_priority(n, Some(Mode::Both)));
+        let f = facts(vec![route(n, "24", "STM", "f-a")]);
+        assert_eq!(kinds(&buses(&before, &j, &f)), [ClaimKind::SignalPriority]);
+        assert!(j.set_control(PRIORITY));
+        assert!(buses(&before, &j, &f).is_empty());
+    }
+
+    #[test]
+    fn priority_the_editor_says_gives_nothing_is_not_claimed() {
+        let (before, n, _) = signal();
+        let f = facts(vec![route(n, "24", "STM", "f-a")]);
+        let mut j = before.clone();
+        assert!(j.set_transit_priority(n, Some(Mode::Both)));
+        // Kept with no transit left on the street.
+        let mut gone = j.clone();
+        assert!(gone.set_bus_lane(n, false));
+        assert!(buses(&before, &gone, &f).is_empty());
+        // Buses may not enter by a dead end.
+        let mut dead = j.clone();
+        assert!(dead.set_rule(n, RULE_DEAD_END));
+        assert!(buses(&before, &dead, &f).is_empty());
+        // Already given in Before: nothing gained.
+        assert!(buses(&j, &j, &f).is_empty());
+    }
+
+    #[test]
+    fn priority_is_only_what_every_plan_that_runs_gives() {
+        let (before, n, _) = signal();
+        let f = facts(vec![route(n, "24", "STM", "f-a")]);
+        let mut j = before.clone();
+        assert!(j.set_transit_priority(n, Some(Mode::Both)));
+        assert!(j.add_plan("Night"));
+        let night = j.current().plans[0].id;
+        j.view_plan(night);
+        assert!(j.set_transit_priority(n, Some(Mode::Extension)));
+        let north = label(&j, n);
+        // A plan no period runs changes nothing.
+        assert!(en(&buses(&before, &j, &f)[0].said).contains("early green and green extension"));
+        assert!(j.add_period(DayType::Weekday, 22 * 60, night));
+        let said = format!("Signal priority for buses: {north}: green extension (route 24).");
+        assert_eq!(en(&buses(&before, &j, &f)[0].said), said, "shown the night plan");
+        j.view_plan(DEFAULT_PLAN);
+        assert_eq!(en(&buses(&before, &j, &f)[0].said), said, "and the default: the plan shown changes no claim");
+        j.view_plan(night);
+        assert!(j.set_transit_priority(n, None));
+        assert!(buses(&before, &j, &f).is_empty());
+    }
+
+    #[test]
+    fn a_queue_jump_is_claimed_and_a_gate_is_not() {
+        let (before, n, e) = signal();
+        let f = facts(vec![route(n, "24", "STM", "f-a"), route(e, "80", "STM", "f-a")]);
+        let mut j = before.clone();
+        assert!(j.set_approach(n, 2) && j.set_approach(e, 4));
+        let c = buses(&before, &j, &f);
+        assert_eq!(kinds(&c), [ClaimKind::QueueJump]);
+        assert_eq!(en(&c[0].said), format!("Queue jump for buses added: {}: route 24.", label(&j, n)));
+        let said = fr(&c[0].said);
+        assert!(said.starts_with("Voie de dépassement de file ajoutée pour les autobus\u{a0}: "), "{said}");
+        assert!(said.ends_with("\u{a0}: ligne 24."), "{said}");
+        assert_eq!(en(c[0].source.as_ref().unwrap()), "STM, schedule of 2026-12-21");
+        // A queue jump in Before, of whatever kind, is not added again.
+        let had = j.clone();
+        assert!(j.set_approach(n, 3));
+        assert!(buses(&had, &j, &f).is_empty());
+    }
+
+    #[test]
+    fn a_queue_jump_the_editor_says_cannot_work_is_not_claimed() {
+        let mut before = junction_biked();
+        let n = arm_of(&before, 0);
+        let f = facts(vec![route(n, "24", "STM", "f-a")]);
+        let mut j = before.clone();
+        assert!(j.set_approach(n, 1));
+        let offset = j.view().arms.iter().find(|a| a.uid == n).unwrap().transit.problems.clone();
+        assert_eq!(offset.len(), 1, "no parking to offset it from");
+        assert!(buses(&before, &j, &f).is_empty());
+        // A virtual one needs a signal.
+        assert!(before.set_control(PRIORITY));
+        let mut j = before.clone();
+        assert!(j.set_approach(n, 3));
+        assert!(buses(&before, &j, &f).is_empty());
+        let mut j = before.clone();
+        assert!(j.set_approach(n, 2));
+        assert_eq!(kinds(&buses(&before, &j, &f)), [ClaimKind::QueueJump], "a curbside one needs none");
+        assert!(j.set_rule(n, RULE_DEAD_END));
+        assert!(buses(&before, &j, &f).is_empty(), "no bus enters by a dead end");
+    }
+
+    #[test]
+    fn the_simulations_bus_count_is_never_said() {
+        let (before, n, _) = signal();
+        let mut j = before.clone();
+        assert!(j.set_transit_priority(n, Some(Mode::Both)) && j.set_buses(n, 47));
+        let c = buses(&before, &j, &facts(vec![route(n, "24", "STM", "f-a")]));
+        for said in [en(&c[0].said), fr(&c[0].said)] {
+            assert!(!said.contains("47"), "{said}");
+        }
     }
 }

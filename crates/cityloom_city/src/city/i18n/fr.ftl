@@ -63,6 +63,7 @@ scenario-gone = Ce scénario n’existe plus : il a été supprimé ailleurs. La
 scenario-gone-edit = Ce scénario n’existe plus : il a été supprimé ailleurs, et votre dernière modification n’a donc pas été conservée. La référence est maintenant affichée.
 claim-text = { $text }
 claim-list-more = { $first }; { $rest }
+claim-route-agency = { $reference } ({ $agency })
 claim-meets = { $claim } Conforme à : { $sources }.
 claim-source-feed = { $agencies }, horaire du { $date }
 claim-source-date = Horaire du { $date }
