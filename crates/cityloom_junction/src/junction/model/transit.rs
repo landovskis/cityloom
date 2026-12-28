@@ -40,10 +40,13 @@
 //! Every figure here is a placeholder (synthetic, like the catalogue's rules and rates): the longest early green and
 //! extension, the default and the bound of the buses an hour.
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::junction::model::actuation::own_phase;
 use crate::junction::model::control::{self, Rule, Turn};
+use crate::junction::model::plans::{self, DayType};
 use crate::junction::model::signal::Plan;
 use crate::junction::model::{Arm, GREEN_MIN_S, Refusal, SIGNAL, State, bicycles, calls, in_force};
 
@@ -115,6 +118,27 @@ pub fn refusal(s: &State, region: usize, uid: u32) -> Option<Refusal> {
     }
     let Some(plan) = crate::junction::model::signal::plan(&s, region) else { return Some(Refusal::NotSignal) };
     own_phase(&plan, uid).is_none().then_some(Refusal::PriorityNoPhase)
+}
+
+/// The priority the buses of street `uid` are given whatever plan runs (CLM-16): what every plan the schedule runs gives,
+/// of those `refusal` finds can be given. The plan shown changes nothing of it.
+pub fn held_priority(s: &State, region: usize, uid: u32) -> Option<Mode> {
+    // each once: the view asks this of every arm
+    let running: BTreeSet<u32> = DayType::ALL.into_iter().flat_map(|day| s.schedule.periods(day)).map(|p| p.plan).collect();
+    let (early, extends) = running
+        .into_iter()
+        .map(|id| {
+            let planned = plans::applied(s, id);
+            let given = planned.arms.iter().find(|a| a.uid == uid).and_then(priority_of).filter(|_| refusal(&planned, region, uid).is_none());
+            given.map_or((false, false), |p| (p.mode.early_green(), p.mode.extends()))
+        })
+        .fold((true, true), |(early, extends), (e, x)| (early && e, extends && x));
+    match (early, extends) {
+        (true, true) => Some(Mode::Both),
+        (true, false) => Some(Mode::EarlyGreen),
+        (false, true) => Some(Mode::Extension),
+        (false, false) => None,
+    }
 }
 
 /// The seconds into the hour at which buses come on the approach of street `uid`, `rate` an hour: the hour is cut into

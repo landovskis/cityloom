@@ -39,6 +39,13 @@ fn claims_ride_the_sync_untouched_and_lock_older_builds_out() {
     assert_eq!(read(&record_sources(), &s, &street).as_ref(), Some(&body), "sent and received as kept");
     let doc: Value = serde_json::from_str(&memory.recall(FIRST_EDITS).unwrap()).unwrap();
     assert_eq!(doc["version"], json!(edits::CLAIMS_VERSION), "a build that does not know claims leaves the document alone");
+
+    let copy = json!({"street": {"sources": [{"feed": "f-a", "version": "v1", "date": "2026-12-21"}]}});
+    let body = stamped(json!({"ways": [1], "street": {}, "claims": {"chosen": [{"key": {"kind": "bus-lane"}}], "transit": copy}}));
+    assert!(write(&record_sources(), &s, &street, &body));
+    assert_eq!(read(&record_sources(), &s, &street).as_ref(), Some(&body), "the copy travels as kept");
+    let doc: Value = serde_json::from_str(&memory.recall(FIRST_EDITS).unwrap()).unwrap();
+    assert_eq!(doc["version"], json!(edits::TRANSIT_CLAIMS_VERSION), "a build that does not know transit claims leaves the document alone");
 }
 
 #[test]

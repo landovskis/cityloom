@@ -3,7 +3,7 @@
 
 use cityloom_streetsmodel::{Network, NodeId, RoadId};
 
-use super::import::kept;
+use super::import::laid_out;
 
 /// The network's ids of the city's places, the place of uid n at index n - 1.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -14,8 +14,8 @@ pub struct PlaceIds {
 
 /// The ids of the places of `City::from_network(network, …)`.
 pub fn place_ids(network: &Network) -> PlaceIds {
-    let kept = kept(network);
-    PlaceIds { roads: kept.roads.iter().map(|r| r.edge.id).collect(), nodes: kept.nodes.iter().map(|n| n.id).collect() }
+    let made_of = laid_out(network);
+    PlaceIds { roads: made_of.roads.iter().map(|r| r.edge.id).collect(), nodes: made_of.nodes.iter().map(|n| n.id).collect() }
 }
 
 impl PlaceIds {

@@ -1676,7 +1676,7 @@ mod tests {
 
     fn choice(note: &str) -> crate::shared::claims::Choice {
         use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
-        Choice { chosen: vec![Chosen { key: ClaimKey::of(ClaimKind::Walking), note: note.into() }] }
+        Choice { chosen: vec![Chosen { key: ClaimKey::of(ClaimKind::Walking), note: note.into() }], transit: None }
     }
 
     #[test]

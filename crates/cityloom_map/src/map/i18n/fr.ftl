@@ -329,6 +329,7 @@ map-report-place-before = Avant
 map-report-place-after = Après
 map-report-place-alt = { $which } : { $what }
 map-report-claim-checked = { $claim } ({ $figures })
+map-report-claim-source = { $claim } ({ $source })
 map-report-claim-note = { $claim } — { $note }
 map-report-place-omitted = Quelques petites marques ne sont pas dessinées dans cette figure.
 map-report-place-zones = Cette rue compte { $zones } zones. Les figures la montrent dessinée à sa première zone.

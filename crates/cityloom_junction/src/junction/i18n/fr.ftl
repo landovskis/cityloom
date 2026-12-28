@@ -1135,6 +1135,21 @@ claim-corners = { $count ->
    *[other] { $count } coins resserrés
 } : virage le plus rapide { $before } avant, { $after } après.
 claim-control = Contrôle : { $before } avant, { $after } après.
+claim-signal-priority = Priorité aux feux pour les autobus : { $arms }.
+claim-priority-arm = { $arm } : { $gives } ({ $served })
+claim-priority-early-green = vert hâtif
+claim-priority-extension = prolongation du vert
+claim-priority-both = vert hâtif et prolongation du vert
+claim-queue-jump = { $count ->
+    [one] Dépassement de file ajouté pour les autobus
+   *[other] Dépassements de file ajoutés pour les autobus
+} : { $arms }.
+claim-queue-arm = { $arm } : { $served }
+claim-arm-routes = { $count ->
+    [one] ligne
+   *[other] lignes
+} { $routes }
+claim-arm-routes-more = { $first }, { $rest }
 
 # The eye-level view of the junction (CLM-118): what a person on one of its corners sees across a crossing.
 eye-jn-title = La jonction vue d’un coin

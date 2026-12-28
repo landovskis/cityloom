@@ -139,7 +139,9 @@ fn open_street_with_store(ports: shared::ports::Ports, edge: u32) -> Option<(str
     let shell = shell_ports_over(&root, i18n.clone());
     let areas = restriction::on_street::HeldAreas::holding(&ports, &store, edge);
     let binding = city::binding::CityBinding::street(store.clone(), edge);
-    let vm = street::StreetVm::new(ports, i18n, editor, Some(std::rc::Rc::new(binding)), std::rc::Rc::new(areas));
+    let transit = transit::PlaceOnCity::street(&store, edge);
+    transit_facts(ports.clone(), i18n.clone(), store.area().clone(), transit.taker());
+    let vm = street::StreetVm::with_transit(ports, i18n, editor, Some(std::rc::Rc::new(binding)), std::rc::Rc::new(areas), std::rc::Rc::new(transit));
     vm.watch_sync();
     Some((street::Sheet::new(vm, ends, shell::tray::chosen_tab(), shell), store))
 }
@@ -222,7 +224,9 @@ fn open_junction_with_store(ports: shared::ports::Ports, node: u32) -> Option<(j
     let i18n = i18n_browser(&ports);
     let shell = shell_ports_over(&root, i18n.clone());
     let binding = city::binding::CityBinding::junction(store.clone(), node);
-    let vm = junction::JunctionVm::new(ports, i18n, junction, Some(std::rc::Rc::new(binding)));
+    let transit = transit::PlaceOnCity::junction(&store, node);
+    transit_facts(ports.clone(), i18n.clone(), store.area().clone(), transit.taker());
+    let vm = junction::JunctionVm::with_transit(ports, i18n, junction, Some(std::rc::Rc::new(binding)), std::rc::Rc::new(transit));
     vm.watch_sync();
     Some((junction::Editor::new(vm, shell::tray::chosen_tab(), shell), store))
 }
@@ -471,25 +475,37 @@ impl map::MapTransit for TransitOnMap {
 /// margin of the metro tiles (`[margin]` of `cities/`) is as wide.
 const TILE_MARGIN_M: f64 = 500.0;
 
-/// Makes the transit facts of `area`, whose roads are kept already (`prepare_city`), asks the server for newer ones and
-/// hands them to `made`. An area with no date is asked by the tiles of the metro index its box, `TILE_MARGIN_M` wider,
-/// touches, so they are made once the index has come, or has failed to (then only those kept are shown); a dated one
-/// needs no index.
+/// Makes the transit facts of `area` for the map page's notice and layer (`transit_facts`) and hands them to `made`.
 fn transit_notice(
     ports: shared::ports::Ports,
     i18n: std::rc::Rc<shared::i18n::I18n>,
     area: shared::area::Area,
     made: impl FnOnce(std::rc::Rc<dyn map::MapTransit>) + 'static,
 ) {
+    let store = city::store::CityStore::for_area(ports.storage.clone(), area.clone());
+    transit_facts(ports, i18n, area, move |facts| {
+        let ids = city::ids::place_ids(&store.network().unwrap_or_default());
+        made(std::rc::Rc::new(TransitOnMap { facts, ids }));
+    });
+}
+
+/// Makes the transit facts of `area`, whose roads are kept already (`prepare_city`), asks the server for newer ones and
+/// hands them to `made`. An area with no date is asked by the tiles of the metro index its box, `TILE_MARGIN_M` wider,
+/// touches, so they are made once the index has come, or has failed to (then only those kept are shown); a dated one
+/// needs no index.
+fn transit_facts(
+    ports: shared::ports::Ports,
+    i18n: std::rc::Rc<shared::i18n::I18n>,
+    area: shared::area::Area,
+    made: impl FnOnce(transit::TransitVm) + 'static,
+) {
     let (dir, dated) = (shared::area::tiles_of(&area), area.data.is_some());
     let bounds = shared::area::Bounds::around(area.lat, area.lon, shared::area::HALF_M + TILE_MARGIN_M);
     let fetcher = ports.fetcher.clone();
     let make = move |tiles: Vec<String>| {
-        let network = city::store::CityStore::for_area(ports.storage.clone(), area.clone()).network().unwrap_or_default();
-        let ids = city::ids::place_ids(&network);
-        let facts = transit::TransitVm::new(ports, area, tiles, i18n);
-        facts.refresh();
-        made(std::rc::Rc::new(TransitOnMap { facts, ids }));
+        let vm = transit::TransitVm::new(ports, area, tiles, i18n);
+        vm.refresh();
+        made(vm);
     };
     if dated {
         return make(Vec::new());
