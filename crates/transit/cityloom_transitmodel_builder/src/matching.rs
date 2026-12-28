@@ -432,12 +432,12 @@ struct Run {
 }
 
 impl Run {
-    /// The step the run makes; `left` when the path goes on from it through a junction.
-    fn step(self, streets: &Streets, turn: Option<Turn>, left: bool) -> Step {
+    /// The step the run makes; `goes_on` when the path goes on from it through a junction.
+    fn step(self, streets: &Streets, turn: Option<Turn>, goes_on: bool) -> Step {
         let (track, forward) = self.way;
         let t = &streets.tracks[track];
         let from = if self.entered.is_some() { 0.0 } else { self.least };
-        let to = if left { t.length() } else { self.most };
+        let to = if goes_on { t.length() } else { self.most };
         let (from, to) = if forward { (from, to) } else { (t.length() - to, t.length() - from) };
         let (start, end) = t.own(true);
         Step {
@@ -807,8 +807,8 @@ impl Streets {
         let ways: Vec<(Way, bool)> = runs.iter().map(|run| (run.way, run.entered.is_some())).collect();
         let turns: Vec<Option<Turn>> =
             (0..ways.len()).map(|i| ways[i].1.then(|| turn(self.direction(&ways, i - 1, false), self.direction(&ways, i, true)))).collect();
-        let left = (0..ways.len()).map(|i| ways.get(i + 1).is_some_and(|next| next.1));
-        runs.into_iter().zip(turns).zip(left).map(|((run, turn), left)| run.step(self, turn, left)).collect()
+        let goes_on = (0..ways.len()).map(|i| ways.get(i + 1).is_some_and(|next| next.1));
+        runs.into_iter().zip(turns).zip(goes_on).map(|((run, turn), goes_on)| run.step(self, turn, goes_on)).collect()
     }
 
     /// The direction the path travels run `i` at the junction it leaves it by, or, `leaving`, at the one it came to it

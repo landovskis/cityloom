@@ -170,7 +170,7 @@ impl Found {
 
     /// Counts a route's departures on each street it runs, each way.
     fn add_route(&mut self, source: u32, network: &TransitNetwork, route: &Route, coverings: &Coverings<'_>) -> bool {
-        for (&(road, forward), coverings) in coverings {
+        for (&(road, forward), on_way) in coverings {
             let facts = self.streets.entry(road).or_default().routes.entry((source, route.id.clone())).or_insert_with(|| RouteFacts {
                 source,
                 id: route.id.clone(),
@@ -181,7 +181,7 @@ impl Found {
                 backward: None,
             });
             let counts = if forward { &mut facts.forward } else { &mut facts.backward };
-            *counts = Some(passing(coverings, network.seasons.len()));
+            *counts = Some(passing(on_way, network.seasons.len()));
         }
         !coverings.is_empty()
     }
