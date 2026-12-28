@@ -14,6 +14,12 @@ pub use facts::{
 };
 pub use schedule::{Agency, DayKind, Headway, Period, Route, SampledDates, Season, ServiceDay, ServicePattern, Stop, Timing, TransitNetwork, Trip, Weekly};
 
+/// A road whose own line is shorter than this says nothing of the way it runs: it is a remnant of cutting back from its
+/// junctions, and its line may run across the way of travel. The worker's matcher and the editor's join both go by it.
+pub const MIN_HEADING_M: f64 = 5.0;
+/// Two junctions no farther apart than this are one crossing, split in two.
+pub const SAME_CROSSING_M: f64 = 15.0;
+
 /// A chosen feed: its Transitland feed id and the agency's download address.
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 pub struct Feed {

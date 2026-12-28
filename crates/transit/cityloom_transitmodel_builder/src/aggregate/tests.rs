@@ -218,6 +218,43 @@ fn a_pattern_that_only_reaches_into_a_street_is_counted_on_it() {
     assert_eq!(street(&facts, WEST).routes[0].backward, counts(1, 0));
 }
 
+/// The western street's departures eastward.
+fn on_the_west(patterns: Vec<ServicePattern>) -> Option<Vec<[u32; 6]>> {
+    street(&facts(patterns), WEST).routes[0].forward.clone()
+}
+
+#[test]
+fn a_part_shorter_than_what_only_meets_is_still_counted() {
+    let once = [(at(7, 0), EVERY_MINUTE)];
+    let short = || pattern("10:0:0", &[(50.0, 200.0), (56.0, 200.0)], &["a"], &once);
+    assert_eq!(on_the_west(vec![short()]), counts(1, 0));
+    // and summed with what runs past its middle
+    assert_eq!(on_the_west(vec![short(), pattern("10:0:1", EASTBOUND, &["a", "c"], &once)]), counts(2, 0));
+}
+
+#[test]
+fn a_pattern_that_runs_part_of_a_street_twice_is_counted_there_once() {
+    // east to 100 m, back to 50 m, and east again
+    let shape = [(0.0, 200.0), (100.0, 200.0), (50.0, 200.0), (400.0, 200.0)];
+    assert_eq!(on_the_west(vec![pattern("10:0:0", &shape, &["a", "c"], &[(at(7, 0), EVERY_MINUTE)])]), counts(1, 0));
+}
+
+#[test]
+fn each_season_takes_its_own_busiest_point() {
+    // two short workings that do not meet, the one that arrives busier in the first season and the other in the second
+    let working = |id: &str, shape: &[(f64, f64)], morning: [u32; 2]| {
+        let mut p = pattern(id, shape, &["a"], &[(at(7, 0), EVERY_MINUTE)]);
+        p.departures = morning.map(|n| [n, 0, 0, 0, 0, 0]).to_vec();
+        p
+    };
+    let mut two =
+        schedule("f-one", vec![working("10:0:0", &[(0.0, 200.0), (60.0, 200.0)], [5, 1]), working("10:0:1", &[(130.0, 200.0), (400.0, 200.0)], [2, 7])]);
+    let season = two.network.seasons[0];
+    two.network.seasons.push(season);
+    let facts = facts_of(None, &BusRoutes::default(), &[two]);
+    assert_eq!(street(&facts, WEST).routes[0].forward, Some(vec![[5, 0, 0, 0, 0, 0], [7, 0, 0, 0, 0, 0]]));
+}
+
 #[test]
 fn travel_time_interpolates_between_timed_stops() {
     let facts_ = facts(both_ways());

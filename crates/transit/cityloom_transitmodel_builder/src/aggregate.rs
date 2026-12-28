@@ -99,7 +99,7 @@ fn cover<'a>(coverings: &mut Coverings<'a>, ground: &Ground, pattern: &'a Servic
         let Some(road) = ground.street(step.road) else { continue };
         // a part that ends inside the street is drawn in, so that patterns which only meet there are not summed
         let (from, to) = step.span_m;
-        let inner_from = if from > 0.0 { from + MEET_M / 2.0 } else { from };
+        let inner_from = if from > SAME_END_M { from + MEET_M / 2.0 } else { from };
         let inner_to = if to < road.length_m() - SAME_END_M { to - MEET_M / 2.0 } else { to };
         let part = if inner_from <= inner_to { (inner_from, inner_to) } else { ((from + to) / 2.0, (from + to) / 2.0) };
         run.entry((step.road, step.forward)).or_default().push(part);
