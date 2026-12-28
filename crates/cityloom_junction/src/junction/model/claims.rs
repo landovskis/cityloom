@@ -333,7 +333,7 @@ mod tests {
     }
 
     /// The transit claims of `j` against `before`, with `facts`.
-    fn buses(before: &Junction, j: &Junction, facts: &JunctionPlaceFacts) -> Vec<Claim> {
+    fn transit_claims_of(before: &Junction, j: &Junction, facts: &JunctionPlaceFacts) -> Vec<Claim> {
         let keys = j.current().arms.iter().map(|a| (a.uid, key_of(a.uid))).collect();
         let mut c = claims(&before.view(), &j.view(), Some(facts), &keys);
         c.retain(|c| matches!(c.key.kind, ClaimKind::SignalPriority | ClaimKind::QueueJump));
@@ -358,7 +358,7 @@ mod tests {
         let mut j = before.clone();
         assert!(j.set_transit_priority(n, Some(Mode::EarlyGreen)) && j.set_transit_priority(e, Some(Mode::Both)));
         let f = facts(vec![route(n, "24", "STM", "f-a"), route(n, "55", "STM", "f-a"), route(e, "80", "STM", "f-a")]);
-        let c = buses(&before, &j, &f);
+        let c = transit_claims_of(&before, &j, &f);
         assert_eq!(kinds(&c), [ClaimKind::SignalPriority]);
         assert_eq!((c[0].key.arm, c[0].meets.is_none(), c[0].rules.is_empty()), (None, true, true));
         let (north, east) = (label(&j, n), label(&j, e));
@@ -373,7 +373,7 @@ mod tests {
         assert_eq!(en(c[0].source.as_ref().unwrap()), "STM, schedule of 2026-12-21", "only the feeds of the routes said");
         // An extension alone is said as such.
         assert!(j.set_transit_priority(n, Some(Mode::Extension)) && j.set_transit_priority(e, None));
-        let c = buses(&before, &j, &f);
+        let c = transit_claims_of(&before, &j, &f);
         assert_eq!(en(&c[0].said), format!("Signal priority for buses: {north}: green extension (routes 24, 55)."));
     }
 
@@ -383,13 +383,13 @@ mod tests {
         let mut j = before.clone();
         assert!(j.set_transit_priority(n, Some(Mode::Both)) && j.set_transit_priority(e, Some(Mode::Both)));
         assert!(j.set_approach(n, 2) && j.set_approach(e, 2));
-        let c = buses(&before, &j, &facts(vec![route(e, "80", "STM", "f-a"), route(n, " ", "STM", "f-a")]));
+        let c = transit_claims_of(&before, &j, &facts(vec![route(e, "80", "STM", "f-a"), route(n, " ", "STM", "f-a")]));
         assert_eq!(kinds(&c), [ClaimKind::SignalPriority, ClaimKind::QueueJump]);
         for claim in &c {
             let said = en(&claim.said);
             assert!(said.contains(&label(&j, e)) && !said.contains(&label(&j, n)), "a route with no number is not named: {said}");
         }
-        assert!(buses(&before, &j, &facts(Vec::new())).is_empty(), "no route, no claim");
+        assert!(transit_claims_of(&before, &j, &facts(Vec::new())).is_empty(), "no route, no claim");
         let keys = BTreeMap::new();
         assert!(claims(&before.view(), &j.view(), Some(&facts(vec![route(e, "80", "STM", "f-a")])), &keys).iter().all(|c| c.source.is_none()));
         assert!(claims(&before.view(), &j.view(), None, &keys).iter().all(|c| c.source.is_none()), "no facts, no claim");
@@ -401,7 +401,7 @@ mod tests {
         let mut j = before.clone();
         assert!(j.set_approach(n, 2) && j.set_approach(e, 2));
         let f = facts(vec![route(n, "24", "STM", "f-a"), route(n, "24", "STM", "f-a"), route(e, "24", "RTL", "f-b")]);
-        let c = buses(&before, &j, &f);
+        let c = transit_claims_of(&before, &j, &f);
         let (north, east) = (label(&j, n), label(&j, e));
         assert_eq!(en(&c[0].said), format!("Queue jumps for buses added: {north}: route 24 (STM); {east}: route 24 (RTL)."));
         assert_eq!(en(c[0].source.as_ref().unwrap()), "RTL; STM, schedule of 2026-11-02; 2026-12-21");
@@ -413,9 +413,9 @@ mod tests {
         let mut j = before.clone();
         assert!(j.set_transit_priority(n, Some(Mode::Both)));
         let f = facts(vec![route(n, "24", "STM", "f-a")]);
-        assert_eq!(kinds(&buses(&before, &j, &f)), [ClaimKind::SignalPriority]);
+        assert_eq!(kinds(&transit_claims_of(&before, &j, &f)), [ClaimKind::SignalPriority]);
         assert!(j.set_control(PRIORITY));
-        assert!(buses(&before, &j, &f).is_empty());
+        assert!(transit_claims_of(&before, &j, &f).is_empty());
     }
 
     #[test]
@@ -427,13 +427,13 @@ mod tests {
         // Kept with no transit left on the street.
         let mut gone = j.clone();
         assert!(gone.set_bus_lane(n, false));
-        assert!(buses(&before, &gone, &f).is_empty());
+        assert!(transit_claims_of(&before, &gone, &f).is_empty());
         // Buses may not enter by a dead end.
         let mut dead = j.clone();
         assert!(dead.set_rule(n, RULE_DEAD_END));
-        assert!(buses(&before, &dead, &f).is_empty());
+        assert!(transit_claims_of(&before, &dead, &f).is_empty());
         // Already given in Before: nothing gained.
-        assert!(buses(&j, &j, &f).is_empty());
+        assert!(transit_claims_of(&j, &j, &f).is_empty());
     }
 
     #[test]
@@ -448,15 +448,15 @@ mod tests {
         assert!(j.set_transit_priority(n, Some(Mode::Extension)));
         let north = label(&j, n);
         // A plan no period runs changes nothing.
-        assert!(en(&buses(&before, &j, &f)[0].said).contains("early green and green extension"));
+        assert!(en(&transit_claims_of(&before, &j, &f)[0].said).contains("early green and green extension"));
         assert!(j.add_period(DayType::Weekday, 22 * 60, night));
         let said = format!("Signal priority for buses: {north}: green extension (route 24).");
-        assert_eq!(en(&buses(&before, &j, &f)[0].said), said, "shown the night plan");
+        assert_eq!(en(&transit_claims_of(&before, &j, &f)[0].said), said, "shown the night plan");
         j.view_plan(DEFAULT_PLAN);
-        assert_eq!(en(&buses(&before, &j, &f)[0].said), said, "and the default: the plan shown changes no claim");
+        assert_eq!(en(&transit_claims_of(&before, &j, &f)[0].said), said, "and the default: the plan shown changes no claim");
         j.view_plan(night);
         assert!(j.set_transit_priority(n, None));
-        assert!(buses(&before, &j, &f).is_empty());
+        assert!(transit_claims_of(&before, &j, &f).is_empty());
     }
 
     #[test]
@@ -465,7 +465,7 @@ mod tests {
         let f = facts(vec![route(n, "24", "STM", "f-a"), route(e, "80", "STM", "f-a")]);
         let mut j = before.clone();
         assert!(j.set_approach(n, 2) && j.set_approach(e, 4));
-        let c = buses(&before, &j, &f);
+        let c = transit_claims_of(&before, &j, &f);
         assert_eq!(kinds(&c), [ClaimKind::QueueJump]);
         assert_eq!(en(&c[0].said), format!("Queue jump for buses added: {}: route 24.", label(&j, n)));
         let said = fr(&c[0].said);
@@ -475,7 +475,7 @@ mod tests {
         // A queue jump in Before, of whatever kind, is not added again.
         let had = j.clone();
         assert!(j.set_approach(n, 3));
-        assert!(buses(&had, &j, &f).is_empty());
+        assert!(transit_claims_of(&had, &j, &f).is_empty());
     }
 
     #[test]
@@ -487,17 +487,17 @@ mod tests {
         assert!(j.set_approach(n, 1));
         let offset = j.view().arms.iter().find(|a| a.uid == n).unwrap().transit.problems.clone();
         assert_eq!(offset.len(), 1, "no parking to offset it from");
-        assert!(buses(&before, &j, &f).is_empty());
+        assert!(transit_claims_of(&before, &j, &f).is_empty());
         // A virtual one needs a signal.
         assert!(before.set_control(PRIORITY));
         let mut j = before.clone();
         assert!(j.set_approach(n, 3));
-        assert!(buses(&before, &j, &f).is_empty());
+        assert!(transit_claims_of(&before, &j, &f).is_empty());
         let mut j = before.clone();
         assert!(j.set_approach(n, 2));
-        assert_eq!(kinds(&buses(&before, &j, &f)), [ClaimKind::QueueJump], "a curbside one needs none");
+        assert_eq!(kinds(&transit_claims_of(&before, &j, &f)), [ClaimKind::QueueJump], "a curbside one needs none");
         assert!(j.set_rule(n, RULE_DEAD_END));
-        assert!(buses(&before, &j, &f).is_empty(), "no bus enters by a dead end");
+        assert!(transit_claims_of(&before, &j, &f).is_empty(), "no bus enters by a dead end");
     }
 
     #[test]
@@ -505,9 +505,37 @@ mod tests {
         let (before, n, _) = signal();
         let mut j = before.clone();
         assert!(j.set_transit_priority(n, Some(Mode::Both)) && j.set_buses(n, 47));
-        let c = buses(&before, &j, &facts(vec![route(n, "24", "STM", "f-a")]));
+        let c = transit_claims_of(&before, &j, &facts(vec![route(n, "24", "STM", "f-a")]));
         for said in [en(&c[0].said), fr(&c[0].said)] {
             assert!(!said.contains("47"), "{said}");
         }
+    }
+
+    #[test]
+    fn a_virtual_queue_jump_at_a_signal_is_claimed() {
+        let (before, n, _) = signal();
+        let mut j = before.clone();
+        assert!(j.set_approach(n, 3));
+        assert_eq!(kinds(&transit_claims_of(&before, &j, &facts(vec![route(n, "24", "STM", "f-a")]))), [ClaimKind::QueueJump]);
+    }
+
+    #[test]
+    fn priority_that_only_adds_to_what_before_had_is_claimed_and_a_loss_is_not() {
+        let (mut before, n, _) = signal();
+        assert!(before.set_transit_priority(n, Some(Mode::EarlyGreen)));
+        let f = facts(vec![route(n, "24", "STM", "f-a")]);
+        let mut j = before.clone();
+        assert!(j.set_transit_priority(n, Some(Mode::Both)));
+        let said = format!("Signal priority for buses: {}: early green and green extension (route 24).", label(&j, n));
+        assert_eq!(en(&transit_claims_of(&before, &j, &f)[0].said), said);
+        assert!(transit_claims_of(&j, &before, &f).is_empty(), "an extension taken away is no gain");
+    }
+
+    #[test]
+    fn a_route_whose_feed_has_no_date_is_not_named() {
+        let (before, n, _) = signal();
+        let mut j = before.clone();
+        assert!(j.set_approach(n, 2));
+        assert!(transit_claims_of(&before, &j, &facts(vec![route(n, "24", "STM", "f-unknown")])).is_empty());
     }
 }
