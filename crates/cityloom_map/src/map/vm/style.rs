@@ -1356,6 +1356,9 @@ mod tests {
     fn each_band_is_wider_than_the_one_before_and_unknown_is_dashed() {
         let bands = ["under5", "from5", "from10", "from20"];
         let (line, casing) = (transit_layer("transit-line-light"), transit_layer("transit-casing-light"));
+        for (part, light) in [("line", &line), ("casing", &casing)] {
+            assert_eq!(transit_layer(&format!("transit-{part}-dark"))["paint"]["line-width"], light["paint"]["line-width"], "the same on both themes");
+        }
         let widths: Vec<f64> = bands.iter().map(|b| of_band(&line["paint"]["line-width"], b)).collect();
         assert!(widths.windows(2).all(|w| w[0] < w[1]), "{widths:?}");
         for band in bands.into_iter().chain(["unknown"]) {
@@ -1392,6 +1395,9 @@ mod tests {
                     assert!(seen >= 3.0, "WCAG 1.4.11: {colour} on {under} ({theme}): {seen:.2}");
                 }
             }
+            // the busier the street, the further its colour is from the ground
+            let from_ground: Vec<f64> = colours[..4].iter().map(|c| contrast(c, &land)).collect();
+            assert!(from_ground.windows(2).all(|w| w[0] < w[1]), "{theme}: {from_ground:?}");
             colours.sort();
             colours.dedup();
             assert_eq!(colours.len(), 5, "{theme}: each its own colour");

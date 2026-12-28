@@ -979,6 +979,22 @@ mod tests {
     }
 
     #[test]
+    fn each_street_with_a_line_gets_its_own_band_and_one_without_is_not_drawn() {
+        let mut v = City::from_network(&bent_road(), "Bendville").view(0);
+        let p = projection(&v);
+        for uid in [2, 3] {
+            let mut another = City::from_network(&bent_road(), "Bendville").view(0).edges.remove(0);
+            another.uid = uid;
+            v.edges.push(another);
+        }
+        // given in another order than the city holds them
+        let fc = parse(&transit(&v, &p, &[(3, Line::Unknown), (1, Line::Band(Band::From20))]));
+        let sent: Vec<(&str, &str)> =
+            fc["features"].as_array().unwrap().iter().map(|f| (f["properties"]["hot"].as_str().unwrap(), f["properties"]["band"].as_str().unwrap())).collect();
+        assert_eq!(sent, [("s-1", "from20"), ("s-3", "unknown")]);
+    }
+
+    #[test]
     fn a_street_is_a_line_along_its_centreline_with_the_place_it_opens_and_how_it_stands() {
         let v = City::from_network(&bent_road(), "Bendville").view(0);
         let p = projection(&v);
