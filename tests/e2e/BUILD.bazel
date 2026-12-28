@@ -6,6 +6,47 @@ load("@npm//tests/e2e:prettier/package_json.bzl", prettier_bin = "bin")
 
 npm_link_all_packages(name = "node_modules")
 
+_IMPORTER = "//crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder"
+
+# The extracts of fixtures/ that the specs draw.
+_FIXTURES = [
+    "plateau",
+    "turbo",
+    "open-ends",
+    "bus-route",
+]
+
+# The network of each, as `just e2e-fixtures`.
+genrule(
+    name = "fixtures",
+    srcs = ["fixtures/%s.osm.pbf" % name for name in _FIXTURES],
+    outs = ["fixtures/generated/%s.json" % name for name in _FIXTURES],
+    cmd = "for name in %s; do $(execpath %s) fixture %s/fixtures/$$name.osm.pbf $(RULEDIR)/fixtures/generated/$$name.json; done" % (
+        " ".join(_FIXTURES),
+        _IMPORTER,
+        package_name(),
+    ),
+    tools = [_IMPORTER],
+    visibility = ["//visibility:public"],
+)
+
+# The Plateau packed as the archive that the server of the E2E tier unpacks. The folder it packs from is left in the
+# action's sandbox, which Bazel discards.
+genrule(
+    name = "archive",
+    srcs = ["fixtures/generated/plateau.json"],
+    outs = ["e2e-archive/areas/plateau.citymodel"],
+    cmd = """
+metro=$(@D)/metro-in
+mkdir -p $$metro
+cp $< $$metro/0_0.json
+printf '{"lon0":-73.6078,"lat0":45.5161,"dlon":0.0257,"dlat":0.018,"tiles":["0_0"]}\\n' > $$metro/index.json
+$(execpath %s) pack --metro $$metro --out $@ --area plateau --source plateau.osm.pbf --created 0
+""" % _IMPORTER,
+    tools = [_IMPORTER],
+    visibility = ["//visibility:public"],
+)
+
 # `bazel run //tests/e2e:playwright -- <args>`.
 playwright_bin.playwright_binary(name = "playwright")
 
