@@ -359,7 +359,8 @@ test.describe("the rail of the editor's categories", () => {
 
   test("keeps nothing back when a link is opened elsewhere", async ({ page }) => {
     await openMap(page);
-    for (const modifier of ["Meta", "Shift"] as const) {
+    // the press that opens a tab is Meta on a Mac and Control elsewhere
+    for (const modifier of ["ControlOrMeta", "Shift"] as const) {
       const opened = page.context().waitForEvent("page");
       await railLink(page, "transit").click({ modifiers: [modifier] });
       await (await opened).close();
