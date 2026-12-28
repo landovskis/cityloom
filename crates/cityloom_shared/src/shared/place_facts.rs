@@ -177,6 +177,9 @@ mod tests {
         assert!(!TransitCopy { street: Some(no_source), junction: None }.has_feed_figures());
         let street = StreetPlaceFacts { sources: sources.clone(), routes, ..Default::default() };
         assert!(TransitCopy { street: Some(street), junction: None }.has_feed_figures());
+        let routes = vec![PlaceRoute::default(), PlaceRoute { feed: Some("f-a".to_owned()), ..Default::default() }];
+        let mixed = StreetPlaceFacts { sources: sources.clone(), routes, ..Default::default() };
+        assert!(TransitCopy { street: Some(mixed), junction: None }.has_feed_figures());
         let junction = JunctionPlaceFacts { sources, routes: vec![ArmRoute::default()] };
         assert!(TransitCopy { street: None, junction: Some(junction) }.has_feed_figures());
     }
@@ -220,6 +223,32 @@ mod tests {
         let copy = street_copy(vec![feed("f-a", "v1", "2026-10-01"), feed("f-b", "v7", "2026-09-01")]);
         let current = street_copy(vec![feed("f-a", "v2", "2026-12-01"), feed("f-b", "v8", "2026-11-01")]);
         assert_eq!(copy.replaced_by(&current), Some((Some("2026-09-01".to_owned()), Some("2026-11-01".to_owned()))));
+    }
+
+    /// A design keeps this, so a change of it is a change of the saved format.
+    #[test]
+    fn a_filled_copy_keeps_its_json() {
+        let street = StreetPlaceFacts {
+            sources: vec![feed("f-a", "v1", "2026-10-01")],
+            routes: vec![PlaceRoute {
+                id: "r1".to_owned(),
+                reference: "24".to_owned(),
+                agency: "Example Transit".to_owned(),
+                feed: Some("f-a".to_owned()),
+                forward: true,
+                backward: true,
+                hourly: Some(([1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 12])),
+            }],
+            stops: vec![PlaceStop { feed: "f-a".to_owned(), forward: true, along_mm: 1500, routes: vec!["r1".to_owned()] }],
+        };
+        let junction = JunctionPlaceFacts {
+            sources: vec![feed("f-b", "v7", "2026-09-01")],
+            routes: vec![ArmRoute { from: "w101".to_owned(), reference: "55".to_owned(), feed: "f-b".to_owned(), agency: "Other Transit".to_owned() }],
+        };
+        let copy = TransitCopy { street: Some(street), junction: Some(junction) };
+        let json = r#"{"street":{"sources":[{"feed":"f-a","version":"v1","date":"2026-10-01"}],"routes":[{"id":"r1","reference":"24","agency":"Example Transit","feed":"f-a","forward":true,"backward":true,"hourly":[[1,2,3,4,5,6],[7,8,9,10,11,12]]}],"stops":[{"feed":"f-a","forward":true,"along_mm":1500,"routes":["r1"]}]},"junction":{"sources":[{"feed":"f-b","version":"v7","date":"2026-09-01"}],"routes":[{"from":"w101","reference":"55","feed":"f-b","agency":"Other Transit"}]}}"#;
+        assert_eq!(serde_json::to_string(&copy).unwrap(), json);
+        assert_eq!(serde_json::from_str::<TransitCopy>(json).unwrap(), copy);
     }
 
     #[test]
