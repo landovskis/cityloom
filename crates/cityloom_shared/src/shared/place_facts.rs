@@ -141,13 +141,7 @@ impl FakeTransit {
         FakeTransit { facts: leptos::prelude::ArcRwSignal::new(facts), confirmed: leptos::prelude::ArcRwSignal::new(true) }
     }
 
-    /// Facts kept on the device, which the server has not answered for.
-    pub fn kept(facts: Option<TransitCopy>) -> FakeTransit {
-        let fake = FakeTransit::holding(facts);
-        fake.confirm(false);
-        fake
-    }
-
+    /// Whether the server has answered for the facts; it has unless a test says otherwise.
     pub fn confirm(&self, confirmed: bool) {
         leptos::prelude::Set::set(&self.confirmed, confirmed);
     }

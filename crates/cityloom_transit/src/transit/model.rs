@@ -376,20 +376,24 @@ pub fn share_along(road: &Road, at: (f64, f64)) -> f64 {
 
 /// Whether `at` lies past either end of `road`, as a stop of the stored street beyond where the road is cut does.
 pub fn past_an_end(road: &Road, at: (f64, f64)) -> bool {
+    // a road that ends where it starts has no end to be past
+    if road.edge.from == road.edge.to {
+        return false;
+    }
     let line: Vec<Xy> = road.points.iter().map(|p| (p.x_m(), p.y_m())).collect();
     let Some(found) = nearest(&line, at) else { return false };
-    // how far `at` is from `end` along the way from `inner` to it, whatever it is to the side
-    let past = |end: Xy, inner: Xy| {
+    // the nearest point of the line is one of its ends
+    found.along <= 0.0 && past_the_first(line.iter().copied(), at) || found.along >= length(&line) && past_the_first(line.iter().rev().copied(), at)
+}
+
+/// Whether `at` is further than `PAST_END_M` past the first of `points`, along the way to it from the next point
+/// apart from it, whatever it is to the side.
+fn past_the_first(mut points: impl Iterator<Item = Xy>, at: Xy) -> bool {
+    let Some(end) = points.next() else { return false };
+    points.find(|&p| p != end).is_some_and(|inner| {
         let (dx, dy) = (end.0 - inner.0, end.1 - inner.1);
         ((at.0 - end.0) * dx + (at.1 - end.1) * dy) / dx.hypot(dy) > PAST_END_M
-    };
-    // the nearest point of the line is one of its ends, and the segment there has a length to give its direction
-    let beyond = |mut points: Box<dyn Iterator<Item = &Xy> + '_>| {
-        let Some(&end) = points.next() else { return false };
-        points.find(|&&p| p != end).is_some_and(|&inner| past(end, inner))
-    };
-    let closed = road.edge.from == road.edge.to;
-    !closed && (found.along <= 0.0 && beyond(Box::new(line.iter())) || found.along >= length(&line) && beyond(Box::new(line.iter().rev())))
+    })
 }
 
 /// Whether a road runs along a stored line, not merely ends near it: its two ends are apart along the line by half of

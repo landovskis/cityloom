@@ -539,3 +539,16 @@ fn facts_are_confirmed_only_once_the_server_answers_for_them() {
         assert!(vm.confirmed());
     }
 }
+
+#[test]
+fn an_answer_of_no_facts_takes_back_what_was_confirmed() {
+    let area = area();
+    let t = kept(&area);
+    let vm = page(&t, &area);
+    vm.refresh();
+    assert!(t.transit.answer(said(r#"{"unchanged":true}"#)));
+    assert!(vm.confirmed());
+    vm.refresh();
+    assert!(t.transit.answer(said(r#"{"available":false}"#)));
+    assert!(!vm.confirmed() && !vm.known());
+}

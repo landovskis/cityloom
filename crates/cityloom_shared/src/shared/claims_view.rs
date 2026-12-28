@@ -53,6 +53,8 @@ pub fn ClaimsPanel(host: Rc<dyn ClaimsHost>) -> impl IntoView {
     let replaced = move || {
         replacement.get().map(|(old, new)| {
             let message = match (&old, &new) {
+                // two versions fetched the same day: their dates would tell nothing apart
+                (Some(old), Some(new)) if old == new => "claims-replaced",
                 (Some(_), Some(_)) => "claims-replaced-both",
                 (None, Some(_)) => "claims-replaced-added",
                 (Some(_), None) => "claims-replaced-gone",
@@ -452,16 +454,18 @@ mod tests {
         let (old, new) = (Some("2026-09-01"), Some("2026-12-21"));
         for (locale, old, new, words) in [
             (Locale::En, old, new, "The schedule has been replaced. These figures use the schedule of 2026-09-01; the current one is of 2026-12-21."),
-            (Locale::En, None, new, "The schedule has been replaced. A schedule of 2026-12-21 has been added since these figures were kept."),
+            (Locale::En, None, new, "A schedule of 2026-12-21 has been added since these figures were kept."),
+            (Locale::En, new, new, "The schedule has been replaced since these figures were kept."),
+            (Locale::FrCa, new, new, "L’horaire a été remplacé depuis que ces chiffres ont été conservés."),
             (Locale::En, old, None, "The schedule has been replaced. The schedule of 2026-09-01, which these figures use, is no longer current."),
             (Locale::En, None, None, "The schedule has been replaced since these figures were kept."),
             (Locale::FrCa, old, new, "L’horaire a été remplacé. Ces chiffres viennent de l’horaire du 2026-09-01; l’horaire actuel est celui du 2026-12-21."),
-            (Locale::FrCa, None, new, "L’horaire a été remplacé. Un horaire du 2026-12-21 s’est ajouté depuis que ces chiffres ont été conservés."),
+            (Locale::FrCa, None, new, "Un horaire du 2026-12-21 s’est ajouté depuis que ces chiffres ont été conservés."),
             (Locale::FrCa, old, None, "L’horaire a été remplacé. L’horaire du 2026-09-01, d’où viennent ces chiffres, n’est plus en vigueur."),
             (Locale::FrCa, None, None, "L’horaire a été remplacé depuis que ces chiffres ont été conservés."),
         ] {
             let notice = replaced_notice(locale, old, new);
-            assert!(notice.contains(words), "{words}: {notice}");
+            assert!(notice.contains(&format!("<p>{words}</p>")), "{words}: {notice}");
             let button = crate::shared::testing::button_tag(&notice, "claims-update");
             assert!(button.contains(r#"class="btn btn--outline""#), "{button}");
             let update = if locale == Locale::En { ">Update figures<" } else { ">Mettre à jour les chiffres<" };

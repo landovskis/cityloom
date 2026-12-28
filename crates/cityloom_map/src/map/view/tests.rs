@@ -1664,6 +1664,11 @@ mod report {
         assert!(items[0].starts_with("Bus lane: route 24, "), "{items:?}");
         assert!(items[0].ends_with(" (STM, schedule of 2026-12-21) — School side"), "{items:?}");
         assert!(items[1].starts_with("Speed limit") && items[1].ends_with(" — Slower"), "{items:?}");
+        let city = CityStore::sample(storage.clone()).open();
+        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
+        let (french, _) = crate::map::vm::report::place_pages(&city, &city.view(0), 0, &fr, vm.units());
+        let items = list_items(&french[0]).expect("a list");
+        assert!(items[0].ends_with(" (STM, horaire du 2026-12-21) — School side"), "{items:?}");
     }
 
     #[test]

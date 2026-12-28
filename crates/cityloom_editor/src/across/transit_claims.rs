@@ -342,6 +342,15 @@ fn facts_kept_from_an_earlier_visit_do_not_replace_a_newer_copy() {
     check("pending");
     assert!(t.transit.answer(Err(())), "asked");
     check("failed");
+
+    // once the server has answered with another, later schedule, the notice says so
+    let mut latest = newer;
+    (latest.sources[0].version, latest.sources[0].fetched) = ("v3".into(), "2026-12-20".into());
+    let (sheet, _) = open_street_with_store(t.ports.clone(), 1).expect("street 1");
+    let again = sheet.view_model();
+    assert_eq!(again.replaced(), None);
+    answer(&t, &fetcher, given(&latest));
+    assert_eq!(again.replaced(), Some((Some("2026-12-01".into()), Some("2026-12-20".into()))));
     sync::hub::reset();
 }
 
@@ -367,6 +376,11 @@ fn a_junction_names_no_route_without_a_departure_towards_it_this_season() {
 
     // departures away from the junction are none towards it: way 1 runs `forward` into the junction
     let mut away = facts.clone();
+    // way 2 runs `backward` into it
+    let mut into = facts.clone();
+    into.streets[1].routes[0].backward = Some(vec![[9, 0, 0, 0, 0, 0]; 2]);
+    assert_eq!(arriving(&into), ["24", "80"]);
+
     away.streets[0].routes[0].forward = Some(vec![[0; 6], [5, 0, 0, 0, 0, 0]]);
     away.streets[0].routes[0].backward = Some(vec![[7, 0, 0, 0, 0, 0]; 2]);
     assert_eq!(arriving(&away), Vec::<String>::new());
