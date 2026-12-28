@@ -1111,6 +1111,6 @@ ci-dessus.
 | `crates/cityloom_shared/src/shared/ports.rs`   | Modèle                |             1 |
 | `crates/cityloom_shared/src/shared/time.rs`    | Modèle                |             2 |
 | `crates/cityloom_transit/src/transit/tests.rs` | Composant             |             1 |
-| `tests/e2e/tests/map.spec.ts`                  | Niveau de l’interface |             7 |
+| `tests/e2e/tests/map.spec.ts`                  | Niveau de l’interface |             8 |
 
-Cela fait 43 tests Rust (modèle 15, modèle de vue 18, composant 10) et 7 tests Playwright.
+Cela fait 43 tests Rust (modèle 15, modèle de vue 18, composant 10) et 8 tests Playwright.

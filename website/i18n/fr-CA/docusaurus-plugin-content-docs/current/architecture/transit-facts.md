@@ -139,7 +139,8 @@ quand rien n’est conservé et que le serveur n’a pas de renseignements ou n�
 La couche **Transport en commun** de la carte (`cityloom_map/src/map/vm/transit.rs`) dessine les rues selon le nombre
 d’autobus par heure. La carte n’utilise pas la tranche du transport en commun : elle déclare un port, `MapTransit`, que
 `cityloom_editor/src/lib.rs` réalise à partir de `TransitVm`. Les renseignements lui sont remis après coup, et la couche
-apparaît à leur arrivée.
+apparaît à leur arrivée. Elle est la même sur les trois pages de carte, Rues (`map.html`), Transport collectif
+(`transit.html`) et Vélo (`cycling.html`) : la case et la plage passent de l’une à l’autre.
 
 - **Commandes.** La case **Afficher les autobus sur la carte** et la **Plage horaire**, à côté, sont au niveau de la
   ville dans les détails. Au départ, la couche est masquée et la plage est la pointe du matin en semaine. Les deux choix

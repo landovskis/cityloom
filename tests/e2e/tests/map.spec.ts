@@ -1644,6 +1644,27 @@ test.describe("the Transit layer (CLM-142)", () => {
     );
   });
 
+  test("turned on, it is shown on every page of the rail, in the period chosen", async ({ page }) => {
+    await page.goto("/map.html");
+    await mapReady(page);
+    await page.locator("#map-transit-on").check();
+    await page.locator("#map-transit-period").selectOption("1");
+    for (const [category, file] of [
+      ["transit", "transit.html"],
+      ["cycling", "cycling.html"],
+    ]) {
+      await page.locator(`nav.category-rail a[data-category="${category}"]`).click();
+      await expect(page).toHaveURL(new RegExp(`/${file.replace(".", "\\.")}\\?`));
+      await mapReady(page);
+      await expect(page.locator("#map-transit-on")).toBeChecked();
+      await expect(page.locator("#map-transit-period")).toHaveValue("1");
+      expect((await transitStreet(page)).properties.band).toBe("under5");
+      await expect(page.locator("#map-transit-legend")).toBeVisible();
+      await page.locator("#map-transit-list").getByRole("button").click();
+      await expect(page.locator(".map-place-transit li")).toHaveCount(1);
+    }
+  });
+
   test("left on, it appears when the timetable comes, over the calming and under the uses and the junction marks", async ({
     page,
   }) => {

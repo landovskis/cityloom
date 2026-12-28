@@ -122,7 +122,8 @@ the server has no facts or did not answer.
 
 The map's **Transit** layer (`cityloom_map/src/map/vm/transit.rs`) draws the streets by buses per hour. The map does not
 use the transit slice: it declares a port, `MapTransit`, that `cityloom_editor/src/lib.rs` implements over `TransitVm`.
-The facts are handed over late, and the layer appears when they come.
+The facts are handed over late, and the layer appears when they come. It is the same on the three map pages, Streets
+(`map.html`), Transit (`transit.html`) and Cycling (`cycling.html`): the switch and the period go from one to another.
 
 - **Controls.** The switch **Show buses on the map** and the **Time period** beside it are at the city's level of the
   details. The layer is off, and on the weekday morning peak, at first. Both are kept in the browser under

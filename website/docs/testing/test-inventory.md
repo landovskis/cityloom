@@ -1097,6 +1097,6 @@ The tests of the map's Transit layer (CLM-142), by file, counted as those of the
 | `crates/cityloom_shared/src/shared/ports.rs`   | Model      |           1 |
 | `crates/cityloom_shared/src/shared/time.rs`    | Model      |           2 |
 | `crates/cityloom_transit/src/transit/tests.rs` | Component  |           1 |
-| `tests/e2e/tests/map.spec.ts`                  | UI tier    |           7 |
+| `tests/e2e/tests/map.spec.ts`                  | UI tier    |           8 |
 
-That is 43 Rust tests (model 15, view-model 18, component 10) and 7 Playwright tests.
+That is 43 Rust tests (model 15, view-model 18, component 10) and 8 Playwright tests.
