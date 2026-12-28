@@ -140,18 +140,22 @@ fn departs_towards(road: Option<StreetTransit>, (from, to): (NodeId, NodeId), no
     to == node && some(forward) || from == node && some(backward)
 }
 
-/// A feed's routes that arrive by a street of the city, each once for each street, of those `runs` there now.
+/// A feed's routes that arrive by a street of the city, each once for each street, of those `runs` there now. The
+/// sources are of all that arrive, running or not: a season with no departure is no change of schedule.
 fn junction_facts(found: Option<JunctionTransit>, keys: &BTreeMap<RoadId, String>, runs: impl Fn(RoadId, &str, &FeedRef) -> bool) -> JunctionPlaceFacts {
     let Some(found) = found.filter(|j| j.provider == Provider::Feed) else { return JunctionPlaceFacts::default() };
     let mut routes: Vec<ArmRoute> = Vec::new();
     let mut used: Vec<&FeedRef> = Vec::new();
     for r in &found.routes {
         let (Some(source), Some(road)) = (&r.source, r.from) else { continue };
-        let Some(from) = keys.get(&road).filter(|_| runs(road, &r.id, source)) else { continue };
+        let Some(from) = keys.get(&road) else { continue };
+        used.push(source);
+        if !runs(road, &r.id, source) {
+            continue;
+        }
         let route = ArmRoute { from: from.clone(), reference: r.reference.clone(), feed: source.feed.clone(), agency: r.agency.clone() };
         if !routes.contains(&route) {
             routes.push(route);
-            used.push(source);
         }
     }
     JunctionPlaceFacts { sources: sources(used.into_iter()), routes }
@@ -194,6 +198,10 @@ mod tests {
         let found = junction_facts(Some(JunctionTransit { provider: Provider::Feed, routes: routes.clone() }), &keys, |_, _, _| true);
         assert_eq!(found.routes.iter().map(|r| (r.from.as_str(), r.reference.as_str())).collect::<Vec<_>>(), [("w1", "80"), ("w1", "24")]);
         assert_eq!(found.sources.iter().map(|s| s.feed.as_str()).collect::<Vec<_>>(), ["f-a", "f-b"]);
+        // a feed none of whose routes runs now is still one of the junction's
+        let idle = junction_facts(Some(JunctionTransit { provider: Provider::Feed, routes: routes.clone() }), &keys, |_, _, feed| feed.feed != "f-b");
+        assert_eq!(idle.routes.iter().map(|r| r.reference.as_str()).collect::<Vec<_>>(), ["24"]);
+        assert_eq!(idle.sources, found.sources);
         let openstreetmaps = JunctionTransit { provider: Provider::OpenStreetMap, routes };
         assert_eq!(junction_facts(Some(openstreetmaps), &keys, |_, _, _| true), JunctionPlaceFacts::default());
         assert_eq!(junction_facts(None, &keys, |_, _, _| true), JunctionPlaceFacts::default());

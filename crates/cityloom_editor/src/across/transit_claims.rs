@@ -391,3 +391,32 @@ fn a_junction_names_no_route_without_a_departure_towards_it_this_season() {
     // kept, with no number: no street lists it to give one
     assert_eq!(arriving(&unlisted), ["24", ""]);
 }
+
+// The season quoted moves on with no new schedule: what the design keeps is not replaced by having no departures now.
+#[test]
+fn a_season_with_no_departures_under_the_same_version_replaces_no_junction_copy() {
+    sync::hub::reset();
+    let (t, fetcher) = world("/intersection.html?junction=2&project=p1");
+    let open = || open_junction_with_store(t.ports.clone(), 2).expect("junction 2").0;
+    {
+        let editor = open();
+        let vm = editor.vm();
+        let arm = vm.read(|j| j.current().arms.iter().find(|a| a.edge == 1).map(|a| a.uid)).expect("way 1's arm");
+        assert!(vm.apply(|j| j.set_approach(arm, 2)));
+        answer(&t, &fetcher, given(&facts(EASTWARD)));
+        assert!(vm.set_note(ClaimKey::of(ClaimKind::QueueJump), "School side"), "keeps the figures with the design");
+    }
+    let mut idle = facts(EASTWARD);
+    idle.streets[0].routes[0].forward = Some(vec![[0; 6]]);
+    idle.streets[1].routes[0].backward = Some(vec![[0; 6]]);
+    // a street's sources do not follow the season either
+    let street = current(PlaceOnCity::street, 1, &idle).and_then(|c| c.street).expect("the street's facts");
+    assert_eq!(street.sources, feed());
+    let editor = open();
+    let vm = editor.vm();
+    answer(&t, &fetcher, serde_json::json!({ "stamp": "s2", "facts": idle }));
+    assert_eq!(vm.replaced(), None);
+    assert!(!vm.update_figures());
+    assert!(claim(&*vm, ClaimKind::QueueJump).is_some(), "the figures kept still claim it");
+    sync::hub::reset();
+}
