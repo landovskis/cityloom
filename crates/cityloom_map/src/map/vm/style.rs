@@ -48,12 +48,14 @@ pub const CURBSIDE: &str = "curbside";
 pub const STOPS: &str = "stops";
 /// The Transit layer's source.
 pub const TRANSIT: &str = "transit";
-/// The casing under a transit line on each theme: its outer border, which sets the line apart from the ground and
-/// from whatever else it crosses.
+/// The casing under a transit line on each theme: a border on both sides of it, which sets the line apart from the
+/// ground, from the street's own white casing and from whatever else it crosses.
 pub const TRANSIT_CASING_LIGHT: &str = "#ffffff";
 pub const TRANSIT_CASING_DARK: &str = "#0f1317";
-/// How wide that border is, in pixels, outside each of a street's two transit lines.
-const TRANSIT_CASING_PX: f64 = 1.5;
+/// How wide that border is, in pixels, on each side of each of a street's two transit lines.
+const TRANSIT_BORDER_PX: f64 = 1.5;
+/// How wide `places-plan-edge` draws a street's status in colour, in pixels, on each side outside its casing.
+const PLAN_EDGE_PX: f64 = 3.0;
 /// A transit line's `band` in the data.
 pub fn transit_band(line: Line) -> &'static str {
     match line {
@@ -470,7 +472,7 @@ pub fn piece_layers(lat: f64) -> String {
             "filter": ["==", ["geometry-type"], "LineString"],
             "layout": { "line-cap": "butt", "line-join": "round" },
             "paint": {
-                "line-color": colour(), "line-opacity": ["case", told, opacity(1.0), 0], "line-width": 3,
+                "line-color": colour(), "line-opacity": ["case", told, opacity(1.0), 0], "line-width": PLAN_EDGE_PX,
                 "line-gap-width": metres("width_m", lat, CASING_PX, CASING_PX)
             }
         },
@@ -603,11 +605,39 @@ pub fn stop_layers() -> String {
     .to_string()
 }
 
+/// The gap between a street's two transit sides, `extra_px` over what the street takes: its drawn width, casing
+/// included (`places-casing`'s, at this latitude), and from `PIECES_MIN_ZOOM` also `places-plan-edge` on both sides of
+/// that. MapLibre samples a width by feature at whole zooms, so the gap opens over the zoom before.
+fn street_gap(lat: f64, extra_px: f64) -> Value {
+    let casing = metres("width_m", lat, CASING_PX, CASING_PX);
+    let (first, last) = (&casing[4], &casing[6]);
+    // what `places-casing` is drawn at, at `zoom`: its own interpolation between its two stops
+    let at = |zoom: f64| {
+        let t = (zoom.exp2() - 1.0) / (24f64.exp2() - 1.0);
+        json!(["+", ["*", first, 1.0 - t], ["*", last, t]])
+    };
+    let over = |width: &Value, px: f64| json!(["+", width, px]);
+    let pieces = f64::from(PIECES_MIN_ZOOM);
+    let edged = extra_px + 2.0 * PLAN_EDGE_PX;
+    json!([
+        "interpolate",
+        ["exponential", 2],
+        ["zoom"],
+        0,
+        over(first, extra_px),
+        pieces - 1.0,
+        over(&at(pieces - 1.0), extra_px),
+        pieces,
+        over(&at(pieces), edged),
+        24,
+        over(last, edged)
+    ])
+}
+
 /// The Transit layer (`overlay::transit`): a line along each side of each street, by its `band`, on a casing that
-/// borders it outside; one layer of each part for each theme, shown by the map's `theme` global state. The gap between
-/// the two sides is the street as drawn, its own casing included (`places-casing`'s width, at this latitude), so the
-/// street's colour and marks stay clear. The casings are all under the lines, so where streets meet none crosses
-/// another's line.
+/// borders it on both sides; one layer of each part for each theme, shown by the map's `theme` global state. The casing
+/// starts where the street ends (`street_gap`), so the street's colour and marks stay clear, and the line a border
+/// further out. The casings are all under the lines, so where streets meet none crosses another's line.
 pub fn transit_layers(lat: f64) -> String {
     let by_band = |of: &dyn Fn(Line) -> Value| {
         let mut m = vec![json!("match"), json!(["get", "band"])];
@@ -617,26 +647,27 @@ pub fn transit_layers(lat: f64) -> String {
         m.push(of(Line::Unknown));
         Value::Array(m)
     };
-    let layer = |part: &str, on_dark: bool, colour: Value, extra_px: f64| {
+    let layer = |part: &str, on_dark: bool, colour: Value, inset_px: f64, extra_px: f64| {
         let (theme, shown) = if on_dark { ("dark", ["visible", "none"]) } else { ("light", ["none", "visible"]) };
         json!({
             "id": format!("transit-{part}-{theme}"), "type": "line", "source": TRANSIT,
             "layout": { "visibility": ["match", ["global-state", "theme"], "dark", shown[0], shown[1]], "line-cap": "butt", "line-join": "round" },
             "paint": {
                 "line-color": colour, "line-opacity": opacity(1.0),
-                "line-gap-width": metres("width_m", lat, CASING_PX, CASING_PX),
+                "line-gap-width": street_gap(lat, 2.0 * inset_px),
                 "line-width": by_band(&|line| json!(transit_width(line) + extra_px))
             }
         })
     };
-    let casing = |on_dark: bool| layer("casing", on_dark, json!(if on_dark { TRANSIT_CASING_DARK } else { TRANSIT_CASING_LIGHT }), TRANSIT_CASING_PX);
+    let casing =
+        |on_dark: bool| layer("casing", on_dark, json!(if on_dark { TRANSIT_CASING_DARK } else { TRANSIT_CASING_LIGHT }), 0.0, 2.0 * TRANSIT_BORDER_PX);
     let banded = |on_dark: bool| {
-        let mut l = layer("line", on_dark, by_band(&|line| json!(transit_colour(line, on_dark))), 0.0);
+        let mut l = layer("line", on_dark, by_band(&|line| json!(transit_colour(line, on_dark))), TRANSIT_BORDER_PX, 0.0);
         l["filter"] = json!(["!=", ["get", "band"], transit_band(Line::Unknown)]);
         l
     };
     let unknown = |on_dark: bool| {
-        let mut l = layer("unknown", on_dark, json!(transit_colour(Line::Unknown, on_dark)), 0.0);
+        let mut l = layer("unknown", on_dark, json!(transit_colour(Line::Unknown, on_dark)), TRANSIT_BORDER_PX, 0.0);
         l["filter"] = json!(["==", ["get", "band"], transit_band(Line::Unknown)]);
         l["paint"]["line-dasharray"] = json!([2, 1.5]);
         l
@@ -1358,16 +1389,61 @@ mod tests {
         }
     }
 
+    /// What a paint expression comes to, in pixels, at `zoom` for a street `width_m` wide: the arithmetic the street's
+    /// widths are written in, and the base-2 interpolation over the zoom.
+    fn pixels(expression: &Value, zoom: f64, width_m: f64) -> f64 {
+        if let Some(n) = expression.as_f64() {
+            return n;
+        }
+        let e = expression.as_array().unwrap_or_else(|| panic!("{expression}"));
+        let of = |v: &Value| pixels(v, zoom, width_m);
+        match e[0].as_str().unwrap() {
+            "get" => {
+                assert_eq!(e[1], "width_m");
+                width_m
+            }
+            "+" => e[1..].iter().map(of).sum(),
+            "*" => e[1..].iter().map(of).product(),
+            "max" => e[1..].iter().map(of).fold(f64::MIN, f64::max),
+            "interpolate" => {
+                assert_eq!((&e[1], &e[2]), (&json!(["exponential", 2]), &json!(["zoom"])), "{expression}");
+                let stops: Vec<(f64, &Value)> = e[3..].chunks(2).map(|s| (s[0].as_f64().unwrap(), &s[1])).collect();
+                let next = stops.iter().position(|s| s.0 >= zoom).unwrap_or(stops.len() - 1).max(1);
+                let ((from, a), (to, b)) = (stops[next - 1], stops[next]);
+                let t = ((zoom - from).exp2() - 1.0) / ((to - from).exp2() - 1.0);
+                of(a) * (1.0 - t) + of(b) * t
+            }
+            other => panic!("{other} in {expression}"),
+        }
+    }
+
     #[test]
-    fn the_transit_lines_run_beside_the_street_outside_its_casing_at_every_zoom() {
+    fn the_transit_lines_run_beside_the_street_and_beside_its_edge_in_colour_from_the_pieces_zoom() {
         for lat in [0.0, 45.5, 60.0] {
             let street = layer(lat, "places-casing")["paint"]["line-width"].clone();
+            let plan: Vec<Value> = serde_json::from_str(&piece_layers(lat)).unwrap();
+            let edge = plan.iter().find(|l| l["id"] == "places-plan-edge").unwrap();
             let l: Vec<Value> = serde_json::from_str(&transit_layers(lat)).unwrap();
             assert_eq!(l.len(), 6);
-            for transit in l {
-                // the gap is the street's drawn width, casing and all, so nothing is painted over the street
-                assert_eq!(transit["paint"]["line-gap-width"], street, "{transit}");
+            for transit in &l {
                 assert!(transit["paint"].get("line-offset").is_none(), "one on each side: {transit}");
+                // the coloured line starts inside its casing's border
+                let border = if transit["id"].as_str().unwrap().starts_with("transit-casing") { 0.0 } else { 2.0 * TRANSIT_BORDER_PX };
+                let gap = &transit["paint"]["line-gap-width"];
+                for width_m in [1.0, 10.0, 40.0] {
+                    for zoom in [0.0, 10.0, 14.0, 15.5, 16.0] {
+                        // the gap is the street's drawn width, casing and all, so nothing is painted over the street
+                        let want = pixels(&street, zoom, width_m) + border;
+                        let got = pixels(gap, zoom, width_m);
+                        assert!((got - want).abs() < 1e-6, "{} at {zoom}: {got} for {want}", transit["id"]);
+                    }
+                    for zoom in [17.0, 17.5, 19.0, 22.0] {
+                        // and from the zoom the street's edge is coloured, past that edge on both sides
+                        let past = pixels(&edge["paint"]["line-gap-width"], zoom, width_m) + 2.0 * edge["paint"]["line-width"].as_f64().unwrap();
+                        let got = pixels(gap, zoom, width_m);
+                        assert!((got - past - border).abs() < 1e-6, "{} at {zoom}: {got} past {past}", transit["id"]);
+                    }
+                }
             }
         }
     }
@@ -1383,10 +1459,10 @@ mod tests {
         assert!(widths.windows(2).all(|w| w[0] < w[1]), "{widths:?}");
         for band in bands.into_iter().chain(["unknown"]) {
             let (inside, around) = (of_band(&line["paint"]["line-width"], band), of_band(&casing["paint"]["line-width"], band));
-            // on the same gap, so what the casing adds shows as a border outside each side's line
-            assert_eq!(around, inside + TRANSIT_CASING_PX, "{band}");
+            // the casing starts a border nearer the street, so it shows on each side of the line
+            assert_eq!(around, inside + 2.0 * TRANSIT_BORDER_PX, "{band}");
         }
-        const { assert!(TRANSIT_CASING_PX >= 1.0) };
+        const { assert!(TRANSIT_BORDER_PX >= 1.0) };
         assert!(casing.get("filter").is_none(), "every line is cased");
         assert_eq!(line["filter"], json!(["!=", ["get", "band"], "unknown"]));
         assert!(line["paint"].get("line-dasharray").is_none(), "a known frequency is solid");
