@@ -62,7 +62,7 @@ Les fichiers du premier niveau :
 
 ## Les caisses
 
-Il y a 32 caisses, toutes dans `crates/`, les deux des données cyclables dans `crates/cycling/`, les
+Il y a 33 caisses, toutes dans `crates/`, les deux des données cyclables dans `crates/cycling/`, les
 deux des données de rues dans `crates/streets/` et les deux des données de transport en commun dans `crates/transit/`. Celles qui s’exécutent dans le navigateur sont
 construites en WebAssembly.
 
@@ -71,6 +71,7 @@ construites en WebAssembly.
 | `cityloom_editor`               | Le navigateur                              | La racine de composition de l’éditeur : elle assemble les fonctionnalités dans le module WebAssembly que charge chaque page, et contient les gardes. `version.bzl` contient la version du produit, qu’augmente le lot qui fusionne un changement à l’application.                                         |
 | `cityloom_<tranche>`            | Le navigateur                              | 17 caisses, une par fonctionnalité de l’éditeur : sa logique et ses vues (voir [Les caisses et les dossiers de l’éditeur](#les-caisses-et-les-dossiers-de-léditeur)).                                                                                                                                     |
 | `cityloom_shared`               | Le navigateur                              | Le noyau qu’utilise la caisse de chaque fonctionnalité.                                                                                                                                                                                                                                                   |
+| `cityloom_i18n`                 | Le navigateur                              | Le moteur de traduction : la langue, la recherche des messages en anglais et en français canadien, et leur composition typographique. Aucun texte.                                                                                                                                                        |
 | `cityloom_plugin`               | Le navigateur                              | Ce qu’est un module d’extension de l’éditeur : son identifiant, sa catégorie, ses textes et sa page. Elle ne dépend d’aucune autre caisse.                                                                                                                                                                |
 | `cityloom_ui`                   | Le navigateur                              | Les commandes que partagent les pages de l’éditeur : le groupe de boutons radio, les boutons plus et moins et leur champ numérique, et la section des détails. Elle ne contient aucun texte et n’utilise aucune autre caisse du dépôt.                                                                    |
 | `cityloom_streetsmodel`         | Le navigateur, le constructeur, le serveur | Le réseau de rues simple que produit `cityloom_streetmodel_builder` et que lit l’éditeur (serde seulement).                                                                                                                                                                                               |
