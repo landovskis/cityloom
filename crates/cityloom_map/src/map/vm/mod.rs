@@ -10,6 +10,7 @@ pub(in crate::map) mod report;
 pub(in crate::map) mod report_review;
 pub mod selection;
 pub mod style;
+mod transit;
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -530,6 +531,8 @@ pub struct MapVm {
     /// The transit facts, once they are made (`set_transit`), and the signal that says they are.
     transit: RefCell<Option<Rc<dyn MapTransit>>>,
     transit_made: ArcRwSignal<bool>,
+    /// The Transit layer's switch and period (`transit.rs`).
+    layer: transit::Layer,
     /// The announcer the map speaks through, which keeps what it said last (`say_again`).
     said: Rc<LastSaid>,
     /// The last change made to the selected streets, which can be taken back as one step while this page is open.
@@ -585,6 +588,7 @@ impl MapVm {
             core,
             store,
             goal: crate::shared::goals::GoalChoice::new(ports.storage.clone()),
+            layer: transit::Layer::new(ports.storage.clone()),
             ports,
             i18n,
             version,

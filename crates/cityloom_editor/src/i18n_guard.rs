@@ -226,6 +226,7 @@ const MIGRATED: &[&str] = &[
     "map/view/goal_view.rs",
     "map/mod.rs",
     "map/vm/plan.rs",
+    "map/vm/transit.rs",
     "map/view/home.rs",
     "map/view/svg.rs",
     "place/mod.rs",
