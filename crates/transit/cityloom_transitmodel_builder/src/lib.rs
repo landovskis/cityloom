@@ -224,12 +224,14 @@ mod tests {
     }
 
     #[test]
-    fn a_standard_licence_links_its_own_text() {
+    fn a_feeds_licence_is_one_that_was_read() {
         for f in feeds() {
+            let url = f.licence_url.as_str();
             match f.licence.as_str() {
-                "CC BY 4.0" => assert_eq!(f.licence_url, "https://creativecommons.org/licenses/by/4.0/", "{}", f.id),
-                "ODbL 1.0" => assert_eq!(f.licence_url, "https://opendatacommons.org/licenses/odbl/1-0/", "{}", f.id),
-                _ => assert!(f.licence_url.len() > "https://".len(), "{}", f.id),
+                "CC BY 4.0" => assert_eq!(url, "https://creativecommons.org/licenses/by/4.0/", "{}", f.id),
+                "ODbL 1.0" => assert_eq!(url, "https://opendatacommons.org/licenses/odbl/1-0/", "{}", f.id),
+                "CC BY 4.0, non-commercial use only" | "RTC’s own licence" | "STL’s own terms" | "STO’s own terms" | "Transcollines’ own terms" => {}
+                other => panic!("{}: \"{other}\" is not a licence that was read", f.id),
             }
         }
         let levis = feeds().into_iter().find(|f| f.id == "f-societedetransportdelevis").expect("STLévis");
