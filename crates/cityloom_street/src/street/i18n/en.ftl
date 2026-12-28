@@ -923,7 +923,7 @@ claim-bus-lane-hours = { $claim } The lane operates { $hours }.
 claim-bus-lane-part-hours = { $claim } Part of the lane operates only { $hours }.
 claim-bus-lane-differing = { $claim } Parts of the lane operate at different times.
 claim-route-agency = { $reference } ({ $agency })
-claim-bus-stops = Bus stops in the design: { $stops }.
+claim-bus-stops = Stops with an extension, island or shelter: { $stops }.
 claim-stop-bulb = { $shelter ->
     [1] Curb extension with a shelter
    *[other] Curb extension
