@@ -17,7 +17,7 @@ _FIXTURES = [
     "bus-route",
 ]
 
-# The network of each, as `just e2e-fixtures`.
+# Each as one network tile (`cityloom_streetmodel_builder fixture`), which the specs serve as a metro tile.
 genrule(
     name = "fixtures",
     srcs = ["fixtures/%s.osm.pbf" % name for name in _FIXTURES],

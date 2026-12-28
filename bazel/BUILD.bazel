@@ -7,6 +7,12 @@ load(":slices_test.bzl", "slices_test_suite")
 
 exports_files(["precompress_site.mjs"])
 
+# A test holds the present page's offline files to the map's library that the site rule copies.
+exports_files(
+    ["site.bzl"],
+    visibility = ["//crates:__subpackages__"],
+)
+
 # The rules of which crate may depend on which (slices.bzl).
 slices_test_suite(name = "all")
 

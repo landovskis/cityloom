@@ -4,10 +4,9 @@
 default:
     @just --list
 
-# Install what building and the browser tests need (once). Bazel fetches the Rust release and its tools itself.
+# Playwright's full Chromium, which `just e2e-debug` opens (once). Everything else Bazel fetches itself.
 setup:
-    npm ci
-    cd tests/e2e && npm ci && npx playwright install chromium
+    bazel run //tests/e2e:playwright -- install chromium
 
 # Resolve the third-party crates again, after an edit of third_party/crates.MODULE.bazel or a Renovate pull request: commit what changes (third_party/*.lock, MODULE.bazel.lock). With a crate (`just repin serde`), update that crate alone in the hubs that have it, and leave the others; a crate that a lock has in two versions is named `name@version` (`just repin getrandom@0.3.4`).
 repin crate="":
@@ -60,10 +59,9 @@ images *targets:
     E2E_WRITABLE_DIRS=tests/e2e/node_modules \
     exec docker buildx bake "https://github.com/landovskis/build.git#$sha" {{targets}}
 
-# Build the WebAssembly module into web/pkg, then the compressed copies the server sends (scripts/precompress.mjs).
+# Build the site with Bazel and copy it into web/: web/pkg and web/vendor, with the compressed copies the server sends.
 build:
     ./scripts/build.sh
-    node scripts/precompress.mjs web/pkg web/vendor
 
 # Unit tests on the host, and a type-check of the wasm-only code that they do not compile.
 test: test-host test-wasm
@@ -96,50 +94,27 @@ db port="55432":
 db-stop:
     docker rm -f cityloom-db
 
-# The test-provider server the browser tests start, pinned for this checkout (scripts/pin-server.sh).
-[private]
-server:
-    bazel build --config=erase //crates/cityloom_api:cityloom_api
-    ./scripts/pin-server.sh
+# The browser tests: all three tiers, or the specs named (`just e2e tests/street.spec.ts`); integration needs `DATABASE_URL`.
+e2e *args:
+    python3 scripts/ci/e2e.py {{args}}
 
-# The browser tests' road data: each OSM fixture of tests/e2e/fixtures imported (`cityloom_streetmodel_builder fixture`) into one network
-# tile, tests/e2e/fixtures/generated/<name>.json (gitignored), which the specs serve as a metro tile and the E2E tier packs.
-[private]
-e2e-fixtures:
-    #!/usr/bin/env sh
-    set -eu
-    mkdir -p tests/e2e/fixtures/generated
-    # `bazel run` starts the program in its own folder, so the paths are absolute. `erase` as `server`, whose build this
-    # one then shares.
-    for name in plateau turbo open-ends bus-route; do
-        bazel run --config=erase //crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder -- \
-            fixture "$PWD/tests/e2e/fixtures/$name.osm.pbf" "$PWD/tests/e2e/fixtures/generated/$name.json"
-    done
+# UI tier: one page, the network stubbed, the static server only (no database, no archive).
+e2e-ui *args:
+    python3 scripts/ci/e2e.py --tier ui {{args}}
 
-# All three tiers of browser tests (tests/e2e/tiers.json) after one build; with arguments, just those specs whatever their tier, `archive.spec.ts` skipping itself: `just e2e tests/street.spec.ts`. The integration tier needs `DATABASE_URL`.
-e2e *args: build server e2e-fixtures
-    #!/usr/bin/env sh
-    set -eu
-    cd tests/e2e
-    if [ -n "{{args}}" ]; then exec npx playwright test {{args}}; fi
-    npx playwright test --project=ui
-    npx playwright test --project=integration
-    cd ../..
-    scripts/e2e-archive.sh
+# Integration tier: the real server and a Postgres (`DATABASE_URL`: `just db` starts one): sign-in, the account and the sync.
+e2e-integration *args:
+    python3 scripts/ci/e2e.py --tier integration {{args}}
 
-# UI tier: one page, the network stubbed, the static server only (no database, no archive). Builds first, like `e2e`.
-e2e-ui *args: build server e2e-fixtures
-    cd tests/e2e && npx playwright test --project=ui {{args}}
+# E2E tier: the whole path from data to page, over a fresh server that unpacks the fixtures' archive.
+e2e-archive *args:
+    python3 scripts/ci/e2e.py --tier e2e {{args}}
 
-# Integration tier: the real server and a Postgres (`DATABASE_URL`: `just db` starts one): sign-in, the account and the sync. Builds first.
-e2e-integration *args: build server e2e-fixtures
-    cd tests/e2e && npx playwright test --project=integration {{args}}
+# One spec with a browser window to watch, on this machine's display: `just e2e-debug tests/street.spec.ts` (`just setup` once).
+e2e-debug spec:
+    python3 scripts/ci/e2e.py --debug {{spec}}
 
-# E2E tier: the whole path from data to page. Packs the e2e fixtures (`cityloom_streetmodel_builder pack`) into target/e2e-archive and runs `archive.spec.ts` and the delivery specs, and the map and street specs again, against a fresh server that unpacks it (E2E_ARCHIVE=1). Builds first, like `e2e`.
-e2e-archive *args: build server e2e-fixtures
-    scripts/e2e-archive.sh {{args}}
-
-# The browser tests this branch's changes need, by CI's own rules (scripts/ci/ci_changes.py), all of them and not only the smoke tests: run it before a pull request. Builds first, takes a free port, and gives the integration tier a database of its own (needs Docker, or `DATABASE_URL`). `--list` only says which.
+# The browser tests this branch's changes need, by CI's own rules (scripts/ci/ci_changes.py), all of them and not only the smoke tests: run it before a pull request. Gives the integration tier a database of its own (needs Docker, or `DATABASE_URL`). `--list` only says which.
 verify *args:
     python3 scripts/ci/verify.py {{args}}
 
@@ -149,12 +124,16 @@ check: test e2e
 # Format the Rust (rustfmt.toml), the scripts and the documentation site (.prettierrc.json).
 format:
     bazel run @rules_rust//:rustfmt
-    cd tests/e2e && npx prettier --ignore-path ../../.prettierignore --write . ../../web/*.js ../../website
+    {{prettier}} --write {{prettified}}
 
 # Fail if anything is not formatted, without changing it.
 format-check:
     bazel build --keep_going --config=rustfmt //...
-    cd tests/e2e && npx prettier --ignore-path ../../.prettierignore --check . ../../web/*.js ../../website
+    {{prettier}} --check {{prettified}}
+
+# Prettier as Bazel fetches it. `bazel run` starts it in a folder of its own, so every path is absolute.
+prettier := "bazel run //tests/e2e:prettier -- --ignore-path " + quote(justfile_directory() / ".prettierignore")
+prettified := quote(justfile_directory() / "tests/e2e") + " " + quote(justfile_directory()) + "/web/*.js " + quote(justfile_directory() / "website")
 
 # What the SonarCloud analysis reads, in target/sonar: the Rust coverage as LCOV (the tests of every crate but the server's three: the wasm-only code and the browser tests are not measured), and Clippy's findings as JSON, on the libraries and programs. Sonar judges the findings, so lints are capped at warnings here; a build error still fails.
 sonar-reports:
@@ -236,4 +215,4 @@ temporal-image-test:
 # Remove build output.
 clean:
     bazel clean
-    rm -rf web/pkg target tests/e2e/test-results tests/e2e/playwright-report
+    rm -rf web/pkg web/vendor target

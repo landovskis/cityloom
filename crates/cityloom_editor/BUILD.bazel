@@ -100,7 +100,7 @@ rust_wasm_bindgen(
 cityloom_unit_test(
     name = "unit",
     compile_data = [
-        "//:build_script",
+        "//bazel:site.bzl",
         "//:web_pages",
         "//crates/cityloom_store:accept_rules",
         "//crates/cityloom_api:places_list",
