@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::junction::model::State;
+use crate::shared::claims::{Choice, ClaimKind};
 use crate::street::model::Street;
 
 use super::scenario::Scenarios;
@@ -106,7 +107,11 @@ pub const CLAIMS_VERSION: u32 = SOURCE_VERSION + 1;
 /// write, and the street would then be taken for one nobody changed, so it must treat the document as a newer one. A
 /// street without it is written as before.
 pub const CHOSEN_CURB_VERSION: u32 = CLAIMS_VERSION + 1;
-pub const NEWEST: u32 = CHOSEN_CURB_VERSION;
+/// What a document is written as while a street or junction record's choice of claims (its baseline's or a scenario's)
+/// keeps a copy of the transit figures or chooses a transit claim (CLM-145): a build that does not know them cannot read
+/// such a record, so it must treat the document as a newer one. Other choices are written as before.
+pub const TRANSIT_CLAIMS_VERSION: u32 = CHOSEN_CURB_VERSION + 1;
+pub const NEWEST: u32 = TRANSIT_CLAIMS_VERSION;
 /// A record made against an importer older than this (or against none, as before the stamp) is stale: it is never
 /// applied, listed or sent, put back from an archive, or restored from a milestone. A fixed cutoff, not the current
 /// importer version: raising it discards everyone's edits again, so it is a decision, not a side effect of an
@@ -218,7 +223,8 @@ impl Edits {
         Edits { version: VERSION, ..Edits::default() }
     }
 
-    /// The version the document is written as: the first that applies of `CHOSEN_CURB_VERSION` (a street record says
+    /// The version the document is written as: the first that applies of `TRANSIT_CLAIMS_VERSION` (a record's choice of
+    /// claims keeps a transit copy or a transit claim), `CHOSEN_CURB_VERSION` (a street record says
     /// the curb of its bike lanes was chosen), `CLAIMS_VERSION` (a record keeps a choice of claims), `SOURCE_VERSION` (a street record holds a
     /// sourced street or a piece with its source), `PLANS_VERSION` (a junction record holds
     /// time-of-day plans or a schedule), `PREEMPTION_VERSION` (a junction record holds a street with pre-emption on), `TRANSIT_VERSION` (a junction record holds a street given transit priority), `BICYCLE_VERSION` (a junction record holds a bike movement on detection), `ACTUATION_VERSION` (a junction record holds an actuated street), `DETECTION_VERSION` (a junction record holds a crossing with passive detection), `CALLS_VERSION` (a junction record holds a crossing on call), `IMPORT_STAMP_VERSION` (a street or junction record carries an import stamp),
@@ -255,6 +261,9 @@ impl Edits {
         let preemption = self.junctions.values().any(|r| preempting(&r.state) || r.scenarios.iter().any(|sc| preempting(&sc.design)));
         let claims = self.streets.values().any(|r| r.claims.is_some() || r.scenarios.iter().any(|sc| sc.claims.is_some()))
             || self.junctions.values().any(|r| r.claims.is_some() || r.scenarios.iter().any(|sc| sc.claims.is_some()));
+        let street_choices = self.streets.values().flat_map(|r| r.claims.iter().chain(r.scenarios.iter().filter_map(|sc| sc.claims.as_ref())));
+        let junction_choices = self.junctions.values().flat_map(|r| r.claims.iter().chain(r.scenarios.iter().filter_map(|sc| sc.claims.as_ref())));
+        let transit_claims = street_choices.chain(junction_choices).any(of_transit);
         let planned = |s: &State| !s.plans.is_empty() || !s.schedule.is_empty();
         let plans = self.junctions.values().any(|r| planned(&r.state) || r.scenarios.iter().any(|sc| planned(&sc.design)));
         let source_of = |s: &crate::street::model::Street| {
@@ -286,6 +295,7 @@ impl Edits {
             sourced,
             claims,
             chosen_curb,
+            transit_claims,
         )
     }
 
@@ -329,6 +339,7 @@ fn written_as(
     sourced: bool,
     claims: bool,
     chosen_curb: bool,
+    transit_claims: bool,
 ) -> u32 {
     version_for(
         import,
@@ -353,6 +364,7 @@ fn written_as(
         sourced,
         claims,
         chosen_curb,
+        transit_claims,
     )
     .max(stamp_floor(held))
 }
@@ -382,8 +394,11 @@ fn version_for(
     sourced: bool,
     claims: bool,
     chosen_curb: bool,
+    transit_claims: bool,
 ) -> u32 {
-    if chosen_curb {
+    if transit_claims {
+        TRANSIT_CLAIMS_VERSION
+    } else if chosen_curb {
         CHOSEN_CURB_VERSION
     } else if claims {
         CLAIMS_VERSION
@@ -562,6 +577,32 @@ fn holds_claims(doc: &Map<String, Value>) -> bool {
     })
 }
 
+/// Whether a kind of claim is one of the transit ones (CLM-145), which an older build does not know.
+fn is_transit_claim(kind: ClaimKind) -> bool {
+    matches!(kind, ClaimKind::BusLane | ClaimKind::BusStops | ClaimKind::SignalPriority | ClaimKind::QueueJump)
+}
+
+/// Whether a choice keeps a copy of the transit figures or chooses a transit claim.
+fn of_transit(choice: &Choice) -> bool {
+    choice.transit.is_some() || choice.chosen.iter().any(|c| is_transit_claim(c.key.kind))
+}
+
+/// The same as `of_transit`, for any street or junction record's choice or a scenario's (decided on the raw JSON).
+fn holds_transit_claims(doc: &Map<String, Value>) -> bool {
+    let transit_kind = |c: &Value| c.pointer("/key/kind").is_some_and(|k| ClaimKind::deserialize(k).is_ok_and(is_transit_claim));
+    let of_transit = |claims: Option<&Value>| {
+        claims.is_some_and(|c| {
+            c.get("transit").is_some_and(|t| !t.is_null()) || c.get("chosen").and_then(Value::as_array).is_some_and(|l| l.iter().any(transit_kind))
+        })
+    };
+    [STREETS, JUNCTIONS].iter().any(|section| {
+        let mut records = doc.get(*section).and_then(Value::as_object).into_iter().flatten();
+        records.any(|(_, r)| {
+            of_transit(r.get("claims")) || r.get("scenarios").and_then(Value::as_array).is_some_and(|l| l.iter().any(|sc| of_transit(sc.get("claims"))))
+        })
+    })
+}
+
 /// Whether any street record, its own street or a scenario's design, says the curb of its bike lanes was chosen (decided
 /// on the raw JSON).
 fn holds_chosen_curb(doc: &Map<String, Value>) -> bool {
@@ -658,7 +699,7 @@ fn object(stored: Option<&str>) -> Result<Map<String, Value>, Document> {
         // 17 with the import stamp, 18 with crossings on call, 19 with passive detection, 20 with actuated streets,
         // 21 with bike movements on detection, 22 with streets given transit priority, 23 with streets with
         // pre-emption on, 24 with time-of-day plans, 25 with the sources of a street's pieces, 26 with chosen claims
-        // and 27 with bike lanes given a curb.
+        // 27 with bike lanes given a curb and 28 with transit claims.
         Some(v) if v >= u64::from(VERSION) - 1 => {}
         _ => return Err(damaged()),
     }
@@ -687,6 +728,7 @@ fn object(stored: Option<&str>) -> Result<Map<String, Value>, Document> {
         holds_sourced(&doc),
         holds_claims(&doc),
         holds_chosen_curb(&doc),
+        holds_transit_claims(&doc),
     );
     doc.insert("version".into(), written.into());
     if [STREETS, JUNCTIONS].iter().any(|section| doc.get(*section).is_some_and(|v| !v.is_object())) {
@@ -801,7 +843,8 @@ impl Draft {
         self.remove(JUNCTIONS, key);
     }
 
-    /// The document as text, its version `CHOSEN_CURB_VERSION` while any street record says the curb of its bike lanes was
+    /// The document as text, its version `TRANSIT_CLAIMS_VERSION` while any record's choice of claims keeps a transit copy
+    /// or a transit claim, else `CHOSEN_CURB_VERSION` while any street record says the curb of its bike lanes was
     /// chosen, else `CLAIMS_VERSION` while any record keeps a choice of claims, else `SOURCE_VERSION` while any street record holds a sourced street or a piece with
     /// its source, else `PLANS_VERSION` while any junction record holds time-of-day plans or a
     /// schedule, else `PREEMPTION_VERSION` while any junction record holds a street with pre-emption on, else `TRANSIT_VERSION` while any junction record holds a street given transit priority, else `BICYCLE_VERSION` while any junction record holds a bike movement on detection, else `ACTUATION_VERSION` while any junction record holds an actuated street, else
@@ -843,6 +886,7 @@ impl Draft {
             holds_sourced(&doc),
             holds_claims(&doc),
             holds_chosen_curb(&doc),
+            holds_transit_claims(&doc),
         );
         doc.insert("version".into(), written.into());
         Value::Object(doc).to_string()
@@ -1355,7 +1399,7 @@ mod tests {
 
     #[test]
     fn a_build_before_time_of_day_plans_leaves_a_document_with_them_alone() {
-        assert_eq!(NEWEST, CHOSEN_CURB_VERSION);
+        assert_eq!(NEWEST, TRANSIT_CLAIMS_VERSION);
         let newer = format!(r#"{{"version":{},"streets":{{}},"junctions":{{}}}}"#, PLANS_VERSION + 1);
         assert!(matches!(parse(Some(&newer)), Document::Current(_)), "24 + 1 is the source version, which this build reads");
     }
@@ -1474,7 +1518,7 @@ mod tests {
     fn claims_version_follows_sources() {
         assert_eq!(CLAIMS_VERSION, 26);
         assert_eq!(SOURCE_VERSION + 1, CLAIMS_VERSION, "the version after the sources' is the claims'");
-        assert_eq!(NEWEST, CHOSEN_CURB_VERSION);
+        assert_eq!(NEWEST, TRANSIT_CLAIMS_VERSION);
         let newer = format!(r#"{{"version":{},"streets":{{}},"junctions":{{}}}}"#, NEWEST + 1);
         assert!(matches!(parse(Some(&newer)), Document::Future));
         assert!(matches!(draft(Some(&newer)), Err(Document::Future)));
@@ -1513,8 +1557,117 @@ mod tests {
         assert!(draft.to_json().contains(r#""version":26"#), "{}", draft.to_json());
     }
 
+    /// A choice of one claim of `kind`, with no copy of the transit figures.
+    fn choosing(kind: crate::shared::claims::ClaimKind) -> crate::shared::claims::Choice {
+        use crate::shared::claims::{Choice, Chosen, ClaimKey};
+        Choice { chosen: vec![Chosen { key: ClaimKey::of(kind), note: String::new() }], transit: None }
+    }
+
+    /// A choice keeping a copy of the transit figures and no claim.
+    fn copying() -> crate::shared::claims::Choice {
+        crate::shared::claims::Choice { chosen: Vec::new(), transit: Some(Default::default()) }
+    }
+
+    /// What `e` is written as, after checking that it is read back the same and that a draft, deciding on the raw JSON,
+    /// writes the same version.
+    fn version_both_ways(e: &Edits) -> u32 {
+        let version = e.written_version();
+        let text = e.to_json();
+        let Document::Current(back) = parse(Some(&text)) else { panic!("not read back: {text}") };
+        // As saved: a junction state's label is not kept.
+        let saved = |d: &Edits| serde_json::to_value((&d.streets, &d.junctions)).expect("the records serialise");
+        assert_eq!(saved(&back), saved(e));
+        let lower = text.replacen(&format!(r#""version":{version}"#), r#""version":5"#, 1);
+        let Ok(draft) = draft(Some(&lower)) else { panic!("a draft") };
+        assert!(draft.to_json().contains(&format!(r#""version":{version}"#)), "{}", draft.to_json());
+        version
+    }
+
     #[test]
-    fn a_curb_chosen_for_a_painted_bike_lane_makes_the_document_the_newest_version() {
+    fn a_transit_claim_or_a_copy_raises_the_version() {
+        use crate::shared::claims::ClaimKind::{BusLane, BusStops, QueueJump, SignalPriority};
+        assert_eq!(TRANSIT_CLAIMS_VERSION, 28);
+        assert_eq!(CHOSEN_CURB_VERSION + 1, TRANSIT_CLAIMS_VERSION, "the version after the chosen curb's is the transit claims'");
+        assert_eq!(NEWEST, TRANSIT_CLAIMS_VERSION);
+        let choices = [BusLane, BusStops, SignalPriority, QueueJump].map(choosing).into_iter().chain([copying()]);
+        for choice in choices {
+            let mut e = Edits::new();
+            e.streets.insert("w7~n1~n2".into(), StreetRecord { claims: Some(choice.clone()), ..street_record() });
+            assert_eq!(version_both_ways(&e), TRANSIT_CLAIMS_VERSION, "a street's {choice:?}");
+            let mut e = Edits::new();
+            let (key, record) = signal_record(None);
+            e.junctions.insert(key, JunctionRecord { claims: Some(choice.clone()), ..record });
+            assert_eq!(version_both_ways(&e), TRANSIT_CLAIMS_VERSION, "a junction's {choice:?}");
+        }
+        // It outranks a chosen curb.
+        let mut own = StreetRecord { claims: Some(copying()), ..street_record() };
+        own.street.curb_chosen = true;
+        let mut e = Edits::new();
+        e.streets.insert("w7~n1~n2".into(), own);
+        assert_eq!(version_both_ways(&e), TRANSIT_CLAIMS_VERSION);
+    }
+
+    #[test]
+    fn a_scenarios_copy_raises_it_too() {
+        use crate::shared::claims::ClaimKind::QueueJump;
+        for choice in [choosing(QueueJump), copying()] {
+            let mut record = street_record();
+            record.scenarios.create("A", record.street.clone()).unwrap();
+            record.scenarios.set_claims(1, Some(choice.clone())).unwrap();
+            let mut e = Edits::new();
+            e.streets.insert("w7~n1~n2".into(), record);
+            assert_eq!(version_both_ways(&e), TRANSIT_CLAIMS_VERSION, "a street scenario's {choice:?}");
+            let (key, mut record) = signal_record(None);
+            record.scenarios.create("A", record.state.clone()).unwrap();
+            record.scenarios.set_claims(1, Some(choice.clone())).unwrap();
+            let mut e = Edits::new();
+            e.junctions.insert(key, record);
+            assert_eq!(version_both_ways(&e), TRANSIT_CLAIMS_VERSION, "a junction scenario's {choice:?}");
+        }
+    }
+
+    #[test]
+    fn other_claims_keep_their_version() {
+        use crate::shared::claims::ClaimKind::*;
+        let others = [Speed, Raised, Walking, Cycling, Planting, Transit, Driving, Parking, Crossing, LongestStage, CrossingsAdded, Corners, Control];
+        for kind in others {
+            let mut e = Edits::new();
+            e.streets.insert("w7~n1~n2".into(), StreetRecord { claims: Some(choosing(kind)), ..street_record() });
+            assert_eq!(version_both_ways(&e), CLAIMS_VERSION, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_raw_path_agrees() {
+        let written = |raw: &str| {
+            let Ok(draft) = draft(Some(raw)) else { panic!("a draft: {raw}") };
+            let doc: serde_json::Value = serde_json::from_str(&draft.to_json()).unwrap();
+            doc["version"].as_u64().unwrap() as u32
+        };
+        let claims = [
+            r#"{"chosen":[{"key":{"kind":"bus-lane"}}]}"#,
+            r#"{"chosen":[{"key":{"kind":"walking"}},{"key":{"kind":"bus-stops"}}]}"#,
+            r#"{"chosen":[{"key":{"kind":"signal-priority"}}]}"#,
+            r#"{"chosen":[{"key":{"kind":"queue-jump"}}]}"#,
+            r#"{"chosen":[],"transit":{}}"#,
+        ];
+        for claims in claims {
+            for section in ["streets", "junctions"] {
+                let own = format!(r#"{{"version":5,"{section}":{{"k":{{"claims":{claims}}}}}}}"#);
+                assert_eq!(written(&own), TRANSIT_CLAIMS_VERSION, "{own}");
+                let scenario = format!(r#"{{"version":5,"{section}":{{"k":{{"scenarios":[{{"claims":{claims}}}]}}}}}}"#);
+                assert_eq!(written(&scenario), TRANSIT_CLAIMS_VERSION, "{scenario}");
+            }
+        }
+        // No copy, or a kind this build does not know: an ordinary choice.
+        for claims in [r#"{"chosen":[],"transit":null}"#, r#"{"chosen":[{"key":{"kind":"transit"}},{"key":{"kind":"x"}},{}]}"#] {
+            let raw = format!(r#"{{"version":5,"streets":{{"k":{{"claims":{claims}}}}}}}"#);
+            assert_eq!(written(&raw), CLAIMS_VERSION, "{raw}");
+        }
+    }
+
+    #[test]
+    fn a_curb_chosen_for_a_painted_bike_lane_makes_the_document_the_chosen_curb_version() {
         assert_eq!(CHOSEN_CURB_VERSION, 27);
         assert_eq!(CLAIMS_VERSION + 1, CHOSEN_CURB_VERSION, "the version after the claims' is the chosen curb's");
         let mut e = Edits::new();
@@ -1667,7 +1820,7 @@ mod tests {
         assert_eq!(TRANSIT_VERSION, 22);
         assert_eq!(PREEMPTION_VERSION, 23);
         assert_eq!(PLANS_VERSION, 24);
-        assert_eq!(NEWEST, CHOSEN_CURB_VERSION);
+        assert_eq!(NEWEST, TRANSIT_CLAIMS_VERSION);
         let record = street_record();
         let text = serde_json::to_string(&record).unwrap();
         for absent in ["zones", "from_end", "length_mm", "speed_kmh"] {
@@ -1897,7 +2050,7 @@ mod tests {
 
     #[test]
     fn a_document_above_newest_is_not_read() {
-        assert_eq!(NEWEST, CHOSEN_CURB_VERSION);
+        assert_eq!(NEWEST, TRANSIT_CLAIMS_VERSION);
         let text = format!(r#"{{"version":{},"streets":{{}},"junctions":{{}}}}"#, NEWEST + 1);
         assert!(matches!(parse(Some(&text)), Document::Future));
         assert!(matches!(draft(Some(&text)), Err(Document::Future)));
