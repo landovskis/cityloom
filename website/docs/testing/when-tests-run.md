@@ -26,16 +26,16 @@ Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from 
   every spec.
 - Each chosen spec runs in its tier, and a tier with no chosen spec does not run. There is no E2E job. The UI
   and integration tiers run their smoke tests, whichever of their specs were chosen: the tests tagged `@smoke`, at most
-  20 for the UI tier, over two Playwright shards, and 3 for the integration tier. Presubmit is kept under 5 minutes, and
+  20 for the UI tier, and 3 for the integration tier, both in one job, Browser tests. Presubmit is kept under 5 minutes, and
   the UI tier alone takes 50 minutes of test time. Every other test of the two tiers, a new one included, first runs in
   CI after the merge, in postsubmit, and the deploy waits for it. So run `just verify` before a pull request: by
-  the same rules, but with every test and all three tiers, it builds the site and runs the specs that the branch's
+  the same rules, but with every test and all three tiers, it runs the specs that the branch's
   changes can affect, uncommitted ones included. `just verify --list` only names them. When `DATABASE_URL` is not set,
   it makes a database for the integration tier and removes it afterwards, which needs Docker. One spec alone is
   `just e2e tests/<name>.spec.ts`.
 
-The jobs are Format, Unit tests, Wasm type-check, Build for the
-browser tests, UI tests, Integration tests and Version bump, and `CI`, which gathers them.
+The jobs are Format, Unit tests, Wasm type-check, Browser tests
+and Version bump, and `CI`, which gathers them.
 
 Unit tests and the wasm check build with [Bazel](https://bazel.build), by the commands of
 `scripts/ci/bazel.sh`. Bazel builds, and in presubmit tests, only what its cache holds no result for: what the change
@@ -46,10 +46,14 @@ which compiles the editor's tests in a third of the time. `just test` and the So
 is built without it. Leptos then puts more empty comments (`<!>`) in the HTML, so the tests'
 `html` helper removes them.
 
-Presubmit builds the site for the browser tests without link-time optimisation and compresses it at the fastest level,
-which saves about a third of that job. Postsubmit builds it as it is deployed and runs every browser test on that build. A fault
-that only the optimised build has is therefore found after the merge, before the deploy. Postsubmit's `Rust tests and checks` job also builds what presubmit's browser build builds
+Presubmit builds the site for the browser tests without link-time optimisation and compresses it at the fastest level
+(`--//bazel:site_quick`). Postsubmit builds it as it is deployed and runs every browser test on that build. A fault
+that only the optimised build has is therefore found after the merge, before the deploy. Postsubmit's `Rust tests and checks` job also builds what presubmit's browser tests take
 (`scripts/ci/bazel.sh browser`), so that the cache holds it.
+
+In postsubmit, the browser tests are built once, by the job "Build for the browser tests", which saves Bazel's cache for
+that run alone. The six UI shards, the integration job and the E2E job restore it and run `bazel test`, with
+`--nocache_test_results`. The cache is removed once the tiers passed.
 
 In postsubmit, one job, "Rust tests and checks", runs `scripts/ci/bazel.sh tests`, `wasm` and `browser`. It runs the
 tests twice: once as usual, which records their results, then with `--nocache_test_results`, so that every test runs
@@ -66,8 +70,7 @@ push main's out of the space GitHub gives the repository.
 
 `.github/workflows/postsubmit.yml` runs on every push to `main` (but not for a change to documentation alone)
 and by hand. It runs
-every check and every spec, with the UI tier in six Playwright shards, and the E2E tier through
-`scripts/e2e-archive.sh`. It denies compiler warnings too, and its runs are never cancelled. Its `All checks` job
+every check and every spec, with the UI tier in six Playwright shards. It denies compiler warnings too, and its runs are never cancelled. Its `All checks` job
 fails when a job failed or was cancelled, and the deploy waits for it. The deploy runs on a push to `main` only; a run
 by hand never deploys. It is two jobs: `Build for deploy`, then `Deploy to Railway`, which uploads what the first one
 built and alone is given the Railway token.
@@ -90,20 +93,20 @@ should put it on one side.
 ## Documentation
 
 `.github/workflows/docs.yml` runs when a change touches `website/**`, the workflow, the docs image (built by
-`landovskis/build`) or `images.yml`. It checks `website/` with Prettier (from `tests/e2e/`), then builds the site in
-both languages; a broken link or anchor fails the build. It publishes the site to GitHub Pages from `main`. A change to
+`landovskis/build`) or `images.yml`. It builds the site in
+both languages (the Format job checks its formatting); a broken link or anchor fails the build. It publishes the site to GitHub Pages from `main`. A change to
 `docs/**` or to a `*.md` outside `website/` does not start it.
 
 ## Where the jobs run
 
 The build and test jobs of the three workflows above run in the toolchain images of
-[`landovskis/build`](https://github.com/landovskis/build). Format, the browser build and the browser tiers use the e2e
+[`landovskis/build`](https://github.com/landovskis/build). Format and the browser tests use the e2e
 image. The unit tests and the wasm check use the Rust image. The documentation build uses the
 docs image. Each workflow's first job, `images` (`.github/workflows/images.yml`), calls the reusable workflow of
 `landovskis/build` at the commit pinned in `images.yml`, and takes the images' tag from it. The tag is a hash of the
 Dockerfiles and bake file of `landovskis/build` and of the versions CityLoom passes: Rust (`RUST` of `MODULE.bazel`),
 wasm-bindgen (`WASM_BINDGEN` of `MODULE.bazel`) and Playwright
-(`tests/e2e/package-lock.json`). If GHCR already holds the four images at that tag, the job does nothing. Otherwise it
+(`pnpm-lock.yaml`). If GHCR already holds the four images at that tag, the job does nothing. Otherwise it
 builds them and pushes them, so a pull request that changes an image is tested on its own images. A pull request from a
 fork cannot push. Its run fails when its images are missing, until a maintainer's run has pushed them. The selector, the
 version check and the deploys run on the runner itself.
