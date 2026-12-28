@@ -10,6 +10,10 @@ use crate::transit::model::{JunctionTransit, StreetTransit};
 /// A route is its id in one source: a feed, or OpenStreetMap (`None`).
 type Key = (Option<String>, String);
 
+/// The farthest a stop is from its street as drawn. The facts match a stop to a whole street, within 20 m, but the area
+/// may cut the street: a stop past the cut is outside the area.
+const STOP_AWAY_M: f64 = 30.0;
+
 #[derive(Default)]
 struct Found {
     name: String,
@@ -23,8 +27,9 @@ struct Found {
     said_at: BTreeSet<NodeId>,
 }
 
-/// How far along `road` the point nearest `(x, y)`, in metres, lies, from 0 at its first node to 1 at its last.
-fn along(road: &Road, [x, y]: [f64; 2]) -> f64 {
+/// How far along `road` the point nearest `(x, y)`, in metres, lies, from 0 at its first node to 1 at its last; None
+/// when it is farther than `STOP_AWAY_M` from the road.
+fn along(road: &Road, [x, y]: [f64; 2]) -> Option<f64> {
     let (mut walked, mut best) = (0.0, (f64::MAX, 0.0));
     for pair in road.points.windows(2) {
         let (ax, ay) = (pair[0].x_m(), pair[0].y_m());
@@ -37,7 +42,7 @@ fn along(road: &Road, [x, y]: [f64; 2]) -> f64 {
         }
         walked += length;
     }
-    if walked > 0.0 { best.1 / walked } else { 0.0 }
+    (best.0 <= STOP_AWAY_M).then(|| if walked > 0.0 { best.1 / walked } else { 0.0 })
 }
 
 /// The routes along the roads of `network` that are streets of the city (`streets`: each one's uid and length), from
@@ -73,7 +78,8 @@ pub fn routes(
     // the stops after every road's routes are known: a stop may be on a road read before any its route runs
     for &(road, uid, length_mm, ref facts) in &known {
         for stop in &facts.stops {
-            let at_mm = (along(road, frame.local(stop.lon, stop.lat)) * f64::from(length_mm)).round() as i32;
+            let Some(part) = along(road, frame.local(stop.lon, stop.lat)) else { continue };
+            let at_mm = (part * f64::from(length_mm)).round() as i32;
             for id in &stop.routes {
                 // a stop is a feed's, so OpenStreetMap's routes have none
                 if let Some(line) = found.get_mut(&(Some(stop.source.feed.clone()), id.clone())) {
@@ -243,5 +249,20 @@ mod tests {
             |_| None,
         );
         assert_eq!(found[0].stops.iter().map(|s| s.street).collect::<Vec<_>>(), [5]);
+    }
+
+    #[test]
+    fn a_stop_far_past_where_the_area_cuts_its_street_is_left_out() {
+        let found = routes(
+            &network(),
+            &frame(),
+            &streets(),
+            |road| {
+                let route = vec![route("r", Some(feed()), true, false)];
+                (road.0 == 1).then(|| facts(route, vec![stop(20.0, 300.0, &["r"]), stop(150.0, 325.0, &["r"])])).flatten()
+            },
+            |_| None,
+        );
+        assert_eq!(found[0].stops.len(), 1, "80 m short of the street's west end, the first is outside the area");
     }
 }
