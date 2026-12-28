@@ -373,7 +373,7 @@ pub fn PassingChecks(vm: Rc<StreetVm>) -> impl IntoView {
 pub fn GoalGuide(vm: Rc<StreetVm>) -> impl IntoView {
     let w = SheetWatch::new(vm);
     view! {
-        {move || crate::shared::goals_view::goal_picker(w.vm_goal(), &w.i18n())}
+        {move || crate::shared::goals_view::goal_picker(w.vm_goal(), &crate::shared::goals::Goal::ALL, &w.i18n())}
         {move || crate::shared::goals_view::goal_guidance(w.vm_goal().get(), crate::shared::goals::Place::Street, &w.i18n(), None)}
     }
 }

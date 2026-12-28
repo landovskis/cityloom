@@ -1,6 +1,6 @@
 //! The streets selected on the map, in the order they were added: shift-click on the map or Shift+Enter on a
 //! search result adds or drops one, the Selected streets panel lists them. A selection is only a list for now;
-//! nothing is changed by it. It lives for the page (it is not kept).
+//! nothing is changed by it. It lives for the page, and goes to the next one the category rail opens (`handover.rs`).
 
 use std::rc::Rc;
 
@@ -18,6 +18,11 @@ pub struct SelectionVm {
 impl SelectionVm {
     pub fn new(ports: Ports, i18n: Rc<I18n>) -> Rc<SelectionVm> {
         Rc::new(SelectionVm { ports, i18n, streets: ArcRwSignal::new(Vec::new()) })
+    }
+
+    /// Puts back the selection another page had, saying nothing: it was said when it was made.
+    pub fn restore(&self, streets: Vec<u32>) {
+        self.streets.set(streets);
     }
 
     /// The selected streets' uids, first added first. Tracked.

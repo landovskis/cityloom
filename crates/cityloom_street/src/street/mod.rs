@@ -30,13 +30,13 @@ use wasm_bindgen::prelude::*;
 use crate::shared::i18n::Resources;
 use crate::shared::locked::locked;
 use crate::shell::ShellPorts;
-use cityloom_plugin::{Category, Plugin};
+use cityloom_plugin::{Category, Page, Plugin};
 
 /// What the street page says, in both languages.
 pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
 
 /// The street editor, as the composition root lists it.
-pub const PLUGIN: Plugin = Plugin { id: "street", category: Category::Streets, words: RESOURCES };
+pub const PLUGIN: Plugin = Plugin { id: "street", category: Category::Streets, words: RESOURCES, page: Page { file: "street.html", map: None } };
 
 /// One street being edited. The page drives it through the components the
 /// module mounts; the script only starts it up and hands it what the shell

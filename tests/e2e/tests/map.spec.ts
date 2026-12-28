@@ -17,6 +17,7 @@ import {
   pickToEnd,
   planBoundaries,
   streetLength,
+  streetSpots,
   test,
   transform,
 } from "./fixtures";
@@ -67,43 +68,6 @@ const junctionSpot = (page: Page) =>
       if (there.length === 1 && there[0].properties.hot === f.properties.hot) return { x, y, hot: f.properties.hot };
     }
     throw new Error("no junction on the map the pointer can reach");
-  });
-
-/** Rendered streets with a spot the pointer can reach, and whether the map says each is editable. At most one spot
- *  per street, and only where the street is the one place under the pointer and no panel or button covers it. */
-const streetSpots = (page: Page) =>
-  page.evaluate(() => {
-    const map = (window as any).cityloomMap;
-    const r = map.getCanvas().getBoundingClientRect();
-    const seen = new Map<string, { hot: string; editable: boolean; x: number; y: number }>();
-    for (const f of map.queryRenderedFeatures({ layers: ["places-street"] })) {
-      const hot = f.properties.hot;
-      if (seen.has(hot) || f.geometry.type !== "LineString") continue;
-      // its points and the middles of its segments: a short street's ends both lie on a junction's ground
-      const cs: number[][] = f.geometry.coordinates;
-      const along = [...cs, ...cs.slice(1).map((c, i) => [(c[0] + cs[i][0]) / 2, (c[1] + cs[i][1]) / 2])];
-      for (const c of along) {
-        const p = map.project(c);
-        const x = r.left + p.x;
-        const y = r.top + p.y;
-        if (p.x < 8 || p.y < 8 || p.x > r.width - 8 || p.y > r.height - 8) continue;
-        if (document.elementFromPoint(x, y) !== map.getCanvas()) continue;
-        const box = [
-          [p.x - 8, p.y - 8],
-          [p.x + 8, p.y + 8],
-        ];
-        const there = new Set(
-          map
-            .queryRenderedFeatures(box, { layers: ["places-junction-hit", "places-ground", "places-street"] })
-            .map((g: any) => g.properties.hot),
-        );
-        if (there.size !== 1 || !there.has(hot)) continue;
-        const state = map.getFeatureState({ source: "places", id: hot });
-        seen.set(hot, { hot, editable: state.editable !== false, x, y });
-        break;
-      }
-    }
-    return [...seen.values()];
   });
 
 test.describe("the city map", () => {
@@ -362,11 +326,13 @@ test.describe("the city map", () => {
     await expect(page.locator(".maplibregl-ctrl-scale")).toBeVisible();
     // the attribution starts open, as a line of text
     await expect(page.locator(".maplibregl-ctrl-attrib")).toContainText("OpenStreetMap");
-    const map = await box("#map-canvas");
+    const rail = await box("nav.category-rail");
     const scale = await box(".maplibregl-ctrl-scale");
-    expect(scale.x - map.x).toBeLessThan(24);
+    // at the foot of the map's left side, just past the rail of the categories
+    expect(scale.x - (rail.x + rail.width)).toBeGreaterThanOrEqual(0);
+    expect(scale.x - (rail.x + rail.width)).toBeLessThan(24);
     const attribution = await box(".maplibregl-ctrl-attrib");
-    for (const covers of ["#notes", ".statusbar", "#map-tools-slot"]) {
+    for (const covers of ["#notes", ".statusbar", "#map-tools-slot", "nav.category-rail"]) {
       expect(overlaps(scale, await box(covers)), `the scale under ${covers}`).toBe(false);
       expect(overlaps(attribution, await box(covers)), `the attribution under ${covers}`).toBe(false);
     }

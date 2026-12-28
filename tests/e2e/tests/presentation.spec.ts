@@ -413,7 +413,7 @@ test.describe("the presentation", () => {
   test("the panel is usable by keyboard alone", async ({ page }) => {
     test.setTimeout(120_000);
     await openMap(page);
-    await expect(page.locator("#network-slot .net-rule")).toHaveCount(6);
+    await expect(page.locator("#network-slot .net-rule")).toHaveCount(4);
     // A network check that names two places or more: its findings are where the keyboard picks a place of the map.
     const check = await page.evaluate(() => {
       const rows = [...document.querySelectorAll<HTMLElement>("#network-slot .net-rule")];

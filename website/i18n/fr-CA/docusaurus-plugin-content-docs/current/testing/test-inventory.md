@@ -32,6 +32,19 @@ l’importateur. « L’éditeur » désigne ci-dessous toutes ses caisses.
 
 La répartition des tests de chaque fonctionnalité entre les paliers est dans la [matrice de couverture](coverage-matrix.md).
 
+## Tests ajoutés depuis ce commit
+
+Ils ne figurent dans aucun nombre de cette page ni dans la matrice de couverture.
+
+| Fichier ou spécification de test                      | Niveau | Tests | Fonctionnalités                |
+| ----------------------------------------------------- | ------ | ----: | ------------------------------ |
+| `crates/cityloom_editor/src/across/category_pages.rs` | Modèle |     9 | `transit.page`, `cycling.page` |
+| `crates/cityloom_map/src/map/model/tools.rs`          | Modèle |     4 | `map.network-checks`           |
+
+Les pages de catégorie ont aussi ajouté des tests de navigateur aux spécifications `network`, `a11y`, `language` et
+`footer` : le rail, les vérifications de chaque page, leur accessibilité dans les deux thèmes et leur place sur un
+téléphone.
+
 ## Comment les tests sont comptés
 
 ### Un test

@@ -120,7 +120,7 @@ pub fn ConflictNote(vm: Rc<JunctionVm>) -> impl IntoView {
 pub fn GoalGuide(vm: Rc<JunctionVm>) -> impl IntoView {
     let watch = Watch::new(vm);
     view! {
-        {move || crate::shared::goals_view::goal_picker(watch.goal(), &watch.i18n())}
+        {move || crate::shared::goals_view::goal_picker(watch.goal(), &crate::shared::goals::Goal::ALL, &watch.i18n())}
         {move || crate::shared::goals_view::goal_guidance(watch.goal().get(), crate::shared::goals::Place::Junction, &watch.i18n(), None)}
     }
 }

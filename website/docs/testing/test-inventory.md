@@ -30,6 +30,18 @@ crate show; since then each slice has become a crate of its own, some tests have
 
 How the tests of each feature spread over the levels is in the [Coverage matrix](coverage-matrix.md).
 
+## Tests added since that commit
+
+These are not in any count on this page or in the coverage matrix.
+
+| Test file or spec                                     | Level | Tests | Features                       |
+| ----------------------------------------------------- | ----- | ----: | ------------------------------ |
+| `crates/cityloom_editor/src/across/category_pages.rs` | Model |     9 | `transit.page`, `cycling.page` |
+| `crates/cityloom_map/src/map/model/tools.rs`          | Model |     4 | `map.network-checks`           |
+
+The category pages also added browser tests to the `network`, `a11y`, `language` and `footer` specs: the rail, the
+pages' checks, their accessibility in both themes, and their room on a phone.
+
 ## How tests are counted
 
 ### One test
