@@ -1575,6 +1575,49 @@ async function transitStreet(page: Page) {
   return (await features(page, "transit"))[0];
 }
 
+/** The street `line` in the middle of the view at `zoom`, and where the widest band's colour is beside it: `sides` are
+ *  how far from the street's middle, in pixels along `normal` and against it, that colour is drawn, and `centre` is the
+ *  colour of the middle pixel itself. MapLibre's own query takes the gap between the two lines for a part of them, so
+ *  the drawing itself is read. */
+async function bandBeside(page: Page, line: number[][], zoom: number) {
+  const at = await page.evaluate(
+    async ([line, zoom]) => {
+      const map = (window as any).cityloomMap;
+      const [a, b] = [line[0], line[line.length - 1]];
+      map.jumpTo({ center: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], zoom });
+      await new Promise((resolve) => map.once("idle", resolve));
+      const [p, q] = [map.project(a), map.project(b)];
+      const length = Math.hypot(q.x - p.x, q.y - p.y);
+      const r = map.getCanvas().getBoundingClientRect();
+      return {
+        middle: { x: r.left + (p.x + q.x) / 2, y: r.top + (p.y + q.y) / 2 },
+        normal: { x: -(q.y - p.y) / length, y: (q.x - p.x) / length },
+        pixelsPerMetre: 2 ** zoom / (78_271.517 * Math.cos((a[1] * Math.PI) / 180)),
+      };
+    },
+    [line, zoom] as [number[][], number],
+  );
+  const half = 60;
+  const clip = { x: at.middle.x - half, y: at.middle.y - half, width: 2 * half, height: 2 * half };
+  const png = (await page.screenshot({ clip })).toString("base64");
+  const read = await page.evaluate(
+    async ([png, normal, half]) => {
+      const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+      const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d")!;
+      context.drawImage(bitmap, 0, 0);
+      const colour = (away: number) => {
+        const [x, y] = [half + away * normal.x, half + away * normal.y].map(Math.floor);
+        return [...context.getImageData(x, y, 1, 1).data.slice(0, 3)].join();
+      };
+      const sides = [-1, 1].map((side) => [...Array(half).keys()].filter((away) => colour(side * away) === "59,7,100"));
+      return { sides, centre: colour(0) };
+    },
+    [png, at.normal, half] as [string, { x: number; y: number }, number],
+  );
+  return { ...at, ...read };
+}
+
 test.describe("the Transit layer (CLM-142)", () => {
   // The map draws in software, and is opened twice in one of these.
   test.describe.configure({ timeout: 60_000 });
@@ -1667,7 +1710,9 @@ test.describe("the Transit layer (CLM-142)", () => {
     expect(Math.max(...places("places-conflict"))).toBeLessThan(first);
     expect(last).toBeLessThan(Math.min(...places("curbside-casing")));
     expect(last).toBeLessThan(Math.min(...places("stops-platform")));
-    expect(last).toBeLessThan(Math.min(...places("places-junction").filter((i) => ids[i] === "places-junction")));
+    const junction = ids.indexOf("places-junction");
+    expect(junction, "places-junction").toBeGreaterThanOrEqual(0);
+    expect(last).toBeLessThan(junction);
     expect(last).toBeLessThan(Math.min(...places("places-selected")));
   });
 
@@ -1679,49 +1724,54 @@ test.describe("the Transit layer (CLM-142)", () => {
     await mapReady(page);
     const street = await transitStreet(page);
     for (const zoom of [14, 17]) {
-      const at = await page.evaluate(
-        async ([line, zoom]) => {
-          const map = (window as any).cityloomMap;
-          const [a, b] = [line[0], line[line.length - 1]];
-          map.jumpTo({ center: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], zoom });
-          await new Promise((resolve) => map.once("idle", resolve));
-          const [p, q] = [map.project(a), map.project(b)];
-          const length = Math.hypot(q.x - p.x, q.y - p.y);
-          const r = map.getCanvas().getBoundingClientRect();
-          return {
-            middle: { x: r.left + (p.x + q.x) / 2, y: r.top + (p.y + q.y) / 2 },
-            normal: { x: -(q.y - p.y) / length, y: (q.x - p.x) / length },
-            pixelsPerMetre: 2 ** zoom / (78_271.517 * Math.cos((a[1] * Math.PI) / 180)),
-          };
-        },
-        [street.coordinates, zoom] as [number[][], number],
-      );
-      // MapLibre's own query takes the gap between the two lines for a part of them, so the drawing itself is read:
-      // how far from the middle, in pixels, the band's colour is on each side
-      const half = 60;
-      const clip = { x: at.middle.x - half, y: at.middle.y - half, width: 2 * half, height: 2 * half };
-      const png = (await page.screenshot({ clip })).toString("base64");
-      const sides = await page.evaluate(
-        async ([png, normal, half]) => {
-          const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
-          const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
-          const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d")!;
-          context.drawImage(bitmap, 0, 0);
-          const band = (away: number) => {
-            const [x, y] = [half + away * normal.x, half + away * normal.y].map(Math.floor);
-            return [...context.getImageData(x, y, 1, 1).data.slice(0, 3)].join() === "59,7,100";
-          };
-          return [-1, 1].map((side) => [...Array(half).keys()].filter((away) => band(side * away)));
-        },
-        [png, at.normal, half] as [string, { x: number; y: number }, number],
-      );
+      const { sides, centre, pixelsPerMetre } = await bandBeside(page, street.coordinates, zoom);
+      expect(centre, `zoom ${zoom}: the transit casing covers the street`).not.toBe("255,255,255");
       for (const drawn of sides) {
         expect(drawn.length, `zoom ${zoom}`).toBeGreaterThanOrEqual(5);
-        expect(drawn[0], `zoom ${zoom}`).toBeGreaterThan((street.properties.width_m / 2) * at.pixelsPerMetre);
+        expect(drawn[0], `zoom ${zoom}`).toBeGreaterThan((street.properties.width_m / 2) * pixelsPerMetre);
         expect(drawn[0], `zoom ${zoom}`).toBeGreaterThan(1);
       }
     }
   });
+
+  // each side on a map of its own: a press moves the view to the street it opens
+  for (const [side, sign] of [-1, 1].entries()) {
+    test(`a press on the band ${side ? "after" : "before"} its street, past the reach of the street's own line, goes to the street`, async ({
+      page,
+    }) => {
+      await page.addInitScript(() => localStorage.setItem("cityloom-map-transit", '{"on":true,"period":0}'));
+      await page.goto("/map.html");
+      await mapReady(page);
+      const street = await transitStreet(page);
+      const { hot } = street.properties;
+      const { sides, middle, normal } = await bandBeside(page, street.coordinates, 17);
+      const away = sign * sides[side][sides[side].length - 1];
+      const spot = { x: middle.x + away * normal.x, y: middle.y + away * normal.y };
+      // the spot is the band's alone: the map, and nothing a press reaches the street by
+      const others = await page.evaluate(({ x, y }) => {
+        const map = (window as any).cityloomMap;
+        if (document.elementFromPoint(x, y) !== map.getCanvas()) return "covered";
+        const r = map.getCanvas().getBoundingClientRect();
+        const [px, py] = [x - r.left, y - r.top];
+        const near = [
+          [px - 6, py - 6],
+          [px + 6, py + 6],
+        ];
+        const layers = ["places-junction-hit", "places-ground", "places-street"];
+        return map.queryRenderedFeatures(near, { layers }).length;
+      }, spot);
+      expect(others).toBe(0);
+      await expect(page.locator("#map-open-place")).toHaveCount(0);
+
+      await page.mouse.move(spot.x, spot.y);
+      await expect(page.locator("#map-canvas canvas")).toHaveCSS("cursor", "pointer");
+      await page.mouse.click(spot.x, spot.y);
+      await expect(page.locator("#map-open-place")).toHaveAttribute(
+        "href",
+        new RegExp(`street\\.html\\?street=${hot.slice(2)}&`),
+      );
+    });
+  }
 
   for (const scheme of ["light", "dark"] as const) {
     test(`its controls, legend, list and a street's routes have no axe violations in ${scheme}`, async ({ page }) => {

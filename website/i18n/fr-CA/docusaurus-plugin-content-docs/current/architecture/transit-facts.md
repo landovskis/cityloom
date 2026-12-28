@@ -149,15 +149,20 @@ apparaît à leur arrivée.
 - **Nombre.** Le nombre d’une rue est la somme de toutes ses lignes, dans les deux sens, pendant la plage choisie. Les
   tranches sont : moins de 5, de 5 à moins de 10, de 10 à moins de 20, 20 et plus (`map/model/transit.rs`). Une rue qui
   a un horaire, mais aucun autobus pendant la plage, n’est pas dessinée.
-- **Dessin.** Une tranche est un trait le long de chaque côté de la rue, à l’extérieur de celle-ci : la couleur de la
-  rue, sa mise en évidence et sa sélection restent dégagées. Plus il y a d’autobus, plus le trait est large et plus sa
-  couleur s’éloigne de celle du fond. Les trajets que seul OpenStreetMap connaît sont un trait gris tireté, **Fréquence
-  inconnue**. Les traits passent par-dessus les éléments des rues et les mesures d’apaisement, et sous les usages en
-  bordure de rue, les arrêts et les marques des jonctions. On ne peut pas appuyer dessus : c’est la rue qui répond.
+- **Dessin.** Une tranche est un trait le long de chaque côté de la rue, à l’extérieur de celle-ci : il laisse dégagées
+  la couleur, la mise en évidence et la sélection de sa propre rue, mais pas toujours celles des rues voisines
+  ([Limites connues](#limites-connues)). Plus il y a d’autobus,
+  plus le trait est large et plus sa couleur s’éloigne de celle du fond. Les trajets que seul OpenStreetMap connaît sont
+  un trait gris tireté, **Fréquence inconnue**. Les traits passent par-dessus les éléments des rues et les mesures d’apaisement, et sous les usages en
+  bordure de rue, les arrêts et les marques des jonctions. Appuyer sur un trait revient à appuyer sur sa rue; là où se
+  trouve aussi une rue, un arrêt ou un usage en bordure de rue, c’est lui qui répond.
 - **En mots.** Quand la couche est affichée, une légende nomme les tranches et une liste donne les rues de chacune, en
-  commençant par la plus fréquentée : huit rues, puis le nombre de celles qui restent. Appuyer sur une rue la montre.
+  commençant par celle où passent le plus d’autobus : huit rues, puis le nombre de celles qui restent. Appuyer sur une rue
+  la montre.
 - **Les détails d’une rue** énumèrent ses lignes, que la couche soit affichée ou non, chacune avec son nombre d’autobus
-  par heure pendant la plage, son agence et le jour où son flux a été obtenu.
+  par heure pendant la plage, son agence et le jour où son flux a été obtenu. Les trajets que seul OpenStreetMap connaît
+  sont énumérés une fois par numéro (ou par nom, à défaut) et par agence, même si OpenStreetMap indique souvent chaque
+  sens et chaque variante à part.
 
 ## Limites connues
 
@@ -172,3 +177,6 @@ apparaît à leur arrivée.
 - **L’appariement n’a pas été essayé sur des données réelles.** Le calcul est vérifié sur de petits réseaux et horaires
   inventés. Il n’a pas été confronté à un flux réel et à de vraies rues.
 - Un morceau d’une rue coupée affiche le temps de parcours de toute la rue enregistrée.
+- Au zoom 14, les traits d’une rue très desservie peuvent couvrir des rues voisines (en entier quand elles sont
+  courtes) et cacher la couleur de leur état.
+- Aux jonctions, les traits se prolongent à travers la rue transversale.

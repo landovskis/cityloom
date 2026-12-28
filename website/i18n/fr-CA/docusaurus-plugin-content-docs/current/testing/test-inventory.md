@@ -1089,7 +1089,7 @@ ci-dessus.
 | Fichier de test ou spécification               | Palier                | Tests ajoutés |
 | ---------------------------------------------- | --------------------- | ------------: |
 | `crates/cityloom_city/src/city/ids.rs`         | Modèle                |             2 |
-| `crates/cityloom_editor/src/lib.rs`            | Modèle                |             3 |
+| `crates/cityloom_editor/src/lib.rs`            | Modèle                |             4 |
 | `crates/cityloom_map/src/map/model/transit.rs` | Modèle                |             6 |
 | `crates/cityloom_map/src/map/view/tests.rs`    | Composant             |             9 |
 | `crates/cityloom_map/src/map/vm/overlay.rs`    | Modèle de vue         |             2 |
@@ -1098,6 +1098,6 @@ ci-dessus.
 | `crates/cityloom_shared/src/shared/ports.rs`   | Modèle                |             1 |
 | `crates/cityloom_shared/src/shared/time.rs`    | Modèle                |             2 |
 | `crates/cityloom_transit/src/transit/tests.rs` | Composant             |             1 |
-| `tests/e2e/tests/map.spec.ts`                  | Niveau de l’interface |             5 |
+| `tests/e2e/tests/map.spec.ts`                  | Niveau de l’interface |             7 |
 
-Cela fait 42 tests Rust (modèle 14, modèle de vue 18, composant 10) et 5 tests Playwright.
+Cela fait 43 tests Rust (modèle 15, modèle de vue 18, composant 10) et 7 tests Playwright.

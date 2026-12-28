@@ -131,15 +131,16 @@ The facts are handed over late, and the layer appears when they come.
 - **Figure.** A street's figure is the sum of all its routes, both directions, in the period chosen. The bands are under
   5, 5 to under 10, 10 to under 20, and 20 and over (`map/model/transit.rs`). A street with a timetable and no bus in the
   period is not drawn.
-- **Drawing.** A band is a line along each side of the street, outside it, so the street's own colour, highlight and
-  selection stay clear. The more buses, the wider the line and the further its colour from the ground. Routes that only
+- **Drawing.** A band is a line along each side of the street, outside it, so it leaves clear the colour, highlight and
+  selection of its own street, not always those of the streets near it ([Known limits](#known-limits)). The more buses, the wider the line and the further its colour from the ground. Routes that only
   OpenStreetMap knows are a dashed grey line, **Frequency unknown**. The lines are over the streets' pieces and traffic
-  calming, and under the curbside uses, the stops and the junction marks. They are not pressed: a press goes to the
-  street.
+  calming, and under the curbside uses, the stops and the junction marks. A press on a line goes to its street; where
+  a street, stop or curbside use is there too, the press goes to that first.
 - **In words.** While the layer is on, a legend names the bands and a list gives the streets of each, the busiest band
   first: eight of them, then how many more there are. Pressing one shows the street.
 - **A street's details** list its routes, on or off the layer, each with its buses per hour in the period, its agency
-  and the day its feed was fetched.
+  and the day its feed was fetched. Routes that only OpenStreetMap knows are listed once for each number (or name, where
+  there is none) and agency, though OpenStreetMap often maps each direction and variant apart.
 
 ## Known limits
 
@@ -153,3 +154,6 @@ The facts are handed over late, and the layer appears when they come.
 - **Matching has not been tried on real data.** The aggregation is tested on small made-up networks and schedules. It
   has not been checked against a real feed and real streets.
 - A piece of a cut street shows the travel time of the whole stored street.
+- At zoom 14, a busy street's lines can cover neighbouring streets (wholly where they are short), hiding their status
+  colour.
+- Lines run across the cross street at junctions.

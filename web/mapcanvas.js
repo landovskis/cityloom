@@ -220,7 +220,7 @@ export async function createMapCanvas(container, { interactive = true } = {}) {
     showOfStreets(kept, name, above);
   };
   // The Transit layer runs along both sides of the street, outside it, over its pieces and calming, and under the uses
-  // and stops where those came first. It is not pressed (`hotAt`): a press goes to the street.
+  // and stops where those came first. A press on its lines goes to their street (`hotAt`, after all else).
   const showTransit = () => showBesides(transit, "transit", ["curbside-casing", "stops-platform"]);
   const showCurbside = () => showBesides(curbside, "curbside");
   const showStops = () => showBesides(stops, "stops");
@@ -268,8 +268,9 @@ export async function createMapCanvas(container, { interactive = true } = {}) {
   ];
   const hotAt = (point) => {
     // A junction (anywhere on its ground, never less than its unseen 24-pixel target) before a street, a street
-    // before what lies beside it. The junction is taken under the pointer alone: its target is already 24 pixels,
-    // and a reach round the pointer would add to it and cover a short street between two junctions.
+    // before what lies beside it, and last the Transit layer's lines, which can lie over a neighbouring street. The
+    // junction is taken under the pointer alone: its target is already 24 pixels, and a reach round the pointer would
+    // add to it and cover a short street between two junctions.
     const order = [
       "places-junction-hit",
       "places-ground",
@@ -277,6 +278,10 @@ export async function createMapCanvas(container, { interactive = true } = {}) {
       "stops-dot",
       "stops-platform",
       "curbside-fill",
+      "transit-line-light",
+      "transit-line-dark",
+      "transit-unknown-light",
+      "transit-unknown-dark",
     ];
     const junction = new Set(["places-junction-hit", "places-ground"]);
     const layers = order.filter((id) => map.getLayer(id));

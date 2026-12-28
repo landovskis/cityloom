@@ -369,8 +369,13 @@
       "code": [
         "crates/cityloom_map/src/map/model/transit.rs",
         "crates/cityloom_map/src/map/vm/transit.rs",
+        "crates/cityloom_map/src/map/vm/overlay.rs",
+        "crates/cityloom_map/src/map/vm/style.rs",
         "crates/cityloom_map/src/map/view/details.rs",
-        "crates/cityloom_city/src/city/ids.rs"
+        "crates/cityloom_city/src/city/ids.rs",
+        "crates/cityloom_editor/src/lib.rs",
+        "crates/cityloom_shared/src/shared/keys.rs",
+        "web/mapcanvas.js"
       ],
       "specs": ["map"]
     },

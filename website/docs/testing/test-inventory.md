@@ -1076,7 +1076,7 @@ The tests of the map's Transit layer (CLM-142), by file, counted as those of the
 | Test file or spec                              | Level      | Tests added |
 | ---------------------------------------------- | ---------- | ----------: |
 | `crates/cityloom_city/src/city/ids.rs`         | Model      |           2 |
-| `crates/cityloom_editor/src/lib.rs`            | Model      |           3 |
+| `crates/cityloom_editor/src/lib.rs`            | Model      |           4 |
 | `crates/cityloom_map/src/map/model/transit.rs` | Model      |           6 |
 | `crates/cityloom_map/src/map/view/tests.rs`    | Component  |           9 |
 | `crates/cityloom_map/src/map/vm/overlay.rs`    | View-model |           2 |
@@ -1085,6 +1085,6 @@ The tests of the map's Transit layer (CLM-142), by file, counted as those of the
 | `crates/cityloom_shared/src/shared/ports.rs`   | Model      |           1 |
 | `crates/cityloom_shared/src/shared/time.rs`    | Model      |           2 |
 | `crates/cityloom_transit/src/transit/tests.rs` | Component  |           1 |
-| `tests/e2e/tests/map.spec.ts`                  | UI tier    |           5 |
+| `tests/e2e/tests/map.spec.ts`                  | UI tier    |           7 |
 
-That is 42 Rust tests (model 14, view-model 18, component 10) and 5 Playwright tests.
+That is 43 Rust tests (model 15, view-model 18, component 10) and 7 Playwright tests.
