@@ -72,7 +72,7 @@ jobs:
       contents: read
       packages: write
 
-  # rustfmt and Prettier together: the e2e image is the one with Rust and Node.
+  # rustfmt and Prettier together (`just format-check`), both as Bazel fetches them.
   format:
     name: Format
     needs: images
@@ -90,8 +90,6 @@ jobs:
       - uses: ./.github/actions/bazel
         with:
           image-tag: ${{ needs.images.outputs.tag }}
-      - run: npm ci
-        working-directory: tests/e2e
       - run: just format-check
 
   # Every crate's tests, the wasm type-check and the builds of presubmit's browser build, built with Bazel
@@ -147,19 +145,21 @@ jobs:
           path: /var/tmp/cityloom-ci-bazel
           key: ${{ steps.bazel.outputs.key }}
 
-  # The wasm and the test-provider server are built once and handed to the three browser tiers, so splitting them does
-  # not triple the build.
+  # What the three tiers take (the site as it is deployed, the server, the test data, Chromium), built once. The disk and
+  # repository caches that then hold it are saved for this run alone, and each tier restores them, so splitting the tiers
+  # does not multiply the build.
   build:
     name: Build for the browser tests
     needs: images
     runs-on: ubuntu-26.04
-    # Rust and Node: `just build` compresses what it built (scripts/precompress.mjs).
     container:
       image: ${{ needs.images.outputs.registry }}cityloom-e2e:${{ needs.images.outputs.tag }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
-    timeout-minutes: 30
+    timeout-minutes: 45
+    outputs:
+      key: ${{ steps.run.outputs.key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -167,37 +167,33 @@ jobs:
       - uses: ./.github/actions/bazel
         with:
           image-tag: ${{ needs.images.outputs.tag }}
-      - run: npm ci
-      - run: just build
-      # The server the tiers start, copied to target/e2e (scripts/pin-server.sh).
-      - run: just server
-      # The OSM fixtures as network tiles (tests/e2e/fixtures/generated), which every tier serves or packs: made here, where
-      # Bazel and its cache already are, so the UI and integration jobs need no toolchain.
-      - run: just e2e-fixtures
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - run: bazel build --config=erase //tests/e2e:ui //tests/e2e:integration //tests/e2e:e2e
+      # What holds the site and the runner themselves; `manual`, so no other job runs it.
+      - run: bazel test --config=erase --nocache_test_results //bazel:site_test //tests/e2e:bazel_run_test //tests/e2e:chromium_guard //tests/e2e:chromium_smoke
+      # Time for Bazel to trim its disk cache (the action's user.bazelrc).
+      - run: sleep 60
+      - id: run
+        run: echo "key=bazel-run-$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          name: browser-build
-          path: |
-            web/pkg
-            web/vendor
-            target/e2e/cityloom_api
-            tests/e2e/fixtures/generated
-          if-no-files-found: error
-          retention-days: 1
+          path: /var/tmp/cityloom-ci-bazel
+          key: ${{ steps.run.outputs.key }}
 
   # Each run of the rust job and of deploy-build saves a cache of a few GB under a new key: keep the newest of each kind,
-  # so that the older ones do not push the other caches out of the 10 GB the repository has. Its failure only warns: the
-  # integrate agent takes a failed job of this workflow for a failed deploy.
+  # so that the older ones do not push the other caches out of the 10 GB the repository has. The cache of a run's browser
+  # build goes once its tiers passed (a failed tier keeps it, to be run again), and those of earlier runs with it. A
+  # failure here only warns: the integrate agent takes a failed job of this workflow for a failed deploy.
   bazel-cache-prune:
     name: Remove older Bazel caches
-    needs: rust
-    if: (success() || failure()) && github.ref == 'refs/heads/main'
+    needs: [rust, build, ui, integration, e2e]
+    if: always()
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       actions: write
     steps:
-      - env:
+      - if: github.ref == 'refs/heads/main' && (needs.rust.result == 'success' || needs.rust.result == 'failure')
+        env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
@@ -205,6 +201,19 @@ jobs:
           warn() { echo "::warning::older Bazel caches were not removed"; }
           gh cache list --key bazel-v1- --ref refs/heads/main --sort created_at --order desc --limit 100 --json id,key \
             --jq 'group_by(.key | startswith("bazel-v1-runner-"))[] | .[1:][].id' | while read -r id; do gh cache delete "$id" || warn; done || warn
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          THIS: bazel-run-${{ github.run_id }}
+          PASSED: ${{ needs.ui.result == 'success' && needs.integration.result == 'success' && needs.e2e.result == 'success' }}
+        run: |
+          set -o pipefail
+          warn() { echo "::warning::the browser build's caches were not removed"; }
+          gh cache list --key bazel-run- --ref "$GITHUB_REF" --limit 100 --json id,key --jq '.[] | "\(.id) \(.key)"' |
+            while read -r id key; do
+              [ "$PASSED" = true ] || [ "$key" != "$THIS" ] || continue
+              gh cache delete "$id" || warn
+            done || warn
 
   # UI tier (tests/e2e/tiers.json): one page, the network stubbed, the static server only. No database, no archive.
   # It is the longest job and main runs every spec, so it is split over runners: Playwright gives each shard a share of
@@ -227,17 +236,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/browser-tests
-      - run: npx playwright test --project=ui --shard=${{ matrix.shard }}/6
-        working-directory: tests/e2e
+      - uses: ./.github/actions/bazel
+        with:
+          image-tag: ${{ needs.images.outputs.tag }}
+          cache-key: ${{ needs.build.outputs.key }}
+      - run: bazel test --config=erase --nocache_test_results --test_arg=--shard=${{ matrix.shard }}/6 //tests/e2e:ui
       - name: Keep the report and traces of a failed run
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report-ui-${{ matrix.shard }}
-          path: |
-            tests/e2e/playwright-report/
-            tests/e2e/test-results/
+          path: bazel-testlogs/tests/e2e/*/test.outputs/
           retention-days: 14
           if-no-files-found: ignore
 
@@ -267,22 +276,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/browser-tests
-      - run: npx playwright test --project=integration
-        working-directory: tests/e2e
+      - uses: ./.github/actions/bazel
+        with:
+          image-tag: ${{ needs.images.outputs.tag }}
+          cache-key: ${{ needs.build.outputs.key }}
+      - run: bazel test --config=erase --nocache_test_results //tests/e2e:integration
       - name: Keep the report and traces of a failed run
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report-integration
-          path: |
-            tests/e2e/playwright-report/
-            tests/e2e/test-results/
+          path: bazel-testlogs/tests/e2e/*/test.outputs/
           retention-days: 14
           if-no-files-found: ignore
 
-  # E2E tier: the whole path from data to page. The archive is packed from the fixtures (cityloom_streetmodel_builder, so this job has
-  # Bazel, and no database) and unpacked by a fresh server; the delivery specs read the real server's headers and ranges.
+  # E2E tier: the whole path from data to page, with no database. The archive packed from the fixtures is unpacked by a
+  # fresh server; the delivery specs read the real server's headers and ranges.
   e2e:
     name: E2E tests
     needs: [images, build]
@@ -300,16 +309,14 @@ jobs:
       - uses: ./.github/actions/bazel
         with:
           image-tag: ${{ needs.images.outputs.tag }}
-      - uses: ./.github/actions/browser-tests
-      - run: scripts/e2e-archive.sh
+          cache-key: ${{ needs.build.outputs.key }}
+      - run: bazel test --config=erase --nocache_test_results //tests/e2e:e2e
       - name: Keep the report and traces of a failed run
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report-e2e
-          path: |
-            tests/e2e/playwright-report/
-            tests/e2e/test-results/
+          path: bazel-testlogs/tests/e2e/*/test.outputs/
           retention-days: 14
           if-no-files-found: ignore
 
@@ -358,12 +365,6 @@ jobs:
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
         with:
           just-version: ${{ env.JUST_VERSION }}
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: lts/*
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - run: npm ci
 
       # Each city's tiles are made from a Geofabrik extract of 1 GB or more and take a long time, so keep them until the
       # code that makes them, or the city's config, changes. They are kept as artifacts, not in the Actions cache, which the
