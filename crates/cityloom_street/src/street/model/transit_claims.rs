@@ -19,18 +19,26 @@ fn all_day() -> u128 {
     window_mask(0, 0)
 }
 
-/// The days OSM opening hours name (`Mo-Fr,Su`), Monday first; every day for none, or for none that is understood.
-fn days_of(days: Option<&str>) -> [bool; 7] {
+/// The days OSM opening hours name (`Mo-Fr,Su`), Monday first; every day for none. `None` where a part of them is not
+/// understood, such as public holidays.
+fn days_of(days: Option<&str>) -> Option<[bool; 7]> {
     const NAMES: [&str; 7] = ["mo", "tu", "we", "th", "fr", "sa", "su"];
     let day = |name: &str| NAMES.iter().position(|n| name.eq_ignore_ascii_case(n));
+    let Some(days) = days else { return Some([true; 7]) };
     let mut out = [false; 7];
-    for token in days.unwrap_or_default().split([',', ' ']) {
+    for token in days.split([',', ' ']).filter(|t| !t.is_empty()) {
         let (from, to) = token.split_once('-').unwrap_or((token, token));
-        if let (Some(from), Some(to)) = (day(from), day(to)) {
-            (0..=(to + 7 - from) % 7).for_each(|i| out[(from + i) % 7] = true);
-        }
+        let (from, to) = (day(from)?, day(to)?);
+        (0..=(to + 7 - from) % 7).for_each(|i| out[(from + i) % 7] = true);
     }
-    if out.contains(&true) { out } else { [true; 7] }
+    out.contains(&true).then_some(out)
+}
+
+/// Whether the days of every window of a piece that is ever a bus lane are understood.
+fn days_understood(piece: &Segment) -> bool {
+    let bus = kind_index("bus");
+    let ever_bus = !piece.tram && (Some(piece.kind) == bus || piece.variants.iter().any(|v| Some(v.kind) == bus));
+    !ever_bus || piece.variants.iter().all(|v| days_of(v.days.as_deref()).is_some())
 }
 
 /// When `piece` is a bus lane, forward then backward: as its own kind outside its windows, and in the windows of that
@@ -48,7 +56,7 @@ fn bus_times(piece: &Segment) -> [Week; 2] {
     };
     for day in 0..7 {
         let mut covered = 0;
-        for v in piece.variants.iter().filter(|v| days_of(v.days.as_deref())[day]) {
+        for v in piece.variants.iter().filter(|v| days_of(v.days.as_deref()).is_some_and(|days| days[day])) {
             let mask = window_mask(v.from_min, v.to_min);
             covered |= mask;
             if Some(v.kind) == bus {
@@ -74,27 +82,38 @@ fn stretches(street: &Street) -> Option<Vec<(&[Segment], f64)>> {
     Some(sections.into_iter().zip(shares).collect())
 }
 
-/// The share of the street's length that has a bus lane, at any time, running one of the directions `counted`.
-fn lane_share(stretches: &[(&[Segment], f64)], counted: [bool; 2]) -> f64 {
-    let has_lane = |pieces: &[Segment]| pieces.iter().any(|p| DIRECTIONS_ALONG.iter().any(|&d| counted[d] && bus_times(p)[d] != [0; 7]));
+/// The share of the street's length that has a bus lane, at any time, running `direction`.
+fn lane_share(stretches: &[(&[Segment], f64)], direction: usize) -> f64 {
+    let has_lane = |pieces: &[Segment]| pieces.iter().any(|p| bus_times(p)[direction] != [0; 7]);
     stretches.iter().filter(|(pieces, _)| has_lane(pieces)).map(|(_, share)| share).sum()
 }
 
-/// The hours of the bus lanes running one of the directions `counted` that are not all day, and whether another of
-/// them is all day; `None` where all are all day.
-fn part_time_hours(stretches: &[(&[Segment], f64)], counted: [bool; 2]) -> Option<(Week, bool)> {
-    let mut hours: Week = [0; 7];
+/// When there is a bus lane running `direction` on some stretch.
+fn lane_hours(stretches: &[(&[Segment], f64)], direction: usize) -> Week {
+    let mut hours = [0; 7];
+    for piece in stretches.iter().flat_map(|(pieces, _)| pieces.iter()) {
+        let times = bus_times(piece)[direction];
+        (0..7).for_each(|day| hours[day] |= times[day]);
+    }
+    hours
+}
+
+/// The different hours of the bus lanes running one of the directions `counted` that are not all day, and whether
+/// another of them is all day.
+fn part_time_hours(stretches: &[(&[Segment], f64)], counted: [bool; 2]) -> (Vec<Week>, bool) {
+    let mut schedules = Vec::new();
     let mut some_all_day = false;
     for piece in stretches.iter().flat_map(|(pieces, _)| pieces.iter()) {
         let times = bus_times(piece);
-        let own: Week = std::array::from_fn(|day| DIRECTIONS_ALONG.iter().filter(|&&d| counted[d]).fold(0, |m, &d| m | times[d][day]));
-        if own == [all_day(); 7] {
-            some_all_day = true;
-        } else {
-            (0..7).for_each(|day| hours[day] |= own[day]);
+        for d in DIRECTIONS_ALONG.into_iter().filter(|&d| counted[d]) {
+            if times[d] == [all_day(); 7] {
+                some_all_day = true;
+            } else if times[d] != [0; 7] && !schedules.contains(&times[d]) {
+                schedules.push(times[d]);
+            }
         }
     }
-    (hours != [0; 7]).then_some((hours, some_all_day))
+    (schedules, some_all_day)
 }
 
 /// Whether a lane operating at `hours` does so at some time of the period.
@@ -110,52 +129,65 @@ fn operates_in(hours: &Week, period: Period) -> bool {
     hours[days].iter().any(|day| day & window != 0)
 }
 
-/// Whether the route leaves at all in a direction it is counted in, or is one with no timetable.
-fn serves(route: &PlaceRoute, direction: usize) -> bool {
+/// Whether the route runs in `direction` and leaves in one of `periods`, or has no timetable to say when it does.
+fn serves(route: &PlaceRoute, direction: usize, periods: &[Period]) -> bool {
     let runs = [route.forward, route.backward][direction];
-    runs && route.hourly.is_none_or(|(forward, backward)| [forward, backward][direction] != [0; 6])
+    let leaves = |figures: [u32; 6]| Period::ALL.iter().zip(figures).any(|(p, hundredths)| hundredths > 0 && periods.contains(p));
+    runs && !periods.is_empty() && route.hourly.is_none_or(|(forward, backward)| leaves([forward, backward][direction]))
 }
 
 /// The claim of the bus lane `after` adds to or lengthens in `before`, in the directions whose length of bus lane grew
-/// and that a route runs.
+/// and that a route runs while the lane does.
 pub fn bus_lane(before: &Street, after: &Street, facts: &StreetPlaceFacts) -> Option<Claim> {
     let (before, after) = (stretches(before)?, stretches(after)?);
-    let named: Vec<&PlaceRoute> = facts.routes.iter().filter(|r| !r.reference.trim().is_empty()).collect();
-    let counted: [bool; 2] = std::array::from_fn(|d| {
-        let only = [d == 0, d == 1];
-        lane_share(&after, only) > lane_share(&before, only) + 1e-9 && named.iter().any(|r| serves(r, d))
+    if !before.iter().chain(&after).flat_map(|(pieces, _)| pieces.iter()).all(days_understood) {
+        return None;
+    }
+    // the periods the lane of each direction operates in
+    let periods: [Vec<Period>; 2] = std::array::from_fn(|d| {
+        let hours = lane_hours(&after, d);
+        Period::ALL.into_iter().filter(|&p| operates_in(&hours, p)).collect()
     });
-    let routes: Vec<(&PlaceRoute, bool, bool)> =
-        named.into_iter().map(|r| (r, counted[0] && serves(r, 0), counted[1] && serves(r, 1))).filter(|&(_, forward, backward)| forward || backward).collect();
+    let named: Vec<&PlaceRoute> = facts.routes.iter().filter(|r| !r.reference.trim().is_empty()).collect();
+    let counted: [bool; 2] =
+        std::array::from_fn(|d| lane_share(&after, d) > lane_share(&before, d) + SAME_SHARE && named.iter().any(|r| serves(r, d, &periods[d])));
+    let routes: Vec<(&PlaceRoute, bool, bool)> = named
+        .into_iter()
+        .map(|r| (r, counted[0] && serves(r, 0, &periods[0]), counted[1] && serves(r, 1, &periods[1])))
+        .filter(|&(_, forward, backward)| forward || backward)
+        .collect();
     if routes.is_empty() {
         return None;
     }
-    let hours = part_time_hours(&after, counted);
-    let periods: Vec<Period> = Period::ALL.into_iter().filter(|&p| hours.is_none_or(|(h, _)| operates_in(&h, p))).collect();
+    let (schedules, some_all_day) = part_time_hours(&after, counted);
+    // no figure where the parts of the lane keep different hours or a route has no timetable
+    let quotable = schedules.len() <= 1 && routes.iter().all(|(r, ..)| r.hourly.is_some());
     // too few to make one bus an hour is no figure to quote
-    let quoted = busiest(&routes, &periods).map(|(period, hundredths)| (period, (hundredths + 50) / 100)).filter(|&(_, buses)| buses > 0);
-    let mut references: Vec<&str> = Vec::new();
-    for reference in routes.iter().map(|(r, ..)| r.reference.trim()) {
-        if !references.contains(&reference) {
-            references.push(reference);
-        }
-    }
-    let count = references.len() as i64;
-    let names = listed(references.into_iter().map(|r| Said::new("claim-text").with("text", Arg::Text(r.to_string()))).collect())?;
-    let pct = |share: f64| Arg::Num((share * 100.0).round() as i64);
+    let quoted = quotable
+        .then(|| busiest_while_operating(&routes, &periods))
+        .flatten()
+        .map(|(period, hundredths)| (period, (hundredths + 50) / 100))
+        .filter(|&(_, buses)| buses > 0);
+    let (names, count) = route_names(&routes)?;
+    let directions: Vec<usize> = DIRECTIONS_ALONG.into_iter().filter(|&d| counted[d]).collect();
+    // the mean of the directions counted
+    let pct = |stretches: &[(&[Segment], f64)]| percent(directions.iter().map(|&d| lane_share(stretches, d)).sum::<f64>() / directions.len() as f64);
     let mut said = match quoted {
         Some((period, buses)) => Said::new("claim-bus-lane").with("buses", Arg::Num(i64::from(buses))).with("period", Arg::Msg(period_key(period))),
         None => Said::new("claim-bus-lane-no-timetable"),
     }
     .with("count", Arg::Num(count))
     .with("routes", Arg::Said(Box::new(names)))
-    .with("before_pct", pct(lane_share(&before, counted)))
-    .with("after_pct", pct(lane_share(&after, counted)));
-    if let Some((week, some_all_day)) = hours
-        && let Some(times) = hours_said(&week)
-    {
-        let key = if some_all_day { "claim-bus-lane-part-hours" } else { "claim-bus-lane-hours" };
-        said = Said::new(key).with("claim", Arg::Said(Box::new(said))).with("hours", Arg::Said(Box::new(times)));
+    .with("directions", Arg::Num(directions.len() as i64))
+    .with("before_pct", Arg::Num(pct(&before)))
+    .with("after_pct", Arg::Num(pct(&after)));
+    match schedules.as_slice() {
+        [] => {}
+        [week] => {
+            let key = if some_all_day { "claim-bus-lane-part-hours" } else { "claim-bus-lane-hours" };
+            said = Said::new(key).with("claim", Arg::Said(Box::new(said))).with("hours", Arg::Said(Box::new(hours_said(week)?)));
+        }
+        _ => said = Said::new("claim-bus-lane-differing").with("claim", Arg::Said(Box::new(said))),
     }
     let feeds: Vec<&str> = routes.iter().filter_map(|(r, ..)| r.feed.as_deref()).collect();
     let agencies: Vec<String> = routes.iter().filter(|(r, ..)| r.feed.is_some()).map(|(r, ..)| r.agency.clone()).collect();
@@ -163,6 +195,55 @@ pub fn bus_lane(before: &Street, after: &Street, facts: &StreetPlaceFacts) -> Op
     let mut claim = judged(ClaimKey::of(ClaimKind::BusLane), said, Vec::new(), &[]);
     claim.source = Some(source_line(&agencies, &sources));
     Some(claim)
+}
+
+/// How far apart two shares of a length may be and be the same one.
+const SAME_SHARE: f64 = 1e-9;
+
+/// A share as a whole percentage: 0 and 100 only for none and all of it.
+fn percent(share: f64) -> i64 {
+    if share <= SAME_SHARE {
+        0
+    } else if share >= 1.0 - SAME_SHARE {
+        100
+    } else {
+        ((share * 100.0).round() as i64).clamp(1, 99)
+    }
+}
+
+/// The routes as they are listed, and how many they are: one by its number and agency, with the agency where the number
+/// is under more than one.
+fn route_names(routes: &[(&PlaceRoute, bool, bool)]) -> Option<(Said, i64)> {
+    let mut each: Vec<(&str, &str)> = Vec::new();
+    for (route, ..) in routes {
+        let one = (route.reference.trim(), route.agency.trim());
+        if !each.contains(&one) {
+            each.push(one);
+        }
+    }
+    let text = |text: &str| Arg::Text(text.to_string());
+    let names = each.iter().map(|&(reference, agency)| {
+        if !agency.is_empty() && each.iter().any(|&(r, a)| r == reference && a != agency) {
+            Said::new("claim-route-agency").with("reference", text(reference)).with("agency", text(agency))
+        } else {
+            Said::new("claim-text").with("text", text(reference))
+        }
+    });
+    Some((listed(names.collect())?, each.len() as i64))
+}
+
+/// `busiest`, with each route counted in a direction only in the periods the lane of that direction operates in.
+fn busiest_while_operating(routes: &[(&PlaceRoute, bool, bool)], periods: &[Vec<Period>; 2]) -> Option<(Period, u32)> {
+    let mut best: Option<(Period, u32)> = None;
+    for period in Period::ALL {
+        let then: Vec<_> = routes.iter().map(|&(r, f, b)| (r, f && periods[0].contains(&period), b && periods[1].contains(&period))).collect();
+        if let Some(found) = busiest(&then, &[period])
+            && best.is_none_or(|(_, most)| found.1 > most)
+        {
+            best = Some(found);
+        }
+    }
+    best
 }
 
 /// The period of `periods` with the most buses, and the hundredths of buses per hour then, summed over `routes`, each
@@ -345,10 +426,13 @@ mod tests {
         assert_eq!(c.key.kind, ClaimKind::BusLane);
         assert_eq!(c.key.arm, None);
         assert!(c.rules.is_empty() && c.meets.is_none());
-        assert_eq!(en(&c.said), "Bus lane: routes 24; 80, 24 buses per hour (weekday morning peak). Street length with a bus lane: 0 % before, 100 % after.");
+        assert_eq!(
+            en(&c.said),
+            "Bus lane: routes 24; 80, 24 buses per hour (weekday morning peak). Street length with a bus lane in the direction gaining one: 0 % before, 100 % after."
+        );
         assert_eq!(
             fr(&c.said),
-            "Voie réservée aux autobus\u{a0}: lignes 24; 80, 24 autobus par heure (pointe du matin en semaine). Longueur de la rue avec une voie réservée aux autobus\u{a0}: 0\u{a0}% avant, 100\u{a0}% après."
+            "Voie réservée aux autobus\u{a0}: lignes 24; 80, 24 autobus par heure (pointe du matin en semaine). Longueur de la rue avec une voie réservée aux autobus dans le sens qui en gagne une\u{a0}: 0\u{a0}% avant, 100\u{a0}% après."
         );
         assert_eq!(en(c.source.as_ref().unwrap()), "STM, schedule of 2026-12-21");
     }
@@ -357,7 +441,7 @@ mod tests {
     fn one_route_and_one_bus_are_said_in_the_singular() {
         assert_eq!(
             words(&with_lane(0), &facts(vec![route("24", &[(PEAK, 100)])])),
-            "Bus lane: route 24, 1 bus per hour (weekday morning peak). Street length with a bus lane: 0 % before, 100 % after."
+            "Bus lane: route 24, 1 bus per hour (weekday morning peak). Street length with a bus lane in the direction gaining one: 0 % before, 100 % after."
         );
     }
 
@@ -390,11 +474,11 @@ mod tests {
         let mut after = before.clone();
         after.zones[1].segments = Some(with_lane(0).segments);
         let text = en(&claim(&before, &after, &two_routes()).said);
-        assert!(text.ends_with("Street length with a bus lane: 0 % before, 50 % after."), "{text}");
+        assert!(text.ends_with("Street length with a bus lane in the direction gaining one: 0 % before, 50 % after."), "{text}");
         let mut all = after.clone();
         all.zones[0].segments = Some(with_lane(0).segments);
         let text = en(&claim(&after, &all, &two_routes()).said);
-        assert!(text.ends_with("Street length with a bus lane: 50 % before, 100 % after."), "{text}");
+        assert!(text.ends_with("Street length with a bus lane in the direction gaining one: 50 % before, 100 % after."), "{text}");
         assert_eq!(bus_lane(&all, &after, &two_routes()), None, "a lane shortened");
     }
 
@@ -404,7 +488,7 @@ mod tests {
         let text = words(&timed(vec![window(7, 9, Some("Mo-Fr")), window(16, 18, Some("Mo-Fr"))]), &there);
         assert_eq!(
             text,
-            "Bus lane: route 24, 18 buses per hour (weekday morning peak). Street length with a bus lane: 0 % before, 100 % after. The lane operates Mo-Fr 07:00–09:00, 16:00–18:00."
+            "Bus lane: route 24, 18 buses per hour (weekday morning peak). Street length with a bus lane in the direction gaining one: 0 % before, 100 % after. The lane operates Mo-Fr 07:00–09:00, 16:00–18:00."
         );
         // every day: it runs on Saturday too
         let text = words(&timed(vec![window(7, 9, None)]), &there);
@@ -435,12 +519,117 @@ mod tests {
     }
 
     #[test]
-    fn a_lane_no_counted_period_serves_is_named_without_a_frequency() {
-        let text = words(&timed(vec![window(1, 4, Some("Mo-Fr"))]), &two_routes());
-        assert_eq!(text, "Bus lane: routes 24; 80. Street length with a bus lane: 0 % before, 100 % after. The lane operates Mo-Fr 01:00–04:00.");
-        // too few to round to one bus per hour
+    fn a_lane_whose_hours_overlap_no_period_offers_nothing() {
+        let night = timed(vec![window(1, 4, Some("Mo-Fr"))]);
+        assert_eq!(bus_lane(&sample(), &night, &two_routes()), None);
+        let osm = PlaceRoute { feed: None, hourly: None, ..route("24", &[]) };
+        assert_eq!(bus_lane(&sample(), &night, &facts(vec![osm])), None);
+    }
+
+    #[test]
+    fn too_few_buses_to_round_to_one_are_not_quoted() {
         let text = words(&with_lane(0), &facts(vec![route("24", &[(PEAK, 33)])]));
-        assert_eq!(text, "Bus lane: route 24. Street length with a bus lane: 0 % before, 100 % after.");
+        assert_eq!(text, "Bus lane: route 24. Street length with a bus lane in the direction gaining one: 0 % before, 100 % after.");
+    }
+
+    #[test]
+    fn a_part_time_lane_names_only_the_routes_that_run_while_it_does() {
+        let there = facts(vec![route("24", &[(PEAK, 600)]), route("80", &[(EVENING_PEAK, 900)])]);
+        let c = claim(&sample(), &timed(vec![window(7, 9, Some("Mo-Fr"))]), &there);
+        assert!(en(&c.said).starts_with("Bus lane: route 24, 6 buses"), "{}", en(&c.said));
+        let evening = facts(vec![route("80", &[(EVENING_PEAK, 900)])]);
+        assert_eq!(bus_lane(&sample(), &timed(vec![window(7, 9, Some("Mo-Fr"))]), &evening), None);
+    }
+
+    /// A route of feed `f-a` with `forward` and `backward` figures.
+    fn two_way(reference: &str, forward: &[(usize, u32)], backward: &[(usize, u32)]) -> PlaceRoute {
+        PlaceRoute { backward: true, hourly: Some((per_period(forward), per_period(backward))), ..route(reference, &[]) }
+    }
+
+    /// `street` with its last parking lane a bus lane too, all day, running backward.
+    fn with_lane_back(mut street: Street) -> Street {
+        let bus = kind_index("bus").unwrap();
+        let last = street.segments.iter().rposition(|p| p.kind == kind_index("parking").unwrap()).unwrap();
+        let piece = &mut street.segments[last];
+        (piece.kind, piece.material, piece.direction, piece.curb) = (bus, KINDS[bus].materials[0], Some(1), None);
+        street
+    }
+
+    #[test]
+    fn a_new_lane_beside_one_there_already_measures_only_the_direction_gaining() {
+        let there = facts(vec![two_way("24", &[(PEAK, 1_800)], &[(PEAK, 600)])]);
+        let c = claim(&with_lane(0), &with_lane_back(with_lane(0)), &there);
+        assert_eq!(
+            en(&c.said),
+            "Bus lane: route 24, 6 buses per hour (weekday morning peak). Street length with a bus lane in the direction gaining one: 0 % before, 100 % after."
+        );
+    }
+
+    #[test]
+    fn two_directions_gaining_are_measured_together_as_their_mean() {
+        let before = zoned(sample(), &[0, 50_000], 100_000);
+        let mut after = before.clone();
+        after.zones[0].segments = Some(with_lane_back(with_lane(0)).segments);
+        after.zones[1].segments = Some(with_lane(0).segments);
+        let there = facts(vec![two_way("24", &[(PEAK, 600)], &[(PEAK, 600)])]);
+        let c = claim(&before, &after, &there);
+        assert!(en(&c.said).ends_with("Street length with a bus lane, both directions together: 0 % before, 75 % after."), "{}", en(&c.said));
+        assert!(fr(&c.said).contains("autobus, les deux sens confondus\u{a0}: 0\u{a0}% avant, 75\u{a0}% après."), "{}", fr(&c.said));
+    }
+
+    #[test]
+    fn a_direction_counts_only_in_the_periods_its_own_lane_operates() {
+        let mut after = with_lane(0);
+        let last = after.segments.iter().rposition(|p| p.kind == kind_index("parking").unwrap()).unwrap();
+        after.segments[last].variants = vec![Variant { direction: Some(1), ..window(7, 9, Some("Mo-Fr")) }];
+        let there = facts(vec![two_way("24", &[(PEAK, 600), (MIDDAY, 1_200)], &[(PEAK, 300), (MIDDAY, 3_000)])]);
+        let c = claim(&sample(), &after, &there);
+        assert!(en(&c.said).contains("12 buses per hour (weekday midday)"), "{}", en(&c.said));
+    }
+
+    #[test]
+    fn a_tidal_pair_of_lanes_quotes_no_buses() {
+        let mut after = timed(vec![window(7, 9, Some("Mo-Fr"))]);
+        let last = after.segments.iter().rposition(|p| p.kind == kind_index("parking").unwrap()).unwrap();
+        after.segments[last].variants = vec![Variant { direction: Some(1), ..window(16, 18, Some("Mo-Fr")) }];
+        let there = facts(vec![two_way("24", &[(PEAK, 1_800)], &[(EVENING_PEAK, 1_200)])]);
+        let c = claim(&sample(), &after, &there);
+        assert_eq!(
+            en(&c.said),
+            "Bus lane: route 24. Street length with a bus lane, both directions together: 0 % before, 100 % after. Parts of the lane operate at different times."
+        );
+        assert!(fr(&c.said).ends_with("Des parties de la voie sont en service à des heures différentes."), "{}", fr(&c.said));
+    }
+
+    #[test]
+    fn a_morning_half_and_an_evening_half_quote_no_buses() {
+        let before = zoned(sample(), &[0, 50_000], 100_000);
+        let mut after = before.clone();
+        after.zones[0].segments = Some(timed(vec![window(7, 9, Some("Mo-Fr"))]).segments);
+        after.zones[1].segments = Some(timed(vec![window(16, 18, Some("Mo-Fr"))]).segments);
+        let c = claim(&before, &after, &facts(vec![route("24", &[(PEAK, 1_800), (EVENING_PEAK, 1_200)])]));
+        assert_eq!(
+            en(&c.said),
+            "Bus lane: route 24. Street length with a bus lane in the direction gaining one: 0 % before, 100 % after. Parts of the lane operate at different times."
+        );
+    }
+
+    #[test]
+    fn a_sliver_is_neither_none_nor_all() {
+        for (at, pct) in [(99_800, "1 %"), (200, "99 %")] {
+            let before = zoned(sample(), &[0, at], 100_000);
+            let mut after = before.clone();
+            after.zones[1].segments = Some(with_lane(0).segments);
+            let text = en(&claim(&before, &after, &two_routes()).said);
+            assert!(text.ends_with(&format!("0 % before, {pct} after.")), "{text}");
+        }
+    }
+
+    #[test]
+    fn days_that_are_not_understood_offer_nothing() {
+        for days in ["PH", "Mo-Fr PH", ""] {
+            assert_eq!(bus_lane(&sample(), &timed(vec![window(7, 9, Some(days))]), &two_routes()), None, "{days:?}");
+        }
     }
 
     #[test]
@@ -459,10 +648,10 @@ mod tests {
         let osm = PlaceRoute { feed: None, hourly: None, agency: String::new(), ..route("24", &[]) };
         let there = StreetPlaceFacts { routes: vec![osm], ..Default::default() };
         let c = claim(&sample(), &with_lane(0), &there);
-        assert_eq!(en(&c.said), "Bus lane: route 24. Street length with a bus lane: 0 % before, 100 % after.");
+        assert_eq!(en(&c.said), "Bus lane: route 24. Street length with a bus lane in the direction gaining one: 0 % before, 100 % after.");
         assert_eq!(
             fr(&c.said),
-            "Voie réservée aux autobus\u{a0}: ligne 24. Longueur de la rue avec une voie réservée aux autobus\u{a0}: 0\u{a0}% avant, 100\u{a0}% après."
+            "Voie réservée aux autobus\u{a0}: ligne 24. Longueur de la rue avec une voie réservée aux autobus dans le sens qui en gagne une\u{a0}: 0\u{a0}% avant, 100\u{a0}% après."
         );
         assert_eq!(en(c.source.as_ref().unwrap()), "Routes from OpenStreetMap");
     }
@@ -482,8 +671,15 @@ mod tests {
         let other = PlaceRoute { agency: "RTL".to_string(), feed: Some("f-b".to_string()), ..route("24", &[(PEAK, 600)]) };
         let there = StreetPlaceFacts { sources: vec![feed("f-a"), feed("f-b")], routes: vec![route("24", &[(PEAK, 1_800)]), other], stops: Vec::new() };
         let c = claim(&sample(), &with_lane(0), &there);
-        assert!(en(&c.said).starts_with("Bus lane: route 24, 24 buses"), "{}", en(&c.said));
+        assert!(en(&c.said).starts_with("Bus lane: routes 24 (STM); 24 (RTL), 24 buses"), "{}", en(&c.said));
         assert_eq!(en(c.source.as_ref().unwrap()), "RTL; STM, schedule of 2026-12-21");
+    }
+
+    #[test]
+    fn one_agencys_route_in_two_feeds_is_one_route() {
+        let again = PlaceRoute { feed: Some("f-b".to_string()), ..route("24", &[(PEAK, 600)]) };
+        let there = StreetPlaceFacts { sources: vec![feed("f-a"), feed("f-b")], routes: vec![route("24", &[(PEAK, 1_800)]), again], stops: Vec::new() };
+        assert!(words(&with_lane(0), &there).starts_with("Bus lane: route 24, 24 buses"));
     }
 
     #[test]
@@ -512,7 +708,7 @@ mod tests {
         let c = claim(&before, &after, &there);
         assert_eq!(
             en(&c.said),
-            "Bus lane: route 24, 18 buses per hour (weekday morning peak). Street length with a bus lane: 50 % before, 100 % after. Part of the lane operates only Mo-Fr 07:00–09:00."
+            "Bus lane: route 24, 30 buses per hour (weekday midday). Street length with a bus lane in the direction gaining one: 50 % before, 100 % after. Part of the lane operates only Mo-Fr 07:00–09:00."
         );
         assert!(fr(&c.said).ends_with("Une partie de la voie n’est en service que\u{a0}: lun.-ven. 07:00–09:00."), "{}", fr(&c.said));
         // the all day lane is the new one
@@ -533,11 +729,9 @@ mod tests {
     }
 
     #[test]
-    fn days_wrap_around_the_week_and_unknown_days_are_every_day() {
+    fn days_wrap_around_the_week() {
         let text = words(&timed(vec![window(7, 9, Some("Fr-Mo"))]), &two_routes());
         assert!(text.ends_with("The lane operates Mo, Fr-Su 07:00–09:00."), "{text}");
-        let text = words(&timed(vec![window(7, 9, Some("PH"))]), &two_routes());
-        assert!(text.ends_with("The lane operates 07:00–09:00."), "{text}");
     }
 
     #[test]
@@ -568,7 +762,7 @@ mod tests {
         let osm = PlaceRoute { feed: None, hourly: None, ..route("80", &[]) };
         let unnumbered = route(" ", &[(PEAK, 900)]);
         let text = words(&with_lane(0), &facts(vec![route("24", &[(PEAK, 600)]), osm, unnumbered.clone()]));
-        assert!(text.starts_with("Bus lane: routes 24; 80, 6 buses per hour"), "{text}");
+        assert!(text.starts_with("Bus lane: routes 24; 80. Street length"), "{text}");
         assert_eq!(bus_lane(&sample(), &with_lane(0), &facts(vec![unnumbered])), None);
     }
 

@@ -908,13 +908,21 @@ src-figure-junction-ramp = Rampe d’une traversée surélevée à une intersect
 claim-bus-lane = Voie réservée aux autobus : { $count ->
     [one] ligne
    *[other] lignes
-} { $routes }, { $buses } autobus par heure ({ $period }). Longueur de la rue avec une voie réservée aux autobus : { $before_pct } % avant, { $after_pct } % après.
+} { $routes }, { $buses } autobus par heure ({ $period }). { $directions ->
+    [one] Longueur de la rue avec une voie réservée aux autobus dans le sens qui en gagne une
+   *[other] Longueur de la rue avec une voie réservée aux autobus, les deux sens confondus
+} : { $before_pct } % avant, { $after_pct } % après.
 claim-bus-lane-no-timetable = Voie réservée aux autobus : { $count ->
     [one] ligne
    *[other] lignes
-} { $routes }. Longueur de la rue avec une voie réservée aux autobus : { $before_pct } % avant, { $after_pct } % après.
+} { $routes }. { $directions ->
+    [one] Longueur de la rue avec une voie réservée aux autobus dans le sens qui en gagne une
+   *[other] Longueur de la rue avec une voie réservée aux autobus, les deux sens confondus
+} : { $before_pct } % avant, { $after_pct } % après.
 claim-bus-lane-hours = { $claim } Heures de la voie : { $hours }.
 claim-bus-lane-part-hours = { $claim } Une partie de la voie n’est en service que : { $hours }.
+claim-bus-lane-differing = { $claim } Des parties de la voie sont en service à des heures différentes.
+claim-route-agency = { $reference } ({ $agency })
 claim-hours-range = { $from }–{ $to }
 claim-hours-all-day = toute la journée
 claim-hours-days = { $days } { $hours }

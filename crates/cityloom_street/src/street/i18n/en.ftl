@@ -908,13 +908,21 @@ claim-bus-lane = Bus lane: { $count ->
 } { $routes }, { $buses } { $buses ->
     [one] bus
    *[other] buses
-} per hour ({ $period }). Street length with a bus lane: { $before_pct } % before, { $after_pct } % after.
+} per hour ({ $period }). { $directions ->
+    [one] Street length with a bus lane in the direction gaining one
+   *[other] Street length with a bus lane, both directions together
+}: { $before_pct } % before, { $after_pct } % after.
 claim-bus-lane-no-timetable = Bus lane: { $count ->
     [one] route
    *[other] routes
-} { $routes }. Street length with a bus lane: { $before_pct } % before, { $after_pct } % after.
+} { $routes }. { $directions ->
+    [one] Street length with a bus lane in the direction gaining one
+   *[other] Street length with a bus lane, both directions together
+}: { $before_pct } % before, { $after_pct } % after.
 claim-bus-lane-hours = { $claim } The lane operates { $hours }.
 claim-bus-lane-part-hours = { $claim } Part of the lane operates only { $hours }.
+claim-bus-lane-differing = { $claim } Parts of the lane operate at different times.
+claim-route-agency = { $reference } ({ $agency })
 claim-hours-range = { $from }–{ $to }
 claim-hours-all-day = all day
 claim-hours-days = { $days } { $hours }
