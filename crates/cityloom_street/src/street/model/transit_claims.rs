@@ -163,7 +163,9 @@ pub fn bus_lane(before: &Street, after: &Street, facts: &StreetPlaceFacts) -> Op
     let (mut counted, mut routes) = counted_routes(&named, gained, &periods);
     // with one part-time schedule, nothing is named or quoted for a time it does not cover
     if let [week] = part_time_hours(&after, counted).0.as_slice() {
-        periods = [operating(*week), operating(*week)];
+        // narrowed, never added to: a direction no period of whose own lane is covered stays out
+        let week = operating(*week);
+        periods.iter_mut().for_each(|own| own.retain(|p| week.contains(p)));
         (counted, routes) = counted_routes(&named, gained, &periods);
     }
     if routes.is_empty() {
@@ -681,6 +683,19 @@ mod tests {
         assert_eq!(
             en(&c.said),
             "Bus lane: route 24, 9 buses per hour (weekday morning peak). Street length with a bus lane, both directions together: 0 % before, 100 % after. Part of the lane operates only Mo-Fr 07:00–09:00."
+        );
+    }
+
+    #[test]
+    fn a_direction_whose_lane_no_period_covers_stays_out_beside_a_peak_one() {
+        let mut after = timed(vec![window(7, 9, Some("Mo-Fr"))]);
+        let last = after.segments.iter().rposition(|p| p.kind == kind_index("parking").unwrap()).unwrap();
+        after.segments[last].variants = vec![Variant { direction: Some(1), ..window(1, 4, Some("Mo-Fr")) }];
+        let there = facts(vec![two_way("24", &[(PEAK, 1_800)], &[(PEAK, 600)])]);
+        let c = claim(&sample(), &after, &there);
+        assert_eq!(
+            en(&c.said),
+            "Bus lane: route 24, 18 buses per hour (weekday morning peak). Street length with a bus lane in the direction gaining one: 0 % before, 100 % after. The lane operates Mo-Fr 07:00–09:00."
         );
     }
 
