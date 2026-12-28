@@ -97,6 +97,7 @@ DEPLOY_INPUTS = (
 )
 # Inside a folder of DEPLOY_INPUTS, and not served: the tests, the guards, the notes.
 CARVED_OUT = (
+    "tests/**",  # the browser tests, their BUILD.bazel included: `//:site` takes nothing from them
     "**/tests.rs",
     "crates/*/tests/**",
     "crates/cycling/*/tests/**",
