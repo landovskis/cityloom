@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
+use crate::map::model::transit::MapStreet;
 use crate::shared::testing::{count, html};
 // ---- the city map ---------------------------------------------------------------------------
 
@@ -2476,9 +2477,17 @@ struct Timetable {
     none: bool,
 }
 
-impl crate::map::vm::TransitNotice for Timetable {
+impl crate::map::vm::MapTransit for Timetable {
     fn notice(&self) -> Option<String> {
         self.none.then(|| self.i18n.tr("transit-none", &Args::new()))
+    }
+
+    fn timetable(&self) -> bool {
+        !self.none
+    }
+
+    fn street(&self, _: u32) -> Option<MapStreet> {
+        None
     }
 }
 

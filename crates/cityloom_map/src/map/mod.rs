@@ -12,8 +12,8 @@ mod view;
 pub mod vm;
 #[cfg(not(any(test, feature = "testing")))]
 mod vm;
+pub use vm::MapTransit;
 pub use vm::PresentationPanel;
-pub use vm::TransitNotice;
 pub use vm::plan::MapPlan;
 
 use std::rc::Rc;
@@ -42,7 +42,7 @@ pub struct MapPage(Rc<vm::MapVm>, Rc<crate::shared::i18n::I18n>, ShellPorts, Opt
 impl MapPage {
     /// What hands the map its area's transit facts, once the composition root has made them, which may be after the
     /// page is drawn, or never. A map gone by then takes nothing.
-    pub fn transit_taker(&self) -> impl FnOnce(Rc<dyn TransitNotice>) + 'static {
+    pub fn transit_taker(&self) -> impl FnOnce(Rc<dyn MapTransit>) + 'static {
         let vm = Rc::downgrade(&self.0);
         move |transit| {
             if let Some(vm) = vm.upgrade() {

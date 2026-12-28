@@ -23,6 +23,7 @@ use crate::city::store::CityStore;
 use crate::map::model::corridor::{self, Op, Outcome, Plan, Report};
 use crate::map::model::editable;
 use crate::map::model::network::{self, Check, NetworkFinding, NetworkReport, Place, PlaceKind, Severity};
+use crate::map::model::transit::MapStreet;
 use crate::map::vm::areas::AreasVm;
 #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
 use crate::map::vm::camera::Insets;
@@ -339,9 +340,13 @@ pub trait PresentationPanel {
 
 /// The transit facts of the map's area as the map reaches them. They are another slice's, so the composition root
 /// (`lib.rs`) hands the map one of these.
-pub trait TransitNotice {
+pub trait MapTransit {
     /// That there is no timetable, in the page's language, where there is none; watched.
     fn notice(&self) -> Option<String>;
+    /// Whether there is a timetable; not so before the facts come. Watched.
+    fn timetable(&self) -> bool;
+    /// The bus routes of the street `uid`; none where nothing is known of it. Watched.
+    fn street(&self, uid: u32) -> Option<MapStreet>;
 }
 
 /// A place to open: in a list, or as a link on the map. Its name and small print are data, worded by the view
@@ -523,7 +528,7 @@ pub struct MapVm {
     presentation: RefCell<Option<Rc<dyn PresentationPanel>>>,
     presentation_made: ArcRwSignal<bool>,
     /// The transit facts, once they are made (`set_transit`), and the signal that says they are.
-    transit: RefCell<Option<Rc<dyn TransitNotice>>>,
+    transit: RefCell<Option<Rc<dyn MapTransit>>>,
     transit_made: ArcRwSignal<bool>,
     /// The announcer the map speaks through, which keeps what it said last (`say_again`).
     said: Rc<LastSaid>,
@@ -1769,7 +1774,7 @@ impl MapVm {
     // ---- the transit facts ----
 
     /// Gives the map the transit facts of its area.
-    pub fn set_transit(&self, transit: Rc<dyn TransitNotice>) {
+    pub fn set_transit(&self, transit: Rc<dyn MapTransit>) {
         *self.transit.borrow_mut() = Some(transit);
         self.transit_made.set(true);
     }

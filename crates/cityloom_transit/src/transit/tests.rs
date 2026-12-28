@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use cityloom_streetsmodel::{Control, Edge, Junction, Network, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone};
 use cityloom_transitmodel::{
-    JunctionFacts, OsmPassage, Passage, Period, RouteFacts, SeasonDates, Source, StopFacts, StreetFacts, TravelTime, TurnKind, UnitFacts,
+    JunctionFacts, OsmPassage, OsmRoute, Passage, Period, RouteFacts, SeasonDates, Source, StopFacts, StreetFacts, TravelTime, TurnKind, UnitFacts,
 };
 use leptos::prelude::Owner;
 use serde_json::{Value, json};
@@ -286,6 +286,22 @@ fn facts_of_no_timetable_say_so() {
     assert!(t.transit.answer(given("s1", &UnitFacts::default())));
     assert_eq!(vm.notice().as_deref(), Some(NONE));
     assert_eq!(page(&t, &area).notice().as_deref(), Some(NONE), "kept");
+}
+
+#[test]
+fn there_is_a_timetable_once_facts_with_a_feed_come() {
+    let area = area();
+    let t = world(&area);
+    let vm = page(&t, &area);
+    assert!(!vm.timetable(), "before any answer");
+    let route = OsmRoute { id: 7, reference: "2".to_owned(), name: "Rue".to_owned(), operator: "STM".to_owned(), forward: true, backward: true };
+    let street = StreetFacts { osm: vec![route], ..street_at(&area, 10, (100.0, 300.0), (300.0, 300.0)) };
+    vm.refresh();
+    assert!(t.transit.answer(given("s1", &UnitFacts { streets: vec![street], ..UnitFacts::default() })));
+    assert!(vm.street(RoadId(1)).is_some() && !vm.timetable(), "OpenStreetMap's routes alone are no timetable");
+    vm.refresh();
+    assert!(t.transit.answer(given("s2", &facts(&area, &[12]))));
+    assert!(vm.timetable());
 }
 
 #[test]

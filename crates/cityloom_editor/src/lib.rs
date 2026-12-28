@@ -380,11 +380,35 @@ fn presentation_panel(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18
 }
 
 /// The transit facts as the map reaches them.
-struct TransitOnMap(transit::TransitVm);
+struct TransitOnMap {
+    facts: transit::TransitVm,
+    /// The roads the city's street numbers stand for.
+    ids: city::ids::PlaceIds,
+}
 
-impl map::TransitNotice for TransitOnMap {
+impl map::MapTransit for TransitOnMap {
     fn notice(&self) -> Option<String> {
-        self.0.notice()
+        self.facts.notice()
+    }
+
+    fn timetable(&self) -> bool {
+        self.facts.timetable()
+    }
+
+    fn street(&self, uid: u32) -> Option<map::model::transit::MapStreet> {
+        let street = self.facts.street(self.ids.road(uid)?)?;
+        let routes = street
+            .routes
+            .into_iter()
+            .map(|route| map::model::transit::MapRoute {
+                id: route.id,
+                reference: route.reference,
+                agency: route.agency,
+                fetched: route.source.map(|source| source.date),
+                buses_per_hour: route.buses_per_hour.map(|(forward, backward)| std::array::from_fn(|period| forward[period] + backward[period])),
+            })
+            .collect();
+        Some(map::model::transit::MapStreet { routes, openstreetmap: street.provider == transit::model::Provider::OpenStreetMap })
     }
 }
 
@@ -400,15 +424,17 @@ fn transit_notice(
     ports: shared::ports::Ports,
     i18n: std::rc::Rc<shared::i18n::I18n>,
     area: shared::area::Area,
-    made: impl FnOnce(std::rc::Rc<dyn map::TransitNotice>) + 'static,
+    made: impl FnOnce(std::rc::Rc<dyn map::MapTransit>) + 'static,
 ) {
     let (dir, dated) = (shared::area::tiles_of(&area), area.data.is_some());
     let bounds = shared::area::Bounds::around(area.lat, area.lon, shared::area::HALF_M + TILE_MARGIN_M);
     let fetcher = ports.fetcher.clone();
     let make = move |tiles: Vec<String>| {
-        let vm = transit::TransitVm::new(ports, area, tiles, i18n);
-        vm.refresh();
-        made(std::rc::Rc::new(TransitOnMap(vm)));
+        let network = city::store::CityStore::for_area(ports.storage.clone(), area.clone()).network().unwrap_or_default();
+        let ids = city::ids::place_ids(&network);
+        let facts = transit::TransitVm::new(ports, area, tiles, i18n);
+        facts.refresh();
+        made(std::rc::Rc::new(TransitOnMap { facts, ids }));
     };
     if dated {
         return make(Vec::new());
@@ -907,7 +933,7 @@ mod tests {
     }
 
     /// The notice the map is handed for `area`, once it is.
-    fn handed_notice(t: &shared::ports::TestPorts, area: shared::area::Area) -> std::rc::Rc<std::cell::RefCell<Option<std::rc::Rc<dyn map::TransitNotice>>>> {
+    fn handed_notice(t: &shared::ports::TestPorts, area: shared::area::Area) -> std::rc::Rc<std::cell::RefCell<Option<std::rc::Rc<dyn map::MapTransit>>>> {
         let handed = std::rc::Rc::new(std::cell::RefCell::new(None));
         let into = handed.clone();
         transit_notice(t.ports.clone(), i18n_for(Locale::FrCa), area, move |notice| *into.borrow_mut() = Some(notice));
@@ -1000,6 +1026,85 @@ mod tests {
             let notice = handed.borrow().clone().expect("handed to the map all the same");
             assert_eq!(notice.notice().as_deref(), Some("Aucun horaire n’est disponible."));
         }
+    }
+
+    /// What the map is handed for a dated area whose kept roads are one two-way road of way 10, once the server has
+    /// answered with `street`'s facts on it, from the feeds `sources`.
+    fn handed_street(sources: serde_json::Value, mut street: serde_json::Value) -> std::rc::Rc<dyn map::MapTransit> {
+        use cityloom_streetsmodel::{
+            Control, Direction, Edge, Junction, Lane, LaneKind, Network, NodeId, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone,
+        };
+        let node = |id: u32, x_m| Junction {
+            id: NodeId(id),
+            provenance: Provenance::of_nodes([]),
+            position: Point::new(x_m, 300.0),
+            junction: false,
+            control: Control::None,
+        };
+        let lane = |direction| Lane {
+            tracks: Vec::new(),
+            ways: Vec::new(),
+            kind: LaneKind::Driving,
+            direction,
+            width_m: 3.0,
+            buffer_type: None,
+            windows: vec![],
+            shape: vec![],
+        };
+        let road = Road {
+            edge: Edge { id: RoadId(1), from: NodeId(1), to: NodeId(2) },
+            provenance: Provenance::of_ways([WayRef::new(10)]),
+            against: Vec::new(),
+            name: "Rue".to_owned(),
+            road_type: RoadType::Local,
+            zones: vec![Zone::whole(vec![lane(Direction::Forward), lane(Direction::Backward)])],
+            points: vec![Point::new(100.0, 300.0), Point::new(300.0, 300.0)],
+        };
+        let network = Network { junctions: vec![node(1, 100.0), node(2, 300.0)], roads: vec![road], ..Network::default() };
+        let t = shared::ports::test_ports_full();
+        let area = shared::area::default_area().dated("2026-04-23");
+        assert!(city::store::CityStore::for_area(t.ports.storage.clone(), area.clone()).keep_network(&network));
+        let frame = area.bounds().frame();
+        street["ways"] = serde_json::json!([10]);
+        street["line"] = serde_json::json!([frame.lon_lat(100.0, 300.0), frame.lon_lat(300.0, 300.0)]);
+        let handed = handed_notice(&t, area);
+        let body = serde_json::json!({ "stamp": "s1", "facts": { "sources": sources, "streets": [street] } });
+        assert!(t.transit.answer(Ok(body.to_string().into_bytes())));
+        let transit = handed.borrow().clone().expect("handed to the map");
+        transit
+    }
+
+    #[test]
+    fn the_map_is_given_each_street_s_buses_both_ways() {
+        let sources = serde_json::json!([{
+            "feed": "f-stm", "version": "abc", "fetched": "2026-02-20",
+            "seasons": [{ "start": "2026-01-01", "end": "2026-12-31" }],
+        }]);
+        // departures in the three hours of the first period: 6 buses an hour forward and 3 backward
+        let street = serde_json::json!({ "routes": [{
+            "source": 0, "id": "24-id", "short_name": "24", "long_name": "Sherbrooke", "agency": "STM",
+            "forward": [[18, 0, 0, 0, 0, 0]], "backward": [[9, 0, 0, 0, 0, 0]],
+        }] });
+        let transit = handed_street(sources, street);
+        assert!(transit.timetable());
+        let street = transit.street(1).expect("the road of street 1");
+        assert!(!street.openstreetmap);
+        let route = &street.routes[0];
+        assert_eq!((route.id.as_str(), route.reference.as_str(), route.agency.as_str()), ("24-id", "24", "STM"));
+        assert_eq!(route.fetched.as_deref(), Some("2026-02-20"));
+        assert_eq!(route.buses_per_hour.expect("a timetable")[0], 9.0);
+        assert_eq!((transit.street(0), transit.street(2)), (None, None));
+    }
+
+    #[test]
+    fn the_map_is_told_a_street_s_routes_are_openstreetmap_s() {
+        let street = serde_json::json!({ "osm": [{ "id": 7, "reference": "2", "name": "Rue", "operator": "STM", "forward": true, "backward": true }] });
+        let transit = handed_street(serde_json::json!([]), street);
+        assert!(!transit.timetable());
+        let street = transit.street(1).expect("the road of street 1");
+        assert!(street.openstreetmap);
+        let route = &street.routes[0];
+        assert_eq!((route.id.as_str(), route.fetched.as_deref(), route.buses_per_hour), ("7", None, None));
     }
 
     #[test]
