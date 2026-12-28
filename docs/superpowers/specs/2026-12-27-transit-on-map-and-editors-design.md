@@ -80,8 +80,10 @@ The six of `Period::ALL`: weekday 06:00–09:00, 09:00–15:00, 15:00–18:00, 1
 - A street's figure is the sum of all routes, both directions, in the chosen period **(call)**.
 - Bands, in buses per hour **(call)**: under 5, 5 to under 10, 10 to under 20, 20 and over. A street with a timetable
   and no bus in the period is not banded; its details say none.
-- The band is a line down the street, above the pieces at close zoom and under junction marks **(call)**. Each band
-  differs in width as well as colour. Status colouring, highlight and selection stay as they are under it **(call)**.
+- The band is a line along each side of the street, outside it (from zoom 17, outside its coloured edge too), above the
+  pieces at close zoom and under junction marks **(call)**. Each band differs in width as well as colour. Status
+  colouring, highlight and selection stay clear between the two lines, which a line down the street's centre would
+  have covered **(call)**.
 - A street with OpenStreetMap routes only is a dashed line of its own, named in the legend as routes of unknown
   frequency. A street with stops and no routes is not drawn.
 - With no timetable among the area's sources, the switch is disabled and says why, even if OpenStreetMap has routes

@@ -10,8 +10,9 @@ page. The worker computes them ahead of time, the server serves them and the pag
 schedules come from and how they are loaded is under [Transit feeds](./data-model-server.md#transit-feeds), the table
 that keeps the facts under [Transit facts](./data-model-server.md#transit-facts). Paths below are relative to `crates/`.
 
-So far the only thing a page shows of them is the map's line saying that no timetable is available. The routes,
-frequencies, travel times and stops reach the page's view-model, `TransitVm`, and no view draws them yet.
+The map page shows the routes and frequencies of the streets ([How the map shows them](#how-the-map-shows-them)). The
+travel times, the stops and what is known of the junctions reach the page's view-model, `TransitVm`, and no view draws
+them yet.
 
 ```mermaid
 flowchart LR
@@ -116,6 +117,29 @@ the one that holds today, else the next one, else the last.
 
 The map says **No timetable is available** when the facts have no feed among their sources, or when nothing is kept and
 the server has no facts or did not answer.
+
+## How the map shows them
+
+The map's **Transit** layer (`cityloom_map/src/map/vm/transit.rs`) draws the streets by buses per hour. The map does not
+use the transit slice: it declares a port, `MapTransit`, that `cityloom_editor/src/lib.rs` implements over `TransitVm`.
+The facts are handed over late, and the layer appears when they come.
+
+- **Controls.** The switch **Show buses on the map** and the **Time period** beside it are at the city's level of the
+  details. The layer is off, and on the weekday morning peak, at first. Both are kept in the browser under
+  [`cityloom-map-transit`](./data-model-projects.md), for every project, and work on a read-only map. Without a
+  timetable both are disabled, and the line **No timetable is available** says why, even where OpenStreetMap has routes.
+- **Figure.** A street's figure is the sum of all its routes, both directions, in the period chosen. The bands are under
+  5, 5 to under 10, 10 to under 20, and 20 and over (`map/model/transit.rs`). A street with a timetable and no bus in the
+  period is not drawn.
+- **Drawing.** A band is a line along each side of the street, outside it, so the street's own colour, highlight and
+  selection stay clear. The more buses, the wider the line and the further its colour from the ground. Routes that only
+  OpenStreetMap knows are a dashed grey line, **Frequency unknown**. The lines are over the streets' pieces and traffic
+  calming, and under the curbside uses, the stops and the junction marks. They are not pressed: a press goes to the
+  street.
+- **In words.** While the layer is on, a legend names the bands and a list gives the streets of each, the busiest band
+  first: eight of them, then how many more there are. Pressing one shows the street.
+- **A street's details** list its routes, on or off the layer, each with its buses per hour in the period, its agency
+  and the day its feed was fetched.
 
 ## Known limits
 

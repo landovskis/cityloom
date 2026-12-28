@@ -113,6 +113,44 @@ export async function serveWorld(page: Page) {
   await page.route("**/data/metro/0_0.json", (route) => route.fulfill(tileFrom(PLATEAU_TILE)));
 }
 
+/** What `/api/transit` answers of the Plateau where one feed runs one route, the 24, along one street: a block of
+ *  Boulevard Saint-Laurent (its way and ends as `plateau.osm.pbf` has them). Both directions together it has 30 buses
+ *  an hour in the weekday morning peak, 2 in the midday and none in the other periods. */
+export const TRANSIT_ANSWER = {
+  stamp: "e2e",
+  facts: {
+    sources: [
+      {
+        feed: "f-e2e",
+        version: "1",
+        fetched: "2026-12-01",
+        agencies: ["Test Transit"],
+        seasons: [{ start: "2026-01-01", end: "2026-12-31" }],
+      },
+    ],
+    streets: [
+      {
+        ways: [533179792],
+        line: [
+          [-73.6004174, 45.5265165],
+          [-73.6018307, 45.5271572],
+        ],
+        routes: [
+          {
+            source: 0,
+            id: "24",
+            short_name: "24",
+            long_name: "Saint-Laurent",
+            agency: "Test Transit",
+            forward: [[60, 6, 0, 0, 0, 0]],
+            backward: [[30, 6, 0, 0, 0, 0]],
+          },
+        ],
+      },
+    ],
+  },
+};
+
 /** The project every test works in: the first project, as moving the work from before projects makes it (id
  *  `first`, the default area, created at the epoch). The map and the editors open inside a project; with none named
  *  in the address they open the one opened last, which `prepareContext` makes this one. */
