@@ -1459,6 +1459,10 @@ mod tests {
         assert_eq!(turns(&turned), [None, Some((9, Turn::Right)), Some((8, Turn::Straight))]);
         let back = matched(&remnant((204.0, 0.0)), &reversed(&shape), &[]);
         assert_eq!(turns(&back), [None, Some((8, Turn::Left)), Some((9, Turn::Straight))]);
+        // with no road after it, it takes the direction of the one before
+        let ends_on_it = matched(&remnant((400.0, 100.0)), &[(20.0, 100.0), (202.0, 100.0)], &[]);
+        assert_eq!(path(&ends_on_it), [(1, true), (5, true)]);
+        assert_eq!(turns(&ends_on_it), [None, Some((9, Turn::Straight))]);
     }
 
     #[test]
