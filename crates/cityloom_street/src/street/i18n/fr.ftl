@@ -914,6 +914,7 @@ claim-bus-lane-no-timetable = Voie réservée aux autobus : { $count ->
    *[other] lignes
 } { $routes }. Longueur de la rue avec une voie réservée aux autobus : { $before_pct } % avant, { $after_pct } % après.
 claim-bus-lane-hours = { $claim } Heures de la voie : { $hours }.
+claim-bus-lane-part-hours = { $claim } Une partie de la voie n’est en service que : { $hours }.
 claim-hours-range = { $from }–{ $to }
 claim-hours-all-day = toute la journée
 claim-hours-days = { $days } { $hours }

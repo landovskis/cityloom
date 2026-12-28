@@ -914,6 +914,7 @@ claim-bus-lane-no-timetable = Bus lane: { $count ->
    *[other] routes
 } { $routes }. Street length with a bus lane: { $before_pct } % before, { $after_pct } % after.
 claim-bus-lane-hours = { $claim } The lane operates { $hours }.
+claim-bus-lane-part-hours = { $claim } Part of the lane operates only { $hours }.
 claim-hours-range = { $from }–{ $to }
 claim-hours-all-day = all day
 claim-hours-days = { $days } { $hours }

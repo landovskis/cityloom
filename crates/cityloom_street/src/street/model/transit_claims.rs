@@ -80,18 +80,21 @@ fn lane_share(stretches: &[(&[Segment], f64)], counted: [bool; 2]) -> f64 {
     stretches.iter().filter(|(pieces, _)| has_lane(pieces)).map(|(_, share)| share).sum()
 }
 
-/// The hours of the bus lanes running one of the directions `counted` that are not all day; `None` where all are.
-fn part_time_hours(stretches: &[(&[Segment], f64)], counted: [bool; 2]) -> Option<Week> {
-    let mut hours: Option<Week> = None;
+/// The hours of the bus lanes running one of the directions `counted` that are not all day, and whether another of
+/// them is all day; `None` where all are all day.
+fn part_time_hours(stretches: &[(&[Segment], f64)], counted: [bool; 2]) -> Option<(Week, bool)> {
+    let mut hours: Week = [0; 7];
+    let mut some_all_day = false;
     for piece in stretches.iter().flat_map(|(pieces, _)| pieces.iter()) {
         let times = bus_times(piece);
         let own: Week = std::array::from_fn(|day| DIRECTIONS_ALONG.iter().filter(|&&d| counted[d]).fold(0, |m, &d| m | times[d][day]));
-        if own != [0; 7] && own != [all_day(); 7] {
-            let hours = hours.get_or_insert([0; 7]);
+        if own == [all_day(); 7] {
+            some_all_day = true;
+        } else {
             (0..7).for_each(|day| hours[day] |= own[day]);
         }
     }
-    hours
+    (hours != [0; 7]).then_some((hours, some_all_day))
 }
 
 /// Whether a lane operating at `hours` does so at some time of the period.
@@ -128,7 +131,7 @@ pub fn bus_lane(before: &Street, after: &Street, facts: &StreetPlaceFacts) -> Op
         return None;
     }
     let hours = part_time_hours(&after, counted);
-    let periods: Vec<Period> = Period::ALL.into_iter().filter(|&p| hours.is_none_or(|h| operates_in(&h, p))).collect();
+    let periods: Vec<Period> = Period::ALL.into_iter().filter(|&p| hours.is_none_or(|(h, _)| operates_in(&h, p))).collect();
     // too few to make one bus an hour is no figure to quote
     let quoted = busiest(&routes, &periods).map(|(period, hundredths)| (period, (hundredths + 50) / 100)).filter(|&(_, buses)| buses > 0);
     let mut references: Vec<&str> = Vec::new();
@@ -148,8 +151,11 @@ pub fn bus_lane(before: &Street, after: &Street, facts: &StreetPlaceFacts) -> Op
     .with("routes", Arg::Said(Box::new(names)))
     .with("before_pct", pct(lane_share(&before, counted)))
     .with("after_pct", pct(lane_share(&after, counted)));
-    if let Some(hours) = hours.and_then(|h| hours_said(&h)) {
-        said = Said::new("claim-bus-lane-hours").with("claim", Arg::Said(Box::new(said))).with("hours", Arg::Said(Box::new(hours)));
+    if let Some((week, some_all_day)) = hours
+        && let Some(times) = hours_said(&week)
+    {
+        let key = if some_all_day { "claim-bus-lane-part-hours" } else { "claim-bus-lane-hours" };
+        said = Said::new(key).with("claim", Arg::Said(Box::new(said))).with("hours", Arg::Said(Box::new(times)));
     }
     let feeds: Vec<&str> = routes.iter().filter_map(|(r, ..)| r.feed.as_deref()).collect();
     let agencies: Vec<String> = routes.iter().filter(|(r, ..)| r.feed.is_some()).map(|(r, ..)| r.agency.clone()).collect();
@@ -486,5 +492,97 @@ mod tests {
         assert_eq!(busiest(&[(&route, true, false)], &[Period::WeekdayEvening, Period::WeekdayMidday]), Some((Period::WeekdayMidday, 600)));
         assert_eq!(busiest(&[(&route, false, true)], &Period::ALL), None);
         assert_eq!(busiest(&[(&route, true, false)], &[]), None);
+    }
+
+    /// A 100 000 mm street whose first half has the all day lane or not, and second half a lane Mo-Fr 07:00-09:00.
+    fn half_peak(first_all_day: bool) -> (Street, Street) {
+        let mut before = zoned(sample(), &[0, 50_000], 100_000);
+        if first_all_day {
+            before.zones[0].segments = Some(with_lane(0).segments);
+        }
+        let mut after = before.clone();
+        after.zones[1].segments = Some(timed(vec![window(7, 9, Some("Mo-Fr"))]).segments);
+        (before, after)
+    }
+
+    #[test]
+    fn a_peak_only_stretch_beside_an_all_day_one_is_said_as_part_of_the_lane() {
+        let there = facts(vec![route("24", &[(PEAK, 1_800), (MIDDAY, 3_000)])]);
+        let (before, after) = half_peak(true);
+        let c = claim(&before, &after, &there);
+        assert_eq!(
+            en(&c.said),
+            "Bus lane: route 24, 18 buses per hour (weekday morning peak). Street length with a bus lane: 50 % before, 100 % after. Part of the lane operates only Mo-Fr 07:00–09:00."
+        );
+        assert!(fr(&c.said).ends_with("Une partie de la voie n’est en service que\u{a0}: lun.-ven. 07:00–09:00."), "{}", fr(&c.said));
+        // the all day lane is the new one
+        let mut both = after.clone();
+        both.zones[0].segments = Some(with_lane(0).segments);
+        let mut peak_first = after.clone();
+        peak_first.zones[0].segments = None;
+        assert!(en(&claim(&peak_first, &both, &there).said).contains("Part of the lane operates only Mo-Fr 07:00–09:00."));
+    }
+
+    #[test]
+    fn a_street_of_stretches_with_no_length_offers_nothing() {
+        let (before, mut after) = half_peak(false);
+        after.length_mm = None;
+        assert_eq!(bus_lane(&before, &after, &two_routes()), None);
+        after.length_mm = Some(0);
+        assert_eq!(bus_lane(&before, &after, &two_routes()), None);
+    }
+
+    #[test]
+    fn days_wrap_around_the_week_and_unknown_days_are_every_day() {
+        let text = words(&timed(vec![window(7, 9, Some("Fr-Mo"))]), &two_routes());
+        assert!(text.ends_with("The lane operates Mo, Fr-Su 07:00–09:00."), "{text}");
+        let text = words(&timed(vec![window(7, 9, Some("PH"))]), &two_routes());
+        assert!(text.ends_with("The lane operates 07:00–09:00."), "{text}");
+    }
+
+    #[test]
+    fn days_with_different_hours_are_said_apart() {
+        let weekend = vec![window(7, 9, Some("Mo")), window(10, 12, Some("We")), window(13, 15, Some("Su"))];
+        let text = words(&timed(weekend), &two_routes());
+        assert!(text.ends_with("The lane operates Mo 07:00–09:00; We 10:00–12:00; Su 13:00–15:00."), "{text}");
+        // given up on weekday nights only
+        let mut s = with_lane(0);
+        let parked = kind_index("parking").unwrap();
+        s.segments[parking()].variants = vec![Variant { kind: parked, material: KINDS[parked].materials[0], direction: None, ..window(19, 7, Some("Mo-Fr")) }];
+        let c = claim(&sample(), &s, &two_routes());
+        assert!(en(&c.said).ends_with("The lane operates Mo-Fr 07:00–19:00; Sa, Su all day."), "{}", en(&c.said));
+        assert!(fr(&c.said).ends_with("lun.-ven. 07:00–19:00; sam., dim. toute la journée."), "{}", fr(&c.said));
+    }
+
+    #[test]
+    fn a_lane_that_runs_both_ways_counts_both_directions() {
+        let mut both_ways = with_lane(0);
+        both_ways.segments[parking()].direction = None;
+        let back = PlaceRoute { forward: false, backward: true, hourly: Some(([0; 6], per_period(&[(PEAK, 900)]))), ..route("80", &[]) };
+        let text = words(&both_ways, &facts(vec![route("24", &[(PEAK, 600)]), back]));
+        assert!(text.starts_with("Bus lane: routes 24; 80, 15 buses per hour"), "{text}");
+    }
+
+    #[test]
+    fn a_route_with_no_timetable_is_named_beside_the_others_and_one_with_no_number_is_not() {
+        let osm = PlaceRoute { feed: None, hourly: None, ..route("80", &[]) };
+        let unnumbered = route(" ", &[(PEAK, 900)]);
+        let text = words(&with_lane(0), &facts(vec![route("24", &[(PEAK, 600)]), osm, unnumbered.clone()]));
+        assert!(text.starts_with("Bus lane: routes 24; 80, 6 buses per hour"), "{text}");
+        assert_eq!(bus_lane(&sample(), &with_lane(0), &facts(vec![unnumbered])), None);
+    }
+
+    #[test]
+    fn each_period_is_named_in_both_languages() {
+        let names: Vec<(String, String)> = Period::ALL.map(period_key).map(|key| (en(&Said::new(key)), fr(&Said::new(key)))).to_vec();
+        let expected = [
+            ("weekday morning peak", "pointe du matin en semaine"),
+            ("weekday midday", "milieu de journée en semaine"),
+            ("weekday evening peak", "pointe de l’après-midi en semaine"),
+            ("weekday evening", "soirée en semaine"),
+            ("Saturday", "samedi"),
+            ("Sunday", "dimanche"),
+        ];
+        assert_eq!(names, expected.map(|(en, fr)| (en.to_string(), fr.to_string())));
     }
 }
