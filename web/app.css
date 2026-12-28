@@ -646,6 +646,22 @@ fieldset.choice-switch {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
 }
+/* The routes of a route check: set apart and inset as the findings under them are; a route's stops are folded. */
+.net-routes li {
+  padding: 10px 8px;
+  border-top: 1px solid var(--rule);
+}
+.net-routes li:first-child {
+  border-top: 0;
+}
+.net-routes .net-stops {
+  padding-left: 20px;
+  list-style: decimal;
+}
+.net-routes .net-stops li {
+  padding: 4px 0;
+  border-top: 0;
+}
 .checks svg {
   width: 18px;
   height: 18px;

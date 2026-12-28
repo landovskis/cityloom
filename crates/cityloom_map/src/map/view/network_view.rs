@@ -3,6 +3,7 @@
 //! naming the places it concerns, which a press shows in the details. The views show what the map's
 //! view-model says; nothing here decides anything.
 
+use design_system_cityloom::Fold;
 use std::rc::Rc;
 
 use leptos::prelude::*;
@@ -65,11 +66,12 @@ pub fn NetworkCheckPane(vm: Rc<MapVm>) -> impl IntoView {
                 .routes
                 .into_iter()
                 .map(|line| {
-                    let stops = (!line.stops.is_empty()).then(|| {
-                        let stops = line.stops.into_iter().map(|s| view! { <li>{s}</li> }).collect_view();
-                        view! { <ol class="net-stops">{stops}</ol> }
-                    });
-                    view! { <li>{line.text}{stops}</li> }
+                    if line.stops.is_empty() {
+                        return view! { <li>{line.text}</li> }.into_any();
+                    }
+                    // folded, so that a long route's stops do not stand between the routes and the findings
+                    let stops = line.stops.into_iter().map(|s| view! { <li>{s}</li> }).collect_view();
+                    view! { <li><Fold label=line.text><ol class="net-stops">{stops}</ol></Fold></li> }.into_any()
                 })
                 .collect_view();
             view! { <ul class="places-list net-routes">{lines}</ul> }

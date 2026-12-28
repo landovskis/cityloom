@@ -1106,12 +1106,17 @@ impl MapVm {
         if !report.judged(rule) {
             return None;
         }
-        let routes = match rule {
+        Some(self.check_of(rule, report.findings.iter().filter(|f| f.rule == rule).collect()))
+    }
+
+    /// The lines of the routes a route check lists, worded only for the check shown: a row does not list them.
+    fn route_lines(&self, rule: Check) -> Vec<RouteLine> {
+        let report = self.network_report();
+        match rule {
             Check::Routes => report.routes.iter().map(|r| RouteLine { text: self.route_line(r), stops: Vec::new() }).collect(),
             Check::RouteStops => report.route_stops.iter().map(|r| self.stops_line(r)).collect(),
             _ => Vec::new(),
-        };
-        Some(NetworkCheck { routes, ..self.check_of(rule, report.findings.iter().filter(|f| f.rule == rule).collect()) })
+        }
     }
 
     /// One check with its count (all the findings) and the first of them.
@@ -1537,7 +1542,9 @@ impl MapVm {
     /// The network check shown, with its findings. Watched.
     pub fn shown_check(&self) -> Option<NetworkCheck> {
         let MapLevel::Check(id) = self.shown.get() else { return None };
-        self.network_check(Check::ALL.into_iter().find(|c| c.id() == id)?)
+        let rule = Check::ALL.into_iter().find(|c| c.id() == id)?;
+        let check = self.network_check(rule)?;
+        Some(NetworkCheck { routes: self.route_lines(rule), ..check })
     }
 
     /// Whether the path may lead away from the area rules: not while an outline is drawn or named, which is finished,
@@ -2722,12 +2729,19 @@ mod tests {
         }
     }
 
+    /// The check `id` as its level shows it, with its routes.
+    fn level(vm: &MapVm, id: &str) -> NetworkCheck {
+        vm.show_check(id);
+        vm.shown_check().expect("the check shown")
+    }
+
     #[test]
     fn with_routes_the_map_lists_each_with_its_share_in_the_route_check() {
         let (vm, ..) = vm();
         assert!(vm.network_rules().iter().all(|r| r.id != "routes"), "with no route known there is no check to pass");
         show_routes(&vm, vec![route_12()]);
-        let check = found(&vm, "routes");
+        assert!(found(&vm, "routes").routes.is_empty(), "a row words no route line");
+        let check = level(&vm, "routes");
         assert_eq!((check.label.as_str(), check.count), ("Transit lanes along routes", 0));
         assert_eq!(check.routes.len(), 1);
         assert!(check.routes[0].text.starts_with("Route 12 (STM): a transit lane along 0 % (before: 0 %) of "), "{}", check.routes[0].text);
@@ -2740,7 +2754,7 @@ mod tests {
         let (vm, ..) = vm();
         let stop = RouteStop { street: 10, forward: true, at_mm: 1_000, name: "Main / First".into() };
         show_routes(&vm, vec![RouteRead { stops: vec![stop], ..route_12() }]);
-        let check = found(&vm, "route-stops");
+        let check = level(&vm, "route-stops");
         assert_eq!((check.label.as_str(), check.count), ("Stops along routes", 1));
         assert_eq!(check.routes.len(), 1);
         assert!(check.routes[0].text.starts_with("Route 12 (STM): 1 stop"), "{}", check.routes[0].text);
@@ -2753,14 +2767,14 @@ mod tests {
         );
         assert!(check.items[0].text.contains("Main / First"), "{}", check.items[0].text);
         vm.i18n().set(Locale::FrCa);
-        assert_eq!(found(&vm, "route-stops").routes[0].stops, ["Main / First\u{a0}: aucun arrêt CityLoom"]);
+        assert_eq!(level(&vm, "route-stops").routes[0].stops, ["Main / First\u{a0}: aucun arrêt CityLoom"]);
     }
 
     #[test]
     fn a_route_with_no_agency_is_named_by_its_number_alone() {
         let (vm, ..) = vm();
         show_routes(&vm, vec![RouteRead { agency: String::new(), ..route_12() }]);
-        assert!(found(&vm, "routes").routes[0].text.starts_with("Route 12: "), "{}", found(&vm, "routes").routes[0].text);
+        assert!(level(&vm, "routes").routes[0].text.starts_with("Route 12: "), "{}", level(&vm, "routes").routes[0].text);
     }
 
     #[test]
