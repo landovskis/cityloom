@@ -260,8 +260,11 @@ fn street_page(city: &City, uid: u32, zones: usize, name: String, region: usize,
     if zones > 1 {
         page.push(Block::Paragraph { text: tr("map-report-place-zones", &Args::new().num("zones", zones as i64)) });
     }
-    let claims = crate::street::model::claims::claims(&before, &before_street, &after, &after_street, None);
-    page.extend(claims_block(&claims, city.street_claims(uid, None).as_ref(), i18n, units));
+    // the transit claims are of the figures the design keeps; one that keeps none has none here
+    let choice = city.street_claims(uid, None);
+    let kept = choice.as_ref().and_then(|c| c.transit.as_ref()?.street.as_ref());
+    let claims = crate::street::model::claims::claims(&before, &before_street, &after, &after_street, kept);
+    page.extend(claims_block(&claims, choice.as_ref(), i18n, units));
     let length = |mm: i32| units.length_fine_in(mm, locale);
     let mut lines = Vec::new();
     let widths = Args::new().str("before", length(before.total_mm)).str("after", length(after.total_mm));
@@ -322,8 +325,12 @@ fn junction_page(city: &City, uid: u32, name: &str, failing: &[crate::shared::sa
         return page;
     };
     let (before, after) = (before.view(), after.view());
-    let claims = crate::junction::model::claims::claims(&before, &after, None, &Default::default());
-    page.extend(claims_block(&claims, city.junction_claims(uid, None).as_ref(), i18n, units));
+    let choice = city.junction_claims(uid, None);
+    let kept = choice.as_ref().and_then(|c| c.transit.as_ref()?.junction.as_ref());
+    // the kept figures name the streets the buses arrive by with their keys
+    let arm_keys = after.arms.iter().filter_map(|a| Some((a.uid, city.street_key(a.edge)?))).collect();
+    let claims = crate::junction::model::claims::claims(&before, &after, kept, &arm_keys);
+    page.extend(claims_block(&claims, choice.as_ref(), i18n, units));
     let control = |v: &crate::junction::model::read_model::JView| tr(crate::junction::model::control_key(v.control_index), &Args::new());
     let key = if before.control_index == after.control_index { "map-report-place-control-same" } else { "map-report-place-control" };
     page.push(Block::Paragraph { text: tr(key, &Args::new().str("before", control(&before)).str("after", control(&after))) });
@@ -347,13 +354,17 @@ fn claims_block(claims: &[Claim], choice: Option<&Choice>, i18n: &I18n, units: U
     (!chosen.is_empty()).then(|| Block::List { items: chosen.iter().map(|(claim, note)| claim_item(claim, note, i18n, units)).collect() })
 }
 
-/// One claim as the report lists it: what it says, with the standard it meets and, then, the figures checked for it; the
-/// advocate's own words after it.
+/// One claim as the report lists it: what it says, with the standard it meets and, then, the figures checked for it, and
+/// where a transit claim's figures come from; the advocate's own words after it.
 fn claim_item(claim: &Claim, note: &str, i18n: &I18n, units: Units) -> String {
     let mut text = say_now(i18n, units, &with_meets(claim));
     if let Some(figures) = claim.meets.as_ref().and_then(|m| listed(m.figures.clone())) {
         let args = Args::new().str("claim", text).str("figures", say_now(i18n, units, &figures));
         text = i18n.tr_now("map-report-claim-checked", &args);
+    }
+    if let Some(source) = &claim.source {
+        let args = Args::new().str("claim", text).str("source", say_now(i18n, units, source));
+        text = i18n.tr_now("map-report-claim-source", &args);
     }
     let note = note.trim();
     if !note.is_empty() {

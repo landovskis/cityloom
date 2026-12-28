@@ -1627,6 +1627,69 @@ mod report {
         assert_eq!(items, [format!("{} — For the school", offered[1]), offered[0].clone()]);
     }
 
+    /// The figures a design keeps: one feed, fetched 2026-12-21.
+    fn feed_dates() -> Vec<crate::shared::place_facts::FeedDate> {
+        vec![crate::shared::place_facts::FeedDate { feed: "f-a".into(), version: "v1".into(), date: "2026-12-21".into() }]
+    }
+
+    #[test]
+    fn a_transit_claim_is_printed_from_the_figures_the_design_keeps_with_their_source() {
+        use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
+        use crate::shared::place_facts::{PlaceRoute, StreetPlaceFacts, TransitCopy};
+        let (vm, _, _, storage) = sample_in(Locale::En);
+        let street = a_street(&vm);
+        change_street(&storage, street);
+        let store = CityStore::sample(storage.clone());
+        let mut e = store.open().street_editor(street, 0).unwrap();
+        assert!(e.add(crate::shared::catalogue::kind_index("bus").unwrap(), 1) != 0);
+        assert!(store.write_street(street, e.snapshot()));
+        let route = PlaceRoute {
+            id: "24".into(),
+            reference: "24".into(),
+            agency: "STM".into(),
+            feed: Some("f-a".into()),
+            forward: true,
+            backward: true,
+            hourly: Some(([600; 6], [600; 6])),
+        };
+        let street_facts = StreetPlaceFacts { sources: feed_dates(), routes: vec![route], stops: Vec::new() };
+        // chosen, with words on another claim: both are printed
+        let chosen = [(ClaimKind::BusLane, "School side"), (ClaimKind::Speed, "Slower")];
+        let chosen = chosen.map(|(kind, note)| Chosen { key: ClaimKey::of(kind), note: note.into() }).to_vec();
+        let choice = Choice { chosen, transit: Some(TransitCopy { street: Some(street_facts), junction: None }) };
+        assert!(CityStore::sample(storage.clone()).write_street_claims(street, None, Some(choice)));
+        vm.reload();
+        let items = list_items(&pages(&vm)[0]).expect("a list").clone();
+        assert_eq!(items.len(), 2, "{items:?}");
+        assert!(items[0].starts_with("Bus lane: route 24, "), "{items:?}");
+        assert!(items[0].ends_with(" (STM, schedule of 2026-12-21) — School side"), "{items:?}");
+        assert!(items[1].starts_with("Speed limit") && items[1].ends_with(" — Slower"), "{items:?}");
+    }
+
+    #[test]
+    fn a_junctions_transit_claim_is_printed_for_the_streets_the_kept_figures_name() {
+        use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
+        use crate::shared::place_facts::{ArmRoute, JunctionPlaceFacts, TransitCopy};
+        let (vm, _, _, storage) = sample_in(Locale::En);
+        let node = vm.view().nodes.iter().find(|n| n.junction).unwrap().uid;
+        let store = CityStore::sample(storage.clone());
+        let mut j = store.open().junction_editor(node, 0).unwrap();
+        let uids: Vec<u32> = j.current().arms.iter().map(|a| a.uid).collect();
+        assert!(uids.iter().any(|&uid| j.set_approach(uid, 2)), "a queue jump on some street");
+        assert!(store.write_junction(node, j.snapshot()));
+        let city = CityStore::sample(storage.clone()).open();
+        let route = |from: String| ArmRoute { from, reference: "24".into(), feed: "f-a".into(), agency: "STM".into() };
+        let routes = j.current().arms.iter().filter_map(|a| city.street_key(a.edge)).map(route).collect();
+        let copy = TransitCopy { street: None, junction: Some(JunctionPlaceFacts { sources: feed_dates(), routes }) };
+        let chosen = vec![Chosen { key: ClaimKey::of(ClaimKind::QueueJump), note: String::new() }];
+        assert!(CityStore::sample(storage.clone()).write_junction_claims(node, None, Some(Choice { chosen, transit: Some(copy) })));
+        vm.reload();
+        let items = list_items(&pages(&vm)[0]).expect("a list").clone();
+        assert_eq!(items.len(), 1, "{items:?}");
+        assert!(items[0].starts_with("Queue jump"), "{items:?}");
+        assert!(items[0].ends_with("route 24. (STM, schedule of 2026-12-21)"), "{items:?}");
+    }
+
     #[test]
     fn an_empty_choice_puts_no_list() {
         use crate::shared::claims::Choice;
