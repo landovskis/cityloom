@@ -1485,7 +1485,7 @@ mod tests {
     #[test]
     fn claims_make_the_document_the_claims_version() {
         use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
-        let choice = Choice { chosen: vec![Chosen { key: ClaimKey::of(ClaimKind::Walking), note: "Twice as wide".into() }] };
+        let choice = Choice { chosen: vec![Chosen { key: ClaimKey::of(ClaimKind::Walking), note: "Twice as wide".into() }], transit: None };
         let mut e = Edits::new();
         e.streets.insert("w7~n1~n2".into(), street_record());
         let plain = e.to_json();
@@ -2357,6 +2357,7 @@ mod tests {
                 key: crate::shared::claims::ClaimKey::of(crate::shared::claims::ClaimKind::Walking),
                 note: "Twice as wide".into(),
             }],
+            transit: None,
         });
         e.streets.insert("w8~n1~n2".into(), pedestrian);
         e.streets.insert("w9~n1~n2".into(), speed_record(crate::street::model::Speed::NotSet));

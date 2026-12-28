@@ -1619,7 +1619,7 @@ mod report {
         change_street(&storage, street);
         let claims = street_claims_of(&storage, street);
         let (first, second) = (claims[0].key, claims[1].key);
-        let choice = Choice { chosen: vec![Chosen { key: second, note: "For the school".into() }, Chosen { key: first, note: String::new() }] };
+        let choice = Choice { chosen: vec![Chosen { key: second, note: "For the school".into() }, Chosen { key: first, note: String::new() }], transit: None };
         assert!(CityStore::sample(storage.clone()).write_street_claims(street, None, Some(choice)));
         vm.reload();
         let offered = offered_claims(&storage, street);
@@ -1655,7 +1655,7 @@ mod report {
         let (vm, _, _, storage) = sample_in(Locale::En);
         let node = vm.view().nodes.iter().find(|n| n.junction).unwrap().uid;
         change_junction(&storage, node);
-        let note = Choice { chosen: vec![Chosen { key: ClaimKey::of(ClaimKind::Control), note: "Safer at night".into() }] };
+        let note = Choice { chosen: vec![Chosen { key: ClaimKey::of(ClaimKind::Control), note: "Safer at night".into() }], transit: None };
         assert!(CityStore::sample(storage.clone()).write_junction_claims(node, None, Some(note)));
         vm.reload();
         let items = list_items(&pages(&vm)[0]).expect("a list").clone();
@@ -1674,11 +1674,11 @@ mod report {
         let offered = offered_claims(&storage, street);
         let gone = Chosen { key: ClaimKey::of(ClaimKind::Transit), note: "Bus lane".into() };
         let first = street_claims_of(&storage, street)[0].key;
-        let choice = Choice { chosen: vec![gone.clone(), Chosen { key: first, note: String::new() }] };
+        let choice = Choice { chosen: vec![gone.clone(), Chosen { key: first, note: String::new() }], transit: None };
         assert!(CityStore::sample(storage.clone()).write_street_claims(street, None, Some(choice)));
         vm.reload();
         assert_eq!(list_items(&pages(&vm)[0]).expect("a list"), &vec![offered[0].clone()], "the one that holds, nothing added");
-        assert!(CityStore::sample(storage.clone()).write_street_claims(street, None, Some(Choice { chosen: vec![gone] })));
+        assert!(CityStore::sample(storage.clone()).write_street_claims(street, None, Some(Choice { chosen: vec![gone], transit: None })));
         vm.reload();
         assert_eq!(list_items(&pages(&vm)[0]), None, "only a claim that no longer holds: no list");
     }

@@ -187,11 +187,11 @@ mod tests {
     }
 
     fn claim(kind: ClaimKind, text: &str) -> Claim {
-        Claim { key: ClaimKey::of(kind), said: Said::new("claim-text").with("text", Arg::Text(text.into())), rules: Vec::new(), meets: None }
+        Claim { key: ClaimKey::of(kind), said: Said::new("claim-text").with("text", Arg::Text(text.into())), rules: Vec::new(), meets: None, source: None }
     }
 
     fn chosen(kinds: &[ClaimKind]) -> Choice {
-        Choice { chosen: kinds.iter().map(|k| Chosen { key: ClaimKey::of(*k), note: String::new() }).collect() }
+        Choice { chosen: kinds.iter().map(|k| Chosen { key: ClaimKey::of(*k), note: String::new() }).collect(), transit: None }
     }
 
     fn host(offered: Vec<Claim>, choice: Choice) -> FakeHost {

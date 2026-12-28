@@ -502,7 +502,7 @@ mod tests {
             Verification { source: "mtq-t1-c8", place: Place::Section("8.10.2"), value: Value::Length(2_000), checked: Day { year: 2026, month: 12, day: 1 } };
         let figures: Vec<Figure> = FIGURES.iter().map(|f| Figure { verified: ids.contains(&f.id).then_some(checked), ..*f }).collect();
         let said = Said::new("claim-text").with("text", crate::shared::said::Arg::Text("Crossing: 11.4 m before, 9.0 m after.".into()));
-        let mut claim = Claim { key: ClaimKey::of(ClaimKind::Crossing), said, rules: vec!["crossing"], meets: None };
+        let mut claim = Claim { key: ClaimKey::of(ClaimKind::Crossing), said, rules: vec!["crossing"], meets: None, source: None };
         let en = crate::shared::testing::i18n_for(Locale::En);
         assert_eq!(claim_item(&claim, "", &en, Units::Metres), "Crossing: 11.4 m before, 9.0 m after.");
         assert_eq!(claim_item(&claim, "  Shorter  ", &en, Units::Metres), "Crossing: 11.4 m before, 9.0 m after. — Shorter");

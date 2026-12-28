@@ -110,7 +110,7 @@ fn claims_ride_the_archive_untouched() {
     design(&a.ports.storage);
     let city = CityStore::sample(a.ports.storage.clone());
     let street = city.open().view(0).edges[0].uid;
-    let chosen = Claims { chosen: vec![Chosen { key: ClaimKey::of(ClaimKind::Walking), note: "Twice as wide".into() }] };
+    let chosen = Claims { chosen: vec![Chosen { key: ClaimKey::of(ClaimKind::Walking), note: "Twice as wide".into() }], transit: None };
     assert!(city.write_street_claims(street, None, Some(chosen)));
     let archive = model::parse_and_validate(&archive_of(&a)).unwrap();
     model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap();
