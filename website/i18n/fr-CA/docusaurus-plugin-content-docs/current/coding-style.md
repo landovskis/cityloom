@@ -24,7 +24,7 @@ gardes et `across/` sont dans `crates/cityloom_editor/src/`, sauf `shared/contra
 ## Ce que les outils décident
 
 - rustfmt met en forme le Rust, et Prettier met en forme `tests/e2e/`, `web/*.js` et `website/`. `just format` exécute les
-  deux et `just format-check` ne fait que vérifier, comme l’intégration continue (voir [Tests et mise en
+  deux et `just check-format` ne fait que vérifier, comme l’intégration continue (voir [Tests et mise en
   forme](getting-started.md#tests-et-mise-en-forme)); pour `website/` seul, le flux de travail Documentation exécute
   la vérification de Prettier. Exemple : `justfile` (`format`). **Outil**
 - Le code compile sans avertissement : l’intégration continue refuse chaque avertissement du compilateur. Exemple :

@@ -107,14 +107,14 @@ just test          # every crate's tests, and a wasm32 build of the code the hos
 just e2e           # runs the three tiers of Playwright tests in tests/e2e/, over what Bazel builds for them (`just e2e-ui`, `just e2e-integration` and `just e2e-archive` run one each); the integration tier needs `DATABASE_URL`
 just check         # both
 just format        # rustfmt and Prettier
-just format-check  # the same, without changing anything
+just check-format  # the same, without changing anything
 ```
 
 Each feature of the editor is a crate of its own, so `just test-host cityloom_street` tests one alone;
 [Testing one feature crate](testing/index.md#testing-one-feature-crate) says which tests are elsewhere.
 
 CI is two workflows. `.github/workflows/presubmit.yml` checks every pull request and `.github/workflows/postsubmit.yml` checks `main` in full once the
-pull request is merged, then deploys it. Both run `just format-check`, `just test` and the browser tests with compiler warnings denied (Bazel's `--config=ci`), so a new compiler warning fails
+pull request is merged, then deploys it. Both run `just check-format`, `just test` and the browser tests with compiler warnings denied (Bazel's `--config=ci`), so a new compiler warning fails
 them; presubmit leaves out the E2E tier (the packed archive) and all but the smoke tests of the UI and integration tiers, which only postsubmit runs. A workflow of its own, `.github/workflows/docs.yml`, checks and builds this documentation (what `just docs-build` runs) when a change
 touches `website/`, and publishes it to GitHub Pages from main. For a change to documentation alone, presubmit runs only its formatting job and postsubmit does not start. Their `test` and integration jobs run a Postgres service; the UI
 and E2E browser jobs need none. A pull request, apart from the integration pull request, does not raise the version in

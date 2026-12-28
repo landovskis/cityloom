@@ -127,7 +127,7 @@ format:
     {{prettier}} --write {{prettified}}
 
 # Fail if anything is not formatted, without changing it.
-format-check:
+check-format:
     bazel build --keep_going --config=rustfmt //...
     {{prettier}} --check {{prettified}}
 

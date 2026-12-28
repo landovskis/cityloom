@@ -60,7 +60,7 @@ jobs:
       contents: read
       packages: write
 
-  # rustfmt and Prettier together (`just format-check`), both as Bazel fetches them.
+  # rustfmt and Prettier together (`just check-format`), both as Bazel fetches them.
   format:
     name: Format
     needs: images
@@ -78,7 +78,7 @@ jobs:
       - uses: ./.github/actions/bazel
         with:
           image-tag: ${{ needs.images.outputs.tag }}
-      - run: just format-check
+      - run: just check-format
 
   # These two build with Bazel (scripts/ci/bazel.sh), from the cache that postsubmit.yml saves on main: only what the
   # change touches, and what depends on it, is built and tested again. The time limits leave room for a run with no cache

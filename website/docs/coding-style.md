@@ -24,7 +24,7 @@ with a slice's folder (`street/…`) is in that slice's crate, `crates/cityloom_
 ## What tools decide
 
 - rustfmt lays out the Rust, and Prettier lays out `tests/e2e/`, `web/*.js` and `website/`. `just format` runs both and
-  `just format-check` only checks, as CI does (see [Tests and formatting](getting-started.md#tests-and-formatting));
+  `just check-format` only checks, as CI does (see [Tests and formatting](getting-started.md#tests-and-formatting));
   for `website/` alone, the Documentation workflow runs the Prettier check. Example: `justfile` (`format`). **Tool**
 - The code compiles with no warning: CI denies every compiler warning. Example: `.github/actions/bazel/action.yml`
   (`--config=ci`). **Tool**

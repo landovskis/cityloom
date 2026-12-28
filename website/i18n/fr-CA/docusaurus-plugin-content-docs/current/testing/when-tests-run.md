@@ -162,7 +162,7 @@ demandes de fusion.
 - **La fusion elle-même.** L’agent d’intégration (`.claude/agents/integrate.md`) fusionne les demandes de fusion en un
   seul lot. Il fusionne leurs têtes approuvées sur une branche `integration/*`, augmente la version une seule fois,
   selon le niveau le plus élevé qu’elles demandent (il écarte celle qui demande `major` ou qui est en conflit avec une
-  autre du lot), exécute `just test` et `just format-check`, et ouvre une seule demande de fusion d’intégration vers
+  autre du lot), exécute `just test` et `just check-format`, et ouvre une seule demande de fusion d’intégration vers
   `main`. Il fusionne celle-ci avec un commit de fusion, seulement quand chaque vérification a réussi ou a été sautée
   (`CI` en fait toujours partie), que GitHub indique `CLEAN` et que la dernière
   exécution de Postsubmit sur `main` a réussi. Juste avant, il relit chaque demande de fusion, et reconstruit le lot
