@@ -195,6 +195,26 @@ fn with_no_tile_nothing_is_asked_and_it_says_no_timetable() {
     assert_eq!(vm.notice().as_deref(), Some(NONE));
 }
 
+// Until facts are held, nothing is known of any street: that is not that no route uses it.
+#[test]
+fn facts_are_known_once_an_answer_or_a_kept_copy_is_held() {
+    let area = area();
+    let t = world(&area);
+    let vm = page(&t, &area);
+    assert!(!vm.known(), "nothing kept");
+    vm.refresh();
+    assert!(!vm.known(), "still loading");
+    assert!(t.transit.answer(Err(())));
+    assert!(!vm.known(), "none came");
+    vm.refresh();
+    assert!(t.transit.answer(given("s1", &facts(&area, &[12, 24]))));
+    assert!(vm.known(), "answered");
+    assert!(page(&t, &area).known(), "kept");
+    vm.refresh();
+    assert!(t.transit.answer(said(r#"{"available":false}"#)));
+    assert!(!vm.known(), "the server has none");
+}
+
 #[test]
 fn kept_facts_show_offline() {
     let area = area();

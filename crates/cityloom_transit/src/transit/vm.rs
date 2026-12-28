@@ -37,6 +37,7 @@ struct Model {
 struct Shown {
     transit: AreaTransit,
     no_timetable: bool,
+    known: bool,
 }
 
 impl Presents for Model {
@@ -44,7 +45,11 @@ impl Presents for Model {
 
     fn present(&self) -> Shown {
         let facts = self.kept.as_ref().map(|kept| &kept.facts);
-        Shown { transit: join(&self.network, &self.frame, facts, &self.today), no_timetable: facts.map_or(self.unavailable, |facts| facts.sources.is_empty()) }
+        Shown {
+            transit: join(&self.network, &self.frame, facts, &self.today),
+            no_timetable: facts.map_or(self.unavailable, |facts| facts.sources.is_empty()),
+            known: facts.is_some(),
+        }
     }
 }
 
@@ -196,6 +201,12 @@ impl TransitVm {
                 }
             }),
         );
+    }
+
+    /// Whether facts of the area are held, kept or answered; drawn again when they change. Until then nothing is known
+    /// of any road or junction, which is not that no route uses it.
+    pub fn known(&self) -> bool {
+        self.inner.with_value(|inner| inner.core.view().known)
     }
 
     /// What is known of the road; drawn again when the facts change.

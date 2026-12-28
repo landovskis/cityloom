@@ -311,6 +311,7 @@ fn a_junction_gives_turns() {
     let route = &found.routes[0];
     assert_eq!((route.id.as_str(), route.reference.as_str(), route.turn), ("r", "#r", Some(TurnKind::Left)));
     assert_eq!(route.source, Some(feed_ref()));
+    assert_eq!(route.agency, "STM");
 }
 
 #[test]
@@ -351,8 +352,17 @@ fn a_junction_without_a_feed_gives_openstreetmaps_routes() {
     let mut facts = facts(vec![]);
     facts.junctions = vec![JunctionFacts { node: 100, routes: vec![], osm: vec![OsmPassage { id: 7, reference: "24".to_owned() }] }];
     let area = joined(&crossroads(), &facts);
-    let route = JunctionRoute { id: "7".to_owned(), reference: "24".to_owned(), turn: None, from: None, to: None, source: None };
+    let route = JunctionRoute { id: "7".to_owned(), reference: "24".to_owned(), agency: String::new(), turn: None, from: None, to: None, source: None };
     assert_eq!(area.junctions, BTreeMap::from([(NodeId(5), JunctionTransit { provider: Provider::OpenStreetMap, routes: vec![route] })]));
+}
+
+#[test]
+fn a_point_is_placed_along_a_road_from_its_start() {
+    let bent = road(1, 1, 2, &[10], &[(100.0, 300.0), (200.0, 300.0), (200.0, 600.0)]);
+    assert_eq!(share_along(&bent, (100.0, 290.0)), 0.0);
+    assert_eq!(share_along(&bent, (195.0, 400.0)), 0.5);
+    // beyond an end is at that end
+    assert_eq!(share_along(&bent, (200.0, 900.0)), 1.0);
 }
 
 fn stop_ids(area: &AreaTransit, road: u32) -> Vec<&str> {

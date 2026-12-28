@@ -89,6 +89,8 @@ pub struct JunctionRoute {
     pub id: String,
     /// Empty when unknown.
     pub reference: String,
+    /// Empty when unknown.
+    pub agency: String,
     pub turn: Option<TurnKind>,
     /// The road it arrives by; `None` for OpenStreetMap, or when the network does not say which.
     pub from: Option<RoadId>,
@@ -362,6 +364,14 @@ fn along(line: &[Xy], p: Option<&Xy>) -> f64 {
     p.and_then(|&p| nearest(line, p)).map_or(0.0, |n| n.along)
 }
 
+/// How far along `road` its point nearest `at` is (metres in the network's frame), as a share of its length from
+/// `edge.from`: 0 at that end, 1 at `edge.to`.
+pub fn share_along(road: &Road, at: (f64, f64)) -> f64 {
+    let line: Vec<Xy> = road.points.iter().map(|p| (p.x_m(), p.y_m())).collect();
+    let whole = length(&line);
+    if whole > 0.0 { along(&line, Some(&at)) / whole } else { 0.0 }
+}
+
 /// Whether a road runs along a stored line, not merely ends near it: its two ends are apart along the line by half of
 /// the shorter of the two, at least. A road just past the line's end, or across it, has them at about one place. Round
 /// a closed line the distance between them says nothing, so there any road does.
@@ -493,8 +503,8 @@ fn roads_of(
 fn junctions(network: &Network, facts: &UnitFacts, streets: &BTreeMap<RoadId, StreetTransit>) -> BTreeMap<NodeId, JunctionTransit> {
     let by_node: BTreeMap<i64, &JunctionFacts> = facts.junctions.iter().map(|j| (j.node, j)).collect();
     // a passage has no number of its own: the streets' routes say it
-    let references: BTreeMap<(u32, &str), &str> =
-        facts.streets.iter().flat_map(|s| &s.routes).map(|r| ((r.source, r.id.as_str()), r.short_name.as_str())).collect();
+    let named: BTreeMap<(u32, &str), (&str, &str)> =
+        facts.streets.iter().flat_map(|s| &s.routes).map(|r| ((r.source, r.id.as_str()), (r.short_name.as_str(), r.agency.as_str()))).collect();
     let mut arms: BTreeMap<NodeId, Vec<&Road>> = BTreeMap::new();
     for road in &network.roads {
         arms.entry(road.edge.from).or_default().push(road);
@@ -522,11 +532,12 @@ fn junctions(network: &Network, facts: &UnitFacts, streets: &BTreeMap<RoadId, St
                     for passage in &facts_here.routes {
                         let Some(source) = facts.sources.get(passage.source as usize) else { continue };
                         let feed = feed_ref(source);
-                        let reference = references.get(&(passage.source, passage.route.as_str())).map_or_else(String::new, |&r| r.to_owned());
+                        let (reference, agency) = named.get(&(passage.source, passage.route.as_str())).copied().unwrap_or_default();
                         for (from, to) in roads_of(arms, streets, junction.id, passage, &feed) {
                             add(JunctionRoute {
                                 id: passage.route.clone(),
-                                reference: reference.clone(),
+                                reference: reference.to_owned(),
+                                agency: agency.to_owned(),
                                 turn: Some(passage.turn),
                                 from,
                                 to,
@@ -536,7 +547,8 @@ fn junctions(network: &Network, facts: &UnitFacts, streets: &BTreeMap<RoadId, St
                     }
                 } else {
                     for route in &facts_here.osm {
-                        add(JunctionRoute { id: route.id.to_string(), reference: route.reference.clone(), turn: None, from: None, to: None, source: None });
+                        let (id, reference) = (route.id.to_string(), route.reference.clone());
+                        add(JunctionRoute { id, reference, agency: String::new(), turn: None, from: None, to: None, source: None });
                     }
                 }
             }

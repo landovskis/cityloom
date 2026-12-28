@@ -301,7 +301,8 @@
         "crates/cityloom_shared/src/shared/claims_page.rs",
         "crates/cityloom_shared/src/shared/place_facts.rs",
         "crates/cityloom_editor/src/across/street_claims.rs",
-        "crates/cityloom_editor/src/across/junction_claims.rs"
+        "crates/cityloom_editor/src/across/junction_claims.rs",
+        "crates/cityloom_editor/src/across/transit_claims.rs"
       ],
       "specs": []
     },
@@ -447,7 +448,7 @@
       "id": "city.transit",
       "en": "An area's streets and junctions are given the bus routes, frequencies, travel times and stops that use them",
       "fr-CA": "Les rues et les jonctions d’une zone reçoivent les lignes d’autobus, les fréquences, les temps de parcours et les arrêts qui les concernent",
-      "pages": ["map.html"],
+      "pages": ["map.html", "street.html", "intersection.html"],
       "owner": "crates/cityloom_transit/src/transit",
       "code": ["crates/cityloom_transit/src/transit/*.rs", "crates/cityloom_transit/src/transit/model/*.rs"],
       "specs": ["map"]

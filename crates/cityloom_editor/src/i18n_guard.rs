@@ -104,6 +104,7 @@ const MIGRATED: &[&str] = &[
     "presentation/records.rs",
     "transit/mod.rs",
     "transit/model.rs",
+    "transit/on_place.rs",
     "transit/vm.rs",
     "standards/records.rs",
     "project/records.rs",
