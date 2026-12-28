@@ -1,11 +1,11 @@
 //! A city made from a street network read from OpenStreetMap.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use cityloom_streetsmodel::street::{
     PieceSource, bike_curbs, class_of, has_empty_buffer, lanes_before_buffers, legacy_pieces, one_way_bike_lanes, piece_sources, pieces, refs,
 };
-use cityloom_streetsmodel::{Control, Lane, Network, NodeId, Point, Road, RoadType, SourceWay};
+use cityloom_streetsmodel::{Control, Junction, Lane, Network, NodeId, Point, Road, RoadType, SourceWay};
 
 use super::model::{City, EdgeDef, Layout, NodeDef};
 use crate::junction::model::{ALL_WAY_STOP, MAX_ARMS, MIN_ARMS, PRIORITY, SIGNAL, UNCONTROLLED};
@@ -122,6 +122,30 @@ fn fill_zones(street: &mut Street, road: &Road, ways: &[SourceWay], frame: ZoneF
     street.settle_class();
 }
 
+/// What of a network its layout holds, each in the network's order: a street's uid is one more than its road's
+/// position in `roads`, a node's one more than its position in `nodes`.
+pub(super) struct Kept<'a> {
+    pub(super) roads: Vec<&'a Road>,
+    pub(super) nodes: Vec<&'a Junction>,
+    /// The roads that meet at each node, those left out only for lacking their other end among them.
+    meeting: BTreeMap<NodeId, Vec<&'a Road>>,
+}
+
+/// Roads that start and end at one node, that have no lanes, or that start or end at a node the network lacks are
+/// left out, and so is a node nothing leads to.
+pub(super) fn kept(network: &Network) -> Kept<'_> {
+    let roads: Vec<_> = network.roads.iter().filter(|r| r.edge.from != r.edge.to && !r.base_lanes().is_empty()).collect();
+    let mut meeting: BTreeMap<NodeId, Vec<&Road>> = BTreeMap::new();
+    for &r in &roads {
+        meeting.entry(r.edge.from).or_default().push(r);
+        meeting.entry(r.edge.to).or_default().push(r);
+    }
+    let nodes: Vec<_> = network.junctions.iter().filter(|n| meeting.contains_key(&n.id)).collect();
+    let ids: BTreeSet<NodeId> = nodes.iter().map(|n| n.id).collect();
+    let roads = roads.into_iter().filter(|r| ids.contains(&r.edge.from) && ids.contains(&r.edge.to)).collect();
+    Kept { roads, nodes, meeting }
+}
+
 impl City {
     /// The city for `network`, every street and junction as OpenStreetMap has it.
     pub fn from_network(network: &Network, name: &str) -> City {
@@ -131,19 +155,10 @@ impl City {
 
 impl Layout {
     /// The layout of a network: a node for each end or meeting of streets, a street for each road, with a zone for each
-    /// of its zones.
-    /// Roads that start and end at one node, that have no lanes, that have no name, or that start or end at a node the
-    /// network lacks are left out, and so is a node nothing leads to.
+    /// of its zones. What of the network is left out is `kept`'s to say.
     pub fn from_network(network: &Network, name: &str) -> Layout {
-        let roads: Vec<_> = network.roads.iter().filter(|r| r.edge.from != r.edge.to && !r.base_lanes().is_empty()).collect();
-        let mut meeting: BTreeMap<NodeId, Vec<&Road>> = BTreeMap::new();
-        for &r in &roads {
-            meeting.entry(r.edge.from).or_default().push(r);
-            meeting.entry(r.edge.to).or_default().push(r);
-        }
-        let nodes: Vec<_> = network.junctions.iter().filter(|n| meeting.contains_key(&n.id)).collect();
+        let Kept { roads, nodes, meeting } = kept(network);
         let index: BTreeMap<NodeId, usize> = nodes.iter().enumerate().map(|(i, n)| (n.id, i)).collect();
-        let roads: Vec<_> = roads.into_iter().filter(|r| index.contains_key(&r.edge.from) && index.contains_key(&r.edge.to)).collect();
         let (min_x, max_y) = nodes.iter().fold((f64::MAX, f64::MIN), |(x, y), n| (x.min(n.position.x_m()), y.max(n.position.y_m())));
         let origin_m = (!nodes.is_empty()).then_some((min_x, max_y));
         let mm_of = |x_m: f64, y_m: f64| (((x_m - min_x) * 1000.0).round() as i32, ((max_y - y_m) * 1000.0).round() as i32);

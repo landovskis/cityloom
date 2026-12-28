@@ -263,6 +263,7 @@ const MIGRATED: &[&str] = &[
     "junction/view/iso_marks.rs",
     "junction/view/inspector.rs",
     "city/binding.rs",
+    "city/ids.rs",
     "city/import.rs",
     "city/keys.rs",
     "city/model.rs",
