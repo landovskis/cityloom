@@ -64,7 +64,11 @@ d’autobus d’OpenStreetMap et tous les horaires chargés.
 - **Arrêts.** Chaque arrêt est placé sur la rue à laquelle il est apparié, avec le sens et les lignes qui le
   desservent.
 - **Jonctions.** Chaque ligne qui passe par une jonction donne les voies d’où elle vient et où elle va, et indique si
-  elle va tout droit, tourne à gauche, tourne à droite ou fait demi-tour.
+  elle va tout droit, tourne à gauche, tourne à droite ou fait demi-tour. Le virage est
+  lu sur le tracé des deux rues elles-mêmes, sur les 10 m de chacune les plus près de la jonction, et non à partir de la
+  position de la jonction, qui peut être à côté d’elles. Une rue dont le tracé fait moins de 5 m, un reste entre des
+  jonctions rapprochées, prend la direction de la rue suivante que parcourt la ligne; un virage à travers elle est donc
+  indiqué à la première d’entre elles.
 - **OpenStreetMap.** Une rue ou une jonction sans ligne venant d’un flux reçoit les trajets d’autobus qu’OpenStreetMap y
   indique, sans fréquence ni temps de parcours.
 

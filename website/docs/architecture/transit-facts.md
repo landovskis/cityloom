@@ -58,7 +58,10 @@ routes and every loaded schedule.
   cross from end to end has no time from it.
 - **Stops.** Each stop goes on the street it is matched to, with the direction and the routes that serve it.
 - **Junctions.** Each route through a junction gives the ways it comes from and goes to, and whether it goes straight,
-  turns left, turns right or makes a U-turn.
+  turns left, turns right or makes a U-turn. The turn is read from the lines of the two streets themselves, over the
+  10 m of each nearest the junction, not from the junction's position, which may be to one side of them. A street with
+  less than 5 m of line, a remnant between junctions close together, takes the direction of the next street the route
+  runs, so a turn across it is told at the first of them.
 - **OpenStreetMap.** A street or junction with no route from a feed gets the bus routes OpenStreetMap maps there, with
   no frequency and no travel time.
 
