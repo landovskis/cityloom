@@ -31,8 +31,10 @@ pub fn CategoryRail(items: Vec<RailItem>, current: Category, i18n: Rc<I18n>, #[p
                 .into_iter()
                 .map(|RailItem { category, file }| {
                     view! {
-                        <a href=file aria-current=(category == current).then_some("page") data-category=category.id() on:click=move |_| {
-                            if let Some(leaving) = leaving.get_value() {
+                        <a href=file aria-current=(category == current).then_some("page") data-category=category.id() on:click=move |e| {
+                            // a modified press opens another tab or window and leaves this page as it is
+                            let elsewhere = e.meta_key() || e.ctrl_key() || e.shift_key() || e.alt_key();
+                            if let Some(leaving) = leaving.get_value().filter(|_| !elsewhere) {
                                 leaving(file);
                             }
                         }>

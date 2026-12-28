@@ -357,6 +357,16 @@ test.describe("the rail of the editor's categories", () => {
     await expect(page.locator("#selection-list .selection-item")).toHaveCount(0);
   });
 
+  test("keeps nothing back when a link is opened elsewhere", async ({ page }) => {
+    await openMap(page);
+    for (const modifier of ["Meta", "Shift"] as const) {
+      const opened = page.context().waitForEvent("page");
+      await railLink(page, "transit").click({ modifiers: [modifier] });
+      await (await opened).close();
+      expect(await page.evaluate(() => sessionStorage.getItem("cityloom-handover")), modifier).toBeNull();
+    }
+  });
+
   for (const file of ["transit.html", "cycling.html"]) {
     test(`leads to ${file} when the project's area has no roads, which says so`, async ({ page }) => {
       // no tile holds the area

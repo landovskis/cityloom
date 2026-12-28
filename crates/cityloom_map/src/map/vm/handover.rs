@@ -66,7 +66,8 @@ mod tests {
     use crate::map::model::corridor::{self, Op, Outcome};
     use crate::map::vm::{MapVm, Stage};
     use crate::shared::i18n::Locale;
-    use crate::shared::ports::{Ports, test_ports_with_page};
+    use crate::shared::ports::{MemoryStorage, Ports, Storage, test_ports_with_page};
+    use crate::shared::scoped::ScopedStorage;
     use crate::street::model::Template;
 
     /// Two streets of the sample city that take the greenway.
@@ -133,5 +134,61 @@ mod tests {
         from.hand_over("transit.html");
         assert_eq!(page(&ports, "/transit.html?x=1").selection().streets(), two.to_vec());
         assert!(page(&ports, "/transit.html").selection().streets().is_empty(), "a reload starts afresh");
+    }
+
+    #[test]
+    fn a_change_picked_but_not_reviewed_arrives_unreviewed() {
+        let (ports, ..) = test_ports_with_page();
+        let from = page(&ports, "/map.html");
+        select(&from, streets(&from));
+        from.hand_over("transit.html");
+        let to = page(&ports, "/transit.html");
+        assert_eq!((to.corridor_op(), to.corridor_stage()), (Op::Template(Template::Greenway), Stage::Idle));
+    }
+
+    #[test]
+    fn what_another_project_or_nothing_readable_left_is_used_up_and_ignored() {
+        let (ports, ..) = test_ports_with_page();
+        for kept in [r#"["transit.html","p9",[1],"greenway",false,null]"#, "not json", r#"["transit.html"]"#] {
+            ports.page.keep_for_next(kept);
+            assert!(page(&ports, "/transit.html").selection().streets().is_empty(), "{kept}");
+            assert_eq!(ports.page.take_kept(), None, "{kept}");
+        }
+    }
+
+    #[test]
+    fn an_undo_of_an_unknown_change_is_dropped_and_the_selection_still_arrives() {
+        let (ports, ..) = test_ports_with_page();
+        ports.page.keep_for_next(r#"["transit.html",null,[1],"gone",true,["gone",[]]]"#);
+        let to = page(&ports, "/transit.html");
+        assert_eq!((to.selection().streets(), to.corridor_undo_label()), (vec![1], None));
+    }
+
+    #[test]
+    fn a_street_edited_on_the_way_is_not_put_back() {
+        let (ports, _, storage) = test_ports_with_page();
+        let from = page(&ports, "/map.html");
+        let two = streets(&from);
+        select(&from, two);
+        from.review_corridor();
+        from.apply_corridor();
+        from.hand_over("transit.html");
+        let store = crate::city::store::CityStore::sample(storage.clone());
+        let mut editor = store.open().street_editor(two[0], 0).unwrap();
+        let piece = editor.view().segments[0].uid;
+        assert!(editor.set_width(piece, editor.view().segments[0].width_mm + 300));
+        assert!(store.write_street(two[0], editor.snapshot()));
+        let to = page(&ports, "/transit.html");
+        to.undo_corridor();
+        assert_eq!(to.store.open().street_editor(two[0], 0).unwrap().snapshot(), editor.snapshot());
+    }
+
+    #[test]
+    fn a_read_only_page_gets_the_selection_but_no_review() {
+        let (ports, ..) = test_ports_with_page();
+        ports.page.keep_for_next(r#"["transit.html","p1",[1],"greenway",true,null]"#);
+        let view: Rc<dyn Storage> = Rc::new(ScopedStorage::new(Rc::new(MemoryStorage::default()), "p1").only_to_read());
+        let to = page(&Ports { storage: view, ..ports }, "/transit.html");
+        assert_eq!((to.selection().streets(), to.corridor_stage()), (vec![1], Stage::Idle));
     }
 }
