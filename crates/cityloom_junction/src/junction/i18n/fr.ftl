@@ -1141,8 +1141,8 @@ claim-priority-early-green = vert hâtif
 claim-priority-extension = prolongation du vert
 claim-priority-both = vert hâtif et prolongation du vert
 claim-queue-jump = { $count ->
-    [one] Voie de dépassement de file ajoutée pour les autobus
-   *[other] Voies de dépassement de file ajoutées pour les autobus
+    [one] Dépassement de file ajouté pour les autobus
+   *[other] Dépassements de file ajoutés pour les autobus
 } : { $arms }.
 claim-queue-arm = { $arm } : { $served }
 claim-arm-routes = { $count ->

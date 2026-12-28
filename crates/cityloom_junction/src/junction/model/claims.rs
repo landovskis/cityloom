@@ -460,6 +460,21 @@ mod tests {
     }
 
     #[test]
+    fn the_default_plan_counts_toward_what_is_given() {
+        let (before, n, _) = signal();
+        let f = facts(vec![route(n, "24", "STM", "f-a")]);
+        let mut j = before.clone();
+        assert!(j.set_transit_priority(n, Some(Mode::Extension)));
+        assert!(j.add_plan("Night"));
+        let night = j.current().plans[0].id;
+        j.view_plan(night);
+        assert!(j.set_transit_priority(n, Some(Mode::Both)));
+        assert!(j.add_period(DayType::Weekday, 22 * 60, night));
+        let said = format!("Signal priority for buses: {}: green extension (route 24).", label(&j, n));
+        assert_eq!(en(&transit_claims_of(&before, &j, &f)[0].said), said, "the night plan's early green is not all day");
+    }
+
+    #[test]
     fn a_queue_jump_is_claimed_and_a_gate_is_not() {
         let (before, n, e) = signal();
         let f = facts(vec![route(n, "24", "STM", "f-a"), route(e, "80", "STM", "f-a")]);
@@ -469,7 +484,7 @@ mod tests {
         assert_eq!(kinds(&c), [ClaimKind::QueueJump]);
         assert_eq!(en(&c[0].said), format!("Queue jump for buses added: {}: route 24.", label(&j, n)));
         let said = fr(&c[0].said);
-        assert!(said.starts_with("Voie de dépassement de file ajoutée pour les autobus\u{a0}: "), "{said}");
+        assert!(said.starts_with("Dépassement de file ajouté pour les autobus\u{a0}: "), "{said}");
         assert!(said.ends_with("\u{a0}: ligne 24."), "{said}");
         assert_eq!(en(c[0].source.as_ref().unwrap()), "STM, schedule of 2026-12-21");
         // A queue jump in Before, of whatever kind, is not added again.
@@ -516,7 +531,10 @@ mod tests {
         let (before, n, _) = signal();
         let mut j = before.clone();
         assert!(j.set_approach(n, 3));
-        assert_eq!(kinds(&transit_claims_of(&before, &j, &facts(vec![route(n, "24", "STM", "f-a")]))), [ClaimKind::QueueJump]);
+        let c = transit_claims_of(&before, &j, &facts(vec![route(n, "24", "STM", "f-a")]));
+        assert_eq!(kinds(&c), [ClaimKind::QueueJump]);
+        let said = fr(&c[0].said);
+        assert!(said.starts_with("Dépassement de file ajouté pour les autobus\u{a0}: "), "a virtual one adds no lane: {said}");
     }
 
     #[test]
