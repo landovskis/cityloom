@@ -65,6 +65,10 @@ impl PlaceOnCity {
 }
 
 impl PlaceTransit for PlaceOnCity {
+    fn confirmed(&self) -> bool {
+        self.facts.get().is_some_and(|vm| vm.confirmed())
+    }
+
     fn current(&self) -> Option<TransitCopy> {
         // both reads are tracked, so what reads this sees the facts arrive
         let vm = self.facts.get().filter(TransitVm::known)?;

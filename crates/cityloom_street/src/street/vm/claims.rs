@@ -86,4 +86,8 @@ impl ClaimsPage for StreetVm {
     fn current_transit(&self) -> Option<TransitCopy> {
         self.transit.current()
     }
+
+    fn transit_confirmed(&self) -> bool {
+        self.transit.confirmed()
+    }
 }

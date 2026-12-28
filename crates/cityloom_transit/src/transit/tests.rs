@@ -518,3 +518,24 @@ fn an_area_with_no_street_of_a_loaded_timetable_does_not_say_there_is_none() {
     assert_eq!(stored(&t, &area), (vec![], vec![], 1));
     assert_eq!(page(&t, &area).notice(), None);
 }
+
+#[test]
+fn facts_are_confirmed_only_once_the_server_answers_for_them() {
+    let area = area();
+    let t = kept(&area);
+    for answer in [given("s2", &facts(&area, &[3, 6])), said(r#"{"unchanged":true}"#)] {
+        let vm = page(&t, &area);
+        assert!(vm.known() && !vm.confirmed(), "kept, not asked");
+        vm.refresh();
+        assert!(!vm.confirmed(), "pending");
+        assert!(t.transit.answer(Err(())));
+        assert!(vm.known() && !vm.confirmed(), "failed");
+        vm.refresh();
+        assert!(t.transit.answer(answer));
+        assert!(vm.confirmed());
+        // a later ask that fails takes nothing back
+        vm.refresh();
+        assert!(t.transit.answer(Err(())));
+        assert!(vm.confirmed());
+    }
+}

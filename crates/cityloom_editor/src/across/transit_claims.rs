@@ -13,7 +13,7 @@ use crate::city::store::CityStore;
 use crate::junction::model::transit::Mode;
 use crate::shared::area::Area;
 use crate::shared::catalogue::{Side, kind_index};
-use crate::shared::claims::{Claim, ClaimKind, ClaimsHost};
+use crate::shared::claims::{Claim, ClaimKey, ClaimKind, ClaimsHost};
 use crate::shared::place_facts::{ArmRoute, FeedDate, PlaceRoute, PlaceStop, PlaceTransit, TransitCopy};
 use crate::shared::ports::{FakeFetcher, TestPorts, test_ports_full};
 use crate::street::model::StopKind;
@@ -306,4 +306,41 @@ fn facts_that_arrive_late_reach_what_tracks_them() {
         answer(&t, &fetcher, given(&facts(EASTWARD)));
         assert_eq!(routes.get_untracked(), Some(1));
     });
+}
+
+// A device with September's facts opens a design that another device updated to December's.
+#[test]
+fn facts_kept_from_an_earlier_visit_do_not_replace_a_newer_copy() {
+    sync::hub::reset();
+    let (t, fetcher) = world("/street.html?street=1&project=p1");
+    let newer = {
+        let (sheet, _) = open_street_with_store(t.ports.clone(), 1).expect("street 1");
+        let vm = sheet.view_model();
+        assert!(vm.apply(|e| e.add(kind_index("bus").unwrap(), 2) != 0));
+        let mut newer = facts(EASTWARD);
+        (newer.sources[0].version, newer.sources[0].fetched) = ("v2".into(), "2026-12-01".into());
+        answer(&t, &fetcher, given(&newer));
+        assert!(vm.set_note(ClaimKey::of(ClaimKind::BusLane), "School side"), "keeps December's figures with the design");
+        vm.flush();
+        newer
+    };
+    // the device's cache is older than the design's copy
+    let cache = t.ports.storage.keys().into_iter().find(|k| k.starts_with(crate::transit::TRANSIT_KEY)).expect("facts kept");
+    let kept = t.ports.storage.recall(&cache).expect("kept").replace("\"v2\"", "\"v1\"").replace("2026-12-01", "2026-09-01");
+    assert!(t.ports.storage.remember(&cache, &kept));
+    assert_eq!(newer.sources[0].version, "v2");
+
+    let (sheet, _) = open_street_with_store(t.ports.clone(), 1).expect("street 1");
+    let vm = sheet.view_model();
+    fetcher.answer(Ok(crate::shared::tiles::testing::covering(area().lat, area().lon, None, "A road").0));
+    let check = |when: &str| {
+        assert_eq!(vm.replaced(), None, "{when}");
+        assert!(!vm.update_figures(), "{when}");
+        let source = format!("{:?}", claim(&*vm, ClaimKind::BusLane).and_then(|c| c.source));
+        assert!(source.contains("2026-12-01"), "{when}: {source}");
+    };
+    check("pending");
+    assert!(t.transit.answer(Err(())), "asked");
+    check("failed");
+    sync::hub::reset();
 }

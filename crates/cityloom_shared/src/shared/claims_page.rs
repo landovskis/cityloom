@@ -55,6 +55,8 @@ pub trait ClaimsPage: Sized + 'static {
     fn me(&self) -> Weak<Self>;
     /// Tracked: the facts of the place as they are now (`PlaceTransit::current`).
     fn current_transit(&self) -> Option<TransitCopy>;
+    /// Tracked: whether the server has answered for them (`PlaceTransit::confirmed`).
+    fn transit_confirmed(&self) -> bool;
 
     /// Tracked: the facts the claims of the design shown are made from: the copy its choice keeps, else the current ones.
     fn facts(&self) -> Option<TransitCopy> {
@@ -262,7 +264,9 @@ impl<P: ClaimsPage> ClaimsHost for P {
 
     fn replaced(&self) -> Option<(Option<String>, Option<String>)> {
         // read first, so that the caller follows the facts even while the choice keeps no copy
-        let current = self.current_transit()?;
+        let (confirmed, current) = (self.transit_confirmed(), self.current_transit());
+        // facts kept on the device from an earlier visit say nothing of what the schedule is now
+        let current = current.filter(|_| confirmed)?;
         self.claims_state().choice.with(|choice| choice.as_ref()?.transit.as_ref()?.replaced_by(&current))
     }
 
@@ -386,6 +390,9 @@ mod tests {
         fn current_transit(&self) -> Option<TransitCopy> {
             self.transit.current()
         }
+        fn transit_confirmed(&self) -> bool {
+            self.transit.confirmed()
+        }
     }
 
     fn opened(facts: Option<TransitCopy>, choice: Option<Choice>, read_only: bool) -> Rc<Page> {
@@ -505,6 +512,43 @@ mod tests {
         assert_eq!(p.said.take(), vec!["The figures have been updated."]);
         assert!(!p.update_figures(), "nothing replaced, nothing to update");
         assert_eq!(p.said.take(), Vec::<String>::new());
+    }
+
+    // A device with September's facts opens a design whose copy is of December.
+    #[test]
+    fn an_older_schedule_neither_replaces_nor_updates_a_newer_copy() {
+        let choice = Choice { chosen: vec![Chosen { key: key(ClaimKind::BusLane), note: String::new() }], transit: Some(new()) };
+        let p = opened(Some(old()), Some(choice.clone()), false);
+        for confirmed in [false, true] {
+            p.transit.confirm(confirmed);
+            assert_eq!(p.replaced(), None, "confirmed: {confirmed}");
+            assert!(!p.update_figures(), "confirmed: {confirmed}");
+        }
+        assert_eq!(*p.kept.borrow(), Some(choice), "nothing written");
+        assert!(words(&p).contains(&"Bus lane: 80".to_string()));
+    }
+
+    #[test]
+    fn facts_the_server_has_not_answered_for_replace_nothing() {
+        let choice = Choice { chosen: vec![Chosen { key: key(ClaimKind::BusLane), note: String::new() }], transit: Some(old()) };
+        let p = opened(Some(new()), Some(choice.clone()), false);
+        p.transit.confirm(false);
+        assert_eq!(p.replaced(), None);
+        assert!(!p.update_figures());
+        assert_eq!(*p.kept.borrow(), Some(choice));
+        p.transit.confirm(true);
+        assert!(p.replaced().is_some());
+        assert!(p.update_figures());
+        assert_eq!(kept_copy(&p), Some(new()));
+    }
+
+    #[test]
+    fn facts_kept_on_the_device_fill_a_design_with_no_copy() {
+        let p = page(Some(old()));
+        p.transit.confirm(false);
+        assert!(words(&p).contains(&"Bus lane: 24".to_string()));
+        assert!(p.set_note(key(ClaimKind::BusLane), "School side"));
+        assert_eq!(kept_copy(&p), Some(old()));
     }
 
     #[test]

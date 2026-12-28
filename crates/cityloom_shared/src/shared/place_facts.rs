@@ -108,6 +108,9 @@ pub struct TransitCopy {
 pub trait PlaceTransit {
     /// Tracked. `None` while facts are unavailable; empty facts where no route uses the place.
     fn current(&self) -> Option<TransitCopy>;
+    /// Tracked: whether the server has answered for the facts `current` gives, so that they are the schedule as it is
+    /// now and not only what this device kept from an earlier visit.
+    fn confirmed(&self) -> bool;
 }
 
 /// For a place that has no way to get facts.
@@ -118,28 +121,50 @@ impl PlaceTransit for NoTransit {
     fn current(&self) -> Option<TransitCopy> {
         None
     }
+
+    fn confirmed(&self) -> bool {
+        false
+    }
 }
 
 /// Facts a test sets and changes (`set`), tracked as a real adapter's are.
 #[cfg(any(test, feature = "testing"))]
 #[derive(Clone, Default)]
-pub struct FakeTransit(leptos::prelude::ArcRwSignal<Option<TransitCopy>>);
+pub struct FakeTransit {
+    facts: leptos::prelude::ArcRwSignal<Option<TransitCopy>>,
+    confirmed: leptos::prelude::ArcRwSignal<bool>,
+}
 
 #[cfg(any(test, feature = "testing"))]
 impl FakeTransit {
     pub fn holding(facts: Option<TransitCopy>) -> FakeTransit {
-        FakeTransit(leptos::prelude::ArcRwSignal::new(facts))
+        FakeTransit { facts: leptos::prelude::ArcRwSignal::new(facts), confirmed: leptos::prelude::ArcRwSignal::new(true) }
+    }
+
+    /// Facts kept on the device, which the server has not answered for.
+    pub fn kept(facts: Option<TransitCopy>) -> FakeTransit {
+        let fake = FakeTransit::holding(facts);
+        fake.confirm(false);
+        fake
+    }
+
+    pub fn confirm(&self, confirmed: bool) {
+        leptos::prelude::Set::set(&self.confirmed, confirmed);
     }
 
     pub fn set(&self, facts: Option<TransitCopy>) {
-        leptos::prelude::Set::set(&self.0, facts);
+        leptos::prelude::Set::set(&self.facts, facts);
     }
 }
 
 #[cfg(any(test, feature = "testing"))]
 impl PlaceTransit for FakeTransit {
     fn current(&self) -> Option<TransitCopy> {
-        leptos::prelude::Get::get(&self.0)
+        leptos::prelude::Get::get(&self.facts)
+    }
+
+    fn confirmed(&self) -> bool {
+        leptos::prelude::Get::get(&self.confirmed)
     }
 }
 
@@ -152,10 +177,12 @@ impl TransitCopy {
     }
 
     /// Where the feeds or versions of `current` differ from these: the oldest date among the feeds and versions that only
-    /// these have, then among those only `current` has, `None` for a side with none. `None` where they are the same.
+    /// these have, then among those only `current` has, `None` for a side with none. `None` where they are the same, and
+    /// where `current` is older than these for a feed both have: it replaces nothing.
     pub fn replaced_by(&self, current: &TransitCopy) -> Option<(Option<String>, Option<String>)> {
         let (old, new) = (self.versions(), current.versions());
-        (old != new).then(|| (self.oldest_date_not_in(&new), current.oldest_date_not_in(&old)))
+        let older = current.sources().any(|c| self.sources().any(|s| s.feed == c.feed && c.date < s.date && c.version != s.version));
+        (old != new && !older).then(|| (self.oldest_date_not_in(&new), current.oldest_date_not_in(&old)))
     }
 
     fn sources(&self) -> impl Iterator<Item = &FeedDate> {
@@ -236,6 +263,19 @@ mod tests {
         let junction = JunctionPlaceFacts { sources: vec![a], ..Default::default() };
         let copy = TransitCopy { street: None, junction: Some(junction) };
         assert_eq!(copy.replaced_by(&TransitCopy::default()), Some((date("2026-10-01"), None)));
+    }
+
+    #[test]
+    fn a_schedule_older_than_the_copys_replaces_nothing() {
+        let copy = street_copy(vec![feed("f-a", "v2", "2026-12-01"), feed("f-b", "v7", "2026-09-01")]);
+        let older = street_copy(vec![feed("f-a", "v1", "2026-09-01"), feed("f-b", "v7", "2026-09-01")]);
+        assert_eq!(copy.replaced_by(&older), None);
+        // though another feed is newer: the update would take the older figures with it
+        let mixed = street_copy(vec![feed("f-a", "v1", "2026-09-01"), feed("f-b", "v8", "2026-12-20")]);
+        assert_eq!(copy.replaced_by(&mixed), None);
+        // another version fetched the same day is not older
+        let same_day = street_copy(vec![feed("f-a", "v3", "2026-12-01"), feed("f-b", "v7", "2026-09-01")]);
+        assert!(copy.replaced_by(&same_day).is_some());
     }
 
     #[test]
