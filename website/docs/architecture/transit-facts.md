@@ -143,7 +143,8 @@ The facts are handed over late, and the layer appears when they come. It is the 
   and the day its feed was fetched. Routes that only OpenStreetMap knows are listed once for each number (or name, where
   there is none) and agency, though OpenStreetMap often maps each direction and variant apart. Before the routes,
   **All routes** gives the street's total in the period, the sum that sets its band, or **No bus in this period**. No
-  total is given where no route has a timetable, nor where those that do run no bus and another's frequency is unknown.
+  total is given where no route has a timetable, nor where those that do run no bus and another's frequency is unknown. A total that
+  is given does not count the routes of unknown frequency.
 
 ## Known limits
 
