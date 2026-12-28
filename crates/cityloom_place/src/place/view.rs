@@ -37,6 +37,8 @@ mod tests {
     fn every_page_that_shows_nothing_before_its_streets_has_the_loader_s_place() {
         for (name, page) in [
             ("map", include_str!("../../../../web/map.html")),
+            ("transit", include_str!("../../../../web/transit.html")),
+            ("cycling", include_str!("../../../../web/cycling.html")),
             ("street", include_str!("../../../../web/street.html")),
             ("intersection", include_str!("../../../../web/intersection.html")),
             ("compare", include_str!("../../../../web/compare.html")),

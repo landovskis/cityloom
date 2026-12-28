@@ -22,6 +22,7 @@ ORDER = [
     "shell",
     "street",
     "junction",
+    "cycling",
     "city",
     "restriction",
     "presentation",
@@ -44,6 +45,7 @@ EDITOR_CRATES = [
     "cityloom_shell",
     "cityloom_street",
     "cityloom_junction",
+    "cityloom_cycling",
     "cityloom_city",
     "cityloom_restriction",
     "cityloom_presentation",
@@ -154,8 +156,10 @@ DEPENDS = {
 # The plugins, by slice names, each with its category, one to a line: guard_sources.rs holds them to what the code
 # declares.
 PLUGINS = {
+    "cycling": "cycling",
     "junction": "streets",
     "street": "streets",
+    "transit": "transit",
 }
 
 # The core slices that still depend on a plugin, each with those it uses. It only shrinks: no pair is added, and the

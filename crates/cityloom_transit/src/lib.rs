@@ -1,5 +1,5 @@
-//! The transit facts of a project's area, the crate's one module, `transit`, which the editor's crates over it
-//! re-export as their own.
+//! The transit plugin and the transit facts of a project's area, the crate's one module, `transit`, which the editor
+//! re-exports as its own.
 
 #![recursion_limit = "1024"]
 

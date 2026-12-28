@@ -11,25 +11,26 @@ use crate::shared::atlas::name_key;
 use crate::shared::goals::{Goal, GoalChoice, Place};
 use crate::shared::i18n::{Args, I18n};
 
-/// The picker: a menu of the goals, "No goal" first, with the note that a goal changes nothing. Call it inside a
-/// closure that tracks only the page's words, so a choice does not draw the menu again under the focus; the chosen
-/// goal is set as the menu's value.
-pub fn goal_picker(choice: GoalChoice, i18n: &I18n) -> impl IntoView + use<> {
+/// The picker: a menu of the goals the page offers, "No goal" first, with the note that a goal changes nothing. Call it
+/// inside a closure that tracks only the page's words, so a choice does not draw the menu again under the focus; the
+/// chosen goal is set as the menu's value. A chosen goal that is not offered is shown as none, and stays chosen.
+pub fn goal_picker(choice: GoalChoice, offered: &[Goal], i18n: &I18n) -> impl IntoView + use<> {
     let plain = |key: &str| i18n.tr(key, &Args::new());
-    let current = choice.get_untracked();
+    let offered = offered.to_vec();
+    let current = choice.get_untracked().filter(|g| offered.contains(g));
     let option = |goal: Option<Goal>, label: String| {
         let value = goal.map_or("", Goal::id);
         view! { <option value=value selected=goal == current>{label}</option> }
     };
     let mut options = vec![option(None, plain("goal-none")).into_any()];
-    options.extend(Goal::ALL.into_iter().map(|g| option(Some(g), plain(g.name())).into_any()));
+    options.extend(offered.iter().map(|&g| option(Some(g), plain(g.name())).into_any()));
     let chosen = StoredValue::new_local(choice);
     view! {
         <div class="goal-guide">
             <label for="goal-pick">{plain("goal-legend")}</label>
             <select
                 id="goal-pick"
-                prop:value=move || chosen.with_value(|c| c.get()).map_or("", Goal::id)
+                prop:value=move || chosen.with_value(|c| c.get()).filter(|g| offered.contains(g)).map_or("", Goal::id)
                 on:change=move |ev| chosen.with_value(|c| c.set(Goal::from_id(&event_target_value(&ev))))
             >
                 {options}
@@ -110,7 +111,7 @@ mod tests {
         let choice = GoalChoice::new(Rc::new(MemoryStorage::default()));
         choice.set(goal);
         let i18n = crate::shared::testing::i18n_for(locale);
-        html(move || view! { {goal_picker(choice.clone(), &i18n)}{goal_guidance(goal, place, &i18n, None)} }.into_any())
+        html(move || view! { {goal_picker(choice.clone(), &Goal::ALL, &i18n)}{goal_guidance(goal, place, &i18n, None)} }.into_any())
     }
 
     #[test]
@@ -125,6 +126,15 @@ mod tests {
         assert!(h.contains("never changes the design") && !h.contains("goal-picks"), "no guidance without a goal: {h}");
         let chosen = drawn(Some(Goal::Buses), Place::Street, Locale::En);
         assert!(chosen.contains(r#"<option value="buses" selected>"#), "{chosen}");
+    }
+
+    #[test]
+    fn the_picker_offers_only_the_goals_given() {
+        let choice = GoalChoice::new(Rc::new(MemoryStorage::default()));
+        choice.set(Some(Goal::SchoolRoute));
+        let h = html(move || goal_picker(choice.clone(), &[Goal::Buses], &crate::shared::testing::i18n_for(Locale::En)).into_any());
+        assert_eq!(h.matches("<option").count(), 2, "no goal and buses: {h}");
+        assert!(h.contains(r#"<option value="" selected>"#), "a goal not offered is shown as none: {h}");
     }
 
     #[test]

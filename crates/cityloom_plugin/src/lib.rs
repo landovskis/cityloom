@@ -1,5 +1,6 @@
-//! What a plugin of the editor is, as every crate sees it: its id, its category and its words. A plugin crate declares
-//! one `Plugin`, and `cityloom_editor` lists them. This crate depends on nothing, so that any crate may name these.
+//! What a plugin of the editor is, as every crate sees it: its id, its category, its words and its page. A plugin crate
+//! declares one `Plugin`, and `cityloom_editor` lists them. This crate depends on nothing, so that any crate may name
+//! these.
 
 /// The mode of travel a plugin is about. A plugin may depend only on plugins of its own category (`bazel/slices.bzl`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +28,24 @@ pub struct Words {
     pub fr: &'static str,
 }
 
+/// The goals and network checks a map page takes, by their ids.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MapTools {
+    pub goals: &'static [&'static str],
+    pub checks: &'static [&'static str],
+    /// The message of the page's window title.
+    pub title: &'static str,
+}
+
+/// A page a plugin provides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Page {
+    /// Its file in web/.
+    pub file: &'static str,
+    /// `Some` for a map page, which is its category's rail item.
+    pub map: Option<MapTools>,
+}
+
 /// A feature of the editor that the core does not know by name.
 #[derive(Clone, Copy)]
 pub struct Plugin {
@@ -34,6 +53,7 @@ pub struct Plugin {
     pub id: &'static str,
     pub category: Category,
     pub words: Words,
+    pub page: Page,
 }
 
 #[cfg(test)]
