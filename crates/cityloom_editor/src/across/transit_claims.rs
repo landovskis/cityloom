@@ -12,10 +12,11 @@ use leptos::prelude::{GetUntracked, Memo, Owner};
 use crate::city::store::CityStore;
 use crate::junction::model::transit::Mode;
 use crate::shared::area::Area;
-use crate::shared::catalogue::kind_index;
+use crate::shared::catalogue::{Side, kind_index};
 use crate::shared::claims::{Claim, ClaimKind, ClaimsHost};
 use crate::shared::place_facts::{ArmRoute, FeedDate, PlaceRoute, PlaceStop, PlaceTransit, TransitCopy};
 use crate::shared::ports::{FakeFetcher, TestPorts, test_ports_full};
+use crate::street::model::StopKind;
 use crate::transit::PlaceOnCity;
 use crate::{open_junction_with_store, open_street_with_store, sync};
 
@@ -27,41 +28,44 @@ fn lane(kind: LaneKind, direction: Direction) -> Lane {
     Lane { tracks: Vec::new(), ways: Vec::new(), kind, direction, width_m: 3.2, buffer_type: None, windows: vec![], shape: vec![] }
 }
 
-/// Way `id`, a two-way street from node `from` to node `to`, along `points`.
-fn road(id: u32, from: u32, to: u32, points: [(f64, f64); 2]) -> Road {
+/// A two-way street, way `way`, the network's road `id` from its node `from` to its node `to`, along `points`.
+fn road(id: u32, way: i64, from: u32, to: u32, points: [(f64, f64); 2]) -> Road {
+    // wide enough for a shelter beside the boarding space
+    let sidewalk = |direction| Lane { width_m: 5.0, ..lane(LaneKind::Sidewalk, direction) };
     let lanes = vec![
-        lane(LaneKind::Sidewalk, Direction::Backward),
+        sidewalk(Direction::Backward),
         lane(LaneKind::Driving, Direction::Backward),
         lane(LaneKind::Driving, Direction::Forward),
-        lane(LaneKind::Sidewalk, Direction::Forward),
+        sidewalk(Direction::Forward),
     ];
     Road {
         edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
-        provenance: Provenance::of_ways([WayRef::new(id.into())]),
+        provenance: Provenance::of_ways([WayRef::new(way)]),
         against: Vec::new(),
-        name: format!("Street {id}"),
+        name: format!("Street {way}"),
         road_type: RoadType::Local,
         zones: vec![Zone::whole(lanes)],
         points: points.iter().map(|&(x, y)| Point::new(x, y)).collect(),
     }
 }
 
-/// A signal at node 2, where way 1 (200 m, from the west), way 2 (to the east) and way 3 (to the north) meet. In the
-/// city made of it, the streets and nodes keep these numbers.
+/// A signal at OpenStreetMap node 2, where way 1 (200 m, from the west), way 2 (to the east) and way 3 (to the north)
+/// meet. The city made of it numbers its streets 1 to 3 as their ways and its nodes 1 to 4 as theirs; the network's
+/// own ids are each another of those numbers, so that one taken for the other finds the wrong place.
 fn network() -> Network {
-    let node = |id: u32, x, y, junction| Junction {
+    let node = |id: u32, osm: i64, x, y, junction| Junction {
         id: NodeId(id),
-        provenance: Provenance::of_nodes([NodeRef::new(id.into())]),
+        provenance: Provenance::of_nodes([NodeRef::new(osm)]),
         position: Point::new(x, y),
         junction,
         control: if junction { Control::Signals } else { Control::None },
     };
     Network {
-        junctions: vec![node(1, 100.0, 300.0, false), node(2, 300.0, 300.0, true), node(3, 500.0, 300.0, false), node(4, 300.0, 500.0, false)],
+        junctions: vec![node(3, 1, 100.0, 300.0, false), node(4, 2, 300.0, 300.0, true), node(1, 3, 500.0, 300.0, false), node(2, 4, 300.0, 500.0, false)],
         roads: vec![
-            road(1, 1, 2, [(100.0, 300.0), (300.0, 300.0)]),
-            road(2, 2, 3, [(300.0, 300.0), (500.0, 300.0)]),
-            road(3, 2, 4, [(300.0, 300.0), (300.0, 500.0)]),
+            road(2, 1, 3, 4, [(100.0, 300.0), (300.0, 300.0)]),
+            road(3, 2, 4, 1, [(300.0, 300.0), (500.0, 300.0)]),
+            road(1, 3, 4, 2, [(300.0, 300.0), (300.0, 500.0)]),
         ],
         ..Network::default()
     }
@@ -72,7 +76,8 @@ fn lon_lat(x: f64, y: f64) -> [f64; 2] {
 }
 
 /// Route 24 of STM along way 1, running the way `line` does and arriving at the junction by it, with 5 departures in the
-/// morning peak, and a stop 150 m from the west end of the map's frame.
+/// morning peak, and a stop 150 m from the west end of the map's frame. Route 80 runs along way 2 and arrives by it,
+/// westward.
 fn facts(line: [(f64, f64); 2]) -> UnitFacts {
     let [lon, lat] = lon_lat(150.0, 300.0);
     UnitFacts {
@@ -83,25 +88,46 @@ fn facts(line: [(f64, f64); 2]) -> UnitFacts {
             agencies: vec![],
             seasons: vec![SeasonDates { start: "2026-01-01".into(), end: "2026-12-31".into() }],
         }],
-        streets: vec![StreetFacts {
-            ways: vec![1],
-            line: line.iter().map(|&(x, y)| lon_lat(x, y)).collect(),
-            routes: vec![RouteFacts {
-                source: 0,
-                id: "r24".into(),
-                short_name: "24".into(),
-                long_name: "Sherbrooke".into(),
-                agency: "STM".into(),
-                forward: Some(vec![[5, 0, 0, 0, 0, 0]]),
-                backward: None,
-            }],
-            travel: vec![],
-            stops: vec![StopFacts { source: 0, id: "s1".into(), name: "Peel".into(), forward: true, lon, lat, routes: vec!["r24".into()] }],
-            osm: vec![],
-        }],
+        streets: vec![
+            StreetFacts {
+                ways: vec![1],
+                line: line.iter().map(|&(x, y)| lon_lat(x, y)).collect(),
+                routes: vec![RouteFacts {
+                    source: 0,
+                    id: "r24".into(),
+                    short_name: "24".into(),
+                    long_name: "Sherbrooke".into(),
+                    agency: "STM".into(),
+                    forward: Some(vec![[5, 0, 0, 0, 0, 0]]),
+                    backward: None,
+                }],
+                travel: vec![],
+                stops: vec![StopFacts { source: 0, id: "s1".into(), name: "Peel".into(), forward: true, lon, lat, routes: vec!["r24".into()] }],
+                osm: vec![],
+            },
+            StreetFacts {
+                ways: vec![2],
+                line: vec![lon_lat(300.0, 300.0), lon_lat(500.0, 300.0)],
+                routes: vec![RouteFacts {
+                    source: 0,
+                    id: "r80".into(),
+                    short_name: "80".into(),
+                    long_name: "Avenue du Parc".into(),
+                    agency: "STM".into(),
+                    forward: None,
+                    backward: Some(vec![[9, 0, 0, 0, 0, 0]]),
+                }],
+                travel: vec![],
+                stops: vec![],
+                osm: vec![],
+            },
+        ],
         junctions: vec![JunctionFacts {
             node: 2,
-            routes: vec![Passage { source: 0, route: "r24".into(), from_ways: vec![1], to_ways: vec![2], turn: TurnKind::Straight }],
+            routes: vec![
+                Passage { source: 0, route: "r24".into(), from_ways: vec![1], to_ways: vec![2], turn: TurnKind::Straight },
+                Passage { source: 0, route: "r80".into(), from_ways: vec![2], to_ways: vec![3], turn: TurnKind::Right },
+            ],
             osm: vec![],
         }],
     }
@@ -158,7 +184,7 @@ fn a_bus_lane_drawn_on_a_street_of_the_city_is_claimed_from_the_areas_facts() {
     answer(&t, &fetcher, given(&facts(EASTWARD)));
     let found = claim(&*vm, ClaimKind::BusLane).expect("a bus lane claim, of the facts that have arrived");
     let said = format!("{:?}", found.said);
-    assert!(said.contains("\"24\""), "{said}");
+    assert!(said.contains("\"24\"") && !said.contains("\"80\""), "{said}");
     assert!(format!("{:?}", found.source).contains("STM"), "{:?}", found.source);
     // the facts run `away` only: a lane the other way has no bus to claim
     assert!(vm.apply(|e| e.set_direction(lane, Some(1))));
@@ -180,23 +206,33 @@ fn the_same_for_a_junctions_priority() {
     answer(&t, &fetcher, given(&facts(EASTWARD)));
     let found = claim(&*vm, ClaimKind::SignalPriority).expect("a signal priority claim");
     let said = format!("{:?}", found.said);
-    assert!(said.contains("\"24\""), "{said}");
+    assert!(said.contains("\"24\"") && !said.contains("\"80\""), "only the arm given priority: {said}");
     let source = format!("{:?}", found.source);
     assert!(source.contains("STM") && source.contains("2026-09-01"), "{source}");
     sync::hub::reset();
 }
 
-#[test]
-fn with_transit_off_no_transit_claim_is_offered() {
+/// What street 1 claims, of its bus lane and its stops, with a bus lane drawn along it and a shelter where the facts'
+/// stop is, once the server has answered `body`.
+fn drawn_and_answered(body: serde_json::Value) -> (Option<Claim>, Option<Claim>) {
     sync::hub::reset();
     let (t, fetcher) = world("/street.html?street=1&project=p1");
     let (sheet, _) = open_street_with_store(t.ports.clone(), 1).expect("street 1");
     let vm = sheet.view_model();
     assert!(vm.apply(|e| e.add(kind_index("bus").unwrap(), 2) != 0));
-    answer(&t, &fetcher, serde_json::json!({ "available": false }));
-    assert!(claim(&*vm, ClaimKind::BusLane).is_none() && claim(&*vm, ClaimKind::BusStops).is_none());
+    assert!(vm.apply(|e| e.add_stop_with(Side::Right, 42_000, 16_000, StopKind::Curb, true).is_ok()), "a shelter 50 m along");
+    answer(&t, &fetcher, body);
     assert_eq!(vm.replaced(), None);
+    let claims = (claim(&*vm, ClaimKind::BusLane), claim(&*vm, ClaimKind::BusStops));
     sync::hub::reset();
+    claims
+}
+
+#[test]
+fn with_transit_off_no_transit_claim_is_offered() {
+    let (lane, stops) = drawn_and_answered(given(&facts(EASTWARD)));
+    assert!(lane.is_some() && stops.is_some(), "the design claims both where there are facts: {lane:?} {stops:?}");
+    assert_eq!(drawn_and_answered(serde_json::json!({ "available": false })), (None, None));
 }
 
 /// What the adapter of `place` says once `facts` are the server's answer.
@@ -243,9 +279,14 @@ fn a_street_no_route_uses_has_empty_facts_and_a_junction_names_the_streets_buses
     assert_eq!(current(PlaceOnCity::street, 99, &facts(EASTWARD)), None, "no such street: never known");
     assert_eq!(current(PlaceOnCity::junction, 99, &facts(EASTWARD)), None);
     let junction = current(PlaceOnCity::junction, 2, &facts(EASTWARD)).and_then(|c| c.junction).expect("the junction's facts");
-    let key = crate::city::model::City::from_network(&network(), "Testville").street_key(1).expect("street 1 has a key");
-    let route = ArmRoute { from: key, reference: "24".into(), feed: "f-stm".into(), agency: "STM".into() };
-    assert_eq!((junction.routes, junction.sources), (vec![route], feed()));
+    let route = |from: u32, reference: &str| {
+        let city = crate::city::model::City::from_network(&network(), "Testville");
+        let from = city.street_key(from).expect("the street has a key");
+        ArmRoute { from, reference: reference.into(), feed: "f-stm".into(), agency: "STM".into() }
+    };
+    assert_eq!((junction.routes, junction.sources), (vec![route(1, "24"), route(2, "80")], feed()));
+    let second = current(PlaceOnCity::street, 2, &facts(EASTWARD)).and_then(|c| c.street).expect("street 2's facts");
+    assert_eq!(second.routes.iter().map(|r| r.reference.as_str()).collect::<Vec<_>>(), ["80"]);
 }
 
 // The claims panel draws again only for what it tracks.
