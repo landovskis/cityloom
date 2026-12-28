@@ -173,15 +173,8 @@ impl City {
             let walkable =
                 !freeway && (now.class == StreetClass::Pedestrian || now.sections().iter().any(|s| s.iter().any(|p| KINDS[p.kind].id == "sidewalk")));
             // a stop is placed only on the road its street was drawn for, as the map draws it
-            let stops = |street: &Street, editor: &dyn Fn() -> Option<Editor>| match frame {
-                // as `map_uses` gates it
-                Some(f)
-                    if f.from_end == street.from_end
-                        && street.length_mm.is_none_or(|drawn| (drawn - f.length_mm).abs() <= super::LENGTH_TOLERANCE_MM)
-                        && !street.stops.is_empty() =>
-                {
-                    editor().map(|e| stop_reads(&e, f.from_end, length_mm, region)).unwrap_or_default()
-                }
+            let stops = |street: &Street, editor: &dyn Fn() -> Option<Editor>| match super::fitting_frame(street, frame) {
+                Some(f) if !street.stops.is_empty() => editor().map(|e| stop_reads(&e, f.from_end, length_mm, region)).unwrap_or_default(),
                 _ => Vec::new(),
             };
             streets.push(StreetRead {

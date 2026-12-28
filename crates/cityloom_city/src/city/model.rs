@@ -1709,23 +1709,24 @@ fn drawn_stretches<'a>(street: &'a Street, breaks_mm: &[i32], length_mm: i32) ->
     starts.into_iter().zip(ends).zip(sections).map(|((from_mm, to_mm), section)| (from_mm, to_mm, section))
 }
 
-/// The curbside uses and stops of the street laid on the road, or `None` where the programme cannot be placed: gated
-/// as `zone_bands` is (and as the street page decides "elsewhere"), by a frame at the same end and a drawn length
-/// within `LENGTH_TOLERANCE_MM` of the road's.
+/// The road's frame where the street's programme can be placed on it, as the street page decides "elsewhere"
+/// (`Editor::elsewhere`): a frame at the end the zoning is anchored at, and a drawn length within
+/// `LENGTH_TOLERANCE_MM` of the road's.
+fn fitting_frame(street: &Street, frame: Option<ZoneFrame>) -> Option<ZoneFrame> {
+    frame.filter(|f| f.from_end == street.from_end && street.length_mm.is_none_or(|drawn| (drawn - f.length_mm).abs() <= LENGTH_TOLERANCE_MM))
+}
+
+/// The curbside uses and stops of the street laid on the road, or `None` where the programme cannot be placed.
 fn map_uses(street: &Street, frame: Option<ZoneFrame>) -> Option<MapUses> {
-    let frame = frame.filter(|f| f.from_end == street.from_end && street.length_mm.is_none_or(|drawn| (drawn - f.length_mm).abs() <= LENGTH_TOLERANCE_MM))?;
-    Some(street.map_uses(frame))
+    Some(street.map_uses(fitting_frame(street, frame)?))
 }
 
 /// The bands of the transitions at the street's zone boundaries, from node `a` (see `EdgeView::zone_bands_mm`): the
 /// transition of each boundary drawn in `zone_breaks`, as long as `street::model::transition` says, on its host
 /// zone's side of the boundary and cut at the host zone's other end (or the road's end). Ordered by boundary.
 fn zone_bands(street: &Street, frame: Option<ZoneFrame>) -> Vec<(usize, i32, i32)> {
-    // As the street page decides "elsewhere" (`Editor::elsewhere`): a zoning drawn on a road of another length, by
-    // more than a metre, or anchored at the other end has no transition, so no band.
-    let Some(frame) =
-        frame.filter(|f| f.from_end == street.from_end && street.length_mm.is_none_or(|drawn| (drawn - f.length_mm).abs() <= LENGTH_TOLERANCE_MM))
-    else {
+    // a zoning that cannot be placed on this road has no transition, so no band
+    let Some(frame) = fitting_frame(street, frame) else {
         return Vec::new();
     };
     let sections = street.sections();
