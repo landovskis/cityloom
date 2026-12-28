@@ -130,3 +130,77 @@ fn junction_facts(found: Option<JunctionTransit>, keys: &BTreeMap<RoadId, String
     }
     JunctionPlaceFacts { sources: sources(used.into_iter()), routes }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::transit::model::{JunctionRoute, StopFact, StreetRoute};
+
+    fn feed(id: &str) -> FeedRef {
+        FeedRef { feed: id.to_owned(), version: "v1".to_owned(), date: "2026-09-01".to_owned() }
+    }
+
+    fn arriving(reference: &str, from: Option<u32>, source: Option<&str>) -> JunctionRoute {
+        JunctionRoute {
+            id: reference.to_owned(),
+            reference: reference.to_owned(),
+            agency: "STM".to_owned(),
+            turn: None,
+            from: from.map(RoadId),
+            to: None,
+            source: source.map(feed),
+        }
+    }
+
+    #[test]
+    fn a_junction_keeps_each_feed_route_once_for_each_street_of_the_city_it_arrives_by() {
+        let keys = BTreeMap::from([(RoadId(1), "w1".to_owned())]);
+        let routes = vec![
+            arriving("80", Some(1), Some("f-b")),
+            arriving("24", Some(1), Some("f-a")),
+            // another turn of the same route
+            arriving("24", Some(1), Some("f-a")),
+            // a road the city has no street of, a road not known, and no feed
+            arriving("9", Some(2), Some("f-c")),
+            arriving("10", None, Some("f-c")),
+            arriving("11", Some(1), None),
+        ];
+        let found = junction_facts(Some(JunctionTransit { provider: Provider::Feed, routes: routes.clone() }), &keys);
+        assert_eq!(found.routes.iter().map(|r| (r.from.as_str(), r.reference.as_str())).collect::<Vec<_>>(), [("w1", "80"), ("w1", "24")]);
+        assert_eq!(found.sources.iter().map(|s| s.feed.as_str()).collect::<Vec<_>>(), ["f-a", "f-b"]);
+        let openstreetmaps = JunctionTransit { provider: Provider::OpenStreetMap, routes };
+        assert_eq!(junction_facts(Some(openstreetmaps), &keys), JunctionPlaceFacts::default());
+        assert_eq!(junction_facts(None, &keys), JunctionPlaceFacts::default());
+    }
+
+    #[test]
+    fn openstreetmaps_routes_have_no_figures_or_source_and_a_street_with_no_length_places_no_stop() {
+        let route = StreetRoute {
+            id: "7".to_owned(),
+            reference: "24".to_owned(),
+            name: String::new(),
+            agency: "STM".to_owned(),
+            forward: true,
+            backward: false,
+            buses_per_hour: None,
+            source: None,
+        };
+        let stop = StopFact { id: "s".to_owned(), name: String::new(), forward: true, lon: 0.0, lat: 0.0, routes: Vec::new(), source: feed("f-a") };
+        let found = StreetTransit { provider: Provider::OpenStreetMap, routes: vec![route], travel: Vec::new(), stops: vec![stop] };
+        let road = Road {
+            edge: cityloom_streetsmodel::Edge { id: RoadId(1), from: NodeId(1), to: NodeId(2) },
+            provenance: Default::default(),
+            against: Vec::new(),
+            name: "Rue".to_owned(),
+            road_type: cityloom_streetsmodel::RoadType::Local,
+            zones: Vec::new(),
+            points: Vec::new(),
+        };
+        let frame = Frame { south: 45.5, west: -73.6, north: 45.51, east: -73.59 };
+        let facts = street_facts(Some(found), &road, None, &frame);
+        assert_eq!((facts.routes[0].feed.clone(), facts.routes[0].hourly), (None, None));
+        assert_eq!(facts.stops, []);
+        // the stop's feed is one of the place's all the same
+        assert_eq!(facts.sources.iter().map(|s| s.feed.as_str()).collect::<Vec<_>>(), ["f-a"]);
+    }
+}

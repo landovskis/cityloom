@@ -240,6 +240,8 @@ fn a_stop_is_placed_along_a_road_that_runs_against_the_stored_line() {
 fn a_street_no_route_uses_has_empty_facts_and_a_junction_names_the_streets_buses_arrive_by() {
     let none = current(PlaceOnCity::street, 3, &facts(EASTWARD)).expect("known");
     assert_eq!(none.street, Some(Default::default()));
+    assert_eq!(current(PlaceOnCity::street, 99, &facts(EASTWARD)), None, "no such street: never known");
+    assert_eq!(current(PlaceOnCity::junction, 99, &facts(EASTWARD)), None);
     let junction = current(PlaceOnCity::junction, 2, &facts(EASTWARD)).and_then(|c| c.junction).expect("the junction's facts");
     let key = crate::city::model::City::from_network(&network(), "Testville").street_key(1).expect("street 1 has a key");
     let route = ArmRoute { from: key, reference: "24".into(), feed: "f-stm".into(), agency: "STM".into() };

@@ -304,6 +304,46 @@ mod tests {
         lane(LaneKind::Driving, Direction::Forward, 3.3)
     }
 
+    #[test]
+    fn the_city_s_numbers_lead_back_to_the_network_s_ids_past_what_is_left_out() {
+        let node = |id: u32, x_m| Junction {
+            id: NodeId(id),
+            provenance: Provenance::of_nodes([NodeRef::new(id.into())]),
+            position: Point::new(x_m, 0.0),
+            junction: false,
+            control: Control::None,
+        };
+        let road = |id: u32, from: u32, to: u32, lanes: Vec<Lane>| Road {
+            edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
+            provenance: Provenance::of_ways([WayRef::new(id.into())]),
+            against: Vec::new(),
+            name: format!("Street {id}"),
+            road_type: RoadType::Local,
+            zones: vec![Zone::whole(lanes)],
+            points: vec![Point::new(f64::from(from), 0.0), Point::new(f64::from(to), 0.0)],
+        };
+        let network = Network {
+            // node 40 has no road
+            junctions: vec![node(40, 0.0), node(70, 100.0), node(20, 200.0), node(90, 300.0)],
+            roads: vec![
+                road(9, 70, 70, vec![driving()]),
+                road(8, 70, 20, Vec::new()),
+                road(7, 20, 55, vec![driving()]),
+                road(6, 20, 90, vec![driving()]),
+                road(5, 70, 20, vec![driving()]),
+            ],
+            ..Network::default()
+        };
+        let (roads, nodes) = City::network_ids(&network);
+        assert_eq!(roads, BTreeMap::from([(1, RoadId(6)), (2, RoadId(5))]));
+        assert_eq!(nodes, BTreeMap::from([(1, NodeId(70)), (2, NodeId(20)), (3, NodeId(90))]));
+        // and they are the city's own numbers
+        let city = City::from_network(&network, "Testville");
+        assert_eq!(city.street_key(1).as_deref(), Some("w6~n20~n90"));
+        assert_eq!(city.street_key(2).as_deref(), Some("w5~n20~n70"));
+        assert_eq!(city.street_key(3), None);
+    }
+
     /// The edges of the piece `i` that carry a curb in the street the lanes make, each true for its right edge.
     fn curb_sides(lanes: &[Lane], i: usize) -> Vec<bool> {
         let street = Street::imported(StreetClass::Local, Side::Right, &pieces(lanes));
