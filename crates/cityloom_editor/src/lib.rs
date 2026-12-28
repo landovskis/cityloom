@@ -397,7 +397,8 @@ impl map::MapTransit for TransitOnMap {
 
     fn street(&self, uid: u32) -> Option<map::model::transit::MapStreet> {
         let street = self.facts.street(self.ids.road(uid)?)?;
-        let routes = street
+        let openstreetmap = street.provider == transit::model::Provider::OpenStreetMap;
+        let mut routes: Vec<_> = street
             .routes
             .into_iter()
             .map(|route| map::model::transit::MapRoute {
@@ -408,7 +409,13 @@ impl map::MapTransit for TransitOnMap {
                 buses_per_hour: route.buses_per_hour.map(|(forward, backward)| std::array::from_fn(|period| forward[period] + backward[period])),
             })
             .collect();
-        Some(map::model::transit::MapStreet { routes, openstreetmap: street.provider == transit::model::Provider::OpenStreetMap })
+        // OpenStreetMap commonly maps a relation for each direction or variant of a route, and their rows would read
+        // the same: one is kept for each number (or name, where there is none) and agency.
+        if openstreetmap {
+            let mut listed = std::collections::BTreeSet::new();
+            routes.retain(|route| listed.insert((route.reference.clone(), route.agency.clone())));
+        }
+        Some(map::model::transit::MapStreet { routes, openstreetmap })
     }
 }
 
@@ -1121,6 +1128,22 @@ mod tests {
         assert!(street.openstreetmap);
         let route = &street.routes[0];
         assert_eq!((route.id.as_str(), route.fetched.as_deref(), route.buses_per_hour), ("7", None, None));
+    }
+
+    // OpenStreetMap commonly maps a relation for each direction or variant of a route.
+    #[test]
+    fn openstreetmap_relations_that_would_read_the_same_are_one_route() {
+        let relation = |id: u32, reference: &str, name: &str, operator: &str| serde_json::json!({ "id": id, "reference": reference, "name": name, "operator": operator, "forward": true, "backward": false });
+        let street = serde_json::json!({ "osm": [
+            relation(1, "2", "Bus 2: east", "STM"),
+            relation(2, "2", "Bus 2: west", "STM"),
+            relation(3, "2", "Bus 2: east", "RTL"),
+            relation(4, "", "Navette A", "STM"),
+            relation(5, "", "Navette B", "STM"),
+        ] });
+        let street = handed_street(serde_json::json!([]), street).street(1).expect("the road of street 1");
+        let rows: Vec<_> = street.routes.iter().map(|r| (r.reference.as_str(), r.agency.as_str())).collect();
+        assert_eq!(rows, [("2", "STM"), ("2", "RTL"), ("Navette A", "STM"), ("Navette B", "STM")]);
     }
 
     #[test]

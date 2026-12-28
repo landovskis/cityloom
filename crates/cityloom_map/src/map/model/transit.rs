@@ -4,7 +4,7 @@
 /// A bus route along a street.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MapRoute {
-    /// The feed's route id, or the OpenStreetMap relation's id.
+    /// The feed's route id, or the OpenStreetMap relation's id (of the first, where several relations are one route).
     pub id: String,
     /// The route's number or short name, else its name; empty where it has neither.
     pub reference: String,
