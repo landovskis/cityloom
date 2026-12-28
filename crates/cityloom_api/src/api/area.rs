@@ -109,7 +109,7 @@ async fn find(State(a): State<Arc<Account>>, headers: HeaderMap, body: Result<By
 }
 
 /// The limiter's answer, with this API's body for the one a client meets.
-fn limited(error: GovernorError) -> Response {
+pub(super) fn limited(error: GovernorError) -> Response {
     match error {
         GovernorError::TooManyRequests { headers, .. } => {
             let mut res = json_error(StatusCode::TOO_MANY_REQUESTS, "too-many");

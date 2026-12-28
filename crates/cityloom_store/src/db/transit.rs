@@ -16,6 +16,7 @@ use uuid::Uuid;
 use super::copy::CopyBuf;
 use super::{PgJobs, is_code, unavailable};
 
+mod read_schedule;
 mod schedule;
 
 /// How much of a feed's file is in memory at a time.

@@ -5,6 +5,7 @@ use cityloom_store::db::PgJobs;
 use cityloom_transitmodel::{
     Agency, Feed, Headway, NewVersion, Route, SampledDates, Season, ServiceDay, ServicePattern, Stop, TransitNetwork, Trip, Weekly, retention_cutoff,
 };
+use cityloom_transitmodel_builder::aggregate::Schedule;
 use cityloom_transitmodel_builder::spool::Spool;
 use cityloom_transitmodel_builder::{TransitError, TransitRepo};
 use sqlx::{PgPool, Row};
@@ -213,6 +214,94 @@ async fn a_saved_schedule_is_read_back(pool: PgPool) {
         .await,
         ["10:0:0|0|weekday_morning_peak|30|10", "10:0:0|1|weekday_morning_peak|20|6.666666666666667", "20:1:0|0|saturday|30|2", "20:1:0|0|sunday|15|1"]
     );
+}
+
+/// The feed the fixture network is of.
+fn feed(id: &str) -> Feed {
+    Feed { id: id.into(), url: format!("https://agency.example/{id}.zip") }
+}
+
+#[sqlx::test]
+async fn a_saved_schedule_reads_back_equal(pool: PgPool) {
+    let r = PgJobs::new(pool);
+    store(&r, "f-a", "s1", t0(), b"PK").await;
+    save(&r, "f-a", "s1", 1, &network("a")).await;
+    let read = r.schedules(&[feed("f-a")]).await.unwrap();
+    assert_eq!(read, [Schedule { feed: "f-a".into(), version: "sha256-of-s1".into(), fetched: date!(2027 - 01 - 15), network: network("a") }]);
+}
+
+/// Ids in the order of their bytes, which a database's collation need not keep: capitals first, and `10` before `2`.
+#[sqlx::test]
+async fn a_schedule_reads_back_in_the_order_of_the_ids(pool: PgPool) {
+    let r = PgJobs::new(pool);
+    store(&r, "f-a", "s1", t0(), b"PK").await;
+    let mut ordered = network("a");
+    let agency = |id: &str| Agency { id: id.into(), name: id.into() };
+    ordered.agencies = vec![agency("B"), agency("a")];
+    let stop = |id: &str| Stop { id: id.into(), name: id.into(), lat: 45.123_456_789_012_3, lon: -73.000_000_1 };
+    ordered.stops = vec![stop("B"), stop("a"), stop("b")];
+    let pattern = &mut ordered.routes[0].patterns[0];
+    pattern.stops = vec!["b".into(), "B".into()];
+    pattern.service_days = vec![weekday_day(vec![trip("T2", 1, 0, &[]), trip("t10", 2, 0, &[]), trip("t2", 3, 1, &[])])];
+    let mut tenth = pattern.clone();
+    tenth.id = "10:0:10".into();
+    tenth.service_days = vec![weekday_day(vec![trip("u1", 1, 0, &[])])];
+    tenth.timings.truncate(1);
+    let mut second = tenth.clone();
+    second.id = "10:0:2".into();
+    second.service_days = vec![weekday_day(vec![trip("u2", 1, 0, &[])])];
+    ordered.routes[0].patterns = vec![pattern.clone(), tenth, second];
+    // A route with no trips has no pattern.
+    let mut empty = ordered.routes[1].clone();
+    empty.id = "B1".into();
+    empty.patterns = Vec::new();
+    ordered.routes.push(empty);
+    save(&r, "f-a", "s1", 1, &ordered).await;
+
+    assert_eq!(r.schedules(&[feed("f-a")]).await.unwrap()[0].network, ordered);
+}
+
+#[sqlx::test]
+async fn a_feed_never_loaded_has_no_schedule(pool: PgPool) {
+    let r = PgJobs::new(pool);
+    assert_eq!(r.schedules(&[feed("f-a")]).await.unwrap(), []);
+    store(&r, "f-a", "s1", t0(), b"PK").await;
+    r.begin_load("f-a", "s1", 1, 3).await.unwrap();
+    r.save_refusal("f-a", "s1", 1, t0(), "the file is not a zip").await.unwrap();
+    store(&r, "f-b", "w1", t0(), b"PK").await;
+    save(&r, "f-b", "w1", 1, &network("b")).await;
+
+    let read = r.schedules(&[feed("f-a"), feed("f-b"), feed("f-c")]).await.unwrap();
+    assert_eq!(read.iter().map(|s| s.feed.as_str()).collect::<Vec<_>>(), ["f-b"]);
+}
+
+#[sqlx::test]
+async fn the_loaded_version_is_read_and_not_a_newer_one(pool: PgPool) {
+    let r = PgJobs::new(pool);
+    store(&r, "f-a", "s1", t0(), b"PK").await;
+    save(&r, "f-a", "s1", 1, &network("one")).await;
+    store(&r, "f-a", "s2", t0() + Duration::days(7), b"PK").await;
+    r.save_refusal("f-a", "s2", 1, t0(), "the file is not a zip").await.unwrap();
+    // A newer loader refuses the loaded version, whose rows stay.
+    r.save_refusal("f-a", "s1", 2, t0(), "the file is not a zip").await.unwrap();
+
+    let read = r.schedules(&[feed("f-a")]).await.unwrap();
+    assert_eq!((read[0].version.as_str(), &read[0].network), ("sha256-of-s1", &network("one")));
+}
+
+/// A call has both times or neither, as `save_schedule` writes it.
+#[sqlx::test]
+async fn a_call_with_one_time_of_two_is_not_read(pool: PgPool) {
+    let r = PgJobs::new(pool.clone());
+    store(&r, "f-a", "s1", t0(), b"PK").await;
+    save(&r, "f-a", "s1", 1, &network("a")).await;
+    for query in [
+        "update transit_pattern_timings set arrival_s = '{NULL,600}' where pattern_id = '10:0:0' and timing = 1",
+        "update transit_pattern_timings set arrival_s = '{0,600}', departure_s = '{0,NULL}' where pattern_id = '10:0:0' and timing = 1",
+    ] {
+        sqlx::query(query).execute(&pool).await.unwrap();
+        assert_eq!(r.schedules(&[feed("f-a")]).await, Err(TransitError::Store), "{query}");
+    }
 }
 
 #[sqlx::test]

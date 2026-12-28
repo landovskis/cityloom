@@ -1,6 +1,6 @@
 # Map slice (`cityloom_map/src/map/`)
 
-A crate of its own, `cityloom_map`, which `cityloom_editor` re-exports (`crate::map::…` there). `view` and `vm` are private outside tests: the root uses `draw_page`, `mount_about`, `MapPage`, `PresentationPanel` and `MapPlan`. Its `testing` feature, a dev-dependency only, opens the private modules.
+A crate of its own, `cityloom_map`, which `cityloom_editor` re-exports (`crate::map::…` there). `view` and `vm` are private outside tests: the root uses `draw_page`, `mount_about`, `MapPage`, `PresentationPanel`, `TransitNotice` and `MapPlan`. Its `testing` feature, a dev-dependency only, opens the private modules.
 
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 
@@ -17,6 +17,9 @@ Loaded when working in this folder; the root `CLAUDE.md` has the project-wide ru
 - No kept roads for the area: no places, no map, page says so (`NO_ROADS`; `MapVm::canvas_note`). Where the page's load gave a reason (`place::why_no_roads`, handed to `MapVm::set_why_no_roads` by `map::draw_page`), the note shows that instead, and is then no live region: `prepare_city` has announced it. A map that cannot start (no WebGL) says `map-canvas-missing`.
 - Standards profile (CLM-110): `MapVm::over` and `reload` activate the profile kept (`standards::store::activate`) before the city is read, so the network checks, the junction checks behind the status (today's and the first layout's alike) and the report follow it; `#checks-standard` under `#checks-lead` says which (`standard_in_force`); the report's cover says it and its Sources pages mark the rules whose figures the profile sets (`Facts.standard`, `Facts.profile_figures`).
 - The city is read on open, on `pageshow` and when another tab writes edits; edits made on a street/junction page show on next load (known limit).
+
+## Transit notice (CLM-139)
+- At the city's level, low in it (under the key, just above the fine print, so a late answer moves no control), `details::TransitLine` (`#map-transit-slot`, a `role="status"` around `#map-transit`) says there is no timetable. The facts are the transit slice's, reached through the `TransitNotice` port: `lib.rs::transit_notice` makes them, with the tiles of the metro index (none for a dated area) and asks for newer ones, then hands them to the map through `MapPage::transit_taker`. Nothing is said until they are made and an answer, or kept facts, say there is none; an index or a server that never answers leaves the page as it is.
 
 ## Read-only (#222)
 

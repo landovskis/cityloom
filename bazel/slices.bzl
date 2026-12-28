@@ -27,6 +27,7 @@ ORDER = [
     "presentation",
     "timeline",
     "place",
+    "transit",
     "project",
     "archive",
     "share",
@@ -48,6 +49,7 @@ EDITOR_CRATES = [
     "cityloom_presentation",
     "cityloom_timeline",
     "cityloom_place",
+    "cityloom_transit",
     "cityloom_project",
     "cityloom_archive",
     "cityloom_share",
@@ -99,6 +101,9 @@ DEPENDS = {
     },
     "place": {
         "city": "The roads got for a place are kept in the city's store.",
+    },
+    "transit": {
+        "city": "The facts are kept beside the city's roads and joined to them.",
     },
     "project": {
         "city": "A project's area, streets and edits are the city's documents: the project lists them, moves and deletes them.",

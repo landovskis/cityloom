@@ -41,7 +41,7 @@ async fn started_it_deletes_expired_sessions_and_the_bodies_of_expired_shares(po
     r.create_session([2; 32], ada, now, now + time::Duration::days(30)).await.unwrap();
     r.create(ada, &Token::random(), br#"{"kind":"cityloom-share","format_version":1}"#, long_ago).await.unwrap();
 
-    let settings = Settings { database_url: Some(url_of(&pool)), transit: None };
+    let settings = Settings { database_url: Some(url_of(&pool)), transit: None, site_url: None };
     let jobs = start(settings, std::sync::Arc::new(SystemClock)).unwrap();
 
     let expired_left = async {

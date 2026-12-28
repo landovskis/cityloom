@@ -443,6 +443,15 @@
       "specs": ["world"]
     },
     {
+      "id": "city.transit",
+      "en": "An area's streets and junctions are given the bus routes, frequencies, travel times and stops that use them",
+      "fr-CA": "Les rues et les jonctions d’une zone reçoivent les lignes d’autobus, les fréquences, les temps de parcours et les arrêts qui les concernent",
+      "pages": ["map.html"],
+      "owner": "crates/cityloom_transit/src/transit",
+      "code": ["crates/cityloom_transit/src/transit/*.rs", "crates/cityloom_transit/src/transit/model/*.rs"],
+      "specs": ["map"]
+    },
+    {
       "id": "city.edits",
       "en": "A street's or junction's edits are kept in the browser under its OpenStreetMap ids, and survive a reload",
       "fr-CA": "Les modifications d’une rue ou d’une jonction sont conservées dans le navigateur sous ses identifiants OpenStreetMap, et survivent au rechargement",
@@ -537,14 +546,19 @@
         "crates/transit/cityloom_transitmodel_builder/tests/support/*.rs",
         "crates/transit/cityloom_transitmodel_builder/transit_feeds.json",
         "crates/cityloom_worker/src/transit.rs",
+        "crates/cityloom_worker/src/facts.rs",
+        "crates/cityloom_worker/src/tiles.rs",
         "crates/cityloom_worker/src/lib.rs",
         "crates/cityloom_worker/src/main.rs",
+        "crates/cityloom_api/src/api/transit.rs",
+        "crates/cityloom_api/tests/transit_api.rs",
         "crates/cityloom_store/src/db/transit.rs",
         "crates/cityloom_store/src/db/transit/*.rs",
         "crates/cityloom_store/src/db/copy.rs",
         "crates/cityloom_store/migrations/0010_transit_feeds.sql",
         "crates/cityloom_store/migrations/0011_transit_schedule.sql",
         "crates/cityloom_worker/tests/transit.rs",
+        "crates/cityloom_worker/tests/facts.rs",
         "crates/cityloom_store/tests/transit_db.rs",
         "crates/cityloom_store/tests/transit_schedule_db.rs"
       ],

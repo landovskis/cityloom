@@ -90,6 +90,9 @@ export default defineConfig({
       // As the others: /api/area's allowance is per address.
       AREA_RATE_BURST: "100000",
       AREA_RATE_PERIOD_SECS: "1",
+      // As the others: /api/transit's too.
+      TRANSIT_RATE_BURST: "100000",
+      TRANSIT_RATE_PERIOD_SECS: "1",
       // The server's own tests' list of places and its one cut, the Plateau's fixture: the list and the streets the
       // integration tier gets from the real server. A spec of another tier stubs the list (`serveWorld`).
       CITYLOOM_PLACES: fileURLToPath(new URL("../../crates/cityloom_api/tests/data/places", import.meta.url)),

@@ -298,18 +298,20 @@ mod freed_streets {
         Area::new("Rimouski", 48.4502, -68.53).dated(DATE)
     }
 
-    fn keys(area: &Area) -> [String; 3] {
-        ["cityloom-network", "cityloom-checksum", "cityloom-context"].map(|base| format!("{base}:{}", area.key()))
+    fn keys(area: &Area) -> [String; 4] {
+        ["cityloom-network", "cityloom-checksum", "cityloom-context", "cityloom-transit"].map(|base| format!("{base}:{}", area.key()))
     }
 
-    /// What the page of an area keeps: its streets, the checksum of their data and the roads around it.
+    /// What the page of an area keeps: its streets, the checksum of their data, the roads around it
+    /// and the transit facts of them.
     fn keep_streets(storage: &Rc<dyn Storage>, area: &Area) {
         let store = CityStore::for_area(storage.clone(), area.clone());
         assert!(store.keep_network_from(&Network::default(), Some("ab12")));
         assert!(store.keep_context(&[vec![[-68.53, 48.45], [-68.52, 48.45]]], Some("ab12")));
+        assert!(storage.remember(&format!("cityloom-transit:{}", area.key()), "{}"));
     }
 
-    fn kept(storage: &MemoryStorage, area: &Area) -> [bool; 3] {
+    fn kept(storage: &MemoryStorage, area: &Area) -> [bool; 4] {
         keys(area).map(|key| storage.recall(&key).is_some_and(|value| !value.is_empty()))
     }
 
@@ -344,7 +346,7 @@ mod freed_streets {
         t.storage.remember("cityloom-lang", "fr");
         let before: Vec<_> = everything(&t.storage).into_iter().filter(|(key, _)| key.contains(':')).collect();
         assert!(store.delete(&project.id));
-        assert_eq!(kept(&t.storage, &rimouski()), [false; 3]);
+        assert_eq!(kept(&t.storage, &rimouski()), [false; 4]);
         for (key, value) in before.into_iter().filter(|(key, _)| !keys(&rimouski()).contains(key)) {
             assert_eq!(t.storage.recall(&key), Some(value), "{key}");
         }
@@ -358,9 +360,9 @@ mod freed_streets {
         // Another name for the same position and date is the same area.
         let b = made(&t, &store, "B", &Area::new("Rimouski-Centre", 48.4502, -68.53).dated(DATE));
         assert!(store.delete(&a.id));
-        assert_eq!(kept(&t.storage, &rimouski()), [true; 3]);
+        assert_eq!(kept(&t.storage, &rimouski()), [true; 4]);
         assert!(store.delete(&b.id));
-        assert_eq!(kept(&t.storage, &rimouski()), [false; 3]);
+        assert_eq!(kept(&t.storage, &rimouski()), [false; 4]);
     }
 
     #[test]
@@ -369,7 +371,7 @@ mod freed_streets {
         let project = made(&t, &store, "A", &rimouski());
         copies::keep(&t.ports.storage, "token", "Shared", &rimouski().to_query(), &[]).unwrap();
         assert!(store.delete(&project.id));
-        assert_eq!(kept(&t.storage, &rimouski()), [true; 3]);
+        assert_eq!(kept(&t.storage, &rimouski()), [true; 4]);
     }
 
     #[test]
@@ -378,7 +380,7 @@ mod freed_streets {
         let chambly = Area::new("Chambly", 45.4502, -73.2867);
         let project = made(&t, &store, "A", &chambly);
         assert!(store.delete(&project.id));
-        assert_eq!(kept(&t.storage, &chambly), [true; 3]);
+        assert_eq!(kept(&t.storage, &chambly), [true; 4]);
     }
 
     #[test]
@@ -386,7 +388,7 @@ mod freed_streets {
         let (t, store) = world();
         let project = made(&t, &store, "A", &rimouski());
         assert!(store.remove_raw(&project.id));
-        assert_eq!(kept(&t.storage, &rimouski()), [false; 3]);
+        assert_eq!(kept(&t.storage, &rimouski()), [false; 4]);
     }
 
     #[test]
@@ -396,7 +398,7 @@ mod freed_streets {
         let project = made(&t, &store, "A", &Area::new("Chambly", 45.4502, -73.2867));
         assert!(store.put_raw(Project { area: format!("area=nowhere&data={DATE}"), ..project.clone() }));
         assert!(store.delete(&project.id));
-        assert_eq!(kept(&t.storage, &rimouski()), [true; 3]);
+        assert_eq!(kept(&t.storage, &rimouski()), [true; 4]);
     }
 }
 

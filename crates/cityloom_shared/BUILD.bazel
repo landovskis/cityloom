@@ -68,6 +68,7 @@ filegroup(
         "//crates/cityloom_restriction:__pkg__",
         "//crates/cityloom_presentation:__pkg__",
         "//crates/cityloom_timeline:__pkg__",
+        "//crates/cityloom_transit:__pkg__",
         "//crates/cityloom_place:__pkg__",
         "//crates/cityloom_project:__pkg__",
         "//crates/cityloom_archive:__pkg__",

@@ -641,6 +641,55 @@ impl AreaApi for FakeAreas {
     }
 }
 
+/// What a request of transit facts answers with, once: the body of the server's `200`, else nothing to read.
+pub type TransitAnswer = Box<dyn FnOnce(Result<Vec<u8>, ()>)>;
+
+/// The server's answer to a request of transit facts: its status and its body, `None` where the body could not be
+/// read. Only a `200` with a whole body answers.
+pub fn transit_answer(status: u16, body: Option<Vec<u8>>) -> Result<Vec<u8>, ()> {
+    body.filter(|_| status == 200).ok_or(())
+}
+
+/// The server's transit facts (`/api/transit`). Each answer arrives later, once, to `done`.
+pub trait TransitApi {
+    /// Asks with `body`, the JSON the endpoint takes.
+    fn ask(&self, body: &str, done: TransitAnswer);
+}
+
+/// A transit server that keeps what it was asked until a test answers.
+#[derive(Default)]
+pub struct FakeTransit {
+    asked: RefCell<Vec<(String, TransitAnswer)>>,
+}
+
+impl FakeTransit {
+    /// The body of each call not yet answered, oldest first.
+    pub fn calls(&self) -> Vec<String> {
+        self.asked.borrow().iter().map(|(body, _)| body.clone()).collect()
+    }
+
+    /// Answers the oldest pending call; false if there is none.
+    pub fn answer(&self, result: Result<Vec<u8>, ()>) -> bool {
+        let first = {
+            let mut asked = self.asked.borrow_mut();
+            if asked.is_empty() { None } else { Some(asked.remove(0)) }
+        };
+        match first {
+            Some((_, done)) => {
+                done(result);
+                true
+            }
+            None => false,
+        }
+    }
+}
+
+impl TransitApi for FakeTransit {
+    fn ask(&self, body: &str, done: TransitAnswer) {
+        self.asked.borrow_mut().push((body.to_string(), done));
+    }
+}
+
 /// Whether the text after `#` is one the account's sign-in puts there; any other fragment is the page's own (an
 /// anchor) and is neither read nor removed.
 pub fn is_account_fragment(fragment: &str) -> bool {
@@ -1033,6 +1082,7 @@ pub struct Ports {
     pub photo_picker: Rc<dyn PhotoPicker>,
     pub offline: Rc<dyn Offline>,
     pub areas: Rc<dyn AreaApi>,
+    pub transit: Rc<dyn TransitApi>,
 }
 
 /// An offline worker that keeps what a test has it keep. A keep waits for `answer_keep`.
@@ -1881,6 +1931,7 @@ pub fn test_ports_with_time() -> (Ports, Rc<RecordingAnnouncer>, Rc<MemoryStorag
             photo_picker: Rc::new(FakePicker::default()),
             offline: Rc::new(FakeOffline::default()),
             areas: Rc::new(FakeAreas::default()),
+            transit: Rc::new(FakeTransit::default()),
         },
         announcer,
         storage,
@@ -1910,6 +1961,7 @@ pub struct TestPorts {
     pub photos: Rc<MemoryPhotos>,
     pub picker: Rc<FakePicker>,
     pub areas: Rc<FakeAreas>,
+    pub transit: Rc<FakeTransit>,
     pub scheduler: Rc<ManualScheduler>,
     pub screen: Rc<FakeScreen>,
     pub offline: Rc<FakeOffline>,
@@ -1936,9 +1988,11 @@ pub fn test_ports_full() -> TestPorts {
     ports.screen = screen.clone();
     let areas = Rc::new(FakeAreas::default());
     ports.areas = areas.clone();
+    let transit = Rc::new(FakeTransit::default());
+    ports.transit = transit.clone();
     let offline = Rc::new(FakeOffline::default());
     ports.offline = offline.clone();
-    TestPorts { ports, account, navigator, page, announcer, storage, work, files, share, photos, picker, areas, scheduler, screen, offline }
+    TestPorts { ports, account, navigator, page, announcer, storage, work, files, share, photos, picker, areas, transit, scheduler, screen, offline }
 }
 
 /// The same, with the PDF writer and the downloads too.
@@ -2360,6 +2414,33 @@ mod map_tests {
         assert!(fake.answer(Err(AreaFailure::Busy)));
         assert_eq!(*got.borrow(), [Err(AreaFailure::Busy)]);
         assert!(fake.calls().is_empty());
+    }
+
+    #[test]
+    fn the_fake_answers_the_oldest_call() {
+        let t = test_ports_full();
+        assert!(!t.transit.answer(Err(())), "nothing asked");
+        let got = Rc::new(RefCell::new(Vec::new()));
+        for body in ["first", "second"] {
+            let got = got.clone();
+            t.ports.transit.ask(body, Box::new(move |r| got.borrow_mut().push((body, r))));
+        }
+        assert_eq!(t.transit.calls(), ["first", "second"]);
+        assert!(t.transit.answer(Ok(b"{}".to_vec())));
+        assert_eq!(*got.borrow(), [("first", Ok(b"{}".to_vec()))]);
+        assert_eq!(t.transit.calls(), ["second"]);
+        assert!(t.transit.answer(Err(())));
+        assert_eq!(got.borrow()[1], ("second", Err(())));
+    }
+
+    #[test]
+    fn a_transit_answer_is_the_body_of_a_200_and_nothing_else() {
+        assert_eq!(transit_answer(200, Some(b"{}".to_vec())), Ok(b"{}".to_vec()));
+        // a download cut short
+        assert_eq!(transit_answer(200, None), Err(()));
+        for status in [0, 201, 204, 304, 400, 403, 404, 429, 500, 503] {
+            assert_eq!(transit_answer(status, Some(br#"{"error":"unavailable"}"#.to_vec())), Err(()), "{status}");
+        }
     }
 
     #[test]

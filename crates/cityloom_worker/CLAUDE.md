@@ -4,11 +4,19 @@ Loaded when working in this folder; the root `CLAUDE.md` has the project-wide ru
 
 The background jobs, a program and a Railway service (`cityloom-worker`) of their own. It serves nothing, has no port and holds no encryption key: it uses `cityloom_store`'s `PgJobs`. Not built to wasm. `bazel run //crates/cityloom_worker:cityloom_worker` runs it.
 
-- Variables: `DATABASE_URL` and `TRANSITLAND_API_KEY` (and `RUST_LOG`; without it the filter is `info`). Unset or blank counts as unset. Without a usable `DATABASE_URL` it says why and waits to be stopped: exiting would only have Railway start it again (`deploy/worker.railway.json`: restart `ALWAYS`).
+- Variables: `DATABASE_URL`, `TRANSITLAND_API_KEY` and `SITE_URL` (and `RUST_LOG`; without it the filter is `info`). Unset or blank counts as unset. Without a usable `DATABASE_URL` it says why and waits to be stopped: exiting would only have Railway start it again (`deploy/worker.railway.json`: restart `ALWAYS`).
 - `start` makes no connection: each job waits for `db::spawn_migrations` (`ready`).
 - `jobs`: expired sessions and expired shares (bodies, then markers), each at once and then daily.
 - Deploy: `deploy/worker.Dockerfile`, uploaded after the API by `scripts/deploy-upload.sh`.
 - Tests: `tests/jobs_db.rs` needs a Postgres (`just db`); the others use fakes.
+
+## Transit facts (`facts.rs`, `tiles.rs`)
+
+- `FactsJob` computes what the schedules say of each unit (`cityloom_transitmodel_builder`'s `aggregate.rs`) and keeps it, gzipped, through `FactsRepo`. A unit is a tile of the metro areas of `CITIES`, fetched from the site (`SITE_URL`), or a kept area.
+- After each weekly refresh: every tile, then every area. Hourly (`spawn_new_areas`, with or without a Transitland key): only the areas with no facts, and the schedules are loaded only when there is one. One run at a time (a lock, which the feed refresh takes too), one unit at a time, each on a blocking thread; the schedules are loaded once a run and shared.
+- A unit whose stamp is the kept one is left alone: SHA-256 of `FACTS_VERSION`, each feed's `feed:version` and the unit's data (the tile's checksum with `IMPORTER_VERSION`, or the area's tile bytes). A change to the computation alone computes nothing again until `FACTS_VERSION` or one of those changes.
+- A tile with no street and no junction keeps nothing; an area is kept even so, so that the catch-up does not take it up again. A city with no `index.json` is skipped. A unit that fails is logged and the others go on; an area that cannot be read or panics the computation is left out of the hourly runs until the weekly run or a restart (a database failure is retried). A fetched tile whose SHA-256 does not match the index's checksum fails. With no schedule loaded at all, the tiles are left as they are. A kept area is logged by its date alone, never its position or its `area` key.
+- `SITE_URL`: the site's address, no path (as the server's `BASE_URL`). Without a usable one the tiles are skipped with a warning (and one at start-up: an unusable one always, an unset one only with a Transitland key); the areas are still computed. Fetches time out, are capped in size and follow redirects on the site's host only.
 
 ## Transit feeds (`transit.rs`)
 

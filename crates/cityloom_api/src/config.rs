@@ -70,6 +70,7 @@ pub struct AccountConfig {
     pub work_rate: RateLimit,
     pub share_rate: RateLimit,
     pub area_rate: RateLimit,
+    pub transit_rate: RateLimit,
     pub fake_provider: bool,
 }
 
@@ -206,6 +207,8 @@ fn account(get: &dyn Fn(&str) -> Option<String>) -> Result<AccountConfig, OffRea
     let share_rate = RateLimit { period_secs: positive("SHARE_RATE_PERIOD_SECS", 1)? as u64, burst: positive("SHARE_RATE_BURST", 30)? };
     // An area needs no account and may cost an import: one every two seconds, in bursts of 20.
     let area_rate = RateLimit { period_secs: positive("AREA_RATE_PERIOD_SECS", 2)? as u64, burst: positive("AREA_RATE_BURST", 20)? };
+    // The transit facts need no account either, and an answer may be large.
+    let transit_rate = RateLimit { period_secs: positive("TRANSIT_RATE_PERIOD_SECS", 2)? as u64, burst: positive("TRANSIT_RATE_BURST", 20)? };
     // An empty value (`.env.example` ships them) is not set.
     let set = |variable: &str| get(variable).filter(|v| !v.trim().is_empty());
     let pair = |slug: &'static str, id: &str, secret: &str| -> Option<ProviderCreds> {
@@ -241,6 +244,7 @@ fn account(get: &dyn Fn(&str) -> Option<String>) -> Result<AccountConfig, OffRea
         work_rate,
         share_rate,
         area_rate,
+        transit_rate,
         fake_provider: get("FAKE_PROVIDER").as_deref() == Some("1"),
     })
 }
@@ -528,6 +532,20 @@ mod tests {
         let AccountSide::On(a) = &c.account else { panic!() };
         assert_eq!((a.area_rate.period_secs, a.area_rate.burst), (3, 7));
         for variable in ["AREA_RATE_PERIOD_SECS", "AREA_RATE_BURST"] {
+            let c = with(&account_vars(), &[], &[(variable, "0")]);
+            assert!(matches!(off(&c), OffReason::Invalid { variable: v, .. } if *v == variable), "{variable}");
+        }
+    }
+
+    #[test]
+    fn the_transit_route_has_its_own_rate_limit() {
+        let c = with(&account_vars(), &[], &[]);
+        let AccountSide::On(a) = &c.account else { panic!() };
+        assert_eq!((a.transit_rate.period_secs, a.transit_rate.burst), (2, 20));
+        let c = with(&account_vars(), &[], &[("TRANSIT_RATE_PERIOD_SECS", "3"), ("TRANSIT_RATE_BURST", "7")]);
+        let AccountSide::On(a) = &c.account else { panic!() };
+        assert_eq!((a.transit_rate.period_secs, a.transit_rate.burst), (3, 7));
+        for variable in ["TRANSIT_RATE_PERIOD_SECS", "TRANSIT_RATE_BURST"] {
             let c = with(&account_vars(), &[], &[(variable, "0")]);
             assert!(matches!(off(&c), OffReason::Invalid { variable: v, .. } if *v == variable), "{variable}");
         }

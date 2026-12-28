@@ -17,6 +17,7 @@ use cityloom_store::accounts::{self, RepoError, UnlinkError};
 
 mod area;
 mod share;
+mod transit;
 mod work;
 
 pub(crate) fn store_error(e: RepoError) -> Response {
@@ -161,6 +162,7 @@ pub fn routes(account: Arc<Account>) -> Router {
         .merge(work::routes(account.clone()))
         .merge(share::routes(account.clone()))
         .merge(area::routes(account.clone()))
+        .merge(transit::routes(account.clone()))
         .route("/api/{*rest}", any(not_found))
         .layer(middleware::map_response(|mut res: Response| async move {
             res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));

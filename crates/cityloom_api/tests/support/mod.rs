@@ -21,12 +21,19 @@ use cityloom_store::area::{AreaRepo, Kept};
 use cityloom_store::clock::FixedClock;
 use cityloom_store::crypto::{LookupKey, MasterKeys};
 use cityloom_store::db::PgRepo;
+use cityloom_store::facts::{AreaUnit, FactsRepo, KeptFacts};
 use cityloom_store::share::{Created, ShareError, ShareRepo, Token};
 use cityloom_store::work::{Ask, Pulled, Pushed, Put, WorkError, WorkRepo};
 use cityloom_streetmodel_builder::places::Position;
 use http_body_util::BodyExt;
 use sqlx::PgPool;
 use tower::ServiceExt;
+
+pub fn gzipped(bytes: &[u8]) -> Vec<u8> {
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    std::io::Write::write_all(&mut encoder, bytes).unwrap();
+    encoder.finish().unwrap()
+}
 
 pub const ISSUER: &str = "http://127.0.0.1:8137/fake";
 
@@ -251,6 +258,10 @@ fn account_with(
         share_rate,
         areas: Arc::new(areas),
         area_rate: GENEROUS,
+        facts: Arc::new(NoFacts),
+        transit_rate: GENEROUS,
+        transit_turns: Arc::new(tokio::sync::Semaphore::new(2)),
+        transit_queue: std::time::Duration::from_secs(5),
         ready: Arc::new(std::sync::atomic::AtomicBool::new(true)), // `#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]` has migrated the database already
         fake: Some(fake),
     }
@@ -268,6 +279,31 @@ impl AreaRepo for NoAreas {
         Err(RepoError::Unavailable)
     }
     async fn remake(&self, _: Position, _: time::Date, _: &[u8], _: u32) -> Result<(), RepoError> {
+        Err(RepoError::Unavailable)
+    }
+}
+
+/// A facts store that is down.
+pub struct NoFacts;
+
+#[async_trait::async_trait]
+impl FactsRepo for NoFacts {
+    async fn facts(&self, _: &str, _: &str) -> Result<Option<KeptFacts>, RepoError> {
+        Err(RepoError::Unavailable)
+    }
+    async fn stamp(&self, _: &str, _: &str) -> Result<Option<String>, RepoError> {
+        Err(RepoError::Unavailable)
+    }
+    async fn keep_facts(&self, _: &str, _: &str, _: &KeptFacts, _: time::OffsetDateTime) -> Result<(), RepoError> {
+        Err(RepoError::Unavailable)
+    }
+    async fn remove_facts(&self, _: &str, _: &str) -> Result<(), RepoError> {
+        Err(RepoError::Unavailable)
+    }
+    async fn areas(&self, _: bool) -> Result<Vec<AreaUnit>, RepoError> {
+        Err(RepoError::Unavailable)
+    }
+    async fn area_tile(&self, _: i32, _: i32, _: time::Date) -> Result<Option<Vec<u8>>, RepoError> {
         Err(RepoError::Unavailable)
     }
 }
@@ -377,6 +413,14 @@ impl TestApp {
     pub fn with_http(pool: PgPool, http: Arc<dyn HttpClient>) -> TestApp {
         TestApp::build(pool, GENEROUS, GENEROUS, GENEROUS, Some(http), |_, _| {})
     }
+    /// The transit route's own limit (the others keep the generous one).
+    pub fn with_transit_rate(pool: PgPool, transit_rate: RateLimit) -> TestApp {
+        TestApp::build(pool, GENEROUS, GENEROUS, GENEROUS, None, |account, _| account.transit_rate = transit_rate)
+    }
+    /// The turns the transit answers are built in, held by the test too, and how long a request waits for one.
+    pub fn with_transit_turns(pool: PgPool, turns: Arc<tokio::sync::Semaphore>, queue: std::time::Duration) -> TestApp {
+        TestApp::build(pool, GENEROUS, GENEROUS, GENEROUS, None, |account, _| (account.transit_turns, account.transit_queue) = (turns, queue))
+    }
     /// Areas over the database, made from `source` by `import`, behind their own limit (the others keep the generous
     /// one).
     pub fn with_areas(pool: PgPool, source: Option<Source>, import: Import, limits: Limits, area_rate: RateLimit) -> TestApp {
@@ -401,6 +445,7 @@ impl TestApp {
             LookupKey::new(zeroize::Zeroizing::new([3; 32])),
         ));
         let mut account = account_with(repo.clone(), repo.clone(), repo.clone(), http, clock.clone(), fake.clone(), rate, work_rate, share_rate);
+        account.facts = repo.clone();
         adjust(&mut account, repo.clone());
         let ready = account.ready.clone();
         TestApp { router: router_of(account), repo, clock, fake, ready }

@@ -1,13 +1,24 @@
 //! Transit data as CityLoom keeps it: the chosen feeds, their versions and how long they stay; and the transit network
-//! read from a feed, and the bus routes OpenStreetMap maps. No I/O.
+//! read from a feed, the bus routes OpenStreetMap maps, and the unit facts (`facts`): what the transit network says of
+//! each street and junction of a unit. No I/O.
 use std::path::PathBuf;
 
 use time::{Date, OffsetDateTime};
 
 pub mod bus;
+pub mod facts;
 pub mod schedule;
 pub use bus::{BusRoute, BusRoutes, BusUse, TransitTile};
+pub use facts::{
+    FACTS_VERSION, JunctionFacts, OsmPassage, OsmRoute, Passage, RouteFacts, SeasonDates, Source, StopFacts, StreetFacts, TravelTime, TurnKind, UnitFacts,
+};
 pub use schedule::{Agency, DayKind, Headway, Period, Route, SampledDates, Season, ServiceDay, ServicePattern, Stop, Timing, TransitNetwork, Trip, Weekly};
+
+/// A road whose own line is shorter than this says nothing of the way it runs: it is a remnant of cutting back from its
+/// junctions, and its line may run across the way of travel. The worker's matcher and the editor's join both go by it.
+pub const MIN_HEADING_M: f64 = 5.0;
+/// Two junctions no farther apart than this are one crossing, split in two.
+pub const SAME_CROSSING_M: f64 = 15.0;
 
 /// A chosen feed: its Transitland feed id and the agency's download address.
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]

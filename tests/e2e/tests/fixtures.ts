@@ -101,6 +101,9 @@ export async function serveWorld(page: Page) {
   // The home page's list of places: the server serves its tests' own (playwright.config.ts), so it is stubbed empty
   // here, and only the pre-built cities are offered.
   await page.route("**/data/places.json", (route) => route.fulfill({ json: { data: "2026-04-23", places: [] } }));
+  // The map asks for timetables: there are none, in every tier (a server with no database would answer 503). A spec
+  // that needs the real server's answer unroutes it.
+  await page.route("**/api/transit", (route) => route.fulfill({ json: { available: false } }));
   if (FROM_ARCHIVE) return;
   await page.route("**/data/metro/index.json", (route) =>
     route.fulfill({

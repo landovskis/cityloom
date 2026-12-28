@@ -11,7 +11,7 @@ importer is `importer/` in `crates/streets/cityloom_streetmodel_builder/src/`.
 
 ## Who asks whom
 
-The same importer (`import_whole`) runs in two places, and never in the browser. A city's streets are imported ahead of
+The same importer (`import_with_routes`) runs in two places, and never in the browser. A city's streets are imported ahead of
 time and cut into tiles; a town's are imported by the server the first time someone opens a place in it, then kept.
 
 ```mermaid
@@ -19,7 +19,7 @@ sequenceDiagram
   actor dev as Developer or deploy job
   participant builder as cityloom_streetmodel_builder
   participant osmium as osmium-tool
-  participant importer as Importer (import_whole)
+  participant importer as Importer (import_with_routes)
   participant server as cityloom_api
   participant db as Postgres (areas)
   participant loader as Page (Loader)
@@ -84,7 +84,7 @@ sequenceDiagram
 
 ## What the importer does
 
-`import_whole` in `importer/mod.rs` runs these steps in this order. Each group is a part of the code, named with it.
+`import_with_routes` in `importer/mod.rs` runs these steps in this order. Each group is a part of the code, named with it.
 
 ```mermaid
 flowchart TD

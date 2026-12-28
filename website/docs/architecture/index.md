@@ -35,6 +35,7 @@ that owns the feature.
 | `street/`       | The street editor, and its half of the comparison page.                                                                                                                                                                                                                                                                                      |
 | `sync/`         | Keeps a signed-in person's work on the server, when they chose it, and merges it between devices.                                                                                                                                                                                                                                            |
 | `timeline/`     | A project's milestones and their page, `timeline.html`.                                                                                                                                                                                                                                                                                      |
+| `transit/`      | The buses of a project’s area: the worker’s facts for each street and junction (routes, frequencies, travel times, stops) joined to the area’s own roads.                                                                                                                                                                                    |
 
 A slice may use another slice's `model`, the modules open to every slice (`city::store`,
 `city::projection`, `city::edits`, `restriction::store` and `sync::hub`) and
@@ -70,7 +71,7 @@ builds the editor's WebAssembly module, and it holds `lib.rs`, the guards, the t
 version. `EDITOR_CRATES` in `bazel/slices.bzl` names these crates.
 
 The slices are in an order, and a crate depends only on those before it: `sync`, `standards`, `shell`, `street`,
-`junction`, `city`, `restriction`, `presentation`, `timeline`, `place`, `project`, `archive`, `share`, `account`, `map`.
+`junction`, `city`, `restriction`, `presentation`, `timeline`, `place`, `transit`, `project`, `archive`, `share`, `account`, `map`.
 
 Three things hold the boundaries:
 
@@ -100,6 +101,7 @@ flowchart LR
   restriction --> city
   presentation --> city
   place --> city
+  transit --> city
   timeline --> restriction
   project --> place
   project --> presentation
@@ -329,6 +331,9 @@ The server also keeps shared designs at `/api/share`: the snapshot a share link 
 
 And it answers the streets of a place at `/api/area`, which anyone may ask without signing in: the first request
 imports the roads and keeps the area, and nothing of who asked is kept or, when it succeeds, logged.
+
+At `/api/transit` it answers, to anyone, the transit facts the worker computed for the streets of a metro area's tile or
+of such an area. A position is never logged.
 
 ## Cloud edits
 

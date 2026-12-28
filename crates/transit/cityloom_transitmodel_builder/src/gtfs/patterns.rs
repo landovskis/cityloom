@@ -34,7 +34,7 @@ fn before(window: &Headway, time: u32) -> u32 {
 }
 
 /// The departures of the windows from `from` until before `to`.
-fn departures(windows: &[Headway], from: u32, to: u32) -> u32 {
+pub(crate) fn departures(windows: &[Headway], from: u32, to: u32) -> u32 {
     windows.iter().fold(0, |sum, window| sum.saturating_add(before(window, to).saturating_sub(before(window, from))))
 }
 

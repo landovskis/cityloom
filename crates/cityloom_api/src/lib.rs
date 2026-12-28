@@ -12,7 +12,7 @@ pub mod session;
 pub mod static_files;
 
 use cityloom_store::crypto;
-use cityloom_store::{accounts, clock, db, share, work};
+use cityloom_store::{accounts, clock, db, facts, share, work};
 use config::{Config, Mount};
 
 /// The account side. No connection is made here: a Postgres that is down at start-up leaves the account routes
@@ -31,6 +31,7 @@ pub async fn build_account(
     let repo: std::sync::Arc<dyn accounts::Repo> = pg.clone();
     let work: std::sync::Arc<dyn work::WorkRepo> = pg.clone();
     let shares: std::sync::Arc<dyn share::ShareRepo> = pg.clone();
+    let facts: std::sync::Arc<dyn facts::FactsRepo> = pg.clone();
     let areas = std::sync::Arc::new(area::Areas::new(pg, places, std::sync::Arc::new(area::import_tile), area::Limits::default(), clock.clone()));
     // `providers` is never `mut` at the top level, so a build without the feature has no `unused_mut` warning.
     #[cfg(feature = "test-provider")]
@@ -60,6 +61,10 @@ pub async fn build_account(
         share_rate: config.share_rate,
         areas,
         area_rate: config.area_rate,
+        facts,
+        transit_rate: config.transit_rate,
+        transit_turns: std::sync::Arc::new(tokio::sync::Semaphore::new(app::TRANSIT_AT_ONCE)),
+        transit_queue: app::TRANSIT_QUEUE,
         ready,
         #[cfg(feature = "test-provider")]
         fake,
