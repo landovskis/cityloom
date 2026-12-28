@@ -87,19 +87,24 @@ fn without_section(page: &str, heading: &str) -> String {
     format!("{}{}", &page[..from], &page[to..])
 }
 
-fn retitled(page: &str, title: &str) -> String {
+fn retitled(page: &str, key: &str, title: &str) -> String {
     let map_title = "<title>CityLoom city map</title>";
+    let map_heading = r#"data-i18n="map-city-map">City map</h1>"#;
     assert_eq!(page.matches(map_title).count(), 1);
-    page.replace(map_title, &format!("<title>{title}</title>"))
+    assert_eq!(page.matches(map_heading).count(), 1);
+    page.replace(map_title, &format!("<title>{title}</title>")).replace(map_heading, &format!(r#"data-i18n="{key}">{title}</h1>"#))
 }
 
 #[test]
 fn the_category_pages_are_the_map_page_less_the_sections_they_lack() {
     let english = crate::shared::testing::i18n_for(Locale::En);
-    let title = |plugin: Plugin| english.tr_now(plugin.page.map.expect("a map page").title, &Args::new());
-    let transit = retitled(&without_section(MAP, "h-checks"), &title(crate::transit::PLUGIN));
+    let renamed = |page: &str, plugin: Plugin| {
+        let key = plugin.page.map.expect("a map page").title;
+        retitled(page, key, &english.tr_now(key, &Args::new()))
+    };
+    let transit = renamed(&without_section(MAP, "h-checks"), crate::transit::PLUGIN);
     assert_eq!(TRANSIT, transit);
-    let cycling = retitled(&without_section(&without_section(MAP, "h-checks"), "h-goal"), &title(crate::cycling::PLUGIN));
+    let cycling = renamed(&without_section(&without_section(MAP, "h-checks"), "h-goal"), crate::cycling::PLUGIN);
     assert_eq!(CYCLING, cycling);
 }
 
