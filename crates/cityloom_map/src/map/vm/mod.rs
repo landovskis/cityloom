@@ -2527,7 +2527,7 @@ mod tests {
         let n = vm.places();
         assert_eq!(vm.status(), Status { text: format!("{n} places. Every street and junction passes its own checks."), bad: false });
         vm.i18n().set(Locale::FrCa);
-        assert_eq!(vm.status().text, format!("{n} lieux. Chaque rue et chaque intersection réussit ses propres vérifications."));
+        assert_eq!(vm.status().text, format!("{n} lieux. Chaque rue et chaque jonction réussit ses propres vérifications."));
     }
 
     #[test]

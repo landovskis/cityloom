@@ -199,7 +199,7 @@ map-status-bad-more = { $n ->
 map-status-ok-own = { $n ->
     [one] { $n } lieu.
    *[other] { $n } lieux.
-} Chaque rue et chaque intersection réussit ses propres vérifications.
+} Chaque rue et chaque jonction réussit ses propres vérifications.
 map-status-listed = { $n ->
     [one] La page Rues l’énumère.
    *[other] La page Rues les énumère.
