@@ -1,0 +1,27 @@
+Addresses visited, in order (server http://127.0.0.1:8147, E2E_PORT=8147)
+   at http://127.0.0.1:8147/map.html?project=first
+   captured 01-streets.png
+press rail: transit
+   at http://127.0.0.1:8147/transit.html?project=first
+   captured 02-transit.png
+press rail: cycling
+   at http://127.0.0.1:8147/cycling.html?project=first
+   captured 03-cycling.png
+press rail: streets
+   at http://127.0.0.1:8147/map.html?project=first
+   captured 04-back-to-streets.png
+   at http://127.0.0.1:8147/map.html?project=first&view=1
+press rail: transit
+   at http://127.0.0.1:8147/transit.html?project=first&view=1
+   captured 05-view1-kept.png
+   at http://127.0.0.1:8147/cycling.html?project=first
+   at http://127.0.0.1:8147/cycling.html?project=first
+   captured 06-cycling-fr-dark.png
+   at http://127.0.0.1:8147/map.html?project=first
+press rail: transit
+   at http://127.0.0.1:8147/transit.html?project=first
+   captured 07-phone-390x844.png
+   at http://127.0.0.1:8147/map.html?project=first
+press rail: transit
+   at http://127.0.0.1:8147/transit.html?project=first
+   captured 08-phone-375x667.png

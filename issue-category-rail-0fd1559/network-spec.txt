@@ -1,0 +1,135 @@
+./scripts/build.sh
+INFO: Invocation ID: ba162bd4-d2c7-4b1a-8f3c-024b8ba3316d
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+WARNING: Build options --@@rules_rust+//rust/settings:codegen_units, --@@rules_rust+//rust/settings:extra_exec_rustc_flag, --@@rules_rust+//rust/settings:extra_rustc_flag, and 3 more have changed, discarding analysis cache (this can be expensive, see https://bazel.build/advanced/performance/iteration-speed).
+Analyzing: 2 targets (0 packages loaded, 0 targets configured)
+Analyzing: 2 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 2 targets (0 packages loaded, 2550 targets configured, 386 aspect applications).
+INFO: Found 2 targets...
+INFO: Elapsed time: 0.796s, Critical Path: 0.02s
+INFO: 9 processes: 706 action cache hit, 5 disk cache hit, 4 internal.
+INFO: Build completed successfully, 9 total actions
+node scripts/precompress.mjs web/pkg web/vendor
+web/pkg/cityloom_editor.js: 116377 B, br 15114 B, gzip 18083 B
+web/pkg/cityloom_editor_bg.wasm: 10376853 B, br 1852602 B, gzip 2807933 B
+web/pkg/cityloom_report_pdf.js: 8144 B, br 2062 B, gzip 2309 B
+web/pkg/cityloom_report_pdf_bg.wasm: 2254557 B, br 550374 B, gzip 752604 B
+web/vendor/maplibre-gl-shared.mjs: 0 B, br 1 B, gzip 20 B
+web/vendor/maplibre-gl-worker.mjs: 506836 B, br 119511 B, gzip 144194 B
+web/vendor/maplibre-gl.css: 71325 B, br 8274 B, gzip 10135 B
+web/vendor/maplibre-gl.mjs: 1040808 B, br 223907 B, gzip 270339 B
+14 compressed copies
+bazel build --config=erase //crates/cityloom_api:cityloom_api
+INFO: Invocation ID: 93ac0168-3616-4739-87db-216fb9e00ead
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+WARNING: Build options --@@rules_rust+//rust/settings:codegen_units, --@@rules_rust+//rust/settings:extra_exec_rustc_flag, --@@rules_rust+//rust/settings:extra_rustc_flag, and 3 more have changed, discarding analysis cache (this can be expensive, see https://bazel.build/advanced/performance/iteration-speed).
+Analyzing: target //crates/cityloom_api:cityloom_api (0 packages loaded, 0 targets configured)
+Analyzing: target //crates/cityloom_api:cityloom_api (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed target //crates/cityloom_api:cityloom_api (0 packages loaded, 2749 targets configured).
+INFO: Found 1 target...
+Target //crates/cityloom_api:cityloom_api up-to-date:
+  bazel-bin/crates/cityloom_api/cityloom_api
+INFO: Elapsed time: 1.182s, Critical Path: 0.09s
+INFO: 9 processes: 1133 action cache hit, 5 disk cache hit, 4 internal.
+INFO: Build completed successfully, 9 total actions
+./scripts/pin-server.sh
+INFO: Invocation ID: f8bd6211-c1cc-481f-b96a-edca679a5230
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: target //crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder (0 packages loaded, 0 targets configured)
+Analyzing: target //crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed target //crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder (0 packages loaded, 1 target configured).
+INFO: Found 1 target...
+Target //crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder up-to-date:
+  bazel-bin/crates/streets/cityloom_streetmodel_builder/cityloom_streetmodel_builder
+INFO: Elapsed time: 0.706s, Critical Path: 0.00s
+INFO: 1 process: 5 action cache hit, 1 internal.
+INFO: Build completed successfully, 1 total action
+INFO: Running command line: bazel-bin/crates/streets/cityloom_streetmodel_builder/cityloom_streetmodel_builder <args omitted>
+INFO: Invocation ID: 4f253331-083d-4ac9-b6dc-5378f1088300
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: target //crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder (0 packages loaded, 0 targets configured)
+Analyzing: target //crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed target //crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder (0 packages loaded, 0 targets configured).
+INFO: Found 1 target...
+Target //crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder up-to-date:
+  bazel-bin/crates/streets/cityloom_streetmodel_builder/cityloom_streetmodel_builder
+INFO: Elapsed time: 0.802s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+INFO: Running command line: bazel-bin/crates/streets/cityloom_streetmodel_builder/cityloom_streetmodel_builder <args omitted>
+INFO: Invocation ID: c7b4aafe-12ad-4225-94f2-c790eba12f96
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: target //crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder (0 packages loaded, 0 targets configured)
+Analyzing: target //crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed target //crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder (0 packages loaded, 0 targets configured).
+INFO: Found 1 target...
+Target //crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder up-to-date:
+  bazel-bin/crates/streets/cityloom_streetmodel_builder/cityloom_streetmodel_builder
+INFO: Elapsed time: 0.685s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+INFO: Running command line: bazel-bin/crates/streets/cityloom_streetmodel_builder/cityloom_streetmodel_builder <args omitted>
+INFO: Invocation ID: 177683a1-5440-496a-97d1-010751681599
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: target //crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder (0 packages loaded, 0 targets configured)
+Analyzing: target //crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed target //crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder (0 packages loaded, 0 targets configured).
+INFO: Found 1 target...
+Target //crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder up-to-date:
+  bazel-bin/crates/streets/cityloom_streetmodel_builder/cityloom_streetmodel_builder
+INFO: Elapsed time: 0.784s, Critical Path: 0.00s
+INFO: 1 process: 1 internal.
+INFO: Build completed successfully, 1 total action
+INFO: Running command line: bazel-bin/crates/streets/cityloom_streetmodel_builder/cityloom_streetmodel_builder <args omitted>
+
+Running 29 tests using 7 workers
+
+  ✓   4 [ui] › tests/network.spec.ts:98:3 › the network checks on the map page › are counted apart from the places' own checks (2.8s)
+  ✓   1 [ui] › tests/network.spec.ts:64:5 › the network checks on the map page › on cycling.html have a heading, a lead, a row with its count for each check, and each check a level (2.9s)
+  ✓   6 [ui] › tests/network.spec.ts:131:3 › the network checks on the map page › the places of a finding are a list of links that are apart from one another (2.9s)
+  ✓   3 [ui] › tests/network.spec.ts:64:5 › the network checks on the map page › on transit.html have a heading, a lead, a row with its count for each check, and each check a level (3.5s)
+  ✓   5 [ui] › tests/network.spec.ts:107:3 › the network checks on the map page › each finding says why it failed, and a place it names is shown in the details and opened from there (3.5s)
+  ✓  10 [ui] › tests/network.spec.ts:256:3 › the network checks on the map page › are worded in French when the page is (2.5s)
+  ✓   2 [ui] › tests/network.spec.ts:157:3 › the network checks on the map page › a finding goes when the street it concerns is edited, at the map's next load (5.5s)
+  ✓   8 [ui] › tests/network.spec.ts:187:3 › the network checks on the map page › a walking finding names the streets and junctions of its route, and one pressed is shown and opened (3.0s)
+  ✓   7 [ui] › tests/network.spec.ts:64:5 › the network checks on the map page › on map.html have a heading, a lead, a row with its count for each check, and each check a level (6.3s)
+  ✓  16 [ui] › tests/network.spec.ts:326:5 › the rail of the editor's categories › leads to transit.html when the project's area has no roads, which says so (493ms)
+  ✓  17 [ui] › tests/network.spec.ts:326:5 › the rail of the editor's categories › leads to cycling.html when the project's area has no roads, which says so (390ms)
+  ✓  14 [ui] › tests/network.spec.ts:312:5 › the rail of the editor's categories › keeps its names clear of the notes tab on cycling.html in a 320 px window (2.0s)
+  ✓  13 [ui] › tests/network.spec.ts:312:5 › the rail of the editor's categories › keeps its names clear of the notes tab on map.html in a 320 px window (2.1s)
+  ✓  15 [ui] › tests/network.spec.ts:312:5 › the rail of the editor's categories › keeps its names clear of the notes tab on transit.html in a 320 px window (1.7s)
+  ✓  18 [ui] › tests/network.spec.ts:350:7 › the rail of the editor's categories › covers neither the notes, the zoom buttons nor the attribution on map.html in a short 375x667 window (2.2s)
+  ✓  19 [ui] › tests/network.spec.ts:350:7 › the rail of the editor's categories › covers neither the notes, the zoom buttons nor the attribution on map.html in a tall 390x844 window (1.9s)
+  ✓  20 [ui] › tests/network.spec.ts:350:7 › the rail of the editor's categories › covers neither the notes, the zoom buttons nor the attribution on map.html in a tall 360x800 window (1.9s)
+  ✓  21 [ui] › tests/network.spec.ts:350:7 › the rail of the editor's categories › covers neither the notes, the zoom buttons nor the attribution on map.html in a tall 800x1000 window (2.3s)
+  ✓   9 [ui] › tests/network.spec.ts:203:3 › the network checks on the map page › a route cut off at a junction is a finding, and a fix on its street clears it and lowers the lead's count (7.7s)
+  ✓  11 [ui] › tests/network.spec.ts:291:5 › the rail of the editor's categories › leads from page to page in the project, read-only as it was, and marks the one shown (7.3s)
+  ✓  12 [ui] › tests/network.spec.ts:291:5 › the rail of the editor's categories › leads from page to page in the project, and marks the one shown (7.3s)
+  ✓  22 [ui] › tests/network.spec.ts:350:7 › the rail of the editor's categories › covers neither the notes, the zoom buttons nor the attribution on cycling.html in a short 375x667 window (1.8s)
+  ✓  24 [ui] › tests/network.spec.ts:350:7 › the rail of the editor's categories › covers neither the notes, the zoom buttons nor the attribution on cycling.html in a tall 360x800 window (1.9s)
+  ✓  23 [ui] › tests/network.spec.ts:350:7 › the rail of the editor's categories › covers neither the notes, the zoom buttons nor the attribution on cycling.html in a tall 390x844 window (1.9s)
+  ✓  25 [ui] › tests/network.spec.ts:350:7 › the rail of the editor's categories › covers neither the notes, the zoom buttons nor the attribution on cycling.html in a tall 800x1000 window (2.1s)
+  ✓  26 [ui] › tests/network.spec.ts:350:7 › the rail of the editor's categories › covers neither the notes, the zoom buttons nor the attribution on transit.html in a short 375x667 window (1.5s)
+  ✓  28 [ui] › tests/network.spec.ts:350:7 › the rail of the editor's categories › covers neither the notes, the zoom buttons nor the attribution on transit.html in a tall 360x800 window (1.5s)
+  ✓  27 [ui] › tests/network.spec.ts:350:7 › the rail of the editor's categories › covers neither the notes, the zoom buttons nor the attribution on transit.html in a tall 390x844 window (1.6s)
+  ✓  29 [ui] › tests/network.spec.ts:350:7 › the rail of the editor's categories › covers neither the notes, the zoom buttons nor the attribution on transit.html in a tall 800x1000 window (1.9s)
+
+  29 passed (14.9s)
