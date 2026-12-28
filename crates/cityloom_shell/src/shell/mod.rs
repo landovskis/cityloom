@@ -23,7 +23,7 @@ mod vm;
 use crate::shared::i18n::Resources;
 
 pub use ports::ShellPorts;
-pub use rail::{CategoryRail, RailItem};
+pub use rail::{CategoryRail, Leaving, RailItem};
 pub use view::{mount, mount_with_notes};
 pub use vm::NotesAtStart;
 pub use vm::{Bare, Target};

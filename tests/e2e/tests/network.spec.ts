@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, live, mapReady, test, transform } from "./fixtures";
+import { expect, live, mapReady, test, transform, streetSpots } from "./fixtures";
 
 // The network checks look across the whole city: a row for each in the city's level of the map's details, with its
 // count, leading to the check's own level, where its findings name the places they concern; a place pressed there is
@@ -321,6 +321,41 @@ test.describe("the rail of the editor's categories", () => {
       }
     });
   }
+
+  test("takes the selected streets, their review and the last change's Undo to the page it opens", async ({ page }) => {
+    await openMap(page);
+    const spot = (await streetSpots(page)).find((s) => s.editable)!;
+    await page.mouse.click(spot.x, spot.y);
+    await page.locator("#map-place-select").click();
+    await expect(page.locator("#selection-list .selection-item")).toHaveCount(1);
+    // by its name alone: what is said of its pieces changes with the change made to it
+    const listed = await page.locator("#selection-list .selection-item span").first().innerText();
+    const street = new RegExp(`^${listed.split(",")[0]},`);
+    await page.locator("#corridor-op").selectOption("pedestrian");
+    await page.locator("#corridor-review").click();
+    await expect(page.locator("#corridor-apply")).toBeVisible();
+
+    await railLink(page, "transit").click();
+    await checksShown(page, "transit.html");
+    await page.locator("#map-selection-row-slot button").click();
+    await expect(page.locator("#selection-list .selection-item span")).toHaveText([street]);
+    await expect(page.locator("#corridor-op")).toHaveValue("pedestrian");
+    await page.locator("#corridor-apply").click();
+    await expect(page.locator("#corridor-undo")).toBeVisible();
+
+    await railLink(page, "cycling").click();
+    await checksShown(page, "cycling.html");
+    await page.locator("#map-selection-row-slot button").click();
+    await expect(page.locator("#selection-list .selection-item span")).toHaveText([street]);
+    await page.locator("#corridor-undo").click();
+    await expect(page.locator("#corridor-undo")).toHaveCount(0);
+
+    // a reload is not a press on the rail
+    await page.reload();
+    await checksShown(page, "cycling.html");
+    await page.locator("#map-selection-row-slot button").click();
+    await expect(page.locator("#selection-list .selection-item")).toHaveCount(0);
+  });
 
   for (const file of ["transit.html", "cycling.html"]) {
     test(`leads to ${file} when the project's area has no roads, which says so`, async ({ page }) => {

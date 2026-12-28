@@ -15,9 +15,14 @@ pub struct RailItem {
     pub file: &'static str,
 }
 
+/// What the page does as a link of the rail is pressed, told the file it opens: the page keeps what the next one is
+/// to carry on with.
+pub type Leaving = Rc<dyn Fn(&'static str)>;
+
 /// The links are written bare: the shell's bind adds the project, and `view=1`, to every `a[href]`.
 #[component]
-pub fn CategoryRail(items: Vec<RailItem>, current: Category, i18n: Rc<I18n>) -> impl IntoView {
+pub fn CategoryRail(items: Vec<RailItem>, current: Category, i18n: Rc<I18n>, #[prop(optional)] leaving: Option<Leaving>) -> impl IntoView {
+    let leaving = StoredValue::new_local(leaving);
     let i18n = StoredValue::new_local(i18n);
     let tr = move |key: &'static str| i18n.with_value(|i| i.tr(key, &Args::new()));
     view! {
@@ -26,7 +31,11 @@ pub fn CategoryRail(items: Vec<RailItem>, current: Category, i18n: Rc<I18n>) -> 
                 .into_iter()
                 .map(|RailItem { category, file }| {
                     view! {
-                        <a href=file aria-current=(category == current).then_some("page") data-category=category.id()>
+                        <a href=file aria-current=(category == current).then_some("page") data-category=category.id() on:click=move |_| {
+                            if let Some(leaving) = leaving.get_value() {
+                                leaving(file);
+                            }
+                        }>
                             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
                                 <path d=icon(category) fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
                             </svg>

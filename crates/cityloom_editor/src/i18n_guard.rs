@@ -204,6 +204,7 @@ const MIGRATED: &[&str] = &[
     "project/loading.rs",
     "map/vm/mod.rs",
     "map/vm/areas.rs",
+    "map/vm/handover.rs",
     "map/view/areas_view.rs",
     "map/view/mod.rs",
     "map/vm/overlay.rs",

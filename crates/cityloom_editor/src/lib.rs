@@ -319,17 +319,31 @@ pub fn mount_map(canvas: shared::platform::MapCanvas) -> Option<MapPage> {
     let i18n = i18n_browser(&ports);
     let shell = shell_ports(i18n.clone());
     let (category, tools, rail) = map_page(&ports.page.path(), PLUGINS);
-    // Before the map is drawn, so that it measures the rail, and before the shell binds, which rewrites its links.
-    mount_rail(rail, category, i18n.clone());
-    Some(map::draw_page(ports, i18n, shell, Box::new(presentation_panel), tools))
+    // Before the map is drawn, so that it measures the rail, and before the shell binds, which rewrites its links. The
+    // map a press carries from is there by the time there is a press.
+    let drawn: std::rc::Rc<std::cell::OnceCell<shell::Leaving>> = std::rc::Rc::default();
+    let leaving = drawn.clone();
+    mount_rail(
+        rail,
+        category,
+        i18n.clone(),
+        std::rc::Rc::new(move |file| {
+            if let Some(leaving) = leaving.get() {
+                leaving(file);
+            }
+        }),
+    );
+    let page = map::draw_page(ports, i18n, shell, Box::new(presentation_panel), tools);
+    let _ = drawn.set(page.leaving());
+    Some(page)
 }
 
 /// Draws the rail of the editor's categories into the place each map page keeps for it.
-fn mount_rail(items: Vec<shell::RailItem>, current: Category, i18n: std::rc::Rc<shared::i18n::I18n>) {
+fn mount_rail(items: Vec<shell::RailItem>, current: Category, i18n: std::rc::Rc<shared::i18n::I18n>, leaving: shell::Leaving) {
     use wasm_bindgen::JsCast;
     let slot = leptos::prelude::document().get_element_by_id("rail-slot").expect("the page has no #rail-slot");
     leptos::mount::mount_to(slot.unchecked_into::<leptos::web_sys::HtmlElement>(), move || {
-        leptos::view! { <shell::CategoryRail items=items current=current i18n=i18n/> }
+        leptos::view! { <shell::CategoryRail items=items current=current i18n=i18n leaving=leaving/> }
     })
     .forget();
 }

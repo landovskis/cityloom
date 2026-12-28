@@ -127,7 +127,7 @@ fn every_word_of_the_category_pages_is_a_message_in_both_languages() {
 fn the_rail_is_in_the_page_before_the_map_is_drawn() {
     let src = include_str!("../lib.rs");
     let mount = &src[src.find("pub fn mount_map(").expect("the map's entry point")..];
-    let rail = mount.find("mount_rail(rail").expect("the rail is mounted");
+    let rail = mount.find("mount_rail(").expect("the rail is mounted");
     assert!(rail < mount.find("map::draw_page(").expect("the page is drawn"));
     for (name, page) in [("map", MAP), ("transit", TRANSIT), ("cycling", CYCLING)] {
         let slot = r#"</header>

@@ -38,6 +38,15 @@ pub type MakePanel = Box<dyn Fn(Ports, Rc<crate::shared::i18n::I18n>) -> Rc<dyn 
 #[wasm_bindgen]
 pub struct MapPage(Rc<vm::MapVm>, Rc<crate::shared::i18n::I18n>, ShellPorts, Option<MakePanel>);
 
+impl MapPage {
+    /// What a press on the category rail does with this map: it keeps the selection and the last change's Undo for
+    /// the page the rail opens.
+    pub fn leaving(&self) -> std::rc::Rc<dyn Fn(&'static str)> {
+        let vm = self.0.clone();
+        std::rc::Rc::new(move |file| vm.hand_over(file))
+    }
+}
+
 #[wasm_bindgen]
 impl MapPage {
     /// Binds the shell every page shares (settings menu, sidebars, notes tabs)
@@ -97,6 +106,7 @@ pub fn draw_page(ports: Ports, i18n: Rc<crate::shared::i18n::I18n>, shell: Shell
     // What `prepare_city` found, said then and shown here where the map has no roads to draw.
     vm.set_why_no_roads(crate::place::why_no_roads());
     vm.attach();
+    vm.take_over();
     let at =
         |id: &str| -> HtmlElement { leptos::prelude::document().get_element_by_id(id).unwrap_or_else(|| panic!("the page has no #{id}")).unchecked_into() };
     let mount = |id: &str, view: AnyView| {

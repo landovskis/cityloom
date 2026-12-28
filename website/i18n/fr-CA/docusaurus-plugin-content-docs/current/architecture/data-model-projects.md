@@ -119,6 +119,11 @@ l’en-tête de chaque page de l’application. Ce script lit aussi le thème et
 l’accueil de la page de la rue, avant que le module se charge. Les préférences restent sur chaque appareil : la
 synchronisation n’a aucun genre pour elles.
 
+Une clé vit dans le stockage de session de l’onglet, et non dans celui du navigateur : `cityloom-handover`, ce qu’un
+appui sur la barre des catégories apporte à la page de carte qu’il ouvre (le projet, les rues sélectionnées, le
+changement choisi ou à l’examen, et l’annulation du dernier changement). La page ouverte la retire en la lisant
+(`map/vm/handover.rs`).
+
 Quelques noms ressemblent à des clés et n’en sont pas :
 
 - `cityloom-design` est le `kind` d’une archive de conception (`archive/model.rs`).
