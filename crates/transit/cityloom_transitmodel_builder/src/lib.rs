@@ -199,6 +199,26 @@ mod tests {
     }
 
     #[test]
+    fn a_feed_without_its_agency_or_licence_is_not_read() {
+        let whole = serde_json::json!({ "id": "f-a", "url": "https://a.example/a.zip", "agency": "A", "licence": "CC BY 4.0", "licence_url": "https://a.example/licence" });
+        assert!(serde_json::from_value::<Feed>(whole.clone()).is_ok(), "no credit wording is asked of most feeds");
+        for missing in ["agency", "licence", "licence_url"] {
+            let mut feed = whole.clone();
+            feed.as_object_mut().unwrap().remove(missing);
+            assert!(serde_json::from_value::<Feed>(feed).is_err(), "a feed without its {missing}");
+        }
+    }
+
+    #[test]
+    fn every_chosen_feed_states_its_agency_and_licence() {
+        for f in feeds() {
+            assert!(!f.agency.trim().is_empty(), "{}", f.id);
+            assert!(!f.licence.trim().is_empty(), "{}", f.id);
+            assert!(f.licence_url.starts_with("https://") || f.licence_url.starts_with("http://"), "{}", f.id);
+        }
+    }
+
+    #[test]
     fn the_error_and_key_never_show_the_key() {
         let key = TransitKey::new("tl-secret-key-123".into());
         assert_eq!(key.expose(), "tl-secret-key-123");

@@ -104,7 +104,14 @@ async fn settle() {
 
 #[tokio::test(start_paused = true)]
 async fn the_refresh_task_waits_for_ready_then_runs_on_the_next_monday() {
-    let f = Feed { id: "f-test1".into(), url: "https://agency1.example/gtfs.zip".into() };
+    let f = Feed {
+        id: "f-test1".into(),
+        url: "https://agency1.example/gtfs.zip".into(),
+        agency: "Agency".into(),
+        licence: "CC BY 4.0".into(),
+        licence_url: "https://agency.example/licence".into(),
+        credit: None,
+    };
     let api = Arc::new(Recorded::default());
     let repo = Arc::new(Memory::default());
     let friday = datetime!(2026-12-25 12:00 UTC);
