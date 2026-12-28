@@ -134,5 +134,35 @@ npm.npm_translate_lock(
 )
 use_repo(npm, "npm")
 
+# The browser the tests run in: Chrome's headless shell, at the version the locked Playwright is made for
+# (//tests/e2e:chromium_guard holds the two together). To update it, change the version here and take each sha256 from
+# the archive: `curl -fsSL <url> | shasum -a 256`. Its system libraries are the machine's.
+CHROMIUM_VERSION = "161.0.8219.4"
+
+[
+    http_archive(
+        name = "chromium_headless_shell_" + platform,
+        build_file_content = """
+exports_files(["chrome-headless-shell"])
+
+filegroup(
+    name = "files",
+    srcs = glob(["**"]),
+    visibility = ["//visibility:public"],
+)
+""",
+        sha256 = sha256,
+        strip_prefix = "chrome-headless-shell-" + platform,
+        url = "https://cdn.playwright.dev/builds/cft/{0}/{1}/chrome-headless-shell-{1}.zip".format(
+            CHROMIUM_VERSION,
+            platform,
+        ),
+    )
+    for platform, sha256 in [
+        ("mac-arm64", "e83e1a940a6cda44cdc72a07c85da0452997723018761cf560de28cb7d3535c7"),
+        ("linux64", "5a72bbd73f9031eaca95a604d8e0c2a88286bf35109f2036928ca28c0152a430"),
+    ]
+]
+
 # The third-party crates.
 include("//third_party:crates.MODULE.bazel")

@@ -34,3 +34,19 @@ exports_files(
         ("x86_64-unknown-linux-musl", "x86_64", "linux"),
     ]
 ]
+
+# The browser tests' headless shell for this machine (MODULE.bazel): the program, and the files beside it that it loads.
+[
+    alias(
+        name = name,
+        actual = select({
+            "//bazel/triples:aarch64-apple-darwin": "@chromium_headless_shell_mac-arm64//:" + file,
+            "//bazel/triples:x86_64-unknown-linux-gnu": "@chromium_headless_shell_linux64//:" + file,
+        }),
+        visibility = ["//tests/e2e:__pkg__"],
+    )
+    for name, file in [
+        ("chromium_headless_shell", "chrome-headless-shell"),
+        ("chromium_headless_shell_files", "files"),
+    ]
+]
