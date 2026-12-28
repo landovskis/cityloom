@@ -299,6 +299,7 @@
         "crates/cityloom_junction/src/junction/model/claims.rs",
         "crates/cityloom_junction/src/junction/vm/claims.rs",
         "crates/cityloom_shared/src/shared/claims_page.rs",
+        "crates/cityloom_shared/src/shared/place_facts.rs",
         "crates/cityloom_editor/src/across/street_claims.rs",
         "crates/cityloom_editor/src/across/junction_claims.rs"
       ],

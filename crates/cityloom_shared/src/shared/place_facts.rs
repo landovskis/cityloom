@@ -1,0 +1,218 @@
+//! What a place's claims know of the buses that use it, and the port they read it through. A slice above `street` and
+//! `junction` fetches the facts, so it implements the port for them. Data only, no wording.
+
+use std::collections::BTreeSet;
+
+use serde::{Deserialize, Serialize};
+
+fn is_empty<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
+}
+
+/// A feed that facts come from: its id, the version that was read and the day it was fetched, `YYYY-MM-DD`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FeedDate {
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub feed: String,
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub version: String,
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub date: String,
+}
+
+/// A bus route that runs along a street.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlaceRoute {
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub id: String,
+    /// The number or letters riders know it by.
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub reference: String,
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub agency: String,
+    /// The feed's id; `None` for a route of OpenStreetMap.
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub feed: Option<String>,
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub forward: bool,
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub backward: bool,
+    /// Hundredths of buses per hour, forward then backward, in `Period::ALL` order.
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub hourly: Option<([u32; 6], [u32; 6])>,
+}
+
+/// A feed's stop on a street.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlaceStop {
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub feed: String,
+    /// Whether it is served travelling forward along the street.
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub forward: bool,
+    /// How far along the street it is, from `edge.from`.
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub along_mm: i32,
+    /// The ids of the feed's routes that serve it.
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub routes: Vec<String>,
+}
+
+/// What is known of the buses of a street.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StreetPlaceFacts {
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub sources: Vec<FeedDate>,
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub routes: Vec<PlaceRoute>,
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub stops: Vec<PlaceStop>,
+}
+
+/// A feed's route that arrives at a junction by one of its streets.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArmRoute {
+    /// The arriving street's key, as `city::keys` writes it.
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub from: String,
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub reference: String,
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub feed: String,
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub agency: String,
+}
+
+/// What is known of the buses of a junction.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JunctionPlaceFacts {
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub sources: Vec<FeedDate>,
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub routes: Vec<ArmRoute>,
+}
+
+/// The facts of one place, a street or a junction, as claims read them and a design keeps them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TransitCopy {
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub street: Option<StreetPlaceFacts>,
+    #[serde(default, skip_serializing_if = "is_empty")]
+    pub junction: Option<JunctionPlaceFacts>,
+}
+
+/// Where a place's current facts come from.
+pub trait PlaceTransit {
+    /// Tracked. `None` while facts are unavailable; empty facts where no route uses the place.
+    fn current(&self) -> Option<TransitCopy>;
+}
+
+/// For a place that has no way to get facts.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoTransit;
+
+impl PlaceTransit for NoTransit {
+    fn current(&self) -> Option<TransitCopy> {
+        None
+    }
+}
+
+impl TransitCopy {
+    /// Whether it says anything from a feed: it has some source and some route.
+    pub fn has_feed_figures(&self) -> bool {
+        self.street.as_ref().is_some_and(|s| !s.sources.is_empty() && !s.routes.is_empty())
+            || self.junction.as_ref().is_some_and(|j| !j.sources.is_empty() && !j.routes.is_empty())
+    }
+
+    /// Where the feeds or versions of `current` differ from these: the oldest date of these and of `current`, `None` for a
+    /// side with no feed. `None` where they are the same.
+    pub fn replaced_by(&self, current: &TransitCopy) -> Option<(Option<String>, Option<String>)> {
+        (self.versions() != current.versions()).then(|| (self.oldest_date(), current.oldest_date()))
+    }
+
+    fn sources(&self) -> impl Iterator<Item = &FeedDate> {
+        let street = self.street.iter().flat_map(|s| &s.sources);
+        street.chain(self.junction.iter().flat_map(|j| &j.sources))
+    }
+
+    fn versions(&self) -> BTreeSet<(&str, &str)> {
+        self.sources().map(|s| (s.feed.as_str(), s.version.as_str())).collect()
+    }
+
+    fn oldest_date(&self) -> Option<String> {
+        self.sources().map(|s| &s.date).min().cloned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn feed(feed: &str, version: &str, date: &str) -> FeedDate {
+        FeedDate { feed: feed.to_owned(), version: version.to_owned(), date: date.to_owned() }
+    }
+
+    fn street_copy(sources: Vec<FeedDate>) -> TransitCopy {
+        TransitCopy { street: Some(StreetPlaceFacts { sources, ..Default::default() }), junction: None }
+    }
+
+    #[test]
+    fn a_copy_with_no_route_has_no_feed_figures() {
+        let sources = vec![feed("f-a", "v1", "2026-10-01")];
+        assert!(!TransitCopy::default().has_feed_figures());
+        assert!(!street_copy(sources.clone()).has_feed_figures());
+        let routes_of_openstreetmap = StreetPlaceFacts { routes: vec![PlaceRoute::default()], ..Default::default() };
+        assert!(!TransitCopy { street: Some(routes_of_openstreetmap), junction: None }.has_feed_figures());
+
+        let street = StreetPlaceFacts { sources: sources.clone(), routes: vec![PlaceRoute::default()], ..Default::default() };
+        assert!(TransitCopy { street: Some(street), junction: None }.has_feed_figures());
+        let junction = JunctionPlaceFacts { sources, routes: vec![ArmRoute::default()] };
+        assert!(TransitCopy { street: None, junction: Some(junction) }.has_feed_figures());
+    }
+
+    #[test]
+    fn same_versions_in_another_order_are_not_replaced() {
+        let copy = street_copy(vec![feed("f-a", "v1", "2026-10-01"), feed("f-b", "v7", "2026-09-01")]);
+        // A version fetched again on another day is the same version.
+        let current = street_copy(vec![feed("f-b", "v7", "2026-12-01"), feed("f-a", "v1", "2026-12-02")]);
+        assert_eq!(copy.replaced_by(&current), None);
+        assert_eq!(TransitCopy::default().replaced_by(&TransitCopy::default()), None);
+    }
+
+    #[test]
+    fn a_new_version_a_new_feed_and_a_gone_feed_are_each_replaced() {
+        let a = feed("f-a", "v1", "2026-10-01");
+        let b = feed("f-b", "v7", "2026-09-01");
+        let copy = street_copy(vec![a.clone(), b.clone()]);
+        let old = Some("2026-09-01".to_owned());
+
+        let new_version = street_copy(vec![feed("f-a", "v2", "2026-12-01"), b.clone()]);
+        assert_eq!(copy.replaced_by(&new_version), Some((old.clone(), old.clone())));
+        let new_feed = street_copy(vec![a.clone(), b.clone(), feed("f-c", "v1", "2026-08-01")]);
+        assert_eq!(copy.replaced_by(&new_feed), Some((old.clone(), Some("2026-08-01".to_owned()))));
+        let gone_feed = street_copy(vec![a.clone()]);
+        assert_eq!(copy.replaced_by(&gone_feed), Some((old, Some("2026-10-01".to_owned()))));
+
+        let junction = JunctionPlaceFacts { sources: vec![a], ..Default::default() };
+        let copy = TransitCopy { street: None, junction: Some(junction) };
+        assert_eq!(copy.replaced_by(&TransitCopy::default()), Some((Some("2026-10-01".to_owned()), None)));
+    }
+
+    #[test]
+    fn empty_facts_serialise_as_an_empty_object() {
+        fn empty<T>()
+        where
+            T: Default + PartialEq + std::fmt::Debug + Serialize + serde::de::DeserializeOwned,
+        {
+            assert_eq!(serde_json::to_string(&T::default()).unwrap(), "{}");
+            assert_eq!(serde_json::from_str::<T>("{}").unwrap(), T::default());
+        }
+        empty::<FeedDate>();
+        empty::<PlaceRoute>();
+        empty::<PlaceStop>();
+        empty::<StreetPlaceFacts>();
+        empty::<ArmRoute>();
+        empty::<JunctionPlaceFacts>();
+        empty::<TransitCopy>();
+    }
+}

@@ -32,6 +32,7 @@ pub mod live;
 pub mod locked;
 pub mod offline;
 pub mod photo_plan;
+pub mod place_facts;
 pub mod platform;
 pub mod ports;
 pub mod project_id;
