@@ -1,0 +1,4 @@
+test tests::the_credits_page_names_transitland_and_each_chosen_feed ... FAILED
+thread 'tests::the_credits_page_names_transitland_and_each_chosen_feed' (37307274) panicked at crates/transit/cityloom_transitmodel_builder/src/lib.rs:253:9:
+the link Transitland's terms ask for
+test result: FAILED. 118 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
