@@ -168,7 +168,7 @@ jobs:
         with:
           image-tag: ${{ needs.images.outputs.tag }}
       - run: bazel build --config=erase //tests/e2e:ui //tests/e2e:integration //tests/e2e:e2e
-      # What holds the site and the runner themselves; `manual`, so no other job runs it.
+      # What holds the site, the runner and the pinned Chromium themselves, by name: the `manual` ones run nowhere else.
       - run: bazel test --config=erase --nocache_test_results //bazel:site_test //tests/e2e:bazel_run_test //tests/e2e:chromium_guard //tests/e2e:chromium_smoke
       # Time for Bazel to trim its disk cache (the action's user.bazelrc).
       - run: sleep 60
@@ -183,9 +183,11 @@ jobs:
   # so that the older ones do not push the other caches out of the 10 GB the repository has. The cache of a run's browser
   # build goes once its tiers passed (a failed tier keeps it, to be run again), and those of earlier runs with it. A
   # failure here only warns: the integrate agent takes a failed job of this workflow for a failed deploy.
+  # As soon as main's new cache is saved, so that the repository does not hold two of them beside the browser build's
+  # own while the tiers run: GitHub evicts past 10 GB.
   bazel-cache-prune:
     name: Remove older Bazel caches
-    needs: [rust, build, ui, integration, e2e]
+    needs: rust
     if: always()
     runs-on: ubuntu-26.04
     timeout-minutes: 5
@@ -201,6 +203,18 @@ jobs:
           warn() { echo "::warning::older Bazel caches were not removed"; }
           gh cache list --key bazel-v1- --ref refs/heads/main --sort created_at --order desc --limit 100 --json id,key \
             --jq 'group_by(.key | startswith("bazel-v1-runner-"))[] | .[1:][].id' | while read -r id; do gh cache delete "$id" || warn; done || warn
+
+  # The browser build's cache is for one run's tiers. A failed tier keeps this run's, to be run again; a later run
+  # removes it, after which "Re-run all jobs" still works.
+  bazel-run-prune:
+    name: Remove the browser build's caches
+    needs: [build, ui, integration, e2e]
+    if: always()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

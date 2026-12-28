@@ -178,7 +178,7 @@ jobs:
           [ "$UI" != true ] || set -- "$@" //tests/e2e:ui
           [ "$INTEGRATION" != true ] || set -- "$@" //tests/e2e:integration
           bazel test --keep_going --config=erase --//bazel:site_quick --test_arg=--grep=@smoke "$@"
-      # What holds the site and the runner themselves; `manual`, so no other job runs it.
+      # What holds the site, the runner and the pinned Chromium themselves, by name: the `manual` ones run nowhere else.
       - run: bazel test --config=erase --//bazel:site_quick //bazel:site_test //tests/e2e:bazel_run_test //tests/e2e:chromium_guard //tests/e2e:chromium_smoke
         if: success() || failure()
       - name: Keep the report and traces of a failed run

@@ -123,4 +123,5 @@ js_test(
     env = {
         "CHROMIUM": "$(rootpath //bazel:chromium_headless_shell)",
     },
+    tags = ["manual"],
 )

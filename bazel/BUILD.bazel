@@ -53,6 +53,8 @@ exports_files(
             "//bazel/triples:aarch64-apple-darwin": "@chromium_headless_shell_mac-arm64//:" + file,
             "//bazel/triples:x86_64-unknown-linux-gnu": "@chromium_headless_shell_linux64//:" + file,
         }),
+        # Only what asks for Chromium downloads it: a wildcard such as `//...` leaves these out.
+        tags = ["manual"],
         visibility = ["//tests/e2e:__pkg__"],
     )
     for name, file in [
