@@ -3,10 +3,10 @@
 
 use cityloom_streetsmodel::street::window_mask;
 
-use crate::shared::catalogue::kind_index;
+use crate::shared::catalogue::{KINDS, kind_index};
 use crate::shared::claims::{Claim, ClaimKey, ClaimKind, judged, listed, source_line};
-use crate::shared::place_facts::{Period, PlaceRoute, StreetPlaceFacts};
-use crate::street::model::{Arg, SLOT_MIN, Said, Segment, Street};
+use crate::shared::place_facts::{Period, PlaceRoute, PlaceStop, StreetPlaceFacts};
+use crate::street::model::{Arg, SLOT_MIN, Said, Segment, Stop, StopKind, Street, ZoneEnd};
 
 /// The quarter hours of each day of the week, Monday first, as bits.
 type Week = [u128; 7];
@@ -200,12 +200,103 @@ pub fn bus_lane(before: &Street, after: &Street, facts: &StreetPlaceFacts) -> Op
         }
         _ => said = Said::new("claim-bus-lane-differing").with("claim", Arg::Said(Box::new(said))),
     }
+    Some(transit_claim(ClaimKind::BusLane, said, &routes, facts))
+}
+
+/// The claim of `kind` saying `said` of `routes`, with the line that says where they come from.
+fn transit_claim(kind: ClaimKind, said: Said, routes: &[(&PlaceRoute, bool, bool)], facts: &StreetPlaceFacts) -> Claim {
     let feeds: Vec<&str> = routes.iter().filter_map(|(r, ..)| r.feed.as_deref()).collect();
     let agencies: Vec<String> = routes.iter().filter(|(r, ..)| r.feed.is_some()).map(|(r, ..)| r.agency.clone()).collect();
     let sources: Vec<_> = facts.sources.iter().filter(|s| feeds.contains(&s.feed.as_str())).cloned().collect();
-    let mut claim = judged(ClaimKey::of(ClaimKind::BusLane), said, Vec::new(), &[]);
+    let mut claim = judged(ClaimKey::of(kind), said, Vec::new(), &[]);
     claim.source = Some(source_line(&agencies, &sources));
-    Some(claim)
+    claim
+}
+
+/// How far from the middle of a design's stop the feed's stop it takes its routes from may be.
+const SAME_STOP_MM: i32 = 30_000;
+
+/// The claim of what the design's stops that are a bulb or an island, or have a shelter, are and which routes serve
+/// them. It says nothing of Before: an imported street has no stops, so what is there today is not known.
+pub fn bus_stops(after: &Street, facts: &StreetPlaceFacts) -> Option<Claim> {
+    let length = after.length_mm.filter(|&l| l > 0)?;
+    let mut routes = Vec::new();
+    let mut entries = Vec::new();
+    for stop in after.stops.iter().filter(|s| s.kind != StopKind::Curb || s.shelter) {
+        let Some((entry, served)) = stop_entry(after, stop, length, facts) else { continue };
+        entries.push(entry);
+        routes.extend(served);
+    }
+    let said = Said::new("claim-bus-stops").with("stops", Arg::Said(Box::new(listed(entries)?)));
+    Some(transit_claim(ClaimKind::BusStops, said, &routes, facts))
+}
+
+/// Whether the design has a lane a bus can use running `direction` on some stretch `stop` is on.
+fn design_runs(street: &Street, stop: &Stop, direction: usize, length: i32) -> bool {
+    let lane = |kind: usize| matches!(KINDS[kind].id, "bus" | "travel");
+    let runs = |own: Option<usize>| own.is_none_or(|d| d == direction);
+    let ends = street.zones.iter().skip(1).map(|z| z.from_mm).chain([length]);
+    let on: Vec<bool> = street.zones.iter().zip(ends).map(|(z, end)| z.from_mm < stop.to_mm() && stop.from_mm < end).collect();
+    // a street with no zones is its one section
+    let sections = street.sections().into_iter().enumerate().filter(|&(i, _)| on.is_empty() || on[i]);
+    let mut pieces = sections.flat_map(|(_, pieces)| pieces.iter());
+    pieces.any(|p| lane(p.kind) && runs(p.direction) || p.variants.iter().any(|v| lane(v.kind) && runs(v.direction)))
+}
+
+/// What is said of `stop`, and the routes it says, each with the direction counted; `None` where no feed stop near it
+/// gives it a route. A route is named where it runs the stop's way and leaves at some time, as far as is known.
+fn stop_entry<'a>(street: &Street, stop: &Stop, length: i32, facts: &'a StreetPlaceFacts) -> Option<(Said, Vec<(&'a PlaceRoute, bool, bool)>)> {
+    // the side traffic keeps to runs forward
+    let side = usize::from(stop.side != street.side);
+    let runs = |direction: usize| design_runs(street, stop, direction, length);
+    let direction = if runs(side) {
+        side
+    } else if runs(1 - side) && !facts.routes.iter().any(|r| serves(r, side, &Period::ALL)) {
+        // a one-way street, where a stop on either side is for the one way buses go
+        1 - side
+    } else {
+        return None;
+    };
+    let middle = stop.from_mm + stop.length_mm / 2;
+    // on the axis of the feed's stops, from `edge.from`
+    let at = match street.from_end {
+        ZoneEnd::First => middle,
+        ZoneEnd::Last => length - middle,
+    };
+    let feed_stop: &PlaceStop = facts
+        .stops
+        .iter()
+        .filter(|s| s.forward == (direction == 0) && s.along_mm.abs_diff(at) <= SAME_STOP_MM.unsigned_abs())
+        .min_by_key(|s| s.along_mm.abs_diff(at))?;
+    let routes: Vec<(&PlaceRoute, bool, bool)> = facts
+        .routes
+        .iter()
+        .filter(|r| r.feed.as_deref() == Some(feed_stop.feed.as_str()) && feed_stop.routes.contains(&r.id))
+        .filter(|r| !r.reference.trim().is_empty() && serves(r, direction, &Period::ALL))
+        .map(|r| (r, direction == 0, direction == 1))
+        .collect();
+    let (names, count) = route_names(&routes)?;
+    // as for a bus lane: no figure where a route has no timetable, or too few to make one bus an hour
+    let quoted = routes
+        .iter()
+        .all(|(r, ..)| r.hourly.is_some())
+        .then(|| busiest(&routes, &Period::ALL))
+        .flatten()
+        .map(|(period, hundredths)| (period, (hundredths + 50) / 100))
+        .filter(|&(_, buses)| buses > 0);
+    let served = match quoted {
+        Some((period, buses)) => Said::new("claim-stop-served").with("buses", Arg::Num(i64::from(buses))).with("period", Arg::Msg(period_key(period))),
+        None => Said::new("claim-stop-routes"),
+    }
+    .with("count", Arg::Num(count))
+    .with("routes", Arg::Said(Box::new(names)));
+    let key = match stop.kind {
+        StopKind::Bulb => "claim-stop-bulb",
+        StopKind::Island => "claim-stop-island",
+        StopKind::Curb => "claim-stop-shelter",
+    };
+    let said = Said::new(key).with("shelter", Arg::Num(i64::from(stop.shelter))).with("served", Arg::Said(Box::new(served)));
+    Some((said, routes))
 }
 
 /// How far apart two shares of a length may be and be the same one.
@@ -335,10 +426,10 @@ fn times_said(mask: u128) -> Option<Said> {
 mod tests {
     use super::*;
     use crate::shared::catalogue::{KINDS, Side};
-    use crate::shared::place_facts::FeedDate;
+    use crate::shared::place_facts::{FeedDate, PlaceStop};
     use crate::shared::testing::{en, fr};
     use crate::street::model::claims::claims;
-    use crate::street::model::{Editor, Speed, StreetExt, Variant, zoned};
+    use crate::street::model::{Editor, Speed, Stop, StopKind, StreetExt, Variant, ZoneEnd, zoned};
 
     const PEAK: usize = 0;
     const MIDDAY: usize = 1;
@@ -800,5 +891,187 @@ mod tests {
             ("Sunday", "dimanche"),
         ];
         assert_eq!(names, expected.map(|(en, fr)| (en.to_string(), fr.to_string())));
+    }
+
+    /// A 100 000 mm street like Sample Street 1 with `stops`, measured from its first end.
+    fn with_stops(mut street: Street, stops: Vec<Stop>) -> Street {
+        (street.length_mm, street.stops) = (Some(100_000), stops);
+        street
+    }
+
+    /// A 10 000 mm stop whose middle is `middle_mm` from the anchored end.
+    fn stop(side: Side, middle_mm: i32, kind: StopKind, shelter: bool) -> Stop {
+        Stop { side, from_mm: middle_mm - 5_000, length_mm: 10_000, kind, shelter, name: None }
+    }
+
+    fn feed_stop(forward: bool, along_mm: i32, routes: &[&str]) -> PlaceStop {
+        PlaceStop { feed: "f-a".to_string(), forward, along_mm, routes: routes.iter().map(|r| r.to_string()).collect() }
+    }
+
+    fn with_feed_stops(routes: Vec<PlaceRoute>, stops: Vec<PlaceStop>) -> StreetPlaceFacts {
+        StreetPlaceFacts { stops, ..facts(routes) }
+    }
+
+    /// Routes 24 and 80 forward and route 55 backward, with a stop each way at 20 000 mm from `edge.from`.
+    fn a_stop_each_way() -> StreetPlaceFacts {
+        let back = PlaceRoute { forward: false, backward: true, hourly: Some(([0; 6], per_period(&[(MIDDAY, 400)]))), ..route("55", &[]) };
+        let mut routes = two_routes().routes;
+        routes.push(back);
+        with_feed_stops(routes, vec![feed_stop(true, 20_000, &["24", "80"]), feed_stop(false, 20_000, &["55"])])
+    }
+
+    fn stops_words(after: &Street, facts: &StreetPlaceFacts) -> String {
+        en(&bus_stops(after, facts).expect("a bus stops claim").said)
+    }
+
+    #[test]
+    fn a_bulb_an_island_and_a_shelter_are_described() {
+        let after = with_stops(
+            sample(),
+            vec![
+                stop(Side::Right, 20_000, StopKind::Bulb, false),
+                stop(Side::Right, 40_000, StopKind::Island, false),
+                stop(Side::Right, 60_000, StopKind::Curb, true),
+            ],
+        );
+        let routes = two_routes().routes;
+        let there = with_feed_stops(routes, vec![feed_stop(true, 20_000, &["24", "80"]), feed_stop(true, 40_000, &["24"]), feed_stop(true, 60_000, &["80"])]);
+        let c = bus_stops(&after, &there).expect("a bus stops claim");
+        assert_eq!(c.key, ClaimKey::of(ClaimKind::BusStops));
+        assert!(c.rules.is_empty() && c.meets.is_none());
+        assert_eq!(
+            en(&c.said),
+            "Bus stops in the design: Curb extension (routes 24; 80, 24 buses per hour, weekday morning peak): the bus stops in its lane; Boarding island (route 24, 18 buses per hour, weekday morning peak): the bus stops in its lane; Stop with a shelter (route 80, 6 buses per hour, weekday morning peak)."
+        );
+        assert_eq!(
+            fr(&c.said),
+            "Arrêts d’autobus de l’aménagement\u{a0}: Avancée de trottoir (lignes 24; 80, 24 autobus par heure, pointe du matin en semaine)\u{a0}: l’autobus s’arrête dans sa voie; Îlot d’embarquement (ligne 24, 18 autobus par heure, pointe du matin en semaine)\u{a0}: l’autobus s’arrête dans sa voie; Arrêt avec abribus (ligne 80, 6 autobus par heure, pointe du matin en semaine)."
+        );
+        for word in ["new", "added", "moved", "no longer"] {
+            assert!(!en(&c.said).contains(word), "{word}");
+        }
+        assert_eq!(en(c.source.as_ref().unwrap()), "STM, schedule of 2026-12-21");
+    }
+
+    #[test]
+    fn a_sheltered_bulb_and_island_say_the_shelter() {
+        let after = with_stops(sample(), vec![stop(Side::Right, 20_000, StopKind::Bulb, true), stop(Side::Right, 40_000, StopKind::Island, true)]);
+        let there = with_feed_stops(two_routes().routes, vec![feed_stop(true, 30_000, &["80"])]);
+        let c = bus_stops(&after, &there).unwrap();
+        let served = "(route 80, 6 buses per hour, weekday morning peak): the bus stops in its lane";
+        assert_eq!(en(&c.said), format!("Bus stops in the design: Curb extension with a shelter {served}; Boarding island with a shelter {served}."));
+        let text = fr(&c.said);
+        assert!(text.contains("Avancée de trottoir avec abribus (") && text.contains("Îlot d’embarquement avec abribus ("), "{text}");
+    }
+
+    #[test]
+    fn a_plain_curb_stop_is_left_out() {
+        let plain = stop(Side::Right, 20_000, StopKind::Curb, false);
+        assert_eq!(bus_stops(&with_stops(sample(), vec![plain.clone()]), &a_stop_each_way()), None);
+        let text = stops_words(&with_stops(sample(), vec![plain, stop(Side::Left, 20_000, StopKind::Bulb, false)]), &a_stop_each_way());
+        assert!(text.starts_with("Bus stops in the design: Curb extension (route 55, 4 buses") && !text.contains("24"), "{text}");
+        assert_eq!(bus_stops(&sample(), &a_stop_each_way()), None, "no stops");
+    }
+
+    #[test]
+    fn a_stop_with_no_feed_stop_within_30_m_is_left_out() {
+        let after = with_stops(sample(), vec![stop(Side::Right, 20_000, StopKind::Bulb, false)]);
+        let at = |along_mm| with_feed_stops(two_routes().routes, vec![feed_stop(true, along_mm, &["24"])]);
+        assert!(bus_stops(&after, &at(50_000)).is_some());
+        assert_eq!(bus_stops(&after, &at(50_001)), None);
+        assert_eq!(bus_stops(&after, &facts(two_routes().routes)), None, "no feed stops");
+        let nearest = with_feed_stops(two_routes().routes, vec![feed_stop(true, 35_000, &["80"]), feed_stop(true, 18_000, &["24"])]);
+        assert!(stops_words(&after, &nearest).contains("(route 24, 18 buses"), "the nearest");
+        let mut unmeasured = after.clone();
+        unmeasured.length_mm = None;
+        assert_eq!(bus_stops(&unmeasured, &at(20_000)), None);
+    }
+
+    #[test]
+    fn a_side_maps_to_its_direction_in_both_traffic_sides() {
+        for (driving, forward_side, backward_side) in [(Side::Right, Side::Right, Side::Left), (Side::Left, Side::Left, Side::Right)] {
+            let at = |side| with_stops(Street::sample(0, driving), vec![stop(side, 20_000, StopKind::Bulb, false)]);
+            let text = stops_words(&at(forward_side), &a_stop_each_way());
+            assert!(text.contains("(routes 24; 80,"), "{driving:?} {text}");
+            let text = stops_words(&at(backward_side), &a_stop_each_way());
+            assert!(text.contains("(route 55,"), "{driving:?} {text}");
+        }
+    }
+
+    /// Sample Street 1 with every lane running forward.
+    fn one_way() -> Street {
+        let mut s = sample();
+        s.segments.iter_mut().filter(|p| p.direction.is_some()).for_each(|p| p.direction = Some(0));
+        s
+    }
+
+    #[test]
+    fn a_one_way_street_finds_the_stop_on_either_side() {
+        let there = with_feed_stops(two_routes().routes, vec![feed_stop(true, 20_000, &["24"])]);
+        for side in [Side::Left, Side::Right] {
+            let after = with_stops(one_way(), vec![stop(side, 20_000, StopKind::Bulb, false)]);
+            assert!(stops_words(&after, &there).contains("(route 24, 18 buses"), "{side:?}");
+        }
+    }
+
+    #[test]
+    fn a_two_way_street_never_takes_the_stop_across_it() {
+        // no route runs backward, but the design's left stop is for traffic going that way
+        let there = with_feed_stops(two_routes().routes, vec![feed_stop(true, 20_000, &["24"])]);
+        let left = with_stops(sample(), vec![stop(Side::Left, 20_000, StopKind::Bulb, false)]);
+        assert_eq!(bus_stops(&left, &there), None);
+        // a route runs backward today and the design runs no lane that way: neither direction's stop is the left one's
+        let left = with_stops(one_way(), vec![stop(Side::Left, 20_000, StopKind::Bulb, false)]);
+        assert_eq!(bus_stops(&left, &a_stop_each_way()), None);
+        // nor where the design has no lane for a bus at all
+        let mut none = sample();
+        none.segments.retain(|p| p.direction.is_none());
+        assert_eq!(bus_stops(&with_stops(none, vec![stop(Side::Left, 20_000, StopKind::Bulb, false)]), &there), None);
+    }
+
+    #[test]
+    fn a_stops_lane_is_read_from_the_stretch_it_is_on() {
+        // two-way for the first half, one-way forward for the second
+        let mut after = zoned(sample(), &[0, 50_000], 100_000);
+        after.zones[1].segments = Some(one_way().segments);
+        let there = with_feed_stops(two_routes().routes, vec![feed_stop(true, 20_000, &["24"]), feed_stop(true, 80_000, &["80"])]);
+        after.stops = vec![stop(Side::Left, 20_000, StopKind::Bulb, false), stop(Side::Left, 80_000, StopKind::Bulb, false)];
+        let text = stops_words(&after, &there);
+        assert!(text.contains("route 80") && !text.contains("route 24"), "{text}");
+    }
+
+    #[test]
+    fn a_street_measured_from_its_last_end_is_matched() {
+        let mut after = with_stops(sample(), vec![stop(Side::Right, 80_000, StopKind::Bulb, false)]);
+        after.from_end = ZoneEnd::Last;
+        let at = |along_mm| with_feed_stops(two_routes().routes, vec![feed_stop(true, along_mm, &["24"])]);
+        assert!(bus_stops(&after, &at(20_000)).is_some());
+        assert!(bus_stops(&after, &at(50_000)).is_some());
+        assert_eq!(bus_stops(&after, &at(80_000)), None);
+    }
+
+    #[test]
+    fn a_stops_routes_are_those_that_leave_its_way_and_a_figure_needs_every_timetable() {
+        let after = with_stops(sample(), vec![stop(Side::Right, 20_000, StopKind::Bulb, false)]);
+        let at = |routes, ids: &[&str]| with_feed_stops(routes, vec![feed_stop(true, 20_000, ids)]);
+        let unscheduled = PlaceRoute { hourly: None, ..route("80", &[]) };
+        let text = stops_words(&after, &at(vec![route("24", &[(PEAK, 600)]), unscheduled], &["24", "80"]));
+        assert_eq!(text, "Bus stops in the design: Curb extension (routes 24; 80): the bus stops in its lane.");
+        let text = stops_words(&after, &at(vec![route("24", &[(PEAK, 33)])], &["24"]));
+        assert!(text.contains("(route 24):"), "{text}");
+        let idle = at(vec![route("24", &[]), route(" ", &[(PEAK, 600)])], &["24", " "]);
+        assert_eq!(bus_stops(&after, &idle), None, "no departures, and no number");
+        let other = PlaceRoute { feed: Some("f-b".to_string()), ..route("24", &[(PEAK, 600)]) };
+        assert_eq!(bus_stops(&after, &at(vec![other], &["24"])), None, "another feed's route of the same id");
+    }
+
+    #[test]
+    fn the_stops_claim_is_offered_with_the_transit_claims() {
+        let before = sample();
+        let after = with_stops(with_lane(0), vec![stop(Side::Right, 20_000, StopKind::Bulb, false)]);
+        let view = |s: &Street| Editor::from_street(&before, s, 0).view();
+        let offered = claims(&view(&before), &before, &view(&after), &after, Some(&a_stop_each_way()));
+        let kinds: Vec<ClaimKind> = offered.iter().map(|c| c.key.kind).collect();
+        assert_eq!(kinds[..2], [ClaimKind::BusLane, ClaimKind::BusStops]);
     }
 }

@@ -6,7 +6,7 @@
 use crate::shared::catalogue::{KINDS, Mode};
 use crate::shared::claims::{CheckRead, Claim, ClaimKey, ClaimKind, judged, listed};
 use crate::shared::place_facts::StreetPlaceFacts;
-use crate::street::model::transit_claims::bus_lane;
+use crate::street::model::transit_claims::{bus_lane, bus_stops};
 use crate::street::model::{Arg, CalmingKind, CalmingKindExt, GreenKind, Said, SegView, Street, View};
 
 /// The raised elements in the order a claim lists them.
@@ -19,6 +19,7 @@ pub fn claims(before: &View, before_street: &Street, after: &View, after_street:
     let claim = |kind: ClaimKind, said: Said, rules: Vec<&'static str>| judged(ClaimKey::of(kind), said, rules, &checks);
     let mut out = Vec::new();
     out.extend(transit.and_then(|facts| bus_lane(before_street, after_street, facts)));
+    out.extend(transit.and_then(|facts| bus_stops(after_street, facts)));
     // the street's own limit: a stretch's own is no claim of the whole street
     if before.street_speed_kmh != after.street_speed_kmh {
         let said = Said::new("claim-speed").with("before", speed(before.street_speed_kmh)).with("after", speed(after.street_speed_kmh));

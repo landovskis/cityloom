@@ -923,6 +923,24 @@ claim-bus-lane-hours = { $claim } Heures de la voie : { $hours }.
 claim-bus-lane-part-hours = { $claim } Une partie de la voie n’est en service que : { $hours }.
 claim-bus-lane-differing = { $claim } Des parties de la voie sont en service à des heures différentes.
 claim-route-agency = { $reference } ({ $agency })
+claim-bus-stops = Arrêts d’autobus de l’aménagement : { $stops }.
+claim-stop-bulb = { $shelter ->
+    [1] Avancée de trottoir avec abribus
+   *[other] Avancée de trottoir
+} ({ $served }) : l’autobus s’arrête dans sa voie
+claim-stop-island = { $shelter ->
+    [1] Îlot d’embarquement avec abribus
+   *[other] Îlot d’embarquement
+} ({ $served }) : l’autobus s’arrête dans sa voie
+claim-stop-shelter = Arrêt avec abribus ({ $served })
+claim-stop-served = { $count ->
+    [one] ligne
+   *[other] lignes
+} { $routes }, { $buses } autobus par heure, { $period }
+claim-stop-routes = { $count ->
+    [one] ligne
+   *[other] lignes
+} { $routes }
 claim-hours-range = { $from }–{ $to }
 claim-hours-all-day = toute la journée
 claim-hours-days = { $days } { $hours }
