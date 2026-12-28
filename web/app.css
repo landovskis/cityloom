@@ -1499,7 +1499,9 @@ fieldset.choice-switch {
   .search-slot {
     grid-row: 3;
   }
-  .site-nav {
+  /* Named in full: it must beat the pages' own `.site-header .site-nav` rows (home.css, compare.css, timeline.css),
+     which would share the buttons' row, and leave out the Credits page's `.top-end.site-nav`, which takes it. */
+  .site-header nav.site-nav {
     grid-row: 4;
   }
   .account:first-child,
