@@ -73,8 +73,8 @@ d’autobus d’OpenStreetMap et tous les horaires chargés.
   depuis ses jonctions, ne donne aucune direction par elle-même. Quand ses deux jonctions sont à 15 m ou moins, un même
   carrefour scindé en deux, elle prend la direction de la rue suivante que parcourt la ligne; un virage à travers elle
   est donc indiqué à la première d’entre elles. Quand elles sont plus éloignées, sa direction va de la fin de la
-  dernière rue avec un tracé qui la précède au début de la suivante. Les renseignements de l’éditeur sont joints de la
-  même façon : le virage n’écarte pas une branche de moins de 5 m.
+  dernière rue avec un tracé qui la précède au début de la suivante. L’éditeur, qui joint ces renseignements à ses rues, ne laisse pas non plus le virage écarter une branche de moins de 5 m
+  lorsqu’aucune paire ne convient.
 - **OpenStreetMap.** Une rue ou une jonction sans ligne venant d’un flux reçoit les trajets d’autobus qu’OpenStreetMap y
   indique, sans fréquence ni temps de parcours.
 

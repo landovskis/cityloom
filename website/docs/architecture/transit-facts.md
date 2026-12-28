@@ -65,7 +65,7 @@ routes and every loaded schedule.
   from its junctions, gives no direction of its own. Where its two junctions are within 15 m, one crossing split in two,
   it takes the direction of the next street the route runs, so a turn across it is told at the first of them. Where they
   are farther apart, its direction is that from where the last street with a line before it ends to where the next one
-  starts. The editor, joining the facts to its roads, likewise does not let the turn rule out an arm under 5 m.
+  starts. When the editor joins the facts to its roads and no pair of arms makes the turn, it likewise does not let the turn rule out an arm under 5 m.
 - **OpenStreetMap.** A street or junction with no route from a feed gets the bus routes OpenStreetMap maps there, with
   no frequency and no travel time.
 
