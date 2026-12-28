@@ -63,7 +63,11 @@ scenario-gone = That scenario is no longer here: it was deleted elsewhere. Now s
 scenario-gone-edit = That scenario is no longer here: it was deleted elsewhere, so your last change to it was not kept. Now showing the baseline.
 claim-text = { $text }
 claim-list-more = { $first }; { $rest }
+claim-route-agency = { $reference } ({ $agency })
 claim-meets = { $claim } Meets { $sources }.
+claim-source-feed = { $agencies }, schedule of { $date }
+claim-source-date = Schedule of { $date }
+claim-source-osm = Routes from OpenStreetMap
 claim-note-too-long = Your own words can be at most { $max } characters long.
 claims-heading = Headline numbers
 claims-chosen = Shown for this design
@@ -90,6 +94,12 @@ claims-back = { $count ->
     [one] A hidden claim holds again and is shown.
    *[other] { $count } hidden claims hold again and are shown.
 }
+claims-replaced-both = The schedule has been replaced. These figures use the schedule of { $old }; the current one is of { $new }.
+claims-replaced-added = A schedule of { $new } has been added since these figures were kept.
+claims-replaced-gone = The schedule has been replaced. The schedule of { $old }, which these figures use, is no longer current.
+claims-replaced = The schedule has been replaced since these figures were kept.
+claims-update = Update figures
+claims-updated = The figures have been updated.
 claims-told-chosen = Chosen: { $claim }
 claims-told-dropped = Dropped: { $claim }
 claims-moved = { $claim }: now { $position } of { $count }.

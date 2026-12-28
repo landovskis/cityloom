@@ -4,20 +4,27 @@
 //! order a council hears them (most telling first), the claim itself as data (a `Said`, never words), when a claim may
 //! name the standard it meets, and which claims a place shows given the advocate's choice. No wording here.
 
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 
 use crate::shared::i18n::I18n;
+use crate::shared::place_facts::{FeedDate, TransitCopy};
 use crate::shared::said::{Arg, Said};
 use crate::shared::sources::{Confidence, FIGURES, Figure, cite_in, verified_sources};
 use crate::shared::units::Units;
 
 /// What a claim is about. The order of declaration is the order claims are offered in, most telling first, decided
-/// with a school-crossing proposal in mind: the street's, then the junction's.
+/// with a school-crossing proposal in mind: the transit claims of either page first, then the street's, then the
+/// junction's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ClaimKind {
+    BusLane,
+    BusStops,
+    SignalPriority,
+    QueueJump,
     Speed,
     Raised,
     Walking,
@@ -75,6 +82,8 @@ pub struct Claim {
     pub said: Said,
     pub rules: Vec<&'static str>,
     pub meets: Option<Meets>,
+    /// Where the figures come from, said in a line under the claim (`source_line`); only a transit claim has one.
+    pub source: Option<Said>,
 }
 
 /// One claim the advocate chose, with a line of their own words (empty for none). The words are kept as typed.
@@ -86,19 +95,24 @@ pub struct Chosen {
 }
 
 /// The claims the advocate chose for one design, in their order. A chosen claim that no longer holds stays here,
-/// hidden, and comes back in its place once it holds again. Read from saved data, a choice keeps each key once (the
+/// hidden, and comes back in its place once it holds again. The choice also keeps the design's copy of the transit
+/// figures, where one was made. Read from saved data, a choice keeps each key once (the
 /// first), at most `MAX_CHOSEN` keys, and each line of words trimmed and cut at `MAX_NOTE_CHARS`, as `set_note` would
 /// have kept it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "Loaded")]
 pub struct Choice {
     pub chosen: Vec<Chosen>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transit: Option<TransitCopy>,
 }
 
 /// A choice as saved, before it is settled.
 #[derive(Deserialize)]
 struct Loaded {
     chosen: Vec<Chosen>,
+    #[serde(default)]
+    transit: Option<TransitCopy>,
 }
 
 impl From<Loaded> for Choice {
@@ -111,7 +125,7 @@ impl From<Loaded> for Choice {
             .take(MAX_CHOSEN)
             .map(|c| Chosen { key: c.key, note: c.note.trim().chars().take(MAX_NOTE_CHARS).collect::<String>().trim_end().to_string() })
             .collect();
-        Choice { chosen }
+        Choice { chosen, transit: loaded.transit }
     }
 }
 
@@ -166,6 +180,15 @@ pub trait ClaimsHost {
     fn set_note(&self, key: ClaimKey, text: &str) -> bool;
     /// Tracked: why the words last typed for `key` were refused, until words are taken for it or the choice is reloaded.
     fn note_refused(&self, key: ClaimKey) -> Option<Said>;
+    /// Tracked: where the design keeps timetable figures and the schedule they came from has been replaced, the oldest
+    /// date only they have, then the oldest only the current facts have (`TransitCopy::replaced_by`). `None` while
+    /// facts are unavailable.
+    fn replaced(&self) -> Option<(Option<String>, Option<String>)>;
+    /// Takes the current figures in place of the ones kept, where they were replaced. Whether they were taken.
+    fn update_figures(&self) -> bool;
+    /// Tracked: for the view to call whenever the facts change, so that the claims they hide or bring back are not
+    /// said as an edit's doing.
+    fn follow_facts(&self);
 }
 
 /// What a place shows of `offered` (in the fixed order) given the advocate's `choice`; `None`, never chosen, chooses
@@ -200,7 +223,7 @@ pub(crate) fn judged_in(figures: &[Figure], key: ClaimKey, said: Said, rules: Ve
     let passing: Vec<(&'static str, bool)> = after.iter().map(|&(id, ok, _)| (id, ok)).collect();
     let overridden: Vec<&'static str> = after.iter().filter(|(id, ..)| rules.contains(id)).flat_map(|(_, _, f)| f.iter().copied()).collect();
     let meets = meets_in(figures, &rules, &passing, &overridden);
-    Claim { key, said, rules, meets }
+    Claim { key, said, rules, meets, source: None }
 }
 
 /// The standard the claim resting on `rules` meets, read against `figures`: `after` holds each check of After by id
@@ -235,6 +258,48 @@ pub fn listed(items: Vec<Said>) -> Option<Said> {
     items.into_iter().rev().reduce(|rest, first| Said::new("claim-list-more").with("first", Arg::Said(Box::new(first))).with("rest", Arg::Said(Box::new(rest))))
 }
 
+/// How `routes`, each a number and its agency, are named, one for each number of an agency: with the agency where the
+/// number is under more than one among `among`, all the routes the claim says.
+pub fn route_names(routes: &[(&str, &str)], among: &[(&str, &str)]) -> Vec<Said> {
+    let mut each: Vec<(&str, &str)> = Vec::new();
+    for &(reference, agency) in routes {
+        let one = (reference.trim(), agency.trim());
+        if !each.contains(&one) {
+            each.push(one);
+        }
+    }
+    let text = |text: &str| Arg::Text(text.to_string());
+    let shared = |reference: &str, agency: &str| among.iter().any(|&(r, a)| r.trim() == reference && a.trim() != agency);
+    each.into_iter()
+        .map(|(reference, agency)| {
+            if !agency.is_empty() && shared(reference, agency) {
+                Said::new("claim-route-agency").with("reference", text(reference)).with("agency", text(agency))
+            } else {
+                Said::new("claim-text").with("text", text(reference))
+            }
+        })
+        .collect()
+}
+
+/// The line under a transit claim: "STM, schedule of 2026-12-21", each agency and date once and in order, blank ones
+/// left out; "Schedule of 2026-12-21" where no agency has a name; "Routes from OpenStreetMap" where the claim rests on
+/// no feed.
+pub fn source_line(agencies: &[String], sources: &[FeedDate]) -> Said {
+    fn each_once<'a>(texts: impl Iterator<Item = &'a String>) -> Option<Arg> {
+        let texts: BTreeSet<&str> = texts.map(|t| t.trim()).filter(|t| !t.is_empty()).collect();
+        let texts = texts.into_iter().map(|t| Said::new("claim-text").with("text", Arg::Text(t.to_string()))).collect();
+        listed(texts).map(|said| Arg::Said(Box::new(said)))
+    }
+    if sources.is_empty() {
+        return Said::new("claim-source-osm");
+    }
+    let date = each_once(sources.iter().map(|s| &s.date)).unwrap_or_else(|| Arg::Text(String::new()));
+    match each_once(agencies.iter()) {
+        Some(agencies) => Said::new("claim-source-feed").with("agencies", agencies).with("date", date),
+        None => Said::new("claim-source-date").with("date", date),
+    }
+}
+
 /// What a claim says, with the standard it meets where it names one.
 pub fn with_meets(claim: &Claim) -> Said {
     let titles = claim.meets.as_ref().map(|m| m.sources.iter().map(|t| Said::new("claim-text").with("text", Arg::Text(t.to_string()))).collect());
@@ -249,7 +314,7 @@ impl Choice {
     pub fn from_shown(shown: &Shown) -> Choice {
         let chosen = shown.chosen.iter().map(|(c, note)| Chosen { key: c.key, note: note.clone() });
         let hidden = shown.hidden.iter().map(|key| Chosen { key: *key, note: String::new() });
-        Choice { chosen: chosen.chain(hidden).collect() }
+        Choice { chosen: chosen.chain(hidden).collect(), transit: None }
     }
 
     /// Chooses `key`, last. Whether it was not chosen already.
@@ -307,11 +372,73 @@ mod tests {
     use super::*;
 
     #[test]
+    fn transit_kinds_are_offered_before_the_speed_limit() {
+        use ClaimKind::*;
+        assert!(BusLane < BusStops && BusStops < SignalPriority && SignalPriority < QueueJump && QueueJump < Speed);
+        let ids = [BusLane, BusStops, SignalPriority, QueueJump].map(|k| ClaimKey::of(k).id());
+        assert_eq!(ids, ["bus-lane", "bus-stops", "signal-priority", "queue-jump"]);
+    }
+
+    fn a_copy() -> TransitCopy {
+        let sources = vec![feed("f-a", "2026-12-21")];
+        TransitCopy { street: Some(StreetPlaceFacts { sources, ..Default::default() }), junction: None }
+    }
+
+    fn feed(feed: &str, date: &str) -> FeedDate {
+        FeedDate { feed: feed.to_owned(), version: "v1".to_owned(), date: date.to_owned() }
+    }
+
+    #[test]
+    fn a_choice_without_a_copy_is_written_as_before() {
+        let choice = pick(&[(key(Speed), "")]);
+        assert_eq!(serde_json::to_string(&choice).unwrap(), r#"{"chosen":[{"key":{"kind":"speed"}}]}"#);
+    }
+
+    #[test]
+    fn a_copy_survives_loading() {
+        let choice = Choice { transit: Some(a_copy()), ..pick(&[(key(BusLane), "")]) };
+        let json = serde_json::to_string(&choice).unwrap();
+        assert_eq!(json, r#"{"chosen":[{"key":{"kind":"bus-lane"}}],"transit":{"street":{"sources":[{"feed":"f-a","version":"v1","date":"2026-12-21"}]}}}"#);
+        assert_eq!(serde_json::from_str::<Choice>(&json).unwrap(), choice);
+    }
+
+    #[test]
+    fn source_line_names_each_agency_once() {
+        let agencies = ["STM", "RTL", "STM"].map(String::from);
+        let line = source_line(&agencies, &[feed("f-a", "2026-12-21")]);
+        assert_eq!(en(&line), "RTL; STM, schedule of 2026-12-21");
+        assert_eq!(fr(&line), "RTL; STM, horaire du 2026-12-21");
+
+        // Each date once, in order.
+        let sources = [feed("f-a", "2026-12-21"), feed("f-b", "2026-11-02"), feed("f-c", "2026-12-21")];
+        assert_eq!(en(&source_line(&agencies, &sources)), "RTL; STM, schedule of 2026-11-02; 2026-12-21");
+
+        // Blank names and dates are left out; a feed with no named agency is still a schedule, not OpenStreetMap.
+        let sources = [feed("f-a", "2026-12-21"), feed("f-b", "  ")];
+        for blank in [&[][..], &[""][..], &["  "][..]] {
+            let line = source_line(&blank.iter().map(|a| a.to_string()).collect::<Vec<_>>(), &sources);
+            assert_eq!(en(&line), "Schedule of 2026-12-21", "{blank:?}");
+            assert_eq!(fr(&line), "Horaire du 2026-12-21", "{blank:?}");
+        }
+        let line = source_line(&["", "STM", " STM "].map(String::from), &sources);
+        assert_eq!(en(&line), "STM, schedule of 2026-12-21");
+        assert_eq!(fr(&line), "STM, horaire du 2026-12-21");
+
+        let osm = source_line(&[], &[]);
+        assert_eq!(en(&osm), "Routes from OpenStreetMap");
+        assert_eq!(fr(&osm), "Lignes tirées d’OpenStreetMap");
+    }
+
+    #[test]
     fn a_claim_key_names_an_element_by_its_kind_and_arm() {
         assert_eq!(ClaimKey::of(ClaimKind::LongestStage).id(), "longest-stage");
         assert_eq!(ClaimKey::of(ClaimKind::CrossingsAdded).id(), "crossings-added");
         assert_eq!(ClaimKey { kind: ClaimKind::Crossing, arm: Some(4) }.id(), "crossing-4");
         let all = [
+            ClaimKind::BusLane,
+            ClaimKind::BusStops,
+            ClaimKind::SignalPriority,
+            ClaimKind::QueueJump,
             ClaimKind::Speed,
             ClaimKind::Raised,
             ClaimKind::Walking,
@@ -330,11 +457,12 @@ mod tests {
         assert_eq!(ids.len(), all.len(), "{ids:?}");
         assert!(ids.iter().all(|id| !id.is_empty() && id.chars().all(|c| c.is_ascii_lowercase() || c == '-')), "{ids:?}");
     }
+    use crate::shared::place_facts::{FeedDate, StreetPlaceFacts, TransitCopy};
     use crate::shared::sources::{Day, Place, Value, Verification};
     use crate::shared::testing::{en, fr};
 
     fn claim(kind: ClaimKind, arm: Option<u32>) -> Claim {
-        Claim { key: ClaimKey { kind, arm }, said: Said::new("claim-test"), rules: Vec::new(), meets: None }
+        Claim { key: ClaimKey { kind, arm }, said: Said::new("claim-test"), rules: Vec::new(), meets: None, source: None }
     }
 
     fn key(kind: ClaimKind) -> ClaimKey {
@@ -346,7 +474,7 @@ mod tests {
     }
 
     fn pick(items: &[(ClaimKey, &str)]) -> Choice {
-        Choice { chosen: items.iter().map(|(key, note)| Chosen { key: *key, note: note.to_string() }).collect() }
+        Choice { chosen: items.iter().map(|(key, note)| Chosen { key: *key, note: note.to_string() }).collect(), transit: None }
     }
 
     use ClaimKind::*;

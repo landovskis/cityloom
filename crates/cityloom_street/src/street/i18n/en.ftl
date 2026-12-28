@@ -902,6 +902,58 @@ src-figure-taper-added-over = Taper ratio of an added lane, over 60 km/h
 src-figure-taper-bike = Taper ratio of a bike lane
 src-figure-refuge-road = Narrowest roadway that can have a refuge island
 src-figure-junction-ramp = Ramp of a raised crossing at a junction
+claim-bus-lane = Bus lane: { $count ->
+    [one] route
+   *[other] routes
+} { $routes }, { $buses } { $buses ->
+    [one] bus
+   *[other] buses
+} per hour ({ $period }). { $directions ->
+    [one] Street length with a bus lane in the direction gaining one
+   *[other] Street length with a bus lane, both directions together
+}: { $before_pct } % before, { $after_pct } % after.
+claim-bus-lane-no-timetable = Bus lane: { $count ->
+    [one] route
+   *[other] routes
+} { $routes }. { $directions ->
+    [one] Street length with a bus lane in the direction gaining one
+   *[other] Street length with a bus lane, both directions together
+}: { $before_pct } % before, { $after_pct } % after.
+claim-bus-lane-hours = { $claim } The lane operates { $hours }.
+claim-bus-lane-part-hours = { $claim } Part of the lane operates only { $hours }.
+claim-bus-lane-differing = { $claim } Parts of the lane operate at different times.
+claim-bus-stops = Stops with an extension, island or shelter: { $stops }.
+claim-stop-bulb = { $shelter ->
+    [1] Curb extension with a shelter
+   *[other] Curb extension
+} ({ $served }): the bus stops in its lane
+claim-stop-island = { $shelter ->
+    [1] Boarding island with a shelter
+   *[other] Boarding island
+} ({ $served }): the bus stops in its lane
+claim-stop-shelter = Stop with a shelter ({ $served })
+claim-stop-served = { $count ->
+    [one] route
+   *[other] routes
+} { $routes }, { $buses } { $buses ->
+    [one] bus
+   *[other] buses
+} per hour, { $period }
+claim-stop-routes = { $count ->
+    [one] route
+   *[other] routes
+} { $routes }
+claim-hours-range = { $from }–{ $to }
+claim-hours-all-day = all day
+claim-hours-days = { $days } { $hours }
+claim-hours-more = { $first }, { $rest }
+claim-days-range = { $from }-{ $to }
+claim-period-weekday-morning-peak = weekday morning peak
+claim-period-weekday-midday = weekday midday
+claim-period-weekday-evening-peak = weekday evening peak
+claim-period-weekday-evening = weekday evening
+claim-period-saturday = Saturday
+claim-period-sunday = Sunday
 claim-speed = Speed limit goes from { $before } to { $after }.
 claim-no-limit = no limit
 claim-raised = Raised elements: { $changes }.

@@ -254,6 +254,25 @@ test.describe("the city map", () => {
     expect(remove.x, "beside the name").toBeGreaterThan(name.x + name.width - 1);
   });
 
+  test("a Shift-press on a street adds it to the selection, and another drops it", async ({ page }) => {
+    const street = (await streetSpots(page)).find((s) => s.editable)!;
+    const selected = () =>
+      page.evaluate(
+        (id) => (window as any).cityloomMap.getFeatureState({ source: "places", id }).selected === true,
+        street.hot,
+      );
+    const shiftPress = async () => {
+      await page.keyboard.down("Shift");
+      await page.mouse.click(street.x, street.y);
+      await page.keyboard.up("Shift");
+    };
+    await shiftPress();
+    await expect(live(page)).toHaveText(/ added to the selection\. One street selected\.$/);
+    await expect.poll(selected).toBe(true);
+    await shiftPress();
+    await expect.poll(selected).toBe(false);
+  });
+
   test("zooming in and out moves the view and the whole city button brings it back", async ({ page }) => {
     const fitted = await zoom(page);
     await page.locator("#zoom-in").click();

@@ -166,6 +166,7 @@ cityloom_unit_test(
         "//crates/transit/cityloom_transitmodel_builder:guard_inputs",
     ],
     lib = ":lib",
+    deps = ["//crates/transit/cityloom_transitmodel:lib"],
     dev_crates = _DEV_CRATES,
     replaced = {
         "//crates/cityloom_junction:lib": "//crates/cityloom_junction:testing",

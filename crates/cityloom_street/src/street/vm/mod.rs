@@ -28,6 +28,7 @@ use crate::shared::catalogue::{KINDS, StreetClass};
 use crate::shared::core::{Core, Presents};
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::keeper::Keeper;
+use crate::shared::place_facts::{NoTransit, PlaceTransit};
 use crate::shared::ports::Ports;
 use crate::shared::said::{Said, say_now};
 use crate::shared::scenarios::{ScenarioHost, ScenarioPage, ScenarioState, ScenarioStore, scenario_actions};
@@ -92,6 +93,8 @@ pub struct StreetVm {
     home: Option<Rc<dyn StreetHome>>,
     /// The areas whose outline holds the street, read when the page opened.
     areas: Rc<dyn StreetAreas>,
+    /// What is known of the buses of the street, for its claims (`vm::claims`).
+    transit: Rc<dyn PlaceTransit>,
     /// The kind picked for the free stretch (side, start) chosen on a stops row; another stretch starts from the kind
     /// that fits there.
     stop_pick: ArcRwSignal<Option<(Side, i32, StopKind)>>,
@@ -153,8 +156,21 @@ impl StreetVm {
     /// A street to edit, saying what it says in the language of `i18n` (the one
     /// instance the shell switches). With a `home` in the city, what is made
     /// is written back to it; otherwise it is a sandbox. `areas` are the areas
-    /// whose outline holds the street.
+    /// whose outline holds the street. It knows nothing of the street's buses
+    /// (`with_transit`).
     pub fn new(ports: Ports, i18n: Rc<I18n>, street: Editor, home: Option<Rc<dyn StreetHome>>, areas: Rc<dyn StreetAreas>) -> Rc<StreetVm> {
+        StreetVm::with_transit(ports, i18n, street, home, areas, Rc::new(NoTransit))
+    }
+
+    /// `new`, with where the street's claims learn of its buses.
+    pub fn with_transit(
+        ports: Ports,
+        i18n: Rc<I18n>,
+        street: Editor,
+        home: Option<Rc<dyn StreetHome>>,
+        areas: Rc<dyn StreetAreas>,
+        transit: Rc<dyn PlaceTransit>,
+    ) -> Rc<StreetVm> {
         let offers_scenarios = home.as_ref().is_some_and(|h| h.record().is_some());
         let scenarios = ScenarioState::default();
         if let Some(h) = &home {
@@ -184,6 +200,7 @@ impl StreetVm {
                 keeper,
                 home,
                 areas,
+                transit,
                 stop_pick: ArcRwSignal::new(None),
                 calming_pick: ArcRwSignal::new(CalmingKind::Table),
                 calming_first_pick: ArcRwSignal::new(Side::Right),
