@@ -187,6 +187,37 @@ fn buses_per_period_sum_the_patterns_of_a_route() {
     assert_eq!(street(&facts, EAST).routes[0].forward, counts(2, 1));
 }
 
+/// Two patterns of a route on the western street, which is run from x = 0 to 190: one ends at `ends`, with two
+/// departures in the morning peak and one at midday, and one starts at `starts`, with one and three.
+fn short_workings(ends: f64, starts: f64) -> Option<Vec<[u32; 6]>> {
+    let arriving = [(at(7, 0), EVERY_MINUTE), (at(7, 30), EVERY_MINUTE), (at(10, 0), EVERY_MINUTE)];
+    let leaving = [(at(7, 15), EVERY_MINUTE), (at(10, 15), EVERY_MINUTE), (at(11, 0), EVERY_MINUTE), (at(12, 0), EVERY_MINUTE)];
+    let facts = facts(vec![
+        pattern("10:0:0", &[(0.0, 200.0), (ends, 200.0)], &["a"], &arriving),
+        pattern("10:0:1", &[(starts, 200.0), (400.0, 200.0)], &["c"], &leaving),
+    ]);
+    street(&facts, WEST).routes[0].forward.clone()
+}
+
+#[test]
+fn a_street_where_one_pattern_ends_and_another_starts_counts_what_passes_a_point_of_it() {
+    // each period by the busier of the two, which no bus of the other goes past
+    assert_eq!(short_workings(60.0, 130.0), counts(2, 3));
+    // meeting at a stop, their lines a few metres over each other
+    assert_eq!(short_workings(100.0, 96.0), counts(2, 3));
+}
+
+#[test]
+fn patterns_that_share_part_of_a_street_are_summed_there() {
+    assert_eq!(short_workings(120.0, 70.0), counts(3, 4));
+}
+
+#[test]
+fn a_pattern_that_only_reaches_into_a_street_is_counted_on_it() {
+    let facts = facts(vec![pattern("10:0:0", &[(400.0, 200.0), (182.0, 200.0)], &["c"], &[(at(7, 0), EVERY_MINUTE)])]);
+    assert_eq!(street(&facts, WEST).routes[0].backward, counts(1, 0));
+}
+
 #[test]
 fn travel_time_interpolates_between_timed_stops() {
     let facts_ = facts(both_ways());

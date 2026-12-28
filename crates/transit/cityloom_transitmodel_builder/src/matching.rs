@@ -79,6 +79,9 @@ pub struct Step {
     /// How far the pattern's points on the road are from its centre line, on average; `None` for a road it must have
     /// taken to get from one point to the next but that no point fell on.
     pub mean_distance_m: Option<f64>,
+    /// The part of the road's centre line the pattern runs, as metres from its `edge.from` end: all of it but where
+    /// the pattern starts, ends or turns round on the road, or its line leaves the streets there.
+    pub span_m: (f64, f64),
     /// The junction the pattern came through to reach the road and the turn it took there; `None` for the first step,
     /// for the first step after a gap, and where the pattern turns round in the middle of a street.
     pub entered: Option<(NodeId, Turn)>,
@@ -429,12 +432,19 @@ struct Run {
 }
 
 impl Run {
-    fn step(self, streets: &Streets, turn: Option<Turn>) -> Step {
+    /// The step the run makes; `left` when the path goes on from it through a junction.
+    fn step(self, streets: &Streets, turn: Option<Turn>, left: bool) -> Step {
         let (track, forward) = self.way;
+        let t = &streets.tracks[track];
+        let from = if self.entered.is_some() { 0.0 } else { self.least };
+        let to = if left { t.length() } else { self.most };
+        let (from, to) = if forward { (from, to) } else { (t.length() - to, t.length() - from) };
+        let (start, end) = t.own(true);
         Step {
-            road: streets.tracks[track].id,
+            road: t.id,
             forward,
             mean_distance_m: (self.count > 0).then(|| self.distances / f64::from(self.count)),
+            span_m: (from.clamp(start, end) - start, to.clamp(start, end) - start),
             entered: self.entered.zip(turn),
         }
     }
@@ -797,7 +807,8 @@ impl Streets {
         let ways: Vec<(Way, bool)> = runs.iter().map(|run| (run.way, run.entered.is_some())).collect();
         let turns: Vec<Option<Turn>> =
             (0..ways.len()).map(|i| ways[i].1.then(|| turn(self.direction(&ways, i - 1, false), self.direction(&ways, i, true)))).collect();
-        runs.into_iter().zip(turns).map(|(run, turn)| run.step(self, turn)).collect()
+        let left = (0..ways.len()).map(|i| ways.get(i + 1).is_some_and(|next| next.1));
+        runs.into_iter().zip(turns).zip(left).map(|((run, turn), left)| run.step(self, turn, left)).collect()
     }
 
     /// The direction the path travels run `i` at the junction it leaves it by, or, `leaving`, at the one it came to it

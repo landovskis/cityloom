@@ -18,6 +18,12 @@ mod travel;
 use ground::Ground;
 use travel::Samples;
 
+/// Two patterns that run no more than this much of a street together only meet there: a shape is matched every 10 m,
+/// and those of the two ends of a line often reach a little past each other where they meet.
+const MEET_M: f64 = 10.0;
+/// A part that stops this near the end of a street reaches it.
+const SAME_END_M: f64 = 0.5;
+
 /// The kept schedule of one feed's version.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Schedule {
@@ -77,6 +83,55 @@ struct Street {
     stops: BTreeMap<(u32, String, bool), StopFacts>,
 }
 
+/// A pattern on a street travelled one way: the parts of the street it runs, and its departures.
+struct Covering<'a> {
+    parts: Vec<(f64, f64)>,
+    departures: &'a [[u32; 6]],
+}
+
+/// The streets a route's patterns run, by street and way.
+type Coverings<'a> = BTreeMap<(RoadId, bool), Vec<Covering<'a>>>;
+
+/// Adds what a pattern runs of the unit's streets, however often it passes.
+fn cover<'a>(coverings: &mut Coverings<'a>, ground: &Ground, pattern: &'a ServicePattern, matches: &[PatternMatch]) {
+    let mut run: BTreeMap<(RoadId, bool), Vec<(f64, f64)>> = BTreeMap::new();
+    for step in matches.iter().flat_map(|m| &m.steps) {
+        let Some(road) = ground.street(step.road) else { continue };
+        // a part that ends inside the street is drawn in, so that patterns which only meet there are not summed
+        let (from, to) = step.span_m;
+        let inner_from = if from > 0.0 { from + MEET_M / 2.0 } else { from };
+        let inner_to = if to < road.length_m() - SAME_END_M { to - MEET_M / 2.0 } else { to };
+        let part = if inner_from <= inner_to { (inner_from, inner_to) } else { ((from + to) / 2.0, (from + to) / 2.0) };
+        run.entry((step.road, step.forward)).or_default().push(part);
+    }
+    for (way, parts) in run {
+        coverings.entry(way).or_default().push(Covering { parts, departures: &pattern.departures });
+    }
+}
+
+/// The departures that pass the busiest point of a street, by season and period: those of the patterns that run there.
+/// Each period has its own busiest point.
+fn passing(coverings: &[Covering<'_>], seasons: usize) -> Vec<[u32; 6]> {
+    let mut most = vec![[0_u32; Period::ALL.len()]; seasons];
+    // the most patterns run together where one of their parts starts
+    for &(point, _) in coverings.iter().flat_map(|c| &c.parts) {
+        let mut here = vec![[0_u32; Period::ALL.len()]; seasons];
+        for covering in coverings.iter().filter(|c| c.parts.iter().any(|&(from, to)| (from..=to).contains(&point))) {
+            for (sum, departures) in here.iter_mut().zip(covering.departures) {
+                for (sum, &departures) in sum.iter_mut().zip(departures) {
+                    *sum = sum.saturating_add(departures);
+                }
+            }
+        }
+        for (most, here) in most.iter_mut().zip(here) {
+            for (most, here) in most.iter_mut().zip(here) {
+                *most = (*most).max(here);
+            }
+        }
+    }
+    most
+}
+
 /// A passage in the order it is listed: source, route, the ways from and to, and the turn.
 type PassageKey = (u32, String, Vec<i64>, Vec<i64>, TurnKind);
 
@@ -94,36 +149,28 @@ impl Found {
         let network = &schedule.network;
         let mut said = false;
         for route in &network.routes {
+            let mut coverings = Coverings::new();
             for pattern in &route.patterns {
                 let matches: Vec<PatternMatch> =
                     ground.cut(pattern, &network.stops).iter().map(|run| matcher.match_pattern(run, &network.stops, &BTreeMap::new())).collect();
                 if matches.is_empty() {
                     continue;
                 }
-                said |= self.add_routes(ground, source, network, route, pattern, &matches);
+                cover(&mut coverings, ground, pattern, &matches);
                 said |= self.add_passages(ground, source, route, &matches);
                 said |= self.add_stops(ground, source, route, &network.stops, &matches);
                 for (road, forward, season, samples) in travel::of_pattern(ground, network, pattern, &matches) {
                     self.streets.entry(road).or_default().travel.entry((source, forward, season)).or_default().add(samples);
                 }
             }
+            said |= self.add_route(source, network, route, &coverings);
         }
         said
     }
 
-    /// Counts a pattern's departures on each street it runs, once each way however often it passes.
-    fn add_routes(
-        &mut self,
-        ground: &Ground,
-        source: u32,
-        network: &TransitNetwork,
-        route: &Route,
-        pattern: &ServicePattern,
-        matches: &[PatternMatch],
-    ) -> bool {
-        let run: BTreeSet<(RoadId, bool)> =
-            matches.iter().flat_map(|m| &m.steps).filter(|step| ground.street(step.road).is_some()).map(|step| (step.road, step.forward)).collect();
-        for &(road, forward) in &run {
+    /// Counts a route's departures on each street it runs, each way.
+    fn add_route(&mut self, source: u32, network: &TransitNetwork, route: &Route, coverings: &Coverings<'_>) -> bool {
+        for (&(road, forward), coverings) in coverings {
             let facts = self.streets.entry(road).or_default().routes.entry((source, route.id.clone())).or_insert_with(|| RouteFacts {
                 source,
                 id: route.id.clone(),
@@ -134,14 +181,9 @@ impl Found {
                 backward: None,
             });
             let counts = if forward { &mut facts.forward } else { &mut facts.backward };
-            let counts = counts.get_or_insert_with(|| vec![[0; Period::ALL.len()]; network.seasons.len()]);
-            for (sum, departures) in counts.iter_mut().zip(&pattern.departures) {
-                for (sum, &departures) in sum.iter_mut().zip(departures) {
-                    *sum = sum.saturating_add(departures);
-                }
-            }
+            *counts = Some(passing(coverings, network.seasons.len()));
         }
-        !run.is_empty()
+        !coverings.is_empty()
     }
 
     /// Notes each junction a pattern comes through from one street to the next.

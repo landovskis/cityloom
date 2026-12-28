@@ -52,7 +52,9 @@ routes and every loaded schedule.
 - **Routes.** Each street a route runs along gets, for each direction and each of the feed's seasons, the departures of
   its patterns in six periods: the weekday morning peak (06:00 to 09:00), midday (09:00 to 15:00), evening peak (15:00
   to 18:00) and evening (18:00 to 23:00), then Saturday and Sunday (07:00 to 22:00). They are counted from the pattern's
-  first stop, on the season's sampled Wednesday, Saturday and Sunday.
+  first stop, on the season's sampled Wednesday, Saturday and Sunday. A street's figure is what passes a point of it:
+  where one pattern ends on the street and another starts, as at a terminus, each period takes the busier point, not the
+  sum of the two. Parts that share 10 m or less only meet.
 - **Travel times.** For each direction, season and period, the median time the departures take to cross the street, read
   from their stop times and interpolated between stops (`aggregate/travel.rs`). A street that a pattern's line does not
   cross from end to end has no time from it.

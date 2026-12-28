@@ -58,6 +58,9 @@ d’autobus d’OpenStreetMap et tous les horaires chargés.
   variantes dans six périodes : en semaine, la pointe du matin (de 6 h à 9 h), le milieu de journée (de 9 h à 15 h), la
   pointe du soir (de 15 h à 18 h) et la soirée (de 18 h à 23 h), puis le samedi et le dimanche (de 7 h à 22 h). Les
   départs sont comptés au premier arrêt de la variante, le mercredi, le samedi et le dimanche retenus pour la saison.
+  Le chiffre d’une rue est ce qui passe en un de ses points : là où une variante se termine sur la rue et qu’une autre
+  y commence, comme à un terminus, chaque période retient le point le plus achalandé, et non la somme des deux. Des
+  parties qui ont 10 m ou moins en commun ne font que se rejoindre.
 - **Temps de parcours.** Pour chaque sens, saison et période, la médiane du temps que les départs mettent à traverser la
   rue, tirée de leurs heures de passage et interpolée entre les arrêts (`aggregate/travel.rs`). Une rue que le tracé
   d’une variante ne traverse pas d’un bout à l’autre n’en reçoit aucun temps.
