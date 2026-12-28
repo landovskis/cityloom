@@ -1,4 +1,12 @@
+load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("//bazel:crate.bzl", "cityloom_integration_tests", "cityloom_library", "cityloom_unit_test")
+
+# A browser spec reads the importer's version.
+js_library(
+    name = "version_for_e2e",
+    srcs = ["src/importer.rs"],
+    visibility = ["//tests/e2e:__pkg__"],
+)
 
 # The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
 _CRATES = ["serde"]

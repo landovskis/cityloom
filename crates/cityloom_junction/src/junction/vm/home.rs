@@ -1,6 +1,8 @@
 //! What the junction page asks of the city the junction is in: its designs, keeping them and their claims. The city
 //! implements it (`city::binding::CityBinding`); `lib.rs`, the composition root, gives it to the view-models.
 
+use std::collections::BTreeMap;
+
 use crate::junction::model::{Junction, State};
 use crate::shared::claims::Choice;
 use crate::shared::scenarios::{ScenarioFailure, ScenarioStore};
@@ -10,6 +12,9 @@ use crate::sync::model::Id;
 pub trait JunctionHome: ScenarioStore {
     /// The junction's uid, which its pages' addresses name. None where the place is no junction.
     fn node(&self) -> Option<u32>;
+    /// The keys the city streets `edges` are kept under, by edge, by which the facts of the junction's buses name the
+    /// streets they arrive by; a street with none of its own is left out. All at once: reading the city is costly.
+    fn street_keys(&self, edges: &[u32]) -> BTreeMap<u32, String>;
     /// The junction editor on the junction with scenario `scenario`'s design (`None`: the baseline), as kept now.
     fn junction_editor(&self, scenario: Option<u32>) -> Option<Junction>;
     /// The junction editor on the junction as it was imported: the Before its claims are made against. None where it

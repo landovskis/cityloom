@@ -623,7 +623,7 @@ fn imported(scripts: Vec<String>, read: impl Fn(&str) -> String) -> std::collect
 /// - every `v/{{build}}/…"` of `present.html`;
 /// - what each of those scripts imports, and so on (`imported`);
 /// - every `url('./…')` of the listed stylesheets that are in the repository;
-/// - every MapLibre file `scripts/build.sh` copies into `web/vendor`: MapLibre finds its worker beside itself, which
+/// - every MapLibre file `//:site` puts under `vendor/` (`_MAPLIBRE` of `bazel/site.bzl`): MapLibre finds its worker beside itself, which
 ///   no source of ours names. (`vendor/` and `pkg/` are built, so their own contents are not read here.)
 fn present_page_references() -> std::collections::BTreeSet<String> {
     let web = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
@@ -634,8 +634,9 @@ fn present_page_references() -> std::collections::BTreeSet<String> {
         let folder = sheet.rsplit_once('/').map(|(folder, _)| format!("{folder}/")).unwrap_or_default();
         found.extend(quoted(&read(sheet), "url('./", '\'').map(|name| format!("{folder}{name}")));
     }
-    let build = include_str!("../../../../scripts/build.sh");
-    found.extend(build.split_whitespace().filter_map(|word| word.strip_prefix("node_modules/maplibre-gl/dist/")).map(|name| format!("vendor/{name}")));
+    let rule = include_str!("../../../../bazel/site.bzl");
+    let names = rule.lines().find_map(|line| line.strip_prefix("_MAPLIBRE = [")).expect("bazel/site.bzl lists MapLibre's files");
+    found.extend(names.split('"').skip(1).step_by(2).map(|name| format!("vendor/{name}")));
     found
 }
 
@@ -707,7 +708,12 @@ fn a_kept_address_is_compared_as_a_path_of_the_site() {
 #[test]
 fn the_pages_with_the_offline_worker_name_their_build() {
     let meta = r#"<meta name="cityloom-build" content="{{build}}">"#;
-    for (name, page) in [("present", include_str!("../../../../web/present.html")), ("map", include_str!("../../../../web/map.html"))] {
+    for (name, page) in [
+        ("present", include_str!("../../../../web/present.html")),
+        ("map", include_str!("../../../../web/map.html")),
+        ("transit", include_str!("../../../../web/transit.html")),
+        ("cycling", include_str!("../../../../web/cycling.html")),
+    ] {
         assert!(page.contains(meta), "{name}");
     }
 }

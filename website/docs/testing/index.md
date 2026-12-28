@@ -49,7 +49,7 @@ flowchart LR
   e2e --> e2ejob["E2E tests<br/>postsubmit only"]
 ```
 
-`just test` runs `just test-host` and then `just test-wasm`. `just e2e` builds once and runs the three tiers. `just check`
+`just test` runs `just test-host` and then `just test-wasm`. `just e2e` runs the three tiers, over one build. `just check`
 runs both. `just test-host` always needs `DATABASE_URL`, whichever crates it tests; `bazel test //crates/<crate>/...` runs one
 crate's tests without it, for every crate but `cityloom_api`, `cityloom_store` and `cityloom_worker`, whose database tests need it.
 
@@ -193,7 +193,7 @@ of the gap's issue.
 
 - The E2E tier, and every UI or integration test not tagged `@smoke`, run only in postsubmit, after the merge.
 - The documentation build is not part of the `CI` check.
-- Only Chromium is tested: every Playwright project is Desktop Chrome, and `just setup` installs only Chromium.
+- Only Chromium is tested: every Playwright project is Desktop Chrome, and only Chromium is fetched.
 - In CI a failed browser test is retried once, so a flaky test can pass.
 - The offline worker, `web/sw.js`, has no unit tests: only `offline.spec.ts` runs it, in the E2E tier, so after the
   merge. No test fills the browser's storage quota, has it evict a cache or uses a private window. Every other spec runs

@@ -28,7 +28,7 @@ const FROM_ARCHIVE = !!process.env.E2E_ARCHIVE;
  *
  *  The pages open the area of the world last chosen, the default one before any is: the Plateau
  *  Mont-Royal. There is no network in the tests, so its roads come from a metro tile served from
- *  `fixtures/generated/plateau.json` (`just e2e-fixtures` makes it). A test that wants
+ *  `fixtures/generated/plateau.json` (//tests/e2e:fixtures makes it). A test that wants
  *  something else asks for it with its own `page.route`, which wins over these. With `E2E_ARCHIVE=1` the default
  *  tile and its index are not routed: the server answers them from the archive. */
 export const test = base.extend<{ errors: string[]; world: void }>({
@@ -84,7 +84,7 @@ export async function createProject(page: Page, name: string, place = "Montréal
 /** What a screen reader was last told. */
 export const live = (page: Page) => page.locator("#live");
 
-/** The OSM fixtures of `tests/e2e/fixtures`, each imported into one network tile (`just e2e-fixtures`, which the browser
+/** The OSM fixtures of `tests/e2e/fixtures`, each imported into one network tile (//tests/e2e:fixtures, which the browser
  *  test recipes run first). */
 const generated = (name: string) => fileURLToPath(new URL(`../fixtures/generated/${name}.json`, import.meta.url));
 export const PLATEAU_TILE = generated("plateau");
@@ -112,6 +112,44 @@ export async function serveWorld(page: Page) {
   );
   await page.route("**/data/metro/0_0.json", (route) => route.fulfill(tileFrom(PLATEAU_TILE)));
 }
+
+/** What `/api/transit` answers of the Plateau where one feed runs one route, the 24, along one street: a block of
+ *  Boulevard Saint-Laurent (its way and ends as `plateau.osm.pbf` has them). Both directions together it has 30 buses
+ *  an hour in the weekday morning peak, 2 in the midday and none in the other periods. */
+export const TRANSIT_ANSWER = {
+  stamp: "e2e",
+  facts: {
+    sources: [
+      {
+        feed: "f-e2e",
+        version: "1",
+        fetched: "2026-12-01",
+        agencies: ["Test Transit"],
+        seasons: [{ start: "2026-01-01", end: "2026-12-31" }],
+      },
+    ],
+    streets: [
+      {
+        ways: [533179792],
+        line: [
+          [-73.6004174, 45.5265165],
+          [-73.6018307, 45.5271572],
+        ],
+        routes: [
+          {
+            source: 0,
+            id: "24",
+            short_name: "24",
+            long_name: "Saint-Laurent",
+            agency: "Test Transit",
+            forward: [[60, 6, 0, 0, 0, 0]],
+            backward: [[30, 6, 0, 0, 0, 0]],
+          },
+        ],
+      },
+    ],
+  },
+};
 
 /** The project every test works in: the first project, as moving the work from before projects makes it (id
  *  `first`, the default area, created at the epoch). The map and the editors open inside a project; with none named
@@ -471,3 +509,40 @@ export async function installClock(page: Page) {
   await page.addInitScript(keepTimerIdsSmall);
   await page.evaluate(keepTimerIdsSmall);
 }
+
+/** Rendered streets with a spot the pointer can reach, and whether the map says each is editable. At most one spot
+ *  per street, and only where the street is the one place under the pointer and no panel or button covers it. */
+export const streetSpots = (page: Page) =>
+  page.evaluate(() => {
+    const map = (window as any).cityloomMap;
+    const r = map.getCanvas().getBoundingClientRect();
+    const seen = new Map<string, { hot: string; editable: boolean; x: number; y: number }>();
+    for (const f of map.queryRenderedFeatures({ layers: ["places-street"] })) {
+      const hot = f.properties.hot;
+      if (seen.has(hot) || f.geometry.type !== "LineString") continue;
+      // its points and the middles of its segments: a short street's ends both lie on a junction's ground
+      const cs: number[][] = f.geometry.coordinates;
+      const along = [...cs, ...cs.slice(1).map((c, i) => [(c[0] + cs[i][0]) / 2, (c[1] + cs[i][1]) / 2])];
+      for (const c of along) {
+        const p = map.project(c);
+        const x = r.left + p.x;
+        const y = r.top + p.y;
+        if (p.x < 8 || p.y < 8 || p.x > r.width - 8 || p.y > r.height - 8) continue;
+        if (document.elementFromPoint(x, y) !== map.getCanvas()) continue;
+        const box = [
+          [p.x - 8, p.y - 8],
+          [p.x + 8, p.y + 8],
+        ];
+        const there = new Set(
+          map
+            .queryRenderedFeatures(box, { layers: ["places-junction-hit", "places-ground", "places-street"] })
+            .map((g: any) => g.properties.hot),
+        );
+        if (there.size !== 1 || !there.has(hot)) continue;
+        const state = map.getFeatureState({ source: "places", id: hot });
+        seen.set(hot, { hot, editable: state.editable !== false, x, y });
+        break;
+      }
+    }
+    return [...seen.values()];
+  });

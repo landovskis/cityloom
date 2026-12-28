@@ -1,24 +1,24 @@
 import { defineConfig, devices } from "@playwright/test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// The pages are static files; the WebAssembly module they load is built first
-// with `./scripts/build.sh` (it writes web/pkg).
-// E2E_PORT moves the server off 8137 when another one already holds that port.
-const port = process.env.E2E_PORT ?? 8137;
+// The tests run under Bazel (`bazel test //tests/e2e:<tier>`, bazel/browser_test.bzl): bazel-run.mjs names what Bazel
+// built, a free port and where results are written.
+const given = (name: string) => {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is not set: run the browser tests with \`bazel test //tests/e2e:<tier>\``);
+  return value;
+};
+const port = given("E2E_PORT");
+const server = given("CITYLOOM_E2E_SERVER");
+const site = given("CITYLOOM_E2E_SITE");
+const results = given("TEST_UNDECLARED_OUTPUTS_DIR");
+// Not set for a run one watches (--headed, --ui, --debug): the installed browser.
+const chromium = process.env.CITYLOOM_E2E_CHROMIUM;
 
-// The server `just e2e` built and pinned (scripts/pin-server.sh): a copy, so a later build cannot swap it during the run.
-// Running Playwright by hand after a change to the server needs `just server` first.
-const server = fileURLToPath(new URL("../../target/e2e/cityloom_api", import.meta.url));
-if (!existsSync(server)) {
-  throw new Error(
-    `${server} is missing: run 'just e2e' (it builds the server first and pins a copy of it for this checkout)`,
-  );
-}
-
-// `just e2e-archive` (E2E_ARCHIVE=1): the server unpacks the archive that script packed and serves the road data from it.
+// E2E_ARCHIVE=1 (the e2e tier): the server unpacks the built archive and serves the road data from it.
 const fromArchive = !!process.env.E2E_ARCHIVE;
-const archiveRoot = fileURLToPath(new URL("../../target/e2e-archive/", import.meta.url));
 
 // The tiers (tiers.json is the one place a spec is given its tier): a Playwright project each, so `--project=ui`,
 // `--project=integration` and `--project=e2e` run one alone (`just e2e-ui`, `just e2e-integration`, `just e2e-archive`).
@@ -47,9 +47,11 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   workers: process.env.CI ? 2 : undefined,
+  outputDir: join(results, "test-results"),
   // CI keeps an HTML report (with traces) for the run to upload when a test fails.
-  reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
+  reporter: process.env.CI ? [["list"], ["html", { open: "never", outputFolder: join(results, "report") }]] : "list",
   use: {
+    launchOptions: { executablePath: chromium },
     baseURL: `http://127.0.0.1:${port}`,
     locale: "en-CA",
     trace: "retain-on-failure",
@@ -65,9 +67,9 @@ export default defineConfig({
     use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
   })),
   webServer: {
-    command: server,
+    command: `"${server}"`,
     env: {
-      WEB_ROOT: "../../web",
+      WEB_ROOT: site,
       E2E_PORT: String(port),
       // The keys are fixed test values, not secrets. DATABASE_URL is not set here: the server takes it from the
       // caller's environment, and the account side stays off without it (only the integration tier fails).
@@ -77,7 +79,9 @@ export default defineConfig({
       DATA_KEY_CURRENT: "1",
       LOOKUP_KEY: b64(3, 32),
       FAKE_PROVIDER: "1",
-      ...(fromArchive ? { CITYLOOM_AREAS: `${archiveRoot}areas`, DATA_ROOT: `${archiveRoot}data` } : {}),
+      ...(fromArchive
+        ? { CITYLOOM_AREAS: given("CITYLOOM_E2E_AREAS"), DATA_ROOT: given("CITYLOOM_E2E_DATA_ROOT") }
+        : {}),
       // Many parallel specs sign in from one address: the production allowance (10 a minute) would answer 429.
       AUTH_RATE_BURST: "100000",
       AUTH_RATE_PERIOD_SECS: "1",
@@ -98,7 +102,7 @@ export default defineConfig({
       CITYLOOM_PLACES: fileURLToPath(new URL("../../crates/cityloom_api/tests/data/places", import.meta.url)),
     },
     url: `http://127.0.0.1:${port}/map.html`,
-    // A server already running without the archive would give false results.
-    reuseExistingServer: !process.env.CI && !fromArchive,
+    // The port is this run's own: whatever listens on it is not the server just built.
+    reuseExistingServer: false,
   },
 });

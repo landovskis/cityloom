@@ -17,6 +17,7 @@ cityloom_library(
         "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/transit/cityloom_transitmodel:lib",
         "//crates/cityloom_shared:lib",
+        "//crates/cityloom_plugin:lib",
     ],
 )
 
@@ -30,6 +31,7 @@ cityloom_library(
         "//crates/streets/cityloom_streetsmodel:web",
         "//crates/transit/cityloom_transitmodel:web",
         "//crates/cityloom_shared:web",
+        "//crates/cityloom_plugin:web",
     ],
 )
 
@@ -45,6 +47,7 @@ cityloom_library(
         "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/transit/cityloom_transitmodel:lib",
         "//crates/cityloom_shared:testing",
+        "//crates/cityloom_plugin:lib",
     ],
 )
 

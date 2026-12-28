@@ -77,6 +77,7 @@ fn the_shell_s_links_to_the_map_and_the_editors_stay_in_the_page_s_project() {
     };
     let vm = shell(std::rc::Rc::new(crate::shell::Bare::in_project(Some("p1".into()))));
     assert_eq!(vm.link("map.html"), "map.html?project=p1");
+    assert_eq!(vm.link("transit.html"), "transit.html?project=p1");
     assert_eq!(vm.link("street.html"), "street.html?project=p1");
     assert_eq!(vm.link("index.html"), "index.html");
     assert_eq!(vm.link("account.html"), "account.html");
@@ -146,6 +147,7 @@ fn a_copy_of_a_shared_design_is_shown_read_only_whatever_its_address_says() {
     );
     assert!(vm.read_only());
     assert_eq!(vm.link("map.html"), format!("map.html?project={copy}&view=1"));
+    assert_eq!(vm.link("cycling.html"), format!("cycling.html?project={copy}&view=1"));
     crate::sync::hub::reset();
 }
 

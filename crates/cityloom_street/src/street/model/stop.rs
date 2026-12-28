@@ -528,15 +528,7 @@ impl Editor {
                 fail(2, Said::new("check-detail-stop-length").with("length", Arg::Length(s.length_mm)).with("min", Arg::Length(standards::stop_min_mm())));
             }
             for segs in content.sections_over(s.from_mm, s.to_mm(), length_mm) {
-                let Some(lane) = bus_lane(segs, s.side, driving) else {
-                    fail(0, Said::new("check-detail-stop-lane"));
-                    continue;
-                };
-                let Some(p) = platform(segs, lane, s.side, s.kind) else {
-                    fail(1, Said::new(by_kind(s.kind, ["check-detail-stop-kind-curb", "check-detail-stop-kind-bulb", "check-detail-stop-kind-island"])));
-                    continue;
-                };
-                judge_stop_platform(s, &p, &mut fail);
+                judge_stop_section(s, segs, driving, &mut fail);
             }
         }
         out
@@ -574,6 +566,29 @@ fn by_kind(kind: StopKind, keys: [&'static str; 3]) -> &'static str {
         StopKind::Bulb => keys[1],
         StopKind::Island => keys[2],
     }
+}
+
+/// What a stop breaks on one section it overlaps.
+fn judge_stop_section(s: &Stop, segs: &[Segment], driving: Side, fail: &mut impl FnMut(usize, Said)) {
+    let Some(lane) = bus_lane(segs, s.side, driving) else {
+        fail(0, Said::new("check-detail-stop-lane"));
+        return;
+    };
+    let Some(p) = platform(segs, lane, s.side, s.kind) else {
+        fail(1, Said::new(by_kind(s.kind, ["check-detail-stop-kind-curb", "check-detail-stop-kind-bulb", "check-detail-stop-kind-island"])));
+        return;
+    };
+    judge_stop_platform(s, &p, fail);
+}
+
+/// Whether a stop can stand as it is built on every one of `sections`, those it overlaps: it breaks none of the
+/// `stop-lane`, `stop-kind` and `stop-shelter` checks (rows 0, 1 and 5 of `stop_checks`).
+pub(super) fn stop_stands(s: &Stop, sections: &[&[Segment]], driving: Side) -> bool {
+    let mut stands = !sections.is_empty();
+    for segs in sections {
+        judge_stop_section(s, segs, driving, &mut |rule, _| stands &= !matches!(rule, 0 | 1 | 5));
+    }
+    stands
 }
 
 /// What the platform of a stop is too narrow for, or lets cross it.

@@ -650,7 +650,34 @@ impl TransitApi for BrowserTransit {
 
 struct BrowserPage;
 
+/// Where a tab keeps what one page hands the next.
+#[cfg(target_arch = "wasm32")]
+const KEPT: &str = "cityloom-handover";
+
 impl Page for BrowserPage {
+    fn keep_for_next(&self, value: &str) {
+        #[cfg(target_arch = "wasm32")]
+        if let Ok(Some(tab)) = leptos::prelude::window().session_storage() {
+            // A full tab store loses only what would have been carried over: never leaves an older entry to be taken.
+            let _ = tab.remove_item(KEPT);
+            let _ = tab.set_item(KEPT, value);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = value;
+    }
+
+    fn take_kept(&self) -> Option<String> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let tab = leptos::prelude::window().session_storage().ok().flatten()?;
+            let value = tab.get_item(KEPT).ok().flatten();
+            let _ = tab.remove_item(KEPT);
+            value
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        None
+    }
+
     fn build(&self) -> String {
         #[cfg(target_arch = "wasm32")]
         {
@@ -1018,6 +1045,8 @@ extern "C" {
     fn set_calming(this: &MapCanvas, layers: &str, data: &str);
     #[wasm_bindgen(method, js_name = setStops)]
     fn set_stops(this: &MapCanvas, layers: &str, data: &str);
+    #[wasm_bindgen(method, js_name = setTransit)]
+    fn set_transit(this: &MapCanvas, layers: &str, data: &str);
     #[wasm_bindgen(method, js_name = setContext)]
     fn set_context(this: &MapCanvas, layers: &str, data: &str);
     /// The middle of the view, as a `Float64Array` of longitude and latitude.
@@ -1076,6 +1105,9 @@ impl crate::shared::ports::Mapper for BrowserMapper {
     }
     fn set_stops(&self, layers: &str, data: &str) {
         self.0.set_stops(layers, data);
+    }
+    fn set_transit(&self, layers: &str, data: &str) {
+        self.0.set_transit(layers, data);
     }
     fn set_context(&self, layers: &str, data: &str) {
         self.0.set_context(layers, data);

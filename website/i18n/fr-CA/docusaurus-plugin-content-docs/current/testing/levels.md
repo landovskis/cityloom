@@ -123,8 +123,9 @@ aucune tâche de CI ne fait la comparaison.
 ## Tests dans le navigateur
 
 Les tests dans le navigateur sont des spécifications Playwright, `tests/e2e/tests/*.spec.ts`, exécutées contre le
-`web/pkg` construit et un serveur construit avec le faux fournisseur. `tests/e2e/tiers.json` donne à chaque spécification un
-seul niveau :
+site que Bazel construit (`//:site`) et un serveur construit avec le faux fournisseur. `tests/e2e/tiers.json` donne à
+chaque spécification un seul niveau, et chaque niveau est une cible de test de Bazel (`//tests/e2e:ui`,
+`:integration`, `:e2e`) :
 
 - **Interface** (35 spécifications) : une page, le réseau simulé, le serveur statique seulement; ni base de données ni
   archive. `just e2e-ui`.
@@ -138,13 +139,17 @@ seul niveau :
 `tests/e2e/playwright.config.ts` crée un projet Playwright par niveau, et lève une erreur quand une spécification n’est dans
 aucun niveau ou dans deux. Avec `E2E_ARCHIVE=1`, seul le projet de bout en bout s’exécute, avec les spécifications
 d’`archive_also` en plus. Chaque projet est Desktop Chrome en 1440 sur 900. Dans l’intégration continue, un test en
-échec est repris une fois, `test.only` fait échouer l’exécution, et deux processus travaillent. Le serveur est
-`target/e2e/cityloom_api`, la copie que fait `scripts/pin-server.sh`, démarré avec `FAKE_PROVIDER=1` et des clés de
-test fixes. Hors de l’intégration continue et du mode archive, Playwright réutilise un serveur déjà sur le port.
-`E2E_PORT` change le port.
+échec est repris une fois, `test.only` fait échouer l’exécution, et deux processus travaillent. Le serveur est celui
+que Bazel construit avec le faux fournisseur, démarré avec `FAKE_PROVIDER=1` et des clés de test fixes sur un port
+libre; aucune exécution ne réutilise un serveur.
 
-`just e2e` construit le wasm et le serveur et fait les tuiles des données d’essai, puis exécute les trois niveaux.
-Avec des arguments, il exécute ces spécifications, quel que soit leur niveau : `just e2e tests/street.spec.ts`.
+La cible d’un niveau contient tout ce qu’il lui faut : le site, le serveur, les données d’essai changées en tuiles du
+réseau (`//tests/e2e:fixtures`), un Chromium sans interface à version fixe et les paquets npm. Bazel n’exécute pas un
+niveau de nouveau quand rien de cela n’a changé. Les cibles sont `manual` (`bazel test //...` les laisse de côté) et
+`exclusive` (une seule à la fois). `just e2e` exécute les trois; avec des spécifications, elle exécute celles-là,
+chacune dans son niveau : `just e2e tests/street.spec.ts`. Les rapports et les traces sont dans
+`bazel-testlogs/tests/e2e/<niveau>/test.outputs`. `just e2e-debug tests/street.spec.ts` montre une spécification dans
+une fenêtre de navigateur (`just setup` une fois).
 
 ## Les gardes
 

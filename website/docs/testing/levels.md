@@ -111,8 +111,9 @@ builder's, but no CI job makes the comparison.
 
 ## Browser tests
 
-The browser tests are Playwright specs, `tests/e2e/tests/*.spec.ts`, run against the built `web/pkg` and a server built with
-the fake provider. `tests/e2e/tiers.json` gives each spec exactly one tier:
+The browser tests are Playwright specs, `tests/e2e/tests/*.spec.ts`, run against the site Bazel builds (`//:site`) and a server built with
+the fake provider. `tests/e2e/tiers.json` gives each spec exactly one tier, and each tier is a Bazel test target
+(`//tests/e2e:ui`, `:integration`, `:e2e`):
 
 - **UI** (35 specs): one page, the network stubbed, the static server only; no database, no archive. `just e2e-ui`.
 - **Integration**: `account-server`, `share` and `sync`, against the real server and a Postgres (`DATABASE_URL`).
@@ -123,12 +124,15 @@ the fake provider. `tests/e2e/tiers.json` gives each spec exactly one tier:
 
 `tests/e2e/playwright.config.ts` makes one Playwright project per tier, and throws when a spec is in no tier or in two. With
 `E2E_ARCHIVE=1` only the E2E project runs, with the `archive_also` specs added. Every project is Desktop Chrome at 1440
-by 900. In CI a failed test is retried once, `test.only` fails the run, and two workers run. The server is
-`target/e2e/cityloom_api`, the copy `scripts/pin-server.sh` makes, started with `FAKE_PROVIDER=1` and fixed test
-keys. Outside CI and archive mode, Playwright reuses a server already on the port. `E2E_PORT` moves the port.
+by 900. In CI a failed test is retried once, `test.only` fails the run, and two workers run. The server is Bazel's
+build with the fake provider, started with `FAKE_PROVIDER=1` and fixed test keys on a free port; no run reuses a server.
 
-`just e2e` builds the wasm and the server and makes the fixtures' tiles, then runs the three tiers. Given arguments, it
-runs those specs whatever their tier: `just e2e tests/street.spec.ts`.
+A tier's target holds all it needs: the site, the server, the fixtures made into network tiles
+(`//tests/e2e:fixtures`), a pinned headless Chromium and the npm packages. Bazel does not run a tier again when none of
+that has changed. The targets are `manual` (`bazel test //...` leaves them out) and `exclusive` (one runs at a time).
+`just e2e` runs the three; given specs, it runs those, each in its tier: `just e2e tests/street.spec.ts`. Reports and
+traces are in `bazel-testlogs/tests/e2e/<tier>/test.outputs`. `just e2e-debug tests/street.spec.ts` shows one spec in a
+browser window (`just setup` once).
 
 ## The guards
 

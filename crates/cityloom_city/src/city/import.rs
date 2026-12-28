@@ -1,11 +1,11 @@
 //! A city made from a street network read from OpenStreetMap.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use cityloom_streetsmodel::street::{
     PieceSource, bike_curbs, class_of, has_empty_buffer, lanes_before_buffers, legacy_pieces, one_way_bike_lanes, piece_sources, pieces, refs,
 };
-use cityloom_streetsmodel::{Control, Lane, Network, NodeId, Point, Road, RoadType, SourceWay};
+use cityloom_streetsmodel::{Control, Lane, Network, NodeId, Point, Road, RoadId, RoadType, SourceWay};
 
 use super::model::{City, EdgeDef, Layout, NodeDef};
 use crate::junction::model::{ALL_WAY_STOP, MAX_ARMS, MIN_ARMS, PRIORITY, SIGNAL, UNCONTROLLED};
@@ -122,17 +122,18 @@ fn fill_zones(street: &mut Street, road: &Road, ways: &[SourceWay], frame: ZoneF
     street.settle_class();
 }
 
-impl City {
-    /// The city for `network`, every street and junction as OpenStreetMap has it.
-    pub fn from_network(network: &Network, name: &str) -> City {
-        City::on(Layout::from_network(network, name))
-    }
+/// What of a network the city is made of.
+pub(super) struct LaidOut<'a> {
+    /// The roads meeting at each node, those whose other end the network lacks included.
+    meeting: BTreeMap<NodeId, Vec<&'a Road>>,
+    /// The nodes and the streets' roads, each in the order the city numbers them, from 1.
+    pub(super) nodes: Vec<&'a cityloom_streetsmodel::Junction>,
+    pub(super) roads: Vec<&'a Road>,
 }
 
-/// The junctions and roads of `network` its layout is made of, in the order of its nodes and streets: roads that start
-/// and end at one node, that have no lanes, or that start or end at a node the network lacks are left out, and so is a
-/// node nothing leads to.
-fn kept<'a>(network: &'a Network) -> (Vec<&'a cityloom_streetsmodel::Junction>, Vec<&'a Road>, BTreeMap<NodeId, Vec<&'a Road>>) {
+/// Roads that start and end at one node, that have no lanes, or that start or end at a node the network lacks are left
+/// out, and so is a node nothing leads to.
+pub(super) fn laid_out(network: &Network) -> LaidOut<'_> {
     let roads: Vec<_> = network.roads.iter().filter(|r| r.edge.from != r.edge.to && !r.base_lanes().is_empty()).collect();
     let mut meeting: BTreeMap<NodeId, Vec<&Road>> = BTreeMap::new();
     for &r in &roads {
@@ -140,25 +141,39 @@ fn kept<'a>(network: &'a Network) -> (Vec<&'a cityloom_streetsmodel::Junction>, 
         meeting.entry(r.edge.to).or_default().push(r);
     }
     let nodes: Vec<_> = network.junctions.iter().filter(|n| meeting.contains_key(&n.id)).collect();
-    let known: std::collections::BTreeSet<NodeId> = nodes.iter().map(|n| n.id).collect();
-    let roads = roads.into_iter().filter(|r| known.contains(&r.edge.from) && known.contains(&r.edge.to)).collect();
-    (nodes, roads, meeting)
+    let kept: BTreeSet<NodeId> = nodes.iter().map(|n| n.id).collect();
+    let roads = roads.into_iter().filter(|r| kept.contains(&r.edge.from) && kept.contains(&r.edge.to)).collect();
+    LaidOut { meeting, nodes, roads }
+}
+
+/// A network's ids of the roads and nodes of a city, by the city's numbers.
+pub type NetworkIds = (BTreeMap<u32, RoadId>, BTreeMap<u32, NodeId>);
+
+impl City {
+    /// The network's ids of the streets and junctions of the city made from it (`from_network`).
+    pub fn network_ids(network: &Network) -> NetworkIds {
+        let LaidOut { nodes, roads, .. } = laid_out(network);
+        (roads.iter().zip(1..).map(|(r, uid)| (uid, r.edge.id)).collect(), nodes.iter().zip(1..).map(|(n, uid)| (uid, n.id)).collect())
+    }
+
+    /// The city for `network`, every street and junction as OpenStreetMap has it.
+    pub fn from_network(network: &Network, name: &str) -> City {
+        City::on(Layout::from_network(network, name))
+    }
 }
 
 /// The street of the city made of `network` that each of its roads became: its uid and its length, in millimetres.
 pub fn road_streets(network: &Network) -> BTreeMap<cityloom_streetsmodel::RoadId, (u32, i32)> {
     let layout = Layout::from_network(network, "");
-    let (_, roads, _) = kept(network);
+    let LaidOut { roads, .. } = laid_out(network);
     roads.iter().enumerate().map(|(i, r)| (r.edge.id, (i as u32 + 1, layout.street_length_mm(i)))).collect()
 }
 
 impl Layout {
     /// The layout of a network: a node for each end or meeting of streets, a street for each road, with a zone for each
-    /// of its zones.
-    /// Roads that start and end at one node, that have no lanes, that have no name, or that start or end at a node the
-    /// network lacks are left out, and so is a node nothing leads to.
+    /// of its zones. What of the network is left out is `laid_out`'s to say.
     pub fn from_network(network: &Network, name: &str) -> Layout {
-        let (nodes, roads, meeting) = kept(network);
+        let LaidOut { meeting, nodes, roads } = laid_out(network);
         let index: BTreeMap<NodeId, usize> = nodes.iter().enumerate().map(|(i, n)| (n.id, i)).collect();
         let (min_x, max_y) = nodes.iter().fold((f64::MAX, f64::MIN), |(x, y), n| (x.min(n.position.x_m()), y.max(n.position.y_m())));
         let origin_m = (!nodes.is_empty()).then_some((min_x, max_y));
@@ -292,6 +307,46 @@ mod tests {
 
     fn driving() -> Lane {
         lane(LaneKind::Driving, Direction::Forward, 3.3)
+    }
+
+    #[test]
+    fn the_city_s_numbers_lead_back_to_the_network_s_ids_past_what_is_left_out() {
+        let node = |id: u32, x_m| Junction {
+            id: NodeId(id),
+            provenance: Provenance::of_nodes([NodeRef::new(id.into())]),
+            position: Point::new(x_m, 0.0),
+            junction: false,
+            control: Control::None,
+        };
+        let road = |id: u32, from: u32, to: u32, lanes: Vec<Lane>| Road {
+            edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
+            provenance: Provenance::of_ways([WayRef::new(id.into())]),
+            against: Vec::new(),
+            name: format!("Street {id}"),
+            road_type: RoadType::Local,
+            zones: vec![Zone::whole(lanes)],
+            points: vec![Point::new(f64::from(from), 0.0), Point::new(f64::from(to), 0.0)],
+        };
+        let network = Network {
+            // node 40 has no road
+            junctions: vec![node(40, 0.0), node(70, 100.0), node(20, 200.0), node(90, 300.0)],
+            roads: vec![
+                road(9, 70, 70, vec![driving()]),
+                road(8, 70, 20, Vec::new()),
+                road(7, 20, 55, vec![driving()]),
+                road(6, 20, 90, vec![driving()]),
+                road(5, 70, 20, vec![driving()]),
+            ],
+            ..Network::default()
+        };
+        let (roads, nodes) = City::network_ids(&network);
+        assert_eq!(roads, BTreeMap::from([(1, RoadId(6)), (2, RoadId(5))]));
+        assert_eq!(nodes, BTreeMap::from([(1, NodeId(70)), (2, NodeId(20)), (3, NodeId(90))]));
+        // and they are the city's own numbers
+        let city = City::from_network(&network, "Testville");
+        assert_eq!(city.street_key(1).as_deref(), Some("w6~n20~n90"));
+        assert_eq!(city.street_key(2).as_deref(), Some("w5~n20~n70"));
+        assert_eq!(city.street_key(3), None);
     }
 
     /// The edges of the piece `i` that carry a curb in the street the lanes make, each true for its right edge.

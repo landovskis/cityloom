@@ -196,6 +196,14 @@ map-status-bad-more = { $n ->
     [one] { $n } lieu à corriger
    *[other] { $n } lieux à corriger
 } : { $names } et d’autres.
+map-status-ok-own = { $n ->
+    [one] { $n } lieu.
+   *[other] { $n } lieux.
+} Chaque rue et chaque jonction réussit ses propres vérifications.
+map-status-listed = { $n ->
+    [one] La page Rues l’énumère.
+   *[other] La page Rues les énumère.
+}
 
 ## Recommencer
 
@@ -231,6 +239,11 @@ net-lead-none = Les vérifications du réseau n’ont rien trouvé dans l’ense
 net-lead = { $n ->
     [one] Les vérifications du réseau ont trouvé 1 constat dans l’ensemble des rues et des jonctions.
    *[other] Les vérifications du réseau ont trouvé { $n } constats dans l’ensemble des rues et des jonctions.
+}
+net-page-lead-none = Les vérifications de cette page n’ont rien trouvé dans l’ensemble des rues et des jonctions.
+net-page-lead = { $n ->
+    [one] Les vérifications de cette page ont trouvé 1 constat dans l’ensemble des rues et des jonctions.
+   *[other] Les vérifications de cette page ont trouvé { $n } constats dans l’ensemble des rues et des jonctions.
 }
 net-note = Elles portent sur l’ensemble du réseau et sont comptées à part des vérifications de chaque lieu. Un problème veut dire que le réseau enfreint la règle; un point à noter mérite un coup d’œil, puisque la règle peut être respectée autrement. Les règles jugent les rues telles qu’elles sont maintenant, et non par rapport à leur tracé de départ.
 net-count-none = aucun constat
@@ -346,6 +359,7 @@ map-report-place-before = Avant
 map-report-place-after = Après
 map-report-place-alt = { $which } : { $what }
 map-report-claim-checked = { $claim } ({ $figures })
+map-report-claim-source = { $claim } ({ $source })
 map-report-claim-note = { $claim } — { $note }
 map-report-place-omitted = Quelques petites marques ne sont pas dessinées dans cette figure.
 map-report-place-zones = Cette rue compte { $zones } zones. Les figures la montrent dessinée à sa première zone.
@@ -531,3 +545,28 @@ map-report-col-stops = Arrêts
 map-report-col-shelterless = Sans abribus
 map-report-col-size = Court ou étroit
 map-report-col-unmatched = Sans arrêt CityLoom
+
+## La couche du transport en commun : les commandes, la légende et la liste de la carte, et les détails d’une rue
+map-transit-heading = Transport en commun
+map-transit-show = Afficher les autobus sur la carte
+map-transit-period = Plage horaire
+map-transit-weekday-am = En semaine, de 6 h à 9 h
+map-transit-weekday-midday = En semaine, de 9 h à 15 h
+map-transit-weekday-pm = En semaine, de 15 h à 18 h
+map-transit-weekday-evening = En semaine, de 18 h à 23 h
+map-transit-saturday = Le samedi, de 7 h à 22 h
+map-transit-sunday = Le dimanche, de 7 h à 22 h
+map-transit-legend = Autobus par heure
+map-transit-under5 = Moins de 5
+map-transit-from5 = De 5 à moins de 10
+map-transit-from10 = De 10 à moins de 20
+map-transit-from20 = 20 et plus
+map-transit-unknown = Fréquence inconnue
+map-transit-streets = Rues selon le nombre d’autobus par heure
+map-transit-routes = Lignes d’autobus
+map-transit-total = Toutes les lignes
+map-transit-per-hour = { $n } autobus par heure
+map-transit-no-bus = Aucun autobus pendant cette plage horaire
+map-transit-no-number = Ligne sans numéro
+map-transit-source = { $agency }, données obtenues le { $date }
+map-transit-source-date = Données obtenues le { $date }

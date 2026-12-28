@@ -13,7 +13,7 @@ decided and, when GITHUB_OUTPUT is set, writes the job's outputs:
     browser    true when some browser tier runs (the shared build of the wasm and the server)
     ui         true when the UI tier has a spec to run (tests/e2e/tiers.json): presubmit then runs the tier's smoke tests
     integration   the same for the integration tier (the server and a Postgres)
-    e2e        true when the E2E tier runs (`just e2e-archive`: the unpacked archive and the delivery specs)
+    e2e        true when the E2E tier runs (//tests/e2e:e2e: the unpacked archive and the delivery specs)
     e2e_specs  its Playwright arguments ("" runs every spec of the tier)
     deploy     push only: true when a file the site is built from (DEPLOY_INPUTS) changed since --base, which
                postsubmit.yml sets to the last deployed commit; also true when that base is not known or not behind HEAD.
@@ -81,7 +81,9 @@ DEPLOY_INPUTS = (
     ".bazelversion",
     ".github/actions/bazel/**",  # the Bazel setup of the deploy's build
     "package.json",
-    "package-lock.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "REPO.bazel",
     "justfile",
     "scripts/build.sh",
     "scripts/deploy.sh",
@@ -95,6 +97,7 @@ DEPLOY_INPUTS = (
 )
 # Inside a folder of DEPLOY_INPUTS, and not served: the tests, the guards, the notes.
 CARVED_OUT = (
+    "tests/**",  # the browser tests, their BUILD.bazel included: `//:site` takes nothing from them
     "**/tests.rs",
     "crates/*/tests/**",
     "crates/cycling/*/tests/**",
@@ -118,7 +121,6 @@ NOT_SERVED = (
     ".impeccable/**",
     ".kiln/**",  # Kiln's hooks, run on the maintainer's machine
     ".github/workflows/images.yml",
-    ".github/actions/browser-tests/**",
     ".github/ISSUE_TEMPLATE/**",
     ".github/dependabot.yml",
     "renovate.json",
@@ -132,14 +134,12 @@ NOT_SERVED = (
     ".github/workflows/labels.yml",
     ".github/workflows/issue-labels.yml",
     CI_SCRIPTS,
-    "scripts/e2e-archive.sh",
     "scripts/check-version.sh",
     "scripts/test_check_version.py",
     "scripts/batch.py",
     "scripts/test_batch.py",
     "scripts/app_token.py",
     "scripts/test_app_token.py",
-    "scripts/pin-server.sh",
     "scripts/temporal-image-test.sh",
     "sonar-project.properties",
     "rustfmt.toml",

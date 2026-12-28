@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
 import {
@@ -17,8 +18,10 @@ import {
   pickToEnd,
   planBoundaries,
   streetLength,
+  streetSpots,
   test,
   transform,
+  TRANSIT_ANSWER,
 } from "./fixtures";
 
 // The map page works on a real area: the default one, the Plateau Mont-Royal, from a metro tile.
@@ -67,43 +70,6 @@ const junctionSpot = (page: Page) =>
       if (there.length === 1 && there[0].properties.hot === f.properties.hot) return { x, y, hot: f.properties.hot };
     }
     throw new Error("no junction on the map the pointer can reach");
-  });
-
-/** Rendered streets with a spot the pointer can reach, and whether the map says each is editable. At most one spot
- *  per street, and only where the street is the one place under the pointer and no panel or button covers it. */
-const streetSpots = (page: Page) =>
-  page.evaluate(() => {
-    const map = (window as any).cityloomMap;
-    const r = map.getCanvas().getBoundingClientRect();
-    const seen = new Map<string, { hot: string; editable: boolean; x: number; y: number }>();
-    for (const f of map.queryRenderedFeatures({ layers: ["places-street"] })) {
-      const hot = f.properties.hot;
-      if (seen.has(hot) || f.geometry.type !== "LineString") continue;
-      // its points and the middles of its segments: a short street's ends both lie on a junction's ground
-      const cs: number[][] = f.geometry.coordinates;
-      const along = [...cs, ...cs.slice(1).map((c, i) => [(c[0] + cs[i][0]) / 2, (c[1] + cs[i][1]) / 2])];
-      for (const c of along) {
-        const p = map.project(c);
-        const x = r.left + p.x;
-        const y = r.top + p.y;
-        if (p.x < 8 || p.y < 8 || p.x > r.width - 8 || p.y > r.height - 8) continue;
-        if (document.elementFromPoint(x, y) !== map.getCanvas()) continue;
-        const box = [
-          [p.x - 8, p.y - 8],
-          [p.x + 8, p.y + 8],
-        ];
-        const there = new Set(
-          map
-            .queryRenderedFeatures(box, { layers: ["places-junction-hit", "places-ground", "places-street"] })
-            .map((g: any) => g.properties.hot),
-        );
-        if (there.size !== 1 || !there.has(hot)) continue;
-        const state = map.getFeatureState({ source: "places", id: hot });
-        seen.set(hot, { hot, editable: state.editable !== false, x, y });
-        break;
-      }
-    }
-    return [...seen.values()];
   });
 
 test.describe("the city map", () => {
@@ -290,6 +256,25 @@ test.describe("the city map", () => {
     expect(remove.x, "beside the name").toBeGreaterThan(name.x + name.width - 1);
   });
 
+  test("a Shift-press on a street adds it to the selection, and another drops it", async ({ page }) => {
+    const street = (await streetSpots(page)).find((s) => s.editable)!;
+    const selected = () =>
+      page.evaluate(
+        (id) => (window as any).cityloomMap.getFeatureState({ source: "places", id }).selected === true,
+        street.hot,
+      );
+    const shiftPress = async () => {
+      await page.keyboard.down("Shift");
+      await page.mouse.click(street.x, street.y);
+      await page.keyboard.up("Shift");
+    };
+    await shiftPress();
+    await expect(live(page)).toHaveText(/ added to the selection\. One street selected\.$/);
+    await expect.poll(selected).toBe(true);
+    await shiftPress();
+    await expect.poll(selected).toBe(false);
+  });
+
   test("zooming in and out moves the view and the whole city button brings it back", async ({ page }) => {
     const fitted = await zoom(page);
     await page.locator("#zoom-in").click();
@@ -362,11 +347,13 @@ test.describe("the city map", () => {
     await expect(page.locator(".maplibregl-ctrl-scale")).toBeVisible();
     // the attribution starts open, as a line of text
     await expect(page.locator(".maplibregl-ctrl-attrib")).toContainText("OpenStreetMap");
-    const map = await box("#map-canvas");
+    const rail = await box("nav.category-rail");
     const scale = await box(".maplibregl-ctrl-scale");
-    expect(scale.x - map.x).toBeLessThan(24);
+    // at the foot of the map's left side, just past the rail of the categories
+    expect(scale.x - (rail.x + rail.width)).toBeGreaterThanOrEqual(0);
+    expect(scale.x - (rail.x + rail.width)).toBeLessThan(24);
     const attribution = await box(".maplibregl-ctrl-attrib");
-    for (const covers of ["#notes", ".statusbar", "#map-tools-slot"]) {
+    for (const covers of ["#notes", ".statusbar", "#map-tools-slot", "nav.category-rail"]) {
       expect(overlaps(scale, await box(covers)), `the scale under ${covers}`).toBe(false);
       expect(overlaps(attribution, await box(covers)), `the attribution under ${covers}`).toBe(false);
     }
@@ -1564,3 +1551,257 @@ const curbsideSpot = (page: Page) =>
     }
     return null;
   });
+
+// ---- the Transit layer ------------------------------------------------------------------------------------------
+
+/** The one feature of the Transit layer, once the map was given it. */
+async function transitStreet(page: Page) {
+  await expect.poll(async () => (await features(page, "transit")).length).toBe(1);
+  return (await features(page, "transit"))[0];
+}
+
+/** The street `line` in the middle of the view at `zoom`, and where the widest band's colour is beside it: `sides` are
+ *  how far from the street's middle, in pixels along `normal` and against it, that colour is drawn, and `centre` is the
+ *  colour of the middle pixel itself. MapLibre's own query takes the gap between the two lines for a part of them, so
+ *  the drawing itself is read. */
+async function bandBeside(page: Page, line: number[][], zoom: number) {
+  const at = await page.evaluate(
+    async ([line, zoom]) => {
+      const map = (window as any).cityloomMap;
+      const [a, b] = [line[0], line[line.length - 1]];
+      map.jumpTo({ center: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], zoom });
+      await new Promise((resolve) => map.once("idle", resolve));
+      const [p, q] = [map.project(a), map.project(b)];
+      const length = Math.hypot(q.x - p.x, q.y - p.y);
+      const r = map.getCanvas().getBoundingClientRect();
+      return {
+        middle: { x: r.left + (p.x + q.x) / 2, y: r.top + (p.y + q.y) / 2 },
+        normal: { x: -(q.y - p.y) / length, y: (q.x - p.x) / length },
+        pixelsPerMetre: 2 ** zoom / (78_271.517 * Math.cos((a[1] * Math.PI) / 180)),
+      };
+    },
+    [line, zoom] as [number[][], number],
+  );
+  const half = 60;
+  const clip = { x: at.middle.x - half, y: at.middle.y - half, width: 2 * half, height: 2 * half };
+  const png = (await page.screenshot({ clip })).toString("base64");
+  const read = await page.evaluate(
+    async ([png, normal, half]) => {
+      const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+      const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d")!;
+      context.drawImage(bitmap, 0, 0);
+      const colour = (away: number) => {
+        const [x, y] = [half + away * normal.x, half + away * normal.y].map(Math.floor);
+        return [...context.getImageData(x, y, 1, 1).data.slice(0, 3)].join();
+      };
+      const sides = [-1, 1].map((side) => [...Array(half).keys()].filter((away) => colour(side * away) === "59,7,100"));
+      return { sides, centre: colour(0) };
+    },
+    [png, at.normal, half] as [string, { x: number; y: number }, number],
+  );
+  return { ...at, ...read };
+}
+
+test.describe("the Transit layer (CLM-142)", () => {
+  // The map draws in software, and is opened twice in one of these.
+  test.describe.configure({ timeout: 60_000 });
+
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/api/transit", (route) => route.fulfill({ json: TRANSIT_ANSWER }));
+  });
+
+  test("turned on, it draws a street by its buses per hour, with a legend and a list, and is kept", async ({
+    page,
+  }) => {
+    await page.goto("/map.html");
+    await mapReady(page);
+    const shown = page.getByRole("checkbox", { name: "Show buses on the map" });
+    const period = page.getByRole("combobox", { name: "Time period" });
+    await expect(shown).toBeEnabled();
+    await expect(shown).not.toBeChecked();
+    await expect(page.locator("#map-transit-legend")).toHaveCount(0);
+    await expect.poll(() => features(page, "transit")).toHaveLength(0);
+
+    // from the keyboard, and the control keeps the focus as the legend and the list are drawn under it
+    await shown.focus();
+    await page.keyboard.press("Space");
+    expect((await transitStreet(page)).properties.band).toBe("from20");
+    await expect(shown).toBeFocused();
+    await expect(page.locator("#map-transit-legend li")).toHaveText([
+      "Under 5",
+      "5 to under 10",
+      "10 to under 20",
+      "20 and over",
+      "Frequency unknown",
+    ]);
+    await expect(page.locator("#map-transit-list h4")).toHaveText(["20 and over"]);
+
+    await period.focus();
+    await period.selectOption({ label: "Weekdays, 9 a.m. to 3 p.m." });
+    await expect.poll(async () => (await transitStreet(page)).properties.band).toBe("under5");
+    await expect(period).toBeFocused();
+    await expect(page.locator("#map-transit-list h4")).toHaveText(["Under 5"]);
+
+    await page.reload();
+    await mapReady(page);
+    await expect(shown).toBeChecked();
+    await expect(period).toHaveValue("1");
+    const { band, hot } = (await transitStreet(page)).properties;
+    expect(band).toBe("under5");
+
+    await page.locator("#map-transit-list").getByRole("button").click();
+    await expect(page.locator("#map-path-current")).toBeFocused();
+    await expect(page.locator("#map-open-place")).toHaveAttribute(
+      "href",
+      new RegExp(`street\\.html\\?street=${hot.slice(2)}&`),
+    );
+    await expect(page.getByRole("heading", { name: "Bus routes" })).toBeVisible();
+    await expect(page.locator("#map-place")).toContainText("Weekdays, 9 a.m. to 3 p.m.");
+    await expect(page.locator(".map-place-transit-total")).toHaveText("All routes 2.0 buses per hour");
+    await expect(page.locator(".map-place-transit li")).toHaveText(
+      /^24\s*2\.0 buses per hour\s*Test Transit, data fetched on December 1, 2026$/,
+    );
+  });
+
+  test("turned on, it is shown on every page of the rail, in the period chosen", async ({ page }) => {
+    await page.goto("/map.html");
+    await mapReady(page);
+    await page.locator("#map-transit-on").check();
+    await page.locator("#map-transit-period").selectOption("1");
+    for (const [category, file] of [
+      ["transit", "transit.html"],
+      ["cycling", "cycling.html"],
+    ]) {
+      await page.locator(`nav.category-rail a[data-category="${category}"]`).click();
+      await expect(page).toHaveURL(new RegExp(`/${file.replace(".", "\\.")}\\?`));
+      await mapReady(page);
+      await expect(page.locator("#map-transit-on")).toBeChecked();
+      await expect(page.locator("#map-transit-period")).toHaveValue("1");
+      expect((await transitStreet(page)).properties.band).toBe("under5");
+      await expect(page.locator("#map-transit-legend")).toBeVisible();
+      await page.locator("#map-transit-list").getByRole("button").click();
+      await expect(page.locator(".map-place-transit li")).toHaveCount(1);
+    }
+  });
+
+  test("left on, it appears when the timetable comes, over the calming and under the uses and the junction marks", async ({
+    page,
+  }) => {
+    let answer = () => {};
+    const asked = new Promise<void>((resolve) => (answer = resolve));
+    await page.route("**/api/transit", async (route) => {
+      await asked;
+      await route.fulfill({ json: TRANSIT_ANSWER });
+    });
+    await page.addInitScript(() => localStorage.setItem("cityloom-map-transit", '{"on":true,"period":0}'));
+    await page.goto("/map.html");
+    await mapReady(page);
+    await expect(page.locator("#map-transit-on")).toHaveCount(0);
+    await page.locator("#map-go-areas").focus();
+    answer();
+    await transitStreet(page);
+    await expect(page.locator("#map-transit-on")).toBeChecked();
+    await expect(page.locator("#map-go-areas")).toBeFocused();
+
+    const ids: string[] = await page.evaluate(() =>
+      (window as any).cityloomMap.getStyle().layers.map((l: any) => l.id),
+    );
+    const places = (prefix: string) => {
+      const found = ids.flatMap((id, i) => (id.startsWith(prefix) ? [i] : []));
+      expect(found.length, prefix).toBeGreaterThan(0);
+      return found;
+    };
+    const [first, last] = [Math.min(...places("transit-")), Math.max(...places("transit-"))];
+    expect(Math.max(...places("calming-"))).toBeLessThan(first);
+    expect(Math.max(...places("places-conflict"))).toBeLessThan(first);
+    expect(last).toBeLessThan(Math.min(...places("curbside-casing")));
+    expect(last).toBeLessThan(Math.min(...places("stops-platform")));
+    const junction = ids.indexOf("places-junction");
+    expect(junction, "places-junction").toBeGreaterThanOrEqual(0);
+    expect(last).toBeLessThan(junction);
+    expect(last).toBeLessThan(Math.min(...places("places-selected")));
+  });
+
+  test("the widest band runs beside its street and leaves the street's middle clear, far out and close", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => localStorage.setItem("cityloom-map-transit", '{"on":true,"period":0}'));
+    await page.goto("/map.html");
+    await mapReady(page);
+    const street = await transitStreet(page);
+    for (const zoom of [14, 17]) {
+      const { sides, centre, pixelsPerMetre } = await bandBeside(page, street.coordinates, zoom);
+      expect(centre, `zoom ${zoom}: the transit casing covers the street`).not.toBe("255,255,255");
+      for (const drawn of sides) {
+        expect(drawn.length, `zoom ${zoom}`).toBeGreaterThanOrEqual(5);
+        expect(drawn[0], `zoom ${zoom}`).toBeGreaterThan((street.properties.width_m / 2) * pixelsPerMetre);
+        expect(drawn[0], `zoom ${zoom}`).toBeGreaterThan(1);
+      }
+    }
+  });
+
+  // each side on a map of its own: a press moves the view to the street it opens
+  for (const [side, sign] of [-1, 1].entries()) {
+    test(`a press on the band ${side ? "after" : "before"} its street, past the reach of the street's own line, goes to the street`, async ({
+      page,
+    }) => {
+      await page.addInitScript(() => localStorage.setItem("cityloom-map-transit", '{"on":true,"period":0}'));
+      await page.goto("/map.html");
+      await mapReady(page);
+      const street = await transitStreet(page);
+      const { hot } = street.properties;
+      const { sides, middle, normal } = await bandBeside(page, street.coordinates, 17);
+      const away = sign * sides[side][sides[side].length - 1];
+      const spot = { x: middle.x + away * normal.x, y: middle.y + away * normal.y };
+      // the spot is the band's alone: the map, and nothing a press reaches the street by
+      const others = await page.evaluate(({ x, y }) => {
+        const map = (window as any).cityloomMap;
+        if (document.elementFromPoint(x, y) !== map.getCanvas()) return "covered";
+        const r = map.getCanvas().getBoundingClientRect();
+        const [px, py] = [x - r.left, y - r.top];
+        const near = [
+          [px - 6, py - 6],
+          [px + 6, py + 6],
+        ];
+        const layers = ["places-junction-hit", "places-ground", "places-street"];
+        return map.queryRenderedFeatures(near, { layers }).length;
+      }, spot);
+      expect(others).toBe(0);
+      await expect(page.locator("#map-open-place")).toHaveCount(0);
+
+      await page.mouse.move(spot.x, spot.y);
+      await expect(page.locator("#map-canvas canvas")).toHaveCSS("cursor", "pointer");
+      await page.mouse.click(spot.x, spot.y);
+      await expect(page.locator("#map-open-place")).toHaveAttribute(
+        "href",
+        new RegExp(`street\\.html\\?street=${hot.slice(2)}&`),
+      );
+    });
+  }
+
+  for (const scheme of ["light", "dark"] as const) {
+    test(`its controls, legend, list and a street's routes have no axe violations in ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/map.html");
+      await mapReady(page);
+      await page.locator("#map-transit-on").check();
+      const scan = async (part: string) => {
+        await expect(page.locator(part)).toBeVisible();
+        const found = await new AxeBuilder({ page })
+          .include(part)
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+          .analyze();
+        expect(
+          found.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
+          part,
+        ).toEqual([]);
+      };
+      await expect(page.locator("#map-transit-list").getByRole("button")).toBeVisible();
+      await scan(".map-transit-layer");
+      await page.locator("#map-transit-list").getByRole("button").click();
+      await expect(page.locator(".map-place-transit li")).toHaveCount(1);
+      await scan("#map-place");
+    });
+  }
+});

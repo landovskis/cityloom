@@ -10,6 +10,7 @@ pub mod claims;
 pub mod compare;
 pub mod measures;
 pub mod pieces;
+pub mod transit_claims;
 
 use serde::Serialize;
 

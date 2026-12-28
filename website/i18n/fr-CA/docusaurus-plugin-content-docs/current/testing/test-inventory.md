@@ -17,12 +17,12 @@ commandes :
 
 ```sh
 bazel test //crates/... --test_arg=--list --test_output=all   # Rust : 4 552
-cd tests/e2e && npx playwright test --list                                        # Playwright : 607
+bazel test --config=erase //tests/e2e:ui //tests/e2e:integration //tests/e2e:e2e --test_arg=--list --test_output=all   # Playwright : 607
 ```
 
-La liste de Rust n’exige pas de base de données. Celle de Playwright exige `npm ci` dans `tests/e2e/` et le serveur que
-`scripts/pin-server.sh` copie dans `target/e2e/cityloom_server` : `tests/e2e/playwright.config.ts` lève une erreur sans ce
-fichier.
+La liste de Rust n’exige pas de base de données. La cible d’intégration demande `DATABASE_URL` même pour énumérer. La
+cible de bout en bout énumère une seconde fois les tests de `map` et de `street` (`archive_also`) : comptez-les une
+fois. Au commit de ces nombres, les tests étaient énumérés par `npx playwright test --list`.
 
 Les fichiers sont indiqués là où ils se trouvent maintenant. À ce commit, l’éditeur était la seule caisse
 `cityloom_editor`, comme le montrent les nombres par caisse; depuis, chaque tranche a sa propre caisse, certains tests
@@ -31,6 +31,19 @@ sont passés dans `crates/cityloom_editor/src/across/`, `cityloom_model` est dev
 l’importateur. « L’éditeur » désigne ci-dessous toutes ses caisses.
 
 La répartition des tests de chaque fonctionnalité entre les paliers est dans la [matrice de couverture](coverage-matrix.md).
+
+## Tests ajoutés depuis ce commit
+
+Ils ne figurent dans aucun nombre de cette page ni dans la matrice de couverture.
+
+| Fichier ou spécification de test                      | Niveau | Tests | Fonctionnalités                |
+| ----------------------------------------------------- | ------ | ----: | ------------------------------ |
+| `crates/cityloom_editor/src/across/category_pages.rs` | Modèle |     9 | `transit.page`, `cycling.page` |
+| `crates/cityloom_map/src/map/model/tools.rs`          | Modèle |     4 | `map.network-checks`           |
+
+Les pages de catégorie ont aussi ajouté des tests de navigateur aux spécifications `network`, `a11y`, `language` et
+`footer` : le rail, les vérifications de chaque page, leur accessibilité dans les deux thèmes et leur place sur un
+téléphone.
 
 ## Comment les tests sont comptés
 
@@ -1080,3 +1093,24 @@ comptés.
 | `tests/e2e/tests/map.spec.ts`                                         | Niveau de l’interface |             1 |
 
 Cela fait 143 tests Rust (serveur 53, modèle 44, composant 46) et 1 test Playwright.
+
+## Ajoutés depuis ce commit : la couche du transport en commun de la carte
+
+Les tests de la couche du transport en commun de la carte (CLM-142), par fichier, comptés comme ceux des renseignements
+ci-dessus.
+
+| Fichier de test ou spécification               | Palier                | Tests ajoutés |
+| ---------------------------------------------- | --------------------- | ------------: |
+| `crates/cityloom_city/src/city/ids.rs`         | Modèle                |             2 |
+| `crates/cityloom_editor/src/lib.rs`            | Modèle                |             4 |
+| `crates/cityloom_map/src/map/model/transit.rs` | Modèle                |             6 |
+| `crates/cityloom_map/src/map/view/tests.rs`    | Composant             |            11 |
+| `crates/cityloom_map/src/map/vm/overlay.rs`    | Modèle de vue         |             2 |
+| `crates/cityloom_map/src/map/vm/style.rs`      | Modèle de vue         |             4 |
+| `crates/cityloom_map/src/map/vm/transit.rs`    | Modèle de vue         |            13 |
+| `crates/cityloom_shared/src/shared/ports.rs`   | Modèle                |             1 |
+| `crates/cityloom_shared/src/shared/time.rs`    | Modèle                |             2 |
+| `crates/cityloom_transit/src/transit/tests.rs` | Composant             |             1 |
+| `tests/e2e/tests/map.spec.ts`                  | Niveau de l’interface |             8 |
+
+Cela fait 46 tests Rust (modèle 15, modèle de vue 19, composant 12) et 8 tests Playwright.

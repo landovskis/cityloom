@@ -1370,6 +1370,14 @@ svg pattern circle {
   color: var(--ink);
   font-size: 13px;
 }
+/* Where a claim's figures come from, on a line of its own under the claim's words. */
+.claim-source {
+  display: block;
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .plan-notice:empty {
   margin: 0;
 }

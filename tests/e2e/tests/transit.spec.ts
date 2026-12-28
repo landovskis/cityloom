@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { expect, mapReady, test } from "./fixtures";
 
-// The two network checks that follow transit routes: how much of each route has a transit lane, and each route's stops.
+// The Transit page's two network checks that follow transit routes: how much of each route has a transit lane, and each route's stops.
 // The server's facts are made here from the roads the map page kept, so they lie on the area's own streets.
 
 /** The project's area: the centre of the default one, and half its side. */
@@ -61,9 +61,9 @@ async function facts(page: Page) {
   };
 }
 
-/** The map, with the server answering route 24 on the area's roads. */
+/** The Transit page, with the server answering route 24 on the area's roads. */
 async function openWithTransit(page: Page) {
-  await page.goto("/map.html");
+  await page.goto("/transit.html");
   await mapReady(page);
   const answer = { stamp: "e2e", facts: await facts(page) };
   await page.route("**/api/transit", (route) => route.fulfill({ json: answer }));
@@ -74,7 +74,7 @@ async function openWithTransit(page: Page) {
 test.describe("the network checks that follow transit routes", () => {
   test("list each route with its share of transit lane and its stops, in English and in French", async ({ page }) => {
     await openWithTransit(page);
-    await expect(page.locator("#network-slot .net-rule")).toHaveCount(8);
+    await expect(page.locator("#network-slot .net-rule")).toHaveCount(3);
     const slot = page.locator("#map-check-slot");
 
     await page.locator("#net-go-routes").click();
@@ -94,9 +94,9 @@ test.describe("the network checks that follow transit routes", () => {
   });
 
   test("are not listed when there is no timetable", async ({ page }) => {
-    await page.goto("/map.html");
+    await page.goto("/transit.html");
     await mapReady(page);
     await expect(page.locator("#map-transit")).toBeVisible();
-    await expect(page.locator("#network-slot .net-rule")).toHaveCount(6);
+    await expect(page.locator("#network-slot .net-rule")).toHaveCount(1);
   });
 });

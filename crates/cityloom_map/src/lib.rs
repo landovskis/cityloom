@@ -12,6 +12,5 @@ use cityloom_shared::shared;
 use cityloom_shell::shell;
 use cityloom_standards::standards;
 use cityloom_street::street;
-use cityloom_transit::transit;
 
 pub mod map;

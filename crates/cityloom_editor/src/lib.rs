@@ -8,6 +8,7 @@
 pub use cityloom_account::account;
 pub use cityloom_archive::archive;
 pub use cityloom_city::city;
+pub use cityloom_cycling::cycling;
 pub use cityloom_junction::junction;
 pub use cityloom_map::map;
 pub use cityloom_place::place;
@@ -24,7 +25,7 @@ pub use cityloom_standards::standards;
 pub use cityloom_street::street;
 pub use cityloom_sync::sync;
 
-use cityloom_plugin::Plugin;
+use cityloom_plugin::{Category, Plugin};
 use shared::{atlas, json, symbols};
 use wasm_bindgen::prelude::*;
 
@@ -138,7 +139,9 @@ fn open_street_with_store(ports: shared::ports::Ports, edge: u32) -> Option<(str
     let shell = shell_ports_over(&root, i18n.clone());
     let areas = restriction::on_street::HeldAreas::holding(&ports, &store, edge);
     let binding = city::binding::CityBinding::street(store.clone(), edge);
-    let vm = street::StreetVm::new(ports, i18n, editor, Some(std::rc::Rc::new(binding)), std::rc::Rc::new(areas));
+    let transit = transit::PlaceOnCity::street(&store, edge);
+    transit_facts(ports.clone(), i18n.clone(), store.area().clone(), transit.taker());
+    let vm = street::StreetVm::with_transit(ports, i18n, editor, Some(std::rc::Rc::new(binding)), std::rc::Rc::new(areas), std::rc::Rc::new(transit));
     vm.watch_sync();
     Some((street::Sheet::new(vm, ends, shell::tray::chosen_tab(), shell), store))
 }
@@ -221,7 +224,9 @@ fn open_junction_with_store(ports: shared::ports::Ports, node: u32) -> Option<(j
     let i18n = i18n_browser(&ports);
     let shell = shell_ports_over(&root, i18n.clone());
     let binding = city::binding::CityBinding::junction(store.clone(), node);
-    let vm = junction::JunctionVm::new(ports, i18n, junction, Some(std::rc::Rc::new(binding)));
+    let transit = transit::PlaceOnCity::junction(&store, node);
+    transit_facts(ports.clone(), i18n.clone(), store.area().clone(), transit.taker());
+    let vm = junction::JunctionVm::with_transit(ports, i18n, junction, Some(std::rc::Rc::new(binding)), std::rc::Rc::new(transit));
     vm.watch_sync();
     Some((junction::Editor::new(vm, shell::tray::chosen_tab(), shell), store))
 }
@@ -317,10 +322,57 @@ pub fn mount_map(canvas: shared::platform::MapCanvas) -> Option<MapPage> {
     // One instance for the page: the shell switches it and the map's words follow.
     let i18n = i18n_browser(&ports);
     let shell = shell_ports(i18n.clone());
+    let (category, tools, rail) = map_page(&ports.page.path(), PLUGINS);
+    // Before the map is drawn, so that it measures the rail, and before the shell binds, which rewrites its links. The
+    // map a press carries from is there by the time there is a press.
+    let drawn: std::rc::Rc<std::cell::OnceCell<shell::Leaving>> = std::rc::Rc::default();
+    let leaving = drawn.clone();
+    mount_rail(
+        rail,
+        category,
+        i18n.clone(),
+        std::rc::Rc::new(move |file| {
+            if let Some(leaving) = leaving.get() {
+                leaving(file);
+            }
+        }),
+    );
     let area = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage)).area().clone();
-    let page = map::draw_page(ports.clone(), i18n.clone(), shell, Box::new(presentation_panel));
+    let page = map::draw_page(ports.clone(), i18n.clone(), shell, Box::new(presentation_panel), tools);
+    let _ = drawn.set(page.leaving());
     transit_notice(ports, i18n, area, page.transit_taker());
     Some(page)
+}
+
+/// Draws the rail of the editor's categories into the place each map page keeps for it.
+fn mount_rail(items: Vec<shell::RailItem>, current: Category, i18n: std::rc::Rc<shared::i18n::I18n>, leaving: shell::Leaving) {
+    use wasm_bindgen::JsCast;
+    let slot = leptos::prelude::document().get_element_by_id("rail-slot").expect("the page has no #rail-slot");
+    leptos::mount::mount_to(slot.unchecked_into::<leptos::web_sys::HtmlElement>(), move || {
+        leptos::view! { <shell::CategoryRail items=items current=current i18n=i18n leaving=leaving/> }
+    })
+    .forget();
+}
+
+/// What the map page at `path` shows, and the rail on it: a map plugin's file shows what that plugin takes, and any
+/// other the map's own, which is what no plugin takes.
+pub(crate) fn map_page(path: &str, plugins: &[Plugin]) -> (Category, map::model::tools::Tools, Vec<shell::RailItem>) {
+    use map::model::tools::Tools;
+    let rail = [Category::Streets, Category::Transit, Category::Cycling]
+        .map(|category| {
+            let own = plugins.iter().find(|p| p.category == category && p.page.map.is_some());
+            shell::RailItem { category, file: own.map_or("map.html", |p| p.page.file) }
+        })
+        .to_vec();
+    let file = path.split(['?', '#']).next().and_then(|path| path.rsplit('/').next()).unwrap_or_default();
+    let own = plugins.iter().find(|p| p.page.file == file).and_then(|p| p.page.map.map(|map| (p.category, map)));
+    if let Some((category, map)) = own {
+        return (category, Tools::only(map.goals, map.checks, map.title), rail);
+    }
+    let taken = || plugins.iter().filter_map(|p| p.page.map);
+    let goals: Vec<&str> = taken().flat_map(|map| map.goals).copied().collect();
+    let checks: Vec<&str> = taken().flat_map(|map| map.checks).copied().collect();
+    (Category::Streets, Tools::without(&goals, &checks), rail)
 }
 
 /// Draws the Account page and loads the account (`account::draw_page`). It is in no project.
@@ -379,49 +431,126 @@ fn presentation_panel(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18
     std::rc::Rc::new(PanelOnMap(presentation::mount_panel(ports, i18n, store, copied)))
 }
 
-/// The transit facts as the map reaches them, with what puts them on the city's streets: the roads kept for the area,
-/// its frame and the street each road became.
+/// The transit facts as the map reaches them, with what puts them on the city's streets.
 struct TransitOnMap {
     facts: transit::TransitVm,
+    /// The roads the city's street numbers stand for.
+    ids: city::ids::PlaceIds,
+    /// The roads kept for the area, its frame and the street each road became: what the route checks read.
     network: cityloom_streetsmodel::Network,
     frame: cityloom_streetsmodel::Frame,
     streets: std::collections::BTreeMap<cityloom_streetsmodel::RoadId, (u32, i32)>,
 }
 
-impl map::TransitNotice for TransitOnMap {
+impl map::MapTransit for TransitOnMap {
     fn notice(&self) -> Option<String> {
         self.facts.notice()
     }
 
+    fn timetable(&self) -> bool {
+        self.facts.timetable()
+    }
+
+    fn street(&self, uid: u32) -> Option<map::model::transit::MapStreet> {
+        let street = self.facts.street(self.ids.road(uid)?)?;
+        let openstreetmap = street.provider == transit::model::Provider::OpenStreetMap;
+        let mut routes: Vec<_> = street
+            .routes
+            .into_iter()
+            .map(|route| map::model::transit::MapRoute {
+                id: route.id,
+                reference: if route.reference.is_empty() { route.name } else { route.reference },
+                agency: route.agency,
+                fetched: route.source.map(|source| source.date),
+                buses_per_hour: route.buses_per_hour.map(|(forward, backward)| std::array::from_fn(|period| forward[period] + backward[period])),
+            })
+            .collect();
+        // OpenStreetMap commonly maps a relation for each direction or variant of a route, and their rows would read
+        // the same: one is kept for each number (or name, where there is none) and agency.
+        if openstreetmap {
+            let mut listed = std::collections::BTreeSet::new();
+            routes.retain(|route| listed.insert((route.reference.clone(), route.agency.clone())));
+        }
+        Some(map::model::transit::MapStreet { routes, openstreetmap })
+    }
+
     fn routes(&self) -> Vec<map::model::network::RouteRead> {
-        let (street, junction) = (|road| self.facts.street(road), |node| self.facts.junction(node));
+        let (street, junction) = (|road| self.facts.street(road).map(road_transit), |node| passages(self.facts.junction(node)));
         map::model::transit_routes::routes(&self.network, &self.frame, &self.streets, street, junction)
     }
+}
+
+/// What the route checks read of one road's facts.
+fn road_transit(street: transit::model::StreetTransit) -> map::model::transit_routes::RoadTransit {
+    use map::model::transit_routes::{RoadRoute, RoadStop, RoadTransit};
+    RoadTransit {
+        routes: street
+            .routes
+            .into_iter()
+            .map(|r| RoadRoute {
+                feed: r.source.map(|s| s.feed),
+                id: r.id,
+                reference: r.reference,
+                name: r.name,
+                agency: r.agency,
+                forward: r.forward,
+                backward: r.backward,
+            })
+            .collect(),
+        stops: street
+            .stops
+            .into_iter()
+            .map(|s| RoadStop { feed: s.source.feed, name: s.name, forward: s.forward, lon: s.lon, lat: s.lat, routes: s.routes })
+            .collect(),
+    }
+}
+
+/// The ways the facts say routes take through a junction.
+fn passages(junction: Option<transit::model::JunctionTransit>) -> Vec<map::model::transit_routes::Passage> {
+    junction
+        .into_iter()
+        .flat_map(|j| j.routes)
+        .map(|r| map::model::transit_routes::Passage { feed: r.source.map(|s| s.feed), id: r.id, from: r.from, to: r.to })
+        .collect()
 }
 
 /// How far past an area's box a tile is still asked for: a road belongs to the tile holding its midpoint, and the
 /// margin of the metro tiles (`[margin]` of `cities/`) is as wide.
 const TILE_MARGIN_M: f64 = 500.0;
 
-/// Makes the transit facts of `area`, whose roads are kept already (`prepare_city`), asks the server for newer ones and
-/// hands them to `made`. An area with no date is asked by the tiles of the metro index its box, `TILE_MARGIN_M` wider,
-/// touches, so they are made once the index has come, or has failed to (then only those kept are shown); a dated one
-/// needs no index.
+/// Makes the transit facts of `area` for the map page's notice and layer (`transit_facts`) and hands them to `made`.
 fn transit_notice(
     ports: shared::ports::Ports,
     i18n: std::rc::Rc<shared::i18n::I18n>,
     area: shared::area::Area,
-    made: impl FnOnce(std::rc::Rc<dyn map::TransitNotice>) + 'static,
+    made: impl FnOnce(std::rc::Rc<dyn map::MapTransit>) + 'static,
+) {
+    let store = city::store::CityStore::for_area(ports.storage.clone(), area.clone());
+    let frame = area.bounds().frame();
+    transit_facts(ports, i18n, area, move |facts| {
+        let network = store.network().unwrap_or_default();
+        let (ids, streets) = (city::ids::place_ids(&network), city::import::road_streets(&network));
+        made(std::rc::Rc::new(TransitOnMap { facts, ids, network, frame, streets }));
+    });
+}
+
+/// Makes the transit facts of `area`, whose roads are kept already (`prepare_city`), asks the server for newer ones and
+/// hands them to `made`. An area with no date is asked by the tiles of the metro index its box, `TILE_MARGIN_M` wider,
+/// touches, so they are made once the index has come, or has failed to (then only those kept are shown); a dated one
+/// needs no index.
+fn transit_facts(
+    ports: shared::ports::Ports,
+    i18n: std::rc::Rc<shared::i18n::I18n>,
+    area: shared::area::Area,
+    made: impl FnOnce(transit::TransitVm) + 'static,
 ) {
     let (dir, dated) = (shared::area::tiles_of(&area), area.data.is_some());
     let bounds = shared::area::Bounds::around(area.lat, area.lon, shared::area::HALF_M + TILE_MARGIN_M);
     let fetcher = ports.fetcher.clone();
     let make = move |tiles: Vec<String>| {
-        let network = city::store::CityStore::for_area(ports.storage.clone(), area.clone()).network().unwrap_or_default();
-        let (frame, streets) = (area.bounds().frame(), city::import::road_streets(&network));
-        let facts = transit::TransitVm::new(ports, area, tiles, i18n);
-        facts.refresh();
-        made(std::rc::Rc::new(TransitOnMap { facts, network, frame, streets }));
+        let vm = transit::TransitVm::new(ports, area, tiles, i18n);
+        vm.refresh();
+        made(vm);
     };
     if dated {
         return make(Vec::new());
@@ -737,7 +866,7 @@ fn shell_ports(i18n: std::rc::Rc<shared::i18n::I18n>) -> shell::ShellPorts {
 }
 
 /// The plugins the editor is built with.
-const PLUGINS: &[Plugin] = &[street::PLUGIN, junction::PLUGIN];
+const PLUGINS: &[Plugin] = &[street::PLUGIN, junction::PLUGIN, transit::PLUGIN, cycling::PLUGIN];
 
 /// The messages of every slice that is not a plugin: its `.ftl` files are registered here.
 const CORE_RESOURCES: &[shared::i18n::Resources] = &[
@@ -746,7 +875,6 @@ const CORE_RESOURCES: &[shared::i18n::Resources] = &[
     city::RESOURCES,
     map::RESOURCES,
     place::RESOURCES,
-    transit::RESOURCES,
     restriction::RESOURCES,
     sync::RESOURCES,
     archive::RESOURCES,
@@ -802,23 +930,40 @@ mod across;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cityloom_plugin::Category;
+    use cityloom_plugin::{MapTools, Page};
     use shared::i18n::Locale;
     use shared::ports::test_ports_with_page;
 
     #[test]
     fn a_plugin_of_another_category_is_heard_with_no_change_to_the_core() {
         let words = shared::i18n::Resources { en: "stand-in-hello = Hello\n", fr: "stand-in-hello = Bonjour\n" };
-        let stand_in = Plugin { id: "stand-in", category: Category::Transit, words };
+        let page = Page { file: "stand-in.html", map: None };
+        let stand_in = Plugin { id: "stand-in", category: Category::Transit, words, page };
         let plugins: Vec<Plugin> = PLUGINS.iter().copied().chain([stand_in]).collect();
         let said = |locale| i18n_with(locale, &plugins).tr_now("stand-in-hello", &shared::i18n::Args::new());
         assert_eq!((said(Locale::En), said(Locale::FrCa)), ("Hello".into(), "Bonjour".into()));
     }
 
     #[test]
-    fn street_and_junction_are_the_streets_plugins() {
+    fn the_plugins_and_their_categories() {
         let held: Vec<_> = PLUGINS.iter().map(|p| (p.id, p.category)).collect();
-        assert_eq!(held, [("street", Category::Streets), ("junction", Category::Streets)]);
+        assert_eq!(held, [("street", Category::Streets), ("junction", Category::Streets), ("transit", Category::Transit), ("cycling", Category::Cycling)]);
+    }
+
+    #[test]
+    fn each_plugin_declares_its_page() {
+        let held: Vec<_> = PLUGINS.iter().map(|p| (p.id, p.page.file, p.page.map)).collect();
+        let transit = MapTools { goals: &["buses"], checks: &["transit", "routes", "route-stops"], title: "transit-page-title" };
+        let cycling = MapTools { goals: &[], checks: &["cycling"], title: "cycling-page-title" };
+        assert_eq!(
+            held,
+            [
+                ("street", "street.html", None),
+                ("junction", "intersection.html", None),
+                ("transit", "transit.html", Some(transit)),
+                ("cycling", "cycling.html", Some(cycling)),
+            ]
+        );
     }
 
     #[test]
@@ -920,7 +1065,7 @@ mod tests {
     }
 
     /// The notice the map is handed for `area`, once it is.
-    fn handed_notice(t: &shared::ports::TestPorts, area: shared::area::Area) -> std::rc::Rc<std::cell::RefCell<Option<std::rc::Rc<dyn map::TransitNotice>>>> {
+    fn handed_notice(t: &shared::ports::TestPorts, area: shared::area::Area) -> std::rc::Rc<std::cell::RefCell<Option<std::rc::Rc<dyn map::MapTransit>>>> {
         let handed = std::rc::Rc::new(std::cell::RefCell::new(None));
         let into = handed.clone();
         transit_notice(t.ports.clone(), i18n_for(Locale::FrCa), area, move |notice| *into.borrow_mut() = Some(notice));
@@ -1039,6 +1184,117 @@ mod tests {
             let notice = handed.borrow().clone().expect("handed to the map all the same");
             assert_eq!(notice.notice().as_deref(), Some("Aucun horaire n’est disponible."));
         }
+    }
+
+    /// What the map is handed for a dated area whose kept roads are one two-way road of way 10, once the server has
+    /// answered with `street`'s facts on it, from the feeds `sources`.
+    fn handed_street(sources: serde_json::Value, mut street: serde_json::Value) -> std::rc::Rc<dyn map::MapTransit> {
+        use cityloom_streetsmodel::{
+            Control, Direction, Edge, Junction, Lane, LaneKind, Network, NodeId, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone,
+        };
+        let node = |id: u32, x_m| Junction {
+            id: NodeId(id),
+            provenance: Provenance::of_nodes([]),
+            position: Point::new(x_m, 300.0),
+            junction: false,
+            control: Control::None,
+        };
+        let lane = |direction| Lane {
+            tracks: Vec::new(),
+            ways: Vec::new(),
+            kind: LaneKind::Driving,
+            direction,
+            width_m: 3.0,
+            buffer_type: None,
+            windows: vec![],
+            shape: vec![],
+        };
+        let road = Road {
+            // not 1, the street's uid, so that one taken for the other is caught
+            edge: Edge { id: RoadId(7), from: NodeId(1), to: NodeId(2) },
+            provenance: Provenance::of_ways([WayRef::new(10)]),
+            against: Vec::new(),
+            name: "Rue".to_owned(),
+            road_type: RoadType::Local,
+            zones: vec![Zone::whole(vec![lane(Direction::Forward), lane(Direction::Backward)])],
+            points: vec![Point::new(100.0, 300.0), Point::new(300.0, 300.0)],
+        };
+        let network = Network { junctions: vec![node(1, 100.0), node(2, 300.0)], roads: vec![road], ..Network::default() };
+        let t = shared::ports::test_ports_full();
+        let area = shared::area::default_area().dated("2026-04-23");
+        assert!(city::store::CityStore::for_area(t.ports.storage.clone(), area.clone()).keep_network(&network));
+        let frame = area.bounds().frame();
+        street["ways"] = serde_json::json!([10]);
+        street["line"] = serde_json::json!([frame.lon_lat(100.0, 300.0), frame.lon_lat(300.0, 300.0)]);
+        let handed = handed_notice(&t, area);
+        let body = serde_json::json!({ "stamp": "s1", "facts": { "sources": sources, "streets": [street] } });
+        assert!(t.transit.answer(Ok(body.to_string().into_bytes())));
+        let transit = handed.borrow().clone().expect("handed to the map");
+        transit
+    }
+
+    #[test]
+    fn the_map_is_given_each_street_s_buses_both_ways() {
+        let sources = serde_json::json!([{
+            "feed": "f-stm", "version": "abc", "fetched": "2026-02-20",
+            "seasons": [{ "start": "2026-01-01", "end": "2026-12-31" }],
+        }]);
+        // departures in the three hours of the first period: 6 buses an hour forward and 3 backward
+        let street = serde_json::json!({ "routes": [{
+            "source": 0, "id": "24-id", "short_name": "24", "long_name": "Sherbrooke", "agency": "STM",
+            "forward": [[18, 0, 0, 0, 0, 0]], "backward": [[9, 0, 0, 0, 0, 0]],
+        }] });
+        let transit = handed_street(sources, street);
+        assert!(transit.timetable());
+        let street = transit.street(1).expect("the road of street 1");
+        assert!(!street.openstreetmap);
+        let route = &street.routes[0];
+        assert_eq!((route.id.as_str(), route.reference.as_str(), route.agency.as_str()), ("24-id", "24", "STM"));
+        assert_eq!(route.fetched.as_deref(), Some("2026-02-20"));
+        assert_eq!(route.buses_per_hour.expect("a timetable")[0], 9.0);
+        assert_eq!((transit.street(0), transit.street(2)), (None, None));
+    }
+
+    // A feed may give a route a long name and no number.
+    #[test]
+    fn a_route_with_no_number_is_given_to_the_map_by_its_name() {
+        let sources = serde_json::json!([{
+            "feed": "f-stm", "version": "abc", "fetched": "2026-02-20",
+            "seasons": [{ "start": "2026-01-01", "end": "2026-12-31" }],
+        }]);
+        let street = serde_json::json!({ "routes": [{
+            "source": 0, "id": "n", "short_name": "", "long_name": "Navette", "agency": "STM",
+            "forward": [[18, 0, 0, 0, 0, 0]], "backward": [],
+        }] });
+        let street = handed_street(sources, street).street(1).expect("the road of street 1");
+        assert_eq!(street.routes[0].reference, "Navette");
+    }
+
+    #[test]
+    fn the_map_is_told_a_street_s_routes_are_openstreetmap_s() {
+        let street = serde_json::json!({ "osm": [{ "id": 7, "reference": "2", "name": "Rue", "operator": "STM", "forward": true, "backward": true }] });
+        let transit = handed_street(serde_json::json!([]), street);
+        assert!(!transit.timetable());
+        let street = transit.street(1).expect("the road of street 1");
+        assert!(street.openstreetmap);
+        let route = &street.routes[0];
+        assert_eq!((route.id.as_str(), route.fetched.as_deref(), route.buses_per_hour), ("7", None, None));
+    }
+
+    // OpenStreetMap commonly maps a relation for each direction or variant of a route.
+    #[test]
+    fn openstreetmap_relations_that_would_read_the_same_are_one_route() {
+        let relation = |id: u32, reference: &str, name: &str, operator: &str| serde_json::json!({ "id": id, "reference": reference, "name": name, "operator": operator, "forward": true, "backward": false });
+        let street = serde_json::json!({ "osm": [
+            relation(1, "2", "Bus 2: east", "STM"),
+            relation(2, "2", "Bus 2: west", "STM"),
+            relation(3, "2", "Bus 2: east", "RTL"),
+            relation(4, "", "Navette A", "STM"),
+            relation(5, "", "Navette B", "STM"),
+        ] });
+        let street = handed_street(serde_json::json!([]), street).street(1).expect("the road of street 1");
+        let rows: Vec<_> = street.routes.iter().map(|r| (r.reference.as_str(), r.agency.as_str())).collect();
+        assert_eq!(rows, [("2", "STM"), ("2", "RTL"), ("Navette A", "STM"), ("Navette B", "STM")]);
     }
 
     #[test]

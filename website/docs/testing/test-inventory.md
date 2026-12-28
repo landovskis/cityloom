@@ -16,11 +16,12 @@ There are 5,159 tests: 4,552 Rust tests and 607 Playwright tests. They are the t
 
 ```sh
 bazel test //crates/... --test_arg=--list --test_output=all   # Rust: 4,552
-cd tests/e2e && npx playwright test --list                                        # Playwright: 607
+bazel test --config=erase //tests/e2e:ui //tests/e2e:integration //tests/e2e:e2e --test_arg=--list --test_output=all   # Playwright: 607
 ```
 
-The Rust list needs no database. The Playwright list needs `npm ci` in `tests/e2e/` and the server that
-`scripts/pin-server.sh` copies to `target/e2e/cityloom_server`: `tests/e2e/playwright.config.ts` throws without that file.
+The Rust list needs no database. The integration target asks for `DATABASE_URL` even to list. The E2E target lists
+the map and street tests a second time (`archive_also`): count them once. At the commit of these counts the tests were
+listed by `npx playwright test --list`.
 
 The files are given where they are now. At that commit the editor was the one crate `cityloom_editor`, as the counts by
 crate show; since then each slice has become a crate of its own, some tests have moved to
@@ -29,6 +30,18 @@ crate show; since then each slice has become a crate of its own, some tests have
 `clip_agrees.rs`. "The editor" below means all of its crates.
 
 How the tests of each feature spread over the levels is in the [Coverage matrix](coverage-matrix.md).
+
+## Tests added since that commit
+
+These are not in any count on this page or in the coverage matrix.
+
+| Test file or spec                                     | Level | Tests | Features                       |
+| ----------------------------------------------------- | ----- | ----: | ------------------------------ |
+| `crates/cityloom_editor/src/across/category_pages.rs` | Model |     9 | `transit.page`, `cycling.page` |
+| `crates/cityloom_map/src/map/model/tools.rs`          | Model |     4 | `map.network-checks`           |
+
+The category pages also added browser tests to the `network`, `a11y`, `language` and `footer` specs: the rail, the
+pages' checks, their accessibility in both themes, and their room on a phone.
 
 ## How tests are counted
 
@@ -1068,3 +1081,23 @@ The tests of the transit facts (CLM-139), by file. They are not in the counts ab
 | `tests/e2e/tests/map.spec.ts`                                         | UI tier   |           1 |
 
 That is 143 Rust tests (server 53, model 44, component 46) and 1 Playwright test.
+
+## Added since that commit: the map's Transit layer
+
+The tests of the map's Transit layer (CLM-142), by file, counted as those of the transit facts above.
+
+| Test file or spec                              | Level      | Tests added |
+| ---------------------------------------------- | ---------- | ----------: |
+| `crates/cityloom_city/src/city/ids.rs`         | Model      |           2 |
+| `crates/cityloom_editor/src/lib.rs`            | Model      |           4 |
+| `crates/cityloom_map/src/map/model/transit.rs` | Model      |           6 |
+| `crates/cityloom_map/src/map/view/tests.rs`    | Component  |          11 |
+| `crates/cityloom_map/src/map/vm/overlay.rs`    | View-model |           2 |
+| `crates/cityloom_map/src/map/vm/style.rs`      | View-model |           4 |
+| `crates/cityloom_map/src/map/vm/transit.rs`    | View-model |          13 |
+| `crates/cityloom_shared/src/shared/ports.rs`   | Model      |           1 |
+| `crates/cityloom_shared/src/shared/time.rs`    | Model      |           2 |
+| `crates/cityloom_transit/src/transit/tests.rs` | Component  |           1 |
+| `tests/e2e/tests/map.spec.ts`                  | UI tier    |           8 |
+
+That is 46 Rust tests (model 15, view-model 19, component 12) and 8 Playwright tests.

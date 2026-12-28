@@ -12,6 +12,7 @@ import {
   streetLength,
   test,
   installClock,
+  mapReady,
 } from "./fixtures";
 
 // Keyboard and small-window behaviour that the audit (WCAG 2.2 AA) found wanting.
@@ -63,6 +64,41 @@ test("under 380 px the end buttons do not run over the logo", async ({ page }) =
     expect(b.y, id).toBeGreaterThanOrEqual(logo.y + logo.height - 1);
   }
 });
+
+// Below 380 px the end of the bar takes a row of its own: neither the pages' own placing of the nav, nor the Credits
+// page's link at the bar's end (a `.site-nav` too), may put anything else in that row.
+const BARS: { name: string; open: (page: Page) => Promise<unknown> }[] = [
+  { name: "home", open: (page) => page.goto("/index.html") },
+  { name: "About", open: (page) => page.goto("/about.html") },
+  { name: "timeline", open: (page) => page.goto("/timeline.html") },
+  {
+    name: "comparison",
+    open: async (page) => page.goto("/" + (await openStreet(page)).replace("street.html", "compare.html")),
+  },
+  { name: "Credits", open: (page) => page.goto("/credits.html") },
+];
+
+for (const { name, open } of BARS) {
+  for (const width of [375, 320]) {
+    test(`at ${width} px nothing in the ${name} page's bar overlaps`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 640 });
+      await open(page);
+      await expect(page.locator("h1")).toBeAttached();
+      const controls = page.locator(".site-header :is(a, button):visible");
+      await expect(controls.filter({ hasText: "Projects" })).toBeVisible();
+      const boxes = [];
+      for (const control of await controls.all()) {
+        boxes.push({ name: (await control.textContent())!.trim(), ...(await control.boundingBox())! });
+      }
+      for (const [i, a] of boxes.entries()) {
+        for (const b of boxes.slice(i + 1)) {
+          const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+          expect(apart, `"${a.name}" and "${b.name}" do not overlap`).toBe(true);
+        }
+      }
+    });
+  }
+}
 
 test("at 320 px a street too long for the column at the plan's smallest scale scrolls inside the plan, not the page", async ({
   page,
@@ -362,6 +398,32 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(page.locator("#transform-preview-h")).toHaveText("School street");
     await expectNoDialogViolations(page);
   });
+}
+
+// The map pages with the rail of the editor's categories, the current one marked, in both themes.
+for (const scheme of ["light", "dark"] as const) {
+  for (const [file, category] of [
+    ["map.html", "streets"],
+    ["transit.html", "transit"],
+    ["cycling.html", "cycling"],
+  ]) {
+    test(`${file}, its rail's current item too, has no axe violations in ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`/${file}`);
+      await mapReady(page);
+      await expect(page.locator(`nav.category-rail a[data-category="${category}"]`)).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      const scan = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+        .analyze();
+      // The contrast of the current item's name was measured, in this theme.
+      const measured = scan.passes.find((p) => p.id === "color-contrast")?.nodes.map((n) => n.target.join(" ")) ?? [];
+      expect(measured).toContain(`a[href="${file}?project=first"] > span`);
+      expect(scan.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+    });
+  }
 }
 
 /** Runs axe (WCAG 2.2 AA, every rule) on the open Transform dialog alone and expects nothing found. */

@@ -22,6 +22,7 @@ ORDER = [
     "shell",
     "street",
     "junction",
+    "cycling",
     "city",
     "restriction",
     "presentation",
@@ -44,6 +45,7 @@ EDITOR_CRATES = [
     "cityloom_shell",
     "cityloom_street",
     "cityloom_junction",
+    "cityloom_cycling",
     "cityloom_city",
     "cityloom_restriction",
     "cityloom_presentation",
@@ -148,15 +150,16 @@ DEPENDS = {
         "shell": "The map page mounts the shell around itself, and its view-model is the shell's target.",
         "standards": "The map activates the standards profile and judges designs by it.",
         "street": "The map words the streets' checks, and its report draws the streets' figures.",
-        "transit": "The network checks follow the routes made of the transit facts of the roads.",
     },
 }
 
 # The plugins, by slice names, each with its category, one to a line: guard_sources.rs holds them to what the code
 # declares.
 PLUGINS = {
+    "cycling": "cycling",
     "junction": "streets",
     "street": "streets",
+    "transit": "transit",
 }
 
 # The core slices that still depend on a plugin, each with those it uses. It only shrinks: no pair is added, and the

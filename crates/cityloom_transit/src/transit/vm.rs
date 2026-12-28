@@ -32,11 +32,16 @@ struct Model {
     kept: Option<Kept>,
     /// The last thing heard was that there are no facts, or that they cannot be had.
     unavailable: bool,
+    /// The server has answered for what is kept.
+    confirmed: bool,
 }
 
 struct Shown {
     transit: AreaTransit,
     no_timetable: bool,
+    timetable: bool,
+    known: bool,
+    confirmed: bool,
 }
 
 impl Presents for Model {
@@ -44,7 +49,13 @@ impl Presents for Model {
 
     fn present(&self) -> Shown {
         let facts = self.kept.as_ref().map(|kept| &kept.facts);
-        Shown { transit: join(&self.network, &self.frame, facts, &self.today), no_timetable: facts.map_or(self.unavailable, |facts| facts.sources.is_empty()) }
+        Shown {
+            transit: join(&self.network, &self.frame, facts, &self.today),
+            no_timetable: facts.map_or(self.unavailable, |facts| facts.sources.is_empty()),
+            timetable: facts.is_some_and(|facts| !facts.sources.is_empty()),
+            known: facts.is_some(),
+            confirmed: self.confirmed,
+        }
     }
 }
 
@@ -121,12 +132,12 @@ impl Inner {
                 let facts = self.core.read(|model| cut(facts, &within, &model.network));
                 let kept = Kept { stamp, facts };
                 self.store.keep(&kept);
-                self.core.edit(|model| model.kept = Some(kept));
+                self.core.edit(|model| (model.kept, model.confirmed) = (Some(kept), true));
             }
-            Reply::Unchanged => {}
+            Reply::Unchanged => self.core.edit(|model| model.confirmed = true),
             Reply::Unavailable => {
                 self.store.drop_kept();
-                self.core.edit(|model| (model.kept, model.unavailable) = (None, true));
+                self.core.edit(|model| (model.kept, model.unavailable, model.confirmed) = (None, true, false));
             }
         }
     }
@@ -174,6 +185,7 @@ impl TransitVm {
             today: stamp(ports.storage.now_ms()).chars().take(10).collect(),
             kept: store.kept(),
             unavailable: false,
+            confirmed: false,
         };
         let core = Core::new(model);
         let inner = Inner { api: ports.transit.clone(), store, area, tiles: tile_names(&tiles), i18n, core, asked: Cell::new(0), taken: Cell::new(0) };
@@ -198,6 +210,18 @@ impl TransitVm {
         );
     }
 
+    /// Whether facts of the area are held, kept or answered; drawn again when they change. Until then nothing is known
+    /// of any road or junction, which is not that no route uses it.
+    pub fn known(&self) -> bool {
+        self.inner.with_value(|inner| inner.core.view().known)
+    }
+
+    /// Whether the server has answered for the facts held, with facts or that they are unchanged; drawn again when
+    /// that changes. Until then they are only what was kept from an earlier visit.
+    pub fn confirmed(&self) -> bool {
+        self.inner.with_value(|inner| inner.core.view().confirmed)
+    }
+
     /// What is known of the road; drawn again when the facts change.
     pub fn street(&self, road: RoadId) -> Option<StreetTransit> {
         self.inner.with_value(|inner| inner.core.view().transit.streets.get(&road).cloned())
@@ -206,6 +230,11 @@ impl TransitVm {
     /// The same for the junction at `node`.
     pub fn junction(&self, node: NodeId) -> Option<JunctionTransit> {
         self.inner.with_value(|inner| inner.core.view().transit.junctions.get(&node).cloned())
+    }
+
+    /// Whether the facts held are from a feed, so that there is a timetable; not so before there are facts.
+    pub fn timetable(&self) -> bool {
+        self.inner.with_value(|inner| inner.core.view().timetable)
     }
 
     /// That there is no timetable, in the page's language, where there is none.

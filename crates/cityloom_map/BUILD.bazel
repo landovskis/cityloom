@@ -28,7 +28,6 @@ cityloom_library(
         "//crates/cityloom_shared:lib",
         "//crates/cityloom_shell:lib",
         "//crates/cityloom_standards:lib",
-        "//crates/cityloom_transit:lib",
         "//crates/cityloom_street:lib",
         "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/cityloom_ui:lib",
@@ -51,7 +50,6 @@ cityloom_library(
         "//crates/cityloom_shared:web",
         "//crates/cityloom_shell:web",
         "//crates/cityloom_standards:web",
-        "//crates/cityloom_transit:web",
         "//crates/cityloom_street:web",
         "//crates/streets/cityloom_streetsmodel:web",
         "//crates/cityloom_ui:web",
@@ -76,7 +74,6 @@ cityloom_library(
         "//crates/cityloom_shared:testing",
         "//crates/cityloom_shell:testing",
         "//crates/cityloom_standards:testing",
-        "//crates/cityloom_transit:testing",
         "//crates/cityloom_street:testing",
         "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/cityloom_ui:lib",
@@ -114,7 +111,6 @@ cityloom_unit_test(
         "//crates/cityloom_shell:lib": "//crates/cityloom_shell:testing",
         "//crates/cityloom_standards:lib": "//crates/cityloom_standards:testing",
         "//crates/cityloom_street:lib": "//crates/cityloom_street:testing",
-        "//crates/cityloom_transit:lib": "//crates/cityloom_transit:testing",
     },
     # The dev-dependencies of crates/ that are not replaced above.
     deps = [

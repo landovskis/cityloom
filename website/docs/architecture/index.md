@@ -35,7 +35,8 @@ that owns the feature.
 | `street/`       | The street editor, and its half of the comparison page.                                                                                                                                                                                                                                                                                      |
 | `sync/`         | Keeps a signed-in person's work on the server, when they chose it, and merges it between devices.                                                                                                                                                                                                                                            |
 | `timeline/`     | A project's milestones and their page, `timeline.html`.                                                                                                                                                                                                                                                                                      |
-| `transit/`      | The buses of a project’s area: the worker’s facts for each street and junction (routes, frequencies, travel times, stops) joined to the area’s own roads.                                                                                                                                                                                    |
+| `transit/`      | The buses of a project’s area: the worker’s facts for each street and junction (routes, frequencies, travel times, stops) joined to the area’s own roads. Also the transit plugin: the declaration of its map page, `transit.html`, and its words.                                                                                           |
+| `cycling/`      | The cycling plugin: the declaration of its map page, `cycling.html`, and its words.                                                                                                                                                                                                                                                          |
 
 A slice may use another slice's `model`, the modules open to every slice (`city::store`,
 `city::projection`, `city::edits`, `restriction::store` and `sync::hub`) and
@@ -71,7 +72,7 @@ builds the editor's WebAssembly module, and it holds `lib.rs`, the guards, the t
 version. `EDITOR_CRATES` in `bazel/slices.bzl` names these crates.
 
 The slices are in an order, and a crate depends only on those before it: `sync`, `standards`, `shell`, `street`,
-`junction`, `city`, `restriction`, `presentation`, `timeline`, `place`, `transit`, `project`, `archive`, `share`, `account`, `map`.
+`junction`, `cycling`, `city`, `restriction`, `presentation`, `timeline`, `place`, `transit`, `project`, `archive`, `share`, `account`, `map`.
 
 Three things hold the boundaries:
 
@@ -114,9 +115,11 @@ flowchart LR
 
 ### Plugins
 
-A plugin is a feature the core is not to know by name. `street` and `junction` are plugins of the **streets** category;
-**transit** and **cycling** have none yet. Each declares a `Plugin` (from `cityloom_plugin`: its id, category and words),
-and `cityloom_editor` lists them, at build time: the editor stays one WebAssembly module.
+A plugin is a feature the core is not to know by name. `street` and `junction` are plugins of the **streets** category,
+`transit` of **transit** and `cycling` of **cycling**. Each declares a `Plugin` (from `cityloom_plugin`: its id,
+category, words and page), and `cityloom_editor` lists them, at build time: the editor stays one WebAssembly module.
+A page is a file in `web/`; for a map page the declaration also names the goals and network checks it takes and the
+message of its window title.
 
 `bazel/slices.bzl` holds two rules. A plugin depends on another only of its own category, and a crate that is not a
 plugin, the core, depends on no plugin. The core does not meet the second yet: `CORE_STILL_USES` lists the pairs still to
@@ -264,7 +267,7 @@ How the crates depend on one another, outside their tests (an arrow reads "depen
 flowchart LR
   subgraph browser [In the browser]
     editor[cityloom_editor]
-    slices["the slices' 15 crates"]
+    slices["the slices' 17 crates"]
     shared[cityloom_shared]
     plugin[cityloom_plugin]
     i18n[cityloom_i18n]

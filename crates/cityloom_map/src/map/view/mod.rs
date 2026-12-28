@@ -43,7 +43,7 @@ pub fn MapTitle(vm: Rc<MapVm>) -> impl IntoView {
     #[cfg(target_arch = "wasm32")]
     {
         let vm = Bound::new(vm);
-        Effect::new(move |_| document().set_title(&vm.with(|v| v.word("map-page-title"))));
+        Effect::new(move |_| document().set_title(&vm.with(|v| v.word(v.tools().title))));
     }
     #[cfg(not(target_arch = "wasm32"))]
     let _ = vm;
@@ -158,11 +158,13 @@ pub fn MapView(vm: Rc<MapVm>) -> impl IntoView {
         use leptos::wasm_bindgen::closure::Closure;
         // The places follow the city and whether the map is ready; the highlight follows the pointer.
         // The places follow the areas too: a street that breaks the rule of an area it is inside is tinted.
+        // The Transit layer goes with them: its lines follow the facts, its switch and its period.
         Effect::new(move |_| {
             vm.with(|v| {
                 v.view();
                 v.canvas_state();
                 v.areas().list();
+                v.transit_lines();
             });
             vm.with(|v| v.sync_places());
         });

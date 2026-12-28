@@ -13,9 +13,9 @@ renseignements sous
 [Les renseignements sur le transport en commun](./data-model-server.md#les-renseignements-sur-le-transport-en-commun).
 Les chemins ci-dessous partent de `crates/`.
 
-Pour l’instant, une page n’en montre qu’une chose : la ligne de la carte indiquant qu’aucun horaire n’est disponible.
-Les lignes d’autobus, les fréquences, les temps de parcours et les arrêts parviennent au modèle de vue de la page,
-`TransitVm`, et aucune vue ne les dessine encore.
+La page de la carte montre les lignes d’autobus et les fréquences des rues
+([Comment la carte les montre](#comment-la-carte-les-montre)). Les temps de parcours, les arrêts et ce qu’on sait des
+jonctions parviennent au modèle de vue de la page, `TransitVm`, et aucune vue ne les dessine encore.
 
 ```mermaid
 flowchart LR
@@ -134,6 +134,40 @@ date du jour, sinon la prochaine, sinon la dernière.
 La carte indique **Aucun horaire n’est disponible** quand les renseignements n’ont aucun flux parmi leurs sources, ou
 quand rien n’est conservé et que le serveur n’a pas de renseignements ou n’a pas répondu.
 
+## Comment la carte les montre
+
+La couche **Transport en commun** de la carte (`cityloom_map/src/map/vm/transit.rs`) dessine les rues selon le nombre
+d’autobus par heure. La carte n’utilise pas la tranche du transport en commun : elle déclare un port, `MapTransit`, que
+`cityloom_editor/src/lib.rs` réalise à partir de `TransitVm`. Les renseignements lui sont remis après coup, et la couche
+apparaît à leur arrivée. Elle est la même sur les trois pages de carte, Rues (`map.html`), Transport collectif
+(`transit.html`) et Vélo (`cycling.html`) : la case et la plage passent de l’une à l’autre.
+
+- **Commandes.** La case **Afficher les autobus sur la carte** et la **Plage horaire**, à côté, sont au niveau de la
+  ville dans les détails. Au départ, la couche est masquée et la plage est la pointe du matin en semaine. Les deux choix
+  sont conservés dans le navigateur sous [`cityloom-map-transit`](./data-model-projects.md), pour tous les projets, et
+  fonctionnent sur une carte en lecture seule. Sans horaire, les deux sont désactivés et la ligne **Aucun horaire n’est
+  disponible** dit pourquoi, même là où OpenStreetMap indique des trajets.
+- **Nombre.** Le nombre d’une rue est la somme de toutes ses lignes, dans les deux sens, pendant la plage choisie. Les
+  tranches sont : moins de 5, de 5 à moins de 10, de 10 à moins de 20, 20 et plus (`map/model/transit.rs`). Une rue qui
+  a un horaire, mais aucun autobus pendant la plage, n’est pas dessinée.
+- **Dessin.** Une tranche est un trait le long de chaque côté de la rue, à l’extérieur de celle-ci : il laisse dégagées
+  la couleur, la mise en évidence et la sélection de sa propre rue, mais pas toujours celles des rues voisines
+  ([Limites connues](#limites-connues)). Plus il y a d’autobus,
+  plus le trait est large et plus sa couleur s’éloigne de celle du fond. Les trajets que seul OpenStreetMap connaît sont
+  un trait gris tireté, **Fréquence inconnue**. Les traits passent par-dessus les éléments des rues et les mesures d’apaisement, et sous les usages en
+  bordure de rue, les arrêts et les marques des jonctions. Appuyer sur un trait revient à appuyer sur sa rue; là où se
+  trouve aussi une rue, un arrêt ou un usage en bordure de rue, c’est lui qui répond.
+- **En mots.** Quand la couche est affichée, une légende nomme les tranches et une liste donne les rues de chacune, en
+  commençant par celle où passent le plus d’autobus : huit rues, puis le nombre de celles qui restent. Appuyer sur une rue
+  la montre.
+- **Les détails d’une rue** énumèrent ses lignes, que la couche soit affichée ou non, chacune avec son nombre d’autobus
+  par heure pendant la plage, son agence et le jour où son flux a été obtenu. Les trajets que seul OpenStreetMap connaît
+  sont énumérés une fois par numéro (ou par nom, à défaut) et par agence, même si OpenStreetMap indique souvent chaque
+  sens et chaque variante à part. Avant les lignes, **Toutes les lignes** donne le total de la rue pendant la plage,
+  soit la somme qui fixe sa tranche, ou **Aucun autobus pendant cette plage horaire**. Aucun total n’est donné si aucune
+  ligne n’a d’horaire, ni si celles qui en ont un ne font passer aucun autobus et que la fréquence d’une autre est
+  inconnue. Le total donné ne compte pas les lignes dont la fréquence est inconnue.
+
 ## Limites connues
 
 - **Les lieux créés à la demande n’ont aucun trajet d’autobus d’OpenStreetMap en production.** Les découpes de routes à
@@ -147,3 +181,6 @@ quand rien n’est conservé et que le serveur n’a pas de renseignements ou n�
 - **L’appariement n’a pas été essayé sur des données réelles.** Le calcul est vérifié sur de petits réseaux et horaires
   inventés. Il n’a pas été confronté à un flux réel et à de vraies rues.
 - Un morceau d’une rue coupée affiche le temps de parcours de toute la rue enregistrée.
+- Au zoom 14, les traits d’une rue très desservie peuvent couvrir des rues voisines (en entier quand elles sont
+  courtes) et cacher la couleur de leur état.
+- Aux jonctions, les traits se prolongent à travers la rue transversale.

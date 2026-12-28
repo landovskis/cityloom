@@ -198,6 +198,11 @@ impl JunctionHome for CityBinding {
         }
     }
 
+    fn street_keys(&self, edges: &[u32]) -> std::collections::BTreeMap<u32, String> {
+        let city = self.store.open();
+        edges.iter().filter_map(|&edge| Some((edge, city.street_key(edge)?))).collect()
+    }
+
     fn junction_editor(&self, scenario: Option<u32>) -> Option<Junction> {
         CityBinding::junction_editor(self, scenario)
     }
@@ -255,7 +260,7 @@ mod tests {
     #[test]
     fn a_binding_reads_and_keeps_the_claims_of_its_street_or_junction() {
         use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
-        let choice = |kind| Choice { chosen: vec![Chosen { key: ClaimKey::of(kind), note: String::new() }] };
+        let choice = |kind| Choice { chosen: vec![Chosen { key: ClaimKey::of(kind), note: String::new() }], transit: None };
         let street = binding(|v| Place::Street(v.edges[0].uid));
         assert!(!street.keep_claims(None, Some(choice(ClaimKind::Walking))), "an unedited street offers no claim to keep");
         let mut s = street.street_editor(None).unwrap().snapshot();

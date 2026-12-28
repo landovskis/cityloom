@@ -200,6 +200,15 @@ map-status-bad-more = { $n ->
     [one] { $n } place needs
    *[other] { $n } places need
 } attention: { $names } and more.
+# On a page without "Does it work?", which lists no places: in place of map-status-ok, and after map-status-bad(-more).
+map-status-ok-own = { $n ->
+    [one] { $n } place.
+   *[other] { $n } places.
+} Every street and junction passes its own checks.
+map-status-listed = { $n ->
+    [one] Streets lists it.
+   *[other] Streets lists them.
+}
 
 ## Start over
 
@@ -235,6 +244,12 @@ net-lead-none = The network checks found nothing across the streets and junction
 net-lead = { $n ->
     [one] The network checks found 1 finding across the streets and junctions.
    *[other] The network checks found { $n } findings across the streets and junctions.
+}
+# The same on a map page, which may have only some of the checks; net-lead(-none) is the report's, of all of them.
+net-page-lead-none = The checks on this page found nothing across the streets and junctions.
+net-page-lead = { $n ->
+    [one] The checks on this page found 1 finding across the streets and junctions.
+   *[other] The checks on this page found { $n } findings across the streets and junctions.
 }
 net-note = These look across the whole network and are counted apart from the checks on each place. A problem means the network breaks the rule; a notice is worth a look, since the rule may be met another way. The rules judge the streets as they stand now, not against how they were first laid out.
 net-count-none = no findings
@@ -350,6 +365,7 @@ map-report-place-before = Before
 map-report-place-after = After
 map-report-place-alt = { $which }: { $what }
 map-report-claim-checked = { $claim } ({ $figures })
+map-report-claim-source = { $claim } ({ $source })
 map-report-claim-note = { $claim } — { $note }
 map-report-place-omitted = Some small marks are not drawn in this figure.
 map-report-place-zones = This street has { $zones } zones. The figures show it drawn at its first zone.
@@ -535,3 +551,28 @@ map-report-col-stops = Stops
 map-report-col-shelterless = Without a shelter
 map-report-col-size = Short or narrow
 map-report-col-unmatched = No CityLoom stop
+
+## The Transit layer: the map's controls, legend and list, and a street's details
+map-transit-heading = Transit
+map-transit-show = Show buses on the map
+map-transit-period = Time period
+map-transit-weekday-am = Weekdays, 6 a.m. to 9 a.m.
+map-transit-weekday-midday = Weekdays, 9 a.m. to 3 p.m.
+map-transit-weekday-pm = Weekdays, 3 p.m. to 6 p.m.
+map-transit-weekday-evening = Weekdays, 6 p.m. to 11 p.m.
+map-transit-saturday = Saturdays, 7 a.m. to 10 p.m.
+map-transit-sunday = Sundays, 7 a.m. to 10 p.m.
+map-transit-legend = Buses per hour
+map-transit-under5 = Under 5
+map-transit-from5 = 5 to under 10
+map-transit-from10 = 10 to under 20
+map-transit-from20 = 20 and over
+map-transit-unknown = Frequency unknown
+map-transit-streets = Streets by buses per hour
+map-transit-routes = Bus routes
+map-transit-total = All routes
+map-transit-per-hour = { $n } buses per hour
+map-transit-no-bus = No bus in this period
+map-transit-no-number = Route with no number
+map-transit-source = { $agency }, data fetched on { $date }
+map-transit-source-date = Data fetched on { $date }

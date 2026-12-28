@@ -12,14 +12,14 @@ use crate::shared::bind::Bound;
 
 type Vm = Bound<MapVm>;
 
-/// The line above the checks: how many findings there are in all.
+/// The line above the checks: how many findings the page's checks have.
 #[component]
 pub fn NetworkLead(vm: Rc<MapVm>) -> impl IntoView {
     let vm = Bound::new(vm);
     move || vm.with(|v| v.network_lead())
 }
 
-/// The six checks, in a fixed order, one row each with its count; a row leads to the check's own level.
+/// The page's checks, in a fixed order, one row each with its count; a row leads to the check's own level.
 #[component]
 pub fn NetworkChecks(vm: Rc<MapVm>) -> impl IntoView {
     let vm: Vm = Bound::new(vm);
@@ -31,7 +31,7 @@ pub fn NetworkChecks(vm: Rc<MapVm>) -> impl IntoView {
 
 /// Whether the person's goal bears on the check `id`, and the words that say so.
 fn goal_mark(vm: Vm, id: &str) -> Option<String> {
-    let marked = vm.with(|v| v.goal().get()).is_some_and(|g| g.bears_on_network(id));
+    let marked = vm.with(|v| v.shown_goal()).is_some_and(|g| g.bears_on_network(id));
     marked.then(|| vm.with(|v| v.word("goal-check-mark")))
 }
 
@@ -102,21 +102,7 @@ fn finding(vm: Vm, item: NetworkItem) -> impl IntoView {
     };
     // A list of its own, so a screen reader says how many places the finding concerns. A place pressed is shown in the
     // details, as a press on the map shows it, from where Open opens it.
-    let places = item
-        .places
-        .into_iter()
-        .map(|p| {
-            let hot = p.hot.clone();
-            view! {
-                <li>
-                    <button type="button" class="net-link" data-hot=p.hot on:click=move |_| {
-                        vm.with(|v| v.pick(Some(&hot)));
-                        super::details::focus_current();
-                    }>{p.name}</button>
-                </li>
-            }
-        })
-        .collect_view();
+    let places = item.places.into_iter().map(|p| super::details::place_link(vm, p)).collect_view();
     let more = item.more_places.map(|m| view! { <li class="net-more-places">{m}</li> });
     view! {
         <li class=class data-severity=item.severity data-rule=item.rule>

@@ -11,11 +11,10 @@ Cette page décrit les données d’essai. Les paliers qui s’en servent sont d
 Les données routières des tests dans le navigateur sont `tests/e2e/fixtures/plateau.osm.pbf`, `turbo.osm.pbf`,
 `open-ends.osm.pbf` et `bus-route.osm.pbf` (une ligne d’autobus sur deux rues, lue par les tests de l’importateur).
 `open-ends.osm` et `bus-route.osm` sont les sources OSM XML des deux derniers, avec leur élément `<bounds>`; les tests
-ne les lisent pas. `just e2e-fixtures` importe chaque `.osm.pbf` en une tuile du réseau,
-`tests/e2e/fixtures/generated/<nom>.json` (`cityloom_streetmodel_builder fixture`; ignorée par Git). C’est une recette privée, que
-`just` n’énumère donc pas; chaque recette de navigateur l’exécute d’abord. Dans l’intégration continue, la tâche
-`build` l’exécute une fois et transmet les tuiles dans l’artefact `browser-build`, avec le wasm, `web/vendor` et le
-serveur figé.
+ne les lisent pas. La cible de Bazel `//tests/e2e:fixtures` importe chaque `.osm.pbf`
+en une tuile du réseau, `fixtures/generated/<nom>.json` (`cityloom_streetmodel_builder fixture`), dans le dossier de
+sorties de Bazel. Chaque niveau des tests de navigateur en dépend : les tuiles ne sont donc refaites que si une donnée
+d’essai ou l’importateur change.
 
 ## La photo
 
@@ -62,7 +61,7 @@ serveur des tests dans le navigateur le sert aussi (`CITYLOOM_PLACES` dans `test
 
 ## L’archive e2e
 
-`scripts/e2e-archive.sh` copie `tests/e2e/fixtures/generated/plateau.json` comme seule tuile métropolitaine, `0_0`,
-l’empaquette avec `cityloom_streetmodel_builder pack` dans `target/e2e-archive/areas/plateau.citymodel`, et exécute
-`E2E_ARCHIVE=1 npx playwright test --project=e2e`. Le serveur extrait l’archive par `CITYLOOM_AREAS` et `DATA_ROOT`,
-tous deux dans `target/e2e-archive`.
+La cible de Bazel `//tests/e2e:archive` prend la tuile du Plateau comme seule tuile métropolitaine, `0_0`, et
+l’empaquette avec `cityloom_streetmodel_builder pack` dans `plateau.citymodel`. Le lanceur du niveau de bout en bout
+copie l’archive dans le dossier temporaire du test et exécute le projet `e2e` avec `E2E_ARCHIVE=1`; le serveur
+l’extrait par `CITYLOOM_AREAS` et `DATA_ROOT`, tous deux dans ce dossier.

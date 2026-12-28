@@ -78,8 +78,9 @@ Who uses what the steps make:
 - A server reads the archives only when `CITYLOOM_AREAS` names a folder of `.citymodel` files, one per city, Montréal's
   among them when there are several. At start-up it checks each archive and unpacks it into `DATA_ROOT/<area>/` (`lib.rs::unpack_areas` in `cityloom_api`), and serves
   `/data/metro/` and `/data/metro-<area>/` from there. Without it, they come from `web/data/`.
-- The E2E tier of the browser tests (`just e2e-archive`) packs `tests/e2e/fixtures/generated/plateau.json` with
-  `cityloom_streetmodel_builder pack`, given no city but `--area`, `--out`, `--metro` and `--source`, into `target/e2e-archive`, and runs against a server that unpacks it.
+- The E2E tier of the browser tests (`just e2e-archive`) packs the Plateau's fixture tile with
+  `cityloom_streetmodel_builder pack`, given no city but `--area`, `--out`, `--metro` and `--source` (the Bazel target
+  `//tests/e2e:archive`), and runs against a server that unpacks it.
 
 ## The deployed system
 

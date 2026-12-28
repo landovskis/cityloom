@@ -16,6 +16,13 @@ const PAGES = [
       await mapReady(page);
     },
   },
+  ...["transit", "cycling"].map((name) => ({
+    name,
+    open: async (page: Page) => {
+      await page.goto(`/${name}.html`);
+      await mapReady(page);
+    },
+  })),
   { name: "street", open: (page: Page) => openStreet(page) },
   { name: "junction", open: (page: Page) => openJunction(page) },
 ];

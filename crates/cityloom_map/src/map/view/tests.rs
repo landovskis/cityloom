@@ -4,6 +4,8 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
+use crate::map::model::transit::{Band, Line, MapRoute, MapStreet};
+use crate::map::vm::style;
 use crate::shared::testing::{count, html};
 // ---- the city map ---------------------------------------------------------------------------
 
@@ -1581,7 +1583,7 @@ mod report {
     fn street_claims_of(storage: &Rc<MemoryStorage>, uid: u32) -> Vec<crate::shared::claims::Claim> {
         let city = CityStore::sample(storage.clone()).open();
         let (before, after) = (city.street_editor_today(uid, 0).unwrap(), city.street_editor(uid, 0).unwrap());
-        crate::street::model::claims::claims(&before.view(), &before.snapshot(), &after.view(), &after.snapshot())
+        crate::street::model::claims::claims(&before.view(), &before.snapshot(), &after.view(), &after.snapshot(), None)
     }
 
     /// The street's claims as the page offers them, worded in English.
@@ -1629,12 +1631,80 @@ mod report {
         change_street(&storage, street);
         let claims = street_claims_of(&storage, street);
         let (first, second) = (claims[0].key, claims[1].key);
-        let choice = Choice { chosen: vec![Chosen { key: second, note: "For the school".into() }, Chosen { key: first, note: String::new() }] };
+        let choice = Choice { chosen: vec![Chosen { key: second, note: "For the school".into() }, Chosen { key: first, note: String::new() }], transit: None };
         assert!(CityStore::sample(storage.clone()).write_street_claims(street, None, Some(choice)));
         vm.reload();
         let offered = offered_claims(&storage, street);
         let items = list_items(&pages(&vm)[0]).expect("a list").clone();
         assert_eq!(items, [format!("{} — For the school", offered[1]), offered[0].clone()]);
+    }
+
+    /// The figures a design keeps: one feed, fetched 2026-12-21.
+    fn feed_dates() -> Vec<crate::shared::place_facts::FeedDate> {
+        vec![crate::shared::place_facts::FeedDate { feed: "f-a".into(), version: "v1".into(), date: "2026-12-21".into() }]
+    }
+
+    #[test]
+    fn a_transit_claim_is_printed_from_the_figures_the_design_keeps_with_their_source() {
+        use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
+        use crate::shared::place_facts::{PlaceRoute, StreetPlaceFacts, TransitCopy};
+        let (vm, _, _, storage) = sample_in(Locale::En);
+        let street = a_street(&vm);
+        change_street(&storage, street);
+        let store = CityStore::sample(storage.clone());
+        let mut e = store.open().street_editor(street, 0).unwrap();
+        assert!(e.add(crate::shared::catalogue::kind_index("bus").unwrap(), 1) != 0);
+        assert!(store.write_street(street, e.snapshot()));
+        let route = PlaceRoute {
+            id: "24".into(),
+            reference: "24".into(),
+            agency: "STM".into(),
+            feed: Some("f-a".into()),
+            forward: true,
+            backward: true,
+            hourly: Some(([600; 6], [600; 6])),
+        };
+        let street_facts = StreetPlaceFacts { sources: feed_dates(), routes: vec![route], stops: Vec::new() };
+        // chosen, with words on another claim: both are printed
+        let chosen = [(ClaimKind::BusLane, "School side"), (ClaimKind::Speed, "Slower")];
+        let chosen = chosen.map(|(kind, note)| Chosen { key: ClaimKey::of(kind), note: note.into() }).to_vec();
+        let choice = Choice { chosen, transit: Some(TransitCopy { street: Some(street_facts), junction: None }) };
+        assert!(CityStore::sample(storage.clone()).write_street_claims(street, None, Some(choice)));
+        vm.reload();
+        let items = list_items(&pages(&vm)[0]).expect("a list").clone();
+        assert_eq!(items.len(), 2, "{items:?}");
+        assert!(items[0].starts_with("Bus lane: route 24, "), "{items:?}");
+        assert!(items[0].ends_with(" (STM, schedule of 2026-12-21) — School side"), "{items:?}");
+        assert!(items[1].starts_with("Speed limit") && items[1].ends_with(" — Slower"), "{items:?}");
+        let city = CityStore::sample(storage.clone()).open();
+        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
+        let (french, _) = crate::map::vm::report::place_pages(&city, &city.view(0), 0, &fr, vm.units());
+        let items = list_items(&french[0]).expect("a list");
+        assert!(items[0].ends_with(" (STM, horaire du 2026-12-21) — School side"), "{items:?}");
+    }
+
+    #[test]
+    fn a_junctions_transit_claim_is_printed_for_the_streets_the_kept_figures_name() {
+        use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
+        use crate::shared::place_facts::{ArmRoute, JunctionPlaceFacts, TransitCopy};
+        let (vm, _, _, storage) = sample_in(Locale::En);
+        let node = vm.view().nodes.iter().find(|n| n.junction).unwrap().uid;
+        let store = CityStore::sample(storage.clone());
+        let mut j = store.open().junction_editor(node, 0).unwrap();
+        let uids: Vec<u32> = j.current().arms.iter().map(|a| a.uid).collect();
+        assert!(uids.iter().any(|&uid| j.set_approach(uid, 2)), "a queue jump on some street");
+        assert!(store.write_junction(node, j.snapshot()));
+        let city = CityStore::sample(storage.clone()).open();
+        let route = |from: String| ArmRoute { from, reference: "24".into(), feed: "f-a".into(), agency: "STM".into() };
+        let routes = j.current().arms.iter().filter_map(|a| city.street_key(a.edge)).map(route).collect();
+        let copy = TransitCopy { street: None, junction: Some(JunctionPlaceFacts { sources: feed_dates(), routes }) };
+        let chosen = vec![Chosen { key: ClaimKey::of(ClaimKind::QueueJump), note: String::new() }];
+        assert!(CityStore::sample(storage.clone()).write_junction_claims(node, None, Some(Choice { chosen, transit: Some(copy) })));
+        vm.reload();
+        let items = list_items(&pages(&vm)[0]).expect("a list").clone();
+        assert_eq!(items.len(), 1, "{items:?}");
+        assert!(items[0].starts_with("Queue jump"), "{items:?}");
+        assert!(items[0].ends_with("route 24. (STM, schedule of 2026-12-21)"), "{items:?}");
     }
 
     #[test]
@@ -1665,7 +1735,7 @@ mod report {
         let (vm, _, _, storage) = sample_in(Locale::En);
         let node = vm.view().nodes.iter().find(|n| n.junction).unwrap().uid;
         change_junction(&storage, node);
-        let note = Choice { chosen: vec![Chosen { key: ClaimKey::of(ClaimKind::Control), note: "Safer at night".into() }] };
+        let note = Choice { chosen: vec![Chosen { key: ClaimKey::of(ClaimKind::Control), note: "Safer at night".into() }], transit: None };
         assert!(CityStore::sample(storage.clone()).write_junction_claims(node, None, Some(note)));
         vm.reload();
         let items = list_items(&pages(&vm)[0]).expect("a list").clone();
@@ -1684,11 +1754,11 @@ mod report {
         let offered = offered_claims(&storage, street);
         let gone = Chosen { key: ClaimKey::of(ClaimKind::Transit), note: "Bus lane".into() };
         let first = street_claims_of(&storage, street)[0].key;
-        let choice = Choice { chosen: vec![gone.clone(), Chosen { key: first, note: String::new() }] };
+        let choice = Choice { chosen: vec![gone.clone(), Chosen { key: first, note: String::new() }], transit: None };
         assert!(CityStore::sample(storage.clone()).write_street_claims(street, None, Some(choice)));
         vm.reload();
         assert_eq!(list_items(&pages(&vm)[0]).expect("a list"), &vec![offered[0].clone()], "the one that holds, nothing added");
-        assert!(CityStore::sample(storage.clone()).write_street_claims(street, None, Some(Choice { chosen: vec![gone] })));
+        assert!(CityStore::sample(storage.clone()).write_street_claims(street, None, Some(Choice { chosen: vec![gone], transit: None })));
         vm.reload();
         assert_eq!(list_items(&pages(&vm)[0]), None, "only a claim that no longer holds: no list");
     }
@@ -2108,6 +2178,18 @@ mod goals {
     }
 
     #[test]
+    fn a_goal_the_page_does_not_offer_marks_nothing_and_explains_nothing() {
+        let (vm, _) = map_vm();
+        vm.goal().set(Some(Goal::Buses));
+        vm.set_tools(crate::map::model::tools::Tools::without(&["buses"], &[]));
+        let rows = map_html(|| view! { <network_view::NetworkChecks vm=vm.clone()/> });
+        assert!(!rows.contains("goal-mark"), "{rows}");
+        let h = guide(&vm);
+        assert!(!h.contains(r#"value="buses""#) && !h.contains("goal-picks"), "{h}");
+        assert!(h.contains(r#"<option value="" selected>"#), "{h}");
+    }
+
+    #[test]
     fn picking_the_offered_change_only_chooses_it_for_review() {
         let (vm, _) = map_vm();
         vm.toggle_selected(Some("s-1"));
@@ -2486,13 +2568,21 @@ struct Timetable {
     none: bool,
 }
 
-impl crate::map::vm::TransitNotice for Timetable {
+impl crate::map::vm::MapTransit for Timetable {
     fn notice(&self) -> Option<String> {
         self.none.then(|| self.i18n.tr("transit-none", &Args::new()))
     }
 
     fn routes(&self) -> Vec<crate::map::model::network::RouteRead> {
         Vec::new()
+    }
+
+    fn timetable(&self) -> bool {
+        !self.none
+    }
+
+    fn street(&self, _: u32) -> Option<MapStreet> {
+        None
     }
 }
 
@@ -2528,4 +2618,375 @@ fn with_facts_it_says_nothing() {
         let h = transit_line(&vm);
         assert!(!h.contains("<p"), "{h}");
     }
+}
+
+// ---- the Transit layer ----------------------------------------------------------------------
+
+/// Transit facts for the layer's views: whether there is a timetable, and the streets with routes.
+struct Buses {
+    i18n: Rc<I18n>,
+    timetable: bool,
+    streets: Vec<(u32, MapStreet)>,
+}
+
+impl crate::map::vm::MapTransit for Buses {
+    fn notice(&self) -> Option<String> {
+        (!self.timetable).then(|| self.i18n.tr("transit-none", &Args::new()))
+    }
+
+    fn routes(&self) -> Vec<crate::map::model::network::RouteRead> {
+        Vec::new()
+    }
+
+    fn timetable(&self) -> bool {
+        self.timetable
+    }
+
+    fn street(&self, uid: u32) -> Option<MapStreet> {
+        self.streets.iter().find(|(u, _)| *u == uid).map(|(_, s)| s.clone())
+    }
+}
+
+/// A feed's route, running `first` buses an hour in the first period and none in the others.
+fn feed_route(reference: &str, first: f64) -> MapRoute {
+    MapRoute {
+        id: reference.into(),
+        reference: reference.into(),
+        agency: "STM".into(),
+        fetched: Some("2026-12-01".into()),
+        buses_per_hour: Some([first, 0.0, 0.0, 0.0, 0.0, 0.0]),
+    }
+}
+
+/// A route only OpenStreetMap knows.
+fn mapped_route(reference: &str, operator: &str) -> MapRoute {
+    MapRoute { id: reference.into(), reference: reference.into(), agency: operator.into(), fetched: None, buses_per_hour: None }
+}
+
+fn timetabled(first: f64) -> MapStreet {
+    MapStreet { routes: vec![feed_route("24", first)], openstreetmap: false }
+}
+
+fn uids(vm: &MapVm) -> Vec<u32> {
+    vm.view().edges.iter().map(|e| e.uid).collect()
+}
+
+fn hand_buses(vm: &MapVm, timetable: bool, streets: Vec<(u32, MapStreet)>) {
+    vm.set_transit(Rc::new(Buses { i18n: vm.i18n().clone(), timetable, streets }));
+}
+
+fn transit_layer(vm: &Rc<MapVm>) -> String {
+    let vm = vm.clone();
+    map_html(move || view! { <map_ui::details::TransitLayer vm=vm.clone()/> })
+}
+
+fn place_pane(vm: &Rc<MapVm>) -> String {
+    let vm = vm.clone();
+    map_html(move || view! { <map_ui::details::PlacePane vm=vm.clone()/> })
+}
+
+/// The whole start tag of the element with `id`.
+fn tag_of(html: &str, id: &str) -> String {
+    let at = html.find(&format!("id=\"{id}\"")).unwrap_or_else(|| panic!("no #{id}: {html}"));
+    let start = html[..at].rfind('<').unwrap();
+    let end = html[at..].find('>').unwrap() + at;
+    html[start..=end].to_string()
+}
+
+#[test]
+fn nothing_of_transit_is_drawn_before_facts() {
+    for locale in [Locale::En, Locale::FrCa] {
+        let (vm, _) = map_vm_in(locale);
+        let street = uids(&vm)[0];
+        vm.pick(Some(&format!("s-{street}")));
+        vm.set_transit_on(true);
+        // no port yet, then a port with no answer: no timetable and nothing to say
+        for handed in [false, true] {
+            if handed {
+                vm.set_transit(Rc::new(Timetable { i18n: vm.i18n().clone(), none: true }));
+                vm.set_transit(Rc::new(Unanswered));
+            }
+            let h = transit_layer(&vm);
+            assert!(!h.contains("map-transit") && !h.contains("<section") && !h.contains("<input"), "{h}");
+            assert!(!place_pane(&vm).contains("map-place-transit"));
+        }
+    }
+}
+
+/// Facts asked for and not answered.
+struct Unanswered;
+
+impl crate::map::vm::MapTransit for Unanswered {
+    fn notice(&self) -> Option<String> {
+        None
+    }
+
+    fn routes(&self) -> Vec<crate::map::model::network::RouteRead> {
+        Vec::new()
+    }
+
+    fn timetable(&self) -> bool {
+        false
+    }
+
+    fn street(&self, _: u32) -> Option<MapStreet> {
+        None
+    }
+}
+
+#[test]
+fn without_a_timetable_the_switch_is_disabled_and_says_why() {
+    for (locale, label, why) in [
+        (Locale::En, "Show buses on the map", "No timetable is available."),
+        (Locale::FrCa, "Afficher les autobus sur la carte", "Aucun horaire n’est disponible."),
+    ] {
+        let (vm, _) = map_vm_in(locale);
+        vm.set_transit_on(true);
+        hand_buses(&vm, false, Vec::new());
+        let h = transit_layer(&vm);
+        let switch = tag_of(&h, "map-transit-on");
+        assert!(switch.contains("type=\"checkbox\"") && switch.contains("disabled") && !switch.contains("checked"), "{switch}");
+        assert!(switch.contains("aria-describedby=\"map-transit\""), "tied to the line that says why: {switch}");
+        assert!(tag_of(&h, "map-transit-period").contains("disabled"), "{h}");
+        assert!(h.contains(label), "{h}");
+        assert!(!h.contains("map-transit-legend") && !h.contains("map-transit-list"), "{h}");
+        let line = transit_line(&vm);
+        assert!(line.contains("id=\"map-transit\"") && line.contains(&format!(">{why}</p>")), "the line it points to: {line}");
+    }
+}
+
+#[test]
+fn with_a_timetable_the_switch_and_the_six_periods_are_offered_and_show_the_choice() {
+    for (locale, period, first, last) in [
+        (Locale::En, "Time period", "Weekdays, 6 a.m. to 9 a.m.", "Sundays, 7 a.m. to 10 p.m."),
+        (Locale::FrCa, "Plage horaire", "En semaine, de 6\u{a0}h à 9\u{a0}h", "Le dimanche, de 7\u{a0}h à 22\u{a0}h"),
+    ] {
+        let (vm, _) = map_vm_in(locale);
+        hand_buses(&vm, true, Vec::new());
+        let h = transit_layer(&vm);
+        let switch = tag_of(&h, "map-transit-on");
+        assert!(!switch.contains("disabled") && !switch.contains("checked") && !switch.contains("aria-describedby"), "off at first: {switch}");
+        assert!(!tag_of(&h, "map-transit-period").contains("disabled"), "{h}");
+        assert!(h.contains(period) && h.contains(first) && h.contains(last), "{h}");
+        assert_eq!(count(&h, "<option"), 6, "{h}");
+        assert!(!h.contains("map-transit-legend") && !h.contains("map-transit-list"), "nothing of the layer while it is off: {h}");
+
+        vm.set_transit_on(true);
+        vm.set_transit_period(5);
+        let h = transit_layer(&vm);
+        assert!(tag_of(&h, "map-transit-on").contains("checked"), "{h}");
+        let chosen = h.split("<option").find(|o| o.contains("selected")).expect("a chosen period");
+        assert!(chosen.contains(last), "{chosen}");
+    }
+}
+
+/// The legend's entry for `band`.
+fn key_of<'a>(html: &'a str, band: &str) -> &'a str {
+    let at = html.find(&format!("data-band=\"{band}\"")).unwrap_or_else(|| panic!("no {band} in {html}"));
+    &html[at..at + html[at..].find("</li>").unwrap()]
+}
+
+#[test]
+fn the_legend_names_all_four_bands_and_unknown() {
+    let names = [
+        (Locale::En, "Buses per hour", ["Under 5", "5 to under 10", "10 to under 20", "20 and over", "Frequency unknown"]),
+        (Locale::FrCa, "Autobus par heure", ["Moins de 5", "De 5 à moins de 10", "De 10 à moins de 20", "20 et plus", "Fréquence inconnue"]),
+    ];
+    let lines = [Line::Band(Band::Under5), Line::Band(Band::From5), Line::Band(Band::From10), Line::Band(Band::From20), Line::Unknown];
+    for (locale, heading, words) in names {
+        let (vm, _) = map_vm_in(locale);
+        hand_buses(&vm, true, Vec::new());
+        vm.set_transit_on(true);
+        let h = transit_layer(&vm);
+        let legend = &h[h.find("id=\"map-transit-legend\"").expect("a legend")..];
+        assert!(legend.contains(heading), "{legend}");
+        assert_eq!(count(legend, "data-band="), 5, "{legend}");
+        for (line, word) in lines.into_iter().zip(words) {
+            let key = key_of(legend, style::transit_band(line));
+            assert!(key.contains(word), "{word}: {key}");
+            assert!(key.contains("aria-hidden=\"true\""), "the drawing says nothing: {key}");
+            // the map's own colours and widths, a line along each side of the street, in both themes
+            let width = style::transit_width(line);
+            let colours = format!("--light:{};--dark:{}", style::transit_colour(line, false), style::transit_colour(line, true));
+            let casing = format!("--light:{};--dark:{}", style::TRANSIT_CASING_LIGHT, style::TRANSIT_CASING_DARK);
+            assert_eq!(count(key, &colours), 2, "{key}");
+            assert_eq!(count(key, &casing), 2, "{key}");
+            assert_eq!(count(key, &format!("stroke-width=\"{width}\"")), 2, "{key}");
+            assert_eq!(count(key, &format!("stroke-width=\"{}\"", width + 3.0)), 2, "the border on each side: {key}");
+            assert_eq!(count(key, "stroke-dasharray"), if line == Line::Unknown { 2 } else { 0 }, "{key}");
+        }
+    }
+}
+
+#[test]
+fn the_list_names_each_street_under_its_band() {
+    for (locale, heading, busy, slow, more) in [
+        (Locale::En, "Streets by buses per hour", "20 and over", "Under 5", "and 2 more places"),
+        (Locale::FrCa, "Rues selon le nombre d’autobus par heure", "20 et plus", "Moins de 5", "et 2 autres lieux"),
+    ] {
+        let (vm, _) = map_vm_in(locale);
+        let u = uids(&vm);
+        let n = crate::map::vm::NETWORK_PLACES;
+        // ten streets under 5 an hour, one with 20 or more
+        let mut streets: Vec<(u32, MapStreet)> = u[..n + 2].iter().map(|&uid| (uid, timetabled(1.0))).collect();
+        streets.push((u[n + 2], timetabled(25.0)));
+        hand_buses(&vm, true, streets);
+        vm.set_transit_on(true);
+        let h = transit_layer(&vm);
+        let list = &h[h.find("id=\"map-transit-list\"").expect("a list")..];
+        assert!(list.contains(heading), "{list}");
+        let (first, rest) = (list.find(busy).expect("the busiest band"), list.find(slow).expect("the other band"));
+        assert!(first < rest, "busiest first: {list}");
+        let name_of = |uid: u32| {
+            let view = vm.view();
+            let edge = view.edges.iter().find(|e| e.uid == uid).unwrap();
+            vm.say(&edge.name())
+        };
+        let button = |uid: u32| format!("data-hot=\"s-{uid}\" class=\"net-link\">{}</button>", name_of(uid));
+        assert!(list[first..rest].contains(&button(u[n + 2])), "{list}");
+        for &uid in &u[..n] {
+            assert!(list[rest..].contains(&button(uid)), "{uid}: {list}");
+        }
+        for &uid in &u[n..n + 2] {
+            assert!(!list.contains(&format!("data-hot=\"s-{uid}\"")), "counted, not listed: {list}");
+        }
+        assert_eq!(count(list, "class=\"net-link\""), n + 1, "{list}");
+        assert_eq!(count(list, more), 1, "{list}");
+        assert!(!list.contains("data-band=\"from5\""), "no band with no street: {list}");
+    }
+}
+
+#[test]
+fn a_street_s_details_say_its_routes_agency_and_date() {
+    for (locale, heading, period, figure, none, stm) in [
+        (Locale::En, "Bus routes", "Weekdays, 6 a.m. to 9 a.m.", "6.3 buses per hour", "No bus in this period", "STM, data fetched on December 1, 2026"),
+        (
+            Locale::FrCa,
+            "Lignes d’autobus",
+            "En semaine, de 6\u{a0}h à 9\u{a0}h",
+            "6,3 autobus par heure",
+            "Aucun autobus pendant cette plage horaire",
+            "STM, données obtenues le 1er décembre 2026",
+        ),
+    ] {
+        let (vm, _) = map_vm_in(locale);
+        let street = uids(&vm)[0];
+        vm.pick(Some(&format!("s-{street}")));
+        let routes = vec![feed_route("24", 19.0 / 3.0), feed_route("129", 0.0)];
+        // the layer is off: the details say it all the same
+        hand_buses(&vm, true, vec![(street, MapStreet { routes, openstreetmap: false })]);
+        let h = place_pane(&vm);
+        let section = &h[h.find("id=\"map-place-transit\"").expect("a section")..];
+        assert!(section.contains(heading) && section.contains(period), "{section}");
+        let items: Vec<&str> = section.split("<li").skip(1).take(2).collect();
+        assert!(items[0].contains("24") && items[0].contains(figure) && items[0].contains(stm), "{section}");
+        assert!(items[1].contains("129") && items[1].contains(none) && items[1].contains(stm), "{section}");
+
+        vm.set_transit_period(1);
+        let h = place_pane(&vm);
+        let rows = &h[h.find("<ul class=\"map-place-transit\"").expect("the routes")..];
+        assert_eq!(count(rows, none), 2, "the figures are the chosen period's: {h}");
+    }
+}
+
+/// The street's total in the details, where one is said.
+fn total_of(html: &str) -> Option<&str> {
+    let at = html.find("class=\"map-place-transit-total\"")?;
+    Some(&html[at..at + html[at..].find("</p>").unwrap()])
+}
+
+#[test]
+fn a_street_s_details_say_its_total_before_its_routes() {
+    for (locale, label, weekday, midday, none) in [
+        (Locale::En, "All routes", "20.0 buses per hour", "3.5 buses per hour", "No bus in this period"),
+        (Locale::FrCa, "Toutes les lignes", "20,0 autobus par heure", "3,5 autobus par heure", "Aucun autobus pendant cette plage horaire"),
+    ] {
+        let (vm, _) = map_vm_in(locale);
+        let street = uids(&vm)[0];
+        vm.pick(Some(&format!("s-{street}")));
+        // the sum that sets the band: six departures of thirds, just under 20 as floats
+        let mut routes: Vec<MapRoute> = [19, 17, 17, 7].iter().enumerate().map(|(i, &d)| feed_route(&i.to_string(), f64::from(d) / 3.0)).collect();
+        routes[0].buses_per_hour = Some([19.0 / 3.0, 3.5, 0.0, 0.0, 0.0, 0.0]);
+        hand_buses(&vm, true, vec![(street, MapStreet { routes, openstreetmap: false })]);
+        let h = place_pane(&vm);
+        let total = total_of(&h).unwrap_or_else(|| panic!("no total: {h}"));
+        assert!(total.contains(&format!("<b>{label}</b> <span>{weekday}</span>")), "{total}");
+        assert!(h.find("map-place-transit-total").unwrap() < h.find("<ul class=\"map-place-transit\"").unwrap(), "read before the routes: {h}");
+
+        vm.set_transit_period(1);
+        let h = place_pane(&vm);
+        assert!(total_of(&h).is_some_and(|t| t.contains(midday)), "the chosen period's: {h}");
+
+        vm.set_transit_period(2);
+        let h = place_pane(&vm);
+        assert!(total_of(&h).is_some_and(|t| t.contains(&format!("<span>{none}</span>"))), "{h}");
+    }
+}
+
+#[test]
+fn no_total_is_said_where_it_would_say_more_than_the_routes_do() {
+    for locale in [Locale::En, Locale::FrCa] {
+        let (vm, _) = map_vm_in(locale);
+        let street = uids(&vm)[0];
+        vm.pick(Some(&format!("s-{street}")));
+        // only OpenStreetMap's routes
+        hand_buses(&vm, true, vec![(street, MapStreet { routes: vec![mapped_route("2", "Operator")], openstreetmap: true })]);
+        assert_eq!(total_of(&place_pane(&vm)), None);
+
+        // no bus among the routes with a timetable, and one whose frequency is unknown
+        let routes = vec![feed_route("24", 0.0), mapped_route("2", "Operator")];
+        hand_buses(&vm, true, vec![(street, MapStreet { routes, openstreetmap: false })]);
+        let h = place_pane(&vm);
+        assert!(h.contains("map-place-transit"), "{h}");
+        assert_eq!(total_of(&h), None, "{h}");
+
+        // with buses, it is the sum that sets the band
+        let routes = vec![feed_route("24", 6.0), mapped_route("2", "Operator")];
+        hand_buses(&vm, true, vec![(street, MapStreet { routes, openstreetmap: false })]);
+        let h = place_pane(&vm);
+        assert!(total_of(&h).is_some_and(|t| t.contains('6')), "{h}");
+    }
+}
+
+#[test]
+fn a_street_only_openstreetmap_knows_says_its_frequency_is_unknown() {
+    for (locale, unknown, unnumbered) in [(Locale::En, "Frequency unknown", "Route with no number"), (Locale::FrCa, "Fréquence inconnue", "Ligne sans numéro")]
+    {
+        let (vm, _) = map_vm_in(locale);
+        let street = uids(&vm)[0];
+        vm.pick(Some(&format!("s-{street}")));
+        let routes = vec![mapped_route("2", "Operator"), mapped_route("", "")];
+        hand_buses(&vm, false, vec![(street, MapStreet { routes, openstreetmap: true })]);
+        let h = place_pane(&vm);
+        let section = &h[h.find("id=\"map-place-transit\"").expect("listed without a timetable")..];
+        assert_eq!(count(section, unknown), 2, "{section}");
+        assert!(section.contains("Operator") && section.contains(unnumbered), "{section}");
+        assert!(!section.contains("2026-") && !section.contains("6 a.m.") && !section.contains("6\u{a0}h"), "no date and no period: {section}");
+    }
+}
+
+// A feed's agency is empty where the feed does not name the route's.
+#[test]
+fn a_route_with_no_agency_says_only_the_day_its_data_was_fetched() {
+    for (locale, said) in [(Locale::En, "Data fetched on December 1, 2026"), (Locale::FrCa, "Données obtenues le 1er décembre 2026")] {
+        let (vm, _) = map_vm_in(locale);
+        let street = uids(&vm)[0];
+        vm.pick(Some(&format!("s-{street}")));
+        let route = MapRoute { agency: String::new(), ..feed_route("24", 6.0) };
+        hand_buses(&vm, true, vec![(street, MapStreet { routes: vec![route], openstreetmap: false })]);
+        let h = place_pane(&vm);
+        assert!(h.contains(&format!("<small>{said}</small>")), "{h}");
+    }
+}
+
+#[test]
+fn a_junction_and_a_street_with_no_route_have_no_bus_section() {
+    let (vm, _) = map_vm();
+    let street = uids(&vm)[0];
+    hand_buses(&vm, true, vec![(street, MapStreet { routes: Vec::new(), openstreetmap: false })]);
+    vm.pick(Some(&format!("s-{street}")));
+    assert!(!place_pane(&vm).contains("map-place-transit"), "only stops");
+    let junction = vm.view().nodes.iter().find(|n| n.junction).unwrap().uid;
+    vm.pick(Some(&format!("j-{junction}")));
+    assert!(!place_pane(&vm).contains("map-place-transit"));
 }

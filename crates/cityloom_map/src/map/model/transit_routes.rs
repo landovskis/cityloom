@@ -5,7 +5,50 @@ use std::collections::{BTreeMap, BTreeSet};
 use cityloom_streetsmodel::{Frame, Network, NodeId, Road, RoadId};
 
 use crate::map::model::network::{RouteRead, RouteRun, RouteStop};
-use crate::transit::model::{JunctionTransit, StreetTransit};
+
+/// What the transit facts say of one road, as the routes are made from it: the map's own, the transit slice being a
+/// plugin it does not know. Forward runs from `edge.from` to `edge.to`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RoadTransit {
+    pub routes: Vec<RoadRoute>,
+    pub stops: Vec<RoadStop>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoadRoute {
+    /// The feed it is of; None for OpenStreetMap.
+    pub feed: Option<String>,
+    pub id: String,
+    pub reference: String,
+    pub name: String,
+    pub agency: String,
+    pub forward: bool,
+    pub backward: bool,
+}
+
+/// A timetable's stop on a road.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RoadStop {
+    pub feed: String,
+    pub name: String,
+    /// Whether it is served travelling forward.
+    pub forward: bool,
+    pub lon: f64,
+    pub lat: f64,
+    /// The ids of the routes that serve it here.
+    pub routes: Vec<String>,
+}
+
+/// One way a route takes through a junction.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Passage {
+    pub feed: Option<String>,
+    pub id: String,
+    /// The road it arrives by; None when the facts do not say.
+    pub from: Option<RoadId>,
+    /// The road it leaves by, likewise.
+    pub to: Option<RoadId>,
+}
 
 /// A route is its id in one source: a feed, or OpenStreetMap (`None`).
 type Key = (Option<String>, String);
@@ -51,11 +94,11 @@ pub fn routes(
     network: &Network,
     frame: &Frame,
     streets: &BTreeMap<RoadId, (u32, i32)>,
-    street: impl Fn(RoadId) -> Option<StreetTransit>,
-    junction: impl Fn(NodeId) -> Option<JunctionTransit>,
+    street: impl Fn(RoadId) -> Option<RoadTransit>,
+    junction: impl Fn(NodeId) -> Vec<Passage>,
 ) -> Vec<RouteRead> {
     let mut found: BTreeMap<Key, Found> = BTreeMap::new();
-    let known: Vec<(&Road, u32, i32, StreetTransit)> = network
+    let known: Vec<(&Road, u32, i32, RoadTransit)> = network
         .roads
         .iter()
         .filter_map(|road| {
@@ -65,8 +108,7 @@ pub fn routes(
         .collect();
     for &(road, uid, _, ref facts) in &known {
         for route in &facts.routes {
-            let feed = route.source.as_ref().map(|s| s.feed.clone());
-            let line = found.entry((feed, route.id.clone())).or_default();
+            let line = found.entry((route.feed.clone(), route.id.clone())).or_default();
             line.name = if route.reference.is_empty() { route.name.clone() } else { route.reference.clone() };
             line.agency = route.agency.clone();
             line.roads.insert(uid, (road.edge.from, road.edge.to));
@@ -82,17 +124,16 @@ pub fn routes(
             let at_mm = (part * f64::from(length_mm)).round() as i32;
             for id in &stop.routes {
                 // a stop is a feed's, so OpenStreetMap's routes have none
-                if let Some(line) = found.get_mut(&(Some(stop.source.feed.clone()), id.clone())) {
+                if let Some(line) = found.get_mut(&(Some(stop.feed.clone()), id.clone())) {
                     line.stops.push(RouteStop { street: uid, forward: stop.forward, at_mm, name: stop.name.clone() });
                 }
             }
         }
     }
     for node in network.junctions.iter().map(|j| j.id) {
-        for way in junction(node).iter().flat_map(|j| &j.routes) {
+        for way in junction(node) {
             let (Some(from), Some(to)) = (way.from.and_then(|r| streets.get(&r)), way.to.and_then(|r| streets.get(&r))) else { continue };
-            let feed = way.source.as_ref().map(|s| s.feed.clone());
-            if let Some(line) = found.get_mut(&(feed, way.id.clone())) {
+            if let Some(line) = found.get_mut(&(way.feed, way.id)) {
                 line.turns.insert((from.0, to.0));
                 line.said_at.insert(node);
             }
@@ -121,7 +162,6 @@ mod tests {
     use cityloom_streetsmodel::{Control, Edge, Junction, Point, Provenance, RoadType, Zone};
 
     use super::*;
-    use crate::transit::model::{FeedRef, JunctionRoute, Provider, StopFact, StreetRoute};
 
     fn frame() -> Frame {
         Frame { south: 45.5, west: -73.6, north: 45.51, east: -73.59 }
@@ -155,21 +195,21 @@ mod tests {
         BTreeMap::from([(RoadId(1), (5, 100_000)), (RoadId(2), (6, 100_000))])
     }
 
-    fn feed() -> FeedRef {
-        FeedRef { feed: "f".to_owned(), version: "v".to_owned(), date: "2026-02-20".to_owned() }
+    fn feed() -> Option<String> {
+        Some("f".to_owned())
     }
 
-    fn route(id: &str, source: Option<FeedRef>, forward: bool, backward: bool) -> StreetRoute {
-        StreetRoute { id: id.into(), reference: "24".into(), name: "Sherbrooke".into(), agency: "STM".into(), forward, backward, buses_per_hour: None, source }
+    fn route(id: &str, feed: Option<String>, forward: bool, backward: bool) -> RoadRoute {
+        RoadRoute { feed, id: id.into(), reference: "24".into(), name: "Sherbrooke".into(), agency: "STM".into(), forward, backward }
     }
 
-    fn facts(routes: Vec<StreetRoute>, stops: Vec<StopFact>) -> Option<StreetTransit> {
-        Some(StreetTransit { provider: Provider::Feed, routes, travel: vec![], stops })
+    fn facts(routes: Vec<RoadRoute>, stops: Vec<RoadStop>) -> Option<RoadTransit> {
+        Some(RoadTransit { routes, stops })
     }
 
-    fn stop(x: f64, y: f64, routes: &[&str]) -> StopFact {
+    fn stop(x: f64, y: f64, routes: &[&str]) -> RoadStop {
         let [lon, lat] = frame().lon_lat(x, y);
-        StopFact { id: "s".into(), name: "Rue / Parc".into(), forward: true, lon, lat, routes: routes.iter().map(|&r| r.into()).collect(), source: feed() }
+        RoadStop { feed: "f".into(), name: "Rue / Parc".into(), forward: true, lon, lat, routes: routes.iter().map(|&r| r.into()).collect() }
     }
 
     fn run(street: u32, forward: bool) -> RouteRun {
@@ -183,10 +223,10 @@ mod tests {
             &frame(),
             &streets(),
             |road| match road.0 {
-                1 => facts(vec![route("r", Some(feed()), true, false)], vec![stop(125.0, 304.0, &["r", "other"])]),
-                _ => facts(vec![route("r", Some(feed()), true, true)], vec![]),
+                1 => facts(vec![route("r", feed(), true, false)], vec![stop(125.0, 304.0, &["r", "other"])]),
+                _ => facts(vec![route("r", feed(), true, true)], vec![]),
             },
-            |_| None,
+            |_| vec![],
         );
         assert_eq!(found.len(), 1);
         let line = &found[0];
@@ -205,33 +245,18 @@ mod tests {
             &frame(),
             &streets(),
             |road| {
-                (road.0 == 1)
-                    .then(|| facts(vec![route("7", Some(feed()), true, false), route("7", None, true, false)], vec![stop(150.0, 300.0, &["7"])]))
-                    .flatten()
+                (road.0 == 1).then(|| facts(vec![route("7", feed(), true, false), route("7", None, true, false)], vec![stop(150.0, 300.0, &["7"])])).flatten()
             },
-            |_| None,
+            |_| vec![],
         );
         assert_eq!(found.iter().map(|r| r.stops.len()).collect::<Vec<_>>(), [0, 1]);
     }
 
     #[test]
     fn turns_are_taken_from_junctions_and_left_free_at_a_node_that_says_nothing() {
-        let passage = |from, to| JunctionRoute {
-            id: "r".into(),
-            reference: "24".into(),
-            turn: None,
-            from: Some(RoadId(from)),
-            to: Some(RoadId(to)),
-            source: Some(feed()),
-        };
-        let street = |_| facts(vec![route("r", Some(feed()), true, true)], vec![]);
-        let said = |node: u32| {
-            routes(&network(), &frame(), &streets(), street, |n| {
-                (n.0 == node).then(|| JunctionTransit { provider: Provider::Feed, routes: vec![passage(1, 2)] })
-            })[0]
-                .turns
-                .clone()
-        };
+        let passage = |from, to| Passage { feed: feed(), id: "r".into(), from: Some(RoadId(from)), to: Some(RoadId(to)) };
+        let street = |_| facts(vec![route("r", feed(), true, true)], vec![]);
+        let said = |node: u32| routes(&network(), &frame(), &streets(), street, |n| if n.0 == node { vec![passage(1, 2)] } else { vec![] })[0].turns.clone();
         assert_eq!(said(2), [(5, 6)], "node 2 says the only turn there");
         assert_eq!(said(3), [(5, 6), (6, 5)], "node 2 says nothing, so both ways are open there");
     }
@@ -244,9 +269,9 @@ mod tests {
             &streets(),
             |road| match road.0 {
                 1 => facts(vec![], vec![stop(150.0, 300.0, &["r"])]),
-                _ => facts(vec![route("r", Some(feed()), true, false)], vec![]),
+                _ => facts(vec![route("r", feed(), true, false)], vec![]),
             },
-            |_| None,
+            |_| vec![],
         );
         assert_eq!(found[0].stops.iter().map(|s| s.street).collect::<Vec<_>>(), [5]);
     }
@@ -258,11 +283,11 @@ mod tests {
             &frame(),
             &streets(),
             |road| {
-                let route = vec![route("r", Some(feed()), true, false)];
+                let route = vec![route("r", feed(), true, false)];
                 // road 1 runs from x 100 to 200: past its west end, beside it just within the limit, and just beyond it
                 (road.0 == 1).then(|| facts(route, vec![stop(20.0, 300.0, &["r"]), stop(150.0, 329.0, &["r"]), stop(175.0, 331.0, &["r"])])).flatten()
             },
-            |_| None,
+            |_| vec![],
         );
         let kept: Vec<i32> = found[0].stops.iter().map(|s| (f64::from(s.at_mm) / 1000.0).round() as i32).collect();
         assert_eq!(kept, [50]);

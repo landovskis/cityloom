@@ -311,6 +311,7 @@ fn a_junction_gives_turns() {
     let route = &found.routes[0];
     assert_eq!((route.id.as_str(), route.reference.as_str(), route.turn), ("r", "#r", Some(TurnKind::Left)));
     assert_eq!(route.source, Some(feed_ref()));
+    assert_eq!(route.agency, "STM");
 }
 
 #[test]
@@ -351,8 +352,32 @@ fn a_junction_without_a_feed_gives_openstreetmaps_routes() {
     let mut facts = facts(vec![]);
     facts.junctions = vec![JunctionFacts { node: 100, routes: vec![], osm: vec![OsmPassage { id: 7, reference: "24".to_owned() }] }];
     let area = joined(&crossroads(), &facts);
-    let route = JunctionRoute { id: "7".to_owned(), reference: "24".to_owned(), turn: None, from: None, to: None, source: None };
+    let route = JunctionRoute { id: "7".to_owned(), reference: "24".to_owned(), agency: String::new(), turn: None, from: None, to: None, source: None };
     assert_eq!(area.junctions, BTreeMap::from([(NodeId(5), JunctionTransit { provider: Provider::OpenStreetMap, routes: vec![route] })]));
+}
+
+#[test]
+fn a_point_is_placed_along_a_road_from_its_start() {
+    let bent = road(1, 1, 2, &[10], &[(100.0, 300.0), (200.0, 300.0), (200.0, 600.0)]);
+    assert_eq!(share_along(&bent, (100.0, 290.0)), 0.0);
+    assert_eq!(share_along(&bent, (195.0, 400.0)), 0.5);
+    // beyond an end is at that end
+    assert_eq!(share_along(&bent, (200.0, 900.0)), 1.0);
+}
+
+#[test]
+fn a_point_past_an_end_is_told_from_one_beside_the_road() {
+    // east for 100 m, then north for 300 m
+    let bent = road(1, 1, 2, &[10], &[(100.0, 300.0), (200.0, 300.0), (200.0, 600.0)]);
+    for beside in [(100.0, 300.0), (97.0, 300.0), (100.0, 260.0), (150.0, 340.0), (240.0, 450.0), (200.0, 603.0), (260.0, 600.0)] {
+        assert!(!past_an_end(&bent, beside), "{beside:?}");
+    }
+    for past in [(80.0, 300.0), (80.0, 320.0), (200.0, 620.0), (230.0, 700.0)] {
+        assert!(past_an_end(&bent, past), "{past:?}");
+    }
+    // a road that ends where it starts has no end to be past
+    let ring = road(2, 1, 1, &[10], &[(100.0, 300.0), (200.0, 300.0), (200.0, 400.0), (100.0, 300.0)]);
+    assert!(!past_an_end(&ring, (60.0, 300.0)));
 }
 
 fn stop_ids(area: &AreaTransit, road: u32) -> Vec<&str> {

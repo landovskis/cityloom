@@ -28,6 +28,7 @@ cityloom_library(
     crates = _CRATES,
     deps = [
         "//crates/cityloom_junction:lib",
+        "//crates/cityloom_cycling:lib",
         "//crates/cityloom_city:lib",
         "//crates/cityloom_restriction:lib",
         "//crates/cityloom_presentation:lib",
@@ -58,6 +59,7 @@ cityloom_library(
     crates = _CRATES,
     deps = [
         "//crates/cityloom_junction:web",
+        "//crates/cityloom_cycling:web",
         "//crates/cityloom_city:web",
         "//crates/cityloom_restriction:web",
         "//crates/cityloom_presentation:web",
@@ -91,13 +93,14 @@ rust_wasm_bindgen(
     out_name = "cityloom_editor",
     tags = ["manual"],
     target = "web",
+    visibility = ["//:__pkg__"],
     wasm_file = ":web",
 )
 
 cityloom_unit_test(
     name = "unit",
     compile_data = [
-        "//:build_script",
+        "//bazel:site.bzl",
         "//:web_pages",
         "//crates/cityloom_store:accept_rules",
         "//crates/cityloom_api:places_list",
@@ -112,6 +115,7 @@ cityloom_unit_test(
         "//:cities",
         "//:web_pages",
         "//crates/cityloom_junction:guard_inputs",
+        "//crates/cityloom_cycling:guard_inputs",
         "//crates/cityloom_city:guard_inputs",
         "//crates/cityloom_restriction:guard_inputs",
         "//crates/cityloom_presentation:guard_inputs",
@@ -124,6 +128,7 @@ cityloom_unit_test(
         "//crates/cityloom_account:guard_inputs",
         "//crates/cityloom_map:guard_inputs",
         "//crates/cityloom_junction:sources",
+        "//crates/cityloom_cycling:sources",
         "//crates/cityloom_city:sources",
         "//crates/cityloom_restriction:sources",
         "//crates/cityloom_presentation:sources",
@@ -161,6 +166,7 @@ cityloom_unit_test(
         "//crates/transit/cityloom_transitmodel_builder:guard_inputs",
     ],
     lib = ":lib",
+    deps = ["//crates/transit/cityloom_transitmodel:lib"],
     dev_crates = _DEV_CRATES,
     replaced = {
         "//crates/cityloom_junction:lib": "//crates/cityloom_junction:testing",

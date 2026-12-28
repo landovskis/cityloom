@@ -36,7 +36,8 @@ code va dans la tranche qui possède la fonctionnalité.
 | `street/`       | L’éditeur de rue, et sa moitié de la page de comparaison.                                                                                                                                                                                                                                                                                                                              |
 | `sync/`         | Conserve le travail d’une personne connectée sur le serveur, quand elle l’a choisi, et le fusionne entre ses appareils.                                                                                                                                                                                                                                                                |
 | `timeline/`     | Les jalons d’un projet et leur page, `timeline.html`.                                                                                                                                                                                                                                                                                                                                  |
-| `transit/`      | Les autobus de la zone d’un projet : les données calculées pour chaque rue et jonction (lignes, fréquences, temps de parcours, arrêts), rattachées aux routes de la zone.                                                                                                                                                                                                              |
+| `transit/`      | Les autobus de la zone d’un projet : les données calculées pour chaque rue et jonction (lignes, fréquences, temps de parcours, arrêts), rattachées aux routes de la zone. Ainsi que le module d’extension du transport collectif : la déclaration de sa page de carte, `transit.html`, et ses textes.                                                                                  |
+| `cycling/`      | Le module d’extension du vélo : la déclaration de sa page de carte, `cycling.html`, et ses textes.                                                                                                                                                                                                                                                                                     |
 
 Une tranche peut utiliser le `model` d’une autre tranche, les modules ouverts à toute tranche (`city::store`,
 `city::projection`, `city::edits`, `restriction::store` et
@@ -77,7 +78,7 @@ toutes : elle seule construit le module WebAssembly de l’éditeur, et elle co
 `across/` et la version du produit. `EDITOR_CRATES`, dans `bazel/slices.bzl`, nomme ces caisses.
 
 Les tranches ont un ordre, et une caisse ne dépend que de celles qui la précèdent : `sync`, `standards`, `shell`,
-`street`, `junction`, `city`, `restriction`, `presentation`, `timeline`, `place`, `transit`, `project`, `archive`, `share`,
+`street`, `junction`, `cycling`, `city`, `restriction`, `presentation`, `timeline`, `place`, `transit`, `project`, `archive`, `share`,
 `account`, `map`.
 
 Trois choses tiennent les frontières :
@@ -123,9 +124,11 @@ flowchart LR
 ### Modules d’extension
 
 Un module d’extension est une fonctionnalité que le noyau n’a pas à connaître par son nom. `street` et `junction` sont des
-modules d’extension de la catégorie **streets** (rues) ; les catégories **transit** et **cycling** n’en ont pas encore.
-Chacun déclare un `Plugin` (de `cityloom_plugin` : son identifiant, sa catégorie et ses textes), et `cityloom_editor`
-les énumère, à la construction : l’éditeur reste un seul module WebAssembly.
+modules d’extension de la catégorie **streets** (rues), `transit` de la catégorie **transit** (transport collectif) et
+`cycling` de la catégorie **cycling** (vélo). Chacun déclare un `Plugin` (de `cityloom_plugin` : son identifiant, sa
+catégorie, ses textes et sa page), et `cityloom_editor` les énumère, à la construction : l’éditeur reste un seul module
+WebAssembly. Une page est un fichier de `web/`; pour une page de carte, la déclaration nomme aussi les objectifs et les
+vérifications du réseau qu’elle prend, ainsi que le message du titre de sa fenêtre.
 
 `bazel/slices.bzl` tient deux règles. Un module d’extension ne dépend que d’un autre de sa propre catégorie, et une caisse
 qui n’en est pas un, le noyau, ne dépend d’aucun. Le noyau ne respecte pas encore la seconde : `CORE_STILL_USES` énumère
@@ -283,7 +286,7 @@ Comment les caisses dépendent les unes des autres, hors de leurs tests (une fl�
 flowchart LR
   subgraph browser [Dans le navigateur]
     editor[cityloom_editor]
-    slices["les 15 caisses des tranches"]
+    slices["les 17 caisses des tranches"]
     shared[cityloom_shared]
     plugin[cityloom_plugin]
     i18n[cityloom_i18n]

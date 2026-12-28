@@ -1499,7 +1499,9 @@ fieldset.choice-switch {
   .search-slot {
     grid-row: 3;
   }
-  .site-nav {
+  /* Named in full: it must beat the pages' own `.site-header .site-nav` rows (home.css, compare.css, timeline.css),
+     which would share the buttons' row, and leave out the Credits page's `.top-end.site-nav`, which takes it. */
+  .site-header nav.site-nav {
     grid-row: 4;
   }
   .account:first-child,
@@ -1887,6 +1889,107 @@ details.src ul {
 body.map-page {
   --lw: 0px;
 }
+/* The rail of the editor's categories on the map pages (`shell::CategoryRail`): under 900px a row along the foot of the
+   window, which the page scrolls behind and so ends on; wider, a card down the left of the map, under the top bar. */
+.category-rail {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  order: 5;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.category-rail a {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px;
+  border-radius: var(--r-ctl);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+}
+.category-rail a:hover {
+  background: var(--fill);
+}
+.category-rail a[aria-current="page"] {
+  background: var(--accent-wash);
+  color: var(--accent);
+  font-weight: 700;
+}
+@media (min-width: 900px) {
+  /* What stands clear of a left panel stands clear of the rail: the map's scale and the status line. */
+  body.map-page {
+    --rail-w: 88px;
+    --lw: calc(var(--rail-w) + var(--pad));
+  }
+  .category-rail {
+    position: fixed;
+    /* Under the bar as measured (`--bar-stuck`), where it wraps and is taller than `--bar-h`. */
+    top: max(calc(var(--pad) + var(--bar-h) + 12px), var(--bar-stuck, 0px));
+    bottom: auto;
+    left: var(--pad);
+    flex-direction: column;
+    width: var(--rail-w);
+    border-radius: var(--r-card);
+  }
+  .category-rail a {
+    flex: none;
+    min-height: 56px;
+    overflow-wrap: anywhere;
+  }
+}
+/* Under 900px a control the keyboard focuses scrolls clear of the rail along the foot, as of the bar at the top. */
+@media (max-width: 899px) {
+  html:has(.category-rail) {
+    scroll-padding-bottom: 64px;
+  }
+}
+/* The rail sticks to the foot only of a page that reaches it: sticky moves nothing below where the flow puts it. Where
+   the panels are shorter than the window (the notes closed), the page fills it all the same and the map takes the room.
+   Not in print, whose map has its own height. */
+@media screen and (max-width: 899px) {
+  body.map-page {
+    min-height: 100dvh;
+  }
+  body.map-page .stage {
+    flex-grow: 1;
+  }
+}
+/* Where such a window is also short (a phone on its side, or a small one upright), a pinned rail would cover the map's
+   attribution, zoom buttons or status line: it stands under the top bar and scrolls with the page. Under a bar of
+   three rows the foot of the map is clear of the rail only from about 722px of height. */
+@media (max-width: 899px) and (max-height: 740px) {
+  .category-rail {
+    position: static;
+    /* A flex item keeps its `z-index` when static: it would paint over the Notes tab and the sticky bar. */
+    z-index: auto;
+    order: 0;
+    margin: 0 8px 8px;
+    /* The Notes tab, fixed at the middle of the right edge, can lie over this end: the links stop short of it. */
+    padding-right: 36px;
+    border-radius: var(--r-card);
+  }
+  html:has(.category-rail) {
+    scroll-padding-bottom: 0;
+  }
+}
+/* Not with the other floating cards' print rule: that one comes before `.category-rail`, which would win over it. */
+@media print {
+  .category-rail {
+    display: none;
+  }
+}
 .map-go {
   margin: 4px 0;
 }
@@ -2081,4 +2184,82 @@ body.map-page {
   background: linear-gradient(var(--warn-wash), var(--warn-wash)), var(--panel);
   color: var(--warn);
   box-shadow: inset 0 0 0 1px var(--warn-line);
+}
+
+/* The map's Transit layer (cityloom_map/src/map/view/details.rs): its controls, legend and list, and a street's
+   routes. */
+.map-transit-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 16px;
+  padding: 2px 8px 8px;
+}
+.map-transit-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  font-size: 14px;
+}
+.map-transit-switch input {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}
+#map-transit-legend ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 14px;
+  padding: 2px 8px 6px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+#map-transit-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* A street on the map's ground with a line along each side: the colours are `style.rs`'s, given per theme. */
+.transit-swatch {
+  flex: none;
+  background: var(--land);
+  border-radius: 3px;
+}
+.transit-swatch .transit-street {
+  fill: var(--map-ok);
+}
+.transit-swatch line {
+  stroke: light-dark(var(--light), var(--dark));
+}
+#map-transit-list {
+  padding-bottom: 6px;
+}
+.map-transit-band {
+  margin: 6px 0 0;
+  padding: 0 8px;
+  font-size: 13px;
+}
+#map-transit-list .net-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  padding: 0 8px;
+}
+.map-place-transit-total {
+  margin: 4px 0;
+  padding: 0 8px;
+}
+.map-place-transit {
+  padding: 0 8px;
+}
+.map-place-transit li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  padding: 4px 0;
+}
+.map-place-transit small {
+  flex-basis: 100%;
+  color: var(--ink-2);
 }

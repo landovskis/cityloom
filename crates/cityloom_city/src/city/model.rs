@@ -1170,6 +1170,11 @@ impl City {
         self.took_junctions.get(&node).map(String::as_str)
     }
 
+    /// How long street `edge` is, as the editor places things along it; none where it has no frame to measure in.
+    pub fn street_length_mm(&self, edge: u32) -> Option<i32> {
+        Some(self.layout.zone_frame(self.edge_index(edge)?)?.length_mm)
+    }
+
     /// The key street `edge` is kept under; None where it has none of its own.
     pub fn street_key(&self, edge: u32) -> Option<String> {
         self.street_keys[self.edge_index(edge)?].clone()
