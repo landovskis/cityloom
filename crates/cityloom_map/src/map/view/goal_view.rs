@@ -14,7 +14,7 @@ use crate::shared::goals::Place;
 pub fn GoalGuide(vm: Rc<MapVm>) -> impl IntoView {
     let vm = Bound::new(vm);
     view! {
-        {move || vm.with(|v| crate::shared::goals_view::goal_picker(v.goal().clone(), v.i18n()))}
+        {move || vm.with(|v| crate::shared::goals_view::goal_picker(v.goal().clone(), &v.tools().goals, v.i18n()))}
         {move || {
             let selected = !vm.with(|v| v.selection().streets()).is_empty();
             let pick: Option<Rc<dyn Fn(&'static str)>> =
@@ -24,7 +24,7 @@ pub fn GoalGuide(vm: Rc<MapVm>) -> impl IntoView {
                         super::details::focus_current();
                     }) as Rc<dyn Fn(&'static str)>
                 });
-            vm.with(|v| crate::shared::goals_view::goal_guidance(v.goal().get(), Place::Map, v.i18n(), pick))
+            vm.with(|v| crate::shared::goals_view::goal_guidance(v.shown_goal(), Place::Map, v.i18n(), pick))
         }}
     }
 }

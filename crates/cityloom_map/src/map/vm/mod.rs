@@ -4,6 +4,7 @@
 
 pub mod areas;
 pub mod camera;
+mod handover;
 pub mod overlay;
 pub mod plan;
 pub(in crate::map) mod report;
@@ -24,6 +25,7 @@ use crate::city::store::CityStore;
 use crate::map::model::corridor::{self, Op, Outcome, Plan, Report};
 use crate::map::model::editable;
 use crate::map::model::network::{self, Check, NetworkFinding, NetworkReport, Place, PlaceKind, Severity};
+use crate::map::model::tools::Tools;
 use crate::map::model::transit::MapStreet;
 use crate::map::vm::areas::AreasVm;
 #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
@@ -518,6 +520,8 @@ pub struct MapVm {
     areas: Rc<AreasVm>,
     /// The planning goal chosen (#72): it marks network checks and offers a change to review, and changes nothing.
     goal: crate::shared::goals::GoalChoice,
+    /// The goals and checks the page offers, and its title: set once, before the page is mounted.
+    tools: RefCell<Tools>,
     /// The streets selected on the map, and in the Selected streets panel.
     selection: Rc<SelectionVm>,
     /// The change picked for the selected streets, and how far it has got.
@@ -590,6 +594,7 @@ impl MapVm {
             core,
             store,
             goal: crate::shared::goals::GoalChoice::new(ports.storage.clone()),
+            tools: RefCell::new(Tools::all()),
             layer: transit::Layer::new(ports.storage.clone()),
             ports,
             i18n,
@@ -1048,15 +1053,17 @@ impl MapVm {
         self.i18n.tr(key, &Args::new().num("n", n as i64))
     }
 
-    /// The one line above the network checks: how many findings there are, and how many junctions could not be read.
+    /// The one line above the network checks: how many findings the page's checks have and, on a page that checks crossings,
+    /// how many junctions could not be read.
     pub fn network_lead(&self) -> String {
         if self.has_no_places() {
             return self.word("net-no-places");
         }
         let report = self.network_report();
-        let n = report.findings.len();
-        let mut lead = if n == 0 { self.word("net-lead-none") } else { self.i18n.tr("net-lead", &Args::new().num("n", n as i64)) };
-        if report.unreadable > 0 {
+        let checks = &self.tools.borrow().checks;
+        let n = report.findings.iter().filter(|f| checks.contains(&f.rule)).count();
+        let mut lead = if n == 0 { self.word("net-page-lead-none") } else { self.i18n.tr("net-page-lead", &Args::new().num("n", n as i64)) };
+        if report.unreadable > 0 && checks.contains(&Check::Crossings) {
             lead.push(' ');
             lead.push_str(&self.i18n.tr("net-unreadable", &Args::new().num("n", report.unreadable as i64)));
         }
@@ -1070,10 +1077,10 @@ impl MapVm {
         self.say(&crate::standards::model::in_force())
     }
 
-    /// The six checks, each with its count and its findings (the first `NETWORK_SHOWN` of them), in a fixed order.
+    /// The page's checks, each with its count and its findings (the first `NETWORK_SHOWN` of them), in a fixed order.
     /// None when the city has no places.
     pub fn network_rules(&self) -> Vec<NetworkCheck> {
-        Check::ALL.into_iter().filter_map(|rule| self.network_check(rule)).collect()
+        self.tools.borrow().checks.iter().filter_map(|&rule| self.network_check(rule)).collect()
     }
 
     /// The check `rule` with what it found in the city; none in a city with no places, which offers no checks. The
@@ -1181,12 +1188,14 @@ impl MapVm {
         if n > 0 { self.i18n.tr("map-changes-some", &Args::new().num("n", n as i64)) } else { self.word("map-changes-none") }
     }
 
-    /// Whether the city works, in one line.
+    /// Whether the city works, in one line. A page without verdicts claims no more than the places' own checks, and
+    /// says where the ones that need attention are listed.
     pub fn status(&self) -> Status {
         if self.has_no_places() {
             // Nothing works, since there is nothing: not a tick.
             return Status { text: self.word("map-nothing-to-show"), bad: true };
         }
+        let verdicts = self.tools.borrow().verdicts;
         let v = self.view();
         let bad: Vec<String> = self.places_for_notes(&v).into_iter().filter(|p| !p.2).map(|p| self.say(&p.1)).collect();
         let streets = self.streets_in_conflict();
@@ -1194,11 +1203,17 @@ impl MapVm {
             return Status { text: self.i18n.tr("map-status-conflicts", &Args::new().num("n", v.places as i64).num("streets", streets as i64)), bad: true };
         }
         if bad.is_empty() {
-            return Status { text: self.i18n.tr("map-status-ok", &Args::new().num("n", v.places as i64)), bad: false };
+            let key = if verdicts { "map-status-ok" } else { "map-status-ok-own" };
+            return Status { text: self.i18n.tr(key, &Args::new().num("n", v.places as i64)), bad: false };
         }
         let key = if bad.len() > 3 { "map-status-bad-more" } else { "map-status-bad" };
         let names = bad.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
-        Status { text: self.i18n.tr(key, &Args::new().num("n", bad.len() as i64).str("names", names)), bad: true }
+        let mut text = self.i18n.tr(key, &Args::new().num("n", bad.len() as i64).str("names", names));
+        if !verdicts {
+            text.push(' ');
+            text.push_str(&self.i18n.tr("map-status-listed", &Args::new().num("n", bad.len() as i64)));
+        }
+        Status { text, bad: true }
     }
 
     pub fn camera(&self) -> Camera {
@@ -1442,9 +1457,9 @@ impl MapVm {
         self.set_shown(MapLevel::Areas);
     }
 
-    /// Shows the network check `id` and its findings; an id that is no check changes nothing.
+    /// Shows the network check `id` and its findings; an id that is no check of the page changes nothing.
     pub fn show_check(&self, id: &str) {
-        if network::Check::ALL.iter().any(|c| c.id() == id) {
+        if self.tools.borrow().checks.iter().any(|c| c.id() == id) {
             self.set_shown(MapLevel::Check(id.to_string()));
         }
     }
@@ -1691,6 +1706,23 @@ impl MapVm {
             .into_iter()
             .map(|(id, key)| (id, self.word(key)))
             .collect()
+    }
+
+    // ---- what the page is given ----
+
+    /// Gives the page its goals, checks and title. Called before the page is mounted, so nothing watches it.
+    pub fn set_tools(&self, tools: Tools) {
+        *self.tools.borrow_mut() = tools;
+    }
+
+    /// What the page is given.
+    pub fn tools(&self) -> Tools {
+        self.tools.borrow().clone()
+    }
+
+    /// The goal the page shows: the one kept, if the page offers it. Watched.
+    pub fn shown_goal(&self) -> Option<crate::shared::goals::Goal> {
+        self.goal.get().filter(|g| self.tools.borrow().goals.contains(g))
     }
 
     // ---- the selected streets ----
@@ -2188,12 +2220,14 @@ impl crate::shell::Target for MapVm {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::map::model::tools::Tools;
     use crate::map::vm::camera::Insets;
     use crate::restriction::draw::Draw;
     use crate::restriction::fixtures::{bent_midpoint, square};
     use crate::restriction::model::Conflict;
     use crate::restriction::store::RestrictionStore;
     use crate::shared::area::Area;
+    use crate::shared::goals::{GOAL_KEY, Goal};
     use crate::shared::i18n::Locale;
     use crate::shared::ports::{FakeMapper, MapCall, MapEvent, MemoryStorage, Ports, RecordingAnnouncer, RecordingNavigator, Storage, test_ports};
     use crate::shared::said::say_now;
@@ -2532,6 +2566,40 @@ mod tests {
         assert!(!st.text.contains(&named[3].name) || named[3].name == named[0].name);
     }
 
+    #[test]
+    fn a_page_without_verdicts_says_each_place_passes_its_own_checks_in_both_languages() {
+        let (vm, ..) = vm();
+        vm.set_tools(Tools::only(&[], &["cycling"], "map-page-title"));
+        let n = vm.places();
+        assert_eq!(vm.status(), Status { text: format!("{n} places. Every street and junction passes its own checks."), bad: false });
+        vm.i18n().set(Locale::FrCa);
+        assert_eq!(vm.status().text, format!("{n} lieux. Chaque rue et chaque jonction réussit ses propres vérifications."));
+    }
+
+    #[test]
+    fn a_page_without_verdicts_says_streets_lists_the_places_that_need_attention_in_both_languages() {
+        let (vm, _, storage) = vm();
+        vm.set_tools(Tools::only(&[], &["cycling"], "map-page-title"));
+        let streets: Vec<u32> = vm.view().edges.iter().filter(|e| !e.freeway).map(|e| e.uid).take(4).collect();
+        nudge_street(&storage, streets[0], 1_000);
+        vm.reload();
+        let st = vm.status();
+        assert!(st.bad && st.text.starts_with("1 place needs attention: ") && st.text.ends_with(". Streets lists it."), "{}", st.text);
+        vm.i18n().set(Locale::FrCa);
+        let fr = vm.status().text;
+        assert!(fr.starts_with("1 lieu à corriger") && fr.ends_with(". La page Rues l’énumère."), "{fr}");
+        vm.i18n().set(Locale::En);
+        for &s in &streets[1..] {
+            nudge_street(&storage, s, 1_000);
+        }
+        vm.reload();
+        let st = vm.status();
+        assert!(st.text.starts_with("4 places need attention: ") && st.text.ends_with(" and more. Streets lists them."), "{}", st.text);
+        vm.i18n().set(Locale::FrCa);
+        let fr = vm.status().text;
+        assert!(fr.starts_with("4 lieux à corriger") && fr.ends_with(" et d’autres. La page Rues les énumère."), "{fr}");
+    }
+
     /// Another page writes a junction of the city with `edit` applied to its editor.
     fn edit_junction(storage: &Rc<MemoryStorage>, node: u32, edit: impl FnOnce(&mut crate::junction::model::Junction)) {
         let store = CityStore::sample(storage.clone());
@@ -2551,7 +2619,7 @@ mod tests {
         assert_eq!(rules.iter().map(|r| r.id).collect::<Vec<_>>(), ["cycling", "access", "crossings", "lanes", "transit", "walking"]);
         assert!(rules.iter().all(|r| r.count == 0 && r.items.is_empty() && r.count_text == "no findings"));
         assert_eq!(vm.network_count(), 0);
-        assert_eq!(vm.network_lead(), "The network checks found nothing across the streets and junctions.");
+        assert_eq!(vm.network_lead(), "The checks on this page found nothing across the streets and junctions.");
         assert_eq!(rules[2].label, "Crossings");
     }
 
@@ -2700,7 +2768,7 @@ mod tests {
         assert_eq!(item.places.len(), 2);
         assert!(item.places[0].href.starts_with("street.html?street=") && item.places[1].href == "intersection.html?junction=2");
         assert_eq!(item.places[1].hot, "j-2");
-        assert!(vm.network_lead().starts_with("The network checks found 1 finding"));
+        assert!(vm.network_lead().starts_with("The checks on this page found 1 finding"));
         // the places' own checks do not count it
         let after = (vm.status(), vm.checks_lead(), vm.failing_items());
         assert_eq!(before.0.bad, after.0.bad);
@@ -2735,17 +2803,84 @@ mod tests {
     }
 
     #[test]
+    fn the_lead_speaks_of_the_checks_on_this_page_in_both_languages() {
+        for tools in [Tools::all(), Tools::only(&[], &["cycling"], "map-page-title")] {
+            let (vm, ..) = vm();
+            vm.set_tools(tools);
+            let said = |findings: usize| {
+                let finding = NetworkFinding { rule: Check::Cycling, severity: Severity::Problem, said: Said::new("net-cycling-island"), places: Vec::new() };
+                *vm.network.borrow_mut() = Some((vm.view(), Rc::new(NetworkReport { findings: vec![finding; findings], unreadable: 0 })));
+                vm.network_lead()
+            };
+            assert_eq!(said(0), "The checks on this page found nothing across the streets and junctions.");
+            assert_eq!(said(1), "The checks on this page found 1 finding across the streets and junctions.");
+            assert_eq!(said(2), "The checks on this page found 2 findings across the streets and junctions.");
+            vm.i18n().set(Locale::FrCa);
+            assert_eq!(said(0), "Les vérifications de cette page n’ont rien trouvé dans l’ensemble des rues et des jonctions.");
+            assert_eq!(said(1), "Les vérifications de cette page ont trouvé 1 constat dans l’ensemble des rues et des jonctions.");
+            assert_eq!(said(2), "Les vérifications de cette page ont trouvé 2 constats dans l’ensemble des rues et des jonctions.");
+        }
+    }
+
+    #[test]
     fn junctions_that_could_not_be_read_are_said_and_not_taken_for_nothing_found() {
         let (vm, ..) = vm();
         *vm.network.borrow_mut() = Some((vm.view(), Rc::new(NetworkReport { findings: Vec::new(), unreadable: 1 })));
         assert_eq!(
             vm.network_lead(),
-            "The network checks found nothing across the streets and junctions. 1 junction could not be read, so its crossings are not checked."
+            "The checks on this page found nothing across the streets and junctions. 1 junction could not be read, so its crossings are not checked."
         );
         *vm.network.borrow_mut() = Some((vm.view(), Rc::new(NetworkReport { findings: Vec::new(), unreadable: 3 })));
         assert!(vm.network_lead().ends_with("3 junctions could not be read, so their crossings are not checked."));
         vm.i18n().set(Locale::FrCa);
         assert!(vm.network_lead().contains("3 jonctions n’ont pas pu être lues"), "{}", vm.network_lead());
+    }
+
+    #[test]
+    fn a_page_without_the_crossings_check_says_nothing_of_the_junctions_that_could_not_be_read() {
+        let (vm, ..) = vm();
+        vm.set_tools(Tools::only(&[], &["cycling"], "map-page-title"));
+        *vm.network.borrow_mut() = Some((vm.view(), Rc::new(NetworkReport { findings: Vec::new(), unreadable: 3 })));
+        assert_eq!(vm.network_lead(), "The checks on this page found nothing across the streets and junctions.");
+    }
+
+    #[test]
+    fn only_the_checks_given_are_rows_counted_and_shown() {
+        let (vm, _, _) = vm();
+        vm.set_tools(Tools::only(&[], &["cycling"], "map-page-title"));
+        assert_eq!(vm.network_rules().iter().map(|r| r.id).collect::<Vec<_>>(), ["cycling"]);
+        vm.show_check("transit");
+        assert_eq!(vm.level(), MapLevel::City, "a check the page lacks is not shown");
+    }
+
+    #[test]
+    fn the_lead_counts_only_the_findings_of_the_checks_given() {
+        let (vm, ..) = vm();
+        let finding = |rule| NetworkFinding { rule, severity: Severity::Problem, said: Said::new("net-cycling-island"), places: Vec::new() };
+        let findings = [Check::Cycling, Check::Transit, Check::Cycling, Check::Walking].map(finding).to_vec();
+        *vm.network.borrow_mut() = Some((vm.view(), Rc::new(NetworkReport { findings, unreadable: 0 })));
+        vm.set_tools(Tools::only(&[], &["cycling"], "map-page-title"));
+        assert_eq!(vm.network_lead(), "The checks on this page found 2 findings across the streets and junctions.");
+        vm.set_tools(Tools::only(&[], &["access"], "map-page-title"));
+        assert_eq!(vm.network_lead(), "The checks on this page found nothing across the streets and junctions.");
+    }
+
+    #[test]
+    fn the_report_keeps_every_check_on_a_page_given_only_some() {
+        let (vm, ..) = vm();
+        let all = format!("{:?}", vm.report_data().pages);
+        vm.set_tools(Tools::only(&[], &["cycling"], "map-page-title"));
+        assert_eq!(format!("{:?}", vm.report_data().pages), all);
+    }
+
+    #[test]
+    fn a_goal_the_page_does_not_offer_is_shown_as_none_and_kept() {
+        let (vm, _, storage) = vm();
+        vm.goal().set(Some(Goal::Buses));
+        assert_eq!(vm.shown_goal(), Some(Goal::Buses), "every goal is offered until the page says which");
+        vm.set_tools(Tools::without(&["buses"], &["transit"]));
+        assert_eq!(vm.shown_goal(), None);
+        assert_eq!(storage.recall(GOAL_KEY).as_deref(), Some("buses"));
     }
 
     #[test]

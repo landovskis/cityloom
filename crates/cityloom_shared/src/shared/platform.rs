@@ -650,7 +650,34 @@ impl TransitApi for BrowserTransit {
 
 struct BrowserPage;
 
+/// Where a tab keeps what one page hands the next.
+#[cfg(target_arch = "wasm32")]
+const KEPT: &str = "cityloom-handover";
+
 impl Page for BrowserPage {
+    fn keep_for_next(&self, value: &str) {
+        #[cfg(target_arch = "wasm32")]
+        if let Ok(Some(tab)) = leptos::prelude::window().session_storage() {
+            // A full tab store loses only what would have been carried over: never leaves an older entry to be taken.
+            let _ = tab.remove_item(KEPT);
+            let _ = tab.set_item(KEPT, value);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = value;
+    }
+
+    fn take_kept(&self) -> Option<String> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let tab = leptos::prelude::window().session_storage().ok().flatten()?;
+            let value = tab.get_item(KEPT).ok().flatten();
+            let _ = tab.remove_item(KEPT);
+            value
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        None
+    }
+
     fn build(&self) -> String {
         #[cfg(target_arch = "wasm32")]
         {

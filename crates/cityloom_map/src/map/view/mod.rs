@@ -43,7 +43,7 @@ pub fn MapTitle(vm: Rc<MapVm>) -> impl IntoView {
     #[cfg(target_arch = "wasm32")]
     {
         let vm = Bound::new(vm);
-        Effect::new(move |_| document().set_title(&vm.with(|v| v.word("map-page-title"))));
+        Effect::new(move |_| document().set_title(&vm.with(|v| v.word(v.tools().title))));
     }
     #[cfg(not(target_arch = "wasm32"))]
     let _ = vm;

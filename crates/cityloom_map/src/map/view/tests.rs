@@ -2100,6 +2100,18 @@ mod goals {
     }
 
     #[test]
+    fn a_goal_the_page_does_not_offer_marks_nothing_and_explains_nothing() {
+        let (vm, _) = map_vm();
+        vm.goal().set(Some(Goal::Buses));
+        vm.set_tools(crate::map::model::tools::Tools::without(&["buses"], &[]));
+        let rows = map_html(|| view! { <network_view::NetworkChecks vm=vm.clone()/> });
+        assert!(!rows.contains("goal-mark"), "{rows}");
+        let h = guide(&vm);
+        assert!(!h.contains(r#"value="buses""#) && !h.contains("goal-picks"), "{h}");
+        assert!(h.contains(r#"<option value="" selected>"#), "{h}");
+    }
+
+    #[test]
     fn picking_the_offered_change_only_chooses_it_for_review() {
         let (vm, _) = map_vm();
         vm.toggle_selected(Some("s-1"));

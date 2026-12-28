@@ -200,6 +200,15 @@ map-status-bad-more = { $n ->
     [one] { $n } place needs
    *[other] { $n } places need
 } attention: { $names } and more.
+# On a page without "Does it work?", which lists no places: in place of map-status-ok, and after map-status-bad(-more).
+map-status-ok-own = { $n ->
+    [one] { $n } place.
+   *[other] { $n } places.
+} Every street and junction passes its own checks.
+map-status-listed = { $n ->
+    [one] Streets lists it.
+   *[other] Streets lists them.
+}
 
 ## Start over
 
@@ -235,6 +244,12 @@ net-lead-none = The network checks found nothing across the streets and junction
 net-lead = { $n ->
     [one] The network checks found 1 finding across the streets and junctions.
    *[other] The network checks found { $n } findings across the streets and junctions.
+}
+# The same on a map page, which may have only some of the checks; net-lead(-none) is the report's, of all of them.
+net-page-lead-none = The checks on this page found nothing across the streets and junctions.
+net-page-lead = { $n ->
+    [one] The checks on this page found 1 finding across the streets and junctions.
+   *[other] The checks on this page found { $n } findings across the streets and junctions.
 }
 net-note = These look across the whole network and are counted apart from the checks on each place. A problem means the network breaks the rule; a notice is worth a look, since the rule may be met another way. The rules judge the streets as they stand now, not against how they were first laid out.
 net-count-none = no findings
