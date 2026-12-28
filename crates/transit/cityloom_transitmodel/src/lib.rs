@@ -23,6 +23,7 @@ pub const SAME_CROSSING_M: f64 = 15.0;
 /// A chosen feed: its Transitland feed id, the agency's download address and what crediting it takes. A feed whose
 /// licence is not known cannot be chosen: without these it is not read.
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Feed {
     pub id: String,
     pub url: String,

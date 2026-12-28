@@ -210,6 +210,33 @@ mod tests {
     }
 
     #[test]
+    fn a_feed_with_a_misspelled_field_is_not_read() {
+        let feed = serde_json::json!({ "id": "f-a", "url": "https://a.example/a.zip", "agency": "A", "licence": "L", "licence_url": "https://a.example/l", "credits": "Words" });
+        assert!(serde_json::from_value::<Feed>(feed).is_err(), "a wording under the wrong key would be dropped unnoticed");
+    }
+
+    #[test]
+    fn the_agencies_that_fix_their_wording_keep_it() {
+        let worded: Vec<(String, String)> = feeds().into_iter().filter_map(|f| f.credit.map(|c| (f.id, c))).collect();
+        let ids: Vec<&str> = worded.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids, ["f-f2m6-rseaudetransportdelacapitalertc", "f-f244-sto", "f-f244-ritc~transcollines"]);
+        assert!(worded.iter().all(|(_, c)| !c.trim().is_empty()));
+    }
+
+    #[test]
+    fn a_standard_licence_links_its_own_text() {
+        for f in feeds() {
+            match f.licence.as_str() {
+                "CC BY 4.0" => assert_eq!(f.licence_url, "https://creativecommons.org/licenses/by/4.0/", "{}", f.id),
+                "ODbL 1.0" => assert_eq!(f.licence_url, "https://opendatacommons.org/licenses/odbl/1-0/", "{}", f.id),
+                _ => assert!(f.licence_url.len() > "https://".len(), "{}", f.id),
+            }
+        }
+        let levis = feeds().into_iter().find(|f| f.id == "f-societedetransportdelevis").expect("STLévis");
+        assert!(levis.licence.contains("non-commercial use only"), "{}", levis.licence);
+    }
+
+    #[test]
     fn every_chosen_feed_states_its_agency_and_licence() {
         for f in feeds() {
             assert!(!f.agency.trim().is_empty(), "{}", f.id);
