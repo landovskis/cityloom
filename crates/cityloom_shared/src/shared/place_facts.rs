@@ -118,9 +118,10 @@ impl PlaceTransit for NoTransit {
 }
 
 impl TransitCopy {
-    /// Whether it says anything from a feed: it has some source and some route.
+    /// Whether it says anything from a feed: it has some source and some route, which on a street is a feed's and not only
+    /// OpenStreetMap's.
     pub fn has_feed_figures(&self) -> bool {
-        self.street.as_ref().is_some_and(|s| !s.sources.is_empty() && !s.routes.is_empty())
+        self.street.as_ref().is_some_and(|s| !s.sources.is_empty() && s.routes.iter().any(|r| r.feed.is_some()))
             || self.junction.as_ref().is_some_and(|j| !j.sources.is_empty() && !j.routes.is_empty())
     }
 
@@ -164,7 +165,15 @@ mod tests {
         let routes_of_openstreetmap = StreetPlaceFacts { routes: vec![PlaceRoute::default()], ..Default::default() };
         assert!(!TransitCopy { street: Some(routes_of_openstreetmap), junction: None }.has_feed_figures());
 
-        let street = StreetPlaceFacts { sources: sources.clone(), routes: vec![PlaceRoute::default()], ..Default::default() };
+        // A feed listed beside routes that are all OpenStreetMap's gives no figure.
+        let routes = vec![PlaceRoute::default()];
+        let street = StreetPlaceFacts { sources: sources.clone(), routes, ..Default::default() };
+        assert!(!TransitCopy { street: Some(street), junction: None }.has_feed_figures());
+
+        let routes = vec![PlaceRoute { feed: Some("f-a".to_owned()), ..Default::default() }];
+        let no_source = StreetPlaceFacts { routes: routes.clone(), ..Default::default() };
+        assert!(!TransitCopy { street: Some(no_source), junction: None }.has_feed_figures());
+        let street = StreetPlaceFacts { sources: sources.clone(), routes, ..Default::default() };
         assert!(TransitCopy { street: Some(street), junction: None }.has_feed_figures());
         let junction = JunctionPlaceFacts { sources, routes: vec![ArmRoute::default()] };
         assert!(TransitCopy { street: None, junction: Some(junction) }.has_feed_figures());
