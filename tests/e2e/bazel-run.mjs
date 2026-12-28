@@ -61,10 +61,11 @@ function stop(signal) {
   }
 }
 
+/** `playwright test`, and the exit code it ends with: 1 when a signal ends it, which leaves no code. */
 function playwright(cli, args, options) {
   const child = spawn(process.execPath, [cli, "test", ...args], { ...options, detached: true });
   group = child.pid;
-  return new Promise((done) => child.on("close", (code) => done(code ?? 1)));
+  return { child, exit: new Promise((done) => child.on("close", (code) => done(code ?? 1))) };
 }
 
 async function main([tier, ...args]) {
@@ -106,9 +107,9 @@ async function main([tier, ...args]) {
 
   // Whatever the arguments run, Playwright must find every spec of the tier: one it cannot see would never fail.
   let listed = "";
-  const listing = spawn(process.execPath, [cli, "test", "--list", `--project=${tier}`], { ...options, stdio: ["ignore", "pipe", "inherit"] });
-  listing.stdout.on("data", (chunk) => (listed += chunk));
-  const code = await new Promise((done) => listing.on("close", done));
+  const listing = playwright(cli, ["--list", `--project=${tier}`], { ...options, stdio: ["ignore", "pipe", "inherit"] });
+  listing.child.stdout.on("data", (chunk) => (listed += chunk));
+  const code = await listing.exit;
   if (code !== 0) return code;
   const found = new Set([...listed.matchAll(/› (?:.*\/)?([\w.-]+)\.spec\.ts:/g)].map((m) => m[1]));
   const tiers = JSON.parse(readFileSync(join(dir, "tiers.json"), "utf8"));
@@ -118,7 +119,7 @@ async function main([tier, ...args]) {
     console.error(`Playwright does not find these specs of the ${tier} tier (tiers.json): ${missing.join(", ")}`);
     return 1;
   }
-  return playwright(cli, [`--project=${tier}`, ...args], { ...options, stdio: "inherit" });
+  return playwright(cli, [`--project=${tier}`, ...args], { ...options, stdio: "inherit" }).exit;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

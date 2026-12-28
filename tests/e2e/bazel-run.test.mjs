@@ -91,17 +91,8 @@ test("a stopped run leaves neither Playwright nor what it started alive", async 
   assert.deepEqual(started.filter(alive), []);
 });
 
-test("a spec of the tier that Playwright does not find fails the run, by name", async () => {
-  const { env } = stub(["one"]);
-  const runner = spawn(process.execPath, [RUNNER, "ui"], { env, stdio: ["ignore", "ignore", "pipe"] });
-  let said = "";
-  runner.stderr.on("data", (chunk) => (said += chunk));
-  assert.notEqual(await exited(runner), 0);
-  assert.match(said, /two/);
-});
-
-for (const narrowing of [["--shard=1/2"], ["--grep=@smoke"], ["tests/one.spec.ts"]]) {
-  test(`the specs are checked when the run is narrowed by ${narrowing}`, async () => {
+for (const narrowing of [[], ["--shard=1/2"], ["--grep=@smoke"], ["tests/one.spec.ts"]]) {
+  test(`a spec that Playwright does not find fails the run by name (arguments: ${narrowing.join(" ") || "none"})`, async () => {
     const { env } = stub(["one"]);
     const runner = spawn(process.execPath, [RUNNER, "ui", ...narrowing], {
       env,
@@ -124,6 +115,13 @@ const tellsItsEnvironment = (dir, specs) =>
        for (const spec of ${JSON.stringify(specs)}) console.log("  [ui] › " + spec + ".spec.ts:1:1 › a test");
      } else require("node:fs").writeFileSync(${JSON.stringify(join(dir, "env"))}, JSON.stringify(process.env));`,
   );
+
+test("a listing that is killed fails the run", async () => {
+  const { dir, env } = stub([]);
+  writeFileSync(join(dir, "cli.js"), `process.kill(process.pid, "SIGKILL");`);
+  const runner = spawn(process.execPath, [RUNNER, "ui"], { env, stdio: "ignore" });
+  assert.notEqual(await exited(runner), 0);
+});
 
 test("a watched run keeps the home folder and takes the installed browser, outside a test too", async () => {
   const { dir, env } = stub([]);
