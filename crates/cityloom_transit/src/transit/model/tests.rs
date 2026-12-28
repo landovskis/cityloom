@@ -365,6 +365,21 @@ fn a_point_is_placed_along_a_road_from_its_start() {
     assert_eq!(share_along(&bent, (200.0, 900.0)), 1.0);
 }
 
+#[test]
+fn a_point_past_an_end_is_told_from_one_beside_the_road() {
+    // east for 100 m, then north for 300 m
+    let bent = road(1, 1, 2, &[10], &[(100.0, 300.0), (200.0, 300.0), (200.0, 600.0)]);
+    for beside in [(100.0, 300.0), (97.0, 300.0), (100.0, 260.0), (150.0, 340.0), (240.0, 450.0), (200.0, 603.0), (260.0, 600.0)] {
+        assert!(!past_an_end(&bent, beside), "{beside:?}");
+    }
+    for past in [(80.0, 300.0), (80.0, 320.0), (200.0, 620.0), (230.0, 700.0)] {
+        assert!(past_an_end(&bent, past), "{past:?}");
+    }
+    // a road that ends where it starts has no end to be past
+    let ring = road(2, 1, 1, &[10], &[(100.0, 300.0), (200.0, 300.0), (200.0, 400.0), (100.0, 300.0)]);
+    assert!(!past_an_end(&ring, (60.0, 300.0)));
+}
+
 fn stop_ids(area: &AreaTransit, road: u32) -> Vec<&str> {
     area.streets.get(&RoadId(road)).map_or_else(Vec::new, |s| s.stops.iter().map(|s| s.id.as_str()).collect())
 }

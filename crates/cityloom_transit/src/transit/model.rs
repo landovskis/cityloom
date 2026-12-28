@@ -108,6 +108,8 @@ pub struct AreaTransit {
 
 /// How far a road's midpoint may be from a stored street that is the same one, in metres.
 const NEAR_M: f64 = 5.0;
+/// How far past an end of a road, along its line there, a stop may be and still be the road's, in metres.
+const PAST_END_M: f64 = 5.0;
 
 /// The length of road that gives its heading at a junction, and the angles, in degrees, under which a turn is straight
 /// and over which it is a U-turn: as the worker's matcher has them.
@@ -370,6 +372,24 @@ pub fn share_along(road: &Road, at: (f64, f64)) -> f64 {
     let line: Vec<Xy> = road.points.iter().map(|p| (p.x_m(), p.y_m())).collect();
     let whole = length(&line);
     if whole > 0.0 { along(&line, Some(&at)) / whole } else { 0.0 }
+}
+
+/// Whether `at` lies past either end of `road`, as a stop of the stored street beyond where the road is cut does.
+pub fn past_an_end(road: &Road, at: (f64, f64)) -> bool {
+    let line: Vec<Xy> = road.points.iter().map(|p| (p.x_m(), p.y_m())).collect();
+    let Some(found) = nearest(&line, at) else { return false };
+    // how far `at` is from `end` along the way from `inner` to it, whatever it is to the side
+    let past = |end: Xy, inner: Xy| {
+        let (dx, dy) = (end.0 - inner.0, end.1 - inner.1);
+        ((at.0 - end.0) * dx + (at.1 - end.1) * dy) / dx.hypot(dy) > PAST_END_M
+    };
+    // the nearest point of the line is one of its ends, and the segment there has a length to give its direction
+    let beyond = |mut points: Box<dyn Iterator<Item = &Xy> + '_>| {
+        let Some(&end) = points.next() else { return false };
+        points.find(|&&p| p != end).is_some_and(|&inner| past(end, inner))
+    };
+    let closed = road.edge.from == road.edge.to;
+    !closed && (found.along <= 0.0 && beyond(Box::new(line.iter())) || found.along >= length(&line) && beyond(Box::new(line.iter().rev())))
 }
 
 /// Whether a road runs along a stored line, not merely ends near it: its two ends are apart along the line by half of

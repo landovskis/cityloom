@@ -9,7 +9,7 @@ use leptos::prelude::{ArcRwSignal, Get, Set};
 use crate::city::model::City;
 use crate::city::store::CityStore;
 use crate::shared::place_facts::{ArmRoute, FeedDate, JunctionPlaceFacts, PlaceRoute, PlaceStop, PlaceTransit, StreetPlaceFacts, TransitCopy};
-use crate::transit::model::{FeedRef, JunctionTransit, Provider, StreetTransit, share_along};
+use crate::transit::model::{FeedRef, JunctionTransit, Provider, StopFact, StreetTransit, past_an_end, share_along};
 use crate::transit::vm::TransitVm;
 
 /// The facts of one place of the city, a street or a junction, found in the area's facts by the network's own ids.
@@ -118,13 +118,16 @@ fn street_facts(found: Option<StreetTransit>, road: &Road, length_mm: Option<i32
             hourly: r.buses_per_hour.map(|(forward, backward)| (hundredths(forward), hundredths(backward))),
         })
         .collect();
+    // a road cut by the area's box is given the stored street's stops beyond the cut too: they are none of its
+    let at = |s: &StopFact| frame.local(s.lon, s.lat).into();
+    let own: Vec<&StopFact> = found.stops.iter().filter(|s| !past_an_end(road, at(s))).collect();
     // with no length there is nowhere to place a stop
-    let stops = found.stops.iter().zip(std::iter::repeat(length_mm)).filter_map(|(s, length)| {
-        let share = share_along(road, frame.local(s.lon, s.lat).into());
+    let stops = own.iter().zip(std::iter::repeat(length_mm)).filter_map(|(s, length)| {
+        let share = share_along(road, at(s));
         let along_mm = (share * f64::from(length?)).round() as i32;
         Some(PlaceStop { feed: s.source.feed.clone(), forward: s.forward, along_mm, routes: s.routes.clone() })
     });
-    let used = found.routes.iter().filter_map(|r| r.source.as_ref()).chain(found.stops.iter().map(|s| &s.source));
+    let used = found.routes.iter().filter_map(|r| r.source.as_ref()).chain(own.iter().map(|s| &s.source));
     StreetPlaceFacts { sources: sources(used), routes, stops: stops.collect() }
 }
 
@@ -157,7 +160,7 @@ fn junction_facts(found: Option<JunctionTransit>, keys: &BTreeMap<RoadId, String
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::transit::model::{JunctionRoute, StopFact, StreetRoute};
+    use crate::transit::model::{JunctionRoute, StreetRoute};
 
     fn feed(id: &str) -> FeedRef {
         FeedRef { feed: id.to_owned(), version: "v1".to_owned(), date: "2026-09-01".to_owned() }
@@ -194,6 +197,31 @@ mod tests {
         let openstreetmaps = JunctionTransit { provider: Provider::OpenStreetMap, routes };
         assert_eq!(junction_facts(Some(openstreetmaps), &keys, |_, _, _| true), JunctionPlaceFacts::default());
         assert_eq!(junction_facts(None, &keys, |_, _, _| true), JunctionPlaceFacts::default());
+    }
+
+    #[test]
+    fn a_stop_of_the_stored_street_past_where_the_road_is_cut_is_not_the_roads() {
+        let frame = Frame { south: 45.5, west: -73.6, north: 45.51, east: -73.59 };
+        // cut by the area's box: 200 m, of a stored street that goes on
+        let road = Road {
+            edge: cityloom_streetsmodel::Edge { id: RoadId(1), from: NodeId(1), to: NodeId(2) },
+            provenance: Default::default(),
+            against: Vec::new(),
+            name: "Rue".to_owned(),
+            road_type: cityloom_streetsmodel::RoadType::Local,
+            zones: Vec::new(),
+            points: vec![cityloom_streetsmodel::Point::new(100.0, 300.0), cityloom_streetsmodel::Point::new(300.0, 300.0)],
+        };
+        let stop = |x: f64, y: f64, feed_id: &str| {
+            let [lon, lat] = frame.lon_lat(x, y);
+            StopFact { id: feed_id.to_owned(), name: String::new(), forward: true, lon, lat, routes: Vec::new(), source: feed(feed_id) }
+        };
+        // beside the end, before the start, and far past the end
+        let stops = vec![stop(300.0, 320.0, "f-a"), stop(40.0, 300.0, "f-b"), stop(700.0, 300.0, "f-c")];
+        let found = StreetTransit { provider: Provider::Feed, routes: Vec::new(), travel: Vec::new(), stops };
+        let facts = street_facts(Some(found), &road, Some(200_000), &frame);
+        assert_eq!(facts.stops.iter().map(|s| (s.feed.as_str(), s.along_mm)).collect::<Vec<_>>(), [("f-a", 200_000)]);
+        assert_eq!(facts.sources.iter().map(|s| s.feed.as_str()).collect::<Vec<_>>(), ["f-a"], "only what the road's facts are from");
     }
 
     #[test]
