@@ -905,6 +905,52 @@ src-figure-taper-added-over = Rapport de l’empattement d’une voie ajoutée, 
 src-figure-taper-bike = Rapport de l’empattement d’une bande cyclable
 src-figure-refuge-road = Largeur minimale de la chaussée pour un îlot refuge
 src-figure-junction-ramp = Rampe d’une traversée surélevée à une intersection
+claim-bus-lane = Voie réservée aux autobus : { $count ->
+    [one] ligne
+   *[other] lignes
+} { $routes }, { $buses } autobus par heure ({ $period }). { $directions ->
+    [one] Longueur de la rue avec une voie réservée aux autobus dans le sens qui en gagne une
+   *[other] Longueur de la rue avec une voie réservée aux autobus, les deux sens confondus
+} : { $before_pct } % avant, { $after_pct } % après.
+claim-bus-lane-no-timetable = Voie réservée aux autobus : { $count ->
+    [one] ligne
+   *[other] lignes
+} { $routes }. { $directions ->
+    [one] Longueur de la rue avec une voie réservée aux autobus dans le sens qui en gagne une
+   *[other] Longueur de la rue avec une voie réservée aux autobus, les deux sens confondus
+} : { $before_pct } % avant, { $after_pct } % après.
+claim-bus-lane-hours = { $claim } Heures de la voie : { $hours }.
+claim-bus-lane-part-hours = { $claim } Une partie de la voie n’est en service que : { $hours }.
+claim-bus-lane-differing = { $claim } Des parties de la voie sont en service à des heures différentes.
+claim-bus-stops = Arrêts avec avancée de trottoir, îlot ou abribus : { $stops }.
+claim-stop-bulb = { $shelter ->
+    [1] Avancée de trottoir avec abribus
+   *[other] Avancée de trottoir
+} ({ $served }) : l’autobus s’arrête dans sa voie
+claim-stop-island = { $shelter ->
+    [1] Îlot d’embarquement avec abribus
+   *[other] Îlot d’embarquement
+} ({ $served }) : l’autobus s’arrête dans sa voie
+claim-stop-shelter = Arrêt avec abribus ({ $served })
+claim-stop-served = { $count ->
+    [one] ligne
+   *[other] lignes
+} { $routes }, { $buses } autobus par heure, { $period }
+claim-stop-routes = { $count ->
+    [one] ligne
+   *[other] lignes
+} { $routes }
+claim-hours-range = { $from }–{ $to }
+claim-hours-all-day = toute la journée
+claim-hours-days = { $days } { $hours }
+claim-hours-more = { $first }, { $rest }
+claim-days-range = { $from }-{ $to }
+claim-period-weekday-morning-peak = pointe du matin en semaine
+claim-period-weekday-midday = milieu de journée en semaine
+claim-period-weekday-evening-peak = pointe de l’après-midi en semaine
+claim-period-weekday-evening = soirée en semaine
+claim-period-saturday = samedi
+claim-period-sunday = dimanche
 claim-speed = La limite de vitesse passe de { $before } à { $after }.
 claim-no-limit = aucune limite
 claim-raised = Éléments surélevés : { $changes }.

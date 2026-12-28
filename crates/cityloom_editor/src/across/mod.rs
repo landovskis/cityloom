@@ -26,3 +26,4 @@ mod street_vm;
 mod street_zone_speed;
 mod sync_local;
 pub(crate) mod sync_vm;
+mod transit_claims;

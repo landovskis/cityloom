@@ -4,7 +4,9 @@ use crate::city::binding::CityBinding;
 use crate::city::store::CityStore;
 use crate::shared::catalogue::kind_index;
 use crate::shared::claims::{ClaimKey, ClaimKind, ClaimsHost};
+use crate::shared::claims_page::SETTLE_MS;
 use crate::shared::i18n::Locale;
+use crate::shared::place_facts::{FakeTransit, FeedDate, PlaceRoute, StreetPlaceFacts, TransitCopy};
 use crate::shared::ports::{ManualScheduler, MemoryStorage, Ports, RecordingAnnouncer, Storage, test_ports, test_ports_with_time};
 use crate::shared::scenarios::ScenarioHost;
 use crate::shared::scoped::ScopedStorage;
@@ -302,4 +304,104 @@ fn a_choice_not_kept_is_said_and_not_shown() {
     assert!(!r.vm.drop_claim(key(ClaimKind::Walking)));
     assert_eq!(r.said.take(), [r.vm.i18n().tr_now("not-kept", &crate::shared::i18n::Args::new())]);
     assert_eq!(chosen(&r.vm), [ClaimKind::Speed, ClaimKind::Walking, ClaimKind::Driving], "the page shows what is kept");
+}
+
+// ---- the buses of the street (CLM-145) ----
+
+/// A street of the sample city on the page of `ports`, learning of its buses from `transit`.
+fn open_with(ports: Ports, transit: &FakeTransit) -> Rc<StreetVm> {
+    let store = CityStore::sample(ports.storage.clone());
+    let edge = store.open().view(0).edges[0].uid;
+    let street = store.open().street_editor(edge, 0).unwrap();
+    let binding = CityBinding::street(store, edge);
+    let i18n = crate::shared::testing::i18n_for(Locale::En);
+    StreetVm::with_transit(ports, i18n, street, Some(Rc::new(binding)), Rc::new(NoAreas), Rc::new(transit.clone()))
+}
+
+/// One feed's route both ways along the street, fetched on `date`.
+fn buses(version: &str, date: &str, reference: &str) -> TransitCopy {
+    let sources = vec![FeedDate { feed: "f-a".into(), version: version.into(), date: date.into() }];
+    let route = PlaceRoute {
+        id: reference.into(),
+        reference: reference.into(),
+        agency: "STM".into(),
+        feed: Some("f-a".into()),
+        forward: true,
+        backward: true,
+        hourly: Some(([600; 6], [600; 6])),
+    };
+    TransitCopy { street: Some(StreetPlaceFacts { sources, routes: vec![route], stops: Vec::new() }), junction: None }
+}
+
+fn bus_words(vm: &StreetVm) -> String {
+    let shown = vm.shown();
+    let claim = shown.chosen.iter().map(|(c, _)| c).chain(&shown.rest).find(|c| c.key.kind == ClaimKind::BusLane).expect("a bus lane claim");
+    format!("{:?} {:?}", claim.said, claim.source)
+}
+
+fn add_bus_lane(vm: &StreetVm) {
+    assert!(vm.apply(|e| e.add(kind_index("bus").unwrap(), 1) != 0));
+}
+
+#[test]
+fn a_street_keeps_the_figures_of_its_first_change_until_they_are_updated() {
+    let (ports, said, storage, time) = test_ports_with_time();
+    let transit = FakeTransit::holding(Some(buses("v1", "2026-09-01", "24")));
+    let vm = open_with(ports, &transit);
+    add_bus_lane(&vm);
+    assert!(bus_words(&vm).contains("\"24\""), "{}", bus_words(&vm));
+    assert!(vm.set_note(key(ClaimKind::BusLane), "School side"));
+    transit.set(Some(buses("v2", "2026-12-21", "80")));
+    assert!(bus_words(&vm).contains("\"24\""), "the figures kept: {}", bus_words(&vm));
+    assert_eq!(vm.replaced(), Some((Some("2026-09-01".to_string()), Some("2026-12-21".to_string()))));
+
+    // another page on the same storage, offline, reads the same figures
+    let (again, _, _, _) = test_ports_with_time();
+    let shared: Rc<dyn Storage> = storage.clone();
+    let other = open_with(Ports { storage: shared, ..again }, &FakeTransit::holding(None));
+    assert!(bus_words(&other).contains("\"24\""), "{}", bus_words(&other));
+    assert_eq!(other.replaced(), None);
+
+    vm.flush();
+    time.advance(SETTLE_MS);
+    said.take();
+    let steps = vm.view_now().can_undo;
+    assert!(vm.update_figures());
+    time.advance(SETTLE_MS);
+    assert_eq!(said.take(), ["The figures have been updated."]);
+    assert!(bus_words(&vm).contains("\"80\""), "{}", bus_words(&vm));
+    assert_eq!(vm.replaced(), None);
+    assert_eq!(vm.view_now().can_undo, steps);
+    assert!(vm.undo());
+    assert!(vm.redo());
+    assert!(bus_words(&vm).contains("\"80\""), "no step of the history: {}", bus_words(&vm));
+}
+
+#[test]
+fn a_street_whose_facts_arrive_late_shows_the_claims_as_chosen_and_says_nothing() {
+    // a choice kept with no copy of the figures, the bus lane's claim first
+    let (ports, _, storage, _) = test_ports_with_time();
+    let vm = open_with(ports, &FakeTransit::holding(Some(buses("v1", "2026-09-01", "24"))));
+    add_bus_lane(&vm);
+    vm.flush();
+    let mut choice = crate::shared::claims::Choice::from_shown(&vm.shown());
+    assert_eq!(choice.chosen[0].key, key(ClaimKind::BusLane));
+    choice.chosen[0].note = "School side".into();
+    let store = CityStore::sample(storage.clone());
+    let edge = store.open().view(0).edges[0].uid;
+    let binding = CityBinding::street(store, edge);
+    assert!(binding.keep_claims(None, Some(choice.clone())));
+
+    let (late, said, _, time) = test_ports_with_time();
+    let shared: Rc<dyn Storage> = storage;
+    let facts = FakeTransit::holding(None);
+    let page = open_with(Ports { storage: shared, ..late }, &facts);
+    assert_eq!(page.shown().hidden, [key(ClaimKind::BusLane)]);
+    facts.set(Some(buses("v1", "2026-09-01", "24")));
+    page.follow_facts();
+    time.advance(SETTLE_MS);
+    assert_eq!(said.take(), Vec::<String>::new());
+    assert_eq!(chosen(&page), choice.chosen.iter().map(|c| c.key.kind).collect::<Vec<_>>(), "as chosen, in order");
+    assert_eq!(page.shown().chosen[0].1, "School side");
+    assert_eq!(binding.claims(None), Some(choice), "nothing written");
 }
