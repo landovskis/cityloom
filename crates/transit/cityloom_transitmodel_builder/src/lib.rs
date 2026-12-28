@@ -219,6 +219,24 @@ mod tests {
     }
 
     #[test]
+    fn the_credits_page_names_transitland_and_each_chosen_feed() {
+        let page = include_str!("../../../../web/credits.html");
+        assert!(page.contains(r#"<a href="https://www.transit.land/terms">Transitland</a>"#), "the link Transitland's terms ask for");
+        let feeds = feeds();
+        assert_eq!(page.matches("data-feed=").count(), feeds.len(), "no feed is listed that is not chosen");
+        for f in &feeds {
+            let start = page.find(&format!(r#"<li data-feed="{}">"#, f.id)).unwrap_or_else(|| panic!("{} is not listed", f.id));
+            let item = &page[start..start + page[start..].find("</li>").expect("a closed item")];
+            assert!(item.contains(&format!("<b>{}</b>", f.agency)), "{}: its agency", f.id);
+            assert!(item.contains(&format!(r#"<a href="{}">{}</a>"#, f.licence_url, f.licence)), "{}: its licence", f.id);
+            assert!(item.contains(&format!(r#"<a href="{0}">{0}</a>"#, f.url)), "{}: its address", f.id);
+            if let Some(credit) = &f.credit {
+                assert!(item.contains(&format!(r#"<q lang="fr">{credit}</q>"#)), "{}: the agency's wording", f.id);
+            }
+        }
+    }
+
+    #[test]
     fn the_error_and_key_never_show_the_key() {
         let key = TransitKey::new("tl-secret-key-123".into());
         assert_eq!(key.expose(), "tl-secret-key-123");
