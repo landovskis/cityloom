@@ -968,10 +968,16 @@ impl crate::map::vm::MapTransit for OneRoute {
         None
     }
 
-    fn routes(&self) -> Vec<crate::map::model::network::RouteRead> {
+    fn routes(&self) -> Rc<Vec<crate::map::model::network::RouteRead>> {
         use crate::map::model::network::{RouteRead, RouteRun, RouteStop};
         let stop = RouteStop { street: 10, forward: true, at_mm: 1_000, name: "Main / First".into() };
-        vec![RouteRead { name: "12".into(), agency: "STM".into(), runs: vec![RouteRun { street: 10, forward: true }], stops: vec![stop], turns: Vec::new() }]
+        Rc::new(vec![RouteRead {
+            name: "12".into(),
+            agency: "STM".into(),
+            runs: vec![RouteRun { street: 10, forward: true }],
+            stops: vec![stop],
+            turns: Vec::new(),
+        }])
     }
 
     fn timetable(&self) -> bool {
@@ -2616,8 +2622,8 @@ impl crate::map::vm::MapTransit for Timetable {
         self.none.then(|| self.i18n.tr("transit-none", &Args::new()))
     }
 
-    fn routes(&self) -> Vec<crate::map::model::network::RouteRead> {
-        Vec::new()
+    fn routes(&self) -> std::rc::Rc<Vec<crate::map::model::network::RouteRead>> {
+        Default::default()
     }
 
     fn timetable(&self) -> bool {
@@ -2677,8 +2683,8 @@ impl crate::map::vm::MapTransit for Buses {
         (!self.timetable).then(|| self.i18n.tr("transit-none", &Args::new()))
     }
 
-    fn routes(&self) -> Vec<crate::map::model::network::RouteRead> {
-        Vec::new()
+    fn routes(&self) -> std::rc::Rc<Vec<crate::map::model::network::RouteRead>> {
+        Default::default()
     }
 
     fn timetable(&self) -> bool {
@@ -2764,8 +2770,8 @@ impl crate::map::vm::MapTransit for Unanswered {
         None
     }
 
-    fn routes(&self) -> Vec<crate::map::model::network::RouteRead> {
-        Vec::new()
+    fn routes(&self) -> std::rc::Rc<Vec<crate::map::model::network::RouteRead>> {
+        Default::default()
     }
 
     fn timetable(&self) -> bool {

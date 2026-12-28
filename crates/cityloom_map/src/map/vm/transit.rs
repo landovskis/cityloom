@@ -307,8 +307,8 @@ mod tests {
             None
         }
 
-        fn routes(&self) -> Vec<crate::map::model::network::RouteRead> {
-            Vec::new()
+        fn routes(&self) -> std::rc::Rc<Vec<crate::map::model::network::RouteRead>> {
+            Default::default()
         }
 
         fn timetable(&self) -> bool {

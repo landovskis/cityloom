@@ -440,7 +440,11 @@ struct TransitOnMap {
     network: cityloom_streetsmodel::Network,
     frame: cityloom_streetsmodel::Frame,
     streets: std::collections::BTreeMap<cityloom_streetsmodel::RoadId, (u32, i32)>,
+    /// The routes last made, with the revision of the facts they were made from: every network check asks for them.
+    routes: std::cell::RefCell<Option<(u32, Routes)>>,
 }
+
+type Routes = std::rc::Rc<Vec<map::model::network::RouteRead>>;
 
 impl map::MapTransit for TransitOnMap {
     fn notice(&self) -> Option<String> {
@@ -474,9 +478,17 @@ impl map::MapTransit for TransitOnMap {
         Some(map::model::transit::MapStreet { routes, openstreetmap })
     }
 
-    fn routes(&self) -> Vec<map::model::network::RouteRead> {
+    fn routes(&self) -> Routes {
+        let revision = self.facts.revision();
+        if let Some((made_at, routes)) = &*self.routes.borrow()
+            && *made_at == revision
+        {
+            return routes.clone();
+        }
         let (street, junction) = (|road| self.facts.street(road).map(road_transit), |node| passages(self.facts.junction(node)));
-        map::model::transit_routes::routes(&self.network, &self.frame, &self.streets, street, junction)
+        let routes = std::rc::Rc::new(map::model::transit_routes::routes(&self.network, &self.frame, &self.streets, street, junction));
+        *self.routes.borrow_mut() = Some((revision, routes.clone()));
+        routes
     }
 }
 
@@ -530,7 +542,7 @@ fn transit_notice(
     transit_facts(ports, i18n, area, move |facts| {
         let network = store.network().unwrap_or_default();
         let (ids, streets) = (city::ids::place_ids(&network), city::import::road_streets(&network));
-        made(std::rc::Rc::new(TransitOnMap { facts, ids, network, frame, streets }));
+        made(std::rc::Rc::new(TransitOnMap { facts, ids, network, frame, streets, routes: Default::default() }));
     });
 }
 
@@ -1158,6 +1170,8 @@ mod tests {
         t.transit.answer(Ok(serde_json::json!({ "stamp": "s", "facts": facts }).to_string().into_bytes()));
         let routes = map.routes();
         assert_eq!(routes.iter().map(|r| (r.name.as_str(), r.agency.as_str(), r.runs.len())).collect::<Vec<_>>(), [("24", "STM", 1)], "{routes:?}");
+        // every check asks for them: they are made once for each version of the facts
+        assert!(std::rc::Rc::ptr_eq(&routes, &map.routes()));
     }
 
     #[test]

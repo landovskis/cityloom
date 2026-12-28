@@ -348,7 +348,7 @@ pub trait MapTransit {
     fn notice(&self) -> Option<String>;
 
     /// The transit routes that run on the area's roads, for the checks that follow them; watched.
-    fn routes(&self) -> Vec<RouteRead>;
+    fn routes(&self) -> Rc<Vec<RouteRead>>;
     /// Whether there is a timetable; not so before the facts come. Watched.
     fn timetable(&self) -> bool;
     /// The bus routes of the street `uid`; none where nothing is known of it. Watched.
@@ -556,7 +556,7 @@ pub struct MapVm {
     /// The last change made to the selected streets, which can be taken back as one step while this page is open.
     undoable: ArcRwSignal<Option<(Op, corridor::Undo)>>,
     /// The network findings for the city view they were made from: the rules run again only when the city changes.
-    network: RefCell<Option<(Rc<CityView>, Vec<RouteRead>, Rc<NetworkReport>)>>,
+    network: RefCell<Option<(Rc<CityView>, Rc<Vec<RouteRead>>, Rc<NetworkReport>)>>,
     /// The streets inside every area, for the city view and the areas they were found from: the status line, the
     /// checks lead and the city's Area rules row all count them, and they are found again only when either changes.
     area_findings: RefCell<Option<AreaFindings>>,
@@ -1039,10 +1039,10 @@ impl MapVm {
     }
 
     /// The same for a view already in hand (a command reads it untracked).
-    fn network_report_of(&self, view: Rc<CityView>, routes: Vec<RouteRead>) -> Rc<NetworkReport> {
+    fn network_report_of(&self, view: Rc<CityView>, routes: Rc<Vec<RouteRead>>) -> Rc<NetworkReport> {
         if let Some((seen, seen_routes, found)) = &*self.network.borrow()
             && Rc::ptr_eq(seen, &view)
-            && *seen_routes == routes
+            && (Rc::ptr_eq(seen_routes, &routes) || *seen_routes == routes)
         {
             return found.clone();
         }
@@ -1899,7 +1899,7 @@ impl MapVm {
 
     /// The routes of the transit facts; none before they are made. Like the context, they are no part of the city and
     /// are never stored. Watched.
-    fn transit_routes(&self) -> Vec<RouteRead> {
+    fn transit_routes(&self) -> Rc<Vec<RouteRead>> {
         self.transit_made.track();
         self.transit.borrow().as_ref().map(|transit| transit.routes()).unwrap_or_default()
     }
@@ -2701,8 +2701,8 @@ mod tests {
             None
         }
 
-        fn routes(&self) -> Vec<RouteRead> {
-            self.0.clone()
+        fn routes(&self) -> Rc<Vec<RouteRead>> {
+            Rc::new(self.0.clone())
         }
 
         fn timetable(&self) -> bool {
@@ -2974,8 +2974,11 @@ mod tests {
             vm.set_tools(tools);
             let said = |findings: usize| {
                 let finding = NetworkFinding { rule: Check::Cycling, severity: Severity::Problem, said: Said::new("net-cycling-island"), places: Vec::new() };
-                *vm.network.borrow_mut() =
-                    Some((vm.view(), Vec::new(), Rc::new(NetworkReport { findings: vec![finding; findings], unreadable: 0, ..NetworkReport::default() })));
+                *vm.network.borrow_mut() = Some((
+                    vm.view(),
+                    vm.transit_routes(),
+                    Rc::new(NetworkReport { findings: vec![finding; findings], unreadable: 0, ..NetworkReport::default() }),
+                ));
                 vm.network_lead()
             };
             assert_eq!(said(0), "The checks on this page found nothing across the streets and junctions.");
@@ -3008,7 +3011,8 @@ mod tests {
     fn a_page_without_the_crossings_check_says_nothing_of_the_junctions_that_could_not_be_read() {
         let (vm, ..) = vm();
         vm.set_tools(Tools::only(&[], &["cycling"], "map-page-title"));
-        *vm.network.borrow_mut() = Some((vm.view(), Vec::new(), Rc::new(NetworkReport { findings: Vec::new(), unreadable: 3, ..NetworkReport::default() })));
+        *vm.network.borrow_mut() =
+            Some((vm.view(), vm.transit_routes(), Rc::new(NetworkReport { findings: Vec::new(), unreadable: 3, ..NetworkReport::default() })));
         assert_eq!(vm.network_lead(), "The checks on this page found nothing across the streets and junctions.");
     }
 
@@ -3026,7 +3030,7 @@ mod tests {
         let (vm, ..) = vm();
         let finding = |rule| NetworkFinding { rule, severity: Severity::Problem, said: Said::new("net-cycling-island"), places: Vec::new() };
         let findings = [Check::Cycling, Check::Transit, Check::Cycling, Check::Walking].map(finding).to_vec();
-        *vm.network.borrow_mut() = Some((vm.view(), Vec::new(), Rc::new(NetworkReport { findings, unreadable: 0, ..NetworkReport::default() })));
+        *vm.network.borrow_mut() = Some((vm.view(), vm.transit_routes(), Rc::new(NetworkReport { findings, unreadable: 0, ..NetworkReport::default() })));
         vm.set_tools(Tools::only(&[], &["cycling"], "map-page-title"));
         assert_eq!(vm.network_lead(), "The checks on this page found 2 findings across the streets and junctions.");
         vm.set_tools(Tools::only(&[], &["access"], "map-page-title"));
