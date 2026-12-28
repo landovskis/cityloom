@@ -333,8 +333,10 @@ pub fn mount_map(canvas: shared::platform::MapCanvas) -> Option<MapPage> {
             }
         }),
     );
-    let page = map::draw_page(ports, i18n, shell, Box::new(presentation_panel), tools);
+    let area = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage)).area().clone();
+    let page = map::draw_page(ports.clone(), i18n.clone(), shell, Box::new(presentation_panel), tools);
     let _ = drawn.set(page.leaving());
+    transit_notice(ports, i18n, area, page.transit_taker());
     Some(page)
 }
 
@@ -423,6 +425,50 @@ fn presentation_panel(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18
     let store = panel_city(&ports);
     let copied = copy_check(&ports);
     std::rc::Rc::new(PanelOnMap(presentation::mount_panel(ports, i18n, store, copied)))
+}
+
+/// The transit facts as the map reaches them.
+struct TransitOnMap(transit::TransitVm);
+
+impl map::TransitNotice for TransitOnMap {
+    fn notice(&self) -> Option<String> {
+        self.0.notice()
+    }
+}
+
+/// How far past an area's box a tile is still asked for: a road belongs to the tile holding its midpoint, and the
+/// margin of the metro tiles (`[margin]` of `cities/`) is as wide.
+const TILE_MARGIN_M: f64 = 500.0;
+
+/// Makes the transit facts of `area`, whose roads are kept already (`prepare_city`), asks the server for newer ones and
+/// hands them to `made`. An area with no date is asked by the tiles of the metro index its box, `TILE_MARGIN_M` wider,
+/// touches, so they are made once the index has come, or has failed to (then only those kept are shown); a dated one
+/// needs no index.
+fn transit_notice(
+    ports: shared::ports::Ports,
+    i18n: std::rc::Rc<shared::i18n::I18n>,
+    area: shared::area::Area,
+    made: impl FnOnce(std::rc::Rc<dyn map::TransitNotice>) + 'static,
+) {
+    let (dir, dated) = (shared::area::tiles_of(&area), area.data.is_some());
+    let bounds = shared::area::Bounds::around(area.lat, area.lon, shared::area::HALF_M + TILE_MARGIN_M);
+    let fetcher = ports.fetcher.clone();
+    let make = move |tiles: Vec<String>| {
+        let vm = transit::TransitVm::new(ports, area, tiles, i18n);
+        vm.refresh();
+        made(std::rc::Rc::new(TransitOnMap(vm)));
+    };
+    if dated {
+        return make(Vec::new());
+    }
+    fetcher.fetch(
+        &shared::tiles::index_url(dir),
+        None,
+        Box::new(move |index| {
+            let index = index.ok().and_then(|body| shared::tiles::Index::parse(&body, dir).ok());
+            make(index.map(|index| index.tiles_touching(bounds)).unwrap_or_default())
+        }),
+    );
 }
 
 /// The timeline page as its script sees it: the milestones of the project it is opened in (`timeline`).
@@ -922,6 +968,102 @@ mod tests {
         let store = panel_city(&ports);
         assert_eq!(store.area().name, "Testville");
         assert!(store.has_network());
+    }
+
+    /// The notice the map is handed for `area`, once it is.
+    fn handed_notice(t: &shared::ports::TestPorts, area: shared::area::Area) -> std::rc::Rc<std::cell::RefCell<Option<std::rc::Rc<dyn map::TransitNotice>>>> {
+        let handed = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let into = handed.clone();
+        transit_notice(t.ports.clone(), i18n_for(Locale::FrCa), area, move |notice| *into.borrow_mut() = Some(notice));
+        handed
+    }
+
+    #[test]
+    fn the_map_s_transit_notice_asks_with_the_tiles_of_its_area() {
+        let mut t = shared::ports::test_ports_full();
+        let fetcher = std::rc::Rc::new(shared::ports::FakeFetcher::default());
+        t.ports.fetcher = fetcher.clone();
+        let area = shared::area::default_area();
+        let handed = handed_notice(&t, area.clone());
+        assert!(handed.borrow().is_none() && t.transit.calls().is_empty(), "the tiles come from the index");
+        assert_eq!(fetcher.asked()[0].0, shared::tiles::index_url(shared::area::tiles_of(&area)));
+        fetcher.answer(Ok(shared::tiles::testing::covering(area.lat, area.lon, None, "A road").0));
+        let calls = t.transit.calls();
+        assert_eq!(calls.len(), 1);
+        assert!(calls[0].contains(r#""tiles":["#), "{}", calls[0]);
+        let notice = handed.borrow().clone().expect("handed to the map");
+        assert_eq!(notice.notice(), None, "nothing is said before an answer");
+        t.transit.answer(Err(()));
+        assert_eq!(notice.notice().as_deref(), Some("Aucun horaire n’est disponible."));
+    }
+
+    /// The tiles the default area's transit notice asks for, in order, with an index of nine tiles, of which the middle one,
+    /// `1_1`, has its north-east corner `north_m` metres north and `east_m` metres east of the area's centre.
+    fn tiles_asked_with_a_corner_at(north_m: f64, east_m: f64) -> Vec<String> {
+        const DLAT: f64 = 0.018;
+        const DLON: f64 = 0.0257;
+        let mut t = shared::ports::test_ports_full();
+        let fetcher = std::rc::Rc::new(shared::ports::FakeFetcher::default());
+        t.ports.fetcher = fetcher.clone();
+        let area = shared::area::default_area();
+        let corner = shared::area::Bounds::around(area.lat, area.lon, 1.0);
+        let lat = area.lat + north_m * (corner.north - area.lat);
+        let lon = area.lon + east_m * (corner.east - area.lon);
+        let names: Vec<String> = (0..3).flat_map(|x| (0..3).map(move |y| format!("{x}_{y}"))).collect();
+        let index = serde_json::json!({ "lon0": lon - 2.0 * DLON, "lat0": lat - 2.0 * DLAT, "dlon": DLON, "dlat": DLAT, "tiles": names });
+        let _handed = handed_notice(&t, area);
+        fetcher.answer(Ok(index.to_string().into_bytes()));
+        let calls = t.transit.calls();
+        assert_eq!(calls.len(), 1);
+        let body: serde_json::Value = serde_json::from_str(&calls[0]).unwrap();
+        body["tiles"].as_array().unwrap().iter().map(|tile| tile.as_str().unwrap().to_string()).collect()
+    }
+
+    // A road belongs to the tile holding its midpoint, which for one entering the area may be past a seam the area's
+    // own box does not reach.
+    #[test]
+    fn the_map_s_transit_notice_asks_for_a_tile_just_past_the_area_s_box() {
+        // the seams 600 m north of the centre, 200 m past the box, and 1 km east and west
+        assert_eq!(tiles_asked_with_a_corner_at(600.0, 1_000.0), ["1_1", "1_2"]);
+        // a seam 1 km north is beyond the margin
+        assert_eq!(tiles_asked_with_a_corner_at(1_000.0, 1_000.0), ["1_1"]);
+    }
+
+    #[test]
+    fn the_map_s_transit_notice_never_asks_for_more_tiles_than_the_server_takes() {
+        assert_eq!(tiles_asked_with_a_corner_at(0.0, 0.0).len(), 4, "centred on a corner");
+        for north in (-10..=10).map(|step| f64::from(step) * 100.0) {
+            for east in (-10..=10).map(|step| f64::from(step) * 100.0) {
+                let asked = tiles_asked_with_a_corner_at(north, east);
+                assert!((1..=4).contains(&asked.len()), "{north} {east}: {asked:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_dated_area_s_transit_notice_is_asked_at_once_and_needs_no_index() {
+        let mut t = shared::ports::test_ports_full();
+        let fetcher = std::rc::Rc::new(shared::ports::FakeFetcher::default());
+        t.ports.fetcher = fetcher.clone();
+        let handed = handed_notice(&t, shared::area::default_area().dated("2026-04-23"));
+        assert!(handed.borrow().is_some() && fetcher.asked().is_empty());
+        let calls = t.transit.calls();
+        assert_eq!(calls.len(), 1);
+        assert!(calls[0].contains(r#""data":"2026-04-23""#), "{}", calls[0]);
+    }
+
+    #[test]
+    fn without_the_tile_index_nothing_is_asked_and_the_notice_says_no_timetable() {
+        for index in [Err("offline".to_string()), Ok(b"not an index".to_vec())] {
+            let mut t = shared::ports::test_ports_full();
+            let fetcher = std::rc::Rc::new(shared::ports::FakeFetcher::default());
+            t.ports.fetcher = fetcher.clone();
+            let handed = handed_notice(&t, shared::area::default_area());
+            fetcher.answer(index);
+            assert!(t.transit.calls().is_empty());
+            let notice = handed.borrow().clone().expect("handed to the map all the same");
+            assert_eq!(notice.notice().as_deref(), Some("Aucun horaire n’est disponible."));
+        }
     }
 
     #[test]

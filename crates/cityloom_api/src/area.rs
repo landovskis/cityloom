@@ -9,9 +9,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use cityloom_streetmodel_builder::importer::import_whole;
+use cityloom_streetmodel_builder::importer::import_with_routes;
 use cityloom_streetmodel_builder::places::{HALF_M, Places, Position};
 use cityloom_streetsmodel::{IMPORTER_VERSION, NetworkTile};
+use cityloom_transitmodel::TransitTile;
 use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
@@ -94,18 +95,19 @@ impl Source {
     }
 }
 
-/// Reads the OSM XML of a place's roads into its streets.
-pub type Import = Arc<dyn Fn(&[u8]) -> Result<NetworkTile, String> + Send + Sync>;
+/// Reads the OSM XML of a place's roads into its streets and the bus routes on them.
+pub type Import = Arc<dyn Fn(&[u8]) -> Result<TransitTile, String> + Send + Sync>;
 
-/// The `Import` the server runs.
-pub fn import_tile(osm: &[u8]) -> Result<NetworkTile, String> {
-    import_whole(osm).map(|(network, frame)| NetworkTile { frame, network })
+/// The `Import` the server runs. The cuts the places builder makes hold ways only, so an area made from one has no bus
+/// route.
+pub fn import_tile(osm: &[u8]) -> Result<TransitTile, String> {
+    import_with_routes(osm).map(|(network, frame, bus_routes)| TransitTile { tile: NetworkTile { frame, network }, bus_routes })
 }
 
 /// The streets of an area.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
-    /// A gzipped `NetworkTile` in JSON.
+    /// A gzipped `TransitTile` in JSON, which reads as a `NetworkTile` too.
     pub tile: Vec<u8>,
     /// The date of the OpenStreetMap data it was made from.
     pub data: Date,
@@ -290,12 +292,12 @@ fn make_area(roads: Roads, at: Position, import: &Import) -> Result<Option<Kept>
     };
     let mut xml = Vec::new();
     GzDecoder::new(osm.as_slice()).read_to_end(&mut xml).map_err(|e| format!("its roads cannot be unzipped: {e}"))?;
-    let tile = import(&xml)?;
+    let read = import(&xml)?;
     // the streets of the margin are kept with the area's, for the map around it, but make no area alone
-    if tile.network.clip_to(&tile.frame, &at.frame(HALF_M)).roads.is_empty() {
+    if read.tile.network.clip_to(&read.tile.frame, &at.frame(HALF_M)).roads.is_empty() {
         return Ok(None);
     }
-    let json = serde_json::to_vec(&tile).map_err(|e| format!("its streets cannot be written: {e}"))?;
+    let json = serde_json::to_vec(&read).map_err(|e| format!("its streets cannot be written: {e}"))?;
     let mut gzip = GzEncoder::new(Vec::new(), Compression::default());
     let tile = gzip.write_all(&json).and_then(|()| gzip.finish()).map_err(|e| format!("its streets cannot be zipped: {e}"))?;
     Ok(Some(Kept { osm, tile, importer: IMPORTER_VERSION }))

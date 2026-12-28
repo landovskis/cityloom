@@ -1,8 +1,19 @@
 //! The transit feeds: the weekly run of `cityloom_transitmodel_builder`'s refresh, which fetches, purges and loads.
 //! What is kept is `cityloom_store`'s `db/transit.rs`.
+use async_trait::async_trait;
 use cityloom_transitmodel::Feed;
 use cityloom_transitmodel_builder::{TransitRepo, TransitlandApi, refresh};
 use time::{Date, Duration, Month, OffsetDateTime, Time, Weekday};
+
+/// What runs once a refresh is done, with what it loaded.
+#[async_trait]
+pub trait AfterRefresh: Send + Sync {
+    async fn after_refresh(&self, now: OffsetDateTime);
+
+    /// The lock the refresh holds while it runs, which `after_refresh` takes for itself, so that the memory peaks of the
+    /// two never add up.
+    fn turns(&self) -> std::sync::Arc<tokio::sync::Mutex<()>>;
+}
 
 /// The first Sunday on or after `from`.
 fn sunday_from(from: Date) -> Date {
@@ -39,13 +50,15 @@ pub fn next_run(after: OffsetDateTime) -> OffsetDateTime {
     }
 }
 
-/// Waits for the migrations (`ready`), then each Monday 04:00 America/Toronto refreshes. No start-up pass.
+/// Waits for the migrations (`ready`), then each Monday 04:00 America/Toronto refreshes and runs `after`. No start-up
+/// pass.
 pub fn spawn_refresh(
     repo: std::sync::Arc<dyn TransitRepo>,
     api: std::sync::Arc<dyn TransitlandApi>,
     clock: std::sync::Arc<dyn cityloom_store::clock::Clock>,
     ready: std::sync::Arc<std::sync::atomic::AtomicBool>,
     feeds: Vec<Feed>,
+    after: std::sync::Arc<dyn AfterRefresh>,
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         while !ready.load(std::sync::atomic::Ordering::Acquire) {
@@ -55,8 +68,11 @@ pub fn spawn_refresh(
             let now = clock.now();
             let wait = std::time::Duration::try_from(next_run(now) - now).unwrap_or(std::time::Duration::from_secs(60));
             tokio::time::sleep(wait).await;
+            let turns = after.turns();
+            let turn = turns.lock().await;
             let now = clock.now();
             let report = refresh(api.as_ref(), repo.as_ref(), &feeds, now).await;
+            drop(turn);
             tracing::info!(
                 calls = report.calls,
                 stored = report.stored,
@@ -66,6 +82,7 @@ pub fn spawn_refresh(
                 load_failed = report.load_failed,
                 "transit feeds refreshed"
             );
+            after.after_refresh(clock.now()).await;
         }
     })
 }

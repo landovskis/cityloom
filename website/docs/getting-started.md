@@ -206,8 +206,9 @@ account side needs `BASE_URL`, `DATABASE_URL`, `COOKIE_KEY`, `DATA_KEYS`, `DATA_
 provider is offered only when all of its variables are set. Without the account variables the site is served and
 `/auth/*` and `/api/*` answer 503. `/api/work` has its own rate limit, `WORK_RATE_PERIOD_SECS` (default 1) and
 `WORK_RATE_BURST` (default 60), apart from the sign-in routes' `AUTH_RATE_*`. So have `/api/share`
-(`SHARE_RATE_PERIOD_SECS`, default 1; `SHARE_RATE_BURST`, default 30) and `/api/area` (`AREA_RATE_PERIOD_SECS`,
-default 2; `AREA_RATE_BURST`, default 20). `CITYLOOM_PLACES` is the folder `just places metro-areas` makes
+(`SHARE_RATE_PERIOD_SECS`, default 1; `SHARE_RATE_BURST`, default 30), `/api/area` (`AREA_RATE_PERIOD_SECS`,
+default 2; `AREA_RATE_BURST`, default 20) and `/api/transit` (`TRANSIT_RATE_PERIOD_SECS`, default 2;
+`TRANSIT_RATE_BURST`, default 20). `CITYLOOM_PLACES` is the folder `just places metro-areas` makes
 (`data/metro-areas`): the server gives its `places.json` to the home page and imports new areas from its cuts. Without it,
 only the three cities can be chosen.
 
@@ -234,7 +235,7 @@ it checked, how many it rehashed and how many were already on the new key.
 fake provider, publishes the cities' tiles and the places of Canada's metropolitan areas as container images, and uploads the rest of
 `web/` and the server to the `cityloom` service on Railway, then the worker to the `cityloom-worker` service. Both
 services must exist: `cityloom-worker` has no address, `DATABASE_URL` referring to the Postgres service's, and
-`TRANSITLAND_API_KEY` for the transit feeds. The image reads the places from `CITYLOOM_PLACES=/app/places`; make them first with
+`TRANSITLAND_API_KEY` for the transit feeds and `SITE_URL`, the site's address, for the transit facts of its tiles. The image reads the places from `CITYLOOM_PLACES=/app/places`; make them first with
 `just places metro-areas` (needs osmium-tool), which downloads Geofabrik's extracts of nine provinces, about 4.5 GB,
 unless `data/` has them.
 It needs Bazel, which fetches zig, the C compiler and linker of the static server, Node and Docker. When the tiles or the places have changed, log in first with an account that may write the

@@ -1,5 +1,7 @@
 //! CityLoom's background jobs, a program of their own: it serves nothing and holds no encryption key.
+pub mod facts;
 pub mod jobs;
+pub mod tiles;
 pub mod transit;
 
 use std::future::Future;
@@ -12,22 +14,28 @@ use cityloom_transitmodel_builder::TransitKey;
 use cityloom_transitmodel_builder::reqwest_api::ReqwestTransitland;
 use tokio::task::JoinHandle;
 
+use crate::facts::{FactsJob, KeptSchedules};
+use crate::tiles::{HttpSite, TileSite};
+
 /// The worker's environment variables.
 pub struct Settings {
     /// `DATABASE_URL`; unset or blank is `None`.
     pub database_url: Option<String>,
     /// `TRANSITLAND_API_KEY`; unset or blank, transit data is off.
     pub transit: Option<TransitKey>,
+    /// `SITE_URL`, where the site serves the metro tiles; unset or blank, their transit facts are not computed.
+    pub site_url: Option<String>,
 }
 
 impl Settings {
     pub fn from_lookup(get: &dyn Fn(&str) -> Option<String>) -> Settings {
         let set = |name: &str| get(name).map(|value| value.trim().to_string()).filter(|value| !value.is_empty());
-        Settings { database_url: set("DATABASE_URL"), transit: set("TRANSITLAND_API_KEY").map(TransitKey::new) }
+        Settings { database_url: set("DATABASE_URL"), transit: set("TRANSITLAND_API_KEY").map(TransitKey::new), site_url: set("SITE_URL") }
     }
 }
 
-/// Starts the jobs: the migrations, the two purges and, with a Transitland key, the weekly refresh. No connection is
+/// Starts the jobs: the migrations, the two purges, the hourly transit facts of new areas and, with a Transitland key,
+/// the weekly refresh, after which all transit facts are computed. No connection is
 /// made here, so a database that is down only makes them wait. The error never holds a secret.
 pub fn start(settings: Settings, clock: Arc<dyn Clock>) -> Result<Vec<JoinHandle<()>>, String> {
     let url = settings.database_url.ok_or("DATABASE_URL is not set")?;
@@ -39,10 +47,25 @@ pub fn start(settings: Settings, clock: Arc<dyn Clock>) -> Result<Vec<JoinHandle
         jobs::spawn_session_cleanup(store.clone(), clock.clone(), ready.clone()),
         jobs::spawn_share_purge(store.clone(), clock.clone(), ready.clone()),
     ];
+    let feeds = cityloom_transitmodel_builder::feeds();
+    // with a key the next word of it would otherwise be Monday's run
+    if settings.transit.is_some() && settings.site_url.is_none() {
+        tracing::warn!("SITE_URL is not set: the transit facts of the metro tiles will not be computed until it is");
+    }
+    let site = settings.site_url.and_then(|url| match HttpSite::new(&url) {
+        Ok(site) => Some(Arc::new(site) as Arc<dyn TileSite>),
+        Err(_) => {
+            tracing::warn!("SITE_URL is not an http(s) address: the transit facts of the metro tiles are not computed");
+            None
+        }
+    });
+    let schedules = Arc::new(KeptSchedules { store: store.clone(), feeds: feeds.clone() });
+    let facts = Arc::new(FactsJob::new(store.clone(), site, schedules));
+    running.push(facts::spawn_new_areas(facts.clone(), clock.clone(), ready.clone()));
     if let Some(key) = settings.transit {
         let api = Arc::new(ReqwestTransitland::new(key));
         let next = transit::next_run(clock.now());
-        running.push(transit::spawn_refresh(store, api, clock, ready, cityloom_transitmodel_builder::feeds()));
+        running.push(transit::spawn_refresh(store, api, clock, ready, feeds, facts));
         tracing::info!(next = %next, "transit data is on: the feeds are fetched weekly");
     } else {
         tracing::info!("transit data is off: TRANSITLAND_API_KEY is not set");
@@ -77,6 +100,8 @@ mod tests {
     fn blank_values_are_unset() {
         let s = settings(&[("DATABASE_URL", "  "), ("TRANSITLAND_API_KEY", "   ")]);
         assert!(s.database_url.is_none() && s.transit.is_none());
+        assert!(settings(&[("SITE_URL", " ")]).site_url.is_none());
+        assert_eq!(settings(&[("SITE_URL", " https://site.example\n")]).site_url.as_deref(), Some("https://site.example"));
         let s = settings(&[]);
         assert!(s.database_url.is_none() && s.transit.is_none());
     }
@@ -98,7 +123,7 @@ mod tests {
     async fn without_a_usable_database_it_waits_to_be_stopped() {
         for url in [None, Some("not a url")] {
             let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
-            let settings = Settings { database_url: url.map(String::from), transit: None };
+            let settings = Settings { database_url: url.map(String::from), transit: None, site_url: None };
             let running = tokio::spawn(run(settings, async {
                 let _ = stopped.await;
             }));
@@ -115,14 +140,70 @@ mod tests {
         assert!(!error.contains("secret-nonsense"), "{error}");
     }
 
+    /// What this thread has logged. The subscriber is the process's, since one set for a thread alone can miss a message
+    /// that another thread's test logged first.
+    fn logged() -> String {
+        String::from_utf8(LOG.take()).unwrap()
+    }
+
+    thread_local! {
+        static LOG: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+
+    struct ThreadLog;
+
+    impl std::io::Write for ThreadLog {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            LOG.with_borrow_mut(|log| log.extend_from_slice(bytes));
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// Starts keeping what is logged, and forgets what this thread has logged so far.
+    fn keep_logs() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            let subscriber = tracing_subscriber::fmt().with_ansi(false).with_writer(|| ThreadLog).finish();
+            tracing::subscriber::set_global_default(subscriber).unwrap();
+        });
+        LOG.take();
+    }
+
+    #[tokio::test]
+    async fn a_site_url_that_is_no_address_is_warned_of_without_its_value() {
+        keep_logs();
+        let jobs = start(settings(&[("DATABASE_URL", "postgres://invalid.invalid/none"), ("SITE_URL", "secret-nonsense")]), Arc::new(SystemClock)).unwrap();
+        jobs.iter().for_each(|job| job.abort());
+        let log = logged();
+        assert!(log.contains("WARN") && log.contains("SITE_URL"), "{log}");
+        assert!(!log.contains("secret-nonsense"), "{log}");
+    }
+
+    #[tokio::test]
+    async fn a_transit_key_without_a_site_url_is_warned_of_at_start() {
+        let base = [("DATABASE_URL", "postgres://invalid.invalid/none"), ("TRANSITLAND_API_KEY", "tl-secret")];
+        let site = [base[0], base[1], ("SITE_URL", "https://site.invalid")];
+        for (pairs, warned) in [(&base[..], true), (&site[..], false), (&base[..1], false)] {
+            keep_logs();
+            let jobs = start(settings(pairs), Arc::new(SystemClock)).unwrap();
+            jobs.iter().for_each(|job| job.abort());
+            let log = logged();
+            assert_eq!(log.lines().any(|line| line.contains("WARN") && line.contains("SITE_URL")), warned, "{log}");
+            assert!(!log.contains("tl-secret"), "{log}");
+        }
+    }
+
     // Built alone, as it is deployed, this also shows that the HTTPS client finds its TLS provider.
     #[tokio::test]
     async fn a_transit_key_adds_the_refresh_job() {
         let url = ("DATABASE_URL", "postgres://invalid.invalid/none");
         let without = start(settings(&[url]), Arc::new(SystemClock)).unwrap();
-        let with = start(settings(&[url, ("TRANSITLAND_API_KEY", "k")]), Arc::new(SystemClock)).unwrap();
-        assert_eq!(without.len(), 3, "the migrations and the two purges");
-        assert_eq!(with.len(), 4, "and the refresh");
+        let with = start(settings(&[url, ("TRANSITLAND_API_KEY", "k"), ("SITE_URL", "https://site.invalid")]), Arc::new(SystemClock)).unwrap();
+        assert_eq!(without.len(), 4, "the migrations, the two purges and the facts of new areas");
+        assert_eq!(with.len(), 5, "and the refresh");
         without.iter().chain(&with).for_each(|job| job.abort());
     }
 }

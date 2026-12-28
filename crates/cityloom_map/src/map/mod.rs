@@ -13,6 +13,7 @@ pub mod vm;
 #[cfg(not(any(test, feature = "testing")))]
 mod vm;
 pub use vm::PresentationPanel;
+pub use vm::TransitNotice;
 pub use vm::plan::MapPlan;
 
 use std::rc::Rc;
@@ -44,6 +45,19 @@ impl MapPage {
     pub fn leaving(&self) -> std::rc::Rc<dyn Fn(&'static str)> {
         let vm = self.0.clone();
         std::rc::Rc::new(move |file| vm.hand_over(file))
+    }
+}
+
+impl MapPage {
+    /// What hands the map its area's transit facts, once the composition root has made them, which may be after the
+    /// page is drawn, or never. A map gone by then takes nothing.
+    pub fn transit_taker(&self) -> impl FnOnce(Rc<dyn TransitNotice>) + 'static {
+        let vm = Rc::downgrade(&self.0);
+        move |transit| {
+            if let Some(vm) = vm.upgrade() {
+                vm.set_transit(transit);
+            }
+        }
     }
 }
 
@@ -138,6 +152,7 @@ pub fn draw_page(ports: Ports, i18n: Rc<crate::shared::i18n::I18n>, shell: Shell
     mount("areas-slot", view! { <view::areas_view::Areas vm=vm.clone()/> }.into_any());
     mount("network-lead", view! { <view::network_view::NetworkLead vm=vm.clone()/> }.into_any());
     mount("network-slot", view! { <view::network_view::NetworkChecks vm=vm.clone()/> }.into_any());
+    mount("map-transit-slot", view! { <view::details::TransitLine vm=vm.clone()/> }.into_any());
     mount("title-block", view! { <view::TitleBlock vm=vm.clone()/><view::MapTitle vm=vm.clone()/> }.into_any());
     let weak = Rc::downgrade(&vm);
     context.context(&store, move |lines| {

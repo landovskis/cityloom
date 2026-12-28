@@ -36,7 +36,7 @@ code va dans la tranche qui possède la fonctionnalité.
 | `street/`       | L’éditeur de rue, et sa moitié de la page de comparaison.                                                                                                                                                                                                                                                                                                                              |
 | `sync/`         | Conserve le travail d’une personne connectée sur le serveur, quand elle l’a choisi, et le fusionne entre ses appareils.                                                                                                                                                                                                                                                                |
 | `timeline/`     | Les jalons d’un projet et leur page, `timeline.html`.                                                                                                                                                                                                                                                                                                                                  |
-| `transit/`      | Le module d’extension du transport collectif : la déclaration de sa page de carte, `transit.html`, et ses textes.                                                                                                                                                                                                                                                                      |
+| `transit/`      | Les autobus de la zone d’un projet : les données calculées pour chaque rue et jonction (lignes, fréquences, temps de parcours, arrêts), rattachées aux routes de la zone. Ainsi que le module d’extension du transport collectif : la déclaration de sa page de carte, `transit.html`, et ses textes.                                                                                  |
 | `cycling/`      | Le module d’extension du vélo : la déclaration de sa page de carte, `cycling.html`, et ses textes.                                                                                                                                                                                                                                                                                     |
 
 Une tranche peut utiliser le `model` d’une autre tranche, les modules ouverts à toute tranche (`city::store`,
@@ -78,7 +78,7 @@ toutes : elle seule construit le module WebAssembly de l’éditeur, et elle co
 `across/` et la version du produit. `EDITOR_CRATES`, dans `bazel/slices.bzl`, nomme ces caisses.
 
 Les tranches ont un ordre, et une caisse ne dépend que de celles qui la précèdent : `sync`, `standards`, `shell`,
-`street`, `junction`, `transit`, `cycling`, `city`, `restriction`, `presentation`, `timeline`, `place`, `project`, `archive`, `share`,
+`street`, `junction`, `cycling`, `city`, `restriction`, `presentation`, `timeline`, `place`, `transit`, `project`, `archive`, `share`,
 `account`, `map`.
 
 Trois choses tiennent les frontières :
@@ -110,6 +110,7 @@ flowchart LR
   restriction --> city
   presentation --> city
   place --> city
+  transit --> city
   timeline --> restriction
   project --> place
   project --> presentation
@@ -354,6 +355,9 @@ Le serveur conserve aussi les aménagements partagés à `/api/share` : l’ins
 Il fournit aussi les rues d’un lieu à `/api/area`, que n’importe qui peut demander sans se connecter : la première
 demande importe les chemins et conserve le lieu, et rien de la personne qui fait la demande n’est conservé ni, quand la
 demande réussit, journalisé.
+
+À `/api/transit`, il fournit à n’importe qui les renseignements sur le transport en commun que le travailleur a calculés
+pour les rues d’une tuile de métropole ou d’un tel lieu. Une position n’est jamais journalisée.
 
 ## Modifications dans le nuage
 

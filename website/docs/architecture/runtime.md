@@ -86,7 +86,8 @@ Who uses what the steps make:
 The site runs on Railway as two services beside a Postgres database: the server, `cityloom_api`, and the worker,
 `cityloom_worker`. The browser runs the pages and the two WebAssembly modules; the server sends them, and keeps
 accounts, stored work and shared designs. The worker serves nothing: it runs the background jobs, which are the weekly
-fetch of Quebec's transit feeds and load of their bus schedules (with a `TRANSITLAND_API_KEY`) and the daily purges of expired sessions and shares. It
+fetch of Quebec's transit feeds and load of their bus schedules (with a `TRANSITLAND_API_KEY`), the computing of what
+those schedules say of the streets, and the daily purges of expired sessions and shares. It
 has no encryption key. Both bring the database to the current schema when they start.
 
 ```mermaid
@@ -151,17 +152,22 @@ flowchart LR
   and runs `./cityloom_api` with `WEB_ROOT=/app/web`, `CITYLOOM_PLACES=/app/places` and `CACHE_CONTROL=no-cache`,
   on the port Railway gives in `PORT`.
 - The worker's image, `deploy/worker.Dockerfile`, is the same base with `cityloom_worker` alone. It needs
-  `DATABASE_URL`, and `TRANSITLAND_API_KEY` for the transit feeds; it has no address and no port.
+  `DATABASE_URL`, `TRANSITLAND_API_KEY` for the transit feeds and `SITE_URL` (the site's address, which it reads the metro
+  tiles from) for their transit facts; it has no address and no port.
   `deploy/worker.railway.json` has Railway restart it whenever it stops.
 - The server's routes are `/auth/{provider}/start`, `/auth/{provider}/callback` and `/auth/signout`; `/api/me`,
   `/api/providers` and `/api/me/storage`; `/api/work` (`GET`, `PUT`, `DELETE`); `/api/share` (`POST`, `GET`,
-  `DELETE`); and `/api/area` (`POST`). Every other address is the static site. Scripts, styles and WebAssembly are sent under `/v/<build>/`, where
+  `DELETE`); `/api/area` (`POST`) and `/api/transit` (`POST`). Every other address is the static site. Scripts, styles and WebAssembly are sent under `/v/<build>/`, where
   `<build>` is a hash of their content that the server computes.
 - `/api/area` answers the streets of a place, and anyone may ask without signing in. Its guards are the Origin check and
   a rate limit per address (`AREA_RATE_PERIOD_SECS`, default 2, and `AREA_RATE_BURST`, default 20). A new area is
   imported from the folder `CITYLOOM_PLACES` names (`places.json` and `cuts/`, as `just places` makes them) and kept in
   Postgres; without the variable only the kept areas are answered. A folder that is set and cannot be read stops the
   server.
+- `/api/transit` answers the transit facts the worker kept for the tiles of a metro area or for an area made on request,
+  and anyone may ask without signing in. A position is sent in the body, never in the address, and is not logged. Its
+  guards are the Origin check and a rate limit per address (`TRANSIT_RATE_PERIOD_SECS`, default 2, and
+  `TRANSIT_RATE_BURST`, default 20).
 - The four providers are OpenStreetMap, Google, Microsoft and Apple (`osm`, `google`, `microsoft`, `apple`), all as one
   OpenID Connect client.
 - Postgres holds the tables `users`, `identities`, `sessions`, `work`, `shares` and `areas`

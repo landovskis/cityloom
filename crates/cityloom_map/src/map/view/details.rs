@@ -172,6 +172,16 @@ pub fn AreasRow(vm: Rc<MapVm>) -> impl IntoView {
     go_row(Bound::new(vm), "map-go-areas", "restriction-panel", MapVm::areas_summary, MapVm::show_areas)
 }
 
+/// The city's line saying there is no timetable for its buses; nothing where there is one. It comes once the server has
+/// answered, or has not, so it is a status.
+#[component]
+pub fn TransitLine(vm: Rc<MapVm>) -> impl IntoView {
+    let vm = Bound::new(vm);
+    view! {
+        <div role="status">{move || vm.with(|v| v.transit_notice()).map(|line| view! { <p class="hint" id="map-transit">{line}</p> })}</div>
+    }
+}
+
 /// The place a press shows: its name and small print, the checks it fails (or that every one passes), for a street its
 /// pieces and its traffic calming, and how to open it or, for a street, add it to the selection.
 #[component]

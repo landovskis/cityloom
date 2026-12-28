@@ -11,7 +11,7 @@ use std::sync::Arc;
 use cityloom_streetsmodel::catalogue::Side;
 use cityloom_streetsmodel::{Frame, Network, NodeId, RoadId, street};
 
-use cityloom_transitmodel::{ServicePattern, Stop};
+use cityloom_transitmodel::{MIN_HEADING_M, SAME_CROSSING_M, ServicePattern, Stop};
 
 /// A stop or a shape point farther than this from every road is left unmatched.
 pub const MATCH_THRESHOLD_M: f64 = 30.0;
@@ -76,6 +76,9 @@ pub struct Step {
     /// How far the pattern's points on the road are from its centre line, on average; `None` for a road it must have
     /// taken to get from one point to the next but that no point fell on.
     pub mean_distance_m: Option<f64>,
+    /// The part of the road's centre line the pattern runs, as metres from its `edge.from` end: all of it but where
+    /// the pattern starts, ends or turns round on the road, or its line leaves the streets there.
+    pub span_m: (f64, f64),
     /// The junction the pattern came through to reach the road and the turn it took there; `None` for the first step,
     /// for the first step after a gap, and where the pattern turns round in the middle of a street.
     pub entered: Option<(NodeId, Turn)>,
@@ -314,7 +317,7 @@ impl Matcher {
             pattern_id: pattern.id.clone(),
             matched,
             from_stops_only,
-            steps: runs.into_iter().map(|run| run.step(&self.streets)).collect(),
+            steps: self.streets.steps(runs),
             stops: matches,
             unmatched_stops,
             shape_points: pattern.shape.len(),
@@ -421,17 +424,27 @@ struct Run {
     /// The least and the most progress along the way that an observation on the run had.
     least: f64,
     most: f64,
-    entered: Option<(NodeId, Turn)>,
+    /// The junction the run was come to through.
+    entered: Option<NodeId>,
 }
 
 impl Run {
-    fn step(self, streets: &Streets) -> Step {
+    /// The step the run makes; `goes_on` when the path goes on from it through a junction.
+    fn step(self, streets: &Streets, turn: Option<Turn>, goes_on: bool) -> Step {
         let (track, forward) = self.way;
+        let t = &streets.tracks[track];
+        let from = if self.entered.is_some() { 0.0 } else { self.least };
+        let to = if goes_on { t.length() } else { self.most };
+        let (from, to) = if forward { (from, to) } else { (t.length() - to, t.length() - from) };
+        let (start, end) = t.own(true);
+        // not `clamp`: of a road with no line, the two ends may be a rounding error the wrong way round
+        let on_road = |s: f64| (s.max(start).min(end) - start).max(0.0);
         Step {
-            road: streets.tracks[track].id,
+            road: t.id,
             forward,
             mean_distance_m: (self.count > 0).then(|| self.distances / f64::from(self.count)),
-            entered: self.entered,
+            span_m: (on_road(from), on_road(to)),
+            entered: self.entered.zip(turn),
         }
     }
 }
@@ -784,28 +797,73 @@ impl Streets {
 
     /// Adds a run; `joined` when it carries on from the last one through a junction.
     fn push(&self, runs: &mut Vec<Run>, way: Way, distance: Option<f64>, (least, most): (f64, f64), joined: bool) {
-        let entered = runs.last().filter(|_| joined).map(|last| (self.start(way), self.turn(last.way, way)));
+        let entered = runs.last().filter(|_| joined).map(|_| self.start(way));
         runs.push(Run { way, distances: distance.unwrap_or(0.0), count: u32::from(distance.is_some()), least, most, entered });
     }
 
-    /// The turn from the end of one way to the start of the next.
-    fn turn(&self, from: Way, to: Way) -> Turn {
-        // the direction travelled between `HEADING_M` from the node and the node
-        let heading = |(track, forward): Way, leaving: bool| {
-            let t = &self.tracks[track];
-            let step = HEADING_M.min(t.length());
-            let (a, b) = if forward == leaving { (0.0, step) } else { (t.length(), t.length() - step) };
-            let (near, far) = (t.at(a).0, t.at(b).0);
-            if leaving { (far.0 - near.0, far.1 - near.1) } else { (near.0 - far.0, near.1 - far.1) }
-        };
-        let (a, b) = (heading(from, false), heading(to, true));
-        let degrees = (a.0 * b.1 - a.1 * b.0).atan2(a.0 * b.0 + a.1 * b.1).to_degrees();
-        match degrees {
-            d if d.abs() < 30.0 => Turn::Straight,
-            d if d.abs() > 150.0 => Turn::UTurn,
-            d if d > 0.0 => Turn::Left,
-            _ => Turn::Right,
+    /// The steps the runs make, each with the turn taken onto it.
+    fn steps(&self, runs: Vec<Run>) -> Vec<Step> {
+        let ways: Vec<(Way, bool)> = runs.iter().map(|run| (run.way, run.entered.is_some())).collect();
+        let turns: Vec<Option<Turn>> =
+            (0..ways.len()).map(|i| ways[i].1.then(|| turn(self.direction(&ways, i - 1, false), self.direction(&ways, i, true)))).collect();
+        let goes_on = (0..ways.len()).map(|i| ways.get(i + 1).is_some_and(|next| next.1));
+        runs.into_iter().zip(turns).zip(goes_on).map(|((run, turn), goes_on)| run.step(self, turn, goes_on)).collect()
+    }
+
+    /// The direction the path travels run `i` at the junction it leaves it by, or, `leaving`, at the one it came to it
+    /// through. A run whose road is too short to say, between two junctions of one crossing, takes that of the next run
+    /// that does, so a turn across it is told where the path comes onto it, or failing that of the one before: a turn
+    /// onto such a road that ends the path reads as going straight. `ways` is each run's way, and whether it is joined
+    /// to the one before.
+    fn direction(&self, ways: &[(Way, bool)], i: usize, leaving: bool) -> Xy {
+        let after = || (i + 1..ways.len()).take_while(|&j| ways[j].1).find_map(|j| self.shown(ways, j, true));
+        let before = || (0..i).rev().take_while(|&j| ways[j + 1].1).find_map(|j| self.shown(ways, j, false));
+        self.shown(ways, i, leaving).or_else(after).or_else(before).unwrap_or_else(|| self.heading(ways[i].0, leaving))
+    }
+
+    /// The direction run `i` shows by itself: that of its road's own line; where that is too short and its junctions
+    /// are far apart, from where the last road before it with a line ends to where the next one starts, or its own
+    /// junction where the path has none. None for a short road within one crossing.
+    fn shown(&self, ways: &[(Way, bool)], i: usize, leaving: bool) -> Option<Xy> {
+        let way = ways[i].0;
+        if self.has_line(way) {
+            return Some(self.heading(way, leaving));
         }
+        let t = &self.tracks[way.0];
+        if distance(t.points[0], t.points[t.points.len() - 1]) <= SAME_CROSSING_M {
+            return None;
+        }
+        // where a way's own line starts and ends, travelled that way
+        let own = |(track, forward): Way| {
+            let t = &self.tracks[track];
+            let (start, end) = t.own(true);
+            let (first, last) = (t.at(start).0, t.at(end).0);
+            if forward { (first, last) } else { (last, first) }
+        };
+        let before = (0..i).rev().take_while(|&j| ways[j + 1].1).find(|&j| self.has_line(ways[j].0));
+        let after = (i + 1..ways.len()).take_while(|&j| ways[j].1).find(|&j| self.has_line(ways[j].0));
+        let (first, last) = if way.1 { (t.at(0.0).0, t.at(t.length()).0) } else { (t.at(t.length()).0, t.at(0.0).0) };
+        let from = before.map_or(first, |j| own(ways[j].0).1);
+        let to = after.map_or(last, |j| own(ways[j].0).0);
+        (distance(from, to) > 0.0).then(|| (to.0 - from.0, to.1 - from.1))
+    }
+
+    /// Whether the road's own line is long enough to say which way it runs.
+    fn has_line(&self, (track, _): Way) -> bool {
+        let (start, end) = self.tracks[track].own(true);
+        end - start >= MIN_HEADING_M
+    }
+
+    /// The direction travelled over the `HEADING_M` of the road's own line at its start, `leaving` the junction there,
+    /// or at its end. The piece carried on to the junction is left out: a junction that stands for several nodes may be
+    /// well to one side of the roads' ends, and that piece then points nowhere near the way the road runs.
+    fn heading(&self, (track, forward): Way, leaving: bool) -> Xy {
+        let t = &self.tracks[track];
+        let (start, end) = t.own(true);
+        let step = HEADING_M.min(end - start);
+        let (a, b) = if forward == leaving { (start, start + step) } else { (end, end - step) };
+        let (near, far) = (t.at(a).0, t.at(b).0);
+        if leaving { (far.0 - near.0, far.1 - near.1) } else { (near.0 - far.0, near.1 - far.1) }
     }
 
     /// Each stop on a run of the path, the runs taken in the order the stops are called at; and the stops left over.
@@ -867,6 +925,17 @@ fn opposite(side: Side) -> Side {
     match side {
         Side::Left => Side::Right,
         Side::Right => Side::Left,
+    }
+}
+
+/// The turn from travelling in the direction `a` to travelling in `b`.
+fn turn(a: Xy, b: Xy) -> Turn {
+    let degrees = (a.0 * b.1 - a.1 * b.0).atan2(a.0 * b.0 + a.1 * b.1).to_degrees();
+    match degrees {
+        d if d.abs() < 30.0 => Turn::Straight,
+        d if d.abs() > 150.0 => Turn::UTurn,
+        d if d > 0.0 => Turn::Left,
+        _ => Turn::Right,
     }
 }
 
@@ -1333,6 +1402,216 @@ mod tests {
             let turned = matched(&t_junction(cut), &[(20.0, 100.0), (200.0, 100.0), (200.0, 20.0)], &[]);
             assert_eq!(path(&turned), [(1, true), (3, false)], "cut {cut}");
             assert_eq!(turns(&turned), [None, Some((9, Turn::Right))], "cut {cut}");
+        }
+    }
+
+    /// `specs` cut back from a merged junction, node 9, which stands at `at`, to one side of where the roads end.
+    fn merged_off_centre(specs: &[RoadSpec], at: (f64, f64)) -> Network {
+        let mut net = network(specs);
+        net.junctions.iter_mut().find(|j| j.id == NodeId(9)).unwrap().position = Point::new(at.0, at.1);
+        net
+    }
+
+    /// The turn of a pattern along `shape`, which runs from one road to another through node 9.
+    fn turn_at_9(net: &Network, shape: &[(f64, f64)]) -> Turn {
+        let m = matched(net, shape, &[]);
+        match turns(&m)[..] {
+            [None, Some((9, turn))] => turn,
+            ref other => panic!("{other:?} along {:?}", path(&m)),
+        }
+    }
+
+    fn reversed(shape: &[(f64, f64)]) -> Vec<(f64, f64)> {
+        shape.iter().rev().copied().collect()
+    }
+
+    #[test]
+    fn a_merged_junction_to_one_side_of_the_road_ends_does_not_bend_a_straight_run() {
+        // boulevard Saint-Joseph at rue Saint-Denis: the junction is 11 m on, and off the line of what leaves it
+        let joseph = merged_off_centre(
+            &[
+                two_way(1, 1, 9, &[(32.0, 56.0), (54.0, 92.0)]),
+                two_way(2, 9, 2, &[(59.0, 110.0), (88.0, 157.0)]),
+                two_way(3, 9, 3, &[(44.0, 109.0), (20.0, 125.0)]),
+                two_way(4, 4, 9, &[(90.0, 79.0), (64.0, 96.0)]),
+            ],
+            (54.0, 103.0),
+        );
+        // boulevard Rosemont at rue Saint-Hubert: the junction is 15 m to the east, merged with that of a short arm
+        let rosemont = merged_off_centre(
+            &[
+                two_way(1, 1, 9, &[(57.0, 46.0), (71.0, 68.0)]),
+                two_way(2, 9, 2, &[(75.0, 75.0), (94.0, 105.0)]),
+                two_way(3, 3, 9, &[(69.0, 60.0), (81.0, 62.0)]),
+                two_way(4, 9, 4, &[(99.0, 51.0), (154.0, 10.0)]),
+            ],
+            (85.0, 62.0),
+        );
+        for (net, shape) in
+            [(&joseph, &[(34.0, 59.0), (54.0, 92.0), (59.0, 110.0), (86.0, 154.0)]), (&rosemont, &[(59.0, 49.0), (71.0, 68.0), (75.0, 75.0), (92.0, 102.0)])]
+        {
+            assert_eq!(turn_at_9(net, shape), Turn::Straight);
+            assert_eq!(turn_at_9(net, &reversed(shape)), Turn::Straight);
+        }
+        // and the turns there are still turns
+        let to_the_west = [(34.0, 59.0), (54.0, 92.0), (44.0, 109.0), (22.0, 124.0)];
+        assert_eq!(turn_at_9(&joseph, &to_the_west), Turn::Left);
+        assert_eq!(turn_at_9(&joseph, &reversed(&to_the_west)), Turn::Right);
+        let to_the_east = [(34.0, 59.0), (54.0, 92.0), (64.0, 96.0), (87.0, 81.0)];
+        assert_eq!(turn_at_9(&joseph, &to_the_east), Turn::Right);
+        assert_eq!(turn_at_9(&joseph, &reversed(&to_the_east)), Turn::Left);
+    }
+
+    #[test]
+    fn a_u_turn_between_the_carriageways_of_a_divided_road_at_an_off_centre_junction_is_a_u_turn() {
+        let net = merged_off_centre(
+            &[(1, 1, 9, &[(0.0, 100.0), (188.0, 100.0)], Direction::Forward), (2, 9, 2, &[(188.0, 114.0), (0.0, 114.0)], Direction::Forward)],
+            (205.0, 116.0),
+        );
+        assert_eq!(turn_at_9(&net, &[(20.0, 100.0), (188.0, 100.0), (196.0, 107.0), (188.0, 114.0), (20.0, 114.0)]), Turn::UTurn);
+    }
+
+    /// Road 1 east to node 9, then a remnant of 2 m to node 8 whose line runs across the way of travel, as cutting back
+    /// from two junctions close together leaves it, and road 2 on from there to `end`.
+    fn remnant(end: (f64, f64)) -> Network {
+        let mut net = network(&[
+            two_way(1, 1, 9, &[(0.0, 100.0), (188.0, 100.0)]),
+            two_way(5, 9, 8, &[(199.0, 101.0), (199.0, 99.0)]),
+            two_way(2, 8, 2, &[(204.0, 100.0), end]),
+        ]);
+        for (id, x) in [(9, 196.0), (8, 204.0)] {
+            net.junctions.iter_mut().find(|j| j.id == NodeId(id)).unwrap().position = Point::new(x, 100.0);
+        }
+        net
+    }
+
+    #[test]
+    fn a_road_too_short_to_give_a_direction_takes_that_of_the_road_after_it() {
+        let straight_on = matched(&remnant((400.0, 100.0)), &[(20.0, 100.0), (380.0, 100.0)], &[]);
+        assert_eq!(path(&straight_on), [(1, true), (5, true), (2, true)]);
+        assert_eq!(turns(&straight_on), [None, Some((9, Turn::Straight)), Some((8, Turn::Straight))]);
+        // a turn across it is told once, where the pattern comes onto it
+        let shape = [(20.0, 100.0), (196.0, 100.0), (204.0, 100.0), (204.0, 20.0)];
+        let turned = matched(&remnant((204.0, 0.0)), &shape, &[]);
+        assert_eq!(turns(&turned), [None, Some((9, Turn::Right)), Some((8, Turn::Straight))]);
+        let back = matched(&remnant((204.0, 0.0)), &reversed(&shape), &[]);
+        assert_eq!(turns(&back), [None, Some((8, Turn::Left)), Some((9, Turn::Straight))]);
+        // with no road after it, it takes the direction of the one before
+        let ends_on_it = matched(&remnant((400.0, 100.0)), &[(20.0, 100.0), (202.0, 100.0)], &[]);
+        assert_eq!(path(&ends_on_it), [(1, true), (5, true)]);
+        assert_eq!(turns(&ends_on_it), [None, Some((9, Turn::Straight))]);
+        // so a turn onto a short road that ends the path reads as going straight
+        let turns_onto_it = matched(&remnant((204.0, 0.0)), &[(20.0, 100.0), (196.0, 100.0), (202.0, 100.0)], &[]);
+        assert_eq!(turns(&turns_onto_it), [None, Some((9, Turn::Straight))]);
+    }
+
+    /// Road 1 east to node 9, then road 5 to node 8, 40 m on, of whose line only 2 m across the way of travel is left,
+    /// and road 2 from there south. Road 5 ends a path that goes no further.
+    fn long_remnant() -> Network {
+        let mut net = network(&[
+            two_way(1, 1, 9, &[(0.0, 100.0), (180.0, 100.0)]),
+            two_way(5, 9, 8, &[(209.0, 101.0), (209.0, 99.0)]),
+            two_way(2, 8, 2, &[(228.0, 92.0), (228.0, 0.0)]),
+        ]);
+        for (id, x) in [(9, 188.0), (8, 228.0)] {
+            net.junctions.iter_mut().find(|j| j.id == NodeId(id)).unwrap().position = Point::new(x, 100.0);
+        }
+        net
+    }
+
+    #[test]
+    fn a_short_road_between_far_junctions_runs_as_the_travel_around_it_does() {
+        // the turn is at the far junction, so the near one is not told it
+        let shape = [(20.0, 100.0), (228.0, 100.0), (228.0, 20.0)];
+        let m = matched(&long_remnant(), &shape, &[]);
+        assert_eq!(path(&m), [(1, true), (5, true), (2, true)]);
+        assert_eq!(turns(&m), [None, Some((9, Turn::Straight)), Some((8, Turn::Right))]);
+        let back = matched(&long_remnant(), &reversed(&shape), &[]);
+        assert_eq!(turns(&back), [None, Some((8, Turn::Left)), Some((9, Turn::Straight))]);
+    }
+
+    /// Two one-way carriageways and a link of 2 m of line across the median between nodes 9 and 8, 14 m apart.
+    fn median_link() -> Network {
+        let mut net = network(&[
+            (1, 1, 9, &[(0.0, 100.0), (188.0, 100.0)], Direction::Forward),
+            (5, 9, 8, &[(195.0, 106.0), (195.0, 108.0)], Direction::Both),
+            (2, 8, 2, &[(188.0, 114.0), (0.0, 114.0)], Direction::Forward),
+        ]);
+        for (id, y) in [(9, 100.0), (8, 114.0)] {
+            net.junctions.iter_mut().find(|j| j.id == NodeId(id)).unwrap().position = Point::new(195.0, y);
+        }
+        net
+    }
+
+    #[test]
+    fn a_u_turn_across_a_short_median_link_is_told_once() {
+        let m = matched(&median_link(), &[(20.0, 100.0), (195.0, 100.0), (195.0, 114.0), (20.0, 114.0)], &[]);
+        assert_eq!(path(&m), [(1, true), (5, true), (2, true)]);
+        assert_eq!(turns(&m), [None, Some((9, Turn::UTurn)), Some((8, Turn::Straight))]);
+    }
+
+    /// Road 1 east, two remnants of 2 m across the way of travel, and road 2 south from node 7.
+    fn two_remnants() -> Network {
+        let mut net = network(&[
+            two_way(1, 1, 9, &[(0.0, 100.0), (188.0, 100.0)]),
+            two_way(5, 9, 8, &[(196.0, 101.0), (196.0, 99.0)]),
+            two_way(6, 8, 7, &[(202.0, 101.0), (202.0, 99.0)]),
+            two_way(2, 7, 2, &[(208.0, 94.0), (208.0, 0.0)]),
+        ]);
+        for (id, x) in [(9, 192.0), (8, 200.0), (7, 208.0)] {
+            net.junctions.iter_mut().find(|j| j.id == NodeId(id)).unwrap().position = Point::new(x, 100.0);
+        }
+        net
+    }
+
+    #[test]
+    fn short_roads_in_a_row_take_the_direction_of_the_road_after_them() {
+        let m = matched(&two_remnants(), &[(20.0, 100.0), (208.0, 100.0), (208.0, 20.0)], &[]);
+        assert_eq!(path(&m), [(1, true), (5, true), (6, true), (2, true)]);
+        assert_eq!(turns(&m), [None, Some((9, Turn::Right)), Some((8, Turn::Straight)), Some((7, Turn::Straight))]);
+    }
+
+    #[test]
+    fn a_short_road_between_far_junctions_looks_past_a_remnant_beside_it() {
+        // as `long_remnant`, with a second remnant, across the way of travel, at the far junction
+        let mut net = network(&[
+            two_way(1, 1, 9, &[(0.0, 100.0), (180.0, 100.0)]),
+            two_way(5, 9, 8, &[(209.0, 101.0), (209.0, 99.0)]),
+            two_way(6, 8, 7, &[(229.0, 99.0), (229.0, 101.0)]),
+            two_way(2, 7, 2, &[(240.0, 100.0), (400.0, 100.0)]),
+        ]);
+        for (id, x) in [(9, 188.0), (8, 228.0), (7, 232.0)] {
+            net.junctions.iter_mut().find(|j| j.id == NodeId(id)).unwrap().position = Point::new(x, 100.0);
+        }
+        let m = matched(&net, &[(20.0, 100.0), (380.0, 100.0)], &[]);
+        assert_eq!(path(&m), [(1, true), (5, true), (6, true), (2, true)]);
+        assert_eq!(turns(&m), [None, Some((9, Turn::Straight)), Some((8, Turn::Straight)), Some((7, Turn::Straight))]);
+    }
+
+    #[test]
+    fn a_short_road_takes_no_direction_from_beyond_a_gap() {
+        let mut net = network(&[
+            two_way(1, 1, 9, &[(0.0, 100.0), (188.0, 100.0)]),
+            two_way(5, 9, 8, &[(199.0, 101.0), (199.0, 99.0)]),
+            // runs north, and meets neither
+            two_way(2, 6, 2, &[(206.0, 100.0), (206.0, 300.0)]),
+        ]);
+        for (id, x) in [(9, 196.0), (8, 202.0)] {
+            net.junctions.iter_mut().find(|j| j.id == NodeId(id)).unwrap().position = Point::new(x, 100.0);
+        }
+        let m = matched(&net, &[(20.0, 100.0), (202.0, 100.0), (206.0, 120.0), (206.0, 280.0)], &[]);
+        assert_eq!(path(&m), [(1, true), (5, true), (2, true)]);
+        assert_eq!(turns(&m), [None, Some((9, Turn::Straight)), None]);
+    }
+
+    #[test]
+    fn a_road_with_no_line_does_not_panic() {
+        for k in 0..200 {
+            let x = 100.0 + f64::from(k) * 0.137;
+            let mut net = network(&[two_way(1, 1, 9, &[(0.0, 100.0), (90.0, 100.0)]), two_way(5, 9, 8, &[(x, 101.3), (x, 101.3)])]);
+            net.junctions.iter_mut().find(|j| j.id == NodeId(9)).unwrap().position = Point::new(x - 7.0 / 3.0, 100.0);
+            net.junctions.iter_mut().find(|j| j.id == NodeId(8)).unwrap().position = Point::new(x + 11.0 / 7.0, 100.1);
+            assert!(matched(&net, &[(20.0, 100.0), (x + 1.0, 100.0)], &[]).matched, "{x}");
         }
     }
 

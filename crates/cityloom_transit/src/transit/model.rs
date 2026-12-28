@@ -1,0 +1,547 @@
+//! The transit facts of an area's own roads and junctions: the worker's `UnitFacts`, which name streets by their
+//! OpenStreetMap ways and lines, joined to the editor's network, whose roads may be cut pieces or merged streets.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use cityloom_streetsmodel::{Frame, Network, NodeId, Road, RoadId};
+use cityloom_transitmodel::{JunctionFacts, MIN_HEADING_M, Passage, Period, SeasonDates, StopFacts, StreetFacts, TurnKind, UnitFacts};
+
+use crate::shared::area::Bounds;
+
+#[cfg(test)]
+mod tests;
+
+/// Who says what is known of a street or junction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Provider {
+    /// A transit agency's feed.
+    Feed,
+    OpenStreetMap,
+}
+
+/// The feed a fact comes from, as the version that was read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FeedRef {
+    pub feed: String,
+    pub version: String,
+    /// The day it was fetched, `YYYY-MM-DD`.
+    pub date: String,
+}
+
+/// What is known of one road. Forward runs from `edge.from` to `edge.to`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StreetTransit {
+    pub provider: Provider,
+    pub routes: Vec<StreetRoute>,
+    pub travel: Vec<Travel>,
+    pub stops: Vec<StopFact>,
+}
+
+/// How long the road takes to cross one way, in one source's season.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Travel {
+    pub forward: bool,
+    /// In `Period::ALL` order; `None` for a period with no service.
+    pub seconds: [Option<u32>; 6],
+    pub source: FeedRef,
+}
+
+/// A route along a road.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StreetRoute {
+    /// The feed's route id, or the OpenStreetMap relation's id; a route is this and `source`.
+    pub id: String,
+    pub reference: String,
+    pub name: String,
+    pub agency: String,
+    pub forward: bool,
+    pub backward: bool,
+    /// Forward then backward, each in `Period::ALL` order; `None` where there is no timetable.
+    pub buses_per_hour: Option<([f64; 6], [f64; 6])>,
+    /// `None` for OpenStreetMap.
+    pub source: Option<FeedRef>,
+}
+
+/// A stop on a road.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StopFact {
+    pub id: String,
+    pub name: String,
+    /// Whether it is served travelling forward.
+    pub forward: bool,
+    pub lon: f64,
+    pub lat: f64,
+    /// The ids of the routes that serve it here.
+    pub routes: Vec<String>,
+    pub source: FeedRef,
+}
+
+/// What is known of one junction.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JunctionTransit {
+    pub provider: Provider,
+    pub routes: Vec<JunctionRoute>,
+}
+
+/// One way through a junction that a route takes. A route has one for each.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JunctionRoute {
+    pub id: String,
+    /// Empty when unknown.
+    pub reference: String,
+    pub turn: Option<TurnKind>,
+    /// The road it arrives by; `None` for OpenStreetMap, or when the network does not say which.
+    pub from: Option<RoadId>,
+    /// The road it leaves by, likewise.
+    pub to: Option<RoadId>,
+    pub source: Option<FeedRef>,
+}
+
+/// The facts of an area's roads and junctions; those nothing is said of are absent.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AreaTransit {
+    pub streets: BTreeMap<RoadId, StreetTransit>,
+    pub junctions: BTreeMap<NodeId, JunctionTransit>,
+}
+
+/// How far a road's midpoint may be from a stored street that is the same one, in metres.
+const NEAR_M: f64 = 5.0;
+
+/// The length of road that gives its heading at a junction, and the angles, in degrees, under which a turn is straight
+/// and over which it is a U-turn: as the worker's matcher has them.
+const HEADING_M: f64 = 10.0;
+const STRAIGHT_DEGREES: f64 = 30.0;
+const U_TURN_DEGREES: f64 = 150.0;
+
+/// Whether the segment from `a` to `b`, as `[lon, lat]`, has any point in the box.
+fn crosses(a: [f64; 2], b: [f64; 2], within: &Bounds) -> bool {
+    // the part of the segment, from 0 at `a` to 1 at `b`, that is between both pairs of edges
+    let (mut enters, mut leaves) = (0.0_f64, 1.0_f64);
+    for (from, step, low, high) in [(a[0], b[0] - a[0], within.west, within.east), (a[1], b[1] - a[1], within.south, within.north)] {
+        if step == 0.0 {
+            if from < low || from > high {
+                return false;
+            }
+            continue;
+        }
+        let (one, other) = ((low - from) / step, (high - from) / step);
+        enters = enters.max(one.min(other));
+        leaves = leaves.min(one.max(other));
+    }
+    enters <= leaves
+}
+
+/// The facts of the box `within` alone, the server's being of whole tiles: the streets whose line reaches into it, and
+/// the junctions that are one of `network` or that a route takes from or to a way of those streets. Every source stays,
+/// so that a box with no street of a timetable is not taken for one with no timetable.
+pub fn cut(mut facts: UnitFacts, within: &Bounds, network: &Network) -> UnitFacts {
+    facts.streets.retain(|street| {
+        let line = &street.line;
+        // a line of one point is a segment from it to itself
+        line.iter().zip(line.iter().skip(1).chain(line.last())).any(|(&a, &b)| crosses(a, b, within))
+    });
+    let ways: BTreeSet<i64> = facts.streets.iter().flat_map(|street| &street.ways).copied().collect();
+    let nodes: BTreeSet<i64> = network.junctions.iter().flat_map(|junction| junction.provenance.nodes()).map(|node| node.id).collect();
+    facts.junctions.retain(|junction| {
+        nodes.contains(&junction.node) || junction.routes.iter().any(|passage| passage.from_ways.iter().chain(&passage.to_ways).any(|way| ways.contains(way)))
+    });
+    facts
+}
+
+/// Metres east and north of the frame's south-west corner.
+type Xy = (f64, f64);
+
+/// The facts of the roads and junctions of `network`, whose positions are in `frame`, with each source's figures of
+/// its season for `today` (`YYYY-MM-DD`). No facts give nothing.
+pub fn join(network: &Network, frame: &Frame, facts: Option<&UnitFacts>, today: &str) -> AreaTransit {
+    let Some(facts) = facts else { return AreaTransit::default() };
+    let streets = streets(network, frame, facts, today);
+    let junctions = junctions(network, facts, &streets);
+    AreaTransit { streets, junctions }
+}
+
+fn feed_ref(source: &cityloom_transitmodel::Source) -> FeedRef {
+    FeedRef { feed: source.feed.clone(), version: source.version.clone(), date: source.fetched.clone() }
+}
+
+/// A source of the facts, as they refer to it.
+struct Source {
+    feed: FeedRef,
+    /// The index of its season for today; `None` when it has none.
+    season: Option<usize>,
+}
+
+/// The season holding `today`, else the first starting after it, else the last.
+fn season(seasons: &[SeasonDates], today: &str) -> Option<usize> {
+    // the dates are `YYYY-MM-DD`, so they are in order as text
+    let holding = seasons.iter().position(|s| s.start.as_str() <= today && today <= s.end.as_str());
+    let next = || seasons.iter().enumerate().filter(|(_, s)| s.start.as_str() > today).min_by_key(|(_, s)| &s.start).map(|(i, _)| i);
+    holding.or_else(next).or_else(|| seasons.len().checked_sub(1))
+}
+
+fn streets(network: &Network, frame: &Frame, facts: &UnitFacts, today: &str) -> BTreeMap<RoadId, StreetTransit> {
+    let sources: Vec<Source> = facts.sources.iter().map(|s| Source { feed: feed_ref(s), season: season(&s.seasons, today) }).collect();
+    let lines: Vec<Vec<Xy>> = facts.streets.iter().map(|s| s.line.iter().map(|&[lon, lat]| frame.local(lon, lat).into()).collect()).collect();
+    let mut by_way: BTreeMap<i64, Vec<usize>> = BTreeMap::new();
+    for (i, street) in facts.streets.iter().enumerate() {
+        for &way in &street.ways {
+            by_way.entry(way).or_default().push(i);
+        }
+    }
+
+    let taken: Vec<Taken> = network
+        .roads
+        .iter()
+        .filter_map(|road| {
+            let points: Vec<Xy> = road.points.iter().map(|p| (p.x_m(), p.y_m())).collect();
+            let middle = middle(&points)?;
+            let (_, street) = road
+                .provenance
+                .ways()
+                .filter_map(|w| by_way.get(&w.id))
+                .flatten()
+                .filter_map(|&i| Some((nearest(&lines[i], middle)?.distance, i)))
+                .filter(|&(distance, i)| distance <= NEAR_M && runs_along(&points, &lines[i], closed(&facts.streets[i])))
+                .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))?;
+            Some(Taken { road: road.edge.id, points, street })
+        })
+        .collect();
+
+    // a street several roads took, as the pieces of a cut one do, has each of its stops on one of them alone
+    let mut roads_of_street: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (at, t) in taken.iter().enumerate() {
+        roads_of_street.entry(t.street).or_default().push(at);
+    }
+    let mut stops: Vec<Vec<&StopFacts>> = vec![Vec::new(); taken.len()];
+    for (&street, roads) in &roads_of_street {
+        for stop in &facts.streets[street].stops {
+            let at = frame.local(stop.lon, stop.lat).into();
+            let distance = |i: usize| nearest(&taken[i].points, at).map_or(f64::INFINITY, |n| n.distance);
+            if let Some(&road) = roads.iter().min_by(|&&a, &&b| distance(a).total_cmp(&distance(b))) {
+                stops[road].push(stop);
+            }
+        }
+    }
+
+    taken
+        .iter()
+        .zip(stops)
+        .filter_map(|(t, stops)| {
+            let street = &facts.streets[t.street];
+            let turned = runs_against(&t.points, &lines[t.street], closed(street));
+            Some((t.road, transit(street, &stops, &sources, turned)?))
+        })
+        .collect()
+}
+
+/// A road and the stored street it took.
+struct Taken {
+    road: RoadId,
+    points: Vec<Xy>,
+    /// Its index in the facts' streets.
+    street: usize,
+}
+
+fn closed(street: &StreetFacts) -> bool {
+    street.line.first() == street.line.last()
+}
+
+/// What a stored street says of a road, with the `stops` of it that fall to the road, `turned` when the road runs
+/// against its line; none when it says nothing. It is OpenStreetMap's where the street has its routes and no feed's.
+fn transit(street: &StreetFacts, stops: &[&StopFacts], sources: &[Source], turned: bool) -> Option<StreetTransit> {
+    let either = |forward: bool, backward: bool| if turned { (backward, forward) } else { (forward, backward) };
+    let stops: Vec<StopFact> = stops
+        .iter()
+        .filter_map(|s| {
+            Some(StopFact {
+                id: s.id.clone(),
+                name: s.name.clone(),
+                forward: s.forward != turned,
+                lon: s.lon,
+                lat: s.lat,
+                routes: s.routes.clone(),
+                source: sources.get(s.source as usize)?.feed.clone(),
+            })
+        })
+        .collect();
+    if street.routes.is_empty() && !street.osm.is_empty() {
+        let routes = street
+            .osm
+            .iter()
+            .map(|r| {
+                let (forward, backward) = either(r.forward, r.backward);
+                StreetRoute {
+                    id: r.id.to_string(),
+                    reference: r.reference.clone(),
+                    name: r.name.clone(),
+                    agency: r.operator.clone(),
+                    forward,
+                    backward,
+                    buses_per_hour: None,
+                    source: None,
+                }
+            })
+            .collect();
+        return Some(StreetTransit { provider: Provider::OpenStreetMap, routes, travel: Vec::new(), stops });
+    }
+    let routes: Vec<StreetRoute> = street
+        .routes
+        .iter()
+        .filter_map(|r| {
+            let source = sources.get(r.source as usize)?;
+            let per_hour = |departures: &Option<Vec<[u32; 6]>>, season: usize| {
+                let counts = departures.as_ref().and_then(|seasons| seasons.get(season)).copied().unwrap_or_default();
+                std::array::from_fn(|i| Period::ALL[i].buses_per_hour(counts[i]))
+            };
+            let (forward, backward) = either(r.forward.is_some(), r.backward.is_some());
+            let buses_per_hour = source.season.map(|season| {
+                let (one, other) = (per_hour(&r.forward, season), per_hour(&r.backward, season));
+                if turned { (other, one) } else { (one, other) }
+            });
+            Some(StreetRoute {
+                id: r.id.clone(),
+                reference: r.short_name.clone(),
+                name: r.long_name.clone(),
+                agency: r.agency.clone(),
+                forward,
+                backward,
+                buses_per_hour,
+                source: Some(source.feed.clone()),
+            })
+        })
+        .collect();
+    let travel = street
+        .travel
+        .iter()
+        .filter_map(|t| {
+            let source = sources.get(t.source as usize)?;
+            (source.season == Some(t.season as usize)).then(|| Travel { forward: t.forward != turned, seconds: t.seconds, source: source.feed.clone() })
+        })
+        .collect();
+    // a feed may have only stops to say something of: then there are no routes and no travel time
+    if routes.is_empty() && stops.is_empty() {
+        return None;
+    }
+    Some(StreetTransit { provider: Provider::Feed, routes, travel, stops })
+}
+
+/// Where a line is nearest a point.
+struct Nearest {
+    distance: f64,
+    /// How far along the line, in metres.
+    along: f64,
+    /// The direction of the line there, not of unit length; zero for a line of one point.
+    direction: Xy,
+}
+
+fn nearest(line: &[Xy], p: Xy) -> Option<Nearest> {
+    let first = *line.first()?;
+    let mut found = Nearest { distance: (p.0 - first.0).hypot(p.1 - first.1), along: 0.0, direction: (0.0, 0.0) };
+    let mut walked = 0.0;
+    for w in line.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let length = dx.hypot(dy);
+        let t = if length > 0.0 { (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / (length * length)).clamp(0.0, 1.0) } else { 0.0 };
+        let distance = (p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy);
+        // the first segment gives the direction even where the first point is as near
+        if length > 0.0 && (distance < found.distance || found.direction == (0.0, 0.0)) {
+            found = Nearest { distance, along: walked + t * length, direction: (dx, dy) };
+        }
+        walked += length;
+    }
+    Some(found)
+}
+
+fn length(line: &[Xy]) -> f64 {
+    line.windows(2).map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1)).sum()
+}
+
+/// How far along `line` its point nearest `p` is, in metres.
+fn along(line: &[Xy], p: Option<&Xy>) -> f64 {
+    p.and_then(|&p| nearest(line, p)).map_or(0.0, |n| n.along)
+}
+
+/// Whether a road runs along a stored line, not merely ends near it: its two ends are apart along the line by half of
+/// the shorter of the two, at least. A road just past the line's end, or across it, has them at about one place. Round
+/// a closed line the distance between them says nothing, so there any road does.
+fn runs_along(road: &[Xy], line: &[Xy], closed: bool) -> bool {
+    closed || (along(line, road.last()) - along(line, road.first())).abs() >= length(road).min(length(line)) / 2.0
+}
+
+/// The point `metres` along a line, its last point when the line is shorter; none for a line with no points.
+fn point_at(line: impl Iterator<Item = Xy>, metres: f64) -> Option<Xy> {
+    let mut line = line;
+    let mut at = line.next()?;
+    let mut left = metres;
+    for next in line {
+        let length = (next.0 - at.0).hypot(next.1 - at.1);
+        if length >= left && length > 0.0 {
+            let t = left / length;
+            return Some((at.0 + t * (next.0 - at.0), at.1 + t * (next.1 - at.1)));
+        }
+        left -= length;
+        at = next;
+    }
+    Some(at)
+}
+
+/// The point halfway along a line.
+fn middle(line: &[Xy]) -> Option<Xy> {
+    point_at(line.iter().copied(), length(line) / 2.0)
+}
+
+/// Whether a road runs against a stored line it lies along: its two ends come in the other order along it. Round a
+/// closed line that order says nothing, so there the directions of the two at the road's middle do.
+fn runs_against(road: &[Xy], line: &[Xy], closed: bool) -> bool {
+    let (first, last) = (along(line, road.first()), along(line, road.last()));
+    if !closed && first != last {
+        return first > last;
+    }
+    let half = length(road) / 2.0;
+    let before = point_at(road.iter().copied(), half - 0.5);
+    let after = point_at(road.iter().copied(), half + 0.5);
+    let (Some(before), Some(after), Some(there)) = (before, after, middle(road).and_then(|m| nearest(line, m))) else { return false };
+    (after.0 - before.0) * there.direction.0 + (after.1 - before.1) * there.direction.1 < 0.0
+}
+
+/// From the junction `node` a little way out along the road.
+fn heading(road: &Road, node: NodeId) -> Xy {
+    let points = road.points.iter().map(|p| (p.x_m(), p.y_m()));
+    let (end, out) = if road.edge.from == node {
+        (points.clone().next(), point_at(points, HEADING_M))
+    } else {
+        (points.clone().next_back(), point_at(points.rev(), HEADING_M))
+    };
+    match (end, out) {
+        (Some(end), Some(out)) => (out.0 - end.0, out.1 - end.1),
+        _ => (0.0, 0.0),
+    }
+}
+
+/// Whether the road's facts have the route (its id and feed) running towards `node` (`arriving`) or away from it. A
+/// road whose facts have no feed's routes may be either.
+fn carries(road: &Road, streets: &BTreeMap<RoadId, StreetTransit>, node: NodeId, arriving: bool, (id, feed): (&str, &FeedRef)) -> bool {
+    let Some(street) = streets.get(&road.edge.id).filter(|s| s.provider == Provider::Feed && !s.routes.is_empty()) else { return true };
+    let (ends_here, starts_here) = (road.edge.to == node, road.edge.from == node);
+    street.routes.iter().any(|r| {
+        r.id == id
+            && r.source.as_ref() == Some(feed)
+            && if arriving { ends_here && r.forward || starts_here && r.backward } else { starts_here && r.forward || ends_here && r.backward }
+    })
+}
+
+/// The turn from arriving by `from` to leaving by `to`, as the geometry has it.
+fn turn(from: &Road, to: &Road, node: NodeId) -> TurnKind {
+    let (a, b) = (heading(from, node), heading(to, node));
+    let a = (-a.0, -a.1);
+    let degrees = (a.0 * b.1 - a.1 * b.0).atan2(a.0 * b.0 + a.1 * b.1).to_degrees();
+    match degrees {
+        d if d.abs() < STRAIGHT_DEGREES => TurnKind::Straight,
+        d if d.abs() > U_TURN_DEGREES => TurnKind::UTurn,
+        d if d > 0.0 => TurnKind::Left,
+        _ => TurnKind::Right,
+    }
+}
+
+/// The roads of `arms` made from one of `ways` that the route's direction allows; all made from one where it allows none.
+fn candidates<'a>(arms: &[&'a Road], ways: &[i64], carries: impl Fn(&Road) -> bool) -> Vec<&'a Road> {
+    let mut found: Vec<&Road> = arms.iter().copied().filter(|road| ways.iter().any(|&w| road.has_way(w))).collect();
+    if found.iter().any(|road| carries(road)) {
+        found.retain(|road| carries(road));
+    }
+    found
+}
+
+/// The ways through the junction a passage stands for: a pair of roads for each that its turn allows, since the worker
+/// keeps one passage for two that name the same ways, as going straight along one way in both directions does. Where no
+/// pair makes the turn by its lines, those with a road too short for its line to say (`MIN_HEADING_M`), if each road has
+/// one partner among them. Where
+/// no pair makes the turn, one pair with whichever road is certain; only a U-turn leaves by the road it arrived by.
+fn roads_of(
+    arms: &[&Road],
+    streets: &BTreeMap<RoadId, StreetTransit>,
+    node: NodeId,
+    passage: &Passage,
+    feed: &FeedRef,
+) -> Vec<(Option<RoadId>, Option<RoadId>)> {
+    let route = (passage.route.as_str(), feed);
+    let from = candidates(arms, &passage.from_ways, |road| carries(road, streets, node, true, route));
+    let to = candidates(arms, &passage.to_ways, |road| carries(road, streets, node, false, route));
+    let pairs_where = |allowed: &dyn Fn(&Road, &Road) -> bool| -> Vec<(Option<RoadId>, Option<RoadId>)> {
+        from.iter().flat_map(|&f| to.iter().map(move |&t| (f, t))).filter(|&(f, t)| allowed(f, t)).map(|(f, t)| (Some(f.edge.id), Some(t.edge.id))).collect()
+    };
+    let mut pairs = pairs_where(&|f, t| turn(f, t, node) == passage.turn);
+    if pairs.is_empty() {
+        // The matcher takes no direction from an arm too short to give one, so neither can the turn rule out its pair.
+        let short = |road: &Road| road.length_m() < MIN_HEADING_M;
+        pairs = pairs_where(&|f, t| (short(f) || short(t)) && (passage.turn == TurnKind::UTurn || f.edge.id != t.edge.id));
+        // nothing tells two partners of one arm apart
+        if pairs.iter().enumerate().any(|(i, a)| pairs[..i].iter().any(|b| a.0 == b.0 || a.1 == b.1)) {
+            pairs.clear();
+        }
+    }
+    if !pairs.is_empty() {
+        return pairs;
+    }
+    let only = |roads: &[&Road]| if let [road] = roads { Some(road.edge.id) } else { None };
+    let from = only(&from);
+    let to = only(&to).filter(|&to| passage.turn == TurnKind::UTurn || from != Some(to));
+    vec![(from, to)]
+}
+
+fn junctions(network: &Network, facts: &UnitFacts, streets: &BTreeMap<RoadId, StreetTransit>) -> BTreeMap<NodeId, JunctionTransit> {
+    let by_node: BTreeMap<i64, &JunctionFacts> = facts.junctions.iter().map(|j| (j.node, j)).collect();
+    // a passage has no number of its own: the streets' routes say it
+    let references: BTreeMap<(u32, &str), &str> =
+        facts.streets.iter().flat_map(|s| &s.routes).map(|r| ((r.source, r.id.as_str()), r.short_name.as_str())).collect();
+    let mut arms: BTreeMap<NodeId, Vec<&Road>> = BTreeMap::new();
+    for road in &network.roads {
+        arms.entry(road.edge.from).or_default().push(road);
+        if road.edge.to != road.edge.from {
+            arms.entry(road.edge.to).or_default().push(road);
+        }
+    }
+
+    network
+        .junctions
+        .iter()
+        .filter_map(|junction| {
+            // a junction of the network may stand for several OpenStreetMap nodes
+            let stored: Vec<&JunctionFacts> = junction.provenance.nodes().filter_map(|n| by_node.get(&n.id).copied()).collect();
+            let arms = arms.get(&junction.id).map_or(&[][..], Vec::as_slice);
+            let fed = stored.iter().any(|j| !j.routes.is_empty());
+            let mut routes: Vec<JunctionRoute> = Vec::new();
+            let mut add = |route: JunctionRoute| {
+                if !routes.contains(&route) {
+                    routes.push(route);
+                }
+            };
+            for facts_here in stored {
+                if fed {
+                    for passage in &facts_here.routes {
+                        let Some(source) = facts.sources.get(passage.source as usize) else { continue };
+                        let feed = feed_ref(source);
+                        let reference = references.get(&(passage.source, passage.route.as_str())).map_or_else(String::new, |&r| r.to_owned());
+                        for (from, to) in roads_of(arms, streets, junction.id, passage, &feed) {
+                            add(JunctionRoute {
+                                id: passage.route.clone(),
+                                reference: reference.clone(),
+                                turn: Some(passage.turn),
+                                from,
+                                to,
+                                source: Some(feed.clone()),
+                            });
+                        }
+                    }
+                } else {
+                    for route in &facts_here.osm {
+                        add(JunctionRoute { id: route.id.to_string(), reference: route.reference.clone(), turn: None, from: None, to: None, source: None });
+                    }
+                }
+            }
+            let provider = if fed { Provider::Feed } else { Provider::OpenStreetMap };
+            (!routes.is_empty()).then_some((junction.id, JunctionTransit { provider, routes }))
+        })
+        .collect()
+}

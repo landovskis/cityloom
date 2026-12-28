@@ -93,7 +93,7 @@ Le site fonctionne sur Railway en deux services à côté d’une base de donné
 le travailleur, `cityloom_worker`. Le navigateur exécute les pages et les deux modules WebAssembly; le serveur les envoie
 et conserve les comptes, le travail stocké et les aménagements partagés. Le travailleur ne sert rien : il exécute les
 tâches de fond, soit la récupération hebdomadaire des flux de transport en commun du Québec et le chargement de leurs horaires d’autobus (avec une
-`TRANSITLAND_API_KEY`) et les purges quotidiennes des sessions et des partages expirés. Il n’a aucune clé de
+`TRANSITLAND_API_KEY`), le calcul de ce que ces horaires disent des rues, et les purges quotidiennes des sessions et des partages expirés. Il n’a aucune clé de
 chiffrement. Les deux mettent la base de données au schéma courant à leur démarrage.
 
 ```mermaid
@@ -159,17 +159,23 @@ flowchart LR
   `places/` et exécute `./cityloom_api` avec `WEB_ROOT=/app/web`, `CITYLOOM_PLACES=/app/places` et
   `CACHE_CONTROL=no-cache`, sur le port que Railway donne dans `PORT`.
 - L’image du travailleur, `deploy/worker.Dockerfile`, a la même base avec `cityloom_worker` seul. Il lui faut
-  `DATABASE_URL`, et `TRANSITLAND_API_KEY` pour les flux de transport en commun; elle n’a ni adresse ni port.
+  `DATABASE_URL`, `TRANSITLAND_API_KEY` pour les flux de transport en commun et `SITE_URL` (l’adresse du site, où il lit
+  les tuiles des métropoles) pour les renseignements sur le transport en commun; elle n’a ni adresse ni port.
   `deploy/worker.railway.json` fait redémarrer le service par Railway chaque fois qu’il s’arrête.
 - Les routes du serveur sont `/auth/{provider}/start`, `/auth/{provider}/callback` et `/auth/signout`; `/api/me`,
   `/api/providers` et `/api/me/storage`; `/api/work` (`GET`, `PUT`, `DELETE`); `/api/share` (`POST`, `GET`,
-  `DELETE`); et `/api/area` (`POST`). Toute autre adresse est le site statique. Les scripts, les styles et le WebAssembly sont envoyés sous
+  `DELETE`); `/api/area` (`POST`) et `/api/transit` (`POST`). Toute autre adresse est le site statique. Les scripts, les styles et le WebAssembly sont envoyés sous
   `/v/<build>/`, où `<build>` est un hachage de leur contenu que calcule le serveur.
 - `/api/area` fournit les rues d’un lieu, et n’importe qui peut les demander sans se connecter. Ses protections sont la
   vérification de l’origine et une limite de débit par adresse (`AREA_RATE_PERIOD_SECS`, 2 par défaut, et
   `AREA_RATE_BURST`, 20 par défaut). Un nouveau lieu est importé du dossier que nomme `CITYLOOM_PLACES`
   (`places.json` et `cuts/`, comme les fabrique `just places`) et conservé dans Postgres; sans la variable, seuls les
   lieux conservés sont fournis. Un dossier défini et illisible arrête le serveur.
+- `/api/transit` fournit les renseignements sur le transport en commun que le travailleur a conservés pour les tuiles
+  d’une métropole ou pour un lieu créé à la demande, et n’importe qui peut les demander sans se connecter. Une position
+  est envoyée dans le corps de la requête, jamais dans l’adresse, et n’est pas journalisée. Ses protections sont la
+  vérification de l’origine et une limite de débit par adresse (`TRANSIT_RATE_PERIOD_SECS`, 2 par défaut, et
+  `TRANSIT_RATE_BURST`, 20 par défaut).
 - Les quatre fournisseurs sont OpenStreetMap, Google, Microsoft et Apple (`osm`, `google`, `microsoft`, `apple`), tous
   par un seul client OpenID Connect.
 - Postgres contient les tables `users`, `identities`, `sessions`, `work`, `shares` et `areas`

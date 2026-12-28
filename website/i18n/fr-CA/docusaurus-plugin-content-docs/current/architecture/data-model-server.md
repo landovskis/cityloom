@@ -6,7 +6,7 @@ sidebar_label: "Modèle de données : serveur"
 # Modèle de données : la base de données du serveur
 
 Cette page décrit le schéma Postgres que partagent le serveur (`cityloom_api`) et le travailleur (`cityloom_worker`),
-tel que le laissent les migrations `0001` à `0011` (`crates/cityloom_store/migrations/`). Les deux les exécutent au
+tel que le laissent les migrations `0001` à `0012` (`crates/cityloom_store/migrations/`). Les deux les exécutent au
 démarrage, un à la fois grâce à un verrou de la base de données. Les chemins ci-dessous sont relatifs à
 `crates/cityloom_store/`, sauf s’ils nomment une autre caisse. L’endroit où ils fonctionnent avec la base de données est
 décrit dans [Fonctionnement de CityLoom](./runtime.md); ce que garde le navigateur, dans
@@ -14,7 +14,8 @@ décrit dans [Fonctionnement de CityLoom](./runtime.md); ce que garde le navigat
 
 ## Les tables
 
-La base de données compte vingt tables. Ni `users`, ni `areas`, ni `transit_feed_versions` ne renvoient à une autre
+La base de données compte vingt et une tables. Ni `users`, ni `areas`, ni `transit_feed_versions`, ni `transit_facts`
+ne renvoient à une autre
 table. `identities`, `sessions`, `work` et `shares` renvoient à `users`, par la clé étrangère
 `user_id references users (id) on delete cascade` : une suppression en cascade. Les treize autres, l’horaire de transport
 en commun, renvoient à `transit_feed_versions` par `version_id`, aussi avec `on delete cascade`; elles sont dessinées
@@ -80,6 +81,13 @@ erDiagram
     integer importer
     timestamptz created_at
   }
+  transit_facts {
+    text area PK
+    text tile PK
+    text stamp
+    bytea facts "JSON compressé (gzip)"
+    timestamptz made_at
+  }
   transit_feed_versions {
     uuid id PK
     text feed_id "identifiant de flux Transitland"
@@ -142,7 +150,8 @@ Des migrations ultérieures ont modifié les tables de migrations antérieures 
 - `0008_work_standards_kind.sql` supprime et ajoute de nouveau `work_kind_check`, en y ajoutant le genre `standards`.
 
 `0009_areas.sql` crée `areas`, `0010_transit_feeds.sql` crée `transit_feed_versions` et `0011_transit_schedule.sql` crée
-les treize tables de l’horaire de transport en commun; aucune ne modifie une table antérieure.
+les treize tables de l’horaire de transport en commun, et `0012_transit_facts.sql` crée `transit_facts`; aucune des
+quatre ne modifie une table antérieure.
 
 ## Clés et secrets
 
@@ -168,7 +177,7 @@ une autre table la refuse. Les données associées de la clé de données elle-m
 ## Comment chaque colonne est conservée
 
 « Scellé » veut dire chiffré en AES-256-GCM sous la clé de données de la personne, sauf si la ligne dit autre chose.
-L’identifiant de ligne des données associées est donné pour chacune. Rien dans `areas`, dans `transit_feed_versions` ni dans les tables de l’horaire n’est scellé : ce sont des données
+L’identifiant de ligne des données associées est donné pour chacune. Rien dans `areas`, dans `transit_feed_versions`, dans `transit_facts` ni dans les tables de l’horaire n’est scellé : ce sont des données
 publiques, qui ne contiennent rien qui appartienne à une personne.
 
 | Table                     | Colonne                  | Conservée comme                                                                                    | Pourquoi                                                                                                                                                                                                                  |
@@ -292,6 +301,11 @@ publiques, qui ne contiennent rien qui appartienne à une personne.
 | `transit_pattern_service` | `period`                 | En clair                                                                                           | Le nom de la plage horaire, comme `weekday_midday`.                                                                                                                                                                       |
 | `transit_pattern_service` | `trips`                  | En clair                                                                                           | Les départs du premier arrêt pendant la plage horaire, à la date retenue pour la saison.                                                                                                                                  |
 | `transit_pattern_service` | `buses_per_hour`         | En clair                                                                                           | `trips` divisé par le nombre d’heures de la plage.                                                                                                                                                                        |
+| `transit_facts`           | `area`                   | En clair                                                                                           | L’identifiant d’une métropole, ou `at:<lat_e4>,<lon_e4>` pour un lieu conservé : avec `tile`, l’unité.                                                                                                                    |
+| `transit_facts`           | `tile`                   | En clair                                                                                           | `<x>_<y>`, la tuile d’une métropole, ou la date des données d’un lieu conservé.                                                                                                                                           |
+| `transit_facts`           | `stamp`                  | En clair                                                                                           | Elle change quand les renseignements changent.                                                                                                                                                                            |
+| `transit_facts`           | `facts`                  | En clair, JSON `UnitFacts` compressé (gzip)                                                        | Ce que les horaires disent des rues et des jonctions de l’unité.                                                                                                                                                          |
+| `transit_facts`           | `made_at`                | En clair                                                                                           | Le moment où les renseignements ont été conservés la dernière fois.                                                                                                                                                       |
 
 Le commentaire de la table `work` donne la raison de ses colonnes en clair : le serveur fait la correspondance et trie
 sur elles, et elles ne disent rien de la personne à elles seules.
@@ -428,6 +442,20 @@ erDiagram
   transit_feed_versions ||--o{ transit_pattern_service : "lue en"
 ```
 
+## Les renseignements sur le transport en commun
+
+Une ligne de `transit_facts` conserve ce que les horaires de transport en commun disent des rues et des jonctions d’une
+unité (`src/facts.rs`, `src/db/facts.rs`) : la tuile d’une métropole, ou un lieu de `areas`, dont `area` est
+`at:<lat_e4>,<lon_e4>` et dont `tile` est la date des données. Leur calcul, leur transmission et leur rattachement sont décrits sous
+[Les renseignements sur le transport en commun](./transit-facts.md). Conserver de nouveau les renseignements d’une unité les
+remplace. Ils ne sont tirés que de données publiques et ne renvoient à aucune autre table : la purge d’un flux les
+laisse.
+
+Le travailleur les écrit (`crates/cityloom_worker/src/facts.rs`) : après chaque passage hebdomadaire sur les flux, les
+tuiles des régions métropolitaines du Québec, lues sur le site, et chaque lieu conservé; puis, toutes les heures, les
+lieux qui n’ont pas encore de ligne. Une unité dont la `stamp` ne changerait pas n’est pas recalculée. Une tuile dont les
+horaires et les trajets d’autobus d’OpenStreetMap ne disent rien n’a pas de ligne; un lieu en a toujours une.
+
 ## Liens de partage
 
 Un lien de partage porte un jeton : 32 octets aléatoires en base64url. Le serveur ne conserve jamais le jeton et ne le
@@ -457,7 +485,7 @@ comptés pendant que la ligne du compte est verrouillée, sur des index que les 
 **Supprimer un compte** supprime sa ligne de `users` (`src/db.rs`, `delete_user`). Les clés étrangères retirent le
 reste aussitôt : chaque ligne de `identities`, `sessions`, `work` et `shares` du compte, les marqueurs de ses partages
 compris. Un lien vers l’un de ses partages répond alors `404 not-found`, comme un lien qui n’a jamais existé. Les
-lignes de `areas`, de `transit_feed_versions` et des tables de l’horaire restent : elles ne sont à aucun compte.
+lignes de `areas`, de `transit_feed_versions`, de `transit_facts` et des tables de l’horaire restent : elles ne sont à aucun compte.
 
 **Désactiver le stockage sur le serveur** (`set_storage`, dans une seule transaction) enregistre le choix, supprime
 chaque ligne de `work` du compte et remet `work_rev` et `work_floor` à 0. Le compte, ses identités, ses sessions et ses

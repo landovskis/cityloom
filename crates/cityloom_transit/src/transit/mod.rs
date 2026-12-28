@@ -1,8 +1,19 @@
-//! The transit page: a plugin of the transit category. It declares its map page, and holds that page's words.
+//! The transit plugin, of the transit category: it declares its map page and holds that page's words. And which buses
+//! use the streets and junctions of a project's area, how often and since when.
+
+pub mod model;
+mod store;
+mod vm;
+
+#[cfg(test)]
+mod tests;
+
+pub use store::TRANSIT_KEY;
+pub use vm::TransitVm;
 
 use cityloom_plugin::{Category, MapTools, Page, Plugin, Words};
 
-/// What the transit page says, in both languages.
+/// What the slice says, in both languages.
 pub const RESOURCES: Words = Words { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
 
 /// The transit plugin, as the composition root lists it.

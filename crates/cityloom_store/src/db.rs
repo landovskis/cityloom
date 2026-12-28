@@ -14,6 +14,7 @@ use crate::crypto::{self, Key, LookupKey, MasterKeys};
 
 mod area;
 mod copy;
+mod facts;
 mod jobs;
 pub mod rotate;
 mod share;
