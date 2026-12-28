@@ -117,14 +117,15 @@ fn route_name(name: &str, agency: &str) -> String {
 }
 
 fn stops_table(routes: &[RouteStops], i18n: &I18n) -> Block {
-    let change = |before: usize, after: usize| i18n.tr_now("net-stops-change", &Args::new().num("before", before as i64).num("after", after as i64));
+    let change = |before: String, after: usize| i18n.tr_now("net-stops-change", &Args::new().str("before", before).num("after", after as i64));
     let row = |r: &RouteStops| {
+        let judged = |v: usize| if r.before.judged() { v.to_string() } else { i18n.tr_now("net-stops-unjudged", &Args::new()) };
         vec![
             route_name(&r.name, &r.agency),
             r.after.stops.to_string(),
-            change(r.before.no_shelter, r.after.no_shelter),
-            change(r.before.short_or_narrow, r.after.short_or_narrow),
-            change(r.before.unmatched, r.after.unmatched),
+            change(judged(r.before.no_shelter), r.after.no_shelter),
+            change(judged(r.before.short_or_narrow), r.after.short_or_narrow),
+            change(r.before.unmatched.to_string(), r.after.unmatched),
         ]
     };
     Block::Table {
@@ -281,6 +282,20 @@ mod tests {
 
     fn tables(blocks: &[Block]) -> Vec<(&String, &Vec<String>, &Vec<Vec<String>>)> {
         blocks.iter().filter_map(|b| if let Block::Table { caption, head, rows } = b { Some((caption, head, rows)) } else { None }).collect()
+    }
+
+    #[test]
+    fn a_route_with_no_cityloom_stop_as_imported_has_no_before_for_its_shelters_and_boarding_areas() {
+        use crate::map::model::network::{RouteStops, StopTally};
+        let route = RouteStops {
+            name: "12".into(),
+            agency: "STM".into(),
+            before: StopTally { stops: 1, unmatched: 1, ..StopTally::default() },
+            after: StopTally { stops: 1, ..StopTally::default() },
+            stops: Vec::new(),
+        };
+        let Block::Table { rows, .. } = stops_table(&[route], &en()) else { panic!("a table") };
+        assert_eq!(rows[0][2..], ["Before not known, After 0", "Before not known, After 0", "Before 1, After 0"]);
     }
 
     #[test]

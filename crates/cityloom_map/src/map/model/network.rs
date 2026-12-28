@@ -583,6 +583,13 @@ fn line_stop(street: u32, name: &str, matched: Option<&StopRead>) -> LineStop {
     }
 }
 
+impl StopTally {
+    /// Whether any stop had a CityLoom stop, so that there was a shelter and a boarding area to judge.
+    pub fn judged(&self) -> bool {
+        self.unmatched < self.stops
+    }
+}
+
 /// The stops of one line as `of` gives each street's CityLoom stops: the timetable's where it has some, else the
 /// CityLoom stops the route passes.
 fn stops_of(ctx: &Ctx, line: &Line, of: impl Fn(&StreetRead) -> &[StopRead]) -> Vec<LineStop> {
