@@ -141,7 +141,9 @@ The facts are handed over late, and the layer appears when they come. It is the 
   first: eight of them, then how many more there are. Pressing one shows the street.
 - **A street's details** list its routes, on or off the layer, each with its buses per hour in the period, its agency
   and the day its feed was fetched. Routes that only OpenStreetMap knows are listed once for each number (or name, where
-  there is none) and agency, though OpenStreetMap often maps each direction and variant apart.
+  there is none) and agency, though OpenStreetMap often maps each direction and variant apart. Before the routes,
+  **All routes** gives the street's total in the period, the sum that sets its band, or **No bus in this period**. No
+  total is given where no route has a timetable, nor where those that do run no bus and another's frequency is unknown.
 
 ## Known limits
 

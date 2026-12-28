@@ -163,7 +163,10 @@ apparaît à leur arrivée. Elle est la même sur les trois pages de carte, Rues
 - **Les détails d’une rue** énumèrent ses lignes, que la couche soit affichée ou non, chacune avec son nombre d’autobus
   par heure pendant la plage, son agence et le jour où son flux a été obtenu. Les trajets que seul OpenStreetMap connaît
   sont énumérés une fois par numéro (ou par nom, à défaut) et par agence, même si OpenStreetMap indique souvent chaque
-  sens et chaque variante à part.
+  sens et chaque variante à part. Avant les lignes, **Toutes les lignes** donne le total de la rue pendant la plage,
+  soit la somme qui fixe sa tranche, ou **Aucun autobus pendant cette plage horaire**. Aucun total n’est donné si aucune
+  ligne n’a d’horaire, ni si celles qui en ont un ne font passer aucun autobus et que la fréquence d’une autre est
+  inconnue.
 
 ## Limites connues
 

@@ -530,6 +530,7 @@ map-transit-from20 = 20 and over
 map-transit-unknown = Frequency unknown
 map-transit-streets = Streets by buses per hour
 map-transit-routes = Bus routes
+map-transit-total = All routes
 map-transit-per-hour = { $n } buses per hour
 map-transit-no-bus = No bus in this period
 map-transit-no-number = Route with no number

@@ -1104,13 +1104,13 @@ ci-dessus.
 | `crates/cityloom_city/src/city/ids.rs`         | Modèle                |             2 |
 | `crates/cityloom_editor/src/lib.rs`            | Modèle                |             4 |
 | `crates/cityloom_map/src/map/model/transit.rs` | Modèle                |             6 |
-| `crates/cityloom_map/src/map/view/tests.rs`    | Composant             |             9 |
+| `crates/cityloom_map/src/map/view/tests.rs`    | Composant             |            11 |
 | `crates/cityloom_map/src/map/vm/overlay.rs`    | Modèle de vue         |             2 |
 | `crates/cityloom_map/src/map/vm/style.rs`      | Modèle de vue         |             4 |
-| `crates/cityloom_map/src/map/vm/transit.rs`    | Modèle de vue         |            12 |
+| `crates/cityloom_map/src/map/vm/transit.rs`    | Modèle de vue         |            13 |
 | `crates/cityloom_shared/src/shared/ports.rs`   | Modèle                |             1 |
 | `crates/cityloom_shared/src/shared/time.rs`    | Modèle                |             2 |
 | `crates/cityloom_transit/src/transit/tests.rs` | Composant             |             1 |
 | `tests/e2e/tests/map.spec.ts`                  | Niveau de l’interface |             8 |
 
-Cela fait 43 tests Rust (modèle 15, modèle de vue 18, composant 10) et 8 tests Playwright.
+Cela fait 46 tests Rust (modèle 15, modèle de vue 19, composant 12) et 8 tests Playwright.

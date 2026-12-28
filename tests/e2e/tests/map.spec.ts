@@ -1658,6 +1658,7 @@ test.describe("the Transit layer (CLM-142)", () => {
     );
     await expect(page.getByRole("heading", { name: "Bus routes" })).toBeVisible();
     await expect(page.locator("#map-place")).toContainText("Weekdays, 9 a.m. to 3 p.m.");
+    await expect(page.locator(".map-place-transit-total")).toHaveText("All routes 2.0 buses per hour");
     await expect(page.locator(".map-place-transit li")).toHaveText(
       /^24\s*2\.0 buses per hour\s*Test Transit, data fetched on December 1, 2026$/,
     );

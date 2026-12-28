@@ -7,7 +7,7 @@ use leptos::prelude::*;
 use serde_json::{Value, json};
 
 use crate::map::model::network::{Place, PlaceKind};
-use crate::map::model::transit::{Band, Line, MapRoute, line};
+use crate::map::model::transit::{Band, Line, MapRoute, MapStreet, buses, line};
 use crate::map::vm::{Hot, MapVm, NetworkPlace, parse_hot, style};
 use crate::shared::i18n::{Args, Locale};
 use crate::shared::keys::MAP_TRANSIT_KEY;
@@ -63,6 +63,9 @@ pub struct TransitGroup {
 pub struct PickedTransit {
     /// The period the figures are of; `None` where no route has a timetable.
     pub period: Option<String>,
+    /// All routes' buses per hour, or that no bus runs; `None` where no route has a timetable, or where none with
+    /// one runs and another's frequency is unknown.
+    pub total: Option<String>,
     pub routes: Vec<PickedRoute>,
 }
 
@@ -232,15 +235,30 @@ impl MapVm {
         let timetabled = street.routes.iter().any(|r| r.buses_per_hour.is_some());
         Some(PickedTransit {
             period: timetabled.then(|| self.word(PERIOD_KEYS[period])),
+            total: self.picked_total(&street, period, locale),
             routes: street.routes.iter().map(|r| self.picked_route(r, period, locale)).collect(),
         })
+    }
+
+    /// A timetable's buses per hour in words.
+    fn buses_figure(&self, buses: f64, locale: Locale) -> String {
+        if buses > 0.0 { self.i18n.tr("map-transit-per-hour", &Args::new().str("n", per_hour(buses, locale))) } else { self.word("map-transit-no-bus") }
+    }
+
+    /// `PickedTransit::total`, of the sum that sets the street's band.
+    fn picked_total(&self, street: &MapStreet, period: usize, locale: Locale) -> Option<String> {
+        let timetabled = street.routes.iter().filter(|r| r.buses_per_hour.is_some()).count();
+        if timetabled == 0 {
+            return None;
+        }
+        let sum = buses(street, period);
+        (sum > 0.0 || timetabled == street.routes.len()).then(|| self.buses_figure(sum, locale))
     }
 
     fn picked_route(&self, route: &MapRoute, period: usize, locale: Locale) -> PickedRoute {
         let figure = match route.buses_per_hour.map(|figures| figures[period]) {
             None => self.word("map-transit-unknown"),
-            Some(buses) if buses > 0.0 => self.i18n.tr("map-transit-per-hour", &Args::new().str("n", per_hour(buses, locale))),
-            Some(_) => self.word("map-transit-no-bus"),
+            Some(buses) => self.buses_figure(buses, locale),
         };
         let fetched = route.fetched.as_deref().and_then(|date| day_text(&self.i18n, date));
         let agency = (!route.agency.is_empty()).then(|| route.agency.clone());
@@ -369,6 +387,20 @@ mod tests {
         assert!(available.get() && on.get());
         assert_eq!(lines.get(), vec![(street, Line::Band(Band::From10))]);
         assert_eq!(list.get(), vec![(Line::Band(Band::From10), vec![street])]);
+    }
+
+    #[test]
+    fn a_street_s_total_comes_with_late_facts() {
+        let vm = over(Rc::new(MemoryStorage::default()));
+        let street = uids(&vm)[0];
+        vm.pick(Some(&format!("s-{street}")));
+        let owner = Owner::new();
+        owner.set();
+        let v = StoredValue::new_local(vm.clone());
+        let total = Memo::new(move |_| v.with_value(|vm| vm.picked_transit().and_then(|t| t.total)));
+        assert_eq!(total.get(), None);
+        hand_facts(&vm, true);
+        assert_eq!(total.get().as_deref(), Some("12.0 buses per hour"));
     }
 
     #[test]

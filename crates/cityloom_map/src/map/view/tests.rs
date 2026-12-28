@@ -2862,7 +2862,67 @@ fn a_street_s_details_say_its_routes_agency_and_date() {
 
         vm.set_transit_period(1);
         let h = place_pane(&vm);
-        assert_eq!(count(&h, none), 2, "the figures are the chosen period's: {h}");
+        let rows = &h[h.find("<ul class=\"map-place-transit\"").expect("the routes")..];
+        assert_eq!(count(rows, none), 2, "the figures are the chosen period's: {h}");
+    }
+}
+
+/// The street's total in the details, where one is said.
+fn total_of(html: &str) -> Option<&str> {
+    let at = html.find("class=\"map-place-transit-total\"")?;
+    Some(&html[at..at + html[at..].find("</p>").unwrap()])
+}
+
+#[test]
+fn a_street_s_details_say_its_total_before_its_routes() {
+    for (locale, label, weekday, midday, none) in [
+        (Locale::En, "All routes", "20.0 buses per hour", "3.5 buses per hour", "No bus in this period"),
+        (Locale::FrCa, "Toutes les lignes", "20,0 autobus par heure", "3,5 autobus par heure", "Aucun autobus pendant cette plage horaire"),
+    ] {
+        let (vm, _) = map_vm_in(locale);
+        let street = uids(&vm)[0];
+        vm.pick(Some(&format!("s-{street}")));
+        // the sum that sets the band: six departures of thirds, just under 20 as floats
+        let mut routes: Vec<MapRoute> = [19, 17, 17, 7].iter().enumerate().map(|(i, &d)| feed_route(&i.to_string(), f64::from(d) / 3.0)).collect();
+        routes[0].buses_per_hour = Some([19.0 / 3.0, 3.5, 0.0, 0.0, 0.0, 0.0]);
+        hand_buses(&vm, true, vec![(street, MapStreet { routes, openstreetmap: false })]);
+        let h = place_pane(&vm);
+        let total = total_of(&h).unwrap_or_else(|| panic!("no total: {h}"));
+        assert!(total.contains(&format!("<b>{label}</b> <span>{weekday}</span>")), "{total}");
+        assert!(h.find("map-place-transit-total").unwrap() < h.find("<ul class=\"map-place-transit\"").unwrap(), "read before the routes: {h}");
+
+        vm.set_transit_period(1);
+        let h = place_pane(&vm);
+        assert!(total_of(&h).is_some_and(|t| t.contains(midday)), "the chosen period's: {h}");
+
+        vm.set_transit_period(2);
+        let h = place_pane(&vm);
+        assert!(total_of(&h).is_some_and(|t| t.contains(&format!("<span>{none}</span>"))), "{h}");
+    }
+}
+
+#[test]
+fn no_total_is_said_where_it_would_say_more_than_the_routes_do() {
+    for locale in [Locale::En, Locale::FrCa] {
+        let (vm, _) = map_vm_in(locale);
+        let street = uids(&vm)[0];
+        vm.pick(Some(&format!("s-{street}")));
+        // only OpenStreetMap's routes
+        hand_buses(&vm, true, vec![(street, MapStreet { routes: vec![mapped_route("2", "Operator")], openstreetmap: true })]);
+        assert_eq!(total_of(&place_pane(&vm)), None);
+
+        // no bus among the routes with a timetable, and one whose frequency is unknown
+        let routes = vec![feed_route("24", 0.0), mapped_route("2", "Operator")];
+        hand_buses(&vm, true, vec![(street, MapStreet { routes, openstreetmap: false })]);
+        let h = place_pane(&vm);
+        assert!(h.contains("map-place-transit"), "{h}");
+        assert_eq!(total_of(&h), None, "{h}");
+
+        // with buses, it is the sum that sets the band
+        let routes = vec![feed_route("24", 6.0), mapped_route("2", "Operator")];
+        hand_buses(&vm, true, vec![(street, MapStreet { routes, openstreetmap: false })]);
+        let h = place_pane(&vm);
+        assert!(total_of(&h).is_some_and(|t| t.contains('6')), "{h}");
     }
 }
 

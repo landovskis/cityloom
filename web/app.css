@@ -2246,6 +2246,10 @@ body.map-page {
   gap: 0 14px;
   padding: 0 8px;
 }
+.map-place-transit-total {
+  margin: 4px 0;
+  padding: 0 8px;
+}
 .map-place-transit {
   padding: 0 8px;
 }

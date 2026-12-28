@@ -322,6 +322,17 @@ fn picked_transit(vm: Bound<MapVm>) -> impl IntoView {
             view! {
                 <Section id="map-place-transit" heading=heading>
                     {transit.period.map(|p| view! { <p class="hint">{p}</p> })}
+                    {transit
+                        .total
+                        .map(|total| {
+                            view! {
+                                <p class="map-place-transit-total">
+                                    <b>{move || vm.with(|v| v.word("map-transit-total"))}</b>
+                                    " "
+                                    <span>{total}</span>
+                                </p>
+                            }
+                        })}
                     <ul class="map-place-transit">{routes}</ul>
                 </Section>
             }

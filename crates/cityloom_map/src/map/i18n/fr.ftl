@@ -524,6 +524,7 @@ map-transit-from20 = 20 et plus
 map-transit-unknown = Fréquence inconnue
 map-transit-streets = Rues selon le nombre d’autobus par heure
 map-transit-routes = Lignes d’autobus
+map-transit-total = Toutes les lignes
 map-transit-per-hour = { $n } autobus par heure
 map-transit-no-bus = Aucun autobus pendant cette plage horaire
 map-transit-no-number = Ligne sans numéro
