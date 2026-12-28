@@ -267,6 +267,7 @@ flowchart LR
     slices["the slices' 15 crates"]
     shared[cityloom_shared]
     plugin[cityloom_plugin]
+    i18n[cityloom_i18n]
     pdf[cityloom_report_pdf]
   end
   ui[cityloom_ui]
@@ -290,6 +291,8 @@ flowchart LR
   editor --> plugin
   slices --> plugin
   shared --> plugin
+  shared --> i18n
+  i18n --> plugin
   shared --> model
   shared --> report
 
