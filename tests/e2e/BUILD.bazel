@@ -3,6 +3,7 @@ load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@npm//:defs.bzl", "npm_link_all_packages")
 load("@npm//tests/e2e:@playwright/test/package_json.bzl", playwright_bin = "bin")
 load("@npm//tests/e2e:prettier/package_json.bzl", prettier_bin = "bin")
+load("//bazel:browser_test.bzl", "browser_test")
 
 npm_link_all_packages(name = "node_modules")
 
@@ -62,6 +63,37 @@ filegroup(
         "fixtures/*.osm.pbf",
     ]),
     visibility = ["//visibility:public"],
+)
+
+# The browser tiers (tiers.json), e.g. `bazel test --config=erase //tests/e2e:ui`; `--test_arg` goes to Playwright.
+browser_test(
+    name = "ui",
+    tier = "ui",
+)
+
+# The real server over the caller's Postgres: `DATABASE_URL=... bazel test --config=erase //tests/e2e:integration`.
+browser_test(
+    name = "integration",
+    env_inherit = ["DATABASE_URL"],
+    tier = "integration",
+)
+
+# The server unpacking the built archive and serving from it.
+browser_test(
+    name = "e2e",
+    data = [":archive"],
+    env = {
+        "E2E_ARCHIVE": "1",
+        "CITYLOOM_E2E_ARCHIVE": "$(rootpath :archive)",
+    },
+    tier = "e2e",
+)
+
+js_test(
+    name = "bazel_run_test",
+    size = "small",
+    data = ["bazel-run.mjs"],
+    entry_point = "bazel-run.test.mjs",
 )
 
 js_test(

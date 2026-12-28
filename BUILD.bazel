@@ -1,6 +1,7 @@
 # The workspace's root package. web/, cities/ and regions/ get no BUILD.bazel of their own, because the deploy reads
 # those folders and copies web/ whole: their file groups belong here.
 
+load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@npm//:defs.bzl", "npm_link_all_packages")
 load("//bazel:site.bzl", "site")
 
@@ -11,8 +12,6 @@ exports_files([
     "rustfmt.toml",
     # //:site compresses with it (bazel/site.bzl)
     "scripts/precompress.mjs",
-    # a browser spec reads the version the pages show
-    "version.bzl",
 ])
 
 # The pages as the deploy copies them, less what a build makes or fetches.
@@ -76,4 +75,11 @@ site(
     pages = [":web_pages"],
     tags = ["manual"],
     visibility = ["//visibility:public"],
+)
+
+# A browser spec reads the version the pages show.
+js_library(
+    name = "version_for_e2e",
+    srcs = ["version.bzl"],
+    visibility = ["//tests/e2e:__pkg__"],
 )
