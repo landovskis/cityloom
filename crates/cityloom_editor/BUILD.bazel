@@ -28,6 +28,7 @@ cityloom_library(
     crates = _CRATES,
     deps = [
         "//crates/cityloom_junction:lib",
+        "//crates/cityloom_cycling:lib",
         "//crates/cityloom_city:lib",
         "//crates/cityloom_restriction:lib",
         "//crates/cityloom_presentation:lib",
@@ -58,6 +59,7 @@ cityloom_library(
     crates = _CRATES,
     deps = [
         "//crates/cityloom_junction:web",
+        "//crates/cityloom_cycling:web",
         "//crates/cityloom_city:web",
         "//crates/cityloom_restriction:web",
         "//crates/cityloom_presentation:web",
@@ -112,6 +114,7 @@ cityloom_unit_test(
         "//:cities",
         "//:web_pages",
         "//crates/cityloom_junction:guard_inputs",
+        "//crates/cityloom_cycling:guard_inputs",
         "//crates/cityloom_city:guard_inputs",
         "//crates/cityloom_restriction:guard_inputs",
         "//crates/cityloom_presentation:guard_inputs",
@@ -124,6 +127,7 @@ cityloom_unit_test(
         "//crates/cityloom_account:guard_inputs",
         "//crates/cityloom_map:guard_inputs",
         "//crates/cityloom_junction:sources",
+        "//crates/cityloom_cycling:sources",
         "//crates/cityloom_city:sources",
         "//crates/cityloom_restriction:sources",
         "//crates/cityloom_presentation:sources",

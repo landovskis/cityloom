@@ -176,6 +176,8 @@ const OPENERS: { name: string; open: (page: Page) => Promise<unknown>; ready?: (
     ready: (page) => expect(page.locator("#hero-facts-slot .hero-facts")).toBeVisible(),
   },
   { name: "map", open: (page) => page.goto("/map.html"), ready: mapReady },
+  { name: "transit", open: (page) => page.goto("/transit.html"), ready: mapReady },
+  { name: "cycling", open: (page) => page.goto("/cycling.html"), ready: mapReady },
   { name: "street", open: (page) => openStreet(page) },
   { name: "junction", open: (page) => openJunction(page) },
 ];
@@ -229,6 +231,17 @@ test("the map page can be read in French and the choice is kept", async ({ page 
   await mapReady(page);
   await expect(page.locator("html")).toHaveAttribute("lang", "fr-CA");
   await expect(page.locator("#h-checks")).toHaveText("Est-ce que ça fonctionne?");
+});
+
+test("the transit page's rail and title follow a switch to French", async ({ page }) => {
+  await page.goto("/transit.html");
+  await mapReady(page);
+  const transit = page.locator('nav.category-rail a[data-category="transit"]');
+  await expect(transit).toHaveText("Transit");
+  await expect(page).toHaveTitle("CityLoom transit map");
+  await chooseFrench(page);
+  await expect(transit).toHaveText("Transport collectif");
+  await expect(page).toHaveTitle("Carte du transport collectif CityLoom");
 });
 
 test("the home page can be read in French and the choice is kept", async ({ page }) => {

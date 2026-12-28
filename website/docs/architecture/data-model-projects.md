@@ -115,6 +115,10 @@ The language is written by `ShellVm::set_locale` and read by `i18n::detect`, by 
 head of each app page. That script also reads the theme, and on the pages that have them the panels and the street
 page's welcome, before the module loads. Preferences stay on each device: the sync has no kind for them.
 
+One key is in the tab's session storage, not the browser's: `cityloom-handover`, what a press on the category rail
+takes to the map page it opens (the project, the selected streets, the change picked or under review, and the last
+change's Undo). The page opened removes it as it reads it (`map/vm/handover.rs`).
+
 A few names look like keys and are not:
 
 - `cityloom-design` is the `kind` of a design archive (`archive/model.rs`).

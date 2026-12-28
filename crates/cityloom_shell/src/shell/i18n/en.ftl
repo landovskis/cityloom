@@ -106,3 +106,9 @@ session-outcome-cancelled = Sign-in cancelled.
 session-outcome-failed = Sign-in failed. Try again.
 shell-edits-cleared = The map was rebuilt with one street per block, so your earlier street and junction edits were cleared.
 shell-notice-dismiss = Dismiss
+
+# The rail of the editor's categories, on the map pages.
+rail-label = Categories
+rail-streets = Streets
+rail-transit = Transit
+rail-cycling = Cycling

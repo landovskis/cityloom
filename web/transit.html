@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en" data-brand="cityloom">
+<head>
+  <meta charset="utf-8">
+  <meta name="cityloom-build" content="{{build}}">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CityLoom transit map</title>
+  <meta name="description" data-i18n-content="map-page-description" content="See the whole city at once and open any street or junction to change it.">
+  <meta name="color-scheme" content="light dark">
+  <script>try{var t=localStorage.getItem("cityloom-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;var n=localStorage.getItem("cityloom-notes");if(n==="open"||n==="closed")document.documentElement.dataset.notes=n;var l=localStorage.getItem("cityloom-lang");if(l!=="en"&&l!=="fr-CA"){l=null;var n=navigator.languages||[];for(var i=0;i<n.length&&!l;i++){var m=/^(en|fr)(-|_|$)/i.exec(n[i]);if(m)l=m[1].toLowerCase()==="fr"?"fr-CA":"en"}}if(l)document.documentElement.lang=l}catch(e){}</script>
+  <link rel="modulepreload" href="v/{{build}}/pkg/cityloom_editor.js">
+  <link rel="preload" as="fetch" crossorigin href="v/{{build}}/pkg/cityloom_editor_bg.wasm">
+  <link rel="preload" as="fetch" crossorigin href="data/metro/index.json">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="v/{{build}}/design-system/fonts/overpass.woff2">
+  <link rel="stylesheet" href="v/{{build}}/design-system/fonts/cityloom.css">
+  <link rel="stylesheet" href="v/{{build}}/design-system/forge.css">
+  <link rel="stylesheet" href="v/{{build}}/design-system/cityloom.css">
+  <link rel="stylesheet" href="v/{{build}}/app.css">
+  <link rel="stylesheet" href="v/{{build}}/vendor/maplibre-gl.css">
+</head>
+<body class="map-page">
+  <div id="boot-failed" role="alert" hidden style="position:fixed;inset:0 0 auto 0;z-index:100;padding:12px 16px;background:Canvas;color:CanvasText;border-bottom:2px solid CanvasText;font:15px/1.4 system-ui,sans-serif">
+    <div lang="en" hidden><p data-boot="ui-boot-failed" style="display:inline;margin:0">CityLoom could not load. Reload the page; if that does not help, check your connection.</p> <a href="" data-boot="ui-boot-reload">Reload</a></div>
+    <div lang="fr-CA" hidden><p data-boot="ui-boot-failed" style="display:inline;margin:0">CityLoom n’a pas pu se charger. Rechargez la page; si cela ne règle rien, vérifiez votre connexion.</p> <a href="" data-boot="ui-boot-reload">Recharger</a></div>
+  </div>
+  <header class="site-header" data-covers>
+    <a class="brand" href="index.html" data-i18n-aria-label="ui-home" aria-label="CityLoom, home"><svg class="logo" viewBox="0 0 236.3 56" aria-hidden="true" focusable="false"><use href="v/{{build}}/brand.svg#wordmark"/></svg></a>
+    <div class="search-slot" id="search-slot"></div>
+    <nav class="site-nav" data-i18n-aria-label="ui-nav" aria-label="Pages">
+      <a href="index.html" data-i18n="ui-nav-projects">Projects</a>
+      <a href="about.html" data-i18n="ui-nav-about">About</a>
+    </nav>
+    <div class="top-end">
+      <div class="account menu-button" id="share-slot" data-share="report"></div>
+      <div class="account menu-button">
+        <button type="button" id="help-btn" class="btn btn--quiet" aria-label="Help" data-i18n-aria-label="ui-help" aria-expanded="false" aria-controls="help-menu"><svg class="btn-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6"/><path d="M6.2 6.3a1.9 1.9 0 1 1 2.7 1.7c-.6.3-.9.7-.9 1.3M8 11.5v.01"/></svg><span id="help-btn-label" data-i18n="ui-help">Help</span></button>
+        <fieldset id="help-menu" class="menu-button__panel menu-button__panel--end" aria-labelledby="help-btn" tabindex="-1" hidden>
+          <p class="menu-h" id="help-heading" data-i18n="ui-keyboard">Keyboard</p>
+          <p id="keys" class="keys">
+            <span><kbd>/</kbd> <span data-i18n="map-key-search">search</span></span>
+            <span><kbd>↓</kbd> <kbd data-i18n="ui-key-enter">Enter</kbd> <span data-i18n="map-key-open">open a place found</span></span>
+            <span><kbd>+</kbd> <kbd>−</kbd> <span data-i18n="map-key-zoom">zoom</span></span>
+            <span><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <span data-i18n="map-key-move">move the map</span></span>
+            <span><kbd>0</kbd> <span data-i18n="map-key-whole">whole city</span></span>
+            <span><kbd>⇧</kbd> <span data-i18n="map-key-select">click to select a street</span></span>
+            <span><kbd>⇧</kbd> <kbd data-i18n="ui-key-enter">Enter</kbd> <span data-i18n="map-key-select-found">select a place found</span></span>
+            <span><kbd>]</kbd> <span data-i18n="map-key-panels">notes</span></span>
+          </p>
+        </fieldset>
+      </div>
+      <div class="account menu-button">
+        <button type="button" id="account-btn" class="btn btn--quiet" aria-label="Settings" data-i18n-aria-label="ui-settings" aria-expanded="false" aria-controls="account-menu"><svg class="btn-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M2.5 5h11M2.5 11h11"/><circle cx="6" cy="5" r="1.6"/><circle cx="10.5" cy="11" r="1.6"/></svg><span id="account-btn-label" data-i18n="ui-settings">Settings</span></button>
+        <fieldset id="account-menu" class="menu-button__panel menu-button__panel--end" aria-labelledby="account-btn" tabindex="-1" hidden>
+          <p class="menu-h" id="account-heading" data-i18n="ui-settings">Settings</p>
+          <div class="menu-row">
+            <span id="units-label" data-i18n="ui-units">Units</span>
+            <fieldset class="choice-switch" aria-labelledby="units-label">
+              <button type="button" class="choice-switch__choice" data-unit="m" aria-pressed="true">m</button>
+              <button type="button" class="choice-switch__choice" data-unit="ft" aria-pressed="false">ft</button>
+            </fieldset>
+          </div>
+          <div class="menu-row">
+            <label for="region" data-i18n="ui-region">Region</label>
+            <select id="region"></select>
+          </div>
+          <div class="menu-row">
+            <span id="theme-label" data-i18n="ui-theme">Theme</span>
+            <fieldset class="choice-switch" aria-labelledby="theme-label">
+              <button type="button" class="choice-switch__choice" data-theme-set="light" aria-pressed="false" data-i18n="ui-theme-light">Light</button>
+              <button type="button" class="choice-switch__choice" data-theme-set="dark" aria-pressed="false" data-i18n="ui-theme-dark">Dark</button>
+            </fieldset>
+          </div>
+          <div class="menu-row">
+            <span id="lang-label" data-i18n="ui-language">Language</span>
+            <fieldset class="choice-switch" aria-labelledby="lang-label">
+              <button type="button" class="choice-switch__choice" data-lang="en" lang="en" aria-pressed="true">English</button>
+              <button type="button" class="choice-switch__choice" data-lang="fr-CA" lang="fr" aria-pressed="false">Français</button>
+            </fieldset>
+          </div>
+          <p class="menu-foot"><a href="credits.html" data-i18n="ui-credits">Credits</a></p>
+        </fieldset>
+      </div>
+      <div id="session-slot" class="session menu-button"></div>
+    </div>
+  </header>
+  <div id="rail-slot" style="display: contents"></div>
+  <div id="city-loading" class="city-loading"></div>
+
+  <main class="stage">
+    <section class="drawing" aria-labelledby="h-drawing">
+      <h1 id="h-drawing" class="sr-only" data-i18n="transit-page-title">CityLoom transit map</h1>
+      <div id="map-canvas" class="map-canvas" data-i18n-aria-label="map-canvas-label" aria-label="Map of the city, north up" aria-describedby="keys"></div>
+      <div id="map-slot" style="display: contents"></div>
+    </section>
+    <div class="zoom-dock" id="map-tools-slot"></div>
+    <div class="statusbar">
+      <div id="fit-slot" style="display: contents"></div>
+    </div>
+  </main>
+  <footer class="site-foot"><span data-version></span></footer>
+
+  <button type="button" id="notes-toggle" class="edge-tab right" data-covers="right" aria-controls="notes" aria-expanded="true" aria-keyshortcuts="]" data-i18n-title="ui-notes-toggle-title" title="Show or hide the notes ( ] )" data-i18n="ui-notes">Notes</button>
+
+  <aside class="panel right notes" id="notes" data-i18n-aria-label="ui-notes" aria-label="Notes" data-covers>
+    <div id="map-path-slot" class="map-path"></div>
+    <div class="map-level" id="map-place" hidden><div class="panel-body"><div id="map-place-slot"></div></div></div>
+    <div class="map-level" id="map-areas" hidden>
+      <div class="panel-body">
+        <section aria-labelledby="h-areas">
+          <h2 id="h-areas" class="note-h" data-i18n="restriction-heading">Rules over an area</h2>
+          <div id="areas-slot"></div>
+        </section>
+      </div>
+    </div>
+    <div class="map-level" id="map-selection" hidden>
+      <div class="panel-body">
+        <section aria-labelledby="h-selection" id="selection-panel">
+          <h2 id="h-selection" class="note-h" tabindex="-1" data-i18n="sel-heading">Selected streets</h2>
+          <div id="selection-slot"></div>
+        </section>
+      </div>
+    </div>
+    <div class="map-level" id="map-check" hidden><div class="panel-body"><div id="map-check-slot"></div></div></div>
+    <div class="map-level" id="map-presentation" hidden>
+      <div class="panel-body">
+        <section aria-labelledby="h-presentation">
+          <h2 id="h-presentation" class="note-h" data-i18n="presentation-heading">Presentation</h2>
+          <div id="presentation-slot"></div>
+        </section>
+      </div>
+    </div>
+    <div class="map-level" id="map-changes" hidden>
+      <div class="panel-body">
+        <section aria-labelledby="h-changes">
+          <h2 id="h-changes" class="note-h" data-i18n="map-your-changes">Your changes</h2>
+          <p class="hint" id="changes-lead"></p>
+          <ul class="checks places-list" id="changes"></ul>
+        </section>
+      </div>
+    </div>
+    <div class="map-level" id="map-city">
+    <div class="panel-body">
+      <section aria-labelledby="h-goal">
+        <h2 id="h-goal" class="note-h" data-i18n="goal-heading">Guided goals</h2>
+        <div id="goal-slot"></div>
+      </section>
+      <section aria-labelledby="h-network" id="network-panel">
+        <h2 id="h-network" class="note-h" data-i18n="net-heading">Network checks</h2>
+        <p class="hint" id="network-lead"></p>
+        <div id="network-slot"></div>
+      </section>
+      <section aria-labelledby="h-work">
+        <h2 id="h-work" class="note-h" data-i18n="map-work-heading">Your work</h2>
+        <div id="map-areas-row-slot" class="map-go-slot"></div>
+        <div id="map-selection-row-slot" class="map-go-slot"></div>
+        <div id="map-changes-row-slot" class="map-go-slot"></div>
+        <div id="map-presentation-row-slot" class="map-go-slot"></div>
+      </section>
+      <p class="hint map-city-hint" id="map-city-hint" data-i18n="map-city-hint">Press a place to see it here; press it again, or Open, to edit it. To change several streets at once, press each and choose Add to the selection, or Shift-press them.</p>
+      <section class="key-section" aria-labelledby="h-key">
+        <h2 id="h-key" class="note-h" data-i18n="map-legend">Key to the map</h2>
+        <ul class="plan-key" id="plan-key" data-i18n-aria-label="map-legend" aria-label="Key to the map"></ul>
+      </section>
+      <div id="map-transit-slot" style="display: contents"></div>
+      <p class="fine" data-i18n="map-fine-print">The streets are from OpenStreetMap. Every threshold the checks use is a sample for now, not a real rule.</p>
+    </div>
+    </div>
+    <div class="title-block" id="title-block" data-i18n-aria-label="map-about-city" aria-label="About this city"></div>
+  </aside>
+
+  <output id="live" class="sr-only" aria-live="polite"></output>
+  <script src="boot.js"></script>
+  <script type="module" src="v/{{build}}/map.js" onerror="window.cityloomBootFailed&&cityloomBootFailed()"></script>
+</body>
+</html>

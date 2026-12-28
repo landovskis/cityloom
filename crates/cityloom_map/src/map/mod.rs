@@ -40,6 +40,15 @@ pub type MakePanel = Box<dyn Fn(Ports, Rc<crate::shared::i18n::I18n>) -> Rc<dyn 
 pub struct MapPage(Rc<vm::MapVm>, Rc<crate::shared::i18n::I18n>, ShellPorts, Option<MakePanel>);
 
 impl MapPage {
+    /// What a press on the category rail does with this map: it keeps the selection and the last change's Undo for
+    /// the page the rail opens.
+    pub fn leaving(&self) -> std::rc::Rc<dyn Fn(&'static str)> {
+        let vm = self.0.clone();
+        std::rc::Rc::new(move |file| vm.hand_over(file))
+    }
+}
+
+impl MapPage {
     /// What hands the map its area's transit facts, once the composition root has made them, which may be after the
     /// page is drawn, or never. A map gone by then takes nothing.
     pub fn transit_taker(&self) -> impl FnOnce(Rc<dyn TransitNotice>) + 'static {
@@ -97,17 +106,21 @@ impl MapPage {
     }
 }
 
-/// Draws the city map page into the elements it keeps for it and hands back what the script needs to reach it.
+/// Draws a map page, with the goals and checks of `tools`, into the elements it keeps for it and hands back what the script needs to reach it.
 /// `ports` are the page's project's, with its map, and `i18n` its words; `shell` is what its shell is handed, and
-/// `panel` what `MapPage::bind_presentation` makes the presentation panel with. The page's entry point (`lib.rs`, `mount_map`) calls it, having run `any_spawner::Executor::init_wasm_bindgen()`.
-pub fn draw_page(ports: Ports, i18n: Rc<crate::shared::i18n::I18n>, shell: ShellPorts, panel: MakePanel) -> MapPage {
+/// `panel` what `MapPage::bind_presentation` makes the presentation panel with. A page given no verdicts or no goals
+/// keeps no element for them. The page's entry point (`lib.rs`, `mount_map`) calls it, having run `any_spawner::Executor::init_wasm_bindgen()`.
+pub fn draw_page(ports: Ports, i18n: Rc<crate::shared::i18n::I18n>, shell: ShellPorts, panel: MakePanel, tools: model::tools::Tools) -> MapPage {
     // The roads around the place, as kept with its roads, fetched only when they are not; drawn as context.
     let store = crate::city::store::CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage));
     let context = Loader::new(ports.clone());
     let vm = vm::MapVm::new(ports, i18n.clone(), shell.version);
+    let (verdicts, goals) = (tools.verdicts, !tools.goals.is_empty());
+    vm.set_tools(tools);
     // What `prepare_city` found, said then and shown here where the map has no roads to draw.
     vm.set_why_no_roads(crate::place::why_no_roads());
     vm.attach();
+    vm.take_over();
     let at =
         |id: &str| -> HtmlElement { leptos::prelude::document().get_element_by_id(id).unwrap_or_else(|| panic!("the page has no #{id}")).unchecked_into() };
     let mount = |id: &str, view: AnyView| {
@@ -118,12 +131,16 @@ pub fn draw_page(ports: Ports, i18n: Rc<crate::shared::i18n::I18n>, shell: Shell
     mount("map-slot", view! { <view::MapView vm=vm.clone()/> }.into_any());
     mount("plan-key", view! { <view::Legend vm=vm.clone()/> }.into_any());
     mount("fit-slot", view! { <view::Status vm=vm.clone()/><view::ReportNotice vm=vm.clone()/> }.into_any());
-    mount("checks-lead", view! { <view::ChecksLead vm=vm.clone()/> }.into_any());
-    mount("checks-standard", view! { <view::ChecksStandard vm=vm.clone()/> }.into_any());
-    mount("checks", view! { <view::Checks vm=vm.clone()/> }.into_any());
+    if verdicts {
+        mount("checks-lead", view! { <view::ChecksLead vm=vm.clone()/> }.into_any());
+        mount("checks-standard", view! { <view::ChecksStandard vm=vm.clone()/> }.into_any());
+        mount("checks", view! { <view::Checks vm=vm.clone()/> }.into_any());
+    }
     mount("changes-lead", view! { <view::ChangesLead vm=vm.clone()/> }.into_any());
     mount("changes", view! { <view::Changes vm=vm.clone()/> }.into_any());
-    mount("goal-slot", view! { <view::goal_view::GoalGuide vm=vm.clone()/> }.into_any());
+    if goals {
+        mount("goal-slot", view! { <view::goal_view::GoalGuide vm=vm.clone()/> }.into_any());
+    }
     mount("map-path-slot", view! { <view::details::MapPath vm=vm.clone()/> }.into_any());
     mount("map-place-slot", view! { <view::details::PlacePane vm=vm.clone()/> }.into_any());
     mount("map-check-slot", view! { <view::network_view::NetworkCheckPane vm=vm.clone()/> }.into_any());

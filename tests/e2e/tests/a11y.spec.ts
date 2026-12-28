@@ -12,6 +12,7 @@ import {
   streetLength,
   test,
   installClock,
+  mapReady,
 } from "./fixtures";
 
 // Keyboard and small-window behaviour that the audit (WCAG 2.2 AA) found wanting.
@@ -362,6 +363,32 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(page.locator("#transform-preview-h")).toHaveText("School street");
     await expectNoDialogViolations(page);
   });
+}
+
+// The map pages with the rail of the editor's categories, the current one marked, in both themes.
+for (const scheme of ["light", "dark"] as const) {
+  for (const [file, category] of [
+    ["map.html", "streets"],
+    ["transit.html", "transit"],
+    ["cycling.html", "cycling"],
+  ]) {
+    test(`${file}, its rail's current item too, has no axe violations in ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`/${file}`);
+      await mapReady(page);
+      await expect(page.locator(`nav.category-rail a[data-category="${category}"]`)).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      const scan = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+        .analyze();
+      // The contrast of the current item's name was measured, in this theme.
+      const measured = scan.passes.find((p) => p.id === "color-contrast")?.nodes.map((n) => n.target.join(" ")) ?? [];
+      expect(measured).toContain(`a[href="${file}?project=first"] > span`);
+      expect(scan.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+    });
+  }
 }
 
 /** Runs axe (WCAG 2.2 AA, every rule) on the open Transform dialog alone and expects nothing found. */

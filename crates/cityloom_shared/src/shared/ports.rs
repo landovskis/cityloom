@@ -723,6 +723,14 @@ pub trait Page {
     fn origin(&self) -> String {
         String::new()
     }
+    /// Keeps `value` in this tab (not for other tabs, and gone when it closes) for the page about to be opened.
+    fn keep_for_next(&self, value: &str) {
+        let _ = value;
+    }
+    /// What the page before kept for this one, taken: a second call gives None.
+    fn take_kept(&self) -> Option<String> {
+        None
+    }
 }
 
 /// What the map tells the page.
@@ -1550,6 +1558,7 @@ pub struct FakePage {
     pub path: RefCell<String>,
     pub fragment: RefCell<Option<String>>,
     pub build: RefCell<String>,
+    pub kept: RefCell<Option<String>>,
 }
 
 impl Default for FakePage {
@@ -1560,6 +1569,7 @@ impl Default for FakePage {
             path: RefCell::new("/".into()),
             fragment: RefCell::new(None),
             build: RefCell::default(),
+            kept: RefCell::default(),
         }
     }
 }
@@ -1568,6 +1578,12 @@ impl Default for FakePage {
 pub const FAKE_ORIGIN: &str = "https://cityloom.test";
 
 impl Page for FakePage {
+    fn keep_for_next(&self, value: &str) {
+        *self.kept.borrow_mut() = Some(value.to_string());
+    }
+    fn take_kept(&self) -> Option<String> {
+        self.kept.borrow_mut().take()
+    }
     fn build(&self) -> String {
         self.build.borrow().clone()
     }

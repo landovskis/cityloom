@@ -8,6 +8,7 @@
 pub use cityloom_account::account;
 pub use cityloom_archive::archive;
 pub use cityloom_city::city;
+pub use cityloom_cycling::cycling;
 pub use cityloom_junction::junction;
 pub use cityloom_map::map;
 pub use cityloom_place::place;
@@ -24,7 +25,7 @@ pub use cityloom_standards::standards;
 pub use cityloom_street::street;
 pub use cityloom_sync::sync;
 
-use cityloom_plugin::Plugin;
+use cityloom_plugin::{Category, Plugin};
 use shared::{atlas, json, symbols};
 use wasm_bindgen::prelude::*;
 
@@ -321,10 +322,57 @@ pub fn mount_map(canvas: shared::platform::MapCanvas) -> Option<MapPage> {
     // One instance for the page: the shell switches it and the map's words follow.
     let i18n = i18n_browser(&ports);
     let shell = shell_ports(i18n.clone());
+    let (category, tools, rail) = map_page(&ports.page.path(), PLUGINS);
+    // Before the map is drawn, so that it measures the rail, and before the shell binds, which rewrites its links. The
+    // map a press carries from is there by the time there is a press.
+    let drawn: std::rc::Rc<std::cell::OnceCell<shell::Leaving>> = std::rc::Rc::default();
+    let leaving = drawn.clone();
+    mount_rail(
+        rail,
+        category,
+        i18n.clone(),
+        std::rc::Rc::new(move |file| {
+            if let Some(leaving) = leaving.get() {
+                leaving(file);
+            }
+        }),
+    );
     let area = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage)).area().clone();
-    let page = map::draw_page(ports.clone(), i18n.clone(), shell, Box::new(presentation_panel));
+    let page = map::draw_page(ports.clone(), i18n.clone(), shell, Box::new(presentation_panel), tools);
+    let _ = drawn.set(page.leaving());
     transit_notice(ports, i18n, area, page.transit_taker());
     Some(page)
+}
+
+/// Draws the rail of the editor's categories into the place each map page keeps for it.
+fn mount_rail(items: Vec<shell::RailItem>, current: Category, i18n: std::rc::Rc<shared::i18n::I18n>, leaving: shell::Leaving) {
+    use wasm_bindgen::JsCast;
+    let slot = leptos::prelude::document().get_element_by_id("rail-slot").expect("the page has no #rail-slot");
+    leptos::mount::mount_to(slot.unchecked_into::<leptos::web_sys::HtmlElement>(), move || {
+        leptos::view! { <shell::CategoryRail items=items current=current i18n=i18n leaving=leaving/> }
+    })
+    .forget();
+}
+
+/// What the map page at `path` shows, and the rail on it: a map plugin's file shows what that plugin takes, and any
+/// other the map's own, which is what no plugin takes.
+pub(crate) fn map_page(path: &str, plugins: &[Plugin]) -> (Category, map::model::tools::Tools, Vec<shell::RailItem>) {
+    use map::model::tools::Tools;
+    let rail = [Category::Streets, Category::Transit, Category::Cycling]
+        .map(|category| {
+            let own = plugins.iter().find(|p| p.category == category && p.page.map.is_some());
+            shell::RailItem { category, file: own.map_or("map.html", |p| p.page.file) }
+        })
+        .to_vec();
+    let file = path.split(['?', '#']).next().and_then(|path| path.rsplit('/').next()).unwrap_or_default();
+    let own = plugins.iter().find(|p| p.page.file == file).and_then(|p| p.page.map.map(|map| (p.category, map)));
+    if let Some((category, map)) = own {
+        return (category, Tools::only(map.goals, map.checks, map.title), rail);
+    }
+    let taken = || plugins.iter().filter_map(|p| p.page.map);
+    let goals: Vec<&str> = taken().flat_map(|map| map.goals).copied().collect();
+    let checks: Vec<&str> = taken().flat_map(|map| map.checks).copied().collect();
+    (Category::Streets, Tools::without(&goals, &checks), rail)
 }
 
 /// Draws the Account page and loads the account (`account::draw_page`). It is in no project.
@@ -738,7 +786,7 @@ fn shell_ports(i18n: std::rc::Rc<shared::i18n::I18n>) -> shell::ShellPorts {
 }
 
 /// The plugins the editor is built with.
-const PLUGINS: &[Plugin] = &[street::PLUGIN, junction::PLUGIN];
+const PLUGINS: &[Plugin] = &[street::PLUGIN, junction::PLUGIN, transit::PLUGIN, cycling::PLUGIN];
 
 /// The messages of every slice that is not a plugin: its `.ftl` files are registered here.
 const CORE_RESOURCES: &[shared::i18n::Resources] = &[
@@ -747,7 +795,6 @@ const CORE_RESOURCES: &[shared::i18n::Resources] = &[
     city::RESOURCES,
     map::RESOURCES,
     place::RESOURCES,
-    transit::RESOURCES,
     restriction::RESOURCES,
     sync::RESOURCES,
     archive::RESOURCES,
@@ -803,23 +850,40 @@ mod across;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cityloom_plugin::Category;
+    use cityloom_plugin::{MapTools, Page};
     use shared::i18n::Locale;
     use shared::ports::test_ports_with_page;
 
     #[test]
     fn a_plugin_of_another_category_is_heard_with_no_change_to_the_core() {
         let words = shared::i18n::Resources { en: "stand-in-hello = Hello\n", fr: "stand-in-hello = Bonjour\n" };
-        let stand_in = Plugin { id: "stand-in", category: Category::Transit, words };
+        let page = Page { file: "stand-in.html", map: None };
+        let stand_in = Plugin { id: "stand-in", category: Category::Transit, words, page };
         let plugins: Vec<Plugin> = PLUGINS.iter().copied().chain([stand_in]).collect();
         let said = |locale| i18n_with(locale, &plugins).tr_now("stand-in-hello", &shared::i18n::Args::new());
         assert_eq!((said(Locale::En), said(Locale::FrCa)), ("Hello".into(), "Bonjour".into()));
     }
 
     #[test]
-    fn street_and_junction_are_the_streets_plugins() {
+    fn the_plugins_and_their_categories() {
         let held: Vec<_> = PLUGINS.iter().map(|p| (p.id, p.category)).collect();
-        assert_eq!(held, [("street", Category::Streets), ("junction", Category::Streets)]);
+        assert_eq!(held, [("street", Category::Streets), ("junction", Category::Streets), ("transit", Category::Transit), ("cycling", Category::Cycling)]);
+    }
+
+    #[test]
+    fn each_plugin_declares_its_page() {
+        let held: Vec<_> = PLUGINS.iter().map(|p| (p.id, p.page.file, p.page.map)).collect();
+        let transit = MapTools { goals: &["buses"], checks: &["transit"], title: "transit-page-title" };
+        let cycling = MapTools { goals: &[], checks: &["cycling"], title: "cycling-page-title" };
+        assert_eq!(
+            held,
+            [
+                ("street", "street.html", None),
+                ("junction", "intersection.html", None),
+                ("transit", "transit.html", Some(transit)),
+                ("cycling", "cycling.html", Some(cycling)),
+            ]
+        );
     }
 
     #[test]

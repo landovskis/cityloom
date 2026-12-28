@@ -59,16 +59,16 @@ The files at the top level:
 
 ## The crates
 
-There are 30 crates, all in `crates/`, the cycling data's two in `crates/cycling/`, the street data's two in
+There are 33 crates, all in `crates/`, the cycling data's two in `crates/cycling/`, the street data's two in
 `crates/streets/` and the transit data's two in `crates/transit/`. Those that run in the browser are built to WebAssembly.
 
 | Crate                           | Runs in                   | What it is                                                                                                                                                                                                                                                                 |
 | ------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `cityloom_editor`               | The browser               | The editor's composition root: it puts the features together into the WebAssembly module every page loads, and holds the guards. `version.bzl` holds the product's version, which the batch that merges a change to the app raises.                                        |
-| `cityloom_<slice>`              | The browser               | 15 crates, one per feature of the editor: its logic and views (see [The editor's crates and folders](#the-editors-crates-and-folders)).                                                                                                                                    |
+| `cityloom_<slice>`              | The browser               | 17 crates, one per feature of the editor: its logic and views (see [The editor's crates and folders](#the-editors-crates-and-folders)).                                                                                                                                    |
 | `cityloom_shared`               | The browser               | The kernel every feature's crate uses.                                                                                                                                                                                                                                     |
 | `cityloom_i18n`                 | The browser               | The translation engine: the locale, messages looked up in English and Canadian French, and their typesetting. No words.                                                                                                                                                    |
-| `cityloom_plugin`               | The browser               | What a plugin of the editor is: its id, category and words. It depends on no other crate.                                                                                                                                                                                  |
+| `cityloom_plugin`               | The browser               | What a plugin of the editor is: its id, category, words and page. It depends on no other crate.                                                                                                                                                                            |
 | `cityloom_ui`                   | The browser               | The controls the editor's pages share: the radio group, the stepper and its number field, and the section of the details. It holds no wording and uses no other crate of the repository.                                                                                   |
 | `cityloom_streetsmodel`         | Browser, builder, server  | The plain street network that `cityloom_streetmodel_builder` produces and the editor reads (serde only).                                                                                                                                                                   |
 | `cityloom_report`               | The browser               | The design-review report as plain data (serde only). The editor fills it and hands it to the PDF writer.                                                                                                                                                                   |
@@ -92,6 +92,8 @@ The editor has one crate per feature (a slice), `cityloom_<slice>`, whose code i
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | `street/`       | The street editor.                                                                                                              |
 | `junction/`     | The junction editor, with its geometry, its 2.5D drawing (`iso/`), stops and signals.                                           |
+| `transit/`      | The transit plugin: its map page’s declaration and words.                                                                       |
+| `cycling/`      | The cycling plugin: its map page’s declaration and words.                                                                       |
 | `map/`          | The city map drawn by MapLibre, the Area rules panel and the Network checks.                                                    |
 | `shell/`        | What every page shares: the menu, the language switch, shortcuts and the Sign in menu.                                          |
 | `account/`      | The Account page.                                                                                                               |

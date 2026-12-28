@@ -196,6 +196,14 @@ map-status-bad-more = { $n ->
     [one] { $n } lieu à corriger
    *[other] { $n } lieux à corriger
 } : { $names } et d’autres.
+map-status-ok-own = { $n ->
+    [one] { $n } lieu.
+   *[other] { $n } lieux.
+} Chaque rue et chaque jonction réussit ses propres vérifications.
+map-status-listed = { $n ->
+    [one] La page Rues l’énumère.
+   *[other] La page Rues les énumère.
+}
 
 ## Recommencer
 
@@ -231,6 +239,11 @@ net-lead-none = Les vérifications du réseau n’ont rien trouvé dans l’ense
 net-lead = { $n ->
     [one] Les vérifications du réseau ont trouvé 1 constat dans l’ensemble des rues et des jonctions.
    *[other] Les vérifications du réseau ont trouvé { $n } constats dans l’ensemble des rues et des jonctions.
+}
+net-page-lead-none = Les vérifications de cette page n’ont rien trouvé dans l’ensemble des rues et des jonctions.
+net-page-lead = { $n ->
+    [one] Les vérifications de cette page ont trouvé 1 constat dans l’ensemble des rues et des jonctions.
+   *[other] Les vérifications de cette page ont trouvé { $n } constats dans l’ensemble des rues et des jonctions.
 }
 net-note = Elles portent sur l’ensemble du réseau et sont comptées à part des vérifications de chaque lieu. Un problème veut dire que le réseau enfreint la règle; un point à noter mérite un coup d’œil, puisque la règle peut être respectée autrement. Les règles jugent les rues telles qu’elles sont maintenant, et non par rapport à leur tracé de départ.
 net-count-none = aucun constat

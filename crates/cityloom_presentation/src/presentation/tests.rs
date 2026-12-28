@@ -707,7 +707,12 @@ fn a_kept_address_is_compared_as_a_path_of_the_site() {
 #[test]
 fn the_pages_with_the_offline_worker_name_their_build() {
     let meta = r#"<meta name="cityloom-build" content="{{build}}">"#;
-    for (name, page) in [("present", include_str!("../../../../web/present.html")), ("map", include_str!("../../../../web/map.html"))] {
+    for (name, page) in [
+        ("present", include_str!("../../../../web/present.html")),
+        ("map", include_str!("../../../../web/map.html")),
+        ("transit", include_str!("../../../../web/transit.html")),
+        ("cycling", include_str!("../../../../web/cycling.html")),
+    ] {
         assert!(page.contains(meta), "{name}");
     }
 }

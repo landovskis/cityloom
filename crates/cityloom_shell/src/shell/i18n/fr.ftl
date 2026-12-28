@@ -106,3 +106,9 @@ session-outcome-cancelled = Connexion annulée.
 session-outcome-failed = La connexion a échoué. Réessayez.
 shell-edits-cleared = La carte a été reconstruite avec une rue par îlot; vos modifications antérieures des rues et des jonctions ont donc été effacées.
 shell-notice-dismiss = Fermer
+
+# La barre des catégories de l’éditeur, sur les pages de la carte.
+rail-label = Catégories
+rail-streets = Rues
+rail-transit = Transport collectif
+rail-cycling = Vélo
