@@ -259,10 +259,12 @@ mod tests {
             &streets(),
             |road| {
                 let route = vec![route("r", Some(feed()), true, false)];
-                (road.0 == 1).then(|| facts(route, vec![stop(20.0, 300.0, &["r"]), stop(150.0, 325.0, &["r"])])).flatten()
+                // road 1 runs from x 100 to 200: past its west end, beside it just within the limit, and just beyond it
+                (road.0 == 1).then(|| facts(route, vec![stop(20.0, 300.0, &["r"]), stop(150.0, 329.0, &["r"]), stop(175.0, 331.0, &["r"])])).flatten()
             },
             |_| None,
         );
-        assert_eq!(found[0].stops.len(), 1, "80 m short of the street's west end, the first is outside the area");
+        let kept: Vec<i32> = found[0].stops.iter().map(|s| (f64::from(s.at_mm) / 1000.0).round() as i32).collect();
+        assert_eq!(kept, [50]);
     }
 }
