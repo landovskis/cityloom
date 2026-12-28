@@ -219,8 +219,8 @@ export async function createMapCanvas(container, { interactive = true } = {}) {
     const above = [...under, "places-junction", "zone-ticks-casing", "draft-fill"].find((id) => map.getLayer(id));
     showOfStreets(kept, name, above);
   };
-  // The Transit layer runs down the middle of the street, over its pieces and calming, and under the uses and stops
-  // where those came first. It is not pressed (`hotAt`): a press goes to the street.
+  // The Transit layer runs along both sides of the street, outside it, over its pieces and calming, and under the uses
+  // and stops where those came first. It is not pressed (`hotAt`): a press goes to the street.
   const showTransit = () => showBesides(transit, "transit", ["curbside-casing", "stops-platform"]);
   const showCurbside = () => showBesides(curbside, "curbside");
   const showStops = () => showBesides(stops, "stops");

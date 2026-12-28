@@ -1567,7 +1567,7 @@ impl MapVm {
         }
         // untracked: this is also called by commands; the effect that follows the places asks for the lines itself
         let lines = untrack(|| self.transit_lines());
-        let transit = (style::transit_layers(), overlay::transit(&view, &projection, &lines));
+        let transit = (style::transit_layers(self.store.area().lat), overlay::transit(&view, &projection, &lines));
         if *self.sent_transit.borrow() != transit {
             self.ports.mapper.set_transit(&transit.0, &transit.1);
             *self.sent_transit.borrow_mut() = transit;

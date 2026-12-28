@@ -48,11 +48,12 @@ pub const CURBSIDE: &str = "curbside";
 pub const STOPS: &str = "stops";
 /// The Transit layer's source.
 pub const TRANSIT: &str = "transit";
-/// The casing under a transit line on each theme: what sets the line apart from whatever street it lies on.
+/// The casing under a transit line on each theme: its outer border, which sets the line apart from the ground and
+/// from whatever else it crosses.
 pub const TRANSIT_CASING_LIGHT: &str = "#ffffff";
 pub const TRANSIT_CASING_DARK: &str = "#0f1317";
-/// How much wider than its line a transit line's casing is drawn, in pixels, both sides together.
-const TRANSIT_CASING_PX: f64 = 3.0;
+/// How wide that border is, in pixels, outside each of a street's two transit lines.
+const TRANSIT_CASING_PX: f64 = 1.5;
 /// A transit line's `band` in the data.
 pub fn transit_band(line: Line) -> &'static str {
     match line {
@@ -64,7 +65,7 @@ pub fn transit_band(line: Line) -> &'static str {
     }
 }
 
-/// How wide a transit line is drawn, in pixels at every zoom: wider the more buses, so a band is not told by its
+/// How wide each of a street's two transit lines is drawn, in pixels at every zoom: wider the more buses, so a band is not told by its
 /// colour alone. A line of unknown frequency is told by its dashes.
 pub fn transit_width(line: Line) -> f64 {
     match line {
@@ -602,10 +603,12 @@ pub fn stop_layers() -> String {
     .to_string()
 }
 
-/// The Transit layer (`overlay::transit`): a line down the middle of each street, by its `band`, on a casing; one layer
-/// of each part for each theme, shown by the map's `theme` global state. The casings are all under the lines, so where
-/// streets meet none crosses another's line.
-pub fn transit_layers() -> String {
+/// The Transit layer (`overlay::transit`): a line along each side of each street, by its `band`, on a casing that
+/// borders it outside; one layer of each part for each theme, shown by the map's `theme` global state. The gap between
+/// the two sides is the street as drawn, its own casing included (`places-casing`'s width, at this latitude), so the
+/// street's colour and marks stay clear. The casings are all under the lines, so where streets meet none crosses
+/// another's line.
+pub fn transit_layers(lat: f64) -> String {
     let by_band = |of: &dyn Fn(Line) -> Value| {
         let mut m = vec![json!("match"), json!(["get", "band"])];
         for line in LINES {
@@ -619,7 +622,11 @@ pub fn transit_layers() -> String {
         json!({
             "id": format!("transit-{part}-{theme}"), "type": "line", "source": TRANSIT,
             "layout": { "visibility": ["match", ["global-state", "theme"], "dark", shown[0], shown[1]], "line-cap": "butt", "line-join": "round" },
-            "paint": { "line-color": colour, "line-width": by_band(&|line| json!(transit_width(line) + extra_px)), "line-opacity": opacity(1.0) }
+            "paint": {
+                "line-color": colour, "line-opacity": opacity(1.0),
+                "line-gap-width": metres("width_m", lat, CASING_PX, CASING_PX),
+                "line-width": by_band(&|line| json!(transit_width(line) + extra_px))
+            }
         })
     };
     let casing = |on_dark: bool| layer("casing", on_dark, json!(if on_dark { TRANSIT_CASING_DARK } else { TRANSIT_CASING_LIGHT }), TRANSIT_CASING_PX);
@@ -1317,7 +1324,7 @@ mod tests {
     }
 
     fn transit_plan() -> Vec<Value> {
-        serde_json::from_str(&transit_layers()).unwrap()
+        serde_json::from_str(&transit_layers(45.5)).unwrap()
     }
 
     fn transit_layer(id: &str) -> Value {
@@ -1343,12 +1350,25 @@ mod tests {
         for layer in &l {
             assert_eq!((layer["type"].as_str(), layer["source"].as_str()), (Some("line"), Some(TRANSIT)), "{layer}");
             assert_eq!(layer["paint"]["line-opacity"], opacity(1.0), "{layer}");
-            assert!(layer["paint"].get("line-offset").is_none(), "centred on the street: {layer}");
         }
         for theme in ["light", "dark"] {
             let shown: Vec<&str> =
                 l.iter().filter(|layer| visibility_on(&layer["layout"]["visibility"], theme) == "visible").map(|l| l["id"].as_str().unwrap()).collect();
             assert_eq!(shown, ["casing", "line", "unknown"].map(|part| format!("transit-{part}-{theme}")));
+        }
+    }
+
+    #[test]
+    fn the_transit_lines_run_beside_the_street_outside_its_casing_at_every_zoom() {
+        for lat in [0.0, 45.5, 60.0] {
+            let street = layer(lat, "places-casing")["paint"]["line-width"].clone();
+            let l: Vec<Value> = serde_json::from_str(&transit_layers(lat)).unwrap();
+            assert_eq!(l.len(), 6);
+            for transit in l {
+                // the gap is the street's drawn width, casing and all, so nothing is painted over the street
+                assert_eq!(transit["paint"]["line-gap-width"], street, "{transit}");
+                assert!(transit["paint"].get("line-offset").is_none(), "one on each side: {transit}");
+            }
         }
     }
 
@@ -1363,8 +1383,10 @@ mod tests {
         assert!(widths.windows(2).all(|w| w[0] < w[1]), "{widths:?}");
         for band in bands.into_iter().chain(["unknown"]) {
             let (inside, around) = (of_band(&line["paint"]["line-width"], band), of_band(&casing["paint"]["line-width"], band));
-            assert!(around >= inside + 2.0, "a casing on each side of {band}: {around} round {inside}");
+            // on the same gap, so what the casing adds shows as a border outside each side's line
+            assert_eq!(around, inside + TRANSIT_CASING_PX, "{band}");
         }
+        const { assert!(TRANSIT_CASING_PX >= 1.0) };
         assert!(casing.get("filter").is_none(), "every line is cased");
         assert_eq!(line["filter"], json!(["!=", ["get", "band"], "unknown"]));
         assert!(line["paint"].get("line-dasharray").is_none(), "a known frequency is solid");

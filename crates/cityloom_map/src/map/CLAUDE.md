@@ -23,7 +23,7 @@ Loaded when working in this folder; the root `CLAUDE.md` has the project-wide ru
 
 ## Transit layer (CLM-142)
 - `vm/transit.rs`: the switch and period (kept in browser storage) and `transit_lines`, each street's `Line` (`model/transit.rs`), none while the layer is off or there is no timetable.
-- `overlay::transit` makes each of those streets a `LineString` along its shape (`hot`, `band`: `under5`, `from5`, `from10`, `from20`, `unknown`); `style::transit_layers`: a casing, then a solid line per band (wider the more buses) and a dashed one for unknown, one set per theme by the map's `theme` global state, muted as the places.
+- `overlay::transit` makes each of those streets a `LineString` along its shape (`hot`, `band`: `under5`, `from5`, `from10`, `from20`, `unknown`); `style::transit_layers`: a line along each side of the street (`line-gap-width` is `places-casing`'s width, from the feature's `width_m`, so no transit paint covers the street, its status or its marks), solid per band (wider the more buses) or dashed for unknown, on a casing that borders it outside; one set per theme by the map's `theme` global state, muted as the places.
 - `sync_places` sends it through `Mapper::set_transit` (only when changed; no feature while off), so the effect that sends the places also asks for `transit_lines`. `web/mapcanvas.js` draws source `transit` over the pieces and calming, under the uses, stops and junction marks; not in `hotAt`. The present page does not draw it.
 
 ## Read-only (#222)

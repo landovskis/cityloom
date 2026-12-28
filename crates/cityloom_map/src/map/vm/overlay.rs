@@ -777,8 +777,8 @@ pub fn stops(v: &CityView, p: &Projection) -> String {
     json!({ "type": "FeatureCollection", "features": features }).to_string()
 }
 
-/// The Transit layer as GeoJSON: each street of `lines` along its shape, with its `hot` id and its `band`
-/// (`style::transit_band`). A uid the city does not hold draws nothing.
+/// The Transit layer as GeoJSON: each street of `lines` along its shape, with its `hot` id, its `band`
+/// (`style::transit_band`) and the street's `width_m`, which the lines run outside. A uid the city does not hold draws nothing.
 pub fn transit(view: &CityView, projection: &Projection, lines: &[(u32, Line)]) -> String {
     let lines: BTreeMap<u32, Line> = lines.iter().copied().collect();
     let features: Vec<Value> = view
@@ -788,7 +788,7 @@ pub fn transit(view: &CityView, projection: &Projection, lines: &[(u32, Line)]) 
             let line = *lines.get(&e.uid)?;
             Some(json!({
                 "type": "Feature",
-                "properties": { "hot": format!("s-{}", e.uid), "band": style::transit_band(line) },
+                "properties": { "hot": format!("s-{}", e.uid), "band": style::transit_band(line), "width_m": e.row_mm as f64 / 1000.0 },
                 "geometry": { "type": "LineString", "coordinates": e.shape_mm.iter().map(|q| position(projection, q[0], q[1])).collect::<Vec<_>>() },
             }))
         })
@@ -967,7 +967,7 @@ mod tests {
                 fc,
                 serde_json::json!({ "type": "FeatureCollection", "features": [{
                     "type": "Feature",
-                    "properties": { "hot": format!("s-{uid}"), "band": band },
+                    "properties": { "hot": format!("s-{uid}"), "band": band, "width_m": v.edges[0].row_mm as f64 / 1000.0 },
                     "geometry": { "type": "LineString", "coordinates": shape },
                 }] })
             );
