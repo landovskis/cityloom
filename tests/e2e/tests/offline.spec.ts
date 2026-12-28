@@ -58,7 +58,7 @@ async function twoProjects(page: Page) {
 /** A copy of the built site, served by its own server, which a test may change; its tiles are those of `index`. */
 async function ownSite(index: { tiles: string[] } = METRO_INDEX) {
   const root = mkdtempSync(join(tmpdir(), "cityloom-offline-"));
-  cpSync(fileURLToPath(new URL("../../../web", import.meta.url)), root, { recursive: true, preserveTimestamps: true });
+  cpSync(process.env.CITYLOOM_E2E_SITE!, root, { recursive: true, preserveTimestamps: true });
   mkdirSync(join(root, "data/metro"), { recursive: true });
   writeFileSync(join(root, "data/metro/index.json"), JSON.stringify(index));
   for (const tile of index.tiles) cpSync(PLATEAU_TILE, join(root, `data/metro/${tile}.json`));
@@ -69,7 +69,7 @@ async function ownSite(index: { tiles: string[] } = METRO_INDEX) {
       probe.close(() => resolve(port));
     });
   });
-  const server: ChildProcess = spawn(fileURLToPath(new URL("../../../target/e2e/cityloom_api", import.meta.url)), {
+  const server: ChildProcess = spawn(process.env.CITYLOOM_E2E_SERVER!, {
     env: { WEB_ROOT: root, E2E_PORT: String(port) },
     stdio: "ignore",
   });

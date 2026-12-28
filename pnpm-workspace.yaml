@@ -1,0 +1,7 @@
+# The pnpm projects of pnpm-lock.yaml: the map's libraries (.) and the browser tests.
+packages:
+  - .
+  - tests/e2e
+
+# No package here needs a lifecycle script of its own run.
+allowBuilds: {}

@@ -8,6 +8,10 @@ bazel_dep(name = "bazel_skylib", version = "1.9.2")
 bazel_dep(name = "rules_rust", version = "0.76.2")
 bazel_dep(name = "rules_rust_wasm_bindgen", version = "0.76.2")
 
+# JavaScript: Node, pnpm and the npm packages of pnpm-lock.yaml (the map's libraries, the browser tests and Prettier).
+bazel_dep(name = "aspect_rules_js", version = "3.6.1")
+bazel_dep(name = "rules_nodejs", version = "6.7.7")
+
 # The compilers that build the targets: for the host, and for the browser.
 rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
 rust.toolchain(
@@ -108,6 +112,57 @@ register_toolchains(
     "//bazel:wasm_bindgen_toolchain_aarch64-apple-darwin",
     "//bazel:wasm_bindgen_toolchain_x86_64-unknown-linux-musl",
 )
+
+node = use_extension("@rules_nodejs//nodejs:extensions.bzl", "node")
+node.toolchain(node_version = "26.15.1")
+use_repo(node, "nodejs_toolchains")
+
+pnpm = use_extension("@aspect_rules_js//npm:extensions.bzl", "pnpm")
+pnpm.pnpm(
+    name = "pnpm",
+    pnpm_version = "12.31.0",
+    pnpm_version_integrity = "sha512-kM3+6MZe+YIIFSUmk7DKFNFrsVKD+1cp2Cs33DPEb2mg3CU5wMyop/c3paHiCjUdYwYRzggJUE+CTap+NvS50A==",
+)
+use_repo(pnpm, "pnpm")
+
+# Every package of the lock, as `//:node_modules/<name>` and `//tests/e2e:node_modules/<name>`. After a change to a
+# package.json: `bazel run -- @pnpm//:pnpm --dir $PWD install --lockfile-only`.
+npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(
+    name = "npm",
+    pnpm_lock = "//:pnpm-lock.yaml",
+)
+use_repo(npm, "npm")
+
+# The browser the tests run in: Chrome's headless shell, at the version the locked Playwright is made for
+# (//tests/e2e:chromium_guard holds the two together). To update it, change the version here and take each sha256 from
+# the archive: `curl -fsSL <url> | shasum -a 256`. Its system libraries are the machine's.
+CHROMIUM_VERSION = "161.0.8219.4"
+
+[
+    http_archive(
+        name = "chromium_headless_shell_" + platform,
+        build_file_content = """
+exports_files(["chrome-headless-shell"])
+
+filegroup(
+    name = "files",
+    srcs = glob(["**"]),
+    visibility = ["//visibility:public"],
+)
+""",
+        sha256 = sha256,
+        strip_prefix = "chrome-headless-shell-" + platform,
+        url = "https://cdn.playwright.dev/builds/cft/{0}/{1}/chrome-headless-shell-{1}.zip".format(
+            CHROMIUM_VERSION,
+            platform,
+        ),
+    )
+    for platform, sha256 in [
+        ("mac-arm64", "e83e1a940a6cda44cdc72a07c85da0452997723018761cf560de28cb7d3535c7"),
+        ("linux64", "5a72bbd73f9031eaca95a604d8e0c2a88286bf35109f2036928ca28c0152a430"),
+    ]
+]
 
 # The third-party crates.
 include("//third_party:crates.MODULE.bazel")

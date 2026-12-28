@@ -57,7 +57,7 @@ Workspace binary and library, the server. What it shares with the worker (databa
 - Versioned URLs: `public, max-age=31536000, immutable`. Pages: filled per request, whole, weak `ETag` (no ranges, no `Last-Modified`; `If-None-Match` weak, lists and `*`; HEAD from the GET); a 304 carries the 200's `Cache-Control`, which keeps the configured `CACHE_CONTROL` (`no-cache` in production).
 - New code references must be `v/{{build}}/`; `cityloom_api/tests/static_files.rs` fails on any other and on a reference to a missing file. Exceptions: favicons and `logo-*` svgs by name; `boot.js` is the one script a page names that is not under `v/`; `sw.js` is the second unversioned script.
 - Not versioned: `data/` (tile index `max-age=300, stale-while-revalidate=600`; tiles `CACHE_CONTROL`: a cached old tile would persist under a new checksum), `glyphs/`, `fonts/` (one day).
-- `scripts/precompress.mjs` (run by `just build` and `scripts/deploy-build.sh` after `build.sh`) writes `.br`/`.gz` beside `web/pkg` and `web/vendor` files (gitignored); sent as is unless older than the file (then that coding is left out and the file compressed on the fly). Other text, the metro `.json` tiles included, is compressed on the fly (full 200 responses only; Range requests stay raw 206).
+- `scripts/precompress.mjs` (run by `//:site`, which `just build`, `scripts/deploy-build.sh` and the browser tests take) writes `.br`/`.gz` beside the `pkg` and `vendor` files (gitignored in `web/`); sent as is unless older than the file (then that coding is left out and the file compressed on the fly). Other text, the metro `.json` tiles included, is compressed on the fly (full 200 responses only; Range requests stay raw 206).
 
 ### The offline worker (`web/sw.js`, CLM-127)
 

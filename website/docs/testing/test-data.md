@@ -11,10 +11,9 @@ This page describes the test data. The levels that use it are in [Levels of test
 The browser tests' road data are `tests/e2e/fixtures/plateau.osm.pbf`, `turbo.osm.pbf`, `open-ends.osm.pbf`
 and `bus-route.osm.pbf` (a bus line along two streets, read by the importer's tests). `open-ends.osm` and `bus-route.osm`
 are the OSM XML sources of the last two, with their `<bounds>` element; they are not read by the tests.
-`just e2e-fixtures` imports each `.osm.pbf` into one network tile, `tests/e2e/fixtures/generated/<name>.json`
-(`cityloom_streetmodel_builder fixture`; ignored by git). It is a private recipe, so `just` does not list it; every browser recipe
-runs it first. In CI, the `build` job runs it once and hands the tiles on in the `browser-build` artifact, with the
-wasm, `web/vendor` and the pinned server.
+The Bazel target `//tests/e2e:fixtures` imports each `.osm.pbf` into one network tile, `fixtures/generated/<name>.json`
+(`cityloom_streetmodel_builder fixture`), in Bazel's output folder. Every tier of the browser tests depends on it, so the
+tiles are made again only when a fixture or the importer changes.
 
 ## The photo
 
@@ -57,7 +56,7 @@ there. Its `README.md` says how it was made.
 
 ## The e2e archive
 
-`scripts/e2e-archive.sh` copies `tests/e2e/fixtures/generated/plateau.json` as the one metro tile, `0_0`, packs it with
-`cityloom_streetmodel_builder pack` into `target/e2e-archive/areas/plateau.citymodel`, and runs
-`E2E_ARCHIVE=1 npx playwright test --project=e2e`. The server unpacks the archive through `CITYLOOM_AREAS` and
-`DATA_ROOT`, both in `target/e2e-archive`.
+The Bazel target `//tests/e2e:archive` takes the Plateau's tile as the one metro tile, `0_0`, and packs it with
+`cityloom_streetmodel_builder pack` into `plateau.citymodel`. The E2E tier's runner copies the archive into the test's
+temporary folder and runs the `e2e` project with `E2E_ARCHIVE=1`; the server unpacks it through `CITYLOOM_AREAS` and
+`DATA_ROOT`, both in that folder.

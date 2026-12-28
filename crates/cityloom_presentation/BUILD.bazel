@@ -71,7 +71,7 @@ filegroup(
 cityloom_unit_test(
     name = "unit",
     compile_data = [
-        "//:build_script",
+        "//bazel:site.bzl",
         "//:web_pages",
     ],
     # `shared::testing` reads the words of every editor crate, found through CARGO_MANIFEST_DIR.
