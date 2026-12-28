@@ -16,11 +16,12 @@ There are 5,159 tests: 4,552 Rust tests and 607 Playwright tests. They are the t
 
 ```sh
 bazel test //crates/... --test_arg=--list --test_output=all   # Rust: 4,552
-cd tests/e2e && npx playwright test --list                                        # Playwright: 607
+bazel test --config=erase //tests/e2e:ui //tests/e2e:integration //tests/e2e:e2e --test_arg=--list --test_output=all   # Playwright: 607
 ```
 
-The Rust list needs no database. The Playwright list needs `npm ci` in `tests/e2e/` and the server that
-`scripts/pin-server.sh` copies to `target/e2e/cityloom_server`: `tests/e2e/playwright.config.ts` throws without that file.
+The Rust list needs no database. The integration target asks for `DATABASE_URL` even to list. The E2E target lists
+the map and street tests a second time (`archive_also`): count them once. At the commit of these counts the tests were
+listed by `npx playwright test --list`.
 
 The files are given where they are now. At that commit the editor was the one crate `cityloom_editor`, as the counts by
 crate show; since then each slice has become a crate of its own, some tests have moved to

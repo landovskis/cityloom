@@ -93,13 +93,14 @@ rust_wasm_bindgen(
     out_name = "cityloom_editor",
     tags = ["manual"],
     target = "web",
+    visibility = ["//:__pkg__"],
     wasm_file = ":web",
 )
 
 cityloom_unit_test(
     name = "unit",
     compile_data = [
-        "//:build_script",
+        "//bazel:site.bzl",
         "//:web_pages",
         "//crates/cityloom_store:accept_rules",
         "//crates/cityloom_api:places_list",

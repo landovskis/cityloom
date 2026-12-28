@@ -84,8 +84,9 @@ Qui se sert de ce que produisent les étapes :
 - Un serveur ne lit les archives que si `CITYLOOM_AREAS` désigne un dossier de fichiers `.citymodel`, un par ville, dont
   celui de Montréal quand il y en a plusieurs. Au démarrage, il vérifie chaque archive, l’extrait dans `DATA_ROOT/<area>/` (`lib.rs::unpack_areas` dans `cityloom_api`)
   et sert `/data/metro/` et `/data/metro-<area>/` à partir de là. Sans cette variable, ils viennent de `web/data/`.
-- Le niveau E2E des tests dans le navigateur (`just e2e-archive`) empaquette `tests/e2e/fixtures/generated/plateau.json` avec
-  `cityloom_streetmodel_builder pack`, sans ville mais avec `--area`, `--out`, `--metro` et `--source`, dans `target/e2e-archive`, et s’exécute contre un serveur qui l’extrait.
+- Le niveau E2E des tests dans le navigateur (`just e2e-archive`) empaquette la tuile d’essai du Plateau avec
+  `cityloom_streetmodel_builder pack`, sans ville mais avec `--area`, `--out`, `--metro` et `--source` (la cible de
+  Bazel `//tests/e2e:archive`), et s’exécute contre un serveur qui l’extrait.
 
 ## Le système déployé
 

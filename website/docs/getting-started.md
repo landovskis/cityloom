@@ -15,30 +15,28 @@ argument to list them.
   `.bazelversion` names, and Bazel fetches the Rust release (`RUST` in `MODULE.bazel`) and its tools itself. No Rust
   installation is needed.
 - A C and C++ toolchain (the command-line tools of Xcode on macOS, gcc and g++ on Linux), git and Python 3.
-- Node.js and npm.
+- Node.js and npm, for this documentation site only.
 - `just`.
 - Docker, for the Postgres of the server's tests (`just db`).
 
-`just setup` installs the rest, once:
+Bazel fetches everything else: the Rust release, the third-party crates, Node, the npm packages (the map's library,
+MapLibre, and Playwright) and the headless Chromium the browser tests run. The first build downloads them and takes much
+longer than the later ones. Only `just e2e-debug`, which shows a browser window, needs a step of its own, once:
 
 ```sh
-just setup
+just setup   # Playwright's full Chromium
 ```
-
-It runs `npm ci` at the root (the map's runtime library, MapLibre) and in `tests/e2e` (Playwright), and installs
-Playwright's Chromium. The first build also downloads the Rust release and the third-party crates, and takes much longer
-than the later ones.
 
 ## Build and serve
 
 ```sh
-just build   # release wasm of both modules, then wasm-bindgen into web/pkg
+just build   # release wasm of both modules into web/pkg, MapLibre into web/vendor
 just serve   # http://127.0.0.1:8137/
 ```
 
-`just build` runs `scripts/build.sh`. It builds the editor and the PDF writer as two WebAssembly modules,
-turns them into JavaScript glue with `wasm-bindgen` in `web/pkg` (not kept in git), and copies the map's libraries into
-`web/vendor`.
+`just build` runs `scripts/build.sh`. It has Bazel assemble the site (`//:site`): the editor and the PDF writer as two
+WebAssembly modules with their `wasm-bindgen` JavaScript, the map's libraries, and the compressed copies the server
+sends. It copies `pkg` and `vendor` of it into `web/` (not kept in git). The browser tests run over the same target.
 
 `just serve` runs the Rust server as it is deployed (`//crates/cityloom_api:cityloom_api_release`), and not the background jobs: `bazel run //crates/cityloom_worker:cityloom_worker`, given the same `DATABASE_URL`, runs those. It serves `web/` and answers range requests. Set `E2E_PORT` to use another port. Without `DATABASE_URL` the account routes answer 503 and
 the pages are signed out.
@@ -106,7 +104,7 @@ Opening a place needs the road tiles: without them no place opens, the default o
 ```sh
 just db            # a throwaway Postgres in Docker for the server's tests and the account spec
 just test          # every crate's tests, and a wasm32 build of the code the host tests do not compile; needs `DATABASE_URL`
-just e2e           # builds, then runs the three tiers of Playwright tests in tests/e2e/ (`just e2e-ui`, `just e2e-integration` and `just e2e-archive` run one each); the integration tier needs `DATABASE_URL`
+just e2e           # runs the three tiers of Playwright tests in tests/e2e/, over what Bazel builds for them (`just e2e-ui`, `just e2e-integration` and `just e2e-archive` run one each); the integration tier needs `DATABASE_URL`
 just check         # both
 just format        # rustfmt and Prettier
 just format-check  # the same, without changing anything

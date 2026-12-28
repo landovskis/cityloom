@@ -1,3 +1,4 @@
+load("@aspect_rules_js//js:defs.bzl", "js_library")
 load(
     "//bazel:crate.bzl",
     "cityloom_binary",
@@ -86,6 +87,13 @@ filegroup(
         "//crates/cityloom_editor:__pkg__",
         "//crates/cityloom_place:__pkg__",
     ],
+)
+
+# The same list and its one cut: what the server of the browser tests imports places from.
+js_library(
+    name = "places_folder",
+    srcs = glob(["tests/data/places/**"]),
+    visibility = ["//tests/e2e:__pkg__"],
 )
 
 cityloom_binary(

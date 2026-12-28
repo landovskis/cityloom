@@ -1,0 +1,127 @@
+# The browser tests' package: its npm packages, and the programs they bring.
+load("@aspect_rules_js//js:defs.bzl", "js_test")
+load("@npm//:defs.bzl", "npm_link_all_packages")
+load("@npm//tests/e2e:@playwright/test/package_json.bzl", playwright_bin = "bin")
+load("@npm//tests/e2e:prettier/package_json.bzl", prettier_bin = "bin")
+load("//bazel:browser_test.bzl", "browser_test")
+
+npm_link_all_packages(name = "node_modules")
+
+_IMPORTER = "//crates/streets/cityloom_streetmodel_builder:cityloom_streetmodel_builder"
+
+# The extracts of fixtures/ that the specs draw.
+_FIXTURES = [
+    "plateau",
+    "turbo",
+    "open-ends",
+    "bus-route",
+]
+
+# Each as one network tile (`cityloom_streetmodel_builder fixture`), which the specs serve as a metro tile.
+genrule(
+    name = "fixtures",
+    srcs = ["fixtures/%s.osm.pbf" % name for name in _FIXTURES],
+    outs = ["fixtures/generated/%s.json" % name for name in _FIXTURES],
+    cmd = "for name in %s; do $(execpath %s) fixture %s/fixtures/$$name.osm.pbf $(RULEDIR)/fixtures/generated/$$name.json; done" % (
+        " ".join(_FIXTURES),
+        _IMPORTER,
+        package_name(),
+    ),
+    tools = [_IMPORTER],
+    visibility = ["//visibility:public"],
+)
+
+# The Plateau packed as the archive that the server of the E2E tier unpacks. The folder it packs from is left in the
+# action's sandbox, which Bazel discards.
+genrule(
+    name = "archive",
+    srcs = ["fixtures/generated/plateau.json"],
+    outs = ["e2e-archive/areas/plateau.citymodel"],
+    cmd = """
+metro=$(@D)/metro-in
+mkdir -p $$metro
+cp $< $$metro/0_0.json
+printf '{"lon0":-73.6078,"lat0":45.5161,"dlon":0.0257,"dlat":0.018,"tiles":["0_0"]}\\n' > $$metro/index.json
+$(execpath %s) pack --metro $$metro --out $@ --area plateau --source plateau.osm.pbf --created 0
+""" % _IMPORTER,
+    tools = [_IMPORTER],
+    visibility = ["//visibility:public"],
+)
+
+# `bazel run //tests/e2e:playwright -- <args>`.
+playwright_bin.playwright_binary(name = "playwright")
+
+# `just format` and `just format-check`.
+prettier_bin.prettier_binary(name = "prettier")
+
+# The small OpenStreetMap extracts that the browser tests draw, and that tests of the crates read too: all of them, since
+# some list the folder and check what they find.
+filegroup(
+    name = "osm_fixtures",
+    srcs = glob([
+        "fixtures/*.osm",
+        "fixtures/*.osm.pbf",
+    ]),
+    visibility = ["//visibility:public"],
+)
+
+# The browser tiers (tiers.json), e.g. `bazel test --config=erase //tests/e2e:ui`; `--test_arg` goes to Playwright.
+browser_test(
+    name = "ui",
+    tier = "ui",
+)
+
+# The real server over the caller's Postgres: `DATABASE_URL=... bazel test --config=erase //tests/e2e:integration`.
+browser_test(
+    name = "integration",
+    env_inherit = ["DATABASE_URL"],
+    tier = "integration",
+)
+
+# The server unpacking the built archive and serving from it.
+browser_test(
+    name = "e2e",
+    data = [":archive"],
+    env = {
+        "E2E_ARCHIVE": "1",
+        "CITYLOOM_E2E_ARCHIVE": "$(rootpath :archive)",
+    },
+    tier = "e2e",
+)
+
+js_test(
+    name = "bazel_run_test",
+    size = "small",
+    data = ["bazel-run.mjs"],
+    entry_point = "bazel-run.test.mjs",
+)
+
+js_test(
+    name = "chromium_guard",
+    size = "small",
+    data = [
+        ":node_modules/@playwright/test",
+        "chromium.pinned.mjs",
+        "//:MODULE.bazel",
+    ],
+    entry_point = "chromium.guard.mjs",
+    no_copy_to_bin = ["//:MODULE.bazel"],
+)
+
+js_test(
+    name = "chromium_smoke",
+    size = "small",
+    copy_data_to_bin = False,
+    data = [
+        "chromium.pinned.mjs",
+        ":node_modules/@playwright/test",
+        "//bazel:chromium_headless_shell",
+        "//bazel:chromium_headless_shell_files",
+        "//:MODULE.bazel",
+    ],
+    entry_point = "chromium.smoke.mjs",
+    env = {
+        "CHROMIUM": "$(rootpath //bazel:chromium_headless_shell)",
+    },
+    tags = ["manual"],
+)

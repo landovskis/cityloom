@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Runs the browser tests that this branch's changes need, all of them, before its pull request (`just verify`).
 
-    just verify            build, then run them
+    just verify            run them (`bazel test` builds what they need)
     just verify --list     only say which
 
 The rules are those of CI's selector (ci_changes.py, spec-map.json), but presubmit runs only the tests tagged @smoke:
 what else a change breaks would show only after the merge. Compares with where the branch left origin/main, and counts
-what is not committed yet. Picks a free port (or E2E_PORT), so it can run beside a server or another checkout's tests.
+what is not committed yet. Each run takes a free port, so it can run beside a server or another checkout's tests, and a
+tier that passed over the same build is not run again.
 The integration tier uses DATABASE_URL as it is when it is set. Otherwise it gets a new database in `just db`'s Postgres,
 dropped afterwards, because checkouts whose migrations differ cannot share one.
 
@@ -19,7 +20,6 @@ import argparse
 import contextlib
 import json
 import os
-import socket
 import subprocess
 import sys
 import time
@@ -28,9 +28,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import ci_changes
+import e2e
 from ci_changes import ROOT
-
-PLAYWRIGHT = ["npx", "playwright", "test"]
 
 
 class NoDatabase(Exception):
@@ -41,7 +40,6 @@ class NoDatabase(Exception):
 class Step:
     tier: str
     command: list[str]
-    folder: Path = ROOT
     database: bool = False
 
 
@@ -74,12 +72,8 @@ def steps(s: ci_changes.Selection) -> list[Step]:
     for tier in ci_changes.TIERS:
         if not s.runs(tier):
             continue
-        specs = s.spec_args(tier).split()
-        if tier == "e2e":
-            found.append(Step(tier, ["scripts/e2e-archive.sh", *specs]))
-        else:
-            command = [*PLAYWRIGHT, f"--project={tier}", *specs]
-            found.append(Step(tier, command, ROOT / "tests/e2e", database=tier == "integration"))
+        [command] = e2e.commands(s.spec_args(tier).split(), s.tiers, tier)
+        found.append(Step(tier, command, database=tier == "integration"))
     return found
 
 
@@ -111,24 +105,16 @@ def database() -> Iterator[str]:
         subprocess.run([*in_container, "dropdb", "--force", "-U", "postgres", name], check=False)
 
 
-def free_port() -> str:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return str(s.getsockname()[1])
-
-
 def run(todo: list[Step]) -> dict[str, bool]:
-    """Builds once, then runs every tier even when one fails; whether each passed."""
-    if subprocess.call(["just", "build", "server", "e2e-fixtures"], cwd=ROOT) != 0:
-        sys.exit("verify: the build failed, no browser test ran")
+    """Runs every tier even when one fails; whether each passed."""
     passed = {}
     for step in todo:
-        env = {**os.environ, "E2E_PORT": os.environ.get("E2E_PORT") or free_port()}
+        env = dict(os.environ)
         try:
             with database() if step.database else contextlib.nullcontext() as url:
                 if url:
                     env["DATABASE_URL"] = url
-                passed[step.tier] = subprocess.call(step.command, cwd=step.folder, env=env) == 0
+                passed[step.tier] = subprocess.call(step.command, cwd=ROOT, env=env) == 0
         except NoDatabase as e:
             print(f"verify: the {step.tier} tier did not run: {e}", file=sys.stderr)
             passed[step.tier] = False
@@ -147,7 +133,7 @@ def main() -> int:
         print("No browser test covers them.")
         return 0
     for step in todo:
-        specs = [arg for arg in step.command if arg.endswith(".spec.ts")]
+        specs = [arg.removeprefix("--test_arg=") for arg in step.command if arg.endswith(".spec.ts")]
         print(f"  {step.tier}: {' '.join(specs) or 'every spec'}")
     if a.list:
         return 0

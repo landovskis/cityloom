@@ -50,7 +50,7 @@ flowchart LR
   e2e --> e2ejob["E2E tests<br/>postvérification seulement"]
 ```
 
-`just test` exécute `just test-host`, puis `just test-wasm`. `just e2e` construit une fois et exécute les trois
+`just test` exécute `just test-host`, puis `just test-wasm`. `just e2e` exécute, sur une seule construction, les trois
 niveaux. `just check` exécute les deux. `just test-host` exige toujours `DATABASE_URL`, quelles que soient les caisses
 qu’il teste; `bazel test //crates/<caisse>/...` exécute les tests d’une caisse sans elle, pour chaque caisse sauf `cityloom_api`, `cityloom_store` et `cityloom_worker`, dont les
 tests de base de données l’exigent.
@@ -208,7 +208,7 @@ ne couvre, ce palier et le numéro de son billet.
 - Le niveau de bout en bout, et tout test de l’interface ou d’intégration qui n’est pas marqué `@smoke`, ne s’exécutent que dans le flux
   de postvérification, après la fusion.
 - La construction de la documentation ne fait pas partie de la vérification `CI`.
-- Seul Chromium est testé : chaque projet Playwright est Desktop Chrome, et `just setup` n’installe que Chromium.
+- Seul Chromium est testé : chaque projet Playwright est Desktop Chrome, et seul Chromium est téléchargé.
 - Dans l’intégration continue, un test de navigateur en échec est repris une fois : un test instable peut donc
   réussir.
 - Le service worker hors ligne, `web/sw.js`, n’a aucun test unitaire : seul `offline.spec.ts` l’exécute, au niveau de

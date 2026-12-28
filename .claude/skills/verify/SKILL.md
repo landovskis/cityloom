@@ -22,7 +22,7 @@ just verify          # the browser tests the change needs, in all three tiers; `
 
 Bazel builds and tests only what its cache holds no result for, so the whole of `just test-host` and `just test-wasm` costs what the change touches and what depends on it. The selector compares commits only, and takes a commit id or `HEAD` as its base: given a branch name it selects everything. When `rust` and `wasm` are false, run neither.
 
-Run `just verify` as it is. Its list comes from the files changed, by CI's own rules, and a test often breaks on a page the change does not name: a button added to the junction's tools broke `editors.spec.ts`. It counts uncommitted files, takes a free port and makes its own database. A branch cut from another one is compared with it: `just verify --base <branch>`. The full list takes minutes, so run it in the background. After a fix, run the failed spec alone (`just e2e tests/<name>.spec.ts`), then `just verify` once more on the final code.
+Run `just verify` as it is. Its list comes from the files changed, by CI's own rules, and a test often breaks on a page the change does not name: a button added to the junction's tools broke `editors.spec.ts`. It counts uncommitted files, takes a free port and makes its own database, and a tier that passed over the same build is not run again. A branch cut from another one is compared with it: `just verify --base <branch>`. The full list takes minutes, so run it in the background. After a fix, run the failed spec alone (`just e2e tests/<name>.spec.ts`), then `just verify` once more on the final code.
 
 When it says no browser test covers the change, go on to step 2 if the change can be seen in the app at all.
 
@@ -30,10 +30,13 @@ When it says no browser test covers the change, go on to step 2 if the change ca
 
 Do in a real browser what the person the change is for would do, from the page they start on. A passing spec, or a screenshot of a page that loaded, is not this step.
 
-- Start the app on the streets the E2E tier packed (real ones, of the Plateau in Montréal: a worktree has no other city data). `just verify` leaves them, with the build; when it did not run that tier, `just e2e-archive tests/serve.spec.ts` makes both:
+- Start the app on the streets the E2E tier packs (real ones, of the Plateau in Montréal: a worktree has no other city data):
 
   ```sh
-  CITYLOOM_AREAS=target/e2e-archive/areas DATA_ROOT=target/e2e-archive/data E2E_PORT=<free port> just serve
+  just build
+  bazel build --config=erase //tests/e2e:archive
+  mkdir -p target/serve-areas && cp -f bazel-bin/tests/e2e/e2e-archive/areas/plateau.citymodel target/serve-areas/
+  CITYLOOM_AREAS=target/serve-areas DATA_ROOT=target/serve-data E2E_PORT=<free port> just serve
   ```
 
   Set `DATABASE_URL` too (`just db`) for the account, sync or sharing. Keep the project in Montréal.

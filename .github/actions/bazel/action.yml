@@ -11,6 +11,10 @@ inputs:
       The toolchain images' tag (images.yml), or `runner-<label>` for a job on a bare runner. The system's compiler and
       linker are part of no Bazel cache key, so a job takes only the caches of jobs like it.
     required: true
+  cache-key:
+    description: >-
+      The caches to restore in place of main's: those a job of this run saved. The job fails without them.
+    default: ""
 
 outputs:
   key:
@@ -68,6 +72,13 @@ runs:
       run: |
         echo "key=$PREFIX$HASH-$GITHUB_SHA" >> "$GITHUB_OUTPUT"
     - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: inputs.cache-key != ''
+      with:
+        path: /var/tmp/cityloom-ci-bazel
+        key: ${{ inputs.cache-key }}
+        fail-on-cache-miss: true
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: inputs.cache-key == ''
       with:
         path: /var/tmp/cityloom-ci-bazel
         key: ${{ steps.key.outputs.key }}

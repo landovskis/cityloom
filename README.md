@@ -19,20 +19,21 @@ This repository holds three surfaces: a city map (`map.html`), the street cross-
 [`just`](https://just.systems) wraps the common operations (`just` lists them):
 
 ```sh
-just setup    # once: the npm packages and Playwright's Chromium, for the build and the browser tests
-just build    # the WebAssembly module, into web/pkg
+just setup    # once, and only for `just e2e-debug`: Playwright's full Chromium
+just build    # the WebAssembly modules and MapLibre, into web/pkg and web/vendor
 just serve    # http://127.0.0.1:8137/; the background jobs are bazel run //crates/cityloom_worker:cityloom_worker
 just db       # a throwaway Postgres in Docker, for the server's tests and the account spec
 just test     # the Rust tests, and a type-check of the wasm-only code
-just e2e      # all three tiers of browser tests after a fresh build; arguments run just those specs, e.g. `just e2e tests/street.spec.ts`
+just e2e      # all three tiers of browser tests; arguments run just those specs, e.g. `just e2e tests/street.spec.ts`
 just e2e-ui           # one tier alone: UI (no database, no archive)
 just e2e-integration  # the real server and a Postgres (`DATABASE_URL`)
 just e2e-archive      # the unpacked archive and the delivery specs
+just e2e-debug tests/street.spec.ts  # one spec with a browser window
 just check    # test, then e2e
 just format   # rustfmt and Prettier (just format-check only checks)
 ```
 
-The build is [Bazel](https://bazel.build)'s: install [Bazelisk](https://github.com/bazelbuild/bazelisk), which runs the release that `.bazelversion` names, and Bazel fetches the Rust release and its tools itself. `just` runs Bazel for every Rust step, so no Rust installation is needed.
+The build is [Bazel](https://bazel.build)'s: install [Bazelisk](https://github.com/bazelbuild/bazelisk), which runs the release that `.bazelversion` names, and Bazel fetches the Rust release and its tools itself, and Node, the npm packages and Chromium. `just` runs Bazel for every step, so neither Rust nor Node is needed (the documentation site, `website/`, still uses npm).
 
 The server's tests and the account spec need a Postgres: `just db`, then `export DATABASE_URL=...` as it prints.
 
@@ -40,7 +41,7 @@ A new crate needs a `BUILD.bazel`, and its third-party crates are declared in `t
 
 ## End-to-end tests
 
-Playwright drives the built pages in Chromium (`tests/e2e/`). `just e2e` builds first; the Rust server (`cityloom_api`) serves `web/` for the run (range requests included), with the fake sign-in provider and, for the integration tier, a Postgres; the specs are in three tiers (`tests/e2e/tiers.json`), each its own CI job; `E2E_PORT` moves it off port 8137 when something else holds that.
+Playwright drives the built pages in Chromium (`tests/e2e/`). Each tier is a Bazel test target (`bazel test --config=erase //tests/e2e:ui`, `:integration`, `:e2e`): Bazel builds what it needs, and does not run again a tier that passed over the same inputs. The Rust server (`cityloom_api`) serves the site for the run (range requests included), with the fake sign-in provider and, for the integration tier, a Postgres; the specs are in three tiers (`tests/e2e/tiers.json`), and each run takes a free port.
 
 ## Continuous integration
 

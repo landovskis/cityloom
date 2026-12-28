@@ -10,7 +10,7 @@ web/pkg/
 tests/e2e/node_modules
 tests/e2e/test-results/
 tests/e2e/playwright-report/
-# The fixtures as network tiles, made by `just e2e-fixtures`.
+# The fixtures as network tiles, as older checkouts made them in the tree (Bazel makes them in bazel-bin).
 tests/e2e/fixtures/generated/
 
 # RustRover and the other JetBrains IDEs: keep what the team can share (code style,

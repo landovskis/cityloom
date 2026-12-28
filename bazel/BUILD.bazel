@@ -1,7 +1,17 @@
+load("@aspect_rules_js//js:defs.bzl", "js_test")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@rules_rust_wasm_bindgen//:defs.bzl", "rust_wasm_bindgen_toolchain")
 load(":slices_test.bzl", "slices_test_suite")
 
 # The package of the repository's own Bazel rules.
+
+exports_files(["precompress_site.mjs"])
+
+# A test holds the present page's offline files to the map's library that the site rule copies.
+exports_files(
+    ["site.bzl"],
+    visibility = ["//crates:__subpackages__"],
+)
 
 # The rules of which crate may depend on which (slices.bzl).
 slices_test_suite(name = "all")
@@ -34,3 +44,39 @@ exports_files(
         ("x86_64-unknown-linux-musl", "x86_64", "linux"),
     ]
 ]
+
+# The browser tests' headless shell for this machine (MODULE.bazel): the program, and the files beside it that it loads.
+[
+    alias(
+        name = name,
+        actual = select({
+            "//bazel/triples:aarch64-apple-darwin": "@chromium_headless_shell_mac-arm64//:" + file,
+            "//bazel/triples:x86_64-unknown-linux-gnu": "@chromium_headless_shell_linux64//:" + file,
+        }),
+        # Only what asks for Chromium downloads it: a wildcard such as `//...` leaves these out.
+        tags = ["manual"],
+        visibility = ["//tests/e2e:__pkg__"],
+    )
+    for name, file in [
+        ("chromium_headless_shell", "chrome-headless-shell"),
+        ("chromium_headless_shell_files", "files"),
+    ]
+]
+
+# `//:site` with the default codegen units and the fastest compression, for a build that nobody downloads, as
+# scripts/build.sh --quick.
+bool_flag(
+    name = "site_quick",
+    build_setting_default = False,
+    visibility = ["//visibility:public"],
+)
+
+# What `//:site` holds.
+js_test(
+    name = "site_test",
+    size = "small",
+    data = ["//:site"],
+    entry_point = "site.test.mjs",
+    env = {"SITE": "$(rootpath //:site)"},
+    tags = ["manual"],
+)

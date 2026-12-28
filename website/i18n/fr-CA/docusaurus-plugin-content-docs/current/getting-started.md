@@ -16,30 +16,30 @@ ses tâches; lancez `just` sans argument pour les lister.
   Aucune installation de Rust n’est nécessaire.
 - Une chaîne d’outils C et C++ (les outils en ligne de commande de Xcode sous macOS, gcc et g++ sous Linux), git et
   Python 3.
-- Node.js et npm.
+- Node.js et npm, pour ce site de documentation seulement.
 - `just`.
 - Docker, pour le Postgres des tests du serveur (`just db`).
 
-`just setup` installe le reste, une seule fois :
+Bazel télécharge tout le reste : la version de Rust, les caisses tierces, Node, les paquets npm (la bibliothèque de la
+carte, MapLibre, et Playwright) et le Chromium sans interface qu’exécutent les tests de navigateur. La première
+construction les télécharge et prend beaucoup plus de temps que les suivantes. Seule `just e2e-debug`, qui montre une
+fenêtre de navigateur, demande une étape à part, une seule fois :
 
 ```sh
-just setup
+just setup   # le Chromium complet de Playwright
 ```
-
-La recette exécute `npm ci` à la racine (la bibliothèque d’exécution de la carte, MapLibre) et dans `tests/e2e`
-(Playwright), et installe Chromium pour Playwright. La première construction télécharge aussi la version de Rust et les
-caisses tierces, et prend beaucoup plus de temps que les suivantes.
 
 ## Construire et servir
 
 ```sh
-just build   # wasm de production des deux modules, puis wasm-bindgen dans web/pkg
+just build   # wasm de production des deux modules dans web/pkg, MapLibre dans web/vendor
 just serve   # http://127.0.0.1:8137/
 ```
 
-`just build` exécute `scripts/build.sh`. Elle construit l’éditeur et le générateur de PDF comme deux modules
-WebAssembly, les transforme en code d’accès JavaScript avec `wasm-bindgen` dans `web/pkg` (non versionné) et copie les
-bibliothèques de la carte dans `web/vendor`.
+`just build` exécute `scripts/build.sh`. Le script fait assembler le site par Bazel (`//:site`) : l’éditeur et le
+générateur de PDF en deux modules WebAssembly avec leur JavaScript de `wasm-bindgen`, les bibliothèques de la carte et
+les copies compressées que le serveur envoie. Il en copie `pkg` et `vendor` dans `web/` (non versionné). Les tests de
+navigateur s’exécutent sur la même cible.
 
 `just serve` exécute le serveur Rust tel qu’il est déployé (`//crates/cityloom_api:cityloom_api_release`), et non les tâches de fond : `bazel run //crates/cityloom_worker:cityloom_worker`, avec la même `DATABASE_URL`, les exécute. Il sert `web/` et répond aux requêtes de plage. Définissez `E2E_PORT` pour utiliser un autre port. Sans `DATABASE_URL`, les
 routes de compte répondent 503 et les pages n’ont pas de session ouverte.
@@ -112,7 +112,7 @@ L’ouverture d’un lieu exige les tuiles de routes : sans elles, aucun lieu n
 ```sh
 just db            # un Postgres jetable dans Docker pour les tests du serveur et la spécification du compte
 just test          # les tests de toutes les caisses, et une construction wasm32 du code que les tests sur l’hôte ne compilent pas; exige `DATABASE_URL`
-just e2e           # construit, puis exécute les trois niveaux de tests Playwright de tests/e2e/ (`just e2e-ui`, `just e2e-integration` et `just e2e-archive` en exécutent un chacun); le niveau d’intégration exige `DATABASE_URL`
+just e2e           # exécute les trois niveaux de tests Playwright de tests/e2e/, sur ce que Bazel construit pour eux (`just e2e-ui`, `just e2e-integration` et `just e2e-archive` en exécutent un chacun); le niveau d’intégration exige `DATABASE_URL`
 just check         # les deux
 just format        # rustfmt et Prettier
 just format-check  # la même vérification, sans rien modifier
