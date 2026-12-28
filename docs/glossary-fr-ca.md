@@ -208,6 +208,9 @@ The French the app speaks (fr-CA), for translators and reviewers. The messages a
 | Map page | Speed limit | Limite de vitesse |  |
 | Map page | No parking or loading | Stationnement et chargement interdits | To confirm, see below. |
 | Map page | Conflicts with an area rule | En conflit avec une règle de zone |  |
+| Map page | Bus route | Ligne d’autobus | A numbered service (`ligne 24`); `itinéraire` is the path it takes. |
+| Map page | All routes (a street's total buses per hour) | Toutes les lignes | `ligne`, as `Bus route`. |
+| Map page | Time period (of the transit layer) | Plage horaire | As a period of a day's schedule. |
 | Place search (home page) | Find a place | Chercher un lieu | `lieu`, as on the map page. |
 | Place search (home page) | Find / Open (the button) | Chercher / Ouvrir |  |
 | Place search (home page) | 2 places found | 2 lieux trouvés | `0` and `1` are singular: `1 lieu trouvé`. |

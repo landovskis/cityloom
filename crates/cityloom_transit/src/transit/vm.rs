@@ -39,6 +39,7 @@ struct Model {
 struct Shown {
     transit: AreaTransit,
     no_timetable: bool,
+    timetable: bool,
     known: bool,
     confirmed: bool,
 }
@@ -51,6 +52,7 @@ impl Presents for Model {
         Shown {
             transit: join(&self.network, &self.frame, facts, &self.today),
             no_timetable: facts.map_or(self.unavailable, |facts| facts.sources.is_empty()),
+            timetable: facts.is_some_and(|facts| !facts.sources.is_empty()),
             known: facts.is_some(),
             confirmed: self.confirmed,
         }
@@ -228,6 +230,11 @@ impl TransitVm {
     /// The same for the junction at `node`.
     pub fn junction(&self, node: NodeId) -> Option<JunctionTransit> {
         self.inner.with_value(|inner| inner.core.view().transit.junctions.get(&node).cloned())
+    }
+
+    /// Whether the facts held are from a feed, so that there is a timetable; not so before there are facts.
+    pub fn timetable(&self) -> bool {
+        self.inner.with_value(|inner| inner.core.view().timetable)
     }
 
     /// That there is no timetable, in the page's language, where there is none.

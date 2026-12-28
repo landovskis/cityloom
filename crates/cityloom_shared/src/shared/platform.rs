@@ -1045,6 +1045,8 @@ extern "C" {
     fn set_calming(this: &MapCanvas, layers: &str, data: &str);
     #[wasm_bindgen(method, js_name = setStops)]
     fn set_stops(this: &MapCanvas, layers: &str, data: &str);
+    #[wasm_bindgen(method, js_name = setTransit)]
+    fn set_transit(this: &MapCanvas, layers: &str, data: &str);
     #[wasm_bindgen(method, js_name = setContext)]
     fn set_context(this: &MapCanvas, layers: &str, data: &str);
     /// The middle of the view, as a `Float64Array` of longitude and latitude.
@@ -1103,6 +1105,9 @@ impl crate::shared::ports::Mapper for BrowserMapper {
     }
     fn set_stops(&self, layers: &str, data: &str) {
         self.0.set_stops(layers, data);
+    }
+    fn set_transit(&self, layers: &str, data: &str) {
+        self.0.set_transit(layers, data);
     }
     fn set_context(&self, layers: &str, data: &str) {
         self.0.set_context(layers, data);

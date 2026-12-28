@@ -795,6 +795,10 @@ pub trait Mapper {
     /// Shows the transit stops: `layers` over a source named `stops` holding `data`, drawn over the curbside uses and
     /// under the junction marks and the zone boundaries. Called again whenever they change.
     fn set_stops(&self, layers: &str, data: &str);
+    /// Shows the Transit layer: `layers` over a source named `transit` holding `data`, drawn over the pieces and the
+    /// traffic calming and under the junction marks. Called again whenever they change; with no feature while the layer
+    /// is off.
+    fn set_transit(&self, layers: &str, data: &str);
     /// Shows the roads around the place, as context: `layers` over a source named `context` holding `data`, drawn under
     /// everything else on the map. Held across a new style.
     fn set_context(&self, layers: &str, data: &str);
@@ -837,6 +841,7 @@ impl Mapper for NoMapper {
     fn set_pieces(&self, _: &str, _: &str) {}
     fn set_calming(&self, _: &str, _: &str) {}
     fn set_stops(&self, _: &str, _: &str) {}
+    fn set_transit(&self, _: &str, _: &str) {}
     fn set_context(&self, _: &str, _: &str) {}
     fn centre(&self) -> [f64; 2] {
         [0.0, 0.0]
@@ -1789,6 +1794,8 @@ pub struct FakeMapper {
     calming_sent: Cell<usize>,
     listener: RefCell<Option<MapListener>>,
     centre: Cell<[f64; 2]>,
+    transit: RefCell<(String, String)>,
+    transit_sent: Cell<usize>,
 }
 
 impl FakeMapper {
@@ -1838,6 +1845,15 @@ impl FakeMapper {
         self.calming_sent.get()
     }
 
+    /// The last Transit layer it was asked to show (layers, data), and how many times; not among `take`'s calls.
+    pub fn transit(&self) -> (String, String) {
+        self.transit.borrow().clone()
+    }
+
+    pub fn transit_sent(&self) -> usize {
+        self.transit_sent.get()
+    }
+
     /// Moves the middle of the view, as the person panning would.
     pub fn set_centre(&self, at: [f64; 2]) {
         self.centre.set(at);
@@ -1875,6 +1891,10 @@ impl Mapper for FakeMapper {
     fn set_calming(&self, layers: &str, data: &str) {
         *self.calming.borrow_mut() = (layers.into(), data.into());
         self.calming_sent.set(self.calming_sent.get() + 1);
+    }
+    fn set_transit(&self, layers: &str, data: &str) {
+        *self.transit.borrow_mut() = (layers.into(), data.into());
+        self.transit_sent.set(self.transit_sent.get() + 1);
     }
     fn set_stops(&self, layers: &str, data: &str) {
         *self.stops.borrow_mut() = (layers.into(), data.into());
@@ -2602,6 +2622,17 @@ mod map_tests {
         assert_eq!(fake.stops(), ("[2]".into(), "{2}".into()));
         assert_eq!((fake.curbside_sent(), fake.stops_sent()), (2, 1), "every call counted, so a test can tell a repeat");
         assert!(fake.take().is_empty(), "not among take's calls");
+    }
+
+    #[test]
+    fn the_fake_mapper_records_the_transit_lines() {
+        let fake = FakeMapper::default();
+        assert_eq!((fake.transit(), fake.transit_sent()), ((String::new(), String::new()), 0));
+        fake.set_transit("[1]", "{1}");
+        fake.set_transit("[2]", "{2}");
+        assert_eq!((fake.transit(), fake.transit_sent()), (("[2]".into(), "{2}".into()), 2));
+        assert!(fake.take().is_empty(), "not among take's calls");
+        NoMapper.set_transit("[1]", "{1}");
     }
 
     #[test]

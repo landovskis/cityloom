@@ -4,6 +4,7 @@
 
 pub mod binding;
 pub mod edits;
+pub mod ids;
 pub mod import;
 pub mod keys;
 pub mod model;

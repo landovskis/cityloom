@@ -9,11 +9,12 @@
 
 use std::rc::Rc;
 
+use design_system_cityloom::{FormField, Select};
 use leptos::prelude::*;
 
 use cityloom_ui::Section;
 
-use crate::map::vm::{MapLevel, MapVm};
+use crate::map::vm::{MapLevel, MapVm, NetworkPlace};
 use crate::shared::bind::Bound;
 
 /// The id of the path's current step, which takes the focus after its City step is pressed.
@@ -182,8 +183,178 @@ pub fn TransitLine(vm: Rc<MapVm>) -> impl IntoView {
     }
 }
 
+/// The Transit layer's controls: its switch and period, and while it is shown its legend and its streets listed by
+/// band. Nothing until there is something to say of transit; without a timetable the switch is disabled, described by
+/// `TransitLine`. Each part is drawn again by itself, so that a control keeps the focus.
+#[component]
+pub fn TransitLayer(vm: Rc<MapVm>) -> impl IntoView {
+    let vm = Bound::new(vm);
+    let known = Memo::new(move |_| vm.with(|v| v.transit_known()));
+    move || known.get().then(|| transit_controls(vm))
+}
+
+fn transit_controls(vm: Bound<MapVm>) -> impl IntoView {
+    let word = move |key: &'static str| move || vm.with(|v| v.word(key));
+    let available = move || vm.with(|v| v.transit_available());
+    let on = move || vm.with(|v| v.transit_on());
+    view! {
+        <section class="map-transit-layer" aria-labelledby="h-transit">
+            <h2 id="h-transit" class="note-h">{word("map-transit-heading")}</h2>
+            <div class="map-transit-controls">
+                <label class="map-transit-switch">
+                    <input
+                        type="checkbox"
+                        id="map-transit-on"
+                        checked=on
+                        prop:checked=on
+                        disabled=move || !available()
+                        aria-describedby=move || (!available()).then_some("map-transit")
+                        on:change=move |e| vm.with(|v| v.set_transit_on(event_target_checked(&e)))
+                    />
+                    <span>{word("map-transit-show")}</span>
+                </label>
+                <FormField id="map-transit-period" label=Signal::derive(word("map-transit-period"))>
+                    <Select
+                        {..}
+                        disabled=move || !available()
+                        on:change=move |e| {
+                            if let Ok(period) = event_target_value(&e).parse() {
+                                vm.with(|v| v.set_transit_period(period));
+                            }
+                        }
+                    >
+                        // counted untracked: a switch of language redraws each option's words, not the controls
+                        {(0..untrack(|| vm.with(|v| v.transit_periods())).len())
+                            .map(|i| {
+                                let chosen = move || vm.with(|v| v.transit_period()) == i;
+                                view! {
+                                    <option value=i.to_string() selected=chosen prop:selected=chosen>
+                                        {move || vm.with(|v| v.transit_periods().swap_remove(i))}
+                                    </option>
+                                }
+                            })
+                            .collect_view()}
+                    </Select>
+                </FormField>
+            </div>
+            {move || on().then(|| view! { {transit_legend(vm)} {transit_list(vm)} })}
+        </section>
+    }
+}
+
+/// Each line's name beside a picture of it as the map draws it: along each side of a street, on its border.
+fn transit_legend(vm: Bound<MapVm>) -> impl IntoView {
+    // half the height of the picture's street, and the middle of the picture
+    const STREET: f64 = 2.0;
+    const MIDDLE: f64 = 14.0;
+    let entries = move || {
+        vm.with(|v| v.transit_legend())
+            .into_iter()
+            .map(|key| {
+                let colours = |(light, dark): (&str, &str)| format!("--light:{light};--dark:{dark}");
+                let (casing, colour) = (colours(key.casing), colours(key.colour));
+                let from_middle = STREET + key.border + key.width / 2.0;
+                let dashes = key.dashes.map(|[dash, gap]| format!("{dash} {gap}"));
+                let sides = [MIDDLE - from_middle, MIDDLE + from_middle];
+                view! {
+                    <li data-band=key.band>
+                        <svg class="transit-swatch" viewBox="0 0 36 28" width="36" height="28" aria-hidden="true" focusable="false">
+                            <rect class="transit-street" x="0" y=MIDDLE - STREET width="36" height=2.0 * STREET />
+                            {sides
+                                .map(|y| view! { <line x1="0" x2="36" y1=y y2=y style=casing.clone() stroke-width=key.width + 2.0 * key.border /> })
+                                .collect_view()}
+                            {sides
+                                .map(|y| {
+                                    view! { <line x1="0" x2="36" y1=y y2=y style=colour.clone() stroke-width=key.width stroke-dasharray=dashes.clone() /> }
+                                })
+                                .collect_view()}
+                        </svg>
+                        <span>{key.label}</span>
+                    </li>
+                }
+            })
+            .collect_view()
+    };
+    view! {
+        <div id="map-transit-legend">
+            <h3 class="note-h">{move || vm.with(|v| v.word("map-transit-legend"))}</h3>
+            <ul>{entries}</ul>
+        </div>
+    }
+}
+
+/// The layer's streets in words, under the line each is drawn with; a press shows a street in the details.
+fn transit_list(vm: Bound<MapVm>) -> impl IntoView {
+    let groups = move || {
+        vm.with(|v| v.transit_groups())
+            .into_iter()
+            .map(|group| {
+                view! {
+                    <div data-band=group.band>
+                        <h4 class="map-transit-band">{group.label}</h4>
+                        <ul class="net-links">
+                            {group.places.into_iter().map(|p| place_link(vm, p)).collect_view()}
+                            {group.more.map(|m| view! { <li class="net-more-places">{m}</li> })}
+                        </ul>
+                    </div>
+                }
+            })
+            .collect_view()
+    };
+    view! {
+        <div id="map-transit-list">
+            <h3 class="note-h">{move || vm.with(|v| v.word("map-transit-streets"))}</h3>
+            {groups}
+        </div>
+    }
+}
+
+/// The bus routes of the street shown.
+fn picked_transit(vm: Bound<MapVm>) -> impl IntoView {
+    move || {
+        vm.with(|v| v.picked_transit()).map(|transit| {
+            let heading = Signal::derive(move || vm.with(|v| v.word("map-transit-routes")));
+            let routes = transit
+                .routes
+                .into_iter()
+                .map(|r| view! { <li><b>{r.reference}</b><span>{r.figure}</span>{r.source.map(|s| view! { <small>{s}</small> })}</li> })
+                .collect_view();
+            view! {
+                <Section id="map-place-transit" heading=heading>
+                    {transit.period.map(|p| view! { <p class="hint">{p}</p> })}
+                    {transit
+                        .total
+                        .map(|total| {
+                            view! {
+                                <p class="map-place-transit-total">
+                                    <b>{move || vm.with(|v| v.word("map-transit-total"))}</b>
+                                    " "
+                                    <span>{total}</span>
+                                </p>
+                            }
+                        })}
+                    <ul class="map-place-transit">{routes}</ul>
+                </Section>
+            }
+        })
+    }
+}
+
+/// A place listed by its name, a press on which shows it in the details, as a press on the map does.
+pub(super) fn place_link(vm: Bound<MapVm>, place: NetworkPlace) -> impl IntoView {
+    let hot = place.hot.clone();
+    view! {
+        <li>
+            <button type="button" class="net-link" data-hot=place.hot on:click=move |_| {
+                vm.with(|v| v.pick(Some(&hot)));
+                focus_current();
+            }>{place.name}</button>
+        </li>
+    }
+}
+
 /// The place a press shows: its name and small print, the checks it fails (or that every one passes), for a street its
-/// pieces and its traffic calming, and how to open it or, for a street, add it to the selection.
+/// pieces, its traffic calming and its bus routes, and how to open it or, for a street, add it to the selection.
 #[component]
 pub fn PlacePane(vm: Rc<MapVm>) -> impl IntoView {
     let vm = Bound::new(vm);
@@ -259,6 +430,7 @@ pub fn PlacePane(vm: Rc<MapVm>) -> impl IntoView {
             <section class="insp-sec">{checks}</section>
             {pieces}
             {calming}
+            {picked_transit(vm)}
             <div class="map-place-actions">
                 <a class="btn btn--primary" id="map-open-place" href=row.href.clone()>{open}</a>
                 {select}

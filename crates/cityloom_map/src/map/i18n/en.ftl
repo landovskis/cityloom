@@ -511,3 +511,28 @@ corridor-undo-failed = { $count ->
     [one] 1 street could not be written back; the others were restored.
    *[other] { $count } streets could not be written back; the others were restored.
 }
+
+## The Transit layer: the map's controls, legend and list, and a street's details
+map-transit-heading = Transit
+map-transit-show = Show buses on the map
+map-transit-period = Time period
+map-transit-weekday-am = Weekdays, 6 a.m. to 9 a.m.
+map-transit-weekday-midday = Weekdays, 9 a.m. to 3 p.m.
+map-transit-weekday-pm = Weekdays, 3 p.m. to 6 p.m.
+map-transit-weekday-evening = Weekdays, 6 p.m. to 11 p.m.
+map-transit-saturday = Saturdays, 7 a.m. to 10 p.m.
+map-transit-sunday = Sundays, 7 a.m. to 10 p.m.
+map-transit-legend = Buses per hour
+map-transit-under5 = Under 5
+map-transit-from5 = 5 to under 10
+map-transit-from10 = 10 to under 20
+map-transit-from20 = 20 and over
+map-transit-unknown = Frequency unknown
+map-transit-streets = Streets by buses per hour
+map-transit-routes = Bus routes
+map-transit-total = All routes
+map-transit-per-hour = { $n } buses per hour
+map-transit-no-bus = No bus in this period
+map-transit-no-number = Route with no number
+map-transit-source = { $agency }, data fetched on { $date }
+map-transit-source-date = Data fetched on { $date }

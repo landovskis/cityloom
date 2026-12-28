@@ -11,6 +11,7 @@ pub(in crate::map) mod report;
 pub(in crate::map) mod report_review;
 pub mod selection;
 pub mod style;
+mod transit;
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -25,6 +26,7 @@ use crate::map::model::corridor::{self, Op, Outcome, Plan, Report};
 use crate::map::model::editable;
 use crate::map::model::network::{self, Check, NetworkFinding, NetworkReport, Place, PlaceKind, Severity};
 use crate::map::model::tools::Tools;
+use crate::map::model::transit::MapStreet;
 use crate::map::vm::areas::AreasVm;
 #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
 use crate::map::vm::camera::Insets;
@@ -341,9 +343,13 @@ pub trait PresentationPanel {
 
 /// The transit facts of the map's area as the map reaches them. They are another slice's, so the composition root
 /// (`lib.rs`) hands the map one of these.
-pub trait TransitNotice {
+pub trait MapTransit {
     /// That there is no timetable, in the page's language, where there is none; watched.
     fn notice(&self) -> Option<String>;
+    /// Whether there is a timetable; not so before the facts come. Watched.
+    fn timetable(&self) -> bool;
+    /// The bus routes of the street `uid`; none where nothing is known of it. Watched.
+    fn street(&self, uid: u32) -> Option<MapStreet>;
 }
 
 /// A place to open: in a list, or as a link on the map. Its name and small print are data, worded by the view
@@ -502,6 +508,8 @@ pub struct MapVm {
     /// The map's zoom level, as it last said it; none until it has.
     zoom: ArcRwSignal<Option<f64>>,
     sent_stops: RefCell<(String, String)>,
+    /// The same for the Transit layer.
+    sent_transit: RefCell<(String, String)>,
     hot: ArcRwSignal<Option<String>>,
     search: ArcRwSignal<String>,
     /// The result the arrow keys have moved to, by index into `results`.
@@ -527,8 +535,10 @@ pub struct MapVm {
     presentation: RefCell<Option<Rc<dyn PresentationPanel>>>,
     presentation_made: ArcRwSignal<bool>,
     /// The transit facts, once they are made (`set_transit`), and the signal that says they are.
-    transit: RefCell<Option<Rc<dyn TransitNotice>>>,
+    transit: RefCell<Option<Rc<dyn MapTransit>>>,
     transit_made: ArcRwSignal<bool>,
+    /// The Transit layer's switch and period (`transit.rs`).
+    layer: transit::Layer,
     /// The announcer the map speaks through, which keeps what it said last (`say_again`).
     said: Rc<LastSaid>,
     /// The last change made to the selected streets, which can be taken back as one step while this page is open.
@@ -585,6 +595,7 @@ impl MapVm {
             store,
             goal: crate::shared::goals::GoalChoice::new(ports.storage.clone()),
             tools: RefCell::new(Tools::all()),
+            layer: transit::Layer::new(ports.storage.clone()),
             ports,
             i18n,
             version,
@@ -600,6 +611,7 @@ impl MapVm {
             design: ArcRwSignal::new(Design::After),
             zoom: ArcRwSignal::new(None),
             sent_stops: RefCell::new((String::new(), String::new())),
+            sent_transit: RefCell::new((String::new(), String::new())),
             hot: ArcRwSignal::new(None),
             search: ArcRwSignal::new(String::new()),
             active: ArcRwSignal::new(None),
@@ -1568,6 +1580,13 @@ impl MapVm {
             self.ports.mapper.set_stops(&stops.0, &stops.1);
             *self.sent_stops.borrow_mut() = stops;
         }
+        // untracked: this is also called by commands; the effect that follows the places asks for the lines itself
+        let lines = untrack(|| self.transit_lines());
+        let transit = (style::transit_layers(self.store.area().lat), overlay::transit(&view, &projection, &lines));
+        if *self.sent_transit.borrow() != transit {
+            self.ports.mapper.set_transit(&transit.0, &transit.1);
+            *self.sent_transit.borrow_mut() = transit;
+        }
         self.ports.mapper.set_zone_ticks(&style::zone_tick_layers(), &overlay::zone_ticks(&view, &projection));
         self.sync_editable();
     }
@@ -1801,7 +1820,7 @@ impl MapVm {
     // ---- the transit facts ----
 
     /// Gives the map the transit facts of its area.
-    pub fn set_transit(&self, transit: Rc<dyn TransitNotice>) {
+    pub fn set_transit(&self, transit: Rc<dyn MapTransit>) {
         *self.transit.borrow_mut() = Some(transit);
         self.transit_made.set(true);
     }
@@ -2911,7 +2930,7 @@ mod tests {
     }
 
     /// A city of one street that bends, kept for an area that the page opens.
-    fn area_vm() -> (Rc<MapVm>, Rc<FakeMapper>, Rc<RecordingNavigator>, Rc<MemoryStorage>) {
+    pub(super) fn area_vm() -> (Rc<MapVm>, Rc<FakeMapper>, Rc<RecordingNavigator>, Rc<MemoryStorage>) {
         let (vm, mapper, navigator, _, storage) = area_vm_all();
         (vm, mapper, navigator, storage)
     }

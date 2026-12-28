@@ -158,11 +158,13 @@ pub fn MapView(vm: Rc<MapVm>) -> impl IntoView {
         use leptos::wasm_bindgen::closure::Closure;
         // The places follow the city and whether the map is ready; the highlight follows the pointer.
         // The places follow the areas too: a street that breaks the rule of an area it is inside is tinted.
+        // The Transit layer goes with them: its lines follow the facts, its switch and its period.
         Effect::new(move |_| {
             vm.with(|v| {
                 v.view();
                 v.canvas_state();
                 v.areas().list();
+                v.transit_lines();
             });
             vm.with(|v| v.sync_places());
         });
