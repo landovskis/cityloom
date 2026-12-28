@@ -65,6 +65,7 @@ claim-text = { $text }
 claim-list-more = { $first }; { $rest }
 claim-meets = { $claim } Meets { $sources }.
 claim-source-feed = { $agencies }, schedule of { $date }
+claim-source-date = Schedule of { $date }
 claim-source-osm = Routes from OpenStreetMap
 claim-note-too-long = Your own words can be at most { $max } characters long.
 claims-heading = Headline numbers

@@ -65,6 +65,7 @@ claim-text = { $text }
 claim-list-more = { $first }; { $rest }
 claim-meets = { $claim } Conforme à : { $sources }.
 claim-source-feed = { $agencies }, horaire du { $date }
+claim-source-date = Horaire du { $date }
 claim-source-osm = Lignes tirées d’OpenStreetMap
 claim-note-too-long = Vos propres mots comptent au plus { $max } caractères.
 claims-heading = Chiffres clés

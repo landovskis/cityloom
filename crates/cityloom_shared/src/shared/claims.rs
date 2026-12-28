@@ -249,17 +249,23 @@ pub fn listed(items: Vec<Said>) -> Option<Said> {
     items.into_iter().rev().reduce(|rest, first| Said::new("claim-list-more").with("first", Arg::Said(Box::new(first))).with("rest", Arg::Said(Box::new(rest))))
 }
 
-/// The line under a transit claim: "STM, schedule of 2026-12-21", each agency and date once and in order, or "Routes
-/// from OpenStreetMap" where the claim rests on no feed.
+/// The line under a transit claim: "STM, schedule of 2026-12-21", each agency and date once and in order, blank ones
+/// left out; "Schedule of 2026-12-21" where no agency has a name; "Routes from OpenStreetMap" where the claim rests on
+/// no feed.
 pub fn source_line(agencies: &[String], sources: &[FeedDate]) -> Said {
-    let each_once = |texts: BTreeSet<&String>| {
-        let texts = texts.into_iter().map(|t| Said::new("claim-text").with("text", Arg::Text(t.clone()))).collect();
-        listed(texts).map_or(Arg::Text(String::new()), |said| Arg::Said(Box::new(said)))
-    };
+    fn each_once<'a>(texts: impl Iterator<Item = &'a String>) -> Option<Arg> {
+        let texts: BTreeSet<&str> = texts.map(|t| t.trim()).filter(|t| !t.is_empty()).collect();
+        let texts = texts.into_iter().map(|t| Said::new("claim-text").with("text", Arg::Text(t.to_string()))).collect();
+        listed(texts).map(|said| Arg::Said(Box::new(said)))
+    }
     if sources.is_empty() {
         return Said::new("claim-source-osm");
     }
-    Said::new("claim-source-feed").with("agencies", each_once(agencies.iter().collect())).with("date", each_once(sources.iter().map(|s| &s.date).collect()))
+    let date = each_once(sources.iter().map(|s| &s.date)).unwrap_or_else(|| Arg::Text(String::new()));
+    match each_once(agencies.iter()) {
+        Some(agencies) => Said::new("claim-source-feed").with("agencies", agencies).with("date", date),
+        None => Said::new("claim-source-date").with("date", date),
+    }
 }
 
 /// What a claim says, with the standard it meets where it names one.
@@ -374,6 +380,17 @@ mod tests {
         // Each date once, in order.
         let sources = [feed("f-a", "2026-12-21"), feed("f-b", "2026-11-02"), feed("f-c", "2026-12-21")];
         assert_eq!(en(&source_line(&agencies, &sources)), "RTL; STM, schedule of 2026-11-02; 2026-12-21");
+
+        // Blank names and dates are left out; a feed with no named agency is still a schedule, not OpenStreetMap.
+        let sources = [feed("f-a", "2026-12-21"), feed("f-b", "  ")];
+        for blank in [&[][..], &[""][..], &["  "][..]] {
+            let line = source_line(&blank.iter().map(|a| a.to_string()).collect::<Vec<_>>(), &sources);
+            assert_eq!(en(&line), "Schedule of 2026-12-21", "{blank:?}");
+            assert_eq!(fr(&line), "Horaire du 2026-12-21", "{blank:?}");
+        }
+        let line = source_line(&["", "STM", " STM "].map(String::from), &sources);
+        assert_eq!(en(&line), "STM, schedule of 2026-12-21");
+        assert_eq!(fr(&line), "STM, horaire du 2026-12-21");
 
         let osm = source_line(&[], &[]);
         assert_eq!(en(&osm), "Routes from OpenStreetMap");
