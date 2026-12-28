@@ -69,6 +69,7 @@ export async function createMapCanvas(container, { interactive = true } = {}) {
       pitchWithRotate: false,
       touchPitch: false,
       keyboard: false, // the shortcuts are the page's
+      boxZoom: false, // it takes every Shift-press, so no click would say one, and a Shift-press picks a street
     });
   } catch (error) {
     console.warn("The map could not start:", error);
