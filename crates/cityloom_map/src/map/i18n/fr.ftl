@@ -491,3 +491,26 @@ corridor-undo-failed = { $count ->
     [one] { $count } rue n’a pas pu être rétablie; les autres ont été rétablies.
    *[other] { $count } rues n’ont pas pu être rétablies; les autres ont été rétablies.
 }
+
+## La couche du transport en commun : les commandes, la légende et la liste de la carte, et les détails d’une rue
+map-transit-heading = Transport en commun
+map-transit-show = Afficher les autobus sur la carte
+map-transit-period = Plage horaire
+map-transit-weekday-am = En semaine, de 6 h à 9 h
+map-transit-weekday-midday = En semaine, de 9 h à 15 h
+map-transit-weekday-pm = En semaine, de 15 h à 18 h
+map-transit-weekday-evening = En semaine, de 18 h à 23 h
+map-transit-saturday = Le samedi, de 7 h à 22 h
+map-transit-sunday = Le dimanche, de 7 h à 22 h
+map-transit-legend = Autobus par heure
+map-transit-under5 = Moins de 5
+map-transit-from5 = De 5 à moins de 10
+map-transit-from10 = De 10 à moins de 20
+map-transit-from20 = 20 et plus
+map-transit-unknown = Fréquence inconnue
+map-transit-streets = Rues selon le nombre d’autobus par heure
+map-transit-routes = Lignes d’autobus
+map-transit-per-hour = { $n } autobus par heure
+map-transit-no-bus = Aucun autobus pendant cette plage horaire
+map-transit-no-number = Ligne sans numéro
+map-transit-source = { $agency }, données obtenues le { $date }

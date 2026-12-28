@@ -6,16 +6,89 @@ use std::rc::Rc;
 use leptos::prelude::*;
 use serde_json::{Value, json};
 
-use crate::map::model::transit::{Band, Line, line};
-use crate::map::vm::MapVm;
+use crate::map::model::network::{Place, PlaceKind};
+use crate::map::model::transit::{Band, Line, MapRoute, line};
+use crate::map::vm::{Hot, MapVm, NetworkPlace, parse_hot, style};
+use crate::shared::i18n::{Args, Locale};
 use crate::shared::keys::MAP_TRANSIT_KEY;
 use crate::shared::ports::Storage;
+use crate::shared::units::Units;
 
 /// How many periods there are (`map::model::transit`): a period is under this.
 const PERIODS: u8 = 6;
 
+/// The name of each period, in their order.
+const PERIOD_KEYS: [&str; PERIODS as usize] = [
+    "map-transit-weekday-am",
+    "map-transit-weekday-midday",
+    "map-transit-weekday-pm",
+    "map-transit-weekday-evening",
+    "map-transit-saturday",
+    "map-transit-sunday",
+];
+
 /// The order the streets are listed in: the busiest first, and last those whose frequency is unknown.
 pub(super) const LINES: [Line; 5] = [Line::Band(Band::From20), Line::Band(Band::From10), Line::Band(Band::From5), Line::Band(Band::Under5), Line::Unknown];
+
+/// An entry of the layer's legend: a line's name and how the map draws it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TransitKey {
+    /// The line's `band` in the map's data.
+    pub band: &'static str,
+    pub label: String,
+    /// Its colour on the light theme and on the dark one.
+    pub colour: (&'static str, &'static str),
+    /// The colour of its border on each theme.
+    pub casing: (&'static str, &'static str),
+    /// Its width and its border's, on each side, in pixels.
+    pub width: f64,
+    pub border: f64,
+    /// Its dash and gap in pixels; `None` for a solid line.
+    pub dashes: Option<[f64; 2]>,
+}
+
+/// The streets of one line of the layer, as the text list gives them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TransitGroup {
+    pub band: &'static str,
+    pub label: String,
+    pub places: Vec<NetworkPlace>,
+    /// How many more there are than `places`, in words.
+    pub more: Option<String>,
+}
+
+/// The bus routes of the street shown in the details.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PickedTransit {
+    /// The period the figures are of; `None` where no route has a timetable.
+    pub period: Option<String>,
+    pub routes: Vec<PickedRoute>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PickedRoute {
+    pub reference: String,
+    /// Its buses per hour, or why there is no figure.
+    pub figure: String,
+    /// Its agency and the day its feed was fetched, where known.
+    pub source: Option<String>,
+}
+
+/// The name of a line in the legend and over its streets.
+fn line_key(of: Line) -> &'static str {
+    match of {
+        Line::Band(Band::Under5) => "map-transit-under5",
+        Line::Band(Band::From5) => "map-transit-from5",
+        Line::Band(Band::From10) => "map-transit-from10",
+        Line::Band(Band::From20) => "map-transit-from20",
+        Line::Unknown => "map-transit-unknown",
+    }
+}
+
+/// Buses per hour to one decimal, with the decimal mark of the language (`Units` writes a length in thousandths so).
+fn per_hour(buses: f64, locale: Locale) -> String {
+    Units::Metres.number_in((buses * 1000.0).round() as i32, locale)
+}
 
 /// What the person chose of the layer.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -94,6 +167,87 @@ impl MapVm {
         let transit = self.transit.borrow();
         let Some(transit) = transit.as_ref() else { return Vec::new() };
         view.edges.iter().filter_map(|e| Some((e.uid, line(&transit.street(e.uid)?, period)?))).collect()
+    }
+
+    /// Whether anything is known to say of transit: a timetable, or that there is none. Watched.
+    pub fn transit_known(&self) -> bool {
+        self.transit_made.track();
+        self.transit.borrow().as_ref().is_some_and(|transit| transit.timetable() || transit.notice().is_some())
+    }
+
+    /// The name of each period, in their order. Watched.
+    pub fn transit_periods(&self) -> Vec<String> {
+        PERIOD_KEYS.iter().map(|key| self.word(key)).collect()
+    }
+
+    /// The legend of the layer, from the fewest buses up, unknown last: drawn as `style` draws the lines. Watched.
+    pub fn transit_legend(&self) -> Vec<TransitKey> {
+        LINES[..4]
+            .iter()
+            .rev()
+            .chain(&LINES[4..])
+            .map(|&of| {
+                let width = style::transit_width(of);
+                TransitKey {
+                    band: style::transit_band(of),
+                    label: self.word(line_key(of)),
+                    colour: (style::transit_colour(of, false), style::transit_colour(of, true)),
+                    casing: (style::TRANSIT_CASING_LIGHT, style::TRANSIT_CASING_DARK),
+                    width,
+                    border: style::TRANSIT_BORDER_PX,
+                    dashes: (of == Line::Unknown).then(|| style::TRANSIT_DASHES.map(|d| d * width)),
+                }
+            })
+            .collect()
+    }
+
+    /// `transit_list` in words: each line's streets as links, the first `NETWORK_PLACES` of them. Watched.
+    pub fn transit_groups(&self) -> Vec<TransitGroup> {
+        let view = self.view();
+        self.transit_list()
+            .into_iter()
+            .map(|(of, streets)| {
+                let places: Vec<Place> = streets
+                    .iter()
+                    .filter_map(|&uid| view.edges.iter().find(|e| e.uid == uid))
+                    .map(|e| Place { kind: PlaceKind::Street, uid: e.uid, name: e.name() })
+                    .collect();
+                let (places, more) = self.place_links(&places);
+                TransitGroup { band: style::transit_band(of), label: self.word(line_key(of)), places, more }
+            })
+            .collect()
+    }
+
+    /// The bus routes of the street shown, with their figures in the chosen period, whether or not the layer is on;
+    /// none for a junction, or where no route is known. Watched.
+    pub fn picked_transit(&self) -> Option<PickedTransit> {
+        self.transit_made.track();
+        let Hot::Street(uid) = parse_hot(&self.picked()?)? else { return None };
+        let street = self.transit.borrow().as_ref()?.street(uid)?;
+        if street.routes.is_empty() {
+            return None;
+        }
+        let (period, locale) = (self.transit_period(), self.i18n.locale());
+        let timetabled = street.routes.iter().any(|r| r.buses_per_hour.is_some());
+        Some(PickedTransit {
+            period: timetabled.then(|| self.word(PERIOD_KEYS[period])),
+            routes: street.routes.iter().map(|r| self.picked_route(r, period, locale)).collect(),
+        })
+    }
+
+    fn picked_route(&self, route: &MapRoute, period: usize, locale: Locale) -> PickedRoute {
+        let figure = match route.buses_per_hour.map(|figures| figures[period]) {
+            None => self.word("map-transit-unknown"),
+            Some(buses) if buses > 0.0 => self.i18n.tr("map-transit-per-hour", &Args::new().str("n", per_hour(buses, locale))),
+            Some(_) => self.word("map-transit-no-bus"),
+        };
+        let source = match (&route.fetched, route.agency.is_empty()) {
+            (Some(date), _) => Some(self.i18n.tr("map-transit-source", &Args::new().str("agency", route.agency.as_str()).str("date", date.as_str()))),
+            (None, false) => Some(route.agency.clone()),
+            (None, true) => None,
+        };
+        let reference = if route.reference.is_empty() { self.word("map-transit-no-number") } else { route.reference.clone() };
+        PickedRoute { reference, figure, source }
     }
 
     /// The streets of `transit_lines` grouped by their line, the busiest band first and `Unknown` last. Watched.

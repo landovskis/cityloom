@@ -6,7 +6,7 @@
 pub struct MapRoute {
     /// The feed's route id, or the OpenStreetMap relation's id.
     pub id: String,
-    /// The route's number or short name.
+    /// The route's number or short name, else its name; empty where it has neither.
     pub reference: String,
     pub agency: String,
     /// The day its feed was fetched (`YYYY-MM-DD`); `None` for OpenStreetMap.

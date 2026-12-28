@@ -402,7 +402,7 @@ impl map::MapTransit for TransitOnMap {
             .into_iter()
             .map(|route| map::model::transit::MapRoute {
                 id: route.id,
-                reference: route.reference,
+                reference: if route.reference.is_empty() { route.name } else { route.reference },
                 agency: route.agency,
                 fetched: route.source.map(|source| source.date),
                 buses_per_hour: route.buses_per_hour.map(|(forward, backward)| std::array::from_fn(|period| forward[period] + backward[period])),
@@ -1095,6 +1095,21 @@ mod tests {
         assert_eq!(route.fetched.as_deref(), Some("2026-02-20"));
         assert_eq!(route.buses_per_hour.expect("a timetable")[0], 9.0);
         assert_eq!((transit.street(0), transit.street(2)), (None, None));
+    }
+
+    // A feed may give a route a long name and no number.
+    #[test]
+    fn a_route_with_no_number_is_given_to_the_map_by_its_name() {
+        let sources = serde_json::json!([{
+            "feed": "f-stm", "version": "abc", "fetched": "2026-02-20",
+            "seasons": [{ "start": "2026-01-01", "end": "2026-12-31" }],
+        }]);
+        let street = serde_json::json!({ "routes": [{
+            "source": 0, "id": "n", "short_name": "", "long_name": "Navette", "agency": "STM",
+            "forward": [[18, 0, 0, 0, 0, 0]], "backward": [],
+        }] });
+        let street = handed_street(sources, street).street(1).expect("the road of street 1");
+        assert_eq!(street.routes[0].reference, "Navette");
     }
 
     #[test]

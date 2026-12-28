@@ -53,7 +53,9 @@ pub const TRANSIT: &str = "transit";
 pub const TRANSIT_CASING_LIGHT: &str = "#ffffff";
 pub const TRANSIT_CASING_DARK: &str = "#0f1317";
 /// How wide that border is, in pixels, on each side of each of a street's two transit lines.
-const TRANSIT_BORDER_PX: f64 = 1.5;
+pub const TRANSIT_BORDER_PX: f64 = 1.5;
+/// The dash and the gap of a line of unknown frequency, in line widths.
+pub const TRANSIT_DASHES: [f64; 2] = [2.0, 1.5];
 /// How wide `places-plan-edge` draws a street's status in colour, in pixels, on each side outside its casing.
 const PLAN_EDGE_PX: f64 = 3.0;
 /// A transit line's `band` in the data.
@@ -669,7 +671,7 @@ pub fn transit_layers(lat: f64) -> String {
     let unknown = |on_dark: bool| {
         let mut l = layer("unknown", on_dark, json!(transit_colour(Line::Unknown, on_dark)), TRANSIT_BORDER_PX, 0.0);
         l["filter"] = json!(["==", ["get", "band"], transit_band(Line::Unknown)]);
-        l["paint"]["line-dasharray"] = json!([2, 1.5]);
+        l["paint"]["line-dasharray"] = json!(TRANSIT_DASHES);
         l
     };
     json!([casing(false), casing(true), banded(false), banded(true), unknown(false), unknown(true)]).to_string()
