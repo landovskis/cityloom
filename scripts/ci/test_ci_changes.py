@@ -56,6 +56,10 @@ class Selections(unittest.TestCase):
             self.assertFalse(ci_changes.served(f"crates/cityloom_editor/src/{name}"), name)
         self.assertTrue(ci_changes.served("crates/cityloom_editor/src/lib.rs"))
 
+    def test_the_browser_tests_are_not_deploy_inputs(self) -> None:
+        for name in ["tests/e2e/BUILD.bazel", "tests/e2e/bazel-run.mjs"]:
+            self.assertFalse(ci_changes.served(name), name)
+
     def test_no_output_of_crate_arguments(self) -> None:
         self.assertFalse(hasattr(ci_changes.Selection, "rust_parts"))
         self.assertFalse(hasattr(ci_changes.Selection, "wasm_args"))

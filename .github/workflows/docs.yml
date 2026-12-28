@@ -4,8 +4,8 @@ name: Documentation
 # Pages (https://alandovskis.github.io/cityloom/) from main. For a change to documentation alone, presubmit.yml runs only its
 # Format job and postsubmit.yml does not start, and the `CI` check does not cover the build: a broken build shows only in this workflow's Documentation check, on the
 # pull requests that change website/. The build reads nothing outside website/ (the same command as `just docs-build`,
-# without just); the formatting check uses tests/e2e/'s Prettier and the root's rules, whose own changes the Format job of presubmit.yml and postsubmit.yml
-# checks against website/ too. main does not require this workflow's check, so a path filter is safe.
+# without just). Formatting, website/'s too, is the Format job of presubmit.yml and postsubmit.yml. main does not require
+# this workflow's check, so a path filter is safe.
 on:
   push:
     branches: [main]
@@ -56,11 +56,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The Prettier check of `just format-check`, for website/ (the same Prettier version, from tests/e2e/).
-      - run: npm ci
-        working-directory: tests/e2e
-      - run: npx prettier --ignore-path ../../.prettierignore --check ../../website
-        working-directory: tests/e2e
       - run: npm ci
         working-directory: website
       # Builds English and fr-CA, and fails on a broken link (what `just docs-build` runs).

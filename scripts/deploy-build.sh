@@ -4,7 +4,7 @@
 #   scripts/deploy-build.sh STAGE
 # `railway up` skips what git ignores, as web/pkg, web/vendor and the tiles are, so STAGE is a folder outside the
 # repository. The programs are built here for Linux (musl, so it runs on a bare Alpine image); no Rust is compiled on
-# Railway. It needs Bazel (which fetches the Rust release and zig), Node with the root's packages (`just setup`), every
+# Railway. It needs Bazel (which fetches the Rust release, zig, Node and the map's libraries), every
 # city's tiles (`just prepare <city>`) and the metropolitan areas' places (`just places metro-areas`).
 set -eu
 # What is compiled can read its build's environment (env!, include_str!) and ship it in the public wasm.
@@ -28,7 +28,6 @@ for part in data/metro-areas/places.json data/metro-areas/cuts; do
   [ -e "$part" ] || { echo "$part is missing: run 'just places metro-areas' first" >&2; exit 1; }
 done
 ./scripts/build.sh
-node scripts/precompress.mjs web/pkg web/vendor
 api="$stage/api"
 worker="$stage/worker"
 mkdir "$api" "$worker"

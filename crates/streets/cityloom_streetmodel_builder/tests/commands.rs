@@ -375,7 +375,7 @@ fn pack_without_a_city_packs_a_fixture() {
     let dir = tempfile::tempdir().unwrap();
     let metro = folders(dir.path(), FIXTURE, &["0_0"], &["0_0"]);
     let out = dir.path().join("areas/plateau.citymodel");
-    // the line of scripts/e2e-archive.sh
+    // the line of //tests/e2e:archive
     let line =
         ["pack", "--metro", metro.to_str().unwrap(), "--out", out.to_str().unwrap(), "--area", "plateau", "--source", "plateau.osm.pbf", "--created", "0"];
     let Ok(Command::Pack(args)) = parsed(&line) else { panic!("{:?}", parsed(&line)) };

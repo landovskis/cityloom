@@ -165,7 +165,7 @@ After the last PR:
 
 ## 5. Test, push, open the integration PR
 
-1. The setup. `cd <M> && just db` prints `export DATABASE_URL=<url>`. Then `cd <W>/tests/e2e && npm ci`. Either fails: STOP.
+1. The setup. `cd <M> && just db` prints `export DATABASE_URL=<url>`. It fails: STOP.
 2. Check what the branch holds: `git -C <W> log --first-parent --format='%P | %s' <start>..HEAD`. Each line is one commit, newest first: its parents, then its subject. Every line must be one of these:
    - two parents, the second of them the `<head>` of an included PR (a merge);
    - only as the first line: one parent, and the subject `Raise the version to <version>`.

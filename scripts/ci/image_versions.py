@@ -6,7 +6,7 @@
     rust          RUST of MODULE.bazel, the one home of the Rust release
     wasm-bindgen  WASM_BINDGEN of MODULE.bazel, which has to be the release of the `wasm-bindgen` crate the site is
                   built with (third_party/crates_web.lock)
-    playwright    @playwright/test's version in tests/e2e/package-lock.json
+    playwright    @playwright/test's version of tests/e2e in pnpm-lock.yaml
 
 When GITHUB_OUTPUT is set, the lines are also appended there. Standard library only.
 """
@@ -14,7 +14,6 @@ When GITHUB_OUTPUT is set, the lines are also appended there. Standard library o
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import re
 import sys
@@ -22,7 +21,11 @@ from pathlib import Path
 
 MODULE = Path("MODULE.bazel")
 WEB_LOCK = Path("third_party/crates_web.lock")
-LOCK = Path("tests/e2e/package-lock.json")
+LOCK = Path("pnpm-lock.yaml")
+# The `tests/e2e` project's entry for Playwright, under `importers:`: the lines of a project are indented further than it.
+LOCKED_PLAYWRIGHT = re.compile(
+    r"^  tests/e2e:\n(?:(?:    .*)?\n)*?      '@playwright/test':\n        specifier: .*\n        version: ([^\s(]+)", re.MULTILINE
+)
 LOCKED_WASM_BINDGEN = re.compile(r'^name = "wasm-bindgen"\nversion = "(.*)"$', re.MULTILINE)
 
 
@@ -45,11 +48,10 @@ def wasm_bindgen_version(root: Path) -> str:
 
 
 def playwright_version(root: Path) -> str:
-    lock = json.loads((root / LOCK).read_text(encoding="utf-8"))
-    version = lock.get("packages", {}).get("node_modules/@playwright/test", {}).get("version")
-    if not version:
-        raise SystemExit(f"image_versions.py: no @playwright/test version in {LOCK.as_posix()}")
-    return version
+    found = LOCKED_PLAYWRIGHT.search((root / LOCK).read_text(encoding="utf-8"))
+    if not found:
+        raise SystemExit(f"image_versions.py: no @playwright/test version of tests/e2e in {LOCK.as_posix()}")
+    return found.group(1)
 
 
 def image_versions(root: Path) -> dict[str, str]:

@@ -17,12 +17,12 @@ commandes :
 
 ```sh
 bazel test //crates/... --test_arg=--list --test_output=all   # Rust : 4 552
-cd tests/e2e && npx playwright test --list                                        # Playwright : 607
+bazel test --config=erase //tests/e2e:ui //tests/e2e:integration //tests/e2e:e2e --test_arg=--list --test_output=all   # Playwright : 607
 ```
 
-La liste de Rust n’exige pas de base de données. Celle de Playwright exige `npm ci` dans `tests/e2e/` et le serveur que
-`scripts/pin-server.sh` copie dans `target/e2e/cityloom_server` : `tests/e2e/playwright.config.ts` lève une erreur sans ce
-fichier.
+La liste de Rust n’exige pas de base de données. La cible d’intégration demande `DATABASE_URL` même pour énumérer. La
+cible de bout en bout énumère une seconde fois les tests de `map` et de `street` (`archive_also`) : comptez-les une
+fois. Au commit de ces nombres, les tests étaient énumérés par `npx playwright test --list`.
 
 Les fichiers sont indiqués là où ils se trouvent maintenant. À ce commit, l’éditeur était la seule caisse
 `cityloom_editor`, comme le montrent les nombres par caisse; depuis, chaque tranche a sa propre caisse, certains tests

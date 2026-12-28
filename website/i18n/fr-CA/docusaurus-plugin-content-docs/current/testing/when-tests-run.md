@@ -30,18 +30,18 @@ demande de fusion :
 - Chaque spécification choisie s’exécute dans son niveau, et un niveau sans spécification choisie ne s’exécute pas. Il
   n’y a pas de tâche de bout en bout. Les niveaux de l’interface et d’intégration exécutent leurs tests de
   base, quelles que soient leurs spécifications choisies : les tests marqués `@smoke`, au plus 20 pour le niveau de
-  l’interface, en deux partitions Playwright, et 3 pour le niveau d’intégration. La prévérification doit rester sous
+  l’interface, et 3 pour le niveau d’intégration, les deux dans une seule tâche, Browser tests. La prévérification doit rester sous
   5 minutes, et le niveau de l’interface prend à lui seul 50 minutes de temps de test. Tout autre test de ces deux
   niveaux, même nouveau, s’exécute dans l’intégration continue pour la première fois après la fusion, dans la
   postvérification, et le déploiement l’attend. Exécutez donc `just verify` avant une
-  demande de fusion : selon les mêmes règles, mais avec tous les tests et les trois niveaux, cette commande construit le
-  site et exécute les spécifications que peuvent toucher les changements de la branche, même non validés.
+  demande de fusion : selon les mêmes règles, mais avec tous les tests et les trois niveaux, cette commande
+  exécute les spécifications que peuvent toucher les changements de la branche, même non validés.
   `just verify --list` ne fait que les nommer. Quand `DATABASE_URL` n’est pas définie, elle crée une base de données pour
   le niveau d’intégration et la supprime ensuite, ce qui demande Docker. Pour une seule spécification :
   `just e2e tests/<nom>.spec.ts`.
 
-Les tâches sont Format, Unit tests, Wasm type-check, Build for the
-browser tests, UI tests, Integration tests et Version bump, et `CI`, qui les rassemble.
+Les tâches sont Format, Unit tests, Wasm type-check, Browser tests
+et Version bump, et `CI`, qui les rassemble.
 
 Unit tests et la vérification wasm se construisent avec
 [Bazel](https://bazel.build), par les commandes de `scripts/ci/bazel.sh`. Bazel ne construit, et en prévérification ne
@@ -54,10 +54,16 @@ site est construit sans elle. Leptos met alors plus de commentaires vides (`<!>`
 HTML : la fonction `html` des tests les retire.
 
 La prévérification construit le site des tests de navigateur sans l’optimisation à l’édition des liens et le compresse
-au niveau le plus rapide, ce qui épargne environ le tiers de cette tâche. La postvérification le construit tel qu’il est déployé et
-exécute tous les tests de navigateur sur cette construction. Un défaut propre à la construction optimisée est donc trouvé
-après la fusion, avant le déploiement. La tâche `Rust tests and checks` de la postvérification construit aussi ce que construit la
-prévérification pour ses tests de navigateur (`scripts/ci/bazel.sh browser`), pour que la cache le contienne.
+au niveau le plus rapide (`--//bazel:site_quick`). La postvérification le construit tel qu’il est déployé et exécute
+tous les tests de navigateur sur cette construction. Un défaut propre à la construction optimisée est donc trouvé
+après la fusion, avant le déploiement. La tâche `Rust tests and checks` de la postvérification construit aussi ce que
+prennent les tests de navigateur de la prévérification (`scripts/ci/bazel.sh browser`), pour que la cache le
+contienne.
+
+En postvérification, les tests de navigateur sont construits une seule fois, par la tâche « Build for the browser
+tests », qui enregistre la cache de Bazel pour cette exécution seulement. Les six partitions de l’interface, la tâche
+d’intégration et celle de bout en bout la restaurent et exécutent `bazel test`, avec `--nocache_test_results`. La cache
+est supprimée une fois les niveaux réussis.
 
 En postvérification, une seule tâche, « Rust tests and checks », exécute `scripts/ci/bazel.sh tests`, `wasm` et
 `browser`. Elle exécute les tests deux fois : une première fois comme à l’habitude, ce qui enregistre leurs résultats,
@@ -75,8 +81,7 @@ de l’enregistrer, et ses copies chasseraient celles de main de l’espace que 
 
 `.github/workflows/postsubmit.yml` s’exécute à chaque poussée sur `main` (mais pas pour un changement
 qui ne touche que la documentation) et à la main. Il
-exécute toutes les vérifications et toutes les spécifications, le niveau de l’interface en six partitions Playwright,
-et le niveau de bout en bout par `scripts/e2e-archive.sh`. Il refuse aussi les avertissements du compilateur, et ses exécutions ne
+exécute toutes les vérifications et toutes les spécifications, le niveau de l’interface en six partitions Playwright. Il refuse aussi les avertissements du compilateur, et ses exécutions ne
 sont jamais annulées. Sa tâche `All checks` échoue quand une tâche a échoué ou a été annulée, et le déploiement
 l’attend. Le déploiement ne se fait que pour une poussée sur `main`; une exécution à la main ne déploie jamais. Il
 compte deux tâches : `Build for deploy`, puis `Deploy to Railway`, qui téléverse ce que la première a construit et qui
@@ -102,21 +107,21 @@ Une demande de fusion qui ajoute un nouveau genre de fichier devrait le placer d
 ## Documentation
 
 `.github/workflows/docs.yml` s’exécute quand un changement touche `website/**`, le flux de travail, l’image de la
-documentation (construite par `landovskis/build`) ou `images.yml`. Il vérifie `website/` avec Prettier (depuis
-`tests/e2e/`), puis construit le site dans les deux langues; un lien ou une ancre brisé fait échouer la construction. Il
+documentation (construite par `landovskis/build`) ou `images.yml`. Il construit le site dans les deux langues
+(la tâche Format vérifie sa mise en forme); un lien ou une ancre brisé fait échouer la construction. Il
 publie le site sur GitHub Pages depuis `main`. Un changement à `docs/**` ou à un `*.md` hors de `website/` ne le
 démarre pas.
 
 ## Où les tâches s’exécutent
 
 Les tâches de construction et de test des trois flux de travail ci-dessus s’exécutent dans les images d’outils de
-[`landovskis/build`](https://github.com/landovskis/build). Le formatage, la construction pour le navigateur et les
-niveaux du navigateur utilisent l’image e2e. Les tests unitaires et la vérification wasm utilisent l’image Rust. La construction de la documentation utilise l’image de la documentation. La première
+[`landovskis/build`](https://github.com/landovskis/build). Le formatage et les tests de navigateur utilisent
+l’image e2e. Les tests unitaires et la vérification wasm utilisent l’image Rust. La construction de la documentation utilise l’image de la documentation. La première
 tâche de chaque flux de travail, `images` (`.github/workflows/images.yml`), appelle le flux de travail réutilisable de
 `landovskis/build`, au commit épinglé dans `images.yml`, et en tire l’étiquette des images. L’étiquette est une
 empreinte des Dockerfile et du fichier bake de `landovskis/build` et des versions que CityLoom lui passe : Rust (`RUST`
 de `MODULE.bazel`), wasm-bindgen (`WASM_BINDGEN` de `MODULE.bazel`) et Playwright
-(`tests/e2e/package-lock.json`). Si GHCR a déjà les quatre images à cette étiquette, la tâche ne fait rien. Sinon, elle
+(`pnpm-lock.yaml`). Si GHCR a déjà les quatre images à cette étiquette, la tâche ne fait rien. Sinon, elle
 les construit et les pousse : une demande de fusion qui change une image est donc testée sur ses propres images. Une
 demande de fusion venant d’une bifurcation ne peut pas pousser. Son exécution échoue quand ses images manquent, jusqu’à
 ce qu’une exécution d’un responsable les ait poussées. Le sélecteur, la vérification de la version et les déploiements

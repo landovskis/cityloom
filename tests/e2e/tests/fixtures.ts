@@ -28,7 +28,7 @@ const FROM_ARCHIVE = !!process.env.E2E_ARCHIVE;
  *
  *  The pages open the area of the world last chosen, the default one before any is: the Plateau
  *  Mont-Royal. There is no network in the tests, so its roads come from a metro tile served from
- *  `fixtures/generated/plateau.json` (`just e2e-fixtures` makes it). A test that wants
+ *  `fixtures/generated/plateau.json` (//tests/e2e:fixtures makes it). A test that wants
  *  something else asks for it with its own `page.route`, which wins over these. With `E2E_ARCHIVE=1` the default
  *  tile and its index are not routed: the server answers them from the archive. */
 export const test = base.extend<{ errors: string[]; world: void }>({
@@ -84,7 +84,7 @@ export async function createProject(page: Page, name: string, place = "Montréal
 /** What a screen reader was last told. */
 export const live = (page: Page) => page.locator("#live");
 
-/** The OSM fixtures of `tests/e2e/fixtures`, each imported into one network tile (`just e2e-fixtures`, which the browser
+/** The OSM fixtures of `tests/e2e/fixtures`, each imported into one network tile (//tests/e2e:fixtures, which the browser
  *  test recipes run first). */
 const generated = (name: string) => fileURLToPath(new URL(`../fixtures/generated/${name}.json`, import.meta.url));
 export const PLATEAU_TILE = generated("plateau");
