@@ -510,6 +510,8 @@ fn coverage(ctx: &Ctx, lines: &Lines) -> Vec<RouteCoverage> {
 fn route_breaks(ctx: &Ctx, lines: &Lines) -> Vec<NetworkFinding> {
     let mut found = Vec::new();
     for (&(_, route), Line { runs, leads, .. }) in lines {
+        // the finding names no way, so a street whose lane stops partway both ways is said once
+        let mut partway = BTreeSet::new();
         for &(i, forward) in runs {
             let street = &ctx.read.streets[i];
             let (node, end) = if forward { (street.b, 1) } else { (street.a, 0) };
@@ -519,7 +521,7 @@ fn route_breaks(ctx: &Ctx, lines: &Lines) -> Vec<NetworkFinding> {
             let lane_mm = street.bus_mm.of(forward);
             // a lane that only begins partway has not stopped
             let only_begins = !lane_at(1 - end) && lane_at(end);
-            if lane_mm > 0 && lane_mm < street.length_mm && !only_begins {
+            if lane_mm > 0 && lane_mm < street.length_mm && !only_begins && partway.insert(i) {
                 find(said("net-routes-partway"), vec![ctx.street_place(i)]);
             }
             if !lane_at(end) {
@@ -1475,6 +1477,18 @@ mod tests {
         let report = check(&r, &[eastbound(&[1], Vec::new())]);
         let found: Vec<_> = report.findings.iter().filter(|f| f.rule == Check::Routes).collect();
         assert_eq!(found.iter().map(|f| (f.said.key, uids(f))).collect::<Vec<_>>(), [("net-routes-partway", vec![(PlaceKind::Street, 1)])]);
+    }
+
+    #[test]
+    fn a_lane_that_stops_partway_both_ways_is_one_finding_for_the_street() {
+        let mut r = line();
+        r.streets[0].length_mm = 100_000;
+        r.streets[0].bus_mm = BusWays { forward: 40_000, backward: 40_000 };
+        // neither end has a lane, so each way it stops partway
+        r.streets[0].ends = [end(2, false, false), end(2, false, false)];
+        let route = RouteRead { runs: vec![run(1, true), run(1, false)], ..route("12", &[]) };
+        let found = check(&r, &[route]).findings.iter().filter(|f| f.said.key == "net-routes-partway").count();
+        assert_eq!(found, 1);
     }
 
     #[test]
