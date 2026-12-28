@@ -125,10 +125,11 @@ impl TransitCopy {
             || self.junction.as_ref().is_some_and(|j| !j.sources.is_empty() && !j.routes.is_empty())
     }
 
-    /// Where the feeds or versions of `current` differ from these: the oldest date of these and of `current`, `None` for a
-    /// side with no feed. `None` where they are the same.
+    /// Where the feeds or versions of `current` differ from these: the oldest date among the feeds and versions that only
+    /// these have, then among those only `current` has, `None` for a side with none. `None` where they are the same.
     pub fn replaced_by(&self, current: &TransitCopy) -> Option<(Option<String>, Option<String>)> {
-        (self.versions() != current.versions()).then(|| (self.oldest_date(), current.oldest_date()))
+        let (old, new) = (self.versions(), current.versions());
+        (old != new).then(|| (self.oldest_date_not_in(&new), current.oldest_date_not_in(&old)))
     }
 
     fn sources(&self) -> impl Iterator<Item = &FeedDate> {
@@ -140,8 +141,9 @@ impl TransitCopy {
         self.sources().map(|s| (s.feed.as_str(), s.version.as_str())).collect()
     }
 
-    fn oldest_date(&self) -> Option<String> {
-        self.sources().map(|s| &s.date).min().cloned()
+    fn oldest_date_not_in(&self, versions: &BTreeSet<(&str, &str)>) -> Option<String> {
+        let only_here = self.sources().filter(|s| !versions.contains(&(s.feed.as_str(), s.version.as_str())));
+        only_here.map(|s| &s.date).min().cloned()
     }
 }
 
@@ -193,18 +195,31 @@ mod tests {
         let a = feed("f-a", "v1", "2026-10-01");
         let b = feed("f-b", "v7", "2026-09-01");
         let copy = street_copy(vec![a.clone(), b.clone()]);
-        let old = Some("2026-09-01".to_owned());
+        let date = |d: &str| Some(d.to_owned());
 
         let new_version = street_copy(vec![feed("f-a", "v2", "2026-12-01"), b.clone()]);
-        assert_eq!(copy.replaced_by(&new_version), Some((old.clone(), old.clone())));
+        assert_eq!(copy.replaced_by(&new_version), Some((date("2026-10-01"), date("2026-12-01"))));
         let new_feed = street_copy(vec![a.clone(), b.clone(), feed("f-c", "v1", "2026-08-01")]);
-        assert_eq!(copy.replaced_by(&new_feed), Some((old.clone(), Some("2026-08-01".to_owned()))));
+        assert_eq!(copy.replaced_by(&new_feed), Some((None, date("2026-08-01"))));
         let gone_feed = street_copy(vec![a.clone()]);
-        assert_eq!(copy.replaced_by(&gone_feed), Some((old, Some("2026-10-01".to_owned()))));
+        assert_eq!(copy.replaced_by(&gone_feed), Some((date("2026-09-01"), None)));
 
         let junction = JunctionPlaceFacts { sources: vec![a], ..Default::default() };
         let copy = TransitCopy { street: None, junction: Some(junction) };
-        assert_eq!(copy.replaced_by(&TransitCopy::default()), Some((Some("2026-10-01".to_owned()), None)));
+        assert_eq!(copy.replaced_by(&TransitCopy::default()), Some((date("2026-10-01"), None)));
+    }
+
+    #[test]
+    fn updating_the_newer_of_two_feeds_gives_that_feeds_dates() {
+        let older = feed("f-b", "v7", "2026-09-01");
+        let copy = street_copy(vec![older.clone(), feed("f-a", "v1", "2026-10-01")]);
+        let current = street_copy(vec![older, feed("f-a", "v2", "2026-12-01")]);
+        assert_eq!(copy.replaced_by(&current), Some((Some("2026-10-01".to_owned()), Some("2026-12-01".to_owned()))));
+
+        // With several changed on each side, the oldest of those.
+        let copy = street_copy(vec![feed("f-a", "v1", "2026-10-01"), feed("f-b", "v7", "2026-09-01")]);
+        let current = street_copy(vec![feed("f-a", "v2", "2026-12-01"), feed("f-b", "v8", "2026-11-01")]);
+        assert_eq!(copy.replaced_by(&current), Some((Some("2026-09-01".to_owned()), Some("2026-11-01".to_owned()))));
     }
 
     #[test]
