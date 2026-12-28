@@ -1,16 +1,17 @@
 // The pinned headless shell starts and draws with WebGL 2, which the map needs.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 
 import { chromium } from "@playwright/test";
 
+import { pinnedChromiumVersion } from "./chromium.pinned.mjs";
+
 test("the pinned Chromium draws with WebGL 2", async () => {
   const browser = await chromium.launch({ executablePath: resolve(process.env.CHROMIUM) });
   try {
     // the archive holds what its name says
-    assert.equal(browser.version(), /^CHROMIUM_VERSION = "(.+)"$/m.exec(readFileSync("MODULE.bazel", "utf8"))?.[1]);
+    assert.equal(browser.version(), pinnedChromiumVersion());
     const page = await browser.newPage();
     const pixel = await page.evaluate(() => {
       const gl = document.createElement("canvas").getContext("webgl2");

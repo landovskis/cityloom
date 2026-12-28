@@ -28,6 +28,7 @@ js_test(
     size = "small",
     data = [
         ":node_modules/@playwright/test",
+        "chromium.pinned.mjs",
         "//:MODULE.bazel",
     ],
     entry_point = "chromium.guard.mjs",
@@ -39,6 +40,7 @@ js_test(
     size = "small",
     copy_data_to_bin = False,
     data = [
+        "chromium.pinned.mjs",
         ":node_modules/@playwright/test",
         "//bazel:chromium_headless_shell",
         "//bazel:chromium_headless_shell_files",

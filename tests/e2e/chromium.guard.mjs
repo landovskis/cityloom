@@ -6,6 +6,8 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
+import { pinnedChromiumVersion } from "./chromium.pinned.mjs";
+
 /** playwright-core's folder: under pnpm, only reached through the packages that depend on it. */
 function playwrightCore() {
   let require = createRequire(join(process.cwd(), "tests/e2e/package.json"));
@@ -15,8 +17,8 @@ function playwrightCore() {
 }
 
 test("MODULE.bazel pins the Chromium of the locked Playwright", () => {
-  const pinned = /^CHROMIUM_VERSION = "(.+)"$/m.exec(readFileSync("MODULE.bazel", "utf8"))?.[1];
+  const pinned = pinnedChromiumVersion();
   const { browsers } = JSON.parse(readFileSync(join(playwrightCore(), "browsers.json"), "utf8"));
-  const made = browsers.find((b) => b.name === "chromium-headless-shell").browserVersion;
-  assert.equal(pinned, made, `MODULE.bazel pins Chromium ${pinned}; playwright-core is made for ${made}`);
+  const expected = browsers.find((b) => b.name === "chromium-headless-shell").browserVersion;
+  assert.equal(pinned, expected, `MODULE.bazel pins Chromium ${pinned}; playwright-core is made for ${expected}`);
 });
