@@ -81,6 +81,7 @@ export async function createMapCanvas(container, { interactive = true } = {}) {
       setZoneTicks: nothing,
       setPieces: nothing,
       setCalming: nothing,
+      setTransit: nothing,
       setContext: nothing,
       centre: () => new Float64Array([0, 0]),
       fit: nothing,
@@ -120,8 +121,8 @@ export async function createMapCanvas(container, { interactive = true } = {}) {
   let editable = null;
   // The sources whose features carry a place's `hot` id (the places, and what is drawn beside them): each takes the
   // place's feature state.
-  const idSources = ["places", "pieces", "calming", "curbside", "stops"];
-  const idsOf = { places: [], pieces: [], calming: [], curbside: [], stops: [] };
+  const idSources = ["places", "pieces", "calming", "transit", "curbside", "stops"];
+  const idsOf = { places: [], pieces: [], calming: [], transit: [], curbside: [], stops: [] };
   const showEditable = () => {
     if (!styled || !editable) return;
     for (const name of idSources) {
@@ -155,6 +156,7 @@ export async function createMapCanvas(container, { interactive = true } = {}) {
     if (!map.getSource("calming")) showCalming();
     // what was shown before the places goes under their junction marks
     for (const [kept, name] of [
+      [transit, "transit"],
       [curbside, "curbside"],
       [stops, "stops"],
     ])
@@ -171,6 +173,7 @@ export async function createMapCanvas(container, { interactive = true } = {}) {
   let zoneTicks = null;
   let pieces = null;
   let calming = null;
+  let transit = null;
   let curbside = null;
   let stops = null;
   // The roads around the place: kept like the places, drawn right over the ground, under everything else. Not a
@@ -189,8 +192,8 @@ export async function createMapCanvas(container, { interactive = true } = {}) {
     }
     return data.features;
   };
-  // What is drawn of a street beside its line (its pieces, its traffic calming, its curbside uses, its stops) says its
-  // `hot` id, and takes its feature state.
+  // What is drawn of a street beside its line (its pieces, its traffic calming, its transit line, its curbside uses,
+  // its stops) says its `hot` id, and takes its feature state.
   const showOfStreets = (kept, name, above) => {
     const features = show(kept, name, above, "hot");
     if (!features) return;
@@ -210,12 +213,15 @@ export async function createMapCanvas(container, { interactive = true } = {}) {
   const showCalming = () => {
     if (map.getSource("places")) showOfStreets(calming, "calming", "places-ground");
   };
-  const showBesides = (kept, name) => {
+  const showBesides = (kept, name, under = []) => {
     // over the streets, under the junction marks, the zone boundaries and the outline being drawn (a press on a use's
     // first metres, on the junction's ground, opens the junction, as one on the street's line there does)
-    const above = ["places-junction", "zone-ticks-casing", "draft-fill"].find((id) => map.getLayer(id));
+    const above = [...under, "places-junction", "zone-ticks-casing", "draft-fill"].find((id) => map.getLayer(id));
     showOfStreets(kept, name, above);
   };
+  // The Transit layer runs down the middle of the street, over its pieces and calming, and under the uses and stops
+  // where those came first. It is not pressed (`hotAt`): a press goes to the street.
+  const showTransit = () => showBesides(transit, "transit", ["curbside-casing", "stops-platform"]);
   const showCurbside = () => showBesides(curbside, "curbside");
   const showStops = () => showBesides(stops, "stops");
   const showRestrictions = () =>
@@ -234,6 +240,7 @@ export async function createMapCanvas(container, { interactive = true } = {}) {
     showContext();
     showRestrictions();
     showPlaces();
+    showTransit();
     showCurbside();
     showStops();
     showZoneTicks();
@@ -425,6 +432,10 @@ export async function createMapCanvas(container, { interactive = true } = {}) {
     setCalming(layers, data) {
       calming = { layers, data };
       showCalming();
+    },
+    setTransit(layers, data) {
+      transit = { layers, data };
+      showTransit();
     },
     setCurbside(layers, data) {
       curbside = { layers, data };

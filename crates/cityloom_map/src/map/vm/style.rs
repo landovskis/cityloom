@@ -3,6 +3,8 @@
 
 use serde_json::{Value, json};
 
+use crate::map::model::transit::{Band, Line};
+use crate::map::vm::transit::LINES;
 use crate::street::model::CalmingKind;
 
 /// The name of the GeoJSON source the layers draw.
@@ -44,6 +46,48 @@ pub const ZONE_TICKS: &str = "zone-ticks";
 /// The curbside uses' source, and the transit stops'.
 pub const CURBSIDE: &str = "curbside";
 pub const STOPS: &str = "stops";
+/// The Transit layer's source.
+pub const TRANSIT: &str = "transit";
+/// The casing under a transit line on each theme: what sets the line apart from whatever street it lies on.
+pub const TRANSIT_CASING_LIGHT: &str = "#ffffff";
+pub const TRANSIT_CASING_DARK: &str = "#0f1317";
+/// How much wider than its line a transit line's casing is drawn, in pixels, both sides together.
+const TRANSIT_CASING_PX: f64 = 3.0;
+/// A transit line's `band` in the data.
+pub fn transit_band(line: Line) -> &'static str {
+    match line {
+        Line::Band(Band::Under5) => "under5",
+        Line::Band(Band::From5) => "from5",
+        Line::Band(Band::From10) => "from10",
+        Line::Band(Band::From20) => "from20",
+        Line::Unknown => "unknown",
+    }
+}
+
+/// How wide a transit line is drawn, in pixels at every zoom: wider the more buses, so a band is not told by its
+/// colour alone. A line of unknown frequency is told by its dashes.
+pub fn transit_width(line: Line) -> f64 {
+    match line {
+        Line::Band(Band::Under5) => 2.0,
+        Line::Band(Band::From5) => 3.5,
+        Line::Band(Band::From10) => 5.0,
+        Line::Band(Band::From20) => 7.0,
+        Line::Unknown => 3.0,
+    }
+}
+
+/// A transit line's colour on the light theme or the dark one: one hue, further from the ground the more buses, and a
+/// grey where the frequency is unknown.
+pub fn transit_colour(line: Line, on_dark: bool) -> &'static str {
+    let (light, dark) = match line {
+        Line::Band(Band::Under5) => ("#9333ea", "#a855f7"),
+        Line::Band(Band::From5) => ("#7e22ce", "#c084fc"),
+        Line::Band(Band::From10) => ("#6b21a8", "#d8b4fe"),
+        Line::Band(Band::From20) => ("#3b0764", "#f3e8ff"),
+        Line::Unknown => ("#4b5563", "#9ca3af"),
+    };
+    if on_dark { dark } else { light }
+}
 /// The streets' pieces' source, and the zoom they are drawn from.
 pub const PIECES: &str = "pieces";
 pub use crate::shared::ports::PIECES_MIN_ZOOM;
@@ -556,6 +600,41 @@ pub fn stop_layers() -> String {
         }
     ])
     .to_string()
+}
+
+/// The Transit layer (`overlay::transit`): a line down the middle of each street, by its `band`, on a casing; one layer
+/// of each part for each theme, shown by the map's `theme` global state. The casings are all under the lines, so where
+/// streets meet none crosses another's line.
+pub fn transit_layers() -> String {
+    let by_band = |of: &dyn Fn(Line) -> Value| {
+        let mut m = vec![json!("match"), json!(["get", "band"])];
+        for line in LINES {
+            m.extend([json!(transit_band(line)), of(line)]);
+        }
+        m.push(of(Line::Unknown));
+        Value::Array(m)
+    };
+    let layer = |part: &str, on_dark: bool, colour: Value, extra_px: f64| {
+        let (theme, shown) = if on_dark { ("dark", ["visible", "none"]) } else { ("light", ["none", "visible"]) };
+        json!({
+            "id": format!("transit-{part}-{theme}"), "type": "line", "source": TRANSIT,
+            "layout": { "visibility": ["match", ["global-state", "theme"], "dark", shown[0], shown[1]], "line-cap": "butt", "line-join": "round" },
+            "paint": { "line-color": colour, "line-width": by_band(&|line| json!(transit_width(line) + extra_px)), "line-opacity": opacity(1.0) }
+        })
+    };
+    let casing = |on_dark: bool| layer("casing", on_dark, json!(if on_dark { TRANSIT_CASING_DARK } else { TRANSIT_CASING_LIGHT }), TRANSIT_CASING_PX);
+    let banded = |on_dark: bool| {
+        let mut l = layer("line", on_dark, by_band(&|line| json!(transit_colour(line, on_dark))), 0.0);
+        l["filter"] = json!(["!=", ["get", "band"], transit_band(Line::Unknown)]);
+        l
+    };
+    let unknown = |on_dark: bool| {
+        let mut l = layer("unknown", on_dark, json!(transit_colour(Line::Unknown, on_dark)), 0.0);
+        l["filter"] = json!(["==", ["get", "band"], transit_band(Line::Unknown)]);
+        l["paint"]["line-dasharray"] = json!([2, 1.5]);
+        l
+    };
+    json!([casing(false), casing(true), banded(false), banded(true), unknown(false), unknown(true)]).to_string()
 }
 
 /// The roads around the place: a thin plain line, one layer for each theme, shown by the map's `theme` global state.
@@ -1234,6 +1313,88 @@ mod tests {
             ] {
                 assert!(contrast(mark, slab) >= 3.0, "{mark} on {slab}: {:.2}", contrast(mark, slab));
             }
+        }
+    }
+
+    fn transit_plan() -> Vec<Value> {
+        serde_json::from_str(&transit_layers()).unwrap()
+    }
+
+    fn transit_layer(id: &str) -> Value {
+        transit_plan().into_iter().find(|l| l["id"] == id).unwrap_or_else(|| panic!("no layer {id}"))
+    }
+
+    /// What a `match` on a feature's `band` comes to for `band`, plus nothing: the value of its arm, else its fallback.
+    fn of_band(expression: &Value, band: &str) -> f64 {
+        let m = expression.as_array().expect("a match");
+        assert_eq!(m[..2], [json!("match"), json!(["get", "band"])], "{expression}");
+        m[2..m.len() - 1].chunks(2).find(|p| p[0] == band).map_or(&m[m.len() - 1], |p| &p[1]).as_f64().unwrap()
+    }
+
+    #[test]
+    fn the_transit_lines_are_cased_then_drawn_once_per_theme_muted_where_not_editable() {
+        let l = transit_plan();
+        let ids: Vec<&str> = l.iter().map(|l| l["id"].as_str().unwrap()).collect();
+        assert_eq!(
+            ids,
+            ["transit-casing-light", "transit-casing-dark", "transit-line-light", "transit-line-dark", "transit-unknown-light", "transit-unknown-dark"]
+        );
+        assert_eq!(TRANSIT, "transit", "the adapter's name");
+        for layer in &l {
+            assert_eq!((layer["type"].as_str(), layer["source"].as_str()), (Some("line"), Some(TRANSIT)), "{layer}");
+            assert_eq!(layer["paint"]["line-opacity"], opacity(1.0), "{layer}");
+            assert!(layer["paint"].get("line-offset").is_none(), "centred on the street: {layer}");
+        }
+        for theme in ["light", "dark"] {
+            let shown: Vec<&str> =
+                l.iter().filter(|layer| visibility_on(&layer["layout"]["visibility"], theme) == "visible").map(|l| l["id"].as_str().unwrap()).collect();
+            assert_eq!(shown, ["casing", "line", "unknown"].map(|part| format!("transit-{part}-{theme}")));
+        }
+    }
+
+    #[test]
+    fn each_band_is_wider_than_the_one_before_and_unknown_is_dashed() {
+        let bands = ["under5", "from5", "from10", "from20"];
+        let (line, casing) = (transit_layer("transit-line-light"), transit_layer("transit-casing-light"));
+        let widths: Vec<f64> = bands.iter().map(|b| of_band(&line["paint"]["line-width"], b)).collect();
+        assert!(widths.windows(2).all(|w| w[0] < w[1]), "{widths:?}");
+        for band in bands.into_iter().chain(["unknown"]) {
+            let (inside, around) = (of_band(&line["paint"]["line-width"], band), of_band(&casing["paint"]["line-width"], band));
+            assert!(around >= inside + 2.0, "a casing on each side of {band}: {around} round {inside}");
+        }
+        assert!(casing.get("filter").is_none(), "every line is cased");
+        assert_eq!(line["filter"], json!(["!=", ["get", "band"], "unknown"]));
+        assert!(line["paint"].get("line-dasharray").is_none(), "a known frequency is solid");
+        let unknown = transit_layer("transit-unknown-light");
+        assert_eq!(unknown["filter"], json!(["==", ["get", "band"], "unknown"]));
+        assert!(unknown["paint"]["line-dasharray"].is_array());
+        assert_eq!(unknown["paint"]["line-width"], line["paint"]["line-width"]);
+    }
+
+    #[test]
+    fn the_transit_lines_keep_3_to_1_on_the_ground_in_both_themes() {
+        use crate::shared::contrast::{app_css, contrast, token};
+        let (light, dark) = token(app_css(), "land");
+        for (theme, land) in [("light", light.unwrap()), ("dark", dark.unwrap())] {
+            let casing = transit_layer(&format!("transit-casing-{theme}"))["paint"]["line-color"].as_str().unwrap().to_string();
+            let banded = transit_layer(&format!("transit-line-{theme}"))["paint"]["line-color"].clone();
+            let arms = banded.as_array().expect("a match");
+            assert_eq!(arms[..2], [json!("match"), json!(["get", "band"])]);
+            let mut colours: Vec<String> = ["under5", "from5", "from10", "from20"]
+                .iter()
+                .map(|band| arms[2..arms.len() - 1].chunks(2).find(|p| p[0] == *band).unwrap_or_else(|| panic!("{band}"))[1].as_str().unwrap().to_string())
+                .collect();
+            colours.push(transit_layer(&format!("transit-unknown-{theme}"))["paint"]["line-color"].as_str().unwrap().to_string());
+            for colour in &colours {
+                // on the ground, and against its own casing, which is what it lies on over a street
+                for under in [&land, &casing] {
+                    let seen = contrast(colour, under);
+                    assert!(seen >= 3.0, "WCAG 1.4.11: {colour} on {under} ({theme}): {seen:.2}");
+                }
+            }
+            colours.sort();
+            colours.dedup();
+            assert_eq!(colours.len(), 5, "{theme}: each its own colour");
         }
     }
 }

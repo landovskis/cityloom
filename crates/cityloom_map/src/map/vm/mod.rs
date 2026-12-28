@@ -506,6 +506,8 @@ pub struct MapVm {
     /// The map's zoom level, as it last said it; none until it has.
     zoom: ArcRwSignal<Option<f64>>,
     sent_stops: RefCell<(String, String)>,
+    /// The same for the Transit layer.
+    sent_transit: RefCell<(String, String)>,
     hot: ArcRwSignal<Option<String>>,
     search: ArcRwSignal<String>,
     /// The result the arrow keys have moved to, by index into `results`.
@@ -604,6 +606,7 @@ impl MapVm {
             design: ArcRwSignal::new(Design::After),
             zoom: ArcRwSignal::new(None),
             sent_stops: RefCell::new((String::new(), String::new())),
+            sent_transit: RefCell::new((String::new(), String::new())),
             hot: ArcRwSignal::new(None),
             search: ArcRwSignal::new(String::new()),
             active: ArcRwSignal::new(None),
@@ -1561,6 +1564,13 @@ impl MapVm {
         if *self.sent_stops.borrow() != stops {
             self.ports.mapper.set_stops(&stops.0, &stops.1);
             *self.sent_stops.borrow_mut() = stops;
+        }
+        // untracked: this is also called by commands; the effect that follows the places asks for the lines itself
+        let lines = untrack(|| self.transit_lines());
+        let transit = (style::transit_layers(), overlay::transit(&view, &projection, &lines));
+        if *self.sent_transit.borrow() != transit {
+            self.ports.mapper.set_transit(&transit.0, &transit.1);
+            *self.sent_transit.borrow_mut() = transit;
         }
         self.ports.mapper.set_zone_ticks(&style::zone_tick_layers(), &overlay::zone_ticks(&view, &projection));
         self.sync_editable();
@@ -2785,7 +2795,7 @@ mod tests {
     }
 
     /// A city of one street that bends, kept for an area that the page opens.
-    fn area_vm() -> (Rc<MapVm>, Rc<FakeMapper>, Rc<RecordingNavigator>, Rc<MemoryStorage>) {
+    pub(super) fn area_vm() -> (Rc<MapVm>, Rc<FakeMapper>, Rc<RecordingNavigator>, Rc<MemoryStorage>) {
         let (vm, mapper, navigator, _, storage) = area_vm_all();
         (vm, mapper, navigator, storage)
     }

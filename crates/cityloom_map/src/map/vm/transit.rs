@@ -15,7 +15,7 @@ use crate::shared::ports::Storage;
 const PERIODS: u8 = 6;
 
 /// The order the streets are listed in: the busiest first, and last those whose frequency is unknown.
-const LINES: [Line; 5] = [Line::Band(Band::From20), Line::Band(Band::From10), Line::Band(Band::From5), Line::Band(Band::Under5), Line::Unknown];
+pub(super) const LINES: [Line; 5] = [Line::Band(Band::From20), Line::Band(Band::From10), Line::Band(Band::From5), Line::Band(Band::Under5), Line::Unknown];
 
 /// What the person chose of the layer.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -114,10 +114,11 @@ mod tests {
     use leptos::prelude::*;
 
     use crate::map::model::transit::{Band, Line, MapRoute, MapStreet};
+    use crate::map::vm::tests::area_vm;
     use crate::map::vm::{MapTransit, MapVm};
     use crate::shared::i18n::Locale;
     use crate::shared::keys::MAP_TRANSIT_KEY;
-    use crate::shared::ports::{MemoryStorage, Ports, Storage, test_ports};
+    use crate::shared::ports::{FakeMapper, MapEvent, MemoryStorage, Ports, Storage, test_ports};
     use crate::shared::scoped::ScopedStorage;
 
     /// The transit facts: whether there is a timetable, and the streets with routes.
@@ -343,5 +344,48 @@ mod tests {
                 (Line::Unknown, vec![u[0]]),
             ]
         );
+    }
+
+    /// Bendville's one street on a map that is there.
+    fn on_a_map() -> (Rc<MapVm>, Rc<FakeMapper>) {
+        let (vm, mapper, ..) = area_vm();
+        mapper.say(MapEvent::Ready);
+        (vm, mapper)
+    }
+
+    /// The `(hot, band)` of each line the map was last sent.
+    fn lines_sent(mapper: &FakeMapper) -> Vec<(String, String)> {
+        let data: serde_json::Value = serde_json::from_str(&mapper.transit().1).unwrap();
+        let text = |v: &serde_json::Value| v.as_str().unwrap().to_string();
+        data["features"].as_array().unwrap().iter().map(|f| (text(&f["properties"]["hot"]), text(&f["properties"]["band"]))).collect()
+    }
+
+    #[test]
+    fn the_map_is_sent_an_empty_layer_when_transit_is_off() {
+        let (vm, mapper) = on_a_map();
+        assert_eq!(mapper.transit_sent(), 1, "with the places");
+        assert!(mapper.transit().0.contains("transit-line-light"));
+        assert!(lines_sent(&mapper).is_empty());
+        hand_facts(&vm, true);
+        vm.sync_places();
+        assert!(lines_sent(&mapper).is_empty());
+        assert_eq!(mapper.transit_sent(), 1, "not sent again unchanged");
+    }
+
+    #[test]
+    fn the_map_is_sent_the_lines_again_when_the_facts_the_switch_or_the_period_change() {
+        let (vm, mapper) = on_a_map();
+        vm.set_transit_on(true);
+        vm.sync_places();
+        assert!(lines_sent(&mapper).is_empty(), "no facts yet");
+        let hot = format!("s-{}", hand_facts(&vm, true));
+        vm.sync_places();
+        assert_eq!(lines_sent(&mapper), vec![(hot.clone(), "from10".to_string())]);
+        vm.set_transit_period(1);
+        vm.sync_places();
+        assert_eq!(lines_sent(&mapper), vec![(hot, "under5".to_string())]);
+        vm.set_transit_on(false);
+        vm.sync_places();
+        assert!(lines_sent(&mapper).is_empty());
     }
 }

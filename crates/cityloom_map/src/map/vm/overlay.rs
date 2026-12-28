@@ -9,7 +9,8 @@ use serde_json::{Value, json};
 
 use crate::city::model::{CityView, EdgeView, NodeView};
 use crate::city::projection::Projection;
-use crate::map::vm::{Design, stretches};
+use crate::map::model::transit::Line;
+use crate::map::vm::{Design, stretches, style};
 use crate::restriction::model::{LonLat, Restriction};
 use crate::shared::catalogue::Side;
 use crate::street::model::{CalmingKind, ZEBRA_MM};
@@ -776,6 +777,25 @@ pub fn stops(v: &CityView, p: &Projection) -> String {
     json!({ "type": "FeatureCollection", "features": features }).to_string()
 }
 
+/// The Transit layer as GeoJSON: each street of `lines` along its shape, with its `hot` id and its `band`
+/// (`style::transit_band`). A uid the city does not hold draws nothing.
+pub fn transit(view: &CityView, projection: &Projection, lines: &[(u32, Line)]) -> String {
+    let lines: BTreeMap<u32, Line> = lines.iter().copied().collect();
+    let features: Vec<Value> = view
+        .edges
+        .iter()
+        .filter_map(|e| {
+            let line = *lines.get(&e.uid)?;
+            Some(json!({
+                "type": "Feature",
+                "properties": { "hot": format!("s-{}", e.uid), "band": style::transit_band(line) },
+                "geometry": { "type": "LineString", "coordinates": e.shape_mm.iter().map(|q| position(projection, q[0], q[1])).collect::<Vec<_>>() },
+            }))
+        })
+        .collect();
+    json!({ "type": "FeatureCollection", "features": features }).to_string()
+}
+
 /// A ring of corners as GeoJSON wants a polygon's: closed, the first corner again at the end.
 fn closed(ring: &[LonLat]) -> Vec<[f64; 2]> {
     let mut c: Vec<[f64; 2]> = ring.iter().map(|p| [r6(p[0]), r6(p[1])]).collect();
@@ -881,6 +901,7 @@ mod tests {
     use super::*;
     use crate::city::model::{City, PieceStretch, PieceView};
     use crate::city::projection::Projection;
+    use crate::map::model::transit::{Band, Line};
     use crate::restriction::model::{Restriction, Rule};
     use crate::shared::area::Area;
 
@@ -926,6 +947,35 @@ mod tests {
 
     fn parse(json: &str) -> Value {
         serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn the_transit_lines_are_the_streets_shapes_with_their_band() {
+        let v = City::from_network(&bent_road(), "Bendville").view(0);
+        let p = projection(&v);
+        let uid = v.edges[0].uid;
+        let shape: Vec<[f64; 2]> = v.edges[0].shape_mm.iter().map(|q| position(&p, q[0], q[1])).collect();
+        for (line, band) in [
+            (Line::Band(Band::Under5), "under5"),
+            (Line::Band(Band::From5), "from5"),
+            (Line::Band(Band::From10), "from10"),
+            (Line::Band(Band::From20), "from20"),
+            (Line::Unknown, "unknown"),
+        ] {
+            let fc = parse(&transit(&v, &p, &[(uid, line)]));
+            assert_eq!(
+                fc,
+                serde_json::json!({ "type": "FeatureCollection", "features": [{
+                    "type": "Feature",
+                    "properties": { "hot": format!("s-{uid}"), "band": band },
+                    "geometry": { "type": "LineString", "coordinates": shape },
+                }] })
+            );
+        }
+        assert_eq!(shape.len(), 3, "the bend is kept");
+        for none in [&[][..], &[(uid + 1, Line::Unknown)]] {
+            assert_eq!(parse(&transit(&v, &p, none))["features"], serde_json::json!([]), "{none:?}");
+        }
     }
 
     #[test]
