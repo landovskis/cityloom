@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use cityloom_streetsmodel::{Frame, Network, NodeId, Road, RoadId};
-use cityloom_transitmodel::{JunctionFacts, Passage, Period, SeasonDates, StopFacts, StreetFacts, TurnKind, UnitFacts};
+use cityloom_transitmodel::{JunctionFacts, MIN_HEADING_M, Passage, Period, SeasonDates, StopFacts, StreetFacts, TurnKind, UnitFacts};
 
 use crate::shared::area::Bounds;
 
@@ -454,7 +454,9 @@ fn candidates<'a>(arms: &[&'a Road], ways: &[i64], carries: impl Fn(&Road) -> bo
 }
 
 /// The ways through the junction a passage stands for: a pair of roads for each that its turn allows, since the worker
-/// keeps one passage for two that name the same ways, as going straight along one way in both directions does. Where
+/// keeps one passage for two that name the same ways, as going straight along one way in both directions does. Where no
+/// pair makes the turn by its lines, those with a road too short for its line to say (`MIN_HEADING_M`), if each road has
+/// one partner among them. Where
 /// no pair makes the turn, one pair with whichever road is certain; only a U-turn leaves by the road it arrived by.
 fn roads_of(
     arms: &[&Road],
@@ -466,12 +468,19 @@ fn roads_of(
     let route = (passage.route.as_str(), feed);
     let from = candidates(arms, &passage.from_ways, |road| carries(road, streets, node, true, route));
     let to = candidates(arms, &passage.to_ways, |road| carries(road, streets, node, false, route));
-    let pairs: Vec<(Option<RoadId>, Option<RoadId>)> = from
-        .iter()
-        .flat_map(|&f| to.iter().map(move |&t| (f, t)))
-        .filter(|&(f, t)| turn(f, t, node) == passage.turn)
-        .map(|(f, t)| (Some(f.edge.id), Some(t.edge.id)))
-        .collect();
+    let pairs_where = |allowed: &dyn Fn(&Road, &Road) -> bool| -> Vec<(Option<RoadId>, Option<RoadId>)> {
+        from.iter().flat_map(|&f| to.iter().map(move |&t| (f, t))).filter(|&(f, t)| allowed(f, t)).map(|(f, t)| (Some(f.edge.id), Some(t.edge.id))).collect()
+    };
+    let mut pairs = pairs_where(&|f, t| turn(f, t, node) == passage.turn);
+    if pairs.is_empty() {
+        // The matcher takes no direction from an arm too short to give one, so neither can the turn rule out its pair.
+        let short = |road: &Road| road.length_m() < MIN_HEADING_M;
+        pairs = pairs_where(&|f, t| (short(f) || short(t)) && (passage.turn == TurnKind::UTurn || f.edge.id != t.edge.id));
+        // nothing tells two partners of one arm apart
+        if pairs.iter().enumerate().any(|(i, a)| pairs[..i].iter().any(|b| a.0 == b.0 || a.1 == b.1)) {
+            pairs.clear();
+        }
+    }
     if !pairs.is_empty() {
         return pairs;
     }

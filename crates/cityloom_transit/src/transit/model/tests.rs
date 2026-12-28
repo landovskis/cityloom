@@ -422,3 +422,29 @@ fn a_junction_route_does_not_leave_by_the_road_it_arrives_by() {
     assert_eq!(through(TurnKind::Straight), [(Some(TurnKind::Straight), Some(1), None)]);
     assert_eq!(through(TurnKind::UTurn), [(Some(TurnKind::UTurn), Some(1), Some(1))]);
 }
+
+#[test]
+fn an_arm_too_short_to_give_a_direction_takes_no_part_in_telling_the_turn() {
+    // the east arm is a remnant of 2 m, across the way of travel: by its line the straight run through turns
+    let mut net = crossroads();
+    net.roads[1] = road(2, 5, 2, &[10], &[(205.0, 201.0), (205.0, 199.0)]);
+    let through = |net: &Network, turn| {
+        let mut facts = facts(vec![]);
+        facts.junctions = vec![JunctionFacts { node: 100, routes: vec![passage("r", 10, 10, turn)], osm: vec![] }];
+        ways_through(&joined(net, &facts).junctions[&NodeId(5)])
+    };
+    assert_eq!(through(&net, TurnKind::Straight), [(Some(TurnKind::Straight), Some(1), Some(2)), (Some(TurnKind::Straight), Some(2), Some(1))]);
+    // an arm with a line of its own is told by it: straight through is no right turn
+    assert_eq!(through(&crossroads(), TurnKind::Right), [(Some(TurnKind::Right), None, None)]);
+}
+
+#[test]
+fn a_short_arm_that_could_go_with_either_of_two_arms_is_not_paired() {
+    // the north arm is a remnant whose line says nothing, and way 10 goes on both west and east from it: by that line
+    // neither is a left turn
+    let mut net = crossroads();
+    net.roads[2] = road(3, 5, 3, &[20], &[(199.0, 205.0), (201.0, 205.0)]);
+    let mut facts = facts(vec![]);
+    facts.junctions = vec![JunctionFacts { node: 100, routes: vec![passage("r", 20, 10, TurnKind::Left)], osm: vec![] }];
+    assert_eq!(ways_through(&joined(&net, &facts).junctions[&NodeId(5)]), [(Some(TurnKind::Left), Some(3), None)]);
+}
