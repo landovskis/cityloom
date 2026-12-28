@@ -198,8 +198,9 @@ impl JunctionHome for CityBinding {
         }
     }
 
-    fn street_key(&self, edge: u32) -> Option<String> {
-        self.store.open().street_key(edge)
+    fn street_keys(&self, edges: &[u32]) -> std::collections::BTreeMap<u32, String> {
+        let city = self.store.open();
+        edges.iter().filter_map(|&edge| Some((edge, city.street_key(edge)?))).collect()
     }
 
     fn junction_editor(&self, scenario: Option<u32>) -> Option<Junction> {

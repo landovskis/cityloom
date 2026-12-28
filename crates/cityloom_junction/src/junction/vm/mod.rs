@@ -49,6 +49,8 @@ pub struct JunctionVm {
     keeper: Option<Rc<Keeper>>,
     /// The place of the city the junction is in; none for a junction of no city (a sandbox).
     home: Option<Rc<dyn JunctionHome>>,
+    /// The key of each arm's city street, by its edge, read once from `home`.
+    street_keys: std::collections::BTreeMap<u32, String>,
     goal: crate::shared::goals::GoalChoice,
     /// What is known of the buses of the junction, for its claims (`vm::claims`).
     transit: Rc<dyn PlaceTransit>,
@@ -111,6 +113,8 @@ impl JunctionVm {
     /// `new`, with where the junction's claims learn of its buses.
     pub fn with_transit(ports: Ports, i18n: Rc<I18n>, junction: Junction, home: Option<Rc<dyn JunctionHome>>, transit: Rc<dyn PlaceTransit>) -> Rc<JunctionVm> {
         let today = home.as_ref().and_then(|h| h.junction_editor_today()).map(|j| Rc::new(j.view()));
+        let edges: Vec<u32> = junction.current().arms.iter().map(|a| a.edge).collect();
+        let street_keys = home.as_ref().map(|h| h.street_keys(&edges)).unwrap_or_default();
         let vm = Rc::new_cyclic(|me: &std::rc::Weak<JunctionVm>| {
             let keeper = home.is_some().then(|| {
                 let (keep, told) = (me.clone(), me.clone());
@@ -137,6 +141,7 @@ impl JunctionVm {
                 i18n,
                 keeper,
                 home,
+                street_keys,
                 goal,
                 transit,
                 plan: ArcRwSignal::new(false),
@@ -935,6 +940,10 @@ mod tests {
     #[derive(Default)]
     struct FakeHome {
         kept: std::cell::RefCell<Vec<State>>,
+        /// Whether it has a junction as imported, so claims to make.
+        today: bool,
+        /// How often the streets' keys were asked for.
+        asked: std::cell::Cell<u32>,
     }
 
     impl ScenarioStore for FakeHome {
@@ -950,14 +959,15 @@ mod tests {
         fn node(&self) -> Option<u32> {
             Some(1)
         }
-        fn street_key(&self, _: u32) -> Option<String> {
-            None
+        fn street_keys(&self, _: &[u32]) -> std::collections::BTreeMap<u32, String> {
+            self.asked.set(self.asked.get() + 1);
+            Default::default()
         }
         fn junction_editor(&self, _: Option<u32>) -> Option<Junction> {
             None
         }
         fn junction_editor_today(&self) -> Option<Junction> {
-            None
+            self.today.then(|| Junction::new(0))
         }
         fn keep_junction(&self, state: State) -> bool {
             self.kept.borrow_mut().push(state);
@@ -994,6 +1004,26 @@ mod tests {
             vm.flush();
             let kept = if read_only { Vec::new() } else { vec![vm.read(|j| j.snapshot())] };
             assert_eq!(*home.kept.borrow(), kept, "read only: {read_only}");
+        }
+    }
+
+    #[test]
+    fn the_streets_keys_are_read_once_however_often_the_claims_are_made() {
+        use crate::shared::claims::ClaimsHost;
+        use crate::shared::place_facts::{FakeTransit, JunctionPlaceFacts, TransitCopy};
+        let none_at_the_junction = TransitCopy { street: None, junction: Some(JunctionPlaceFacts::default()) };
+        for facts in [None, Some(none_at_the_junction)] {
+            let (ports, ..) = test_ports_with_time();
+            let home = Rc::new(FakeHome { today: true, ..Default::default() });
+            let i18n = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En);
+            let transit = Rc::new(FakeTransit::holding(facts));
+            let vm = JunctionVm::with_transit(ports, i18n, Junction::new(0), Some(home.clone()), transit);
+            let uid = vm.read(|j| j.current().arms[0].uid);
+            assert!(vm.apply(|j| j.set_corner(uid, 7_000)), "a design that has claims");
+            for _ in 0..5 {
+                vm.shown();
+            }
+            assert_eq!(home.asked.get(), 1);
         }
     }
 

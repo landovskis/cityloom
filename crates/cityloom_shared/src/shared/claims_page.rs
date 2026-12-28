@@ -29,6 +29,10 @@ pub struct ClaimsState {
     /// The claim whose words were last refused, and why; its field says so.
     refused: ArcRwSignal<Option<(ClaimKey, Said)>>,
     hidden: RefCell<Vec<ClaimKey>>,
+    /// What was hidden when last looked at, and the facts then, so that what new facts change is told from what an
+    /// edit still waiting to be said did.
+    latest: RefCell<Vec<ClaimKey>>,
+    seen: RefCell<Option<TransitCopy>>,
     timer: Cell<Option<u32>>,
 }
 
@@ -71,6 +75,7 @@ pub fn reload<P: ClaimsPage>(page: &P, choice: Option<Choice>) {
 pub fn watch<P: ClaimsPage>(page: &P) {
     let state = page.claims_state();
     cancel(page);
+    *state.latest.borrow_mut() = shown_now(page).hidden;
     let me = page.me();
     let id = page.scheduler().after(
         SETTLE_MS,
@@ -93,7 +98,10 @@ fn cancel<P: ClaimsPage>(page: &P) {
 /// Takes what is hidden now as said, and drops a change waiting to be said.
 fn settle<P: ClaimsPage>(page: &P) {
     cancel(page);
-    *page.claims_state().hidden.borrow_mut() = shown_now(page).hidden;
+    let (state, hidden) = (page.claims_state(), shown_now(page).hidden);
+    state.latest.borrow_mut().clone_from(&hidden);
+    *state.hidden.borrow_mut() = hidden;
+    *state.seen.borrow_mut() = untrack(|| page.current_transit());
 }
 
 fn shown_now<P: ClaimsPage>(page: &P) -> Shown {
@@ -282,9 +290,19 @@ impl<P: ClaimsPage> ClaimsHost for P {
     }
 
     fn follow_facts(&self) {
-        // followed, then taken as said: what the facts hide or bring back is no edit's doing
-        let _ = self.current_transit();
-        settle(self);
+        let current = self.current_transit();
+        let state = self.claims_state();
+        if *state.seen.borrow() == current {
+            return;
+        }
+        *state.seen.borrow_mut() = current;
+        // what the facts hid or brought back is taken as said: it is no edit's doing
+        let now = shown_now(self).hidden;
+        let before = std::mem::replace(&mut *state.latest.borrow_mut(), now.clone());
+        let mut said = state.hidden.borrow_mut();
+        said.retain(|k| now.contains(k) || !before.contains(k));
+        let news: Vec<ClaimKey> = now.into_iter().filter(|k| !before.contains(k) && !said.contains(k)).collect();
+        said.extend(news);
     }
 }
 
@@ -307,6 +325,8 @@ mod tests {
         kept: RefCell<Option<Choice>>,
         read_only: bool,
         keeps: Cell<bool>,
+        /// Set by a test as an edit of the design would: the walking claim no longer holds.
+        no_walking: Cell<bool>,
     }
 
     impl ClaimsPage for Page {
@@ -342,6 +362,7 @@ mod tests {
                 claim(ClaimKind::BusLane, format!("Bus lane: {}", routes.join(", ")), Some(source_line(&[], &f.sources)))
             });
             let rest = [(ClaimKind::Speed, "Speed"), (ClaimKind::Walking, "Walking")];
+            let rest = rest.into_iter().filter(|(kind, _)| *kind != ClaimKind::Walking || !self.no_walking.get());
             bus.into_iter().chain(rest.map(|(kind, text)| claim(kind, text.to_string(), None))).collect()
         }
         fn claims_state(&self) -> &ClaimsState {
@@ -378,6 +399,7 @@ mod tests {
             kept: RefCell::new(choice.clone()),
             read_only,
             keeps: Cell::new(true),
+            no_walking: Cell::new(false),
         });
         reload(&*page, choice);
         page
@@ -559,5 +581,40 @@ mod tests {
         watch(&*p);
         p.time.advance(SETTLE_MS);
         assert_eq!(p.said.take(), vec!["A chosen claim no longer holds and is hidden."]);
+    }
+
+    /// A page whose kept choice has no copy of the figures, so its claims follow the facts.
+    fn following(facts: TransitCopy) -> Rc<Page> {
+        let chosen = [ClaimKind::BusLane, ClaimKind::Speed, ClaimKind::Walking].map(|kind| Chosen { key: key(kind), note: String::new() });
+        opened(Some(facts), Some(Choice { chosen: chosen.to_vec(), transit: None }), false)
+    }
+
+    #[test]
+    fn facts_that_have_not_changed_leave_an_edit_waiting_to_be_said() {
+        let p = following(old());
+        p.no_walking.set(true);
+        watch(&*p);
+        p.follow_facts();
+        p.transit.set(Some(old()));
+        p.follow_facts();
+        p.time.advance(SETTLE_MS);
+        assert_eq!(p.said.take(), vec!["A chosen claim no longer holds and is hidden."]);
+    }
+
+    #[test]
+    fn facts_that_change_leave_what_an_edit_hid_to_be_said_and_say_nothing_of_their_own() {
+        let p = following(old());
+        p.no_walking.set(true);
+        watch(&*p);
+        p.transit.set(Some(gone()));
+        p.follow_facts();
+        p.time.advance(SETTLE_MS);
+        assert_eq!(p.said.take(), vec!["A chosen claim no longer holds and is hidden."], "walking, not the bus lane");
+        // nor is what the facts bring back said with the next edit
+        p.transit.set(Some(old()));
+        p.follow_facts();
+        watch(&*p);
+        p.time.advance(SETTLE_MS);
+        assert_eq!(p.said.take(), Vec::<String>::new());
     }
 }

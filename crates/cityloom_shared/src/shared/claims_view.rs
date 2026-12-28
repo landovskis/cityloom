@@ -6,7 +6,7 @@
 
 use std::rc::Rc;
 
-use design_system_cityloom::{EmptyState, FormField, TextInput};
+use design_system_cityloom::{EmptyState, FormField, Notice, NoticeTone, TextInput};
 use leptos::prelude::*;
 
 use crate::shared::claims::{Claim, ClaimKey, ClaimsHost, with_meets};
@@ -14,6 +14,13 @@ use crate::shared::focus::after_press_to;
 use crate::shared::i18n::Args;
 use crate::shared::locked::locked;
 use crate::shared::said::say;
+
+/// What the panel's replaced notice says (`ClaimsHost::replaced`).
+/// A memo, so that a command on a claim does not draw the notice again: its button would be replaced under the press
+/// that ends a field's editing, and its words read out anew.
+fn replaced_of(host: StoredValue<Rc<dyn ClaimsHost>, LocalStorage>) -> Memo<Option<(Option<String>, Option<String>)>> {
+    Memo::new(move |_| host.with_value(|h| h.replaced()))
+}
 
 /// The claims section, for the tray's Headline numbers tab.
 #[component]
@@ -42,8 +49,9 @@ pub fn ClaimsPanel(host: Rc<dyn ClaimsHost>) -> impl IntoView {
             after_press_to("claims-h".to_string());
         }
     };
+    let replacement = replaced_of(host);
     let replaced = move || {
-        host.with_value(|h| h.replaced()).map(|(old, new)| {
+        replacement.get().map(|(old, new)| {
             let message = match (&old, &new) {
                 (Some(_), Some(_)) => "claims-replaced-both",
                 (None, Some(_)) => "claims-replaced-added",
@@ -51,17 +59,13 @@ pub fn ClaimsPanel(host: Rc<dyn ClaimsHost>) -> impl IntoView {
                 (None, None) => "claims-replaced",
             };
             let args = Args::new().str("old", old.unwrap_or_default()).str("new", new.unwrap_or_default());
-            view! {
-                <div role="status" class="notice notice--warning">
-                    <div class="notice__body">
-                        <p>{words.with_value(|i18n| i18n.tr(message, &args))}</p>
-                    </div>
-                    {(!read_only).then(|| view! {
-                        <div class="notice__actions">
-                            <button type="button" class="btn btn--outline" id="claims-update" on:click=update>{tr("claims-update")}</button>
-                        </div>
-                    })}
-                </div>
+            let says = view! { <p>{move || words.with_value(|i18n| i18n.tr(message, &args))}</p> };
+            if read_only {
+                view! { <Notice tone=NoticeTone::Warning>{says}</Notice> }.into_any()
+            } else {
+                let actions =
+                    move || view! { <button type="button" class="btn btn--outline" id="claims-update" on:click=update>{tr("claims-update")}</button> };
+                view! { <Notice tone=NoticeTone::Warning actions=actions>{says}</Notice> }.into_any()
             }
         })
     };
@@ -215,6 +219,9 @@ mod tests {
     use std::cell::RefCell;
 
     use super::*;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use crate::shared::claims::source_line;
     use crate::shared::claims::{Choice, Chosen, ClaimKind, Shown, shown};
     use crate::shared::i18n::{I18n, Locale};
@@ -230,6 +237,8 @@ mod tests {
         choice: RefCell<Choice>,
         refused: Option<ClaimKey>,
         replaced: Option<(Option<String>, Option<String>)>,
+        /// What `replaced` reads, as a page's reads its choice.
+        read_with: Option<ArcRwSignal<i32>>,
     }
 
     fn claim(kind: ClaimKind, text: &str) -> Claim {
@@ -241,7 +250,7 @@ mod tests {
     }
 
     fn host(offered: Vec<Claim>, choice: Choice) -> FakeHost {
-        FakeHost { locale: Locale::En, read_only: false, offered, choice: RefCell::new(choice), refused: None, replaced: None }
+        FakeHost { locale: Locale::En, read_only: false, offered, choice: RefCell::new(choice), refused: None, replaced: None, read_with: None }
     }
 
     fn four() -> Vec<Claim> {
@@ -283,6 +292,9 @@ mod tests {
             self.refused.filter(|&k| k == key).map(|_| Said::new("claim-note-too-long").with("max", Arg::Num(140)))
         }
         fn replaced(&self) -> Option<(Option<String>, Option<String>)> {
+            if let Some(choice) = &self.read_with {
+                choice.track();
+            }
             self.replaced.clone()
         }
         fn update_figures(&self) -> bool {
@@ -431,7 +443,7 @@ mod tests {
         h.locale = locale;
         h.replaced = Some((old.map(str::to_string), new.map(str::to_string)));
         let out = drawn(h);
-        let at = out.find(r#"<div role="status" class="notice notice--warning">"#).or_else(|| out.find("notice notice--warning")).expect("a notice");
+        let at = out.find("notice notice--warning").expect("a notice");
         out[at..].to_string()
     }
 
@@ -466,6 +478,29 @@ mod tests {
         let out = drawn(h);
         assert!(out.contains("The schedule has been replaced."), "{out}");
         assert!(!out.contains(r#"id="claims-update""#), "{out}");
+    }
+
+    #[test]
+    fn the_notice_is_drawn_again_only_when_what_it_says_changes() {
+        let owner = Owner::new();
+        owner.set();
+        let choice = ArcRwSignal::new(0);
+        let mut h = host(four(), chosen(&[ClaimKind::Speed]));
+        h.replaced = Some((Some("2026-09-01".into()), None));
+        h.read_with = Some(choice.clone());
+        let host: StoredValue<Rc<dyn ClaimsHost>, LocalStorage> = StoredValue::new_local(Rc::new(h));
+        let replaced = replaced_of(host);
+        let draws = Arc::new(AtomicUsize::new(0));
+        let count = draws.clone();
+        let notice = Memo::new(move |_| {
+            replaced.track();
+            count.fetch_add(1, Ordering::SeqCst)
+        });
+        notice.get_untracked();
+        // a command on a claim: the choice is written, and the schedule is as replaced as before
+        choice.set(1);
+        notice.get_untracked();
+        assert_eq!(draws.load(Ordering::SeqCst), 1);
     }
 
     #[test]

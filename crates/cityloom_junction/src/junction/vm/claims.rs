@@ -59,10 +59,9 @@ impl ClaimsPage for JunctionVm {
         }
         let facts = ClaimsPage::facts(self);
         let junction = facts.as_ref().and_then(|f| f.junction.as_ref());
-        // the facts name the streets the buses arrive by with their keys: each arm's, from the city
-        let arm_keys = self.read(|j| {
-            let arms = &j.current().arms;
-            arms.iter().filter_map(|a| Some((a.uid, self.home.as_ref()?.street_key(a.edge)?))).collect()
+        // the facts name the streets the buses arrive by with their keys: each arm's, where there are facts to name them
+        let arm_keys = junction.map_or_else(Default::default, |_| {
+            self.read(|j| j.current().arms.iter().filter_map(|a| Some((a.uid, self.street_keys.get(&a.edge)?.clone()))).collect())
         });
         crate::junction::model::claims::claims(before, &after, junction, &arm_keys)
     }
