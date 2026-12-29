@@ -164,6 +164,7 @@ cityloom_unit_test(
         "//crates/cityloom_worker:guard_inputs",
         "//crates/cityloom_shared:guard_inputs",
         "//crates/cityloom_shared:sources",
+        "//crates/cityloom_shared_model:sources",
         "//crates/cityloom_shell:guard_inputs",
         "//crates/cityloom_shell:sources",
         "//crates/cityloom_standards:guard_inputs",

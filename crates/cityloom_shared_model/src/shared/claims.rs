@@ -5,15 +5,12 @@
 //! name the standard it meets, and which claims a place shows given the advocate's choice. No wording here.
 
 use std::collections::BTreeSet;
-use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::shared::i18n::I18n;
 use crate::shared::place_facts::{FeedDate, TransitCopy};
 use crate::shared::said::{Arg, Said};
 use crate::shared::sources::{Confidence, FIGURES, Figure, cite_in, verified_sources};
-use crate::shared::units::Units;
 
 /// What a claim is about. The order of declaration is the order claims are offered in, most telling first, decided
 /// with a school-crossing proposal in mind: the transit claims of either page first, then the street's, then the
@@ -159,36 +156,6 @@ impl NoteRefusal {
             NoteRefusal::TooLong => Said::new("claim-note-too-long").with("max", Arg::Num(MAX_NOTE_CHARS as i64)),
         }
     }
-}
-
-/// What the claims panel (`claims_view::ClaimsPanel`) asks of the page it is on: the street's and the junction's
-/// view-models implement it over the design shown. Every command says what it did in the page's live region and
-/// keeps the choice; on a page shown read-only it is refused as every edit is.
-pub trait ClaimsHost {
-    fn i18n(&self) -> Rc<I18n>;
-    fn units(&self) -> Units;
-    fn read_only(&self) -> bool;
-    /// Tracked: the claims of the design shown, against Before.
-    fn shown(&self) -> Shown;
-    /// Chooses `key`, last. Whether it was chosen.
-    fn choose(&self, key: ClaimKey) -> bool;
-    /// No longer chooses `key`. Whether it was dropped.
-    fn drop_claim(&self, key: ClaimKey) -> bool;
-    /// Moves `key` one place earlier (`by` < 0) or later. Whether it moved.
-    fn move_claim(&self, key: ClaimKey, by: i32) -> bool;
-    /// Sets the advocate's words on `key`. Whether they were kept (unchanged words are kept too).
-    fn set_note(&self, key: ClaimKey, text: &str) -> bool;
-    /// Tracked: why the words last typed for `key` were refused, until words are taken for it or the choice is reloaded.
-    fn note_refused(&self, key: ClaimKey) -> Option<Said>;
-    /// Tracked: where the design keeps timetable figures and the schedule they came from has been replaced, the oldest
-    /// date only they have, then the oldest only the current facts have (`TransitCopy::replaced_by`). `None` while
-    /// facts are unavailable.
-    fn replaced(&self) -> Option<(Option<String>, Option<String>)>;
-    /// Takes the current figures in place of the ones kept, where they were replaced. Whether they were taken.
-    fn update_figures(&self) -> bool;
-    /// Tracked: for the view to call whenever the facts change, so that the claims they hide or bring back are not
-    /// said as an edit's doing.
-    fn follow_facts(&self);
 }
 
 /// What a place shows of `offered` (in the fixed order) given the advocate's `choice`; `None`, never chosen, chooses

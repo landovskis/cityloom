@@ -28,6 +28,7 @@ _TEST_ONLY = [
 _TESTING_FEATURE = [
     "src/shared/contrast.rs",
     "src/shared/testing.rs",
+    "src/shared/word_testing.rs",
     "src/sync/testing.rs",
     "src/street/model/fixtures.rs",
     "src/junction/model/fixtures.rs",

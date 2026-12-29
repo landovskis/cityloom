@@ -53,6 +53,7 @@ ORDER = [
 EDITOR_CRATES = [
     "cityloom_editor",
     "cityloom_shared",
+    "cityloom_shared_model",
     "cityloom_sync",
     "cityloom_standards",
     "cityloom_shell",

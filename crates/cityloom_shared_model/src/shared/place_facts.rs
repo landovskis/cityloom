@@ -131,34 +131,34 @@ impl PlaceTransit for NoTransit {
 #[cfg(any(test, feature = "testing"))]
 #[derive(Clone, Default)]
 pub struct FakeTransit {
-    facts: leptos::prelude::ArcRwSignal<Option<TransitCopy>>,
-    confirmed: leptos::prelude::ArcRwSignal<bool>,
+    facts: reactive_graph::signal::ArcRwSignal<Option<TransitCopy>>,
+    confirmed: reactive_graph::signal::ArcRwSignal<bool>,
 }
 
 #[cfg(any(test, feature = "testing"))]
 impl FakeTransit {
     pub fn holding(facts: Option<TransitCopy>) -> FakeTransit {
-        FakeTransit { facts: leptos::prelude::ArcRwSignal::new(facts), confirmed: leptos::prelude::ArcRwSignal::new(true) }
+        FakeTransit { facts: reactive_graph::signal::ArcRwSignal::new(facts), confirmed: reactive_graph::signal::ArcRwSignal::new(true) }
     }
 
     /// Whether the server has answered for the facts; it has unless a test says otherwise.
     pub fn confirm(&self, confirmed: bool) {
-        leptos::prelude::Set::set(&self.confirmed, confirmed);
+        reactive_graph::traits::Set::set(&self.confirmed, confirmed);
     }
 
     pub fn set(&self, facts: Option<TransitCopy>) {
-        leptos::prelude::Set::set(&self.facts, facts);
+        reactive_graph::traits::Set::set(&self.facts, facts);
     }
 }
 
 #[cfg(any(test, feature = "testing"))]
 impl PlaceTransit for FakeTransit {
     fn current(&self) -> Option<TransitCopy> {
-        leptos::prelude::Get::get(&self.facts)
+        reactive_graph::traits::Get::get(&self.facts)
     }
 
     fn confirmed(&self) -> bool {
-        leptos::prelude::Get::get(&self.confirmed)
+        reactive_graph::traits::Get::get(&self.confirmed)
     }
 }
 
