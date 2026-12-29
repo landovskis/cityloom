@@ -6,6 +6,7 @@ use std::rc::Rc;
 pub use cityloom_report::Figure;
 
 use crate::city::model::City;
+use crate::shared::claims::{Choice, Claim};
 use crate::shared::i18n::I18n;
 
 /// The box a step's figures are fitted into, each the same; the page scales the picture to its place.
@@ -35,6 +36,16 @@ pub struct At<'a> {
     pub after: Option<&'a str>,
 }
 
+/// A claim as a place step tells it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Told {
+    pub text: String,
+    /// Where a transit claim's figures come from.
+    pub source: Option<String>,
+    /// The advocate's own words; empty where there are none.
+    pub note: String,
+}
+
 /// A kind of place a presentation walks through.
 pub trait StepKind {
     /// The place of this kind that `key` names in `city`, by the id the city gives it.
@@ -52,6 +63,12 @@ pub trait StepKind {
 
     /// The place's two 2.5D figures: what the step shows, or what stands for its maps where none can be drawn.
     fn figures(&self, at: &At<'_>, uid: u32) -> Option<Figures>;
+
+    /// What the place's After offers against Before, and the claims chosen for that design. A transit claim is made
+    /// from the figures the design keeps, as the report's is.
+    fn claims(&self, _at: &At<'_>, _uid: u32) -> (Vec<Claim>, Option<Choice>) {
+        Default::default()
+    }
 
     /// Whether the place has the scenario chosen as After, and can be drawn with it.
     fn has_scenario(&self, at: &At<'_>, uid: u32) -> bool;

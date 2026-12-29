@@ -367,8 +367,8 @@ changent, et seulement pour une version plus récente de l’importateur. Aucune
 Avec une `TRANSITLAND_API_KEY`, le travailleur récupère les flux GTFS du Québec chaque lundi à 04 h (America/Toronto), dans
 une tâche qui lui est propre (`crates/cityloom_worker/src/transit.rs`, `transit::spawn_refresh`, lancée une fois les migrations faites; un
 déploiement ne lance aucun passage). La récupération est dans `cityloom_transitmodel_builder`, et ce qui est conservé est
-décrit par `cityloom_transitmodel`, toutes deux dans `crates/transit/`. Pour chacun des flux du `transit_feeds.json` du
-premier, il fait un appel à l’API REST de
+décrit par `cityloom_transitmodel`, toutes deux dans `crates/transit/`. Pour chacun des flux du `transit_feeds.json` de
+`cityloom_transitmodel`, il fait un appel à l’API REST de
 Transitland pour obtenir la dernière version, et ne télécharge le fichier à l’adresse même de l’agence que si le `sha1`
 de cette version n’est pas déjà conservé. Un flux qui échoue garde la version précédente et l’échec est journalisé; les
 autres continuent. Après chaque passage, les versions récupérées il y a plus de 24 mois sont supprimées

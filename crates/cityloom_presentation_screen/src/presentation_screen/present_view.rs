@@ -12,7 +12,7 @@ use crate::presentation::model::Shown;
 use crate::presentation_screen::figure_svg::{Label, labels, svg};
 use crate::presentation_screen::keys::Go;
 use crate::presentation_screen::offline_view::OfflineControl;
-use crate::presentation_screen::present::{Drawing, Figures, Picture, PresentVm};
+use crate::presentation_screen::present::{Drawing, Figures, Picture, PresentVm, Told};
 use crate::shared::platform::{object_url, revoke_object_url};
 use crate::shared::ports::Photo;
 
@@ -97,6 +97,17 @@ fn name_at(Label { text, left, top }: Label) -> impl IntoView {
     view! { <span class="present-label" style=style>{text}</span> }
 }
 
+/// A claim: its words, where its figures come from under them, and the advocate's own.
+fn claim_item(Told { text, source, note }: Told) -> impl IntoView {
+    view! {
+        <li>
+            <p>{text}</p>
+            {source.map(|source| view! { <p class="present-source">{source}</p> })}
+            {(!note.is_empty()).then(|| view! { <p class="present-note">{note}</p> })}
+        </li>
+    }
+}
+
 /// A photo, at an address made from its bytes for as long as it is shown.
 fn picture(photo: Arc<Photo>) -> impl IntoView {
     let url = object_url(&photo.bytes, &photo.mime);
@@ -159,8 +170,10 @@ pub fn PresentView(vm: Rc<PresentVm>) -> impl IntoView {
     };
     let maps = move || vm.with_value(|v| matches!(v.drawing().as_deref(), Some(Drawing::Plan(_))) && !v.no_webgl());
     let after = move || vm.with_value(|v| v.say(&v.after_label()));
+    let claims = move || vm.with_value(|v| v.claims());
+    let has_claims = move || !claims().is_empty();
     view! {
-        <div id="present-stage" class="present-stage" data-kind=kind tabindex="-1">
+        <div id="present-stage" class="present-stage" class:has-claims=has_claims data-kind=kind tabindex="-1">
             <h1 id="present-heading" class="present-heading">{move || vm.with_value(|v| v.heading())}</h1>
             <div class="present-compare">
                 <div class="present-notice">
@@ -184,6 +197,10 @@ pub fn PresentView(vm: Rc<PresentVm>) -> impl IntoView {
                     }}
                 </div>
             </div>
+            {move || {
+                let claims = claims();
+                (!claims.is_empty()).then(|| view! { <ul class="present-claims">{claims.into_iter().map(claim_item).collect_view()}</ul> })
+            }}
             <p class="present-line">{move || vm.with_value(|v| v.line())}</p>
             <div class="present-photos">{move || vm.with_value(|v| v.photos()).into_iter().map(picture).collect_view()}</div>
             {move || {

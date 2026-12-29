@@ -82,6 +82,11 @@ report-place-left-out = Le rapport montre les { $shown } premiers lieux modifié
 }
 report-sources = Sources
 report-sources-intro = Voici les règles qui citent une source. Citer une source indique d’où une formule a été tirée; chaque règle dit si ses chiffres ont été vérifiés auprès d’elle, avec la section et la date pour chacun.
+report-feeds = Données de transport en commun
+report-feed = { $agency }, horaire du { $date }. Licence : { $licence } { $url }
+report-feed-unlisted = { $feed }, horaire du { $date }. Sa licence ne figure pas dans la liste des flux de cette version.
+report-licence-own = les conditions propres à l’agence
+report-licence-non-commercial = CC BY 4.0, usage non commercial seulement
 report-sources-placeholders = Toutes les autres règles et recommandations de CityLoom sont des valeurs provisoires qui lui sont propres, sans source, jusqu’à ce qu’une source faisant autorité les remplace.
 report-sources-continued = Sources (suite)
 report-source-line = { $status }. { $applies }

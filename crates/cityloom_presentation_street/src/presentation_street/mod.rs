@@ -9,10 +9,12 @@ use seen::Seen;
 
 use crate::city::model::City;
 use crate::presentation::step::{At, FIGURE_H, FIGURE_W, Figures, Picture, StepKind};
+use crate::shared::claims::{Choice, Claim};
 use crate::shared::i18n::Args;
 use crate::shared::said;
 use crate::shared::units::Units;
 use crate::street::drawing;
+use crate::street::model::claims::claims as offers;
 use crate::street::model::{Editor, View};
 
 /// Private in the shipped build: a test above this slice makes a `Seen` of its own.
@@ -124,6 +126,16 @@ impl StepKind for StreetStep {
         let (before_figure, after_figure) = drawing::figures(&before, &after, at.i18n, FIGURE_W, FIGURE_H);
         let alt = |v: &View| drawing::alt(v, at.i18n, Units::default());
         Some(Figures { before: Picture { figure: before_figure, alt: alt(&before) }, after: Picture { figure: after_figure, alt: alt(&after) } })
+    }
+
+    fn claims(&self, at: &At<'_>, uid: u32) -> (Vec<Claim>, Option<Choice>) {
+        let Some((before, after)) = self.editors(at, uid) else { return Default::default() };
+        let scenario = at.after.and_then(|name| at.city.street_scenario_named(uid, name));
+        let choice = at.city.street_claims(uid, scenario);
+        let kept = choice.as_ref().and_then(|c| c.transit.as_ref()?.street.as_ref());
+        let (before_street, after_street) = (before.snapshot(), after.snapshot());
+        let offered = offers(&before.view(), &before_street, &after.view(), &after_street, kept);
+        (offered, choice)
     }
 
     fn has_scenario(&self, at: &At<'_>, uid: u32) -> bool {

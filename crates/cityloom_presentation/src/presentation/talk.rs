@@ -11,13 +11,17 @@ use leptos::prelude::*;
 
 use crate::city::model::City;
 use crate::presentation::model::{Place, Presentation, Shown, shown};
-use crate::presentation::step::{At, Figures, StepKind, StepKinds};
+use crate::presentation::step::{At, Figures, StepKind, StepKinds, Told};
 use crate::presentation::store::PresentationStore;
+use crate::shared::claims::{Claim, shown as chosen_claims, with_meets};
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::ports::{Photo, Ports};
 use crate::shared::project_id::{FIRST, photo_key};
 use crate::shared::said::{self, Arg, Said};
 use crate::shared::units::Units;
+
+/// The most claims a screen lists: what a slide has room for, whatever a design's choice holds.
+const SLIDE_CLAIMS: usize = 3;
 
 pub struct Talk {
     ports: Ports,
@@ -128,6 +132,16 @@ impl Talk {
                 })
             }
         }
+    }
+
+    /// The first `SLIDE_CLAIMS` claims chosen for the design shown as After of `screen`'s place, in the advocate's
+    /// order; none on another screen, nor for a place that cannot be drawn.
+    pub fn claims_of(&self, screen: Shown) -> Vec<Told> {
+        let Shown::Place { uid, .. } = screen else { return Vec::new() };
+        let (offered, choice) = self.ask(uid, self.scenario().as_deref(), |step, at, uid| step.claims(at, uid));
+        let told =
+            |(claim, note): (Claim, String)| Told { text: self.say(&with_meets(&claim)), source: claim.source.as_ref().map(|source| self.say(source)), note };
+        chosen_claims(&offered, choice.as_ref()).chosen.into_iter().take(SLIDE_CLAIMS).map(told).collect()
     }
 
     /// What `screen` says under its title: who presents, the place's line or the closing ask.

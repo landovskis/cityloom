@@ -12,7 +12,7 @@ use crate::city::model::{City, CityView};
 use crate::city::projection::Projection;
 use crate::presentation::model::Shown;
 use crate::presentation::step::StepKinds;
-pub use crate::presentation::step::{Figures, Picture};
+pub use crate::presentation::step::{Figures, Picture, Told};
 use crate::presentation::store::PresentationStore;
 use crate::presentation::talk::Talk;
 use crate::presentation_screen::keys::Go;
@@ -126,6 +126,8 @@ pub struct PresentVm {
     drawings: RefCell<HashMap<usize, Option<Rc<Drawing>>>>,
     /// The same for the figures of a step shown in plan, which only a page with no map asks for.
     flat: RefCell<HashMap<usize, Option<Rc<Figures>>>>,
+    /// What each step claims, made once, as its drawing is.
+    claimed: RefCell<HashMap<usize, Rc<Vec<Told>>>>,
     /// Before and After, once the page has made them.
     canvases: RefCell<Option<Rc<[Canvas; 2]>>>,
     no_webgl: ArcRwSignal<bool>,
@@ -177,6 +179,7 @@ impl PresentVm {
             drawn: OnceCell::new(),
             drawings: RefCell::default(),
             flat: RefCell::default(),
+            claimed: RefCell::default(),
             canvases: RefCell::default(),
             no_webgl: ArcRwSignal::new(false),
             at: ArcRwSignal::new(0),
@@ -241,6 +244,18 @@ impl PresentVm {
     /// What the step says under its title: who presents, the place's line or the closing ask; tracked.
     pub fn line(&self) -> String {
         self.talk.line_of(self.shown())
+    }
+
+    /// The claims of the place that is up (`Talk::claims_of`), in the document's language; none on another step.
+    /// Tracked.
+    pub fn claims(&self) -> Vec<Told> {
+        let at = self.at();
+        if let Some(told) = self.claimed.borrow().get(&at) {
+            return told.to_vec();
+        }
+        let told = Rc::new(self.talk.claims_of(self.talk.screens()[at]));
+        self.claimed.borrow_mut().insert(at, told.clone());
+        told.to_vec()
     }
 
     /// The photos of the step that are on this device, in the step's order, each with its description; tracked.

@@ -354,6 +354,7 @@ mod tests {
         }
         fn offered_claims(&self) -> Vec<Claim> {
             let claim = |kind, text: String, source| Claim {
+                feeds: Vec::new(),
                 key: ClaimKey::of(kind),
                 said: Said::new("claim-text").with("text", Arg::Text(text)),
                 rules: Vec::new(),

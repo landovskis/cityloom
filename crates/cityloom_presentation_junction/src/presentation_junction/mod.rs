@@ -4,7 +4,9 @@ use cityloom_plugin::{Plugin, PluginKind, Words};
 
 use crate::city::model::City;
 use crate::junction::figure;
+use crate::junction::model::claims::claims as offers;
 use crate::presentation::step::{At, FIGURE_H, FIGURE_W, Figures, Picture, StepKind};
+use crate::shared::claims::{Choice, Claim};
 use crate::shared::units::Units;
 
 /// It says nothing of its own: a junction's figures are said by the junction's words.
@@ -32,6 +34,19 @@ impl StepKind for JunctionStep {
         let (before_figure, after_figure) = figure::figures(&before, &after, at.i18n, Units::default(), FIGURE_W, FIGURE_H);
         let picture = |figure, view| Picture { figure, alt: figure::alt(view, at.i18n) };
         Some(Figures { before: picture(before_figure, &before), after: picture(after_figure, &after) })
+    }
+
+    fn claims(&self, at: &At<'_>, uid: u32) -> (Vec<Claim>, Option<Choice>) {
+        let scenario = self.scenario(at, uid);
+        let (Some(before), Some(after)) = (at.city.junction_editor_today(uid, at.region), at.city.junction_editor_in(uid, at.region, scenario)) else {
+            return Default::default();
+        };
+        let (before, after) = (before.view(), after.view());
+        let choice = at.city.junction_claims(uid, scenario);
+        let kept = choice.as_ref().and_then(|c| c.transit.as_ref()?.junction.as_ref());
+        // the kept figures name the streets the buses arrive by with their keys
+        let arm_keys = after.arms.iter().filter_map(|a| Some((a.uid, at.city.street_key(a.edge)?))).collect();
+        (offers(&before, &after, kept, &arm_keys), choice)
     }
 
     fn has_scenario(&self, at: &At<'_>, uid: u32) -> bool {

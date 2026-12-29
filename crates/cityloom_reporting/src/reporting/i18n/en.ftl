@@ -82,6 +82,11 @@ report-place-left-out = The report shows the first { $shown } changed places. { 
 }
 report-sources = Sources
 report-sources-intro = These are the rules that name a source. Naming a source records where a formula was taken from; each rule says whether its figures have been verified against it, with the section and the date of each.
+report-feeds = Transit data
+report-feed = { $agency }, schedule of { $date }. Licence: { $licence } { $url }
+report-feed-unlisted = { $feed }, schedule of { $date }. Its licence is not in this version’s list of feeds.
+report-licence-own = the agency’s own terms
+report-licence-non-commercial = CC BY 4.0, non-commercial use only
 report-sources-placeholders = Every other rule and recommendation in CityLoom is a placeholder of its own, with no source, until an authoritative one replaces it.
 report-sources-continued = Sources (continued)
 report-source-line = { $status }. { $applies }

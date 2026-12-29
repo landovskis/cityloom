@@ -57,7 +57,7 @@ impl ReportVm {
     fn report_of(&self, input: &ReportInput) -> ReportData {
         let v = &input.view;
         let by = |severity| input.network.findings.iter().filter(|f| f.severity == severity).count();
-        let (place_pages, left_out) = report::place_pages(input.city, v, input.region, &self.i18n, input.units);
+        let (place_pages, left_out, feeds) = report::place_pages(input.city, v, input.region, &self.i18n, input.units);
         // The area rules follow the network checks on one page: a city with none declared would leave a page nearly empty.
         let network_and_areas =
             [review::network_page(&input.network, &self.i18n, input.units), review::area_page(&input.areas, &self.i18n, input.units)].concat();
@@ -73,6 +73,7 @@ impl ReportVm {
             standard: say_now(&self.i18n, input.units, &crate::standards::model::in_force()),
             profile_figures: crate::standards::model::set_apart(&crate::standards::model::Field::FORM),
             place_pages,
+            feeds,
             left_out,
             review_pages: vec![network_and_areas],
         };
