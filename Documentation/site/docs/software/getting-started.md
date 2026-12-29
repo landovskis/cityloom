@@ -350,4 +350,5 @@ just docs-build  # build both languages into Documentation/site/build
 ```
 
 The English pages are in `Documentation/site/docs/` and the French ones in
-`Documentation/site/i18n/fr-CA/docusaurus-plugin-content-docs/current/`. A page exists in both languages.
+`Documentation/site/i18n/fr-CA/docusaurus-plugin-content-docs/current/`, each with the User Guide in `user-guide/` and the Software pages in `software/`. A page exists in both
+languages.
