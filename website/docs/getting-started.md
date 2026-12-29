@@ -114,7 +114,7 @@ Each feature of the editor is a crate of its own, so `just test-host cityloom_st
 [Testing one feature crate](testing/index.md#testing-one-feature-crate) says which tests are elsewhere.
 
 CI is two workflows. `.github/workflows/presubmit.yml` checks every pull request and `.github/workflows/postsubmit.yml` checks `main` in full once the
-pull request is merged, then deploys it. Both run `just check-format`, `just test` and the browser tests with compiler warnings denied (Bazel's `--config=ci`), so a new compiler warning fails
+pull request is merged, then deploys it. Both run `just check-format`, the Rust tests and checks (presubmit only for the crates the change touches, postsubmit for every crate) and the browser tests with compiler warnings denied (Bazel's `--config=ci`), so a new compiler warning fails
 them; presubmit leaves out the E2E tier (the packed archive) and all but the smoke tests of the UI and integration tiers, which only postsubmit runs. A workflow of its own, `.github/workflows/docs.yml`, checks and builds this documentation (what `just docs-build` runs) when a change
 touches `website/`, and publishes it to GitHub Pages from main. For a change to documentation alone, presubmit runs only its formatting job and postsubmit does not start. Their `test` and integration jobs run a Postgres service; the UI
 and E2E browser jobs need none. A pull request, apart from the integration pull request, does not raise the version in

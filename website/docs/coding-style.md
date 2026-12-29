@@ -31,7 +31,8 @@ with a slice's folder (`street/…`) is in that slice's crate, `crates/cityloom_
 - No formatter covers the rest, such as `web/*.css`, the HTML, `scripts/`, the SQL, the `.ftl` files, and the Markdown
   outside `website/` and `tests/e2e/`: these are laid out by hand. Example: `web/app.css` (`:root`). **Review**
 
-Clippy denies nothing: it runs only for [SonarCloud](testing/when-tests-run.md#sonarcloud), with its lints capped at warnings.
+`just clippy`, which `just check` runs, fails on any finding. CI does not run it: there Clippy runs only for
+[SonarCloud](testing/when-tests-run.md#sonarcloud), with its lints capped at warnings.
 
 ## Rust
 

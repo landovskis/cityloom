@@ -33,8 +33,8 @@ gardes et `across/` sont dans `crates/cityloom_editor/src/`, sauf `shared/contra
   et le Markdown hors de `website/` et de `tests/e2e/` : ils sont mis en forme à la main. Exemple : `web/app.css` (`:root`).
   **Revue**
 
-Clippy ne refuse rien : il ne s’exécute que pour [SonarCloud](testing/when-tests-run.md#sonarcloud), ses constats plafonnés au niveau
-d’avertissement.
+`just clippy`, que `just check` exécute, échoue au moindre constat. L’intégration continue ne l’exécute pas : Clippy n’y
+s’exécute que pour [SonarCloud](testing/when-tests-run.md#sonarcloud), ses constats plafonnés au niveau d’avertissement.
 
 ## Rust
 
