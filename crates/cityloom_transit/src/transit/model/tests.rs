@@ -619,3 +619,31 @@ fn a_road_that_starts_and_ends_at_the_junction_is_run_either_way() {
         }
     }
 }
+
+#[test]
+fn a_turn_whose_direction_cannot_be_told_has_no_frequency() {
+    // neither arm took a stored street, so either passage may be either way through: the two cannot be told apart
+    let found = at_crossroads(both_ways_straight(), vec![]);
+    assert_eq!(buses_through(&found), [(Some(1), Some(2), None), (Some(2), Some(1), None)]);
+    // nor does a further passage of a way already seen bring a figure back
+    let mut passages = both_ways_straight();
+    passages.push(Passage { from_ways: vec![10, 11], ..passages[0].clone() });
+    let found = at_crossroads(passages, vec![]);
+    assert_eq!(buses_through(&found), [(Some(1), Some(2), None), (Some(2), Some(1), None)]);
+}
+
+#[test]
+fn a_road_that_is_run_both_ways_adds_the_two_up() {
+    // way 20 leaves the junction and comes back to it, so it is left both along its stored line and against it
+    let ring = [(200.0, 200.0), (200.0, 300.0), (260.0, 300.0), (200.0, 200.0)];
+    let mut net = crossroads();
+    net.roads[2] = road(3, 5, 5, &[20], &ring);
+    let mut streets = arms_of_way_10();
+    streets.push(street(&[20], &ring));
+    let mut facts = facts(streets);
+    let left = |to_forward, departures| departing(passage("r", 10, 20, TurnKind::Left), (true, to_forward), &[departures]);
+    facts.junctions = vec![JunctionFacts { node: 100, routes: vec![left(true, 18), left(false, 36)], osm: vec![] }];
+    let found = joined(&net, &facts).junctions.remove(&NodeId(5)).expect("the junction has facts");
+    let both: [f64; 6] = std::array::from_fn(|i| per_hour(18)[i] + per_hour(36)[i]);
+    assert_eq!(buses_through(&found), [(Some(1), Some(3), Some(both))]);
+}

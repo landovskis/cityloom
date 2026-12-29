@@ -553,11 +553,15 @@ fn passage_buses(passage: &Passage, source: &Source) -> Option<[f64; 6]> {
     Some(std::array::from_fn(|i| Period::ALL[i].buses_per_hour(counts[i])))
 }
 
+/// Whether two entries are one route's same way through.
+fn same_way(a: &JunctionRoute, b: &JunctionRoute) -> bool {
+    (&a.source, &a.id, a.turn, a.from, a.to) == (&b.source, &b.id, b.turn, b.from, b.to)
+}
+
 /// Adds a way through to `routes`; where the same route already takes it, `combine` makes one figure of the two, period
 /// by period.
 fn add_route(routes: &mut Vec<JunctionRoute>, route: JunctionRoute, combine: fn(f64, f64) -> f64) {
-    let same = |r: &&mut JunctionRoute| (&r.source, &r.id, r.turn, r.from, r.to) == (&route.source, &route.id, route.turn, route.from, route.to);
-    match routes.iter_mut().find(same) {
+    match routes.iter_mut().find(|r| same_way(r, &route)) {
         Some(found) => {
             found.buses_per_hour = match (found.buses_per_hour, route.buses_per_hour) {
                 (Some(a), Some(b)) => Some(std::array::from_fn(|i| combine(a[i], b[i]))),
@@ -596,10 +600,14 @@ fn junctions(
             let arms = arms.get(&junction.id).map_or(&[][..], Vec::as_slice);
             let fed = stored.iter().any(|j| !j.routes.is_empty());
             let mut routes: Vec<JunctionRoute> = Vec::new();
+            // ways through that buses going different ways cannot be told apart on: they have no figure
+            let mut untold: Vec<JunctionRoute> = Vec::new();
             for facts_here in stored {
                 // the passages of one node that take one way through are different buses, so they add up; two nodes of one
                 // junction see the same buses pass, so the most of either is taken
                 let mut here: Vec<JunctionRoute> = Vec::new();
+                // the way along each road of the first passage to take a way through by a road with no stored street
+                let mut first: Vec<(JunctionRoute, (bool, bool))> = Vec::new();
                 if fed {
                     for passage in &facts_here.routes {
                         let Some(source) = sources.get(passage.source as usize) else { continue };
@@ -615,6 +623,15 @@ fn junctions(
                                 buses_per_hour: passage_buses(passage, source),
                                 source: Some(source.feed.clone()),
                             };
+                            // such a road was not filtered by the way the passage runs, so another way may be here too
+                            if [from, to].into_iter().flatten().any(|road| !turned.contains_key(&road)) {
+                                let ran = (passage.from_forward, passage.to_forward);
+                                match first.iter().find(|(r, _)| same_way(r, &route)) {
+                                    Some(&(_, before)) if before != ran => untold.push(route.clone()),
+                                    Some(_) => {}
+                                    None => first.push((route.clone(), ran)),
+                                }
+                            }
                             add_route(&mut here, route, |a, b| a + b);
                         }
                     }
@@ -629,6 +646,9 @@ fn junctions(
                 for route in here {
                     add_route(&mut routes, route, f64::max);
                 }
+            }
+            for route in routes.iter_mut().filter(|r| untold.iter().any(|u| same_way(u, r))) {
+                route.buses_per_hour = None;
             }
             let provider = if fed { Provider::Feed } else { Provider::OpenStreetMap };
             (!routes.is_empty()).then_some((junction.id, JunctionTransit { provider, routes }))
