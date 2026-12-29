@@ -1,6 +1,6 @@
 # Design: the design review report is made by the worker
 
-Date: 2026-12-29. Status: draft, not approved.
+Date: 2026-12-29. Status: approved.
 
 ## Intent
 
