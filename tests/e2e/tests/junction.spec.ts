@@ -1393,7 +1393,7 @@ test.describe("signal timing on a junction of the city", () => {
     const rate = page.locator(`#transit-rate-${uid}`);
     await expect(page.locator("#jn-fold-priority")).toContainText("Transit signal priority");
     await expect(page.locator("#transit-bounds")).toContainText(
-      "Placeholder figures: a street given priority has 12 buses an hour, spread over one hour. An early green brings the street's green forward by at most 10 s, and an extension holds it by at most 10 s",
+      "Placeholder figures: a street given priority has 12 buses an hour to begin with, or the timetable’s figure where it has one; they are spread over one hour. An early green brings the street's green forward by at most 10 s, and an extension holds it by at most 10 s",
     );
     await expect(section.locator(".transit-name").first()).toHaveText(/^Buses on .+/);
     await expect(off).toBeChecked();

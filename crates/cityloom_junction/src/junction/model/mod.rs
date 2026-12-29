@@ -2040,11 +2040,18 @@ impl Junction {
     /// (`None`). Priority needs a signal, transit on the street and a phase of its own in the plan (`transit::refusal`);
     /// none is always allowed, so a street an edit has left without transit can be cleared. The mode it has is no edit.
     pub fn set_transit_priority(&mut self, uid: u32, mode: Option<transit::Mode>) -> bool {
-        self.in_plan(|j| j.set_transit_priority_here(uid, mode))
+        self.set_transit_priority_at(uid, mode, transit::DEFAULT_BUSES_PER_HOUR)
     }
 
-    /// `set_transit_priority` on the junction it is run on (`in_plan` runs it on the plan shown).
-    fn set_transit_priority_here(&mut self, uid: u32, mode: Option<transit::Mode>) -> bool {
+    /// `set_transit_priority`, a street that had none starting at `initial` buses an hour (held to
+    /// `transit::MAX_BUSES_PER_HOUR`), the timetable's figure where there is one. A street that has priority keeps its
+    /// rate.
+    pub fn set_transit_priority_at(&mut self, uid: u32, mode: Option<transit::Mode>, initial: u32) -> bool {
+        self.in_plan(|j| j.set_transit_priority_here(uid, mode, initial))
+    }
+
+    /// `set_transit_priority_at` on the junction it is run on (`in_plan` runs it on the plan shown).
+    fn set_transit_priority_here(&mut self, uid: u32, mode: Option<transit::Mode>, initial: u32) -> bool {
         let Some(arm) = self.arm(uid) else { return self.refuse(Refusal::DoesNotFit) };
         let now = transit::priority_of(arm);
         if now.map(|p| p.mode) == mode {
@@ -2061,7 +2068,7 @@ impl Junction {
             Some(transit::Mode::Both) => "jn-rev-priority-both",
             None => "jn-rev-priority-off",
         };
-        let buses = now.map_or(transit::DEFAULT_BUSES_PER_HOUR, |p| p.buses);
+        let buses = now.map_or(initial.min(transit::MAX_BUSES_PER_HOUR), |p| p.buses);
         self.arm_edit(
             uid,
             |a| about(key, a),

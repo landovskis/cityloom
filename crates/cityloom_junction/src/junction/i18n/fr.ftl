@@ -872,7 +872,7 @@ jn-rev-buses =
     }
 jn-transit-heading = Priorité aux feux pour le transport en commun
 jn-transit-intro = Une rue qui a du transport en commun et une phase propre peut donner la priorité à ses autobus. Le vert hâtif écourte les phases qui précèdent la sienne quand un autobus arrive au rouge; la prolongation du vert retient son vert pour un autobus qui arrive juste après sa fin. Sans priorité, un autobus attend le vert de sa rue comme le reste de la circulation.
-jn-transit-bounds = Valeurs provisoires : une rue qui reçoit la priorité a { $rate } autobus par heure, répartis sur une heure. Le vert hâtif avance le vert de la rue d’au plus { $early } s, et la prolongation le retient d’au plus { $extension } s; une rue qui reçoit la priorité pour un vert n’en reçoit pas pour le suivant. Le jaune et le rouge intégral ne sont jamais raccourcis, ni le vert minimal d’une phase, une marche et son dégagement ou un dégagement vélo : un vert hâtif qu’ils écourtent est un constat. L’avance pour le transport en commun de la rue (sa minuterie) reste fixe à chaque cycle, quoi qu’il arrive.
+jn-transit-bounds = Valeurs provisoires : une rue qui reçoit la priorité a { $rate } autobus par heure au départ, ou le chiffre de l’horaire s’il y en a un, répartis sur une heure. Le vert hâtif avance le vert de la rue d’au plus { $early } s, et la prolongation le retient d’au plus { $extension } s; une rue qui reçoit la priorité pour un vert n’en reçoit pas pour le suivant. Le jaune et le rouge intégral ne sont jamais raccourcis, ni le vert minimal d’une phase, une marche et son dégagement ou un dégagement vélo : un vert hâtif qu’ils écourtent est un constat. L’avance pour le transport en commun de la rue (sa minuterie) reste fixe à chaque cycle, quoi qu’il arrive.
 jn-transit-group = Autobus de { $street }
 jn-transit-mode = Priorité
 jn-transit-mode-off = Aucune
@@ -887,6 +887,15 @@ jn-transit-no-transit = Cette rue n’a pas de transport en commun : ses autobus
 jn-transit-no-phase = Aucune phase du plan n’est propre à cette rue : ses autobus ne peuvent pas recevoir la priorité.
 jn-transit-rate = Autobus par heure
 jn-transit-rate-range = De { $min } à { $max } autobus par heure (borne provisoire)
+jn-transit-timetable-same = C’est le chiffre de l’horaire : les autobus qui arrivent par cette rue un matin de semaine.
+jn-transit-timetable-differs =
+    Selon l’horaire, { $count ->
+        [one] { $count } autobus par heure arrive
+       *[other] { $count } autobus par heure arrivent
+    } par cette rue un matin de semaine.
+jn-transit-timetable-held-same = Limité à { $max } autobus par heure : selon l’horaire, il en arrive davantage par cette rue un matin de semaine.
+jn-transit-timetable-held-differs = Selon l’horaire, plus de { $max } autobus par heure arrivent par cette rue un matin de semaine, un chiffre limité à { $max }.
+jn-transit-timetable-use = Utiliser le chiffre de l’horaire
 jn-transit-effect =
     Dans l’heure, { $buses ->
         [one] { $buses } autobus

@@ -420,7 +420,14 @@ impl JunctionVm {
     /// by what was done and how its buses fared over the hour; a refusal is said with its reason (no transit, say). The
     /// mode it has already is said not at all.
     pub fn set_transit_priority(&self, uid: u32, mode: Option<crate::junction::model::transit::Mode>) -> bool {
-        self.policy_edit(|j| j.set_transit_priority(uid, mode), |v, i18n| text::transit_text(v, i18n, uid))
+        let initial = untrack(|| self.timetable_buses(uid)).map_or(crate::junction::model::transit::DEFAULT_BUSES_PER_HOUR, |(rate, _)| rate);
+        self.policy_edit(|j| j.set_transit_priority_at(uid, mode, initial), |v, i18n| text::transit_text(v, i18n, uid))
+    }
+
+    /// The person takes the timetable's figure as street `uid`'s buses an hour: `set_buses` with it. False with no figure.
+    pub fn use_timetable_buses(&self, uid: u32) -> bool {
+        let Some((rate, _)) = untrack(|| self.timetable_buses(uid)) else { return false };
+        self.set_buses(uid, rate as i32)
     }
 
     /// The person sets how many buses an hour come on street `uid`'s approach, given priority. Announced as

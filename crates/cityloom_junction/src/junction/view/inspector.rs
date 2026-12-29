@@ -2686,6 +2686,41 @@ fn priority_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
                 )
             })
         };
+        let timetable = Memo::new(move |_| {
+            let rate = street(uid).and_then(|s| s.priority)?.buses;
+            let (figure, held) = w.timetable_buses(uid)?;
+            Some((figure, held, figure == rate))
+        });
+        let timetable_note = {
+            let (field_id, read_only) = (format!("transit-rate-{uid}"), w.read_only());
+            move || {
+                let (figure, held, same) = timetable.get()?;
+                let note_id = format!("transit-timetable-{uid}");
+                let described_by = note_id.clone();
+                let key = match (held, same) {
+                    (false, true) => "jn-transit-timetable-same",
+                    (false, false) => "jn-transit-timetable-differs",
+                    (true, true) => "jn-transit-timetable-held-same",
+                    (true, false) => "jn-transit-timetable-held-differs",
+                };
+                let args = move || Args::new().num("count", i64::from(figure)).num("max", i64::from(transit::MAX_BUSES_PER_HOUR));
+                let button = (!same && !read_only).then(|| {
+                    let field = field_id.clone();
+                    view! {
+                        <button type="button" class="btn btn--outline" id=format!("transit-use-timetable-{uid}") aria-describedby=described_by
+                            on:click=move |_| {
+                                // The button goes once the figures agree: the field takes the focus it had.
+                                if w.use_timetable_buses(uid) {
+                                    focus_after_swap(field.clone());
+                                }
+                            }>
+                            {words(w, "jn-transit-timetable-use")}
+                        </button>
+                    }
+                });
+                Some(view! { <p class="insp-range" id=note_id>{move || tr(w, key, args())}</p> {button} })
+            }
+        };
         let (group, head) = (format!("transit-mode-{uid}"), format!("transit-mode-h-{uid}"));
         let draw = {
             let group = group.clone();
@@ -2717,6 +2752,7 @@ fn priority_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
                     />
                     <p class="insp-range" id=status_id>{status}</p>
                     {rate}
+                    {timetable_note}
                     {effect}
                 </div>
             </li>

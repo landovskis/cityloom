@@ -872,7 +872,7 @@ jn-rev-buses =
     }
 jn-transit-heading = Transit signal priority
 jn-transit-intro = A street with transit and a phase of its own can give its buses priority. An early green cuts short the phases before its own when a bus comes during red; a green extension holds its green for a bus coming just after it would end. Without priority a bus waits for its street's green like other traffic.
-jn-transit-bounds = Placeholder figures: a street given priority has { $rate } buses an hour, spread over one hour. An early green brings the street's green forward by at most { $early } s, and an extension holds it by at most { $extension } s; a street given priority for one green gets none for the next. Yellow and all-red are never shortened, nor a phase's minimum green, a walk and its clearance or a bicycle clearance: an early green they keep shorter is a finding. The street's transit early green (its timing) stays a fixed lead every cycle, whatever comes.
+jn-transit-bounds = Placeholder figures: a street given priority has { $rate } buses an hour to begin with, or the timetable’s figure where it has one; they are spread over one hour. An early green brings the street's green forward by at most { $early } s, and an extension holds it by at most { $extension } s; a street given priority for one green gets none for the next. Yellow and all-red are never shortened, nor a phase's minimum green, a walk and its clearance or a bicycle clearance: an early green they keep shorter is a finding. The street's transit early green (its timing) stays a fixed lead every cycle, whatever comes.
 jn-transit-group = Buses on { $street }
 jn-transit-mode = Priority
 jn-transit-mode-off = None
@@ -887,6 +887,15 @@ jn-transit-no-transit = This street has no transit, so its buses cannot be given
 jn-transit-no-phase = No phase of the plan is this street's own, so its buses cannot be given priority.
 jn-transit-rate = Buses an hour
 jn-transit-rate-range = { $min } to { $max } buses an hour (placeholder bound)
+jn-transit-timetable-same = This is the timetable’s figure: the buses arriving by this street on a weekday morning.
+jn-transit-timetable-differs =
+    The timetable says { $count ->
+        [one] { $count } bus an hour arrives
+       *[other] { $count } buses an hour arrive
+    } by this street on a weekday morning.
+jn-transit-timetable-held-same = Held to the limit of { $max } buses an hour: the timetable says more arrive by this street on a weekday morning.
+jn-transit-timetable-held-differs = The timetable says more than { $max } buses an hour arrive by this street on a weekday morning, which is held to { $max }.
+jn-transit-timetable-use = Use the timetable’s figure
 jn-transit-effect =
     In the hour { $buses ->
         [one] 1 bus

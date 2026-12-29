@@ -5415,3 +5415,88 @@ fn a_junction_shown_read_only_lists_its_bus_routes_too() {
     assert!(h.contains("Buses per hour arriving by"), "{h}");
     assert!(!section_tag(&h, "i-h-timetable").contains("disabled"), "{h}");
 }
+
+/// Buses an hour by street number.
+struct Arriving(u32, f64);
+
+impl JunctionTransitSource for Arriving {
+    fn timetable(&self) -> Option<bool> {
+        Some(true)
+    }
+    fn passages(&self) -> Option<Vec<TransitPassage>> {
+        Some(Vec::new())
+    }
+    fn arm_buses(&self, street: u32) -> Option<f64> {
+        (street == self.0).then_some(self.1)
+    }
+}
+
+#[test]
+fn the_buses_field_says_whether_it_is_the_timetable_s_figure_in_both_languages() {
+    use crate::junction::model::transit::Mode;
+    use crate::shared::i18n::Locale;
+    for (locale, same, differs, held, held_differs, button) in [
+        (
+            Locale::En,
+            "This is the timetable’s figure: the buses arriving by this street on a weekday morning.",
+            "The timetable says 30 buses an hour arrive by this street on a weekday morning.",
+            "Held to the limit of 60 buses an hour: the timetable says more arrive by this street on a weekday morning.",
+            "The timetable says more than 60 buses an hour arrive by this street on a weekday morning, which is held to 60.",
+            "Use the timetable’s figure",
+        ),
+        (
+            Locale::FrCa,
+            "C’est le chiffre de l’horaire\u{a0}: les autobus qui arrivent par cette rue un matin de semaine.",
+            "Selon l’horaire, 30 autobus par heure arrivent par cette rue un matin de semaine.",
+            "Limité à 60 autobus par heure\u{a0}: selon l’horaire, il en arrive davantage par cette rue un matin de semaine.",
+            "Selon l’horaire, plus de 60 autobus par heure arrivent par cette rue un matin de semaine, un chiffre limité à 60.",
+            "Utiliser le chiffre de l’horaire",
+        ),
+    ] {
+        let s = of_city(locale);
+        let n = arm(&s, 0);
+        assert!(s.apply(|j| j.set_bus_lane(n, true)) && s.set_transit_priority(n, Some(Mode::Both)));
+        s.show_plan();
+        let use_id = format!(r#"id="transit-use-timetable-{n}""#);
+        let h = panel(&s);
+        assert!(!h.contains(&format!("transit-timetable-{n}")), "no figure, nothing said of one: {h}");
+
+        // the facts arrive after priority is on: the figure kept is shown to differ
+        s.set_transit(Rc::new(Arriving(100 + n, 30.0)));
+        let h = panel(&s);
+        let t = transit_of(&h);
+        assert!(input_tag(t, &format!("transit-rate-{n}")).contains(r#"value="12""#), "{t}");
+        assert!(t.contains(differs) && t.contains(&use_id) && t.contains(button), "{differs}: {t}");
+        assert!(t.contains(&format!(r#"aria-describedby="transit-timetable-{n}""#)), "{t}");
+        assert!(s.use_timetable_buses(n));
+        let h = panel(&s);
+        let t = transit_of(&h);
+        assert!(input_tag(t, &format!("transit-rate-{n}")).contains(r#"value="30""#), "{t}");
+        assert!(t.contains(same) && !t.contains(&use_id), "{same}: {t}");
+
+        s.set_transit(Rc::new(Arriving(100 + n, 75.0)));
+        let h = panel(&s);
+        let t = transit_of(&h);
+        assert!(t.contains(held_differs) && t.contains(&use_id), "{held_differs}: {t}");
+        assert!(s.use_timetable_buses(n));
+        let h = panel(&s);
+        let t = transit_of(&h);
+        assert!(t.contains(held) && !t.contains(&use_id), "{held}: {t}");
+        assert_eq!(s.i18n().missing(), Vec::<String>::new());
+    }
+}
+
+#[test]
+fn a_junction_shown_read_only_says_the_timetable_differs_and_offers_no_button() {
+    use crate::junction::model::transit::Mode;
+    let mut j = city_junction();
+    let n = j.current().arms.iter().find(|a| a.bearing == 0).unwrap().uid;
+    assert!(j.set_bus_lane(n, true) && j.set_transit_priority(n, Some(Mode::Both)));
+    let s = read_only_of(j);
+    s.show_plan();
+    s.set_transit(Rc::new(Arriving(100 + n, 30.0)));
+    let h = panel(&s);
+    let t = transit_of(&h);
+    assert!(t.contains("The timetable says 30 buses an hour arrive"), "{t}");
+    assert!(!t.contains("transit-use-timetable-") && !t.contains("Use the timetable"), "{t}");
+}

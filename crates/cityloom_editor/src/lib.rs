@@ -535,6 +535,12 @@ fn places_of_junction(store: &city::store::CityStore, node: u32) -> Option<Junct
     Some(JunctionPlaces { node: ids.node(node)?, ids, roads: network.roads })
 }
 
+/// Which of a route's two figures, forward (0) or backward (1), comes to `node` by the road `edge`.
+fn way_towards(edge: &cityloom_streetsmodel::Edge, node: cityloom_streetsmodel::NodeId) -> Option<usize> {
+    // A loop road's one arm is its first end.
+    if edge.from == node { Some(1) } else { (edge.to == node).then_some(0) }
+}
+
 /// The transit facts as the junction page reaches them: the ways through its node, naming the city's streets.
 struct TransitOnJunction {
     facts: transit::TransitVm,
@@ -564,9 +570,10 @@ impl junction::JunctionTransitSource for TransitOnJunction {
         let road = places.roads.iter().find(|r| r.edge.id == id)?;
         let found = self.facts.street(id).filter(|s| s.provider == transit::model::Provider::Feed && !s.routes.is_empty())?;
         // weekday mornings, the way that comes to the junction; a sum missing a route would be too low, so there is none
+        let way = way_towards(&road.edge, places.node)?;
         found.routes.iter().try_fold(0.0, |sum, route| {
             let (forward, backward) = route.buses_per_hour?;
-            Some(sum + if road.edge.to == places.node { forward[0] } else { backward[0] })
+            Some(sum + [forward, backward][way][0])
         })
     }
 }
@@ -1786,6 +1793,16 @@ mod tests {
         assert_eq!(source.arm_buses(3), None, "nothing is said of it");
         assert_eq!(source.arm_buses(99), None);
         sync::hub::reset();
+    }
+
+    // A loop road's only arm is its first end, and a road that does not touch the node comes to it by neither way.
+    #[test]
+    fn a_road_s_way_towards_the_junction_is_backward_for_a_loop_and_none_for_a_road_elsewhere() {
+        use cityloom_streetsmodel::{Edge, NodeId, RoadId};
+        let towards = |from, to| way_towards(&Edge { id: RoadId(1), from: NodeId(from), to: NodeId(to) }, NodeId(2));
+        assert_eq!((towards(1, 2), towards(2, 3)), (Some(0), Some(1)));
+        assert_eq!(towards(2, 2), Some(1), "a loop");
+        assert_eq!(towards(3, 4), None);
     }
 
     #[test]

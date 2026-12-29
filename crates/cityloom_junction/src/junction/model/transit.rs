@@ -59,6 +59,15 @@ pub const DEFAULT_BUSES_PER_HOUR: u32 = 12;
 /// The most buses an hour a street may be given. Placeholder.
 pub const MAX_BUSES_PER_HOUR: u32 = 60;
 
+/// The buses an hour the timetable's `figure` gives a street: rounded to a whole number and held to
+/// `MAX_BUSES_PER_HOUR`, with whether it was held. None with no figure. It is only ever a value to start from or to
+/// take: what the junction uses is the rate the arm keeps.
+pub fn timetable_rate(figure: Option<f64>) -> Option<(u32, bool)> {
+    let rate = figure.filter(|f| f.is_finite() && *f >= 0.0)?.round();
+    let max = f64::from(MAX_BUSES_PER_HOUR);
+    Some((rate.min(max) as u32, rate > max))
+}
+
 /// What a street's buses are given.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -681,6 +690,28 @@ mod tests {
     /// Two phases of 25 s green, 30 s each: street 1's first, street 2's second.
     fn two() -> Plan {
         plan_of(vec![phase(1, 25, &[]), phase(2, 25, &[])])
+    }
+
+    #[test]
+    fn the_rate_is_rounded_and_held_to_60() {
+        assert_eq!(timetable_rate(Some(12.5)), Some((13, false)));
+        assert_eq!(timetable_rate(Some(12.4)), Some((12, false)));
+        assert_eq!(timetable_rate(Some(0.0)), Some((0, false)));
+        assert_eq!(timetable_rate(Some(60.4)), Some((60, false)));
+        assert_eq!(timetable_rate(Some(60.5)), Some((60, true)));
+        assert_eq!(timetable_rate(Some(75.0)), Some((60, true)));
+        assert_eq!(timetable_rate(None), None);
+        assert_eq!(timetable_rate(Some(f64::NAN)), None);
+        assert_eq!(timetable_rate(Some(f64::INFINITY)), None);
+        assert_eq!(timetable_rate(Some(-1.0)), None);
+    }
+
+    #[test]
+    fn a_street_given_priority_starts_at_no_more_than_60() {
+        let mut j = crate::junction::model::fixtures::junction_biked();
+        let n = j.current().arms.iter().find(|a| a.bearing == 0).unwrap().uid;
+        assert!(j.set_bus_lane(n, true) && j.set_transit_priority_at(n, Some(Mode::Both), 500));
+        assert_eq!(j.arm(n).unwrap().transit_priority.map(|p| p.buses), Some(MAX_BUSES_PER_HOUR));
     }
 
     #[test]
