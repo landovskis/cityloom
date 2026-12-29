@@ -19,7 +19,7 @@ use crate::presentation::offline_vm::OfflineVm;
 use crate::presentation::store::PresentationStore;
 use crate::shared::area::Area;
 use crate::shared::i18n::{Args, I18n, Locale, detect};
-use crate::shared::ports::{MapEvent, Mapper, PIECES_MIN_ZOOM, Photo, Ports};
+use crate::shared::ports::{CityDrawn, CityMaps, MapData, MapEvent, Mapper, PIECES_MIN_ZOOM, Photo, Ports};
 use crate::shared::project_id::{FIRST, photo_key};
 use crate::shared::said::{self, Arg, Said};
 use crate::shared::units::Units;
@@ -42,15 +42,6 @@ pub const FRAME_PAD: f64 = 24.0;
 pub struct CanvasPort {
     pub mapper: Rc<dyn Mapper>,
     pub size: Box<dyn Fn() -> [f64; 2]>,
-}
-
-/// What one canvas draws on every street step: the city's overlays as the map draws them, as GeoJSON.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct MapData {
-    pub places: String,
-    pub pieces: String,
-    pub calming: String,
-    pub context: String,
 }
 
 /// The box a street step's canvases frame (west, south, east, north, in degrees).
@@ -144,19 +135,6 @@ mod seen {
             Said::new("presentation-map-alt").with("name", Arg::Text(say(name))).with("pieces", Arg::Text(pieces))
         }
     }
-}
-
-/// The overlays of the city as it is and as After, the same on every street step.
-pub struct CityMaps {
-    pub before: MapData,
-    pub after: MapData,
-}
-
-/// What the maps of the street steps are made from, read from the city once.
-pub struct CityDrawn {
-    pub maps: CityMaps,
-    /// Each place's box, by the id the map gives it.
-    pub boxes: Vec<(String, [f64; 4])>,
 }
 
 /// The city drawn in plan exactly as the map page draws it, which is where the present page's maps come from.

@@ -1312,7 +1312,7 @@ fn present_vm(
     context: Option<Vec<Vec<[f64; 2]>>>,
     back: String,
 ) -> Rc<PresentVm> {
-    let surroundings = Surroundings { back, area: area_of(&ports), plan: Rc::new(crate::map::vm::plan::MapPlan) };
+    let surroundings = Surroundings { back, area: area_of(&ports), plan: Rc::new(crate::Plan(crate::map::vm::plan::MapPlan)) };
     PresentVm::new(ports, i18n, city, region, projection, context, surroundings)
 }
 

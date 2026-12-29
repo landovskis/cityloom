@@ -750,7 +750,7 @@ pub fn mount_present() -> Option<PresentPage> {
     let projection =
         city::projection::for_store(&store, city.view(region).origin_m).unwrap_or_else(|| city::projection::Projection::new(store.area().bounds(), [0.0, 0.0]));
     let back = shared::project_id::link_for("map.html", &*ports.storage);
-    let surroundings = presentation::present::Surroundings { back, area: store.area().clone(), plan: std::rc::Rc::new(map::MapPlan) };
+    let surroundings = presentation::present::Surroundings { back, area: store.area().clone(), plan: std::rc::Rc::new(Plan(map::MapPlan)) };
     let vm = presentation::present::PresentVm::new(ports, i18n_for(locale), city, region, projection, store.context(), surroundings);
     presentation::mount_present(vm.clone());
     Some(PresentPage(vm))
@@ -888,6 +888,67 @@ fn shell_ports(i18n: std::rc::Rc<shared::i18n::I18n>) -> shell::ShellPorts {
     shell_ports_over(&shared::platform::browser_ports(), i18n)
 }
 
+/// The presentation as the core carries it from project to project: the port of `project`, over the presentation's
+/// store and model.
+struct PresentationDocument;
+
+impl project::model::TravellingDocument for PresentationDocument {
+    fn key(&self) -> &'static str {
+        presentation::store::PRESENTATION_KEY
+    }
+    fn record(&self) -> &'static str {
+        presentation::store::RECORD
+    }
+    fn field(&self) -> &'static str {
+        "presentation"
+    }
+    fn is_usable(&self, storage: &std::rc::Rc<dyn shared::ports::Storage>) -> bool {
+        presentation::store::PresentationStore::new(storage.clone()).is_usable()
+    }
+    fn is_future(&self, storage: &std::rc::Rc<dyn shared::ports::Storage>) -> bool {
+        presentation::store::PresentationStore::new(storage.clone()).is_future()
+    }
+    fn raw(&self, storage: &std::rc::Rc<dyn shared::ports::Storage>) -> Option<serde_json::Value> {
+        presentation::store::PresentationStore::new(storage.clone()).raw()
+    }
+    fn can_keep(&self, value: &serde_json::Value) -> bool {
+        presentation::store::PresentationStore::can_keep(value)
+    }
+    fn put_raw(&self, storage: &std::rc::Rc<dyn shared::ports::Storage>, value: serde_json::Value) -> bool {
+        presentation::store::PresentationStore::new(storage.clone()).put_raw(value)
+    }
+    fn named_photos(&self, value: &serde_json::Value) -> Vec<String> {
+        presentation::model::named_photos(value)
+    }
+    fn keep_photos(&self, value: &mut serde_json::Value, keep: &dyn Fn(&str) -> bool) -> usize {
+        presentation::model::keep_photos(value, keep)
+    }
+    fn carried_photo(&self, photo: &shared::ports::Photo) -> serde_json::Value {
+        presentation::model::carried_photo(photo)
+    }
+    fn read_photos(&self, carried: Option<&serde_json::Value>, value: &mut serde_json::Value) -> std::collections::BTreeMap<String, shared::ports::Photo> {
+        presentation::model::read_photos(carried, value)
+    }
+}
+
+/// The map's drawing of the city, as the present page's maps.
+struct Plan(map::MapPlan);
+
+impl presentation::present::PlanMap for Plan {
+    fn draw(
+        &self,
+        before: &city::model::CityView,
+        after: &city::model::CityView,
+        projection: &city::projection::Projection,
+        context: &[Vec<[f64; 2]>],
+    ) -> shared::ports::CityDrawn {
+        self.0.draw(before, after, projection, context)
+    }
+    fn paint(&self, mapper: &dyn shared::ports::Mapper, lat: f64, data: &shared::ports::MapData) {
+        self.0.paint(mapper, lat, data);
+    }
+}
+
 /// The plugins the editor is built with.
 const PLUGINS: &[Plugin] = &[street::PLUGIN, junction::PLUGIN, transit::PLUGIN, cycling::PLUGIN, reporting::PLUGIN];
 
@@ -965,6 +1026,18 @@ mod tests {
         let plugins: Vec<Plugin> = PLUGINS.iter().copied().chain([stand_in]).collect();
         let said = |locale| i18n_with(locale, &plugins).tr_now("stand-in-hello", &shared::i18n::Args::new());
         assert_eq!((said(Locale::En), said(Locale::FrCa)), ("Hello".into(), "Bonjour".into()));
+    }
+
+    #[test]
+    fn the_presentation_travels_as_its_store_keeps_it() {
+        use project::model::TravellingDocument;
+        let (ports, ..) = shared::ports::test_ports();
+        let document = PresentationDocument;
+        assert_eq!((document.key(), document.record(), document.field()), ("cityloom-presentation", "current", "presentation"));
+        let written = serde_json::json!({ "version": 1, "title": "T", "language": "fr-CA", "steps": [] });
+        assert!(document.put_raw(&ports.storage, written));
+        assert_eq!(document.raw(&ports.storage), presentation::store::PresentationStore::new(ports.storage.clone()).raw());
+        assert!(document.raw(&ports.storage).is_some());
     }
 
     #[test]

@@ -242,11 +242,6 @@ const ALLOWED: &[Entry] = &[
         uses: &["sync::source"],
         why: "Each slice that keeps records gives the sync their source: it implements the sync's port.",
     },
-    Entry {
-        by: &["map/vm/plan.rs"],
-        uses: &["presentation::present::PlanMap", "presentation::present::CityDrawn", "presentation::present::CityMaps", "presentation::present::MapData"],
-        why: "The present page draws a place in plan exactly as the map does: the map implements the port it is painted through.",
-    },
     Entry { by: &["shell/ports.rs"], uses: &["sync::source::Sources"], why: "The shell is handed the sources its sync reads through." },
     Entry { by: &["share", "project/copies.rs", "archive"], uses: &["presentation::store"], why: "A presentation travels with the design it presents." },
     Entry { by: &["presentation"], uses: &["junction::figure"], why: "A junction step shows the report's 2.5D figure." },

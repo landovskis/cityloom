@@ -148,7 +148,6 @@ DEPENDS = {
         "city": "The map draws the city, and reaches its documents and projection.",
         "junction": "The map words the junctions' checks.",
         "place": "The map page asks for the roads around its place, and shows why there are none.",
-        "presentation": "The presentation's plan is painted as the map draws a place: the map implements the port.",
         "project": "The map asks which project a page is opened in, and that project's area.",
         "restriction": "The map declares the area rules, draws their outlines and tints the streets that break them.",
         "shell": "The map page mounts the shell around itself, and its view-model is the shell's target.",

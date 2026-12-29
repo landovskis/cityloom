@@ -921,6 +921,28 @@ impl ArchiveFiles for FakeArchiveFiles {
     }
 }
 
+/// What one canvas draws on every street step: the city's overlays as the map draws them, as GeoJSON.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MapData {
+    pub places: String,
+    pub pieces: String,
+    pub calming: String,
+    pub context: String,
+}
+
+/// The overlays of the city as it is and as After, the same on every street step.
+pub struct CityMaps {
+    pub before: MapData,
+    pub after: MapData,
+}
+
+/// What the maps of the street steps are made from, read from the city once.
+pub struct CityDrawn {
+    pub maps: CityMaps,
+    /// Each place's box, by the id the map gives it.
+    pub boxes: Vec<(String, [f64; 4])>,
+}
+
 /// A photo as it is kept: its id, its alternative text and the encoded picture.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Photo {

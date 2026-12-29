@@ -1,6 +1,44 @@
 //! A project and why a change to the list is refused. No wording here: `Refused` is data.
 
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::shared::ports::{Photo, Storage};
+
+/// A document a plugin keeps in each project, which travels with the project's design: projects, archives and shared
+/// designs carry it through this port, and do not read it. The composition root hands the plugin's.
+pub trait TravellingDocument {
+    /// The key it is kept under.
+    fn key(&self) -> &'static str;
+    /// The sync record it is.
+    fn record(&self) -> &'static str;
+    /// The field of an archive or a shared design that carries it.
+    fn field(&self) -> &'static str;
+    /// Whether what is kept can be read and written by this build.
+    fn is_usable(&self, storage: &Rc<dyn Storage>) -> bool;
+    /// Whether what is kept is a newer build's, which this one leaves alone.
+    fn is_future(&self, storage: &Rc<dyn Storage>) -> bool;
+    /// The document as kept, with whatever a newer build added to it.
+    fn raw(&self, storage: &Rc<dyn Storage>) -> Option<Value>;
+    /// Whether `value` is a document this build can keep.
+    fn can_keep(&self, value: &Value) -> bool;
+    /// Keeps `value`, and says whether it was kept.
+    fn put_raw(&self, storage: &Rc<dyn Storage>, value: Value) -> bool;
+    /// The ids of the photos `value` names.
+    fn named_photos(&self, value: &Value) -> Vec<String>;
+    /// Drops from `value` the photos `keep` does not hold, and says how many different ones went.
+    fn keep_photos(&self, value: &mut Value, keep: &dyn Fn(&str) -> bool) -> usize;
+    /// A photo as an archive or a shared design carries it, under its id.
+    fn carried_photo(&self, photo: &Photo) -> Value;
+    /// The photos `carried` holds for the ids `value` names; one that cannot be trusted is dropped from `value`.
+    fn read_photos(&self, carried: Option<&Value>, value: &mut Value) -> BTreeMap<String, Photo>;
+}
+
+/// A travelling document, as handed around.
+pub type Document = Rc<dyn TravellingDocument>;
 
 /// The longest name, in characters.
 pub const NAME_MAX: usize = 80;
