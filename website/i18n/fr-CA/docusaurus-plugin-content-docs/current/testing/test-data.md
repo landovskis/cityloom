@@ -47,8 +47,8 @@ unique par test.
 
 `just db` démarre un conteneur nommé `cityloom-db` (`postgres:18`) sur 127.0.0.1:55432 et affiche la ligne
 `export DATABASE_URL=…` à exécuter; `just db-stop` le supprime. Chaque `#[sqlx::test]` y crée sa propre base de
-données. Dans l’intégration continue, les tâches des tests unitaires et d’intégration exécutent un service
-`postgres:18`.
+données. Dans l’intégration continue, un service `postgres:18` s’exécute pour les « Rust integration tests » de la
+prévérification, et pour les tâches Rust et d’intégration du navigateur de la postvérification.
 
 ## Les lieux d’une région
 

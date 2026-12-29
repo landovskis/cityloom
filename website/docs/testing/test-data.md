@@ -44,7 +44,7 @@ the server with `FAKE_PROVIDER=1`, and `account-server.spec.ts` uses a unique `s
 
 `just db` starts a container named `cityloom-db` (`postgres:18`) on 127.0.0.1:55432 and prints the
 `export DATABASE_URL=…` line to run; `just db-stop` removes it. Each `#[sqlx::test]` makes its own database on it. In
-CI, the unit-test and integration jobs run a `postgres:18` service.
+CI, a `postgres:18` service runs for presubmit's Rust integration tests, and for postsubmit's Rust and browser integration jobs.
 
 ## A region's places
 

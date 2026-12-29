@@ -87,7 +87,7 @@ jobs:
   # change touches are named (what depends on them is checked on main), with what they need. The time limits leave room for a run with no cache
   # (a new toolchain image, or the cache evicted).
   #
-  # The changed crates' tests, but for those that take a Postgres (the `Integration tests` job). A test result comes from the cache when nothing the test declares has changed.
+  # The changed crates' tests, but for those that take a Postgres (the `Rust integration tests` job). A test result comes from the cache when nothing the test declares has changed.
   test:
     name: Unit tests
     needs: [changes, images]
@@ -109,11 +109,11 @@ jobs:
       # Unquoted: one argument for each crate folder, and none for every crate.
       - env:
           CRATES: ${{ needs.changes.outputs.crates }}
-        run: scripts/ci/bazel.sh tests $CRATES --test_tag_filters=-resources:postgres:1
+        run: scripts/ci/bazel.sh tests $CRATES --test_tag_filters=-resources:postgres:1 --build_tag_filters=-resources:postgres:1
 
   # The changed crates' tests that take a Postgres (tagged `resources:postgres:1` in their BUILD.bazel).
   integration:
-    name: Integration tests
+    name: Rust integration tests
     needs: [changes, images]
     if: needs.changes.outputs.database == 'true'
     runs-on: ubuntu-26.04

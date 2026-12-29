@@ -11,7 +11,7 @@ decided and, when GITHUB_OUTPUT is set, writes the job's outputs:
     crates     pull request only: the crate folders the change touches, which alone are built and tested, not those that
                depend on them; "" is every crate, for a file Rust reads that is in no crate
     wasm_crates   those of them with a `web` target
-    database   true when a crate to be tested has tests that take a Postgres: presubmit's `Integration tests` job
+    database   true when a crate to be tested has tests that take a Postgres: presubmit's `Rust integration tests` job
     version    true unless every file is documentation or CI configuration (CI_CONFIGURATION): the version must be raised
     browser    true when some browser tier runs (the shared build of the wasm and the server)
     ui         true when the UI tier has a spec to run (tests/e2e/tiers.json): presubmit then runs the tier's smoke tests
