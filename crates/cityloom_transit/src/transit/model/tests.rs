@@ -503,6 +503,13 @@ fn arms_of_way_10() -> Vec<StreetFacts> {
     vec![street(&[10], &[(0.0, 200.0), (195.0, 200.0)]), street(&[10], &[(205.0, 200.0), (400.0, 200.0)])]
 }
 
+/// The stored streets of all three arms of the crossroads: way 10's two, and way 20's, whose line runs north.
+fn arms() -> Vec<StreetFacts> {
+    let mut streets = arms_of_way_10();
+    streets.push(street(&[20], &[(200.0, 205.0), (200.0, 400.0)]));
+    streets
+}
+
 /// Buses per hour of `departures` departures in each period.
 fn per_hour(departures: u32) -> [f64; 6] {
     std::array::from_fn(|i| Period::ALL[i].buses_per_hour(departures))
@@ -547,7 +554,7 @@ fn version_1_passages_have_no_frequency() {
 fn a_turn_has_the_buses_of_its_sources_season() {
     let left = || vec![departing(passage("r", 10, 20, TurnKind::Left), (true, true), &[18, 36])];
     let of = |seasons: &[(&str, &str)]| {
-        let mut facts = facts(vec![]);
+        let mut facts = facts(arms());
         facts.sources = vec![source(seasons)];
         facts.junctions = vec![JunctionFacts { node: 100, routes: left(), osm: vec![] }];
         joined(&crossroads(), &facts).junctions[&NodeId(5)].routes[0].buses_per_hour
@@ -565,7 +572,7 @@ fn two_nodes_of_one_junction_do_not_double_the_buses() {
         JunctionFacts { node, routes: vec![left], osm: vec![] }
     };
     for (first, second) in [(18, 36), (36, 18)] {
-        let mut facts = facts(vec![]);
+        let mut facts = facts(arms());
         facts.junctions = vec![at(100, first), at(101, second)];
         let found = joined(&net, &facts).junctions.remove(&NodeId(5)).expect("the junction has facts");
         assert_eq!(buses_through(&found), [(Some(1), Some(3), Some(per_hour(36)))]);
@@ -577,16 +584,14 @@ fn two_passages_of_one_node_on_one_pair_add_up() {
     // two streets of the worker's that are one road each side here: their ways differ, their roads do not
     let left = departing(passage("r", 10, 20, TurnKind::Left), (true, true), &[18]);
     let longer = Passage { from_ways: vec![10, 11], ..left.clone() };
-    let found = at_crossroads(vec![left, longer], vec![]);
+    let found = at_crossroads(vec![left, longer], arms());
     assert_eq!(buses_through(&found), [(Some(1), Some(3), Some(per_hour(36)))]);
 }
 
 #[test]
 fn each_end_of_a_turn_is_taken_by_its_own_direction() {
     // into the junction eastward along way 10, out of it southward along way 20, whose line runs north
-    let mut streets = arms_of_way_10();
-    streets.push(street(&[20], &[(200.0, 205.0), (200.0, 400.0)]));
-    let turn = |flags| ways_through(&at_crossroads(vec![departing(passage("r", 10, 20, TurnKind::Left), flags, &[18])], streets.clone()));
+    let turn = |flags| ways_through(&at_crossroads(vec![departing(passage("r", 10, 20, TurnKind::Left), flags, &[18])], arms()));
     assert_eq!(turn((true, true)), [(Some(TurnKind::Left), Some(1), Some(3))]);
     // the north arm is not left southward along a northward line, and it is the only arm of way 20
     assert_eq!(turn((true, false)), [(Some(TurnKind::Left), Some(1), None)]);
@@ -601,7 +606,7 @@ fn the_nodes_of_a_junction_are_compared_period_by_period() {
         let left = Passage { from_forward: true, to_forward: true, departures: vec![departures], ..passage("r", 10, 20, TurnKind::Left) };
         JunctionFacts { node, routes: vec![left], osm: vec![] }
     };
-    let mut facts = facts(vec![]);
+    let mut facts = facts(arms());
     facts.junctions = vec![at(100, [30, 6, 30, 5, 30, 1]), at(101, [3, 60, 3, 50, 3, 10])];
     let found = joined(&net, &facts).junctions.remove(&NodeId(5)).expect("the junction has facts");
     let most = [30, 60, 30, 50, 30, 10];
@@ -621,15 +626,16 @@ fn a_road_that_starts_and_ends_at_the_junction_is_run_either_way() {
 }
 
 #[test]
-fn a_turn_whose_direction_cannot_be_told_has_no_frequency() {
-    // neither arm took a stored street, so either passage may be either way through: the two cannot be told apart
-    let found = at_crossroads(both_ways_straight(), vec![]);
+fn a_turn_by_an_arm_with_no_stored_street_has_no_frequency() {
+    // eastward alone, but nothing tells the arms which way a passage runs: it is listed both ways through
+    let eastward = || vec![departing(passage("r", 10, 10, TurnKind::Straight), (true, true), &[18])];
+    let found = at_crossroads(eastward(), vec![]);
     assert_eq!(buses_through(&found), [(Some(1), Some(2), None), (Some(2), Some(1), None)]);
-    // nor does a further passage of a way already seen bring a figure back
-    let mut passages = both_ways_straight();
-    passages.push(Passage { from_ways: vec![10, 11], ..passages[0].clone() });
-    let found = at_crossroads(passages, vec![]);
-    assert_eq!(buses_through(&found), [(Some(1), Some(2), None), (Some(2), Some(1), None)]);
+    // only the west arm, or only the east one, took a stored street: the way through is told, its figure is not
+    for matched in arms_of_way_10() {
+        let found = at_crossroads(eastward(), vec![matched]);
+        assert_eq!(buses_through(&found), [(Some(1), Some(2), None)]);
+    }
 }
 
 #[test]
