@@ -287,7 +287,16 @@ fn crossroads() -> Network {
 }
 
 fn passage(route: &str, from: i64, to: i64, turn: TurnKind) -> Passage {
-    Passage { source: 0, route: route.to_owned(), from_ways: vec![from], to_ways: vec![to], turn }
+    Passage {
+        source: 0,
+        route: route.to_owned(),
+        from_ways: vec![from],
+        to_ways: vec![to],
+        turn,
+        from_forward: false,
+        to_forward: false,
+        departures: Vec::new(),
+    }
 }
 
 fn at_crossroads(passages: Vec<Passage>, streets: Vec<StreetFacts>) -> JunctionTransit {

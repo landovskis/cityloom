@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 /// The version of the facts' format. It is part of the stamp of kept facts, so a change to the format makes them be
 /// computed again.
-pub const FACTS_VERSION: u32 = 1;
+pub const FACTS_VERSION: u32 = 2;
 
 /// The transit facts of one unit: the feeds they were computed from, then the streets and junctions they describe.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -167,6 +167,15 @@ pub struct Passage {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub to_ways: Vec<i64>,
     pub turn: TurnKind,
+    /// Whether it runs forward along the road it comes from, as the road ran when the facts were computed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_forward: bool,
+    /// Whether it runs forward along the road it goes to.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub to_forward: bool,
+    /// Departures per season of the patterns that pass this way, in `Period::ALL` order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub departures: Vec<[u32; 6]>,
 }
 
 /// How a route turns at a junction.
@@ -226,10 +235,46 @@ mod tests {
             junctions: vec![JunctionFacts {
                 node: 42,
                 routes: vec![
-                    Passage { source: 0, route: "r1".to_owned(), from_ways: vec![101], to_ways: vec![102], turn: TurnKind::Straight },
-                    Passage { source: 0, route: "r1".to_owned(), from_ways: vec![101], to_ways: vec![103], turn: TurnKind::Left },
-                    Passage { source: 0, route: "r1".to_owned(), from_ways: vec![101], to_ways: vec![104], turn: TurnKind::Right },
-                    Passage { source: 0, route: "r1".to_owned(), from_ways: vec![101], to_ways: vec![101], turn: TurnKind::UTurn },
+                    Passage {
+                        source: 0,
+                        route: "r1".to_owned(),
+                        from_ways: vec![101],
+                        to_ways: vec![102],
+                        turn: TurnKind::Straight,
+                        from_forward: true,
+                        to_forward: true,
+                        departures: vec![[1, 2, 3, 4, 5, 6]],
+                    },
+                    Passage {
+                        source: 0,
+                        route: "r1".to_owned(),
+                        from_ways: vec![101],
+                        to_ways: vec![103],
+                        turn: TurnKind::Left,
+                        from_forward: false,
+                        to_forward: false,
+                        departures: Vec::new(),
+                    },
+                    Passage {
+                        source: 0,
+                        route: "r1".to_owned(),
+                        from_ways: vec![101],
+                        to_ways: vec![104],
+                        turn: TurnKind::Right,
+                        from_forward: false,
+                        to_forward: false,
+                        departures: Vec::new(),
+                    },
+                    Passage {
+                        source: 0,
+                        route: "r1".to_owned(),
+                        from_ways: vec![101],
+                        to_ways: vec![101],
+                        turn: TurnKind::UTurn,
+                        from_forward: false,
+                        to_forward: false,
+                        departures: Vec::new(),
+                    },
                 ],
                 osm: vec![OsmPassage { id: 7, reference: "2".to_owned() }],
             }],
@@ -251,11 +296,28 @@ mod tests {
 
     #[test]
     fn empty_passage_writes_neither_way_list() {
-        let passage = Passage { source: 0, route: "r1".to_owned(), from_ways: vec![], to_ways: vec![], turn: TurnKind::UTurn };
+        let passage = Passage {
+            source: 0,
+            route: "r1".to_owned(),
+            from_ways: vec![],
+            to_ways: vec![],
+            turn: TurnKind::UTurn,
+            from_forward: false,
+            to_forward: false,
+            departures: Vec::new(),
+        };
         let json = serde_json::to_string(&passage).expect("passage serialises");
         assert_eq!(json, r#"{"source":0,"route":"r1","turn":"u_turn"}"#);
         let back: Passage = serde_json::from_str(&json).expect("passage deserialises");
         assert_eq!(back, passage);
+    }
+
+    #[test]
+    fn a_passage_of_version_1_reads_with_no_departures() {
+        let json = r#"{"source":0,"route":"r1","from_ways":[101],"to_ways":[102],"turn":"straight"}"#;
+        let passage: Passage = serde_json::from_str(json).expect("passage deserialises");
+        assert_eq!((passage.from_forward, passage.to_forward), (false, false));
+        assert!(passage.departures.is_empty());
     }
 
     #[test]

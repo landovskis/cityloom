@@ -65,7 +65,16 @@ fn facts(sources: &[&str], source_index: u32, way: i64) -> UnitFacts {
         }],
         junctions: vec![JunctionFacts {
             node: way,
-            routes: vec![Passage { source: source_index, route: "r".to_owned(), from_ways: Vec::new(), to_ways: Vec::new(), turn: TurnKind::Straight }],
+            routes: vec![Passage {
+                source: source_index,
+                route: "r".to_owned(),
+                from_ways: Vec::new(),
+                to_ways: Vec::new(),
+                turn: TurnKind::Straight,
+                from_forward: false,
+                to_forward: false,
+                departures: Vec::new(),
+            }],
             osm: Vec::new(),
         }],
     }

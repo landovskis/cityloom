@@ -479,7 +479,16 @@ fn street_at(area: &Area, way: i64, from: (f64, f64), to: (f64, f64)) -> StreetF
 
 /// A junction at `node` that the feed's route 24 goes straight through, from way `from` to way `to`.
 fn passed(node: i64, from: i64, to: i64) -> JunctionFacts {
-    let passage = Passage { source: 0, route: "24".to_owned(), from_ways: vec![from], to_ways: vec![to], turn: TurnKind::Straight };
+    let passage = Passage {
+        source: 0,
+        route: "24".to_owned(),
+        from_ways: vec![from],
+        to_ways: vec![to],
+        turn: TurnKind::Straight,
+        from_forward: false,
+        to_forward: false,
+        departures: Vec::new(),
+    };
     JunctionFacts { node, routes: vec![passage], osm: vec![] }
 }
 
