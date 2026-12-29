@@ -351,7 +351,7 @@ mod tests {
 
     #[test]
     fn zones_measured_from_the_far_end_put_a_stop_as_far_from_the_first_node() {
-        let mut city = City::new();
+        let city = City::new();
         let mut editor = city.street_editor(2, 0).unwrap();
         editor.add_stop(crate::shared::catalogue::REGIONS[0].drive_side, 20_000, 12_000, crate::street::model::StopKind::Curb).unwrap();
         let from_a = stop_reads(&editor, ZoneEnd::First, 100_000, 0);

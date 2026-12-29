@@ -255,7 +255,7 @@ pub fn appendix(i18n: &I18n) -> Vec<Block> {
 mod tests {
     use super::*;
     use crate::map::model::network::{Check, NetworkFinding, NetworkReport, Place, PlaceKind, RouteCoverage, RouteStops, Severity, StopTally};
-    use crate::map::vm::{AreaStreet, stop_line};
+    use crate::map::vm::AreaStreet;
     use crate::restriction::model::{Conflict, Restriction, Rule};
     use crate::shared::i18n::Locale;
     use crate::shared::said::Said;
