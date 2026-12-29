@@ -1288,6 +1288,7 @@ impl MapVm {
     }
 
     /// Whether the streets are still to be drawn on a map that may yet draw them.
+    #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
     pub fn loading(&self) -> bool {
         match self.canvas.get() {
             CanvasState::Waiting => true,
