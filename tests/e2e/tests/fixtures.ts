@@ -151,6 +151,100 @@ export const TRANSIT_ANSWER = {
   },
 };
 
+/** Where the roads and junction of `EDITOR_TRANSIT_ANSWER` are on the Plateau, as `[lon, lat]`. */
+export const TRANSIT_PLACES = {
+  /** The middle of the block of Boulevard Saint-Laurent with the timetable's stop. */
+  street: [-73.597854, 45.525329],
+  /** Saint-Laurent and Saint-Viateur, a signalised junction. */
+  junction: [-73.598958, 45.525832],
+} as const;
+
+const BLOCK = [
+  [-73.5971897, 45.5250262],
+  [-73.598518, 45.5256322],
+];
+
+/** One way of the 24 for `EDITOR_TRANSIT_ANSWER`: 60 departures in the three hours of a weekday morning, 20 an
+ *  hour. */
+const ROUTE_24 = {
+  source: 0,
+  id: "24",
+  short_name: "24",
+  long_name: "Saint-Laurent",
+  agency: "Test Transit",
+  forward: [[60, 6, 0, 0, 0, 0]],
+};
+
+/** What `/api/transit` answers for the editors: the 24 goes one way along Saint-Laurent, with a stop the street has
+ *  not on one block, and at Saint-Viateur it goes straight on and also turns right. */
+export const EDITOR_TRANSIT_ANSWER = {
+  stamp: "e2e-editors",
+  facts: {
+    sources: TRANSIT_ANSWER.facts.sources,
+    streets: [
+      {
+        ways: [533179792],
+        line: BLOCK,
+        routes: [ROUTE_24],
+        travel: [{ source: 0, forward: true, season: 0, seconds: [45, 40, 50, 40, null, null] }],
+        stops: [
+          {
+            source: 0,
+            id: "s1",
+            name: "Saint-Laurent / Test",
+            forward: true,
+            lon: TRANSIT_PLACES.street[0],
+            lat: TRANSIT_PLACES.street[1],
+            routes: ["24"],
+          },
+        ],
+      },
+      // the block that arrives at the junction, the one past it, and the street turned into
+      {
+        ways: [533179792],
+        line: [
+          [-73.5985609, 45.5256518],
+          [-73.5988829, 45.525798],
+        ],
+        routes: [ROUTE_24],
+      },
+      {
+        ways: [533179792],
+        line: [
+          [-73.5990321, 45.5258663],
+          [-73.5994352, 45.5260519],
+        ],
+        routes: [ROUTE_24],
+      },
+      {
+        ways: [19938628],
+        line: [
+          [-73.5989418, 45.5258929],
+          [-73.5983988, 45.5264952],
+        ],
+        routes: [ROUTE_24],
+      },
+    ],
+    junctions: [
+      {
+        node: 209450046,
+        routes: [
+          { turn: "straight", to_ways: [533179792] },
+          { turn: "right", to_ways: [19938628] },
+        ].map((way) => ({
+          source: 0,
+          route: "24",
+          from_ways: [533179792],
+          from_forward: true,
+          to_forward: true,
+          departures: [[60, 6, 0, 0, 0, 0]],
+          ...way,
+        })),
+      },
+    ],
+  },
+};
+
 /** The project every test works in: the first project, as moving the work from before projects makes it (id
  *  `first`, the default area, created at the epoch). The map and the editors open inside a project; with none named
  *  in the address they open the one opened last, which `prepareContext` makes this one. */
@@ -248,6 +342,40 @@ export async function openStreet(page: Page, n = 0) {
   const href = (await placesOnMap(page)).streets[n];
   await page.goto("/" + href);
   return href;
+}
+
+/** Opens the editor of the street or junction of the map nearest `at` (`[lon, lat]`). */
+export async function openPlaceAt(page: Page, kind: "street" | "junction", at: readonly [number, number]) {
+  await page.goto("/map.html");
+  await placesOnMap(page);
+  const uid = await page.evaluate(
+    ([initial, lon, lat]) => {
+      // metres enough for comparing distances across a few blocks
+      const xy = ([x, y]: number[]) => [(x - lon) * 78_000, (y - lat) * 111_000];
+      const near = ([ax, ay]: number[], [bx, by]: number[]) => {
+        const [dx, dy] = [bx - ax, by - ay];
+        const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+        return Math.hypot(ax + t * dx, ay + t * dy);
+      };
+      // a line, a ring or a point, however deeply its coordinates are nested
+      const distance = (c: any): number => {
+        if (typeof c[0] === "number") return Math.hypot(...(xy(c) as [number, number]));
+        if (typeof c[0][0] !== "number") return Math.min(...c.map(distance));
+        const points = c.map(xy);
+        return Math.min(...points.map((p: number[], i: number) => near(p, points[i + 1] ?? p)));
+      };
+      let best = { uid: "", distance: Infinity };
+      for (const f of (window as any).cityloomMap.querySourceFeatures("places")) {
+        const hot = String(f.properties.hot);
+        if (!hot.startsWith(`${initial}-`)) continue;
+        const d = distance(f.geometry.coordinates);
+        if (d < best.distance) best = { uid: hot.slice(2), distance: d };
+      }
+      return best.uid;
+    },
+    [kind[0], at[0], at[1]] as const,
+  );
+  await page.goto(`/${kind === "street" ? "street" : "intersection"}.html?${kind}=${uid}`);
 }
 
 /** Waits until the places are on the map and its tiles are drawn. */

@@ -465,13 +465,47 @@
       "specs": ["world"]
     },
     {
+      "id": "street.transit",
+      "en": "A street lists its bus routes, their travel times and the timetable's stops, and a stop the street lacks is added",
+      "fr-CA": "Une rue énumère ses lignes d’autobus, leurs temps de parcours et les arrêts de l’horaire, et un arrêt qui manque à la rue s’ajoute",
+      "pages": [
+        "street.html"
+      ],
+      "owner": "crates/cityloom_street/src/street",
+      "code": [
+        "crates/cityloom_street/src/street/model/transit.rs",
+        "crates/cityloom_street/src/street/vm/transit.rs",
+        "crates/cityloom_street/src/street/view/transit_view.rs"
+      ],
+      "specs": [
+        "street"
+      ]
+    },
+    {
+      "id": "junction.transit",
+      "en": "A junction lists the turns its bus routes make and how often, and signal priority starts from the timetable",
+      "fr-CA": "Une jonction énumère les virages de ses lignes d’autobus et leur fréquence, et la priorité aux feux part de l’horaire",
+      "pages": [
+        "intersection.html"
+      ],
+      "owner": "crates/cityloom_junction/src/junction",
+      "code": [
+        "crates/cityloom_junction/src/junction/model/transit_facts.rs",
+        "crates/cityloom_junction/src/junction/vm/transit_list.rs",
+        "crates/cityloom_junction/src/junction/view/transit_view.rs"
+      ],
+      "specs": [
+        "junction"
+      ]
+    },
+    {
       "id": "city.transit",
       "en": "An area's streets and junctions are given the bus routes, frequencies, travel times and stops that use them",
       "fr-CA": "Les rues et les jonctions d’une zone reçoivent les lignes d’autobus, les fréquences, les temps de parcours et les arrêts qui les concernent",
       "pages": ["map.html", "street.html", "intersection.html"],
       "owner": "crates/cityloom_transit/src/transit",
       "code": ["crates/cityloom_transit/src/transit/*.rs", "crates/cityloom_transit/src/transit/model/*.rs"],
-      "specs": ["map"]
+      "specs": ["map", "street", "junction"]
     },
     {
       "id": "city.edits",

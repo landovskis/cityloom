@@ -1,9 +1,12 @@
+import AxeBuilder from "@axe-core/playwright";
 import {
   addFromMenu,
   chooseCell,
+  EDITOR_TRANSIT_ANSWER,
   expect,
   live,
   openJunction,
+  openPlaceAt,
   openSignalFolds,
   openStreet,
   pickRunAt,
@@ -14,6 +17,7 @@ import {
   test,
   tileFrom,
   transform,
+  TRANSIT_PLACES,
   TURBO_TILE,
   installClock,
 } from "./fixtures";
@@ -2571,5 +2575,64 @@ test.describe("the roundabout and the turbo layouts in 2.5D", () => {
     await expect.poll(() => page.locator("#drawing").innerHTML()).not.toBe(picture);
     await page.getByRole("checkbox", { name: /Track around the outside/ }).click();
     await expect(track).toHaveCount(before);
+  });
+});
+
+test.describe("the junction's transit (CLM-143)", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/api/transit", (route) => route.fulfill({ json: EDITOR_TRANSIT_ANSWER }));
+    await openPlaceAt(page, "junction", TRANSIT_PLACES.junction);
+    await expect(page.locator("#drawing")).toBeVisible();
+  });
+
+  test("lists each turn of the route with its buses per hour", async ({ page }) => {
+    const table = page.getByRole("table", { name: /^Buses per hour arriving by .*Saint-Laurent/ });
+    await expect(table).toBeVisible();
+    for (const turn of ["Straight on", "Right"]) {
+      const row = table.getByRole("row", { name: new RegExp(`^24 .*${turn}`) });
+      // turn, street left by, then the six periods
+      await expect(row.getByRole("cell").nth(2)).toHaveText("20.0");
+    }
+    await expect(page.locator("#inspector")).toContainText("Test Transit, data fetched");
+  });
+
+  for (const scheme of ["light", "dark"] as const) {
+    test(`its bus routes have no axe violations in ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await expect(page.locator(".insp-sec:has(#i-h-timetable)")).toBeVisible();
+      const found = await new AxeBuilder({ page })
+        .include(".insp-sec:has(#i-h-timetable)")
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+        .analyze();
+      expect(found.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+    });
+  }
+
+  test("signal priority starts from the timetable's figure, and a button takes it back", async ({ page }) => {
+    // the street the bus arrives by, from the list's own caption
+    const caption = page.locator("table", { hasText: "Buses per hour arriving by" }).first();
+    await expect(caption).toBeVisible();
+    const uid = (await page.locator('[id^="jn-routes-arm-"]').first().getAttribute("id"))!.match(/\d+/)![0];
+    await page.locator(`#jn-go-${uid}`).click();
+    await page.locator("#jn-fold-transit summary").click();
+    await page.getByRole("checkbox", { name: "Bus lane along the way in" }).click();
+    await page.locator("#jn-path-up-0").click();
+    await openPlan(page);
+    await page.locator(`#transit-mode-${uid}-early-green`).check();
+
+    const rate = page.locator(`#transit-rate-${uid}`);
+    const note = page.locator(`#transit-timetable-${uid}`);
+    const use = page.locator(`#transit-use-timetable-${uid}`);
+    await expect(rate).toHaveValue("20");
+    await expect(note).toContainText("This is the timetable’s figure");
+    await expect(use).toHaveCount(0);
+
+    await rate.fill("30");
+    await rate.press("Enter");
+    await expect(note).toContainText("The timetable says 20 buses an hour");
+    await use.click();
+    await expect(rate).toHaveValue("20");
+    await expect(rate).toBeFocused();
+    await expect(use).toHaveCount(0);
   });
 });
