@@ -1,0 +1,10 @@
+$ just --list | grep -E "check|clippy|format"
+    check                     # The formatting, then Clippy. No tests: `just test` and `just e2e`.
+    check-format              # Fail if anything is not formatted, without changing it.
+    check-no-fake             # Build the server as it is deployed (without the test provider) and check that the fake provider is not in it.
+    clippy                    # Clippy on the libraries and programs, with its default lints: any finding fails.
+    format                    # Format the Rust (rustfmt.toml), the scripts and the documentation site (.prettierrc.json).
+    importer-check *args      # Import the files of data/importer-snapshot again and say what differs (roads, lanes, junctions, the keys of the edits); fails when anything does. `--tolerance-m 0.05` allows positions to be farther apart than 1 cm, `--show 20` shows more of each kind.
+    importer-snapshot *inputs # Keep what the importer makes now of OSM files (XML or PBF, or folders of them; the repository's own by default) in data/importer-snapshot, for `just importer-check` to compare with after a change of the importer. A snapshot is not written over: remove the folder first.
+    test                      # Unit tests on the host, and a type-check of the wasm-only code that they do not compile.
+    test-wasm *crates         # A type-check of the wasm-only code that the host tests do not compile: the editor and the report's PDF with every crate under them and the cycling and transit models, or the crate folders given (`just test-wasm cityloom_street`).

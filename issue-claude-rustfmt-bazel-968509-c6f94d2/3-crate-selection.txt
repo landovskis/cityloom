@@ -1,0 +1,8 @@
+$ scripts/ci/ci_changes.py --event pull_request crates/cityloom_street/src/street/mod.rs
+{"rust": "true", "wasm": "true", "crates": "cityloom_street", "wasm_crates": "cityloom_street", "version": "true", "browser": "true", "ui": "true", "integration": "false", "e2e": "false", "e2e_specs": ""}
+$ scripts/ci/ci_changes.py --event pull_request crates/cityloom_store/src/lib.rs
+{"rust": "true", "wasm": "false", "crates": "cityloom_store", "wasm_crates": "", "version": "true", "browser": "true", "ui": "true", "integration": "true", "e2e": "true", "e2e_specs": ""}
+$ scripts/ci/ci_changes.py --event pull_request MODULE.bazel
+{"rust": "true", "wasm": "true", "crates": "", "wasm_crates": "", "version": "true", "browser": "true", "ui": "true", "integration": "true", "e2e": "true", "e2e_specs": ""}
+$ scripts/ci/ci_changes.py --event pull_request website/docs/getting-started.md
+{"rust": "false", "wasm": "false", "crates": "", "wasm_crates": "", "version": "false", "browser": "false", "ui": "false", "integration": "false", "e2e": "false", "e2e_specs": ""}

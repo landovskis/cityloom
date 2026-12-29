@@ -1,0 +1,15 @@
+# at 6f55ac61 (no Rust file changed since)
+$ just test-host
+Executed 1 out of 87 tests: 87 tests pass.
+$ just test-wasm
+INFO: Build completed successfully, 1 total action
+$ just verify
+  ui: every spec
+  integration: every spec
+  e2e: every spec
+  ui: passed
+  integration: passed
+  e2e: passed
+$ just docs-build (before the last docs commit)
+[SUCCESS] Generated static files in "build".
+[SUCCESS] Generated static files in "build/fr-CA".
