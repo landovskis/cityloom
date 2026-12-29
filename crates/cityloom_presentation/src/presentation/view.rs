@@ -8,7 +8,6 @@ use design_system_cityloom::{FormField, Notice, NoticeTone, Select, TextInput};
 use leptos::prelude::*;
 
 use crate::presentation::model::{MAX_LINE_CHARS, MAX_PHOTOS_PER_STEP, MAX_TITLE_CHARS};
-use crate::presentation::offline_view::OfflineControl;
 use crate::presentation::vm::{PanelVm, StepRow};
 use crate::shared::focus::after_press;
 use crate::shared::locked::locked;
@@ -460,7 +459,7 @@ pub fn PresentationView(vm: Rc<PanelVm>) -> impl IntoView {
                         {move || word(vm, "presentation-present")}
                     </a>
                 </p>
-                <OfflineControl vm=vm.with_value(|v| v.offline().clone())/>
+                {vm.with_value(|v| v.format().control())}
                 {settings(vm)}
                 {places(vm)}
             }

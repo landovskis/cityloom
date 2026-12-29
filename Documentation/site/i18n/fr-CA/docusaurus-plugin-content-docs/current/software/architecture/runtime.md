@@ -234,7 +234,7 @@ sequenceDiagram
     vm->>vm: CityStore::open dispose le réseau conservé
     vm->>maplibre: les lieux, par le port Mapper
     mount-->>js: la page
-    js->>js: mount_shell(), bind_report()
+    js->>js: mount_shell(), bind_presentation()
     maplibre-->>vm: drawn
     vm->>prep: end_loading()
   end
@@ -278,7 +278,7 @@ rendu pures de `street/view/iso/`, et non par MapLibre.
 ## Sans connexion
 
 Une présentation peut être préparée pour fonctionner sans réseau (mode présentation, dans le panneau de la carte et à
-l’étape du titre de la page de présentation). Le code Rust de `presentation/offline.rs` dresse la liste de ce qu’il faut
+l’étape du titre de la page de présentation). Le code Rust de `presentation_screen/offline.rs` dresse la liste de ce qu’il faut
 conserver : `present.html`, `boot.js`, les fichiers versionnés de la page et les tuiles de routes de la zone. La page les
 conserve elle-même, dans Cache Storage (`shared/offline.rs`), une conservation à la fois entre les onglets, sous un
 verrou Web (Web Lock). Le service worker hors ligne, `web/sw.js`, ne fait que répondre à partir de ces caches. Il est

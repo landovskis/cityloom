@@ -160,7 +160,7 @@ ne couvre, ce palier et le numéro de son billet.
     la voie réservée aux autobus et d’un arrêt qui n’est sur aucune voie entrante, et les lignes de la comparaison
     pour un changement de la disposition du giratoire turbo, du carrefour surélevé ou d’un coin. Palier : modèle de
     vue. CLM-82.
-  - Carte (`map/vm/mod.rs`, `map/vm/report.rs`) : Maj+Entrée dans la recherche, une annulation que le navigateur n’a
+  - Carte (`map/vm/mod.rs`, `reporting/vm/report.rs`) : Maj+Entrée dans la recherche, une annulation que le navigateur n’a
     pu conserver qu’en partie, et les lignes du rapport pour une classe modifiée, pour des éléments ajoutés ou
     retirés, pour d’autres changements, et pour les vérifications en échec d’une jonction qui ne peut pas être
     dessinée. Palier : modèle de vue. CLM-85.

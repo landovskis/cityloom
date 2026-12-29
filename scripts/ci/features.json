@@ -436,12 +436,13 @@
       "en": "The design review report is downloaded as a PDF, in the page's language",
       "fr-CA": "Le rapport d’examen de l’aménagement se télécharge en PDF, dans la langue de la page",
       "pages": ["map.html", "transit.html", "cycling.html", "street.html", "intersection.html"],
-      "owner": "crates/cityloom_report",
+      "owner": "crates/cityloom_reporting/src/reporting",
       "code": [
         "crates/cityloom_report/src/*.rs",
         "crates/cityloom_report_pdf/src/*.rs",
-        "crates/cityloom_map/src/map/vm/report.rs",
-        "crates/cityloom_map/src/map/vm/report_review.rs"
+        "crates/cityloom_reporting/src/reporting/*.rs",
+        "crates/cityloom_reporting/src/reporting/vm/*.rs",
+        "crates/cityloom_map/src/map/model/report_input.rs"
       ],
       "specs": ["report"]
     },
@@ -639,7 +640,7 @@
       "fr-CA": "Mode présentation",
       "pages": ["map.html", "present.html"],
       "owner": "crates/cityloom_presentation/src/presentation",
-      "code": ["crates/cityloom_presentation/src/presentation/*.rs", "crates/cityloom_editor/src/across/presentation_pages.rs", "web/present.js", "web/present.css", "web/sw.js"],
+      "code": ["crates/cityloom_presentation/src/presentation/*.rs", "crates/cityloom_presentation_screen/src/presentation_screen/*.rs", "crates/cityloom_presentation_street/src/presentation_street/*.rs", "crates/cityloom_presentation_junction/src/presentation_junction/*.rs", "crates/cityloom_editor/src/across/presentation_pages.rs", "web/present.js", "web/present.css", "web/sw.js"],
       "specs": ["offline", "present", "presentation"]
     },
     {

@@ -15,8 +15,7 @@ use std::rc::Rc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::presentation::model::{keep_photos, named_photos};
-use crate::presentation::store::PRESENTATION_KEY;
+use crate::project::model::{Document, TravellingDocument};
 use crate::project::model::{Project, Refused};
 use crate::project::store::ProjectStore;
 use crate::shared::ports::{Photo, PhotoStore, Storage, put_photos, remove_photo_keys};
@@ -171,12 +170,9 @@ pub fn keep_as(storage: &Rc<dyn Storage>, id: &str, token: &str, name: &str, are
 
 /// The documents a fork takes from its copy: the design as it was shared, presentation and standards profile (CLM-113)
 /// and all (`share::model`'s documents; the share slice's tests check every document a share holds is here).
-pub const FORKED_KEYS: [&str; 4] = [
-    crate::city::edits::EDITS_KEY,
-    crate::restriction::store::RESTRICTIONS_KEY,
-    crate::presentation::store::PRESENTATION_KEY,
-    crate::standards::per_project::KEY,
-];
+pub fn forked_keys(document: &dyn TravellingDocument) -> [&'static str; 4] {
+    [crate::city::edits::EDITS_KEY, crate::restriction::store::RESTRICTIONS_KEY, document.key(), crate::standards::per_project::KEY]
+}
 
 /// Why a copy of a shared design was not made one of the person's projects (`fork`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -217,14 +213,15 @@ pub enum Overtaken {
 /// project), it is left alone, the photos just copied are removed, every one is counted and `Forked::meanwhile` says
 /// which. The copy stays as it was shared, still a copy (its link opens it again, and replaces it, never the fork).
 /// Where it cannot be made (`Unforked`), nothing of it is left listed. Takes the root storage.
-pub fn fork(storage: &Rc<dyn Storage>, photos: &Rc<dyn PhotoStore>, id: &str, done: Box<dyn FnOnce(Result<Forked, Unforked>)>) {
-    let (project, presentation) = match fork_design(storage, id) {
+pub fn fork(storage: &Rc<dyn Storage>, photos: &Rc<dyn PhotoStore>, document: &Document, id: &str, done: Box<dyn FnOnce(Result<Forked, Unforked>)>) {
+    let (project, presentation) = match fork_design(storage, &**document, id) {
         Ok(forked) => forked,
         Err(refused) => return done(Err(refused)),
     };
-    let Some(Pictured { text, bare, mut document }) = presentation else { return done(Ok(Forked { project, photos_lost: 0, meanwhile: None })) };
+    let Some(Pictured { text, bare, mut value }) = presentation else { return done(Ok(Forked { project, photos_lost: 0, meanwhile: None })) };
     let (storage, store, new, copy) = (storage.clone(), photos.clone(), project.id.clone(), id.to_string());
-    let from = named_photos(&document).iter().map(|photo| photo_key(id, photo)).collect();
+    let kind = document.clone();
+    let from = kind.named_photos(&value).iter().map(|photo| photo_key(id, photo)).collect();
     photos.get_many(
         from,
         Box::new(move |found| {
@@ -242,21 +239,21 @@ pub fn fork(storage: &Rc<dyn Storage>, photos: &Rc<dyn PhotoStore>, id: &str, do
                     let kept: Vec<String> = keys.into_iter().filter(|key| !failed.contains(key)).collect();
                     let forked = ScopedStorage::new(storage.clone(), &new);
                     // Changed, or blanked with the project's deletion, while the photos were copied: not written over.
-                    if forked.recall(PRESENTATION_KEY).as_ref() != Some(&bare) {
-                        let lost = keep_photos(&mut document, |_| false);
+                    if forked.recall(kind.key()).as_ref() != Some(&bare) {
+                        let lost = kind.keep_photos(&mut value, &|_| false);
                         let listed = ProjectStore::new(storage).list().iter().any(|p| p.id == new);
                         let meanwhile = Some(if listed { Overtaken::Changed } else { Overtaken::Deleted });
                         return remove_photo_keys(store, kept, Box::new(move || done(Ok(Forked { project, photos_lost: lost, meanwhile }))));
                     }
-                    let lost = keep_photos(&mut document, |photo| kept.contains(&photo_key(&new, photo)));
+                    let lost = kind.keep_photos(&mut value, &|photo| kept.contains(&photo_key(&new, photo)));
                     // Word for word where nothing was lost.
-                    let text = if lost == 0 { text } else { document.to_string() };
-                    if !forked.remember(PRESENTATION_KEY, &text) {
-                        ProjectStore::new(storage).delete(&new);
+                    let text = if lost == 0 { text } else { value.to_string() };
+                    if !forked.remember(kind.key(), &text) {
+                        ProjectStore::new(storage).delete(&new, &*kind);
                         return remove_photo_keys(store, kept, Box::new(move || done(Err(Unforked::NotKept))));
                     }
                     // The presentation changed, and its photos are new records.
-                    let mut records = crate::project::store::records(&storage, &new);
+                    let mut records = crate::project::store::records(&storage, &new, &*kind);
                     records.retain(|(kind, _)| matches!(kind, Kind::Presentation | Kind::Photo));
                     crate::sync::model::mark_all(&forked, &records, false);
                     done(Ok(Forked { project, photos_lost: lost, meanwhile: None }));
@@ -273,28 +270,28 @@ struct Pictured {
     /// What the fork holds meanwhile: the same, naming no photo.
     bare: String,
     /// The document read from `text`.
-    document: Value,
+    value: Value,
 }
 
 /// The new project of a fork, whole as far as it goes at once: its streets, junctions, rules and presentation, the last
 /// naming no photo yet, all marked for the sync. So a page closed while the photos are copied leaves a project that
 /// names none it lacks. Gives the presentation whose photos are to be copied, where it names any.
-fn fork_design(storage: &Rc<dyn Storage>, id: &str) -> Result<(Project, Option<Pictured>), Unforked> {
+fn fork_design(storage: &Rc<dyn Storage>, document: &dyn TravellingDocument, id: &str) -> Result<(Project, Option<Pictured>), Unforked> {
     let copy = list(&**storage).into_iter().find(|c| c.id == id).ok_or(Unforked::Gone)?;
     let shared = ScopedStorage::new(storage.clone(), id);
     let mut documents: Vec<(&str, String)> =
-        FORKED_KEYS.iter().filter_map(|key| shared.recall(key).filter(|text| !text.is_empty()).map(|text| (*key, text))).collect();
+        forked_keys(document).into_iter().filter_map(|key| shared.recall(key).filter(|text| !text.is_empty()).map(|text| (key, text))).collect();
     let mut pictured = None;
     for (key, text) in &mut documents {
         // A presentation that is not JSON names nothing this build can find: it travels as it is.
-        if *key == PRESENTATION_KEY
-            && let Ok(document) = serde_json::from_str::<Value>(text)
-            && !named_photos(&document).is_empty()
+        if *key == document.key()
+            && let Ok(value) = serde_json::from_str::<Value>(text)
+            && !document.named_photos(&value).is_empty()
         {
-            let mut bare = document.clone();
-            keep_photos(&mut bare, |_| false);
+            let mut bare = value.clone();
+            document.keep_photos(&mut bare, &|_| false);
             let bare = bare.to_string();
-            pictured = Some(Pictured { text: std::mem::replace(text, bare.clone()), bare, document });
+            pictured = Some(Pictured { text: std::mem::replace(text, bare.clone()), bare, value });
         }
     }
     let store = ProjectStore::new(storage.clone());
@@ -304,10 +301,10 @@ fn fork_design(storage: &Rc<dyn Storage>, id: &str) -> Result<(Project, Option<P
     let project = store.create_at(&copy.name, &copy.area).map_err(|_| Unforked::NotKept)?;
     let forked = ScopedStorage::new(storage.clone(), &project.id);
     if !documents.iter().all(|(key, text)| forked.remember(key, text)) {
-        store.delete(&project.id);
+        store.delete(&project.id, document);
         return Err(Unforked::NotKept);
     }
-    let records = crate::project::store::records(storage, &project.id);
+    let records = crate::project::store::records(storage, &project.id, document);
     crate::sync::model::mark_all(&forked, &records, false);
     Ok((project, pictured))
 }
@@ -315,6 +312,7 @@ fn fork_design(storage: &Rc<dyn Storage>, id: &str) -> Result<(Project, Option<P
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::project::model::FakeDocument;
     use crate::shared::ports::MemoryStorage;
 
     const EDITS: &str = "cityloom-edits";
@@ -436,7 +434,7 @@ mod tests {
         let out = Rc::new(std::cell::RefCell::new(None));
         let answer = out.clone();
         let photos: Rc<dyn PhotoStore> = Rc::new(crate::shared::ports::MemoryPhotos::default());
-        fork(storage, &photos, id, Box::new(move |forked| *answer.borrow_mut() = Some(forked)));
+        fork(storage, &photos, &FakeDocument::handed(), id, Box::new(move |forked| *answer.borrow_mut() = Some(forked)));
         out.take().expect("answered").map(|forked| forked.project)
     }
 
@@ -568,7 +566,7 @@ mod tests {
     fn forked_meanwhile(happens: impl FnOnce(Rc<dyn Storage>, String) + 'static) -> (Rc<MemoryStorage>, Forked, Vec<String>) {
         let (memory, storage) = root();
         let presentation = json!({"version": 1, "title": "Rachel", "steps": [{"place": "w1", "photos": ["p-1", "p-2"]}]}).to_string();
-        let copy = keep(&storage, "tok-a", "A", "area=45.5,-73.5&name=A", &[(PRESENTATION_KEY, &presentation)]).unwrap();
+        let copy = keep(&storage, "tok-a", "A", "area=45.5,-73.5&name=A", &[("cityloom-presentation", &presentation)]).unwrap();
         let store = Rc::new(Meanwhile::default());
         for id in ["p-1", "p-2"] {
             let photo = Photo { id: id.into(), alt: "A crossing".into(), mime: "image/jpeg".into(), bytes: vec![1] };
@@ -582,7 +580,7 @@ mod tests {
         let out = Rc::new(std::cell::RefCell::new(None));
         let answer = out.clone();
         let photos: Rc<dyn PhotoStore> = store.clone();
-        fork(&storage, &photos, &copy, Box::new(move |forked| *answer.borrow_mut() = Some(forked)));
+        fork(&storage, &photos, &FakeDocument::handed(), &copy, Box::new(move |forked| *answer.borrow_mut() = Some(forked)));
         let kept = Rc::new(std::cell::RefCell::new(Vec::new()));
         let answer = kept.clone();
         store.keys("", Box::new(move |keys| *answer.borrow_mut() = keys));
@@ -595,9 +593,9 @@ mod tests {
         let edited = json!({"version": 1, "title": "Edited", "steps": [{"place": "w1", "photos": []}]}).to_string();
         let theirs = edited.clone();
         let (memory, forked, photos) = forked_meanwhile(move |storage, new| {
-            assert!(ScopedStorage::new(storage, &new).remember(PRESENTATION_KEY, &theirs));
+            assert!(ScopedStorage::new(storage, &new).remember("cityloom-presentation", &theirs));
         });
-        assert_eq!(memory.recall(&format!("{PRESENTATION_KEY}@{}", forked.project.id)), Some(edited));
+        assert_eq!(memory.recall(&format!("cityloom-presentation@{}", forked.project.id)), Some(edited));
         assert_eq!((forked.photos_lost, forked.meanwhile), (2, Some(Overtaken::Changed)));
         assert_eq!(photos, ["s1:p-1", "s1:p-2"], "what it copied is removed");
         assert!(pending(&*memory).iter().all(|name| !name.starts_with("picture/")), "{:?}", pending(&*memory));
@@ -606,10 +604,10 @@ mod tests {
     #[test]
     fn a_project_deleted_while_a_fork_copies_its_photos_stays_deleted() {
         let (memory, forked, photos) = forked_meanwhile(|storage, new| {
-            ProjectStore::new(storage).delete(&new);
+            ProjectStore::new(storage).delete(&new, &crate::project::model::FakeDocument);
         });
         assert!(ProjectStore::new(memory.clone()).list().is_empty());
-        assert_eq!(memory.recall(&format!("{PRESENTATION_KEY}@{}", forked.project.id)).as_deref(), Some(""), "nothing written over the deletion");
+        assert_eq!(memory.recall(&format!("cityloom-presentation@{}", forked.project.id)).as_deref(), Some(""), "nothing written over the deletion");
         assert_eq!((forked.photos_lost, forked.meanwhile), (2, Some(Overtaken::Deleted)));
         assert_eq!(photos, ["s1:p-1", "s1:p-2"]);
         assert!(pending(&*memory).iter().all(|name| !name.starts_with("picture/")), "{:?}", pending(&*memory));

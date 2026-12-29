@@ -13,7 +13,6 @@ mod tests;
 
 use std::rc::Rc;
 
-use design_system_cityloom::{Notice, NoticeTone};
 use leptos::prelude::*;
 #[cfg(target_arch = "wasm32")]
 use leptos::wasm_bindgen::JsCast;
@@ -300,40 +299,6 @@ pub fn Status(vm: Rc<MapVm>) -> impl IntoView {
             <Tick works=works/>
             {move || vm.with(|v| v.status().text)}
         </p>
-    }
-}
-
-/// The notice of a report that could not be made: visible text in the status area, with a button to close it.
-#[component]
-pub fn ReportNotice(vm: Rc<MapVm>) -> impl IntoView {
-    let vm = Bound::new(vm);
-    view! {
-        {move || {
-            vm.with(|v| v.report_failed())
-                .then(|| {
-                    view! {
-                        <Notice
-                            tone=NoticeTone::Warning
-                            attr:id="report-notice"
-                            actions=move || {
-                                view! {
-                                    <button
-                                        type="button"
-                                        id="report-notice-close"
-                                        class="report-notice-close"
-                                        aria-label=word(vm, "map-report-dismiss")
-                                        on:click=move |_| vm.with(|v| v.dismiss_report_notice())
-                                    >
-                                        <span aria-hidden="true">"\u{d7}"</span>
-                                    </button>
-                                }
-                            }
-                        >
-                            {word(vm, "map-report-failed")}
-                        </Notice>
-                    }
-                })
-        }}
     }
 }
 

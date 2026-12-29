@@ -221,9 +221,10 @@ pub fn too_long_to_speak(p: &Presentation) -> bool {
 
 /// A place in the city, by the id the city gives it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Place {
-    Street(u32),
-    Junction(u32),
+pub struct Place {
+    /// The index of its kind of step in `step::StepKinds`.
+    pub kind: usize,
+    pub uid: u32,
 }
 
 /// One screen of the presentation.

@@ -53,8 +53,8 @@ pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr
 /// root ports: the home page is in no project. `links` are the projects' share links (#221), which a project's deletion
 /// ends first. The home page's entry point (`lib.rs`) calls this before anything of the page reads a project, since the
 /// move decides which one that is.
-pub fn mount_list(ports: Ports, i18n: Rc<I18n>, links: Rc<dyn model::ProjectLinks>) -> Rc<vm::ProjectsVm> {
-    let projects = vm::ProjectsVm::new_with(ports, i18n, links);
+pub fn mount_list(ports: Ports, i18n: Rc<I18n>, links: Rc<dyn model::ProjectLinks>, document: model::Document) -> Rc<vm::ProjectsVm> {
+    let projects = vm::ProjectsVm::new_with(ports, i18n, links, document);
     let slot_id = "projects-slot";
     let slot = leptos::prelude::document().get_element_by_id(slot_id).unwrap_or_else(|| panic!("the page has no #{slot_id}"));
     let list = projects.clone();

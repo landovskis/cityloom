@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use crate::city::edits::{self, Document, Draft, EDITS_KEY, JUNCTIONS, STREETS};
 use crate::city::store::AREA_KEY;
 use crate::project::migrate::{area_moved, legacy_kept, legacy_waiting};
+use crate::project::model::Document as Travelling;
 use crate::project::model::Project;
 use crate::project::store::{self, ProjectStore};
 use crate::restriction::store::RestrictionStore;
@@ -19,7 +20,7 @@ use crate::shared::scoped::ScopedStorage;
 use crate::sync::model::{Id, Kind};
 use crate::sync::source::{Holds, ProjectSet, Shared};
 
-pub struct ProjectRecords;
+pub struct ProjectRecords(pub Travelling);
 
 fn list(root: &Shared) -> ProjectStore {
     ProjectStore::new(root.clone())
@@ -41,7 +42,7 @@ impl ProjectSet for ProjectRecords {
     }
 
     fn records(&self, root: &Shared, project: &str) -> Vec<(Kind, String)> {
-        store::records(root, project)
+        store::records(root, project, &*self.0)
     }
 
     fn synced(&self, root: &Shared) -> Vec<String> {

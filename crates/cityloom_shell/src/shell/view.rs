@@ -13,7 +13,7 @@ use crate::shared::i18n::{Args, I18n, Locale};
 use crate::shared::units::Units;
 use crate::shell::ports::ShellPorts;
 use crate::shell::session_view::SessionMenu;
-use crate::shell::share_view::{ShareMenu, share_has_report};
+use crate::shell::share_view::{ShareMenu, share_has_output};
 use crate::shell::vm::{NotesAtStart, Panels, RegionOption, ShellVm, Target, Theme};
 
 fn listen<E: JsCast + 'static>(target: &EventTarget, event: &str, mut f: impl FnMut(E) + 'static) {
@@ -161,8 +161,8 @@ fn bind(ports: ShellPorts, i18n: Rc<I18n>, target: Rc<dyn Target>, details_word:
     // the bindings below, which find Print and the menu by id.
     if let Some(slot) = by_id("share-slot") {
         let i18n = vm.i18n();
-        let report = share_has_report(slot.get_attribute("data-share").as_deref());
-        leptos::mount::mount_to(slot.unchecked_into(), move || view! { <ShareMenu i18n=i18n report=report/> }).forget();
+        let item = share_has_output(slot.get_attribute("data-share").as_deref()).then(|| vm.share_item());
+        leptos::mount::mount_to(slot.unchecked_into(), move || view! { <ShareMenu i18n=i18n item=item/> }).forget();
     }
     // Every page keeps a slot for the sign-in menu; what it holds is made here, once.
     if let Some(slot) = by_id("session-slot") {

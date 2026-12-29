@@ -150,7 +150,7 @@ of the gap's issue.
   - Junction (`junction/vm/text.rs`, `junction/vm/compare.rs`): what a screen reader is told of a stop in the bus lane
     and of one on no entering lane, and the comparison's lines for a changed turbo layout, raised table or corner.
     Level: view-model. CLM-82.
-  - Map (`map/vm/mod.rs`, `map/vm/report.rs`): Shift+Enter in the search, an undo that the browser could keep only in
+  - Map (`map/vm/mod.rs`, `reporting/vm/report.rs`): Shift+Enter in the search, an undo that the browser could keep only in
     part, and the report's lines for a changed class, for pieces added or removed, for other changes, and for the
     failing checks of a junction that cannot be drawn. Level: view-model. CLM-85.
   - Standards (`standards/vm.rs`): opening and closing a profile's form, closing the exported text, and the warning of

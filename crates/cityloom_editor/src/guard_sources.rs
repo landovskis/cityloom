@@ -20,6 +20,9 @@ pub const CRATES: &[&str] = &[
     "cityloom_city",
     "cityloom_restriction",
     "cityloom_presentation",
+    "cityloom_presentation_junction",
+    "cityloom_presentation_screen",
+    "cityloom_presentation_street",
     "cityloom_timeline",
     "cityloom_place",
     "cityloom_transit",
@@ -28,6 +31,7 @@ pub const CRATES: &[&str] = &[
     "cityloom_share",
     "cityloom_account",
     "cityloom_map",
+    "cityloom_reporting",
 ];
 
 /// The text of each file, by its path from its crate's `src/` with `/` between the folders; a crate's `lib.rs`, which
@@ -191,8 +195,8 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_crate_rules_give_each_plugin_the_category_it_declares() {
-        let declared: BTreeMap<String, String> = crate::PLUGINS.iter().map(|p| (p.id.to_string(), p.category.id().to_string())).collect();
+    fn the_crate_rules_give_each_plugin_the_kind_it_declares() {
+        let declared: BTreeMap<String, String> = crate::PLUGINS.iter().map(|p| (p.id.to_string(), p.kind.listed())).collect();
         assert_eq!(starlark_dict(&slices_bzl(), "PLUGINS"), declared, "PLUGINS of bazel/slices.bzl against that of lib.rs");
     }
 

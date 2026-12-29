@@ -13,7 +13,11 @@ pub use cityloom_junction::junction;
 pub use cityloom_map::map;
 pub use cityloom_place::place;
 pub use cityloom_presentation::presentation;
+pub use cityloom_presentation_junction::presentation_junction;
+pub use cityloom_presentation_screen::presentation_screen;
+pub use cityloom_presentation_street::presentation_street;
 pub use cityloom_project::project;
+pub use cityloom_reporting::reporting;
 pub use cityloom_restriction::restriction;
 pub use cityloom_share::share;
 pub use cityloom_timeline::timeline;
@@ -25,7 +29,7 @@ pub use cityloom_standards::standards;
 pub use cityloom_street::street;
 pub use cityloom_sync::sync;
 
-use cityloom_plugin::{Category, Plugin};
+use cityloom_plugin::{Category, Plugin, PluginKind};
 use shared::{atlas, json, symbols};
 use wasm_bindgen::prelude::*;
 
@@ -88,7 +92,7 @@ fn roads_ports_and_words(root: shared::ports::Ports) -> (shared::ports::Ports, s
 #[cfg(any(target_arch = "wasm32", test))]
 fn present_ports_and_words(root: shared::ports::Ports) -> (shared::ports::Ports, std::rc::Rc<shared::i18n::I18n>) {
     let ports = project::context::peek(root.clone()).unwrap_or(root);
-    let locale = presentation::present::page_language(&ports);
+    let locale = presentation_screen::present::page_language(&ports);
     ports.page.set_lang(locale.tag());
     (ports, i18n_for(locale))
 }
@@ -304,7 +308,7 @@ pub fn mount_projects() -> HomePage {
     let i18n = i18n_browser(&ports);
     // A project's share links made here end before it does (#221): the share slice keeps them.
     let links = std::rc::Rc::new(share::links::ProjectShares::new(ports.clone()));
-    project::mount_list(ports, i18n.clone(), links);
+    project::mount_list(ports, i18n.clone(), links, presentation_document());
     HomePage(i18n)
 }
 
@@ -341,6 +345,8 @@ pub fn mount_map(canvas: shared::platform::MapCanvas) -> Option<MapPage> {
     let area = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage)).area().clone();
     let page = map::draw_page(ports.clone(), i18n.clone(), shell, Box::new(presentation_panel), tools);
     let _ = drawn.set(page.leaving());
+    let inputs = page.report_inputs();
+    reporting::mount_report(reporting::ReportVm::new(ports.clone(), i18n.clone(), VERSION, Box::new(move |f| inputs.with(|input| f(input)))));
     transit_notice(ports, i18n, area, page.transit_taker());
     Some(page)
 }
@@ -361,16 +367,19 @@ pub(crate) fn map_page(path: &str, plugins: &[Plugin]) -> (Category, map::model:
     use map::model::tools::Tools;
     let rail = [Category::Streets, Category::Transit, Category::Cycling]
         .map(|category| {
-            let own = plugins.iter().find(|p| p.category == category && p.page.map.is_some());
-            shell::RailItem { category, file: own.map_or("map.html", |p| p.page.file) }
+            let own = plugins.iter().filter(|p| p.kind == PluginKind::Travel(category)).filter_map(|p| p.page).find(|page| page.map.is_some());
+            shell::RailItem { category, file: own.map_or("map.html", |page| page.file) }
         })
         .to_vec();
     let file = path.split(['?', '#']).next().and_then(|path| path.rsplit('/').next()).unwrap_or_default();
-    let own = plugins.iter().find(|p| p.page.file == file).and_then(|p| p.page.map.map(|map| (p.category, map)));
+    let own = plugins.iter().find(|p| p.page.is_some_and(|page| page.file == file)).and_then(|p| match (p.kind, p.page?.map) {
+        (PluginKind::Travel(category), Some(map)) => Some((category, map)),
+        _ => None,
+    });
     if let Some((category, map)) = own {
         return (category, Tools::only(map.goals, map.checks, map.title), rail);
     }
-    let taken = || plugins.iter().filter_map(|p| p.page.map);
+    let taken = || plugins.iter().filter(|p| matches!(p.kind, PluginKind::Travel(_))).filter_map(|p| p.page?.map);
     let goals: Vec<&str> = taken().flat_map(|map| map.goals).copied().collect();
     let checks: Vec<&str> = taken().flat_map(|map| map.checks).copied().collect();
     (Category::Streets, Tools::without(&goals, &checks), rail)
@@ -384,7 +393,7 @@ pub fn mount_account() -> account::AccountPage {
     let ports = shared::platform::browser_ports();
     let i18n = i18n_browser(&ports);
     let shell = account_shell_ports(&ports, i18n.clone());
-    account::draw_page(ports, i18n, shell)
+    account::draw_page(ports, i18n, shell, presentation_document())
 }
 
 /// What the Account page's shell is handed, after moving the work from before projects into the first project. The page
@@ -429,7 +438,8 @@ impl map::PresentationPanel for PanelOnMap {
 fn presentation_panel(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>) -> std::rc::Rc<dyn map::PresentationPanel> {
     let store = panel_city(&ports);
     let copied = copy_check(&ports);
-    std::rc::Rc::new(PanelOnMap(presentation::mount_panel(ports, i18n, store, copied)))
+    let format = presentation_screen::ScreenFormat::new(ports.clone(), i18n.clone(), store.area().clone());
+    std::rc::Rc::new(PanelOnMap(presentation::mount_panel(ports, i18n, store, copied, format)))
 }
 
 /// The transit facts as the map reaches them, with what puts them on the city's streets.
@@ -708,13 +718,13 @@ fn compared_place(path: &str, name: &str) -> Option<u32> {
 /// The present page as its script sees it: the presentation of the project it is opened in, full screen at 16:9. It
 /// mounts no shell: the page has no top bar.
 #[wasm_bindgen]
-pub struct PresentPage(std::rc::Rc<presentation::present::PresentVm>);
+pub struct PresentPage(std::rc::Rc<presentation_screen::present::PresentVm>);
 
 #[wasm_bindgen]
 impl PresentPage {
     /// The maps of a street step, Before and After, which the script makes once the page is drawn.
     pub fn mount_canvases(&self, before: shared::platform::MapCanvas, after: shared::platform::MapCanvas) {
-        presentation::mount_canvases(&self.0, before, after);
+        presentation_screen::mount_canvases(&self.0, before, after);
     }
 }
 
@@ -735,7 +745,7 @@ pub fn mount_present() -> Option<PresentPage> {
     // Components create effects as they are built, before any is mounted.
     let _ = any_spawner::Executor::init_wasm_bindgen();
     let ports = project::context::open_page(shared::platform::browser_ports())?;
-    let locale = presentation::present::page_language(&ports);
+    let locale = presentation_screen::present::page_language(&ports);
     ports.page.set_lang(locale.tag());
     let store = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage));
     let region = store.region();
@@ -744,9 +754,10 @@ pub fn mount_present() -> Option<PresentPage> {
     let projection =
         city::projection::for_store(&store, city.view(region).origin_m).unwrap_or_else(|| city::projection::Projection::new(store.area().bounds(), [0.0, 0.0]));
     let back = shared::project_id::link_for("map.html", &*ports.storage);
-    let surroundings = presentation::present::Surroundings { back, area: store.area().clone(), plan: std::rc::Rc::new(map::MapPlan) };
-    let vm = presentation::present::PresentVm::new(ports, i18n_for(locale), city, region, projection, store.context(), surroundings);
-    presentation::mount_present(vm.clone());
+    let surroundings =
+        presentation_screen::present::Surroundings { back, area: store.area().clone(), plan: std::rc::Rc::new(Plan(map::MapPlan)), kinds: step_kinds() };
+    let vm = presentation_screen::present::PresentVm::new(ports, i18n_for(locale), city, region, projection, store.context(), surroundings);
+    presentation_screen::mount_present(vm.clone());
     Some(PresentPage(vm))
 }
 
@@ -785,7 +796,7 @@ pub fn mount_share() -> Option<SharePage> {
     if share::model::opens_a_link(&root.page.hash(), &search) {
         let i18n = i18n_browser(&root);
         project::migrate::move_legacy_work(&root.storage, &i18n);
-        share::mount_open(root, i18n.clone());
+        share::mount_open(root, i18n.clone(), presentation_document());
         return Some(SharePage { i18n, project: None });
     }
     let ports = project::context::open_page(root)?;
@@ -797,7 +808,7 @@ pub fn mount_share() -> Option<SharePage> {
         project_area: record.map(|p| p.area).unwrap_or_else(|| shared::area::default_area().to_query()),
         app_version: VERSION.to_string(),
     };
-    share::mount_share(ports, i18n.clone(), context);
+    share::mount_share(ports, i18n.clone(), context, presentation_document());
     Some(SharePage { i18n, project })
 }
 
@@ -856,19 +867,23 @@ fn record_sources() -> sync::source::Sources {
         presentation: Box::new(presentation::records::PresentationRecords),
         standards: Box::new(standards::records::StandardsRecords),
         photos: Box::new(presentation::records::PresentationPhotos),
-        projects: Box::new(project::records::ProjectRecords),
+        projects: Box::new(project::records::ProjectRecords(presentation_document())),
     }
 }
+
+/// The reporting plugin's item of the Share menu, on a page whose slot asks for one.
+const REPORT_ITEM: shell::ShareItem = shell::ShareItem { id: "report", label: "report-menu", icon: "M8 2.5v7M5 6.5l3 3 3-3M3.5 11.5v2h9v-2" };
 
 /// What a page's shell is handed: the projects, the city's stale edits, the archive of the page's project and the
 /// records the sync carries, over the page's root ports.
 fn shell_ports_over(root: &shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>) -> shell::ShellPorts {
     shell::ShellPorts {
-        project: std::rc::Rc::new(project::in_shell::ShellProjects::new(root.storage.clone())),
+        project: std::rc::Rc::new(project::in_shell::ShellProjects::new(root.storage.clone(), presentation_document())),
         stale: std::rc::Rc::new(StaleEdits(root.storage.clone())),
         // The archive holds the work of the page's project (the sync keeps the root storage); with none it does nothing.
-        export: archive::ArchiveVm::for_page(root.clone(), i18n, VERSION),
+        export: archive::ArchiveVm::for_page(root.clone(), i18n, VERSION, presentation_document()),
         records: std::rc::Rc::new(record_sources()),
+        share_item: REPORT_ITEM,
         version: VERSION,
     }
 }
@@ -878,8 +893,47 @@ fn shell_ports(i18n: std::rc::Rc<shared::i18n::I18n>) -> shell::ShellPorts {
     shell_ports_over(&shared::platform::browser_ports(), i18n)
 }
 
+use presentation::document::PresentationDocument;
+
+fn presentation_document() -> project::model::Document {
+    std::rc::Rc::new(PresentationDocument)
+}
+
+/// The kinds of place a presentation walks through, in the order a place's key is asked of them.
+fn step_kinds() -> presentation::step::StepKinds {
+    std::rc::Rc::new([Box::new(presentation_street::StreetStep) as Box<dyn presentation::step::StepKind>, Box::new(presentation_junction::JunctionStep)])
+}
+
+/// The map's drawing of the city, as the present page's maps.
+struct Plan(map::MapPlan);
+
+impl presentation_screen::present::PlanMap for Plan {
+    fn draw(
+        &self,
+        before: &city::model::CityView,
+        after: &city::model::CityView,
+        projection: &city::projection::Projection,
+        context: &[Vec<[f64; 2]>],
+    ) -> shared::ports::CityDrawn {
+        self.0.draw(before, after, projection, context)
+    }
+    fn paint(&self, mapper: &dyn shared::ports::Mapper, lat: f64, data: &shared::ports::MapData) {
+        self.0.paint(mapper, lat, data);
+    }
+}
+
 /// The plugins the editor is built with.
-const PLUGINS: &[Plugin] = &[street::PLUGIN, junction::PLUGIN, transit::PLUGIN, cycling::PLUGIN];
+const PLUGINS: &[Plugin] = &[
+    street::PLUGIN,
+    junction::PLUGIN,
+    transit::PLUGIN,
+    cycling::PLUGIN,
+    reporting::PLUGIN,
+    presentation::PLUGIN,
+    presentation_street::PLUGIN,
+    presentation_junction::PLUGIN,
+    presentation_screen::PLUGIN,
+];
 
 /// The messages of every slice that is not a plugin: its `.ftl` files are registered here.
 const CORE_RESOURCES: &[shared::i18n::Resources] = &[
@@ -895,7 +949,6 @@ const CORE_RESOURCES: &[shared::i18n::Resources] = &[
     timeline::RESOURCES,
     share::RESOURCES,
     standards::RESOURCES,
-    presentation::RESOURCES,
 ];
 
 /// The words of the app in `locale`.
@@ -950,31 +1003,62 @@ mod tests {
     #[test]
     fn a_plugin_of_another_category_is_heard_with_no_change_to_the_core() {
         let words = shared::i18n::Resources { en: "stand-in-hello = Hello\n", fr: "stand-in-hello = Bonjour\n" };
-        let page = Page { file: "stand-in.html", map: None };
-        let stand_in = Plugin { id: "stand-in", category: Category::Transit, words, page };
+        let page = Some(Page { file: "stand-in.html", map: None });
+        let stand_in = Plugin { id: "stand-in", kind: PluginKind::Travel(Category::Transit), words, page };
         let plugins: Vec<Plugin> = PLUGINS.iter().copied().chain([stand_in]).collect();
         let said = |locale| i18n_with(locale, &plugins).tr_now("stand-in-hello", &shared::i18n::Args::new());
         assert_eq!((said(Locale::En), said(Locale::FrCa)), ("Hello".into(), "Bonjour".into()));
     }
 
     #[test]
+    fn the_presentation_travels_as_its_store_keeps_it() {
+        use project::model::TravellingDocument;
+        let (ports, ..) = shared::ports::test_ports();
+        let document = PresentationDocument;
+        assert_eq!((document.key(), document.record(), document.field()), ("cityloom-presentation", "current", "presentation"));
+        let written = serde_json::json!({ "version": 1, "title": "T", "language": "fr-CA", "steps": [] });
+        assert!(document.put_raw(&ports.storage, written));
+        assert_eq!(document.raw(&ports.storage), presentation::store::PresentationStore::new(ports.storage.clone()).raw());
+        assert!(document.raw(&ports.storage).is_some());
+    }
+
+    #[test]
     fn the_plugins_and_their_categories() {
-        let held: Vec<_> = PLUGINS.iter().map(|p| (p.id, p.category)).collect();
-        assert_eq!(held, [("street", Category::Streets), ("junction", Category::Streets), ("transit", Category::Transit), ("cycling", Category::Cycling)]);
+        let held: Vec<_> = PLUGINS.iter().map(|p| (p.id, p.kind)).collect();
+        let of = PluginKind::Travel;
+        assert_eq!(
+            held,
+            [
+                ("street", of(Category::Streets)),
+                ("junction", of(Category::Streets)),
+                ("transit", of(Category::Transit)),
+                ("cycling", of(Category::Cycling)),
+                ("reporting", PluginKind::Output),
+                ("presentation", PluginKind::Output),
+                ("presentation_street", PluginKind::Extension("presentation")),
+                ("presentation_junction", PluginKind::Extension("presentation")),
+                ("presentation_screen", PluginKind::Extension("presentation"))
+            ]
+        );
     }
 
     #[test]
     fn each_plugin_declares_its_page() {
-        let held: Vec<_> = PLUGINS.iter().map(|p| (p.id, p.page.file, p.page.map)).collect();
+        let held: Vec<_> = PLUGINS.iter().map(|p| (p.id, p.page.map(|page| page.file), p.page.and_then(|page| page.map))).collect();
         let transit = MapTools { goals: &["buses"], checks: &["transit", "routes", "route-stops"], title: "transit-page-title" };
         let cycling = MapTools { goals: &[], checks: &["cycling"], title: "cycling-page-title" };
         assert_eq!(
             held,
             [
-                ("street", "street.html", None),
-                ("junction", "intersection.html", None),
-                ("transit", "transit.html", Some(transit)),
-                ("cycling", "cycling.html", Some(cycling)),
+                ("street", Some("street.html"), None),
+                ("junction", Some("intersection.html"), None),
+                ("transit", Some("transit.html"), Some(transit)),
+                ("cycling", Some("cycling.html"), Some(cycling)),
+                ("reporting", None, None),
+                ("presentation", None, None),
+                ("presentation_street", None, None),
+                ("presentation_junction", None, None),
+                ("presentation_screen", Some("present.html"), None),
             ]
         );
     }
@@ -989,7 +1073,7 @@ mod tests {
     #[test]
     fn the_registry_holds_every_slice_s_words() {
         let folders = shared::testing::word_folders();
-        let all: Vec<_> = CORE_RESOURCES.iter().copied().chain(PLUGINS.iter().map(|p| p.words)).collect();
+        let all: Vec<_> = CORE_RESOURCES.iter().copied().chain(PLUGINS.iter().map(|p| p.words).filter(|words| !words.en.is_empty())).collect();
         for (folder, words) in &folders {
             let held = all.iter().filter(|r| r.en == words.en && r.fr == words.fr).count();
             assert_eq!(held, 1, "{} in RESOURCES", folder.display());

@@ -8,11 +8,11 @@ use std::sync::Arc;
 use design_system_cityloom::{Notice, NoticeTone};
 use leptos::prelude::*;
 
-use crate::presentation::figure_svg::{Label, labels, svg};
-use crate::presentation::keys::Go;
 use crate::presentation::model::Shown;
-use crate::presentation::offline_view::OfflineControl;
-use crate::presentation::present::{Drawing, Figures, Picture, PresentVm};
+use crate::presentation_screen::figure_svg::{Label, labels, svg};
+use crate::presentation_screen::keys::Go;
+use crate::presentation_screen::offline_view::OfflineControl;
+use crate::presentation_screen::present::{Drawing, Figures, Picture, PresentVm};
 use crate::shared::platform::{object_url, revoke_object_url};
 use crate::shared::ports::Photo;
 
@@ -25,8 +25,8 @@ fn word(vm: Vm, key: &'static str) -> String {
 /// The figures the step that is up shows in place of its maps: a junction's, or a street's where no map can be drawn.
 fn figures(vm: Vm) -> Option<Rc<Figures>> {
     vm.with_value(|v| match v.drawing().as_deref() {
-        Some(Drawing::Junction(figures)) => Some(figures.clone()),
-        Some(Drawing::Street(_)) if v.no_webgl() => v.street_figures(),
+        Some(Drawing::Figures(figures)) => Some(figures.clone()),
+        Some(Drawing::Plan(_)) if v.no_webgl() => v.flat_figures(),
         _ => None,
     })
 }
@@ -39,7 +39,7 @@ fn trouble(vm: Vm) -> Option<&'static str> {
         Shown::Closing => v.unreadable(),
         Shown::Place { .. } => match v.drawing().as_deref() {
             None => Some("presentation-not-drawn"),
-            Some(Drawing::Street(_)) if v.no_webgl() => Some("presentation-no-webgl"),
+            Some(Drawing::Plan(_)) if v.no_webgl() => Some("presentation-no-webgl"),
             Some(_) => None,
         },
     })
@@ -48,7 +48,7 @@ fn trouble(vm: Vm) -> Option<&'static str> {
 /// What a screen reader is told canvas `side` (0 Before, 1 After) draws; empty on a step with no map.
 fn alt(vm: Vm, side: usize) -> String {
     vm.with_value(|v| match v.drawing().as_deref() {
-        Some(Drawing::Street(street)) => street.alts.as_ref().map(|alts| alts[side].clone()).unwrap_or_default(),
+        Some(Drawing::Plan(street)) => street.alts.as_ref().map(|alts| alts[side].clone()).unwrap_or_default(),
         _ => String::new(),
     })
 }
@@ -157,7 +157,7 @@ pub fn PresentView(vm: Rc<PresentVm>) -> impl IntoView {
         Shown::Place { .. } => "place",
         Shown::Closing => "closing",
     };
-    let maps = move || vm.with_value(|v| matches!(v.drawing().as_deref(), Some(Drawing::Street(_))) && !v.no_webgl());
+    let maps = move || vm.with_value(|v| matches!(v.drawing().as_deref(), Some(Drawing::Plan(_))) && !v.no_webgl());
     let after = move || vm.with_value(|v| v.say(&v.after_label()));
     view! {
         <div id="present-stage" class="present-stage" data-kind=kind tabindex="-1">

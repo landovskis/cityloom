@@ -13,7 +13,7 @@ pub use on_place::PlaceOnCity;
 pub use store::TRANSIT_KEY;
 pub use vm::TransitVm;
 
-use cityloom_plugin::{Category, MapTools, Page, Plugin, Words};
+use cityloom_plugin::{Category, MapTools, Page, Plugin, PluginKind, Words};
 
 /// What the slice says, in both languages.
 pub const RESOURCES: Words = Words { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
@@ -21,7 +21,10 @@ pub const RESOURCES: Words = Words { en: include_str!("i18n/en.ftl"), fr: includ
 /// The transit plugin, as the composition root lists it.
 pub const PLUGIN: Plugin = Plugin {
     id: "transit",
-    category: Category::Transit,
+    kind: PluginKind::Travel(Category::Transit),
     words: RESOURCES,
-    page: Page { file: "transit.html", map: Some(MapTools { goals: &["buses"], checks: &["transit", "routes", "route-stops"], title: "transit-page-title" }) },
+    page: Some(Page {
+        file: "transit.html",
+        map: Some(MapTools { goals: &["buses"], checks: &["transit", "routes", "route-stops"], title: "transit-page-title" }),
+    }),
 };

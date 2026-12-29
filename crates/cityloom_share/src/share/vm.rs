@@ -8,9 +8,8 @@ use std::rc::{Rc, Weak};
 
 use leptos::prelude::*;
 
-use crate::presentation::model::named_photos;
-use crate::presentation::store::PresentationStore;
 use crate::project::copies;
+use crate::project::model::Document;
 use crate::shared::ports::{Photo, PhotoStore, Storage, put_photos, remove_photo_keys};
 use crate::shared::project_id::{FIRST, photo_key, split_photo_key};
 
@@ -94,6 +93,8 @@ pub struct ShareVm {
     ports: Ports,
     i18n: Rc<I18n>,
     context: Context,
+    /// What a project keeps beside its design, which a share carries.
+    document: Document,
     store: ShareStore,
     account: ArcRwSignal<Account>,
     busy: ArcRwSignal<bool>,
@@ -106,12 +107,13 @@ pub struct ShareVm {
 
 impl ShareVm {
     /// The sharing of the project whose storage `ports` has.
-    pub fn new(ports: Ports, i18n: Rc<I18n>, context: Context) -> Rc<ShareVm> {
+    pub fn new(ports: Ports, i18n: Rc<I18n>, context: Context, document: Document) -> Rc<ShareVm> {
         Rc::new(ShareVm {
             store: ShareStore::new(ports.storage.clone()),
             ports,
             i18n,
             context,
+            document,
             account: ArcRwSignal::new(Account::Unknown),
             busy: ArcRwSignal::new(false),
             outcome: ArcRwSignal::new(None),
@@ -264,8 +266,8 @@ impl ShareVm {
         }
         self.busy.set(true);
         let project = self.ports.storage.project().unwrap_or_else(|| FIRST.to_string());
-        let presentation = PresentationStore::new(self.ports.storage.clone()).raw();
-        let ids = presentation.as_ref().map(named_photos).unwrap_or_default();
+        let kept = self.document.raw(&self.ports.storage);
+        let ids = kept.map(|value| self.document.named_photos(&value)).unwrap_or_default();
         if ids.is_empty() {
             return self.send(Vec::new());
         }
@@ -284,13 +286,14 @@ impl ShareVm {
     fn send(self: &Rc<Self>, photos: Vec<(String, Photo)>) {
         let now = stamp(self.ports.storage.now_ms());
         let context = &self.context;
-        let composed = match model::compose(&self.ports.storage, &context.project_name, &context.project_area, &context.app_version, &now, &photos) {
-            Ok(composed) => composed,
-            Err(e) => {
-                self.busy.set(false);
-                return self.done(Outcome::Failed(e));
-            }
-        };
+        let composed =
+            match model::compose(&self.ports.storage, &context.project_name, &context.project_area, &context.app_version, &now, &photos, &*self.document) {
+                Ok(composed) => composed,
+                Err(e) => {
+                    self.busy.set(false);
+                    return self.done(Outcome::Failed(e));
+                }
+            };
         let (photos_left_out, presentation) = (composed.photos_left_out, composed.presentation);
         let me: Weak<ShareVm> = Rc::downgrade(self);
         self.ports.share.create(
@@ -409,6 +412,7 @@ pub enum Opening {
 pub struct OpenVm {
     ports: Ports,
     i18n: Rc<I18n>,
+    document: Document,
     state: ArcRwSignal<Opening>,
     /// The copy's address, once kept.
     copy: RefCell<Option<String>>,
@@ -416,8 +420,8 @@ pub struct OpenVm {
 
 impl OpenVm {
     /// Opening the link of a page whose ports are the root's (the page is in no project).
-    pub fn new(ports: Ports, i18n: Rc<I18n>) -> Rc<OpenVm> {
-        Rc::new(OpenVm { ports, i18n, state: ArcRwSignal::new(Opening::Working), copy: RefCell::new(None) })
+    pub fn new(ports: Ports, i18n: Rc<I18n>, document: Document) -> Rc<OpenVm> {
+        Rc::new(OpenVm { ports, i18n, document, state: ArcRwSignal::new(Opening::Working), copy: RefCell::new(None) })
     }
 
     /// The message `key`, for a view (tracked).
@@ -477,7 +481,7 @@ impl OpenVm {
             &token,
             Box::new(move |answer| {
                 let Some(vm) = me.upgrade() else { return };
-                match answer.map_err(ShareError::from).and_then(|text| model::parse_and_validate(&text)) {
+                match answer.map_err(ShareError::from).and_then(|text| model::parse_and_validate(&text, &*vm.document)) {
                     Ok(shared) => vm.keep(kept_token.clone(), shared),
                     Err(e) => vm.fail(e),
                 }
@@ -496,7 +500,7 @@ impl OpenVm {
             photos,
             Box::new(move |failed| {
                 let lost: Vec<String> = failed.iter().map(|key| split_photo_key(key).1.to_string()).collect();
-                shared.drop_photos(&lost);
+                shared.drop_photos(&lost, &*me.document);
                 me.write_copy(&id, &token, &shared, &lost);
             }),
         );
@@ -506,7 +510,7 @@ impl OpenVm {
     /// presentation where the link asks for it (`model::presentation_link`) and the share carries one. `lost`
     /// are the ids the store did not take.
     fn write_copy(self: &Rc<Self>, id: &str, token: &str, shared: &model::Shared, lost: &[String]) {
-        let documents = shared.documents();
+        let documents = shared.documents(&*self.document);
         let documents: Vec<(&str, &str)> = documents.iter().map(|(key, text)| (*key, text.as_str())).collect();
         let kept = copies::keep_as(&self.ports.storage, id, token, &shared.name, &shared.area, &documents);
         // This copy keeps what was put for it: not an older picture under an id the store did not take now.

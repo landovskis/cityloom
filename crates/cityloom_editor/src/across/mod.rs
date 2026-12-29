@@ -11,6 +11,7 @@ mod junction_read_only;
 mod junction_view;
 mod junction_vm;
 mod presentation_pages;
+mod presentation_travels;
 mod project_freed_streets;
 mod project_home;
 mod project_migration;

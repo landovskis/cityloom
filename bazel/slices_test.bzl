@@ -231,6 +231,42 @@ def _plugins_impl(ctx):
         ["DEPENDS: map on street is used by no target", "CORE_STILL_USES: map on street is used by no target"],
         of("map", [], {"map": ["street"]}, unused = True),
     )
+
+    # An output plugin is the root's alone, whatever core_uses says, and may use any travel plugin.
+    plugins = {"street": "streets", "share": "output", "map": "output"}
+
+    def on_output(slice, deps, on, core_uses = {}, dev_deps = []):
+        depends = {slice: {on: "a reason"}}
+        return editor_faults("cityloom_" + slice, deps, dev_deps, depends = depends, plugins = plugins, core_uses = core_uses)
+
+    refused = ["cityloom_account: depends on cityloom_share, an output plugin"]
+    asserts.equals(env, refused, on_output("account", [_lib("share")], "share"))
+    asserts.equals(env, refused, on_output("account", [], "share", dev_deps = [_lib("share", "testing")]))
+    asserts.equals(env, refused, on_output("account", [_lib("share")], "share", {"account": ["share"]}))
+    asserts.equals(env, ["cityloom_map: depends on cityloom_share, an output plugin"], on_output("map", [_lib("share")], "share"))
+    asserts.equals(env, [], on_output("map", [_lib("street")], "street"))
+    asserts.equals(env, [], editor_faults("cityloom_editor", [_lib("share")], [], depends = {}, plugins = plugins, core_uses = {}))
+    asserts.equals(
+        env,
+        ["cityloom_street: depends on cityloom_shell, an output plugin"],
+        editor_faults("cityloom_street", [_lib("shell")], [], depends = {"street": {"shell": "a reason"}}, plugins = {"street": "streets", "shell": "output"}, core_uses = {}),
+    )
+
+    # An extension may use the core, travel plugins and the output plugin it extends; only the root may use one.
+    plugins = {"street": "streets", "share": "output", "sync": "output", "account": "extension:share", "map": "extension:share", "standards": "extension:share"}
+
+    def extended(slice, on, core_uses = {}):
+        depends = {slice: {on: "a reason"}}
+        return editor_faults("cityloom_" + slice, [_lib(on)], [], depends = depends, plugins = plugins, core_uses = core_uses)
+
+    asserts.equals(env, [], extended("account", "share"))
+    asserts.equals(env, [], extended("account", "street"))
+    asserts.equals(env, [], extended("account", "shell"))
+    asserts.equals(env, ["cityloom_account: depends on cityloom_sync, an output plugin"], extended("account", "sync"))
+    asserts.equals(env, ["cityloom_map: depends on cityloom_account, an extension plugin"], extended("map", "account"))
+    asserts.equals(env, ["cityloom_reporting: depends on cityloom_account, an extension plugin"], extended("reporting", "account"))
+    asserts.equals(env, ["cityloom_city: depends on cityloom_standards, an extension plugin"], extended("city", "standards", {"city": ["standards"]}))
+    asserts.equals(env, [], editor_faults("cityloom_editor", [_lib("account")], [], depends = {}, plugins = plugins, core_uses = {}))
     return unittest.end(env)
 
 def _tables_impl(ctx):
@@ -243,6 +279,12 @@ def _tables_impl(ctx):
         asserts.true(env, of in ORDER and of not in PLUGINS, "CORE_STILL_USES: {} is no core slice".format(of))
         for on in ons:
             asserts.true(env, on in PLUGINS, "CORE_STILL_USES: {} on {}, no plugin".format(of, on))
+            asserts.true(env, PLUGINS.get(on) != "output", "CORE_STILL_USES: {} on {}, an output plugin".format(of, on))
+    for name, kind in PLUGINS.items():
+        if kind.startswith("extension:"):
+            host = kind.removeprefix("extension:")
+            asserts.true(env, PLUGINS.get(host) == "output", "PLUGINS: {} extends {}, which is no output plugin".format(name, host))
+            asserts.true(env, ORDER.index(host) < ORDER.index(name), "ORDER: {} is not above {}".format(name, host))
     return unittest.end(env)
 
 # A rule has to be a global of its file, or Bazel refuses it.
