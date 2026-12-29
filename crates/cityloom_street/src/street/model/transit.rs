@@ -1,8 +1,9 @@
 //! What the timetable says of a street (CLM-143): the routes that run it, their travel time and their stops, and
 //! whether the street already has each of those stops. Derived, never saved. Pure, no wording.
 
-use super::{CurbRefusal, Editor, MIN_STOP_MM, SNAP_MM, Stop, ZoneEnd, ZoneFrame, snap};
+use super::{CurbRefusal, Editor, SNAP_MM, Stop, ZoneEnd, ZoneFrame, snap};
 use crate::shared::catalogue::{REGIONS, Side, is_motor};
+use crate::standards::model::stop_min_mm;
 use cityloom_transitmodel::STREET_STOP_M;
 
 /// One route that runs the street. `forward` runs from the street's first end to its last, `backward` the other way.
@@ -118,11 +119,13 @@ impl Editor {
         first.is_some() && ways.all(|way| Some(way) == first)
     }
 
-    /// Where the stop added for a timetable stop at `at_mm` starts: centred on it and kept inside the street, on the
-    /// grid stops snap to (rounding must not push it past the far end).
-    fn timetable_start_mm(at_mm: i32, frame: ZoneFrame) -> i32 {
-        let last = ((frame.length_mm - MIN_STOP_MM) / SNAP_MM * SNAP_MM).max(0);
-        snap((at_mm - MIN_STOP_MM / 2).clamp(0, last))
+    /// Where the stop added for a timetable stop at `at_mm` starts and how long it is: the standards profile's minimum,
+    /// rounded up to the grid stops snap to, centred on the position and kept inside the street (rounding must not push
+    /// it past the far end).
+    fn timetable_span_mm(at_mm: i32, frame: ZoneFrame) -> (i32, i32) {
+        let length = (stop_min_mm() + SNAP_MM - 1) / SNAP_MM * SNAP_MM;
+        let last = ((frame.length_mm - length) / SNAP_MM * SNAP_MM).max(0);
+        (snap((at_mm - length / 2).clamp(0, last)), length)
     }
 
     /// Why `add_timetable_stop` would refuse, a drag under way aside.
@@ -131,18 +134,18 @@ impl Editor {
             Ok(frame) => frame,
             Err(refusal) => return Some(refusal),
         };
-        let from_mm = Self::timetable_start_mm(at_mm, frame);
+        let (from_mm, length_mm) = Self::timetable_span_mm(at_mm, frame);
         let kind = self.default_stop_kind(side, from_mm);
-        self.stop_fits(&Stop { side, from_mm, length_mm: MIN_STOP_MM, kind, shelter: false, name: None }, None, frame).err()
+        self.stop_fits(&Stop { side, from_mm, length_mm, kind, shelter: false, name: None }, None, frame).err()
     }
 
-    /// Adds the stop the street is missing (`StopMatch::Missing`): one of the minimum length on `side`, centred on
+    /// Adds the stop the street is missing (`StopMatch::Missing`): one of the profile's minimum length on `side`, centred on
     /// `at_mm` from the anchored end and kept inside the street, of the kind that fits there, under the timetable's
     /// `name`. One revision.
     pub fn add_timetable_stop(&mut self, side: Side, at_mm: i32, name: &str) -> Result<(), CurbRefusal> {
-        let from_mm = Self::timetable_start_mm(at_mm, self.curb_frame(false)?);
+        let (from_mm, length_mm) = Self::timetable_span_mm(at_mm, self.curb_frame(false)?);
         let kind = self.default_stop_kind(side, from_mm);
-        self.add_stop_named(side, from_mm, MIN_STOP_MM, kind, false, Some(name))
+        self.add_stop_named(side, from_mm, length_mm, kind, false, Some(name))
     }
 }
 

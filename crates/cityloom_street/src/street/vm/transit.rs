@@ -265,6 +265,36 @@ mod tests {
     }
 
     #[test]
+    fn a_profile_s_longer_minimum_is_the_length_of_the_stop_added() {
+        use crate::standards::model::{Field, Standards, activate_for_test};
+        // off the 100 mm grid, the length is rounded up so the stop is not short of it
+        for (min, length, at, from_mm) in [(12_000, 12_000, 30_000, 24_000), (12_000, 12_000, 59_000, 48_000), (12_020, 12_100, 30_000, 24_000)] {
+            let mut s = Standards::default();
+            assert!(s.set_figure(Field::StopMin, min));
+            let _p = activate_for_test("Long stops", s);
+            let r = rig(LENGTH, ZoneEnd::First);
+            r.vm.set_transit(stops(vec![stop("s", true, at)]));
+            assert!(r.vm.add_transit_stop("s", true), "{min} {at}");
+            assert_eq!((placed(&r)[0].1, placed(&r)[0].2), (from_mm, length), "{min} {at}");
+            let check = r.vm.view_now().checks.iter().find(|c| c.id == "stop-length").map(|c| c.ok);
+            assert_eq!(check, Some(true), "{min} {at}");
+        }
+    }
+
+    #[test]
+    fn a_street_shorter_than_the_profile_s_minimum_stop_says_why() {
+        use crate::standards::model::{Field, Standards, activate_for_test};
+        let mut s = Standards::default();
+        assert!(s.set_figure(Field::StopMin, 12_000));
+        let _p = activate_for_test("Long stops", s);
+        let r = rig(10_000, ZoneEnd::First);
+        r.vm.set_transit(stops(vec![stop("s", true, 5_000)]));
+        assert_eq!(r.vm.transit_section().unwrap().stops[0].add, Some(Err(CurbRefusal::TooLong)));
+        assert!(!r.vm.add_transit_stop("s", true));
+        assert!(placed(&r).is_empty());
+    }
+
+    #[test]
     fn a_street_too_short_for_a_stop_says_why() {
         let r = rig(6_000, ZoneEnd::First);
         r.vm.set_transit(stops(vec![stop("s", true, 3_000)]));
