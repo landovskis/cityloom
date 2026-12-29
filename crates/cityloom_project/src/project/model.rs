@@ -124,3 +124,80 @@ impl ProjectLinks for NoLinks {
         done(Ok(()));
     }
 }
+
+/// A travelling document for the tests of the slices that carry one: the presentation's keys, and no more of it than
+/// its steps' photos.
+#[cfg(any(test, feature = "testing"))]
+pub struct FakeDocument;
+
+#[cfg(any(test, feature = "testing"))]
+impl FakeDocument {
+    pub fn handed() -> Document {
+        Rc::new(FakeDocument)
+    }
+
+    fn version(storage: &Rc<dyn Storage>) -> Option<Option<u64>> {
+        let kept = storage.recall("cityloom-presentation").filter(|text| !text.trim().is_empty())?;
+        Some(serde_json::from_str::<Value>(&kept).ok().and_then(|value| value.get("version")?.as_u64()))
+    }
+}
+
+#[cfg(any(test, feature = "testing"))]
+impl TravellingDocument for FakeDocument {
+    fn key(&self) -> &'static str {
+        "cityloom-presentation"
+    }
+    fn record(&self) -> &'static str {
+        "current"
+    }
+    fn field(&self) -> &'static str {
+        "presentation"
+    }
+    fn is_usable(&self, storage: &Rc<dyn Storage>) -> bool {
+        matches!(FakeDocument::version(storage), None | Some(Some(1)))
+    }
+    fn is_future(&self, storage: &Rc<dyn Storage>) -> bool {
+        matches!(FakeDocument::version(storage), Some(Some(2..)))
+    }
+    fn raw(&self, storage: &Rc<dyn Storage>) -> Option<Value> {
+        let value: Value = serde_json::from_str(&storage.recall(self.key())?).ok()?;
+        self.can_keep(&value).then_some(value)
+    }
+    fn can_keep(&self, value: &Value) -> bool {
+        value.get("version").and_then(Value::as_u64) == Some(1)
+    }
+    fn put_raw(&self, storage: &Rc<dyn Storage>, value: Value) -> bool {
+        self.is_usable(storage) && self.can_keep(&value) && storage.remember(self.key(), &value.to_string())
+    }
+    fn named_photos(&self, value: &Value) -> Vec<String> {
+        let steps = value.get("steps").and_then(Value::as_array).into_iter().flatten();
+        let mut out: Vec<String> = Vec::new();
+        for id in steps.flat_map(|step| step.get("photos").and_then(Value::as_array).into_iter().flatten()).filter_map(Value::as_str) {
+            if !out.iter().any(|known| known == id) {
+                out.push(id.to_string());
+            }
+        }
+        out
+    }
+    fn keep_photos(&self, value: &mut Value, keep: &dyn Fn(&str) -> bool) -> usize {
+        let lost = self.named_photos(value).iter().filter(|id| !keep(id)).count();
+        for step in value.get_mut("steps").and_then(Value::as_array_mut).into_iter().flatten() {
+            if let Some(photos) = step.get_mut("photos").and_then(Value::as_array_mut) {
+                photos.retain(|photo| photo.as_str().is_none_or(keep));
+            }
+        }
+        lost
+    }
+    fn carried_photo(&self, photo: &Photo) -> Value {
+        serde_json::json!({ "alt": photo.alt, "mime": photo.mime, "data": photo.bytes })
+    }
+    fn read_photos(&self, carried: Option<&Value>, value: &mut Value) -> BTreeMap<String, Photo> {
+        let text = |photo: &Value, field: &str| photo.get(field).and_then(Value::as_str).unwrap_or_default().to_string();
+        let read = |id: String| {
+            let photo = carried?.get(&id)?;
+            let bytes = photo.get("data")?.as_array()?.iter().filter_map(|b| u8::try_from(b.as_u64()?).ok()).collect();
+            Some((id.clone(), Photo { id, alt: text(photo, "alt"), mime: text(photo, "mime"), bytes }))
+        };
+        self.named_photos(value).into_iter().filter_map(read).collect()
+    }
+}

@@ -56,7 +56,7 @@ fn delete_marks_every_record_of_the_project_deleted_and_no_other_projects() {
     // A junction known only to the sync document (its own document no longer holds it): marked deleted too.
     mark(&*storage, Kind::Junction, &format!("{}:n7", a.id), false);
     storage.set_now(5_000);
-    assert!(s.delete(&a.id));
+    assert!(s.delete(&a.id, &crate::PresentationDocument));
     let wire = |kind: Kind, key: &str| Id::new(kind, &crate::shared::project_id::wire_key(&a.id, key));
     for id in [
         wire(Kind::Street, &keys[0]),
@@ -111,7 +111,7 @@ mod dated_area {
         let photos: Rc<dyn crate::shared::ports::PhotoStore> = Rc::new(crate::shared::ports::MemoryPhotos::default());
         let out = Rc::new(std::cell::RefCell::new(None));
         let answer = out.clone();
-        copies::fork(&root, &photos, &id, Box::new(move |forked| *answer.borrow_mut() = Some(forked)));
+        copies::fork(&root, &photos, &crate::presentation_document(), &id, Box::new(move |forked| *answer.borrow_mut() = Some(forked)));
         let forked = out.take().expect("answered").unwrap();
         assert_eq!(ProjectStore::new(root).get(&forked.project.id).unwrap().area, DATED);
     }

@@ -1208,7 +1208,7 @@ fn a_project_deleted_on_one_device_is_gone_from_the_other_with_its_places_and_it
     let gone = street_id(&format!("{}:{key}", plateau.id));
     assert!(record_of(&phone, &gone).is_some());
     laptop.storage.set_now(T0 + 3_000);
-    assert!(store.delete(&plateau.id));
+    assert!(store.delete(&plateau.id, &crate::PresentationDocument));
     laptop.vm.refresh();
     assert_eq!(server.live(), [format!("street/{key}")], "only the first project's street is left on the server");
     phone.storage.set_now(T0 + 4_000);
@@ -2495,7 +2495,13 @@ fn open_and_fork(d: &Device, text: String) {
     assert!(share.answer(ShareReply::Opened(Ok(text))));
     assert_eq!(open.message(), "Opening the shared design…");
     let copy = crate::project::copies::list(&*d.ports.storage)[0].id.clone();
-    crate::project::copies::fork(&d.ports.storage, &d.ports.photos, &copy, Box::new(|forked| assert_eq!(forked.unwrap().photos_lost, 3)));
+    crate::project::copies::fork(
+        &d.ports.storage,
+        &d.ports.photos,
+        &crate::presentation_document(),
+        &copy,
+        Box::new(|forked| assert_eq!(forked.unwrap().photos_lost, 3)),
+    );
 }
 
 fn five_photo_presentation() -> Value {
@@ -2836,7 +2842,7 @@ fn a_tombstone_does_not_take_a_photo_the_kept_presentation_still_names() {
 fn a_photo_of_a_project_deleted_elsewhere_and_then_edited_here_is_kept() {
     let (server, (laptop, mine), (phone, theirs)) = two_with_a_shot("p1");
     phone.storage.set_now(T0 + 3_000);
-    assert!(ProjectStore::new(phone.ports.storage.clone()).delete("p1"));
+    assert!(ProjectStore::new(phone.ports.storage.clone()).delete("p1", &crate::PresentationDocument));
     laptop.storage.set_now(T0 + 4_000);
     ProjectStore::new(laptop.ports.storage.clone()).rename("p1", "Talk").unwrap();
     PresentationStore::new(local::scoped(&laptop.ports.storage, "p1")).change_in(Locale::En, |p| p.add_step("n2")).unwrap();

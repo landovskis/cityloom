@@ -122,7 +122,7 @@ fn deleting_the_first_project_after_a_failed_move_leaves_the_old_work_waiting() 
     let store = ProjectStore::new(phone.ports.storage.clone());
     assert!(store.get(FIRST).is_some() && store.list().len() == 2, "{:?}", store.list());
     phone.storage.set_now(T0 + 200_000);
-    assert!(store.delete(FIRST));
+    assert!(store.delete(FIRST, &crate::PresentationDocument));
     phone.vm.sync();
     assert!(!server.live().contains(&format!("street/{laptop_key}")), "the first project's street went as a removal");
     assert!(server.row("street", &laptop_key).is_some());
@@ -145,7 +145,7 @@ fn an_area_the_move_leaves_behind_does_not_hold_back_the_removal_of_the_first_pr
     assert!(d.storage.recall("cityloom-area").is_some_and(|a| !a.is_empty()), "left where it was");
     d.vm.known(&ada());
     d.storage.set_now(T0 + 200_000);
-    assert!(ProjectStore::new(d.ports.storage.clone()).delete(FIRST));
+    assert!(ProjectStore::new(d.ports.storage.clone()).delete(FIRST, &crate::PresentationDocument));
     d.vm.sync();
     assert!(server.row("area", &area.key).is_some(), "{:?}", server.live());
     assert!(!server.live().contains(&area.name()));
@@ -184,7 +184,7 @@ fn a_real_first_project_pulled_before_the_migration_still_takes_the_legacy_work(
     phone.vm.known(&ada());
     let pulled = ProjectStore::new(phone.ports.storage.clone()).get(FIRST).expect("the project came down");
     assert!(!pulled.placeholder);
-    let places = |d: &crate::sync::testing::Device| crate::project::store::records(&d.ports.storage, FIRST);
+    let places = |d: &crate::sync::testing::Device| crate::project::store::records(&d.ports.storage, FIRST, &crate::PresentationDocument);
     assert!(!places(&phone).contains(&(Kind::Street, laptop_key.clone())), "the places wait for the move");
     assert!(migrate_legacy(&phone.ports.storage, NAME), "a real first project does not strand the old work");
     assert!(places(&phone).contains(&(Kind::Street, phone_key.clone())), "{:?}", places(&phone));
@@ -273,7 +273,8 @@ fn two_devices_that_migrate_apart_end_with_one_first_project_and_no_duplicate_pl
         let list = ProjectStore::new(d.ports.storage.clone()).list();
         assert_eq!(list.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["first"]);
         assert!(!list[0].placeholder);
-        let streets = crate::project::store::records(&d.ports.storage, FIRST).into_iter().filter(|(k, _)| *k == Kind::Street).count();
+        let streets =
+            crate::project::store::records(&d.ports.storage, FIRST, &crate::PresentationDocument).into_iter().filter(|(k, _)| *k == Kind::Street).count();
         assert_eq!(streets, 1);
         assert!(d.storage.recall("cityloom-edits").is_none_or(|v| v.is_empty()));
     }

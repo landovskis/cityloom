@@ -20,7 +20,6 @@ cityloom_library(
     deps = [
         "//crates/cityloom_city:lib",
         "//crates/cityloom_place:lib",
-        "//crates/cityloom_presentation:lib",
         "//crates/cityloom_restriction:lib",
         "//crates/cityloom_shared:lib",
         "//crates/cityloom_shell:lib",
@@ -39,7 +38,6 @@ cityloom_library(
     deps = [
         "//crates/cityloom_city:web",
         "//crates/cityloom_place:web",
-        "//crates/cityloom_presentation:web",
         "//crates/cityloom_restriction:web",
         "//crates/cityloom_shared:web",
         "//crates/cityloom_shell:web",
@@ -60,7 +58,6 @@ cityloom_library(
     deps = [
         "//crates/cityloom_city:testing",
         "//crates/cityloom_place:testing",
-        "//crates/cityloom_presentation:testing",
         "//crates/cityloom_restriction:testing",
         "//crates/cityloom_shared:testing",
         "//crates/cityloom_shell:testing",
@@ -92,7 +89,6 @@ cityloom_unit_test(
     replaced = {
         "//crates/cityloom_city:lib": "//crates/cityloom_city:testing",
         "//crates/cityloom_place:lib": "//crates/cityloom_place:testing",
-        "//crates/cityloom_presentation:lib": "//crates/cityloom_presentation:testing",
         "//crates/cityloom_restriction:lib": "//crates/cityloom_restriction:testing",
         "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",
         "//crates/cityloom_shell:lib": "//crates/cityloom_shell:testing",

@@ -236,14 +236,13 @@ const ALLOWED: &[Entry] = &[
         why: "The pages get their project's roads before they open the city: through the place slice's loader, showing and wording it as that slice does, and telling it why there are none, for the map to show.",
     },
     Entry { by: &["project/store.rs"], uses: &["timeline::store"], why: "A project's milestones are among its records, which deleting the project blanks." },
-    Entry { by: &["project/store.rs"], uses: &["presentation::store"], why: "A project's deletion reads the presentation as it does the milestones." },
     Entry {
         by: &["city/records.rs", "restriction/records.rs", "timeline/records.rs", "presentation/records.rs", "standards/records.rs", "project/records.rs"],
         uses: &["sync::source"],
         why: "Each slice that keeps records gives the sync their source: it implements the sync's port.",
     },
     Entry { by: &["shell/ports.rs"], uses: &["sync::source::Sources"], why: "The shell is handed the sources its sync reads through." },
-    Entry { by: &["share", "project/copies.rs", "archive"], uses: &["presentation::store"], why: "A presentation travels with the design it presents." },
+    Entry { by: &["share", "archive"], uses: &["presentation::store"], why: "A presentation travels with the design it presents." },
     Entry { by: &["presentation"], uses: &["junction::figure"], why: "A junction step shows the report's 2.5D figure." },
     Entry { by: &["presentation"], uses: &["street::drawing"], why: "A street step shows the report's 2.5D figures where the browser can draw no map." },
 ];

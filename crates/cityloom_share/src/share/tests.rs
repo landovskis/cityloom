@@ -87,11 +87,11 @@ fn claims_ride_a_share_link_untouched() {
 
 #[test]
 fn every_document_a_share_holds_is_one_a_fork_of_its_copy_takes() {
-    // A document the share format gains and `project::copies::FORKED_KEYS` lacks would be shown read-only, then
+    // A document the share format gains and `project::copies::forked_keys` lacks would be shown read-only, then
     // quietly left out of the project "Edit a copy" makes (#223).
     let shared = parse_and_validate(&share_text()).unwrap();
     for (key, _) in shared.documents() {
-        assert!(crate::project::copies::FORKED_KEYS.contains(&key), "{key} is shared but a fork leaves it out");
+        assert!(crate::project::copies::forked_keys(&crate::project::model::FakeDocument).contains(&key), "{key} is shared but a fork leaves it out");
     }
 }
 
@@ -961,7 +961,7 @@ mod profile {
     fn a_shared_profile_is_one_a_fork_of_its_copy_takes() {
         let shared = parse_and_validate(&shared_with(&Kept::Builtin)).unwrap();
         for (key, _) in shared.documents() {
-            assert!(crate::project::copies::FORKED_KEYS.contains(&key), "{key} is shared but a fork leaves it out");
+            assert!(crate::project::copies::forked_keys(&crate::project::model::FakeDocument).contains(&key), "{key} is shared but a fork leaves it out");
         }
     }
 
@@ -1019,7 +1019,7 @@ fn a_share_carries_the_presentation_and_a_copy_keeps_it() {
     let docs = shared.documents();
     assert_eq!(docs.iter().map(|(k, _)| *k).collect::<Vec<_>>(), [EDITS_KEY, RESTRICTIONS_KEY, PRESENTATION_KEY]);
     for (key, _) in &docs {
-        assert!(crate::project::copies::FORKED_KEYS.contains(key), "{key} is shared but a fork leaves it out");
+        assert!(crate::project::copies::forked_keys(&crate::project::model::FakeDocument).contains(key), "{key} is shared but a fork leaves it out");
     }
     let docs: Vec<(&str, &str)> = docs.iter().map(|(key, text)| (*key, text.as_str())).collect();
     let device: Rc<MemoryStorage> = Rc::new(MemoryStorage::default());
@@ -1476,7 +1476,13 @@ fn a_share_counts_the_profile_against_the_limit_and_drops_only_photos() {
 
     let out = Rc::new(std::cell::RefCell::new(None));
     let answer = out.clone();
-    crate::project::copies::fork(&root, &t.ports.photos, "s1", Box::new(move |forked| *answer.borrow_mut() = Some(forked)));
+    crate::project::copies::fork(
+        &root,
+        &t.ports.photos,
+        &crate::project::model::FakeDocument::handed(),
+        "s1",
+        Box::new(move |forked| *answer.borrow_mut() = Some(forked)),
+    );
     let forked = out.take().expect("answered").expect("forked");
     let id = forked.project.id;
     assert_eq!(read(&id), Read::Kept(profile), "the forked copy");

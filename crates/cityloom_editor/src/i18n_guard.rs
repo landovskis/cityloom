@@ -657,6 +657,7 @@ fn is_message_id(s: &str) -> bool {
 
 /// Literals shaped like a message id that are not one, each with the reason.
 const NOT_MESSAGE_IDS: &[(&str, &str)] = &[
+    ("cityloom-presentation", "the key a presentation is kept under, which the tests' fake document repeats; not a message"),
     ("report-slot", "the id of the element of a map page the report draws its notice into, not a message"),
     ("access-lane", "the end of the id of a standards profile field's input, not a message"),
     ("crossing-clearance", "the end of the id of a standards profile field's input, not a message"),

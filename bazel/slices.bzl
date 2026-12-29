@@ -114,7 +114,6 @@ DEPENDS = {
     "project": {
         "city": "A project's area, streets and edits are the city's documents: the project lists them, moves and deletes them.",
         "place": "A new project's place is chosen from those the place slice finds, and its roads are got through that slice's loader.",
-        "presentation": "A project's presentation is among its records, which deleting it blanks and a copy takes.",
         "restriction": "A project's rules are among its records.",
         "shell": "The projects are what the shell asks about the page's own: they implement its port.",
         "standards": "A project's standards profile is one of its records.",

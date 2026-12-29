@@ -4,7 +4,6 @@
 
 use cityloom_city::city;
 use cityloom_place::place;
-use cityloom_presentation::presentation;
 use cityloom_restriction::restriction;
 use cityloom_shared::shared;
 use cityloom_shell::shell;

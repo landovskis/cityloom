@@ -305,7 +305,7 @@ pub fn mount_projects() -> HomePage {
     let i18n = i18n_browser(&ports);
     // A project's share links made here end before it does (#221): the share slice keeps them.
     let links = std::rc::Rc::new(share::links::ProjectShares::new(ports.clone()));
-    project::mount_list(ports, i18n.clone(), links);
+    project::mount_list(ports, i18n.clone(), links, presentation_document());
     HomePage(i18n)
 }
 
@@ -862,7 +862,7 @@ fn record_sources() -> sync::source::Sources {
         presentation: Box::new(presentation::records::PresentationRecords),
         standards: Box::new(standards::records::StandardsRecords),
         photos: Box::new(presentation::records::PresentationPhotos),
-        projects: Box::new(project::records::ProjectRecords),
+        projects: Box::new(project::records::ProjectRecords(presentation_document())),
     }
 }
 
@@ -873,7 +873,7 @@ const REPORT_ITEM: shell::ShareItem = shell::ShareItem { id: "report", label: "r
 /// records the sync carries, over the page's root ports.
 fn shell_ports_over(root: &shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>) -> shell::ShellPorts {
     shell::ShellPorts {
-        project: std::rc::Rc::new(project::in_shell::ShellProjects::new(root.storage.clone())),
+        project: std::rc::Rc::new(project::in_shell::ShellProjects::new(root.storage.clone(), presentation_document())),
         stale: std::rc::Rc::new(StaleEdits(root.storage.clone())),
         // The archive holds the work of the page's project (the sync keeps the root storage); with none it does nothing.
         export: archive::ArchiveVm::for_page(root.clone(), i18n, VERSION),
@@ -929,6 +929,10 @@ impl project::model::TravellingDocument for PresentationDocument {
     fn read_photos(&self, carried: Option<&serde_json::Value>, value: &mut serde_json::Value) -> std::collections::BTreeMap<String, shared::ports::Photo> {
         presentation::model::read_photos(carried, value)
     }
+}
+
+fn presentation_document() -> project::model::Document {
+    std::rc::Rc::new(PresentationDocument)
 }
 
 /// The map's drawing of the city, as the present page's maps.
