@@ -87,29 +87,10 @@ presentation-alt-too-long = La description doit compter au plus { $n } caractèr
 presentation-alt-dropped = La photo qui attendait une description a été abandonnée.
 # La page de présentation (presentation/present.rs).
 presentation-closing-heading = Notre demande
-presentation-counter = { $at } / { $count }
 presentation-after-name = Après · { $name }
 presentation-after-now = Après · l’aménagement actuel
 presentation-present = Présenter
-presentation-start = Démarrer en plein écran
-presentation-leave = Quitter
-presentation-leave-offline = Il n’y a pas de connexion : la carte ne peut pas être ouverte. La présentation peut être relancée.
-presentation-before = Avant
-presentation-no-webgl = Ce navigateur ne peut pas dessiner la carte : les rues sont montrées en 2,5D.
-presentation-not-drawn = Ce lieu ne peut pas être dessiné.
-presentation-places-missing = Aucun des lieux de cette présentation ne peut être montré ici.
-presentation-previous = Précédent
-presentation-next = Suivant
 presentation-newer-unpresentable = Cette présentation vient d’une version plus récente de CityLoom : la présente version ne peut pas la présenter.
 
 # Si la présentation peut fonctionner sans réseau (le panneau de la carte et la première étape de la page de présentation).
 # $when : une date et une heure, comme les écrit la chronologie.
-presentation-offline-checking = Vérification du fonctionnement hors ligne…
-presentation-offline-unavailable = Ce navigateur ne peut pas conserver de fichiers pour fonctionner hors ligne (fenêtre privée, ou stockage hors ligne désactivé).
-presentation-offline-quota = La présentation n’a pas pu être préparée pour fonctionner hors ligne : l’espace de stockage de cet appareil est insuffisant. Libérez de l’espace, puis réessayez.
-presentation-offline-ready = Prête à fonctionner hors ligne (en date du { $when })
-presentation-offline-not-ready = Pas prête à fonctionner hors ligne
-presentation-offline-out-of-date = Périmée (nouvelle version)
-presentation-offline-making = Préparation en cours…
-presentation-offline-failed = La présentation n’a pas pu être préparée pour fonctionner hors ligne. Vérifiez votre connexion, ou rechargez la page, puis réessayez.
-presentation-offline-make-ready = Préparer pour l’utilisation hors ligne

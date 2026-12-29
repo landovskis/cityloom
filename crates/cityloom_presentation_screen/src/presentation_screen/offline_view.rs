@@ -6,8 +6,8 @@ use std::rc::Rc;
 use design_system_cityloom::{Notice, NoticeTone, StatusTag, StatusTone};
 use leptos::prelude::*;
 
-use crate::presentation::offline::Readiness;
-use crate::presentation::offline_vm::OfflineVm;
+use crate::presentation_screen::offline::Readiness;
+use crate::presentation_screen::offline_vm::OfflineVm;
 
 #[component]
 pub fn OfflineControl(vm: Rc<OfflineVm>) -> impl IntoView {

@@ -83,6 +83,7 @@ const SLICES: &[&str] = &[
     "place",
     "presentation",
     "presentation_junction",
+    "presentation_screen",
     "presentation_street",
     "project",
     "reporting",
@@ -117,6 +118,7 @@ pub(crate) const ORDER: &[&str] = &[
     "map",
     "presentation",
     "presentation_junction",
+    "presentation_screen",
     "presentation_street",
     "reporting",
 ];
@@ -254,6 +256,11 @@ const ALLOWED: &[Entry] = &[
     Entry { by: &["presentation_junction"], uses: &["junction::figure"], why: "A junction step shows the report's 2.5D figure." },
     Entry { by: &["presentation_street"], uses: &["street::drawing"], why: "A street step shows the report's 2.5D figures where the browser can draw no map." },
     Entry { by: &["presentation_junction", "presentation_street"], uses: &["presentation::step"], why: "A step plugin implements the presentation's port." },
+    Entry {
+        by: &["presentation_screen"],
+        uses: &["presentation::format", "presentation::step", "presentation::store", "presentation::talk"],
+        why: "Full screen implements the presentation's port and delivers its talk.",
+    },
 ];
 
 /// The breaks of a layer's rules that are let pass, if any.
@@ -707,7 +714,7 @@ fn layer(file: &str) -> Option<&'static str> {
         return None;
     }
     // the presenting page's view-model and the offline one, beside the panel's `vm.rs`
-    if file == "presentation/present.rs" || file == "presentation/offline_vm.rs" {
+    if file == "presentation/talk.rs" || file == "presentation_screen/present.rs" || file == "presentation_screen/offline_vm.rs" {
         return Some(VIEW_MODEL);
     }
     match rest.split('/').next()? {
@@ -957,7 +964,7 @@ mod tests {
 
     #[test]
     fn the_present_view_model_is_one_file_of_one_slice() {
-        assert_eq!(layer("presentation/present.rs"), Some(VIEW_MODEL));
+        assert_eq!(layer("presentation_screen/present.rs"), Some(VIEW_MODEL));
         assert_eq!(layer("street/present.rs"), None, "a file of that name elsewhere is no view-model for it");
     }
 

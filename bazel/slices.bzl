@@ -39,6 +39,7 @@ ORDER = [
     "map",
     "presentation",
     "presentation_junction",
+    "presentation_screen",
     "presentation_street",
     "reporting",
 ]
@@ -57,6 +58,7 @@ EDITOR_CRATES = [
     "cityloom_restriction",
     "cityloom_presentation",
     "cityloom_presentation_junction",
+    "cityloom_presentation_screen",
     "cityloom_presentation_street",
     "cityloom_timeline",
     "cityloom_place",
@@ -108,6 +110,11 @@ DEPENDS = {
         "city": "A junction step finds its place and its scenarios in the city.",
         "junction": "A junction step shows the junction's figures.",
         "presentation": "It extends the presentation: a kind of its steps.",
+    },
+    "presentation_screen": {
+        "city": "The present page shows the city's streets and junctions.",
+        "presentation": "It extends the presentation: the way it is delivered.",
+        "sync": "An offline copy is dated as the sync dates a change.",
     },
     "presentation_street": {
         "city": "A street step finds its place and its scenarios in the city.",
@@ -184,6 +191,7 @@ PLUGINS = {
     "junction": "streets",
     "presentation": "output",
     "presentation_junction": "extension:presentation",
+    "presentation_screen": "extension:presentation",
     "presentation_street": "extension:presentation",
     "reporting": "output",
     "street": "streets",

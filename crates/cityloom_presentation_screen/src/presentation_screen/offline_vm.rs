@@ -7,8 +7,8 @@ use std::rc::{Rc, Weak};
 
 use leptos::prelude::*;
 
-use crate::presentation::offline::{Readiness, files_to_keep, readiness};
-use crate::presentation::text::readiness_text;
+use crate::presentation_screen::offline::{Readiness, files_to_keep, readiness};
+use crate::presentation_screen::text::readiness_text;
 use crate::shared::area::{Area, tiles_of};
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::ports::{KeepFailure, Ports};

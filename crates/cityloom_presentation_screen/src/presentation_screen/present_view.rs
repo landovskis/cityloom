@@ -8,11 +8,11 @@ use std::sync::Arc;
 use design_system_cityloom::{Notice, NoticeTone};
 use leptos::prelude::*;
 
-use crate::presentation::figure_svg::{Label, labels, svg};
-use crate::presentation::keys::Go;
 use crate::presentation::model::Shown;
-use crate::presentation::offline_view::OfflineControl;
-use crate::presentation::present::{Drawing, Figures, Picture, PresentVm};
+use crate::presentation_screen::figure_svg::{Label, labels, svg};
+use crate::presentation_screen::keys::Go;
+use crate::presentation_screen::offline_view::OfflineControl;
+use crate::presentation_screen::present::{Drawing, Figures, Picture, PresentVm};
 use crate::shared::platform::{object_url, revoke_object_url};
 use crate::shared::ports::Photo;
 

@@ -14,6 +14,7 @@ pub use cityloom_map::map;
 pub use cityloom_place::place;
 pub use cityloom_presentation::presentation;
 pub use cityloom_presentation_junction::presentation_junction;
+pub use cityloom_presentation_screen::presentation_screen;
 pub use cityloom_presentation_street::presentation_street;
 pub use cityloom_project::project;
 pub use cityloom_reporting::reporting;
@@ -91,7 +92,7 @@ fn roads_ports_and_words(root: shared::ports::Ports) -> (shared::ports::Ports, s
 #[cfg(any(target_arch = "wasm32", test))]
 fn present_ports_and_words(root: shared::ports::Ports) -> (shared::ports::Ports, std::rc::Rc<shared::i18n::I18n>) {
     let ports = project::context::peek(root.clone()).unwrap_or(root);
-    let locale = presentation::present::page_language(&ports);
+    let locale = presentation_screen::present::page_language(&ports);
     ports.page.set_lang(locale.tag());
     (ports, i18n_for(locale))
 }
@@ -437,7 +438,8 @@ impl map::PresentationPanel for PanelOnMap {
 fn presentation_panel(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>) -> std::rc::Rc<dyn map::PresentationPanel> {
     let store = panel_city(&ports);
     let copied = copy_check(&ports);
-    std::rc::Rc::new(PanelOnMap(presentation::mount_panel(ports, i18n, store, copied)))
+    let format = presentation_screen::ScreenFormat::new(ports.clone(), i18n.clone(), store.area().clone());
+    std::rc::Rc::new(PanelOnMap(presentation::mount_panel(ports, i18n, store, copied, format)))
 }
 
 /// The transit facts as the map reaches them, with what puts them on the city's streets.
@@ -716,13 +718,13 @@ fn compared_place(path: &str, name: &str) -> Option<u32> {
 /// The present page as its script sees it: the presentation of the project it is opened in, full screen at 16:9. It
 /// mounts no shell: the page has no top bar.
 #[wasm_bindgen]
-pub struct PresentPage(std::rc::Rc<presentation::present::PresentVm>);
+pub struct PresentPage(std::rc::Rc<presentation_screen::present::PresentVm>);
 
 #[wasm_bindgen]
 impl PresentPage {
     /// The maps of a street step, Before and After, which the script makes once the page is drawn.
     pub fn mount_canvases(&self, before: shared::platform::MapCanvas, after: shared::platform::MapCanvas) {
-        presentation::mount_canvases(&self.0, before, after);
+        presentation_screen::mount_canvases(&self.0, before, after);
     }
 }
 
@@ -743,7 +745,7 @@ pub fn mount_present() -> Option<PresentPage> {
     // Components create effects as they are built, before any is mounted.
     let _ = any_spawner::Executor::init_wasm_bindgen();
     let ports = project::context::open_page(shared::platform::browser_ports())?;
-    let locale = presentation::present::page_language(&ports);
+    let locale = presentation_screen::present::page_language(&ports);
     ports.page.set_lang(locale.tag());
     let store = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage));
     let region = store.region();
@@ -753,9 +755,9 @@ pub fn mount_present() -> Option<PresentPage> {
         city::projection::for_store(&store, city.view(region).origin_m).unwrap_or_else(|| city::projection::Projection::new(store.area().bounds(), [0.0, 0.0]));
     let back = shared::project_id::link_for("map.html", &*ports.storage);
     let surroundings =
-        presentation::present::Surroundings { back, area: store.area().clone(), plan: std::rc::Rc::new(Plan(map::MapPlan)), kinds: step_kinds() };
-    let vm = presentation::present::PresentVm::new(ports, i18n_for(locale), city, region, projection, store.context(), surroundings);
-    presentation::mount_present(vm.clone());
+        presentation_screen::present::Surroundings { back, area: store.area().clone(), plan: std::rc::Rc::new(Plan(map::MapPlan)), kinds: step_kinds() };
+    let vm = presentation_screen::present::PresentVm::new(ports, i18n_for(locale), city, region, projection, store.context(), surroundings);
+    presentation_screen::mount_present(vm.clone());
     Some(PresentPage(vm))
 }
 
@@ -905,7 +907,7 @@ fn step_kinds() -> presentation::step::StepKinds {
 /// The map's drawing of the city, as the present page's maps.
 struct Plan(map::MapPlan);
 
-impl presentation::present::PlanMap for Plan {
+impl presentation_screen::present::PlanMap for Plan {
     fn draw(
         &self,
         before: &city::model::CityView,
@@ -930,6 +932,7 @@ const PLUGINS: &[Plugin] = &[
     presentation::PLUGIN,
     presentation_street::PLUGIN,
     presentation_junction::PLUGIN,
+    presentation_screen::PLUGIN,
 ];
 
 /// The messages of every slice that is not a plugin: its `.ftl` files are registered here.
@@ -1033,7 +1036,8 @@ mod tests {
                 ("reporting", PluginKind::Output),
                 ("presentation", PluginKind::Output),
                 ("presentation_street", PluginKind::Extension("presentation")),
-                ("presentation_junction", PluginKind::Extension("presentation"))
+                ("presentation_junction", PluginKind::Extension("presentation")),
+                ("presentation_screen", PluginKind::Extension("presentation"))
             ]
         );
     }
@@ -1051,9 +1055,10 @@ mod tests {
                 ("transit", Some("transit.html"), Some(transit)),
                 ("cycling", Some("cycling.html"), Some(cycling)),
                 ("reporting", None, None),
-                ("presentation", Some("present.html"), None),
+                ("presentation", None, None),
                 ("presentation_street", None, None),
                 ("presentation_junction", None, None),
+                ("presentation_screen", Some("present.html"), None),
             ]
         );
     }

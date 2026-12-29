@@ -9,18 +9,16 @@ use std::sync::Arc;
 use leptos::prelude::*;
 
 use crate::city::model::City;
+use crate::presentation::format::Format;
 use crate::presentation::model::PHOTO_MIME;
 use crate::presentation::model::{MAX_ALT_CHARS, MAX_PHOTOS_PER_STEP, Presentation, Refused, Step, too_long_to_speak};
-use crate::presentation::offline::Readiness;
-use crate::presentation::offline_vm::OfflineVm;
 use crate::presentation::photos::photo_id;
 use crate::presentation::store::{PresentationStore, RECORD};
 use crate::presentation::text::{gone_name, language_code, unread_name};
-use crate::shared::area::Area;
 use crate::shared::i18n::{Args, I18n, Locale};
 use crate::shared::ports::{Photo, PhotoError, Ports};
 use crate::shared::project_id::photo_key;
-use crate::shared::project_id::{FIRST, link_for, wire_key};
+use crate::shared::project_id::{FIRST, wire_key};
 use crate::shared::said::{self, Said};
 use crate::shared::units::Units;
 use crate::sync::hub;
@@ -140,35 +138,25 @@ pub struct PanelVm {
     trouble: RefCell<Option<(String, PhotoTrouble)>>,
     /// For the answers of the photo ports, which may come later.
     me: Weak<PanelVm>,
-    offline: Rc<OfflineVm>,
+    format: Rc<dyn Format>,
     copied: Copied,
 }
 
 impl PanelVm {
-    /// Whether the presentation can run offline, which the panel shows.
-    pub fn offline(&self) -> &Rc<OfflineVm> {
-        &self.offline
-    }
-
-    /// Tracked.
-    pub fn readiness(&self) -> Readiness {
-        self.offline.readiness()
-    }
-
-    /// Keeps what the presentation needs to run offline. Called from a press.
-    pub fn make_ready(&self) {
-        self.offline.make_ready();
+    /// The way the presentation is delivered.
+    pub fn format(&self) -> &Rc<dyn Format> {
+        &self.format
     }
 
     /// The panel of the project whose storage `ports` has, over the city `city` gives.
-    pub fn new(ports: Ports, i18n: Rc<I18n>, city: CitySource, area: Area, copied: Copied) -> Rc<PanelVm> {
+    pub fn new(ports: Ports, i18n: Rc<I18n>, city: CitySource, format: Rc<dyn Format>, copied: Copied) -> Rc<PanelVm> {
         let vm = Rc::new_cyclic(|me| PanelVm {
             photos: RefCell::default(),
             asked: RefCell::default(),
             pending: RefCell::new(None),
             trouble: RefCell::new(None),
             me: me.clone(),
-            offline: OfflineVm::new(ports.clone(), i18n.clone(), area),
+            format,
             copied,
             store: PresentationStore::new(ports.storage.clone()),
             ports,
@@ -275,7 +263,7 @@ impl PanelVm {
     pub fn shown(&self) {
         self.refresh();
         self.seen.set(true);
-        self.offline.check();
+        self.format.check();
         self.sweep_photos();
         self.load_photos();
     }
@@ -415,7 +403,7 @@ impl PanelVm {
     /// The address that presents this project, read-only where this page is. The panel links to it once the page is
     /// there (Part C).
     pub fn present_href(&self) -> String {
-        link_for("present.html", &*self.ports.storage)
+        self.format.href(&*self.ports.storage)
     }
 
     /// The picture that waits for its description, if any; tracked.

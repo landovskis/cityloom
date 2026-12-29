@@ -10,17 +10,20 @@ use crate::city::model::City;
 use crate::city::projection::Projection;
 use crate::city::store::CityStore;
 use crate::map::vm::{Design, overlay};
-use crate::presentation::figure_svg::{labels, svg};
-use crate::presentation::keys::Go;
+use crate::presentation::format::Format;
 use crate::presentation::model::*;
-use crate::presentation::offline::{Readiness, files_to_keep};
-use crate::presentation::offline_view::OfflineControl;
-use crate::presentation::present::{CanvasPort, Drawing, FRAME_PAD, Picture, PresentVm, Surroundings};
-use crate::presentation::present_view::PresentView;
 use crate::presentation::step::{At, Figure, Figures, StepKind};
 use crate::presentation::store::{PRESENTATION_KEY, PresentationStore};
 use crate::presentation::view::PresentationView;
 use crate::presentation::vm::PanelVm;
+use crate::presentation_screen::ScreenFormat;
+use crate::presentation_screen::figure_svg::{labels, svg};
+use crate::presentation_screen::keys::Go;
+use crate::presentation_screen::offline::{Readiness, files_to_keep};
+use crate::presentation_screen::offline_view::OfflineControl;
+use crate::presentation_screen::offline_vm::OfflineVm;
+use crate::presentation_screen::present::{CanvasPort, Drawing, FRAME_PAD, Picture, PresentVm, Surroundings};
+use crate::presentation_screen::present_view::PresentView;
 use crate::presentation_street::Seen;
 use crate::shared::area::Area;
 use crate::shared::i18n::{Args, I18n, Locale};
@@ -1299,9 +1302,9 @@ fn area_of(ports: &Ports) -> Area {
 
 /// The panel as the composition root builds it: with its project's area and whether the project is a copy.
 fn panel_vm(ports: Ports, i18n: Rc<I18n>, city: Rc<dyn Fn() -> Option<City>>) -> Rc<PanelVm> {
-    let area = area_of(&ports);
+    let format = ScreenFormat::new(ports.clone(), i18n.clone(), area_of(&ports));
     let copied = crate::copy_check(&ports);
-    PanelVm::new(ports, i18n, city, area, copied)
+    PanelVm::new(ports, i18n, city, format, copied)
 }
 
 /// The present page's view-model as the composition root builds it: with its project's area and the map's drawing.
@@ -2156,9 +2159,38 @@ fn answer_index(fetcher: &FakeFetcher) {
     }
 }
 
-fn offline_panel(t: &TestPorts) -> Rc<PanelVm> {
+/// A panel delivered full screen, with that format at hand: what says whether it can run offline.
+struct OfflinePanel {
+    panel: Rc<PanelVm>,
+    screen: Rc<ScreenFormat>,
+}
+
+impl std::ops::Deref for OfflinePanel {
+    type Target = PanelVm;
+    fn deref(&self) -> &PanelVm {
+        &self.panel
+    }
+}
+
+impl OfflinePanel {
+    fn offline(&self) -> &Rc<OfflineVm> {
+        self.screen.offline()
+    }
+    fn readiness(&self) -> Readiness {
+        self.offline().readiness()
+    }
+    fn make_ready(&self) {
+        self.offline().make_ready();
+    }
+}
+
+fn offline_panel(t: &TestPorts) -> OfflinePanel {
     let store = CityStore::sample(t.ports.storage.clone());
-    panel_vm(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(move || Some(store.open())))
+    let i18n = crate::shared::testing::i18n_for(Locale::En);
+    let screen = ScreenFormat::new(t.ports.clone(), i18n.clone(), area_of(&t.ports));
+    let copied = crate::copy_check(&t.ports);
+    let panel = PanelVm::new(t.ports.clone(), i18n, Rc::new(move || Some(store.open())), screen.clone(), copied);
+    OfflinePanel { panel, screen }
 }
 
 #[test]
@@ -2343,7 +2375,8 @@ fn the_panel_says_whether_the_presentation_can_run_offline() {
     let (t, _fetcher) = offline_ports();
     let vm = offline_panel(&t);
     vm.shown();
-    let html = html(move || view! { <PresentationView vm=vm/> }.into_any());
+    let shown = vm.panel.clone();
+    let html = html(move || view! { <PresentationView vm=shown/> }.into_any());
     assert!(html.contains("Not ready to run offline") && html.contains("Make ready to run offline"), "{html}");
     assert!(html.contains(r#"id="presentation-offline-make""#));
 }
@@ -2680,4 +2713,38 @@ fn the_present_page_shows_what_the_step_kind_that_claims_a_place_draws() {
     let Some(Drawing::Figures(drawing)) = vm.drawing().as_deref().cloned() else { panic!("the claimed step draws figures") };
     assert_eq!(drawing.after.alt, "claimed 7");
     assert_eq!(vm.after_label(), Said::new("presentation-after-now"), "it has no scenario by the chosen name");
+}
+
+// ---- a format of another's ------------------------------------------------------------------
+
+/// A way to deliver a presentation, of a test's own.
+#[derive(Default)]
+struct Elsewhere {
+    checks: std::cell::Cell<u32>,
+}
+
+impl Format for Elsewhere {
+    fn href(&self, _: &dyn Storage) -> String {
+        "elsewhere.html".to_string()
+    }
+    fn register(&self) {}
+    fn check(&self) {
+        self.checks.set(self.checks.get() + 1);
+    }
+    fn control(&self) -> AnyView {
+        view! { <p id="elsewhere-control">"ready elsewhere"</p> }.into_any()
+    }
+}
+
+#[test]
+fn the_panel_links_to_and_shows_whatever_format_it_is_handed() {
+    let t = test_ports_full();
+    let format = Rc::new(Elsewhere::default());
+    let copied = crate::copy_check(&t.ports);
+    let vm = PanelVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(|| None), format.clone(), copied);
+    vm.shown();
+    assert_eq!((vm.present_href().as_str(), format.checks.get()), ("elsewhere.html", 1));
+    let shown = vm.clone();
+    let h = html(move || view! { <PresentationView vm=shown/> }.into_any());
+    assert!(h.contains(r#"href="elsewhere.html""#) && h.contains(r#"<p id="elsewhere-control">ready elsewhere</p>"#), "{h}");
 }

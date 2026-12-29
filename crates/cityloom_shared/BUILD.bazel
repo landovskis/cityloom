@@ -80,6 +80,7 @@ filegroup(
         "//crates/cityloom_map:__pkg__", "//crates/cityloom_reporting:__pkg__",
         "//crates/cityloom_presentation_junction:__pkg__",
         "//crates/cityloom_presentation_street:__pkg__",
+        "//crates/cityloom_presentation_screen:__pkg__",
         "//crates/cityloom_shell:__pkg__",
         "//crates/cityloom_standards:__pkg__",
         "//crates/cityloom_street:__pkg__",

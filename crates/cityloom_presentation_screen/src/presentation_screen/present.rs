@@ -10,14 +10,14 @@ use leptos::prelude::*;
 
 use crate::city::model::{City, CityView};
 use crate::city::projection::Projection;
-use crate::presentation::keys::Go;
 use crate::presentation::model::Shown;
-use crate::presentation::offline::Readiness;
-use crate::presentation::offline_vm::OfflineVm;
 use crate::presentation::step::StepKinds;
 pub use crate::presentation::step::{Figures, Picture};
 use crate::presentation::store::PresentationStore;
 use crate::presentation::talk::Talk;
+use crate::presentation_screen::keys::Go;
+use crate::presentation_screen::offline::Readiness;
+use crate::presentation_screen::offline_vm::OfflineVm;
 use crate::shared::area::Area;
 use crate::shared::i18n::{Args, I18n, Locale, detect};
 use crate::shared::ports::{CityDrawn, CityMaps, MapData, MapEvent, Mapper, PIECES_MIN_ZOOM, Photo, Ports};
