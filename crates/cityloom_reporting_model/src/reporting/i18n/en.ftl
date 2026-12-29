@@ -1,7 +1,7 @@
 ## The Share menu's item (lib.rs)
 report-menu = Download report (PDF)
 
-## The design review report (reporting/vm/report.rs)
+## The design review report (reporting/report.rs)
 report-title = Design review: { $area }
 report-cover-title = Design review report
 report-when = { $date } { $hours }:{ $minutes }
@@ -91,7 +91,7 @@ report-sources-placeholders = Every other rule and recommendation in CityLoom is
 report-sources-continued = Sources (continued)
 report-source-line = { $status }. { $applies }
 
-## The report's review pages and appendix (reporting/vm/review.rs)
+## The report's review pages and appendix (reporting/review.rs)
 report-network = Network effects
 report-network-caption = The network checks and their results
 report-col-check = Check

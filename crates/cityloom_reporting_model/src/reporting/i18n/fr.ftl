@@ -1,7 +1,7 @@
 ## The Share menu's item (lib.rs)
 report-menu = Télécharger le rapport (PDF)
 
-## Le rapport de revue de conception (reporting/vm/report.rs)
+## Le rapport de revue de conception (reporting/report.rs)
 report-title = Revue de conception : { $area }
 report-cover-title = Rapport de revue de conception
 report-when = { $date } { $hours } h { $minutes }
@@ -91,7 +91,7 @@ report-sources-placeholders = Toutes les autres règles et recommandations de Ci
 report-sources-continued = Sources (suite)
 report-source-line = { $status }. { $applies }
 
-## Les pages d’examen et l’annexe du rapport (reporting/vm/review.rs)
+## Les pages d’examen et l’annexe du rapport (reporting/review.rs)
 report-network = Effets sur le réseau
 report-network-caption = Les vérifications du réseau et leurs résultats
 report-col-check = Vérification
