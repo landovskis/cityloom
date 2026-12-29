@@ -3,12 +3,17 @@
 
 #![recursion_limit = "1024"]
 
+#[cfg(test)]
 use cityloom_city::city;
+#[cfg(test)]
 use cityloom_junction::junction;
 use cityloom_map::map;
+#[cfg(test)]
 use cityloom_restriction::restriction;
 use cityloom_shared::shared;
+#[cfg(test)]
 use cityloom_standards::standards;
+#[cfg(test)]
 use cityloom_street::street;
 
 pub mod reporting;

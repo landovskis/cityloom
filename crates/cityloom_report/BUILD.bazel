@@ -18,6 +18,13 @@ cityloom_library(
     crates = _CRATES,
 )
 
+cityloom_library(
+    name = "server",
+    crate_name = "cityloom_report",
+    hub = "crates_server",
+    crates = _CRATES,
+)
+
 cityloom_unit_test(
     name = "unit",
     lib = ":lib",

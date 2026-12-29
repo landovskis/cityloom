@@ -51,7 +51,7 @@ Comparison (CLM-9): `compare.html` shows two designs of a junction side by side;
 - `read_model::choose_turbo` is the one test both `set_turbo` and `turbo_options` use.
 - Inspector layout choice: `cityloom_ui`'s `RadioGroup`, as every radio group of the inspector (a phase's patterns, the signal options' `.opts.call-detect`, `.act-mode`, `.bike-mode`, `.transit-mode` and `.preempt-mode`, drawn as the street's tiles, their heading before the list; CLM-48): one tab stop, the chosen option or else the first; arrows, Home and End move the focus and choose; re-choosing the chosen one, or Custom, is a silent no-op; a refused choice leaves the checked one as the model kept it. `vm::keys` gives the crate's `radio_choice` / `radio_tab_stop` under their old names.
 
-## The 2.5D diagram (`junction/view/iso/`, #140)
+## The 2.5D diagram (`junction/draw/iso/`, #140)
 
 - `IsoFrame` (plan turned 30 degrees, depth 0.55, height x3) implements `shared::diagram::Projection` (`Pt` = plan x, height, plan y); affine, so `ground_at` is the one matrix for every texture. `build.rs` makes each part's shapes; `scene.rs` (`Scene`) gathers layers into a `Diagram`; `shared::diagram::render` writes it (defs, then one group `iso iso-junction`).
 - Layers bottom to top: `Ground`, `Surface` (laid order, places to press among it: order decides a press), `Raised` (far to near), `Markings`, `Objects`, `Signs`, `Outline` (selection). `Hit` stays empty: a place to press lies with what it is on.
@@ -64,14 +64,14 @@ Comparison (CLM-9): `compare.html` shows two designs of a junction side by side;
 - Selection outline: `iso-sel-casing` under `sel-box iso-sel`, over the solids (a cycle track has two), at the height it stands. Nothing is dragged: inspector fields with steppers (`i-h-bearing`, `i-h-corner`, `i-h-setback`) and a key (Shift+Arrow, `+`, `-`).
 - `iso_label` names the junction in 2.5D with its streets, and a roundabout, turbo layout or raised table (`jn-iso-label*`).
 
-### Ground marks (`junction/view/iso_marks.rs`, #140 stage 2)
+### Ground marks (`junction/draw/iso_marks.rs`, #140 stage 2)
 
 - Pure geometry in ground mm, projected through `IsoFrame::at`. Each line lies on a casing (`iso-casing`; `iso-casing warn` in `--iso-sel-casing` under a warning).
 - Drawn: `lane-arrow` on entering lanes (`bad` when only banned turns), `out` where traffic leaves; a roundabout's arrows and "Bus only"; turns of the selected street, lane, crossing or corner (`mv`, banned `no` with a cross, no lane `bad`, `indirect`); `stop-pad`, dwell, run, post; `approach-mark`; a virtual queue jump's loop; a bus gate's line; a dead end's cap; `measure-tag` (Atlas code); `iso-queue`; a failing curbside use's outline and failing corner's curb; a turbo entry's widened road.
 - A crossing's length: `dim`, `dim-warn`; overlapping figures move apart by whole lines, the longer crossing keeping its place (`iso_marks::spread_labels`).
 - Not drawn: north mark, scale bar, the street's width and compass line, a dead-end arm's fade and hatching, conflict points, a lane's destinations.
 
-## The junction at eye level (CLM-118; `junction/model/eye.rs`, `junction/view/iso/eye.rs`, `junction/vm/eye.rs`, `junction/view/eye.rs`)
+## The junction at eye level (CLM-118; `junction/model/eye.rs`, `junction/draw/iso/eye.rs`, `junction/vm/eye.rs`, `junction/view/eye.rs`)
 
 - **One scene, two eyes:** `build::scene` fills the `Scene` the 2.5D is made of; `iso/eye.rs` `eye_svg` paints the same `Scene` through a pinhole `Camera`. Each flat shape says what it is to a person (`Seen`: `Lies`, `Arrow`, or `Drawing`, which is left out), and `Scene::standing` keeps each `Post` as a thing with a height and a facing. A surface or a solid added to `build.rs` is seen at eye level with no more work; a thing on a post needs its own entry in `standing`, and marks (`mark_*`) and `Drawing`s are not seen.
 - **Painting order, no depth buffer:** flat ground in the order laid; curb faces far to near; raised tops (all 150 mm, below the eye, so none hides another); posts far to near. A solid taller than the eye, or of another height, would need more.

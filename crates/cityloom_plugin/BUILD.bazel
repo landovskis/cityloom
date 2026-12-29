@@ -12,6 +12,12 @@ cityloom_library(
     hub = "crates_web",
 )
 
+cityloom_library(
+    name = "server",
+    crate_name = "cityloom_plugin",
+    hub = "crates_server",
+)
+
 cityloom_unit_test(
     name = "unit",
     lib = ":lib",

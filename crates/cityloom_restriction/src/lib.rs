@@ -5,6 +5,5 @@
 use cityloom_city::city;
 use cityloom_shared::shared;
 use cityloom_street::street;
-use cityloom_sync::sync;
 
 pub mod restriction;

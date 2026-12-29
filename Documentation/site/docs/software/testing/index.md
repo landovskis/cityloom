@@ -17,7 +17,7 @@ the [Test inventory](test-inventory.md), and how the tests of each feature sprea
 [Quality attributes](quality-attributes.md), the paths of the editor's files are given by slice. A path that starts with
 a slice's folder (`street/…`) is in that slice's crate, `crates/cityloom_<slice>/src/<slice>/`; `shared/…` is in
 `crates/cityloom_shared/src/shared/`; `lib.rs`, the guards and `across/` are in `crates/cityloom_editor/src/`, except
-`shared/contrast.rs`, which is in `cityloom_shared`.
+`shared/contrast.rs`, which is in `cityloom_shared_model`.
 
 ## The levels at a glance
 
@@ -147,10 +147,10 @@ of the gap's issue.
     typed length that is not a number, the drag of a raised element or of a planting begun with none chosen, the
     path's step for a named stop, the comparison's lines for a piece added, removed or of another kind and for what
     else differs, and a scenario the browser cannot keep. Level: view-model. CLM-79.
-  - Junction (`junction/vm/text.rs`, `junction/vm/compare.rs`): what a screen reader is told of a stop in the bus lane
+  - Junction (`junction/draw/text.rs`, `junction/vm/compare.rs`): what a screen reader is told of a stop in the bus lane
     and of one on no entering lane, and the comparison's lines for a changed turbo layout, raised table or corner.
     Level: view-model. CLM-82.
-  - Map (`map/vm/mod.rs`, `reporting/vm/report.rs`): Shift+Enter in the search, an undo that the browser could keep only in
+  - Map (`map/vm/mod.rs`, `reporting/report.rs`): Shift+Enter in the search, an undo that the browser could keep only in
     part, and the report's lines for a changed class, for pieces added or removed, for other changes, and for the
     failing checks of a junction that cannot be drawn. Level: view-model. CLM-85.
   - Standards (`standards/vm.rs`): opening and closing a profile's form, closing the exported text, and the warning of

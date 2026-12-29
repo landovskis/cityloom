@@ -10,9 +10,12 @@ def _lib(slice, target = "lib"):
 def _listed(of, on):
     return {of: {on: "a reason"}}
 
+# The editor's crates with a model crate for the kernel and each slice.
+_EDITORS = EDITOR_CRATES + ["cityloom_{}_model".format(slice) for slice in ORDER + ["shared"]]
+
 def _of(slice, deps, depends = {}, dev_deps = []):
     """editor_faults of the crate `cityloom_<slice>`."""
-    return editor_faults("cityloom_" + slice, deps, dev_deps, depends = depends)
+    return editor_faults("cityloom_" + slice, deps, dev_deps, depends = depends, editors = _EDITORS)
 
 # Each way to write a dependency on a crate, as BUILD files and native.existing_rule give it.
 _SPELLINGS = [
@@ -83,6 +86,49 @@ def _unused_impl(ctx):
     # A library's own dependencies alone do not say that the crate's tests use none.
     asserts.equals(env, [], _of("place", [], _listed("place", "city")))
     return unittest.end(env)
+
+def _model_impl(ctx):
+    env = unittest.begin(ctx)
+    listed = _listed("junction", "street")
+
+    # A model crate is under every slice's, and any slice may use its own with no entry of DEPENDS.
+    asserts.equals(env, [], _of("street_model", [_lib("shared_model")]))
+    asserts.equals(env, [], _of("street", [_lib("street_model"), _lib("shared_model"), _lib("shared")]))
+    asserts.equals(env, [], _of("shared", [_lib("shared_model")]))
+
+    # Another slice's model is listed as the slice is.
+    asserts.equals(env, [], _of("junction_model", [_lib("street_model")], listed))
+    asserts.equals(env, [], _of("junction", [_lib("street_model")], listed))
+    asserts.equals(env, ["cityloom_junction: depends on cityloom_street_model, which DEPENDS does not list"], _of("junction", [_lib("street_model")]))
+    asserts.equals(env, ["cityloom_street_model: depends on cityloom_junction_model, which is not below it"], _of("street_model", [_lib("junction_model")]))
+    asserts.equals(env, ["cityloom_street: depends on cityloom_junction_model, which is not below it"], _of("street", [_lib("junction_model")]))
+
+    # A model crate uses model crates alone, and the kernel's uses no slice's.
+    for on in ["street", "shared"]:
+        asserts.equals(
+            env,
+            ["cityloom_street_model: depends on cityloom_{}, and a model crate depends only on model crates".format(on)],
+            _of("street_model", [_lib(on)]),
+        )
+    asserts.equals(env, ["cityloom_shared_model: depends on cityloom_sync_model, and depends on no slice"], _of("shared_model", [_lib("sync_model")]))
+
+    # A crate's tests need not use what its slice's other crate does.
+    asserts.equals(env, [], editor_faults("cityloom_street_model", [], [], depends = _listed("street", "sync"), editors = _EDITORS, unused = True))
+
+    # Nor need a slice with a model crate: the dependency may be that crate's alone.
+    split = editor_faults("cityloom_street", [_lib("street_model")], [], depends = _listed("street", "sync"), editors = _EDITORS, unused = True)
+    asserts.equals(env, [], split)
+
+    # No browser crate.
+    asserts.equals(
+        env,
+        ["cityloom_street_model:lib: depends on leptos, and a model crate names no browser crate"],
+        target_faults("lib", "cityloom_street_model", "cityloom_street_model", "crates", [], [], crates = ["serde", "leptos"]),
+    )
+    asserts.equals(env, [], target_faults("lib", "cityloom_street", "cityloom_street", "crates", [], [], crates = ["leptos"]))
+    return unittest.end(env)
+
+_model_test = unittest.make(_model_impl)
 
 def _root_impl(ctx):
     env = unittest.begin(ctx)
@@ -316,6 +362,7 @@ def slices_test_suite(name):
                 _reason_test,
                 _unused_test,
                 _root_test,
+                _model_test,
                 _shared_test,
                 _named_test,
                 _outsider_test,

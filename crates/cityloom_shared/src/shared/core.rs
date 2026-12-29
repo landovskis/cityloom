@@ -10,11 +10,7 @@ use leptos::prelude::*;
 
 use crate::shared::units::Units;
 
-/// A model a view-model presents a view of.
-pub trait Presents {
-    type View;
-    fn present(&self) -> Self::View;
-}
+pub use crate::shared::presents::Presents;
 
 pub struct Core<M: Presents> {
     model: RefCell<M>,

@@ -272,12 +272,15 @@ def crate_folder(path: str) -> str | None:
 
 
 def changed_crates(rules: dict, files: list[str]) -> list[str] | None:
-    """The crates to build for a change, without those that depend on them: none when the change is in no crate;
-    None for every crate, when beside a crate's file Rust reads one in no crate (MODULE.bazel, bazel/, web/)."""
+    """The crates to build for a change, without those that depend on them, but that a model crate brings the slice's
+    crate split from it, which holds tests of it: none when the change is in no crate; None for every crate, when beside a crate's file Rust reads one in no crate (MODULE.bazel, bazel/, web/)."""
     folders = {crate_folder(f) for f in files if rust_reads(rules, f)}
     if not folders - {None}:
         return []
-    return None if None in folders else sorted(folders)
+    if None in folders:
+        return None
+    split = {f.removesuffix("_model") for f in folders if f.endswith("_model")}
+    return sorted(folders | {f for f in split if (ROOT / "crates" / f / "BUILD.bazel").is_file()})
 
 
 def with_web(crates: list[str]) -> list[str]:

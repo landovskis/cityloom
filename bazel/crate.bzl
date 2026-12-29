@@ -19,7 +19,7 @@ _TEST_ONLY = [
     "src/atlas_contract.rs",
     "src/across/**/*.rs",
     # By path, not by name: cityloom_streetmodel_builder's progress/testing.rs is part of its library.
-    "src/street/view/iso/testing.rs",
+    "src/street/draw/iso/testing.rs",
     "src/testing.rs",
 ]
 
@@ -28,6 +28,7 @@ _TEST_ONLY = [
 _TESTING_FEATURE = [
     "src/shared/contrast.rs",
     "src/shared/testing.rs",
+    "src/shared/word_testing.rs",
     "src/sync/testing.rs",
     "src/street/model/fixtures.rs",
     "src/junction/model/fixtures.rs",
@@ -57,7 +58,7 @@ def _crate(name, crate_name, hub, deps, crate_features, crates, proc_macro_crate
     crate = _package_crate()
 
     # In this order: the slices' rules cannot read what target_faults refuses.
-    _check(target_faults(name, crate, crate_name, hub, crate_features, deps))
+    _check(target_faults(name, crate, crate_name, hub, crate_features, deps, crates = crates + proc_macro_crates))
     _check(editor_faults(crate, deps, []))
 
     return {

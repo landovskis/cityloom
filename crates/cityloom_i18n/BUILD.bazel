@@ -3,7 +3,7 @@ load("//bazel:crate.bzl", "cityloom_library", "cityloom_unit_test")
 # The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
 _WEB_CRATES = [
     "fluent-bundle",
-    "leptos",
+    "reactive_graph",
     "unic-langid",
 ]
 
@@ -24,6 +24,14 @@ cityloom_library(
     hub = "crates_web",
     crates = _WEB_CRATES,
     deps = ["//crates/cityloom_plugin:web"],
+)
+
+cityloom_library(
+    name = "server",
+    crate_name = "cityloom_i18n",
+    hub = "crates_server",
+    crates = _WEB_CRATES,
+    deps = ["//crates/cityloom_plugin:server"],
 )
 
 # `lib` with the `testing` feature, which opens `parity_problems`.

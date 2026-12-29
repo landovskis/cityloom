@@ -76,6 +76,18 @@ class ChangedCrates(unittest.TestCase):
             ci_changes.changed_crates(RULES, files), ["cityloom_street", "streets/cityloom_streetsmodel"]
         )
 
+    def test_a_model_crate_brings_the_slice_split_from_it(self) -> None:
+        # the slice's crate holds the tests of the model's words and view-models
+        files = ["crates/cityloom_street_model/src/street/i18n/en.ftl", "crates/cityloom_shared_model/src/lib.rs"]
+        self.assertEqual(
+            ci_changes.changed_crates(RULES, files),
+            ["cityloom_shared", "cityloom_shared_model", "cityloom_street", "cityloom_street_model"],
+        )
+
+    def test_a_crate_whose_name_only_ends_in_model_brings_no_other(self) -> None:
+        files = ["crates/streets/cityloom_streetsmodel/src/lib.rs"]
+        self.assertEqual(ci_changes.changed_crates(RULES, files), ["streets/cityloom_streetsmodel"])
+
     def test_a_file_outside_the_crates_beside_a_crate_means_every_crate(self) -> None:
         for path in ["MODULE.bazel", "bazel/crate.bzl", "web/map.html", "scripts/ci/bazel.sh"]:
             self.assertIsNone(ci_changes.changed_crates(RULES, ["crates/cityloom_street/src/lib.rs", path]), path)

@@ -9,7 +9,8 @@ slug: /architecture
 This page is the overview of how CityLoom's code fits together. The Architecture section of the sidebar will hold more
 pages beside it. A path that starts with a slice's folder (`street/…`) is in that slice's crate,
 `crates/cityloom_<slice>/src/<slice>/`; `shared/…` is in `crates/cityloom_shared/src/shared/`; `lib.rs`, the guards
-and `across/` are in `crates/cityloom_editor/src/`, except `shared/contrast.rs`, which is in `cityloom_shared`.
+and `across/` are in `crates/cityloom_editor/src/`, except `shared/contrast.rs`, which is in `cityloom_shared_model`. Where a slice has a model crate (see [Model crates](#model-crates)),
+its `model/`, `draw/` and `i18n/` are in `crates/cityloom_<slice>_model/src/<slice>/`.
 
 [C4 diagrams](c4.md) draw the whole system: its context, containers, components and deployment.
 
@@ -53,7 +54,7 @@ A slice may use another slice's `model`, the modules open to every slice (`city:
 
 To allow a new dependency, add an entry to the guard's `ALLOWED` table. An entry has a `by`, a `uses` and a `why`:
 
-- `by`: who may use it, a slice's folder, a file (`reporting/vm/report.rs`) or `*`, any slice;
+- `by`: who may use it, a slice's folder, a file (`reporting/report.rs`) or `*`, any slice;
 - `uses`: module paths of another slice, each covering what is under it (`*::model` is any slice's model);
 - `why`: the reason.
 
@@ -123,6 +124,17 @@ flowchart LR
   reporting --> map
 ```
 
+### Model crates
+
+The server builds the design review report, so what the report reads compiles without a browser. A slice it needs is
+split in two: `cityloom_<slice>_model` holds its model, its words and its pure renderers, and `cityloom_<slice>` its
+view-model and views, re-exporting the model crate's modules under the same paths. `cityloom_shared`, `sync`,
+`standards`, `street`, `junction`, `city`, `restriction`, `map` and `reporting` have one. A model crate names no Leptos,
+no `web_sys` and no other browser crate (`bazel/slices.bzl` refuses the dependency), and depends on no slice's view
+crate. Its `draw/` folder holds renderers: they use the model and `shared`, and the model does not use them.
+`cityloom_reporting_model` builds a report from the documents a browser keeps (`reporting/from_documents.rs`); a test
+holds it to the report the map gives.
+
 ### Plugins
 
 A plugin is a feature the core is not to know by name. Each declares a `Plugin` (from `cityloom_plugin`: its id, kind,
@@ -175,8 +187,8 @@ reason.
 The other slices keep their files side by side at their root: `model.rs`, `vm.rs`, `view.rs`, `text.rs`, `tests.rs`
 and `i18n/`, as each needs. The shell keeps its `vm.rs`, its Leptos views and `tests.rs` side by side.
 
-Drawing is done by pure functions that return SVG strings, set with `inner_html` (`street/view/iso/`,
-`junction/view/iso/`, and `map/view/svg.rs` for the About page's city only). Pointer and keyboard logic are pure state
+Drawing is done by pure functions that return SVG strings, set with `inner_html` (`street/draw/iso/`,
+`junction/draw/iso/`, and `map/view/svg.rs` for the About page's city only). Pointer and keyboard logic are pure state
 machines with tests. The map page is the exception: it draws with MapLibre and no SVG.
 
 ## Pages and entry points

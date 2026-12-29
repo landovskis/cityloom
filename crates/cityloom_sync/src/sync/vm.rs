@@ -81,6 +81,20 @@ pub struct SyncVm {
     queued: RefCell<Vec<Waiter>>,
 }
 
+impl hub::Syncs for SyncVm {
+    fn enable(self: Rc<Self>, user: &str, done: Box<dyn FnOnce(Report)>) {
+        SyncVm::enable(&self, user, done);
+    }
+
+    fn disable(&self) {
+        SyncVm::disable(self);
+    }
+
+    fn stop(&self) {
+        SyncVm::stop(self);
+    }
+}
+
 impl SyncVm {
     /// `ports.storage` is the ROOT storage, never a project's (`ScopedStorage`): the sync carries every project, and
     /// `sync::local` finds each record's project from its wire key. Given a project's storage it refuses, in a release
@@ -115,7 +129,8 @@ impl SyncVm {
                 vm.touch();
             }
         });
-        hub::install(&vm);
+        let installed: Rc<dyn hub::Syncs> = vm.clone();
+        hub::install(&installed);
         vm
     }
 

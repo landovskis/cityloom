@@ -15,9 +15,10 @@
 //! higher one, whatever `ALLOWED` says.
 //!
 //! The layer rules: in the slices of `layout_guard::LAYERED`, the model uses neither the view-model nor the view of its
-//! slice, and the view-model does not use the view; neither takes the slice whole (`use crate::junction`, its glob), which
+//! slice, its renderers (`draw/`) use neither either, the model does not use the renderers, and the view-model does not use
+//! the view; none takes the slice whole (`use crate::junction`, its glob), which
 //! would open them. The library rules, in every slice: the model names neither Leptos nor the browser's crates, whether in
-//! a path, an import or an attribute, nor a crate of the same family (`gloo_timers`); the view-model may name Leptos, but
+//! a path, an import or an attribute, nor a crate of the same family (`gloo_timers`), and nor do the renderers; the view-model may name Leptos, but
 //! neither the browser's crates, even through Leptos, nor Leptos's `document()` and `window()`. The slice's `model.rs` and
 //! what is under its `model/` are the model, `vm.rs` and what is under `vm/` the view-model; no other file is held to these
 //! rules. `EXCEPTIONS` lets a break pass, with the reason; an entry no break matches fails, and so does a blank reason.
@@ -137,6 +138,7 @@ const BROWSER_CALLS: &[&str] = &["document", "window"];
 
 /// The layers, as a break names them.
 const MODEL: &str = "model";
+const DRAW: &str = "draw";
 const VIEW_MODEL: &str = "view-model";
 
 /// What some code may use of another slice, or a layer against its rules.
@@ -225,7 +227,25 @@ const ALLOWED: &[Entry] = &[
         uses: &["place::end_loading", "place::reword_loading"],
         why: "The map page's loader is the place slice's, kept up since the roads were got: the map takes it down once it has drawn the streets, and words it again on a switch of language meanwhile.",
     },
-    Entry { by: &["reporting"], uses: &["street::drawing", "junction::figure"], why: "The report draws the figures of the streets and the junctions." },
+    Entry {
+        by: &["reporting"],
+        uses: &["street::draw::figure", "junction::draw::figure"],
+        why: "The report draws the figures of the streets and the junctions.",
+    },
+    Entry {
+        by: &["reporting/from_documents.rs"],
+        uses: &[
+            "standards::store",
+            "standards::per_project",
+            "city::RESOURCES",
+            "junction::RESOURCES",
+            "map::RESOURCES",
+            "restriction::RESOURCES",
+            "standards::RESOURCES",
+            "street::RESOURCES",
+        ],
+        why: "A report built from stored documents has no page to hand it the profile in force or the words, and checks the profile can be read.",
+    },
     Entry {
         by: &["project/vm.rs", "project/text.rs"],
         uses: &["place::gazetteer"],
@@ -391,7 +411,7 @@ fn break_by(reading: &Reading) -> Option<Break> {
     let layer = layer(&reading.file)?;
     let breaks = match reading.kind {
         Kind::Crate | Kind::Visibility => breaks_layer(layer, reading),
-        Kind::Library => layer == MODEL || reaches_browser(&reading.path),
+        Kind::Library => layer != VIEW_MODEL || reaches_browser(&reading.path),
         Kind::Call => layer == VIEW_MODEL,
     };
     breaks.then(|| Break { used: reading.used(reading.path.join("::")), layer })
@@ -406,7 +426,7 @@ fn breaks_layer(layer: &str, reading: &Reading) -> bool {
     }
     match rest {
         [] => reading.kind != Kind::Visibility,
-        [next, ..] => next == "*" || next == "view" || next == "vm" && layer == MODEL,
+        [next, ..] => next == "*" || next == "view" || next == "vm" && layer != VIEW_MODEL || next == "draw" && layer == MODEL,
     }
 }
 
@@ -720,6 +740,8 @@ fn layer(file: &str) -> Option<&'static str> {
     match rest.split('/').next()? {
         "model" | "model.rs" => Some(MODEL),
         "vm" | "vm.rs" => Some(VIEW_MODEL),
+        // a folder only: `restriction/draw.rs` is a view
+        "draw" if rest.contains('/') => Some(DRAW),
         _ => None,
     }
 }
@@ -860,7 +882,7 @@ fn names_another_variable(argument: &TokenTree) -> bool {
 }
 
 /// What is wrong with the crates' roots in `sources`. A root's paths are its own business, so every root but the
-/// editor's holds only `mod` and `use`; and no root, the editor's included, gives a crate another name by
+/// editor's holds only `mod` and `use` (a model crate's may declare a module inline, holding the same); and no root, the editor's included, gives a crate another name by
 /// `extern crate .. as`. A line with both faults has the second's message.
 fn root_faults(sources: &Sources) -> Vec<String> {
     let mut found = Vec::new();
@@ -868,7 +890,8 @@ fn root_faults(sources: &Sources) -> Vec<String> {
         let stream = TokenStream::from_str(&sources[file]).unwrap_or_else(|e| panic!("{} does not lex: {e}", guard_sources::path(file)));
         let mut faults = BTreeMap::new();
         if file != EDITOR_ROOT {
-            faults.extend(other_items(stream.clone()).into_iter().map(|line| (line, "holds more than `mod` and `use`, which this root may not")));
+            let inline = file.ends_with("_model/lib.rs");
+            faults.extend(other_items(stream.clone(), inline).into_iter().map(|line| (line, "holds more than `mod` and `use`, which this root may not")));
         }
         let mut renamed = Vec::new();
         renamed_crates(stream, &mut renamed);
@@ -895,8 +918,9 @@ fn renamed_crates(stream: TokenStream, lines: &mut Vec<usize>) {
     }
 }
 
-/// The line of each item of `stream` that is neither a `use` nor a `mod` whose body is another file.
-fn other_items(stream: TokenStream) -> Vec<usize> {
+/// The line of each item of `stream` that is neither a `use` nor a `mod` whose body is another file, nor, where
+/// `inline`, a `mod` whose braces hold only such items.
+fn other_items(stream: TokenStream, inline: bool) -> Vec<usize> {
     let t: Vec<TokenTree> = stream.into_iter().collect();
     let mut lines = Vec::new();
     let mut i = 0;
@@ -909,7 +933,10 @@ fn other_items(stream: TokenStream) -> Vec<usize> {
         let at = after_visibility(&t, i);
         let Some(word) = t.get(at) else { break };
         let module = is_word(word, "mod") && t.get(at + 2).is_some_and(|x| is_punct(x, ';'));
-        if !module && !is_word(word, "use") {
+        let body = if inline && is_word(word, "mod") { t.get(at + 2).and_then(braced) } else { None };
+        if let Some(body) = body {
+            lines.extend(other_items(body.stream(), inline));
+        } else if !module && !is_word(word, "use") {
             lines.push(word.span().start().line);
         }
         // An item ends at its `;` or, but for a `use`, at its braces, with the `;` some have after them.
@@ -926,6 +953,32 @@ mod tests {
 
     fn tree(files: &[(&str, &str)]) -> Sources {
         files.iter().map(|(path, text)| (path.to_string(), text.to_string())).collect()
+    }
+
+    /// A model crate declares its slice inline, so that its files do not take the paths of the slice's own crate.
+    #[test]
+    fn a_model_crate_s_root_may_declare_its_modules_inline() {
+        let root = "pub mod street {\n    pub mod model;\n    pub use cityloom_sync_model::sync;\n}\n";
+        assert_eq!(root_faults(&tree(&[("cityloom_street_model/lib.rs", root)])), Vec::<String>::new());
+        let logic = "pub mod street {\n    pub fn open() {}\n}\n";
+        let found = root_faults(&tree(&[("cityloom_street_model/lib.rs", logic)]));
+        assert_eq!(found, ["src/cityloom_street_model/lib.rs:2: holds more than `mod` and `use`, which this root may not"]);
+        // No other crate's may.
+        assert_eq!(root_faults(&tree(&[("cityloom_street/lib.rs", root)])).len(), 1);
+    }
+
+    /// Both crates of a split slice are read: the model's inline declaration does not hide the slice's `mod.rs`.
+    #[test]
+    fn both_crates_of_a_split_slice_are_read() {
+        let sources = tree(&[
+            ("cityloom_editor/lib.rs", ""),
+            ("cityloom_junction_model/lib.rs", "pub mod junction {\n    pub mod model;\n}\n"),
+            ("cityloom_junction/lib.rs", "pub mod junction;\n"),
+            ("junction/mod.rs", "fn f() { crate::reporting::vm::open(); }\n"),
+            ("junction/model/mod.rs", "fn f() { crate::map::model::open(); }\n"),
+        ]);
+        let used: Vec<String> = upward(&sources).into_iter().map(|u| u.path).collect();
+        assert_eq!(used, ["reporting::vm::open", "map::model::open"]);
     }
 
     /// The line and path of each use in `junction/mod.rs` holding `code`.
@@ -1190,7 +1243,7 @@ mod tests {
     #[test]
     fn a_message_names_the_real_path_of_its_file() {
         let messages = ["src/shared/units.rs:3: uses x".to_string(), "src/none/such.rs:1: uses y".to_string(), "ALLOWED: nothing".to_string()];
-        assert_eq!(located(&messages), "crates/cityloom_shared/src/shared/units.rs:3: uses x\nsrc/none/such.rs:1: uses y\nALLOWED: nothing");
+        assert_eq!(located(&messages), "crates/cityloom_shared_model/src/shared/units.rs:3: uses x\nsrc/none/such.rs:1: uses y\nALLOWED: nothing");
     }
 
     #[test]
@@ -1409,7 +1462,7 @@ mod tests {
                 ("share/model.rs", "archive::model::read_edits"),
                 ("junction/model/mod.rs", "street::model::Street"),
                 ("street/view/notes_tray.rs", "shell::tray::Tray"),
-                ("reporting/vm/report.rs", "street::drawing"),
+                ("reporting/report.rs", "street::draw::figure"),
                 ("project/in_shell.rs", "shell::ports::OpenProject"),
                 ("city/records.rs", "sync::source::RecordSource"),
             ],
@@ -1500,8 +1553,8 @@ mod tests {
     /// the declaration of `file` where it is deeper than its layer's own file.
     fn sample(file: &str, code: &str) -> Sources {
         let (slice, rest) = file.split_once('/').unwrap();
-        let mut files = tree(&[("lib.rs", &format!("mod {slice};")), (&format!("{slice}/mod.rs"), "mod model;\nmod vm;\nmod view;\n")]);
-        for layer in ["model", "vm", "view"] {
+        let mut files = tree(&[("lib.rs", &format!("mod {slice};")), (&format!("{slice}/mod.rs"), "mod model;\nmod draw;\nmod vm;\nmod view;\n")]);
+        for layer in ["model", "draw", "vm", "view"] {
             let deeper = rest.strip_prefix(&format!("{layer}/")).and_then(|name| name.strip_suffix(".rs")).filter(|name| *name != "mod");
             let own = if rest == format!("{layer}.rs") { file.to_string() } else { format!("{slice}/{layer}/mod.rs") };
             files.insert(own, deeper.map(|name| format!("mod {name};")).unwrap_or_default());
@@ -1522,7 +1575,11 @@ mod tests {
         let fill = |text: &str| text.replace("SLICE", slice).replace("LAYER", layer);
         let file = fill(file);
         let code: String = lines.iter().map(|(text, _)| fill(text) + "\n").collect();
-        let side = if file.split('/').nth(1).unwrap().starts_with("model") { "model" } else { "view-model" };
+        let side = match file.split('/').nth(1).unwrap() {
+            "draw" => "draw",
+            folder if folder.starts_with("model") => "model",
+            _ => "view-model",
+        };
         let mut expected = Vec::new();
         for (i, (_, paths)) in lines.iter().enumerate() {
             expected.extend(paths.iter().map(|path| Break { used: used(&file, i + 1, &fill(path)), layer: side }));
@@ -1548,6 +1605,29 @@ mod tests {
                 breaks_as("SLICE/model/rules.rs", FROM_BELOW, slice, layer);
             }
         }
+    }
+
+    #[test]
+    fn a_model_that_uses_its_renderers_breaks_a_rule() {
+        for slice in LAYERED_SLICES {
+            breaks_as("SLICE/model/mod.rs", FROM_THE_TOP, slice, "draw");
+        }
+    }
+
+    #[test]
+    fn a_renderer_that_uses_its_view_model_or_view_breaks_a_rule() {
+        for slice in LAYERED_SLICES {
+            for layer in ["vm", "view"] {
+                breaks_as("SLICE/draw/mod.rs", FROM_THE_TOP, slice, layer);
+                breaks_as("SLICE/draw/figure.rs", FROM_BELOW, slice, layer);
+            }
+        }
+    }
+
+    #[test]
+    fn a_renderer_that_names_leptos_or_the_browser_breaks_a_rule() {
+        breaks("street/draw/figure.rs", &[("use leptos::prelude::*;", &["leptos::prelude::*"]), ("use web_sys::Element;", &["web_sys::Element"])]);
+        breaks("street/draw/figure.rs", &[("use crate::street::model::Street;", &[])]);
     }
 
     #[test]
@@ -1652,8 +1732,8 @@ mod tests {
     fn the_report_may_draw_other_slices_figures_but_not_use_their_views() {
         holds(
             ALLOWED,
-            &[("reporting/vm/report.rs", "map::view::details"), ("reporting/vm/report.rs", "map::vm::MapVm")],
-            &[("reporting/vm/report.rs", "street::drawing"), ("reporting/vm/report.rs", "junction::figure")],
+            &[("reporting/report.rs", "map::view::details"), ("reporting/report.rs", "map::vm::MapVm")],
+            &[("reporting/report.rs", "street::draw::figure"), ("reporting/report.rs", "junction::draw::figure")],
         );
     }
 

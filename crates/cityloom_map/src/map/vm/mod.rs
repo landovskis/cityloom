@@ -25,7 +25,7 @@ use crate::map::model::editable;
 use crate::map::model::network::{
     self, Check, NetworkFinding, NetworkReport, Place, PlaceKind, RouteCoverage, RouteRead, RouteStops, Severity, StopTally, stop_line,
 };
-use crate::map::model::report_input::{AreaStreet, ReportInput};
+use crate::map::model::report_input::{AreaStreet, ReportInput, area_streets};
 use crate::map::model::tools::Tools;
 use crate::map::model::transit::MapStreet;
 use crate::map::vm::areas::AreasVm;
@@ -34,7 +34,7 @@ use crate::map::vm::camera::Insets;
 use crate::map::vm::camera::{Camera, World};
 use crate::map::vm::selection::SelectionVm;
 use crate::restriction::draw::Draw;
-use crate::restriction::model::{Restriction, conflicts, speed_unknown};
+use crate::restriction::model::Restriction;
 use crate::shared::catalogue::kind_key;
 use crate::shared::core::{Core, Presents};
 use crate::shared::i18n::{Args, I18n, Locale};
@@ -2061,27 +2061,13 @@ impl MapVm {
     fn findings_in(&self, v: &CityView, list: &[Restriction]) -> Vec<AreaStreet> {
         let Some(p) = self.projection() else { return Vec::new() };
         let project = self.project();
-        let mut found = Vec::new();
-        for r in list {
-            for e in v.edges.iter().filter(|e| r.holds(&e.shape_mm, &p)) {
-                #[cfg(test)]
-                self.editors_read.set(self.editors_read.get() + 1);
-                let Some(street) = self.core.read(|m| m.city.street_editor(e.uid, m.region).map(|e| e.snapshot())) else { continue };
-                let conflicts = conflicts(r.rule, &street);
-                let speed_unknown = speed_unknown(r.rule, &street);
-                let name = street_note(e.called.clone(), e.ends.clone());
-                found.push(AreaStreet {
-                    area: r.id.clone(),
-                    uid: e.uid,
-                    href: street_href(e.uid, project.as_deref(), self.read_only()),
-                    name,
-                    rule: r.rule,
-                    conflicts,
-                    speed_unknown,
-                });
-            }
-        }
-        found
+        let link = |uid| {
+            // Counted so that a test sees the streets are read once for a view and its areas.
+            #[cfg(test)]
+            self.editors_read.set(self.editors_read.get() + 1);
+            street_href(uid, project.as_deref(), self.read_only())
+        };
+        self.core.read(|m| list.iter().flat_map(|r| area_streets(&m.city, v, &p, r, m.region, &link)).collect())
     }
 
     /// Every street inside an area, for a view: found again when the city or the areas change.
