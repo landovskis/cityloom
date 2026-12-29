@@ -87,7 +87,7 @@ pub struct Chosen {
     /// The person's own name for it, or the message naming a shipped one.
     pub name: Arg,
     pub standards: Standards,
-    /// Its id in `shipped::SHIPPED`, for one that comes with CityLoom.
+    /// Its id in `shipped::all`, for one that comes with CityLoom.
     pub shipped: Option<&'static str>,
 }
 
@@ -433,7 +433,7 @@ mod tests {
     fn a_shipped_profile_is_chosen_as_an_own_one_and_puts_its_figures_in_force() {
         use crate::shared::catalogue::kind_index;
         use crate::shared::said::Arg;
-        use crate::standards::shipped::QUEBEC_MTQ;
+        use crate::standards::shipped::testing::QUEBEC_MTQ;
         let _r = tidy();
         let (s, storage) = store();
         assert!(s.list().is_empty(), "a shipped profile is not one of the browser's");
@@ -456,7 +456,7 @@ mod tests {
 
     #[test]
     fn a_shipped_profile_is_never_changed_renamed_or_removed() {
-        use crate::standards::shipped::QUEBEC_MTQ;
+        use crate::standards::shipped::testing::QUEBEC_MTQ;
         let _r = tidy();
         let (s, _) = store();
         assert_eq!(s.update(QUEBEC_MTQ, Standards::default()), Err(Refusal::Shipped));
@@ -467,7 +467,7 @@ mod tests {
 
     #[test]
     fn copying_a_profile_makes_an_own_one_with_its_figures_that_can_then_be_changed() {
-        use crate::standards::shipped::{QUEBEC_MTQ, shipped};
+        use crate::standards::shipped::{shipped, testing::QUEBEC_MTQ};
         let _r = tidy();
         let (s, _) = store();
         let id = s.copy(QUEBEC_MTQ, "Québec, adapted").unwrap();

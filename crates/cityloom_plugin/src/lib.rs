@@ -32,6 +32,9 @@ pub enum PluginKind {
     /// A plugin of an output plugin, the one of this id: it may use what an output plugin may and its host, and only
     /// `cityloom_editor` may use it.
     Extension(&'static str),
+    /// A design standard: figures the standards slice lists. It may use the core and no plugin, and only
+    /// `cityloom_editor` may use it.
+    Standard,
 }
 
 impl PluginKind {
@@ -41,6 +44,7 @@ impl PluginKind {
             PluginKind::Travel(category) => category.id(),
             PluginKind::Output => "output",
             PluginKind::Extension(_) => "extension",
+            PluginKind::Standard => "standard",
         }
     }
 
@@ -106,8 +110,8 @@ mod tests {
 
     #[test]
     fn a_kind_is_named_as_the_build_names_it() {
-        let ids = [PluginKind::Travel(Category::Streets), PluginKind::Output].map(PluginKind::id);
-        assert_eq!(ids, ["streets", "output"]);
+        let ids = [PluginKind::Travel(Category::Streets), PluginKind::Output, PluginKind::Standard].map(PluginKind::id);
+        assert_eq!(ids, ["streets", "output", "standard"]);
     }
 
     #[test]

@@ -441,13 +441,13 @@ Un profil de normes remplace les seuils intégrés que lisent les vérifications
 - Tests Rust : 36 (modèle 23, composant 13)
 - Tests Playwright : 7 (niveau de l’interface)
 
-| Fichier de test ou spécification                         | Palier                | Tests |
-| -------------------------------------------------------- | --------------------- | ----: |
-| `crates/cityloom_standards_model/src/standards/model.rs` | Modèle                |    10 |
-| `crates/cityloom_standards_model/src/standards/store.rs` | Modèle                |    12 |
-| `crates/cityloom_standards/src/standards/tests.rs`       | Composant             |    13 |
-| `crates/cityloom_standards/src/standards/view.rs`        | Modèle                |     1 |
-| `tests/e2e/tests/standards.spec.ts`                      | Niveau de l’interface |     7 |
+| Fichier de test ou spécification                                   | Palier                | Tests |
+| ------------------------------------------------------------------ | --------------------- | ----: |
+| `crates/standards/cityloom_standards_model/src/standards/model.rs` | Modèle                |    10 |
+| `crates/standards/cityloom_standards_model/src/standards/store.rs` | Modèle                |    12 |
+| `crates/standards/cityloom_standards/src/standards/tests.rs`       | Composant             |    13 |
+| `crates/standards/cityloom_standards/src/standards/view.rs`        | Modèle                |     1 |
+| `tests/e2e/tests/standards.spec.ts`                                | Niveau de l’interface |     7 |
 
 ### `junction.layout`
 

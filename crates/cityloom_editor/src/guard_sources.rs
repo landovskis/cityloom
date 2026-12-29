@@ -16,6 +16,8 @@ pub const CRATES: &[&str] = &[
     "cityloom_sync_model",
     "cityloom_standards",
     "cityloom_standards_model",
+    "cityloom_standard_qc_mtq",
+    "cityloom_standard_qc_mtl",
     "cityloom_shell",
     "cityloom_street",
     "cityloom_street_model",
@@ -52,6 +54,16 @@ pub fn crates_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
 }
 
+/// The folder of the crate `krate` under `dir`: `dir/krate`, or that of a group of crates (`crates/standards/`).
+pub(crate) fn crate_dir(dir: &Path, krate: &str) -> PathBuf {
+    let direct = dir.join(krate);
+    if direct.is_dir() {
+        return direct;
+    }
+    let groups = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|entry| entry.path().join(krate));
+    groups.into_iter().find(|folder| folder.is_dir()).unwrap_or(direct)
+}
+
 /// Every `.rs` file of every editor crate.
 pub fn sources() -> Sources {
     read(&crates_dir(), CRATES)
@@ -62,7 +74,7 @@ pub(crate) fn read(dir: &Path, crates: &[&str]) -> Sources {
     let mut out = Sources::new();
     let mut held_by = BTreeMap::new();
     for &krate in crates {
-        let src = dir.join(krate).join("src");
+        let src = crate_dir(dir, krate).join("src");
         assert!(src.join("lib.rs").is_file(), "{} has no lib.rs", src.display());
         let mut files = Sources::new();
         add(&src, "", &mut files);
@@ -101,9 +113,10 @@ pub fn path(key: &str) -> String {
 pub(crate) fn path_in(dir: &Path, crates: &[&str], key: &str) -> String {
     let (krate, rest) = match key.split_once('/') {
         Some((krate, rest)) if crates.contains(&krate) => (Some(krate), rest),
-        _ => (crates.iter().copied().find(|krate| dir.join(krate).join("src").join(key).exists()), key),
+        _ => (crates.iter().copied().find(|krate| crate_dir(dir, krate).join("src").join(key).exists()), key),
     };
-    krate.map_or_else(|| format!("src/{key}"), |krate| format!("crates/{krate}/src/{rest}"))
+    let from_crates = |krate: &str| crate_dir(dir, krate).strip_prefix(dir).map_or_else(|_| krate.to_string(), |folder| folder.display().to_string());
+    krate.map_or_else(|| format!("src/{key}"), |krate| format!("crates/{}/src/{rest}", from_crates(krate)))
 }
 
 /// The folder of `slice` in each editor crate that has one, for a guard that looks at the folder itself.
@@ -113,7 +126,7 @@ pub fn slice_dirs(slice: &str) -> Vec<PathBuf> {
 
 /// `slice_dirs`, of `crates` under `dir`.
 pub(crate) fn slice_dirs_in(dir: &Path, crates: &[&str], slice: &str) -> Vec<PathBuf> {
-    crates.iter().map(|krate| dir.join(krate).join("src").join(slice)).filter(|folder| folder.is_dir()).collect()
+    crates.iter().map(|krate| crate_dir(dir, krate).join("src").join(slice)).filter(|folder| folder.is_dir()).collect()
 }
 
 #[cfg(test)]

@@ -1049,7 +1049,7 @@ enum SlotMut<'a> {
 }
 
 /// The profile in force: its name, its figures, and, for one that comes with CityLoom, its id in
-/// `shipped::SHIPPED`.
+/// `shipped::all`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Active {
     /// The person's own name for it (`Arg::Text`), or the message naming a shipped one (`Arg::Msg`).

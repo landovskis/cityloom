@@ -772,7 +772,7 @@ fn the_groups_and_new_figures_are_worded_in_french() {
 
 #[test]
 fn a_profile_that_comes_with_cityloom_is_listed_apart_and_chosen_as_an_own_one() {
-    use super::shipped::QUEBEC_MTQ;
+    use super::shipped::testing::QUEBEC_MTQ;
     let t = setup();
     assert!(t.vm.rows().is_empty(), "the browser's own list stays empty");
     let shipped = t.vm.shipped_rows();
@@ -788,7 +788,7 @@ fn a_profile_that_comes_with_cityloom_is_listed_apart_and_chosen_as_an_own_one()
 
 #[test]
 fn copying_a_profile_that_comes_with_cityloom_makes_an_own_one_and_opens_it_to_edit() {
-    use super::shipped::{QUEBEC_MTQ, shipped};
+    use super::shipped::{shipped, testing::QUEBEC_MTQ};
     let t = setup();
     assert!(t.vm.copy(QUEBEC_MTQ));
     let rows = t.vm.rows();
@@ -808,7 +808,7 @@ fn copying_a_profile_that_comes_with_cityloom_makes_an_own_one_and_opens_it_to_e
 #[test]
 fn a_copy_is_named_in_the_pages_language() {
     let t = setup_in(Locale::FrCa, Units::Metres);
-    assert!(t.vm.copy(super::shipped::QUEBEC_MTQ));
+    assert!(t.vm.copy(super::shipped::testing::QUEBEC_MTQ));
     assert_eq!(t.vm.rows()[0].name, "Québec (MTQ) (copie)");
     assert_eq!(t.said.take(), vec!["Profil «\u{a0}Québec (MTQ)\u{a0}» copié dans le profil «\u{a0}Québec (MTQ) (copie)\u{a0}».".to_string()]);
 }
@@ -831,7 +831,7 @@ fn the_section_lists_the_shipped_profiles_with_copy_only_and_offers_them_in_the_
 fn under_a_shipped_profile_a_widths_note_names_where_its_narrowest_was_checked() {
     use crate::shared::catalogue::kind_index;
     let t = setup();
-    assert!(t.vm.select(Some(super::shipped::QUEBEC_MTQ)));
+    assert!(t.vm.select(Some(super::shipped::testing::QUEBEC_MTQ)));
     let note = |locale, kind: &str| {
         let i18n = crate::shared::testing::i18n_for(locale);
         let said = model::note_width(kind_index(kind).unwrap()).unwrap();
@@ -874,7 +874,7 @@ fn a_copy_of_a_long_name_is_cut_so_that_its_suffix_fits() {
 fn a_copy_asks_once_for_the_focus_to_go_to_its_form() {
     let t = setup();
     assert!(!t.vm.take_form_focus());
-    assert!(t.vm.copy(super::shipped::QUEBEC_MTQ));
+    assert!(t.vm.copy(super::shipped::testing::QUEBEC_MTQ));
     assert!(t.vm.take_form_focus(), "the form the copy opened takes the focus");
     assert!(!t.vm.take_form_focus(), "once");
 }

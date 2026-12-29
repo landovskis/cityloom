@@ -32,7 +32,7 @@ pub const VERSION: u32 = 3;
 pub enum Kept {
     /// The built-in figures, chosen.
     Builtin,
-    /// A profile that comes with CityLoom, by its id (`shipped::SHIPPED`). A build that does not know the id reads the
+    /// A profile that comes with CityLoom, by its id (`shipped::all`). A build that does not know the id reads the
     /// built-in figures.
     Shipped(String),
     /// A copy of one of the person's own profiles.

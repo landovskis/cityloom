@@ -154,7 +154,6 @@ standards-said-widths = Set the widths of a { $kind }.
 standards-said-widths-reset = The widths of a { $kind } are the built-in ones again.
 
 # The profiles that come with CityLoom (CLM-112). A profile's name is a proper name, the same in both languages.
-standards-profile-qc-mtq = Québec (MTQ)
 standards-shipped-label = Profiles that come with CityLoom
 standards-shipped-intro = CityLoom keeps these up to date. To change a figure, copy one into a profile of your own.
 standards-shipped-badge = Comes with CityLoom

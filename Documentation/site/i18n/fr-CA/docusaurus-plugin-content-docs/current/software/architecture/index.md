@@ -41,6 +41,8 @@ code va dans la tranche qui possède la fonctionnalité.
 | `across/`                | Des tests seulement : ceux d’une tranche basse qui ont besoin d’une tranche plus haute ou de ce que `lib.rs` assemble.                                                                                                                                                                                                                                                                 |
 | `shell/`                 | Ce que partagent toutes les pages : le menu des réglages, les panneaux des détails et des notes, le changement de langue, le menu Se connecter (`session.rs`), le menu Partager de l’en-tête (`share.rs`) et la transformation de la copie d’un aménagement partagé en projet de la personne.                                                                                          |
 | `standards/`             | Les profils de normes : des seuils locaux que les vérifications des pages de rue, de jonction et de carte, et le rapport, lisent à la place des seuils de base.                                                                                                                                                                                                                        |
+| `standard_qc_mtq/`       | Un module d’extension de norme : la norme de conception du Québec (MTQ).                                                                                                                                                                                                                                                                                                               |
+| `standard_qc_mtl/`       | Un module d’extension de norme : la norme de conception de Montréal.                                                                                                                                                                                                                                                                                                                   |
 | `street/`                | L’éditeur de rue, et sa moitié de la page de comparaison.                                                                                                                                                                                                                                                                                                                              |
 | `sync/`                  | Conserve le travail d’une personne connectée sur le serveur, quand elle l’a choisi, et le fusionne entre ses appareils.                                                                                                                                                                                                                                                                |
 | `timeline/`              | Les jalons d’un projet et leur page, `timeline.html`.                                                                                                                                                                                                                                                                                                                                  |
@@ -85,7 +87,7 @@ Chaque tranche est une caisse, `cityloom_<tranche>`, dont le code est dans `crat
 toutes : elle seule construit le module WebAssembly de l’éditeur, et elle contient `lib.rs`, les gardes, les tests de
 `across/` et la version du produit. `EDITOR_CRATES`, dans `bazel/slices.bzl`, nomme ces caisses.
 
-Les tranches ont un ordre, et une caisse ne dépend que de celles qui la précèdent : `sync`, `standards`, `shell`,
+Les tranches ont un ordre, et une caisse ne dépend que de celles qui la précèdent : `sync`, `standards`, `standard_qc_mtq`, `standard_qc_mtl`, `shell`,
 `street`, `junction`, `cycling`, `city`, `restriction`, `timeline`, `place`, `transit`, `project`, `archive`, `share`,
 `account`, `map`, `presentation`, `presentation_junction`, `presentation_screen`, `presentation_street`, `reporting`.
 
@@ -110,6 +112,8 @@ découle d’autres dépendances n’est pas tracée, et chacune peut aussi dép
 ```mermaid
 flowchart LR
   standards --> sync
+  standard_qc_mtq --> standards
+  standard_qc_mtl --> standards
   shell --> sync
   street --> shell
   street --> standards
@@ -152,15 +156,16 @@ Un module d’extension est une fonctionnalité que le noyau n’a pas à conna�
 de carte, la déclaration nomme aussi les objectifs et les vérifications du réseau qu’elle prend, ainsi que le message du
 titre de sa fenêtre.
 
-Il y a trois sortes de modules :
+Il y a quatre sortes de modules :
 
 | Sorte       | Modules                                                               | Peut dépendre de                                             |
 | ----------- | --------------------------------------------------------------------- | ------------------------------------------------------------ |
 | Déplacement | `street` et `junction` (**streets**, rues), `transit`, `cycling`      | le noyau et les modules de sa propre catégorie               |
 | Sortie      | `presentation`, `reporting`                                           | le noyau et tout module de déplacement                       |
 | Extension   | `presentation_street`, `presentation_junction`, `presentation_screen` | ce dont son hôte peut dépendre, et son hôte, la présentation |
+| Norme       | `standard_qc_mtq`, `standard_qc_mtl`                                  | le noyau                                                     |
 
-`bazel/slices.bzl` tient les règles. Seul `cityloom_editor` dépend d’une extension, son hôte compris, ou d’un module de
+`bazel/slices.bzl` tient les règles. Seul `cityloom_editor` dépend d’un module de norme, d’une extension, son hôte compris, ou d’un module de
 sortie (à part ses extensions), et une caisse qui n’est pas un module d’extension, le noyau, ne dépend d’aucun. Le noyau
 ne respecte pas encore cette dernière règle pour les modules de déplacement : `CORE_STILL_USES` énumère les paires qui
 restent à retirer, et cette liste ne fait que diminuer.
@@ -171,6 +176,11 @@ au rapport ce qu’elle a calculé (`map::model::report_input`) et affiche le pa
 `project::model::TravellingDocument`. La présentation a deux ports à elle, que ses extensions implémentent : l’étape
 (`presentation::step::StepKind` : ce que montre une sorte de lieu) et le format (`presentation::format::Format` : la façon
 dont la présentation est livrée).
+
+Un module de norme est une norme de conception : un `standards::shipped::Shipped` avec les valeurs qu’elle établit à la
+place des valeurs intégrées, chacune avec l’endroit où elle a été vérifiée, les provinces où un nouveau projet commence
+avec elle, et son nom. La tranche `standards` n’en contient aucune : `cityloom_editor` les enregistre au chargement du
+module. Les valeurs intégrées ne sont pas une norme et restent dans la tranche.
 
 ## Couches dans une tranche
 

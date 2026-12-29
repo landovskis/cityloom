@@ -876,6 +876,7 @@ src-figure-profile = { $figure } : fixé par le profil en vigueur
 src-place-section = § { $number }
 src-place-table = tableau { $number }
 src-place-drawing = dessin normalisé { $number }
+src-place-dimensions = le tableau des dimensions recommandées
 src-value-speed = { $kmh }{" "}km/h
 src-value-pace = { $length }/s
 src-value-seconds = { $seconds }{" "}s

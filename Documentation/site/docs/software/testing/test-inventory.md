@@ -432,13 +432,13 @@ A standards profile replaces the built-in thresholds that a street's checks read
 - Rust tests: 36 (model 23, component 13)
 - Playwright tests: 7 (UI tier)
 
-| Test file or spec                                        | Level     | Tests |
-| -------------------------------------------------------- | --------- | ----: |
-| `crates/cityloom_standards_model/src/standards/model.rs` | Model     |    10 |
-| `crates/cityloom_standards_model/src/standards/store.rs` | Model     |    12 |
-| `crates/cityloom_standards/src/standards/tests.rs`       | Component |    13 |
-| `crates/cityloom_standards/src/standards/view.rs`        | Model     |     1 |
-| `tests/e2e/tests/standards.spec.ts`                      | UI tier   |     7 |
+| Test file or spec                                                  | Level     | Tests |
+| ------------------------------------------------------------------ | --------- | ----: |
+| `crates/standards/cityloom_standards_model/src/standards/model.rs` | Model     |    10 |
+| `crates/standards/cityloom_standards_model/src/standards/store.rs` | Model     |    12 |
+| `crates/standards/cityloom_standards/src/standards/tests.rs`       | Component |    13 |
+| `crates/standards/cityloom_standards/src/standards/view.rs`        | Model     |     1 |
+| `tests/e2e/tests/standards.spec.ts`                                | UI tier   |     7 |
 
 ### `junction.layout`
 

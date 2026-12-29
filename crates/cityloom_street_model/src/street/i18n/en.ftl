@@ -876,6 +876,7 @@ src-figure-profile = { $figure }: set by the profile in force
 src-place-section = § { $number }
 src-place-table = table { $number }
 src-place-drawing = standard drawing { $number }
+src-place-dimensions = the table of recommended dimensions
 src-value-speed = { $kmh }{" "}km/h
 src-value-pace = { $length }/s
 src-value-seconds = { $seconds }{" "}s

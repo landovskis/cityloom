@@ -83,7 +83,7 @@ cityloom_unit_test(
         "//crates/cityloom_city:testing",
         "//crates/cityloom_junction:testing",
         "//crates/cityloom_restriction:testing",
-        "//crates/cityloom_standards:testing",
+        "//crates/standards/cityloom_standards:testing",
         "//crates/cityloom_street:testing",
     ],
     size = "medium",

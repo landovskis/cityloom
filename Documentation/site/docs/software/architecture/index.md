@@ -39,6 +39,8 @@ that owns the feature.
 | `across/`                | Tests only: those of a lower slice that need a later one, or what `lib.rs` puts together.                                                                                                                                                                                                                                                    |
 | `shell/`                 | What every page shares: the settings menu, the details and notes panels, the language switch, the Sign in menu (`session.rs`), the header's Share menu (`share.rs`) and making a copy of a shared design one of the person's projects.                                                                                                       |
 | `standards/`             | Standards profiles: local thresholds that the street, junction and map checks and the report read in place of the built-in ones.                                                                                                                                                                                                             |
+| `standard_qc_mtq/`       | A standard plugin: the Québec (MTQ) design standard.                                                                                                                                                                                                                                                                                         |
+| `standard_qc_mtl/`       | A standard plugin: the Montréal design standard.                                                                                                                                                                                                                                                                                             |
 | `street/`                | The street editor, and its half of the comparison page.                                                                                                                                                                                                                                                                                      |
 | `sync/`                  | Keeps a signed-in person's work on the server, when they chose it, and merges it between devices.                                                                                                                                                                                                                                            |
 | `timeline/`              | A project's milestones and their page, `timeline.html`.                                                                                                                                                                                                                                                                                      |
@@ -78,7 +80,7 @@ kernel, is under all of them. `cityloom_editor`, the composition root, is over a
 builds the editor's WebAssembly module, and it holds `lib.rs`, the guards, the tests of `across/` and the product's
 version. `EDITOR_CRATES` in `bazel/slices.bzl` names these crates.
 
-The slices are in an order, and a crate depends only on those before it: `sync`, `standards`, `shell`, `street`,
+The slices are in an order, and a crate depends only on those before it: `sync`, `standards`, `standard_qc_mtq`, `standard_qc_mtl`, `shell`, `street`,
 `junction`, `cycling`, `city`, `restriction`, `timeline`, `place`, `transit`, `project`, `archive`, `share`, `account`,
 `map`, `presentation`, `presentation_junction`, `presentation_screen`, `presentation_street`, `reporting`.
 
@@ -102,6 +104,8 @@ follows from others is not drawn, and every one of them may also depend on `shar
 ```mermaid
 flowchart LR
   standards --> sync
+  standard_qc_mtq --> standards
+  standard_qc_mtl --> standards
   shell --> sync
   street --> shell
   street --> standards
@@ -142,15 +146,16 @@ words and, where it has one, its page), and `cityloom_editor` lists them, at bui
 module. A page is a file in `web/`; for a map page the declaration also names the goals and network checks it takes and
 the message of its window title.
 
-There are three kinds:
+There are four kinds:
 
 | Kind      | Plugins                                                               | May depend on                                     |
 | --------- | --------------------------------------------------------------------- | ------------------------------------------------- |
 | Travel    | `street` and `junction` (streets), `transit`, `cycling`               | the core, and plugins of its own category         |
 | Output    | `presentation`, `reporting`                                           | the core and any travel plugin                    |
 | Extension | `presentation_street`, `presentation_junction`, `presentation_screen` | what its host may, and its host, the presentation |
+| Standard  | `standard_qc_mtq`, `standard_qc_mtl`                                  | the core                                          |
 
-`bazel/slices.bzl` holds the rules. Nothing but `cityloom_editor` depends on an extension, its host included, or on an
+`bazel/slices.bzl` holds the rules. Nothing but `cityloom_editor` depends on a standard, on an extension, its host included, or on an
 output plugin (but for its extensions), and a crate that is not a plugin, the core, depends on no plugin. The core does
 not meet the last one for travel plugins yet: `CORE_STILL_USES` lists the pairs still to be removed, and it only shrinks.
 
@@ -159,6 +164,11 @@ what it has worked out (`map::model::report_input`) and shows the presentation's
 project, its copies and its archives carry a presentation through `project::model::TravellingDocument`. The presentation
 has two ports of its own, which its extensions implement: a step (`presentation::step::StepKind`: what a kind of place
 shows) and a format (`presentation::format::Format`: how the presentation is delivered).
+
+A standard plugin is one design standard: a `standards::shipped::Shipped` with the figures it sets apart from the
+built-in ones, each with where it was checked, the provinces where a new project starts on it, and its name. The
+`standards` slice holds none: `cityloom_editor` registers them as the module loads. The built-in figures are not a
+standard, and stay in the slice.
 
 ## Layers inside a slice
 

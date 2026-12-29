@@ -91,6 +91,8 @@ const SLICES: &[&str] = &[
     "restriction",
     "share",
     "shell",
+    "standard_qc_mtl",
+    "standard_qc_mtq",
     "standards",
     "street",
     "sync",
@@ -103,6 +105,8 @@ const SLICES: &[&str] = &[
 pub(crate) const ORDER: &[&str] = &[
     "sync",
     "standards",
+    "standard_qc_mtq",
+    "standard_qc_mtl",
     "shell",
     "street",
     "junction",
@@ -272,6 +276,11 @@ const ALLOWED: &[Entry] = &[
         by: &["account/mod.rs"],
         uses: &["project::model"],
         why: "The account page is handed what travels with a design, for the archive panel it mounts.",
+    },
+    Entry {
+        by: &["standard_qc_mtl", "standard_qc_mtq"],
+        uses: &["standards::model", "standards::shipped"],
+        why: "A standard plugin is a profile the standards slice lists, of that slice's figures.",
     },
     Entry { by: &["presentation_junction"], uses: &["junction::figure"], why: "A junction step shows the report's 2.5D figure." },
     Entry { by: &["presentation_street"], uses: &["street::drawing"], why: "A street step shows the report's 2.5D figures where the browser can draw no map." },
@@ -1413,7 +1422,7 @@ mod tests {
         let unknown: Vec<String> = guard_sources::CRATES
             .iter()
             .flat_map(|krate| {
-                let src = guard_sources::crates_dir().join(krate).join("src");
+                let src = guard_sources::crate_dir(&guard_sources::crates_dir(), krate).join("src");
                 unknown_folders(&src).into_iter().map(move |folder| format!("crates/{krate}/src/{folder}/"))
             })
             .collect();

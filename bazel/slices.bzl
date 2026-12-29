@@ -4,11 +4,12 @@ break, so the package does not load; slices_test.bzl holds the rules.
 A slice's crate depends on another's only where DEPENDS lists it, with the reason, and never on one that is not before it
 in ORDER. `cityloom_shared` is under all of them: any may depend on it, and it depends on none. `cityloom_editor`, the
 composition root, is over all of them and may depend on any. The slices of PLUGINS are the editor's plugins, each with its
-kind: a travel category, or "output". A travel plugin depends on another only of its own category, and a slice that is
+kind: a travel category, "output", "standard" or "extension:<host>". A travel plugin depends on another only of its own category, and a slice that is
 not a plugin, the core, on none, but for the pairs CORE_STILL_USES still lists. An output plugin may depend on the core
 and on any travel plugin, and nothing but `cityloom_editor` depends on one. An extension, "extension:<host>", is a plugin
 of an output plugin: it may depend on what an output plugin may, and on its host, and nothing but `cityloom_editor`
-depends on it, its host included.
+depends on it, its host included. A "standard", a design standard's figures, may depend on the core and on no plugin,
+and nothing but `cityloom_editor` depends on one.
 
 A slice may be split in two: `cityloom_<slice>_model` holds what runs without a browser, and `cityloom_<slice>` the
 rest. Every model crate is under every slice's, ordered among themselves as their slices are. A model crate depends only
@@ -28,6 +29,8 @@ crates of its own hub.
 ORDER = [
     "sync",
     "standards",
+    "standard_qc_mtq",
+    "standard_qc_mtl",
     "shell",
     "street",
     "junction",
@@ -58,6 +61,8 @@ EDITOR_CRATES = [
     "cityloom_sync_model",
     "cityloom_standards",
     "cityloom_standards_model",
+    "cityloom_standard_qc_mtq",
+    "cityloom_standard_qc_mtl",
     "cityloom_shell",
     "cityloom_street",
     "cityloom_street_model",
@@ -85,6 +90,14 @@ EDITOR_CRATES = [
     "cityloom_reporting_model",
 ]
 
+# The editor's crates that are in a folder of crates/ of their own, by that folder; the others are directly in crates/.
+GROUPED_CRATES = {
+    "cityloom_standards": "standards",
+    "cityloom_standards_model": "standards",
+    "cityloom_standard_qc_mtq": "standards",
+    "cityloom_standard_qc_mtl": "standards",
+}
+
 # The dependencies between the slices' crates, by slice names: the crate's, then each it may use, with why.
 DEPENDS = {
     "shell": {
@@ -92,6 +105,12 @@ DEPENDS = {
     },
     "standards": {
         "sync": "A project's standards profile is a record that syncs: it is marked, and the sync reads it through `records`.",
+    },
+    "standard_qc_mtq": {
+        "standards": "A design standard is figures the standards slice lists.",
+    },
+    "standard_qc_mtl": {
+        "standards": "A design standard is figures the standards slice lists.",
     },
     "street": {
         "shell": "The street page mounts the shell around itself, and its view-model is the shell's target.",
@@ -208,6 +227,8 @@ PLUGINS = {
     "presentation_screen": "extension:presentation",
     "presentation_street": "extension:presentation",
     "reporting": "output",
+    "standard_qc_mtl": "standard",
+    "standard_qc_mtq": "standard",
     "street": "streets",
     "transit": "transit",
 }
@@ -334,7 +355,11 @@ def editor_faults(crate, deps, dev_deps, depends = DEPENDS, editors = EDITOR_CRA
             if on not in plugins:
                 continue
             host = _host(plugins.get(slice, ""))
-            if _host(plugins[on]):
+            if plugins[on] == "standard":
+                faults.append("{}: depends on {}, a standard plugin".format(crate, on_crate))
+            elif plugins.get(slice) == "standard":
+                faults.append("{}: depends on {}, and a standard plugin depends on no plugin".format(crate, on_crate))
+            elif _host(plugins[on]):
                 faults.append("{}: depends on {}, an extension plugin".format(crate, on_crate))
             elif plugins[on] == "output":
                 if host != on:

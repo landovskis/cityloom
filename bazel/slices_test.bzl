@@ -313,6 +313,15 @@ def _plugins_impl(ctx):
     asserts.equals(env, ["cityloom_reporting: depends on cityloom_account, an extension plugin"], extended("reporting", "account"))
     asserts.equals(env, ["cityloom_city: depends on cityloom_standards, an extension plugin"], extended("city", "standards", {"city": ["standards"]}))
     asserts.equals(env, [], editor_faults("cityloom_editor", [_lib("account")], [], depends = {}, plugins = plugins, core_uses = {}))
+
+    # A standard may use the core and no plugin; only the root may use one.
+    plugins = {"street": "streets", "share": "output", "account": "standard"}
+    asserts.equals(env, [], extended("account", "shell"))
+    asserts.equals(env, ["cityloom_map: depends on cityloom_account, a standard plugin"], extended("map", "account", {"map": ["account"]}))
+    asserts.equals(env, ["cityloom_reporting: depends on cityloom_account, a standard plugin"], extended("reporting", "account"))
+    for on in ["street", "share"]:
+        asserts.equals(env, ["cityloom_account: depends on cityloom_{}, and a standard plugin depends on no plugin".format(on)], extended("account", on))
+    asserts.equals(env, [], editor_faults("cityloom_editor", [_lib("account")], [], depends = {}, plugins = plugins, core_uses = {}))
     return unittest.end(env)
 
 def _tables_impl(ctx):
