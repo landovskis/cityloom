@@ -48,7 +48,6 @@ cityloom_library(
 # `lib` with the `testing` feature, for the tests of the crates that use it.
 cityloom_library(
     name = "testing",
-    # What `shared::contrast` includes, for the drawings' tests.
     crate_features = ["testing"],
     crate_name = "cityloom_junction_model",
     hub = "crates",

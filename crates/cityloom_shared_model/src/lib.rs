@@ -22,6 +22,7 @@ pub mod shared {
     pub mod project_id;
     pub mod provenance;
     pub mod said;
+    pub mod scenario_terms;
     pub mod scoped;
     pub mod search;
     pub mod shortcut;

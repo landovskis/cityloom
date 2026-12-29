@@ -1,12 +1,12 @@
 //! Named alternative designs for one place. A place's record keeps its current design as the baseline (what every
 //! record written before scenarios holds); its scenarios are the alternatives kept beside it, each a whole design of
 //! the same kind (a `Street` for a street, a `State` for a junction). The actions on them and why one is refused are
-//! `shared::scenarios`'.
+//! `shared::scenario_terms`'.
 
 use serde::{Deserialize, Serialize};
 
 use crate::shared::claims::Choice;
-use crate::shared::scenarios::{Action, MAX_NAME_CHARS, MAX_SCENARIOS, Refusal};
+use crate::shared::scenario_terms::{Action, MAX_NAME_CHARS, MAX_SCENARIOS, Refusal};
 
 /// One alternative: a name the person chose and the whole design.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -14,7 +14,7 @@ use crate::junction::model::State;
 use crate::shared::area::{Area, default_area};
 use crate::shared::claims::Choice;
 use crate::shared::ports::Storage;
-use crate::shared::scenarios::{Refusal, ScenarioFailure};
+use crate::shared::scenario_terms::{Refusal, ScenarioFailure};
 use crate::street::model::Street;
 use crate::sync::model::Kind;
 

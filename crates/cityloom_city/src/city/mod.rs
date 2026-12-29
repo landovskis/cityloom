@@ -3,20 +3,8 @@
 //! place of it writes back.
 
 pub mod binding;
-pub mod edits;
-pub mod ids;
-pub mod import;
-pub mod keys;
-pub mod model;
-pub mod projection;
-pub mod records;
-pub mod scenario;
-pub mod store;
 
-use crate::shared::i18n::Resources;
-
-/// What the city says (the names it invents), in both languages.
-pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
+pub use cityloom_city_model::city::{RESOURCES, edits, ids, import, keys, model, projection, records, scenario, store};
 
 #[cfg(test)]
 mod tests {
