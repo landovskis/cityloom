@@ -3,7 +3,7 @@
 //! pointer (`web/mapcanvas.js`, reached through the `Mapper` port); the view-model,
 //! the places it hands the map, and the views around the map live here.
 
-pub mod model;
+pub use cityloom_map_model::map::{RESOURCES, model};
 #[cfg(any(test, feature = "testing"))]
 pub mod view;
 #[cfg(not(any(test, feature = "testing")))]
@@ -23,13 +23,9 @@ use leptos::web_sys::HtmlElement;
 use wasm_bindgen::prelude::*;
 
 use crate::place::loader::Loader;
-use crate::shared::i18n::Resources;
 use crate::shared::platform::browser_ports;
 use crate::shared::ports::Ports;
 use crate::shell::ShellPorts;
-
-/// What the map page says, in both languages.
-pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
 
 /// Makes the presentation panel the map leads to, from the page's ports and words: the composition root's, since what
 /// the panel reads belongs to slices the map does not put together.
@@ -61,6 +57,23 @@ impl MapPage {
     }
 }
 
+/// What the design review report is made from, asked of the map when a report is wanted.
+#[derive(Clone)]
+pub struct ReportInputs(Rc<vm::MapVm>);
+
+impl ReportInputs {
+    /// Lends what the map has worked out, as it stands now, to `f`.
+    pub fn with<R>(&self, f: impl FnOnce(&model::report_input::ReportInput) -> R) -> R {
+        self.0.with_report_input(f)
+    }
+}
+
+impl MapPage {
+    pub fn report_inputs(&self) -> ReportInputs {
+        ReportInputs(self.0.clone())
+    }
+}
+
 #[wasm_bindgen]
 impl MapPage {
     /// Binds the shell every page shares (settings menu, sidebars, notes tabs)
@@ -68,17 +81,6 @@ impl MapPage {
     pub fn mount_shell(&self) {
         // The map has no left sidebar (its area rules are a level of the details), so its name is never said.
         crate::shell::mount(self.2.clone(), self.1.clone(), self.0.clone(), "details-details", crate::shell::NotesAtStart::OpenWhenRoomy);
-    }
-
-    /// Binds the Share menu's Download report item (`#report`, made by the shell's `mount_shell`) to the report's
-    /// download. The shell's own listener on the same button closes the menu.
-    pub fn bind_report(&self) {
-        use wasm_bindgen::JsCast;
-        let Some(button) = leptos::prelude::document().get_element_by_id("report") else { return };
-        let vm = self.0.clone();
-        let cb = Closure::<dyn FnMut()>::new(move || vm.download_report());
-        let _ = button.add_event_listener_with_callback("click", cb.as_ref().unchecked_ref());
-        cb.forget();
     }
 
     /// Draws the presentation panel into the map's details and lets the map lead to it and add the place shown.
@@ -114,7 +116,7 @@ pub fn draw_page(ports: Ports, i18n: Rc<crate::shared::i18n::I18n>, shell: Shell
     // The roads around the place, as kept with its roads, fetched only when they are not; drawn as context.
     let store = crate::city::store::CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage));
     let context = Loader::new(ports.clone());
-    let vm = vm::MapVm::new(ports, i18n.clone(), shell.version);
+    let vm = vm::MapVm::new(ports, i18n.clone());
     let (verdicts, goals) = (tools.verdicts, !tools.goals.is_empty());
     vm.set_tools(tools);
     // What `prepare_city` found, said then and shown here where the map has no roads to draw.
@@ -130,7 +132,7 @@ pub fn draw_page(ports: Ports, i18n: Rc<crate::shared::i18n::I18n>, shell: Shell
     mount("map-tools-slot", view! { <view::DesignSwitch vm=vm.clone()/><view::MapTools vm=vm.clone()/> }.into_any());
     mount("map-slot", view! { <view::MapView vm=vm.clone()/> }.into_any());
     mount("plan-key", view! { <view::Legend vm=vm.clone()/> }.into_any());
-    mount("fit-slot", view! { <view::Status vm=vm.clone()/><view::ReportNotice vm=vm.clone()/> }.into_any());
+    mount("fit-slot", view! { <view::Status vm=vm.clone()/> }.into_any());
     if verdicts {
         mount("checks-lead", view! { <view::ChecksLead vm=vm.clone()/> }.into_any());
         mount("checks-standard", view! { <view::ChecksStandard vm=vm.clone()/> }.into_any());
@@ -170,7 +172,7 @@ pub fn mount_about(i18n: std::rc::Rc<crate::shared::i18n::I18n>, shell: ShellPor
     // The About page shows the city of the project opened last (with none, the default area's, only read).
     let root = browser_ports();
     let ports = crate::project::context::peek(root.clone()).unwrap_or(root);
-    let vm = vm::MapVm::new(ports, i18n.clone(), shell.version);
+    let vm = vm::MapVm::new(ports, i18n.clone());
     let at =
         |id: &str| -> HtmlElement { leptos::prelude::document().get_element_by_id(id).unwrap_or_else(|| panic!("the page has no #{id}")).unchecked_into() };
     // The window title is the page's own and does not wait for the city; it renders nothing.

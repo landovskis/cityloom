@@ -10,18 +10,25 @@ use crate::city::model::City;
 use crate::city::projection::Projection;
 use crate::city::store::CityStore;
 use crate::map::vm::{Design, overlay};
-use crate::presentation::figure_svg::{labels, svg};
-use crate::presentation::keys::Go;
+use crate::presentation::format::Format;
 use crate::presentation::model::*;
-use crate::presentation::offline::{Readiness, files_to_keep};
-use crate::presentation::offline_view::OfflineControl;
-use crate::presentation::present::{CanvasPort, Drawing, FRAME_PAD, Picture, PresentVm, Seen, Surroundings};
-use crate::presentation::present_view::PresentView;
+use crate::presentation::step::{At, Figure, Figures, StepKind};
 use crate::presentation::store::{PRESENTATION_KEY, PresentationStore};
 use crate::presentation::view::PresentationView;
 use crate::presentation::vm::PanelVm;
+use crate::presentation_screen::ScreenFormat;
+use crate::presentation_screen::figure_svg::{labels, svg};
+use crate::presentation_screen::keys::Go;
+use crate::presentation_screen::offline::{Readiness, files_to_keep};
+use crate::presentation_screen::offline_view::OfflineControl;
+use crate::presentation_screen::offline_vm::OfflineVm;
+use crate::presentation_screen::present::{CanvasPort, Drawing, FRAME_PAD, Picture, PresentVm, Surroundings};
+use crate::presentation_screen::present_view::PresentView;
+use crate::presentation_street::Seen;
 use crate::shared::area::Area;
+use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
 use crate::shared::i18n::{Args, I18n, Locale};
+use crate::shared::place_facts::{ArmRoute, FeedDate, JunctionPlaceFacts, PlaceRoute, StreetPlaceFacts, TransitCopy};
 use crate::shared::ports::{
     FakeFetcher, FakeMapper, KeepFailure, Kept, MapCall, MapEvent, MemoryPhotos, MemoryStorage, Photo, PhotoError, PhotoStore, Ports, RecordingAnnouncer,
     Storage, TestPorts, test_ports, test_ports_full,
@@ -1297,9 +1304,9 @@ fn area_of(ports: &Ports) -> Area {
 
 /// The panel as the composition root builds it: with its project's area and whether the project is a copy.
 fn panel_vm(ports: Ports, i18n: Rc<I18n>, city: Rc<dyn Fn() -> Option<City>>) -> Rc<PanelVm> {
-    let area = area_of(&ports);
+    let format = ScreenFormat::new(ports.clone(), i18n.clone(), area_of(&ports));
     let copied = crate::copy_check(&ports);
-    PanelVm::new(ports, i18n, city, area, copied)
+    PanelVm::new(ports, i18n, city, format, copied)
 }
 
 /// The present page's view-model as the composition root builds it: with its project's area and the map's drawing.
@@ -1312,7 +1319,7 @@ fn present_vm(
     context: Option<Vec<Vec<[f64; 2]>>>,
     back: String,
 ) -> Rc<PresentVm> {
-    let surroundings = Surroundings { back, area: area_of(&ports), plan: Rc::new(crate::map::vm::plan::MapPlan) };
+    let surroundings = Surroundings { back, area: area_of(&ports), plan: Rc::new(crate::Plan(crate::map::vm::plan::MapPlan)), kinds: crate::step_kinds() };
     PresentVm::new(ports, i18n, city, region, projection, context, surroundings)
 }
 
@@ -1337,7 +1344,7 @@ fn start_asks_for_full_screen_and_shows_the_first_place() {
     vm.start();
     assert_eq!(t.screen.take(), ["enter"]);
     assert_eq!((vm.at(), vm.started()), (1, true));
-    assert_eq!(vm.shown(), Shown::Place { index: 0, uid: Place::Street(1) });
+    assert_eq!(vm.shown(), Shown::Place { index: 0, uid: Place { kind: 0, uid: 1 } });
 }
 
 #[test]
@@ -1437,7 +1444,7 @@ fn a_gone_place_is_not_a_step() {
     let vm = present(&t, city);
     assert_eq!(vm.count(), 3);
     vm.start();
-    assert_eq!(vm.shown(), Shown::Place { index: 1, uid: Place::Street(2) });
+    assert_eq!(vm.shown(), Shown::Place { index: 1, uid: Place { kind: 0, uid: 2 } });
 }
 
 #[test]
@@ -1456,7 +1463,7 @@ fn a_street_step_frames_its_box_and_after_draws_the_scenario() {
         BACK.to_string(),
     );
     vm.start();
-    let Some(Drawing::Street(drawing)) = vm.drawing().as_deref().cloned() else { panic!("a street step draws a street") };
+    let Some(Drawing::Plan(drawing)) = vm.drawing().as_deref().cloned() else { panic!("a street step draws a street") };
     let maps = vm.city_maps();
     let (before, after) = (city.view(0), city.view_after(0, Some("Wider")));
     assert_eq!(maps.before.pieces, overlay::pieces(&before, &projection(), Design::Before));
@@ -1495,8 +1502,8 @@ fn a_junction_step_draws_two_figures() {
     vm.start();
     vm.go(Go::Next);
     vm.go(Go::Next);
-    assert!(matches!(vm.shown(), Shown::Place { index: 2, uid: Place::Junction(_) }));
-    let Some(Drawing::Junction(drawing)) = vm.drawing().as_deref().cloned() else { panic!("a junction step draws figures") };
+    assert!(matches!(vm.shown(), Shown::Place { index: 2, uid: Place { kind: 1, .. } }));
+    let Some(Drawing::Figures(drawing)) = vm.drawing().as_deref().cloned() else { panic!("a junction step draws figures") };
     for svg in [&drawing.before, &drawing.after].map(drawn_svg) {
         assert!(svg.starts_with("<svg ") && svg.ends_with("</svg>"), "{svg}");
         assert!(svg.contains("<polygon "), "{svg}");
@@ -1520,7 +1527,7 @@ fn a_junction_steps_after_draws_its_scenario() {
     keep_presented(&t, &[&junction]);
     let vm = present(&t, store.open());
     vm.start();
-    let Some(Drawing::Junction(drawing)) = vm.drawing().as_deref().cloned() else { panic!("a junction step draws figures") };
+    let Some(Drawing::Figures(drawing)) = vm.drawing().as_deref().cloned() else { panic!("a junction step draws figures") };
     assert_ne!(drawn_svg(&drawing.before), drawn_svg(&drawing.after));
     assert_eq!(words(&vm, &vm.after_label()), "After · Wider");
 }
@@ -1675,7 +1682,7 @@ fn a_junction_step_has_two_figures() {
     assert_eq!(count(&page, "role=\"img\""), 2, "{page}");
     // each arm's name is written over its end, not drawn in the figure
     assert_eq!(count(&page, "<text"), 0, "{page}");
-    let Some(Drawing::Junction(figures)) = vm.drawing().as_deref().cloned() else { panic!("a junction step") };
+    let Some(Drawing::Figures(figures)) = vm.drawing().as_deref().cloned() else { panic!("a junction step") };
     for picture in [&figures.before, &figures.after] {
         let names = labels(&picture.figure);
         assert_eq!(names.len(), 4, "{names:?}");
@@ -1839,7 +1846,7 @@ fn map_words(locale: Locale, change: impl FnOnce(&mut cityloom_streetsmodel::str
     keep_presented(&t, &[&street_keys(&store)[0]]);
     let vm = present_vm(t.ports.clone(), crate::shared::testing::i18n_for(locale), store.open(), 0, projection(), None, BACK.to_string());
     vm.start();
-    let Some(Drawing::Street(street)) = vm.drawing().as_deref().cloned() else { panic!("a street step") };
+    let Some(Drawing::Plan(street)) = vm.drawing().as_deref().cloned() else { panic!("a street step") };
     street.alts.expect("the street opens")
 }
 
@@ -1888,7 +1895,7 @@ fn a_street_map_names_a_raised_element_and_a_stretch_of_its_own() {
 fn each_street_map_carries_its_words() {
     let (vm, _t) = presenting();
     vm.start();
-    let Some(Drawing::Street(street)) = vm.drawing().as_deref().cloned() else { panic!("a street step") };
+    let Some(Drawing::Plan(street)) = vm.drawing().as_deref().cloned() else { panic!("a street step") };
     let page = drawn_page(&vm);
     for (canvas, words) in ["present-before", "present-after"].iter().zip(street.alts.expect("the street opens")) {
         let id = format!("{canvas}-alt");
@@ -1936,7 +1943,7 @@ fn each_street_step_is_sent_to_its_canvases_once() {
         assert!(fitted(&calls).is_empty(), "nothing to frame on the title");
     }
     let framed = |vm: &PresentVm| {
-        let Some(Drawing::Street(street)) = vm.drawing().as_deref().cloned() else { panic!("a street step") };
+        let Some(Drawing::Plan(street)) = vm.drawing().as_deref().cloned() else { panic!("a street step") };
         street.framed([600.0 - 2.0 * FRAME_PAD, 400.0 - 2.0 * FRAME_PAD])
     };
     let only_fitted = |vm: &PresentVm| {
@@ -2047,15 +2054,15 @@ fn without_webgl_a_street_step_shows_its_figures_and_says_why() {
 #[test]
 fn a_street_s_figures_are_today_s_and_the_scenario_s() {
     let (vm, _t) = presenting();
-    assert!(vm.street_figures().is_none(), "none on the title");
+    assert!(vm.flat_figures().is_none(), "none on the title");
     vm.start();
-    let figures = vm.street_figures().unwrap();
+    let figures = vm.flat_figures().unwrap();
     assert!(drawn_svg(&figures.before).starts_with("<svg ") && drawn_svg(&figures.after).contains("<polygon "));
     assert_ne!(drawn_svg(&figures.before), drawn_svg(&figures.after), "Wider");
-    assert!(Rc::ptr_eq(&figures, &vm.street_figures().unwrap()));
+    assert!(Rc::ptr_eq(&figures, &vm.flat_figures().unwrap()));
     to_junction(&vm);
     vm.go(Go::Last);
-    assert!(vm.street_figures().is_none());
+    assert!(vm.flat_figures().is_none());
 }
 
 #[test]
@@ -2154,9 +2161,38 @@ fn answer_index(fetcher: &FakeFetcher) {
     }
 }
 
-fn offline_panel(t: &TestPorts) -> Rc<PanelVm> {
+/// A panel delivered full screen, with that format at hand: what says whether it can run offline.
+struct OfflinePanel {
+    panel: Rc<PanelVm>,
+    screen: Rc<ScreenFormat>,
+}
+
+impl std::ops::Deref for OfflinePanel {
+    type Target = PanelVm;
+    fn deref(&self) -> &PanelVm {
+        &self.panel
+    }
+}
+
+impl OfflinePanel {
+    fn offline(&self) -> &Rc<OfflineVm> {
+        self.screen.offline()
+    }
+    fn readiness(&self) -> Readiness {
+        self.offline().readiness()
+    }
+    fn make_ready(&self) {
+        self.offline().make_ready();
+    }
+}
+
+fn offline_panel(t: &TestPorts) -> OfflinePanel {
     let store = CityStore::sample(t.ports.storage.clone());
-    panel_vm(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(move || Some(store.open())))
+    let i18n = crate::shared::testing::i18n_for(Locale::En);
+    let screen = ScreenFormat::new(t.ports.clone(), i18n.clone(), area_of(&t.ports));
+    let copied = crate::copy_check(&t.ports);
+    let panel = PanelVm::new(t.ports.clone(), i18n, Rc::new(move || Some(store.open())), screen.clone(), copied);
+    OfflinePanel { panel, screen }
 }
 
 #[test]
@@ -2341,7 +2377,8 @@ fn the_panel_says_whether_the_presentation_can_run_offline() {
     let (t, _fetcher) = offline_ports();
     let vm = offline_panel(&t);
     vm.shown();
-    let html = html(move || view! { <PresentationView vm=vm/> }.into_any());
+    let shown = vm.panel.clone();
+    let html = html(move || view! { <PresentationView vm=shown/> }.into_any());
     assert!(html.contains("Not ready to run offline") && html.contains("Make ready to run offline"), "{html}");
     assert!(html.contains(r#"id="presentation-offline-make""#));
 }
@@ -2640,4 +2677,245 @@ fn a_screen_reader_is_told_when_the_offline_line_changes() {
     let shown = vm.offline().clone();
     let html = html(move || view! { <OfflineControl vm=shown/> }.into_any());
     assert!(html.contains(r#"<p id="presentation-offline-status" role="status">"#), "{html}");
+}
+
+// ---- a step kind of another's ---------------------------------------------------------------
+
+/// A step kind of a test's own: it claims one place, under an id of its own, and shows figures that say so.
+struct Claimed(String);
+
+impl StepKind for Claimed {
+    fn find(&self, _: &City, key: &str) -> Option<u32> {
+        (key == self.0).then_some(7)
+    }
+    fn figures(&self, _: &At<'_>, uid: u32) -> Option<Figures> {
+        let figure = Figure { width: 1.0, height: 1.0, items: Vec::new(), omitted: 0 };
+        let picture = Picture { figure, alt: format!("claimed {uid}") };
+        Some(Figures { before: picture.clone(), after: picture })
+    }
+    fn has_scenario(&self, _: &At<'_>, _: u32) -> bool {
+        false
+    }
+}
+
+#[test]
+fn the_present_page_shows_what_the_step_kind_that_claims_a_place_draws() {
+    let t = test_ports_full();
+    let (city, streets, _) = presented_city(&t);
+    keep_presented(&t, &[&streets[0]]);
+    let surroundings = Surroundings {
+        back: BACK.to_string(),
+        area: area_of(&t.ports),
+        plan: Rc::new(crate::Plan(crate::map::vm::plan::MapPlan)),
+        kinds: Rc::new([Box::new(Claimed(streets[0].clone())) as Box<dyn StepKind>]),
+    };
+    let vm = PresentVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), city, 0, projection(), None, surroundings);
+    vm.start();
+    assert_eq!(vm.shown(), Shown::Place { index: 0, uid: Place { kind: 0, uid: 7 } });
+    let Some(Drawing::Figures(drawing)) = vm.drawing().as_deref().cloned() else { panic!("the claimed step draws figures") };
+    assert_eq!(drawing.after.alt, "claimed 7");
+    assert_eq!(vm.after_label(), Said::new("presentation-after-now"), "it has no scenario by the chosen name");
+}
+
+// ---- a format of another's ------------------------------------------------------------------
+
+/// A way to deliver a presentation, of a test's own.
+#[derive(Default)]
+struct Elsewhere {
+    checks: std::cell::Cell<u32>,
+}
+
+impl Format for Elsewhere {
+    fn href(&self, _: &dyn Storage) -> String {
+        "elsewhere.html".to_string()
+    }
+    fn register(&self) {}
+    fn check(&self) {
+        self.checks.set(self.checks.get() + 1);
+    }
+    fn control(&self) -> AnyView {
+        view! { <p id="elsewhere-control">"ready elsewhere"</p> }.into_any()
+    }
+}
+
+#[test]
+fn the_panel_links_to_and_shows_whatever_format_it_is_handed() {
+    let t = test_ports_full();
+    let format = Rc::new(Elsewhere::default());
+    let copied = crate::copy_check(&t.ports);
+    let vm = PanelVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(|| None), format.clone(), copied);
+    vm.shown();
+    assert_eq!((vm.present_href().as_str(), format.checks.get()), ("elsewhere.html", 1));
+    let shown = vm.clone();
+    let h = html(move || view! { <PresentationView vm=shown/> }.into_any());
+    assert!(h.contains(r#"href="elsewhere.html""#) && h.contains(r#"<p id="elsewhere-control">ready elsewhere</p>"#), "{h}");
+}
+
+/// Street 1 with a wider design of its own: a speed limit, a tree and wider pieces, so that more than three claims hold.
+fn redesign_street(t: &TestPorts) {
+    use crate::street::model::{GreenForm, GreenKind};
+    let store = CityStore::sample(t.ports.storage.clone());
+    let mut e = store.open().street_editor(1, 0).unwrap();
+    let speed = if e.view().speed_kmh == Some(30) { 40 } else { 30 };
+    assert!(e.set_speed(Some(speed)));
+    assert!(e.add(crate::shared::catalogue::kind_index("bus").unwrap(), 1) != 0);
+    e.add_green_clear(&GreenForm::new(GreenKind::Tree)).expect("a tree fits");
+    assert!(store.write_street(1, e.snapshot()));
+}
+
+fn choose_claims(t: &TestPorts, kinds: &[(ClaimKind, &str)], transit: Option<TransitCopy>) {
+    let chosen = kinds.iter().map(|&(kind, note)| Chosen { key: ClaimKey::of(kind), note: note.into() }).collect();
+    assert!(CityStore::sample(t.ports.storage.clone()).write_street_claims(1, None, Some(Choice { chosen, transit })));
+}
+
+/// The present page on the first place of a presentation of street 1, with no After chosen.
+fn presenting_street_one(t: &TestPorts, locale: Locale) -> Rc<PresentVm> {
+    let store = CityStore::sample(t.ports.storage.clone());
+    let key = street_keys(&store)[0].clone();
+    PresentationStore::new(t.ports.storage.clone()).change_in(locale, |p| p.add_step(&key)).unwrap();
+    let vm = present_vm(t.ports.clone(), crate::shared::testing::i18n_for(locale), store.open(), 0, projection(), None, BACK.to_string());
+    vm.start();
+    vm
+}
+
+fn claim_texts(vm: &PresentVm) -> Vec<String> {
+    vm.claims().into_iter().map(|c| c.text).collect()
+}
+
+#[test]
+fn a_place_step_tells_the_chosen_claims_in_the_advocate_s_order_with_their_words() {
+    let t = test_ports_full();
+    redesign_street(&t);
+    choose_claims(&t, &[(ClaimKind::Transit, ""), (ClaimKind::Speed, "Slower by the school")], None);
+    let vm = presenting_street_one(&t, Locale::En);
+    let told = vm.claims();
+    assert_eq!(told.len(), 2, "{told:?}");
+    assert!(told[0].text.starts_with("Space for transit"), "{told:?}");
+    assert!(told[1].text.starts_with("Speed limit"), "{told:?}");
+    assert_eq!((told[0].note.as_str(), told[1].note.as_str()), ("", "Slower by the school"));
+    assert_eq!(told[0].source, None);
+    vm.go(Go::First);
+    assert!(vm.claims().is_empty(), "the title tells none");
+    vm.go(Go::Last);
+    assert!(vm.claims().is_empty(), "nor the closing");
+}
+
+#[test]
+fn a_step_tells_no_more_than_three_claims() {
+    let t = test_ports_full();
+    redesign_street(&t);
+    let all = [ClaimKind::Speed, ClaimKind::Transit, ClaimKind::Planting, ClaimKind::Walking, ClaimKind::Cycling, ClaimKind::Driving, ClaimKind::Parking];
+    choose_claims(&t, &all.map(|kind| (kind, "")), None);
+    let told = claim_texts(&presenting_street_one(&t, Locale::En));
+    assert_eq!(told.len(), 3, "{told:?}");
+    assert!(told[0].starts_with("Speed limit"), "{told:?}");
+}
+
+#[test]
+fn an_unchanged_place_tells_no_claim() {
+    let t = test_ports_full();
+    assert!(presenting_street_one(&t, Locale::En).claims().is_empty());
+}
+
+#[test]
+fn a_transit_claim_is_told_with_its_agency_and_feed_date_in_the_presentation_s_language() {
+    let t = test_ports_full();
+    redesign_street(&t);
+    let route = PlaceRoute {
+        id: "24".into(),
+        reference: "24".into(),
+        agency: "STM".into(),
+        feed: Some("f-a".into()),
+        forward: true,
+        backward: true,
+        hourly: Some(([600; 6], [600; 6])),
+    };
+    let sources = vec![FeedDate { feed: "f-a".into(), version: "v1".into(), date: "2026-12-21".into() }];
+    let facts = StreetPlaceFacts { sources, routes: vec![route], stops: Vec::new() };
+    choose_claims(&t, &[(ClaimKind::BusLane, "")], Some(TransitCopy { street: Some(facts), junction: None }));
+    let told = presenting_street_one(&t, Locale::FrCa).claims();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].text.contains("24"), "{told:?}");
+    assert_eq!(told[0].source.as_deref(), Some("STM, horaire du 2026-12-21"));
+}
+
+#[test]
+fn a_step_tells_the_claims_of_the_design_shown_as_after() {
+    let (vm, t) = presenting();
+    let store = CityStore::sample(t.ports.storage.clone());
+    let wider = store.open().street_scenario_named(1, "Wider").unwrap();
+    let chosen = vec![Chosen { key: ClaimKey::of(ClaimKind::Walking), note: "In the scenario".into() }];
+    assert!(store.write_street_claims(1, Some(wider), Some(Choice { chosen, transit: None })));
+    // read once, as the city is: a page opened after the choice was kept
+    drop(vm);
+    let vm = present(&t, store.open());
+    vm.start();
+    let told = vm.claims();
+    assert_eq!(told.iter().map(|c| c.note.as_str()).collect::<Vec<_>>(), ["In the scenario"]);
+}
+
+#[test]
+fn the_stage_lists_a_step_s_claims_and_their_source() {
+    let t = test_ports_full();
+    redesign_street(&t);
+    choose_claims(&t, &[(ClaimKind::Speed, "Slower by the school")], None);
+    let vm = presenting_street_one(&t, Locale::En);
+    let page = drawn_page(&vm);
+    assert!(page.contains("class=\"present-claims\"") && page.contains("Speed limit") && page.contains("Slower by the school"), "{page}");
+    assert!(tag_of(&page, "present-stage").contains("has-claims"), "{page}");
+    vm.go(Go::First);
+    let page = drawn_page(&vm);
+    assert!(!page.contains("class=\"present-claims\"") && !tag_of(&page, "present-stage").contains("has-claims"), "{page}");
+}
+
+#[test]
+fn a_junction_step_tells_its_claims_with_the_transit_claim_s_source() {
+    let t = test_ports_full();
+    let (city, _, junction) = presented_city(&t);
+    let uid = city.junction_uid(&junction).unwrap();
+    let store = CityStore::sample(t.ports.storage.clone());
+    let mut design = store.open().junction_editor(uid, 0).unwrap();
+    let arms: Vec<u32> = design.current().arms.iter().map(|a| a.uid).collect();
+    assert!(arms.iter().any(|&arm| design.set_approach(arm, 2)), "a queue jump on some street");
+    assert!(store.write_junction(uid, design.snapshot()));
+    let city = store.open();
+    let route = |from| ArmRoute { from, reference: "24".into(), feed: "f-a".into(), agency: "STM".into() };
+    let routes = design.current().arms.iter().filter_map(|a| city.street_key(a.edge)).map(route).collect();
+    let sources = vec![FeedDate { feed: "f-a".into(), version: "v1".into(), date: "2026-12-21".into() }];
+    let copy = TransitCopy { street: None, junction: Some(JunctionPlaceFacts { sources, routes }) };
+    let chosen = vec![Chosen { key: ClaimKey::of(ClaimKind::QueueJump), note: "Ahead of the queue".into() }];
+    assert!(store.write_junction_claims(uid, None, Some(Choice { chosen, transit: Some(copy) })));
+    keep_presented(&t, &[&junction]);
+    let vm = present(&t, store.open());
+    vm.start();
+    let told = vm.claims();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].text.starts_with("Queue jump"), "{told:?}");
+    assert_eq!((told[0].source.as_deref(), told[0].note.as_str()), (Some("STM, schedule of 2026-12-21"), "Ahead of the queue"));
+}
+
+#[test]
+fn a_junction_step_tells_the_claims_of_the_design_shown_as_after() {
+    let t = test_ports_full();
+    let (city, _, junction) = presented_city(&t);
+    let uid = city.junction_uid(&junction).unwrap();
+    let store = CityStore::sample(t.ports.storage.clone());
+    let mut design = store.open().junction_editor(uid, 0).unwrap();
+    let arms: Vec<u32> = design.current().arms.iter().map(|a| a.uid).collect();
+    assert!(arms.iter().any(|&arm| design.set_approach(arm, 2)), "a queue jump on some street");
+    store.change_junction_scenarios(uid, |s, base| s.create("Wider", base.clone())).unwrap();
+    let wider = store.open().junction_scenario_named(uid, "Wider").unwrap();
+    store.write_junction_scenario(uid, wider, design.snapshot()).unwrap();
+    let city = store.open();
+    let route = |from| ArmRoute { from, reference: "24".into(), feed: "f-a".into(), agency: "STM".into() };
+    let routes = design.current().arms.iter().filter_map(|a| city.street_key(a.edge)).map(route).collect();
+    let sources = vec![FeedDate { feed: "f-a".into(), version: "v1".into(), date: "2026-12-21".into() }];
+    let copy = TransitCopy { street: None, junction: Some(JunctionPlaceFacts { sources, routes }) };
+    // the queue jump is in the scenario only, so the baseline offers no such claim
+    let chosen = vec![Chosen { key: ClaimKey::of(ClaimKind::QueueJump), note: "In the scenario".into() }];
+    assert!(store.write_junction_claims(uid, Some(wider), Some(Choice { chosen, transit: Some(copy) })));
+    keep_presented(&t, &[&junction]);
+    let vm = present(&t, store.open());
+    vm.start();
+    assert_eq!(vm.claims().iter().map(|c| c.note.as_str()).collect::<Vec<_>>(), ["In the scenario"]);
 }

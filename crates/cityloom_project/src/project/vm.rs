@@ -11,7 +11,10 @@ use crate::place::gazetteer::{Found, Gazetteer, PLACES_URL};
 use crate::project::getting::Getter;
 pub use crate::project::getting::{Next, Streets};
 use crate::project::migrate::move_legacy_work;
-use crate::project::model::{Ending, NoLinks, Project, ProjectLinks, clean_name};
+use crate::project::model::Document;
+#[cfg(any(test, feature = "testing"))]
+use crate::project::model::NoLinks;
+use crate::project::model::{Ending, Project, ProjectLinks, clean_name};
 use crate::project::store::{ProjectStore, last_changed, remove_photos};
 use crate::project::text::{changed_text, place_detail, refused_key};
 use crate::shared::area::{Area, Metro, default_metro, metro_of};
@@ -81,6 +84,7 @@ pub struct ProjectsVm {
     deleting: ArcRwSignal<Option<String>>,
     /// The project's share links, which end before it does (#221).
     links: Rc<dyn ProjectLinks>,
+    document: Document,
     /// Its links are being deleted on the server: the question waits.
     ending: ArcRwSignal<bool>,
     /// The server asked to wait before the next try (its rate limit).
@@ -116,12 +120,14 @@ fn was_missing(path: &str) -> bool {
 impl ProjectsVm {
     /// The list of the browser whose ROOT storage `ports` has. The work kept from before projects is first moved into
     /// the first project, named in the page's language; that project is then the one the pages open.
+    #[cfg(any(test, feature = "testing"))]
     pub fn new(ports: Ports, i18n: Rc<I18n>) -> Rc<ProjectsVm> {
-        ProjectsVm::new_with(ports, i18n, Rc::new(NoLinks))
+        ProjectsVm::new_with(ports, i18n, Rc::new(NoLinks), crate::project::model::FakeDocument::handed())
     }
 
-    /// `new`, with the projects' share links (#221), which a project's deletion ends first.
-    pub fn new_with(ports: Ports, i18n: Rc<I18n>, links: Rc<dyn ProjectLinks>) -> Rc<ProjectsVm> {
+    /// The list, with the projects' share links (#221), which a project's deletion ends first, and `document`, what a
+    /// project keeps beside its design.
+    pub fn new_with(ports: Ports, i18n: Rc<I18n>, links: Rc<dyn ProjectLinks>, document: Document) -> Rc<ProjectsVm> {
         let store = ProjectStore::new(ports.storage.clone());
         // A page sent here because it named no project (a bookmark from before projects) has its project once the
         // work is moved: nothing is gone then.
@@ -139,6 +145,7 @@ impl ProjectsVm {
             rename_error: ArcRwSignal::new(None),
             deleting: ArcRwSignal::new(None),
             links,
+            document,
             ending: ArcRwSignal::new(false),
             waiting: ArcRwSignal::new(false),
             links_left: ArcRwSignal::new(0),
@@ -636,7 +643,7 @@ impl ProjectsVm {
     fn delete_now(&self, id: &str) -> bool {
         self.deleting.set(None);
         let name = self.store.get(id).map(|p| self.name_of(&p)).unwrap_or_default();
-        let done = self.store.delete(id);
+        let done = self.store.delete(id, &*self.document);
         self.refresh();
         if done {
             remove_photos(&self.ports.photos, id);

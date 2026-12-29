@@ -66,7 +66,7 @@ body {
   top: 42%;
 }
 
-/* The same box on every step: a map is fitted as its step is drawn, before the page is laid out again. */
+/* The same box on every step with no claim: a map is fitted as its step is drawn, before the page is laid out again. */
 .present-compare {
   position: absolute;
   top: 16%;
@@ -176,6 +176,74 @@ body {
   max-width: 32%;
   height: 100%;
   object-fit: contain;
+}
+/* A place with claims: the maps, the claims, the line and the photos share the middle of the stage in a column, the
+   maps giving up the room the words take, and the photos too where the words fill the slide. A claim's own words are
+   cut to two lines of three claims (four of two, six of one), and the claims are cut before the line is ever pushed onto the buttons. */
+.present-stage.has-claims {
+  display: flex;
+  flex-direction: column;
+  padding: calc(var(--stage-h) * 0.16) 3% calc(var(--stage-h) * 0.07);
+}
+.has-claims :is(.present-compare, .present-line, .present-photos) {
+  position: static;
+}
+.has-claims .present-compare {
+  flex: 1 1 0;
+  min-height: calc(var(--stage-h) * 0.16);
+}
+.present-claims {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  font-size: calc(var(--stage-h) * 0.028);
+}
+.present-claims li {
+  margin-top: calc(var(--stage-h) * 0.008);
+}
+.present-claims p {
+  margin: 0;
+}
+.present-claims li > p:first-child {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+/* Fewer claims, more lines for each: the slide has the room. */
+.present-claims li:first-child:nth-last-child(2) > p:first-child,
+.present-claims li:first-child:nth-last-child(2) ~ li > p:first-child {
+  -webkit-line-clamp: 4;
+}
+.present-claims li:only-child > p:first-child {
+  -webkit-line-clamp: 6;
+}
+.present-source,
+.present-note {
+  font-size: calc(var(--stage-h) * 0.026);
+}
+/* The source is quiet, so that the advocate's own words under it do not read as part of what is cited. */
+.present-source {
+  color: var(--ink-2);
+}
+.has-claims .present-line {
+  flex: none;
+  height: auto;
+}
+.has-claims .present-photos {
+  /* the first to give up room: a shrink far above the claims' */
+  flex: 0 10000 calc(var(--stage-h) * 0.13);
+  height: auto;
+  min-height: 0;
+}
+.has-claims .present-photos:empty {
+  display: none;
 }
 #present-start {
   position: absolute;

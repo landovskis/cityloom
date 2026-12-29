@@ -11,7 +11,7 @@ use crate::shared::catalogue::{REGIONS, Side};
 use crate::shared::i18n::{Args, I18n, LANG_KEY, Locale};
 use crate::shared::ports::Ports;
 use crate::shared::units::Units;
-use crate::shell::ports::{Overtaken, ShellPorts, Unforked};
+use crate::shell::ports::{Overtaken, ShareItem, ShellPorts, Unforked};
 use crate::shell::session::SessionVm;
 use crate::sync::SyncVm;
 
@@ -193,6 +193,10 @@ pub struct Panels {
 
 impl ShellVm {
     /// The product's version, which the footer shows.
+    pub fn share_item(&self) -> ShareItem {
+        self.features.share_item
+    }
+
     pub fn version(&self) -> &'static str {
         self.features.version
     }

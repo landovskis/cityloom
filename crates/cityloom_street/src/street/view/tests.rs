@@ -177,7 +177,7 @@ fn the_drawing_is_the_street_in_depth_with_no_handles_and_the_keys_reach_it() {
 
 #[test]
 fn the_group_keeps_the_height_the_drawing_is_held_to_and_fits_the_room_it_has() {
-    use crate::street::view::iso::{iso_height, max_height};
+    use crate::street::draw::iso::{iso_height, max_height};
     let s = street_in(Locale::En);
     let v = s.view();
     assert!(iso_height(&v, 1050.0) <= max_height(1050.0));
@@ -1714,7 +1714,7 @@ fn the_preview_is_empty_until_a_choice_is_shown() {
     let Outcome::Changed { after, .. } = &preview.outcome else { panic!("the sample can be made pedestrian") };
     let i18n = crate::shared::testing::i18n_for(Locale::En);
     for v in [&preview.before, after] {
-        let alt = view::drawing::alt(v, &i18n, Units::Metres);
+        let alt = crate::street::draw::figure::alt(v, &i18n, Units::Metres);
         assert!(h.contains(&format!("aria-label=\"{alt}\"")), "{alt}: {h}");
     }
     assert!(h.contains(">Now<") && h.contains(">After<"), "{h}");
@@ -2935,7 +2935,7 @@ fn in_box(f: &cityloom_report::Figure, w: f32, h: f32) -> bool {
 #[test]
 fn the_street_figure_has_polygons_inside_its_box() {
     use cityloom_report::Item;
-    let f = crate::street::view::drawing::figure(&Editor::new(0).view(), &en(), 252.0, 200.0);
+    let f = crate::street::draw::figure::figure(&Editor::new(0).view(), &en(), 252.0, 200.0);
     assert!(f.items.iter().any(|i| matches!(i, Item::Poly { .. })));
     assert!(in_box(&f, 252.0, 200.0), "{f:?}");
     assert!(f.width <= 252.01 && f.height <= 200.01);
@@ -2944,25 +2944,25 @@ fn the_street_figure_has_polygons_inside_its_box() {
 #[test]
 fn the_street_figure_has_no_selection_outline() {
     let mut e = Editor::new(0);
-    let plain = crate::street::view::drawing::figure(&e.view(), &en(), 252.0, 200.0);
+    let plain = crate::street::draw::figure::figure(&e.view(), &en(), 252.0, 200.0);
     let uid = e.view().segments[0].uid;
     e.select(Some(uid));
-    assert_eq!(crate::street::view::drawing::figure(&e.view(), &en(), 252.0, 200.0), plain);
+    assert_eq!(crate::street::draw::figure::figure(&e.view(), &en(), 252.0, 200.0), plain);
 }
 
 #[test]
 fn two_streets_with_different_widths_give_different_figures() {
     let (a, b) = (Editor::new(0), Editor::new(1));
     assert_ne!(a.view().total_mm, b.view().total_mm);
-    assert_ne!(crate::street::view::drawing::figure(&a.view(), &en(), 252.0, 200.0), crate::street::view::drawing::figure(&b.view(), &en(), 252.0, 200.0));
+    assert_ne!(crate::street::draw::figure::figure(&a.view(), &en(), 252.0, 200.0), crate::street::draw::figure::figure(&b.view(), &en(), 252.0, 200.0));
 }
 
 #[test]
 fn the_street_alt_text_names_what_is_drawn() {
     let v = Editor::new(0).view();
     let (en, fr) = (
-        crate::street::view::drawing::alt(&v, &crate::shared::testing::i18n_for(Locale::En), crate::shared::units::Units::Metres),
-        crate::street::view::drawing::alt(&v, &crate::shared::testing::i18n_for(Locale::FrCa), crate::shared::units::Units::Metres),
+        crate::street::draw::figure::alt(&v, &crate::shared::testing::i18n_for(Locale::En), crate::shared::units::Units::Metres),
+        crate::street::draw::figure::alt(&v, &crate::shared::testing::i18n_for(Locale::FrCa), crate::shared::units::Units::Metres),
     );
     assert!(!en.is_empty() && !fr.is_empty() && en != fr, "{en} / {fr}");
 }
@@ -2974,10 +2974,10 @@ fn the_neighbouring_zone_is_not_drawn_in_the_figure() {
     let z = two_zones(true);
     let v = z.view();
     assert!(v.zones.joint.is_some(), "the fixture's boundary is near");
-    let (all, p) = crate::street::view::iso::diagram_and_projection(&v, &en(), 252.0);
+    let (all, p) = crate::street::draw::iso::diagram_and_projection(&v, &en(), 252.0);
     assert_eq!(all.sections.len(), 2);
     let both = crate::shared::flat::flatten(&all, &p, 252.0, 200.0);
-    let one = crate::street::view::drawing::figure(&v, &en(), 252.0, 200.0);
+    let one = crate::street::draw::figure::figure(&v, &en(), 252.0, 200.0);
     assert!(one.items.len() < both.items.len(), "{} {}", one.items.len(), both.items.len());
 }
 
@@ -2986,7 +2986,7 @@ fn a_fitted_street_figure_leaves_out_the_speed_signs_words() {
     use cityloom_report::Item;
     let mut e = Editor::new(0);
     e.set_speed(Some(50));
-    let f = crate::street::view::drawing::figure(&e.view(), &en(), 252.0, 200.0);
+    let f = crate::street::draw::figure::figure(&e.view(), &en(), 252.0, 200.0);
     // Only street names are kept in a fitted figure, so the sign's number and word are not drawn.
     assert!(!f.items.iter().any(|i| matches!(i, Item::Text { .. })), "{:?}", f.items.iter().filter(|i| matches!(i, Item::Text { .. })).collect::<Vec<_>>());
 }

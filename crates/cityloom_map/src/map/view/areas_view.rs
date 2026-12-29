@@ -10,7 +10,8 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::map::vm::{AreaStreet, MapVm};
+use crate::map::model::report_input::AreaStreet;
+use crate::map::vm::MapVm;
 use crate::restriction::draw::Draw;
 use crate::restriction::model::{DEFAULT_SPEED, Rule, SPEEDS};
 use crate::shared::bind::Bound;

@@ -1,7 +1,7 @@
 //! The map pages: Streets, Transit and Cycling. What each shows and where the rail leads (`map_page`), and that their
 //! files in web/ do not drift apart.
 
-use cityloom_plugin::{Category, MapTools, Page, Plugin};
+use cityloom_plugin::{Category, MapTools, Page, Plugin, PluginKind};
 
 use crate::map::model::network::Check;
 use crate::map::model::tools::Tools;
@@ -50,7 +50,7 @@ fn the_rail_leads_to_each_category_s_page_on_every_map_page() {
 #[test]
 fn another_plugin_s_page_takes_its_tools_off_the_map_and_its_category_s_place_on_the_rail() {
     let page = Page { file: "stand-in.html", map: Some(MapTools { goals: &[], checks: &["walking"], title: "stand-in-title" }) };
-    let stand_in = Plugin { id: "stand-in", category: Category::Cycling, page, ..crate::cycling::PLUGIN };
+    let stand_in = Plugin { id: "stand-in", kind: PluginKind::Travel(Category::Cycling), page: Some(page), ..crate::cycling::PLUGIN };
     let plugins: Vec<Plugin> = PLUGINS.iter().map(|p| if p.id == "cycling" { stand_in } else { *p }).collect();
     let (_, tools, rail) = map_page("/map.html", &plugins);
     assert_eq!(tools.checks, [Check::Cycling, Check::Access, Check::Crossings, Check::Lanes]);
@@ -61,7 +61,7 @@ fn another_plugin_s_page_takes_its_tools_off_the_map_and_its_category_s_place_on
 #[test]
 fn every_goal_and_check_a_plugin_s_page_takes_is_one_the_map_has() {
     for plugin in PLUGINS {
-        let Some(map) = plugin.page.map else { continue };
+        let Some(map) = plugin.page.and_then(|page| page.map) else { continue };
         for goal in map.goals {
             assert!(Goal::from_id(goal).is_some(), "{}: no goal {goal}", plugin.id);
         }
@@ -75,7 +75,8 @@ fn every_goal_and_check_a_plugin_s_page_takes_is_one_the_map_has() {
 #[test]
 fn every_plugin_s_page_opens_inside_a_project() {
     for plugin in PLUGINS {
-        assert!(crate::shared::project_id::PROJECT_PAGES.contains(&plugin.page.file), "{}: {}", plugin.id, plugin.page.file);
+        let Some(page) = plugin.page else { continue };
+        assert!(crate::shared::project_id::PROJECT_PAGES.contains(&page.file), "{}: {}", plugin.id, page.file);
     }
 }
 
@@ -99,7 +100,7 @@ fn retitled(page: &str, key: &str, title: &str) -> String {
 fn the_category_pages_are_the_map_page_less_the_sections_they_lack() {
     let english = crate::shared::testing::i18n_for(Locale::En);
     let renamed = |page: &str, plugin: Plugin| {
-        let key = plugin.page.map.expect("a map page").title;
+        let key = plugin.page.and_then(|page| page.map).expect("a map page").title;
         retitled(page, key, &english.tr_now(key, &Args::new()))
     };
     let transit = renamed(&without_section(MAP, "h-checks"), crate::transit::PLUGIN);
@@ -133,5 +134,19 @@ fn the_rail_is_in_the_page_before_the_map_is_drawn() {
         let slot = r#"</header>
   <div id="rail-slot" style="display: contents"></div>"#;
         assert!(page.contains(slot), "{name}.html: the rail's place is right after the bar");
+    }
+}
+
+#[test]
+fn an_output_plugin_with_a_map_page_is_not_on_the_rail_and_takes_no_tools() {
+    let page = Page { file: "stand-in.html", map: Some(MapTools { goals: &["buses"], checks: &["walking"], title: "stand-in-title" }) };
+    let stand_in = Plugin { id: "stand-in", kind: PluginKind::Output, page: Some(page), ..crate::cycling::PLUGIN };
+    let plugins: Vec<Plugin> = PLUGINS.iter().copied().chain([stand_in]).collect();
+    let (_, plain, plain_rail) = map_page("/map.html", PLUGINS);
+    for path in ["/map.html", "/stand-in.html"] {
+        let (category, tools, rail) = map_page(path, &plugins);
+        assert_eq!(category, Category::Streets, "{path}");
+        assert_eq!(tools, plain, "{path}");
+        assert_eq!(files(&rail), files(&plain_rail), "{path}");
     }
 }

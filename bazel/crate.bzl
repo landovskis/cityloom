@@ -1,14 +1,20 @@
 """How a crate of crates/ is built by Bazel."""
 
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_shared_library", "rust_test")
-load(":slices.bzl", "EDITOR_CRATES", "editor_faults", "target_faults")
+load(":slices.bzl", "EDITOR_CRATES", "GROUPED_CRATES", "editor_faults", "target_faults")
 
 # A third-party crate that the code names otherwise than its package does: its name in the hubs (package_alias in
 # third_party/crates.MODULE.bazel) is the name it is used under.
 _RENAMED = ["design_system_cityloom"]
 
+# The editor crates' packages: directly in crates/, or in their group's folder.
+_EDITOR_PACKAGES = [
+    "//crates/{}".format("/".join([GROUPED_CRATES[crate], crate]) if crate in GROUPED_CRATES else crate)
+    for crate in EDITOR_CRATES
+]
+
 # What a test that reads every editor crate's words takes as data.
-EDITOR_GUARD_INPUTS = ["//crates/{}:guard_inputs".format(crate) for crate in EDITOR_CRATES]
+EDITOR_GUARD_INPUTS = [package + ":guard_inputs" for package in _EDITOR_PACKAGES]
 
 # Files of a crate's src/ that only the tests compile (their `mod` lines are under #[cfg(test)]).
 _TEST_ONLY = [
@@ -19,7 +25,7 @@ _TEST_ONLY = [
     "src/atlas_contract.rs",
     "src/across/**/*.rs",
     # By path, not by name: cityloom_streetmodel_builder's progress/testing.rs is part of its library.
-    "src/street/view/iso/testing.rs",
+    "src/street/draw/iso/testing.rs",
     "src/testing.rs",
 ]
 
@@ -28,6 +34,7 @@ _TEST_ONLY = [
 _TESTING_FEATURE = [
     "src/shared/contrast.rs",
     "src/shared/testing.rs",
+    "src/shared/word_testing.rs",
     "src/sync/testing.rs",
     "src/street/model/fixtures.rs",
     "src/junction/model/fixtures.rs",
@@ -57,7 +64,7 @@ def _crate(name, crate_name, hub, deps, crate_features, crates, proc_macro_crate
     crate = _package_crate()
 
     # In this order: the slices' rules cannot read what target_faults refuses.
-    _check(target_faults(name, crate, crate_name, hub, crate_features, deps))
+    _check(target_faults(name, crate, crate_name, hub, crate_features, deps, crates = crates + proc_macro_crates))
     _check(editor_faults(crate, deps, []))
 
     return {
@@ -106,7 +113,7 @@ def cityloom_library(
             name = "guard_inputs",
             srcs = ["BUILD.bazel"] + native.glob(["src/*/i18n/**"], allow_empty = True),
             # The tests of every editor crate read the words too.
-            visibility = ["//crates/{}:__pkg__".format(crate) for crate in EDITOR_CRATES],
+            visibility = [package + ":__pkg__" for package in _EDITOR_PACKAGES],
         )
 
     # A file of _TESTING_FEATURE may match a pattern of _TEST_ONLY (a fixtures.rs): it is added back.

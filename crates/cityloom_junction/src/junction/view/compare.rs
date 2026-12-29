@@ -5,7 +5,7 @@ use std::rc::Rc;
 use leptos::prelude::*;
 
 use super::eye::EyeLevel;
-use super::iso::{IsoSvg, iso_label, iso_pair};
+use crate::junction::draw::iso::{IsoSvg, iso_label, iso_pair};
 use crate::junction::vm::compare::JunctionCompareVm;
 use crate::shared::compare::CompareHost;
 use crate::shared::compare_view::{CompareFrame, columns_changed};

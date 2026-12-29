@@ -7,7 +7,8 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use fluent_bundle::{FluentArgs, FluentBundle, FluentResource};
-use leptos::prelude::*;
+use reactive_graph::prelude::*;
+use reactive_graph::signal::ArcRwSignal;
 use unic_langid::langid;
 
 #[cfg(any(test, feature = "testing"))]
@@ -275,7 +276,9 @@ mod tests {
 
     #[test]
     fn the_locale_signal_notifies_a_watcher() {
-        use leptos::prelude::*;
+        use reactive_graph::computed::Memo;
+        use reactive_graph::owner::{Owner, StoredValue};
+        use reactive_graph::prelude::*;
         let owner = Owner::new();
         owner.set();
         let i = I18n::new(Locale::En, &[R]);

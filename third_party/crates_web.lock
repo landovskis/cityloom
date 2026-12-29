@@ -360,6 +360,7 @@ dependencies = [
  "js-sys",
  "krilla",
  "leptos",
+ "reactive_graph",
  "serde",
  "serde_json",
  "time",

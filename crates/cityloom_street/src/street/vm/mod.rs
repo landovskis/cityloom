@@ -26,7 +26,7 @@ use leptos::prelude::*;
 
 use crate::shared::catalogue::Side;
 use crate::shared::catalogue::{KINDS, StreetClass};
-use crate::shared::core::{Core, Presents};
+use crate::shared::core::Core;
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::keeper::Keeper;
 use crate::shared::place_facts::{NoTransit, PlaceTransit};
@@ -48,13 +48,6 @@ use crate::street::vm::osm_source::{OsmSource, osm_source};
 use crate::street::vm::row::{CurbRow, Row, StopRow};
 use crate::sync::model::{Change, Origin};
 use cityloom_streetsmodel::SourceWay;
-
-impl Presents for Editor {
-    type View = View;
-    fn present(&self) -> View {
-        self.view()
-    }
-}
 
 /// A step of the details panel's path: the level it shows, worded, and whether it is the level shown.
 #[derive(Clone, Debug, PartialEq, Eq)]

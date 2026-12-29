@@ -24,7 +24,7 @@
 //! person's settings.
 //!
 //! `photos` (optional, left out where none travels) are the presentation's, in step order, each whole, while the text
-//! stays within `MAX_BYTES`. One that cannot be trusted is ignored on reading (`presentation::model::read_photos`).
+//! stays within `MAX_BYTES`. One that cannot be trusted is ignored on reading (`TravellingDocument::read_photos`).
 //!
 //! **Versioning** is the archive's: `format_version` is an integer; a reader takes exactly the versions it knows (1)
 //! and refuses a higher one as a newer CityLoom's; unknown fields are ignored. A change old readers could misread must
@@ -41,8 +41,7 @@ use serde_json::{Map, Value};
 
 use crate::archive::model::{ArchiveError, read_edits, read_rules};
 use crate::city::edits::EDITS_KEY;
-use crate::presentation::model::{carried_photo, keep_photos, named_photos, read_photos};
-use crate::presentation::store::{PRESENTATION_KEY, PresentationStore};
+use crate::project::model::TravellingDocument;
 use crate::restriction::store::RESTRICTIONS_KEY;
 use crate::shared::area::Area;
 use crate::shared::ports::{Photo, ShareFailure, Storage};
@@ -221,11 +220,11 @@ pub struct Shared {
 
 impl Shared {
     /// Drops the presentation's references to the photos `lost` (the ids this browser could not keep).
-    pub fn drop_photos(&mut self, lost: &[String]) {
+    pub fn drop_photos(&mut self, lost: &[String], document: &dyn TravellingDocument) {
         if let Some(presentation) = &mut self.presentation
             && !lost.is_empty()
         {
-            keep_photos(presentation, |id| !lost.iter().any(|l| l == id));
+            document.keep_photos(presentation, &|id| !lost.iter().any(|l| l == id));
         }
     }
 }
@@ -247,7 +246,7 @@ impl Shared {
     }
 
     /// The documents a copy of it keeps: each a key of a project's storage and its text.
-    pub fn documents(&self) -> Vec<(&'static str, String)> {
+    pub fn documents(&self, document: &dyn TravellingDocument) -> Vec<(&'static str, String)> {
         let mut out = Vec::new();
         if let Some(edits) = &self.edits {
             out.push((EDITS_KEY, edits.to_string()));
@@ -256,7 +255,7 @@ impl Shared {
             out.push((RESTRICTIONS_KEY, restrictions.to_string()));
         }
         if let Some(presentation) = &self.presentation {
-            out.push((PRESENTATION_KEY, presentation.to_string()));
+            out.push((document.key(), presentation.to_string()));
         }
         if let Some(kept) = &self.standards {
             out.push((per_project::KEY, per_project::document(kept).to_string()));
@@ -284,13 +283,13 @@ fn kept(storage: &Rc<dyn Storage>, key: &str) -> Result<Option<Value>, ShareErro
 /// Adds `photos` to the share `doc` as `photos`, whole, in the order of `ids` (the steps'), while the text stays within
 /// `MAX_BYTES`: the first that does not fit ends it. One `ids` names and `photos` lacks is passed over. Gives how many
 /// went in.
-fn carry(doc: &mut Map<String, Value>, ids: &[String], photos: &[(String, Photo)]) -> usize {
+fn carry(doc: &mut Map<String, Value>, ids: &[String], photos: &[(String, Photo)], document: &dyn TravellingDocument) -> usize {
     let mut carried = Map::new();
     // The text without photos, then each entry: its quoted id, a colon, its value, and a comma or the braces.
     let mut size = Value::Object(doc.clone()).to_string().len() + r#","photos":{}"#.len();
     for id in ids {
         let Some((_, photo)) = photos.iter().find(|(known, _)| known == id) else { continue };
-        let value = carried_photo(photo);
+        let value = document.carried_photo(photo);
         let entry = Value::from(id.as_str()).to_string().len() + 1 + value.to_string().len() + usize::from(!carried.is_empty());
         if size + entry > MAX_BYTES {
             break;
@@ -317,14 +316,14 @@ pub fn compose(
     app_version: &str,
     created_at: &str,
     photos: &[(String, Photo)],
+    document: &dyn TravellingDocument,
 ) -> Result<Composed, ShareError> {
     let edits = kept(storage, EDITS_KEY)?;
     let restrictions = kept(storage, RESTRICTIONS_KEY)?;
     // What this build could not read back is not shared: the same checks as reading a share.
     read_edits(edits.as_ref()).map_err(|_| ShareError::Unusable)?;
     read_rules(restrictions.as_ref()).map_err(|_| ShareError::Unusable)?;
-    let presentation = PresentationStore::new(storage.clone());
-    if !presentation.is_usable() {
+    if !document.is_usable(storage) {
         return Err(ShareError::Unusable);
     }
     let mut project = Map::new();
@@ -343,23 +342,23 @@ pub fn compose(
         doc.insert("restrictions".into(), restrictions);
     }
     let mut ids = Vec::new();
-    if let Some(presentation) = presentation.raw() {
-        ids = named_photos(&presentation);
-        doc.insert("presentation".into(), presentation);
+    if let Some(presentation) = document.raw(storage) {
+        ids = document.named_photos(&presentation);
+        doc.insert(document.field().into(), presentation);
     }
     match per_project::read(&**storage) {
         Read::Kept(kept) => drop(doc.insert("standards".into(), per_project::document(&kept.without_source()))),
         Read::Legacy => {}
         Read::Unreadable => return Err(ShareError::Unusable),
     }
-    let presents = doc.contains_key("presentation");
-    let photos_left_out = ids.len() - carry(&mut doc, &ids, photos);
+    let presents = doc.contains_key(document.field());
+    let photos_left_out = ids.len() - carry(&mut doc, &ids, photos, document);
     let text = Value::Object(doc).to_string();
     if text.len() > MAX_BYTES { Err(ShareError::TooLarge) } else { Ok(Composed { text, photos_left_out, presentation: presents }) }
 }
 
 /// Reads `text` as a share and checks it whole: nothing is kept until every part has been found sound.
-pub fn parse_and_validate(text: &str) -> Result<Shared, ShareError> {
+pub fn parse_and_validate(text: &str, document: &dyn TravellingDocument) -> Result<Shared, ShareError> {
     if text.len() > MAX_BYTES {
         return Err(ShareError::Damaged);
     }
@@ -384,11 +383,11 @@ pub fn parse_and_validate(text: &str) -> Result<Shared, ShareError> {
     let area = project.get("area").and_then(Value::as_str).filter(|a| Area::from_query(a).is_some()).ok_or(ShareError::Damaged)?.to_string();
     let present = |name: &str| doc.get(name).filter(|v| !v.is_null()).cloned();
     let (edits, restrictions) = (present("edits"), present("restrictions"));
-    let mut presentation = present("presentation");
+    let mut presentation = present(document.field());
     if presentation.as_ref().is_some_and(|p| !p.is_object()) {
         return Err(ShareError::Damaged);
     }
-    let photos = presentation.as_mut().map(|p| read_photos(doc.get("photos"), p)).unwrap_or_default();
+    let photos = presentation.as_mut().map(|p| document.read_photos(doc.get("photos"), p)).unwrap_or_default();
     // Records made before importer 11 travel as the document holds them, and are never applied where it is opened.
     let (streets, junctions, _stale) = read_edits(edits.as_ref()).map_err(part_error)?;
     let rules = read_rules(restrictions.as_ref()).map_err(part_error)?;

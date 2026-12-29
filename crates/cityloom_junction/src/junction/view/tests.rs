@@ -9,6 +9,7 @@ use leptos::prelude::*;
 use crate::junction::model::signal::Pattern;
 use crate::junction::model::transit_facts::{PassageTurn, TransitPassage};
 use crate::junction::model::*;
+use crate::junction::model::{at_lane, end_stop, end_use, junction_with_a_beyond, junction_with_a_pocket, junction_with_stops, junction_with_uses, stopped};
 use crate::junction::view::{drawing, inspector, notes, notes_tray, page, turns};
 use crate::junction::vm::JunctionVm;
 use crate::junction::vm::transit_list::JunctionTransitSource;
@@ -1678,7 +1679,7 @@ fn the_page_has_no_provenance_tab() {
     for gone in ["t-provenance", "p-provenance", r#"id="provenance""#, "jn-provenance-heading"] {
         assert!(!page.contains(gone), "where the junction came from is in the title block: {gone}");
     }
-    for lang in [include_str!("../i18n/en.ftl"), include_str!("../i18n/fr.ftl")] {
+    for lang in [crate::junction::RESOURCES.en, crate::junction::RESOURCES.fr] {
         assert!(!lang.contains("jn-provenance-heading") && !lang.contains("jn-no-source"), "the tab's words are gone");
     }
 }
@@ -1781,7 +1782,7 @@ fn the_drawing_is_a_labelled_group_holding_the_2_5d_picture_of_the_junction() {
 
 #[test]
 fn the_label_of_the_drawing_describes_the_junction_as_the_plan_s_did() {
-    use crate::junction::view::iso::iso_label;
+    use crate::junction::draw::iso::iso_label;
     use crate::shared::i18n::Locale;
     let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
     let mut j = Junction::new(0);
@@ -1824,7 +1825,7 @@ fn the_old_choice_of_the_plan_is_ignored_and_the_junction_is_always_drawn_in_2_5
 fn the_page_has_no_toggle_between_views_and_no_key_for_one() {
     let page = include_str!("../../../../../web/intersection.html");
     assert!(!page.contains("<kbd>V</kbd>") && !page.contains("jn-page-key-view") && !page.contains("view-mode"), "no view to switch to");
-    for lang in [include_str!("../i18n/en.ftl"), include_str!("../i18n/fr.ftl")] {
+    for lang in [crate::junction::RESOURCES.en, crate::junction::RESOURCES.fr] {
         assert!(!lang.contains("jn-view-") && !lang.contains("jn-plan-label") && !lang.contains("jn-grip-"), "the words of the plan are gone");
     }
 }
@@ -1928,7 +1929,7 @@ fn the_drawing_speaks_french() {
 
 #[test]
 fn a_switch_of_language_draws_the_picture_its_label_and_the_status_again() {
-    use crate::junction::view::iso::{iso_label, iso_svg};
+    use crate::junction::draw::iso::{iso_label, iso_svg};
     use crate::junction::vm::text::{arms_text, fit_text};
     use crate::shared::i18n::Locale;
     let owner = Owner::new();
@@ -2862,10 +2863,10 @@ fn the_bikes_checklist_is_there_where_a_street_has_a_bike_lane_and_the_drawing_f
     let g = movement_group(&plan_plain(&s), 0, "rides");
     assert!(g.contains("Bikes") && g.contains("type=\"checkbox\""), "{g}");
     // The drawing of the phase changes when a crossing is switched.
-    let before = crate::junction::view::phase_svg::phase_drawings(&s.view_now());
+    let before = crate::junction::draw::phase_svg::phase_drawings(&s.view_now());
     let target = s.view_now().signal.as_ref().unwrap().phases[0].walk_options.iter().find(|o| !o.on).map(|o| o.uid).expect("a crossing is off");
     assert!(s.toggle_phase_walk(0, target));
-    let after = crate::junction::view::phase_svg::phase_drawings(&s.view_now());
+    let after = crate::junction::draw::phase_svg::phase_drawings(&s.view_now());
     assert_ne!(before[0], after[0], "the lit crossing appears");
     assert_eq!(before[1], after[1]);
 }
@@ -3123,7 +3124,7 @@ fn a_typed_time_is_read_with_a_comma_and_a_bad_one_changes_nothing() {
 
 #[test]
 fn a_suspended_turbo_is_not_named_or_offered_and_is_back_with_the_traffic() {
-    use crate::junction::view::iso::iso_label;
+    use crate::junction::draw::iso::iso_label;
     use crate::shared::i18n::Locale;
     let en = crate::shared::testing::i18n_for(Locale::En);
     let s = JunctionVm::new(crate::shared::platform::browser_ports(), en.clone(), suspended_turbo(), None);
@@ -3167,47 +3168,6 @@ fn an_arm_without_a_beyond_draws_as_before() {
         got, pinned,
         "the pieces, lane hit areas and leaving arrows of the sample junctions no longer draws byte for byte as it did before the end-zone beyond was added (this pins that an arm without a beyond is untouched). If you changed how these junctions draw on purpose, look at the 2.5D of each sample junction first; only when the picture is what you meant, replace the pinned number with {got}."
     );
-}
-
-/// A sample junction whose north arm has a beyond: the end zone's first entering lane is a pocket that is planting
-/// across the boundary, 20 m out, tapering out by 30 m. Returns the junction and the arm's uid.
-pub(crate) fn junction_with_a_pocket(configure: impl Fn(&mut State)) -> (Junction, u32) {
-    junction_with_a_beyond(configure, |_| {})
-}
-
-/// The same, with the beyond changed by `tweak` before the junction is built.
-pub(crate) fn junction_with_a_beyond(configure: impl Fn(&mut State), tweak: impl Fn(&mut crate::street::model::Beyond)) -> (Junction, u32) {
-    use crate::street::model::{Beyond, BeyondTaper, TaperPiece};
-    let mut state = Junction::new(0).current().clone();
-    configure(&mut state);
-    let arm = state.arms.iter_mut().find(|a| a.bearing == 0).unwrap();
-    let prof = arm.profile(0);
-    let x = prof.enter_x[0];
-    let lane = prof.pieces.iter().find(|p| p.x_mm <= x && x < p.x_mm + p.width_mm).unwrap();
-    let was = (lane.x_mm, lane.x_mm + lane.width_mm);
-    let mut next = arm.section.clone().unwrap().segments;
-    // the piece the lane was: the same place in the zone across is planting
-    let at = prof.pieces.iter().position(|p| p.x_mm == lane.x_mm).unwrap();
-    let planting = crate::shared::catalogue::kind_index("planting").unwrap();
-    next[at].kind = planting;
-    let mut beyond = Beyond {
-        boundary_mm: 20_000,
-        next,
-        zone: crate::shared::said::Said::new("zone-unnamed-mid").with("n", crate::shared::said::Arg::Num(2)),
-        taper: Some(BeyondTaper {
-            from_mm: 20_000,
-            to_mm: 30_000,
-            need_mm: 10_000,
-            room_mm: 80_000,
-            merges: true,
-            pieces: vec![TaperPiece { kind: lane.kind, from: was, to: (was.0, was.0), was: Some(was), becomes: None }],
-        }),
-    };
-    tweak(&mut beyond);
-    arm.beyond = Some(beyond);
-    let uid = arm.uid;
-    let named = crate::shared::said::Said::new("city-name").with("name", crate::shared::said::Arg::Text("Test".into()));
-    (Junction::from_city(named, &state, &state, 0).expect("draws"), uid)
 }
 
 /// How far out along an arm a polygon of the view reaches, from the junction's centre.
@@ -3537,38 +3497,6 @@ fn an_arm_without_stops_draws_as_before() {
     }
 }
 
-/// A sample junction whose north arm has the stops `make` builds from the arm's section, and that arm's uid. `make`
-/// is given the index of the first entering lane's piece and of the left sidewalk.
-pub(crate) fn junction_with_stops(configure: impl Fn(&mut State), make: impl Fn(usize, usize) -> Vec<crate::street::model::EndStop>) -> (Junction, u32) {
-    let mut state = Junction::new(0).current().clone();
-    configure(&mut state);
-    let arm = state.arms.iter_mut().find(|a| a.bearing == 0).unwrap();
-    let prof = arm.profile(0);
-    let lane = prof.pieces.iter().position(|p| p.direction == Some("toward") && crate::shared::catalogue::KINDS[p.kind].id == "travel").unwrap();
-    let walk = prof.pieces.iter().position(|p| crate::shared::catalogue::KINDS[p.kind].id == "sidewalk").unwrap();
-    arm.stops = make(lane, walk);
-    let uid = arm.uid;
-    let named = crate::shared::said::Said::new("city-name").with("name", crate::shared::said::Arg::Text("Test".into()));
-    (Junction::from_city(named, &state, &state, 0).expect("draws"), uid)
-}
-
-pub(crate) fn end_stop(near_mm: i32, far_mm: i32, lane: usize, pad: usize) -> crate::street::model::EndStop {
-    use crate::shared::catalogue::Side;
-    use crate::street::model::{EndStop, StopKind};
-    EndStop {
-        index: 0,
-        side: Side::Left,
-        near_mm,
-        far_mm,
-        kind: StopKind::Curb,
-        shelter: true,
-        name: Some("Main".into()),
-        enters: true,
-        lane: Some(lane),
-        pad: vec![pad],
-    }
-}
-
 #[test]
 fn an_arm_draws_the_stops_its_street_has() {
     let (j, uid) = junction_with_stops(|_| {}, |lane, walk| vec![end_stop(25_000, 33_000, lane, walk)]);
@@ -3659,50 +3587,12 @@ fn said_of(j: &Junction, id: &str) -> String {
     said_en(&check_of(j, id).detail)
 }
 
-/// A four-way whose every arm reads a street of `pieces` (kind id, width, direction: 1 in, 0 out), in `region`, with
-/// one stop on the north arm: `make` is given that arm's profile and returns it.
-pub(crate) fn stopped(region: usize, pieces: &[(&str, i32, Option<usize>)], make: impl Fn(&Profile) -> crate::street::model::EndStop) -> (Junction, u32) {
-    use crate::shared::catalogue::{REGIONS, StreetClass, kind_index};
-    use crate::street::model::Piece;
-    let pieces: Vec<Piece> =
-        pieces.iter().map(|&(id, width_mm, direction)| Piece { kind: kind_index(id).unwrap(), width_mm, direction, variants: Vec::new() }).collect();
-    let street = crate::street::model::Street::imported(StreetClass::Local, REGIONS[region].drive_side, &pieces);
-    let mut state = Junction::new(0).current().clone();
-    for a in &mut state.arms {
-        a.section = Some(street.clone());
-        a.edge = a.uid;
-    }
-    let arm = state.arms.iter_mut().find(|a| a.bearing == 0).unwrap();
-    arm.stops = vec![make(&arm.profile(region))];
-    let uid = arm.uid;
-    let named = crate::shared::said::Said::new("city-name").with("name", crate::shared::said::Arg::Text("Test".into()));
-    (Junction::from_city(named, &state, &state, region).expect("draws"), uid)
-}
-
 /// A sidewalk, one leaving lane, `enter` entering lanes and a sidewalk.
 fn lanes(enter: usize) -> Vec<(&'static str, i32, Option<usize>)> {
     let mut v = vec![("sidewalk", 3_000, None), ("travel", 3_500, Some(0))];
     v.extend((0..enter).map(|_| ("travel", 3_500, Some(1))));
     v.push(("sidewalk", 3_000, None));
     v
-}
-
-pub(crate) fn at_lane(prof: &Profile, lane: usize, near_mm: i32, enters: bool) -> crate::street::model::EndStop {
-    use crate::shared::catalogue::Side;
-    use crate::street::model::{EndStop, StopKind};
-    let piece = (0..prof.pieces.len()).find(|&i| crate::junction::model::stops::lane_of(prof, i) == Some(lane)).expect("a lane");
-    EndStop {
-        index: 0,
-        side: Side::Left,
-        near_mm,
-        far_mm: near_mm + 12_000,
-        kind: StopKind::Curb,
-        shelter: false,
-        name: None,
-        enters,
-        lane: Some(piece),
-        pad: Vec::new(),
-    }
 }
 
 /// How far the north arm's works reach: the crossing's far edge.
@@ -3979,23 +3869,6 @@ fn a_stops_side_is_said_as_seen_from_the_centre_and_the_double_stop_problem_read
 
 // ---- curbside uses on an arm ----
 
-/// A sample junction whose north arm has the curbside uses `make` builds from the index of that arm's parking piece
-/// (or its first sidewalk when it has none), and that arm's uid.
-pub(crate) fn junction_with_uses(make: impl Fn(usize) -> Vec<crate::street::model::EndUse>) -> (Junction, u32) {
-    let mut state = Junction::new(0).current().clone();
-    let arm = state.arms.iter_mut().find(|a| a.bearing == 0).unwrap();
-    let prof = arm.profile(0);
-    let piece = prof.pieces.iter().position(|p| crate::shared::catalogue::KINDS[p.kind].id == "parking").unwrap_or(0);
-    arm.curb_near = make(piece);
-    let uid = arm.uid;
-    let named = crate::shared::said::Said::new("city-name").with("name", crate::shared::said::Arg::Text("Test".into()));
-    (Junction::from_city(named, &state, &state, 0).expect("draws"), uid)
-}
-
-pub(crate) fn end_use(near_mm: i32, use_: crate::street::model::Use, piece: usize) -> crate::street::model::EndUse {
-    crate::street::model::EndUse { index: 0, side: crate::shared::catalogue::Side::Right, use_, near_mm, far_mm: near_mm + 6_000, piece: Some(piece) }
-}
-
 #[test]
 fn an_arm_draws_the_curbside_uses_its_street_has() {
     use crate::street::model::Use;
@@ -4172,7 +4045,7 @@ fn the_selected_arm_names_its_curbside_uses() {
 fn a_curbside_rain_garden_on_an_arm_brings_its_pattern_and_no_other_drawing_does() {
     use crate::street::model::Use;
     let draw = |j: &Junction| {
-        crate::junction::view::iso::iso_svg(
+        crate::junction::draw::iso::iso_svg(
             &j.view(),
             &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En),
             1000.0,
@@ -4203,7 +4076,7 @@ fn figure_in_box(f: &cityloom_report::Figure, w: f32, h: f32) -> bool {
 #[test]
 fn the_junction_figure_has_polygons_inside_its_box() {
     use cityloom_report::Item;
-    let f = crate::junction::view::figure::figure(
+    let f = crate::junction::draw::figure::figure(
         &Junction::new(0).view(),
         &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En),
         Units::Metres,
@@ -4216,7 +4089,7 @@ fn the_junction_figure_has_polygons_inside_its_box() {
     let mut j = Junction::new(0);
     let a = j.view().arms[0].uid;
     j.select(Target::Lane(a, 0));
-    let f = crate::junction::view::figure::figure(&j.view(), &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), Units::Metres, 252.0, 200.0);
+    let f = crate::junction::draw::figure::figure(&j.view(), &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), Units::Metres, 252.0, 200.0);
     let grey = cityloom_report::Rgb(0x9a, 0xa4, 0xb0);
     assert!(f.items.len() > 20);
     assert!(f.items.iter().all(|i| !matches!(i, Item::Poly { fill, .. } if *fill == grey)), "a grey polygon");
@@ -4227,7 +4100,7 @@ fn the_junction_figure_has_polygons_inside_its_box() {
 fn a_pedestrian_arm_junction_draws() {
     let walk = junction_with_walkways(&[90], &[("sidewalk", 3000), ("terrace", 2000), ("sidewalk", 3000)]);
     let f =
-        crate::junction::view::figure::figure(&walk.view(), &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), Units::Metres, 252.0, 200.0);
+        crate::junction::draw::figure::figure(&walk.view(), &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), Units::Metres, 252.0, 200.0);
     assert!(!f.items.is_empty() && figure_in_box(&f, 252.0, 200.0));
 }
 
@@ -4236,8 +4109,8 @@ fn the_junction_alt_text_names_what_is_drawn() {
     use crate::shared::i18n::Locale;
     let v = Junction::new(0).view();
     let (en, fr) = (
-        crate::junction::view::figure::alt(&v, &crate::shared::testing::i18n_for(Locale::En)),
-        crate::junction::view::figure::alt(&v, &crate::shared::testing::i18n_for(Locale::FrCa)),
+        crate::junction::draw::figure::alt(&v, &crate::shared::testing::i18n_for(Locale::En)),
+        crate::junction::draw::figure::alt(&v, &crate::shared::testing::i18n_for(Locale::FrCa)),
     );
     assert!(!en.is_empty() && en != fr, "{en} / {fr}");
 }
@@ -4246,7 +4119,7 @@ fn the_junction_alt_text_names_what_is_drawn() {
 fn the_junction_figure_keeps_street_names_only_each_on_a_white_label() {
     use crate::shared::i18n::Locale;
     use cityloom_report::Item;
-    let f = crate::junction::view::figure::figure(&Junction::new(0).view(), &crate::shared::testing::i18n_for(Locale::FrCa), Units::Metres, 246.0, 190.0);
+    let f = crate::junction::draw::figure::figure(&Junction::new(0).view(), &crate::shared::testing::i18n_for(Locale::FrCa), Units::Metres, 246.0, 190.0);
     let words: Vec<&String> = f.items.iter().filter_map(|i| if let Item::Text { text, .. } = i { Some(text) } else { None }).collect();
     assert!(!words.is_empty() && words.iter().all(|w| w.starts_with("Sample")), "{words:?}");
     let labels = f.items.iter().filter(|i| matches!(i, Item::Poly { fill, .. } if *fill == crate::shared::flat::LABEL_BACKGROUND)).count();
@@ -4260,7 +4133,7 @@ fn the_junction_figure_is_fitted_to_what_is_drawn_and_its_words_are_whole_and_ap
     let (bw, bh) = (246.0_f32, 190.0_f32);
     let j = Junction::new(0);
     for locale in [Locale::En, Locale::FrCa] {
-        let f = crate::junction::view::figure::figure(&j.view(), &crate::shared::testing::i18n_for(locale), Units::Metres, bw, bh);
+        let f = crate::junction::draw::figure::figure(&j.view(), &crate::shared::testing::i18n_for(locale), Units::Metres, bw, bh);
         // It uses the box: the larger dimension, relative to the box's, is at least 60%.
         assert!((f.width / bw).max(f.height / bh) >= 0.6, "{} x {}", f.width, f.height);
         assert!(f.width <= bw + 0.01 && f.height <= bh + 0.01, "{} x {}", f.width, f.height);

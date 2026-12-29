@@ -42,6 +42,11 @@ pub struct Feed {
     pub credit: Option<String>,
 }
 
+/// The committed list of feeds (`transit_feeds.json`).
+pub fn feeds() -> Vec<Feed> {
+    serde_json::from_str(include_str!("../transit_feeds.json")).expect("transit_feeds.json is a list of feeds")
+}
+
 /// Versions fetched before this (24 calendar months before `now`) may be dropped.
 pub fn retention_cutoff(now: OffsetDateTime) -> OffsetDateTime {
     let (year, month, day) = (now.year() - 2, now.month(), now.day());

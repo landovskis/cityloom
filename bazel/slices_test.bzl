@@ -10,9 +10,12 @@ def _lib(slice, target = "lib"):
 def _listed(of, on):
     return {of: {on: "a reason"}}
 
+# The editor's crates with a model crate for the kernel and each slice.
+_EDITORS = EDITOR_CRATES + ["cityloom_{}_model".format(slice) for slice in ORDER + ["shared"]]
+
 def _of(slice, deps, depends = {}, dev_deps = []):
     """editor_faults of the crate `cityloom_<slice>`."""
-    return editor_faults("cityloom_" + slice, deps, dev_deps, depends = depends)
+    return editor_faults("cityloom_" + slice, deps, dev_deps, depends = depends, editors = _EDITORS)
 
 # Each way to write a dependency on a crate, as BUILD files and native.existing_rule give it.
 _SPELLINGS = [
@@ -83,6 +86,49 @@ def _unused_impl(ctx):
     # A library's own dependencies alone do not say that the crate's tests use none.
     asserts.equals(env, [], _of("place", [], _listed("place", "city")))
     return unittest.end(env)
+
+def _model_impl(ctx):
+    env = unittest.begin(ctx)
+    listed = _listed("junction", "street")
+
+    # A model crate is under every slice's, and any slice may use its own with no entry of DEPENDS.
+    asserts.equals(env, [], _of("street_model", [_lib("shared_model")]))
+    asserts.equals(env, [], _of("street", [_lib("street_model"), _lib("shared_model"), _lib("shared")]))
+    asserts.equals(env, [], _of("shared", [_lib("shared_model")]))
+
+    # Another slice's model is listed as the slice is.
+    asserts.equals(env, [], _of("junction_model", [_lib("street_model")], listed))
+    asserts.equals(env, [], _of("junction", [_lib("street_model")], listed))
+    asserts.equals(env, ["cityloom_junction: depends on cityloom_street_model, which DEPENDS does not list"], _of("junction", [_lib("street_model")]))
+    asserts.equals(env, ["cityloom_street_model: depends on cityloom_junction_model, which is not below it"], _of("street_model", [_lib("junction_model")]))
+    asserts.equals(env, ["cityloom_street: depends on cityloom_junction_model, which is not below it"], _of("street", [_lib("junction_model")]))
+
+    # A model crate uses model crates alone, and the kernel's uses no slice's.
+    for on in ["street", "shared"]:
+        asserts.equals(
+            env,
+            ["cityloom_street_model: depends on cityloom_{}, and a model crate depends only on model crates".format(on)],
+            _of("street_model", [_lib(on)]),
+        )
+    asserts.equals(env, ["cityloom_shared_model: depends on cityloom_sync_model, and depends on no slice"], _of("shared_model", [_lib("sync_model")]))
+
+    # A crate's tests need not use what its slice's other crate does.
+    asserts.equals(env, [], editor_faults("cityloom_street_model", [], [], depends = _listed("street", "sync"), editors = _EDITORS, unused = True))
+
+    # Nor need a slice with a model crate: the dependency may be that crate's alone.
+    split = editor_faults("cityloom_street", [_lib("street_model")], [], depends = _listed("street", "sync"), editors = _EDITORS, unused = True)
+    asserts.equals(env, [], split)
+
+    # No browser crate.
+    asserts.equals(
+        env,
+        ["cityloom_street_model:lib: depends on leptos, and a model crate names no browser crate"],
+        target_faults("lib", "cityloom_street_model", "cityloom_street_model", "crates", [], [], crates = ["serde", "leptos"]),
+    )
+    asserts.equals(env, [], target_faults("lib", "cityloom_street", "cityloom_street", "crates", [], [], crates = ["leptos"]))
+    return unittest.end(env)
+
+_model_test = unittest.make(_model_impl)
 
 def _root_impl(ctx):
     env = unittest.begin(ctx)
@@ -231,6 +277,51 @@ def _plugins_impl(ctx):
         ["DEPENDS: map on street is used by no target", "CORE_STILL_USES: map on street is used by no target"],
         of("map", [], {"map": ["street"]}, unused = True),
     )
+
+    # An output plugin is the root's alone, whatever core_uses says, and may use any travel plugin.
+    plugins = {"street": "streets", "share": "output", "map": "output"}
+
+    def on_output(slice, deps, on, core_uses = {}, dev_deps = []):
+        depends = {slice: {on: "a reason"}}
+        return editor_faults("cityloom_" + slice, deps, dev_deps, depends = depends, plugins = plugins, core_uses = core_uses)
+
+    refused = ["cityloom_account: depends on cityloom_share, an output plugin"]
+    asserts.equals(env, refused, on_output("account", [_lib("share")], "share"))
+    asserts.equals(env, refused, on_output("account", [], "share", dev_deps = [_lib("share", "testing")]))
+    asserts.equals(env, refused, on_output("account", [_lib("share")], "share", {"account": ["share"]}))
+    asserts.equals(env, ["cityloom_map: depends on cityloom_share, an output plugin"], on_output("map", [_lib("share")], "share"))
+    asserts.equals(env, [], on_output("map", [_lib("street")], "street"))
+    asserts.equals(env, [], editor_faults("cityloom_editor", [_lib("share")], [], depends = {}, plugins = plugins, core_uses = {}))
+    asserts.equals(
+        env,
+        ["cityloom_street: depends on cityloom_shell, an output plugin"],
+        editor_faults("cityloom_street", [_lib("shell")], [], depends = {"street": {"shell": "a reason"}}, plugins = {"street": "streets", "shell": "output"}, core_uses = {}),
+    )
+
+    # An extension may use the core, travel plugins and the output plugin it extends; only the root may use one.
+    plugins = {"street": "streets", "share": "output", "sync": "output", "account": "extension:share", "map": "extension:share", "standards": "extension:share"}
+
+    def extended(slice, on, core_uses = {}):
+        depends = {slice: {on: "a reason"}}
+        return editor_faults("cityloom_" + slice, [_lib(on)], [], depends = depends, plugins = plugins, core_uses = core_uses)
+
+    asserts.equals(env, [], extended("account", "share"))
+    asserts.equals(env, [], extended("account", "street"))
+    asserts.equals(env, [], extended("account", "shell"))
+    asserts.equals(env, ["cityloom_account: depends on cityloom_sync, an output plugin"], extended("account", "sync"))
+    asserts.equals(env, ["cityloom_map: depends on cityloom_account, an extension plugin"], extended("map", "account"))
+    asserts.equals(env, ["cityloom_reporting: depends on cityloom_account, an extension plugin"], extended("reporting", "account"))
+    asserts.equals(env, ["cityloom_city: depends on cityloom_standards, an extension plugin"], extended("city", "standards", {"city": ["standards"]}))
+    asserts.equals(env, [], editor_faults("cityloom_editor", [_lib("account")], [], depends = {}, plugins = plugins, core_uses = {}))
+
+    # A standard may use the core and no plugin; only the root may use one.
+    plugins = {"street": "streets", "share": "output", "account": "standard"}
+    asserts.equals(env, [], extended("account", "shell"))
+    asserts.equals(env, ["cityloom_map: depends on cityloom_account, a standard plugin"], extended("map", "account", {"map": ["account"]}))
+    asserts.equals(env, ["cityloom_reporting: depends on cityloom_account, a standard plugin"], extended("reporting", "account"))
+    for on in ["street", "share"]:
+        asserts.equals(env, ["cityloom_account: depends on cityloom_{}, and a standard plugin depends on no plugin".format(on)], extended("account", on))
+    asserts.equals(env, [], editor_faults("cityloom_editor", [_lib("account")], [], depends = {}, plugins = plugins, core_uses = {}))
     return unittest.end(env)
 
 def _tables_impl(ctx):
@@ -243,6 +334,12 @@ def _tables_impl(ctx):
         asserts.true(env, of in ORDER and of not in PLUGINS, "CORE_STILL_USES: {} is no core slice".format(of))
         for on in ons:
             asserts.true(env, on in PLUGINS, "CORE_STILL_USES: {} on {}, no plugin".format(of, on))
+            asserts.true(env, PLUGINS.get(on) != "output", "CORE_STILL_USES: {} on {}, an output plugin".format(of, on))
+    for name, kind in PLUGINS.items():
+        if kind.startswith("extension:"):
+            host = kind.removeprefix("extension:")
+            asserts.true(env, PLUGINS.get(host) == "output", "PLUGINS: {} extends {}, which is no output plugin".format(name, host))
+            asserts.true(env, ORDER.index(host) < ORDER.index(name), "ORDER: {} is not above {}".format(name, host))
     return unittest.end(env)
 
 # A rule has to be a global of its file, or Bazel refuses it.
@@ -274,6 +371,7 @@ def slices_test_suite(name):
                 _reason_test,
                 _unused_test,
                 _root_test,
+                _model_test,
                 _shared_test,
                 _named_test,
                 _outsider_test,

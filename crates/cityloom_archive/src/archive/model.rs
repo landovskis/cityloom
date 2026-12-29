@@ -25,7 +25,7 @@
 //! (`Draft::to_json`) and read from `edits::VERSION - 1` to `edits::NEWEST`; the restrictions are version 1. The
 //! presentation is optional (left out where there is none), and one this build cannot keep is ignored on read. `photos`
 //! (optional, left out where none travels) are those it names that the exporting device has; one that cannot be trusted
-//! is ignored on read (`presentation::model::read_photos`).
+//! is ignored on read (`TravellingDocument::read_photos`).
 //!
 //! **Versioning.** `format_version` is an integer. A reader accepts exactly the versions it knows (1) and refuses a
 //! higher one as "from a newer CityLoom"; a change that old readers could misread must raise it, a change that only adds
@@ -52,8 +52,7 @@ use serde_json::{Map, Value};
 
 use crate::city::edits::{self, Document, Draft, EDITS_KEY, JUNCTIONS, NEWEST, STREETS, VERSION as EDITS_VERSION};
 use crate::city::store::{CHECKSUM_KEY, CityStore};
-use crate::presentation::model::{carried_photo, keep_photos, named_photos, read_photos};
-use crate::presentation::store::{PRESENTATION_KEY, PresentationStore, RECORD as PRESENTATION_RECORD};
+use crate::project::model::TravellingDocument;
 use crate::restriction::store::{self as rules, RESTRICTIONS_KEY, RestrictionStore, Restrictions};
 use crate::shared::ports::{Photo, Storage};
 use crate::shared::project_id::{FIRST, round_trips};
@@ -204,8 +203,8 @@ impl Archive {
     }
 
     /// The photos its presentation names, in step order.
-    pub fn named_photos(&self) -> Vec<String> {
-        self.presentation.as_ref().map(named_photos).unwrap_or_default()
+    pub fn named_photos(&self, document: &dyn TravellingDocument) -> Vec<String> {
+        self.presentation.as_ref().map(|value| document.named_photos(value)).unwrap_or_default()
     }
 
     /// The photo `id`, where the file carries it.
@@ -215,10 +214,10 @@ impl Archive {
 
     /// The archive as a project that has the photos `held` receives it: its presentation names no other, or the
     /// project's sync would wait for one for good.
-    pub fn received(&self, held: &BTreeSet<String>) -> Archive {
+    pub fn received(&self, held: &BTreeSet<String>, document: &dyn TravellingDocument) -> Archive {
         let mut archive = self.clone();
         if let Some(presentation) = &mut archive.presentation {
-            keep_photos(presentation, |id| held.contains(id));
+            document.keep_photos(presentation, &|id| held.contains(id));
         }
         archive
     }
@@ -236,7 +235,7 @@ impl Archive {
 
 /// The archive of this browser's work, made by the product's `version`, as text, with those of the presentation's `photos` (by id) it names. Fails only where the edits, the rules or the presentation cannot be
 /// read (damaged, or from a newer build): an archive made then would not hold the work.
-pub fn export(storage: &Rc<dyn Storage>, photos: &[(String, Photo)], version: &str) -> Result<String, ArchiveError> {
+pub fn export(storage: &Rc<dyn Storage>, photos: &[(String, Photo)], version: &str, document: &dyn TravellingDocument) -> Result<String, ArchiveError> {
     let mut doc = Map::new();
     doc.insert("kind".into(), MAGIC.into());
     doc.insert("format_version".into(), FORMAT_VERSION.into());
@@ -265,16 +264,16 @@ pub fn export(storage: &Rc<dyn Storage>, photos: &[(String, Photo)], version: &s
         rules::Document::Current(_) | rules::Document::Empty => {}
         _ => return Err(ArchiveError::ExportUnreadable),
     }
-    let presentation = PresentationStore::new(storage.clone());
-    if !presentation.is_usable() {
+    if !document.is_usable(storage) {
         return Err(ArchiveError::ExportUnreadable);
     }
-    if let Some(presentation) = presentation.raw() {
-        let carried: Map<String, Value> = named_photos(&presentation)
+    if let Some(presentation) = document.raw(storage) {
+        let carried: Map<String, Value> = document
+            .named_photos(&presentation)
             .into_iter()
-            .filter_map(|id| photos.iter().find(|(known, _)| *known == id).map(|(_, photo)| (id, carried_photo(photo))))
+            .filter_map(|id| photos.iter().find(|(known, _)| *known == id).map(|(_, photo)| (id, document.carried_photo(photo))))
             .collect();
-        doc.insert("presentation".into(), presentation);
+        doc.insert(document.field().into(), presentation);
         if !carried.is_empty() {
             doc.insert("photos".into(), Value::Object(carried));
         }
@@ -313,7 +312,7 @@ fn iso(ms: u64) -> String {
 // ---- reading ----
 
 /// Reads `text` as an archive and checks it whole: nothing is kept until every part has been found sound.
-pub fn parse_and_validate(text: &str) -> Result<Archive, ArchiveError> {
+pub fn parse_and_validate(text: &str, document: &dyn TravellingDocument) -> Result<Archive, ArchiveError> {
     if text.len() > MAX_BYTES {
         return Err(ArchiveError::TooLarge);
     }
@@ -352,8 +351,8 @@ pub fn parse_and_validate(text: &str) -> Result<Archive, ArchiveError> {
             _ => Some(per_project::parse(v).ok_or(ArchiveError::Damaged(PART_PROFILE))?),
         },
     };
-    let mut presentation = doc.get("presentation").filter(|p| PresentationStore::can_keep(p)).cloned();
-    let photos = presentation.as_mut().map(|p| read_photos(doc.get("photos"), p)).unwrap_or_default();
+    let mut presentation = doc.get(document.field()).filter(|p| document.can_keep(p)).cloned();
+    let photos = presentation.as_mut().map(|p| document.read_photos(doc.get("photos"), p)).unwrap_or_default();
     Ok(Archive { format_version: version, app_version, created_at, source, area, streets, junctions, rules, presentation, photos, stale, standards })
 }
 
@@ -523,14 +522,13 @@ fn local_rules(storage: &Rc<dyn Storage>) -> Result<RestrictionStore, ArchiveErr
     if store.is_usable() { Ok(store) } else { Err(ArchiveError::LocalRules { newer: store.is_future() }) }
 }
 
-fn local_presentation(storage: &Rc<dyn Storage>) -> Result<PresentationStore, ArchiveError> {
-    let store = PresentationStore::new(storage.clone());
-    if store.is_usable() { Ok(store) } else { Err(ArchiveError::LocalPresentation { newer: store.is_future() }) }
+fn local_presentation(storage: &Rc<dyn Storage>, document: &dyn TravellingDocument) -> Result<(), ArchiveError> {
+    if document.is_usable(storage) { Ok(()) } else { Err(ArchiveError::LocalPresentation { newer: document.is_future(storage) }) }
 }
 
 /// Compares `archive` with this browser's work. A local document that cannot take records is an error only when the
 /// archive has records for it.
-pub fn plan_import(archive: &Archive, storage: &Rc<dyn Storage>) -> Result<ImportPlan, ArchiveError> {
+pub fn plan_import(archive: &Archive, storage: &Rc<dyn Storage>, document: &dyn TravellingDocument) -> Result<ImportPlan, ArchiveError> {
     let mut entries = Vec::new();
     let wants_edits = !archive.streets.is_empty() || !archive.junctions.is_empty();
     if wants_edits {
@@ -548,8 +546,8 @@ pub fn plan_import(archive: &Archive, storage: &Rc<dyn Storage>) -> Result<Impor
         }
     }
     if let Some(archived) = &archive.presentation {
-        let here = local_presentation(storage)?.raw();
-        entries.push(entry(Kind::Presentation, PRESENTATION_RECORD, here.as_ref(), archived));
+        local_presentation(storage, document)?;
+        entries.push(entry(Kind::Presentation, document.record(), document.raw(storage).as_ref(), archived));
     }
     Ok(ImportPlan { entries, profile: profile_status(archive, storage)? })
 }
@@ -610,8 +608,8 @@ fn entries_to_write<'a>(entries: &'a [Entry], choice: Choice, done: &mut Applied
 
 /// Imports `archive` as `choice` says. The plan is made again from the storage as it is now; every document is
 /// checked before the first write, and if a write fails the ones made are put back.
-pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice) -> Result<Applied, ArchiveError> {
-    let plan = plan_import(archive, storage)?;
+pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice, document: &dyn TravellingDocument) -> Result<Applied, ArchiveError> {
+    let plan = plan_import(archive, storage, document)?;
     let mut done = Applied { same: plan.count(Status::Same), ..Applied::default() };
     let writes = entries_to_write(&plan.entries, choice, &mut done);
     let profile = match (plan.profile, choice, &archive.standards) {
@@ -658,10 +656,13 @@ pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice) -> Re
             return Err(ArchiveError::StorageRefused);
         }
     }
-    let before_presentation = presentation.map(|_| storage.recall(PRESENTATION_KEY));
+    let before_presentation = presentation.map(|_| storage.recall(document.key()));
     // Written after the places, so a refusal leaves nothing of it to put back.
     if let Some(presentation) = presentation
-        && !local_presentation(storage)?.put_raw(presentation.clone())
+        && !{
+            local_presentation(storage, document)?;
+            document.put_raw(storage, presentation.clone())
+        }
     {
         put_rules_back();
         put_edits_back();
@@ -675,7 +676,7 @@ pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice) -> Re
             put_edits_back();
             if let Some(before) = &before_presentation {
                 // A blank document is no presentation.
-                storage.remember(PRESENTATION_KEY, before.as_deref().unwrap_or(""));
+                storage.remember(document.key(), before.as_deref().unwrap_or(""));
             }
             return Err(ArchiveError::StorageRefused);
         }

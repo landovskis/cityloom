@@ -106,7 +106,7 @@ fn delete_removes_the_record_and_its_scoped_keys_and_no_other_projects() {
     }
     storage.remember("cityloom-lang", "fr");
     assert!(s.open(&a.id));
-    assert!(s.delete(&a.id));
+    assert!(s.delete(&a.id, &crate::project::model::FakeDocument));
     assert_eq!(s.list(), vec![b.clone()]);
     for key in crate::shared::scoped::SCOPED_KEYS {
         assert!(storage.recall(&format!("{key}@{}", a.id)).is_none_or(|v| v.is_empty()), "{key}");
@@ -116,7 +116,7 @@ fn delete_removes_the_record_and_its_scoped_keys_and_no_other_projects() {
     assert_eq!(s.last_opened(), None);
     let tomb = entry_of(&storage, &Id::new(Kind::Project, &a.id)).unwrap();
     assert!(tomb.deleted && tomb.pending);
-    assert!(!s.delete(&a.id), "already gone");
+    assert!(!s.delete(&a.id, &crate::project::model::FakeDocument), "already gone");
 }
 
 #[test]
@@ -165,7 +165,7 @@ fn a_newer_document_is_left_alone() {
     assert!(!s.is_usable());
     assert_eq!(s.create("A"), Err(Refused::Unusable));
     assert_eq!(s.rename("x", "A"), Err(Refused::Unusable));
-    assert!(!s.delete("x"));
+    assert!(!s.delete("x", &crate::project::model::FakeDocument));
     assert_eq!(storage.recall(PROJECTS_KEY).as_deref(), Some(newer));
     assert!(storage.recall(DAMAGED_KEY).is_none());
 }
@@ -215,11 +215,11 @@ fn a_first_project_key_that_names_another_project_is_not_its_record_and_deleting
     assert!(draft.put_raw(crate::city::edits::STREETS, &stray, serde_json::json!({"stray": 1})));
     storage.remember("cityloom-edits@first", &draft.to_json());
     let root: Rc<dyn Storage> = storage.clone();
-    assert_eq!(store::records(&root, "first"), [(Kind::Street, "w9".to_string())]);
+    assert_eq!(store::records(&root, "first", &crate::project::model::FakeDocument), [(Kind::Street, "w9".to_string())]);
     // the first project is a project like another: deleting it marks its own records only
     let area = crate::shared::area::default_area().to_query();
     assert!(s.put_raw(Project { id: "first".into(), name: "First".into(), area, created_at: crate::sync::model::stamp(0), placeholder: false }));
-    assert!(s.delete("first"));
+    assert!(s.delete("first", &crate::project::model::FakeDocument));
     assert!(entry_of(&storage, &Id::new(Kind::Street, "w9")).is_some_and(|e| e.deleted));
     assert_eq!(entry_of(&storage, &Id::new(Kind::Street, &stray)), None, "{stray} is project {}'s", p.id);
 }
@@ -229,7 +229,7 @@ fn rename_and_delete_on_a_damaged_list_copy_nothing_aside_and_leave_it() {
     let (s, storage) = store();
     storage.remember(PROJECTS_KEY, "{broken");
     assert_eq!(s.rename("p1", "A"), Err(Refused::Unknown));
-    assert!(!s.delete("p1"));
+    assert!(!s.delete("p1", &crate::project::model::FakeDocument));
     assert!(storage.recall(DAMAGED_KEY).is_none(), "a refused change copies nothing");
     assert_eq!(storage.recall(PROJECTS_KEY).as_deref(), Some("{broken"));
 }
@@ -239,9 +239,9 @@ fn a_numbered_id_is_never_used_again_after_its_project_was_deleted() {
     let (s, storage) = store();
     let a = s.create("A").unwrap();
     let b = s.create("B").unwrap();
-    assert!(s.delete(&b.id));
+    assert!(s.delete(&b.id, &crate::project::model::FakeDocument));
     assert_eq!(s.create("C").unwrap().id, "p3", "p2 was deleted: its tombstone must not come back to life");
-    assert!(s.delete(&a.id));
+    assert!(s.delete(&a.id, &crate::project::model::FakeDocument));
     // a project the sync document knows of but the list does not
     mark(&*storage, Kind::Project, "p7", true);
     assert_eq!(s.create("D").unwrap().id, "p8");
@@ -345,7 +345,7 @@ mod freed_streets {
         }
         t.storage.remember("cityloom-lang", "fr");
         let before: Vec<_> = everything(&t.storage).into_iter().filter(|(key, _)| key.contains(':')).collect();
-        assert!(store.delete(&project.id));
+        assert!(store.delete(&project.id, &crate::project::model::FakeDocument));
         assert_eq!(kept(&t.storage, &rimouski()), [false; 4]);
         for (key, value) in before.into_iter().filter(|(key, _)| !keys(&rimouski()).contains(key)) {
             assert_eq!(t.storage.recall(&key), Some(value), "{key}");
@@ -359,9 +359,9 @@ mod freed_streets {
         let a = made(&t, &store, "A", &rimouski());
         // Another name for the same position and date is the same area.
         let b = made(&t, &store, "B", &Area::new("Rimouski-Centre", 48.4502, -68.53).dated(DATE));
-        assert!(store.delete(&a.id));
+        assert!(store.delete(&a.id, &crate::project::model::FakeDocument));
         assert_eq!(kept(&t.storage, &rimouski()), [true; 4]);
-        assert!(store.delete(&b.id));
+        assert!(store.delete(&b.id, &crate::project::model::FakeDocument));
         assert_eq!(kept(&t.storage, &rimouski()), [false; 4]);
     }
 
@@ -370,7 +370,7 @@ mod freed_streets {
         let (t, store) = world();
         let project = made(&t, &store, "A", &rimouski());
         copies::keep(&t.ports.storage, "token", "Shared", &rimouski().to_query(), &[]).unwrap();
-        assert!(store.delete(&project.id));
+        assert!(store.delete(&project.id, &crate::project::model::FakeDocument));
         assert_eq!(kept(&t.storage, &rimouski()), [true; 4]);
     }
 
@@ -379,7 +379,7 @@ mod freed_streets {
         let (t, store) = world();
         let chambly = Area::new("Chambly", 45.4502, -73.2867);
         let project = made(&t, &store, "A", &chambly);
-        assert!(store.delete(&project.id));
+        assert!(store.delete(&project.id, &crate::project::model::FakeDocument));
         assert_eq!(kept(&t.storage, &chambly), [true; 4]);
     }
 
@@ -397,7 +397,7 @@ mod freed_streets {
         keep_streets(&t.ports.storage, &rimouski());
         let project = made(&t, &store, "A", &Area::new("Chambly", 45.4502, -73.2867));
         assert!(store.put_raw(Project { area: format!("area=nowhere&data={DATE}"), ..project.clone() }));
-        assert!(store.delete(&project.id));
+        assert!(store.delete(&project.id, &crate::project::model::FakeDocument));
         assert_eq!(kept(&t.storage, &rimouski()), [true; 4]);
     }
 }
@@ -967,7 +967,7 @@ mod context {
     #[test]
     fn a_page_for_a_deleted_project_goes_to_the_list_and_writes_nothing() {
         let t = two_projects();
-        assert!(ProjectStore::new(t.ports.storage.clone()).delete("p1"));
+        assert!(ProjectStore::new(t.ports.storage.clone()).delete("p1", &crate::project::model::FakeDocument));
         let before: Vec<(String, Option<String>)> = t.storage.keys().into_iter().map(|k| (k.clone(), t.storage.recall(&k))).collect();
         *t.page.path.borrow_mut() = "/street.html?street=7&project=p1".into();
         assert!(enter(t.ports.clone()).is_none());
@@ -989,7 +989,7 @@ mod context {
         assert!(page.storage.remember(edits, "{\"version\":5}"), "while the project is here the page keeps its work");
         // the other tab: its own handle on the same browser storage
         let other: std::rc::Rc<dyn Storage> = t.storage.clone();
-        assert!(ProjectStore::new(other).delete("p1"));
+        assert!(ProjectStore::new(other).delete("p1", &crate::project::model::FakeDocument));
         let before: Vec<(String, Option<String>)> = t.storage.keys().into_iter().map(|k| (k.clone(), t.storage.recall(&k))).collect();
         for ports in [&page, &look] {
             assert!(!ports.storage.remember(edits, "{\"version\":5,\"streets\":{}}"));
@@ -1103,14 +1103,21 @@ mod context {
     /// "Edit a copy" takes the shared design's presentation with it, and sends it as the person's own (CLM-125).
     #[test]
     fn editing_a_copy_keeps_its_presentation() {
-        use crate::presentation::store::{PRESENTATION_KEY, RECORD};
+        const PRESENTATION_KEY: &str = "cityloom-presentation";
+        const RECORD: &str = "current";
         let t = two_projects();
         let doc = "{\"version\":1,\"title\":\"Rachel\",\"later\":true}";
         let area = crate::shared::area::default_area().to_query();
         let copy = crate::project::copies::keep(&t.ports.storage, "tok", "Shared", &area, &[(PRESENTATION_KEY, doc)]).unwrap();
         let out = std::rc::Rc::new(std::cell::RefCell::new(None));
         let answer = out.clone();
-        crate::project::copies::fork(&t.ports.storage, &t.ports.photos, &copy, Box::new(move |forked| *answer.borrow_mut() = Some(forked)));
+        crate::project::copies::fork(
+            &t.ports.storage,
+            &t.ports.photos,
+            &crate::project::model::FakeDocument::handed(),
+            &copy,
+            Box::new(move |forked| *answer.borrow_mut() = Some(forked)),
+        );
         let forked = out.take().expect("answered").unwrap().project;
         assert_eq!(t.storage.recall(&format!("{PRESENTATION_KEY}@{}", forked.id)).as_deref(), Some(doc));
         let id = Id { kind: Kind::Presentation, key: format!("{}:{RECORD}", forked.id) };
@@ -1164,7 +1171,7 @@ mod context {
         assert!(peek(t.ports.clone()).is_none(), "none opened");
         assert!(ProjectStore::new(t.ports.storage.clone()).open("p1"));
         assert_eq!(peek(t.ports.clone()).unwrap().storage.project().as_deref(), Some("p1"), "the one opened last");
-        assert!(ProjectStore::new(t.ports.storage.clone()).delete("p1"));
+        assert!(ProjectStore::new(t.ports.storage.clone()).delete("p1", &crate::project::model::FakeDocument));
         assert!(peek(t.ports.clone()).is_none(), "the one opened last, deleted since");
         assert!(t.navigator.take().is_empty() && t.navigator.take_replaced().is_empty());
         assert!(t.storage.recall(LAST_KEY).is_none_or(|v| v.is_empty()));
@@ -1712,7 +1719,11 @@ pub(crate) mod page {
         let t = test_ports_full();
         let links = Rc::new(Links::default());
         links.live.set(live);
-        (ProjectsVm::new_with(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), links.clone()), t, links)
+        (
+            ProjectsVm::new_with(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), links.clone(), crate::project::model::FakeDocument::handed()),
+            t,
+            links,
+        )
     }
 
     /// The links made of a project stop working with it, so that their maker can still end them: they are deleted on the
@@ -2416,8 +2427,11 @@ fn deleting_a_project_tombstones_its_standards_record() {
     let store = crate::project::store::ProjectStore::new(root.clone());
     let p = store.create("Plateau").unwrap();
     keep(&crate::shared::scoped::ScopedStorage::new(root.clone(), &p.id), &Kept::Builtin).unwrap();
-    assert!(crate::project::store::records(&root, &p.id).contains(&(crate::sync::model::Kind::Standards, "current".to_string())));
-    assert!(store.delete(&p.id));
+    assert!(
+        crate::project::store::records(&root, &p.id, &crate::project::model::FakeDocument)
+            .contains(&(crate::sync::model::Kind::Standards, "current".to_string()))
+    );
+    assert!(store.delete(&p.id, &crate::project::model::FakeDocument));
     let crate::sync::model::Loaded::Current(doc) = crate::sync::model::load(&*root) else { panic!("a sync document") };
     let entry = doc.records.get(&format!("standards/{}:current", p.id)).expect("the profile's record is marked");
     assert!(entry.deleted && entry.pending);
@@ -2486,7 +2500,7 @@ mod profile_at_creation {
         let photos: Rc<dyn PhotoStore> = Rc::new(MemoryPhotos::default());
         let answer = Rc::new(RefCell::new(None));
         let out = answer.clone();
-        copies::fork(&root, &photos, &id, Box::new(move |forked| *out.borrow_mut() = Some(forked)));
+        copies::fork(&root, &photos, &crate::project::model::FakeDocument::handed(), &id, Box::new(move |forked| *out.borrow_mut() = Some(forked)));
         let forked = answer.take().expect("answered").unwrap().project;
         assert_eq!(kept(&root, &forked.id), Read::Kept(Kept::Builtin));
     }
@@ -2502,7 +2516,7 @@ mod profile_at_creation {
 /// "Edit a copy" takes the shared design's photos too, as new records of the new project (CLM-125).
 #[test]
 fn editing_a_copy_keeps_its_photos() {
-    use crate::presentation::store::PRESENTATION_KEY;
+    const PRESENTATION_KEY: &str = "cityloom-presentation";
     use crate::shared::ports::{Photo, PhotoStore};
     let t = crate::shared::ports::test_ports_full();
     let doc = serde_json::json!({"version": 1, "title": "Rachel", "later": true,
@@ -2515,7 +2529,13 @@ fn editing_a_copy_keeps_its_photos() {
     }
     let out = std::rc::Rc::new(std::cell::RefCell::new(None));
     let answer = out.clone();
-    crate::project::copies::fork(&t.ports.storage, &t.ports.photos, &copy, Box::new(move |forked| *answer.borrow_mut() = Some(forked)));
+    crate::project::copies::fork(
+        &t.ports.storage,
+        &t.ports.photos,
+        &crate::project::model::FakeDocument::handed(),
+        &copy,
+        Box::new(move |forked| *answer.borrow_mut() = Some(forked)),
+    );
     let forked = out.take().expect("answered").unwrap();
     assert_eq!(forked.photos_lost, 1);
     let new = forked.project.id;
@@ -2551,13 +2571,20 @@ impl crate::shared::ports::PhotoStore for NeverPhotos {
 /// Closed in the middle of "Edit a copy", the new project is whole: its presentation, naming no photo it was not given.
 #[test]
 fn a_fork_interrupted_while_its_photos_are_copied_is_a_whole_project() {
-    use crate::presentation::store::{PRESENTATION_KEY, RECORD};
+    const PRESENTATION_KEY: &str = "cityloom-presentation";
+    const RECORD: &str = "current";
     let t = crate::shared::ports::test_ports_full();
     let doc = serde_json::json!({"version": 1, "title": "Rachel", "later": true, "steps": [{"place": "w1", "photos": ["p-1"]}]});
     let area = crate::shared::area::default_area().to_query();
     let copy = crate::project::copies::keep(&t.ports.storage, "tok", "Shared", &area, &[(PRESENTATION_KEY, &doc.to_string())]).unwrap();
     let silent: std::rc::Rc<dyn crate::shared::ports::PhotoStore> = std::rc::Rc::new(NeverPhotos);
-    crate::project::copies::fork(&t.ports.storage, &silent, &copy, Box::new(|_| panic!("the store never answers")));
+    crate::project::copies::fork(
+        &t.ports.storage,
+        &silent,
+        &crate::project::model::FakeDocument::handed(),
+        &copy,
+        Box::new(|_| panic!("the store never answers")),
+    );
     let new = ProjectStore::new(t.ports.storage.clone()).list()[0].id.clone();
     let kept: serde_json::Value = serde_json::from_str(&t.storage.recall(&format!("{PRESENTATION_KEY}@{new}")).unwrap()).unwrap();
     assert_eq!((&kept["title"], &kept["later"], &kept["steps"][0]["photos"]), (&"Rachel".into(), &true.into(), &serde_json::json!([])));

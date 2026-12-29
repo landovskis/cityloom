@@ -102,6 +102,24 @@ test("the Share menu downloads the report as a PDF", { tag: "@smoke" }, async ({
   await file.saveAs(process.env.REPORT_SAMPLE ?? test.info().outputPath("report.pdf"));
 });
 
+test("the report downloads from the transit and cycling pages", async ({ page }) => {
+  for (const path of ["/transit.html", "/cycling.html"]) {
+    await page.goto(path);
+    await mapReady(page);
+    await page.locator("#share-btn").click();
+    const pending = page.waitForEvent("download");
+    await page.locator("#report").click();
+    const file = await pending;
+    expect(file.suggestedFilename(), path).toMatch(/^cityloom-.*\.pdf$/);
+    expect(
+      readFileSync(await file.path())
+        .subarray(0, 4)
+        .toString("latin1"),
+      path,
+    ).toBe("%PDF");
+  }
+});
+
 test("the report downloads in French when the page is French", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("cityloom-lang", "fr-CA"));
   await page.goto("/map.html");

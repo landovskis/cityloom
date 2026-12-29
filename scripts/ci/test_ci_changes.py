@@ -34,7 +34,7 @@ class Selections(unittest.TestCase):
             self.assertEqual((s.rust, s.wasm, s.all, s.version), (True, True, True, not path.startswith(".github")), path)
 
     def test_a_change_to_the_website_selects_nothing(self) -> None:
-        s = select("Documentation/site/docs/getting-started.md", "Documentation/site/docusaurus.config.ts")
+        s = select("Documentation/site/docs/software/getting-started.md", "Documentation/site/docusaurus.config.ts")
         self.assertEqual((s.rust, s.wasm, s.browser, s.version), (False, False, False, False))
 
     def test_a_spec_alone_leaves_the_crates_as_they_were(self) -> None:
@@ -70,11 +70,23 @@ class ChangedCrates(unittest.TestCase):
         files = [
             "crates/cityloom_street/src/street/mod.rs",
             "crates/streets/cityloom_streetsmodel/BUILD.bazel",
-            "Documentation/site/docs/getting-started.md",
+            "Documentation/site/docs/software/getting-started.md",
         ]
         self.assertEqual(
             ci_changes.changed_crates(RULES, files), ["cityloom_street", "streets/cityloom_streetsmodel"]
         )
+
+    def test_a_model_crate_brings_the_slice_split_from_it(self) -> None:
+        # the slice's crate holds the tests of the model's words and view-models
+        files = ["crates/cityloom_street_model/src/street/i18n/en.ftl", "crates/cityloom_shared_model/src/lib.rs"]
+        self.assertEqual(
+            ci_changes.changed_crates(RULES, files),
+            ["cityloom_shared", "cityloom_shared_model", "cityloom_street", "cityloom_street_model"],
+        )
+
+    def test_a_crate_whose_name_only_ends_in_model_brings_no_other(self) -> None:
+        files = ["crates/streets/cityloom_streetsmodel/src/lib.rs"]
+        self.assertEqual(ci_changes.changed_crates(RULES, files), ["streets/cityloom_streetsmodel"])
 
     def test_a_file_outside_the_crates_beside_a_crate_means_every_crate(self) -> None:
         for path in ["MODULE.bazel", "bazel/crate.bzl", "web/map.html", "scripts/ci/bazel.sh"]:
@@ -108,7 +120,7 @@ class ChangedCrates(unittest.TestCase):
         self.assertEqual(out["database"], "false")
 
     def test_a_change_rust_does_not_read_runs_no_database_test(self) -> None:
-        files = ["Documentation/site/docs/getting-started.md"]
+        files = ["Documentation/site/docs/software/getting-started.md"]
         out = ci_changes.crate_outputs(RULES, select(*files), files, "pull_request")
         self.assertEqual(out["database"], "false")
 

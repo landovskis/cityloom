@@ -277,7 +277,7 @@ fn a_copy_changed_or_deleted_while_its_photos_were_copied_is_said_as_such() {
             let store = crate::project::ProjectStore::new(storage.clone());
             let new = store.list()[0].id.clone();
             if deleted {
-                store.delete(&new);
+                store.delete(&new, &crate::PresentationDocument);
             } else {
                 use crate::shared::ports::Storage as _;
                 assert!(storage.remember(&format!("cityloom-presentation@{new}"), r#"{"version":1,"title":"Mine","steps":[]}"#));

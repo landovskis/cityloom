@@ -7,8 +7,6 @@ pub mod camera;
 mod handover;
 pub mod overlay;
 pub mod plan;
-pub(in crate::map) mod report;
-pub(in crate::map) mod report_review;
 pub mod selection;
 pub mod style;
 mod transit;
@@ -25,8 +23,9 @@ use crate::city::store::CityStore;
 use crate::map::model::corridor::{self, Op, Outcome, Plan, Report};
 use crate::map::model::editable;
 use crate::map::model::network::{
-    self, Check, LineStop, NetworkFinding, NetworkReport, Place, PlaceKind, RouteCoverage, RouteRead, RouteStops, Severity, StopTally,
+    self, Check, NetworkFinding, NetworkReport, Place, PlaceKind, RouteCoverage, RouteRead, RouteStops, Severity, StopTally, stop_line,
 };
+use crate::map::model::report_input::{AreaStreet, ReportInput, area_streets};
 use crate::map::model::tools::Tools;
 use crate::map::model::transit::MapStreet;
 use crate::map::vm::areas::AreasVm;
@@ -35,7 +34,7 @@ use crate::map::vm::camera::Insets;
 use crate::map::vm::camera::{Camera, World};
 use crate::map::vm::selection::SelectionVm;
 use crate::restriction::draw::Draw;
-use crate::restriction::model::{Conflict, Restriction, Rule, conflicts, speed_unknown};
+use crate::restriction::model::Restriction;
 use crate::shared::catalogue::kind_key;
 use crate::shared::core::{Core, Presents};
 use crate::shared::i18n::{Args, I18n, Locale};
@@ -160,23 +159,6 @@ fn zones(n: usize) -> Arg {
 /// What a city's place says, in the language of the page.
 fn all_said(i18n: &I18n, units: Units, said: &[Said]) -> Vec<String> {
     said.iter().map(|s| said::say(i18n, units, s)).collect()
-}
-
-/// A stop's name, the CityLoom stop it is matched to, and what that one lacks: what is missing first, then the
-/// sentences about its boarding area. `tr` and `say` are the watching ones on screen and the plain ones in the report.
-fn stop_line(stop: &LineStop, tr: &dyn Fn(&str, &Args) -> String, say: &dyn Fn(&Said) -> String) -> String {
-    let word = |key: &str| tr(key, &Args::new());
-    let named = |name: &str| if name.is_empty() { word("net-stops-unnamed") } else { name.to_owned() };
-    let matched = match &stop.cityloom {
-        Some(cityloom) => tr("net-stops-matched", &Args::new().str("name", named(cityloom))),
-        None => word("net-stops-none"),
-    };
-    let mut what = if stop.shelter == Some(false) { format!("{matched}; {}", word("net-stops-shelterless")) } else { matched };
-    let details: Vec<String> = stop.no_area.iter().chain(&stop.short).chain(&stop.narrow).map(say).collect();
-    if !details.is_empty() {
-        what = format!("{}. {}", what.trim_end_matches('.'), details.join(" "));
-    }
-    tr("net-stops-line", &Args::new().str("stop", named(&stop.name)).str("what", what))
 }
 
 /// How a place is told to a screen reader: what it is, what it needs, whether it is changed, and what it
@@ -419,21 +401,6 @@ pub struct NoteItem {
     pub detail: String,
 }
 
-/// A street inside an area, and what it has that the area's rule does not allow.
-#[derive(Clone, Debug, PartialEq)]
-pub struct AreaStreet {
-    /// The area's id.
-    pub area: String,
-    pub uid: u32,
-    pub href: String,
-    /// The street and where it runs, as the notes name it.
-    pub name: Said,
-    pub rule: Rule,
-    pub conflicts: Vec<Conflict>,
-    /// A speed limit the street has no speed to check by.
-    pub speed_unknown: bool,
-}
-
 /// How many findings of a check the panel lists, and how many places of a finding it links: the rest are counted.
 pub const NETWORK_SHOWN: usize = 50;
 pub const NETWORK_PLACES: usize = 8;
@@ -520,8 +487,6 @@ pub struct MapVm {
     store: CityStore,
     ports: Ports,
     i18n: Rc<I18n>,
-    /// The product's version, which the report names.
-    version: &'static str,
     camera: ArcRwSignal<Camera>,
     canvas: ArcRwSignal<CanvasState>,
     /// Whether the map has drawn the places it was first sent.
@@ -584,10 +549,6 @@ pub struct MapVm {
     /// The streets inside every area, for the city view and the areas they were found from: the status line, the
     /// checks lead and the city's Area rules row all count them, and they are found again only when either changes.
     area_findings: RefCell<Option<AreaFindings>>,
-    /// Whether a report is being written: a second request meanwhile is ignored.
-    report_running: Cell<bool>,
-    /// Whether the last report attempt failed: the page shows `map-report-failed` until the next attempt or a dismissal.
-    report_failed: ArcRwSignal<bool>,
     /// The roads around the place, as `[lon, lat]` lines, once they have come: drawn as context, read by nothing else.
     context: RefCell<Vec<Vec<[f64; 2]>>>,
     /// In the tests: how many streets were read to check them against an area's rule.
@@ -598,20 +559,19 @@ pub struct MapVm {
 impl MapVm {
     /// The city of the area chosen, saying what it says in the language of `i18n` (the one the shell
     /// switches). When that area's roads could not be had it is a city of no places, named after the area.
-    /// `version` is the product's, which the report names.
-    pub fn new(ports: Ports, i18n: Rc<I18n>, version: &'static str) -> Rc<MapVm> {
+    pub fn new(ports: Ports, i18n: Rc<I18n>) -> Rc<MapVm> {
         let store = CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage));
-        MapVm::over(store, ports, i18n, version)
+        MapVm::over(store, ports, i18n)
     }
 
     /// In the tests: the page over the hand-made city they are written against.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn on_sample(ports: Ports, i18n: Rc<I18n>) -> Rc<MapVm> {
         let store = CityStore::sample(ports.storage.clone());
-        MapVm::over(store, ports, i18n, "9.9.9")
+        MapVm::over(store, ports, i18n)
     }
 
-    fn over(store: CityStore, ports: Ports, i18n: Rc<I18n>, version: &'static str) -> Rc<MapVm> {
+    fn over(store: CityStore, ports: Ports, i18n: Rc<I18n>) -> Rc<MapVm> {
         // Everything the map, its selection and its area rules say goes through one announcer that keeps the last.
         let said = Rc::new(LastSaid { inner: ports.announcer.clone(), last: RefCell::new(None) });
         let ports = Ports { announcer: said.clone(), ..ports };
@@ -634,7 +594,6 @@ impl MapVm {
             layer: transit::Layer::new(ports.storage.clone()),
             ports,
             i18n,
-            version,
             camera: ArcRwSignal::new(Camera::new(world, 800.0, 520.0)),
             canvas: ArcRwSignal::new(canvas),
             drawn: ArcRwSignal::new(false),
@@ -666,8 +625,6 @@ impl MapVm {
             undoable: ArcRwSignal::new(None),
             network: RefCell::new(None),
             area_findings: RefCell::new(None),
-            report_running: Cell::new(false),
-            report_failed: ArcRwSignal::new(false),
             context: RefCell::new(Vec::new()),
             #[cfg(test)]
             editors_read: Cell::new(0),
@@ -975,80 +932,14 @@ impl MapVm {
 
     // ---- the design review report ----
 
-    /// The design review report as data, worded in the language the page is in now: from the city view and the
-    /// network findings already worked out, with no rule run again.
-    pub fn report_data(&self) -> cityloom_report::ReportData {
-        let v = self.core.view_now();
-        let network = self.network_report_of(v.clone(), untrack(|| self.transit_routes()));
-        let by = |severity| network.findings.iter().filter(|f| f.severity == severity).count();
-        let facts = report::Facts {
-            area: v.name.to_string(),
-            streets: v.edges.len(),
-            junctions: v.nodes.iter().filter(|n| n.junction).count(),
-            places: v.places,
-            edited: v.edited,
-            failing: v.failing,
-            problems: by(Severity::Problem),
-            notices: by(Severity::Notice),
-            standard: said::say_now(&self.i18n, self.units(), &crate::standards::model::in_force()),
-            profile_figures: crate::standards::model::set_apart(&crate::standards::model::Field::FORM),
-            ..Default::default()
-        };
-        let (place_pages, left_out) = self.core.read(|m| report::place_pages(&m.city, &v, m.region, &self.i18n, self.units()));
+    /// What the design review report is made from: the city view and the network findings already worked out, with no
+    /// rule run again, the streets of each declared area, and the city, which is lent to `f`.
+    pub fn with_report_input<R>(&self, f: impl FnOnce(&ReportInput) -> R) -> R {
+        let view = self.core.view_now();
+        let network = self.network_report_of(view.clone(), untrack(|| self.transit_routes()));
+        let areas: Vec<_> = self.areas.list_now().into_iter().map(|r| (r.clone(), self.findings_in(&view, &[r]))).collect();
         let units = self.units();
-        let areas: Vec<_> = self.areas.list_now().into_iter().map(|r| (r.clone(), self.findings_in(&v, &[r]))).collect();
-        // The area rules follow the network checks on one page: a city with none declared would leave a page nearly empty.
-        let network_and_areas = [report_review::network_page(&network, &self.i18n, units), report_review::area_page(&areas, &self.i18n, units)].concat();
-        let review_pages = vec![network_and_areas];
-        let facts = report::Facts { place_pages, left_out, review_pages, ..facts };
-        report::build(&facts, self.version, self.ports.storage.now_ms(), &self.i18n)
-    }
-
-    /// Writes the report as a PDF and gives it to the person to keep; says so when it cannot. A request made while
-    /// one is under way is ignored.
-    pub fn download_report(&self) {
-        if self.report_running.replace(true) {
-            return;
-        }
-        self.report_failed.set(false);
-        let data = self.report_data();
-        let name = format!("cityloom-{}.pdf", report::slug(&self.core.view_now().name));
-        let Ok(json) = serde_json::to_string(&data) else {
-            self.report_running.set(false);
-            self.report_failure();
-            return;
-        };
-        let me = self.me.clone();
-        self.ports.pdf.write(
-            json,
-            Box::new(move |result| {
-                let Some(vm) = me.upgrade() else { return };
-                vm.report_running.set(false);
-                let saved = match result {
-                    Ok(bytes) => vm.ports.downloads.save(&name, "application/pdf", bytes),
-                    Err(e) => Err(e),
-                };
-                if saved.is_err() {
-                    vm.report_failure();
-                }
-            }),
-        );
-    }
-
-    /// Says a report failed: to a screen reader and, until the next attempt or a dismissal, on the page.
-    fn report_failure(&self) {
-        self.report_failed.set(true);
-        self.ports.announcer.say(&self.i18n.tr_now("map-report-failed", &Args::new()));
-    }
-
-    /// Whether the notice of a failed report is shown (tracked, for a view).
-    pub fn report_failed(&self) -> bool {
-        self.report_failed.get()
-    }
-
-    /// Closes the notice of a failed report.
-    pub fn dismiss_report_notice(&self) {
-        self.report_failed.set(false);
+        self.core.read(|m| f(&ReportInput { city: &m.city, view, network, areas, region: m.region, units }))
     }
 
     // ---- the network checks ----
@@ -2170,27 +2061,13 @@ impl MapVm {
     fn findings_in(&self, v: &CityView, list: &[Restriction]) -> Vec<AreaStreet> {
         let Some(p) = self.projection() else { return Vec::new() };
         let project = self.project();
-        let mut found = Vec::new();
-        for r in list {
-            for e in v.edges.iter().filter(|e| r.holds(&e.shape_mm, &p)) {
-                #[cfg(test)]
-                self.editors_read.set(self.editors_read.get() + 1);
-                let Some(street) = self.core.read(|m| m.city.street_editor(e.uid, m.region).map(|e| e.snapshot())) else { continue };
-                let conflicts = conflicts(r.rule, &street);
-                let speed_unknown = speed_unknown(r.rule, &street);
-                let name = street_note(e.called.clone(), e.ends.clone());
-                found.push(AreaStreet {
-                    area: r.id.clone(),
-                    uid: e.uid,
-                    href: street_href(e.uid, project.as_deref(), self.read_only()),
-                    name,
-                    rule: r.rule,
-                    conflicts,
-                    speed_unknown,
-                });
-            }
-        }
-        found
+        let link = |uid| {
+            // Counted so that a test sees the streets are read once for a view and its areas.
+            #[cfg(test)]
+            self.editors_read.set(self.editors_read.get() + 1);
+            street_href(uid, project.as_deref(), self.read_only())
+        };
+        self.core.read(|m| list.iter().flat_map(|r| area_streets(&m.city, v, &p, r, m.region, &link)).collect())
     }
 
     /// Every street inside an area, for a view: found again when the city or the areas change.
@@ -2324,7 +2201,7 @@ mod tests {
     use crate::map::vm::camera::Insets;
     use crate::restriction::draw::Draw;
     use crate::restriction::fixtures::{bent_midpoint, square};
-    use crate::restriction::model::Conflict;
+    use crate::restriction::model::{Conflict, Rule};
     use crate::restriction::store::RestrictionStore;
     use crate::shared::area::Area;
     use crate::shared::goals::{GOAL_KEY, Goal};
@@ -2889,21 +2766,6 @@ mod tests {
     }
 
     #[test]
-    fn the_report_names_the_stored_profile_and_marks_the_rules_whose_figures_it_sets() {
-        let _restore = crate::standards::model::Restore;
-        let (vm, _, storage) = vm();
-        let text = |vm: &MapVm| format!("{:?}", vm.report_data().pages);
-        let set_by = "Source: set by the standards profile";
-        assert!(text(&vm).contains("The checks use the built-in standards.") && !text(&vm).contains(set_by));
-        keep_profile(&storage, "Wide", 4_000);
-        vm.reload();
-        let report = text(&vm);
-        assert!(report.contains(r#"The checks use the standard \"Wide\"."#), "on the cover");
-        let access = &report[report.find("Room for emergency vehicles").expect("the access rule's sources")..];
-        assert!(access[..access.find("Heading").unwrap_or(access.len())].contains(set_by), "{access}");
-    }
-
-    #[test]
     fn a_map_opened_on_a_stored_profile_checks_by_it_from_the_start() {
         let _restore = crate::standards::model::Restore;
         let (ports, _, storage) = test_ports();
@@ -3060,12 +2922,17 @@ mod tests {
         assert_eq!(vm.network_lead(), "The checks on this page found nothing across the streets and junctions.");
     }
 
+    /// Everything the report is made from that the checks could change, to compare.
+    fn report_made_from(vm: &MapVm) -> String {
+        vm.with_report_input(|input| format!("{:?} {:?} {:?}", Rc::as_ptr(&input.view), input.network, input.areas))
+    }
+
     #[test]
     fn the_report_keeps_every_check_on_a_page_given_only_some() {
         let (vm, ..) = vm();
-        let all = format!("{:?}", vm.report_data().pages);
+        let all = report_made_from(&vm);
         vm.set_tools(Tools::only(&[], &["cycling"], "map-page-title"));
-        assert_eq!(format!("{:?}", vm.report_data().pages), all);
+        assert_eq!(report_made_from(&vm), all);
     }
 
     #[test]
@@ -3081,7 +2948,7 @@ mod tests {
     #[test]
     fn a_city_with_no_places_has_no_network_checks_only_its_lead() {
         let (ports, ..) = test_ports();
-        let vm = MapVm::new(ports, crate::shared::testing::i18n_for(Locale::En), "9.9.9"); // the default area, whose roads are not kept: no places
+        let vm = MapVm::new(ports, crate::shared::testing::i18n_for(Locale::En)); // the default area, whose roads are not kept: no places
         assert!(vm.network_rules().is_empty());
         assert_eq!(vm.network_lead(), "There is no network to check.");
     }
@@ -3191,7 +3058,7 @@ mod tests {
         assert!(CityStore::choose(&*storage, &area));
         let (mapper, navigator) = (Rc::new(FakeMapper::default()), Rc::new(RecordingNavigator::default()));
         let ports = Ports { mapper: mapper.clone(), navigator: navigator.clone(), ..ports };
-        let vm = MapVm::new(ports, crate::shared::testing::i18n_for(Locale::En), "9.9.9");
+        let vm = MapVm::new(ports, crate::shared::testing::i18n_for(Locale::En));
         vm.attach();
         mapper.take(); // the scale's units, said when it attached
         (vm, mapper, navigator, said, storage)
@@ -3401,7 +3268,7 @@ mod tests {
     fn roadless_map_vm() -> (Rc<MapVm>, Rc<FakeMapper>, Rc<MemoryStorage>) {
         let (ports, _, storage) = test_ports();
         let mapper = Rc::new(FakeMapper::default());
-        let vm = MapVm::new(Ports { mapper: mapper.clone(), ..ports }, crate::shared::testing::i18n_for(Locale::En), "9.9.9");
+        let vm = MapVm::new(Ports { mapper: mapper.clone(), ..ports }, crate::shared::testing::i18n_for(Locale::En));
         vm.attach();
         mapper.take();
         (vm, mapper, storage)
@@ -4050,6 +3917,17 @@ mod tests {
         assert!(a.save());
         said.take();
         (vm, mapper, navigator, said, storage)
+    }
+
+    #[test]
+    fn the_report_input_holds_what_the_map_worked_out() {
+        let (vm, ..) = car_free_bendville();
+        vm.with_report_input(|input| {
+            assert_eq!(input.areas.len(), 1);
+            assert_eq!(input.areas[0].1, vm.findings());
+            assert!(Rc::ptr_eq(&input.view, &vm.view()));
+            assert_eq!(input.network.findings.len(), vm.network_count());
+        });
     }
 
     #[test]
@@ -4978,11 +4856,11 @@ mod tests {
         vm.toggle_selected(Some("s-1"));
         mapper.take();
         let (view, count, lead, report, selection, kept) =
-            (vm.view(), vm.network_count(), vm.network_lead(), vm.report_data(), vm.selection().streets_now(), stored(&storage));
+            (vm.view(), vm.network_count(), vm.network_lead(), report_made_from(&vm), vm.selection().streets_now(), stored(&storage));
         vm.show_context(context_lines());
         assert!(Rc::ptr_eq(&vm.view(), &view), "the same city view");
         assert_eq!((vm.network_count(), vm.network_lead()), (count, lead));
-        assert_eq!(vm.report_data(), report);
+        assert_eq!(report_made_from(&vm), report);
         assert_eq!(vm.selection().streets_now(), selection);
         assert_eq!(selection, vec![1]);
         let calls = mapper.take();

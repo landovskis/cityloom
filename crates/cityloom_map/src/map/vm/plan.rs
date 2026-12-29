@@ -1,16 +1,17 @@
-//! The city in plan as the map page draws it, handed to the present page (`presentation::present::PlanMap`), which
-//! cannot name the map's drawing.
+//! The city in plan as the map page draws it, which the composition root hands the present page as its maps: neither
+//! names the other.
 
 use crate::city::model::CityView;
 use crate::city::projection::Projection;
 use crate::map::vm::{Design, overlay, style};
-use crate::presentation::present::{CityDrawn, CityMaps, MapData, PlanMap};
-use crate::shared::ports::Mapper;
+use crate::shared::ports::{CityDrawn, CityMaps, MapData, Mapper};
 
 pub struct MapPlan;
 
-impl PlanMap for MapPlan {
-    fn draw(&self, before: &CityView, after: &CityView, projection: &Projection, context: &[Vec<[f64; 2]>]) -> CityDrawn {
+impl MapPlan {
+    /// The overlays of the city as it is (`before`) and as After, with `context`, the roads around the place, and each
+    /// place's box.
+    pub fn draw(&self, before: &CityView, after: &CityView, projection: &Projection, context: &[Vec<[f64; 2]>]) -> CityDrawn {
         let context = overlay::context(context);
         let data = |view: &CityView, design| MapData {
             // the design, with none of the editor's marks
@@ -23,7 +24,8 @@ impl PlanMap for MapPlan {
         CityDrawn { maps, boxes: overlay::place_boxes(before, projection) }
     }
 
-    fn paint(&self, mapper: &dyn Mapper, lat: f64, data: &MapData) {
+    /// Puts `data` on a canvas, its lines' widths those of the latitude `lat`.
+    pub fn paint(&self, mapper: &dyn Mapper, lat: f64, data: &MapData) {
         mapper.set_context(&style::context_layers(), &data.context);
         mapper.set_places(&style::layers(lat), &data.places);
         mapper.set_pieces(&style::piece_layers(lat), &data.pieces);

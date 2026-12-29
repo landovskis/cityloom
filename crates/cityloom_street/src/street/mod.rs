@@ -1,7 +1,7 @@
 //! The street page: a street's cross-section edited as a row of pieces. Its
 //! model, view-model, words and views live together.
 
-pub mod model;
+pub use cityloom_street_model::street::{RESOURCES, draw, model};
 #[cfg(any(test, feature = "testing"))]
 pub mod view;
 #[cfg(not(any(test, feature = "testing")))]
@@ -19,7 +19,7 @@ pub use vm::transit::StreetTransitSource;
 
 /// The street's drawing as a figure of a report or a presentation, with the words that describe it.
 pub mod drawing {
-    pub use super::view::drawing::{alt, figures};
+    pub use super::draw::figure::{alt, figures};
 }
 
 use std::rc::Rc;
@@ -28,16 +28,13 @@ use leptos::prelude::*;
 use leptos::web_sys::HtmlElement;
 use wasm_bindgen::prelude::*;
 
-use crate::shared::i18n::Resources;
 use crate::shared::locked::locked;
 use crate::shell::ShellPorts;
-use cityloom_plugin::{Category, Page, Plugin};
-
-/// What the street page says, in both languages.
-pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
+use cityloom_plugin::{Category, Page, Plugin, PluginKind};
 
 /// The street editor, as the composition root lists it.
-pub const PLUGIN: Plugin = Plugin { id: "street", category: Category::Streets, words: RESOURCES, page: Page { file: "street.html", map: None } };
+pub const PLUGIN: Plugin =
+    Plugin { id: "street", kind: PluginKind::Travel(Category::Streets), words: RESOURCES, page: Some(Page { file: "street.html", map: None }) };
 
 /// One street being edited. The page drives it through the components the
 /// module mounts; the script only starts it up and hands it what the shell

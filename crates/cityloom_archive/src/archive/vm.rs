@@ -9,8 +9,7 @@ use leptos::prelude::*;
 
 use crate::archive::model::{self, Archive, Choice, Status};
 use crate::archive::text::{Differences, Outcome, differences_detail, differences_summary, outcome_text, outcome_text_now};
-use crate::presentation::model::named_photos;
-use crate::presentation::store::PresentationStore;
+use crate::project::model::Document;
 use crate::shared::i18n::I18n;
 use crate::shared::ports::{Photo, Ports, put_photos, remove_photo_keys};
 use crate::shared::project_id::{FIRST, photo_key, split_photo_key};
@@ -33,6 +32,8 @@ pub struct ArchiveVm {
     i18n: Rc<I18n>,
     /// The product's version, which an export names.
     version: &'static str,
+    /// What a project keeps beside its design, which travels with it.
+    document: Document,
     outcome: ArcRwSignal<Option<Outcome>>,
     waiting: ArcRwSignal<Option<Differences>>,
     held: RefCell<Option<Archive>>,
@@ -47,24 +48,25 @@ pub struct ArchiveVm {
 }
 
 impl ArchiveVm {
-    pub fn new(ports: Ports, i18n: Rc<I18n>, version: &'static str) -> Rc<ArchiveVm> {
-        ArchiveVm::made(ports, i18n, version, false)
+    pub fn new(ports: Ports, i18n: Rc<I18n>, version: &'static str, document: Document) -> Rc<ArchiveVm> {
+        ArchiveVm::made(ports, i18n, version, document, false)
     }
 
     /// The archive of the page's project (`project::context::peek`, from the page's own ports); where no project
     /// resolves (none opened, or the one opened last deleted since), one whose commands do nothing.
-    pub fn for_page(ports: Ports, i18n: Rc<I18n>, version: &'static str) -> Rc<ArchiveVm> {
+    pub fn for_page(ports: Ports, i18n: Rc<I18n>, version: &'static str, document: Document) -> Rc<ArchiveVm> {
         match crate::project::context::peek(ports.clone()) {
-            Some(ports) => ArchiveVm::made(ports, i18n, version, false),
-            None => ArchiveVm::made(ports, i18n, version, true),
+            Some(ports) => ArchiveVm::made(ports, i18n, version, document, false),
+            None => ArchiveVm::made(ports, i18n, version, document, true),
         }
     }
 
-    fn made(ports: Ports, i18n: Rc<I18n>, version: &'static str, inert: bool) -> Rc<ArchiveVm> {
+    fn made(ports: Ports, i18n: Rc<I18n>, version: &'static str, document: Document, inert: bool) -> Rc<ArchiveVm> {
         Rc::new(ArchiveVm {
             ports,
             i18n,
             version,
+            document,
             outcome: ArcRwSignal::new(None),
             waiting: ArcRwSignal::new(None),
             held: RefCell::new(None),
@@ -149,7 +151,7 @@ impl ArchiveVm {
 
     /// The photo ids the project's presentation names now.
     fn named_here(&self) -> Vec<String> {
-        PresentationStore::new(self.ports.storage.clone()).raw().as_ref().map(named_photos).unwrap_or_default()
+        self.document.raw(&self.ports.storage).map(|value| self.document.named_photos(&value)).unwrap_or_default()
     }
 
     /// Whether an export or an import still waits for the photo store; where one does, says so.
@@ -168,7 +170,7 @@ impl ArchiveVm {
     fn nameable(&self, archive: &Archive, has: &BTreeSet<String>) -> BTreeSet<String> {
         let mut ids = has.clone();
         ids.extend(self.named_here());
-        ids.extend(archive.named_photos().into_iter().filter(|id| archive.photo(id).is_some()));
+        ids.extend(archive.named_photos(&*self.document).into_iter().filter(|id| archive.photo(id).is_some()));
         ids
     }
 
@@ -183,12 +185,12 @@ impl ArchiveVm {
     }
 
     fn offer(&self, photos: &[(String, Photo)], photos_missing: usize) {
-        let text = match model::export(&self.ports.storage, photos, self.version) {
+        let text = match model::export(&self.ports.storage, photos, self.version, &*self.document) {
             Ok(text) => text,
             Err(e) => return self.finish(Outcome::Failed(e), Focus::Result),
         };
         // The text just made is read back by the rules an import uses: what is offered is what an import accepts.
-        let count = match model::parse_and_validate(&text) {
+        let count = match model::parse_and_validate(&text, &*self.document) {
             Ok(a) => a.count(),
             Err(e) => return self.finish(Outcome::Failed(e), Focus::Result),
         };
@@ -224,17 +226,17 @@ impl ArchiveVm {
         }
         self.held.borrow_mut().take();
         self.waiting.set(None);
-        let archive = match model::parse_and_validate(text) {
+        let archive = match model::parse_and_validate(text, &*self.document) {
             Ok(a) => a,
             Err(e) => return self.finish(Outcome::Failed(e), Focus::Result),
         };
-        self.read_photos(archive.named_photos(), move |vm, here| vm.compare(archive, here.into_iter().map(|(id, _)| id).collect()));
+        self.read_photos(archive.named_photos(&*self.document), move |vm, here| vm.compare(archive, here.into_iter().map(|(id, _)| id).collect()));
     }
 
     /// Compares the archive with local work, `here` being the photos it names that the project already has: imports at
     /// once where nothing differs, else asks.
     fn compare(self: &Rc<Self>, archive: Archive, here: BTreeSet<String>) {
-        let plan = match model::plan_import(&archive.received(&self.nameable(&archive, &here)), &self.ports.storage) {
+        let plan = match model::plan_import(&archive.received(&self.nameable(&archive, &here), &*self.document), &self.ports.storage, &*self.document) {
             Ok(p) => p,
             Err(e) => return self.finish(Outcome::Failed(e), Focus::Result),
         };
@@ -261,17 +263,17 @@ impl ArchiveVm {
     fn run(self: &Rc<Self>, archive: Archive, choice: Choice) {
         let here = self.here.take();
         // The presentation that will be in place: the archive's where it is written, else the one here.
-        let plan = match model::plan_import(&archive.received(&self.nameable(&archive, &here)), &self.ports.storage) {
+        let plan = match model::plan_import(&archive.received(&self.nameable(&archive, &here), &*self.document), &self.ports.storage, &*self.document) {
             Ok(plan) => plan,
             Err(e) => return self.finish(Outcome::Failed(e), Focus::Result),
         };
         let status = plan.entries.iter().find(|e| e.kind == Kind::Presentation).map(|e| e.status);
         let written = matches!(status, Some(Status::New)) || (status == Some(Status::Conflict) && choice == Choice::UseArchive);
         let named = if written {
-            archive.named_photos()
+            archive.named_photos(&*self.document)
         } else {
             let local = self.named_here();
-            archive.named_photos().into_iter().filter(|id| local.contains(id)).collect()
+            archive.named_photos(&*self.document).into_iter().filter(|id| local.contains(id)).collect()
         };
         // The photo store has no read-only guard, so it is asked here.
         let writable = !self.ports.storage.read_only();
@@ -296,7 +298,7 @@ impl ArchiveVm {
                 // What the presentation here names already stays named, so one left as it was is not changed for a photo
                 // the store did not take.
                 held.extend(vm.named_here());
-                vm.write(&archive.received(&held), choice, put, lost);
+                vm.write(&archive.received(&held, &*vm.document), choice, put, lost);
             }),
         );
     }
@@ -305,7 +307,7 @@ impl ArchiveVm {
     /// Photos the presentation it replaced named and the new one does not are deleted, for the sync and then here.
     fn write(self: &Rc<Self>, archive: &Archive, choice: Choice, put: Vec<String>, photos_lost: usize) {
         let before = self.named_here();
-        let done = match model::apply(archive, &self.ports.storage, choice) {
+        let done = match model::apply(archive, &self.ports.storage, choice, &*self.document) {
             Ok(done) => done,
             Err(e) => {
                 return self.remove_then_finish(put, Outcome::Failed(e));
