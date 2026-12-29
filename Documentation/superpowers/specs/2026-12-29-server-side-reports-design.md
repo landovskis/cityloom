@@ -24,12 +24,17 @@ map open; moving presentation, or any other logic, to the server.
 
 ## Anti-goals
 
-- A report that differs from what the map shows (a second reading of the streets, different data, different rules).
+- A report that differs from what the map shows (a second reading of the streets, different data), other than between
+  builds (below).
 - A person's design kept on the server longer than it takes to hand them the PDF, or readable in the database, in
   logs or in Temporal's history.
 - The worker holding a key that opens account data.
 
 ## Accepted consequences
+
+- A tab left open, or a page from the offline cache, may ask a newer worker: the report then follows the worker's rules,
+  thresholds, words and version number, which the map on screen may not. The user chose to accept this; there is no
+  build check. A document from a newer format still fails.
 
 - A report needs the server: none offline, and none on a server without its database, Temporal or the worker.
 - A signed-out person's design reaches the server for the first time. The page says so where the report is asked for,
@@ -105,14 +110,6 @@ and re-exports the model so that its users change little.
 
 `bazel/slices.bzl` and the guards learn the new crates: a model crate depends only on model crates, and a guard fails a
 server program that reaches Leptos or a browser crate.
-
-### A page and a worker of different builds (open: the user's call)
-
-A tab left open, or a page from the offline cache, can ask a newer worker for a report, which would then follow rules,
-thresholds or words the map on screen does not. Proposed: the request names the page's build, the API refuses another
-one (`409`), and the page asks the person to reload, in both languages. `VERSION` alone is too coarse, since a merge can
-ship without raising it: the identifier is a hash of the build. The other choice is to accept the difference, and to
-say so under the anti-goals.
 
 ## Delivery, in three pull requests
 
