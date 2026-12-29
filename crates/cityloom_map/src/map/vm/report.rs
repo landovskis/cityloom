@@ -11,7 +11,7 @@ use crate::map::vm::report_review;
 use crate::shared::catalogue::{Mode, class_key, mode_key};
 use crate::shared::claims::{Choice, Claim, listed, shown, with_meets};
 use crate::shared::i18n::{Args, I18n};
-use crate::shared::place_facts::{FeedDate, feeds};
+use crate::shared::place_facts::{Feed, feeds};
 use crate::shared::said::say_now;
 use crate::shared::sources::Note;
 use crate::shared::units::Units;
@@ -210,7 +210,7 @@ fn feed_group(i18n: &I18n, used: &Feeds) -> Vec<Block> {
         let text = match listed.iter().find(|f| f.id == *id) {
             Some(feed) => {
                 let args = Args::new().str("agency", feed.agency.clone()).str("date", dates);
-                let args = args.str("licence", feed.licence.clone()).str("url", feed.licence_url.clone());
+                let args = args.str("licence", licence_words(feed, i18n)).str("url", feed.licence_url.clone());
                 let line = i18n.tr_now("map-report-feed", &args);
                 match &feed.credit {
                     Some(credit) => format!("{line} {credit}"),
@@ -222,6 +222,17 @@ fn feed_group(i18n: &I18n, used: &Feeds) -> Vec<Block> {
         Block::Paragraph { text }
     }));
     group
+}
+
+/// A feed's licence as the report says it: the name of a licence as it is written, else, for an agency's own terms and
+/// a licence with a limit, words of the report's language.
+fn licence_words(feed: &Feed, i18n: &I18n) -> String {
+    let key = match feed.licence.as_str() {
+        name @ ("CC BY 4.0" | "ODbL 1.0") => return name.to_string(),
+        limited if limited.starts_with("CC BY 4.0") => "map-report-licence-non-commercial",
+        _ => "map-report-licence-own",
+    };
+    i18n.tr_now(key, &Args::new())
 }
 
 fn summary(facts: &Facts, i18n: &I18n) -> Vec<Block> {
@@ -271,18 +282,28 @@ pub(crate) fn place_pages_up_to(max: usize, city: &City, view: &CityView, region
     let mut pages = Vec::new();
     let mut used = Feeds::new();
     let total = junctions.len() + streets.clone().count();
+    let of = Places { city, region, i18n, units };
     for n in junctions.into_iter().take(max) {
-        pages.push(junction_page(city, n.uid, &say_now(i18n, units, &n.name), &n.failing, region, i18n, units, &mut used));
+        pages.push(junction_page(&of, n.uid, &say_now(i18n, units, &n.name), &n.failing, &mut used));
     }
     for e in streets.take(max.saturating_sub(pages.len())) {
         let name = say_now(i18n, units, &street_note(e.called.clone(), e.ends.clone()));
-        pages.push(street_page(city, e.uid, e.zones, name, region, i18n, units, &mut used));
+        pages.push(street_page(&of, e.uid, e.zones, name, &mut used));
     }
     (pages, total.saturating_sub(max), used)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn street_page(city: &City, uid: u32, zones: usize, name: String, region: usize, i18n: &I18n, units: Units, used: &mut Feeds) -> Vec<Block> {
+/// What every place's page is read from and worded with.
+#[derive(Clone, Copy)]
+struct Places<'a> {
+    city: &'a City,
+    region: usize,
+    i18n: &'a I18n,
+    units: Units,
+}
+
+fn street_page(of: &Places, uid: u32, zones: usize, name: String, used: &mut Feeds) -> Vec<Block> {
+    let Places { city, region, i18n, units } = *of;
     let tr = |key: &str, args: &Args| i18n.tr_now(key, args);
     let mut page = vec![Block::Heading { level: 2, text: name }];
     let (Some(before), Some(after)) = (city.street_editor_today(uid, region), city.street_editor(uid, region)) else {
@@ -299,8 +320,7 @@ fn street_page(city: &City, uid: u32, zones: usize, name: String, region: usize,
     let choice = city.street_claims(uid, None);
     let kept = choice.as_ref().and_then(|c| c.transit.as_ref()?.street.as_ref());
     let claims = crate::street::model::claims::claims(&before, &before_street, &after, &after_street, kept);
-    let sources = kept.map_or(&[][..], |k| &k.sources);
-    page.extend(claims_block(&claims, choice.as_ref(), sources, used, i18n, units));
+    page.extend(claims_block(&claims, choice.as_ref(), used, i18n, units));
     let length = |mm: i32| units.length_fine_in(mm, locale);
     let mut lines = Vec::new();
     let widths = Args::new().str("before", length(before.total_mm)).str("after", length(after.total_mm));
@@ -349,17 +369,8 @@ fn street_page(city: &City, uid: u32, zones: usize, name: String, region: usize,
     page
 }
 
-#[allow(clippy::too_many_arguments)]
-fn junction_page(
-    city: &City,
-    uid: u32,
-    name: &str,
-    failing: &[crate::shared::said::Said],
-    region: usize,
-    i18n: &I18n,
-    units: Units,
-    used: &mut Feeds,
-) -> Vec<Block> {
+fn junction_page(of: &Places, uid: u32, name: &str, failing: &[crate::shared::said::Said], used: &mut Feeds) -> Vec<Block> {
+    let Places { city, region, i18n, units } = *of;
     let tr = |key: &str, args: &Args| i18n.tr_now(key, args);
     let mut page = vec![Block::Heading { level: 2, text: name.to_string() }];
     let (Some(before), Some(after)) = (city.junction_editor_today(uid, region), city.junction_editor(uid, region)) else {
@@ -376,8 +387,7 @@ fn junction_page(
     // the kept figures name the streets the buses arrive by with their keys
     let arm_keys = after.arms.iter().filter_map(|a| Some((a.uid, city.street_key(a.edge)?))).collect();
     let claims = crate::junction::model::claims::claims(&before, &after, kept, &arm_keys);
-    let sources = kept.map_or(&[][..], |k| &k.sources);
-    page.extend(claims_block(&claims, choice.as_ref(), sources, used, i18n, units));
+    page.extend(claims_block(&claims, choice.as_ref(), used, i18n, units));
     let control = |v: &crate::junction::model::read_model::JView| tr(crate::junction::model::control_key(v.control_index), &Args::new());
     let key = if before.control_index == after.control_index { "map-report-place-control-same" } else { "map-report-place-control" };
     page.push(Block::Paragraph { text: tr(key, &Args::new().str("before", control(&before)).str("after", control(&after))) });
@@ -395,14 +405,12 @@ fn junction_page(
 }
 
 /// The headline claims chosen for the place's baseline, in the advocate's order with their words (the first few when
-/// none was ever chosen); nothing when none is chosen or holds. Where one of them is a transit claim, the feeds of
-/// `sources`, which the design's figures were read from, are put in `used`.
-fn claims_block(claims: &[Claim], choice: Option<&Choice>, sources: &[FeedDate], used: &mut Feeds, i18n: &I18n, units: Units) -> Option<Block> {
+/// none was ever chosen); nothing when none is chosen or holds. The feeds the listed claims were made from are put in
+/// `used`.
+fn claims_block(claims: &[Claim], choice: Option<&Choice>, used: &mut Feeds, i18n: &I18n, units: Units) -> Option<Block> {
     let chosen = shown(claims, choice).chosen;
-    if chosen.iter().any(|(claim, _)| claim.source.is_some()) {
-        for source in sources {
-            used.entry(source.feed.clone()).or_default().insert(source.date.clone());
-        }
+    for source in chosen.iter().flat_map(|(claim, _)| &claim.feeds) {
+        used.entry(source.feed.clone()).or_default().insert(source.date.clone());
     }
     (!chosen.is_empty()).then(|| Block::List { items: chosen.iter().map(|(claim, note)| claim_item(claim, note, i18n, units)).collect() })
 }
@@ -566,7 +574,7 @@ mod tests {
             Verification { source: "mtq-t1-c8", place: Place::Section("8.10.2"), value: Value::Length(2_000), checked: Day { year: 2026, month: 12, day: 1 } };
         let figures: Vec<Figure> = FIGURES.iter().map(|f| Figure { verified: ids.contains(&f.id).then_some(checked), ..*f }).collect();
         let said = Said::new("claim-text").with("text", crate::shared::said::Arg::Text("Crossing: 11.4 m before, 9.0 m after.".into()));
-        let mut claim = Claim { key: ClaimKey::of(ClaimKind::Crossing), said, rules: vec!["crossing"], meets: None, source: None };
+        let mut claim = Claim { key: ClaimKey::of(ClaimKind::Crossing), said, rules: vec!["crossing"], meets: None, source: None, feeds: Vec::new() };
         let en = crate::shared::testing::i18n_for(Locale::En);
         assert_eq!(claim_item(&claim, "", &en, Units::Metres), "Crossing: 11.4 m before, 9.0 m after.");
         assert_eq!(claim_item(&claim, "  Shorter  ", &en, Units::Metres), "Crossing: 11.4 m before, 9.0 m after. — Shorter");

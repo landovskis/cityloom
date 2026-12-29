@@ -23,7 +23,7 @@ use crate::presentation::vm::PanelVm;
 use crate::shared::area::Area;
 use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
 use crate::shared::i18n::{Args, I18n, Locale};
-use crate::shared::place_facts::{FeedDate, PlaceRoute, StreetPlaceFacts, TransitCopy};
+use crate::shared::place_facts::{ArmRoute, FeedDate, JunctionPlaceFacts, PlaceRoute, StreetPlaceFacts, TransitCopy};
 use crate::shared::ports::{
     FakeFetcher, FakeMapper, KeepFailure, Kept, MapCall, MapEvent, MemoryPhotos, MemoryStorage, Photo, PhotoError, PhotoStore, Ports, RecordingAnnouncer,
     Storage, TestPorts, test_ports, test_ports_full,
@@ -2759,4 +2759,30 @@ fn the_stage_lists_a_step_s_claims_and_their_source() {
     vm.go(Go::First);
     let page = drawn_page(&vm);
     assert!(!page.contains("class=\"present-claims\"") && !tag_of(&page, "present-stage").contains("has-claims"), "{page}");
+}
+
+#[test]
+fn a_junction_step_tells_its_claims_with_the_transit_claim_s_source() {
+    let t = test_ports_full();
+    let (city, _, junction) = presented_city(&t);
+    let uid = city.junction_uid(&junction).unwrap();
+    let store = CityStore::sample(t.ports.storage.clone());
+    let mut design = store.open().junction_editor(uid, 0).unwrap();
+    let arms: Vec<u32> = design.current().arms.iter().map(|a| a.uid).collect();
+    assert!(arms.iter().any(|&arm| design.set_approach(arm, 2)), "a queue jump on some street");
+    assert!(store.write_junction(uid, design.snapshot()));
+    let city = store.open();
+    let route = |from| ArmRoute { from, reference: "24".into(), feed: "f-a".into(), agency: "STM".into() };
+    let routes = design.current().arms.iter().filter_map(|a| city.street_key(a.edge)).map(route).collect();
+    let sources = vec![FeedDate { feed: "f-a".into(), version: "v1".into(), date: "2026-12-21".into() }];
+    let copy = TransitCopy { street: None, junction: Some(JunctionPlaceFacts { sources, routes }) };
+    let chosen = vec![Chosen { key: ClaimKey::of(ClaimKind::QueueJump), note: "Ahead of the queue".into() }];
+    assert!(store.write_junction_claims(uid, None, Some(Choice { chosen, transit: Some(copy) })));
+    keep_presented(&t, &[&junction]);
+    let vm = present(&t, store.open());
+    vm.start();
+    let told = vm.claims();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].text.starts_with("Queue jump"), "{told:?}");
+    assert_eq!((told[0].source.as_deref(), told[0].note.as_str()), (Some("STM, schedule of 2026-12-21"), "Ahead of the queue"));
 }

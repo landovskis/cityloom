@@ -336,6 +336,8 @@ const ALLOWED: &[&str] = &[
 
 /// Literals that look like words and are not, each with the reason. Empty unless needed.
 const ALLOWED_LITERALS: &[(&str, &str)] = &[
+    ("CC BY 4.0", "the name of a licence, the same in every language"),
+    ("ODbL 1.0", "the name of a licence, the same in every language"),
     ("the sync document serialises", "a panic message about the code, never shown"),
     ("the sync is given the root storage, not a project's", "a debug assertion about the code, never shown"),
     ("left: min(%, calc(100% - px)); width: max(%, px); top: px", "the style of a cell of the Green row, CSS"),

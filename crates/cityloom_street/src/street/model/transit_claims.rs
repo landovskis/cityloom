@@ -216,6 +216,7 @@ fn transit_claim(kind: ClaimKind, said: Said, routes: &[CountedRoute<'_>], facts
     let sources: Vec<_> = facts.sources.iter().filter(|s| feeds.contains(&s.feed.as_str())).cloned().collect();
     let mut claim = judged(ClaimKey::of(kind), said, Vec::new(), &[]);
     claim.source = Some(source_line(&agencies, &sources));
+    claim.feeds = sources;
     claim
 }
 

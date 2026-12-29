@@ -244,7 +244,14 @@ mod tests {
     }
 
     fn claim(kind: ClaimKind, text: &str) -> Claim {
-        Claim { key: ClaimKey::of(kind), said: Said::new("claim-text").with("text", Arg::Text(text.into())), rules: Vec::new(), meets: None, source: None }
+        Claim {
+            key: ClaimKey::of(kind),
+            said: Said::new("claim-text").with("text", Arg::Text(text.into())),
+            rules: Vec::new(),
+            meets: None,
+            source: None,
+            feeds: Vec::new(),
+        }
     }
 
     fn chosen(kinds: &[ClaimKind]) -> Choice {

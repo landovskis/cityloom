@@ -150,6 +150,7 @@ fn arms_claim<T>(kind: ClaimKind, key: &'static str, arms: Vec<Arriving<T>>, fac
     let sources: Vec<_> = facts.sources.iter().filter(|s| feeds.contains(&s.feed.as_str())).cloned().collect();
     let mut claim = judged(ClaimKey::of(kind), said, Vec::new(), &[]);
     claim.source = Some(source_line(&agencies, &sources));
+    claim.feeds = sources;
     claim
 }
 

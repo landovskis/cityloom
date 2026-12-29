@@ -1790,6 +1790,43 @@ mod report {
     }
 
     #[test]
+    fn a_feed_the_design_keeps_but_no_printed_claim_uses_is_not_listed() {
+        use crate::shared::place_facts::{FeedDate, PlaceRoute};
+        let (vm, _, _, storage) = sample_in(Locale::En);
+        let [first, _] = two_streets(&vm);
+        bus_lanes(&vm, &storage, &[(first, STM, "2026-12-21")]);
+        let store = CityStore::sample(storage.clone());
+        let mut choice = store.open().street_claims(first, None).unwrap();
+        let facts = choice.transit.as_mut().unwrap().street.as_mut().unwrap();
+        // a route that runs neither way along the street: its feed is kept with the design, and no claim names it
+        facts.routes.push(PlaceRoute { id: "9".into(), reference: "9".into(), agency: "exo".into(), feed: Some("f-idle".into()), ..Default::default() });
+        facts.sources.push(FeedDate { feed: "f-idle".into(), version: "v1".into(), date: "2026-12-21".into() });
+        assert!(store.write_street_claims(first, None, Some(choice)));
+        vm.reload();
+        let lines = feed_lines(&vm, "Transit data");
+        assert!(lines.len() == 1 && !lines[0].starts_with("f-idle"), "{lines:?}");
+    }
+
+    #[test]
+    fn a_french_report_says_in_french_what_is_not_the_name_of_a_licence() {
+        for (part, french) in [("RTC", "les conditions propres à l’agence"), ("Levis", "CC BY 4.0, usage non commercial seulement")] {
+            let (vm, _, _, storage) = sample_in(Locale::FrCa);
+            let [first, _] = two_streets(&vm);
+            let feed = crate::shared::place_facts::feeds()
+                .into_iter()
+                .find(|f| if part == "RTC" { f.licence.contains("own licence") } else { f.licence.contains("non-commercial") })
+                .unwrap();
+            bus_lanes(&vm, &storage, &[(first, &feed.id, "2026-12-21")]);
+            let lines = feed_lines(&vm, "Données de transport en commun");
+            assert!(
+                lines.len() == 1 && lines[0].contains(&format!("Licence\u{a0}: {french} https://"))
+                    || lines[0].contains(&format!("Licence\u{a0}: {french} http://")),
+                "{lines:?}"
+            );
+        }
+    }
+
+    #[test]
     fn a_feeds_fixed_wording_is_printed_and_in_french_the_line_is_french() {
         let (vm, _, _, storage) = sample_in(Locale::FrCa);
         let [first, _] = two_streets(&vm);
@@ -1797,7 +1834,7 @@ mod report {
         bus_lanes(&vm, &storage, &[(first, &feed.id, "2026-12-21")]);
         let lines = feed_lines(&vm, "Données de transport en commun");
         assert_eq!(lines.len(), 1, "{lines:?}");
-        assert!(lines[0].starts_with(&format!("{}, horaire du 2026-12-21. Licence\u{a0}: {}", feed.agency, feed.licence)), "{lines:?}");
+        assert!(lines[0].starts_with(&format!("{}, horaire du 2026-12-21. Licence\u{a0}: ", feed.agency)), "{lines:?}");
         assert!(lines[0].ends_with(feed.credit.as_deref().unwrap()), "{lines:?}");
     }
 
@@ -1807,6 +1844,22 @@ mod report {
         let [first, _] = two_streets(&vm);
         bus_lanes(&vm, &storage, &[(first, "f-gone", "2026-12-21")]);
         assert_eq!(feed_lines(&vm, "Transit data"), ["f-gone, schedule of 2026-12-21. Its licence is not in this version’s list of feeds."]);
+    }
+
+    #[test]
+    fn figures_a_design_keeps_name_no_feed_where_no_transit_claim_is_chosen() {
+        use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
+        let (vm, _, _, storage) = sample_in(Locale::En);
+        let [first, _] = two_streets(&vm);
+        change_street(&storage, first);
+        bus_lanes(&vm, &storage, &[(first, STM, "2026-12-21")]);
+        let store = CityStore::sample(storage.clone());
+        let kept = store.open().street_claims(first, None).unwrap();
+        let speed = vec![Chosen { key: ClaimKey::of(ClaimKind::Speed), note: String::new() }];
+        assert!(store.write_street_claims(first, None, Some(Choice { chosen: speed, ..kept })));
+        vm.reload();
+        assert_eq!(list_items(&pages(&vm)[0]).map(Vec::len), Some(1));
+        assert_eq!(feed_lines(&vm, "Transit data"), Vec::<String>::new());
     }
 
     #[test]
@@ -1840,6 +1893,7 @@ mod report {
         assert_eq!(items.len(), 1, "{items:?}");
         assert!(items[0].starts_with("Queue jump"), "{items:?}");
         assert!(items[0].ends_with("route 24. (STM, schedule of 2026-12-21)"), "{items:?}");
+        assert_eq!(feed_lines(&vm, "Transit data"), ["f-a, schedule of 2026-12-21. Its licence is not in this version’s list of feeds."]);
     }
 
     #[test]

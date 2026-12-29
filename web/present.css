@@ -178,7 +178,7 @@ body {
   object-fit: contain;
 }
 /* A place with claims: the maps, the claims, the line and the photos share the middle of the stage in a column, the
-   maps giving up the room the words take. */
+   maps giving up the room the words take, and the photos too where the words fill the slide. */
 .present-stage.has-claims {
   display: flex;
   flex-direction: column;
@@ -189,7 +189,7 @@ body {
 }
 .has-claims .present-compare {
   flex: 1 1 0;
-  min-height: calc(var(--stage-h) * 0.26);
+  min-height: calc(var(--stage-h) * 0.22);
 }
 .present-claims {
   margin: 0;
@@ -198,7 +198,7 @@ body {
   text-align: center;
   line-height: 1.2;
   overflow-wrap: anywhere;
-  font-size: calc(var(--stage-h) * 0.03);
+  font-size: calc(var(--stage-h) * 0.028);
 }
 .present-claims li {
   margin-top: calc(var(--stage-h) * 0.008);
@@ -216,8 +216,9 @@ body {
   height: auto;
 }
 .has-claims .present-photos {
-  flex: none;
-  height: calc(var(--stage-h) * 0.13);
+  flex: 0 1 calc(var(--stage-h) * 0.13);
+  height: auto;
+  min-height: 0;
 }
 .has-claims .present-photos:empty {
   display: none;
