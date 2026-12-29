@@ -12,7 +12,7 @@ a crate's on itself. No other crate may depend on an editor crate, but for its t
 A crate's `testing` library opens what it keeps private, and Leptos's `ssr`, which the hub `crates` has, puts a server's
 rendering in what is shipped. So a library or program takes a `testing` library only if it is one itself, and what is
 shipped, the `web` and `server` targets, takes only `web` and `server` targets of this repository and the third-party
-crates of its own hub. scripts/ci/bazel_complete.py holds those hubs to naming neither feature.
+crates of its own hub.
 """
 
 # The slices, lowest first, as dependency_guard.rs has them (guard_sources.rs holds the two equal).
