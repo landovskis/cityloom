@@ -1,0 +1,30 @@
+$ bazel test --config=erase //crates/cityloom_editor:unit --test_arg=across::presentation_pages   (at fb2c7bcc)
+test across::presentation_pages::a_junction_step_tells_its_claims_with_the_transit_claim_s_source ... ok
+test across::presentation_pages::a_junction_step_tells_the_claims_of_the_design_shown_as_after ... ok
+test across::presentation_pages::a_place_step_tells_the_chosen_claims_in_the_advocate_s_order_with_their_words ... ok
+test across::presentation_pages::a_step_tells_no_more_than_three_claims ... ok
+test across::presentation_pages::a_step_tells_the_claims_of_the_design_shown_as_after ... ok
+test across::presentation_pages::a_transit_claim_is_told_with_its_agency_and_feed_date_in_the_presentation_s_language ... ok
+test across::presentation_pages::an_unchanged_place_tells_no_claim ... ok
+test across::presentation_pages::the_stage_lists_a_step_s_claims_and_their_source ... ok
+test result: ok. 149 passed; 0 failed; 0 ignored; 0 measured; 535 filtered out; finished in 13.37s
+
+$ bazel test --config=erase //crates/cityloom_map:unit --test_arg=report
+test map::view::tests::report::a_feed_the_design_keeps_but_no_printed_claim_uses_is_not_listed ... ok
+test map::view::tests::report::a_feed_no_longer_in_the_list_is_still_named ... ok
+test map::view::tests::report::a_feeds_fixed_wording_is_printed_and_in_french_the_line_is_french ... ok
+test map::view::tests::report::a_junctions_transit_claim_is_printed_for_the_streets_the_kept_figures_name ... ok
+test map::view::tests::report::a_french_report_says_in_french_what_is_not_the_name_of_a_licence ... ok
+test map::view::tests::report::the_report_has_a_cover_a_summary_and_the_sources_pages ... ok
+test map::view::tests::report::a_transit_claim_is_printed_from_the_figures_the_design_keeps_with_their_source ... ok
+test map::view::tests::report::figures_a_design_keeps_name_no_feed_where_no_transit_claim_is_chosen ... ok
+test map::vm::report::licence_tests::a_french_report_words_every_listed_licence_that_is_not_a_name ... ok
+test map::vm::report::licence_tests::a_licence_nothing_here_words_is_printed_as_it_is_written ... ok
+test map::vm::report::tests::a_rule_longer_than_a_page_is_cut_between_paragraphs_and_keeps_its_heading_and_every_source ... ok
+test map::vm::report::tests::a_rule_of_the_sources_pages_lists_its_checked_figures_after_its_status ... ok
+test map::vm::report::tests::the_real_sources_pages_fit_their_budget_in_both_languages_and_name_every_cited_rule ... ok
+test map::vm::report_review::tests::the_appendix_defines_the_words_the_report_uses_and_credits_its_sources_in_both_languages ... ok
+test map::view::tests::report::the_sources_page_lists_each_cited_rule_with_its_references_and_says_the_rest_are_placeholders ... ok
+test map::view::tests::report::the_sources_pages_list_each_feed_a_printed_claim_rests_on_once_with_its_licence ... ok
+test map::view::tests::report::with_no_transit_claim_printed_the_sources_pages_name_no_feed ... ok
+test result: ok. 93 passed; 0 failed; 0 ignored; 0 measured; 531 filtered out; finished in 19.06s
