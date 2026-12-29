@@ -1,0 +1,461 @@
+--- page 4 of 21 ---
+Network effects
+The network checks found 88 findings across the streets and junctions.
+These look across the whole network and are counted apart from the checks on each place. A
+problem means the network breaks the rule; a notice is worth a look, since the rule may be met
+another way. The rules judge the streets as they stand now, not against how they were first laid
+out.
+The network checks and their results
+Check Findings Result
+Cycling links 5 findings Fail
+Pedestrian street access no findings Pass
+Crossings no findings Pass
+Lane counts no findings Pass
+Transit corridors 2 findings Notice
+Walking routes 5 findings Notice
+Transit lanes along routes 2 findings Notice
+Stops along routes 74 findings Notice
+Cycling links
+Severity Finding Places
+Problem These 11 streets have bike
+lanes that are cut off from the
+rest of the cycling network.
+Avenue Laurier Ouest, Avenue
+Laurier Ouest, Boulevard
+Saint-Laurent and Avenue
+Laurier Est to a connection on
+Avenue Laurier Ouest, Avenue
+Laurier Ouest, through the city
+and 9 more places
+Problem These 3 streets have bike lanes
+that are cut off from the rest of
+the cycling network.
+Rue Jeanne-Mance, Rue
+Jeanne-Mance and Rue
+Saint-Viateur Ouest to a
+connection on Rue
+Jeanne-Mance, Rue
+Jeanne-Mance, through the city
+and 1 more place
+Problem These 6 streets have bike lanes
+that are cut off from the rest of
+the cycling network.
+Rue Saint-Denis, Rue
+Saint-Denis and Avenue du
+Carmel to a connection on Rue
+Saint-Denis, Rue Saint-Denis,
+through the city and 4 more
+places
+--- page 5 of 21 ---
+Severity Finding Places
+Problem These 3 streets have bike lanes
+that are cut off from the rest of
+the cycling network.
+Rue Saint-Urbain, Rue
+Saint-Viateur Ouest and Rue
+Saint-Urbain to Avenue
+Fairmount Ouest and Rue
+Saint-Urbain, Rue Saint-Urbain,
+Avenue Fairmount Ouest and
+Rue Saint-Urbain to the end of
+Rue Saint-Urbain and 1 more
+place
+Notice Rue Bernard Est, Boulevard
+Saint-Laurent and Rue Bernard
+Ouest: the bike lane of Rue
+Bernard Est stops, since no
+other street that meets there
+has one.
+Rue Bernard Est, Rue Bernard
+Est, Boulevard Saint-Laurent
+and Rue Bernard Ouest to Rue
+Bernard Est and Rue Cloutier,
+Rue Bernard Est, Boulevard
+Saint-Laurent and Rue Bernard
+Ouest
+Transit corridors
+Severity Finding Places
+Notice Rue Saint-Dominique and
+Ruelle Lesage: the transit lane
+of Rue Saint-Dominique stops,
+since no other street that
+meets there has one.
+Rue Saint-Dominique, Rue
+Saint-Dominique and Ruelle
+Lesage to a connection on Rue
+Saint-Dominique, Rue
+Saint-Dominique and Ruelle
+Lesage
+Notice Connection on Rue
+Saint-Dominique: the transit
+lane of Rue Saint-Dominique
+stops, since no other street
+that meets there has one.
+Rue Saint-Dominique, Rue
+Saint-Dominique and Ruelle
+Lesage to a connection on Rue
+Saint-Dominique
+Walking routes
+Severity Finding Places
+Notice Rue Clark is 405.16 m long
+between its ends, longer than
+the 250.0 m maximum for a
+block.
+Rue Clark, Rue Saint-Viateur
+Ouest and Rue Clark to Avenue
+Fairmount Ouest and Rue
+Clark, Rue Saint-Viateur Ouest
+and Rue Clark and 1 more
+place
+--- page 6 of 21 ---
+Severity Finding Places
+Notice Rue Saint-Urbain is 404.94 m
+long between its ends, longer
+than the 250.0 m maximum for
+a block.
+Rue Saint-Urbain, Rue
+Saint-Viateur Ouest and Rue
+Saint-Urbain to Avenue
+Fairmount Ouest and Rue
+Saint-Urbain, Rue Saint-Viateur
+Ouest and Rue Saint-Urbain
+and 1 more place
+Notice Boulevard Rosemont is 280.42
+m long between its ends,
+longer than the 250.0 m
+maximum for a block.
+Boulevard Rosemont, through
+the city
+Notice Rue Waverly is 312.28 m long
+between its ends, longer than
+the 250.0 m maximum for a
+block.
+Rue Waverly, the end of Rue
+Waverly to Rue Saint-Viateur
+Ouest and Rue Waverly, Rue
+Saint-Viateur Ouest and Rue
+Waverly
+Notice Rue Saint-Urbain is 275.04 m
+long between its ends, longer
+than the 250.0 m maximum for
+a block.
+Rue Saint-Urbain, the end of
+Rue Saint-Urbain to Rue
+Saint-Viateur Ouest and Rue
+Saint-Urbain, Rue Saint-Viateur
+Ouest and Rue Saint-Urbain
+Transit lanes along routes
+Severity Finding Places
+Notice Rue Saint-Dominique and
+Ruelle Lesage: route 24 leaves
+the transit lane of Rue
+Saint-Dominique and goes on
+along Rue Saint-Dominique
+without one.
+Rue Saint-Dominique, Rue
+Saint-Dominique and Ruelle
+Lesage to a connection on Rue
+Saint-Dominique, Rue
+Saint-Dominique, a connection
+on Rue Saint-Dominique to Rue
+Saint-Dominique and Ruelle
+Lesage and 1 more place
+Notice Connection on Rue
+Saint-Dominique: route 24
+leaves the transit lane of Rue
+Saint-Dominique and goes on
+along Rue Saint-Dominique
+without one.
+Rue Saint-Dominique, Rue
+Saint-Dominique and Ruelle
+Lesage to a connection on Rue
+Saint-Dominique, Rue
+Saint-Dominique, through the
+city
+--- page 7 of 21 ---
+Stops along routes
+Severity Finding Places
+Notice Route 24 stops at Stop 1.1 on
+Rue Saint-Dominique, where
+there is no CityLoom stop.
+Rue Saint-Dominique, a
+connection on Rue
+Saint-Dominique to Rue
+Saint-Dominique and Ruelle
+Lesage
+Notice Route 24 stops at Stop 1.2 on
+Rue Saint-Dominique, where
+there is no CityLoom stop.
+Rue Saint-Dominique, a
+connection on Rue
+Saint-Dominique to Rue
+Saint-Dominique and Ruelle
+Lesage
+Notice Route 24 stops at Stop 1.3 on
+Rue Saint-Dominique, where
+there is no CityLoom stop.
+Rue Saint-Dominique, a
+connection on Rue
+Saint-Dominique to Rue
+Saint-Dominique and Ruelle
+Lesage
+Notice Route 24: the stop Stop 2.1 on
+Rue Saint-Dominique has no
+shelter.
+Rue Saint-Dominique, Rue
+Saint-Dominique and Ruelle
+Lesage to a connection on Rue
+Saint-Dominique
+Notice Route 24, stop Stop 2.1 on Rue
+Saint-Dominique. The stop is
+5.0 m long, under the 8.0 m a
+bus needs.
+Rue Saint-Dominique, Rue
+Saint-Dominique and Ruelle
+Lesage to a connection on Rue
+Saint-Dominique
+Notice Route 24, stop Stop 2.1 on Rue
+Saint-Dominique. The sidewalk
+beside the stop is 1.6 m wide;
+2.4 m or more is needed.
+Rue Saint-Dominique, Rue
+Saint-Dominique and Ruelle
+Lesage to a connection on Rue
+Saint-Dominique
+Notice Route 24 stops at Stop 2.2 on
+Rue Saint-Dominique, where
+there is no CityLoom stop.
+Rue Saint-Dominique, Rue
+Saint-Dominique and Ruelle
+Lesage to a connection on Rue
+Saint-Dominique
+Notice Route 24 stops at Stop 2.3 on
+Rue Saint-Dominique, where
+there is no CityLoom stop.
+Rue Saint-Dominique, Rue
+Saint-Dominique and Ruelle
+Lesage to a connection on Rue
+Saint-Dominique
+Notice Route 24 stops at Stop 3.1 on
+Rue Saint-Dominique, where
+there is no CityLoom stop.
+Rue Saint-Dominique, through
+the city
+Notice Route 24 stops at Stop 3.2 on
+Rue Saint-Dominique, where
+there is no CityLoom stop.
+Rue Saint-Dominique, through
+the city
+64 more findings are not listed.
+--- page 8 of 21 ---
+Transit lanes along each route
+Route Length in the area With a transit lane,
+Before
+With a transit lane,
+After
+99 (STM) 1899 m 0 % 0 %
+24 (STM) 1722 m 0 % 9 %
+Stops along each route
+Route Stops Without a shelter Unusable, short
+or narrow
+No CityLoom
+stop
+24 (STM) 72 Before not known,
+After 1
+Before not known,
+After 1
+Before 72, After 71
+Stops of route 24 (STM)
+• Stop 1.1: no CityLoom stop
+• Stop 1.2: no CityLoom stop
+• Stop 1.3: no CityLoom stop
+• Stop 2.1: CityLoom stop unnamed; no shelter. The stop is 5.0 m long, under the 8.0 m a bus
+needs. The sidewalk beside the stop is 1.6 m wide; 2.4 m or more is needed.
+• Stop 2.2: no CityLoom stop
+• Stop 2.3: no CityLoom stop
+• Stop 3.1: no CityLoom stop
+• Stop 3.2: no CityLoom stop
+• Stop 3.3: no CityLoom stop
+• Stop 4.1: no CityLoom stop
+• Stop 4.2: no CityLoom stop
+• Stop 4.3: no CityLoom stop
+• Stop 5.1: no CityLoom stop
+• Stop 5.2: no CityLoom stop
+• Stop 5.3: no CityLoom stop
+• Stop 6.1: no CityLoom stop
+• Stop 6.2: no CityLoom stop
+• Stop 6.3: no CityLoom stop
+• Stop 7.1: no CityLoom stop
+• Stop 7.2: no CityLoom stop
+• Stop 7.3: no CityLoom stop
+• Stop 8.1: no CityLoom stop
+• Stop 8.2: no CityLoom stop
+• Stop 8.3: no CityLoom stop
+• Stop 11.1: no CityLoom stop
+• Stop 11.2: no CityLoom stop
+• Stop 11.3: no CityLoom stop
+• Stop 10.3: no CityLoom stop
+--- page 9 of 21 ---
+• Stop 10.2: no CityLoom stop
+• Stop 10.1: no CityLoom stop
+• Stop 9.3: no CityLoom stop
+• Stop 9.2: no CityLoom stop
+• Stop 9.1: no CityLoom stop
+• Stop 12.3: no CityLoom stop
+• Stop 12.2: no CityLoom stop
+• Stop 12.1: no CityLoom stop
+• Stop 12.1: no CityLoom stop
+• Stop 12.2: no CityLoom stop
+• Stop 12.3: no CityLoom stop
+• Stop 9.1: no CityLoom stop
+• Stop 9.2: no CityLoom stop
+• Stop 9.3: no CityLoom stop
+• Stop 10.1: no CityLoom stop
+• Stop 10.2: no CityLoom stop
+• Stop 10.3: no CityLoom stop
+• Stop 11.3: no CityLoom stop
+• Stop 11.2: no CityLoom stop
+• Stop 11.1: no CityLoom stop
+• Stop 8.3: no CityLoom stop
+• Stop 8.2: no CityLoom stop
+• Stop 8.1: no CityLoom stop
+• Stop 7.3: no CityLoom stop
+• Stop 7.2: no CityLoom stop
+• Stop 7.1: no CityLoom stop
+• Stop 6.3: no CityLoom stop
+• Stop 6.2: no CityLoom stop
+• Stop 6.1: no CityLoom stop
+• Stop 5.3: no CityLoom stop
+• Stop 5.2: no CityLoom stop
+• Stop 5.1: no CityLoom stop
+• Stop 4.3: no CityLoom stop
+• Stop 4.2: no CityLoom stop
+• Stop 4.1: no CityLoom stop
+• Stop 3.3: no CityLoom stop
+• Stop 3.2: no CityLoom stop
+• Stop 3.1: no CityLoom stop
+• Stop 2.3: no CityLoom stop
+• Stop 2.2: no CityLoom stop
+--- page 10 of 21 ---
+• Stop 2.1: no CityLoom stop
+• Stop 1.3: no CityLoom stop
+• Stop 1.2: no CityLoom stop
+• Stop 1.1: no CityLoom stop
+Area rules
+No area rules have been declared for this city.
+--- page 11 of 21 ---
+Sources
+These are the rules that name a source. Naming a source records where a formula was taken
+from; each rule says whether its figures have been verified against it, with the section and the
+date of each.
+Room for the transition
+Source: named, figures not checked. Applies where a street's section changes along it: it sizes the
+taper between the two.
+Regional Municipality of York, Design Standard DS-100, 2023 (lane-addition tapers, based on the
+TAC guide) (Canada)
+Lane drops
+Source: named, figures not checked. Applies where a street's section changes along it: it sizes the
+taper between the two.
+Regional Municipality of York, Design Standard DS-100, 2023 (lane-addition tapers, based on the
+TAC guide) (Canada)
+Curbside uses are long enough
+Source: named, figures not checked. Parking stall length: the MTQ draws 6.7 to 7.5 m for a stall
+and 6 to 6.5 m for the first and last stall, for a vehicle 5 m long (standard drawing 001).
+CityLoom's own minimum for a parking use is lower and is a placeholder. For any other use the
+figure is a placeholder with no source.
+Ministère des Transports du Québec, Conception routière, Tome I, chapitre 14, dessins
+normalisés 001 et 002, Stationnement sur rue en parallèle (2006-06-15) (Québec)
+--- page 12 of 21 ---
+Sources (continued)
+Modal filters passable on foot and by bike
+Source: named, figures not checked. A diverter on a vélorue leaves a 1.8 m passage for cyclists in
+both directions (Ville de Montréal's vélorue sheet). CityLoom's check asks only that a sidewalk or a
+bike lane lets people on foot or by bike get past; its own figures are placeholders.
+Ville de Montréal, Répertoire des pratiques d'aménagement de la rue, fiche Vélorue (Montréal)
+https://montreal-amenagement-rues.powerappsportals.com/Types/Velorue/
+Curbside uses clear of bike lanes
+Source: named, figures verified. Parking beside a bike lane: the MTQ keeps 0.5 m between the
+lane and the parking marks, or widens the lane to 2 m, so that opening doors are less of a danger
+(§ 15.4.2.2). The Ville de Montréal's lane-width tool asks the same 0.5 m where doors are a
+concern, and CityLoom's buffer is that 0.5 m. The vélorue sheet's ideal 1 m beside a contra-flow
+lane is not modelled. Other uses beside a bike lane have no source.
+Door buffer beside a bike lane: 0.5 m, Conception routière, Tome I, chapitre 15, Voies cyclables
+(2026-06-15), § 15.4.2.2; checked on December 21, 2026
+Ministère des Transports du Québec, Conception routière, Tome I, chapitre 15, Voies cyclables
+(2026-06-15) (Québec)
+Ville de Montréal, Répertoire des pratiques d'aménagement de la rue, fiche Vélorue (Montréal)
+https://montreal-amenagement-rues.powerappsportals.com/Types/Velorue/
+Ville de Montréal, Répertoire des pratiques d'aménagement de la rue, outil de conception
+Largeur de voies (Montréal)
+https://montreal-amenagement-rues.powerappsportals.com/Outils/Conception---Largeur-de-voie
+s/
+--- page 13 of 21 ---
+Sources (continued)
+Parking clear of crossings
+Source: named, figures verified. Parking and loading near an intersection: the last parking stall
+ends at least 5 m before the start of the corner's curb return (MTQ § 14.3.2.1, standard drawing
+002). The Ville de Montréal's tool agrees: 5 m from the end of the corner radius, or from the
+crossing where one lies beyond it. CityLoom's 5 m clearance matches the figure but is measured
+from the crossing, not from the curb return.
+Clearance from a crossing: 5.0 m, Conception routière, Tome I, chapitre 14, Stationnement
+(2026-06-15), § 14.3.2.1; checked on December 21, 2026
+Ministère des Transports du Québec, Conception routière, Tome I, chapitre 14, Stationnement
+(2026-06-15) (Québec)
+Ministère des Transports du Québec, Conception routière, Tome I, chapitre 14, dessins
+normalisés 001 et 002, Stationnement sur rue en parallèle (2006-06-15) (Québec)
+Ville de Montréal, Répertoire des pratiques d'aménagement de la rue, outil de conception
+Dégagement visuel minimal aux intersections (Montréal)
+https://montreal-amenagement-rues.powerappsportals.com/Outils/D%C3%A9gagement-visuel-
+minimal-aux-intersections/
+--- page 14 of 21 ---
+Sources (continued)
+Curbside clear of crossings
+Source: named, figures verified. Parking and loading near an intersection: the last parking stall
+ends at least 5 m before the start of the corner's curb return (MTQ § 14.3.2.1, standard drawing
+002). The Ville de Montréal's tool agrees: 5 m from the end of the corner radius, or from the
+crossing where one lies beyond it. CityLoom's 5 m clearance matches the figure but is measured
+from the crossing, not from the curb return.
+Clearance from a crossing: 5.0 m, Conception routière, Tome I, chapitre 14, Stationnement
+(2026-06-15), § 14.3.2.1; checked on December 21, 2026
+Ministère des Transports du Québec, Conception routière, Tome I, chapitre 14, Stationnement
+(2026-06-15) (Québec)
+Ministère des Transports du Québec, Conception routière, Tome I, chapitre 14, dessins
+normalisés 001 et 002, Stationnement sur rue en parallèle (2006-06-15) (Québec)
+Ville de Montréal, Répertoire des pratiques d'aménagement de la rue, outil de conception
+Dégagement visuel minimal aux intersections (Montréal)
+https://montreal-amenagement-rues.powerappsportals.com/Outils/D%C3%A9gagement-visuel-
+minimal-aux-intersections/
+--- page 15 of 21 ---
+Sources (continued)
+Crossing distance
+Source: named, figures not checked. A median island that serves as a refuge for people on foot is
+at least 2 m wide (MTQ § 8.10.2, table 8.10–1). The Ville de Montréal's sheet asks at least 1.8 m
+wide (2.4 m targeted, as wide as the crosswalk bars) and 2.2 m deep, with a 150 mm kerb, and
+favours a refuge where the speed limit is over 30 km/h or there are two lanes or more each way.
+CityLoom suggests an island where a crossing is too long; its own figures are placeholders.
+Ministère des Transports du Québec, Conception routière, Tome I, chapitre 8, Carrefours plans
+(2026-06-15) (Québec)
+Ville de Montréal, Répertoire des pratiques d'aménagement de la rue, fiche Îlot refuge (Montréal)
+https://montreal-amenagement-rues.powerappsportals.com/Composantes/ilot-refuge/
+--- page 16 of 21 ---
+Sources (continued)
+Planting clear of the corners at junctions
+Source: named, figures not checked. Obstacles are kept out of the visibility triangle at an
+intersection (MTQ § 7.11.1). The Ville de Montréal asks 5 m clear from the end of the corner
+radius, with the view kept open between 0.6 and 2.3 m high, and limits planting on a curb
+extension to 0.6 m (a driver 30 m away must see a pedestrian 1.5 m from the curb). CityLoom
+keeps trees and beds 5 m from a junction, as Montréal does; the view's height band and the
+planting limit are not modelled.
+Ministère des Transports du Québec, Conception routière, Tome I, chapitre 7, Distance de
+visibilité (2024-06-15) (Québec)
+Ville de Montréal, Répertoire des pratiques d'aménagement de la rue, outil de conception
+Dégagement visuel minimal aux intersections (Montréal)
+https://montreal-amenagement-rues.powerappsportals.com/Outils/D%C3%A9gagement-visuel-
+minimal-aux-intersections/
+Ville de Montréal, Répertoire des pratiques d'aménagement de la rue, outil de conception
+Hauteur des plantations (Montréal)
+https://montreal-amenagement-rues.powerappsportals.com/Outils/Hauteur-des-plantations/
+Ville de Montréal, Répertoire des pratiques d'aménagement de la rue, fiche Avancées de trottoir
+(Montréal)
+https://montreal-amenagement-rues.powerappsportals.com/Composantes/Avanc%C3%A9es-de-t
+rottoir/

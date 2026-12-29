@@ -1,0 +1,458 @@
+--- page 4 of 23 ---
+Effets sur le réseau
+Les vérifications du réseau ont trouvé 88 constats dans l’ensemble des rues et des jonctions.
+Elles portent sur l’ensemble du réseau et sont comptées à part des vérifications de chaque lieu.
+Un problème veut dire que le réseau enfreint la règle; un point à noter mérite un coup d’œil,
+puisque la règle peut être respectée autrement. Les règles jugent les rues telles qu’elles sont
+maintenant, et non par rapport à leur tracé de départ.
+Les vérifications du réseau et leurs résultats
+Vérification Constats Résultat
+Liens cyclables 5 constats Échec
+Accès aux rues piétonnes aucun constat Réussite
+Passages pour piétons aucun constat Réussite
+Nombre de voies aucun constat Réussite
+Axes de transport en commun 2 constats À noter
+Parcours piétons 5 constats À noter
+Voies réservées le long des
+lignes
+2 constats À noter
+Arrêts le long des lignes 74 constats À noter
+Liens cyclables
+Gravité Constat Lieux
+Problème Ces 11 rues ont des pistes
+cyclables coupées du reste du
+réseau cyclable.
+Avenue Laurier Ouest, entre
+Avenue Laurier Ouest,
+Boulevard Saint-Laurent et
+Avenue Laurier Est et un
+raccordement sur Avenue
+Laurier Ouest, Avenue Laurier
+Ouest, à travers la ville et 9
+autres lieux
+Problème Ces 3 rues ont des pistes
+cyclables coupées du reste du
+réseau cyclable.
+Rue Jeanne-Mance, entre Rue
+Jeanne-Mance et Rue
+Saint-Viateur Ouest et un
+raccordement sur Rue
+Jeanne-Mance, Rue
+Jeanne-Mance, à travers la ville
+et 1 autre lieu
+Problème Ces 6 rues ont des pistes
+cyclables coupées du reste du
+réseau cyclable.
+Rue Saint-Denis, entre Rue
+Saint-Denis et Avenue du
+Carmel et un raccordement sur
+Rue Saint-Denis, Rue
+Saint-Denis, à travers la ville et
+4 autres lieux
+--- page 5 of 23 ---
+Gravité Constat Lieux
+Problème Ces 3 rues ont des pistes
+cyclables coupées du reste du
+réseau cyclable.
+Rue Saint-Urbain, entre Rue
+Saint-Viateur Ouest et Rue
+Saint-Urbain et Avenue
+Fairmount Ouest et Rue
+Saint-Urbain, Rue Saint-Urbain,
+entre Avenue Fairmount Ouest
+et Rue Saint-Urbain et le bout
+de Rue Saint-Urbain et 1 autre
+lieu
+À noter Rue Bernard Est, Boulevard
+Saint-Laurent et Rue Bernard
+Ouest : la piste cyclable de Rue
+Bernard Est s’arrête, car
+aucune autre rue qui s’y
+rencontre n’en a une.
+Rue Bernard Est, entre Rue
+Bernard Est, Boulevard
+Saint-Laurent et Rue Bernard
+Ouest et Rue Bernard Est et
+Rue Cloutier, Rue Bernard Est,
+Boulevard Saint-Laurent et Rue
+Bernard Ouest
+Axes de transport en commun
+Gravité Constat Lieux
+À noter Rue Saint-Dominique et Ruelle
+Lesage : la voie réservée au
+transport en commun de Rue
+Saint-Dominique s’arrête, car
+aucune autre rue qui s’y
+rencontre n’en a une.
+Rue Saint-Dominique, entre
+Rue Saint-Dominique et Ruelle
+Lesage et un raccordement sur
+Rue Saint-Dominique, Rue
+Saint-Dominique et Ruelle
+Lesage
+À noter Raccordement sur Rue
+Saint-Dominique : la voie
+réservée au transport en
+commun de Rue
+Saint-Dominique s’arrête, car
+aucune autre rue qui s’y
+rencontre n’en a une.
+Rue Saint-Dominique, entre
+Rue Saint-Dominique et Ruelle
+Lesage et un raccordement sur
+Rue Saint-Dominique
+Parcours piétons
+Gravité Constat Lieux
+À noter Rue Clark fait 405,16 m de long
+entre ses extrémités, soit plus
+que le maximum de 250,0 m
+pour un îlot.
+Rue Clark, entre Rue
+Saint-Viateur Ouest et Rue
+Clark et Avenue Fairmount
+Ouest et Rue Clark, Rue
+Saint-Viateur Ouest et Rue
+Clark et 1 autre lieu
+--- page 6 of 23 ---
+Gravité Constat Lieux
+À noter Rue Saint-Urbain fait 404,94 m
+de long entre ses extrémités,
+soit plus que le maximum de
+250,0 m pour un îlot.
+Rue Saint-Urbain, entre Rue
+Saint-Viateur Ouest et Rue
+Saint-Urbain et Avenue
+Fairmount Ouest et Rue
+Saint-Urbain, Rue Saint-Viateur
+Ouest et Rue Saint-Urbain et 1
+autre lieu
+À noter Boulevard Rosemont fait
+280,42 m de long entre ses
+extrémités, soit plus que le
+maximum de 250,0 m pour un
+îlot.
+Boulevard Rosemont, à travers
+la ville
+À noter Rue Waverly fait 312,28 m de
+long entre ses extrémités, soit
+plus que le maximum de
+250,0 m pour un îlot.
+Rue Waverly, entre le bout de
+Rue Waverly et Rue
+Saint-Viateur Ouest et Rue
+Waverly, Rue Saint-Viateur
+Ouest et Rue Waverly
+À noter Rue Saint-Urbain fait 275,04 m
+de long entre ses extrémités,
+soit plus que le maximum de
+250,0 m pour un îlot.
+Rue Saint-Urbain, entre le bout
+de Rue Saint-Urbain et Rue
+Saint-Viateur Ouest et Rue
+Saint-Urbain, Rue Saint-Viateur
+Ouest et Rue Saint-Urbain
+Voies réservées le long des lignes
+Gravité Constat Lieux
+À noter Rue Saint-Dominique et Ruelle
+Lesage : la ligne 24 quitte la
+voie réservée de Rue
+Saint-Dominique et continue
+sur Rue Saint-Dominique sans
+voie réservée.
+Rue Saint-Dominique, entre
+Rue Saint-Dominique et Ruelle
+Lesage et un raccordement sur
+Rue Saint-Dominique, Rue
+Saint-Dominique, entre un
+raccordement sur Rue
+Saint-Dominique et Rue
+Saint-Dominique et Ruelle
+Lesage et 1 autre lieu
+À noter Raccordement sur Rue
+Saint-Dominique : la ligne 24
+quitte la voie réservée de Rue
+Saint-Dominique et continue
+sur Rue Saint-Dominique sans
+voie réservée.
+Rue Saint-Dominique, entre
+Rue Saint-Dominique et Ruelle
+Lesage et un raccordement sur
+Rue Saint-Dominique, Rue
+Saint-Dominique, à travers la
+ville
+--- page 7 of 23 ---
+Arrêts le long des lignes
+Gravité Constat Lieux
+À noter La ligne 24 s’arrête à Stop 1.1
+sur Rue Saint-Dominique, où il
+n’y a aucun arrêt CityLoom.
+Rue Saint-Dominique, entre un
+raccordement sur Rue
+Saint-Dominique et Rue
+Saint-Dominique et Ruelle
+Lesage
+À noter La ligne 24 s’arrête à Stop 1.2
+sur Rue Saint-Dominique, où il
+n’y a aucun arrêt CityLoom.
+Rue Saint-Dominique, entre un
+raccordement sur Rue
+Saint-Dominique et Rue
+Saint-Dominique et Ruelle
+Lesage
+À noter La ligne 24 s’arrête à Stop 1.3
+sur Rue Saint-Dominique, où il
+n’y a aucun arrêt CityLoom.
+Rue Saint-Dominique, entre un
+raccordement sur Rue
+Saint-Dominique et Rue
+Saint-Dominique et Ruelle
+Lesage
+À noter Ligne 24 : l’arrêt Stop 2.1 sur
+Rue Saint-Dominique n’a pas
+d’abribus.
+Rue Saint-Dominique, entre
+Rue Saint-Dominique et Ruelle
+Lesage et un raccordement sur
+Rue Saint-Dominique
+À noter Ligne 24, arrêt Stop 2.1 sur Rue
+Saint-Dominique. L’arrêt fait
+5,0 m de long, moins que les
+8,0 m nécessaires à un
+autobus.
+Rue Saint-Dominique, entre
+Rue Saint-Dominique et Ruelle
+Lesage et un raccordement sur
+Rue Saint-Dominique
+À noter Ligne 24, arrêt Stop 2.1 sur Rue
+Saint-Dominique. Le trottoir à
+côté de l’arrêt fait 1,6 m de
+large; il en faut 2,4 m ou plus.
+Rue Saint-Dominique, entre
+Rue Saint-Dominique et Ruelle
+Lesage et un raccordement sur
+Rue Saint-Dominique
+À noter La ligne 24 s’arrête à Stop 2.2
+sur Rue Saint-Dominique, où il
+n’y a aucun arrêt CityLoom.
+Rue Saint-Dominique, entre
+Rue Saint-Dominique et Ruelle
+Lesage et un raccordement sur
+Rue Saint-Dominique
+À noter La ligne 24 s’arrête à Stop 2.3
+sur Rue Saint-Dominique, où il
+n’y a aucun arrêt CityLoom.
+Rue Saint-Dominique, entre
+Rue Saint-Dominique et Ruelle
+Lesage et un raccordement sur
+Rue Saint-Dominique
+À noter La ligne 24 s’arrête à Stop 3.1
+sur Rue Saint-Dominique, où il
+n’y a aucun arrêt CityLoom.
+Rue Saint-Dominique, à travers
+la ville
+À noter La ligne 24 s’arrête à Stop 3.2
+sur Rue Saint-Dominique, où il
+n’y a aucun arrêt CityLoom.
+Rue Saint-Dominique, à travers
+la ville
+64 autres constats ne sont pas listés.
+--- page 8 of 23 ---
+Voies réservées le long de chaque ligne
+Ligne Longueur dans le
+secteur
+Avec voie réservée,
+Avant
+Avec voie réservée,
+Après
+99 (STM) 1899 m 0 % 0 %
+24 (STM) 1722 m 0 % 9 %
+Arrêts le long de chaque ligne
+Ligne Arrêts Sans abribus Inutilisable,
+court ou étroit
+Sans arrêt
+CityLoom
+24 (STM) 72 Avant inconnu,
+Après 1
+Avant inconnu,
+Après 1
+Avant 72, Après 71
+Arrêts de la ligne 24 (STM)
+• Stop 1.1 : aucun arrêt CityLoom
+• Stop 1.2 : aucun arrêt CityLoom
+• Stop 1.3 : aucun arrêt CityLoom
+• Stop 2.1 : arrêt CityLoom sans nom; sans abribus. L’arrêt fait 5,0 m de long, moins que les
+8,0 m nécessaires à un autobus. Le trottoir à côté de l’arrêt fait 1,6 m de large; il en faut 2,4 m
+ou plus.
+• Stop 2.2 : aucun arrêt CityLoom
+• Stop 2.3 : aucun arrêt CityLoom
+• Stop 3.1 : aucun arrêt CityLoom
+• Stop 3.2 : aucun arrêt CityLoom
+• Stop 3.3 : aucun arrêt CityLoom
+• Stop 4.1 : aucun arrêt CityLoom
+• Stop 4.2 : aucun arrêt CityLoom
+• Stop 4.3 : aucun arrêt CityLoom
+• Stop 5.1 : aucun arrêt CityLoom
+• Stop 5.2 : aucun arrêt CityLoom
+• Stop 5.3 : aucun arrêt CityLoom
+• Stop 6.1 : aucun arrêt CityLoom
+• Stop 6.2 : aucun arrêt CityLoom
+• Stop 6.3 : aucun arrêt CityLoom
+• Stop 7.1 : aucun arrêt CityLoom
+• Stop 7.2 : aucun arrêt CityLoom
+• Stop 7.3 : aucun arrêt CityLoom
+• Stop 8.1 : aucun arrêt CityLoom
+• Stop 8.2 : aucun arrêt CityLoom
+• Stop 8.3 : aucun arrêt CityLoom
+• Stop 11.1 : aucun arrêt CityLoom
+• Stop 11.2 : aucun arrêt CityLoom
+• Stop 11.3 : aucun arrêt CityLoom
+--- page 9 of 23 ---
+• Stop 10.3 : aucun arrêt CityLoom
+• Stop 10.2 : aucun arrêt CityLoom
+• Stop 10.1 : aucun arrêt CityLoom
+• Stop 9.3 : aucun arrêt CityLoom
+• Stop 9.2 : aucun arrêt CityLoom
+• Stop 9.1 : aucun arrêt CityLoom
+• Stop 12.3 : aucun arrêt CityLoom
+• Stop 12.2 : aucun arrêt CityLoom
+• Stop 12.1 : aucun arrêt CityLoom
+• Stop 12.1 : aucun arrêt CityLoom
+• Stop 12.2 : aucun arrêt CityLoom
+• Stop 12.3 : aucun arrêt CityLoom
+• Stop 9.1 : aucun arrêt CityLoom
+• Stop 9.2 : aucun arrêt CityLoom
+• Stop 9.3 : aucun arrêt CityLoom
+• Stop 10.1 : aucun arrêt CityLoom
+• Stop 10.2 : aucun arrêt CityLoom
+• Stop 10.3 : aucun arrêt CityLoom
+• Stop 11.3 : aucun arrêt CityLoom
+• Stop 11.2 : aucun arrêt CityLoom
+• Stop 11.1 : aucun arrêt CityLoom
+• Stop 8.3 : aucun arrêt CityLoom
+• Stop 8.2 : aucun arrêt CityLoom
+• Stop 8.1 : aucun arrêt CityLoom
+• Stop 7.3 : aucun arrêt CityLoom
+• Stop 7.2 : aucun arrêt CityLoom
+• Stop 7.1 : aucun arrêt CityLoom
+• Stop 6.3 : aucun arrêt CityLoom
+• Stop 6.2 : aucun arrêt CityLoom
+• Stop 6.1 : aucun arrêt CityLoom
+• Stop 5.3 : aucun arrêt CityLoom
+• Stop 5.2 : aucun arrêt CityLoom
+• Stop 5.1 : aucun arrêt CityLoom
+• Stop 4.3 : aucun arrêt CityLoom
+• Stop 4.2 : aucun arrêt CityLoom
+• Stop 4.1 : aucun arrêt CityLoom
+• Stop 3.3 : aucun arrêt CityLoom
+• Stop 3.2 : aucun arrêt CityLoom
+• Stop 3.1 : aucun arrêt CityLoom
+• Stop 2.3 : aucun arrêt CityLoom
+--- page 10 of 23 ---
+• Stop 2.2 : aucun arrêt CityLoom
+• Stop 2.1 : aucun arrêt CityLoom
+• Stop 1.3 : aucun arrêt CityLoom
+• Stop 1.2 : aucun arrêt CityLoom
+• Stop 1.1 : aucun arrêt CityLoom
+Règles de zone
+Aucune règle de zone n’a été déclarée pour cette ville.
+--- page 11 of 23 ---
+Sources
+Voici les règles qui citent une source. Citer une source indique d’où une formule a été tirée;
+chaque règle dit si ses chiffres ont été vérifiés auprès d’elle, avec la section et la date pour
+chacun.
+Place pour la transition
+Source : citée, chiffres non vérifiés. S’applique là où la coupe d’une rue change le long de celle-ci :
+il dimensionne l’empattement entre les deux.
+Regional Municipality of York, Design Standard DS-100, 2023 (lane-addition tapers, based on the
+TAC guide) (Canada)
+Fins de voie
+Source : citée, chiffres non vérifiés. S’applique là où la coupe d’une rue change le long de celle-ci :
+il dimensionne l’empattement entre les deux.
+Regional Municipality of York, Design Standard DS-100, 2023 (lane-addition tapers, based on the
+TAC guide) (Canada)
+Usages du bord de rue assez longs
+Source : citée, chiffres non vérifiés. Longueur d’une case de stationnement : le MTQ dessine de
+6,7 à 7,5 m pour une case et de 6 à 6,5 m pour la première et la dernière, pour un véhicule de 5 m
+de longueur (dessin normalisé 001). Le minimum de CityLoom pour un stationnement est plus
+bas et est un chiffre provisoire. Pour tout autre usage, le chiffre est provisoire et sans source.
+Ministère des Transports du Québec, Conception routière, Tome I, chapitre 14, dessins
+normalisés 001 et 002, Stationnement sur rue en parallèle (2006-06-15) (Québec)
+--- page 12 of 23 ---
+Sources (suite)
+Filtres modaux franchissables à pied et à vélo
+Source : citée, chiffres non vérifiés. Un déviateur sur une vélorue laisse un passage de 1,8 m aux
+cyclistes dans les deux sens (fiche Vélorue de la Ville de Montréal). La vérification de CityLoom
+demande seulement qu’un trottoir ou une bande cyclable permette de passer à pied ou à vélo;
+ses propres chiffres sont provisoires.
+Ville de Montréal, Répertoire des pratiques d'aménagement de la rue, fiche Vélorue (Montréal)
+https://montreal-amenagement-rues.powerappsportals.com/Types/Velorue/
+--- page 13 of 23 ---
+Sources (suite)
+Usages du bord de rue loin des pistes cyclables
+Source : citée, chiffres vérifiés. Stationnement à côté d’une bande cyclable : le MTQ garde 0,5 m
+entre la bande et les marques de stationnement, ou élargit la bande à 2 m, pour réduire le
+danger des portières qui s’ouvrent (§ 15.4.2.2). L’outil sur la largeur de voies de la Ville de
+Montréal demande les mêmes 0,5 m là où les portières posent problème, et la zone tampon de
+CityLoom est ce 0,5 m. Le 1 m idéal de la fiche Vélorue à côté d’une voie à contresens n’est pas
+modélisé. Les autres usages à côté d’une bande cyclable n’ont pas de source.
+Marge de portière à côté d’une piste cyclable : 0,5 m, Conception routière, Tome I, chapitre 15,
+Voies cyclables (2026-06-15), § 15.4.2.2; vérifié le 21 décembre 2026
+Ministère des Transports du Québec, Conception routière, Tome I, chapitre 15, Voies cyclables
+(2026-06-15) (Québec)
+Ville de Montréal, Répertoire des pratiques d'aménagement de la rue, fiche Vélorue (Montréal)
+https://montreal-amenagement-rues.powerappsportals.com/Types/Velorue/
+Ville de Montréal, Répertoire des pratiques d'aménagement de la rue, outil de conception
+Largeur de voies (Montréal)
+https://montreal-amenagement-rues.powerappsportals.com/Outils/Conception---Largeur-de-voie
+s/
+--- page 14 of 23 ---
+Sources (suite)
+Stationnement loin des passages pour piétons
+Source : citée, chiffres vérifiés. Stationnement et chargement près d’une intersection : la dernière
+case de stationnement se termine à au moins 5 m du début du rayon de bordure du coin (MTQ
+§ 14.3.2.1, dessin normalisé 002). L’outil de la Ville de Montréal concorde : 5 m à partir de la fin du
+rayon du coin, ou de la traversée lorsqu’elle se trouve au-delà. Le dégagement de 5 m de
+CityLoom correspond à ce chiffre, mais il est mesuré à partir de la traversée et non du rayon de
+bordure.
+Distance libre à partir d’un passage piéton : 5,0 m, Conception routière, Tome I, chapitre 14,
+Stationnement (2026-06-15), § 14.3.2.1; vérifié le 21 décembre 2026
+Ministère des Transports du Québec, Conception routière, Tome I, chapitre 14, Stationnement
+(2026-06-15) (Québec)
+Ministère des Transports du Québec, Conception routière, Tome I, chapitre 14, dessins
+normalisés 001 et 002, Stationnement sur rue en parallèle (2006-06-15) (Québec)
+Ville de Montréal, Répertoire des pratiques d'aménagement de la rue, outil de conception
+Dégagement visuel minimal aux intersections (Montréal)
+https://montreal-amenagement-rues.powerappsportals.com/Outils/D%C3%A9gagement-visuel-
+minimal-aux-intersections/
+--- page 15 of 23 ---
+Sources (suite)
+Bordure dégagée des traverses
+Source : citée, chiffres vérifiés. Stationnement et chargement près d’une intersection : la dernière
+case de stationnement se termine à au moins 5 m du début du rayon de bordure du coin (MTQ
+§ 14.3.2.1, dessin normalisé 002). L’outil de la Ville de Montréal concorde : 5 m à partir de la fin du
+rayon du coin, ou de la traversée lorsqu’elle se trouve au-delà. Le dégagement de 5 m de
+CityLoom correspond à ce chiffre, mais il est mesuré à partir de la traversée et non du rayon de
+bordure.
+Distance libre à partir d’un passage piéton : 5,0 m, Conception routière, Tome I, chapitre 14,
+Stationnement (2026-06-15), § 14.3.2.1; vérifié le 21 décembre 2026
+Ministère des Transports du Québec, Conception routière, Tome I, chapitre 14, Stationnement
+(2026-06-15) (Québec)
+Ministère des Transports du Québec, Conception routière, Tome I, chapitre 14, dessins
+normalisés 001 et 002, Stationnement sur rue en parallèle (2006-06-15) (Québec)
+Ville de Montréal, Répertoire des pratiques d'aménagement de la rue, outil de conception
+Dégagement visuel minimal aux intersections (Montréal)
+https://montreal-amenagement-rues.powerappsportals.com/Outils/D%C3%A9gagement-visuel-
+minimal-aux-intersections/
+--- page 16 of 23 ---
+Sources (suite)
+Distance de traversée
+Source : citée, chiffres non vérifiés. Un îlot séparateur médian qui sert de refuge aux piétons a au
+moins 2 m de largeur (MTQ § 8.10.2, tableau 8.10–1). La fiche de la Ville de Montréal demande au
+moins 1,8 m de largeur (2,4 m visés, soit la largeur des bandes du passage piéton) et 2,2 m de
+profondeur, avec une bordure de 150 mm, et favorise un refuge là où la vitesse permise dépasse
+30 km/h ou là où il y a deux voies ou plus par sens. CityLoom propose un îlot là où une traversée
+est trop longue; ses propres chiffres sont provisoires.
+Ministère des Transports du Québec, Conception routière, Tome I, chapitre 8, Carrefours plans
+(2026-06-15) (Québec)
+Ville de Montréal, Répertoire des pratiques d'aménagement de la rue, fiche Îlot refuge (Montréal)
+https://montreal-amenagement-rues.powerappsportals.com/Composantes/ilot-refuge/

@@ -1,0 +1,63 @@
+New tests of this branch, from 'just test-host' at 6283049e
+test a_heading_at_the_foot_of_a_page_moves_to_the_next ... ok
+test city::import::tests::each_road_is_found_as_the_street_made_of_it_with_its_length ... ok
+test city::model::network_read::tests::a_bus_lane_reads_its_length_and_ends_in_its_own_direction_only ... ok
+test city::model::network_read::tests::a_lane_as_imported_stays_in_the_before_when_the_street_no_longer_has_it ... ok
+test city::model::network_read::tests::a_lane_in_one_zone_counts_that_zone_s_length_and_only_its_end ... ok
+test city::model::network_read::tests::a_stop_drawn_for_a_road_of_another_length_is_not_placed_and_one_with_no_boarding_area_says_so ... ok
+test city::model::network_read::tests::a_stop_reads_the_way_it_serves_its_range_from_the_first_node_and_what_the_street_says_of_it ... ok
+test city::model::network_read::tests::a_two_way_transit_lane_serves_both_directions ... ok
+test city::model::network_read::tests::an_imported_stop_stays_in_the_before_and_a_stop_on_the_other_side_serves_backward ... ok
+test city::model::network_read::tests::zones_measured_from_the_far_end_put_a_stop_as_far_from_the_first_node ... ok
+test map::model::network::tests::a_boarding_area_finding_names_the_standard_only_when_there_is_one ... ok
+test map::model::network::tests::a_feed_point_is_a_stop_s_within_25_m_of_its_range_and_only_the_way_it_serves ... ok
+test map::model::network::tests::a_lane_that_goes_on_on_a_street_the_route_takes_or_ends_with_the_route_is_no_break ... ok
+test map::model::network::tests::a_lane_that_stops_partway_along_a_street_the_route_runs_is_found ... ok
+test map::model::network::tests::a_lane_that_stops_partway_both_ways_is_one_finding_for_the_street ... ok
+test map::model::network::tests::a_lane_that_stops_where_the_route_goes_on_is_found_with_both_streets_and_the_junction ... ok
+test map::model::network::tests::a_lane_the_other_way_does_not_carry_the_route_on ... ok
+test map::model::network::tests::a_route_counts_its_length_each_way_and_the_share_with_a_lane_before_and_after ... ok
+test map::model::network::tests::a_route_s_stops_are_in_the_order_it_passes_them_each_matched_to_the_stop_there_or_none ... ok
+test map::model::network::tests::a_route_that_passes_no_stop_at_all_has_no_stop_line ... ok
+test map::model::network::tests::a_route_with_no_timetable_stops_lists_the_cityloom_stops_it_passes ... ok
+test map::model::network::tests::a_run_on_a_street_the_network_does_not_hold_is_left_out ... ok
+test map::model::network::tests::a_timetable_stop_served_a_way_the_route_is_not_read_to_run_is_still_listed ... ok
+test map::model::network::tests::an_unnamed_stop_is_worded_as_one_and_a_stop_with_no_boarding_area_is_found ... ok
+test map::model::network::tests::each_stop_problem_is_a_notice_naming_its_street_and_the_counts_are_before_and_after ... ok
+test map::model::network::tests::one_number_of_one_agency_is_one_route_and_a_street_each_way_counts_once ... ok
+test map::model::network::tests::partway_is_judged_in_the_way_the_route_goes_and_a_lane_that_only_begins_there_has_not_stopped ... ok
+test map::model::network::tests::routes_are_listed_with_the_smallest_share_first ... ok
+test map::model::network::tests::the_other_way_s_street_does_not_carry_a_lane_on ... ok
+test map::model::network::tests::the_turns_a_route_makes_say_which_streets_lead_on ... ok
+test map::model::network::tests::westbound_stops_are_in_the_order_passed ... ok
+test map::model::transit_routes::tests::a_feed_s_route_and_openstreetmap_s_of_one_id_are_two_routes_and_only_the_feed_s_has_the_stops ... ok
+test map::model::transit_routes::tests::a_route_gathers_the_ways_it_runs_and_its_stops_placed_along_their_streets ... ok
+test map::model::transit_routes::tests::a_stop_far_past_where_the_area_cuts_its_street_is_left_out ... ok
+test map::model::transit_routes::tests::a_stop_is_its_route_s_wherever_that_route_is_read_first ... ok
+test map::model::transit_routes::tests::turns_are_taken_from_junctions_and_left_free_at_a_node_that_says_nothing ... ok
+test map::view::tests::each_route_s_stops_are_folded_under_its_line ... ok
+test map::view::tests::the_buses_goal_marks_the_two_route_checks_where_there_are_routes ... ok
+test map::vm::report_review::tests::a_route_whose_cityloom_stops_are_all_gone_has_no_after_and_one_with_no_stop_before_lacked_nothing ... ok
+test map::vm::report_review::tests::a_route_with_no_cityloom_stop_as_imported_has_no_before_for_its_shelters_and_boarding_areas ... ok
+test map::vm::report_review::tests::routes_past_the_table_s_length_are_counted ... ok
+test map::vm::report_review::tests::the_report_lists_each_route_s_stops_in_order_with_the_stop_each_is_matched_to ... ok
+test map::vm::report_review::tests::the_report_tables_each_route_s_stops_before_and_after ... ok
+test map::vm::report_review::tests::the_route_check_is_listed_only_with_routes_and_tables_each_of_them ... ok
+test map::vm::report_review::tests::the_stop_lists_stop_at_the_table_s_routes_and_skip_one_with_no_stop ... ok
+test map::vm::tests::a_route_with_no_agency_is_named_by_its_number_alone ... ok
+test map::vm::tests::the_route_stops_check_lists_each_route_s_stops_under_its_counts ... ok
+test map::vm::tests::with_no_routes_the_network_checks_are_six_rules_with_a_count_each_and_the_hand_made_city_passes_them ... ok
+test street::model::stop::tests::a_stop_shorter_than_the_profile_s_minimum_is_reviewed_as_short ... ok
+test street::model::stop::tests::each_stop_is_reviewed_by_the_street_s_own_length_and_width_rules ... ok
+test tests::the_map_is_handed_the_routes_of_the_facts_on_the_roads_of_its_area ... ok
+
+A numeric Before cannot be produced in the app: the importer brings no stops. The report's test asserts the numeric row:
+    fn the_report_tables_each_route_s_stops_before_and_after() {
+        let tally = |no_shelter| StopTally { stops: 3, unmatched: 1, no_shelter, short_or_narrow: 0 };
+        let line = RouteStops { name: "12".into(), agency: "STM".into(), stops: vec![], before: tally(2), after: tally(0) };
+        let page = network_page(&NetworkReport { route_stops: vec![line], ..NetworkReport::default() }, &en(), Units::Metres);
+        let found = tables(&page);
+        let (caption, _, rows) = found.last().unwrap();
+        assert_eq!(caption.as_str(), "Stops along each route");
+        assert_eq!(rows[0], ["12 (STM)", "3", "Before 2, After 0", "Before 0, After 0", "Before 1, After 1"]);
+    }
