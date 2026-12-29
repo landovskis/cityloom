@@ -24,7 +24,9 @@ use crate::city::projection::Projection;
 use crate::city::store::CityStore;
 use crate::map::model::corridor::{self, Op, Outcome, Plan, Report};
 use crate::map::model::editable;
-use crate::map::model::network::{self, Check, LineStop, NetworkFinding, NetworkReport, Place, PlaceKind, RouteCoverage, RouteRead, RouteStops, Severity};
+use crate::map::model::network::{
+    self, Check, LineStop, NetworkFinding, NetworkReport, Place, PlaceKind, RouteCoverage, RouteRead, RouteStops, Severity, StopTally,
+};
 use crate::map::model::tools::Tools;
 use crate::map::model::transit::MapStreet;
 use crate::map::vm::areas::AreasVm;
@@ -1149,15 +1151,15 @@ impl MapVm {
     fn stops_line(&self, r: &RouteStops) -> RouteLine {
         let key = if r.agency.is_empty() { "net-stops-row-no-agency" } else { "net-stops-row" };
         let n = |v: usize| v as i64;
-        let before = |v: usize| if r.before.judged() { v.to_string() } else { self.word("net-stops-unjudged") };
+        let judged = |tally: &StopTally, v: usize| if tally.judged() { v.to_string() } else { self.word("net-stops-unjudged") };
         let args = Args::new()
             .str("route", r.name.clone())
             .str("agency", r.agency.clone())
             .num("stops", n(r.after.stops))
-            .num("shelter", n(r.after.no_shelter))
-            .str("shelterbefore", before(r.before.no_shelter))
-            .num("size", n(r.after.short_or_narrow))
-            .str("sizebefore", before(r.before.short_or_narrow))
+            .str("shelter", judged(&r.after, r.after.no_shelter))
+            .str("shelterbefore", judged(&r.before, r.before.no_shelter))
+            .str("size", judged(&r.after, r.after.short_or_narrow))
+            .str("sizebefore", judged(&r.before, r.before.short_or_narrow))
             .num("unmatched", n(r.after.unmatched))
             .num("unmatchedbefore", n(r.before.unmatched));
         RouteLine { text: self.i18n.tr(key, &args), stops: r.stops.iter().map(|s| self.stop_line(s)).collect() }
@@ -2759,9 +2761,11 @@ mod tests {
         assert_eq!(check.routes.len(), 1);
         assert!(check.routes[0].text.starts_with("Route 12 (STM): 1 stop"), "{}", check.routes[0].text);
         assert_eq!(check.routes[0].stops, ["Main / First: no CityLoom stop"]);
-        // with no CityLoom stop as imported, there was nothing whose shelter or boarding area could be judged
+        // with no CityLoom stop, as imported or now, there is nothing whose shelter or boarding area could be judged
         assert!(
-            check.routes[0].text.contains("without a shelter 0 (before: not known); boarding area unusable, short or narrow 0 (before: not known)"),
+            check.routes[0]
+                .text
+                .contains("without a shelter not known (before: not known); boarding area unusable, short or narrow not known (before: not known)"),
             "{}",
             check.routes[0].text
         );

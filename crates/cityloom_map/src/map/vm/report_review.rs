@@ -2,6 +2,7 @@
 //! appendix. Pure: each takes what the checks found and words it in the interface language. A page may run past one
 //! sheet; the writer continues it on the next.
 
+use crate::map::model::network::StopTally;
 use cityloom_report::Block;
 
 use crate::map::model::network::{Check, NetworkFinding, NetworkReport, Place, RouteCoverage, RouteStops, Severity};
@@ -117,15 +118,15 @@ fn route_name(name: &str, agency: &str) -> String {
 }
 
 fn stops_table(routes: &[RouteStops], i18n: &I18n) -> Block {
-    let change = |before: String, after: usize| i18n.tr_now("net-stops-change", &Args::new().str("before", before).num("after", after as i64));
+    let change = |before: String, after: String| i18n.tr_now("net-stops-change", &Args::new().str("before", before).str("after", after));
+    let judged = |tally: &StopTally, v: usize| if tally.judged() { v.to_string() } else { i18n.tr_now("net-stops-unjudged", &Args::new()) };
     let row = |r: &RouteStops| {
-        let judged = |v: usize| if r.before.judged() { v.to_string() } else { i18n.tr_now("net-stops-unjudged", &Args::new()) };
         vec![
             route_name(&r.name, &r.agency),
             r.after.stops.to_string(),
-            change(judged(r.before.no_shelter), r.after.no_shelter),
-            change(judged(r.before.short_or_narrow), r.after.short_or_narrow),
-            change(r.before.unmatched.to_string(), r.after.unmatched),
+            change(judged(&r.before, r.before.no_shelter), judged(&r.after, r.after.no_shelter)),
+            change(judged(&r.before, r.before.short_or_narrow), judged(&r.after, r.after.short_or_narrow)),
+            change(r.before.unmatched.to_string(), r.after.unmatched.to_string()),
         ]
     };
     Block::Table {
@@ -286,7 +287,7 @@ mod tests {
 
     #[test]
     fn a_route_with_no_cityloom_stop_as_imported_has_no_before_for_its_shelters_and_boarding_areas() {
-        use crate::map::model::network::{RouteStops, StopTally};
+        use crate::map::model::network::RouteStops;
         let route = RouteStops {
             name: "12".into(),
             agency: "STM".into(),
@@ -296,6 +297,17 @@ mod tests {
         };
         let Block::Table { rows, .. } = stops_table(&[route], &en()) else { panic!("a table") };
         assert_eq!(rows[0][2..], ["Before not known, After 0", "Before not known, After 0", "Before 1, After 0"]);
+    }
+
+    #[test]
+    fn a_route_whose_cityloom_stops_are_all_gone_has_no_after_and_one_with_no_stop_before_lacked_nothing() {
+        use crate::map::model::network::RouteStops;
+        let route = |before, after| RouteStops { name: "12".into(), agency: "STM".into(), before, after, stops: Vec::new() };
+        let gone = route(StopTally { stops: 1, no_shelter: 1, ..StopTally::default() }, StopTally { stops: 1, unmatched: 1, ..StopTally::default() });
+        let added = route(StopTally::default(), StopTally { stops: 1, ..StopTally::default() });
+        let Block::Table { rows, .. } = stops_table(&[gone, added], &en()) else { panic!("a table") };
+        assert_eq!(rows[0][2], "Before 1, After not known");
+        assert_eq!(rows[1][2], "Before 0, After 0");
     }
 
     #[test]

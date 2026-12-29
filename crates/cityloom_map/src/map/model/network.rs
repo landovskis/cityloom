@@ -584,9 +584,10 @@ fn line_stop(street: u32, name: &str, matched: Option<&StopRead>) -> LineStop {
 }
 
 impl StopTally {
-    /// Whether any stop had a CityLoom stop, so that there was a shelter and a boarding area to judge.
+    /// Whether shelters and boarding areas could be judged: not where there are stops and none has a CityLoom stop.
+    /// With no stop at all, none lacks anything.
     pub fn judged(&self) -> bool {
-        self.unmatched < self.stops
+        self.stops == 0 || self.unmatched < self.stops
     }
 }
 

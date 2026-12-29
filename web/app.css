@@ -654,6 +654,18 @@ fieldset.choice-switch {
 .net-routes li:first-child {
   border-top: 0;
 }
+/* a route's whole line is the fold's label: it stays beside the arrow, plain as an unfolded one, and the list draws
+   the one rule between routes */
+.net-routes .fold {
+  border: 0;
+}
+.net-routes .fold__summary {
+  flex-wrap: nowrap;
+}
+.net-routes .fold__label {
+  min-width: 0;
+  font-weight: 400;
+}
 .net-routes .net-stops {
   padding-left: 20px;
   list-style: decimal;
