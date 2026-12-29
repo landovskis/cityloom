@@ -162,6 +162,13 @@ impl City {
     }
 }
 
+/// The street of the city made of `network` that each of its roads became: its uid and its length, in millimetres.
+pub fn road_streets(network: &Network) -> BTreeMap<cityloom_streetsmodel::RoadId, (u32, i32)> {
+    let layout = Layout::from_network(network, "");
+    let LaidOut { roads, .. } = laid_out(network);
+    roads.iter().enumerate().map(|(i, r)| (r.edge.id, (i as u32 + 1, layout.street_length_mm(i)))).collect()
+}
+
 impl Layout {
     /// The layout of a network: a node for each end or meeting of streets, a street for each road, with a zone for each
     /// of its zones. What of the network is left out is `laid_out`'s to say.
@@ -798,6 +805,17 @@ mod tests {
         net.roads[1].points = vec![Point::new(0.0, 0.0), Point::new(30.0, 0.0), Point::new(100.0, 100.0)];
         net.roads[2].points = vec![Point::new(0.0, 0.0), Point::new(0.0, -30.0), Point::new(60.0, -30.0), Point::new(60.0, 50.0)];
         net
+    }
+
+    #[test]
+    fn each_road_is_found_as_the_street_made_of_it_with_its_length() {
+        let mut net = crossing();
+        // a road that is left out makes the ones after it move up
+        net.roads[1].zones = vec![Zone::whole(vec![])];
+        let found = road_streets(&net);
+        let read = City::from_network(&net, "Crossing").network_read(0);
+        assert_eq!(found.keys().map(|r| r.0).collect::<Vec<_>>(), [1, 3, 4]);
+        assert_eq!(found.values().copied().collect::<Vec<_>>(), read.streets.iter().map(|s| (s.uid, s.length_mm)).collect::<Vec<_>>());
     }
 
     #[test]

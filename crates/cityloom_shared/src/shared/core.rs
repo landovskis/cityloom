@@ -35,6 +35,12 @@ impl<M: Presents> Core<M> {
         self.view_now()
     }
 
+    /// How many times the model has been edited, to key what is made from it; watched as `view` is.
+    pub fn revision(&self) -> u32 {
+        self.version.track();
+        self.version.get_untracked()
+    }
+
     /// The same, for a command: nothing is watched.
     pub fn view_now(&self) -> Rc<M::View> {
         let version = self.version.get_untracked();

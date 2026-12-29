@@ -5,11 +5,12 @@
 //! Every built-in figure is a placeholder, UNVERIFIED against a design manual (TAC GDG, MTQ Tome I, NACTO); a standards
 //! profile can set each of them (`Check::fields`).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use crate::city::model::{EndRead, NetworkRead, NodeRead, StreetRead};
+use crate::city::model::{EndRead, NetworkRead, NodeRead, StopRead, StreetRead};
 use crate::shared::said::{Arg, Said};
-use crate::standards::model::{Field, access_lane_mm, figure_count, figure_mm};
+use crate::shared::sources::{Confidence, citation};
+use crate::standards::model::{Field, access_lane_mm, figure_count, figure_mm, set_apart};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Check {
@@ -19,10 +20,15 @@ pub enum Check {
     Lanes,
     Transit,
     Walking,
+    /// Each transit route's transit lanes; looks at the routes, where the others look at the network alone.
+    Routes,
+    /// Each transit route's stops: in the timetable, in CityLoom, and what they lack.
+    RouteStops,
 }
 
 impl Check {
-    pub const ALL: [Check; 6] = [Check::Cycling, Check::Access, Check::Crossings, Check::Lanes, Check::Transit, Check::Walking];
+    pub const ALL: [Check; 8] =
+        [Check::Cycling, Check::Access, Check::Crossings, Check::Lanes, Check::Transit, Check::Walking, Check::Routes, Check::RouteStops];
 
     /// The rule's id in the sources registry. Prefixed, since the street and junction checks share one namespace and
     /// `access` is a street check already.
@@ -34,6 +40,8 @@ impl Check {
             Check::Lanes => "net-lanes",
             Check::Transit => "net-transit",
             Check::Walking => "net-walking",
+            Check::Routes => "net-routes",
+            Check::RouteStops => "net-route-stops",
         }
     }
 
@@ -47,7 +55,7 @@ impl Check {
             Check::Crossings => &[Field::CrossingWidth],
             Check::Lanes => &[Field::LaneStep],
             Check::Walking => &[Field::BlockLength],
-            Check::Cycling | Check::Transit => &[],
+            Check::Cycling | Check::Transit | Check::Routes | Check::RouteStops => &[],
         }
     }
 
@@ -60,6 +68,8 @@ impl Check {
             Check::Lanes => "lanes",
             Check::Transit => "transit",
             Check::Walking => "walking",
+            Check::Routes => "routes",
+            Check::RouteStops => "route-stops",
         }
     }
 }
@@ -95,6 +105,96 @@ pub struct NetworkFinding {
     pub places: Vec<Place>,
 }
 
+/// A street a transit route runs along, one way: forward is from the street's first end to its last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct RouteRun {
+    pub street: u32,
+    pub forward: bool,
+}
+
+/// A transit route as far as the checks need it: what it is called and where it runs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RouteRead {
+    /// The number or letters riders know it by.
+    pub name: String,
+    pub agency: String,
+    pub runs: Vec<RouteRun>,
+    /// The turns the route makes, street to street, where they are known: without them a run leads to any run of the
+    /// same read that starts where it ends.
+    pub turns: Vec<(u32, u32)>,
+    /// Where the timetable stops the route; empty where only OpenStreetMap maps it.
+    pub stops: Vec<RouteStop>,
+}
+
+/// A stop the timetable gives a route, placed on a street.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RouteStop {
+    pub street: u32,
+    /// The way along the street the route is served.
+    pub forward: bool,
+    /// How far from the street's first node the feed puts it.
+    pub at_mm: i32,
+    pub name: String,
+}
+
+/// One stop of a route's line, in the order the route passes them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LineStop {
+    pub street: u32,
+    /// The timetable's name for it, or CityLoom's where there is no timetable stop.
+    pub name: String,
+    /// The name of the CityLoom stop it is matched to (empty when that has none), or none.
+    pub cityloom: Option<String>,
+    pub shelter: Option<bool>,
+    pub short: Option<Said>,
+    pub narrow: Option<Said>,
+    /// Why it has no boarding area, where it has none.
+    pub no_area: Option<Said>,
+}
+
+/// How many of a route's stops lack what.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StopTally {
+    pub stops: usize,
+    pub unmatched: usize,
+    pub no_shelter: usize,
+    pub short_or_narrow: usize,
+}
+
+/// A route's stops as they stand, and the counts now and as imported.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RouteStops {
+    pub name: String,
+    pub agency: String,
+    pub stops: Vec<LineStop>,
+    pub before: StopTally,
+    pub after: StopTally,
+}
+
+/// How much of one route has a transit lane in the route's direction.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RouteCoverage {
+    pub name: String,
+    pub agency: String,
+    /// The route's length on the network's streets, a street run both ways counted twice.
+    pub length_mm: i64,
+    /// Of that length, how much has a transit lane now, and as imported from OpenStreetMap.
+    pub lane_mm: i64,
+    pub imported_mm: i64,
+}
+
+impl RouteCoverage {
+    /// `lane_mm` of the route's length as a whole percentage, rounded down, so that 100 is all of it.
+    pub fn percent(&self, lane_mm: i64) -> i64 {
+        lane_mm.saturating_mul(100).checked_div(self.length_mm).unwrap_or(0)
+    }
+
+    /// The length as the unit formatters take it.
+    pub fn length_clamped_mm(&self) -> i32 {
+        i32::try_from(self.length_mm).unwrap_or(i32::MAX)
+    }
+}
+
 /// What the checks found, and what they could not look at.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct NetworkReport {
@@ -103,10 +203,26 @@ pub struct NetworkReport {
     /// How many junctions could not be read (the editor cannot draw them) or have an arm whose street is not in the
     /// network: their crossings are not checked, and that is not the same as nothing found.
     pub unreadable: usize,
+    /// Each route on the network, the smallest share with a transit lane first.
+    pub routes: Vec<RouteCoverage>,
+    /// Each route that stops or passes a stop, by agency and number.
+    pub route_stops: Vec<RouteStops>,
 }
 
-/// Every finding of the six checks over the network, by check and then by place.
-pub fn check(read: &NetworkRead) -> NetworkReport {
+impl NetworkReport {
+    /// Whether `rule` had something to judge: the route check has nothing with no route known, and finding nothing
+    /// would read as a pass.
+    pub fn judged(&self, rule: Check) -> bool {
+        match rule {
+            Check::Routes => !self.routes.is_empty(),
+            Check::RouteStops => !self.route_stops.is_empty(),
+            _ => true,
+        }
+    }
+}
+
+/// Every finding of the checks over the network and the routes on it, by check and then by place.
+pub fn check(read: &NetworkRead, routes: &[RouteRead]) -> NetworkReport {
     let ctx = Ctx::new(read);
     let mut findings = cycling(&ctx);
     findings.extend(access(&ctx));
@@ -115,7 +231,12 @@ pub fn check(read: &NetworkRead) -> NetworkReport {
     findings.extend(lanes(&ctx));
     findings.extend(transit(&ctx));
     findings.extend(walking(&ctx));
-    NetworkReport { findings, unreadable }
+    let routes = merged(&ctx, routes);
+    findings.extend(route_breaks(&ctx, &routes));
+    let route_stops = route_stops(&ctx, &routes);
+    findings.extend(stop_problems(&ctx, &route_stops));
+    let routes = coverage(&ctx, &routes);
+    NetworkReport { findings, unreadable, routes, route_stops }
 }
 
 /// The network indexed for the rules.
@@ -324,6 +445,255 @@ fn transit(ctx: &Ctx) -> Vec<NetworkFinding> {
     ends_where_it_stops(ctx, |e| e.bus, Check::Transit, "net-transit-break")
 }
 
+/// A route's runs on the streets of the network, as (index into `read.streets`, forward), by (agency, name): a line
+/// given more than once (each way as a relation of its own) is one route, and each of its runs counts once.
+type Lines<'a> = BTreeMap<(&'a str, &'a str), Line<'a>>;
+
+#[derive(Default)]
+struct Line<'a> {
+    runs: BTreeSet<(usize, bool)>,
+    /// Which run goes on to which, found within one read so that the other way's streets do not count.
+    leads: BTreeSet<((usize, bool), (usize, bool))>,
+    /// The timetable's stops, by (index into `read.streets`, forward, distance from the first node, name).
+    stops: BTreeSet<(usize, bool, i32, &'a str)>,
+}
+
+fn merged<'a>(ctx: &Ctx, routes: &'a [RouteRead]) -> Lines<'a> {
+    let mut lines = Lines::new();
+    for route in routes {
+        let runs: Vec<(usize, bool)> = route.runs.iter().filter_map(|r| ctx.street_by_uid.get(&r.street).map(|&i| (i, r.forward))).collect();
+        if runs.is_empty() {
+            continue;
+        }
+        let line = lines.entry((&route.agency, &route.name)).or_default();
+        line.runs.extend(&runs);
+        for &from in &runs {
+            for &to in &runs {
+                let turn = (ctx.read.streets[from.0].uid, ctx.read.streets[to.0].uid);
+                if from.0 != to.0 && nodes(ctx, from).1 == nodes(ctx, to).0 && (route.turns.is_empty() || route.turns.contains(&turn)) {
+                    line.leads.insert((from, to));
+                }
+            }
+        }
+        for stop in &route.stops {
+            if let Some(&i) = ctx.street_by_uid.get(&stop.street)
+                && let Some(line) = lines.get_mut(&(route.agency.as_str(), route.name.as_str()))
+            {
+                line.stops.insert((i, stop.forward, stop.at_mm, &stop.name));
+            }
+        }
+    }
+    lines
+}
+
+fn coverage(ctx: &Ctx, lines: &Lines) -> Vec<RouteCoverage> {
+    let mut found: Vec<RouteCoverage> = lines
+        .iter()
+        .map(|(&(agency, name), Line { runs, .. })| {
+            let total = |of: &dyn Fn(&StreetRead, bool) -> i32| runs.iter().map(|&(i, forward)| i64::from(of(&ctx.read.streets[i], forward))).sum::<i64>();
+            RouteCoverage {
+                name: name.into(),
+                agency: agency.into(),
+                length_mm: total(&|s, _| s.length_mm),
+                lane_mm: total(&|s, forward| s.bus_mm.of(forward)),
+                imported_mm: total(&|s, forward| s.bus_imported_mm.of(forward)),
+            }
+        })
+        .collect();
+    // by share, compared without dividing; the sort is stable, so equal shares stay by agency and name
+    found.sort_by(|a, b| (i128::from(a.lane_mm) * i128::from(b.length_mm)).cmp(&(i128::from(b.lane_mm) * i128::from(a.length_mm))));
+    found
+}
+
+/// Each place a route arrives in a transit lane and goes on without one: no street it can leave the node by starts
+/// with a lane its way.
+fn route_breaks(ctx: &Ctx, lines: &Lines) -> Vec<NetworkFinding> {
+    let mut found = Vec::new();
+    for (&(_, route), Line { runs, leads, .. }) in lines {
+        // the finding names no way, so a street whose lane stops partway both ways is said once
+        let mut partway = BTreeSet::new();
+        for &(i, forward) in runs {
+            let street = &ctx.read.streets[i];
+            let (node, end) = if forward { (street.b, 1) } else { (street.a, 0) };
+            let lane_at = |end: usize| street.ends[end].bus_ways.of(forward);
+            let said = |key| Said::new(key).with("route", Arg::Text(route.into())).with("street", name(&street.called));
+            let mut find = |said, places| found.push(NetworkFinding { rule: Check::Routes, severity: Severity::Notice, said, places });
+            let lane_mm = street.bus_mm.of(forward);
+            // a lane that only begins partway has not stopped
+            let only_begins = !lane_at(1 - end) && lane_at(end);
+            if lane_mm > 0 && lane_mm < street.length_mm && !only_begins && partway.insert(i) {
+                find(said("net-routes-partway"), vec![ctx.street_place(i)]);
+            }
+            if !lane_at(end) {
+                continue;
+            }
+            let onward: Vec<(usize, bool)> = leads.iter().filter(|(from, _)| *from == (i, forward)).map(|&(_, to)| to).collect();
+            let lane_goes_on = |&(j, f): &(usize, bool)| ctx.read.streets[j].ends[usize::from(!f)].bus_ways.of(f);
+            let Some(&(next, _)) = onward.first().filter(|_| !onward.iter().any(lane_goes_on)) else { continue };
+            let at = ctx.node(node).map_or(&street.called, |n| &n.name);
+            let mut places = vec![ctx.street_place(i)];
+            places.extend(onward.iter().map(|&(j, _)| ctx.street_place(j)));
+            places.extend(ctx.junction_place(node));
+            find(said("net-routes-break").with("at", name(at)).with("next", name(&ctx.read.streets[next].called)), places);
+        }
+    }
+    found
+}
+
+/// How far a feed's point may lie from a CityLoom stop's range and still be that stop.
+const STOP_MATCH_MM: i32 = 25_000;
+
+/// The nodes a run starts and ends at.
+fn nodes(ctx: &Ctx, (i, forward): (usize, bool)) -> (u32, u32) {
+    let s = &ctx.read.streets[i];
+    if forward { (s.a, s.b) } else { (s.b, s.a) }
+}
+
+/// The runs in the order the route takes them: from a run nothing leads to, on to the run it leads to, and again from
+/// the next such start. Runs on a loop with no start follow by street.
+fn in_order(line: &Line) -> Vec<(usize, bool)> {
+    let starts = line.runs.iter().filter(|r| !line.leads.iter().any(|(_, to)| to == *r));
+    let mut ordered = Vec::new();
+    let mut seen = BTreeSet::new();
+    for &start in starts.chain(line.runs.iter()) {
+        let mut next = Some(start);
+        while let Some(run) = next.filter(|r| seen.insert(*r)) {
+            ordered.push(run);
+            next = line.leads.iter().filter(|(from, _)| *from == run).map(|&(_, to)| to).find(|to| !seen.contains(to));
+        }
+    }
+    ordered
+}
+
+/// The CityLoom stop of `stops` serving `forward` that is nearest `at_mm`, if near enough.
+fn stop_at(stops: &[StopRead], forward: bool, at_mm: i32) -> Option<&StopRead> {
+    let away = |s: &StopRead| (s.from_mm - at_mm).max(at_mm - s.to_mm).max(0);
+    stops.iter().filter(|s| s.forward == forward && away(s) <= STOP_MATCH_MM).min_by_key(|s| away(s))
+}
+
+fn line_stop(street: u32, name: &str, matched: Option<&StopRead>) -> LineStop {
+    LineStop {
+        street,
+        name: name.into(),
+        cityloom: matched.map(|s| s.name.clone().unwrap_or_default()),
+        shelter: matched.map(|s| s.shelter),
+        short: matched.and_then(|s| s.short.clone()),
+        narrow: matched.and_then(|s| s.narrow.clone()),
+        no_area: matched.and_then(|s| s.no_area.clone()),
+    }
+}
+
+impl StopTally {
+    /// Whether shelters and boarding areas could be judged: not where there are stops and none has a CityLoom stop.
+    /// With no stop at all, none lacks anything.
+    pub fn judged(&self) -> bool {
+        self.stops == 0 || self.unmatched < self.stops
+    }
+}
+
+/// The stops of one line as `of` gives each street's CityLoom stops: the timetable's where it has some, else the
+/// CityLoom stops the route passes.
+fn stops_of(ctx: &Ctx, line: &Line, of: impl Fn(&StreetRead) -> &[StopRead]) -> Vec<LineStop> {
+    let mut found = Vec::new();
+    // and after them the ways a stop is served that no run goes, so that no timetable stop is left out
+    let unrun: BTreeSet<(usize, bool)> = line.stops.iter().map(|s| (s.0, s.1)).filter(|way| !line.runs.contains(way)).collect();
+    for (i, forward) in in_order(line).into_iter().chain(unrun) {
+        let street = &ctx.read.streets[i];
+        let mut here: Vec<(i32, LineStop)> = if line.stops.is_empty() {
+            of(street)
+                .iter()
+                .filter(|s| s.forward == forward)
+                .map(|s| (s.from_mm, line_stop(street.uid, s.name.as_deref().unwrap_or_default(), Some(s))))
+                .collect()
+        } else {
+            line.stops
+                .iter()
+                .filter(|s| (s.0, s.1) == (i, forward))
+                .map(|&(_, _, at, name)| (at, line_stop(street.uid, name, stop_at(of(street), forward, at))))
+                .collect()
+        };
+        here.sort_by_key(|&(at, _)| if forward { at } else { -at });
+        found.extend(here.into_iter().map(|(_, stop)| stop));
+    }
+    found
+}
+
+fn tally(stops: &[LineStop]) -> StopTally {
+    let count = |is: fn(&LineStop) -> bool| stops.iter().filter(|s| is(s)).count();
+    StopTally {
+        stops: stops.len(),
+        unmatched: count(|s| s.cityloom.is_none()),
+        no_shelter: count(|s| s.shelter == Some(false)),
+        short_or_narrow: count(|s| s.short.is_some() || s.narrow.is_some() || s.no_area.is_some()),
+    }
+}
+
+fn route_stops(ctx: &Ctx, lines: &Lines) -> Vec<RouteStops> {
+    lines
+        .iter()
+        .filter_map(|(&(agency, name), line)| {
+            let stops = stops_of(ctx, line, |s| &s.stops);
+            let imported = stops_of(ctx, line, |s| &s.imported_stops);
+            (!stops.is_empty() || !imported.is_empty()).then(|| RouteStops {
+                name: name.into(),
+                agency: agency.into(),
+                before: tally(&imported),
+                after: tally(&stops),
+                stops,
+            })
+        })
+        .collect()
+}
+
+/// The document a rule's figures were checked against, only when the rule is Verified and the profile in force does
+/// not set its figure.
+fn standard_of(rule: &'static str, field: Field) -> Option<&'static str> {
+    let cited = citation(rule);
+    let builtin = cited.confidence == Confidence::Verified && set_apart(&[field]).is_empty();
+    builtin.then(|| cited.sources.first().map(|s| s.title)).flatten()
+}
+
+/// A finding that gives a stop's measurement, naming the standard only where there is one to name.
+fn measure_said(said: Said, key: &'static str, detail: &Said, standard: Option<&'static str>) -> Said {
+    let said = Said { key: if standard.is_some() { "net-stops-measure-standard" } else { key }, ..said }.with("what", name(detail));
+    match standard {
+        Some(title) => said.with("standard", Arg::Text(title.into())),
+        None => said,
+    }
+}
+
+/// What the stops of each route lack as they stand: each a finding of its own, on its street.
+fn stop_problems(ctx: &Ctx, routes: &[RouteStops]) -> Vec<NetworkFinding> {
+    let mut found = Vec::new();
+    for route in routes {
+        for stop in &route.stops {
+            let Some(&i) = ctx.street_by_uid.get(&stop.street) else { continue };
+            let said = |key| {
+                Said::new(key)
+                    .with("route", Arg::Text(route.name.clone()))
+                    .with("stop", if stop.name.is_empty() { name(&Said::new("net-stops-noname")) } else { Arg::Text(stop.name.clone()) })
+                    .with("street", name(&ctx.read.streets[i].called))
+            };
+            let mut find = |said| found.push(NetworkFinding { rule: Check::RouteStops, severity: Severity::Notice, said, places: vec![ctx.street_place(i)] });
+            if stop.cityloom.is_none() {
+                find(said("net-stops-unmatched"));
+            }
+            if stop.shelter == Some(false) {
+                find(said("net-stops-no-shelter"));
+            }
+            if let Some(detail) = &stop.no_area {
+                find(measure_said(said("net-stops-measure"), "net-stops-measure", detail, None));
+            }
+            for (rule, field, detail) in [("stop-length", Field::StopMin, &stop.short), ("stop-width", Field::Boarding, &stop.narrow)] {
+                if let Some(detail) = detail {
+                    find(measure_said(said("net-stops-measure"), "net-stops-measure", detail, standard_of(rule, field)));
+                }
+            }
+        }
+    }
+    found
+}
+
 /// Walking routes, read as routes across the network and not as single crossings or sections: a sidewalk that stops
 /// where the next street has none, a part of the network people cannot walk to from the rest, and a block too long
 /// to walk round. Accessible curb transitions are not modelled (the editors hold no curb ramps), so they are covered
@@ -473,11 +843,11 @@ mod tests {
     }
 
     use super::*;
-    use crate::city::model::{ArmRead, EndRead, NodeRead, StreetRead};
+    use crate::city::model::{ArmRead, BusWays, EndRead, NodeRead, StopRead, StreetRead};
     use crate::standards::model::{MAX_BLOCK_MM, MAX_CROSSING_WIDTH_MM, Standards};
 
     fn end(lanes: usize, bike: bool, bus: bool) -> EndRead {
-        EndRead { lanes, bike, bus, sidewalk: true }
+        EndRead { lanes, bike, bus, bus_ways: BusWays { forward: bus, backward: bus }, sidewalk: true }
     }
 
     fn street(uid: u32, a: u32, b: u32) -> StreetRead {
@@ -494,6 +864,10 @@ mod tests {
             bike: false,
             walkway_ok: true,
             ends: [end(2, false, false), end(2, false, false)],
+            bus_mm: BusWays::default(),
+            bus_imported_mm: BusWays::default(),
+            stops: Vec::new(),
+            imported_stops: Vec::new(),
         }
     }
 
@@ -514,7 +888,7 @@ mod tests {
     }
 
     fn of(read: &NetworkRead, rule: Check) -> Vec<NetworkFinding> {
-        check(read).findings.into_iter().filter(|f| f.rule == rule).collect()
+        check(read, &[]).findings.into_iter().filter(|f| f.rule == rule).collect()
     }
 
     fn uids(f: &NetworkFinding) -> Vec<(PlaceKind, u32)> {
@@ -604,6 +978,8 @@ mod tests {
                 (Check::Lanes, vec![Field::LaneStep]),
                 (Check::Transit, vec![]),
                 (Check::Walking, vec![Field::BlockLength]),
+                (Check::Routes, vec![]),
+                (Check::RouteStops, vec![]),
             ]
         );
     }
@@ -747,12 +1123,12 @@ mod tests {
     fn a_junction_that_could_not_be_read_or_has_an_arm_of_no_known_street_is_counted_not_passed() {
         let mut r = line();
         r.nodes[1] = node(2, &[(1, Some(3_000)), (2, Some(3_000))]);
-        assert_eq!(check(&r).unreadable, 0);
+        assert_eq!(check(&r, &[]).unreadable, 0);
         r.nodes[1].unreadable = true;
-        assert_eq!(check(&r).unreadable, 1);
+        assert_eq!(check(&r, &[]).unreadable, 1);
         r.nodes[1].unreadable = false;
         r.nodes[1].arms.push(ArmRead { street: 99, crossing_mm: None });
-        let report = check(&r);
+        let report = check(&r, &[]);
         assert_eq!(report.unreadable, 1);
         assert!(report.findings.is_empty(), "an arm that cannot be found is not a missing crossing: {:?}", report.findings);
     }
@@ -873,5 +1249,282 @@ mod tests {
         r.streets[2] = without_sidewalk(r.streets[2].clone());
         let f = walking_of(&r, "net-walking-island");
         assert_eq!(uids(&f[0]), vec![(PlaceKind::Street, 4), (PlaceKind::Street, 3)]);
+    }
+
+    /// `line` with each street 100 m long and a transit lane both ways on the streets of `lanes`.
+    fn line_with_lanes(lanes: &[u32]) -> NetworkRead {
+        let mut r = line();
+        for s in &mut r.streets {
+            s.length_mm = 100_000;
+            if lanes.contains(&s.uid) {
+                s.ends = [end(2, false, true), end(2, false, true)];
+                s.bus_mm = BusWays { forward: 100_000, backward: 100_000 };
+            }
+        }
+        r
+    }
+
+    fn route(name: &str, streets: &[u32]) -> RouteRead {
+        let runs = streets.iter().flat_map(|&street| [true, false].map(|forward| RouteRun { street, forward })).collect();
+        RouteRead { name: name.into(), agency: "STM".into(), runs, turns: Vec::new(), stops: Vec::new() }
+    }
+
+    #[test]
+    fn a_route_counts_its_length_each_way_and_the_share_with_a_lane_before_and_after() {
+        let mut r = line_with_lanes(&[1, 2]);
+        r.streets[0].bus_imported_mm = BusWays { forward: 100_000, backward: 0 };
+        let report = check(&r, &[route("12", &[1, 2, 3, 4])]);
+        assert_eq!(report.routes, vec![RouteCoverage { name: "12".into(), agency: "STM".into(), length_mm: 800_000, lane_mm: 400_000, imported_mm: 100_000 }]);
+    }
+
+    #[test]
+    fn routes_are_listed_with_the_smallest_share_first() {
+        let r = line_with_lanes(&[1, 2]);
+        let report = check(&r, &[route("1", &[1, 2]), route("2", &[3, 4]), route("3", &[2, 3])]);
+        assert_eq!(report.routes.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["2", "3", "1"]);
+    }
+
+    #[test]
+    fn one_number_of_one_agency_is_one_route_and_a_street_each_way_counts_once() {
+        let r = line_with_lanes(&[1]);
+        let report = check(&r, &[route("12", &[1]), route("12", &[1, 2])]);
+        assert_eq!((report.routes.len(), report.routes[0].length_mm), (1, 400_000));
+    }
+
+    #[test]
+    fn a_lane_that_stops_where_the_route_goes_on_is_found_with_both_streets_and_the_junction() {
+        let mut r = line_with_lanes(&[1]);
+        r.nodes[1] = node(2, &[(1, Some(3_000)), (2, Some(3_000)), (5, Some(3_000))]);
+        let found: Vec<_> = check(&r, &[route("12", &[1, 2])]).findings.into_iter().filter(|f| f.rule == Check::Routes).collect();
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].severity, Severity::Notice);
+        assert_eq!(found[0].said.key, "net-routes-break");
+        assert_eq!(uids(&found[0]), vec![(PlaceKind::Street, 1), (PlaceKind::Street, 2), (PlaceKind::Junction, 2)]);
+    }
+
+    #[test]
+    fn a_lane_that_goes_on_on_a_street_the_route_takes_or_ends_with_the_route_is_no_break() {
+        let breaks = |r: &NetworkRead, routes: &[RouteRead]| check(r, routes).findings.iter().filter(|f| f.rule == Check::Routes).count();
+        assert_eq!(breaks(&line_with_lanes(&[1, 2]), &[route("12", &[1, 2])]), 0);
+        assert_eq!(breaks(&line_with_lanes(&[1]), &[route("12", &[1])]), 0, "the route itself ends here");
+    }
+
+    #[test]
+    fn a_lane_the_other_way_does_not_carry_the_route_on() {
+        let mut r = line_with_lanes(&[1, 2]);
+        r.streets[1].ends[0].bus_ways = BusWays { forward: false, backward: true };
+        let eastbound = RouteRead {
+            turns: Vec::new(),
+            name: "12".into(),
+            agency: "STM".into(),
+            runs: vec![RouteRun { street: 1, forward: true }, RouteRun { street: 2, forward: true }],
+            stops: Vec::new(),
+        };
+        assert_eq!(check(&r, &[eastbound]).findings.iter().filter(|f| f.rule == Check::Routes).count(), 1);
+    }
+
+    #[test]
+    fn a_run_on_a_street_the_network_does_not_hold_is_left_out() {
+        let report = check(&line_with_lanes(&[]), &[route("12", &[99]), route("13", &[1, 99])]);
+        assert_eq!(report.routes.iter().map(|c| (c.name.as_str(), c.length_mm)).collect::<Vec<_>>(), [("13", 200_000)]);
+    }
+
+    /// A CityLoom stop 10 m to 22 m from the first node, serving forward, with a shelter and nothing wrong.
+    fn stop_read(name: &str) -> StopRead {
+        StopRead { forward: true, from_mm: 10_000, to_mm: 22_000, name: Some(name.into()), shelter: true, short: None, narrow: None, no_area: None }
+    }
+
+    fn feed_stop(street: u32, at_mm: i32, name: &str) -> RouteStop {
+        RouteStop { street, forward: true, at_mm, name: name.into() }
+    }
+
+    fn eastbound(streets: &[u32], stops: Vec<RouteStop>) -> RouteRead {
+        RouteRead {
+            name: "12".into(),
+            agency: "STM".into(),
+            runs: streets.iter().map(|&street| RouteRun { street, forward: true }).collect(),
+            turns: Vec::new(),
+            stops,
+        }
+    }
+
+    fn line_stops(report: &NetworkReport) -> Vec<(&str, Option<&str>)> {
+        report.route_stops[0].stops.iter().map(|s| (s.name.as_str(), s.cityloom.as_deref())).collect()
+    }
+
+    #[test]
+    fn a_route_s_stops_are_in_the_order_it_passes_them_each_matched_to_the_stop_there_or_none() {
+        // streets numbered against the direction of travel, so that order by number would be wrong
+        let mut r = line();
+        r.streets = vec![street(9, 1, 2), street(3, 2, 3)];
+        r.streets[0].stops = vec![stop_read("Kept")];
+        let route = eastbound(&[3, 9], vec![feed_stop(3, 50_000, "Third"), feed_stop(9, 70_000, "Second"), feed_stop(9, 30_000, "First")]);
+        let report = check(&r, &[route]);
+        assert_eq!(line_stops(&report), [("First", Some("Kept")), ("Second", None), ("Third", None)]);
+    }
+
+    #[test]
+    fn a_feed_point_is_a_stop_s_within_25_m_of_its_range_and_only_the_way_it_serves() {
+        let mut r = line();
+        r.streets[0].stops = vec![stop_read("Kept")];
+        let matched = |at, forward| {
+            let stops = vec![RouteStop { forward, ..feed_stop(1, at, "Timetable") }];
+            // the route runs the street both ways, so a stop served either way is one of its line
+            check(&r, &[RouteRead { stops, ..route("12", &[1]) }]).route_stops[0].stops[0].cityloom.clone()
+        };
+        assert_eq!(matched(47_000, true).as_deref(), Some("Kept"));
+        assert_eq!(matched(47_001, true), None);
+        assert_eq!(matched(10_000, false), None);
+    }
+
+    #[test]
+    fn a_route_with_no_timetable_stops_lists_the_cityloom_stops_it_passes() {
+        let mut r = line();
+        r.streets[1].stops = vec![stop_read("Kept"), StopRead { forward: false, ..stop_read("Opposite") }];
+        let report = check(&r, &[eastbound(&[1, 2], Vec::new())]);
+        assert_eq!(line_stops(&report), [("Kept", Some("Kept"))]);
+    }
+
+    #[test]
+    fn each_stop_problem_is_a_notice_naming_its_street_and_the_counts_are_before_and_after() {
+        let mut r = line();
+        let narrow = Said::new("check-detail-stop-width-curb");
+        r.streets[0].stops = vec![StopRead { shelter: false, narrow: Some(narrow.clone()), ..stop_read("Kept") }];
+        r.streets[0].imported_stops = vec![stop_read("Kept")];
+        let report = check(&r, &[eastbound(&[1], vec![feed_stop(1, 12_000, "Kept"), feed_stop(1, 90_000, "Gone")])]);
+        let found: Vec<_> = report.findings.iter().filter(|f| f.rule == Check::RouteStops).collect();
+        assert_eq!(found.iter().map(|f| f.said.key).collect::<Vec<_>>(), ["net-stops-no-shelter", "net-stops-measure", "net-stops-unmatched"]);
+        assert!(found.iter().all(|f| f.severity == Severity::Notice && uids(f) == [(PlaceKind::Street, 1)]));
+        let line = &report.route_stops[0];
+        assert_eq!(line.after, StopTally { stops: 2, unmatched: 1, no_shelter: 1, short_or_narrow: 1 });
+        assert_eq!(line.before, StopTally { stops: 2, unmatched: 1, no_shelter: 0, short_or_narrow: 0 });
+        assert_eq!(line.stops[0].narrow, Some(narrow));
+    }
+
+    #[test]
+    fn a_route_that_passes_no_stop_at_all_has_no_stop_line() {
+        assert!(check(&line(), &[eastbound(&[1, 2], Vec::new())]).route_stops.is_empty());
+    }
+
+    #[test]
+    fn a_boarding_area_finding_names_the_standard_only_when_there_is_one() {
+        let detail = Said::new("check-detail-stop-width-curb");
+        let plain = measure_said(Said::new("x"), "net-stops-measure", &detail, None);
+        assert_eq!(plain.key, "net-stops-measure");
+        let named = measure_said(Said::new("x"), "net-stops-measure", &detail, Some("Guide"));
+        assert_eq!(named.key, "net-stops-measure-standard");
+        assert!(named.args.iter().any(|(k, v)| *k == "standard" && *v == Arg::Text("Guide".into())), "{named:?}");
+    }
+
+    #[test]
+    fn westbound_stops_are_in_the_order_passed() {
+        let at = |street, at_mm, name| RouteStop { forward: false, ..feed_stop(street, at_mm, name) };
+        let runs = [1, 2].map(|street| RouteRun { street, forward: false }).to_vec();
+        let route = RouteRead { runs, ..eastbound(&[], vec![at(1, 20_000, "Last"), at(2, 70_000, "First"), at(1, 60_000, "Third"), at(2, 30_000, "Second")]) };
+        let report = check(&line(), &[route]);
+        assert_eq!(report.route_stops[0].stops.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["First", "Second", "Third", "Last"]);
+    }
+
+    #[test]
+    fn a_timetable_stop_served_a_way_the_route_is_not_read_to_run_is_still_listed() {
+        let stops = vec![feed_stop(1, 10_000, "Along"), RouteStop { forward: false, ..feed_stop(1, 10_000, "Against") }];
+        let report = check(&line(), &[eastbound(&[1], stops)]);
+        assert_eq!(report.route_stops[0].stops.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Along", "Against"]);
+        assert_eq!(report.route_stops[0].after.unmatched, 2);
+    }
+
+    /// A pair of one-way streets (2 eastbound, 3 westbound) between two two-way ones (1 and 4), with lanes on `lanes`.
+    fn one_way_pair(lanes: &[u32]) -> NetworkRead {
+        let mut r = line_with_lanes(lanes);
+        r.streets[1] = StreetRead { a: 2, b: 3, ..r.streets[1].clone() };
+        r.streets[2] = StreetRead { a: 2, b: 3, ..r.streets[2].clone() };
+        r.streets[3] = StreetRead { a: 3, b: 4, ..r.streets[3].clone() };
+        r
+    }
+
+    fn run(street: u32, forward: bool) -> RouteRun {
+        RouteRun { street, forward }
+    }
+
+    /// Each way given as a route of its own, as OpenStreetMap maps a line.
+    fn each_way(stops: Vec<RouteStop>) -> [RouteRead; 2] {
+        let east = RouteRead { runs: vec![run(1, true), run(2, true), run(4, true)], stops, ..route("12", &[]) };
+        let west = RouteRead { runs: vec![run(4, false), run(3, false), run(1, false)], ..route("12", &[]) };
+        [east, west]
+    }
+
+    fn breaks(r: &NetworkRead, routes: &[RouteRead]) -> Vec<Vec<(PlaceKind, u32)>> {
+        check(r, routes).findings.iter().filter(|f| f.said.key == "net-routes-break").map(uids).collect()
+    }
+
+    #[test]
+    fn the_other_way_s_street_does_not_carry_a_lane_on() {
+        // streets 2 and 3 have lanes, 4 has none: eastbound the lane of 2 stops at node 3
+        let found = breaks(&one_way_pair(&[2, 3]), &each_way(Vec::new()));
+        assert!(found.contains(&vec![(PlaceKind::Street, 2), (PlaceKind::Street, 4)]), "{found:?}");
+    }
+
+    #[test]
+    fn the_turns_a_route_makes_say_which_streets_lead_on() {
+        let runs = vec![run(1, true), run(2, true), run(4, true), run(4, false), run(3, false), run(1, false)];
+        let turns = vec![(1, 2), (2, 4), (4, 3), (3, 1)];
+        let stops = vec![feed_stop(4, 50_000, "Third"), feed_stop(2, 50_000, "Second"), feed_stop(1, 50_000, "First")];
+        let route = RouteRead { runs, turns, stops, ..route("12", &[]) };
+        let report = check(&one_way_pair(&[2, 3]), &[route]);
+        assert_eq!(report.route_stops[0].stops.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["First", "Second", "Third"]);
+        assert!(report.findings.iter().any(|f| f.said.key == "net-routes-break" && uids(f) == [(PlaceKind::Street, 2), (PlaceKind::Street, 4)]));
+    }
+
+    #[test]
+    fn a_lane_that_stops_partway_along_a_street_the_route_runs_is_found() {
+        let mut r = line();
+        r.streets[0].length_mm = 100_000;
+        r.streets[0].bus_mm = BusWays { forward: 40_000, backward: 0 };
+        r.streets[0].ends[0] = end(2, false, false);
+        r.streets[0].ends[0].bus_ways.forward = true;
+        let report = check(&r, &[eastbound(&[1], Vec::new())]);
+        let found: Vec<_> = report.findings.iter().filter(|f| f.rule == Check::Routes).collect();
+        assert_eq!(found.iter().map(|f| (f.said.key, uids(f))).collect::<Vec<_>>(), [("net-routes-partway", vec![(PlaceKind::Street, 1)])]);
+    }
+
+    #[test]
+    fn a_lane_that_stops_partway_both_ways_is_one_finding_for_the_street() {
+        let mut r = line();
+        r.streets[0].length_mm = 100_000;
+        r.streets[0].bus_mm = BusWays { forward: 40_000, backward: 40_000 };
+        // neither end has a lane, so each way it stops partway
+        r.streets[0].ends = [end(2, false, false), end(2, false, false)];
+        let route = RouteRead { runs: vec![run(1, true), run(1, false)], ..route("12", &[]) };
+        let found = check(&r, &[route]).findings.iter().filter(|f| f.said.key == "net-routes-partway").count();
+        assert_eq!(found, 1);
+    }
+
+    #[test]
+    fn an_unnamed_stop_is_worded_as_one_and_a_stop_with_no_boarding_area_is_found() {
+        let mut r = line();
+        let none = Said::new("check-detail-stop-kind-curb");
+        r.streets[0].stops = vec![StopRead { name: None, no_area: Some(none), ..stop_read("") }];
+        let report = check(&r, &[eastbound(&[1], Vec::new())]);
+        let found: Vec<_> = report.findings.iter().filter(|f| f.rule == Check::RouteStops).collect();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].said.key, "net-stops-measure");
+        assert!(found[0].said.args.iter().any(|(k, v)| *k == "stop" && *v == Arg::Said(Box::new(Said::new("net-stops-noname")))), "{:?}", found[0].said);
+        assert_eq!(report.route_stops[0].after.short_or_narrow, 1);
+    }
+
+    #[test]
+    fn partway_is_judged_in_the_way_the_route_goes_and_a_lane_that_only_begins_there_has_not_stopped() {
+        let mut r = line();
+        r.streets[0].length_mm = 100_000;
+        r.streets[0].bus_mm = BusWays { forward: 40_000, backward: 40_000 };
+        // the lanes are both at node b: forward they only begin partway, backward they stop partway
+        r.streets[0].ends = [end(2, false, false), end(2, false, false)];
+        r.streets[0].ends[1].bus_ways = BusWays { forward: true, backward: true };
+        let partway = |forward| {
+            let route = RouteRead { runs: vec![run(1, forward)], ..route("12", &[]) };
+            check(&r, &[route]).findings.iter().any(|f| f.said.key == "net-routes-partway")
+        };
+        assert!(!partway(true));
+        assert!(partway(false));
     }
 }

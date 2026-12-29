@@ -76,22 +76,31 @@ class ChangedCrates(unittest.TestCase):
             ci_changes.changed_crates(RULES, files), ["cityloom_street", "streets/cityloom_streetsmodel"]
         )
 
-    def test_a_file_rust_reads_outside_the_crates_means_every_crate(self) -> None:
+    def test_a_file_outside_the_crates_beside_a_crate_means_every_crate(self) -> None:
         for path in ["MODULE.bazel", "bazel/crate.bzl", "web/map.html", "scripts/ci/bazel.sh"]:
             self.assertIsNone(ci_changes.changed_crates(RULES, ["crates/cityloom_street/src/lib.rs", path]), path)
 
-    def test_a_removed_crate_means_every_crate(self) -> None:
-        self.assertIsNone(ci_changes.changed_crates(RULES, ["crates/cityloom_gone/src/lib.rs"]))
+    def test_a_version_bump_alone_builds_none(self) -> None:
+        out = ci_changes.crate_outputs(RULES, select(), [], "pull_request")
+        self.assertEqual(out["rust"], "false")
+
+    def test_a_change_in_no_crate_builds_none(self) -> None:
+        for path in ["MODULE.bazel", "bazel/crate.bzl", "web/map.html", "crates/cityloom_gone/src/lib.rs"]:
+            self.assertEqual(ci_changes.changed_crates(RULES, [path]), [], path)
+            out = ci_changes.crate_outputs(RULES, select(path), [path], "pull_request")
+            self.assertEqual(
+                out, {"rust": "false", "wasm": "false", "crates": "", "wasm_crates": "", "database": "false"}, path
+            )
 
     def test_a_change_with_no_web_target_skips_the_wasm_check(self) -> None:
         files = ["crates/cityloom_store/src/lib.rs"]
         out = ci_changes.crate_outputs(RULES, select(*files), files, "pull_request")
-        self.assertEqual(out, {"wasm": "false", "crates": "cityloom_store", "wasm_crates": "", "database": "true"})
+        self.assertEqual(out, {"rust": "true", "wasm": "false", "crates": "cityloom_store", "wasm_crates": "", "database": "true"})
 
     def test_a_push_names_no_crate_and_checks_the_wasm(self) -> None:
         files = ["crates/cityloom_store/src/lib.rs"]
         out = ci_changes.crate_outputs(RULES, select(*files), files, "push")
-        self.assertEqual(out, {"wasm": "true", "crates": "", "wasm_crates": "", "database": "true"})
+        self.assertEqual(out, {"rust": "true", "wasm": "true", "crates": "", "wasm_crates": "", "database": "true"})
 
     def test_a_change_with_no_database_test_skips_the_integration_tests(self) -> None:
         files = ["crates/cityloom_street/src/street/mod.rs"]

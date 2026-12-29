@@ -960,6 +960,55 @@ fn check_pane(vm: &Rc<MapVm>, id: &str) -> String {
     map_html(|| view! { <network_view::NetworkCheckPane vm=vm.clone()/> })
 }
 
+/// Transit facts that are one route along street 10, with a timetable stop on it.
+struct OneRoute;
+
+impl crate::map::vm::MapTransit for OneRoute {
+    fn notice(&self) -> Option<String> {
+        None
+    }
+
+    fn routes(&self) -> Rc<Vec<crate::map::model::network::RouteRead>> {
+        use crate::map::model::network::{RouteRead, RouteRun, RouteStop};
+        let stop = RouteStop { street: 10, forward: true, at_mm: 1_000, name: "Main / First".into() };
+        Rc::new(vec![RouteRead {
+            name: "12".into(),
+            agency: "STM".into(),
+            runs: vec![RouteRun { street: 10, forward: true }],
+            stops: vec![stop],
+            turns: Vec::new(),
+        }])
+    }
+
+    fn timetable(&self) -> bool {
+        true
+    }
+
+    fn street(&self, _: u32) -> Option<MapStreet> {
+        None
+    }
+}
+
+#[test]
+fn each_route_s_stops_are_folded_under_its_line() {
+    let (vm, _) = map_vm();
+    vm.set_transit(Rc::new(OneRoute));
+    let h = check_pane(&vm, "route-stops");
+    let fold = h.find("<details class=\"fold\"").expect("a fold");
+    let summary = fold + h[fold..].find("</summary>").expect("a summary");
+    assert!(h[fold..summary].contains("Route 12 (STM): 1 stop"), "{h}");
+    assert!(h[summary..].contains("Main / First: no CityLoom stop"), "{h}");
+}
+
+#[test]
+fn the_buses_goal_marks_the_two_route_checks_where_there_are_routes() {
+    let (vm, _) = map_vm();
+    vm.set_transit(Rc::new(OneRoute));
+    vm.goal().set(Some(crate::shared::goals::Goal::Buses));
+    let h = map_html(|| view! { <network_view::NetworkChecks vm=vm.clone()/> });
+    assert_eq!(count(&h, "goal-mark"), 3, "{h}");
+}
+
 #[test]
 fn every_network_check_says_it_is_a_placeholder_and_the_name_of_its_summary_is_its_check() {
     let (vm, _) = map_vm();
@@ -1496,6 +1545,16 @@ mod report {
                     })
                     .collect(),
                 unreadable: 7,
+                routes: (0..crate::map::vm::report_review::MAX_ROUTE_ROWS + 3)
+                    .map(|n| crate::map::model::network::RouteCoverage {
+                        name: n.to_string(),
+                        agency: "Société de transport de Montréal".into(),
+                        length_mm: 12_000_000,
+                        lane_mm: 3_000_000,
+                        imported_mm: 0,
+                    })
+                    .collect(),
+                route_stops: Vec::new(),
             };
             let rule = Rule::SpeedLimit { kmh: 30 };
             let areas: Vec<_> = (0..5)
@@ -2159,7 +2218,7 @@ mod goals {
         assert!(!plain.contains("goal-mark"));
         vm.goal().set(Some(Goal::Buses));
         let h = map_html(|| view! { <network_view::NetworkChecks vm=vm.clone()/> });
-        assert_eq!(count(&h, "goal-mark"), 1, "only the transit check bears on buses: {h}");
+        assert_eq!(count(&h, "goal-mark"), 1, "with no route known, only the transit check bears on buses: {h}");
         assert!(h.contains("Bears on your goal"), "{h}");
         vm.goal().set(None);
         let after = (vm.corridor_op(), matches!(vm.corridor_stage(), crate::map::vm::Stage::Idle), vm.selection().streets());
@@ -2563,6 +2622,10 @@ impl crate::map::vm::MapTransit for Timetable {
         self.none.then(|| self.i18n.tr("transit-none", &Args::new()))
     }
 
+    fn routes(&self) -> std::rc::Rc<Vec<crate::map::model::network::RouteRead>> {
+        Default::default()
+    }
+
     fn timetable(&self) -> bool {
         !self.none
     }
@@ -2618,6 +2681,10 @@ struct Buses {
 impl crate::map::vm::MapTransit for Buses {
     fn notice(&self) -> Option<String> {
         (!self.timetable).then(|| self.i18n.tr("transit-none", &Args::new()))
+    }
+
+    fn routes(&self) -> std::rc::Rc<Vec<crate::map::model::network::RouteRead>> {
+        Default::default()
     }
 
     fn timetable(&self) -> bool {
@@ -2701,6 +2768,10 @@ struct Unanswered;
 impl crate::map::vm::MapTransit for Unanswered {
     fn notice(&self) -> Option<String> {
         None
+    }
+
+    fn routes(&self) -> std::rc::Rc<Vec<crate::map::model::network::RouteRead>> {
+        Default::default()
     }
 
     fn timetable(&self) -> bool {

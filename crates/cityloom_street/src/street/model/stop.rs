@@ -441,7 +441,53 @@ impl Editor {
     }
 }
 
+/// One stop as a route looking over its stops needs it: where it is, and what the street's own rules say of it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StopReview {
+    pub side: Side,
+    pub name: Option<String>,
+    /// Where it runs, in millimetres from the anchored end, as `Stop`.
+    pub from_mm: i32,
+    pub to_mm: i32,
+    pub shelter: bool,
+    /// What `stop-length` says of it, when it breaks the rule.
+    pub short: Option<Said>,
+    /// What `stop-width` says of it, when it breaks the rule.
+    pub narrow: Option<Said>,
+    /// What `stop-lane` or `stop-kind` says of it where it has no boarding area to measure.
+    pub no_area: Option<Said>,
+}
+
+/// The rows of `stop_checks` a `StopReview` carries.
+const LANE_ROW: usize = 0;
+const KIND_ROW: usize = 1;
+const LENGTH_ROW: usize = 2;
+const WIDTH_ROW: usize = 3;
+
 impl Editor {
+    /// Every stop of the design with what the length and width rules say of it, from the failures the checks are made
+    /// of.
+    pub fn stop_reviews(&self) -> Vec<StopReview> {
+        let failures = self.stop_failures();
+        let said = |k: usize, rule: usize| failures.iter().find(|f| f.instance == k && f.rule == rule).map(|f| f.detail.clone());
+        self.states[self.cursor]
+            .content
+            .stops
+            .iter()
+            .enumerate()
+            .map(|(k, s)| StopReview {
+                side: s.side,
+                name: s.name.clone(),
+                from_mm: s.from_mm,
+                to_mm: s.to_mm(),
+                shelter: s.shelter,
+                short: said(k, LENGTH_ROW),
+                narrow: said(k, WIDTH_ROW),
+                no_area: said(k, LANE_ROW).or_else(|| said(k, KIND_ROW)),
+            })
+            .collect()
+    }
+
     /// The rows of the stops, after the curbside ones (only when the street has stops): one per rule, failing with
     /// the first stop that breaks it, which it names in `zone`.
     ///
@@ -479,7 +525,10 @@ impl Editor {
             let mut fail = |rule: usize, detail: Said| Failure::record(&mut out, k, rule, detail);
             self.judge_stop_ends(s, &mut fail);
             if s.length_mm < standards::stop_min_mm() {
-                fail(2, Said::new("check-detail-stop-length").with("length", Arg::Length(s.length_mm)).with("min", Arg::Length(standards::stop_min_mm())));
+                fail(
+                    LENGTH_ROW,
+                    Said::new("check-detail-stop-length").with("length", Arg::Length(s.length_mm)).with("min", Arg::Length(standards::stop_min_mm())),
+                );
             }
             for segs in content.sections_over(s.from_mm, s.to_mm(), length_mm) {
                 judge_stop_section(s, segs, driving, &mut fail);
@@ -525,11 +574,11 @@ fn by_kind(kind: StopKind, keys: [&'static str; 3]) -> &'static str {
 /// What a stop breaks on one section it overlaps.
 fn judge_stop_section(s: &Stop, segs: &[Segment], driving: Side, fail: &mut impl FnMut(usize, Said)) {
     let Some(lane) = bus_lane(segs, s.side, driving) else {
-        fail(0, Said::new("check-detail-stop-lane"));
+        fail(LANE_ROW, Said::new("check-detail-stop-lane"));
         return;
     };
     let Some(p) = platform(segs, lane, s.side, s.kind) else {
-        fail(1, Said::new(by_kind(s.kind, ["check-detail-stop-kind-curb", "check-detail-stop-kind-bulb", "check-detail-stop-kind-island"])));
+        fail(KIND_ROW, Said::new(by_kind(s.kind, ["check-detail-stop-kind-curb", "check-detail-stop-kind-bulb", "check-detail-stop-kind-island"])));
         return;
     };
     judge_stop_platform(s, &p, fail);
@@ -550,7 +599,7 @@ fn judge_stop_platform(s: &Stop, p: &Platform, fail: &mut impl FnMut(usize, Said
     let (boarding_mm, shelter_mm, island_bike_mm) = (figure_mm(Field::Boarding), figure_mm(Field::ShelterDepth), figure_mm(Field::IslandBike));
     if p.width_mm < boarding_mm {
         let key = by_kind(s.kind, ["check-detail-stop-width-curb", "check-detail-stop-width-bulb", "check-detail-stop-width-island"]);
-        fail(3, Said::new(key).with("have", Arg::Length(p.width_mm)).with("need", Arg::Length(boarding_mm)));
+        fail(WIDTH_ROW, Said::new(key).with("have", Arg::Length(p.width_mm)).with("need", Arg::Length(boarding_mm)));
     }
     if p.bike_crosses {
         fail(4, Said::new("check-detail-stop-bike-cross"));
@@ -1261,5 +1310,32 @@ mod tests {
         assert!(!c.ok);
         assert_eq!(c.detail.key, "check-detail-stop-junction-crossing");
         assert_eq!((mm(&c.detail, "gap"), mm(&c.detail, "need")), (Some(5_000), Some(7_000)));
+    }
+
+    #[test]
+    fn each_stop_is_reviewed_by_the_street_s_own_length_and_width_rules() {
+        let narrow = [("sidewalk", 1000, None), ("travel", 3300, Some(1)), ("bus", 3300, Some(0)), ("sidewalk", 1000, None)];
+        let mut e = with_stop(&narrow, StopKind::Curb);
+        e.add_stop(Side::Right, 40_000, 12_000, StopKind::Curb).unwrap();
+        e.set_stop_shelter(1, false).unwrap();
+        e.set_stop_shelter(0, true).unwrap();
+        let reviews = e.stop_reviews();
+        assert_eq!(
+            reviews.iter().map(|r| (r.side, r.from_mm, r.to_mm, r.shelter)).collect::<Vec<_>>(),
+            [(Side::Right, 10_000, 22_000, true), (Side::Right, 40_000, 52_000, false)]
+        );
+        assert!(reviews.iter().all(|r| r.short.is_none()), "{reviews:?}");
+        assert_eq!(reviews[0].narrow.as_ref().map(|s| s.key), Some("check-detail-stop-width-curb"));
+        assert_eq!(reviews[0].narrow, Some(check(&e, "stop-width").detail), "the finding is the street's own, not measured again");
+    }
+
+    #[test]
+    fn a_stop_shorter_than_the_profile_s_minimum_is_reviewed_as_short() {
+        let mut e = with_stop(&[("sidewalk", 3000, None), ("bus", 3300, Some(0)), ("sidewalk", 3000, None)], StopKind::Curb);
+        // an editor refuses to draw one, but a profile with a longer minimum leaves older stops under it
+        e.states[e.cursor].content.stops[0].length_mm = standards::stop_min_mm() - 1_000;
+        let short = e.stop_reviews()[0].short.clone();
+        assert_eq!(short.as_ref().map(|s| s.key), Some("check-detail-stop-length"));
+        assert_eq!(short, Some(check(&e, "stop-length").detail));
     }
 }
