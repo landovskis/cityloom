@@ -52,10 +52,10 @@ const FIGURE_H: f32 = 190.0;
 pub fn of_input(input: &ReportInput, version: &str, now_ms: u64, i18n: &I18n) -> ReportData {
     let v = &input.view;
     let by = |severity| input.network.findings.iter().filter(|f| f.severity == severity).count();
-    let (place_pages, left_out) = place_pages(input.city, v, input.region, &i18n, input.units);
+    let (place_pages, left_out) = place_pages(input.city, v, input.region, i18n, input.units);
     // The area rules follow the network checks on one page: a city with none declared would leave a page nearly empty.
     let network_and_areas =
-        [report_review::network_page(&input.network, &i18n, input.units), report_review::area_page(&input.areas, &i18n, input.units)].concat();
+        [report_review::network_page(&input.network, i18n, input.units), report_review::area_page(&input.areas, i18n, input.units)].concat();
     let facts = Facts {
         area: v.name.to_string(),
         streets: v.edges.len(),
@@ -65,7 +65,7 @@ pub fn of_input(input: &ReportInput, version: &str, now_ms: u64, i18n: &I18n) ->
         failing: v.failing,
         problems: by(Severity::Problem),
         notices: by(Severity::Notice),
-        standard: say_now(&i18n, input.units, &crate::standards::model::in_force()),
+        standard: say_now(i18n, input.units, &crate::standards::model::in_force()),
         profile_figures: crate::standards::model::set_apart(&crate::standards::model::Field::FORM),
         place_pages,
         left_out,
