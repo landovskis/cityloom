@@ -81,6 +81,9 @@ pub struct Claim {
     pub meets: Option<Meets>,
     /// Where the figures come from, said in a line under the claim (`source_line`); only a transit claim has one.
     pub source: Option<Said>,
+    /// The feeds a transit claim's figures were read from, each with its date; none for any other claim, nor for
+    /// routes of OpenStreetMap.
+    pub feeds: Vec<FeedDate>,
 }
 
 /// One claim the advocate chose, with a line of their own words (empty for none). The words are kept as typed.
@@ -190,7 +193,7 @@ pub(crate) fn judged_in(figures: &[Figure], key: ClaimKey, said: Said, rules: Ve
     let passing: Vec<(&'static str, bool)> = after.iter().map(|&(id, ok, _)| (id, ok)).collect();
     let overridden: Vec<&'static str> = after.iter().filter(|(id, ..)| rules.contains(id)).flat_map(|(_, _, f)| f.iter().copied()).collect();
     let meets = meets_in(figures, &rules, &passing, &overridden);
-    Claim { key, said, rules, meets, source: None }
+    Claim { key, said, rules, meets, source: None, feeds: Vec::new() }
 }
 
 /// The standard the claim resting on `rules` meets, read against `figures`: `after` holds each check of After by id
@@ -429,7 +432,7 @@ mod tests {
     use crate::shared::testing::{en, fr};
 
     fn claim(kind: ClaimKind, arm: Option<u32>) -> Claim {
-        Claim { key: ClaimKey { kind, arm }, said: Said::new("claim-test"), rules: Vec::new(), meets: None, source: None }
+        Claim { key: ClaimKey { kind, arm }, said: Said::new("claim-test"), rules: Vec::new(), meets: None, source: None, feeds: Vec::new() }
     }
 
     fn key(kind: ClaimKind) -> ClaimKey {

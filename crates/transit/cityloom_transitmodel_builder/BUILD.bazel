@@ -21,12 +21,8 @@ _CRATES = [
 _PROC_MACRO_CRATES = ["async-trait"]
 _DEV_CRATES = ["tracing-subscriber"]
 
-# The committed list of feeds, which `include_str!` reads while the library compiles.
-_COMPILE_DATA = ["transit_feeds.json"]
-
 cityloom_library(
     name = "lib",
-    compile_data = _COMPILE_DATA,
     crate_name = "cityloom_transitmodel_builder",
     hub = "crates",
     crates = _CRATES,
@@ -39,7 +35,6 @@ cityloom_library(
 
 cityloom_library(
     name = "server",
-    compile_data = _COMPILE_DATA,
     crate_name = "cityloom_transitmodel_builder",
     hub = "crates_server",
     crates = _CRATES,

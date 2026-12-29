@@ -466,7 +466,7 @@ fn a_junction_that_cannot_be_drawn_gets_a_text_page() {
     let plain = view.nodes.iter().position(|n| !n.junction).expect("a node that is no junction");
     view.nodes[plain].junction = true;
     view.nodes[plain].edited = true;
-    let (pages, left) = crate::reporting::vm::report::place_pages(&city, &view, 0, &vm.i18n(), vm.units());
+    let (pages, left, _) = crate::reporting::vm::report::place_pages(&city, &view, 0, &vm.i18n(), vm.units());
     assert_eq!(left, 0);
     let undrawn = pages.iter().find(|p| texts(p).join("\n").contains("could not be drawn")).expect("a text page");
     assert!(matches!(&undrawn[0], Block::Heading { .. }));
@@ -593,7 +593,7 @@ fn the_worst_street_page_and_junction_page_are_written_whole_in_fr_ca() {
     let city = CityStore::sample(storage.clone()).open();
     let mut view = city.view(0);
     view.edges.iter_mut().find(|e| e.uid == street).unwrap().zones = 3;
-    let (pages, _) = crate::reporting::vm::report::place_pages(&city, &view, 0, &vm.i18n(), vm.units());
+    let (pages, _, _) = crate::reporting::vm::report::place_pages(&city, &view, 0, &vm.i18n(), vm.units());
     assert_eq!(pages.len(), 2);
     let i18n = vm.i18n();
     let worst: Vec<Vec<Block>> = pages.into_iter().map(|p| with_worst_checks(p, &i18n)).collect();
@@ -616,7 +616,7 @@ fn more_than_forty_edited_places_give_forty_pages_and_a_note() {
     vm.reload();
     let city = CityStore::sample(storage.clone()).open();
     let view = city.view(0);
-    let (pages, left) = crate::reporting::vm::report::place_pages_up_to(2, &city, &view, 0, &vm.i18n(), vm.units());
+    let (pages, left, _) = crate::reporting::vm::report::place_pages_up_to(2, &city, &view, 0, &vm.i18n(), vm.units());
     assert_eq!((pages.len(), left), (2, view.edited - 2));
     let facts = crate::reporting::vm::report::Facts { places: 5, edited: 3, place_pages: pages, left_out: left, ..Default::default() };
     let data = crate::reporting::vm::report::build(&facts, "1.0.0", 0, &crate::shared::testing::i18n_for(Locale::En));
@@ -728,9 +728,144 @@ fn a_transit_claim_is_printed_from_the_figures_the_design_keeps_with_their_sourc
     assert!(items[1].starts_with("Speed limit") && items[1].ends_with(" — Slower"), "{items:?}");
     let city = CityStore::sample(storage.clone()).open();
     let fr = crate::shared::testing::i18n_for(Locale::FrCa);
-    let (french, _) = crate::reporting::vm::report::place_pages(&city, &city.view(0), 0, &fr, vm.units());
+    let (french, _, _) = crate::reporting::vm::report::place_pages(&city, &city.view(0), 0, &fr, vm.units());
     let items = list_items(&french[0]).expect("a list");
     assert!(items[0].ends_with(" (STM, horaire du 2026-12-21) — School side"), "{items:?}");
+}
+
+/// A bus lane on each of `streets`, its claim chosen from figures of `feed` as fetched on `date`.
+fn bus_lanes(vm: &Reported, storage: &Rc<MemoryStorage>, streets: &[(u32, &str, &str)]) {
+    use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
+    use crate::shared::place_facts::{FeedDate, PlaceRoute, StreetPlaceFacts, TransitCopy};
+    for &(street, feed, date) in streets {
+        let store = CityStore::sample(storage.clone());
+        let mut e = store.open().street_editor(street, 0).unwrap();
+        assert!(e.add(crate::shared::catalogue::kind_index("bus").unwrap(), 1) != 0);
+        assert!(store.write_street(street, e.snapshot()));
+        let route = PlaceRoute {
+            id: "24".into(),
+            reference: "24".into(),
+            agency: "STM".into(),
+            feed: Some(feed.into()),
+            forward: true,
+            backward: true,
+            hourly: Some(([600; 6], [600; 6])),
+        };
+        let sources = vec![FeedDate { feed: feed.into(), version: "v1".into(), date: date.into() }];
+        let facts = StreetPlaceFacts { sources, routes: vec![route], stops: Vec::new() };
+        let chosen = vec![Chosen { key: ClaimKey::of(ClaimKind::BusLane), note: String::new() }];
+        let choice = Choice { chosen, transit: Some(TransitCopy { street: Some(facts), junction: None }) };
+        assert!(CityStore::sample(storage.clone()).write_street_claims(street, None, Some(choice)));
+    }
+    vm.reload();
+}
+
+/// The paragraphs of the Sources pages about the transit feeds, whose heading is `heading`.
+fn feed_lines(vm: &Reported, heading: &str) -> Vec<String> {
+    let blocks: Vec<Block> = vm.report_data().pages.into_iter().flatten().collect();
+    let Some(at) = blocks.iter().position(|b| matches!(b, Block::Heading { level: 3, text } if text == heading)) else { return Vec::new() };
+    blocks[at + 1..]
+        .iter()
+        .map_while(|b| match b {
+            Block::Paragraph { text } if !text.starts_with("Every other rule") && !text.starts_with("Toutes les autres") => Some(text.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn two_streets(vm: &Reported) -> [u32; 2] {
+    let mut streets = vm.view().edges.iter().filter(|e| !e.freeway).map(|e| e.uid).collect::<Vec<_>>().into_iter();
+    [streets.next().unwrap(), streets.next().unwrap()]
+}
+
+const STM: &str = "f-f25d-socitdetransportdemontral";
+
+#[test]
+fn the_sources_pages_list_each_feed_a_printed_claim_rests_on_once_with_its_licence() {
+    let (vm, _, _, storage) = sample_in(Locale::En);
+    let [first, second] = two_streets(&vm);
+    bus_lanes(&vm, &storage, &[(first, STM, "2026-12-21"), (second, STM, "2026-12-21")]);
+    let feed = crate::shared::place_facts::feeds().into_iter().find(|f| f.id == STM).unwrap();
+    let lines = feed_lines(&vm, "Transit data");
+    assert_eq!(lines, [format!("{}, schedule of 2026-12-21. Licence: {} {}", feed.agency, feed.licence, feed.licence_url)]);
+}
+
+#[test]
+fn a_feed_the_design_keeps_but_no_printed_claim_uses_is_not_listed() {
+    use crate::shared::place_facts::{FeedDate, PlaceRoute};
+    let (vm, _, _, storage) = sample_in(Locale::En);
+    let [first, _] = two_streets(&vm);
+    bus_lanes(&vm, &storage, &[(first, STM, "2026-12-21")]);
+    let store = CityStore::sample(storage.clone());
+    let mut choice = store.open().street_claims(first, None).unwrap();
+    let facts = choice.transit.as_mut().unwrap().street.as_mut().unwrap();
+    // a route that runs neither way along the street: its feed is kept with the design, and no claim names it
+    facts.routes.push(PlaceRoute { id: "9".into(), reference: "9".into(), agency: "exo".into(), feed: Some("f-idle".into()), ..Default::default() });
+    facts.sources.push(FeedDate { feed: "f-idle".into(), version: "v1".into(), date: "2026-12-21".into() });
+    assert!(store.write_street_claims(first, None, Some(choice)));
+    vm.reload();
+    let lines = feed_lines(&vm, "Transit data");
+    assert!(lines.len() == 1 && !lines[0].starts_with("f-idle"), "{lines:?}");
+}
+
+#[test]
+fn a_french_report_says_in_french_what_is_not_the_name_of_a_licence() {
+    for (part, french) in [("RTC", "les conditions propres à l’agence"), ("Levis", "CC BY 4.0, usage non commercial seulement")] {
+        let (vm, _, _, storage) = sample_in(Locale::FrCa);
+        let [first, _] = two_streets(&vm);
+        let feed = crate::shared::place_facts::feeds()
+            .into_iter()
+            .find(|f| if part == "RTC" { f.licence.contains("own licence") } else { f.licence.contains("non-commercial") })
+            .unwrap();
+        bus_lanes(&vm, &storage, &[(first, &feed.id, "2026-12-21")]);
+        let lines = feed_lines(&vm, "Données de transport en commun");
+        assert!(lines[0].contains(&format!("Licence\u{a0}: {french} https://")) || lines[0].contains(&format!("Licence\u{a0}: {french} http://")), "{lines:?}");
+    }
+}
+
+#[test]
+fn a_feeds_fixed_wording_is_printed_and_in_french_the_line_is_french() {
+    let (vm, _, _, storage) = sample_in(Locale::FrCa);
+    let [first, _] = two_streets(&vm);
+    let feed = crate::shared::place_facts::feeds().into_iter().find(|f| f.credit.is_some()).unwrap();
+    bus_lanes(&vm, &storage, &[(first, &feed.id, "2026-12-21")]);
+    let lines = feed_lines(&vm, "Données de transport en commun");
+    assert!(lines[0].starts_with(&format!("{}, horaire du 2026-12-21. Licence\u{a0}: ", feed.agency)), "{lines:?}");
+    assert!(lines[0].ends_with(&feed.licence_url), "nothing runs on from the address: {lines:?}");
+    assert_eq!(lines[1..], [feed.credit.clone().unwrap()]);
+}
+
+#[test]
+fn a_feed_no_longer_in_the_list_is_still_named() {
+    let (vm, _, _, storage) = sample_in(Locale::En);
+    let [first, _] = two_streets(&vm);
+    bus_lanes(&vm, &storage, &[(first, "f-gone", "2026-12-21")]);
+    assert_eq!(feed_lines(&vm, "Transit data"), ["f-gone, schedule of 2026-12-21. Its licence is not in this version’s list of feeds."]);
+}
+
+#[test]
+fn figures_a_design_keeps_name_no_feed_where_no_transit_claim_is_chosen() {
+    use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
+    let (vm, _, _, storage) = sample_in(Locale::En);
+    let [first, _] = two_streets(&vm);
+    change_street(&storage, first);
+    bus_lanes(&vm, &storage, &[(first, STM, "2026-12-21")]);
+    let store = CityStore::sample(storage.clone());
+    let kept = store.open().street_claims(first, None).unwrap();
+    let speed = vec![Chosen { key: ClaimKey::of(ClaimKind::Speed), note: String::new() }];
+    assert!(store.write_street_claims(first, None, Some(Choice { chosen: speed, ..kept })));
+    vm.reload();
+    assert_eq!(list_items(&pages(&vm)[0]).map(Vec::len), Some(1));
+    assert_eq!(feed_lines(&vm, "Transit data"), Vec::<String>::new());
+}
+
+#[test]
+fn with_no_transit_claim_printed_the_sources_pages_name_no_feed() {
+    let (vm, _, _, storage) = sample_in(Locale::En);
+    let [first, _] = two_streets(&vm);
+    change_street(&storage, first);
+    vm.reload();
+    assert_eq!(feed_lines(&vm, "Transit data"), Vec::<String>::new());
 }
 
 #[test]
@@ -755,6 +890,7 @@ fn a_junctions_transit_claim_is_printed_for_the_streets_the_kept_figures_name() 
     assert_eq!(items.len(), 1, "{items:?}");
     assert!(items[0].starts_with("Queue jump"), "{items:?}");
     assert!(items[0].ends_with("route 24. (STM, schedule of 2026-12-21)"), "{items:?}");
+    assert_eq!(feed_lines(&vm, "Transit data"), ["f-a, schedule of 2026-12-21. Its licence is not in this version’s list of feeds."]);
 }
 
 #[test]
@@ -822,7 +958,7 @@ fn an_undrawable_junction_page_has_no_claims() {
     let n = view.nodes.iter_mut().find(|n| n.uid == node).unwrap();
     n.junction = true;
     n.edited = true;
-    let (pages, _) = crate::reporting::vm::report::place_pages(&city, &view, 0, &vm.i18n(), vm.units());
+    let (pages, _, _) = crate::reporting::vm::report::place_pages(&city, &view, 0, &vm.i18n(), vm.units());
     let page = pages.iter().find(|p| texts(p).join("\n").contains("could not be drawn")).expect("the undrawn junction's page");
     assert_eq!(list_items(page), None, "{page:?}");
 }
@@ -846,9 +982,9 @@ fn a_zoned_street_says_it_is_drawn_at_its_first_zone() {
     let city = CityStore::sample(storage.clone()).open();
     let mut view = city.view(0);
     view.edges.iter_mut().find(|e| e.uid == street).unwrap().zones = 3;
-    let (pages, _) = crate::reporting::vm::report::place_pages(&city, &view, 0, &vm.i18n(), vm.units());
+    let (pages, _, _) = crate::reporting::vm::report::place_pages(&city, &view, 0, &vm.i18n(), vm.units());
     assert!(texts(&pages[0]).join("\n").contains("drawn at its first zone"));
-    let (pages, _) = crate::reporting::vm::report::place_pages(&city, &city.view(0), 0, &vm.i18n(), vm.units());
+    let (pages, _, _) = crate::reporting::vm::report::place_pages(&city, &city.view(0), 0, &vm.i18n(), vm.units());
     assert!(!texts(&pages[0]).join("\n").contains("first zone"));
 }
 
@@ -862,7 +998,7 @@ fn a_long_street_name_is_kept_whole_in_the_heading() {
     let long = "Avenue du Très Long Nom de Rue Qui Continue Encore et Encore Jusqu’à Dépasser La Largeur De La Page";
     view.edges.iter_mut().find(|e| e.uid == street).unwrap().called =
         crate::shared::said::Said::new("city-name").with("name", crate::shared::said::Arg::Text(long.to_string()));
-    let (pages, _) = crate::reporting::vm::report::place_pages(&city, &view, 0, &vm.i18n(), vm.units());
+    let (pages, _, _) = crate::reporting::vm::report::place_pages(&city, &view, 0, &vm.i18n(), vm.units());
     assert!(matches!(&pages[0][0], Block::Heading { text, .. } if text.contains(long)), "{:?}", pages[0][0]);
 }
 

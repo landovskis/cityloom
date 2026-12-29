@@ -2,6 +2,8 @@
 //! view-model gathers the `Facts` from the city and the network checks, and `build` words them. The writer of the
 //! PDF is another module (`cityloom_report_pdf`) behind the `PdfWriter` port.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use cityloom_report::{Block, Captioned, ReportData};
 
 use crate::city::model::{City, CityView, street_note};
@@ -11,6 +13,7 @@ use crate::reporting::review as report_review;
 use crate::shared::catalogue::{Mode, class_key, mode_key};
 use crate::shared::claims::{Choice, Claim, listed, shown, with_meets};
 use crate::shared::i18n::{Args, I18n};
+use crate::shared::place_facts::{Feed, feeds};
 use crate::shared::said::say_now;
 use crate::shared::sources::Note;
 use crate::shared::units::Units;
@@ -29,6 +32,8 @@ pub struct Facts {
     pub notices: usize,
     /// The pages of the changed places (`place_pages`), after the summary.
     pub place_pages: Vec<Vec<Block>>,
+    /// The transit feeds the printed claims rest on (`place_pages`), for the Sources pages.
+    pub feeds: Feeds,
     /// How many changed places `place_pages` left out, said at the end of the summary.
     pub left_out: usize,
     /// The network effects and the area rules (`report_review`), after the changed places.
@@ -39,6 +44,9 @@ pub struct Facts {
     /// (`standards::model::set_apart`), so the Sources pages say which rules it set.
     pub profile_figures: Vec<&'static str>,
 }
+
+/// Transit feeds by id, each with the dates of the schedules read from it.
+pub type Feeds = BTreeMap<String, BTreeSet<String>>;
 
 /// The most changed places that get a page: a report stays a size a person reads.
 pub const MAX_PLACES: usize = 40;
@@ -52,7 +60,7 @@ const FIGURE_H: f32 = 190.0;
 pub fn of_input(input: &ReportInput, version: &str, now_ms: u64, i18n: &I18n) -> ReportData {
     let v = &input.view;
     let by = |severity| input.network.findings.iter().filter(|f| f.severity == severity).count();
-    let (place_pages, left_out) = place_pages(input.city, v, input.region, i18n, input.units);
+    let (place_pages, left_out, feeds) = place_pages(input.city, v, input.region, i18n, input.units);
     // The area rules follow the network checks on one page: a city with none declared would leave a page nearly empty.
     let network_and_areas =
         [report_review::network_page(&input.network, i18n, input.units), report_review::area_page(&input.areas, i18n, input.units)].concat();
@@ -68,6 +76,7 @@ pub fn of_input(input: &ReportInput, version: &str, now_ms: u64, i18n: &I18n) ->
         standard: say_now(i18n, input.units, &crate::standards::model::in_force()),
         profile_figures: crate::standards::model::set_apart(&crate::standards::model::Field::FORM),
         place_pages,
+        feeds,
         left_out,
         review_pages: vec![network_and_areas],
     };
@@ -97,7 +106,7 @@ pub fn build(facts: &Facts, version: &str, when_ms: u64, i18n: &I18n) -> ReportD
                 vec![cover, summary(facts, i18n)],
                 facts.place_pages.clone(),
                 facts.review_pages.clone(),
-                sources(i18n, &facts.profile_figures),
+                sources(i18n, &facts.profile_figures, &facts.feeds),
                 vec![report_review::appendix(i18n)],
             ]
             .concat()
@@ -200,7 +209,7 @@ fn rule_group(name: String, n: Note, i18n: &I18n) -> Vec<Block> {
 /// words of each rule, on as many pages as they need. Read from the registry the pages read (`note_now`), so the
 /// report cannot cite what a page does not. `profile_figures` are the figures the profile in force sets: a rule that
 /// reads one says the profile set it, as its note on the page does.
-fn sources(i18n: &I18n, profile_figures: &[&'static str]) -> Vec<Vec<Block>> {
+fn sources(i18n: &I18n, profile_figures: &[&'static str], feeds: &Feeds) -> Vec<Vec<Block>> {
     let say = |key: &str| i18n.tr_now(key, &Args::new());
     let units = crate::shared::units::Units::Metres;
     let groups = crate::shared::sources::cited()
@@ -209,6 +218,7 @@ fn sources(i18n: &I18n, profile_figures: &[&'static str]) -> Vec<Vec<Block>> {
             let n = crate::shared::sources::note_now(rule, &overridden, i18n, units);
             rule_group(say(label), n, i18n)
         })
+        .chain((!feeds.is_empty()).then(|| feed_group(i18n, feeds)))
         .collect();
     let first = vec![Block::Heading { level: 2, text: say("report-sources") }, Block::Paragraph { text: say("report-sources-intro") }];
     paginate(
@@ -217,6 +227,40 @@ fn sources(i18n: &I18n, profile_figures: &[&'static str]) -> Vec<Vec<Block>> {
         groups,
         Block::Paragraph { text: say("report-sources-placeholders") },
     )
+}
+
+/// The transit feeds the report's claims rest on: each with its agency, the dates of the schedules read, its licence
+/// and, where the agency fixes it, its own wording.
+fn feed_group(i18n: &I18n, used: &Feeds) -> Vec<Block> {
+    let listed = feeds();
+    let mut group = vec![Block::Heading { level: 3, text: i18n.tr_now("report-feeds", &Args::new()) }];
+    group.extend(used.iter().flat_map(|(id, dates)| {
+        let dates = dates.iter().map(String::as_str).collect::<Vec<_>>().join(", ");
+        let feed = listed.iter().find(|f| f.id == *id);
+        let text = match feed {
+            Some(feed) => {
+                let args = Args::new().str("agency", feed.agency.clone()).str("date", dates);
+                let args = args.str("licence", licence_words(feed, i18n)).str("url", feed.licence_url.clone());
+                i18n.tr_now("report-feed", &args)
+            }
+            None => i18n.tr_now("report-feed-unlisted", &Args::new().str("feed", id.clone()).str("date", dates)),
+        };
+        // the agency's own wording stands alone, so that it does not read as part of the licence's address
+        let credit = feed.and_then(|f| f.credit.clone());
+        std::iter::once(text).chain(credit).map(|text| Block::Paragraph { text })
+    }));
+    group
+}
+
+/// A feed's licence as the report says it: words of the report's language for the agencies' own terms and the licence
+/// with a limit, else the licence as it is written, which is right for the name of a licence.
+fn licence_words(feed: &Feed, i18n: &I18n) -> String {
+    let key = match feed.licence.as_str() {
+        "CC BY 4.0, non-commercial use only" => "report-licence-non-commercial",
+        "RTC’s own licence" | "STL’s own terms" | "STO’s own terms" | "Transcollines’ own terms" => "report-licence-own",
+        name => return name.to_string(),
+    };
+    i18n.tr_now(key, &Args::new())
 }
 
 fn summary(facts: &Facts, i18n: &I18n) -> Vec<Block> {
@@ -254,28 +298,40 @@ fn summary(facts: &Facts, i18n: &I18n) -> Vec<Block> {
 
 /// One page for each changed place, in the order of the Changes list (junctions, then streets), at most `MAX_PLACES`.
 /// Returns the pages and how many changed places there were beyond them. Only the changed places' editors are read.
-pub fn place_pages(city: &City, view: &CityView, region: usize, i18n: &I18n, units: Units) -> (Vec<Vec<Block>>, usize) {
+pub fn place_pages(city: &City, view: &CityView, region: usize, i18n: &I18n, units: Units) -> (Vec<Vec<Block>>, usize, Feeds) {
     place_pages_up_to(MAX_PLACES, city, view, region, i18n, units)
 }
 
 /// `place_pages` with the cap given, so a test need not make 41 changes.
-pub fn place_pages_up_to(max: usize, city: &City, view: &CityView, region: usize, i18n: &I18n, units: Units) -> (Vec<Vec<Block>>, usize) {
+pub fn place_pages_up_to(max: usize, city: &City, view: &CityView, region: usize, i18n: &I18n, units: Units) -> (Vec<Vec<Block>>, usize, Feeds) {
     let mut junctions: Vec<_> = view.nodes.iter().filter(|n| n.junction && n.edited).collect();
     junctions.sort_by_key(|n| n.number);
     let streets = view.edges.iter().filter(|e| e.edited);
     let mut pages = Vec::new();
+    let mut used = Feeds::new();
     let total = junctions.len() + streets.clone().count();
+    let of = Places { city, region, i18n, units };
     for n in junctions.into_iter().take(max) {
-        pages.push(junction_page(city, n.uid, &say_now(i18n, units, &n.name), &n.failing, region, i18n, units));
+        pages.push(junction_page(&of, n.uid, &say_now(i18n, units, &n.name), &n.failing, &mut used));
     }
     for e in streets.take(max.saturating_sub(pages.len())) {
         let name = say_now(i18n, units, &street_note(e.called.clone(), e.ends.clone()));
-        pages.push(street_page(city, e.uid, e.zones, name, region, i18n, units));
+        pages.push(street_page(&of, e.uid, e.zones, name, &mut used));
     }
-    (pages, total.saturating_sub(max))
+    (pages, total.saturating_sub(max), used)
 }
 
-fn street_page(city: &City, uid: u32, zones: usize, name: String, region: usize, i18n: &I18n, units: Units) -> Vec<Block> {
+/// What every place's page is read from and worded with.
+#[derive(Clone, Copy)]
+struct Places<'a> {
+    city: &'a City,
+    region: usize,
+    i18n: &'a I18n,
+    units: Units,
+}
+
+fn street_page(of: &Places, uid: u32, zones: usize, name: String, used: &mut Feeds) -> Vec<Block> {
+    let Places { city, region, i18n, units } = *of;
     let tr = |key: &str, args: &Args| i18n.tr_now(key, args);
     let mut page = vec![Block::Heading { level: 2, text: name }];
     let (Some(before), Some(after)) = (city.street_editor_today(uid, region), city.street_editor(uid, region)) else {
@@ -292,7 +348,7 @@ fn street_page(city: &City, uid: u32, zones: usize, name: String, region: usize,
     let choice = city.street_claims(uid, None);
     let kept = choice.as_ref().and_then(|c| c.transit.as_ref()?.street.as_ref());
     let claims = crate::street::model::claims::claims(&before, &before_street, &after, &after_street, kept);
-    page.extend(claims_block(&claims, choice.as_ref(), i18n, units));
+    page.extend(claims_block(&claims, choice.as_ref(), used, i18n, units));
     let length = |mm: i32| units.length_fine_in(mm, locale);
     let mut lines = Vec::new();
     let widths = Args::new().str("before", length(before.total_mm)).str("after", length(after.total_mm));
@@ -341,7 +397,8 @@ fn street_page(city: &City, uid: u32, zones: usize, name: String, region: usize,
     page
 }
 
-fn junction_page(city: &City, uid: u32, name: &str, failing: &[crate::shared::said::Said], region: usize, i18n: &I18n, units: Units) -> Vec<Block> {
+fn junction_page(of: &Places, uid: u32, name: &str, failing: &[crate::shared::said::Said], used: &mut Feeds) -> Vec<Block> {
+    let Places { city, region, i18n, units } = *of;
     let tr = |key: &str, args: &Args| i18n.tr_now(key, args);
     let mut page = vec![Block::Heading { level: 2, text: name.to_string() }];
     let (Some(before), Some(after)) = (city.junction_editor_today(uid, region), city.junction_editor(uid, region)) else {
@@ -358,7 +415,7 @@ fn junction_page(city: &City, uid: u32, name: &str, failing: &[crate::shared::sa
     // the kept figures name the streets the buses arrive by with their keys
     let arm_keys = after.arms.iter().filter_map(|a| Some((a.uid, city.street_key(a.edge)?))).collect();
     let claims = crate::junction::model::claims::claims(&before, &after, kept, &arm_keys);
-    page.extend(claims_block(&claims, choice.as_ref(), i18n, units));
+    page.extend(claims_block(&claims, choice.as_ref(), used, i18n, units));
     let control = |v: &crate::junction::model::read_model::JView| tr(crate::junction::model::control_key(v.control_index), &Args::new());
     let key = if before.control_index == after.control_index { "report-place-control-same" } else { "report-place-control" };
     page.push(Block::Paragraph { text: tr(key, &Args::new().str("before", control(&before)).str("after", control(&after))) });
@@ -376,9 +433,13 @@ fn junction_page(city: &City, uid: u32, name: &str, failing: &[crate::shared::sa
 }
 
 /// The headline claims chosen for the place's baseline, in the advocate's order with their words (the first few when
-/// none was ever chosen); nothing when none is chosen or holds.
-fn claims_block(claims: &[Claim], choice: Option<&Choice>, i18n: &I18n, units: Units) -> Option<Block> {
+/// none was ever chosen); nothing when none is chosen or holds. The feeds the listed claims were made from are put in
+/// `used`.
+fn claims_block(claims: &[Claim], choice: Option<&Choice>, used: &mut Feeds, i18n: &I18n, units: Units) -> Option<Block> {
     let chosen = shown(claims, choice).chosen;
+    for source in chosen.iter().flat_map(|(claim, _)| &claim.feeds) {
+        used.entry(source.feed.clone()).or_default().insert(source.date.clone());
+    }
     (!chosen.is_empty()).then(|| Block::List { items: chosen.iter().map(|(claim, note)| claim_item(claim, note, i18n, units)).collect() })
 }
 
@@ -541,7 +602,7 @@ mod tests {
             Verification { source: "mtq-t1-c8", place: Place::Section("8.10.2"), value: Value::Length(2_000), checked: Day { year: 2026, month: 12, day: 1 } };
         let figures: Vec<Figure> = FIGURES.iter().map(|f| Figure { verified: ids.contains(&f.id).then_some(checked), ..*f }).collect();
         let said = Said::new("claim-text").with("text", crate::shared::said::Arg::Text("Crossing: 11.4 m before, 9.0 m after.".into()));
-        let mut claim = Claim { key: ClaimKey::of(ClaimKind::Crossing), said, rules: vec!["crossing"], meets: None, source: None };
+        let mut claim = Claim { key: ClaimKey::of(ClaimKind::Crossing), said, rules: vec!["crossing"], meets: None, source: None, feeds: Vec::new() };
         let en = crate::shared::testing::i18n_for(Locale::En);
         assert_eq!(claim_item(&claim, "", &en, Units::Metres), "Crossing: 11.4 m before, 9.0 m after.");
         assert_eq!(claim_item(&claim, "  Shorter  ", &en, Units::Metres), "Crossing: 11.4 m before, 9.0 m after. — Shorter");
@@ -608,7 +669,7 @@ mod tests {
     fn the_real_sources_pages_fit_their_budget_in_both_languages_and_name_every_cited_rule() {
         for locale in [Locale::En, Locale::FrCa] {
             let i18n = crate::shared::testing::i18n_for(locale);
-            let pages = sources(&i18n, &[]);
+            let pages = sources(&i18n, &[], &Default::default());
             for page in &pages {
                 assert!(page.iter().map(lines_of).sum::<usize>() <= PAGE_LINES, "a Sources page is over the budget in {locale:?}: {page:?}");
             }
@@ -703,6 +764,30 @@ mod tests {
             let first_rule = page.iter().find(|b| matches!(b, Block::Heading { level: 3, .. }));
             let has_text = page.iter().any(|b| matches!(b, Block::Paragraph { text } if text.contains("source-")));
             assert!(!has_text || first_rule.is_some(), "a page of sources does not say whose: {page:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod licence_tests {
+    use super::*;
+
+    #[test]
+    fn a_licence_nothing_here_words_is_printed_as_it_is_written() {
+        let mut feed = feeds().remove(0);
+        let i18n = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa);
+        for name in ["CC0 1.0", "CC BY 4.0, share alike"] {
+            feed.licence = name.to_string();
+            assert_eq!(licence_words(&feed, &i18n), name);
+        }
+    }
+
+    #[test]
+    fn a_french_report_words_every_listed_licence_that_is_not_a_name() {
+        let i18n = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa);
+        for feed in feeds() {
+            let printed = licence_words(&feed, &i18n);
+            assert!(printed != feed.licence || ["CC BY 4.0", "ODbL 1.0"].contains(&printed.as_str()), "{}: {printed}", feed.id);
         }
     }
 }
