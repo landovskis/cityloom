@@ -171,6 +171,17 @@ fn assert_lines_inside(doc: &Document, size: f32) -> usize {
 }
 
 #[test]
+fn a_heading_at_the_foot_of_a_page_moves_to_the_next() {
+    // every height a page can be filled to, so that some leave less room than a heading needs
+    for lines in 30..80 {
+        let items = (0..lines).map(|i| format!("stop {i}")).collect();
+        let page = vec![Block::List { items }, heading("Stops of route 24"), Block::List { items: vec!["Laurier".into()] }];
+        let written = write_pdf(&data(vec![page]), REGULAR, BOLD);
+        assert!(written.is_ok(), "{lines} lines before the heading: {written:?}");
+    }
+}
+
+#[test]
 fn it_wraps_a_long_paragraph_inside_the_margins() {
     let long = "mot ".repeat(100);
     let doc = load(&data(vec![vec![para(long.trim())]]));

@@ -646,6 +646,34 @@ fieldset.choice-switch {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
 }
+/* The routes of a route check: set apart and inset as the findings under them are; a route's stops are folded. */
+.net-routes li {
+  padding: 10px 8px;
+  border-top: 1px solid var(--rule);
+}
+.net-routes li:first-child {
+  border-top: 0;
+}
+/* a route's whole line is the fold's label: it stays beside the arrow, plain as an unfolded one, and the list draws
+   the one rule between routes */
+.net-routes .fold {
+  border: 0;
+}
+.net-routes .fold__summary {
+  flex-wrap: nowrap;
+}
+.net-routes .fold__label {
+  min-width: 0;
+  font-weight: 400;
+}
+.net-routes .net-stops {
+  padding-left: 20px;
+  list-style: decimal;
+}
+.net-routes .net-stops li {
+  padding: 4px 0;
+  border-top: 0;
+}
 .checks svg {
   width: 18px;
   height: 18px;

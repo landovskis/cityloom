@@ -432,12 +432,20 @@ fn presentation_panel(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18
     std::rc::Rc::new(PanelOnMap(presentation::mount_panel(ports, i18n, store, copied)))
 }
 
-/// The transit facts as the map reaches them.
+/// The transit facts as the map reaches them, with what puts them on the city's streets.
 struct TransitOnMap {
     facts: transit::TransitVm,
     /// The roads the city's street numbers stand for.
     ids: city::ids::PlaceIds,
+    /// The roads kept for the area, its frame and the street each road became: what the route checks read.
+    network: cityloom_streetsmodel::Network,
+    frame: cityloom_streetsmodel::Frame,
+    streets: std::collections::BTreeMap<cityloom_streetsmodel::RoadId, (u32, i32)>,
+    /// The routes last made, with the revision of the facts they were made from: every network check asks for them.
+    routes: std::cell::RefCell<Option<(u32, Routes)>>,
 }
+
+type Routes = std::rc::Rc<Vec<map::model::network::RouteRead>>;
 
 impl map::MapTransit for TransitOnMap {
     fn notice(&self) -> Option<String> {
@@ -470,6 +478,53 @@ impl map::MapTransit for TransitOnMap {
         }
         Some(map::model::transit::MapStreet { routes, openstreetmap })
     }
+
+    fn routes(&self) -> Routes {
+        let revision = self.facts.revision();
+        if let Some((made_at, routes)) = &*self.routes.borrow()
+            && *made_at == revision
+        {
+            return routes.clone();
+        }
+        let (street, junction) = (|road| self.facts.street(road).map(road_transit), |node| passages(self.facts.junction(node)));
+        let routes = std::rc::Rc::new(map::model::transit_routes::routes(&self.network, &self.frame, &self.streets, street, junction));
+        *self.routes.borrow_mut() = Some((revision, routes.clone()));
+        routes
+    }
+}
+
+/// What the route checks read of one road's facts.
+fn road_transit(street: transit::model::StreetTransit) -> map::model::transit_routes::RoadTransit {
+    use map::model::transit_routes::{RoadRoute, RoadStop, RoadTransit};
+    RoadTransit {
+        routes: street
+            .routes
+            .into_iter()
+            .map(|r| RoadRoute {
+                feed: r.source.map(|s| s.feed),
+                id: r.id,
+                reference: r.reference,
+                name: r.name,
+                agency: r.agency,
+                forward: r.forward,
+                backward: r.backward,
+            })
+            .collect(),
+        stops: street
+            .stops
+            .into_iter()
+            .map(|s| RoadStop { feed: s.source.feed, name: s.name, forward: s.forward, lon: s.lon, lat: s.lat, routes: s.routes })
+            .collect(),
+    }
+}
+
+/// The ways the facts say routes take through a junction.
+fn passages(junction: Option<transit::model::JunctionTransit>) -> Vec<map::model::transit_routes::Passage> {
+    junction
+        .into_iter()
+        .flat_map(|j| j.routes)
+        .map(|r| map::model::transit_routes::Passage { feed: r.source.map(|s| s.feed), id: r.id, from: r.from, to: r.to })
+        .collect()
 }
 
 /// How far past an area's box a tile is still asked for: a road belongs to the tile holding its midpoint, and the
@@ -484,9 +539,11 @@ fn transit_notice(
     made: impl FnOnce(std::rc::Rc<dyn map::MapTransit>) + 'static,
 ) {
     let store = city::store::CityStore::for_area(ports.storage.clone(), area.clone());
+    let frame = area.bounds().frame();
     transit_facts(ports, i18n, area, move |facts| {
-        let ids = city::ids::place_ids(&store.network().unwrap_or_default());
-        made(std::rc::Rc::new(TransitOnMap { facts, ids }));
+        let network = store.network().unwrap_or_default();
+        let (ids, streets) = (city::ids::place_ids(&network), city::import::road_streets(&network));
+        made(std::rc::Rc::new(TransitOnMap { facts, ids, network, frame, streets, routes: Default::default() }));
     });
 }
 
@@ -909,7 +966,7 @@ mod tests {
     #[test]
     fn each_plugin_declares_its_page() {
         let held: Vec<_> = PLUGINS.iter().map(|p| (p.id, p.page.file, p.page.map)).collect();
-        let transit = MapTools { goals: &["buses"], checks: &["transit"], title: "transit-page-title" };
+        let transit = MapTools { goals: &["buses"], checks: &["transit", "routes", "route-stops"], title: "transit-page-title" };
         let cycling = MapTools { goals: &[], checks: &["cycling"], title: "cycling-page-title" };
         assert_eq!(
             held,
@@ -1088,6 +1145,34 @@ mod tests {
                 assert!((1..=4).contains(&asked.len()), "{north} {east}: {asked:?}");
             }
         }
+    }
+
+    #[test]
+    fn the_map_is_handed_the_routes_of_the_facts_on_the_roads_of_its_area() {
+        let mut t = testville_in_p1("/map.html?project=p1");
+        let fetcher = std::rc::Rc::new(shared::ports::FakeFetcher::default());
+        t.ports.fetcher = fetcher.clone();
+        t.ports.storage = shared::scoped::in_project(t.ports.clone(), "p1").storage;
+        let area = panel_city(&t.ports).area().clone();
+        let network = city::store::CityStore::for_area(t.ports.storage.clone(), area.clone()).network().expect("kept for p1");
+        let frame = area.bounds().frame();
+        let road = &network.roads[0];
+        let line: Vec<[f64; 2]> = road.points.iter().map(|p| frame.lon_lat(p.x_m(), p.y_m())).collect();
+        let route =
+            serde_json::json!({ "source": 0, "id": "r24", "short_name": "24", "long_name": "Sherbrooke", "agency": "STM", "forward": [[1, 1, 1, 1, 1, 1]] });
+        let facts = serde_json::json!({
+            "sources": [{ "feed": "f", "version": "v", "fetched": "2026-04-01", "agencies": [], "seasons": [] }],
+            "streets": [{ "ways": [1], "line": line, "routes": [route] }],
+        });
+        let handed = handed_notice(&t, area.clone());
+        fetcher.answer(Ok(shared::tiles::testing::covering(area.lat, area.lon, None, "A road").0));
+        let map = handed.borrow().clone().expect("handed to the map");
+        assert!(map.routes().is_empty(), "nothing is known before an answer");
+        t.transit.answer(Ok(serde_json::json!({ "stamp": "s", "facts": facts }).to_string().into_bytes()));
+        let routes = map.routes();
+        assert_eq!(routes.iter().map(|r| (r.name.as_str(), r.agency.as_str(), r.runs.len())).collect::<Vec<_>>(), [("24", "STM", 1)], "{routes:?}");
+        // every check asks for them: they are made once for each version of the facts
+        assert!(std::rc::Rc::ptr_eq(&routes, &map.routes()));
     }
 
     #[test]

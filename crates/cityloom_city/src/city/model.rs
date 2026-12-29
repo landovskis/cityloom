@@ -19,7 +19,7 @@ mod neighbours;
 mod network_read;
 #[cfg(any(test, feature = "testing"))]
 pub use fixtures::NAME;
-pub use network_read::{ArmRead, EndRead, NetworkRead, NodeRead, StreetRead};
+pub use network_read::{ArmRead, BusWays, EndRead, NetworkRead, NodeRead, StopRead, StreetRead};
 
 use super::edits::{ArmStreet, Edits, Ids, JunctionRecord, SAME_WAY_DEG, StreetRecord, assign, degrees_apart, is_stale_record};
 use super::scenario::{Scenario, Scenarios};
@@ -429,6 +429,11 @@ impl Layout {
             let (a, b) = (&self.nodes[e.a], &self.nodes[e.b]);
             vec![(a.x_mm, a.y_mm), (b.x_mm, b.y_mm)]
         })
+    }
+
+    /// How long street `edge` is as laid out, in millimetres.
+    pub(super) fn street_length_mm(&self, edge: usize) -> i32 {
+        path_mm(&self.shape_of(edge)).round() as i32
     }
 
     /// Where street `edge` lies as loaded, for its zones: its length along the centreline and the end they are
@@ -1676,18 +1681,8 @@ fn zone_breaks(street: &Street, frame: Option<ZoneFrame>) -> Vec<i32> {
 /// The street's pieces as they are at `time_min`, stretch by stretch from node `a`, each zone's own between the
 /// boundaries drawn (`breaks_mm`, see `zone_breaks`). With none drawn, the first zone's cover the whole length.
 fn piece_stretches(street: &Street, breaks_mm: &[i32], length_mm: i32, row_mm: i32, time_min: i32) -> Vec<PieceStretch> {
-    // the sections of the zones drawn, in their order from node `a`
-    let mut sections = street.sections();
-    sections.truncate(breaks_mm.len() + 1);
-    if !breaks_mm.is_empty() && street.from_end == ZoneEnd::Last {
-        sections.reverse();
-    }
-    let starts = std::iter::once(0).chain(breaks_mm.iter().copied());
-    let ends = breaks_mm.iter().copied().chain(std::iter::once(length_mm));
-    starts
-        .zip(ends)
-        .zip(sections)
-        .map(|((from_mm, to_mm), section)| {
+    drawn_stretches(street, breaks_mm, length_mm)
+        .map(|(from_mm, to_mm, section)| {
             let mut left = -row_mm / 2;
             let pieces = section
                 .iter()
@@ -1702,23 +1697,36 @@ fn piece_stretches(street: &Street, breaks_mm: &[i32], length_mm: i32, row_mm: i
         .collect()
 }
 
-/// The curbside uses and stops of the street laid on the road, or `None` where the programme cannot be placed: gated
-/// as `zone_bands` is (and as the street page decides "elsewhere"), by a frame at the same end and a drawn length
-/// within `LENGTH_TOLERANCE_MM` of the road's.
+/// The sections of the zones drawn on a road of `length_mm`, in their order from node `a`, each with where it runs.
+fn drawn_stretches<'a>(street: &'a Street, breaks_mm: &[i32], length_mm: i32) -> impl Iterator<Item = (i32, i32, &'a [crate::street::model::Segment])> {
+    let mut sections = street.sections();
+    sections.truncate(breaks_mm.len() + 1);
+    if !breaks_mm.is_empty() && street.from_end == ZoneEnd::Last {
+        sections.reverse();
+    }
+    let starts: Vec<i32> = std::iter::once(0).chain(breaks_mm.iter().copied()).collect();
+    let ends: Vec<i32> = breaks_mm.iter().copied().chain(std::iter::once(length_mm)).collect();
+    starts.into_iter().zip(ends).zip(sections).map(|((from_mm, to_mm), section)| (from_mm, to_mm, section))
+}
+
+/// The road's frame where the street's programme can be placed on it, as the street page decides "elsewhere"
+/// (`Editor::elsewhere`): a frame at the end the zoning is anchored at, and a drawn length within
+/// `LENGTH_TOLERANCE_MM` of the road's.
+fn fitting_frame(street: &Street, frame: Option<ZoneFrame>) -> Option<ZoneFrame> {
+    frame.filter(|f| f.from_end == street.from_end && street.length_mm.is_none_or(|drawn| (drawn - f.length_mm).abs() <= LENGTH_TOLERANCE_MM))
+}
+
+/// The curbside uses and stops of the street laid on the road, or `None` where the programme cannot be placed.
 fn map_uses(street: &Street, frame: Option<ZoneFrame>) -> Option<MapUses> {
-    let frame = frame.filter(|f| f.from_end == street.from_end && street.length_mm.is_none_or(|drawn| (drawn - f.length_mm).abs() <= LENGTH_TOLERANCE_MM))?;
-    Some(street.map_uses(frame))
+    Some(street.map_uses(fitting_frame(street, frame)?))
 }
 
 /// The bands of the transitions at the street's zone boundaries, from node `a` (see `EdgeView::zone_bands_mm`): the
 /// transition of each boundary drawn in `zone_breaks`, as long as `street::model::transition` says, on its host
 /// zone's side of the boundary and cut at the host zone's other end (or the road's end). Ordered by boundary.
 fn zone_bands(street: &Street, frame: Option<ZoneFrame>) -> Vec<(usize, i32, i32)> {
-    // As the street page decides "elsewhere" (`Editor::elsewhere`): a zoning drawn on a road of another length, by
-    // more than a metre, or anchored at the other end has no transition, so no band.
-    let Some(frame) =
-        frame.filter(|f| f.from_end == street.from_end && street.length_mm.is_none_or(|drawn| (drawn - f.length_mm).abs() <= LENGTH_TOLERANCE_MM))
-    else {
+    // a zoning that cannot be placed on this road has no transition, so no band
+    let Some(frame) = fitting_frame(street, frame) else {
         return Vec::new();
     };
     let sections = street.sections();

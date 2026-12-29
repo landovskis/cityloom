@@ -24,7 +24,9 @@ use crate::city::projection::Projection;
 use crate::city::store::CityStore;
 use crate::map::model::corridor::{self, Op, Outcome, Plan, Report};
 use crate::map::model::editable;
-use crate::map::model::network::{self, Check, NetworkFinding, NetworkReport, Place, PlaceKind, Severity};
+use crate::map::model::network::{
+    self, Check, LineStop, NetworkFinding, NetworkReport, Place, PlaceKind, RouteCoverage, RouteRead, RouteStops, Severity, StopTally,
+};
 use crate::map::model::tools::Tools;
 use crate::map::model::transit::MapStreet;
 use crate::map::vm::areas::AreasVm;
@@ -158,6 +160,23 @@ fn zones(n: usize) -> Arg {
 /// What a city's place says, in the language of the page.
 fn all_said(i18n: &I18n, units: Units, said: &[Said]) -> Vec<String> {
     said.iter().map(|s| said::say(i18n, units, s)).collect()
+}
+
+/// A stop's name, the CityLoom stop it is matched to, and what that one lacks: what is missing first, then the
+/// sentences about its boarding area. `tr` and `say` are the watching ones on screen and the plain ones in the report.
+fn stop_line(stop: &LineStop, tr: &dyn Fn(&str, &Args) -> String, say: &dyn Fn(&Said) -> String) -> String {
+    let word = |key: &str| tr(key, &Args::new());
+    let named = |name: &str| if name.is_empty() { word("net-stops-unnamed") } else { name.to_owned() };
+    let matched = match &stop.cityloom {
+        Some(cityloom) => tr("net-stops-matched", &Args::new().str("name", named(cityloom))),
+        None => word("net-stops-none"),
+    };
+    let mut what = if stop.shelter == Some(false) { format!("{matched}; {}", word("net-stops-shelterless")) } else { matched };
+    let details: Vec<String> = stop.no_area.iter().chain(&stop.short).chain(&stop.narrow).map(say).collect();
+    if !details.is_empty() {
+        what = format!("{}. {}", what.trim_end_matches('.'), details.join(" "));
+    }
+    tr("net-stops-line", &Args::new().str("stop", named(&stop.name)).str("what", what))
 }
 
 /// How a place is told to a screen reader: what it is, what it needs, whether it is changed, and what it
@@ -346,6 +365,9 @@ pub trait PresentationPanel {
 pub trait MapTransit {
     /// That there is no timetable, in the page's language, where there is none; watched.
     fn notice(&self) -> Option<String>;
+
+    /// The transit routes that run on the area's roads, for the checks that follow them; watched.
+    fn routes(&self) -> Rc<Vec<RouteRead>>;
     /// Whether there is a timetable; not so before the facts come. Watched.
     fn timetable(&self) -> bool;
     /// The bus routes of the street `uid`; none where nothing is known of it. Watched.
@@ -439,6 +461,13 @@ pub struct NetworkItem {
     pub more_places: Option<String>,
 }
 
+/// A route as a route check lists it: its figures, and for the stops check its stops in order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RouteLine {
+    pub text: String,
+    pub stops: Vec<String>,
+}
+
 /// One of the network checks and what it found.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NetworkCheck {
@@ -452,6 +481,8 @@ pub struct NetworkCheck {
     pub items: Vec<NetworkItem>,
     /// `12 more findings are not shown.`, when findings are left out (`count` is still all of them).
     pub more: Option<String>,
+    /// For the route checks, a line for each route; empty for the others.
+    pub routes: Vec<RouteLine>,
     /// The ids of the figures the rule reads that the standards profile in force sets apart from the built-in ones, so
     /// its source note says the profile set it.
     pub profile_figures: Vec<&'static str>,
@@ -476,6 +507,9 @@ struct Worded {
     units: Units,
     rows: Rc<WordedRows>,
 }
+
+/// The network report last made, with the city view and the routes it was made of.
+type NetworkMemo = (Rc<CityView>, Rc<Vec<RouteRead>>, Rc<NetworkReport>);
 
 /// The shapes where streets meet, each with the streets that meet there.
 type Meetings = Rc<Vec<(String, Vec<String>)>>;
@@ -546,7 +580,7 @@ pub struct MapVm {
     /// The last change made to the selected streets, which can be taken back as one step while this page is open.
     undoable: ArcRwSignal<Option<(Op, corridor::Undo)>>,
     /// The network findings for the city view they were made from: the rules run again only when the city changes.
-    network: RefCell<Option<(Rc<CityView>, Rc<NetworkReport>)>>,
+    network: RefCell<Option<NetworkMemo>>,
     /// The streets inside every area, for the city view and the areas they were found from: the status line, the
     /// checks lead and the city's Area rules row all count them, and they are found again only when either changes.
     area_findings: RefCell<Option<AreaFindings>>,
@@ -945,7 +979,7 @@ impl MapVm {
     /// network findings already worked out, with no rule run again.
     pub fn report_data(&self) -> cityloom_report::ReportData {
         let v = self.core.view_now();
-        let network = self.network_report_of(v.clone());
+        let network = self.network_report_of(v.clone(), untrack(|| self.transit_routes()));
         let by = |severity| network.findings.iter().filter(|f| f.severity == severity).count();
         let facts = report::Facts {
             area: v.name.to_string(),
@@ -1026,18 +1060,19 @@ impl MapVm {
 
     /// Every finding of the network checks, found again when the city changes.
     fn network_report(&self) -> Rc<NetworkReport> {
-        self.network_report_of(self.view())
+        self.network_report_of(self.view(), self.transit_routes())
     }
 
     /// The same for a view already in hand (a command reads it untracked).
-    fn network_report_of(&self, view: Rc<CityView>) -> Rc<NetworkReport> {
-        if let Some((seen, found)) = &*self.network.borrow()
+    fn network_report_of(&self, view: Rc<CityView>, routes: Rc<Vec<RouteRead>>) -> Rc<NetworkReport> {
+        if let Some((seen, seen_routes, found)) = &*self.network.borrow()
             && Rc::ptr_eq(seen, &view)
+            && (Rc::ptr_eq(seen_routes, &routes) || *seen_routes == routes)
         {
             return found.clone();
         }
-        let found = Rc::new(network::check(&self.core.read(|m| m.city.network_read(m.region))));
-        *self.network.borrow_mut() = Some((view, found.clone()));
+        let found = Rc::new(network::check(&self.core.read(|m| m.city.network_read(m.region)), &routes));
+        *self.network.borrow_mut() = Some((view, routes, found.clone()));
         found
     }
 
@@ -1093,7 +1128,20 @@ impl MapVm {
             return None;
         }
         let report = self.network_report();
+        if !report.judged(rule) {
+            return None;
+        }
         Some(self.check_of(rule, report.findings.iter().filter(|f| f.rule == rule).collect()))
+    }
+
+    /// The lines of the routes a route check lists, worded only for the check shown: a row does not list them.
+    fn route_lines(&self, rule: Check) -> Vec<RouteLine> {
+        let report = self.network_report();
+        match rule {
+            Check::Routes => report.routes.iter().map(|r| RouteLine { text: self.route_line(r), stops: Vec::new() }).collect(),
+            Check::RouteStops => report.route_stops.iter().map(|r| self.stops_line(r)).collect(),
+            _ => Vec::new(),
+        }
     }
 
     /// One check with its count (all the findings) and the first of them.
@@ -1108,7 +1156,36 @@ impl MapVm {
             items: found.into_iter().take(NETWORK_SHOWN).map(|f| self.network_item(f)).collect(),
             more: (hidden > 0).then(|| self.i18n.tr("net-more-findings", &Args::new().num("n", hidden as i64))),
             profile_figures: crate::standards::model::set_apart(rule.fields()),
+            routes: Vec::new(),
         }
+    }
+
+    fn route_line(&self, r: &RouteCoverage) -> String {
+        let key = if r.agency.is_empty() { "net-routes-row-no-agency" } else { "net-routes-row" };
+        let args = Args::new()
+            .str("route", r.name.clone())
+            .str("agency", r.agency.clone())
+            .str("length", self.units().length_whole_in(r.length_clamped_mm(), self.i18n.locale()))
+            .num("after", r.percent(r.lane_mm))
+            .num("before", r.percent(r.imported_mm));
+        self.i18n.tr(key, &args)
+    }
+
+    fn stops_line(&self, r: &RouteStops) -> RouteLine {
+        let key = if r.agency.is_empty() { "net-stops-row-no-agency" } else { "net-stops-row" };
+        let n = |v: usize| v as i64;
+        let judged = |tally: &StopTally, v: usize| if tally.judged() { v.to_string() } else { self.word("net-stops-unjudged") };
+        let args = Args::new()
+            .str("route", r.name.clone())
+            .str("agency", r.agency.clone())
+            .num("stops", n(r.after.stops))
+            .str("shelter", judged(&r.after, r.after.no_shelter))
+            .str("shelterbefore", judged(&r.before, r.before.no_shelter))
+            .str("size", judged(&r.after, r.after.short_or_narrow))
+            .str("sizebefore", judged(&r.before, r.before.short_or_narrow))
+            .num("unmatched", n(r.after.unmatched))
+            .num("unmatchedbefore", n(r.before.unmatched));
+        RouteLine { text: self.i18n.tr(key, &args), stops: r.stops.iter().map(|s| stop_line(s, &|k, a| self.i18n.tr(k, a), &|d| self.say(d))).collect() }
     }
 
     fn network_item(&self, f: &NetworkFinding) -> NetworkItem {
@@ -1486,7 +1563,9 @@ impl MapVm {
     /// The network check shown, with its findings. Watched.
     pub fn shown_check(&self) -> Option<NetworkCheck> {
         let MapLevel::Check(id) = self.shown.get() else { return None };
-        self.network_check(Check::ALL.into_iter().find(|c| c.id() == id)?)
+        let rule = Check::ALL.into_iter().find(|c| c.id() == id)?;
+        let check = self.network_check(rule)?;
+        Some(NetworkCheck { routes: self.route_lines(rule), ..check })
     }
 
     /// Whether the path may lead away from the area rules: not while an outline is drawn or named, which is finished,
@@ -1837,6 +1916,13 @@ impl MapVm {
     pub fn set_transit(&self, transit: Rc<dyn MapTransit>) {
         *self.transit.borrow_mut() = Some(transit);
         self.transit_made.set(true);
+    }
+
+    /// The routes of the transit facts; none before they are made. Like the context, they are no part of the city and
+    /// are never stored. Watched.
+    fn transit_routes(&self) -> Rc<Vec<RouteRead>> {
+        self.transit_made.track();
+        self.transit.borrow().as_ref().map(|transit| transit.routes()).unwrap_or_default()
     }
 
     /// That there is no timetable, where there is none. Watched; none before the facts are made.
@@ -2626,8 +2712,96 @@ mod tests {
         vm.network_rules().into_iter().find(|r| r.id == id).unwrap()
     }
 
+    use crate::map::model::network::{RouteRun, RouteStop};
+
+    /// Transit facts that are these routes.
+    struct Routes(Vec<RouteRead>);
+
+    impl MapTransit for Routes {
+        fn notice(&self) -> Option<String> {
+            None
+        }
+
+        fn routes(&self) -> Rc<Vec<RouteRead>> {
+            Rc::new(self.0.clone())
+        }
+
+        fn timetable(&self) -> bool {
+            true
+        }
+
+        fn street(&self, _: u32) -> Option<MapStreet> {
+            None
+        }
+    }
+
+    fn show_routes(vm: &MapVm, routes: Vec<RouteRead>) {
+        vm.set_transit(Rc::new(Routes(routes)));
+    }
+
+    /// A route along street 10 both ways.
+    fn route_12() -> RouteRead {
+        RouteRead {
+            turns: Vec::new(),
+            name: "12".into(),
+            agency: "STM".into(),
+            runs: vec![RouteRun { street: 10, forward: true }, RouteRun { street: 10, forward: false }],
+            stops: Vec::new(),
+        }
+    }
+
+    /// The check `id` as its level shows it, with its routes.
+    fn level(vm: &MapVm, id: &str) -> NetworkCheck {
+        vm.show_check(id);
+        vm.shown_check().expect("the check shown")
+    }
+
     #[test]
-    fn the_network_checks_are_six_rules_with_a_count_each_and_the_hand_made_city_passes_them() {
+    fn with_routes_the_map_lists_each_with_its_share_in_the_route_check() {
+        let (vm, ..) = vm();
+        assert!(vm.network_rules().iter().all(|r| r.id != "routes"), "with no route known there is no check to pass");
+        show_routes(&vm, vec![route_12()]);
+        assert!(found(&vm, "routes").routes.is_empty(), "a row words no route line");
+        let check = level(&vm, "routes");
+        assert_eq!((check.label.as_str(), check.count), ("Transit lanes along routes", 0));
+        assert_eq!(check.routes.len(), 1);
+        assert!(check.routes[0].text.starts_with("Route 12 (STM): a transit lane along 0 % (before: 0 %) of "), "{}", check.routes[0].text);
+        show_routes(&vm, Vec::new());
+        assert!(vm.network_rules().iter().all(|r| r.id != "routes"));
+    }
+
+    #[test]
+    fn the_route_stops_check_lists_each_route_s_stops_under_its_counts() {
+        let (vm, ..) = vm();
+        let stop = RouteStop { street: 10, forward: true, at_mm: 1_000, name: "Main / First".into() };
+        show_routes(&vm, vec![RouteRead { stops: vec![stop], ..route_12() }]);
+        let check = level(&vm, "route-stops");
+        assert_eq!((check.label.as_str(), check.count), ("Stops along routes", 1));
+        assert_eq!(check.routes.len(), 1);
+        assert!(check.routes[0].text.starts_with("Route 12 (STM): 1 stop"), "{}", check.routes[0].text);
+        assert_eq!(check.routes[0].stops, ["Main / First: no CityLoom stop"]);
+        // with no CityLoom stop, as imported or now, there is nothing whose shelter or boarding area could be judged
+        assert!(
+            check.routes[0]
+                .text
+                .contains("without a shelter not known (before: not known); boarding area unusable, short or narrow not known (before: not known)"),
+            "{}",
+            check.routes[0].text
+        );
+        assert!(check.items[0].text.contains("Main / First"), "{}", check.items[0].text);
+        vm.i18n().set(Locale::FrCa);
+        assert_eq!(level(&vm, "route-stops").routes[0].stops, ["Main / First\u{a0}: aucun arrêt CityLoom"]);
+    }
+
+    #[test]
+    fn a_route_with_no_agency_is_named_by_its_number_alone() {
+        let (vm, ..) = vm();
+        show_routes(&vm, vec![RouteRead { agency: String::new(), ..route_12() }]);
+        assert!(level(&vm, "routes").routes[0].text.starts_with("Route 12: "), "{}", level(&vm, "routes").routes[0].text);
+    }
+
+    #[test]
+    fn with_no_routes_the_network_checks_are_six_rules_with_a_count_each_and_the_hand_made_city_passes_them() {
         let (vm, ..) = vm();
         let rules = vm.network_rules();
         assert_eq!(rules.iter().map(|r| r.id).collect::<Vec<_>>(), ["cycling", "access", "crossings", "lanes", "transit", "walking"]);
@@ -2823,7 +2997,11 @@ mod tests {
             vm.set_tools(tools);
             let said = |findings: usize| {
                 let finding = NetworkFinding { rule: Check::Cycling, severity: Severity::Problem, said: Said::new("net-cycling-island"), places: Vec::new() };
-                *vm.network.borrow_mut() = Some((vm.view(), Rc::new(NetworkReport { findings: vec![finding; findings], unreadable: 0 })));
+                *vm.network.borrow_mut() = Some((
+                    vm.view(),
+                    vm.transit_routes(),
+                    Rc::new(NetworkReport { findings: vec![finding; findings], unreadable: 0, ..NetworkReport::default() }),
+                ));
                 vm.network_lead()
             };
             assert_eq!(said(0), "The checks on this page found nothing across the streets and junctions.");
@@ -2839,12 +3017,14 @@ mod tests {
     #[test]
     fn junctions_that_could_not_be_read_are_said_and_not_taken_for_nothing_found() {
         let (vm, ..) = vm();
-        *vm.network.borrow_mut() = Some((vm.view(), Rc::new(NetworkReport { findings: Vec::new(), unreadable: 1 })));
+        *vm.network.borrow_mut() =
+            Some((vm.view(), vm.transit_routes(), Rc::new(NetworkReport { findings: Vec::new(), unreadable: 1, routes: vec![], route_stops: vec![] })));
         assert_eq!(
             vm.network_lead(),
             "The checks on this page found nothing across the streets and junctions. 1 junction could not be read, so its crossings are not checked."
         );
-        *vm.network.borrow_mut() = Some((vm.view(), Rc::new(NetworkReport { findings: Vec::new(), unreadable: 3 })));
+        *vm.network.borrow_mut() =
+            Some((vm.view(), vm.transit_routes(), Rc::new(NetworkReport { findings: Vec::new(), unreadable: 3, routes: vec![], route_stops: vec![] })));
         assert!(vm.network_lead().ends_with("3 junctions could not be read, so their crossings are not checked."));
         vm.i18n().set(Locale::FrCa);
         assert!(vm.network_lead().contains("3 jonctions n’ont pas pu être lues"), "{}", vm.network_lead());
@@ -2854,7 +3034,8 @@ mod tests {
     fn a_page_without_the_crossings_check_says_nothing_of_the_junctions_that_could_not_be_read() {
         let (vm, ..) = vm();
         vm.set_tools(Tools::only(&[], &["cycling"], "map-page-title"));
-        *vm.network.borrow_mut() = Some((vm.view(), Rc::new(NetworkReport { findings: Vec::new(), unreadable: 3 })));
+        *vm.network.borrow_mut() =
+            Some((vm.view(), vm.transit_routes(), Rc::new(NetworkReport { findings: Vec::new(), unreadable: 3, ..NetworkReport::default() })));
         assert_eq!(vm.network_lead(), "The checks on this page found nothing across the streets and junctions.");
     }
 
@@ -2872,7 +3053,7 @@ mod tests {
         let (vm, ..) = vm();
         let finding = |rule| NetworkFinding { rule, severity: Severity::Problem, said: Said::new("net-cycling-island"), places: Vec::new() };
         let findings = [Check::Cycling, Check::Transit, Check::Cycling, Check::Walking].map(finding).to_vec();
-        *vm.network.borrow_mut() = Some((vm.view(), Rc::new(NetworkReport { findings, unreadable: 0 })));
+        *vm.network.borrow_mut() = Some((vm.view(), vm.transit_routes(), Rc::new(NetworkReport { findings, unreadable: 0, ..NetworkReport::default() })));
         vm.set_tools(Tools::only(&[], &["cycling"], "map-page-title"));
         assert_eq!(vm.network_lead(), "The checks on this page found 2 findings across the streets and junctions.");
         vm.set_tools(Tools::only(&[], &["access"], "map-page-title"));

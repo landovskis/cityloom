@@ -23,5 +23,5 @@ pub const PLUGIN: Plugin = Plugin {
     id: "transit",
     category: Category::Transit,
     words: RESOURCES,
-    page: Page { file: "transit.html", map: Some(MapTools { goals: &["buses"], checks: &["transit"], title: "transit-page-title" }) },
+    page: Page { file: "transit.html", map: Some(MapTools { goals: &["buses"], checks: &["transit", "routes", "route-stops"], title: "transit-page-title" }) },
 };

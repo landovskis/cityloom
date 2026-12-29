@@ -255,6 +255,37 @@ net-rule-crossings = Passages pour piétons
 net-rule-lanes = Nombre de voies
 net-rule-transit = Axes de transport en commun
 net-rule-walking = Parcours piétons
+net-rule-routes = Voies réservées le long des lignes
+net-routes-row = Ligne { $route } ({ $agency }) : voie réservée sur { $after } % (avant : { $before } %) de { $length }
+net-routes-row-no-agency = Ligne { $route } : voie réservée sur { $after } % (avant : { $before } %) de { $length }
+net-routes-percent = { $n } %
+net-routes-partway = La voie réservée de la ligne { $route } s’arrête au milieu du tronçon { $street }.
+net-routes-break = { $at } : la ligne { $route } quitte la voie réservée de { $street } et continue sur { $next } sans voie réservée.
+net-more-routes = { $n ->
+    [one] 1 autre ligne n’est pas affichée.
+   *[other] { $n } autres lignes ne sont pas affichées.
+}
+net-rule-route-stops = Arrêts le long des lignes
+net-stops-row = Ligne { $route } ({ $agency }) : { $stops ->
+    [one] { $stops } arrêt
+   *[other] { $stops } arrêts
+}; sans abribus : { $shelter } (avant : { $shelterbefore }); quai inutilisable, court ou étroit : { $size } (avant : { $sizebefore }); sans arrêt CityLoom : { $unmatched } (avant : { $unmatchedbefore })
+net-stops-row-no-agency = Ligne { $route } : { $stops ->
+    [one] { $stops } arrêt
+   *[other] { $stops } arrêts
+}; sans abribus : { $shelter } (avant : { $shelterbefore }); quai inutilisable, court ou étroit : { $size } (avant : { $sizebefore }); sans arrêt CityLoom : { $unmatched } (avant : { $unmatchedbefore })
+net-stops-line = { $stop } : { $what }
+net-stops-matched = arrêt CityLoom { $name }
+net-stops-noname = sans nom
+net-stops-unnamed = sans nom
+net-stops-none = aucun arrêt CityLoom
+net-stops-shelterless = sans abribus
+net-stops-change = Avant { $before }, Après { $after }
+net-stops-unjudged = inconnu
+net-stops-unmatched = La ligne { $route } s’arrête à { $stop } sur { $street }, où il n’y a aucun arrêt CityLoom.
+net-stops-no-shelter = Ligne { $route } : l’arrêt { $stop } sur { $street } n’a pas d’abribus.
+net-stops-measure = Ligne { $route }, arrêt { $stop } sur { $street }. { $what }
+net-stops-measure-standard = Ligne { $route }, arrêt { $stop } sur { $street }. { $what } Norme : { $standard }.
 net-severity-problem = Problème
 net-severity-notice = À noter
 net-lanes = { $n ->
@@ -505,6 +536,17 @@ corridor-undo-failed = { $count ->
     [one] { $count } rue n’a pas pu être rétablie; les autres ont été rétablies.
    *[other] { $count } rues n’ont pas pu être rétablies; les autres ont été rétablies.
 }
+map-report-routes-caption = Voies réservées le long de chaque ligne
+map-report-col-route = Ligne
+map-report-col-length = Longueur dans le secteur
+map-report-col-lane-before = Avec voie réservée, Avant
+map-report-col-lane-after = Avec voie réservée, Après
+map-report-stops-caption = Arrêts le long de chaque ligne
+map-report-stops-of = Arrêts de la ligne { $route }
+map-report-col-stops = Arrêts
+map-report-col-shelterless = Sans abribus
+map-report-col-size = Inutilisable, court ou étroit
+map-report-col-unmatched = Sans arrêt CityLoom
 
 ## La couche du transport en commun : les commandes, la légende et la liste de la carte, et les détails d’une rue
 map-transit-heading = Transport en commun
