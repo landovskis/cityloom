@@ -11,6 +11,7 @@ decided and, when GITHUB_OUTPUT is set, writes the job's outputs:
     crates     pull request only: the crate folders the change touches, which alone are built and tested, not those that
                depend on them; "" is every crate, for a file Rust reads that is in no crate
     wasm_crates   those of them with a `web` target
+    database   true when a crate to be tested has tests that take a Postgres: presubmit's `Rust integration tests` job
     version    true unless every file is documentation or CI configuration (CI_CONFIGURATION): the version must be raised
     browser    true when some browser tier runs (the shared build of the wasm and the server)
     ui         true when the UI tier has a spec to run (tests/e2e/tiers.json): presubmit then runs the tier's smoke tests
@@ -281,8 +282,13 @@ def with_web(crates: list[str]) -> list[str]:
     return [c for c in crates if 'name = "web"' in (ROOT / "crates" / c / "BUILD.bazel").read_text(encoding="utf-8")]
 
 
+def with_database_tests(crates: list[str]) -> list[str]:
+    """Those with a test that takes the Postgres, which is tagged for it (.bazelrc)."""
+    return [c for c in crates if "resources:postgres:1" in (ROOT / "crates" / c / "BUILD.bazel").read_text(encoding="utf-8")]
+
+
 def crate_outputs(rules: dict, s: "Selection", files: list[str] | None, event: str) -> dict[str, str]:
-    """The `wasm`, `crates` and `wasm_crates` outputs. No crate named means every crate, so a wasm check with none to
+    """The `wasm`, `crates`, `wasm_crates` and `database` outputs. No crate named means every crate, so a wasm check with none to
     name is skipped, not run without names."""
     crates = changed_crates(rules, files) if files and event == "pull_request" else None
     web = None if crates is None else with_web(crates)
@@ -290,6 +296,7 @@ def crate_outputs(rules: dict, s: "Selection", files: list[str] | None, event: s
         "wasm": str(s.wasm and web != []).lower(),
         "crates": " ".join(crates or []),
         "wasm_crates": " ".join(web or []),
+        "database": str(s.rust and (crates is None or bool(with_database_tests(crates)))).lower(),
     }
 
 

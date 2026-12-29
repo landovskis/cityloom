@@ -86,12 +86,22 @@ class ChangedCrates(unittest.TestCase):
     def test_a_change_with_no_web_target_skips_the_wasm_check(self) -> None:
         files = ["crates/cityloom_store/src/lib.rs"]
         out = ci_changes.crate_outputs(RULES, select(*files), files, "pull_request")
-        self.assertEqual(out, {"wasm": "false", "crates": "cityloom_store", "wasm_crates": ""})
+        self.assertEqual(out, {"wasm": "false", "crates": "cityloom_store", "wasm_crates": "", "database": "true"})
 
     def test_a_push_names_no_crate_and_checks_the_wasm(self) -> None:
         files = ["crates/cityloom_store/src/lib.rs"]
         out = ci_changes.crate_outputs(RULES, select(*files), files, "push")
-        self.assertEqual(out, {"wasm": "true", "crates": "", "wasm_crates": ""})
+        self.assertEqual(out, {"wasm": "true", "crates": "", "wasm_crates": "", "database": "true"})
+
+    def test_a_change_with_no_database_test_skips_the_integration_tests(self) -> None:
+        files = ["crates/cityloom_street/src/street/mod.rs"]
+        out = ci_changes.crate_outputs(RULES, select(*files), files, "pull_request")
+        self.assertEqual(out["database"], "false")
+
+    def test_a_change_rust_does_not_read_runs_no_database_test(self) -> None:
+        files = ["Documentation/site/docs/getting-started.md"]
+        out = ci_changes.crate_outputs(RULES, select(*files), files, "pull_request")
+        self.assertEqual(out["database"], "false")
 
     def test_the_wasm_check_takes_only_the_crates_with_a_web_target(self) -> None:
         self.assertEqual(ci_changes.with_web(["cityloom_store", "cityloom_street"]), ["cityloom_street"])
