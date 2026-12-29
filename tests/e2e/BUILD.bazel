@@ -68,12 +68,15 @@ filegroup(
 # The browser tiers (tiers.json), e.g. `bazel test --config=erase //tests/e2e:ui`; `--test_arg` goes to Playwright.
 browser_test(
     name = "ui",
+    # Every spec of the tier in one run: CI splits it in six, each up to 400 s.
+    size = "enormous",
     tier = "ui",
 )
 
 # The real server over the caller's Postgres: `DATABASE_URL=... bazel test --config=erase //tests/e2e:integration`.
 browser_test(
     name = "integration",
+    size = "large",
     env_inherit = ["DATABASE_URL"],
     tier = "integration",
 )
@@ -86,6 +89,7 @@ browser_test(
         "E2E_ARCHIVE": "1",
         "CITYLOOM_E2E_ARCHIVE": "$(rootpath :archive)",
     },
+    size = "large",
     tier = "e2e",
 )
 

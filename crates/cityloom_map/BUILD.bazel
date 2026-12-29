@@ -116,4 +116,5 @@ cityloom_unit_test(
     deps = [
         "//crates/cityloom_report_pdf:lib",
     ],
+    size = "medium",
 )

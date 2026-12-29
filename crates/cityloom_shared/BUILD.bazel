@@ -96,4 +96,5 @@ cityloom_unit_test(
     ],
     lib = ":lib",
     replaced = {"//crates/cityloom_i18n:lib": "//crates/cityloom_i18n:testing"},
+    size = "medium",
 )

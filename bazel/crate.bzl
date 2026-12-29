@@ -243,7 +243,7 @@ def cityloom_unit_test(
         dev_proc_macro_crates = [],
         replaced = {},
         env_inherit = [],
-        size = "medium"):
+        size = "small"):
     """The tests in a library's own sources.
 
     Not rust_test's `crate`: it takes no sources beside the library's, and the library leaves the test-only files out.
@@ -258,7 +258,8 @@ def cityloom_unit_test(
         dev_proc_macro_crates: Those of them that are macros.
         replaced: The library's dependencies that the tests take with their `testing` feature: label to label.
         env_inherit: The caller's environment variables the tests see.
-        size: Bazel's size of the test, which sets its time limit.
+        size: Bazel's size of the test, which sets its time limit: small, 1 minute; medium, 5; large, 15. A test
+            whose slowest run in CI passes 20 seconds is medium.
     """
     _test(
         lib,
@@ -278,7 +279,7 @@ def cityloom_unit_test(
         unused = True,
     )
 
-def cityloom_main_test(name, lib, dev_crates = [], dev_proc_macro_crates = [], size = "medium"):
+def cityloom_main_test(name, lib, dev_crates = [], dev_proc_macro_crates = [], size = "small"):
     """The tests in src/main.rs, a test binary apart from the library's.
 
     Args:
@@ -286,7 +287,8 @@ def cityloom_main_test(name, lib, dev_crates = [], dev_proc_macro_crates = [], s
         lib: The package's library, one of this package from the hub `crates`. The program's name is the library's.
         dev_crates: The third-party crates only the tests depend on, by their names in the hub `crates`.
         dev_proc_macro_crates: Those of them that are macros.
-        size: Bazel's size of the test, which sets its time limit.
+        size: Bazel's size of the test, which sets its time limit: small, 1 minute; medium, 5; large, 15. A test
+            whose slowest run in CI passes 20 seconds is medium.
     """
     _test(
         lib,
@@ -312,7 +314,8 @@ def cityloom_integration_tests(
         shared = [],
         roots = {},
         binaries = [],
-        size = "medium",
+        size = "small",
+        sizes = {},
         tags = [],
         untagged = []):
     """The tests of a package's tests/ folder, a target for each.
@@ -335,7 +338,8 @@ def cityloom_integration_tests(
         binaries: The package's programs, cityloom_binary targets such as ":name". Every test can run them:
             env!("CARGO_BIN_EXE_name") is the program's path. The path is relative to the workspace's
             folder among the runfiles, so it breaks for a test that changes its working folder.
-        size: Bazel's size of each test, which sets its time limit.
+        size: Bazel's size of each test, which sets its time limit (see cityloom_unit_test).
+        sizes: The size of each test that differs from `size`: its name to its size.
         tags: Bazel's tags of each test that `untagged` does not name, so that a new test gets them.
         untagged: The tests that go without `tags`.
     """
@@ -352,6 +356,10 @@ def cityloom_integration_tests(
         if name in tests:
             fail("{}: `roots` names {}, which would replace the test {}".format(native.package_name(), name, tests[name][0]))
         tests[name] = (root, native.glob([root.rsplit("/", 1)[0] + "/**/*.rs"]))
+
+    for name in sizes:
+        if name not in tests:
+            fail("{}: `sizes` names {}, which is not a test".format(native.package_name(), name))
 
     for name in untagged:
         if name not in tests:
@@ -371,7 +379,7 @@ def cityloom_integration_tests(
         _test(
             lib,
             name = name,
-            size = size,
+            size = sizes.get(name, size),
             srcs = sources + shared,
             compile_data = compile_data,
             crate_name = name,

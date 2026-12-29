@@ -2,7 +2,7 @@
 
 load("@aspect_rules_js//js:defs.bzl", "js_test")
 
-def browser_test(name, tier, data = [], env = {}, env_inherit = [], tags = []):
+def browser_test(name, tier, size, data = [], env = {}, env_inherit = [], tags = []):
     """The specs of a tier, over the built site and server, in the pinned Chromium.
 
     `manual`: `bazel test //...` builds no wasm as it ships. `exclusive`: Playwright uses every core itself.
@@ -10,6 +10,7 @@ def browser_test(name, tier, data = [], env = {}, env_inherit = [], tags = []):
     Args:
         name: The target.
         tier: The tier of tiers.json, a Playwright project of playwright.config.ts.
+        size: Bazel's size of the test, which sets its time limit: large, 15 minutes; enormous, 60.
         data: What this tier needs beside the site, the server and what every spec reads.
         env: Its own environment.
         env_inherit: The variables it takes from the caller, beside CI.
@@ -17,7 +18,7 @@ def browser_test(name, tier, data = [], env = {}, env_inherit = [], tags = []):
     """
     js_test(
         name = name,
-        size = "enormous",
+        size = size,
         tags = ["manual", "exclusive"] + tags,
         entry_point = "bazel-run.mjs",
         args = [tier],
