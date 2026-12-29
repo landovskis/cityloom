@@ -1012,3 +1012,42 @@ eye-street-thing = { $count ->
    *[other] { $name } × { $count }, the nearest { $nearest } ahead
 }
 eye-street-things = Ahead: { $things }.
+
+# The street's transit, from the timetable (CLM-143).
+st-transit = Transit
+st-transit-no-timetable = No timetable is available for this area.
+st-transit-no-routes = No bus route is known on this street.
+st-transit-toward = Buses per hour toward { $place }
+st-transit-forward = Buses per hour toward the far end of the street
+st-transit-backward = Buses per hour toward the start of the street
+st-transit-route = Route
+st-transit-no-number = Route with no number
+st-transit-unknown = Frequency unknown
+st-transit-weekday-am = Weekdays 6–9
+st-transit-weekday-midday = Weekdays 9–15
+st-transit-weekday-pm = Weekdays 15–18
+st-transit-weekday-evening = Weekdays 18–23
+st-transit-saturday = Saturday 7–22
+st-transit-sunday = Sunday 7–22
+st-transit-travel = Scheduled time to travel this street
+st-transit-travel-note = Where this street is one piece of a longer street in the timetable, the time is for the whole of that longer street.
+st-transit-direction = Direction
+st-transit-way = Toward { $place }
+st-transit-way-forward = Toward the far end
+st-transit-way-backward = Toward the start
+st-transit-duration = { $min } min { $s } s
+st-transit-duration-seconds = { $s } s
+st-transit-no-service = No service
+st-transit-stops = Stops toward { $place }
+st-transit-stops-forward = Stops toward the far end
+st-transit-stops-backward = Stops toward the start
+st-transit-stop-routes = { $count ->
+    [one] Route { $routes }
+   *[other] Routes { $routes }
+}
+st-transit-on-street = On your street
+st-transit-missing = Not on your street
+st-transit-beyond = Beyond this street
+st-transit-add = Add stop
+st-transit-source = { $agency }, data fetched on { $date }
+st-transit-source-date = Data fetched on { $date }

@@ -167,6 +167,9 @@ const MIGRATED: &[&str] = &[
     "street/vm/row.rs",
     "street/vm/transform.rs",
     "street/view/stop_tools.rs",
+    "street/view/transit_view.rs",
+    "street/vm/transit.rs",
+    "street/model/transit.rs",
     "street/view/green_strip.rs",
     "street/view/green_tools.rs",
     "street/view/speed_view.rs",
@@ -651,6 +654,11 @@ fn is_message_id(s: &str) -> bool {
 
 /// Literals shaped like a message id that are not one, each with the reason.
 const NOT_MESSAGE_IDS: &[(&str, &str)] = &[
+    ("st-transit-fwd", "an element id in the street's transit section, not a message"),
+    ("st-transit-bwd", "an element id in the street's transit section, not a message"),
+    ("st-transit-stops-fwd", "an element id in the street's transit section, not a message"),
+    ("st-transit-stops-bwd", "an element id in the street's transit section, not a message"),
+    ("street-transit-slot", "the element of web/street.html the transit section is mounted into, not a message"),
     ("access-lane", "the end of the id of a standards profile field's input, not a message"),
     ("crossing-clearance", "the end of the id of a standards profile field's input, not a message"),
     ("qc-mtq", "the id of the Québec profile that comes with CityLoom, kept as the profile in force; not a message"),

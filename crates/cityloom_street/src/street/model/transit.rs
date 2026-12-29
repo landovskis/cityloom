@@ -1,8 +1,8 @@
 //! What the timetable says of a street (CLM-143): the routes that run it, their travel time and their stops, and
 //! whether the street already has each of those stops. Derived, never saved. Pure, no wording.
 
-use super::{Stop, ZoneEnd, ZoneFrame};
-use crate::shared::catalogue::Side;
+use super::{CurbRefusal, Editor, MIN_STOP_MM, SNAP_MM, Stop, ZoneEnd, ZoneFrame, snap};
+use crate::shared::catalogue::{REGIONS, Side, is_motor};
 use cityloom_transitmodel::STREET_STOP_M;
 
 /// One route that runs the street. `forward` runs from the street's first end to its last, `backward` the other way.
@@ -67,6 +67,9 @@ pub enum StopMatch {
 
 /// Looks for `stop` among the street's `stops`: one that spans its position, or is within `STREET_STOP_M` of it, on
 /// the side traffic keeps to (`driving`) in its direction of travel, or on either side of a `one_way` street.
+///
+/// The `stops` must be measured on `frame`: a street whose stops were drawn on a road of another length or from its
+/// other end (`Editor::elsewhere`) has none to compare, so the caller asks nothing then (`Editor::timetable_match`).
 pub fn match_stop(stops: &[Stop], frame: ZoneFrame, stop: &TransitStop, driving: Side, one_way: bool) -> StopMatch {
     let length = i64::from(frame.length_mm);
     if !(0..=length).contains(&stop.from_a_mm) {
@@ -86,6 +89,61 @@ pub fn match_stop(stops: &[Stop], frame: ZoneFrame, stop: &TransitStop, driving:
     let reach_mm = (STREET_STOP_M * 1_000.0) as i32;
     let near = |ours: &Stop| (ours.from_mm - at_mm).max(at_mm - ours.to_mm()) <= reach_mm;
     if stops.iter().any(|ours| (one_way || ours.side == side) && near(ours)) { StopMatch::Matched } else { StopMatch::Missing { side, at_mm } }
+}
+
+impl Editor {
+    /// Why no timetable stop can be matched or placed against the street's own stops: no end to measure from, or
+    /// stops drawn on a road of another length or from its other end.
+    pub fn timetable_blocked(&self) -> Option<CurbRefusal> {
+        self.curb_frame(true).err()
+    }
+
+    /// `match_stop` for the design shown; none where `timetable_blocked`.
+    pub fn timetable_match(&self, stop: &TransitStop) -> Option<StopMatch> {
+        let frame = self.curb_frame(true).ok()?;
+        let at = match frame.from_end {
+            ZoneEnd::First => stop.from_a_mm,
+            ZoneEnd::Last => i64::from(frame.length_mm) - stop.from_a_mm,
+        };
+        let one_way = self.one_way_at(at.clamp(0, i64::from(frame.length_mm)) as i32, frame);
+        Some(match_stop(&self.states[self.cursor].content.stops, frame, stop, REGIONS[self.region].drive_side, one_way))
+    }
+
+    /// Whether every motor lane with a direction goes the same way where `at_mm` (from the anchored end) lies.
+    fn one_way_at(&self, at_mm: i32, frame: ZoneFrame) -> bool {
+        let from = at_mm.min(frame.length_mm - 1).max(0);
+        let sections = self.states[self.cursor].content.sections_over(from, from + 1, frame.length_mm);
+        let mut ways = sections.into_iter().flatten().filter(|p| is_motor(p.kind)).filter_map(|p| p.direction);
+        let first = ways.next();
+        first.is_some() && ways.all(|way| Some(way) == first)
+    }
+
+    /// Where the stop added for a timetable stop at `at_mm` starts: centred on it and kept inside the street, on the
+    /// grid stops snap to (rounding must not push it past the far end).
+    fn timetable_start_mm(at_mm: i32, frame: ZoneFrame) -> i32 {
+        let last = ((frame.length_mm - MIN_STOP_MM) / SNAP_MM * SNAP_MM).max(0);
+        snap((at_mm - MIN_STOP_MM / 2).clamp(0, last))
+    }
+
+    /// Why `add_timetable_stop` would refuse, a drag under way aside.
+    pub fn timetable_refusal(&self, side: Side, at_mm: i32) -> Option<CurbRefusal> {
+        let frame = match self.curb_frame(true) {
+            Ok(frame) => frame,
+            Err(refusal) => return Some(refusal),
+        };
+        let from_mm = Self::timetable_start_mm(at_mm, frame);
+        let kind = self.default_stop_kind(side, from_mm);
+        self.stop_fits(&Stop { side, from_mm, length_mm: MIN_STOP_MM, kind, shelter: false, name: None }, None, frame).err()
+    }
+
+    /// Adds the stop the street is missing (`StopMatch::Missing`): one of the minimum length on `side`, centred on
+    /// `at_mm` from the anchored end and kept inside the street, of the kind that fits there, under the timetable's
+    /// `name`. One revision.
+    pub fn add_timetable_stop(&mut self, side: Side, at_mm: i32, name: &str) -> Result<(), CurbRefusal> {
+        let from_mm = Self::timetable_start_mm(at_mm, self.curb_frame(false)?);
+        let kind = self.default_stop_kind(side, from_mm);
+        self.add_stop_named(side, from_mm, MIN_STOP_MM, kind, false, Some(name))
+    }
 }
 
 #[cfg(test)]

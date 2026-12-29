@@ -3809,6 +3809,36 @@ svg pattern circle {
   font-size: 13px;
   font-weight: 600;
 }
+/* The street's transit (CLM-143): tables of routes and travel times, then the timetable's stops. */
+.transit-agency {
+  display: block;
+  font-weight: 400;
+}
+.transit-h {
+  margin: 12px 0 4px;
+  font-size: 13px;
+}
+.transit-stops {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.transit-stops li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.transit-stops .transit-stop-name {
+  flex: 1 1 100%;
+  font-weight: 600;
+}
+.transit-stops .add-reason {
+  flex: 1 1 100%;
+  margin: 0;
+}
 #calls-rows,
 #bikes-rows {
   margin-top: 8px;

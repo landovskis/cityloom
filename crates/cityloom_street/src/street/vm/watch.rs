@@ -48,6 +48,15 @@ impl SheetWatch {
         self.vm.with_value(|v| v.view_now())
     }
 
+    /// What the timetable says of the street, drawing again when it comes or the street is edited.
+    pub fn transit_section(&self) -> Option<crate::street::vm::transit::TransitSection> {
+        self.vm.with_value(|v| v.transit_section())
+    }
+
+    pub fn add_transit_stop(&self, id: &str, forward: bool) -> bool {
+        self.vm.with_value(|v| v.add_transit_stop(id, forward))
+    }
+
     /// How the street stands against each area it is inside, drawing again when the street is edited.
     pub fn area_checks(&self) -> Vec<crate::street::vm::areas::AreaCheck> {
         self.vm.with_value(|v| v.area_checks())

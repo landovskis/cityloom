@@ -15,6 +15,7 @@ pub use vm::StreetVm;
 pub use vm::areas::{AreaCheck, StreetAreas};
 pub use vm::compare::StreetCompareVm;
 pub use vm::home::{StreetEnds, StreetHome};
+pub use vm::transit::StreetTransitSource;
 
 /// The street's drawing as a figure of a report or a presentation, with the words that describe it.
 pub mod drawing {
@@ -66,6 +67,14 @@ impl Sheet {
     /// of other slices.
     pub fn view_model(&self) -> Rc<vm::StreetVm> {
         self.0.clone()
+    }
+}
+
+impl Sheet {
+    /// Takes what the timetable says of the street, for the composition root to call once it has the facts.
+    pub fn transit_taker(&self) -> impl FnOnce(Rc<dyn StreetTransitSource>) + 'static {
+        let vm = Rc::clone(&self.0);
+        move |source| vm.set_transit(source)
     }
 }
 
@@ -121,6 +130,7 @@ pub fn mount_street_page(sheet: &Sheet, edge: Option<u32>) {
     mount("calming-slot", view! { <view::calming_strip::CalmingStrip vm=vm.clone()/> }.into_any());
     mount("green-slot", view! { <view::green_strip::GreenStrip vm=vm.clone()/> }.into_any());
     mount("street-head-slot", view! { <view::page::StreetSummary vm=vm.clone()/> }.into_any());
+    mount("street-transit-slot", view! { <view::transit_view::StreetTransit vm=vm.clone() ends=ends.clone()/> }.into_any());
     mount("speed-slot", locked(read_only, view! { <view::speed_view::SpeedLimit vm=vm.clone()/> }));
     mount("curb-tools-slot", locked(read_only, view! { <view::curb_tools::CurbTools vm=vm.clone()/> }));
     mount("stop-tools-slot", locked(read_only, view! { <view::stop_tools::StopTools vm=vm.clone()/> }));

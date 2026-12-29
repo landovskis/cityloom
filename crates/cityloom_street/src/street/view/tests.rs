@@ -3185,3 +3185,190 @@ fn only_a_page_that_can_be_edited_offers_start_over_for_a_source_not_kept() {
         assert!(h.contains(note) && !h.contains(start_over), "{h}");
     }
 }
+
+// ---- the timetable's section (CLM-143) ------------------------------------------------------------------------
+
+mod transit {
+    use std::cell::RefCell;
+
+    use super::*;
+    use crate::shared::ports::{Storage, test_ports};
+    use crate::shared::scoped::ScopedStorage;
+    use crate::street::model::{Street, TransitRoute, TransitStreet, TransitTravel, ZoneEnd, ZoneFrame};
+    use crate::street::view::transit_view::StreetTransit;
+    use crate::street::vm::transit::fake::{FakeTimetable, stop};
+
+    const LANGUAGES: [Locale; 2] = [Locale::En, Locale::FrCa];
+
+    fn vm(locale: Locale, length_mm: i32, read_only: bool) -> Rc<StreetVm> {
+        let street = Street::sample(0, crate::shared::catalogue::Side::Right);
+        let (mut ports, _, _) = test_ports();
+        if read_only {
+            let root = ports.storage.clone();
+            ports.storage = Rc::new(ScopedStorage::new(root, "p1").only_to_read()) as Rc<dyn Storage>;
+        }
+        let editor = Editor::from_street(&street, &street, 0).with_frame(Some(ZoneFrame { length_mm, from_end: ZoneEnd::First }));
+        StreetVm::new(ports, crate::shared::testing::i18n_for(locale), editor, None, Rc::new(NoAreas))
+    }
+
+    fn route(reference: &str, agency: &str, fetched: Option<&str>, buses: Option<[f64; 6]>) -> TransitRoute {
+        TransitRoute {
+            id: reference.into(),
+            reference: reference.into(),
+            name: "Masson".into(),
+            agency: agency.into(),
+            fetched: fetched.map(String::from),
+            forward: true,
+            backward: false,
+            buses_per_hour: buses.map(|b| (b, b)),
+        }
+    }
+
+    fn facts(timetable: bool, street: TransitStreet) -> Rc<FakeTimetable> {
+        Rc::new(FakeTimetable { timetable: Some(timetable), street: RefCell::new(Some(street)) })
+    }
+
+    fn only(routes: Vec<TransitRoute>) -> TransitStreet {
+        TransitStreet { routes, travel: Vec::new(), stops: Vec::new() }
+    }
+
+    fn shown(s: &Rc<StreetVm>) -> String {
+        street_html(|| view! { <StreetTransit vm=s.clone() ends=Some(street_ends())/> })
+    }
+
+    #[test]
+    fn no_section_before_facts() {
+        for locale in LANGUAGES {
+            let s = vm(locale, 60_000, false);
+            assert!(!shown(&s).contains("st-transit"), "{}", shown(&s));
+            s.set_transit(Rc::new(FakeTimetable::default()));
+            assert!(!shown(&s).contains("st-transit"), "{}", shown(&s));
+        }
+    }
+
+    #[test]
+    fn openstreetmap_routes_say_frequency_unknown() {
+        for (locale, unknown, none) in [
+            (Locale::En, "Frequency unknown", "No timetable is available for this area."),
+            (Locale::FrCa, "Fréquence inconnue", "Aucun horaire n’est disponible pour ce secteur."),
+        ] {
+            let s = vm(locale, 60_000, false);
+            // a figure OpenStreetMap could not have given is not shown either
+            s.set_transit(facts(false, only(vec![route("47", "Société de transport", None, Some([7.0; 6]))])));
+            let h = shown(&s);
+            assert!(h.contains(unknown) && h.contains(none), "{h}");
+            assert!(h.contains(">47 Masson<") && h.contains("Société de transport"), "{h}");
+            assert!(!h.contains("7.0") && !h.contains("7,0"), "{h}");
+        }
+    }
+
+    #[test]
+    fn a_feed_route_without_figures_says_frequency_unknown() {
+        for (locale, unknown) in [(Locale::En, "Frequency unknown"), (Locale::FrCa, "Fréquence inconnue")] {
+            let s = vm(locale, 60_000, false);
+            s.set_transit(facts(true, only(vec![route("47", "STM", Some("2026-12-01"), None)])));
+            let h = shown(&s);
+            assert!(h.contains(unknown), "{h}");
+        }
+    }
+
+    #[test]
+    fn figures_are_shown_by_direction_toward_the_street_s_ends() {
+        for (locale, caption, figure, first) in [
+            (Locale::En, "Buses per hour toward Junction 4", ">4.5<", "Weekdays 6–9"),
+            (Locale::FrCa, "Autobus par heure vers Jonction 4", ">4,5<", "Semaine, 6\u{a0}h à 9\u{a0}h"),
+        ] {
+            let s = vm(locale, 60_000, false);
+            s.set_transit(facts(true, only(vec![route("47", "STM", Some("2026-12-01"), Some([4.5, 0.0, 1.0, 2.0, 3.0, 4.0]))])));
+            let h = shown(&s);
+            assert!(h.contains("class=\"data-table\"") && h.contains("role=\"region\""), "{h}");
+            assert!(h.contains(caption) && h.contains(figure) && h.contains(first), "{h}");
+            assert_eq!(count(&h, "<table"), 1, "no route runs the other way: {h}");
+        }
+    }
+
+    #[test]
+    fn the_travel_time_is_said_by_direction_with_the_standing_note() {
+        for (locale, time, none, note) in [
+            (Locale::En, "3 min 20 s", "No service", "the time is for the whole of that longer street"),
+            (Locale::FrCa, "3\u{a0}min 20\u{a0}s", "Aucun service", "la durée vaut pour toute cette rue plus longue"),
+        ] {
+            let s = vm(locale, 60_000, false);
+            let mut street = only(Vec::new());
+            street.travel.push(TransitTravel { forward: true, seconds: [Some(200), Some(45), None, None, None, None], fetched: "2026-12-01".into() });
+            s.set_transit(facts(true, street));
+            let h = shown(&s);
+            assert!(h.contains(time) && h.contains(none) && h.contains(note) && h.contains(">45"), "{h}");
+        }
+    }
+
+    #[test]
+    fn each_feed_says_agency_and_date() {
+        for (locale, stm, rtl) in [
+            (Locale::En, "STM, data fetched on December 1, 2026", "RTL, data fetched on November 2, 2026"),
+            (Locale::FrCa, "STM, données obtenues le 1er décembre 2026", "RTL, données obtenues le 2 novembre 2026"),
+        ] {
+            let s = vm(locale, 60_000, false);
+            let routes = vec![
+                route("47", "STM", Some("2026-12-01"), Some([1.0; 6])),
+                route("97", "STM", Some("2026-12-01"), Some([1.0; 6])),
+                route("8", "RTL", Some("2026-11-02"), Some([1.0; 6])),
+            ];
+            s.set_transit(facts(true, only(routes)));
+            let h = shown(&s);
+            assert_eq!(count(&h, stm), 1, "{h}");
+            assert!(h.contains(rtl), "{h}");
+        }
+    }
+
+    #[test]
+    fn a_stop_beyond_has_no_add() {
+        for (locale, on, beyond, missing, add) in [
+            (Locale::En, "On your street", "Beyond this street", "Not on your street", "Add stop"),
+            (Locale::FrCa, "Sur votre rue", "Au-delà de cette rue", "Absent de votre rue", "Ajouter l’arrêt"),
+        ] {
+            for read_only in [false, true] {
+                let s = vm(locale, 60_000, read_only);
+                let mut street = only(Vec::new());
+                street.stops = vec![stop("near", true, 30_000), stop("far", true, 70_000)];
+                s.set_transit(facts(true, street));
+                let h = shown(&s);
+                assert!(h.contains(beyond) && h.contains(missing) && !h.contains(on), "{h}");
+                assert_eq!(count(&h, "<button"), usize::from(!read_only), "{h}");
+                assert_eq!(h.contains(add), !read_only, "{h}");
+                assert!(h.contains("Mont-Royal") && h.contains("97"), "{h}");
+                if !read_only {
+                    assert!(s.add_transit_stop("near", true));
+                    let h = shown(&s);
+                    assert!(h.contains(on) && !h.contains("<button"), "{h}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_add_that_would_be_refused_says_why() {
+        for (locale, why) in [(Locale::En, "That would run past the end of the street."), (Locale::FrCa, "Cet arrêt dépasserait l’extrémité de la rue.")]
+        {
+            let s = vm(locale, 6_000, false);
+            let mut street = only(Vec::new());
+            street.stops = vec![stop("short", true, 3_000)];
+            s.set_transit(facts(true, street));
+            let h = shown(&s);
+            let button = &h[h.find("<button").expect("an Add")..];
+            let button = &button[..button.find('>').unwrap()];
+            assert!(button.contains("aria-disabled=\"true\"") && button.contains("aria-describedby=\"st-transit-why-0\""), "{button}");
+            assert!(h.contains("id=\"st-transit-why-0\"") && h.contains(why), "{h}");
+        }
+    }
+
+    #[test]
+    fn a_street_with_nothing_on_it_says_so() {
+        for (locale, none) in [(Locale::En, "No bus route is known on this street."), (Locale::FrCa, "Aucune ligne d’autobus n’est connue sur cette rue.")]
+        {
+            let s = vm(locale, 60_000, false);
+            s.set_transit(facts(true, only(Vec::new())));
+            assert!(shown(&s).contains(none), "{}", shown(&s));
+        }
+    }
+}

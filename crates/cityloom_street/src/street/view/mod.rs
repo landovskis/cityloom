@@ -27,6 +27,7 @@ pub mod stop_tools;
 #[cfg(test)]
 mod tests;
 pub mod transform;
+pub mod transit_view;
 
 use std::rc::Rc;
 
