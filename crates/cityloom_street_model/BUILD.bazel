@@ -77,4 +77,5 @@ cityloom_unit_test(
         "//crates/cityloom_shared_model:lib": "//crates/cityloom_shared_model:testing",
         "//crates/cityloom_standards_model:lib": "//crates/cityloom_standards_model:testing",
     },
+    size = "medium",
 )

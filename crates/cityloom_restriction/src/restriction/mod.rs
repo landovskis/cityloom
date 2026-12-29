@@ -3,17 +3,11 @@
 //! is the map slice's (`map::vm::areas`), and the street page is given its area checks (`on_street`).
 
 pub mod draw;
-#[cfg(any(test, feature = "testing"))]
-pub mod fixtures;
-pub mod model;
 pub mod on_street;
-pub mod records;
-pub mod store;
 
-use crate::shared::i18n::Resources;
-
-/// What an area restriction says, in both languages.
-pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
+#[cfg(any(test, feature = "testing"))]
+pub use cityloom_restriction_model::restriction::fixtures;
+pub use cityloom_restriction_model::restriction::{RESOURCES, model, records, store};
 
 #[cfg(test)]
 mod tests {

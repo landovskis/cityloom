@@ -93,6 +93,7 @@ const MIGRATED: &[&str] = &[
     "street/words.rs",
     "junction/words.rs",
     "city/words.rs",
+    "restriction/words.rs",
     "junction/draw/mod.rs",
     "street/draw/mod.rs",
     "street/model/profile.rs",

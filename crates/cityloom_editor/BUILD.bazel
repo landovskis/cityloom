@@ -147,6 +147,8 @@ cityloom_unit_test(
         "//crates/cityloom_city_model:sources",
         "//crates/cityloom_city_model:guard_inputs",
         "//crates/cityloom_restriction:sources",
+        "//crates/cityloom_restriction_model:sources",
+        "//crates/cityloom_restriction_model:guard_inputs",
         "//crates/cityloom_presentation:sources",
         "//crates/cityloom_presentation_junction:sources",
         "//crates/cityloom_presentation_screen:sources",

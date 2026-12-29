@@ -25,6 +25,7 @@ pub const CRATES: &[&str] = &[
     "cityloom_city",
     "cityloom_city_model",
     "cityloom_restriction",
+    "cityloom_restriction_model",
     "cityloom_presentation",
     "cityloom_presentation_junction",
     "cityloom_presentation_screen",
