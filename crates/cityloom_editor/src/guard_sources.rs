@@ -40,6 +40,7 @@ pub const CRATES: &[&str] = &[
     "cityloom_map",
     "cityloom_map_model",
     "cityloom_reporting",
+    "cityloom_reporting_model",
 ];
 
 /// The text of each file, by its path from its crate's `src/` with `/` between the folders; a crate's `lib.rs`, which

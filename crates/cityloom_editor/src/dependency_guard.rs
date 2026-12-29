@@ -227,7 +227,24 @@ const ALLOWED: &[Entry] = &[
         uses: &["place::end_loading", "place::reword_loading"],
         why: "The map page's loader is the place slice's, kept up since the roads were got: the map takes it down once it has drawn the streets, and words it again on a switch of language meanwhile.",
     },
-    Entry { by: &["reporting"], uses: &["street::drawing", "junction::figure"], why: "The report draws the figures of the streets and the junctions." },
+    Entry {
+        by: &["reporting"],
+        uses: &["street::draw::figure", "junction::draw::figure"],
+        why: "The report draws the figures of the streets and the junctions.",
+    },
+    Entry {
+        by: &["reporting/from_documents.rs"],
+        uses: &[
+            "standards::store",
+            "city::RESOURCES",
+            "junction::RESOURCES",
+            "map::RESOURCES",
+            "restriction::RESOURCES",
+            "standards::RESOURCES",
+            "street::RESOURCES",
+        ],
+        why: "A report built from stored documents has no page to hand it the profile in force or the words.",
+    },
     Entry {
         by: &["project/vm.rs", "project/text.rs"],
         uses: &["place::gazetteer"],
@@ -1444,7 +1461,7 @@ mod tests {
                 ("share/model.rs", "archive::model::read_edits"),
                 ("junction/model/mod.rs", "street::model::Street"),
                 ("street/view/notes_tray.rs", "shell::tray::Tray"),
-                ("reporting/vm/report.rs", "street::drawing"),
+                ("reporting/report.rs", "street::draw::figure"),
                 ("project/in_shell.rs", "shell::ports::OpenProject"),
                 ("city/records.rs", "sync::source::RecordSource"),
             ],
@@ -1714,8 +1731,8 @@ mod tests {
     fn the_report_may_draw_other_slices_figures_but_not_use_their_views() {
         holds(
             ALLOWED,
-            &[("reporting/vm/report.rs", "map::view::details"), ("reporting/vm/report.rs", "map::vm::MapVm")],
-            &[("reporting/vm/report.rs", "street::drawing"), ("reporting/vm/report.rs", "junction::figure")],
+            &[("reporting/report.rs", "map::view::details"), ("reporting/report.rs", "map::vm::MapVm")],
+            &[("reporting/report.rs", "street::draw::figure"), ("reporting/report.rs", "junction::draw::figure")],
         );
     }
 

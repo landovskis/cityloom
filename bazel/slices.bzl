@@ -82,6 +82,7 @@ EDITOR_CRATES = [
     "cityloom_map",
     "cityloom_map_model",
     "cityloom_reporting",
+    "cityloom_reporting_model",
 ]
 
 # The dependencies between the slices' crates, by slice names: the crate's, then each it may use, with why.

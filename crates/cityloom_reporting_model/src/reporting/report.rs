@@ -5,7 +5,9 @@
 use cityloom_report::{Block, Captioned, ReportData};
 
 use crate::city::model::{City, CityView, street_note};
-use crate::reporting::vm::review as report_review;
+use crate::map::model::network::Severity;
+use crate::map::model::report_input::ReportInput;
+use crate::reporting::review as report_review;
 use crate::shared::catalogue::{Mode, class_key, mode_key};
 use crate::shared::claims::{Choice, Claim, listed, shown, with_meets};
 use crate::shared::i18n::{Args, I18n};
@@ -45,6 +47,32 @@ pub const MAX_FAILING_ROWS: usize = 8;
 /// The box each figure is fitted into, in points (two sit side by side in the text width).
 const FIGURE_W: f32 = 246.0;
 const FIGURE_H: f32 = 190.0;
+
+/// The report of what the map has worked out, worded in the language of `i18n`.
+pub fn of_input(input: &ReportInput, version: &str, now_ms: u64, i18n: &I18n) -> ReportData {
+    let v = &input.view;
+    let by = |severity| input.network.findings.iter().filter(|f| f.severity == severity).count();
+    let (place_pages, left_out) = place_pages(input.city, v, input.region, &i18n, input.units);
+    // The area rules follow the network checks on one page: a city with none declared would leave a page nearly empty.
+    let network_and_areas =
+        [report_review::network_page(&input.network, &i18n, input.units), report_review::area_page(&input.areas, &i18n, input.units)].concat();
+    let facts = Facts {
+        area: v.name.to_string(),
+        streets: v.edges.len(),
+        junctions: v.nodes.iter().filter(|n| n.junction).count(),
+        places: v.places,
+        edited: v.edited,
+        failing: v.failing,
+        problems: by(Severity::Problem),
+        notices: by(Severity::Notice),
+        standard: say_now(&i18n, input.units, &crate::standards::model::in_force()),
+        profile_figures: crate::standards::model::set_apart(&crate::standards::model::Field::FORM),
+        place_pages,
+        left_out,
+        review_pages: vec![network_and_areas],
+    };
+    build(&facts, version, now_ms, i18n)
+}
 
 /// Words the report. `when_ms` is the time of the export, in milliseconds since 1970.
 pub fn build(facts: &Facts, version: &str, when_ms: u64, i18n: &I18n) -> ReportData {
@@ -231,7 +259,7 @@ pub fn place_pages(city: &City, view: &CityView, region: usize, i18n: &I18n, uni
 }
 
 /// `place_pages` with the cap given, so a test need not make 41 changes.
-pub(crate) fn place_pages_up_to(max: usize, city: &City, view: &CityView, region: usize, i18n: &I18n, units: Units) -> (Vec<Vec<Block>>, usize) {
+pub fn place_pages_up_to(max: usize, city: &City, view: &CityView, region: usize, i18n: &I18n, units: Units) -> (Vec<Vec<Block>>, usize) {
     let mut junctions: Vec<_> = view.nodes.iter().filter(|n| n.junction && n.edited).collect();
     junctions.sort_by_key(|n| n.number);
     let streets = view.edges.iter().filter(|e| e.edited);
@@ -291,10 +319,10 @@ fn street_page(city: &City, uid: u32, zones: usize, name: String, region: usize,
         lines.push(tr("report-place-other", &Args::new()));
     }
     page.extend(lines.into_iter().map(|text| Block::Paragraph { text }));
-    let (figure_before, figure_after) = crate::street::drawing::figures(&before, &after, i18n, FIGURE_W, FIGURE_H);
+    let (figure_before, figure_after) = crate::street::draw::figure::figures(&before, &after, i18n, FIGURE_W, FIGURE_H);
     let items = [
-        captioned("report-place-before", crate::street::drawing::alt(&before, i18n, units), figure_before, i18n),
-        captioned("report-place-after", crate::street::drawing::alt(&after, i18n, units), figure_after, i18n),
+        captioned("report-place-before", crate::street::draw::figure::alt(&before, i18n, units), figure_before, i18n),
+        captioned("report-place-after", crate::street::draw::figure::alt(&after, i18n, units), figure_after, i18n),
     ];
     page.push(Block::Figures { items: items.to_vec() });
     let share = |shares: &[crate::street::model::Share], mode: Mode| {
@@ -334,10 +362,10 @@ fn junction_page(city: &City, uid: u32, name: &str, failing: &[crate::shared::sa
     let control = |v: &crate::junction::model::read_model::JView| tr(crate::junction::model::control_key(v.control_index), &Args::new());
     let key = if before.control_index == after.control_index { "report-place-control-same" } else { "report-place-control" };
     page.push(Block::Paragraph { text: tr(key, &Args::new().str("before", control(&before)).str("after", control(&after))) });
-    let (figure_before, figure_after) = crate::junction::figure::figures(&before, &after, i18n, units, FIGURE_W, FIGURE_H);
+    let (figure_before, figure_after) = crate::junction::draw::figure::figures(&before, &after, i18n, units, FIGURE_W, FIGURE_H);
     let items = [
-        captioned("report-place-before", crate::junction::figure::alt(&before, i18n), figure_before, i18n),
-        captioned("report-place-after", crate::junction::figure::alt(&after, i18n), figure_after, i18n),
+        captioned("report-place-before", crate::junction::draw::figure::alt(&before, i18n), figure_before, i18n),
+        captioned("report-place-after", crate::junction::draw::figure::alt(&after, i18n), figure_after, i18n),
     ];
     page.push(Block::Figures { items: items.to_vec() });
     fn read(c: &crate::junction::model::read_model::Check) -> (&str, bool, &crate::shared::said::Said, &crate::shared::said::Said) {
@@ -384,7 +412,7 @@ fn captioned(caption: &str, what: String, figure: cityloom_report::Figure, i18n:
 }
 
 /// One check of a place as it was imported and as it is now; `None` where the check does not exist in that state.
-pub(crate) struct CheckPair<'a> {
+pub struct CheckPair<'a> {
     pub id: &'a str,
     pub before: Option<bool>,
     pub after: Option<bool>,
@@ -394,7 +422,7 @@ pub(crate) struct CheckPair<'a> {
 
 /// Pairs the checks of the imported state with those of the current one by id: the current ones first, then those only the
 /// imported state has.
-pub(crate) fn pair_checks<'a, T>(
+pub fn pair_checks<'a, T>(
     before: &'a [T],
     after: &'a [T],
     read: impl Fn(&'a T) -> (&'a str, bool, &'a crate::shared::said::Said, &'a crate::shared::said::Said),
@@ -419,7 +447,7 @@ pub(crate) fn pair_checks<'a, T>(
 /// The checks of a place, imported state beside the current one: a table of those that fail in either (the current
 /// failures first, at most `MAX_FAILING_ROWS`, then a count of the rest), or one sentence that all pass. A short sentence
 /// first says what Before is.
-pub(crate) fn checks_block(checks: &[CheckPair], i18n: &I18n, units: Units) -> Vec<Block> {
+pub fn checks_block(checks: &[CheckPair], i18n: &I18n, units: Units) -> Vec<Block> {
     let tr = |key: &str, args: &Args| i18n.tr_now(key, args);
     let mut blocks = vec![Block::Paragraph { text: tr("report-place-checks-intro", &Args::new()) }];
     let fails = |c: &&CheckPair| c.after == Some(false) || c.before == Some(false);

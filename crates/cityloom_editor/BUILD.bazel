@@ -164,6 +164,8 @@ cityloom_unit_test(
         "//crates/cityloom_map_model:sources",
         "//crates/cityloom_map_model:guard_inputs",
         "//crates/cityloom_reporting:sources",
+        "//crates/cityloom_reporting_model:sources",
+        "//crates/cityloom_reporting_model:guard_inputs",
         "//crates/streets/cityloom_streetsmodel:guard_inputs",
         "//crates/cityloom_report:guard_inputs",
         "//crates/cityloom_report_pdf:guard_inputs",

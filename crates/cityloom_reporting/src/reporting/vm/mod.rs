@@ -1,8 +1,7 @@
 //! The report's view-model: builds the report from what it is handed, has it written as a PDF and saved, and says when
 //! that failed.
 
-pub mod report;
-pub mod review;
+pub use crate::reporting::report;
 
 use std::cell::Cell;
 use std::rc::{Rc, Weak};
@@ -10,11 +9,9 @@ use std::rc::{Rc, Weak};
 use cityloom_report::ReportData;
 use leptos::prelude::*;
 
-use crate::map::model::network::Severity;
 use crate::map::model::report_input::ReportInput;
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::ports::Ports;
-use crate::shared::said::say_now;
 
 /// Lends what the report is made from, as it stands when asked, to the function given.
 pub type Inputs = Box<dyn Fn(&mut dyn FnMut(&ReportInput))>;
@@ -50,33 +47,8 @@ impl ReportVm {
     /// The report, and the name of the city it is of.
     fn build(&self) -> (ReportData, String) {
         let mut built = None;
-        (self.inputs)(&mut |input| built = Some((self.report_of(input), input.view.name.to_string())));
+        (self.inputs)(&mut |input| built = Some((report::of_input(input, self.version, self.ports.storage.now_ms(), &self.i18n), input.view.name.to_string())));
         built.expect("the inputs call the function they are given")
-    }
-
-    fn report_of(&self, input: &ReportInput) -> ReportData {
-        let v = &input.view;
-        let by = |severity| input.network.findings.iter().filter(|f| f.severity == severity).count();
-        let (place_pages, left_out) = report::place_pages(input.city, v, input.region, &self.i18n, input.units);
-        // The area rules follow the network checks on one page: a city with none declared would leave a page nearly empty.
-        let network_and_areas =
-            [review::network_page(&input.network, &self.i18n, input.units), review::area_page(&input.areas, &self.i18n, input.units)].concat();
-        let facts = report::Facts {
-            area: v.name.to_string(),
-            streets: v.edges.len(),
-            junctions: v.nodes.iter().filter(|n| n.junction).count(),
-            places: v.places,
-            edited: v.edited,
-            failing: v.failing,
-            problems: by(Severity::Problem),
-            notices: by(Severity::Notice),
-            standard: say_now(&self.i18n, input.units, &crate::standards::model::in_force()),
-            profile_figures: crate::standards::model::set_apart(&crate::standards::model::Field::FORM),
-            place_pages,
-            left_out,
-            review_pages: vec![network_and_areas],
-        };
-        report::build(&facts, self.version, self.ports.storage.now_ms(), &self.i18n)
     }
 
     /// Writes the report as a PDF and gives it to the person to keep; says so when it cannot. A request made while

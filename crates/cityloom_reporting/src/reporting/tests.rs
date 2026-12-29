@@ -537,7 +537,7 @@ fn review_pages_full_of_findings_are_written_whole_in_both_languages() {
             findings: Check::ALL
                 .iter()
                 .flat_map(|&rule| {
-                    (0..crate::reporting::vm::review::MAX_ROWS + 3).map(move |_| NetworkFinding {
+                    (0..crate::reporting::review::MAX_ROWS + 3).map(move |_| NetworkFinding {
                         rule,
                         severity: Severity::Problem,
                         said: Said::new("net-crossing-missing"),
@@ -546,7 +546,7 @@ fn review_pages_full_of_findings_are_written_whole_in_both_languages() {
                 })
                 .collect(),
             unreadable: 7,
-            routes: (0..crate::reporting::vm::review::MAX_ROUTE_ROWS + 3)
+            routes: (0..crate::reporting::review::MAX_ROUTE_ROWS + 3)
                 .map(|n| crate::map::model::network::RouteCoverage {
                     name: n.to_string(),
                     agency: "Société de transport de Montréal".into(),
@@ -560,7 +560,7 @@ fn review_pages_full_of_findings_are_written_whole_in_both_languages() {
         let rule = Rule::SpeedLimit { kmh: 30 };
         let areas: Vec<_> = (0..5)
             .map(|i| {
-                let streets = (0..crate::reporting::vm::review::MAX_AREA_STREETS as u32 + 4)
+                let streets = (0..crate::reporting::review::MAX_AREA_STREETS as u32 + 4)
                     .map(|u| AreaStreet {
                         area: format!("r{i}"),
                         uid: u,
@@ -576,8 +576,8 @@ fn review_pages_full_of_findings_are_written_whole_in_both_languages() {
             .collect();
         let units = crate::shared::units::Units::Metres;
         let pages = vec![
-            [crate::reporting::vm::review::network_page(&network, &i18n, units), crate::reporting::vm::review::area_page(&areas, &i18n, units)].concat(),
-            crate::reporting::vm::review::appendix(&i18n),
+            [crate::reporting::review::network_page(&network, &i18n, units), crate::reporting::review::area_page(&areas, &i18n, units)].concat(),
+            crate::reporting::review::appendix(&i18n),
         ];
         let text = written_text(pages, tag);
         assert!(!text.is_empty());
