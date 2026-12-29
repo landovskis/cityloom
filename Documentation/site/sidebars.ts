@@ -3,37 +3,43 @@ import type { SidebarsConfig } from "@docusaurus/plugin-content-docs";
 // This runs in Node.js - Don't use client-side code here (browser APIs, JSX...)
 
 const sidebars: SidebarsConfig = {
-  docsSidebar: [
-    "intro",
-    "projects",
-    "sharing",
-    "getting-started",
-    "project-layout",
-    "coding-style",
+  userGuideSidebar: [
+    "user-guide/intro",
+    "user-guide/projects",
+    "user-guide/sharing",
+    "user-guide/issues",
+  ],
+  softwareSidebar: [
+    "software/getting-started",
+    "software/project-layout",
+    "software/coding-style",
     {
       type: "category",
       label: "Architecture",
       items: [
-        "architecture/index",
-        "architecture/c4",
-        "architecture/runtime",
-        "architecture/street-import",
-        "architecture/transit-facts",
-        "architecture/data-model-projects",
-        "architecture/data-model-streets-junctions",
-        "architecture/data-model-server",
+        "software/architecture/index",
+        "software/architecture/c4",
+        "software/architecture/runtime",
+        "software/architecture/street-import",
+        "software/architecture/transit-facts",
+        "software/architecture/data-model-projects",
+        "software/architecture/data-model-streets-junctions",
+        "software/architecture/data-model-server",
       ],
     },
-    "issues",
-  ],
-  testingSidebar: [
-    "testing/index",
-    "testing/levels",
-    "testing/test-data",
-    "testing/quality-attributes",
-    "testing/when-tests-run",
-    "testing/test-inventory",
-    "testing/coverage-matrix",
+    {
+      type: "category",
+      label: "Testing",
+      items: [
+        "software/testing/index",
+        "software/testing/levels",
+        "software/testing/test-data",
+        "software/testing/quality-attributes",
+        "software/testing/when-tests-run",
+        "software/testing/test-inventory",
+        "software/testing/coverage-matrix",
+      ],
+    },
   ],
 };
 
