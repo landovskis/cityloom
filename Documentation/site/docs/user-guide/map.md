@@ -6,7 +6,8 @@ slug: /map
 # The map
 
 The city's streets and junctions on a map, beside one details panel of levels under a path from the city. The map is the
-Streets page of a rail of categories, Streets, Transit and Cycling, which leads to the next two pages.
+Streets page of a rail of categories, Streets, Transit and Cycling, which leads to the [Transit](#transit) and
+[Cycling](#cycling) pages.
 
 ## The details panel
 
@@ -17,10 +18,10 @@ press on a place shows it in the details, with the checks it fails; a second pre
 
 ## Network checks
 
-Its Network checks look across the whole city: pedestrian streets without an unbroken sidewalk, arms without a crossing
-or with too wide a one, lanes that jump in number where two streets join, and walking routes (a sidewalk that stops, a
-part of the city people cannot walk to from the rest, and a block longer than 250 m). They are counted apart from each
-place's own checks, and a check's row shows its findings, each naming the places it concerns.
+The map's Network checks look across the whole city: pedestrian streets without an unbroken sidewalk, arms without a
+crossing or with too wide a one, lanes that jump in number where two streets join, and walking routes (a sidewalk that
+stops, a part of the city people cannot walk to from the rest, and a block longer than 250 m). They are counted apart
+from each place's own checks, and a check's row shows its findings, each naming the places it concerns.
 
 ## Streets on the map
 

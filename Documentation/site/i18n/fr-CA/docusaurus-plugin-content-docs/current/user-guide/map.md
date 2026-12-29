@@ -6,24 +6,24 @@ slug: /map
 # La carte
 
 Les rues et les jonctions de la ville sur une carte, à côté d’un panneau de détails à niveaux, sous un chemin qui part
-de la ville. La carte est la page Rues d’une barre des catégories, Rues, Transport collectif et Vélo, qui mène aux deux
-pages suivantes.
+de la ville. La carte est la page Rues d’une barre des catégories, Rues, Transport collectif et Vélo, qui mène aux pages
+[Transport collectif](#transport-collectif) et [Vélo](#vélo).
 
 ## Le panneau de détails
 
 Le niveau de la ville dit si la ville fonctionne, puis donne l’objectif guidé, une ligne par vérification du réseau avec
-son compte, et des lignes vers les règles de zone, les rues sélectionnées et les modifications, chacune un niveau à elle
-: les règles de zone sont l’endroit où l’on trace une zone sur la carte et lui donne une règle, et les rues
+son compte, et des lignes vers les règles de zone, les rues sélectionnées et les modifications, chacune un niveau à
+elle : les règles de zone sont l’endroit où l’on trace une zone sur la carte et lui donne une règle, et les rues
 sélectionnées, celui où l’on essaie une transformation sur toutes à la fois avant de l’appliquer. Un appui sur un lieu
 le montre dans les détails, avec ses vérifications en échec; un second appui, ou Ouvrir, ouvre son éditeur.
 
 ## Vérifications du réseau
 
-Ses vérifications du réseau portent sur toute la ville : rues piétonnes sans trottoir continu, branches sans passage
-pour piétons ou avec un passage trop large, nombre de voies qui change brusquement là où deux rues se rejoignent, et
-parcours piétons (un trottoir qui s’arrête, une partie de la ville où l’on ne peut pas aller à pied depuis le reste, et
-un îlot de plus de 250 m). Elles sont comptées à part des vérifications de chaque lieu, et la ligne d’une vérification
-montre ses constats, chacun nommant les lieux concernés.
+Les vérifications du réseau de la carte portent sur toute la ville : rues piétonnes sans trottoir continu, branches sans
+passage pour piétons ou avec un passage trop large, nombre de voies qui change brusquement là où deux rues se
+rejoignent, et parcours piétons (un trottoir qui s’arrête, une partie de la ville où l’on ne peut pas aller à pied
+depuis le reste, et un îlot de plus de 250 m). Elles sont comptées à part des vérifications de chaque lieu, et la ligne
+d’une vérification montre ses constats, chacun nommant les lieux concernés.
 
 ## Les rues sur la carte
 
