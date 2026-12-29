@@ -7,13 +7,13 @@
     "message": "CityLoom",
     "description": "The alt text of navbar logo"
   },
-  "item.label.Documentation": {
-    "message": "Documentation",
-    "description": "Navbar item with label Documentation"
+  "item.label.User Guide": {
+    "message": "Guide d’utilisation",
+    "description": "Navbar item with label User Guide"
   },
-  "item.label.Testing": {
-    "message": "Tests",
-    "description": "Navbar item with label Testing"
+  "item.label.Software": {
+    "message": "Logiciel",
+    "description": "Navbar item with label Software"
   },
   "item.label.GitHub": {
     "message": "GitHub",

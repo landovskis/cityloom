@@ -79,15 +79,15 @@ const config: Config = {
       items: [
         {
           type: "docSidebar",
-          sidebarId: "docsSidebar",
+          sidebarId: "userGuideSidebar",
           position: "left",
-          label: "Documentation",
+          label: "User Guide",
         },
         {
           type: "docSidebar",
-          sidebarId: "testingSidebar",
+          sidebarId: "softwareSidebar",
           position: "left",
-          label: "Testing",
+          label: "Software",
         },
         {
           type: "localeDropdown",
