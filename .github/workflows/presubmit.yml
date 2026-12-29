@@ -250,11 +250,37 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: scripts/check-version.sh --pull-request "origin/$BASE_REF"
 
+  # The tests and checks of Kiln's gate and merge scripts (.kiln/scripts; .kiln/pyproject.toml). Run for every pull
+  # request: the tests read the station prompts too (.kiln/agents, documentation by scripts/ci/spec-map.json).
+  kiln:
+    name: Kiln scripts
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    env:
+      # The runner's own Python: uv fetches none.
+      UV_PYTHON_DOWNLOADS: never
+      # Nothing is written beside the scripts, so a clone Kiln runs them from stays clean.
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.14.0
+      # From the stand-in checkout the tests use; `../..` is .kiln/scripts.
+      - run: uv run --locked pytest -q ../..
+        working-directory: .kiln/scripts/testdata/checkout
+      - run: uv run --locked ruff check
+        working-directory: .kiln
+      - run: uv run --locked ruff format --check
+        working-directory: .kiln
+
   # The one check main requires (the `Main` ruleset names it: keep the name), whatever jobs are added later.
   ci:
     name: CI
     if: always()
-    needs: [changes, images, format, test, integration, wasm, browser, version]
+    needs: [changes, images, format, test, integration, wasm, browser, version, kiln]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
