@@ -111,6 +111,7 @@ CARVED_OUT = (
     "crates/cityloom_editor/src/*_guard.rs",
     "crates/cityloom_editor/src/guard_sources.rs",
     "**/*.md",
+    "Documentation/**",  # the documentation site, which the Documentation workflow publishes
     "deploy/temporal/**",  # the Temporal server's image, deployed by hand (`just deploy-temporal`)
 )
 # Everything else git tracks. A new kind of

@@ -10,15 +10,7 @@ updates:
     groups:
       actions:
         patterns: ["*"]
-  - package-ecosystem: npm
-    directory: /Documentation/site
-    schedule:
-      interval: weekly
-    groups:
-      website:
-        patterns: ["*"]
-        update-types: [minor, patch]
-  # The pnpm workspace (pnpm-lock.yaml): the map's libraries and the browser tests.
+  # The pnpm workspace (pnpm-lock.yaml): the map's libraries, the browser tests and the documentation site.
   - package-ecosystem: npm
     directory: /
     schedule:

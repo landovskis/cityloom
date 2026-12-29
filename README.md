@@ -33,7 +33,7 @@ just check    # check-format, then Clippy
 just format   # rustfmt and Prettier (just check-format only checks)
 ```
 
-The build is [Bazel](https://bazel.build)'s: install [Bazelisk](https://github.com/bazelbuild/bazelisk), which runs the release that `.bazelversion` names, and Bazel fetches the Rust release and its tools itself, and Node, the npm packages and Chromium. `just` runs Bazel for every step, so neither Rust nor Node is needed (the documentation site, `Documentation/site/`, still uses npm).
+The build is [Bazel](https://bazel.build)'s: install [Bazelisk](https://github.com/bazelbuild/bazelisk), which runs the release that `.bazelversion` names, and Bazel fetches the Rust release and its tools itself, and Node, the npm packages and Chromium. `just` runs Bazel for every step, so neither Rust nor Node is needed.
 
 The server's tests and the account spec need a Postgres: `just db`, then `export DATABASE_URL=...` as it prints.
 

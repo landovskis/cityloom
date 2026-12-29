@@ -108,8 +108,8 @@ Une demande de fusion qui ajoute un nouveau genre de fichier devrait le placer d
 
 ## Documentation
 
-`.github/workflows/docs.yml` s’exécute quand un changement touche `Documentation/site/**`, le flux de travail, l’image de la
-documentation (construite par `landovskis/build`) ou `images.yml`. Il construit le site dans les deux langues
+`.github/workflows/docs.yml` s’exécute quand un changement touche `Documentation/site/**`, le flux de travail, ce avec quoi Bazel le
+construit (`pnpm-lock.yaml`, `MODULE.bazel`, `.bazelrc`) ou `images.yml`. Il construit avec Bazel le site dans les deux langues
 (la tâche Format vérifie sa mise en forme); un lien ou une ancre brisé fait échouer la construction. Il
 publie le site sur GitHub Pages depuis `main`. Un changement à `Documentation/**` ou à un `*.md` hors de `Documentation/site/` ne le
 démarre pas.
@@ -118,12 +118,12 @@ démarre pas.
 
 Les tâches de construction et de test des trois flux de travail ci-dessus s’exécutent dans les images d’outils de
 [`landovskis/build`](https://github.com/landovskis/build). Le formatage et les tests de navigateur utilisent
-l’image e2e. Les tests Rust et la vérification wasm utilisent l’image Rust. La construction de la documentation utilise l’image de la documentation. La première
+l’image e2e. Les tests Rust et la vérification wasm utilisent l’image Rust. La construction de la documentation aussi. La première
 tâche de chaque flux de travail, `images` (`.github/workflows/images.yml`), appelle le flux de travail réutilisable de
 `landovskis/build`, au commit épinglé dans `images.yml`, et en tire l’étiquette des images. L’étiquette est une
 empreinte des Dockerfile et du fichier bake de `landovskis/build` et des versions que CityLoom lui passe : Rust (`RUST`
 de `MODULE.bazel`), wasm-bindgen (`WASM_BINDGEN` de `MODULE.bazel`) et Playwright
-(`pnpm-lock.yaml`). Si GHCR a déjà les quatre images à cette étiquette, la tâche ne fait rien. Sinon, elle
+(`pnpm-lock.yaml`). Si GHCR a déjà les images à cette étiquette, la tâche ne fait rien. Sinon, elle
 les construit et les pousse : une demande de fusion qui change une image est donc testée sur ses propres images. Une
 demande de fusion venant d’une bifurcation ne peut pas pousser. Son exécution échoue quand ses images manquent, jusqu’à
 ce qu’une exécution d’un responsable les ait poussées. Le sélecteur, la vérification de la version et les déploiements

@@ -15,7 +15,6 @@ argument to list them.
   `.bazelversion` names, and Bazel fetches the Rust release (`RUST` in `MODULE.bazel`) and its tools itself. No Rust
   installation is needed.
 - A C and C++ toolchain (the command-line tools of Xcode on macOS, gcc and g++ on Linux), git and Python 3.
-- Node.js and npm, for this documentation site only.
 - `just`.
 - Docker, for the Postgres of the server's tests (`just db`).
 
@@ -157,45 +156,18 @@ The results that worktrees share are in `~/.cache/cityloom-bazel`, which Bazel k
 
 ## In containers
 
-CI builds and tests in four toolchain images, `cityloom-rust`, `cityloom-js`, `cityloom-docs` and `cityloom-e2e`, which
+CI builds and tests in toolchain images, `cityloom-rust`, `cityloom-js` and `cityloom-e2e`, which
 [`landovskis/build`](https://github.com/landovskis/build) makes. `just images` builds them here, from the release of
 `landovskis/build` that `.github/workflows/images.yml` pins and with the versions CI uses (`RUST` and `WASM_BINDGEN` of
 `MODULE.bazel`, and Playwright's lock). It downloads `landovskis/build` over HTTPS and needs Docker with `buildx`:
 
 ```sh
-just images        # all four; cityloom-rust is built before cityloom-e2e, which starts from it
-just images docs   # or only the ones named
+just images        # all of them; cityloom-rust is built before cityloom-e2e, which starts from it
+just images rust   # or only the ones named
 ```
 
 The images hold no Bazel: each CI job that builds Rust installs Bazelisk and the tools Bazel needs first
-(`.github/actions/bazel`). On your machine, run the `just` recipes directly. The documentation needs only Node, so the
-docs image can build and serve it without installing Node on the host. Each checkout gets a volume of its own for the
-packages, named after its folder and a checksum of its path. Set the prefix once in the shell, at the checkout's root:
-
-```sh
-v=cityloom-$(basename "$PWD" | tr -c 'A-Za-z0-9_.\n-' '-')-$(pwd -P | cksum | cut -d ' ' -f 1)
-```
-
-Build the documentation site in English and fr-CA:
-
-```sh
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/src -v "$v-website-node-modules":/src/Documentation/site/node_modules -w /src/Documentation/site cityloom-docs sh -c 'npm ci && npm run build'
-```
-
-Serve the documentation site with live reload on http://localhost:3000/cityloom/. As with `just docs`, the port is open
-on the host's loopback only, and the server shows one language at a time: add `--locale fr-CA` after `--host 0.0.0.0`
-for the French site.
-
-```sh
-docker run --rm -it --user "$(id -u):$(id -g)" -p 127.0.0.1:3000:3000 -v "$PWD":/src -v "$v-website-node-modules":/src/Documentation/site/node_modules -w /src/Documentation/site cityloom-docs npm run start -- --host 0.0.0.0
-```
-
-`--user` makes the files the container writes into the checkout belong to you. You need it on Linux. Before you remove a
-worktree, remove its volumes, with `v` set as above:
-
-```sh
-docker volume ls -q --filter "name=^$v-" | xargs docker volume rm
-```
+(`.github/actions/bazel`). On your machine, run the `just` recipes directly.
 
 ## Accounts and deployment
 
@@ -345,10 +317,12 @@ each start (`deploy/temporal/start.sh`).
 ## This documentation
 
 ```sh
-just setup-docs  # install this documentation's packages (once)
 just docs        # serve the site with live reload
-just docs-build  # build both languages into Documentation/site/build
+just docs-build  # build both languages into bazel-bin/Documentation/site/build
 ```
+
+Bazel builds the site and fetches Node and its packages, those of `pnpm-lock.yaml`. `just docs` runs Docusaurus's
+server, which watches the sources: it installs the packages into the checkout with the pnpm Bazel fetches.
 
 The English pages are in `Documentation/site/docs/` and the French ones in
 `Documentation/site/i18n/fr-CA/docusaurus-plugin-content-docs/current/`. A page exists in both languages.

@@ -1,14 +1,14 @@
 name: Toolchain images
 
 # The images CI's build and test jobs run in (presubmit.yml, postsubmit.yml and docs.yml call this first). They are built
-# by landovskis/build, which names them ghcr.io/<owner>/cityloom-<rust|js|docs|e2e>:<tag>, the tag a hash of what they
+# by landovskis/build, which names them ghcr.io/<owner>/cityloom-<rust|js|e2e>:<tag>, the tag a hash of what they
 # are built from, and builds them only when GHCR lacks one. The Rust, wasm-bindgen and Playwright releases come from
 # this repository (scripts/ci/image_versions.py), so moving one of them tests a pull request on its own images.
 on:
   workflow_call:
     outputs:
       tag:
-        description: The images' tag, the same for the four of them.
+        description: The images' tag, the same for the three of them.
         value: ${{ jobs.images.outputs.tag }}
       registry:
         description: Where they are, ending in a slash (ghcr.io/<owner>/, lowercase, as GHCR names it).
@@ -25,10 +25,10 @@ jobs:
     uses: landovskis/build/.github/workflows/images.yml@385c700a3dfa942a10b934470412ab1503d3ce65 # v2.0.0
     with:
       prefix: cityloom-
+      targets: rust js e2e
       # Read in the called job: a job here to pass them on would make every run wait for one more start.
       versions-script: scripts/ci/image_versions.py
       rust-writable-dirs: target node_modules .tools
       js-writable-dirs: node_modules
-      docs-writable-dirs: Documentation/site/node_modules
       e2e-writable-dirs: tests/e2e/node_modules
       source: https://github.com/landovskis/cityloom

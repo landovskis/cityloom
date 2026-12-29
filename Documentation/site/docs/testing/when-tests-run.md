@@ -95,8 +95,8 @@ should put it on one side.
 
 ## Documentation
 
-`.github/workflows/docs.yml` runs when a change touches `Documentation/site/**`, the workflow, the docs image (built by
-`landovskis/build`) or `images.yml`. It builds the site in
+`.github/workflows/docs.yml` runs when a change touches `Documentation/site/**`, the workflow, what Bazel
+builds it with (`pnpm-lock.yaml`, `MODULE.bazel`, `.bazelrc`) or `images.yml`. It builds the site with Bazel in
 both languages (the Format job checks its formatting); a broken link or anchor fails the build. It publishes the site to GitHub Pages from `main`. A change to
 `Documentation/**` or to a `*.md` outside `Documentation/site/` does not start it.
 
@@ -104,12 +104,12 @@ both languages (the Format job checks its formatting); a broken link or anchor f
 
 The build and test jobs of the three workflows above run in the toolchain images of
 [`landovskis/build`](https://github.com/landovskis/build). Format and the browser tests use the e2e
-image. The Rust tests and the wasm check use the Rust image. The documentation build uses the
-docs image. Each workflow's first job, `images` (`.github/workflows/images.yml`), calls the reusable workflow of
+image. The Rust tests and the wasm check use the Rust image. So does the
+documentation build. Each workflow's first job, `images` (`.github/workflows/images.yml`), calls the reusable workflow of
 `landovskis/build` at the commit pinned in `images.yml`, and takes the images' tag from it. The tag is a hash of the
 Dockerfiles and bake file of `landovskis/build` and of the versions CityLoom passes: Rust (`RUST` of `MODULE.bazel`),
 wasm-bindgen (`WASM_BINDGEN` of `MODULE.bazel`) and Playwright
-(`pnpm-lock.yaml`). If GHCR already holds the four images at that tag, the job does nothing. Otherwise it
+(`pnpm-lock.yaml`). If GHCR already holds the images at that tag, the job does nothing. Otherwise it
 builds them and pushes them, so a pull request that changes an image is tested on its own images. A pull request from a
 fork cannot push. Its run fails when its images are missing, until a maintainer's run has pushed them. The selector, the
 version check and the deploys run on the runner itself.

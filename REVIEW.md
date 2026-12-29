@@ -21,7 +21,7 @@ Answer each one that the change touches, by following the changed value or contr
 ## Leave out
 
 - What `just format`, the compiler and the guards check: layout, warnings, wording outside the `.ftl` files, dependencies between slices, folders, shared controls.
-- Generated or copied files: `third_party/*.lock`, `MODULE.bazel.lock`, `pnpm-lock.yaml`, `Documentation/site/package-lock.json`, `web/design-system/`, `web/glyphs/`, `web/licenses/`.
+- Generated or copied files: `third_party/*.lock`, `MODULE.bazel.lock`, `pnpm-lock.yaml`, `web/design-system/`, `web/glyphs/`, `web/licenses/`.
 - Problems that were there before and that the change does not make worse.
 
 ## A finding

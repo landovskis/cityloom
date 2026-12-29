@@ -16,7 +16,7 @@ python3 scripts/ci/ci_changes.py --base "$(git merge-base origin/main HEAD)"   #
 just test-host       # when `rust` is true; needs DATABASE_URL: `just db` prints it
 just test-wasm       # when `wasm` is true
 just check-format
-just docs-build      # when Documentation/site/ changed (`just setup-docs` once)
+just docs-build      # when Documentation/site/ changed
 just verify          # the browser tests the change needs, in all three tiers; `--list` says which
 ```
 
