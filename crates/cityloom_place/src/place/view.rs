@@ -1,4 +1,5 @@
-//! What a page shows while the roads of its area are got (`prepare_city`), before the page itself is drawn.
+//! What a page shows while the roads of its area are got (`prepare_city`), before the page itself is drawn. A map
+//! page keeps it up until its map has drawn the streets (`hold_loading`, `end_loading`).
 
 use std::rc::Rc;
 

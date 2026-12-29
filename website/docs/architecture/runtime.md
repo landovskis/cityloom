@@ -194,7 +194,7 @@ sequenceDiagram
   participant vm as MapVm / CityStore
   participant maplibre as MapLibre
   js->>js: import the module and mapcanvas.js, wasm.default()
-  js->>prep: prepare_city()
+  js->>prep: prepare_city(true)
   alt the area carries the date of its data
     alt roads kept, made by this importer
       prep-->>js: ready
@@ -226,9 +226,14 @@ sequenceDiagram
     vm->>maplibre: the places, through the Mapper port
     mount-->>js: the page
     js->>js: mount_shell(), bind_report()
+    maplibre-->>vm: drawn
+    vm->>prep: end_loading()
   end
 ```
 
+- The map page keeps the loader up (`prepare_city(true)`) until the map has drawn the streets: `web/mapcanvas.js` says
+  `drawn` (MapLibre's first `idle` after the places, or 10 s), and `MapView` then takes the loader down
+  (`place::end_loading`), as it does when there will be no map.
 - `prepare_city` (`lib.rs`, which hands `project::loading` the page’s ports and words) reads the page's project without sending the page anywhere
   (`project::context::peek`). It builds `CityStore::current` and runs `place::loader::Loader::load` (through
   `load_for_page`), then resolves with an empty string, or with the problem in words. When the data of the project's date
