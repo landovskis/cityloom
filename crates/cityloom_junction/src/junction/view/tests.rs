@@ -7,9 +7,11 @@ use std::rc::Rc;
 use leptos::prelude::*;
 
 use crate::junction::model::signal::Pattern;
+use crate::junction::model::transit_facts::{PassageTurn, TransitPassage};
 use crate::junction::model::*;
 use crate::junction::view::{drawing, inspector, notes, notes_tray, page, turns};
 use crate::junction::vm::JunctionVm;
+use crate::junction::vm::transit_list::JunctionTransitSource;
 use crate::shared::testing::{button_tag, count, html};
 use crate::shared::units::Units;
 use crate::street::model::StreetExt;
@@ -5278,4 +5280,138 @@ fn the_junction_notes_speak_french() {
         assert!(h.contains(words), "no {words}: {h}");
     }
     assert!(!h.contains(">Streets<") && !h.contains(">Turns allowed<"));
+}
+
+// ---- the bus routes ------------------------------------------------------------
+
+/// The four-way sample as a city's junction, each arm on a street of its own.
+fn city_junction() -> Junction {
+    use crate::shared::catalogue::Side;
+    use crate::shared::said::{Arg, Said};
+    let street = crate::street::model::Street::sample(0, Side::Right);
+    let mut state = Junction::new(0).current().clone();
+    for a in &mut state.arms {
+        a.section = Some(street.clone());
+        a.edge = 100 + a.uid;
+    }
+    let name = Said::new("city-name").with("name", Arg::Text("Test".into()));
+    Junction::from_city(name, &state, &state, 0).expect("draws")
+}
+
+fn of_city(locale: crate::shared::i18n::Locale) -> Rc<JunctionVm> {
+    JunctionVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(locale), city_junction(), None)
+}
+
+/// Facts a test sets.
+struct Timetable(bool, Vec<TransitPassage>);
+
+impl JunctionTransitSource for Timetable {
+    fn timetable(&self) -> Option<bool> {
+        Some(self.0)
+    }
+    fn passages(&self) -> Option<Vec<TransitPassage>> {
+        Some(self.1.clone())
+    }
+    fn arm_buses(&self, _: u32) -> Option<f64> {
+        None
+    }
+}
+
+fn passage(reference: &str, from: Option<u32>, to: Option<u32>, buses: f64) -> TransitPassage {
+    TransitPassage {
+        reference: reference.into(),
+        agency: "STM".into(),
+        fetched: Some("2026-12-01".into()),
+        from,
+        to,
+        turn: Some(PassageTurn::Left),
+        buses_per_hour: Some([buses, 0.0, 0.0, 0.0, 0.0, 0.0]),
+    }
+}
+
+/// The streets of the arms north and east of `of_city`.
+fn north_east(s: &JunctionVm) -> (u32, u32) {
+    (100 + arm(s, 0), 100 + arm(s, 90))
+}
+
+#[test]
+fn no_bus_routes_are_drawn_before_facts() {
+    let s = of_city(crate::shared::i18n::Locale::En);
+    assert!(!panel(&s).contains("i-h-timetable"));
+}
+
+#[test]
+fn the_junction_and_each_street_table_their_bus_routes_in_both_languages() {
+    use crate::shared::i18n::Locale;
+    for (locale, words) in [
+        (
+            Locale::En,
+            ["Bus routes", "Buses per hour arriving by Sample Street 1 (north)", "Leaves by", "Sample Street 1 (east)", "Left", "8.5", "STM, data fetched"],
+        ),
+        (
+            Locale::FrCa,
+            [
+                "Lignes d’autobus",
+                "Autobus par heure arrivant par Sample Street 1 (nord)",
+                "Repart par",
+                "Sample Street 1 (est)",
+                "À gauche",
+                "8,5",
+                "STM, données obtenues le",
+            ],
+        ),
+    ] {
+        let s = of_city(locale);
+        let (north, east) = north_east(&s);
+        s.set_transit(Rc::new(Timetable(true, vec![passage("24", Some(north), Some(east), 8.5), passage("80", Some(east), Some(north), 3.0)])));
+        let h = panel(&s);
+        for word in words {
+            assert!(h.contains(word), "{word} in {h}");
+        }
+        assert_eq!(count(&h, "data-table__num"), 12, "{h}");
+        s.select(Target::Arm(arm(&s, 90)));
+        let h = panel(&s);
+        assert_eq!(count(&h, "data-table__num"), 6, "the east street's own: {h}");
+        assert!(h.contains(">80") && !h.contains(">24"), "{h}");
+        assert_eq!(s.i18n.missing(), Vec::<String>::new());
+    }
+}
+
+#[test]
+fn an_area_with_no_timetable_says_so_and_openstreetmap_s_routes_have_no_figure() {
+    use crate::shared::i18n::Locale;
+    let mapped = TransitPassage { agency: String::new(), fetched: None, turn: None, buses_per_hour: None, ..passage("747", None, None, 0.0) };
+    for (locale, words) in [
+        (Locale::En, ["No timetable is available for this area.", "Routes mapped in OpenStreetMap", "Frequency unknown"]),
+        (Locale::FrCa, ["Aucun horaire n’est disponible pour ce secteur.", "Lignes cartographiées dans OpenStreetMap", "Fréquence inconnue"]),
+    ] {
+        let s = of_city(locale);
+        s.set_transit(Rc::new(Timetable(false, vec![mapped.clone()])));
+        let h = panel(&s);
+        for word in words {
+            assert!(h.contains(word), "{word} in {h}");
+        }
+        assert!(h.contains("747") && !h.contains("data-table__num"), "{h}");
+    }
+}
+
+#[test]
+fn a_feed_route_with_no_figures_says_frequency_unknown() {
+    let s = of_city(crate::shared::i18n::Locale::En);
+    let (north, _) = north_east(&s);
+    let unknown = TransitPassage { buses_per_hour: None, ..passage("24", Some(north), None, 0.0) };
+    s.set_transit(Rc::new(Timetable(true, vec![unknown])));
+    let h = panel(&s);
+    assert!(h.contains("Frequency unknown") && h.contains("Not known") && !h.contains("data-table__num"), "{h}");
+}
+
+#[test]
+fn a_junction_shown_read_only_lists_its_bus_routes_too() {
+    let s = read_only_of(city_junction());
+    let (north, east) = north_east(&s);
+    s.set_transit(Rc::new(Timetable(true, vec![passage("24", Some(north), Some(east), 8.0)])));
+    assert!(s.read_only());
+    let h = panel(&s);
+    assert!(h.contains("Buses per hour arriving by"), "{h}");
+    assert!(!section_tag(&h, "i-h-timetable").contains("disabled"), "{h}");
 }

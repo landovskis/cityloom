@@ -1178,3 +1178,35 @@ eye-jn-bulb-here = The curb comes out over the parking on this side, so the cros
 eye-jn-bulb-there = The curb comes out over the parking on the other side, so the crossing ends sooner.
 eye-jn-bike-box = A bike box lies ahead of the line where traffic stops.
 eye-jn-stop = Bus stop on this street ({ $kind }), { $length } from the middle of the junction.
+
+## The bus routes through the junction, as the timetable has them (CLM-143)
+jn-routes = Bus routes
+jn-routes-no-timetable = No timetable is available for this area.
+jn-routes-none = No bus route is known through this junction.
+jn-routes-none-arm = No bus route is known to arrive by this street.
+jn-routes-today = These are the routes as they run today. Changes to this design do not change the list.
+jn-routes-unplaced = Some routes through this junction have no known arriving street. They are listed at the Junction level.
+jn-routes-caption = Buses per hour arriving by { $street }
+jn-routes-caption-unknown = Buses per hour, arriving street not known
+# A street's name, with its direction in degrees where another street has the same name.
+jn-routes-arm-bearing = { $arm }, { $degrees }°
+jn-routes-route = Route
+jn-routes-no-number = Route with no number
+jn-routes-turn = Turn
+jn-routes-straight = Straight on
+jn-routes-left = Left
+jn-routes-right = Right
+jn-routes-uturn = U-turn
+jn-routes-leaves = Leaves by
+jn-routes-not-known = Not known
+jn-routes-unknown = Frequency unknown
+jn-routes-weekday-am = Weekdays, 6 to 9 a.m.
+jn-routes-weekday-midday = Weekdays, 9 a.m. to 3 p.m.
+jn-routes-weekday-pm = Weekdays, 3 to 6 p.m.
+jn-routes-weekday-evening = Weekdays, 6 to 11 p.m.
+jn-routes-saturday = Saturday, 7 a.m. to 10 p.m.
+jn-routes-sunday = Sunday, 7 a.m. to 10 p.m.
+jn-routes-osm = Routes mapped in OpenStreetMap
+jn-routes-osm-note = OpenStreetMap does not say how often these run, nor which street they arrive by. Frequency unknown.
+jn-routes-source = { $agency }, data fetched { $date }
+jn-routes-source-date = Data fetched { $date }

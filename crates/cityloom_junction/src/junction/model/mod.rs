@@ -20,6 +20,7 @@ pub mod read_model;
 pub mod signal;
 pub mod stops;
 pub mod transit;
+pub mod transit_facts;
 pub mod turbo;
 pub mod turbo_ring;
 pub mod turbo_spiral;

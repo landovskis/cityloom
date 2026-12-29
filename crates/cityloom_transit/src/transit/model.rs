@@ -4,7 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use cityloom_streetsmodel::{Frame, Network, NodeId, Road, RoadId};
-use cityloom_transitmodel::{JunctionFacts, MATCH_THRESHOLD_M, MIN_HEADING_M, Passage, Period, SeasonDates, StopFacts, StreetFacts, TurnKind, UnitFacts};
+/// How a route turns, as a `JunctionRoute` says it.
+pub use cityloom_transitmodel::TurnKind;
+use cityloom_transitmodel::{JunctionFacts, MATCH_THRESHOLD_M, MIN_HEADING_M, Passage, Period, SeasonDates, StopFacts, StreetFacts, UnitFacts};
 
 use crate::shared::area::Bounds;
 

@@ -26,6 +26,7 @@ use crate::junction::model::{
 use crate::junction::model::{preemption, preemption::Outcome as EmergencyOutcome};
 use crate::junction::view::phase_svg::phase_drawings;
 use crate::junction::view::signal_folds::{SignalFold, set_line, shown, warnings, warnings_line};
+use crate::junction::view::transit_view::bus_routes;
 use crate::junction::view::turns::turn_glyph;
 use crate::junction::vm::JunctionVm;
 use crate::junction::vm::watch::Watch;
@@ -639,6 +640,7 @@ fn junction_panel(w: Watch) -> AnyView {
         {dropped}
         {wide_section(w, "i-h-streets", "jn-insp-streets", view! { <ul class="jn-goes">{streets}</ul> })}
         {signal_summary(w)}
+        {bus_routes(w, None)}
         <p class="insp-empty jn-tip">{words(w, "jn-insp-empty")}</p>
     }
     .into_any()
@@ -3198,6 +3200,7 @@ fn arm_panel(w: Watch, uid: u32, crossing_only: bool) -> AnyView {
         {crossing_entry(w, uid)}
         {move || (!walk.get()).then(|| view! { {signal_section(w, uid)} })}
         {bike_box_section(w, uid)}
+        {bus_routes(w, Some(uid))}
         {move || (!walk.get()).then(|| fold(w, "jn-fold-transit", "i-h-transit", "jn-insp-transit", move || transit_set(w, uid), String::new, transit_section(w, uid)))}
         {fold(
             w,

@@ -5,6 +5,7 @@ use std::rc::Rc;
 use leptos::prelude::*;
 
 use crate::junction::model::read_model::{ArmView, JView};
+use crate::junction::model::transit_facts::TransitList;
 use crate::junction::model::{Junction, Target};
 use crate::junction::vm::JunctionVm;
 use crate::junction::vm::keys::{Action, Step};
@@ -57,6 +58,11 @@ impl Watch {
 
     pub fn passes(&self) -> crate::shared::check_fold::PassFold {
         self.vm.with_value(|v| v.passes().clone())
+    }
+
+    /// The buses through the junction, or those arriving by the arm `only` (`JunctionVm::transit_list`). Watched.
+    pub fn transit_list(&self, only: Option<u32>) -> Option<TransitList> {
+        self.vm.with_value(|v| v.transit_list(only))
     }
 
     /// The view, drawing again when the junction is edited.

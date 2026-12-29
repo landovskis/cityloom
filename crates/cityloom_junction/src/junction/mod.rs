@@ -14,6 +14,7 @@ mod vm;
 pub use vm::JunctionVm;
 pub use vm::compare::JunctionCompareVm;
 pub use vm::home::JunctionHome;
+pub use vm::transit_list::JunctionTransitSource;
 
 /// The junction's drawing as a figure of a report or a presentation, with the words that describe it.
 pub mod figure {
@@ -59,6 +60,14 @@ impl Editor {
     #[cfg(any(test, feature = "testing"))]
     pub fn vm(&self) -> Rc<vm::JunctionVm> {
         self.0.clone()
+    }
+}
+
+impl Editor {
+    /// Takes what the timetable says of the junction, for the composition root to call once it has the facts.
+    pub fn transit_taker(&self) -> impl FnOnce(Rc<dyn JunctionTransitSource>) + 'static {
+        let vm = Rc::clone(&self.0);
+        move |source| vm.set_transit(source)
     }
 }
 

@@ -8,6 +8,7 @@ pub mod eye;
 pub mod home;
 pub mod keys;
 pub mod text;
+pub mod transit_list;
 pub mod watch;
 
 use std::rc::Rc;
@@ -54,6 +55,9 @@ pub struct JunctionVm {
     goal: crate::shared::goals::GoalChoice,
     /// What is known of the buses of the junction, for its claims (`vm::claims`).
     transit: Rc<dyn PlaceTransit>,
+    /// What the timetable says of the junction, once the page has it (`set_transit`), and the count that says it came.
+    timetable: std::cell::RefCell<Option<Rc<dyn transit_list::JunctionTransitSource>>>,
+    timetable_set: ArcRwSignal<u32>,
     /// Whether the details show the signal plan, a level of its own under the junction's (nothing chosen).
     #[cfg(any(test, feature = "testing"))]
     pub plan: ArcRwSignal<bool>,
@@ -144,6 +148,8 @@ impl JunctionVm {
                 street_keys,
                 goal,
                 transit,
+                timetable: Default::default(),
+                timetable_set: ArcRwSignal::new(0),
                 plan: ArcRwSignal::new(false),
                 passes: Default::default(),
                 scenarios,

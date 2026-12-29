@@ -1178,3 +1178,35 @@ eye-jn-bulb-here = Le trottoir avance sur le stationnement de ce côté : le pas
 eye-jn-bulb-there = Le trottoir avance sur le stationnement de l’autre côté : le passage finit plus tôt.
 eye-jn-bike-box = Un sas cyclable précède la ligne où la circulation s’arrête.
 eye-jn-stop = Arrêt d’autobus sur cette rue ({ $kind }), à { $length } du milieu de la jonction.
+
+## Les lignes d’autobus à la jonction, d’après l’horaire (CLM-143)
+jn-routes = Lignes d’autobus
+jn-routes-no-timetable = Aucun horaire n’est disponible pour ce secteur.
+jn-routes-none = Aucune ligne d’autobus n’est connue à cette jonction.
+jn-routes-none-arm = Aucune ligne d’autobus connue n’arrive par cette rue.
+jn-routes-today = Voici les lignes telles qu’elles circulent aujourd’hui. Les modifications à cette conception ne changent pas la liste.
+jn-routes-unplaced = La rue d’arrivée de certaines lignes qui passent par cette jonction n’est pas connue. Elles sont énumérées au niveau Jonction.
+jn-routes-caption = Autobus par heure arrivant par { $street }
+jn-routes-caption-unknown = Autobus par heure, rue d’arrivée inconnue
+# Le nom d’une rue, avec sa direction en degrés quand une autre rue porte le même nom.
+jn-routes-arm-bearing = { $arm }, { $degrees }°
+jn-routes-route = Ligne
+jn-routes-no-number = Ligne sans numéro
+jn-routes-turn = Virage
+jn-routes-straight = Tout droit
+jn-routes-left = À gauche
+jn-routes-right = À droite
+jn-routes-uturn = Demi-tour
+jn-routes-leaves = Repart par
+jn-routes-not-known = Inconnu
+jn-routes-unknown = Fréquence inconnue
+jn-routes-weekday-am = Semaine, 6 h à 9 h
+jn-routes-weekday-midday = Semaine, 9 h à 15 h
+jn-routes-weekday-pm = Semaine, 15 h à 18 h
+jn-routes-weekday-evening = Semaine, 18 h à 23 h
+jn-routes-saturday = Samedi, 7 h à 22 h
+jn-routes-sunday = Dimanche, 7 h à 22 h
+jn-routes-osm = Lignes cartographiées dans OpenStreetMap
+jn-routes-osm-note = OpenStreetMap n’indique ni leur fréquence ni la rue par laquelle elles arrivent. Fréquence inconnue.
+jn-routes-source = { $agency }, données obtenues le { $date }
+jn-routes-source-date = Données obtenues le { $date }

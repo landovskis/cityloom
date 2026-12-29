@@ -15,4 +15,5 @@ pub mod phase_svg;
 pub mod signal_folds;
 #[cfg(test)]
 pub(in crate::junction) mod tests;
+pub mod transit_view;
 pub mod turns;
