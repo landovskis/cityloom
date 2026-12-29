@@ -122,7 +122,7 @@ NOT_SERVED = (
     "*.md",
     CLAUDE_FILES,
     ".impeccable/**",
-    ".kiln/**",  # Kiln's hooks, run on the maintainer's machine
+    ".kiln/**",  # Kiln's hooks, settings, prompts and scripts
     ".github/workflows/images.yml",
     ".github/ISSUE_TEMPLATE/**",
     ".github/dependabot.yml",
