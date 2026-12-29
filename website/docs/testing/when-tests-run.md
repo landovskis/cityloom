@@ -43,8 +43,8 @@ Unit tests and the wasm check build with [Bazel](https://bazel.build), by the co
 `scripts/ci/bazel.sh`. Bazel builds only what its cache holds no result for. Presubmit builds and tests only the crates whose
 files the change touches, not those that depend on them, which postsubmit checks; a file Rust reads that is in no crate
 (`MODULE.bazel`, `bazel/`, `web/`) takes every crate. A test runs again when something it declares in its `BUILD.bazel` has changed. So a new
-crate needs a `BUILD.bazel`, and a new `src/main.rs` with tests or a new `tests/` folder needs its target there: the
-`changes` job fails without (`scripts/ci/bazel_complete.py`). The tests are built with Leptos's `--cfg erase_components`,
+crate needs a `BUILD.bazel`, and a new `src/main.rs` with tests or a new `tests/` folder needs its target there, since
+without one its tests do not run. The tests are built with Leptos's `--cfg erase_components`,
 which compiles the editor's tests in a third of the time. `just test` and the SonarCloud analysis use it too; the site
 is built without it. Leptos then puts more empty comments (`<!>`) in the HTML, so the tests'
 `html` helper removes them.
