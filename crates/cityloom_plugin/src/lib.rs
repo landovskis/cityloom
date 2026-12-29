@@ -1,5 +1,5 @@
 //! What a plugin of the editor is, as every crate sees it: its id, its kind, its words and its page. A plugin crate
-//! declares one `Plugin`, and `cityloom_editor` lists them. This crate depends on nothing, so that any crate may name
+//! implements `Plugin` once, and `cityloom_editor` puts them in a `PluginRegistry`. This crate depends on nothing, so that any crate may name
 //! these.
 
 /// A mode of travel. A travel plugin may depend only on plugins of its own category (`bazel/slices.bzl`).
@@ -88,19 +88,103 @@ pub struct Page {
 }
 
 /// A feature of the editor that the core does not know by name.
-#[derive(Clone, Copy)]
-pub struct Plugin {
+pub trait Plugin {
     /// Its name in `PLUGINS` of `bazel/slices.bzl`.
-    pub id: &'static str,
-    pub kind: PluginKind,
-    pub words: Words,
+    fn id(&self) -> &'static str;
+
+    fn kind(&self) -> PluginKind;
+
+    /// What it says, in both languages.
+    fn words(&self) -> Words {
+        Words::NONE
+    }
+
     /// The page it provides, if it has one.
-    pub page: Option<Page>,
+    fn page(&self) -> Option<Page> {
+        None
+    }
+}
+
+/// The plugins an editor is built with, in the order they were registered. No two share an id.
+#[derive(Clone, Default)]
+pub struct PluginRegistry<'a> {
+    plugins: Vec<&'a dyn Plugin>,
+}
+
+impl<'a> PluginRegistry<'a> {
+    pub fn new(plugins: &[&'a dyn Plugin]) -> Self {
+        let mut registry = Self::default();
+        for plugin in plugins {
+            registry.register(*plugin);
+        }
+        registry
+    }
+
+    /// Adds `plugin` after those registered. Panics where one has its id already.
+    pub fn register(&mut self, plugin: &'a dyn Plugin) {
+        let id = plugin.id();
+        assert!(self.iter().all(|held| held.id() != id), "two plugins declare the id {id}");
+        self.plugins.push(plugin);
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &'a dyn Plugin> + '_ {
+        self.plugins.iter().copied()
+    }
+
+    /// Each plugin's messages.
+    pub fn words(&self) -> impl Iterator<Item = Words> + '_ {
+        self.iter().map(|plugin| plugin.words())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct Plain(&'static str);
+
+    impl Plugin for Plain {
+        fn id(&self) -> &'static str {
+            self.0
+        }
+        fn kind(&self) -> PluginKind {
+            PluginKind::Output
+        }
+    }
+
+    struct Worded;
+
+    impl Plugin for Worded {
+        fn id(&self) -> &'static str {
+            "worded"
+        }
+        fn kind(&self) -> PluginKind {
+            PluginKind::Standard
+        }
+        fn words(&self) -> Words {
+            Words { en: "a = A", fr: "a = À" }
+        }
+    }
+
+    #[test]
+    fn a_plugin_says_nothing_and_has_no_page_unless_it_says_so() {
+        assert_eq!((Plain("plain").words().en, Plain("plain").words().fr, Plain("plain").page()), ("", "", None));
+    }
+
+    #[test]
+    fn a_registry_gives_its_plugins_and_their_words_in_the_order_registered() {
+        let first = Plain("first");
+        let mut registry = PluginRegistry::new(&[&first]);
+        registry.register(&Worded);
+        assert_eq!(registry.iter().map(|p| p.id()).collect::<Vec<_>>(), ["first", "worded"]);
+        assert_eq!(registry.words().map(|words| words.en).collect::<Vec<_>>(), ["", "a = A"]);
+    }
+
+    #[test]
+    #[should_panic(expected = "two plugins declare the id twice")]
+    fn a_registry_refuses_a_second_plugin_of_an_id() {
+        PluginRegistry::new(&[&Plain("twice"), &Plain("twice")]);
+    }
 
     #[test]
     fn a_category_is_named_as_the_build_names_it() {

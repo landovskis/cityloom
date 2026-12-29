@@ -86,7 +86,24 @@ mod seen {
 /// What a street's maps are said to draw, in both languages.
 pub const RESOURCES: Words = Words { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
 
-pub const PLUGIN: Plugin = Plugin { id: "presentation_street", kind: PluginKind::Extension("presentation"), words: RESOURCES, page: None };
+pub struct PresentationStreetPlugin;
+
+/// The one `PresentationStreetPlugin`.
+pub const PLUGIN: PresentationStreetPlugin = PresentationStreetPlugin;
+
+impl Plugin for PresentationStreetPlugin {
+    fn id(&self) -> &'static str {
+        "presentation_street"
+    }
+
+    fn kind(&self) -> PluginKind {
+        PluginKind::Extension("presentation")
+    }
+
+    fn words(&self) -> Words {
+        RESOURCES
+    }
+}
 
 pub struct StreetStep;
 

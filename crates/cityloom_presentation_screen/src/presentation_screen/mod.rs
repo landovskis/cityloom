@@ -38,7 +38,7 @@ mod tests;
 
 use std::rc::Rc;
 
-use cityloom_plugin::{Page, Plugin, PluginKind};
+use cityloom_plugin::{Page, Plugin, PluginKind, Words};
 use leptos::prelude::*;
 use leptos::web_sys;
 use wasm_bindgen::prelude::*;
@@ -49,8 +49,28 @@ use crate::shared::platform::{BrowserMapper, MapCanvas};
 /// What the present page and the offline line say, in both languages.
 pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
 
-pub const PLUGIN: Plugin =
-    Plugin { id: "presentation_screen", kind: PluginKind::Extension("presentation"), words: RESOURCES, page: Some(Page { file: "present.html", map: None }) };
+pub struct PresentationScreenPlugin;
+
+/// The one `PresentationScreenPlugin`.
+pub const PLUGIN: PresentationScreenPlugin = PresentationScreenPlugin;
+
+impl Plugin for PresentationScreenPlugin {
+    fn id(&self) -> &'static str {
+        "presentation_screen"
+    }
+
+    fn kind(&self) -> PluginKind {
+        PluginKind::Extension("presentation")
+    }
+
+    fn words(&self) -> Words {
+        RESOURCES
+    }
+
+    fn page(&self) -> Option<Page> {
+        Some(Page { file: "present.html", map: None })
+    }
+}
 
 /// Draws the present page into `#stage` and has the document's keys step through it. The page's entry point (`lib.rs`,
 /// `mount_present`) makes `vm`.
