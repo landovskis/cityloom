@@ -15,6 +15,7 @@ const sidebars: SidebarsConfig = {
       label: "Architecture",
       items: [
         "architecture/index",
+        "architecture/c4",
         "architecture/runtime",
         "architecture/street-import",
         "architecture/transit-facts",

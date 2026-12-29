@@ -12,6 +12,8 @@ caisse de cette tranche, `crates/cityloom_<tranche>/src/<tranche>/`; `shared/…
 `crates/cityloom_shared/src/shared/`; `lib.rs`, les gardes et `across/` sont dans `crates/cityloom_editor/src/`, sauf
 `shared/contrast.rs`, qui est dans `cityloom_shared`.
 
+Les [diagrammes C4](c4.md) dessinent l’ensemble du système : son contexte, ses conteneurs, ses composants et son déploiement.
+
 ## Tranches verticales
 
 Le code est organisé par fonctionnalité, une caisse par tranche, et non par couche (voir [Caisses](#caisses)). Le nouveau

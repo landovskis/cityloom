@@ -11,6 +11,8 @@ pages beside it. A path that starts with a slice's folder (`street/…`) is in t
 `crates/cityloom_<slice>/src/<slice>/`; `shared/…` is in `crates/cityloom_shared/src/shared/`; `lib.rs`, the guards
 and `across/` are in `crates/cityloom_editor/src/`, except `shared/contrast.rs`, which is in `cityloom_shared`.
 
+[C4 diagrams](c4.md) draw the whole system: its context, containers, components and deployment.
+
 ## Vertical slices
 
 The code is organised by feature, one crate per slice, not by layer (see [Crates](#crates)). New code goes in the slice
