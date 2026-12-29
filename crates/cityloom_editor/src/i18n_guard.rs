@@ -32,6 +32,7 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("presentation/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
     ("presentation/offline.rs", "the paths of the files a presentation keeps to run offline (the font names are folders); it holds no wording"),
     ("presentation/tests.rs", "test-only"),
+    ("presentation/document.rs", "the port a project carries the presentation through; its one literal is the field of the archive and the share link"),
     ("reporting/tests.rs", "test-only"),
     ("transit/store.rs", "storage keys and persistence; it holds no wording"),
     ("transit/tests.rs", "test-only"),

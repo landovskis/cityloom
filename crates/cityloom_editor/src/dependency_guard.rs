@@ -105,7 +105,6 @@ pub(crate) const ORDER: &[&str] = &[
     "cycling",
     "city",
     "restriction",
-    "presentation",
     "timeline",
     "place",
     "transit",
@@ -114,6 +113,7 @@ pub(crate) const ORDER: &[&str] = &[
     "share",
     "account",
     "map",
+    "presentation",
     "reporting",
 ];
 

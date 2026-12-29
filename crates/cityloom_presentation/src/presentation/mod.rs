@@ -1,5 +1,6 @@
 //! The presentation: a project's walk through some of its places, for a council or a neighbourhood (see `CLAUDE.md`).
 
+pub mod document;
 #[cfg(any(test, feature = "testing"))]
 pub mod figure_svg;
 #[cfg(not(any(test, feature = "testing")))]
@@ -52,6 +53,7 @@ mod tests;
 
 use std::rc::Rc;
 
+use cityloom_plugin::{Page, Plugin, PluginKind};
 use leptos::prelude::*;
 use leptos::web_sys;
 use wasm_bindgen::prelude::*;
@@ -63,6 +65,9 @@ use crate::shared::ports::Ports;
 
 /// What the presentation says, in both languages.
 pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
+
+/// Presentation mode, an output plugin: its words and the page it provides.
+pub const PLUGIN: Plugin = Plugin { id: "presentation", kind: PluginKind::Output, words: RESOURCES, page: Some(Page { file: "present.html", map: None }) };
 
 /// Draws the presentation panel into `#presentation-slot` in the words of `i18n`, over the city of `store`.
 /// Draws the present page into `#stage` and has the document's keys step through it. The page's entry point (`lib.rs`,

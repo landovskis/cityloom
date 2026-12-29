@@ -29,7 +29,6 @@ ORDER = [
     "cycling",
     "city",
     "restriction",
-    "presentation",
     "timeline",
     "place",
     "transit",
@@ -38,6 +37,7 @@ ORDER = [
     "share",
     "account",
     "map",
+    "presentation",
     "reporting",
 ]
 
@@ -98,6 +98,7 @@ DEPENDS = {
     "presentation": {
         "city": "A step is a street or a junction of the city, named and drawn from it.",
         "junction": "A junction step shows the junction's figure.",
+        "project": "The presentation travels with a project's design: it implements `project`'s port for that.",
         "street": "A street step shows the street's figures where no map can be drawn, and words its pieces.",
         "sync": "The presentation and its photos are records that sync: each is marked, and the sync reads them through `records`.",
     },
@@ -169,6 +170,7 @@ DEPENDS = {
 PLUGINS = {
     "cycling": "cycling",
     "junction": "streets",
+    "presentation": "output",
     "reporting": "output",
     "street": "streets",
     "transit": "transit",
@@ -179,7 +181,6 @@ PLUGINS = {
 CORE_STILL_USES = {
     "city": ["junction", "street"],
     "map": ["junction", "street"],
-    "presentation": ["junction", "street"],
     "restriction": ["street"],
 }
 

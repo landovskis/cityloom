@@ -888,48 +888,7 @@ fn shell_ports(i18n: std::rc::Rc<shared::i18n::I18n>) -> shell::ShellPorts {
     shell_ports_over(&shared::platform::browser_ports(), i18n)
 }
 
-/// The presentation as the core carries it from project to project: the port of `project`, over the presentation's
-/// store and model.
-struct PresentationDocument;
-
-impl project::model::TravellingDocument for PresentationDocument {
-    fn key(&self) -> &'static str {
-        presentation::store::PRESENTATION_KEY
-    }
-    fn record(&self) -> &'static str {
-        presentation::store::RECORD
-    }
-    fn field(&self) -> &'static str {
-        "presentation"
-    }
-    fn is_usable(&self, storage: &std::rc::Rc<dyn shared::ports::Storage>) -> bool {
-        presentation::store::PresentationStore::new(storage.clone()).is_usable()
-    }
-    fn is_future(&self, storage: &std::rc::Rc<dyn shared::ports::Storage>) -> bool {
-        presentation::store::PresentationStore::new(storage.clone()).is_future()
-    }
-    fn raw(&self, storage: &std::rc::Rc<dyn shared::ports::Storage>) -> Option<serde_json::Value> {
-        presentation::store::PresentationStore::new(storage.clone()).raw()
-    }
-    fn can_keep(&self, value: &serde_json::Value) -> bool {
-        presentation::store::PresentationStore::can_keep(value)
-    }
-    fn put_raw(&self, storage: &std::rc::Rc<dyn shared::ports::Storage>, value: serde_json::Value) -> bool {
-        presentation::store::PresentationStore::new(storage.clone()).put_raw(value)
-    }
-    fn named_photos(&self, value: &serde_json::Value) -> Vec<String> {
-        presentation::model::named_photos(value)
-    }
-    fn keep_photos(&self, value: &mut serde_json::Value, keep: &dyn Fn(&str) -> bool) -> usize {
-        presentation::model::keep_photos(value, keep)
-    }
-    fn carried_photo(&self, photo: &shared::ports::Photo) -> serde_json::Value {
-        presentation::model::carried_photo(photo)
-    }
-    fn read_photos(&self, carried: Option<&serde_json::Value>, value: &mut serde_json::Value) -> std::collections::BTreeMap<String, shared::ports::Photo> {
-        presentation::model::read_photos(carried, value)
-    }
-}
+use presentation::document::PresentationDocument;
 
 fn presentation_document() -> project::model::Document {
     std::rc::Rc::new(PresentationDocument)
@@ -954,7 +913,7 @@ impl presentation::present::PlanMap for Plan {
 }
 
 /// The plugins the editor is built with.
-const PLUGINS: &[Plugin] = &[street::PLUGIN, junction::PLUGIN, transit::PLUGIN, cycling::PLUGIN, reporting::PLUGIN];
+const PLUGINS: &[Plugin] = &[street::PLUGIN, junction::PLUGIN, transit::PLUGIN, cycling::PLUGIN, reporting::PLUGIN, presentation::PLUGIN];
 
 /// The messages of every slice that is not a plugin: its `.ftl` files are registered here.
 const CORE_RESOURCES: &[shared::i18n::Resources] = &[
@@ -970,7 +929,6 @@ const CORE_RESOURCES: &[shared::i18n::Resources] = &[
     timeline::RESOURCES,
     share::RESOURCES,
     standards::RESOURCES,
-    presentation::RESOURCES,
 ];
 
 /// The words of the app in `locale`.
@@ -1055,7 +1013,8 @@ mod tests {
                 ("junction", of(Category::Streets)),
                 ("transit", of(Category::Transit)),
                 ("cycling", of(Category::Cycling)),
-                ("reporting", PluginKind::Output)
+                ("reporting", PluginKind::Output),
+                ("presentation", PluginKind::Output)
             ]
         );
     }
@@ -1073,6 +1032,7 @@ mod tests {
                 ("transit", Some("transit.html"), Some(transit)),
                 ("cycling", Some("cycling.html"), Some(cycling)),
                 ("reporting", None, None),
+                ("presentation", Some("present.html"), None),
             ]
         );
     }
