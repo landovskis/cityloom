@@ -162,6 +162,23 @@ fn all_said(i18n: &I18n, units: Units, said: &[Said]) -> Vec<String> {
     said.iter().map(|s| said::say(i18n, units, s)).collect()
 }
 
+/// A stop's name, the CityLoom stop it is matched to, and what that one lacks: what is missing first, then the
+/// sentences about its boarding area. `tr` and `say` are the watching ones on screen and the plain ones in the report.
+fn stop_line(stop: &LineStop, tr: &dyn Fn(&str, &Args) -> String, say: &dyn Fn(&Said) -> String) -> String {
+    let word = |key: &str| tr(key, &Args::new());
+    let named = |name: &str| if name.is_empty() { word("net-stops-unnamed") } else { name.to_owned() };
+    let matched = match &stop.cityloom {
+        Some(cityloom) => tr("net-stops-matched", &Args::new().str("name", named(cityloom))),
+        None => word("net-stops-none"),
+    };
+    let mut what = if stop.shelter == Some(false) { format!("{matched}; {}", word("net-stops-shelterless")) } else { matched };
+    let details: Vec<String> = stop.no_area.iter().chain(&stop.short).chain(&stop.narrow).map(say).collect();
+    if !details.is_empty() {
+        what = format!("{what}. {}", details.join(" "));
+    }
+    tr("net-stops-line", &Args::new().str("stop", named(&stop.name)).str("what", what))
+}
+
 /// How a place is told to a screen reader: what it is, what it needs, whether it is changed, and what it
 /// opens, one sentence after another.
 fn label(i18n: &I18n, units: Units, what: String, (ok, failing, edited): (bool, &[Said], bool), opens: &str) -> String {
@@ -1162,27 +1179,7 @@ impl MapVm {
             .str("sizebefore", judged(&r.before, r.before.short_or_narrow))
             .num("unmatched", n(r.after.unmatched))
             .num("unmatchedbefore", n(r.before.unmatched));
-        RouteLine { text: self.i18n.tr(key, &args), stops: r.stops.iter().map(|s| self.stop_line(s)).collect() }
-    }
-
-    /// A stop's name, the CityLoom stop it is matched to, and what that one lacks.
-    fn stop_line(&self, stop: &LineStop) -> String {
-        let named = |name: &str| if name.is_empty() { self.word("net-stops-unnamed") } else { name.to_owned() };
-        let matched = match &stop.cityloom {
-            Some(cityloom) => self.i18n.tr("net-stops-matched", &Args::new().str("name", named(cityloom))),
-            None => self.word("net-stops-none"),
-        };
-        let mut parts = vec![matched];
-        if stop.shelter == Some(false) {
-            parts.push(self.word("net-stops-shelterless"));
-        }
-        let mut what = parts.join("; ");
-        // the details are sentences of their own, so they are not joined by semicolons
-        let details: Vec<String> = stop.no_area.iter().chain(&stop.short).chain(&stop.narrow).map(|detail| self.say(detail)).collect();
-        if !details.is_empty() {
-            what = format!("{what}. {}", details.join(" "));
-        }
-        self.i18n.tr("net-stops-line", &Args::new().str("stop", named(&stop.name)).str("what", what))
+        RouteLine { text: self.i18n.tr(key, &args), stops: r.stops.iter().map(|s| stop_line(s, &|k, a| self.i18n.tr(k, a), &|d| self.say(d))).collect() }
     }
 
     fn network_item(&self, f: &NetworkFinding) -> NetworkItem {

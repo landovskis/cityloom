@@ -6,7 +6,7 @@ use crate::map::model::network::StopTally;
 use cityloom_report::Block;
 
 use crate::map::model::network::{Check, NetworkFinding, NetworkReport, Place, RouteCoverage, RouteStops, Severity};
-use crate::map::vm::AreaStreet;
+use crate::map::vm::{AreaStreet, stop_line};
 use crate::restriction::model::Restriction;
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::said::say_now;
@@ -109,6 +109,7 @@ pub fn network_page(report: &NetworkReport, i18n: &I18n, units: Units) -> Vec<Bl
         if report.route_stops.len() > MAX_ROUTE_ROWS {
             page.push(Block::Paragraph { text: count(i18n, "net-more-routes", report.route_stops.len() - MAX_ROUTE_ROWS) });
         }
+        page.extend(report.route_stops.iter().take(MAX_ROUTE_ROWS).filter(|r| !r.stops.is_empty()).flat_map(|r| stops_list(r, i18n, units)));
     }
     page
 }
@@ -137,6 +138,13 @@ fn stops_table(routes: &[RouteStops], i18n: &I18n) -> Block {
             .collect(),
         rows: routes.iter().take(MAX_ROUTE_ROWS).map(row).collect(),
     }
+}
+
+/// A route's stops in the order it passes them, as the network check lists them.
+fn stops_list(route: &RouteStops, i18n: &I18n, units: Units) -> [Block; 2] {
+    let heading = i18n.tr_now("map-report-stops-of", &Args::new().str("route", route_name(&route.name, &route.agency)));
+    let line = |s| stop_line(s, &|k, a| i18n.tr_now(k, a), &|d| say_now(i18n, units, d));
+    [Block::Heading { level: 3, text: heading }, Block::List { items: route.stops.iter().map(line).collect() }]
 }
 
 fn route_table(routes: &[RouteCoverage], i18n: &I18n, units: Units) -> Block {
@@ -247,7 +255,7 @@ pub fn appendix(i18n: &I18n) -> Vec<Block> {
 mod tests {
     use super::*;
     use crate::map::model::network::{Check, NetworkFinding, NetworkReport, Place, PlaceKind, RouteCoverage, RouteStops, Severity, StopTally};
-    use crate::map::vm::AreaStreet;
+    use crate::map::vm::{AreaStreet, stop_line};
     use crate::restriction::model::{Conflict, Restriction, Rule};
     use crate::shared::i18n::Locale;
     use crate::shared::said::Said;
@@ -394,6 +402,28 @@ mod tests {
         let (caption, _, rows) = found.last().unwrap();
         assert_eq!(caption.as_str(), "Stops along each route");
         assert_eq!(rows[0], ["12 (STM)", "3", "Before 2, After 0", "Before 0, After 0", "Before 1, After 1"]);
+    }
+
+    #[test]
+    fn the_report_lists_each_route_s_stops_in_order_with_the_stop_each_is_matched_to() {
+        use crate::map::model::network::LineStop;
+        let stop = |name: &str, cityloom: Option<&str>| LineStop {
+            street: 1,
+            name: name.into(),
+            cityloom: cityloom.map(Into::into),
+            shelter: cityloom.map(|_| false),
+            short: cityloom.map(|_| Said::new("net-lead-none")),
+            narrow: cityloom.map(|_| Said::new("net-lead-none")),
+            no_area: None,
+        };
+        let stops = vec![stop("Laurier", None), stop("Fairmount", Some(""))];
+        let line = RouteStops { name: "12".into(), agency: "STM".into(), stops, before: StopTally::default(), after: StopTally::default() };
+        let page = network_page(&NetworkReport { route_stops: vec![line], ..NetworkReport::default() }, &en(), Units::Metres);
+        let [.., Block::Heading { level: 3, text }, Block::List { items }] = page.as_slice() else { panic!("a list of stops: {page:?}") };
+        assert_eq!(text, "Stops of route 12 (STM), in order");
+        let sentence = say(&en(), "net-lead-none");
+        assert_eq!(items[0], "Laurier: no CityLoom stop");
+        assert_eq!(items[1], format!("Fairmount: CityLoom stop unnamed; no shelter. {sentence} {sentence}"));
     }
 
     #[test]
