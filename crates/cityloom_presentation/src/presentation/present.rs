@@ -12,18 +12,21 @@ use leptos::prelude::*;
 use crate::city::model::{City, CityView};
 use crate::city::projection::Projection;
 use crate::junction::figure;
+use crate::junction::model::claims::claims as junction_offers;
 use crate::presentation::keys::Go;
 use crate::presentation::model::{Place, Presentation, Shown, shown};
 use crate::presentation::offline::Readiness;
 use crate::presentation::offline_vm::OfflineVm;
 use crate::presentation::store::PresentationStore;
 use crate::shared::area::Area;
+use crate::shared::claims::{Choice, Claim, DEFAULT_CHOSEN, shown as chosen_claims, with_meets};
 use crate::shared::i18n::{Args, I18n, Locale, detect};
 use crate::shared::ports::{MapEvent, Mapper, PIECES_MIN_ZOOM, Photo, Ports};
 use crate::shared::project_id::{FIRST, photo_key};
 use crate::shared::said::{self, Arg, Said};
 use crate::shared::units::Units;
 use crate::street::drawing;
+use crate::street::model::claims::claims as street_offers;
 use crate::street::model::{Editor, View};
 
 /// The zoom a street step's canvases are framed at: from where the streets are drawn as their pieces, and no closer
@@ -169,6 +172,16 @@ pub trait PlanMap {
     fn paint(&self, mapper: &dyn Mapper, lat: f64, data: &MapData);
 }
 
+/// A claim as a place step tells it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Told {
+    pub text: String,
+    /// Where a transit claim's figures come from.
+    pub source: Option<String>,
+    /// The advocate's own words; empty where there are none.
+    pub note: String,
+}
+
 /// What the present page is handed about where it stands.
 pub struct Surroundings {
     /// Where leaving goes.
@@ -247,6 +260,8 @@ pub struct PresentVm {
     drawings: RefCell<HashMap<usize, Option<Rc<Drawing>>>>,
     /// The same for the figures of a street step, which only a page with no map asks for.
     flat: RefCell<HashMap<usize, Option<Rc<Figures>>>>,
+    /// What each step claims, made once, as its drawing is.
+    claimed: RefCell<HashMap<usize, Rc<Vec<Told>>>>,
     /// Before and After, once the page has made them.
     canvases: RefCell<Option<Rc<[Canvas; 2]>>>,
     no_webgl: ArcRwSignal<bool>,
@@ -310,6 +325,7 @@ impl PresentVm {
             photos_read: ArcRwSignal::new(0),
             drawings: RefCell::default(),
             flat: RefCell::default(),
+            claimed: RefCell::default(),
             canvases: RefCell::default(),
             no_webgl: ArcRwSignal::new(false),
             at: ArcRwSignal::new(0),
@@ -415,6 +431,54 @@ impl PresentVm {
             Shown::Closing => self.presentation.closing.clone(),
             Shown::Place { index, .. } => self.presentation.steps[index].line.clone(),
         }
+    }
+
+    /// The first `DEFAULT_CHOSEN` claims chosen for the design shown as After of the place that is up, in the
+    /// advocate's order; none on another step, nor for a place that cannot be drawn. Tracked.
+    pub fn claims(&self) -> Vec<Told> {
+        let at = self.at();
+        let Shown::Place { uid, .. } = self.screens[at] else { return Vec::new() };
+        if let Some(told) = self.claimed.borrow().get(&at) {
+            return told.to_vec();
+        }
+        let told = Rc::new(self.make_claims(uid));
+        self.claimed.borrow_mut().insert(at, told.clone());
+        told.to_vec()
+    }
+
+    fn make_claims(&self, place: Place) -> Vec<Told> {
+        let (offered, choice) = match place {
+            Place::Street(uid) => self.street_claims(uid),
+            Place::Junction(uid) => self.junction_claims(uid),
+        };
+        let told =
+            |(claim, note): (Claim, String)| Told { text: self.say(&with_meets(&claim)), source: claim.source.as_ref().map(|source| self.say(source)), note };
+        chosen_claims(&offered, choice.as_ref()).chosen.into_iter().take(DEFAULT_CHOSEN).map(told).collect()
+    }
+
+    /// What the street's After offers against Before, and the claims chosen for that design. A transit claim is made
+    /// from the figures the design keeps, as the report's is.
+    fn street_claims(&self, uid: u32) -> (Vec<Claim>, Option<Choice>) {
+        let Some((before, after)) = self.street_editors(uid) else { return Default::default() };
+        let scenario = self.scenario().and_then(|name| self.city.street_scenario_named(uid, &name));
+        let choice = self.city.street_claims(uid, scenario);
+        let kept = choice.as_ref().and_then(|c| c.transit.as_ref()?.street.as_ref());
+        let (before_street, after_street) = (before.snapshot(), after.snapshot());
+        let offered = street_offers(&before.view(), &before_street, &after.view(), &after_street, kept);
+        (offered, choice)
+    }
+
+    fn junction_claims(&self, uid: u32) -> (Vec<Claim>, Option<Choice>) {
+        let scenario = self.junction_scenario(uid);
+        let (Some(before), Some(after)) = (self.city.junction_editor_today(uid, self.region), self.city.junction_editor_in(uid, self.region, scenario)) else {
+            return Default::default();
+        };
+        let (before, after) = (before.view(), after.view());
+        let choice = self.city.junction_claims(uid, scenario);
+        let kept = choice.as_ref().and_then(|c| c.transit.as_ref()?.junction.as_ref());
+        // the kept figures name the streets the buses arrive by with their keys
+        let arm_keys = after.arms.iter().filter_map(|a| Some((a.uid, self.city.street_key(a.edge)?))).collect();
+        (junction_offers(&before, &after, kept, &arm_keys), choice)
     }
 
     /// The photos of the step that are on this device, in the step's order, each with its description; tracked.

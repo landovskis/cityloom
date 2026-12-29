@@ -66,7 +66,7 @@ body {
   top: 42%;
 }
 
-/* The same box on every step: a map is fitted as its step is drawn, before the page is laid out again. */
+/* The same box on every step with no claim: a map is fitted as its step is drawn, before the page is laid out again. */
 .present-compare {
   position: absolute;
   top: 16%;
@@ -176,6 +176,51 @@ body {
   max-width: 32%;
   height: 100%;
   object-fit: contain;
+}
+/* A place with claims: the maps, the claims, the line and the photos share the middle of the stage in a column, the
+   maps giving up the room the words take. */
+.present-stage.has-claims {
+  display: flex;
+  flex-direction: column;
+  padding: calc(var(--stage-h) * 0.16) 3% calc(var(--stage-h) * 0.07);
+}
+.has-claims :is(.present-compare, .present-line, .present-photos) {
+  position: static;
+}
+.has-claims .present-compare {
+  flex: 1 1 0;
+  min-height: calc(var(--stage-h) * 0.26);
+}
+.present-claims {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  font-size: calc(var(--stage-h) * 0.03);
+}
+.present-claims li {
+  margin-top: calc(var(--stage-h) * 0.008);
+}
+.present-claims p {
+  margin: 0;
+}
+.present-source,
+.present-note {
+  color: var(--ink-2);
+  font-size: calc(var(--stage-h) * 0.026);
+}
+.has-claims .present-line {
+  flex: none;
+  height: auto;
+}
+.has-claims .present-photos {
+  flex: none;
+  height: calc(var(--stage-h) * 0.13);
+}
+.has-claims .present-photos:empty {
+  display: none;
 }
 #present-start {
   position: absolute;
