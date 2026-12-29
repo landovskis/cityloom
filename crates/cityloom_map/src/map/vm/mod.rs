@@ -1176,8 +1176,13 @@ impl MapVm {
         if stop.shelter == Some(false) {
             parts.push(self.word("net-stops-shelterless"));
         }
-        parts.extend(stop.no_area.iter().chain(&stop.short).chain(&stop.narrow).map(|detail| self.say(detail)));
-        self.i18n.tr("net-stops-line", &Args::new().str("stop", named(&stop.name)).str("what", parts.join("; ")))
+        let mut what = parts.join("; ");
+        // the details are sentences of their own, so they are not joined by semicolons
+        let details: Vec<String> = stop.no_area.iter().chain(&stop.short).chain(&stop.narrow).map(|detail| self.say(detail)).collect();
+        if !details.is_empty() {
+            what = format!("{what}. {}", details.join(" "));
+        }
+        self.i18n.tr("net-stops-line", &Args::new().str("stop", named(&stop.name)).str("what", what))
     }
 
     fn network_item(&self, f: &NetworkFinding) -> NetworkItem {
