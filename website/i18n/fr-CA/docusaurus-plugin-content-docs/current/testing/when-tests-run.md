@@ -47,8 +47,8 @@ et Version bump, et `CI`, qui les rassemble. Rust integration tests sont les tes
 Unit tests et la vérification wasm se construisent avec
 [Bazel](https://bazel.build), par les commandes de `scripts/ci/bazel.sh`. Bazel ne construit que ce dont sa cache n’a aucun résultat. La prévérification
 ne construit et ne teste que les caisses dont le changement touche des fichiers, et non celles qui en dépendent, que la
-postvérification vérifie; un fichier lu par Rust qui n’est dans aucune caisse (`MODULE.bazel`, `bazel/`, `web/`) les prend
-toutes. Un test s’exécute de
+postvérification vérifie; un changement qui ne touche aucune caisse (`MODULE.bazel`, `bazel/`, `web/`) n’exécute ni
+l’un ni l’autre, et la postvérification est la première à le faire; les tests de navigateur construisent quand même le site. Un tel fichier changé avec ceux d’une caisse les prend toutes. Un test s’exécute de
 nouveau quand change ce qu’il déclare dans son `BUILD.bazel`. Une nouvelle caisse a donc besoin d’un `BUILD.bazel`, et un
 nouveau `src/main.rs` avec des tests ou un nouveau dossier `tests/`, de sa cible dans ce fichier : sans elle, ses tests
 ne s’exécutent pas. Les tests sont construits avec l’option `--cfg erase_components` de
