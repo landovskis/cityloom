@@ -15,9 +15,10 @@
 //! higher one, whatever `ALLOWED` says.
 //!
 //! The layer rules: in the slices of `layout_guard::LAYERED`, the model uses neither the view-model nor the view of its
-//! slice, and the view-model does not use the view; neither takes the slice whole (`use crate::junction`, its glob), which
+//! slice, its renderers (`draw/`) use neither either, the model does not use the renderers, and the view-model does not use
+//! the view; none takes the slice whole (`use crate::junction`, its glob), which
 //! would open them. The library rules, in every slice: the model names neither Leptos nor the browser's crates, whether in
-//! a path, an import or an attribute, nor a crate of the same family (`gloo_timers`); the view-model may name Leptos, but
+//! a path, an import or an attribute, nor a crate of the same family (`gloo_timers`), and nor do the renderers; the view-model may name Leptos, but
 //! neither the browser's crates, even through Leptos, nor Leptos's `document()` and `window()`. The slice's `model.rs` and
 //! what is under its `model/` are the model, `vm.rs` and what is under `vm/` the view-model; no other file is held to these
 //! rules. `EXCEPTIONS` lets a break pass, with the reason; an entry no break matches fails, and so does a blank reason.
@@ -137,6 +138,7 @@ const BROWSER_CALLS: &[&str] = &["document", "window"];
 
 /// The layers, as a break names them.
 const MODEL: &str = "model";
+const DRAW: &str = "draw";
 const VIEW_MODEL: &str = "view-model";
 
 /// What some code may use of another slice, or a layer against its rules.
@@ -391,7 +393,7 @@ fn break_by(reading: &Reading) -> Option<Break> {
     let layer = layer(&reading.file)?;
     let breaks = match reading.kind {
         Kind::Crate | Kind::Visibility => breaks_layer(layer, reading),
-        Kind::Library => layer == MODEL || reaches_browser(&reading.path),
+        Kind::Library => layer != VIEW_MODEL || reaches_browser(&reading.path),
         Kind::Call => layer == VIEW_MODEL,
     };
     breaks.then(|| Break { used: reading.used(reading.path.join("::")), layer })
@@ -406,7 +408,7 @@ fn breaks_layer(layer: &str, reading: &Reading) -> bool {
     }
     match rest {
         [] => reading.kind != Kind::Visibility,
-        [next, ..] => next == "*" || next == "view" || next == "vm" && layer == MODEL,
+        [next, ..] => next == "*" || next == "view" || next == "vm" && layer != VIEW_MODEL || next == "draw" && layer == MODEL,
     }
 }
 
@@ -720,6 +722,8 @@ fn layer(file: &str) -> Option<&'static str> {
     match rest.split('/').next()? {
         "model" | "model.rs" => Some(MODEL),
         "vm" | "vm.rs" => Some(VIEW_MODEL),
+        // a folder only: `restriction/draw.rs` is a view
+        "draw" if rest.contains('/') => Some(DRAW),
         _ => None,
     }
 }
@@ -1531,8 +1535,8 @@ mod tests {
     /// the declaration of `file` where it is deeper than its layer's own file.
     fn sample(file: &str, code: &str) -> Sources {
         let (slice, rest) = file.split_once('/').unwrap();
-        let mut files = tree(&[("lib.rs", &format!("mod {slice};")), (&format!("{slice}/mod.rs"), "mod model;\nmod vm;\nmod view;\n")]);
-        for layer in ["model", "vm", "view"] {
+        let mut files = tree(&[("lib.rs", &format!("mod {slice};")), (&format!("{slice}/mod.rs"), "mod model;\nmod draw;\nmod vm;\nmod view;\n")]);
+        for layer in ["model", "draw", "vm", "view"] {
             let deeper = rest.strip_prefix(&format!("{layer}/")).and_then(|name| name.strip_suffix(".rs")).filter(|name| *name != "mod");
             let own = if rest == format!("{layer}.rs") { file.to_string() } else { format!("{slice}/{layer}/mod.rs") };
             files.insert(own, deeper.map(|name| format!("mod {name};")).unwrap_or_default());
@@ -1553,7 +1557,11 @@ mod tests {
         let fill = |text: &str| text.replace("SLICE", slice).replace("LAYER", layer);
         let file = fill(file);
         let code: String = lines.iter().map(|(text, _)| fill(text) + "\n").collect();
-        let side = if file.split('/').nth(1).unwrap().starts_with("model") { "model" } else { "view-model" };
+        let side = match file.split('/').nth(1).unwrap() {
+            "draw" => "draw",
+            folder if folder.starts_with("model") => "model",
+            _ => "view-model",
+        };
         let mut expected = Vec::new();
         for (i, (_, paths)) in lines.iter().enumerate() {
             expected.extend(paths.iter().map(|path| Break { used: used(&file, i + 1, &fill(path)), layer: side }));
@@ -1579,6 +1587,29 @@ mod tests {
                 breaks_as("SLICE/model/rules.rs", FROM_BELOW, slice, layer);
             }
         }
+    }
+
+    #[test]
+    fn a_model_that_uses_its_renderers_breaks_a_rule() {
+        for slice in LAYERED_SLICES {
+            breaks_as("SLICE/model/mod.rs", FROM_THE_TOP, slice, "draw");
+        }
+    }
+
+    #[test]
+    fn a_renderer_that_uses_its_view_model_or_view_breaks_a_rule() {
+        for slice in LAYERED_SLICES {
+            for layer in ["vm", "view"] {
+                breaks_as("SLICE/draw/mod.rs", FROM_THE_TOP, slice, layer);
+                breaks_as("SLICE/draw/figure.rs", FROM_BELOW, slice, layer);
+            }
+        }
+    }
+
+    #[test]
+    fn a_renderer_that_names_leptos_or_the_browser_breaks_a_rule() {
+        breaks("street/draw/figure.rs", &[("use leptos::prelude::*;", &["leptos::prelude::*"]), ("use web_sys::Element;", &["web_sys::Element"])]);
+        breaks("street/draw/figure.rs", &[("use crate::street::model::Street;", &[])]);
     }
 
     #[test]

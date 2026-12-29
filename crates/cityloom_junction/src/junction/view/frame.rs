@@ -9,7 +9,7 @@ pub const MIN_WIDTH: f64 = 240.0;
 const AROUND: f64 = 555.0;
 
 /// The least tall a drawing sized to its column is made (`Frame::in_room`): about a third of the street's tallest, the
-/// least the street page scales its drawing down to (`street::view::iso::projection::MIN_FIT_SCALE`). Shorter than
+/// least the street page scales its drawing down to (`street::draw::iso::projection::MIN_FIT_SCALE`). Shorter than
 /// this, the column scrolls.
 #[cfg(any(target_arch = "wasm32", test))]
 pub const MIN_ROOM_HEIGHT: f64 = 160.0;

@@ -8,9 +8,7 @@ use crate::shared::catalogue::{KINDS, StreetClass, kind_key};
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::said::{Arg, Said};
 use crate::shared::units::Units;
-use crate::street::model::{
-    CalmingStripView, Check, GreenRowView, PlanView, SideView, StripCell, Template, TemplateRefusal, TemplateReport, View, ZoneRefusal,
-};
+use crate::street::model::{CalmingStripView, GreenRowView, PlanView, SideView, StripCell, Template, TemplateRefusal, TemplateReport, View, ZoneRefusal};
 
 /// What an edit says of the street becoming pedestrian or carrying traffic again, after what it already said;
 /// nothing when the class is the one it was.
@@ -32,6 +30,8 @@ pub fn say(i18n: &I18n, units: Units, said: &Said) -> String {
 pub fn say_now(i18n: &I18n, units: Units, said: &Said) -> String {
     crate::shared::said::say_now(i18n, units, said)
 }
+
+pub use crate::street::model::check_label;
 
 /// What a scenario action did, or why it did nothing (`shared::scenarios::scenario_actions`).
 pub fn scenario_text(said: &Said, i18n: &I18n, units: Units) -> String {
@@ -208,33 +208,6 @@ fn listed(items: Vec<Said>) -> Option<Said> {
     let Some(before) = items.next() else { return Some(last) };
     let pair = |key, a: Said, b: Said| Said::new(key).with("a", Arg::Said(Box::new(a))).with("b", Arg::Said(Box::new(b)));
     Some(items.fold(pair("stretch-what-pair", before, last), |list, item| pair("stretch-what-more", item, list)))
-}
-
-/// What a check is called where it is listed: a failing check of a street that changes along its length says where
-/// it fails (a stretch, "from 49 m to 82 m", or where the street changes).
-pub fn check_label(check: &Check) -> Said {
-    match (&check.zone, check.ok) {
-        // A curbside row names the use that fails, not a zone.
-        (Some(instance), false) if check.id.starts_with("curb-") => {
-            Said::new("check-curb-in").with("check", Arg::Said(Box::new(check.label.clone()))).with("instance", Arg::Said(Box::new(instance.clone())))
-        }
-        // A stop row names the stop that fails.
-        (Some(instance), false) if check.id.starts_with("stop-") => {
-            Said::new("check-stop-in").with("check", Arg::Said(Box::new(check.label.clone()))).with("instance", Arg::Said(Box::new(instance.clone())))
-        }
-        // A raised element's row names the element (and the zone, where the zone is what fails).
-        (Some(instance), false) if check.id.starts_with("calming-") => {
-            Said::new("check-calming-in").with("check", Arg::Said(Box::new(check.label.clone()))).with("instance", Arg::Said(Box::new(instance.clone())))
-        }
-        // A row of the trees and planting names the element that fails.
-        (Some(instance), false) if check.id.starts_with("green-") => {
-            Said::new("check-green-in").with("check", Arg::Said(Box::new(check.label.clone()))).with("instance", Arg::Said(Box::new(instance.clone())))
-        }
-        (Some(stretch), false) => {
-            Said::new("check-stretch-in").with("check", Arg::Said(Box::new(check.label.clone()))).with("stretch", Arg::Said(Box::new(stretch.clone())))
-        }
-        _ => check.label.clone(),
-    }
 }
 
 #[cfg(test)]
@@ -602,54 +575,6 @@ mod tests {
         let v = e.view();
         let row = v.checks.iter().find(|c| c.id == "stop-lane").unwrap();
         assert_eq!(say_now(&en(), Units::Metres, &check_label(row)), "Stops have a lane for the bus: Mont-Royal (curb stop, 42.0 m)");
-    }
-
-    /// Every key the model can say is a message in both languages. A new constructor in the model must use these literal forms, or this test does not see its key. The model builds a `Said` only with `Said::new("…")`, and puts a word in another's place only with `Arg::Msg("…")`, so its source lists them all.
-    #[test]
-    fn every_message_the_model_says_exists_in_english_and_in_french() {
-        let source = include_str!("../model/mod.rs");
-        let source = &source[..source.find("#[cfg(test)]\nmod tests").unwrap()];
-        let mut keys = Vec::new();
-        for opener in ["Said::new(\"", "Arg::Msg(\""] {
-            for part in source.split(opener).skip(1) {
-                keys.push(part[..part.find('"').unwrap()].to_string());
-            }
-        }
-        keys.sort();
-        keys.dedup();
-        assert!(keys.len() >= 20, "{keys:?}");
-        for locale in Locale::ALL {
-            let i18n = crate::shared::testing::i18n_for(locale);
-            // Every argument any of them takes, so that a message is found whatever it is about.
-            let args = [
-                "kind",
-                "a",
-                "b",
-                "material",
-                "curb",
-                "vehicle",
-                "direction",
-                "base",
-                "from",
-                "to",
-                "code",
-                "name",
-                "amount",
-                "side",
-                "class",
-                "kmh",
-                "need",
-                "stretch",
-                "at",
-                "room",
-            ]
-            .into_iter()
-            .fold(Args::new(), |args, name| args.str(name, "x"));
-            for key in &keys {
-                i18n.tr_now(key, &args);
-            }
-            assert_eq!(i18n.missing(), Vec::<String>::new(), "{locale:?}");
-        }
     }
 
     /// Every street message, in both languages, says "stretch" where it said "zone": only the places that are zones

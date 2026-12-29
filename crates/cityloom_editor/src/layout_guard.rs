@@ -1,4 +1,4 @@
-//! The large slices keep their files in `model/`, `vm/` and `view/`: at a slice's root only `mod.rs`, `i18n/`,
+//! The large slices keep their files in `model/`, `draw/` (the pure renderers of a model crate), `vm/` and `view/`: at a slice's root only `mod.rs`, `i18n/`,
 //! `words.rs` (a model crate's `RESOURCES`) and `CLAUDE.md`, in every editor crate that has a folder of the slice. And the composition root keeps no folder of
 //! production code: a slice has its own crate.
 
@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use crate::guard_sources::{self, tests::crates_with};
 
 pub(crate) const LAYERED: &[&str] = &["street", "junction", "map"];
-const ROOT_DIRS: &[&str] = &["model", "vm", "view", "i18n"];
+const ROOT_DIRS: &[&str] = &["model", "draw", "vm", "view", "i18n"];
 const ROOT_FILES: &[&str] = &["mod.rs", "words.rs", "CLAUDE.md"];
 
 /// What lies at a slice's root that belongs in one of its layers, sorted.
@@ -97,7 +97,7 @@ fn slice_with(test: &str, names: &[&str]) -> PathBuf {
 
 #[test]
 fn a_file_at_a_slice_root_is_a_stray() {
-    let dir = slice_with("file", &["mod.rs", "CLAUDE.md", "model/", "vm/", "view/", "i18n/", "page.rs", "iso/"]);
+    let dir = slice_with("file", &["mod.rs", "CLAUDE.md", "model/", "draw/", "vm/", "view/", "i18n/", "page.rs", "iso/"]);
     assert_eq!(strays(&dir), ["iso", "page.rs"]);
     std::fs::remove_dir_all(dir).unwrap();
 }

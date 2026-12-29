@@ -18,6 +18,7 @@ pub const CRATES: &[&str] = &[
     "cityloom_standards_model",
     "cityloom_shell",
     "cityloom_street",
+    "cityloom_street_model",
     "cityloom_junction",
     "cityloom_cycling",
     "cityloom_city",

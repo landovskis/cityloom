@@ -19,7 +19,7 @@ _TEST_ONLY = [
     "src/atlas_contract.rs",
     "src/across/**/*.rs",
     # By path, not by name: cityloom_streetmodel_builder's progress/testing.rs is part of its library.
-    "src/street/view/iso/testing.rs",
+    "src/street/draw/iso/testing.rs",
     "src/testing.rs",
 ]
 

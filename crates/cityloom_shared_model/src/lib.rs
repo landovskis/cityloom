@@ -18,6 +18,7 @@ pub mod shared {
     pub mod photo_plan;
     pub mod place_facts;
     pub mod ports;
+    pub mod presents;
     pub mod project_id;
     pub mod provenance;
     pub mod said;

@@ -16,9 +16,8 @@ use crate::shared::catalogue::{KINDS, kind_key};
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::iso::format::scoped_ids;
 use crate::shared::symbols::icon;
+use crate::street::draw::iso::{IsoSvg, iso_pair, iso_svg};
 use crate::street::model::{TemplateRefusal, View};
-use crate::street::view::drawing;
-use crate::street::view::iso::{IsoSvg, iso_pair, iso_svg};
 use crate::street::view::notes::{SubHeading, impact_details};
 use crate::street::vm::StreetVm;
 use crate::street::vm::text::say;
@@ -295,8 +294,8 @@ pub fn preview_markup(w: SheetWatch, shown: Option<(Choice, Rc<Preview>)>) -> An
             view! {
                 {title}
                 <div class="transform-pair">
-                    {figure(&i18n, "transform-now", "transform-now-", now, drawing::alt(&before, &i18n, units))}
-                    {figure(&i18n, "transform-after", "transform-after-", then, drawing::alt(&after, &i18n, units))}
+                    {figure(&i18n, "transform-now", "transform-now-", now, crate::street::draw::figure::alt(&before, &i18n, units))}
+                    {figure(&i18n, "transform-after", "transform-after-", then, crate::street::draw::figure::alt(&after, &i18n, units))}
                 </div>
                 <h4>{i18n.tr("transform-what-changes", &Args::new())}</h4>
                 {impact_details(&i18n, units, &impact, SubHeading::H5)}
@@ -308,7 +307,7 @@ pub fn preview_markup(w: SheetWatch, shown: Option<(Choice, Rc<Preview>)>) -> An
             let now = iso_svg(&before, &i18n, TRANSFORM_PREVIEW_WIDTH);
             view! {
                 {title}
-                <div class="transform-pair">{figure(&i18n, "transform-now", "transform-now-", now, drawing::alt(&before, &i18n, units))}</div>
+                <div class="transform-pair">{figure(&i18n, "transform-now", "transform-now-", now, crate::street::draw::figure::alt(&before, &i18n, units))}</div>
                 <p class="transform-no">{say(&i18n, units, &said)}</p>
             }
             .into_any()
