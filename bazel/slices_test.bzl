@@ -245,6 +245,7 @@ def _plugins_impl(ctx):
     asserts.equals(env, refused, on_output("account", [_lib("share")], "share", {"account": ["share"]}))
     asserts.equals(env, ["cityloom_map: depends on cityloom_share, an output plugin"], on_output("map", [_lib("share")], "share"))
     asserts.equals(env, [], on_output("map", [_lib("street")], "street"))
+    asserts.equals(env, [], editor_faults("cityloom_editor", [_lib("share")], [], depends = {}, plugins = plugins, core_uses = {}))
     asserts.equals(
         env,
         ["cityloom_street: depends on cityloom_shell, an output plugin"],

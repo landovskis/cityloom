@@ -136,3 +136,12 @@ fn the_rail_is_in_the_page_before_the_map_is_drawn() {
         assert!(page.contains(slot), "{name}.html: the rail's place is right after the bar");
     }
 }
+
+#[test]
+fn an_output_plugin_with_a_map_page_is_not_on_the_rail_and_takes_no_tools() {
+    let page = Page { file: "stand-in.html", map: Some(MapTools { goals: &[], checks: &["walking"], title: "stand-in-title" }) };
+    let stand_in = Plugin { id: "stand-in", kind: PluginKind::Output, page: Some(page), ..crate::cycling::PLUGIN };
+    let plugins: Vec<Plugin> = PLUGINS.iter().copied().chain([stand_in]).collect();
+    let (_, tools, rail) = map_page("/map.html", &plugins);
+    assert_eq!((tools, files(&rail)), (map_page("/map.html", PLUGINS).1, files(&map_page("/map.html", PLUGINS).2)));
+}
