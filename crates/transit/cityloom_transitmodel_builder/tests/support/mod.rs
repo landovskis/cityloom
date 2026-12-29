@@ -79,7 +79,14 @@ pub const CAL: &str = "service_id,monday,tuesday,wednesday,thursday,friday,satur
 
 /// The feed the tests' zips are said to be of.
 pub fn feed() -> Feed {
-    Feed { id: "f-test~metro".into(), url: "http://example.test/gtfs.zip".into() }
+    Feed {
+        id: "f-test~metro".into(),
+        url: "http://example.test/gtfs.zip".into(),
+        agency: "Agency".into(),
+        licence: "CC BY 4.0".into(),
+        licence_url: "https://agency.example/licence".into(),
+        credit: None,
+    }
 }
 
 /// The bytes of a zip read into its transit network, with a scratch directory of its own.

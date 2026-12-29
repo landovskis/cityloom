@@ -199,6 +199,73 @@ mod tests {
     }
 
     #[test]
+    fn a_feed_without_its_agency_or_licence_is_not_read() {
+        let whole = serde_json::json!({ "id": "f-a", "url": "https://a.example/a.zip", "agency": "A", "licence": "CC BY 4.0", "licence_url": "https://a.example/licence" });
+        assert!(serde_json::from_value::<Feed>(whole.clone()).is_ok(), "no credit wording is asked of most feeds");
+        for missing in ["agency", "licence", "licence_url"] {
+            let mut feed = whole.clone();
+            feed.as_object_mut().unwrap().remove(missing);
+            assert!(serde_json::from_value::<Feed>(feed).is_err(), "a feed without its {missing}");
+        }
+    }
+
+    #[test]
+    fn a_feed_with_a_misspelled_field_is_not_read() {
+        let feed = serde_json::json!({ "id": "f-a", "url": "https://a.example/a.zip", "agency": "A", "licence": "L", "licence_url": "https://a.example/l", "credits": "Words" });
+        assert!(serde_json::from_value::<Feed>(feed).is_err(), "a wording under the wrong key would be dropped unnoticed");
+    }
+
+    #[test]
+    fn the_agencies_that_fix_their_wording_keep_it() {
+        let worded: Vec<(String, String)> = feeds().into_iter().filter_map(|f| f.credit.map(|c| (f.id, c))).collect();
+        let ids: Vec<&str> = worded.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids, ["f-f2m6-rseaudetransportdelacapitalertc", "f-f244-sto", "f-f244-ritc~transcollines"]);
+        assert!(worded.iter().all(|(_, c)| !c.trim().is_empty()));
+    }
+
+    #[test]
+    fn a_feeds_licence_is_one_that_was_read() {
+        for f in feeds() {
+            let url = f.licence_url.as_str();
+            match f.licence.as_str() {
+                "CC BY 4.0" => assert_eq!(url, "https://creativecommons.org/licenses/by/4.0/", "{}", f.id),
+                "ODbL 1.0" => assert_eq!(url, "https://opendatacommons.org/licenses/odbl/1-0/", "{}", f.id),
+                "CC BY 4.0, non-commercial use only" | "RTC’s own licence" | "STL’s own terms" | "STO’s own terms" | "Transcollines’ own terms" => {}
+                other => panic!("{}: \"{other}\" is not a licence that was read", f.id),
+            }
+        }
+        let levis = feeds().into_iter().find(|f| f.id == "f-societedetransportdelevis").expect("STLévis");
+        assert!(levis.licence.contains("non-commercial use only"), "{}", levis.licence);
+    }
+
+    #[test]
+    fn every_chosen_feed_states_its_agency_and_licence() {
+        for f in feeds() {
+            assert!(!f.agency.trim().is_empty(), "{}", f.id);
+            assert!(!f.licence.trim().is_empty(), "{}", f.id);
+            assert!(f.licence_url.starts_with("https://") || f.licence_url.starts_with("http://"), "{}", f.id);
+        }
+    }
+
+    #[test]
+    fn the_credits_page_names_transitland_and_each_chosen_feed() {
+        let page = include_str!("../../../../web/credits.html");
+        assert!(page.contains(r#"<a href="https://www.transit.land/terms">Transitland</a>"#), "the link Transitland's terms ask for");
+        let feeds = feeds();
+        assert_eq!(page.matches("data-feed=").count(), feeds.len(), "no feed is listed that is not chosen");
+        for f in &feeds {
+            let start = page.find(&format!(r#"<li data-feed="{}">"#, f.id)).unwrap_or_else(|| panic!("{} is not listed", f.id));
+            let item = &page[start..start + page[start..].find("</li>").expect("a closed item")];
+            assert!(item.contains(&format!("<b>{}</b>", f.agency)), "{}: its agency", f.id);
+            assert!(item.contains(&format!(r#"<a href="{}">{}</a>"#, f.licence_url, f.licence)), "{}: its licence", f.id);
+            assert!(item.contains(&format!(r#"<a href="{0}">{0}</a>"#, f.url)), "{}: its address", f.id);
+            if let Some(credit) = &f.credit {
+                assert!(item.contains(&format!(r#"<q lang="fr">{credit}</q>"#)), "{}: the agency's wording", f.id);
+            }
+        }
+    }
+
+    #[test]
     fn the_error_and_key_never_show_the_key() {
         let key = TransitKey::new("tl-secret-key-123".into());
         assert_eq!(key.expose(), "tl-secret-key-123");

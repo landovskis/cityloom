@@ -52,6 +52,8 @@ cityloom_library(
 
 cityloom_unit_test(
     name = "unit",
+    # A test reads web/credits.html, which names the feeds.
+    compile_data = ["//:web_pages"],
     lib = ":lib",
     dev_crates = _DEV_CRATES,
 )

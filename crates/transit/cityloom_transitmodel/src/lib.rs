@@ -20,11 +20,20 @@ pub const MIN_HEADING_M: f64 = 5.0;
 /// Two junctions no farther apart than this are one crossing, split in two.
 pub const SAME_CROSSING_M: f64 = 15.0;
 
-/// A chosen feed: its Transitland feed id and the agency's download address.
+/// A chosen feed: its Transitland feed id, the agency's download address and what crediting it takes. A feed whose
+/// licence is not known cannot be chosen: without these it is not read.
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Feed {
     pub id: String,
     pub url: String,
+    pub agency: String,
+    pub licence: String,
+    /// Where the licence or the agency's terms are read.
+    pub licence_url: String,
+    /// The wording the agency fixes, without the date of the last update, which goes with the figures.
+    #[serde(default)]
+    pub credit: Option<String>,
 }
 
 /// Versions fetched before this (24 calendar months before `now`) may be dropped.
