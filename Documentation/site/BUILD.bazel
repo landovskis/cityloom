@@ -1,0 +1,41 @@
+# The documentation site (Docusaurus). `bazel build //Documentation/site` (`just docs-build`) writes both languages to
+# bazel-bin/Documentation/site/build and fails on a broken link. `manual`: `bazel build //...` needs none of it.
+
+load("@aspect_rules_js//js:defs.bzl", "js_run_binary")
+load("@npm//:defs.bzl", "npm_link_all_packages")
+load("@npm//Documentation/site:@docusaurus/core/package_json.bzl", docusaurus_bin = "bin")
+
+npm_link_all_packages(name = "node_modules")
+
+docusaurus_bin.docusaurus_binary(
+    name = "docusaurus",
+    tags = ["manual"],
+)
+
+js_run_binary(
+    name = "site",
+    srcs = glob(
+        [
+            "docs/**",
+            "i18n/**",
+            "src/**",
+            "static/**",
+        ],
+    ) + [
+        "docusaurus.config.ts",
+        "package.json",
+        "sidebars.ts",
+        "tsconfig.json",
+        ":node_modules",
+    ],
+    args = ["build"],
+    chdir = package_name(),
+    out_dirs = ["build"],
+    # Rspack is native code: in a sandbox it follows the inputs' symlinks out of it, so a module is loaded under two
+    # paths and the pages fail to render.
+    tags = [
+        "manual",
+        "no-sandbox",
+    ],
+    tool = ":docusaurus",
+)

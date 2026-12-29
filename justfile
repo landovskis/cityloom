@@ -55,7 +55,6 @@ images *targets:
     PLAYWRIGHT_VERSION=$(version playwright) \
     RUST_WRITABLE_DIRS="target node_modules .tools" \
     JS_WRITABLE_DIRS=node_modules \
-    DOCS_WRITABLE_DIRS=Documentation/site/node_modules \
     E2E_WRITABLE_DIRS=tests/e2e/node_modules \
     exec docker buildx bake "https://github.com/landovskis/build.git#$sha" {{targets}}
 
@@ -199,17 +198,15 @@ importer-check *args:
 serve:
     bazel run --run_under="cd {{quote(justfile_directory())}} && exec" //crates/cityloom_api:cityloom_api_release
 
-# Install the documentation site's packages (once; `just setup` does not).
-setup-docs:
-    cd Documentation/site && npm ci
-
 # Serve the documentation site (Documentation/site/, English and fr-CA) with live reload at http://localhost:3000/. Run one language with `just docs --locale fr-CA`.
+# Docusaurus watches the sources, so this is pnpm as Bazel fetches it, installing into the source tree, not a Bazel build.
 docs *args:
-    cd Documentation/site && npm start -- {{args}}
+    bazel run -- @pnpm//:pnpm --dir {{quote(justfile_directory())}} install --frozen-lockfile --filter cityloom-website
+    bazel run -- @pnpm//:pnpm --dir {{quote(justfile_directory() / "Documentation/site")}} start {{args}}
 
-# Build the documentation site for both languages into Documentation/site/build; fails on a broken link.
+# Build the documentation site for both languages into bazel-bin/Documentation/site/build; fails on a broken link.
 docs-build:
-    cd Documentation/site && npm run build
+    bazel build //Documentation/site
 
 # Build, then upload the site to Railway (the cityloom project; needs the Railway CLI, logged in, `just prepare`'s tiles and `just places metro-areas`'s places).
 deploy:

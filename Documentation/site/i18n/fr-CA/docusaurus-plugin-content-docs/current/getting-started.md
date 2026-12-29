@@ -16,7 +16,6 @@ ses tâches; lancez `just` sans argument pour les lister.
   Aucune installation de Rust n’est nécessaire.
 - Une chaîne d’outils C et C++ (les outils en ligne de commande de Xcode sous macOS, gcc et g++ sous Linux), git et
   Python 3.
-- Node.js et npm, pour ce site de documentation seulement.
 - `just`.
 - Docker, pour le Postgres des tests du serveur (`just db`).
 
@@ -171,47 +170,20 @@ arbre de travail, exécutez-y `bazel clean --expunge`. Les résultats que partag
 
 ## Dans des conteneurs
 
-L’intégration continue construit et teste dans quatre images d’outils, `cityloom-rust`, `cityloom-js`, `cityloom-docs`
+L’intégration continue construit et teste dans des images d’outils, `cityloom-rust`, `cityloom-js`
 et `cityloom-e2e`, que fabrique [`landovskis/build`](https://github.com/landovskis/build). `just images` les construit
 ici, à partir de la version de `landovskis/build` qu’épingle `.github/workflows/images.yml` et avec les versions
 qu’utilise l’intégration continue (`RUST` et `WASM_BINDGEN` de `MODULE.bazel`, et le verrou de Playwright). La recette
 télécharge `landovskis/build` par HTTPS et demande Docker avec `buildx` :
 
 ```sh
-just images        # les quatre; cityloom-rust est construite avant cityloom-e2e, qui en part
-just images docs   # ou seulement celles qui sont nommées
+just images        # toutes; cityloom-rust est construite avant cityloom-e2e, qui en part
+just images rust   # ou seulement celles qui sont nommées
 ```
 
 Les images ne contiennent pas Bazel : chaque tâche d’intégration continue qui construit du Rust installe d’abord
 Bazelisk et les outils dont Bazel a besoin (`.github/actions/bazel`). Sur votre machine, lancez directement les recettes
-`just`. La documentation n’a besoin que de Node : l’image de documentation peut donc la construire et la servir sans
-installer Node sur l’hôte. Chaque dépôt cloné a son propre volume pour les paquets, nommé d’après son dossier et une
-somme de contrôle de son chemin. Définissez le préfixe une fois dans le shell, à la racine du dépôt :
-
-```sh
-v=cityloom-$(basename "$PWD" | tr -c 'A-Za-z0-9_.\n-' '-')-$(pwd -P | cksum | cut -d ' ' -f 1)
-```
-
-Construisez le site de documentation en anglais et en fr-CA :
-
-```sh
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/src -v "$v-website-node-modules":/src/Documentation/site/node_modules -w /src/Documentation/site cityloom-docs sh -c 'npm ci && npm run build'
-```
-
-Servez le site de documentation avec rechargement à chaud sur http://localhost:3000/cityloom/. Comme avec `just docs`,
-le port n’est ouvert que sur la boucle locale de l’hôte, et le serveur n’affiche qu’une langue à la fois : ajoutez
-`--locale fr-CA` après `--host 0.0.0.0` pour le site français.
-
-```sh
-docker run --rm -it --user "$(id -u):$(id -g)" -p 127.0.0.1:3000:3000 -v "$PWD":/src -v "$v-website-node-modules":/src/Documentation/site/node_modules -w /src/Documentation/site cityloom-docs npm run start -- --host 0.0.0.0
-```
-
-`--user` fait en sorte que les fichiers que le conteneur écrit dans le dépôt vous appartiennent. Il est nécessaire sous
-Linux. Avant de supprimer un arbre de travail, supprimez ses volumes, `v` étant défini comme ci-dessus :
-
-```sh
-docker volume ls -q --filter "name=^$v-" | xargs docker volume rm
-```
+`just`.
 
 ## Comptes et déploiement
 
@@ -378,10 +350,12 @@ réseau privé du projet l’atteint. Il conserve ses données dans deux bases d
 ## Cette documentation
 
 ```sh
-just setup-docs  # installer les paquets de cette documentation (une fois)
 just docs        # servir le site avec rechargement automatique
-just docs-build  # construire les deux langues dans Documentation/site/build
+just docs-build  # construire les deux langues dans bazel-bin/Documentation/site/build
 ```
+
+Bazel construit le site et télécharge Node et ses paquets, ceux de `pnpm-lock.yaml`. `just docs` lance le serveur de
+Docusaurus, qui surveille les sources : il installe les paquets dans le dépôt cloné avec le pnpm que Bazel télécharge.
 
 Les pages anglaises sont dans `Documentation/site/docs/` et les pages françaises dans
 `Documentation/site/i18n/fr-CA/docusaurus-plugin-content-docs/current/`. Chaque page existe dans les deux langues.

@@ -30,7 +30,7 @@ just verify          # before a pull request: every browser test this branch's c
 just check           # check-format, then `just clippy`; no tests
 just format          # rustfmt + Prettier; `just check-format` only checks, as CI does
 just serve           # server on http://127.0.0.1:8137/ (E2E_PORT moves it; the background jobs are `bazel run //crates/cityloom_worker:cityloom_worker`); without DATABASE_URL the account side answers 503
-just docs            # Docusaurus site in Documentation/site/ (English, fr-CA) on :3000; `just docs-build` fails on a broken link; `just setup-docs` once
+just docs            # Docusaurus site in Documentation/site/ (English, fr-CA) on :3000; `just docs-build` (Bazel) fails on a broken link
 just setup           # once, for `just e2e-debug` only: Playwright's full Chromium (Bazel, run by bazelisk, fetches Rust, Node, the npm packages and the tests' headless Chromium itself)
 just repin           # after an edit of third_party/crates.MODULE.bazel: resolve the crates again and commit the locks; `just repin <crate>` or `<name>@<version>` updates one. Renovate (renovate.json) opens the update PRs
 just rust-analyzer   # once: VS Code's rust-analyzer settings, which ask Bazel for the crates
