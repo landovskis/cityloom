@@ -107,3 +107,67 @@ Also updated: the root and slice `CLAUDE.md` files, the Architecture pages (Engl
 ## Left to the builder
 
 Names of traits and types, how `lib.rs` wires the Share menu's item, the order of the moves, and which tests move.
+
+## Addendum, 2026-12-29: presentation has plugins of its own
+
+Status: proposed, not yet approved. Where it differs from the sections above (presentation's page), it wins.
+
+### Intent
+
+The requester asked for both: plugins for what a step shows, and plugins for how a presentation is delivered. As
+before, this is a refactor. Full screen stays the only way to deliver a presentation; a new format, such as a PDF
+handout, is a later change of its own.
+
+### Approaches
+
+1. **A crate per plugin (proposed).** The build refuses a break, as it does for reporting. Three new crates.
+2. **Traits and modules inside `cityloom_presentation`.** Much less moved and no new build rule, but nothing stops one
+   plugin reaching into another or presentation reaching into street and junction.
+
+### Crates
+
+| Crate | Holds |
+| --- | --- |
+| `cityloom_presentation` | the document, its store, records and photos; the panel; the *talk* (below); the two ports |
+| `cityloom_presentation_street` | a street step: its two maps' words (`Seen`, `presentation-map-*`) and its figures |
+| `cityloom_presentation_junction` | a junction step: its two figures and their alt words |
+| `cityloom_presentation_screen` | full screen: `present.html`'s view-model and view, keys, maps, figure labels, offline |
+
+`cityloom_presentation` no longer depends on `street` or `junction`.
+
+### Plugin kind
+
+`cityloom_plugin` gains a kind for a plugin of a plugin, naming its host. All three are `Extension` of `presentation`.
+
+| Who | May depend on an extension | What an extension may depend on |
+| --- | --- | --- |
+| core, travel, any other output | no | |
+| its host | no | |
+| another extension | no | |
+| `cityloom_editor` | yes | |
+| (an extension) | | the core, travel plugins and its host |
+
+### The two ports
+
+Both are declared in `cityloom_presentation` and filled by `cityloom_editor`'s `lib.rs`.
+
+- **Step.** Given the city and a place's key: is this place mine; its drawing for the chosen scenario, which is either
+  *in plan* (the maps' words, with figures to fall back on) or *two figures*; whether After has the scenario. A plugin
+  never touches a canvas.
+- **Format.** Given the project: the panel's link (label and address) and what else it shows on the panel, which for
+  full screen is the offline line and its Make ready button.
+
+The **talk** is what a format is given: the steps as they resolve in the city, each with its title, line, photos,
+After label and drawing. It is `PresentVm` without the navigation, the screen and the canvases.
+
+`presentation`'s `PLUGIN` has no page. `present.html` is the screen plugin's.
+
+### Unchanged
+
+The stored document, the archive and share formats, place keys, storage keys, message ids, and the `present`,
+`presentation`, `offline`, `share` and `archive` browser specs.
+
+### Not covered
+
+A new kind of place (a transit route, a cycling network) still needs the document and the panel to take it. The step
+port makes its drawing a plugin; it does not add it to the list of places a person can choose.
