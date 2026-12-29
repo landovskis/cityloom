@@ -272,9 +272,11 @@ def crate_folder(path: str) -> str | None:
 
 
 def changed_crates(rules: dict, files: list[str]) -> list[str] | None:
-    """The crates to build for a change, without those that depend on them; None for every crate, when a file Rust
-    reads is in no crate (MODULE.bazel, bazel/, web/)."""
+    """The crates to build for a change, without those that depend on them: none when the change is in no crate;
+    None for every crate, when beside a crate's file Rust reads one in no crate (MODULE.bazel, bazel/, web/)."""
     folders = {crate_folder(f) for f in files if rust_reads(rules, f)}
+    if not folders - {None}:
+        return []
     return None if None in folders else sorted(folders)
 
 
@@ -289,11 +291,12 @@ def with_database_tests(crates: list[str]) -> list[str]:
 
 
 def crate_outputs(rules: dict, s: "Selection", files: list[str] | None, event: str) -> dict[str, str]:
-    """The `wasm`, `crates`, `wasm_crates` and `database` outputs. No crate named means every crate, so a wasm check with none to
-    name is skipped, not run without names."""
+    """The `rust`, `wasm`, `crates`, `wasm_crates` and `database` outputs. A job given no crate name builds every crate,
+    so with none to name it is skipped, not run without names."""
     crates = changed_crates(rules, files) if files and event == "pull_request" else None
     web = None if crates is None else with_web(crates)
     return {
+        "rust": str(s.rust and crates != []).lower(),
         "wasm": str(s.wasm and web != []).lower(),
         "crates": " ".join(crates or []),
         "wasm_crates": " ".join(web or []),
@@ -578,7 +581,6 @@ def main() -> int:
     if a.event != "pull_request" and not s.docs_only:
         s = Selection(all=True, version=s.version, tiers=tiers)
     out = {
-        "rust": str(s.rust).lower(),
         **crate_outputs(rules, s, files, a.event),
         "version": str(s.version).lower(),
         "browser": str(s.browser).lower(),
