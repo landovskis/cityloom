@@ -5,11 +5,15 @@ import type { SidebarsConfig } from "@docusaurus/plugin-content-docs";
 const sidebars: SidebarsConfig = {
   userGuideSidebar: [
     "user-guide/intro",
+    "user-guide/map",
+    "user-guide/street",
+    "user-guide/junction",
     "user-guide/projects",
     "user-guide/sharing",
     "user-guide/issues",
   ],
   softwareSidebar: [
+    "software/overview",
     "software/getting-started",
     "software/project-layout",
     "software/coding-style",
