@@ -56,7 +56,7 @@ Les fichiers du premier niveau :
 | `web/data/metro/`, `web/data/metro-<id>/` | `just prepare <city>`     | Les tuiles du réseau (`<x>_<y>.json`) de Montréal et de chaque autre ville, avec leur `index.json`.                                                                                                                 |
 | `data/`                                   | `just prepare <city>`     | L’extrait de chaque ville, ses fichiers de travail d’osmium dans `metro-work/<id>/` et son archive de zone empaquetée, `<id>.citymodel` (pour Montréal : l’extrait du Québec de Geofabrik et `montreal.citymodel`). |
 | `data/metro-areas/`                       | `just places metro-areas` | La liste des lieux des régions métropolitaines du Canada, `places.json`, et les chemins de chaque lieu dans `cuts/`, d’où le serveur les importe et que le déploiement livre.                                       |
-| `Documentation/site/build/`               | `just docs-build`         | Ce site, construit.                                                                                                                                                                                                 |
+| `bazel-bin/Documentation/site/build/`     | `just docs-build`         | Ce site, construit.                                                                                                                                                                                                 |
 
 ## Les caisses
 

@@ -53,7 +53,7 @@ The files at the top level:
 | `web/data/metro/`, `web/data/metro-<id>/` | `just prepare <city>`     | The network tiles (`<x>_<y>.json`) of Montréal, and of each other city, with their `index.json`.                                                                                   |
 | `data/`                                   | `just prepare <city>`     | Each city's extract, its osmium work files in `metro-work/<id>/`, and its packed area archive, `<id>.citymodel` (Montréal's: Geofabrik's Quebec extract and `montreal.citymodel`). |
 | `data/metro-areas/`                       | `just places metro-areas` | The list of places of Canada's metropolitan areas, `places.json`, and each place's roads in `cuts/`, which the server imports from and the deploy ships.                           |
-| `Documentation/site/build/`               | `just docs-build`         | This site, built.                                                                                                                                                                  |
+| `bazel-bin/Documentation/site/build/`     | `just docs-build`         | This site, built.                                                                                                                                                                  |
 
 ## The crates
 
