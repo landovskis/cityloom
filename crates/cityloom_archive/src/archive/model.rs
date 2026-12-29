@@ -25,7 +25,7 @@
 //! (`Draft::to_json`) and read from `edits::VERSION - 1` to `edits::NEWEST`; the restrictions are version 1. The
 //! presentation is optional (left out where there is none), and one this build cannot keep is ignored on read. `photos`
 //! (optional, left out where none travels) are those it names that the exporting device has; one that cannot be trusted
-//! is ignored on read (`presentation::model::read_photos`).
+//! is ignored on read (`TravellingDocument::read_photos`).
 //!
 //! **Versioning.** `format_version` is an integer. A reader accepts exactly the versions it knows (1) and refuses a
 //! higher one as "from a newer CityLoom"; a change that old readers could misread must raise it, a change that only adds

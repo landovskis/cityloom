@@ -24,7 +24,7 @@
 //! person's settings.
 //!
 //! `photos` (optional, left out where none travels) are the presentation's, in step order, each whole, while the text
-//! stays within `MAX_BYTES`. One that cannot be trusted is ignored on reading (`presentation::model::read_photos`).
+//! stays within `MAX_BYTES`. One that cannot be trusted is ignored on reading (`TravellingDocument::read_photos`).
 //!
 //! **Versioning** is the archive's: `format_version` is an integer; a reader takes exactly the versions it knows (1)
 //! and refuses a higher one as a newer CityLoom's; unknown fields are ignored. A change old readers could misread must
