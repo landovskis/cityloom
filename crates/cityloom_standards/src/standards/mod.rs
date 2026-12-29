@@ -2,14 +2,10 @@
 //! the built-in ones. The model (figures, validation, what is active), the store (the browser's profiles) and the
 //! Profiles section live here; the street page reads only `model` and `store`.
 
-pub mod model;
-pub mod per_project;
-pub mod records;
-pub mod shipped;
-pub mod store;
+pub use cityloom_standards_model::standards::{RESOURCES, model, per_project, records, shipped, store};
 #[cfg(test)]
 mod tests;
-pub mod text;
+pub use cityloom_standards_model::standards::text;
 #[cfg(any(test, feature = "testing"))]
 pub mod view;
 #[cfg(not(any(test, feature = "testing")))]
@@ -18,11 +14,6 @@ mod view;
 pub mod vm;
 #[cfg(not(any(test, feature = "testing")))]
 mod vm;
-
-use crate::shared::i18n::Resources;
-
-/// What the standards profiles say, in both languages.
-pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
 
 use std::rc::Rc;
 

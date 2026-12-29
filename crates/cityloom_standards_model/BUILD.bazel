@@ -1,0 +1,71 @@
+load("//bazel:crate.bzl", "EDITOR_GUARD_INPUTS", "cityloom_library", "cityloom_unit_test")
+
+# The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
+_CRATES = [
+    "serde",
+    "serde_json",
+]
+
+cityloom_library(
+    name = "lib",
+    crate_name = "cityloom_standards_model",
+    hub = "crates",
+    crates = _CRATES,
+    deps = [
+        "//crates/cityloom_shared_model:lib",
+        "//crates/cityloom_sync_model:lib",
+    ],
+)
+
+cityloom_library(
+    name = "web",
+    crate_name = "cityloom_standards_model",
+    hub = "crates_web",
+    crates = _CRATES,
+    deps = [
+        "//crates/cityloom_shared_model:web",
+        "//crates/cityloom_sync_model:web",
+    ],
+)
+
+cityloom_library(
+    name = "server",
+    crate_name = "cityloom_standards_model",
+    hub = "crates_server",
+    crates = _CRATES,
+    deps = [
+        "//crates/cityloom_shared_model:server",
+        "//crates/cityloom_sync_model:server",
+    ],
+)
+
+# `lib` with the `testing` feature, for the tests of the crates that use it.
+cityloom_library(
+    name = "testing",
+    crate_features = ["testing"],
+    crate_name = "cityloom_standards_model",
+    hub = "crates",
+    crates = _CRATES,
+    deps = [
+        "//crates/cityloom_shared_model:testing",
+        "//crates/cityloom_sync_model:testing",
+    ],
+)
+
+# What the editor's guards walk.
+filegroup(
+    name = "sources",
+    srcs = glob(["src/**"]),
+    visibility = ["//crates/cityloom_editor:__pkg__"],
+)
+
+cityloom_unit_test(
+    name = "unit",
+    # `shared::testing` reads the words of every editor crate, found through CARGO_MANIFEST_DIR.
+    data = glob(["src/**"]) + EDITOR_GUARD_INPUTS,
+    lib = ":lib",
+    replaced = {
+        "//crates/cityloom_shared_model:lib": "//crates/cityloom_shared_model:testing",
+        "//crates/cityloom_sync_model:lib": "//crates/cityloom_sync_model:testing",
+    },
+)

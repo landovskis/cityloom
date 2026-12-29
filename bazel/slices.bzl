@@ -57,6 +57,7 @@ EDITOR_CRATES = [
     "cityloom_sync",
     "cityloom_sync_model",
     "cityloom_standards",
+    "cityloom_standards_model",
     "cityloom_shell",
     "cityloom_street",
     "cityloom_junction",
@@ -340,8 +341,9 @@ def editor_faults(crate, deps, dev_deps, depends = DEPENDS, editors = EDITOR_CRA
             elif on not in core_uses.get(slice, []):
                 faults.append("{}: is core, and depends on {}, a plugin".format(crate, on_crate))
 
-    # A model crate has only some of its slice's dependencies, so only the slice's own crate shows one to be unused.
-    unused = unused and not model
+    # A slice with a model crate has its dependencies split between two crates, and neither shows one to be unused.
+    split = "cityloom_{}_model".format(slice) in _crates_of(deps + dev_deps, crate)
+    unused = unused and not model and not split
     for on, why in listed.items():
         if not why.strip():
             faults.append("DEPENDS: {} on {} gives no reason".format(slice, on))

@@ -89,6 +89,7 @@ const MIGRATED: &[&str] = &[
     "standards/text.rs",
     "standards/view.rs",
     "standards/vm.rs",
+    "standards/words.rs",
     "street/model/profile.rs",
     "account/mod.rs",
     "account/text.rs",

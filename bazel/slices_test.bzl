@@ -115,6 +115,10 @@ def _model_impl(ctx):
     # A crate's tests need not use what its slice's other crate does.
     asserts.equals(env, [], editor_faults("cityloom_street_model", [], [], depends = _listed("street", "sync"), editors = _EDITORS, unused = True))
 
+    # Nor need a slice with a model crate: the dependency may be that crate's alone.
+    split = editor_faults("cityloom_street", [_lib("street_model")], [], depends = _listed("street", "sync"), editors = _EDITORS, unused = True)
+    asserts.equals(env, [], split)
+
     # No browser crate.
     asserts.equals(
         env,
