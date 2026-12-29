@@ -16,7 +16,7 @@ avertissement du compilateur le fait donc échouer. Un changement qui ne touche 
 Sa tâche `changes` exécute `scripts/ci/ci_changes.py`, qui décide de ce qui s’exécute d’après les fichiers que change la
 demande de fusion :
 
-- Si les tâches Rust s’exécutent : Unit tests quand une caisse est touchée, la vérification wasm quand une caisse
+- Si les tâches Rust s’exécutent : Unit tests quand une caisse est touchée, Rust integration tests quand une caisse à tester a des tests avec base de données, la vérification wasm quand une caisse
   construite pour le navigateur l’est. Un changement à la documentation ou à une spécification de navigateur n’en
   touche aucune.
   Une simple hausse de version (la ligne `VERSION` de `version.bzl`) ne compte pas comme un
@@ -40,8 +40,9 @@ demande de fusion :
   le niveau d’intégration et la supprime ensuite, ce qui demande Docker. Pour une seule spécification :
   `just e2e tests/<nom>.spec.ts`.
 
-Les tâches sont Format, Unit tests, Wasm type-check, Browser tests
-et Version bump, et `CI`, qui les rassemble.
+Les tâches sont Format, Unit tests, Rust integration tests, Wasm type-check, Browser tests
+et Version bump, et `CI`, qui les rassemble. Rust integration tests sont les tests Rust qui utilisent un Postgres (marqués `resources:postgres:1` dans leur
+`BUILD.bazel`); Unit tests sont les autres, sans base de données. La tâche ne s’exécute que si une caisse à tester en a.
 
 Unit tests et la vérification wasm se construisent avec
 [Bazel](https://bazel.build), par les commandes de `scripts/ci/bazel.sh`. Bazel ne construit que ce dont sa cache n’a aucun résultat. La prévérification
@@ -118,7 +119,7 @@ démarre pas.
 
 Les tâches de construction et de test des trois flux de travail ci-dessus s’exécutent dans les images d’outils de
 [`landovskis/build`](https://github.com/landovskis/build). Le formatage et les tests de navigateur utilisent
-l’image e2e. Les tests unitaires et la vérification wasm utilisent l’image Rust. La construction de la documentation utilise l’image de la documentation. La première
+l’image e2e. Les tests Rust et la vérification wasm utilisent l’image Rust. La construction de la documentation utilise l’image de la documentation. La première
 tâche de chaque flux de travail, `images` (`.github/workflows/images.yml`), appelle le flux de travail réutilisable de
 `landovskis/build`, au commit épinglé dans `images.yml`, et en tire l’étiquette des images. L’étiquette est une
 empreinte des Dockerfile et du fichier bake de `landovskis/build` et des versions que CityLoom lui passe : Rust (`RUST`

@@ -15,7 +15,7 @@ compiler warning fails it. A change to documentation alone (`website/**`, `docs/
 
 Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from the files the pull request changes:
 
-- Whether the Rust jobs run: Unit tests when some crate is affected, the wasm check when a crate built for the browser
+- Whether the Rust jobs run: Unit tests when some crate is affected, Rust integration tests when a crate to be tested has database tests, the wasm check when a crate built for the browser
   is. A change to documentation or to a browser spec affects neither.
   A version bump alone (the `VERSION` line of `version.bzl`) is not a
   change to that file.
@@ -34,8 +34,10 @@ Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from 
   it makes a database for the integration tier and removes it afterwards, which needs Docker. One spec alone is
   `just e2e tests/<name>.spec.ts`.
 
-The jobs are Format, Unit tests, Wasm type-check, Browser tests
-and Version bump, and `CI`, which gathers them.
+The jobs are Format, Unit tests, Rust integration tests, Wasm type-check, Browser tests
+and Version bump, and `CI`, which gathers them. Rust integration tests are the tests that take a Postgres (tagged
+`resources:postgres:1` in their `BUILD.bazel`); Unit tests are the others, with no database. The job runs only when a
+crate to be tested has such a test.
 
 Unit tests and the wasm check build with [Bazel](https://bazel.build), by the commands of
 `scripts/ci/bazel.sh`. Bazel builds only what its cache holds no result for. Presubmit builds and tests only the crates whose
@@ -102,7 +104,7 @@ both languages (the Format job checks its formatting); a broken link or anchor f
 
 The build and test jobs of the three workflows above run in the toolchain images of
 [`landovskis/build`](https://github.com/landovskis/build). Format and the browser tests use the e2e
-image. The unit tests and the wasm check use the Rust image. The documentation build uses the
+image. The Rust tests and the wasm check use the Rust image. The documentation build uses the
 docs image. Each workflow's first job, `images` (`.github/workflows/images.yml`), calls the reusable workflow of
 `landovskis/build` at the commit pinned in `images.yml`, and takes the images' tag from it. The tag is a hash of the
 Dockerfiles and bake file of `landovskis/build` and of the versions CityLoom passes: Rust (`RUST` of `MODULE.bazel`),
