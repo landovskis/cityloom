@@ -416,14 +416,26 @@ mod tests {
             narrow: cityloom.map(|_| Said::new("net-lead-none")),
             no_area: None,
         };
-        let stops = vec![stop("Laurier", None), stop("Fairmount", Some(""))];
+        let stops = vec![stop("Laurier", None), stop("Fairmount", Some("King St."))];
         let line = RouteStops { name: "12".into(), agency: "STM".into(), stops, before: StopTally::default(), after: StopTally::default() };
         let page = network_page(&NetworkReport { route_stops: vec![line], ..NetworkReport::default() }, &en(), Units::Metres);
         let [.., Block::Heading { level: 3, text }, Block::List { items }] = page.as_slice() else { panic!("a list of stops: {page:?}") };
-        assert_eq!(text, "Stops of route 12 (STM), in order");
+        assert_eq!(text, "Stops of route 12 (STM)");
         let sentence = say(&en(), "net-lead-none");
         assert_eq!(items[0], "Laurier: no CityLoom stop");
-        assert_eq!(items[1], format!("Fairmount: CityLoom stop unnamed; no shelter. {sentence} {sentence}"));
+        assert_eq!(items[1], format!("Fairmount: CityLoom stop King St.; no shelter. {sentence} {sentence}"));
+    }
+
+    #[test]
+    fn the_stop_lists_stop_at_the_table_s_routes_and_skip_one_with_no_stop() {
+        use crate::map::model::network::LineStop;
+        let stop = LineStop { street: 1, name: "Laurier".into(), cityloom: None, shelter: None, short: None, narrow: None, no_area: None };
+        let line = |stops| RouteStops { name: "12".into(), agency: String::new(), stops, before: StopTally::default(), after: StopTally::default() };
+        let mut route_stops = vec![line(Vec::new())];
+        route_stops.extend((0..MAX_ROUTE_ROWS).map(|_| line(vec![stop.clone()])));
+        let page = network_page(&NetworkReport { route_stops, ..NetworkReport::default() }, &en(), Units::Metres);
+        let lists = page.iter().filter(|b| matches!(b, Block::List { .. })).count();
+        assert_eq!(lists, MAX_ROUTE_ROWS - 1, "the first {MAX_ROUTE_ROWS} routes, one of which has no stop");
     }
 
     #[test]

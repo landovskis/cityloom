@@ -174,7 +174,7 @@ fn stop_line(stop: &LineStop, tr: &dyn Fn(&str, &Args) -> String, say: &dyn Fn(&
     let mut what = if stop.shelter == Some(false) { format!("{matched}; {}", word("net-stops-shelterless")) } else { matched };
     let details: Vec<String> = stop.no_area.iter().chain(&stop.short).chain(&stop.narrow).map(say).collect();
     if !details.is_empty() {
-        what = format!("{what}. {}", details.join(" "));
+        what = format!("{}. {}", what.trim_end_matches('.'), details.join(" "));
     }
     tr("net-stops-line", &Args::new().str("stop", named(&stop.name)).str("what", what))
 }
