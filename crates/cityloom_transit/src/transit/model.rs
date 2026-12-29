@@ -77,14 +77,14 @@ pub struct StopFact {
 }
 
 /// What is known of one junction.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct JunctionTransit {
     pub provider: Provider,
     pub routes: Vec<JunctionRoute>,
 }
 
 /// One way through a junction that a route takes. A route has one for each.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct JunctionRoute {
     pub id: String,
     /// Empty when unknown.
@@ -96,6 +96,8 @@ pub struct JunctionRoute {
     pub from: Option<RoadId>,
     /// The road it leaves by, likewise.
     pub to: Option<RoadId>,
+    /// The departures that take this way through, each period in `Period::ALL` order; `None` where no timetable says.
+    pub buses_per_hour: Option<[f64; 6]>,
     pub source: Option<FeedRef>,
 }
 
@@ -159,9 +161,10 @@ type Xy = (f64, f64);
 /// its season for `today` (`YYYY-MM-DD`). No facts give nothing.
 pub fn join(network: &Network, frame: &Frame, facts: Option<&UnitFacts>, today: &str) -> AreaTransit {
     let Some(facts) = facts else { return AreaTransit::default() };
-    let streets = streets(network, frame, facts, today);
-    let junctions = junctions(network, facts, &streets);
-    AreaTransit { streets, junctions }
+    let sources: Vec<Source> = facts.sources.iter().map(|s| Source { feed: feed_ref(s), season: season(&s.seasons, today) }).collect();
+    let Streets { said, turned } = streets(network, frame, facts, &sources);
+    let junctions = junctions(network, facts, &sources, &said, &turned);
+    AreaTransit { streets: said, junctions }
 }
 
 fn feed_ref(source: &cityloom_transitmodel::Source) -> FeedRef {
@@ -183,8 +186,15 @@ fn season(seasons: &[SeasonDates], today: &str) -> Option<usize> {
     holding.or_else(next).or_else(|| seasons.len().checked_sub(1))
 }
 
-fn streets(network: &Network, frame: &Frame, facts: &UnitFacts, today: &str) -> BTreeMap<RoadId, StreetTransit> {
-    let sources: Vec<Source> = facts.sources.iter().map(|s| Source { feed: feed_ref(s), season: season(&s.seasons, today) }).collect();
+/// What the stored streets give the roads.
+struct Streets {
+    /// By road, what is said of it.
+    said: BTreeMap<RoadId, StreetTransit>,
+    /// Every road that took a stored street, and whether it runs against its line.
+    turned: BTreeMap<RoadId, bool>,
+}
+
+fn streets(network: &Network, frame: &Frame, facts: &UnitFacts, sources: &[Source]) -> Streets {
     let lines: Vec<Vec<Xy>> = facts.streets.iter().map(|s| s.line.iter().map(|&[lon, lat]| frame.local(lon, lat).into()).collect()).collect();
     let mut by_way: BTreeMap<i64, Vec<usize>> = BTreeMap::new();
     for (i, street) in facts.streets.iter().enumerate() {
@@ -227,15 +237,9 @@ fn streets(network: &Network, frame: &Frame, facts: &UnitFacts, today: &str) -> 
         }
     }
 
-    taken
-        .iter()
-        .zip(stops)
-        .filter_map(|(t, stops)| {
-            let street = &facts.streets[t.street];
-            let turned = runs_against(&t.points, &lines[t.street], closed(street));
-            Some((t.road, transit(street, &stops, &sources, turned)?))
-        })
-        .collect()
+    let turned: BTreeMap<RoadId, bool> = taken.iter().map(|t| (t.road, runs_against(&t.points, &lines[t.street], closed(&facts.streets[t.street])))).collect();
+    let said = taken.iter().zip(stops).filter_map(|(t, stops)| Some((t.road, transit(&facts.streets[t.street], &stops, sources, turned[&t.road])?))).collect();
+    Streets { said, turned }
 }
 
 /// A road and the stored street it took.
@@ -478,30 +482,46 @@ fn turn(from: &Road, to: &Road, node: NodeId) -> TurnKind {
     }
 }
 
-/// The roads of `arms` made from one of `ways` that the route's direction allows; all made from one where it allows none.
-fn candidates<'a>(arms: &[&'a Road], ways: &[i64], carries: impl Fn(&Road) -> bool) -> Vec<&'a Road> {
-    let mut found: Vec<&Road> = arms.iter().copied().filter(|road| ways.iter().any(|&w| road.has_way(w))).collect();
+/// Whether going towards `node` (`arriving`) or away from it along `road` can be going `forward` along its stored
+/// street's line, which the road runs against when `turned`. A road that starts and ends at the node goes both ways.
+fn goes(road: &Road, turned: bool, node: NodeId, arriving: bool, forward: bool) -> bool {
+    let (ends_here, starts_here) = (road.edge.to == node, road.edge.from == node);
+    // along the road from `edge.from` to `edge.to`, and the other way
+    let (along, against) = if arriving { (ends_here, starts_here) } else { (starts_here, ends_here) };
+    along && forward != turned || against && forward == turned
+}
+
+/// The roads of `arms` made from one of `ways` that the passage can go by (`goes`): of those, the ones the route's
+/// direction allows, or all where it allows none.
+fn candidates<'a>(arms: &[&'a Road], ways: &[i64], goes: impl Fn(&Road) -> bool, carries: impl Fn(&Road) -> bool) -> Vec<&'a Road> {
+    let mut found: Vec<&Road> = arms.iter().copied().filter(|road| ways.iter().any(|&w| road.has_way(w)) && goes(road)).collect();
     if found.iter().any(|road| carries(road)) {
         found.retain(|road| carries(road));
     }
     found
 }
 
-/// The ways through the junction a passage stands for: a pair of roads for each that its turn allows, since the worker
-/// keeps one passage for two that name the same ways, as going straight along one way in both directions does. Where no
+/// The ways through the junction a passage stands for: a pair of roads for each that its turn and the way it runs along
+/// each road allow. A version 1 passage, with no departures, does not say which way, so it can stand for two, as going
+/// straight along one way in both directions does; a road that took no stored street may be run either way. Where no
 /// pair makes the turn by its lines, those with a road too short for its line to say (`MIN_HEADING_M`), if each road has
 /// one partner among them. Where
 /// no pair makes the turn, one pair with whichever road is certain; only a U-turn leaves by the road it arrived by.
 fn roads_of(
     arms: &[&Road],
     streets: &BTreeMap<RoadId, StreetTransit>,
+    turned: &BTreeMap<RoadId, bool>,
     node: NodeId,
     passage: &Passage,
     feed: &FeedRef,
 ) -> Vec<(Option<RoadId>, Option<RoadId>)> {
     let route = (passage.route.as_str(), feed);
-    let from = candidates(arms, &passage.from_ways, |road| carries(road, streets, node, true, route));
-    let to = candidates(arms, &passage.to_ways, |road| carries(road, streets, node, false, route));
+    // only a passage with departures says which way it runs
+    let says = !passage.departures.is_empty();
+    let goes_by =
+        |road: &Road, arriving: bool, forward: bool| !says || turned.get(&road.edge.id).is_none_or(|&turned| goes(road, turned, node, arriving, forward));
+    let from = candidates(arms, &passage.from_ways, |road| goes_by(road, true, passage.from_forward), |road| carries(road, streets, node, true, route));
+    let to = candidates(arms, &passage.to_ways, |road| goes_by(road, false, passage.to_forward), |road| carries(road, streets, node, false, route));
     let pairs_where = |allowed: &dyn Fn(&Road, &Road) -> bool| -> Vec<(Option<RoadId>, Option<RoadId>)> {
         from.iter().flat_map(|&f| to.iter().map(move |&t| (f, t))).filter(|&(f, t)| allowed(f, t)).map(|(f, t)| (Some(f.edge.id), Some(t.edge.id))).collect()
     };
@@ -524,7 +544,37 @@ fn roads_of(
     vec![(from, to)]
 }
 
-fn junctions(network: &Network, facts: &UnitFacts, streets: &BTreeMap<RoadId, StreetTransit>) -> BTreeMap<NodeId, JunctionTransit> {
+/// Buses per hour of a passage in its source's season; none when it has no departures or the source no season.
+fn passage_buses(passage: &Passage, source: &Source) -> Option<[f64; 6]> {
+    if passage.departures.is_empty() {
+        return None;
+    }
+    let counts = passage.departures.get(source.season?).copied().unwrap_or_default();
+    Some(std::array::from_fn(|i| Period::ALL[i].buses_per_hour(counts[i])))
+}
+
+/// Adds a way through to `routes`; where the same route already takes it, `combine` makes one figure of the two, period
+/// by period.
+fn add_route(routes: &mut Vec<JunctionRoute>, route: JunctionRoute, combine: fn(f64, f64) -> f64) {
+    let same = |r: &&mut JunctionRoute| (&r.source, &r.id, r.turn, r.from, r.to) == (&route.source, &route.id, route.turn, route.from, route.to);
+    match routes.iter_mut().find(same) {
+        Some(found) => {
+            found.buses_per_hour = match (found.buses_per_hour, route.buses_per_hour) {
+                (Some(a), Some(b)) => Some(std::array::from_fn(|i| combine(a[i], b[i]))),
+                (a, b) => a.or(b),
+            }
+        }
+        None => routes.push(route),
+    }
+}
+
+fn junctions(
+    network: &Network,
+    facts: &UnitFacts,
+    sources: &[Source],
+    streets: &BTreeMap<RoadId, StreetTransit>,
+    turned: &BTreeMap<RoadId, bool>,
+) -> BTreeMap<NodeId, JunctionTransit> {
     let by_node: BTreeMap<i64, &JunctionFacts> = facts.junctions.iter().map(|j| (j.node, j)).collect();
     // a passage has no number of its own: the streets' routes say it
     let named: BTreeMap<(u32, &str), (&str, &str)> =
@@ -546,34 +596,38 @@ fn junctions(network: &Network, facts: &UnitFacts, streets: &BTreeMap<RoadId, St
             let arms = arms.get(&junction.id).map_or(&[][..], Vec::as_slice);
             let fed = stored.iter().any(|j| !j.routes.is_empty());
             let mut routes: Vec<JunctionRoute> = Vec::new();
-            let mut add = |route: JunctionRoute| {
-                if !routes.contains(&route) {
-                    routes.push(route);
-                }
-            };
             for facts_here in stored {
+                // the passages of one node that take one way through are different buses, so they add up; two nodes of one
+                // junction see the same buses pass, so the most of either is taken
+                let mut here: Vec<JunctionRoute> = Vec::new();
                 if fed {
                     for passage in &facts_here.routes {
-                        let Some(source) = facts.sources.get(passage.source as usize) else { continue };
-                        let feed = feed_ref(source);
+                        let Some(source) = sources.get(passage.source as usize) else { continue };
                         let (reference, agency) = named.get(&(passage.source, passage.route.as_str())).copied().unwrap_or_default();
-                        for (from, to) in roads_of(arms, streets, junction.id, passage, &feed) {
-                            add(JunctionRoute {
+                        for (from, to) in roads_of(arms, streets, turned, junction.id, passage, &source.feed) {
+                            let route = JunctionRoute {
                                 id: passage.route.clone(),
                                 reference: reference.to_owned(),
                                 agency: agency.to_owned(),
                                 turn: Some(passage.turn),
                                 from,
                                 to,
-                                source: Some(feed.clone()),
-                            });
+                                buses_per_hour: passage_buses(passage, source),
+                                source: Some(source.feed.clone()),
+                            };
+                            add_route(&mut here, route, |a, b| a + b);
                         }
                     }
                 } else {
                     for route in &facts_here.osm {
                         let (id, reference) = (route.id.to_string(), route.reference.clone());
-                        add(JunctionRoute { id, reference, agency: String::new(), turn: None, from: None, to: None, source: None });
+                        let route =
+                            JunctionRoute { id, reference, agency: String::new(), turn: None, from: None, to: None, buses_per_hour: None, source: None };
+                        add_route(&mut here, route, f64::max);
                     }
+                }
+                for route in here {
+                    add_route(&mut routes, route, f64::max);
                 }
             }
             let provider = if fed { Provider::Feed } else { Provider::OpenStreetMap };
