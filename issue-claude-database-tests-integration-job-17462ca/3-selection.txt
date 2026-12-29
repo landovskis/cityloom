@@ -1,0 +1,10 @@
+$ scripts/ci/ci_changes.py --event pull_request crates/cityloom_store/src/lib.rs
+{"rust": "true", "wasm": "false", "crates": "cityloom_store", "wasm_crates": "", "database": "true", "version": "true", "browser": "true", "ui": "true", "integration": "true", "e2e": "true", "e2e_specs": ""}
+$ scripts/ci/ci_changes.py --event pull_request crates/cityloom_street/src/street/mod.rs
+{"rust": "true", "wasm": "true", "crates": "cityloom_street", "wasm_crates": "cityloom_street", "database": "false", "version": "true", "browser": "true", "ui": "true", "integration": "false", "e2e": "false", "e2e_specs": ""}
+$ scripts/ci/ci_changes.py --event pull_request MODULE.bazel
+{"rust": "true", "wasm": "true", "crates": "", "wasm_crates": "", "database": "true", "version": "true", "browser": "true", "ui": "true", "integration": "true", "e2e": "true", "e2e_specs": ""}
+$ python3 -m unittest discover -s scripts/ci -p "test_*.py"
+Ran 53 tests in 2.884s
+
+OK

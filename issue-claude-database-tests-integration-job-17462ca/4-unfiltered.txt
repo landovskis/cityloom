@@ -1,0 +1,4 @@
+# at 17462ca, with a Postgres, no tag filter
+$ scripts/ci/bazel.sh tests --config=ci
+Executed 7 out of 87 tests: 87 tests pass.
+exit 0

@@ -1,0 +1,4 @@
+# at 17462ca, DATABASE_URL unset
+$ scripts/ci/bazel.sh tests --config=ci --test_tag_filters=-resources:postgres:1 --build_tag_filters=-resources:postgres:1
+Executed 0 out of 71 tests: 71 tests pass.
+exit 0
