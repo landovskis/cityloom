@@ -114,4 +114,5 @@ cityloom_unit_test(
         "//crates/cityloom_report_pdf:lib",
         "//crates/streets/cityloom_streetsmodel:lib",
     ],
+    size = "medium",
 )

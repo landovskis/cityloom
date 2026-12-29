@@ -1,5 +1,6 @@
 """Tests of slices.bzl."""
 
+load("@bazel_skylib//lib:partial.bzl", "partial")
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
 load(":slices.bzl", "CORE_STILL_USES", "DEPENDS", "EDITOR_CRATES", "ORDER", "PLUGINS", "editor_faults", "target_faults")
 
@@ -264,19 +265,24 @@ _tables_test = unittest.make(_tables_impl)
 def slices_test_suite(name):
     unittest.suite(
         name,
-        _unlisted_test,
-        _order_test,
-        _itself_test,
-        _reason_test,
-        _unused_test,
-        _root_test,
-        _shared_test,
-        _named_test,
-        _outsider_test,
-        _testing_test,
-        _shipped_test,
-        _unreadable_test,
-        _depends_test,
-        _plugins_test,
-        _tables_test,
+        *[
+            partial.make(test, size = "small")
+            for test in [
+                _unlisted_test,
+                _order_test,
+                _itself_test,
+                _reason_test,
+                _unused_test,
+                _root_test,
+                _shared_test,
+                _named_test,
+                _outsider_test,
+                _testing_test,
+                _shipped_test,
+                _unreadable_test,
+                _depends_test,
+                _plugins_test,
+                _tables_test,
+            ]
+        ]
     )

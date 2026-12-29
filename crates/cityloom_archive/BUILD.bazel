@@ -93,4 +93,5 @@ cityloom_unit_test(
         "//crates/cityloom_standards:lib": "//crates/cityloom_standards:testing",
         "//crates/cityloom_sync:lib": "//crates/cityloom_sync:testing",
     },
+    size = "medium",
 )

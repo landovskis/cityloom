@@ -113,5 +113,9 @@ cityloom_integration_tests(
         "network_parity": "examples/network_parity/main.rs",
     },
     shared = ["tests/support/mod.rs"],
+    sizes = {
+        "importer": "medium",
+        "network_parity": "medium",
+    },
     deps = _EDITOR,
 )
