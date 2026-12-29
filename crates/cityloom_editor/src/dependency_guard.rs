@@ -242,7 +242,11 @@ const ALLOWED: &[Entry] = &[
         why: "Each slice that keeps records gives the sync their source: it implements the sync's port.",
     },
     Entry { by: &["shell/ports.rs"], uses: &["sync::source::Sources"], why: "The shell is handed the sources its sync reads through." },
-    Entry { by: &["share", "archive"], uses: &["presentation::store"], why: "A presentation travels with the design it presents." },
+    Entry {
+        by: &["account/mod.rs"],
+        uses: &["project::model"],
+        why: "The account page is handed what travels with a design, for the archive panel it mounts.",
+    },
     Entry { by: &["presentation"], uses: &["junction::figure"], why: "A junction step shows the report's 2.5D figure." },
     Entry { by: &["presentation"], uses: &["street::drawing"], why: "A street step shows the report's 2.5D figures where the browser can draw no map." },
 ];

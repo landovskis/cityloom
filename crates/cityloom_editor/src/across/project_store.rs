@@ -103,8 +103,8 @@ mod dated_area {
     #[test]
     fn a_share_a_copy_of_it_and_a_fork_keep_it() {
         let root = root();
-        let text = crate::share::model::compose(&root, "Study", DATED, "0.0.0", "2026-12-23T00:00:00.000Z", &[]).unwrap().text;
-        let shared = crate::share::model::parse_and_validate(&text).unwrap();
+        let text = crate::share::model::compose(&root, "Study", DATED, "0.0.0", "2026-12-23T00:00:00.000Z", &[], &crate::PresentationDocument).unwrap().text;
+        let shared = crate::share::model::parse_and_validate(&text, &crate::PresentationDocument).unwrap();
         assert_eq!(shared.area, DATED);
         let id = copies::keep(&root, "tok", &shared.name, &shared.area, &[]).unwrap();
         assert_eq!(copies::find(&*root, &id).unwrap().area, DATED);

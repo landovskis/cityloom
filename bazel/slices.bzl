@@ -122,7 +122,6 @@ DEPENDS = {
     },
     "archive": {
         "city": "An archive carries the city's edits, and is read into its store.",
-        "presentation": "A presentation and its photos travel with the design.",
         "project": "The archive is of the project the page is opened in, whose record names its area.",
         "restriction": "An archive carries the rules with the designs.",
         "shell": "The archive is what the shell's Share menu exports with: it implements the shell's port.",
@@ -132,7 +131,6 @@ DEPENDS = {
     "share": {
         "archive": "A shared design is read as an archive's edits and rules are.",
         "city": "A shared design carries the city's edits.",
-        "presentation": "A presentation and its photos travel with the design.",
         "project": "A shared design opens as a copy the project slice keeps, and a project's links end before it does.",
         "restriction": "A shared design carries the rules with the designs.",
         "standards": "A project's standards profile travels with its design.",
@@ -140,6 +138,7 @@ DEPENDS = {
     },
     "account": {
         "archive": "The account page mounts the archive panel.",
+        "project": "The account page is handed what travels with a design, for the archive panel it mounts.",
         "shell": "The account page mounts the shell around itself.",
         "sync": "The account's choice of where the work is kept starts and stops the sync, through its hub.",
     },

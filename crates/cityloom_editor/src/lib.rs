@@ -390,7 +390,7 @@ pub fn mount_account() -> account::AccountPage {
     let ports = shared::platform::browser_ports();
     let i18n = i18n_browser(&ports);
     let shell = account_shell_ports(&ports, i18n.clone());
-    account::draw_page(ports, i18n, shell)
+    account::draw_page(ports, i18n, shell, presentation_document())
 }
 
 /// What the Account page's shell is handed, after moving the work from before projects into the first project. The page
@@ -791,7 +791,7 @@ pub fn mount_share() -> Option<SharePage> {
     if share::model::opens_a_link(&root.page.hash(), &search) {
         let i18n = i18n_browser(&root);
         project::migrate::move_legacy_work(&root.storage, &i18n);
-        share::mount_open(root, i18n.clone());
+        share::mount_open(root, i18n.clone(), presentation_document());
         return Some(SharePage { i18n, project: None });
     }
     let ports = project::context::open_page(root)?;
@@ -803,7 +803,7 @@ pub fn mount_share() -> Option<SharePage> {
         project_area: record.map(|p| p.area).unwrap_or_else(|| shared::area::default_area().to_query()),
         app_version: VERSION.to_string(),
     };
-    share::mount_share(ports, i18n.clone(), context);
+    share::mount_share(ports, i18n.clone(), context, presentation_document());
     Some(SharePage { i18n, project })
 }
 
@@ -876,7 +876,7 @@ fn shell_ports_over(root: &shared::ports::Ports, i18n: std::rc::Rc<shared::i18n:
         project: std::rc::Rc::new(project::in_shell::ShellProjects::new(root.storage.clone(), presentation_document())),
         stale: std::rc::Rc::new(StaleEdits(root.storage.clone())),
         // The archive holds the work of the page's project (the sync keeps the root storage); with none it does nothing.
-        export: archive::ArchiveVm::for_page(root.clone(), i18n, VERSION),
+        export: archive::ArchiveVm::for_page(root.clone(), i18n, VERSION, presentation_document()),
         records: std::rc::Rc::new(record_sources()),
         share_item: REPORT_ITEM,
         version: VERSION,

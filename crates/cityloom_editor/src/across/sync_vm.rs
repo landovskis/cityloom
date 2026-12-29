@@ -2490,7 +2490,7 @@ fn open_and_fork(d: &Device, text: String) {
     let mut ports = d.ports.clone();
     ports.share = share.clone();
     ports.page = page;
-    let open = crate::share::vm::OpenVm::new(ports, crate::shared::testing::i18n_for(Locale::En));
+    let open = crate::share::vm::OpenVm::new(ports, crate::shared::testing::i18n_for(Locale::En), crate::presentation_document());
     open.start();
     assert!(share.answer(ShareReply::Opened(Ok(text))));
     assert_eq!(open.message(), "Opening the shared design…");
@@ -2523,7 +2523,7 @@ fn a_share_with_more_photos_than_fit_edited_as_a_copy_reaches_synced() {
     let all: Vec<(String, Photo)> =
         (1..=5).map(|n| (format!("p-{n}"), Photo { bytes: vec![1; crate::shared::photo_plan::MAX_PHOTO_BYTES], ..shot(&format!("p-{n}")) })).collect();
     let area = crate::shared::area::default_area().to_query();
-    let composed = crate::share::model::compose(&maker, "Plateau", &area, "1", "x", &all).unwrap();
+    let composed = crate::share::model::compose(&maker, "Plateau", &area, "1", "x", &all, &crate::PresentationDocument).unwrap();
     assert_eq!(composed.photos_left_out, 3);
     open_and_fork(&d, composed.text);
     d.vm.known(&ada());
@@ -2542,7 +2542,8 @@ fn an_archive_that_lacks_a_photo_reaches_synced() {
     // The pages give the archive the project's storage, here the first one's.
     let mut ports = d.ports.clone();
     ports.storage = first(&d.ports.storage);
-    crate::archive::vm::ArchiveVm::new(ports, crate::shared::testing::i18n_for(Locale::En), "9.9.9").import_text(&archive.to_string());
+    crate::archive::vm::ArchiveVm::new(ports, crate::shared::testing::i18n_for(Locale::En), "9.9.9", crate::presentation_document())
+        .import_text(&archive.to_string());
     d.vm.known(&ada());
     assert_eq!(pending_names(&d.storage), Vec::<String>::new());
     assert_eq!(server.live(), ["photo/p-2", "presentation/current"]);

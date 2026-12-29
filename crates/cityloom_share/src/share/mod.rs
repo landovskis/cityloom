@@ -45,8 +45,8 @@ fn slot() -> leptos::web_sys::HtmlElement {
 
 /// Draws the sharing of the project the page is opened in into `#sharing-slot`. `ports` are the project's
 /// (`project::context`). The page's entry point (`lib.rs`) puts it together.
-pub fn mount_share(ports: Ports, i18n: Rc<I18n>, context: vm::Context) -> Rc<vm::ShareVm> {
-    let share = vm::ShareVm::new(ports, i18n, context);
+pub fn mount_share(ports: Ports, i18n: Rc<I18n>, context: vm::Context, document: crate::project::model::Document) -> Rc<vm::ShareVm> {
+    let share = vm::ShareVm::new(ports, i18n, context, document);
     share.load_account();
     let shown = share.clone();
     leptos::mount::mount_to(slot(), move || view! { <view::ShareView vm=shown/> }).forget();
@@ -55,8 +55,8 @@ pub fn mount_share(ports: Ports, i18n: Rc<I18n>, context: vm::Context) -> Rc<vm:
 
 /// Draws the opening of the link the page's address carries into `#sharing-slot`, and starts it. `ports` are the root's:
 /// the page is in no project until the copy is kept.
-pub fn mount_open(ports: Ports, i18n: Rc<I18n>) -> Rc<vm::OpenVm> {
-    let open = vm::OpenVm::new(ports, i18n);
+pub fn mount_open(ports: Ports, i18n: Rc<I18n>, document: crate::project::model::Document) -> Rc<vm::OpenVm> {
+    let open = vm::OpenVm::new(ports, i18n, document);
     let shown = open.clone();
     leptos::mount::mount_to(slot(), move || view! { <view::OpenView vm=shown/> }).forget();
     open.start();
