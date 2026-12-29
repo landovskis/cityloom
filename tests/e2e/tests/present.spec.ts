@@ -198,3 +198,26 @@ test("a slide full of long claims keeps its words off the buttons", async ({ pag
   const hidden = await page.locator(".present-claims").evaluate((list) => list.scrollHeight - list.clientHeight);
   expect(hidden, "a claim is cut off the list").toBeLessThanOrEqual(1);
 });
+
+test("one or two long claims are shown whole, since the slide has room for them", async ({ page }) => {
+  await open(page);
+  await page.keyboard.press("PageDown");
+  await page.keyboard.press("PageDown");
+  await expect(page.locator(".present-claims li").first()).toBeVisible();
+
+  for (const [count, length] of [
+    [1, 420],
+    [2, 300],
+  ]) {
+    const cut = await page.evaluate(
+      ([count, length]) => {
+        const words = "Bus lane for routes 24, 80 and 535 on weekdays. ".repeat(12).slice(0, length);
+        const claims = document.querySelector(".present-claims")!;
+        claims.innerHTML = `<li><p>${words}</p></li>`.repeat(count);
+        return [...claims.querySelectorAll("p")].map((p) => p.scrollHeight - p.clientHeight);
+      },
+      [count, length],
+    );
+    expect(Math.max(...cut), `${count} claims: words are cut off`).toBeLessThanOrEqual(1);
+  }
+});

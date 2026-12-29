@@ -179,7 +179,7 @@ body {
 }
 /* A place with claims: the maps, the claims, the line and the photos share the middle of the stage in a column, the
    maps giving up the room the words take, and the photos too where the words fill the slide. A claim's own words are
-   cut to two lines, and the claims are cut before the line is ever pushed onto the buttons. */
+   cut to two lines of three claims (four of two, six of one), and the claims are cut before the line is ever pushed onto the buttons. */
 .present-stage.has-claims {
   display: flex;
   flex-direction: column;
@@ -215,6 +215,14 @@ body {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
+}
+/* Fewer claims, more lines for each: the slide has the room. */
+.present-claims li:first-child:nth-last-child(2) > p:first-child,
+.present-claims li:first-child:nth-last-child(2) ~ li > p:first-child {
+  -webkit-line-clamp: 4;
+}
+.present-claims li:only-child > p:first-child {
+  -webkit-line-clamp: 6;
 }
 .present-source,
 .present-note {
