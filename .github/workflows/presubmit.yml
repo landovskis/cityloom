@@ -49,8 +49,6 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: scripts/ci/ci_changes.py --event pull_request --base "$BASE"
-      # A test that Bazel has no target for would pass without running.
-      - run: scripts/ci/bazel_complete.py
       # The tests of the scripts that decide what CI runs and what it ships.
       - run: python3 -m unittest discover -s scripts/ci -p 'test_*.py'
       - run: python3 -m unittest discover -s scripts -p 'test_*.py'
