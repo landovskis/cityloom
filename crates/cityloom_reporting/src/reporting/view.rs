@@ -47,23 +47,18 @@ pub fn ReportNotice(vm: Rc<ReportVm>) -> impl IntoView {
 /// the shell's `mount_shell`, which may come later: the listener is the document's) download the report. A page without
 /// the slot gets neither.
 pub fn mount_report(vm: Rc<ReportVm>) {
-    #[cfg(target_arch = "wasm32")]
-    {
-        use leptos::wasm_bindgen::JsCast;
-        use leptos::wasm_bindgen::prelude::Closure;
-        use leptos::web_sys::{Element, Event};
-        let Some(slot) = document().get_element_by_id("report-slot") else { return };
-        let noticed = vm.clone();
-        leptos::mount::mount_to(slot.unchecked_into(), move || view! { <ReportNotice vm=noticed.clone()/> }).forget();
-        let cb = Closure::<dyn FnMut(Event)>::new(move |e: Event| {
-            let target = e.target().and_then(|t| t.dyn_into::<Element>().ok());
-            if target.is_some_and(|t| t.closest("#report").ok().flatten().is_some()) {
-                vm.download_report();
-            }
-        });
-        let _ = document().add_event_listener_with_callback("click", cb.as_ref().unchecked_ref());
-        cb.forget();
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = vm;
+    use leptos::wasm_bindgen::JsCast;
+    use leptos::wasm_bindgen::prelude::Closure;
+    use leptos::web_sys::{Element, Event};
+    let Some(slot) = document().get_element_by_id("report-slot") else { return };
+    let noticed = vm.clone();
+    leptos::mount::mount_to(slot.unchecked_into(), move || view! { <ReportNotice vm=noticed.clone()/> }).forget();
+    let cb = Closure::<dyn FnMut(Event)>::new(move |e: Event| {
+        let target = e.target().and_then(|t| t.dyn_into::<Element>().ok());
+        if target.is_some_and(|t| t.closest("#report").ok().flatten().is_some()) {
+            vm.download_report();
+        }
+    });
+    let _ = document().add_event_listener_with_callback("click", cb.as_ref().unchecked_ref());
+    cb.forget();
 }
