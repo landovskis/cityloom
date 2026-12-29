@@ -134,7 +134,7 @@ rule here that says what a layer does not use is about the code outside tests.
   `document()` and `window()`: the browser is behind the ports (see [Ports](architecture/index.md#ports)). Example:
   `project/vm.rs` (`ProjectsVm`); `dependency_guard.rs` (`a_view_model_that_names_the_browser_breaks_a_rule`).
   **Guard** (`dependency_guard.rs`)
-- A view-model uses no view, except `map/vm/report.rs`, which draws the report's figures with functions of the
+- A view-model uses no view, except `reporting/vm/report.rs`, which draws the report's figures with functions of the
   street's and the junction's views. Example: `project/vm.rs` (`ProjectsVm`). **Guard** (`dependency_guard.rs`) in
   `street/`, `junction/` and `map/` and for another slice's views, **Review** for the rest.
 - A view-model that takes the ports is tested natively against their fakes, through `test_ports()`,

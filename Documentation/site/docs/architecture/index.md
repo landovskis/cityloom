@@ -18,27 +18,31 @@ and `across/` are in `crates/cityloom_editor/src/`, except `shared/contrast.rs`,
 The code is organised by feature, one crate per slice, not by layer (see [Crates](#crates)). New code goes in the slice
 that owns the feature.
 
-| Slice           | What it holds                                                                                                                                                                                                                                                                                                                                |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `account/`      | The Account page: linked sign-ins, where the work is kept, deleting the account.                                                                                                                                                                                                                                                             |
-| `archive/`      | The design archive: export and import of a project's edits, area rules and presentation, photos included, as one file.                                                                                                                                                                                                                       |
-| `city/`         | The city: its layout, its storage, its projection onto the earth, the edits document and the import of a network.                                                                                                                                                                                                                            |
-| `junction/`     | The junction editor, with its geometry, its 2.5D drawing, stops and signals, and its half of the comparison page.                                                                                                                                                                                                                            |
-| `map/`          | The city map drawn by MapLibre, the Area rules panel, the network checks, the design review report, and the About page's city.                                                                                                                                                                                                               |
-| `place/`        | Where a city comes from: the places a project can be made in and their search, the tile index, and getting and cutting out the roads of the place a project opens on, from the tiles or from the server.                                                                                                                                     |
-| `presentation/` | Presentation mode: the project's presentation (its words, places and photos), its storage and its panel on the map.                                                                                                                                                                                                                          |
-| `project/`      | The projects: the list on the home page, which project a page is opened in (`context.rs`), the copies of shared designs (`copies.rs`), the move of the work from before projects (`migrate.rs`) and getting a page’s roads before it opens the city (`loading.rs`).                                                                          |
-| `restriction/`  | The rules declared over an area of the map.                                                                                                                                                                                                                                                                                                  |
-| `share/`        | Sharing a project by a link: the share format, the share page (making a project's links, opening one) and its calls to the server.                                                                                                                                                                                                           |
-| `shared/`       | The kernel: catalogue, units, ports, a city’s area and the metropolitan areas (`area.rs`), translations, `Said`, the comparison page's frame (`compare.rs`, `compare_view.rs`), a place's scenarios (`scenarios.rs`), a project's storage (`scoped.rs`) and the disabled controls of a read-only page (`locked.rs`). It depends on no slice. |
-| `across/`       | Tests only: those of a lower slice that need a later one, or what `lib.rs` puts together.                                                                                                                                                                                                                                                    |
-| `shell/`        | What every page shares: the settings menu, the details and notes panels, the language switch, the Sign in menu (`session.rs`), the header's Share menu (`share.rs`) and making a copy of a shared design one of the person's projects.                                                                                                       |
-| `standards/`    | Standards profiles: local thresholds that the street, junction and map checks and the report read in place of the built-in ones.                                                                                                                                                                                                             |
-| `street/`       | The street editor, and its half of the comparison page.                                                                                                                                                                                                                                                                                      |
-| `sync/`         | Keeps a signed-in person's work on the server, when they chose it, and merges it between devices.                                                                                                                                                                                                                                            |
-| `timeline/`     | A project's milestones and their page, `timeline.html`.                                                                                                                                                                                                                                                                                      |
-| `transit/`      | The buses of a project’s area: the worker’s facts for each street and junction (routes, frequencies, travel times, stops) joined to the area’s own roads. Also the transit plugin: the declaration of its map page, `transit.html`, and its words.                                                                                           |
-| `cycling/`      | The cycling plugin: the declaration of its map page, `cycling.html`, and its words.                                                                                                                                                                                                                                                          |
+| Slice                    | What it holds                                                                                                                                                                                                                                                                                                                                |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `account/`               | The Account page: linked sign-ins, where the work is kept, deleting the account.                                                                                                                                                                                                                                                             |
+| `archive/`               | The design archive: export and import of a project's edits, area rules and presentation, photos included, as one file.                                                                                                                                                                                                                       |
+| `city/`                  | The city: its layout, its storage, its projection onto the earth, the edits document and the import of a network.                                                                                                                                                                                                                            |
+| `junction/`              | The junction editor, with its geometry, its 2.5D drawing, stops and signals, and its half of the comparison page.                                                                                                                                                                                                                            |
+| `map/`                   | The city map drawn by MapLibre, the Area rules panel, the network checks, what the design review report is made from, and the About page's city.                                                                                                                                                                                             |
+| `place/`                 | Where a city comes from: the places a project can be made in and their search, the tile index, and getting and cutting out the roads of the place a project opens on, from the tiles or from the server.                                                                                                                                     |
+| `presentation/`          | Presentation mode: the project's presentation (its words, places and photos), its storage and its panel on the map.                                                                                                                                                                                                                          |
+| `presentation_street/`   | A plugin of the presentation: what a street's step shows.                                                                                                                                                                                                                                                                                    |
+| `presentation_junction/` | A plugin of the presentation: what a junction's step shows.                                                                                                                                                                                                                                                                                  |
+| `presentation_screen/`   | A plugin of the presentation: full screen on `present.html`, and keeping it to run offline.                                                                                                                                                                                                                                                  |
+| `reporting/`             | The reporting plugin: the design review report of a map.                                                                                                                                                                                                                                                                                     |
+| `project/`               | The projects: the list on the home page, which project a page is opened in (`context.rs`), the copies of shared designs (`copies.rs`), the move of the work from before projects (`migrate.rs`) and getting a page’s roads before it opens the city (`loading.rs`).                                                                          |
+| `restriction/`           | The rules declared over an area of the map.                                                                                                                                                                                                                                                                                                  |
+| `share/`                 | Sharing a project by a link: the share format, the share page (making a project's links, opening one) and its calls to the server.                                                                                                                                                                                                           |
+| `shared/`                | The kernel: catalogue, units, ports, a city’s area and the metropolitan areas (`area.rs`), translations, `Said`, the comparison page's frame (`compare.rs`, `compare_view.rs`), a place's scenarios (`scenarios.rs`), a project's storage (`scoped.rs`) and the disabled controls of a read-only page (`locked.rs`). It depends on no slice. |
+| `across/`                | Tests only: those of a lower slice that need a later one, or what `lib.rs` puts together.                                                                                                                                                                                                                                                    |
+| `shell/`                 | What every page shares: the settings menu, the details and notes panels, the language switch, the Sign in menu (`session.rs`), the header's Share menu (`share.rs`) and making a copy of a shared design one of the person's projects.                                                                                                       |
+| `standards/`             | Standards profiles: local thresholds that the street, junction and map checks and the report read in place of the built-in ones.                                                                                                                                                                                                             |
+| `street/`                | The street editor, and its half of the comparison page.                                                                                                                                                                                                                                                                                      |
+| `sync/`                  | Keeps a signed-in person's work on the server, when they chose it, and merges it between devices.                                                                                                                                                                                                                                            |
+| `timeline/`              | A project's milestones and their page, `timeline.html`.                                                                                                                                                                                                                                                                                      |
+| `transit/`               | The buses of a project’s area: the worker’s facts for each street and junction (routes, frequencies, travel times, stops) joined to the area’s own roads. Also the transit plugin: the declaration of its map page, `transit.html`, and its words.                                                                                           |
+| `cycling/`               | The cycling plugin: the declaration of its map page, `cycling.html`, and its words.                                                                                                                                                                                                                                                          |
 
 A slice may use another slice's `model`, the modules open to every slice (`city::store`,
 `city::projection`, `city::edits`, `restriction::store` and `sync::hub`) and
@@ -49,7 +53,7 @@ A slice may use another slice's `model`, the modules open to every slice (`city:
 
 To allow a new dependency, add an entry to the guard's `ALLOWED` table. An entry has a `by`, a `uses` and a `why`:
 
-- `by`: who may use it, a slice's folder, a file (`map/vm/report.rs`) or `*`, any slice;
+- `by`: who may use it, a slice's folder, a file (`reporting/vm/report.rs`) or `*`, any slice;
 - `uses`: module paths of another slice, each covering what is under it (`*::model` is any slice's model);
 - `why`: the reason.
 
@@ -74,7 +78,8 @@ builds the editor's WebAssembly module, and it holds `lib.rs`, the guards, the t
 version. `EDITOR_CRATES` in `bazel/slices.bzl` names these crates.
 
 The slices are in an order, and a crate depends only on those before it: `sync`, `standards`, `shell`, `street`,
-`junction`, `cycling`, `city`, `restriction`, `presentation`, `timeline`, `place`, `transit`, `project`, `archive`, `share`, `account`, `map`.
+`junction`, `cycling`, `city`, `restriction`, `timeline`, `place`, `transit`, `project`, `archive`, `share`, `account`,
+`map`, `presentation`, `presentation_junction`, `presentation_screen`, `presentation_street`, `reporting`.
 
 Three things hold the boundaries:
 
@@ -102,30 +107,46 @@ flowchart LR
   junction --> street
   city --> junction
   restriction --> city
-  presentation --> city
+  presentation --> project
+  presentation_street --> presentation
+  presentation_junction --> presentation
+  presentation_screen --> presentation
   place --> city
   transit --> city
   timeline --> restriction
   project --> place
-  project --> presentation
   project --> timeline
   archive --> project
   share --> archive
   account --> archive
   map --> project
+  reporting --> map
 ```
 
 ### Plugins
 
-A plugin is a feature the core is not to know by name. `street` and `junction` are plugins of the **streets** category,
-`transit` of **transit** and `cycling` of **cycling**. Each declares a `Plugin` (from `cityloom_plugin`: its id,
-category, words and page), and `cityloom_editor` lists them, at build time: the editor stays one WebAssembly module.
-A page is a file in `web/`; for a map page the declaration also names the goals and network checks it takes and the
-message of its window title.
+A plugin is a feature the core is not to know by name. Each declares a `Plugin` (from `cityloom_plugin`: its id, kind,
+words and, where it has one, its page), and `cityloom_editor` lists them, at build time: the editor stays one WebAssembly
+module. A page is a file in `web/`; for a map page the declaration also names the goals and network checks it takes and
+the message of its window title.
 
-`bazel/slices.bzl` holds two rules. A plugin depends on another only of its own category, and a crate that is not a
-plugin, the core, depends on no plugin. The core does not meet the second yet: `CORE_STILL_USES` lists the pairs still to
-be removed, and it only shrinks.
+There are three kinds:
+
+| Kind      | Plugins                                                               | May depend on                                     |
+| --------- | --------------------------------------------------------------------- | ------------------------------------------------- |
+| Travel    | `street` and `junction` (streets), `transit`, `cycling`               | the core, and plugins of its own category         |
+| Output    | `presentation`, `reporting`                                           | the core and any travel plugin                    |
+| Extension | `presentation_street`, `presentation_junction`, `presentation_screen` | what its host may, and its host, the presentation |
+
+`bazel/slices.bzl` holds the rules. Nothing but `cityloom_editor` depends on an extension, its host included, or on an
+output plugin (but for its extensions), and a crate that is not a plugin, the core, depends on no plugin. The core does
+not meet the last one for travel plugins yet: `CORE_STILL_USES` lists the pairs still to be removed, and it only shrinks.
+
+The core reaches an output plugin through ports it declares and what `cityloom_editor` hands it: the map lends the report
+what it has worked out (`map::model::report_input`) and shows the presentation's panel through `PresentationPanel`; a
+project, its copies and its archives carry a presentation through `project::model::TravellingDocument`. The presentation
+has two ports of its own, which its extensions implement: a step (`presentation::step::StepKind`: what a kind of place
+shows) and a format (`presentation::format::Format`: how the presentation is delivered).
 
 ## Layers inside a slice
 

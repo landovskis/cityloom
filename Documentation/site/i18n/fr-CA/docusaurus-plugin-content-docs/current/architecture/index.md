@@ -19,27 +19,31 @@ Les [diagrammes C4](c4.md) dessinent l’ensemble du système : son contexte, s
 Le code est organisé par fonctionnalité, une caisse par tranche, et non par couche (voir [Caisses](#caisses)). Le nouveau
 code va dans la tranche qui possède la fonctionnalité.
 
-| Tranche         | Contenu                                                                                                                                                                                                                                                                                                                                                                                |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `account/`      | La page Compte : connexions associées, lieu de conservation du travail, suppression du compte.                                                                                                                                                                                                                                                                                         |
-| `archive/`      | L’archive de conception : exportation et importation des modifications, des règles de zone et de la présentation d’un projet, photos comprises, dans un seul fichier.                                                                                                                                                                                                                  |
-| `city/`         | La ville : sa disposition, son stockage, sa projection sur la Terre, le document des modifications et l’importation d’un réseau.                                                                                                                                                                                                                                                       |
-| `junction/`     | L’éditeur de jonction, avec sa géométrie, son dessin en 2,5D, ses arrêts et ses feux, et sa moitié de la page de comparaison.                                                                                                                                                                                                                                                          |
-| `map/`          | La carte de la ville dessinée par MapLibre, le panneau Règles de zone, les vérifications du réseau, le rapport de revue de conception et la ville de la page À propos.                                                                                                                                                                                                                 |
-| `place/`        | L’origine d’une ville : les lieux où un projet peut être créé et leur recherche, l’index des tuiles, ainsi que l’obtention et le découpage des routes du lieu sur lequel s’ouvre un projet, des tuiles ou du serveur.                                                                                                                                                                  |
-| `presentation/` | Le mode présentation : la présentation du projet (ses mots, ses lieux et ses photos), son stockage et son panneau sur la carte.                                                                                                                                                                                                                                                        |
-| `project/`      | Les projets : la liste de la page d’accueil, le projet dans lequel une page est ouverte (`context.rs`), les copies des aménagements partagés (`copies.rs`), le déplacement du travail d’avant les projets (`migrate.rs`) et l’obtention des routes d’une page avant qu’elle ouvre la ville (`loading.rs`).                                                                             |
-| `restriction/`  | Les règles déclarées sur une zone de la carte.                                                                                                                                                                                                                                                                                                                                         |
-| `share/`        | Le partage d’un projet par un lien : le format de partage, la page de partage (créer les liens d’un projet, en ouvrir un) et ses appels au serveur.                                                                                                                                                                                                                                    |
-| `shared/`       | Le noyau : catalogue, unités, ports, la zone d’une ville et les régions métropolitaines (`area.rs`), traductions, `Said`, le cadre de la page de comparaison (`compare.rs`, `compare_view.rs`), les scénarios d’un lieu (`scenarios.rs`), le stockage d’un projet (`scoped.rs`) et les commandes désactivées d’une page en lecture seule (`locked.rs`). Il ne dépend d’aucune tranche. |
-| `across/`       | Des tests seulement : ceux d’une tranche basse qui ont besoin d’une tranche plus haute ou de ce que `lib.rs` assemble.                                                                                                                                                                                                                                                                 |
-| `shell/`        | Ce que partagent toutes les pages : le menu des réglages, les panneaux des détails et des notes, le changement de langue, le menu Se connecter (`session.rs`), le menu Partager de l’en-tête (`share.rs`) et la transformation de la copie d’un aménagement partagé en projet de la personne.                                                                                          |
-| `standards/`    | Les profils de normes : des seuils locaux que les vérifications des pages de rue, de jonction et de carte, et le rapport, lisent à la place des seuils de base.                                                                                                                                                                                                                        |
-| `street/`       | L’éditeur de rue, et sa moitié de la page de comparaison.                                                                                                                                                                                                                                                                                                                              |
-| `sync/`         | Conserve le travail d’une personne connectée sur le serveur, quand elle l’a choisi, et le fusionne entre ses appareils.                                                                                                                                                                                                                                                                |
-| `timeline/`     | Les jalons d’un projet et leur page, `timeline.html`.                                                                                                                                                                                                                                                                                                                                  |
-| `transit/`      | Les autobus de la zone d’un projet : les données calculées pour chaque rue et jonction (lignes, fréquences, temps de parcours, arrêts), rattachées aux routes de la zone. Ainsi que le module d’extension du transport collectif : la déclaration de sa page de carte, `transit.html`, et ses textes.                                                                                  |
-| `cycling/`      | Le module d’extension du vélo : la déclaration de sa page de carte, `cycling.html`, et ses textes.                                                                                                                                                                                                                                                                                     |
+| Tranche                  | Contenu                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `account/`               | La page Compte : connexions associées, lieu de conservation du travail, suppression du compte.                                                                                                                                                                                                                                                                                         |
+| `archive/`               | L’archive de conception : exportation et importation des modifications, des règles de zone et de la présentation d’un projet, photos comprises, dans un seul fichier.                                                                                                                                                                                                                  |
+| `city/`                  | La ville : sa disposition, son stockage, sa projection sur la Terre, le document des modifications et l’importation d’un réseau.                                                                                                                                                                                                                                                       |
+| `junction/`              | L’éditeur de jonction, avec sa géométrie, son dessin en 2,5D, ses arrêts et ses feux, et sa moitié de la page de comparaison.                                                                                                                                                                                                                                                          |
+| `map/`                   | La carte de la ville dessinée par MapLibre, le panneau Règles de zone, les vérifications du réseau, les données du rapport de revue de conception et la ville de la page À propos.                                                                                                                                                                                                     |
+| `place/`                 | L’origine d’une ville : les lieux où un projet peut être créé et leur recherche, l’index des tuiles, ainsi que l’obtention et le découpage des routes du lieu sur lequel s’ouvre un projet, des tuiles ou du serveur.                                                                                                                                                                  |
+| `presentation/`          | Le mode présentation : la présentation du projet (ses mots, ses lieux et ses photos), son stockage et son panneau sur la carte.                                                                                                                                                                                                                                                        |
+| `presentation_street/`   | Un module d’extension de la présentation : ce que montre l’étape d’une rue.                                                                                                                                                                                                                                                                                                            |
+| `presentation_junction/` | Un module d’extension de la présentation : ce que montre l’étape d’une jonction.                                                                                                                                                                                                                                                                                                       |
+| `presentation_screen/`   | Un module d’extension de la présentation : le plein écran de `present.html` et son usage hors ligne.                                                                                                                                                                                                                                                                                   |
+| `reporting/`             | Le module d’extension des rapports : le rapport d’examen de l’aménagement d’une carte.                                                                                                                                                                                                                                                                                                 |
+| `project/`               | Les projets : la liste de la page d’accueil, le projet dans lequel une page est ouverte (`context.rs`), les copies des aménagements partagés (`copies.rs`), le déplacement du travail d’avant les projets (`migrate.rs`) et l’obtention des routes d’une page avant qu’elle ouvre la ville (`loading.rs`).                                                                             |
+| `restriction/`           | Les règles déclarées sur une zone de la carte.                                                                                                                                                                                                                                                                                                                                         |
+| `share/`                 | Le partage d’un projet par un lien : le format de partage, la page de partage (créer les liens d’un projet, en ouvrir un) et ses appels au serveur.                                                                                                                                                                                                                                    |
+| `shared/`                | Le noyau : catalogue, unités, ports, la zone d’une ville et les régions métropolitaines (`area.rs`), traductions, `Said`, le cadre de la page de comparaison (`compare.rs`, `compare_view.rs`), les scénarios d’un lieu (`scenarios.rs`), le stockage d’un projet (`scoped.rs`) et les commandes désactivées d’une page en lecture seule (`locked.rs`). Il ne dépend d’aucune tranche. |
+| `across/`                | Des tests seulement : ceux d’une tranche basse qui ont besoin d’une tranche plus haute ou de ce que `lib.rs` assemble.                                                                                                                                                                                                                                                                 |
+| `shell/`                 | Ce que partagent toutes les pages : le menu des réglages, les panneaux des détails et des notes, le changement de langue, le menu Se connecter (`session.rs`), le menu Partager de l’en-tête (`share.rs`) et la transformation de la copie d’un aménagement partagé en projet de la personne.                                                                                          |
+| `standards/`             | Les profils de normes : des seuils locaux que les vérifications des pages de rue, de jonction et de carte, et le rapport, lisent à la place des seuils de base.                                                                                                                                                                                                                        |
+| `street/`                | L’éditeur de rue, et sa moitié de la page de comparaison.                                                                                                                                                                                                                                                                                                                              |
+| `sync/`                  | Conserve le travail d’une personne connectée sur le serveur, quand elle l’a choisi, et le fusionne entre ses appareils.                                                                                                                                                                                                                                                                |
+| `timeline/`              | Les jalons d’un projet et leur page, `timeline.html`.                                                                                                                                                                                                                                                                                                                                  |
+| `transit/`               | Les autobus de la zone d’un projet : les données calculées pour chaque rue et jonction (lignes, fréquences, temps de parcours, arrêts), rattachées aux routes de la zone. Ainsi que le module d’extension du transport collectif : la déclaration de sa page de carte, `transit.html`, et ses textes.                                                                                  |
+| `cycling/`               | Le module d’extension du vélo : la déclaration de sa page de carte, `cycling.html`, et ses textes.                                                                                                                                                                                                                                                                                     |
 
 Une tranche peut utiliser le `model` d’une autre tranche, les modules ouverts à toute tranche (`city::store`,
 `city::projection`, `city::edits`, `restriction::store` et
@@ -51,7 +55,7 @@ faite de plusieurs tranches y est assemblée (voir [Pages et points d’entrée]
 Pour permettre une nouvelle dépendance, ajoutez une entrée au tableau `ALLOWED` de la garde. Une entrée a un `by`, un
 `uses` et un `why` :
 
-- `by` : qui peut l’utiliser, le dossier d’une tranche, un fichier (`map/vm/report.rs`) ou `*`, toute tranche;
+- `by` : qui peut l’utiliser, le dossier d’une tranche, un fichier (`reporting/vm/report.rs`) ou `*`, toute tranche;
 - `uses` : des chemins de modules d’une autre tranche, chacun couvrant ce qui se trouve sous lui (`*::model` est le
   modèle de toute tranche);
 - `why` : la raison.
@@ -79,9 +83,9 @@ Chaque tranche est une caisse, `cityloom_<tranche>`, dont le code est dans `crat
 toutes : elle seule construit le module WebAssembly de l’éditeur, et elle contient `lib.rs`, les gardes, les tests de
 `across/` et la version du produit. `EDITOR_CRATES`, dans `bazel/slices.bzl`, nomme ces caisses.
 
-Les tranches ont un ordre, et une caisse ne dépend que de celles qui la précèdent : `sync`, `standards`, `shell`,
-`street`, `junction`, `cycling`, `city`, `restriction`, `presentation`, `timeline`, `place`, `transit`, `project`, `archive`, `share`,
-`account`, `map`.
+Les tranches ont un ordre, et une caisse ne dépend que de celles qui la précèdent : `sync`, `standards`, `shell`,
+`street`, `junction`, `cycling`, `city`, `restriction`, `timeline`, `place`, `transit`, `project`, `archive`, `share`,
+`account`, `map`, `presentation`, `presentation_junction`, `presentation_screen`, `presentation_street`, `reporting`.
 
 Trois choses tiennent les frontières :
 
@@ -110,31 +114,49 @@ flowchart LR
   junction --> street
   city --> junction
   restriction --> city
-  presentation --> city
+  presentation --> project
+  presentation_street --> presentation
+  presentation_junction --> presentation
+  presentation_screen --> presentation
   place --> city
   transit --> city
   timeline --> restriction
   project --> place
-  project --> presentation
   project --> timeline
   archive --> project
   share --> archive
   account --> archive
   map --> project
+  reporting --> map
 ```
 
 ### Modules d’extension
 
-Un module d’extension est une fonctionnalité que le noyau n’a pas à connaître par son nom. `street` et `junction` sont des
-modules d’extension de la catégorie **streets** (rues), `transit` de la catégorie **transit** (transport collectif) et
-`cycling` de la catégorie **cycling** (vélo). Chacun déclare un `Plugin` (de `cityloom_plugin` : son identifiant, sa
-catégorie, ses textes et sa page), et `cityloom_editor` les énumère, à la construction : l’éditeur reste un seul module
-WebAssembly. Une page est un fichier de `web/`; pour une page de carte, la déclaration nomme aussi les objectifs et les
-vérifications du réseau qu’elle prend, ainsi que le message du titre de sa fenêtre.
+Un module d’extension est une fonctionnalité que le noyau n’a pas à connaître par son nom. Chacun déclare un `Plugin`
+(de `cityloom_plugin` : son identifiant, sa sorte, ses textes et, s’il en a une, sa page), et `cityloom_editor` les
+énumère, à la construction : l’éditeur reste un seul module WebAssembly. Une page est un fichier de `web/`; pour une page
+de carte, la déclaration nomme aussi les objectifs et les vérifications du réseau qu’elle prend, ainsi que le message du
+titre de sa fenêtre.
 
-`bazel/slices.bzl` tient deux règles. Un module d’extension ne dépend que d’un autre de sa propre catégorie, et une caisse
-qui n’en est pas un, le noyau, ne dépend d’aucun. Le noyau ne respecte pas encore la seconde : `CORE_STILL_USES` énumère
-les paires qui restent à retirer, et cette liste ne fait que diminuer.
+Il y a trois sortes de modules :
+
+| Sorte       | Modules                                                               | Peut dépendre de                                             |
+| ----------- | --------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Déplacement | `street` et `junction` (**streets**, rues), `transit`, `cycling`      | le noyau et les modules de sa propre catégorie               |
+| Sortie      | `presentation`, `reporting`                                           | le noyau et tout module de déplacement                       |
+| Extension   | `presentation_street`, `presentation_junction`, `presentation_screen` | ce dont son hôte peut dépendre, et son hôte, la présentation |
+
+`bazel/slices.bzl` tient les règles. Seul `cityloom_editor` dépend d’une extension, son hôte compris, ou d’un module de
+sortie (à part ses extensions), et une caisse qui n’est pas un module d’extension, le noyau, ne dépend d’aucun. Le noyau
+ne respecte pas encore cette dernière règle pour les modules de déplacement : `CORE_STILL_USES` énumère les paires qui
+restent à retirer, et cette liste ne fait que diminuer.
+
+Le noyau joint un module de sortie par des ports qu’il déclare et par ce que `cityloom_editor` lui remet : la carte prête
+au rapport ce qu’elle a calculé (`map::model::report_input`) et affiche le panneau de la présentation par
+`PresentationPanel`; un projet, ses copies et ses archives emportent une présentation par
+`project::model::TravellingDocument`. La présentation a deux ports à elle, que ses extensions implémentent : l’étape
+(`presentation::step::StepKind` : ce que montre une sorte de lieu) et le format (`presentation::format::Format` : la façon
+dont la présentation est livrée).
 
 ## Couches dans une tranche
 
