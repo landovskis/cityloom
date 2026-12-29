@@ -214,8 +214,8 @@ const ALLOWED: &[Entry] = &[
     },
     Entry {
         by: &["map/view/mod.rs"],
-        uses: &["place::end_loading"],
-        why: "The map page's loader is the place slice's, kept up since the roads were got: the map takes it down once it has drawn the streets.",
+        uses: &["place::end_loading", "place::reword_loading"],
+        why: "The map page's loader is the place slice's, kept up since the roads were got: the map takes it down once it has drawn the streets, and words it again on a switch of language meanwhile.",
     },
     Entry { by: &["map/vm/report.rs"], uses: &["street::drawing", "junction::figure"], why: "The report draws the figures of the streets and the junctions." },
     Entry {

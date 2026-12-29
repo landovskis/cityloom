@@ -71,6 +71,16 @@ pub fn end_loading() {
     drop(HELD_LOADER.take());
 }
 
+/// Draws the loader `hold_loading` kept again, in the words of `i18n`; nothing when none is kept.
+#[cfg(target_arch = "wasm32")]
+pub fn reword_loading(i18n: Rc<I18n>) {
+    if HELD_LOADER.take().is_some()
+        && let Some(loader) = show_loading(i18n)
+    {
+        hold_loading(loader);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

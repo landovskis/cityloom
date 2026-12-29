@@ -222,7 +222,7 @@ kbd {
   visibility: hidden;
 }
 
-/* While the streets of the page's area are got (`place::view::CityLoading`): the design system's loader on a card in the
+/* While the streets of the page's area are got, and on a map page until they are drawn (`place::view::CityLoading`): the design system's loader on a card in the
    middle of the window, shown only when the wait is long enough to notice. */
 .city-loading:empty {
   display: none;

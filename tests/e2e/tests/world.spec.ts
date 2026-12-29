@@ -45,6 +45,26 @@ test("on the map the loader stays until the streets are drawn", { tag: "@smoke" 
   expect(await page.evaluate(() => (window as any).drawnWhenGone)).toBe(true);
 });
 
+test("a map that never finishes drawing lets the loader go, and its words follow the language until then", async ({
+  page,
+}) => {
+  // MapLibre's workers never answer, so what the map is given is never drawn.
+  await page.addInitScript(() => {
+    (window as any).Worker = class extends EventTarget {
+      postMessage() {}
+      terminate() {}
+    };
+  });
+  await page.goto("/map.html");
+  await expect(page.locator("#title-block")).toContainText("Plateau");
+  const loader = page.locator("#city-loading").getByRole("status");
+  await expect(loader).toHaveText("Loading the streets…");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.locator('[data-lang="fr-CA"]').click();
+  await expect(loader).toHaveText("Chargement des rues…");
+  await expect(page.locator("#city-loading")).toBeEmpty({ timeout: 15_000 });
+});
+
 test("what is kept for the area is kept under its own keys", async ({ page }) => {
   await page.goto("/map.html");
   await expect(page.locator("#title-block")).toContainText("Plateau");

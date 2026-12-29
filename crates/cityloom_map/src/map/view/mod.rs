@@ -174,6 +174,15 @@ pub fn MapView(vm: Rc<MapVm>) -> impl IntoView {
                 crate::place::end_loading();
             }
         });
+        // The loader was made with the words the page started in: it follows a switch made while it is up.
+        let words = vm.with(|v| v.i18n().clone());
+        Effect::new(move |before: Option<crate::shared::i18n::Locale>| {
+            let now = words.locale();
+            if before.is_some_and(|before| before != now) {
+                crate::place::reword_loading(words.clone());
+            }
+            now
+        });
         // The areas and the outline follow what is kept, the selection, a corner being dragged and the drawing.
         Effect::new(move |_| {
             vm.with(|v| {
