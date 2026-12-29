@@ -273,7 +273,7 @@ sequenceDiagram
 Le script de la page Rue, `web/app.js`, appelle `prepare_city`, puis `open_street`, `mount_street_page`,
 `mount_standards` et `mount_shell`. `open_street` (et `open_junction` pour la page Jonction) appelle aussi `open_page`.
 Quand la ville n’a pas cette rue, la page va à la `map.html` du projet. La rue est dessinée en SVG par les fonctions de
-rendu pures de `street/view/iso/`, et non par MapLibre.
+rendu pures de `street/draw/iso/`, et non par MapLibre.
 
 ## Sans connexion
 

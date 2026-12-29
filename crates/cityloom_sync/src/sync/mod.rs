@@ -4,10 +4,7 @@
 
 use crate::shared::i18n::Resources;
 
-pub mod hub;
-pub mod local;
-pub mod model;
-pub mod source;
+pub use cityloom_sync_model::sync::{hub, local, model, source};
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 #[cfg(test)]

@@ -16,6 +16,7 @@ mod project_freed_streets;
 mod project_home;
 mod project_migration;
 mod project_store;
+mod report_parity;
 mod shell_page;
 mod shell_session;
 mod street_claims;

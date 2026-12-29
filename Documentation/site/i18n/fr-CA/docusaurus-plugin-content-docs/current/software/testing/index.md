@@ -18,7 +18,7 @@ dans [Paliers de tests](levels.md) et dans [Attributs de qualité](quality-attri
 l’éditeur sont donnés par tranche. Un chemin qui commence par le dossier d’une tranche (`street/…`) est dans la caisse
 de cette tranche, `crates/cityloom_<tranche>/src/<tranche>/`; `shared/…` est dans `crates/cityloom_shared/src/shared/`;
 `lib.rs`, les gardes et `across/` sont dans `crates/cityloom_editor/src/`, sauf `shared/contrast.rs`, qui est dans
-`cityloom_shared`.
+`cityloom_shared_model`.
 
 ## Les paliers en un coup d’œil
 
@@ -156,11 +156,11 @@ ne couvre, ce palier et le numéro de son billet.
     qu’aucun n’est choisi, l’étape du chemin pour un arrêt nommé, les lignes de la comparaison pour un élément ajouté,
     retiré ou d’un autre genre et pour ce qui diffère aussi, et un scénario que le navigateur ne peut pas conserver.
     Palier : modèle de vue. CLM-79.
-  - Jonction (`junction/vm/text.rs`, `junction/vm/compare.rs`) : ce qui est dit à un lecteur d’écran d’un arrêt dans
+  - Jonction (`junction/draw/text.rs`, `junction/vm/compare.rs`) : ce qui est dit à un lecteur d’écran d’un arrêt dans
     la voie réservée aux autobus et d’un arrêt qui n’est sur aucune voie entrante, et les lignes de la comparaison
     pour un changement de la disposition du giratoire turbo, du carrefour surélevé ou d’un coin. Palier : modèle de
     vue. CLM-82.
-  - Carte (`map/vm/mod.rs`, `reporting/vm/report.rs`) : Maj+Entrée dans la recherche, une annulation que le navigateur n’a
+  - Carte (`map/vm/mod.rs`, `reporting/report.rs`) : Maj+Entrée dans la recherche, une annulation que le navigateur n’a
     pu conserver qu’en partie, et les lignes du rapport pour une classe modifiée, pour des éléments ajoutés ou
     retirés, pour d’autres changements, et pour les vérifications en échec d’une jonction qui ne peut pas être
     dessinée. Palier : modèle de vue. CLM-85.

@@ -11,6 +11,11 @@ of an output plugin: it may depend on what an output plugin may, and on its host
 depends on it, its host included. A "standard", a design standard's figures, may depend on the core and on no plugin,
 and nothing but `cityloom_editor` depends on one.
 
+A slice may be split in two: `cityloom_<slice>_model` holds what runs without a browser, and `cityloom_<slice>` the
+rest. Every model crate is under every slice's, ordered among themselves as their slices are. A model crate depends only
+on model crates and names no crate of the browser's (_BROWSER). A pair of DEPENDS covers both crates of each slice, and a
+slice needs no entry for its own model.
+
 A dependency for the tests is held as any other is, except
 a crate's on itself. No other crate may depend on an editor crate, but for its tests.
 
@@ -51,16 +56,23 @@ ORDER = [
 EDITOR_CRATES = [
     "cityloom_editor",
     "cityloom_shared",
+    "cityloom_shared_model",
     "cityloom_sync",
+    "cityloom_sync_model",
     "cityloom_standards",
+    "cityloom_standards_model",
     "cityloom_standard_qc_mtq",
     "cityloom_standard_qc_mtl",
     "cityloom_shell",
     "cityloom_street",
+    "cityloom_street_model",
     "cityloom_junction",
+    "cityloom_junction_model",
     "cityloom_cycling",
     "cityloom_city",
+    "cityloom_city_model",
     "cityloom_restriction",
+    "cityloom_restriction_model",
     "cityloom_presentation",
     "cityloom_presentation_junction",
     "cityloom_presentation_screen",
@@ -73,8 +85,18 @@ EDITOR_CRATES = [
     "cityloom_share",
     "cityloom_account",
     "cityloom_map",
+    "cityloom_map_model",
     "cityloom_reporting",
+    "cityloom_reporting_model",
 ]
+
+# The editor's crates that are in a folder of crates/ of their own, by that folder; the others are directly in crates/.
+GROUPED_CRATES = {
+    "cityloom_standards": "standards",
+    "cityloom_standards_model": "standards",
+    "cityloom_standard_qc_mtq": "standards",
+    "cityloom_standard_qc_mtl": "standards",
+}
 
 # The dependencies between the slices' crates, by slice names: the crate's, then each it may use, with why.
 DEPENDS = {
@@ -219,6 +241,18 @@ CORE_STILL_USES = {
     "restriction": ["street"],
 }
 
+# The third-party crates that only a browser can run, or that bring them: no model crate names one.
+_BROWSER = [
+    "any_spawner",
+    "design_system_cityloom",
+    "gloo",
+    "js-sys",
+    "leptos",
+    "wasm-bindgen",
+    "wasm-bindgen-futures",
+    "web-sys",
+]
+
 # The targets of a crate of crates/ that another may depend on.
 _LIBRARIES = ["lib", "web", "server", "testing"]
 
@@ -255,6 +289,12 @@ def _rank(crate):
     if not crate.startswith("cityloom_"):
         return None
     name = crate.removeprefix("cityloom_")
+    if name == "shared_model":
+        return -len(ORDER) - 1
+    if name.endswith("_model"):
+        # Below 0, the kernel's: in the slices' order.
+        slice = name.removesuffix("_model")
+        return ORDER.index(slice) - len(ORDER) if slice in ORDER else None
     if name == "shared":
         return 0
     if name == "editor":
@@ -291,52 +331,61 @@ def editor_faults(crate, deps, dev_deps, depends = DEPENDS, editors = EDITOR_CRA
     if rank == None:
         return ["{}: not named for a slice of ORDER, shared or editor".format(crate)]
     of = crate.removeprefix("cityloom_")
-    listed = depends.get(of, {})
+    model = of.endswith("_model")
+    slice = of.removesuffix("_model")
+    listed = depends.get(slice, {})
     used = {}
     faults = []
     for on_crate in _crates_of(deps + dev_deps, crate):
         below = _rank(on_crate)
         if below == None or on_crate == crate or of == "editor":
             continue
-        on = on_crate.removeprefix("cityloom_")
-        if of == "shared":
+        on_name = on_crate.removeprefix("cityloom_")
+        on = on_name.removesuffix("_model")
+        if model and not on_name.endswith("_model"):
+            faults.append("{}: depends on {}, and a model crate depends only on model crates".format(crate, on_crate))
+        elif slice == "shared" and on != "shared":
             faults.append("{}: depends on {}, and depends on no slice".format(crate, on_crate))
-        elif below >= rank:
+        elif below >= rank or (on != slice and _rank("cityloom_" + on) >= _rank("cityloom_" + slice)):
             faults.append("{}: depends on {}, which is not below it".format(crate, on_crate))
-        elif on != "shared":
+        elif on != "shared" and on != slice:
             used[on] = True
             if on not in listed:
                 faults.append("{}: depends on {}, which DEPENDS does not list".format(crate, on_crate))
             if on not in plugins:
                 continue
-            host = _host(plugins.get(of, ""))
+            host = _host(plugins.get(slice, ""))
             if plugins[on] == "standard":
                 faults.append("{}: depends on {}, a standard plugin".format(crate, on_crate))
-            elif plugins.get(of) == "standard":
+            elif plugins.get(slice) == "standard":
                 faults.append("{}: depends on {}, and a standard plugin depends on no plugin".format(crate, on_crate))
             elif _host(plugins[on]):
                 faults.append("{}: depends on {}, an extension plugin".format(crate, on_crate))
             elif plugins[on] == "output":
                 if host != on:
                     faults.append("{}: depends on {}, an output plugin".format(crate, on_crate))
-            elif plugins.get(of) == "output" or host:
+            elif plugins.get(slice) == "output" or host:
                 continue
-            elif of in plugins:
-                if plugins[of] != plugins[on]:
+            elif slice in plugins:
+                if plugins[slice] != plugins[on]:
                     faults.append("{}: depends on {}, a plugin of another category".format(crate, on_crate))
-            elif on not in core_uses.get(of, []):
+            elif on not in core_uses.get(slice, []):
                 faults.append("{}: is core, and depends on {}, a plugin".format(crate, on_crate))
+
+    # A slice with a model crate has its dependencies split between two crates, and neither shows one to be unused.
+    split = "cityloom_{}_model".format(slice) in _crates_of(deps + dev_deps, crate)
+    unused = unused and not model and not split
     for on, why in listed.items():
         if not why.strip():
-            faults.append("DEPENDS: {} on {} gives no reason".format(of, on))
+            faults.append("DEPENDS: {} on {} gives no reason".format(slice, on))
         if unused and on not in used:
-            faults.append("DEPENDS: {} on {} is used by no target".format(of, on))
-    for on in core_uses.get(of, []):
+            faults.append("DEPENDS: {} on {} is used by no target".format(slice, on))
+    for on in core_uses.get(slice, []):
         if unused and on not in used:
-            faults.append("CORE_STILL_USES: {} on {} is used by no target".format(of, on))
+            faults.append("CORE_STILL_USES: {} on {} is used by no target".format(slice, on))
     return faults
 
-def target_faults(name, crate, crate_name, hub, crate_features, deps):
+def target_faults(name, crate, crate_name, hub, crate_features, deps, crates = []):
     """What is wrong with a library or program of a crate of crates/, whichever crate it is.
 
     Args:
@@ -346,6 +395,7 @@ def target_faults(name, crate, crate_name, hub, crate_features, deps):
         hub: The repository its third-party crates come from.
         crate_features: Its own features.
         deps: Its `deps`: the crates of crates/.
+        crates: The third-party crates it names, macros among them.
 
     Returns:
         The faults, as strings.
@@ -363,6 +413,8 @@ def target_faults(name, crate, crate_name, hub, crate_features, deps):
         faults.append("{}: turns on its testing feature, which only the `testing` library may".format(at))
     if shipped and "ssr" in crate_features:
         faults.append("{}: turns on its ssr feature".format(at))
+    if crate.endswith("_model"):
+        faults += ["{}: depends on {}, and a model crate names no browser crate".format(at, on) for on in crates if on in _BROWSER]
     for label in deps:
         parsed = _parsed(label, crate)
         if shipped and label.startswith("@") and not parsed:

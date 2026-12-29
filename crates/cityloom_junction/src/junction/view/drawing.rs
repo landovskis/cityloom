@@ -8,27 +8,14 @@ use std::rc::Rc;
 use leptos::prelude::*;
 use leptos::web_sys::{Element, HtmlElement, KeyboardEvent, PointerEvent};
 
+use crate::junction::draw::frame::Frame;
+pub use crate::junction::draw::iso::selected_by;
+use crate::junction::draw::iso::{iso_label, iso_svg_framed};
 use crate::junction::model::Target;
-use crate::junction::view::frame::Frame;
-use crate::junction::view::iso::{iso_label, iso_svg_framed};
 use crate::junction::vm::JunctionVm;
 use crate::junction::vm::keys;
 use crate::junction::vm::watch::Watch;
 use crate::shared::i18n::Args;
-
-/// What pressing something in the drawing selects. A press on nothing clears the selection; a press on a part that
-/// cannot be selected does nothing to it.
-pub fn selected_by(role: &str, uid: u32, lane: usize) -> Target {
-    match role {
-        "cycle" => Target::Cycle,
-        "bus" => Target::Bus,
-        "lane" => Target::Lane(uid, lane),
-        "arm" => Target::Arm(uid),
-        "crossing" => Target::Crossing(uid),
-        "corner" => Target::Corner(uid),
-        _ => Target::None,
-    }
-}
 
 /// What a press on a shape selects, from the attributes it carries (`data-role`, `data-uid`, `data-lane`, written by
 /// `iso::hit_attrs`). A number that is missing or is not one is 0.
@@ -237,11 +224,11 @@ mod tests {
     #[test]
     fn the_picture_gives_the_shapes_the_attributes_a_press_reads() {
         // `hit_attrs` is the writing of what `pressed` reads.
-        let attrs = crate::junction::view::iso::hit_attrs("lane", Some(4), Some(2));
+        let attrs = crate::junction::draw::iso::hit_attrs("lane", Some(4), Some(2));
         let read = |name: &str| attrs.split(&format!(" {name}=\"")).nth(1).and_then(|v| v.split('"').next()).map(str::to_string);
         assert_eq!(pressed(read), Target::Lane(4, 2));
         let read = |name: &str| {
-            crate::junction::view::iso::hit_attrs("cycle", None, None)
+            crate::junction::draw::iso::hit_attrs("cycle", None, None)
                 .split(&format!(" {name}=\""))
                 .nth(1)
                 .and_then(|v| v.split('"').next())

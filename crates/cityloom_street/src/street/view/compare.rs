@@ -5,12 +5,12 @@ use std::rc::Rc;
 use leptos::prelude::*;
 
 use super::eye::EyeLevel;
-use super::iso::{IsoSvg, iso_label, iso_pair};
 use super::plan::plan_pair;
 use crate::shared::compare::CompareHost;
 use crate::shared::compare_view::{CompareFrame, columns_changed};
 use crate::shared::i18n::Args;
 use crate::shared::said::say;
+use crate::street::draw::iso::{IsoSvg, iso_label, iso_pair};
 use crate::street::vm::compare::StreetCompareVm;
 use crate::street::vm::text::plan_label;
 

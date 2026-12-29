@@ -13,7 +13,10 @@ cityloom_library(
     crate_name = "cityloom_sync",
     hub = "crates",
     crates = _CRATES,
-    deps = ["//crates/cityloom_shared:lib"],
+    deps = [
+        "//crates/cityloom_shared:lib",
+        "//crates/cityloom_sync_model:lib",
+    ],
 )
 
 cityloom_library(
@@ -21,7 +24,10 @@ cityloom_library(
     crate_name = "cityloom_sync",
     hub = "crates_web",
     crates = _CRATES,
-    deps = ["//crates/cityloom_shared:web"],
+    deps = [
+        "//crates/cityloom_shared:web",
+        "//crates/cityloom_sync_model:web",
+    ],
 )
 
 # `lib` with the `testing` feature, for the tests of the crates that use it.
@@ -31,7 +37,10 @@ cityloom_library(
     crate_name = "cityloom_sync",
     hub = "crates",
     crates = _CRATES,
-    deps = ["//crates/cityloom_shared:testing"],
+    deps = [
+        "//crates/cityloom_shared:testing",
+        "//crates/cityloom_sync_model:testing",
+    ],
 )
 
 # What the editor's guards walk.
@@ -47,5 +56,8 @@ cityloom_unit_test(
     # `shared::testing` reads the words of every editor crate, found through CARGO_MANIFEST_DIR.
     data = glob(["src/**"]) + EDITOR_GUARD_INPUTS + ["//crates/cityloom_shared:sources"],
     lib = ":lib",
-    replaced = {"//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing"},
+    replaced = {
+        "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",
+        "//crates/cityloom_sync_model:lib": "//crates/cityloom_sync_model:testing",
+    },
 )

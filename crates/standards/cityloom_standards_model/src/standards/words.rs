@@ -1,0 +1,4 @@
+use crate::shared::i18n::Resources;
+
+/// What the standards profiles say, in both languages.
+pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };

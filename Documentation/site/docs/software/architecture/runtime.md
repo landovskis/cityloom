@@ -264,7 +264,7 @@ sequenceDiagram
 The street page's script, `web/app.js`, calls `prepare_city`, then `open_street`, `mount_street_page`,
 `mount_standards` and `mount_shell`. `open_street` (and `open_junction` for the junction page) calls `open_page` too.
 When the city has no such street, the page goes to the project's `map.html`. The street is drawn as SVG by the pure
-renderers of `street/view/iso/`, not by MapLibre.
+renderers of `street/draw/iso/`, not by MapLibre.
 
 ## With no connection
 

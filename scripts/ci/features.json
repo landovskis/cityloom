@@ -11,9 +11,9 @@
         "crates/cityloom_editor/src/across/street_vm.rs",
         "crates/cityloom_editor/src/across/street_view.rs",
         "crates/cityloom_editor/src/across/street_header.rs",
-        "crates/cityloom_street/src/street/model/pieces.rs",
-        "crates/cityloom_street/src/street/model/pick.rs",
-        "crates/cityloom_street/src/street/model/mod.rs",
+        "crates/cityloom_street_model/src/street/model/pieces.rs",
+        "crates/cityloom_street_model/src/street/model/pick.rs",
+        "crates/cityloom_street_model/src/street/model/mod.rs",
         "crates/cityloom_street/src/street/vm/mod.rs",
         "crates/cityloom_street/src/street/vm/row.rs",
         "crates/cityloom_street/src/street/vm/add_menu.rs",
@@ -24,7 +24,7 @@
         "crates/cityloom_street/src/street/vm/osm_source.rs",
         "crates/cityloom_street/src/street/view/osm_source.rs",
         "crates/cityloom_street/src/street/view/page.rs",
-        "crates/cityloom_shared/src/shared/catalogue.rs",
+        "crates/cityloom_shared_model/src/shared/catalogue.rs",
         "crates/streets/cityloom_streetsmodel/src/catalogue.rs",
         "crates/streets/cityloom_streetsmodel/src/street/*.rs",
         "crates/cityloom_ui/src/keys.rs",
@@ -41,9 +41,9 @@
       "pages": ["street.html"],
       "owner": "crates/cityloom_street/src/street",
       "code": [
-        "crates/cityloom_street/src/street/view/iso/**/*.rs",
-        "crates/cityloom_street/src/street/view/drawing.rs",
-        "crates/cityloom_shared/src/shared/iso/*.rs"
+        "crates/cityloom_street_model/src/street/draw/iso/**/*.rs",
+        "crates/cityloom_street_model/src/street/draw/figure.rs",
+        "crates/cityloom_shared_model/src/shared/iso/*.rs"
       ],
       "specs": ["street-iso"]
     },
@@ -54,10 +54,10 @@
       "pages": ["street.html"],
       "owner": "crates/cityloom_street/src/street",
       "code": [
-        "crates/cityloom_street/src/street/model/zones.rs",
-        "crates/cityloom_street/src/street/model/transition.rs",
-        "crates/cityloom_street/src/street/model/joint.rs",
-        "crates/cityloom_street/src/street/model/plan.rs",
+        "crates/cityloom_street_model/src/street/model/zones.rs",
+        "crates/cityloom_street_model/src/street/model/transition.rs",
+        "crates/cityloom_street_model/src/street/model/joint.rs",
+        "crates/cityloom_street_model/src/street/model/plan.rs",
         "crates/cityloom_street/src/street/vm/plan.rs",
         "crates/cityloom_street/src/street/vm/level.rs",
         "crates/cityloom_street/src/street/view/plan/**/*.rs"
@@ -71,7 +71,7 @@
       "pages": ["street.html"],
       "owner": "crates/cityloom_street/src/street",
       "code": [
-        "crates/cityloom_street/src/street/model/zone_speed.rs",
+        "crates/cityloom_street_model/src/street/model/zone_speed.rs",
         "crates/streets/cityloom_streetsmodel/src/street/speed.rs",
         "crates/cityloom_editor/src/across/street_zone_speed.rs"
       ],
@@ -84,8 +84,8 @@
       "pages": ["street.html"],
       "owner": "crates/cityloom_street/src/street",
       "code": [
-        "crates/cityloom_street/src/street/model/curb*.rs",
-        "crates/cityloom_street/src/street/model/map_uses.rs",
+        "crates/cityloom_street_model/src/street/model/curb*.rs",
+        "crates/cityloom_street_model/src/street/model/map_uses.rs",
         "crates/cityloom_street/src/street/view/curb_*.rs",
         "crates/streets/cityloom_streetsmodel/src/street/curb.rs"
       ],
@@ -98,7 +98,7 @@
       "pages": ["street.html"],
       "owner": "crates/cityloom_street/src/street",
       "code": [
-        "crates/cityloom_street/src/street/model/stop*.rs",
+        "crates/cityloom_street_model/src/street/model/stop*.rs",
         "crates/cityloom_street/src/street/view/stop_*.rs",
         "crates/streets/cityloom_streetsmodel/src/street/stop.rs"
       ],
@@ -111,7 +111,7 @@
       "pages": ["street.html"],
       "owner": "crates/cityloom_street/src/street",
       "code": [
-        "crates/cityloom_street/src/street/model/calming*.rs",
+        "crates/cityloom_street_model/src/street/model/calming*.rs",
         "crates/cityloom_street/src/street/view/calming_*.rs",
         "crates/streets/cityloom_streetsmodel/src/street/calming.rs"
       ],
@@ -124,7 +124,7 @@
       "pages": ["street.html"],
       "owner": "crates/cityloom_street/src/street",
       "code": [
-        "crates/cityloom_street/src/street/model/green.rs",
+        "crates/cityloom_street_model/src/street/model/green.rs",
         "crates/cityloom_street/src/street/view/green_*.rs",
         "crates/streets/cityloom_streetsmodel/src/street/green.rs"
       ],
@@ -137,9 +137,9 @@
       "pages": ["street.html"],
       "owner": "crates/cityloom_street/src/street",
       "code": [
-        "crates/cityloom_street/src/street/model/measures.rs",
-        "crates/cityloom_street/src/street/model/profile.rs",
-        "crates/cityloom_street/src/street/model/unavailable.rs",
+        "crates/cityloom_street_model/src/street/model/measures.rs",
+        "crates/cityloom_street_model/src/street/model/profile.rs",
+        "crates/cityloom_street_model/src/street/model/unavailable.rs",
         "crates/cityloom_street/src/street/vm/impact.rs",
         "crates/cityloom_shared/src/shared/check_fold.rs"
       ],
@@ -152,8 +152,8 @@
       "pages": ["street.html"],
       "owner": "crates/cityloom_street/src/street",
       "code": [
-        "crates/cityloom_street/src/street/model/templates.rs",
-        "crates/cityloom_street/src/street/model/school.rs",
+        "crates/cityloom_street_model/src/street/model/templates.rs",
+        "crates/cityloom_street_model/src/street/model/school.rs",
         "crates/cityloom_street/src/street/vm/transform.rs"
       ],
       "specs": ["templates"]
@@ -163,8 +163,8 @@
       "en": "A standards profile replaces the built-in thresholds that the street, junction and map checks read",
       "fr-CA": "Un profil de normes remplace les seuils intégrés que lisent les vérifications des rues, des jonctions et de la carte",
       "pages": ["street.html", "intersection.html", "map.html"],
-      "owner": "crates/cityloom_standards/src/standards",
-      "code": ["crates/cityloom_standards/src/standards/*.rs", "crates/cityloom_standard_qc_mtq/src/standard_qc_mtq/*.rs", "crates/cityloom_standard_qc_mtl/src/standard_qc_mtl/*.rs"],
+      "owner": "crates/standards/cityloom_standards/src/standards",
+      "code": ["crates/standards/cityloom_standards/src/standards/*.rs", "crates/standards/cityloom_standard_qc_mtq/src/standard_qc_mtq/*.rs", "crates/standards/cityloom_standard_qc_mtl/src/standard_qc_mtl/*.rs"],
       "specs": ["standards"]
     },
     {
@@ -174,17 +174,17 @@
       "pages": ["intersection.html"],
       "owner": "crates/cityloom_junction/src/junction",
       "code": [
-        "crates/cityloom_junction/src/junction/model/mod.rs",
-        "crates/cityloom_junction/src/junction/model/geometry.rs",
-        "crates/cityloom_junction/src/junction/model/control.rs",
-        "crates/cityloom_junction/src/junction/model/read_model.rs",
-        "crates/cityloom_junction/src/junction/model/beyond.rs",
-        "crates/cityloom_junction/src/junction/model/curbside.rs",
-        "crates/cityloom_junction/src/junction/model/stops.rs",
-        "crates/cityloom_junction/src/junction/model/paths.rs",
+        "crates/cityloom_junction_model/src/junction/model/mod.rs",
+        "crates/cityloom_junction_model/src/junction/model/geometry.rs",
+        "crates/cityloom_junction_model/src/junction/model/control.rs",
+        "crates/cityloom_junction_model/src/junction/model/read_model.rs",
+        "crates/cityloom_junction_model/src/junction/model/beyond.rs",
+        "crates/cityloom_junction_model/src/junction/model/curbside.rs",
+        "crates/cityloom_junction_model/src/junction/model/stops.rs",
+        "crates/cityloom_junction_model/src/junction/model/paths.rs",
         "crates/cityloom_junction/src/junction/vm/*.rs",
         "crates/cityloom_junction/src/junction/view/*.rs",
-        "crates/cityloom_junction/src/junction/view/iso/*.rs",
+        "crates/cityloom_junction_model/src/junction/draw/iso/*.rs",
         "crates/cityloom_ui/src/keys.rs",
         "crates/cityloom_ui/src/radio.rs",
         "crates/cityloom_ui/src/stepper.rs",
@@ -201,7 +201,7 @@
       "fr-CA": "Une jonction devient un carrefour giratoire ou un giratoire turbo",
       "pages": ["intersection.html"],
       "owner": "crates/cityloom_junction/src/junction",
-      "code": ["crates/cityloom_junction/src/junction/model/turbo*.rs"],
+      "code": ["crates/cityloom_junction_model/src/junction/model/turbo*.rs"],
       "specs": ["junction"]
     },
     {
@@ -211,8 +211,8 @@
       "pages": ["intersection.html"],
       "owner": "crates/cityloom_junction/src/junction",
       "code": [
-        "crates/cityloom_junction/src/junction/model/signal.rs",
-        "crates/cityloom_junction/src/junction/view/phase_svg.rs",
+        "crates/cityloom_junction_model/src/junction/model/signal.rs",
+        "crates/cityloom_junction_model/src/junction/draw/phase_svg.rs",
         "crates/cityloom_junction/src/junction/view/turns.rs",
         "crates/cityloom_junction/src/junction/view/signal_folds.rs"
       ],
@@ -224,7 +224,7 @@
       "fr-CA": "Des feux suivent des plans selon l’heure, d’après l’horaire de la semaine",
       "pages": ["intersection.html"],
       "owner": "crates/cityloom_junction/src/junction",
-      "code": ["crates/cityloom_junction/src/junction/model/plans.rs"],
+      "code": ["crates/cityloom_junction_model/src/junction/model/plans.rs"],
       "specs": ["junction", "read-only"]
     },
     {
@@ -233,7 +233,7 @@
       "fr-CA": "Des feux servent les piétons sur appel, par bouton-poussoir ou par détection passive",
       "pages": ["intersection.html"],
       "owner": "crates/cityloom_junction/src/junction",
-      "code": ["crates/cityloom_junction/src/junction/model/calls.rs"],
+      "code": ["crates/cityloom_junction_model/src/junction/model/calls.rs"],
       "specs": ["junction", "read-only"]
     },
     {
@@ -242,7 +242,7 @@
       "fr-CA": "Le vert des feux répond à la demande des véhicules (à la demande)",
       "pages": ["intersection.html"],
       "owner": "crates/cityloom_junction/src/junction",
-      "code": ["crates/cityloom_junction/src/junction/model/actuation.rs"],
+      "code": ["crates/cityloom_junction_model/src/junction/model/actuation.rs"],
       "specs": ["junction", "read-only"]
     },
     {
@@ -251,7 +251,7 @@
       "fr-CA": "Des feux détectent les vélos et leur donnent leur vert",
       "pages": ["intersection.html"],
       "owner": "crates/cityloom_junction/src/junction",
-      "code": ["crates/cityloom_junction/src/junction/model/bicycles.rs"],
+      "code": ["crates/cityloom_junction_model/src/junction/model/bicycles.rs"],
       "specs": ["junction", "read-only"]
     },
     {
@@ -260,7 +260,7 @@
       "fr-CA": "Des feux donnent la priorité au transport en commun par vert hâtif ou prolongation du vert",
       "pages": ["intersection.html"],
       "owner": "crates/cityloom_junction/src/junction",
-      "code": ["crates/cityloom_junction/src/junction/model/transit.rs"],
+      "code": ["crates/cityloom_junction_model/src/junction/model/transit.rs"],
       "specs": ["junction", "read-only"]
     },
     {
@@ -269,7 +269,7 @@
       "fr-CA": "Les feux d’une jonction accordent la préemption aux appels d’urgence",
       "pages": ["intersection.html"],
       "owner": "crates/cityloom_junction/src/junction",
-      "code": ["crates/cityloom_junction/src/junction/model/preemption.rs"],
+      "code": ["crates/cityloom_junction_model/src/junction/model/preemption.rs"],
       "specs": ["junction", "read-only"]
     },
     {
@@ -279,7 +279,7 @@
       "pages": ["street.html", "intersection.html"],
       "owner": "crates/cityloom_city/src/city",
       "code": [
-        "crates/cityloom_city/src/city/scenario.rs",
+        "crates/cityloom_city_model/src/city/scenario.rs",
         "crates/cityloom_shared/src/shared/scenarios.rs",
         "crates/cityloom_shared/src/shared/scenarios_view.rs"
       ],
@@ -292,14 +292,14 @@
       "pages": ["street.html", "intersection.html"],
       "owner": "crates/cityloom_shared/src/shared",
       "code": [
-        "crates/cityloom_shared/src/shared/claims.rs",
+        "crates/cityloom_shared_model/src/shared/claims.rs",
         "crates/cityloom_shared/src/shared/claims_view.rs",
-        "crates/cityloom_street/src/street/model/claims.rs",
+        "crates/cityloom_street_model/src/street/model/claims.rs",
         "crates/cityloom_street/src/street/vm/claims.rs",
-        "crates/cityloom_junction/src/junction/model/claims.rs",
+        "crates/cityloom_junction_model/src/junction/model/claims.rs",
         "crates/cityloom_junction/src/junction/vm/claims.rs",
         "crates/cityloom_shared/src/shared/claims_page.rs",
-        "crates/cityloom_shared/src/shared/place_facts.rs",
+        "crates/cityloom_shared_model/src/shared/place_facts.rs",
         "crates/cityloom_editor/src/across/street_claims.rs",
         "crates/cityloom_editor/src/across/junction_claims.rs",
         "crates/cityloom_editor/src/across/transit_claims.rs"
@@ -314,13 +314,13 @@
       "owner": "crates/cityloom_street/src/street",
       "code": [
         "crates/cityloom_shared/src/shared/eye_view.rs",
-        "crates/cityloom_shared/src/shared/iso/person.rs",
+        "crates/cityloom_shared_model/src/shared/iso/person.rs",
         "crates/cityloom_junction/src/junction/*/eye.rs",
-        "crates/cityloom_junction/src/junction/view/iso/eye.rs",
-        "crates/cityloom_street/src/street/model/walk.rs",
+        "crates/cityloom_junction_model/src/junction/draw/iso/eye.rs",
+        "crates/cityloom_street_model/src/street/model/walk.rs",
         "crates/cityloom_street/src/street/vm/eye.rs",
         "crates/cityloom_street/src/street/view/eye.rs",
-        "crates/cityloom_street/src/street/view/iso/eye.rs"
+        "crates/cityloom_street_model/src/street/draw/iso/eye.rs"
       ],
       "specs": ["eye-level"]
     },
@@ -348,7 +348,7 @@
       "owner": "crates/cityloom_map/src/map",
       "code": [
         "crates/cityloom_map/src/map/mod.rs",
-        "crates/cityloom_map/src/map/model/editable.rs",
+        "crates/cityloom_map_model/src/map/model/editable.rs",
         "crates/cityloom_map/src/map/vm/mod.rs",
         "crates/cityloom_map/src/map/vm/camera.rs",
         "crates/cityloom_map/src/map/vm/selection.rs",
@@ -369,14 +369,14 @@
       "pages": ["map.html", "transit.html", "cycling.html"],
       "owner": "crates/cityloom_map/src/map",
       "code": [
-        "crates/cityloom_map/src/map/model/transit.rs",
+        "crates/cityloom_map_model/src/map/model/transit.rs",
         "crates/cityloom_map/src/map/vm/transit.rs",
         "crates/cityloom_map/src/map/vm/overlay.rs",
         "crates/cityloom_map/src/map/vm/style.rs",
         "crates/cityloom_map/src/map/view/details.rs",
-        "crates/cityloom_city/src/city/ids.rs",
+        "crates/cityloom_city_model/src/city/ids.rs",
         "crates/cityloom_editor/src/lib.rs",
-        "crates/cityloom_shared/src/shared/keys.rs",
+        "crates/cityloom_shared_model/src/shared/keys.rs",
         "web/mapcanvas.js"
       ],
       "specs": ["map"]
@@ -387,7 +387,7 @@
       "fr-CA": "Les lieux de la carte se trouvent par leur nom dans la boîte de recherche",
       "pages": ["map.html", "transit.html", "cycling.html"],
       "owner": "crates/cityloom_map/src/map",
-      "code": ["crates/cityloom_shared/src/shared/search.rs"],
+      "code": ["crates/cityloom_shared_model/src/shared/search.rs"],
       "specs": ["search"]
     },
     {
@@ -410,9 +410,9 @@
       "pages": ["map.html", "transit.html", "cycling.html"],
       "owner": "crates/cityloom_map/src/map",
       "code": [
-        "crates/cityloom_map/src/map/model/network.rs",
-        "crates/cityloom_map/src/map/model/tools.rs",
-        "crates/cityloom_map/src/map/model/corridor.rs",
+        "crates/cityloom_map_model/src/map/model/network.rs",
+        "crates/cityloom_map_model/src/map/model/tools.rs",
+        "crates/cityloom_map_model/src/map/model/corridor.rs",
         "crates/cityloom_map/src/map/view/network_view.rs",
         "crates/streets/cityloom_streetsmodel/src/corridor.rs"
       ],
@@ -442,7 +442,7 @@
         "crates/cityloom_report_pdf/src/*.rs",
         "crates/cityloom_reporting/src/reporting/*.rs",
         "crates/cityloom_reporting/src/reporting/vm/*.rs",
-        "crates/cityloom_map/src/map/model/report_input.rs"
+        "crates/cityloom_map_model/src/map/model/report_input.rs"
       ],
       "specs": ["report"]
     },
@@ -455,13 +455,13 @@
       "code": [
         "crates/cityloom_place/src/place/*.rs",
         "crates/cityloom_project/src/project/loading.rs",
-        "crates/cityloom_shared/src/shared/area.rs",
-        "crates/cityloom_shared/src/shared/tiles.rs",
-        "crates/cityloom_city/src/city/import.rs",
-        "crates/cityloom_city/src/city/projection.rs",
-        "crates/cityloom_city/src/city/model.rs",
+        "crates/cityloom_shared_model/src/shared/area.rs",
+        "crates/cityloom_shared_model/src/shared/tiles.rs",
+        "crates/cityloom_city_model/src/city/import.rs",
+        "crates/cityloom_city_model/src/city/projection.rs",
+        "crates/cityloom_city_model/src/city/model.rs",
         "crates/cityloom_editor/src/across/city_model.rs",
-        "crates/cityloom_city/src/city/model/*.rs"
+        "crates/cityloom_city_model/src/city/model/*.rs"
       ],
       "specs": ["world"]
     },
@@ -481,13 +481,13 @@
       "pages": ["street.html", "intersection.html", "map.html"],
       "owner": "crates/cityloom_city/src/city",
       "code": [
-        "crates/cityloom_city/src/city/edits.rs",
-        "crates/cityloom_city/src/city/keys.rs",
-        "crates/cityloom_city/src/city/store.rs",
+        "crates/cityloom_city_model/src/city/edits.rs",
+        "crates/cityloom_city_model/src/city/keys.rs",
+        "crates/cityloom_city_model/src/city/store.rs",
         "crates/cityloom_editor/src/across/city_store.rs",
         "crates/cityloom_city/src/city/binding.rs",
         "crates/cityloom_shared/src/shared/store.rs",
-        "crates/cityloom_shared/src/shared/scoped.rs"
+        "crates/cityloom_shared_model/src/shared/scoped.rs"
       ],
       "specs": ["edits", "world"]
     },
@@ -596,7 +596,7 @@
       "code": [
         "crates/cityloom_project/src/project/*.rs",
         "crates/cityloom_editor/src/across/project_*.rs",
-        "crates/cityloom_shared/src/shared/project_id.rs",
+        "crates/cityloom_shared_model/src/shared/project_id.rs",
         "crates/cityloom_ui/src/combobox.rs"
       ],
       "specs": ["home", "projects"]
@@ -693,7 +693,7 @@
         "crates/cityloom_sync/src/sync/*.rs",
         "crates/cityloom_editor/src/across/sync_*.rs",
         "crates/cityloom_*/src/*/records.rs",
-        "crates/cityloom_shared/src/shared/time.rs",
+        "crates/cityloom_shared_model/src/shared/time.rs",
         "crates/cityloom_store/src/work.rs",
         "crates/cityloom_store/src/db/work.rs"
       ],
@@ -708,8 +708,8 @@
       "code": [
         "crates/cityloom_shell/src/shell/*.rs",
         "crates/cityloom_editor/src/across/shell_*.rs",
-        "crates/cityloom_shared/src/shared/units.rs",
-        "crates/cityloom_shared/src/shared/shortcut.rs"
+        "crates/cityloom_shared_model/src/shared/units.rs",
+        "crates/cityloom_shared_model/src/shared/shortcut.rs"
       ],
       "specs": ["shell", "editors", "footer"]
     },
@@ -722,11 +722,11 @@
       "code": [
         "crates/cityloom_editor/src/guard_sources.rs",
         "crates/cityloom_editor/src/i18n_guard.rs",
-        "crates/cityloom_shared/src/shared/i18n.rs",
+        "crates/cityloom_shared_model/src/shared/i18n.rs",
         "crates/cityloom_i18n/src/lib.rs",
         "crates/cityloom_i18n/src/parity.rs",
         "crates/cityloom_plugin/src/lib.rs",
-        "crates/cityloom_shared/src/shared/said.rs",
+        "crates/cityloom_shared_model/src/shared/said.rs",
         "crates/cityloom_shell/src/shell/i18n/*.ftl"
       ],
       "specs": ["language"]
@@ -738,7 +738,7 @@
       "pages": ["index.html", "about.html", "map.html", "transit.html", "cycling.html", "street.html", "intersection.html", "account.html", "timeline.html", "share.html", "compare.html", "present.html"],
       "owner": "crates/cityloom_shared/src/shared",
       "code": [
-        "crates/cityloom_shared/src/shared/contrast.rs",
+        "crates/cityloom_shared_model/src/shared/contrast.rs",
         "crates/cityloom_editor/src/ui_guard.rs",
         "web/app.css",
         "web/editor.css",

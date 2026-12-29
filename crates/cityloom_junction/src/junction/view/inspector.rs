@@ -10,6 +10,7 @@ use design_system_cityloom::{DataTable, Fold};
 use leptos::prelude::*;
 use leptos::web_sys::{HtmlElement, HtmlInputElement, HtmlSelectElement};
 
+use crate::junction::draw::phase_svg::phase_drawings;
 use crate::junction::model::actuation::{Actuation, ApproachTotals, Field, PhaseTotals};
 use crate::junction::model::bicycles;
 use crate::junction::model::calls::{CLEARANCE_MM_PER_S, Detection, MAX_CALLS_PER_HOUR, MAX_EXTENSION_S, Totals, WAIT_LIMIT_S, WALK_S};
@@ -24,7 +25,6 @@ use crate::junction::model::{
     RULES, STOPS, THROUGH, Target, TimingField, compass_key,
 };
 use crate::junction::model::{preemption, preemption::Outcome as EmergencyOutcome};
-use crate::junction::view::phase_svg::phase_drawings;
 use crate::junction::view::signal_folds::{SignalFold, set_line, shown, warnings, warnings_line};
 use crate::junction::view::turns::turn_glyph;
 use crate::junction::vm::JunctionVm;

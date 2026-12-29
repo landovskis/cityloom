@@ -19,7 +19,7 @@ il est testé est décrite dans [Tests](testing/index.md). Les termes français 
 [`Documentation/glossary-fr-ca.md`](https://github.com/alandovskis/cityloom/blob/main/Documentation/glossary-fr-ca.md). Un chemin qui
 commence par le dossier d’une tranche (`street/…`) est dans la caisse de cette tranche,
 `crates/cityloom_<tranche>/src/<tranche>/`; `shared/…` est dans `crates/cityloom_shared/src/shared/`; `lib.rs`, les
-gardes et `across/` sont dans `crates/cityloom_editor/src/`, sauf `shared/contrast.rs`, qui est dans `cityloom_shared`.
+gardes et `across/` sont dans `crates/cityloom_editor/src/`, sauf `shared/contrast.rs`, qui est dans `cityloom_shared_model`.
 
 ## Ce que les outils décident
 
@@ -141,8 +141,7 @@ porte sur le code hors des tests.
   ni `document()` et `window()` de Leptos : le navigateur est derrière les ports (voir
   [Ports](architecture/index.md#ports)). Exemple : `project/vm.rs` (`ProjectsVm`); `dependency_guard.rs`
   (`a_view_model_that_names_the_browser_breaks_a_rule`). **Garde** (`dependency_guard.rs`)
-- Un modèle de vue n’utilise aucune vue, sauf `reporting/vm/report.rs`, qui dessine les figures du rapport avec des
-  fonctions des vues de la rue et de la jonction. Exemple : `project/vm.rs` (`ProjectsVm`). **Garde**
+- Un modèle de vue n’utilise aucune vue. Exemple : `project/vm.rs` (`ProjectsVm`). **Garde**
   (`dependency_guard.rs`) dans `street/`, `junction/` et `map/` et pour les vues d’une autre tranche, **Revue** pour le
   reste.
 - Un modèle de vue qui prend les ports est testé en natif contre leurs doublures, par `test_ports()`,
