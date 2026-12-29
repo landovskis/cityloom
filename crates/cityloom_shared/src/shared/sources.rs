@@ -102,7 +102,8 @@ pub const SOURCES: &[Source] = &[
     mtl!("mtl-corridor", "outil de conception Largeur des corridors piétons", "/Outils/Corridor-pi%C3%A9ton/"),
     mtl!("mtl-degagement", "outil de conception Dégagement visuel minimal aux intersections", "/Outils/D%C3%A9gagement-visuel-minimal-aux-intersections/"),
     mtl!("mtl-plantations", "outil de conception Hauteur des plantations", "/Outils/Hauteur-des-plantations/"),
-    mtl!("mtl-voies", "outil de conception Largeur de voies", "/Outils/Conception---Largeur-de-voies/"),
+    mtl!("mtl-voies", "outil de conception Largeur de voies", "/Outils/Largeur-de-voies/"),
+    mtl!("mtl-voie-cyclable", "fiche Voie cyclable", "/Composantes/Voie-cyclable/"),
     doc("mtq-t1-c15", "Conception routière, Tome I, chapitre 15, Voies cyclables (2026-06-15)", MTQ, QC, None),
     doc("tpa-toolbox", "Transit Priority Atlas, toolbox", "Marron Institute", "src-jurisdiction-none", Some("https://tpa.transitcosts.com/atlas/toolbox")),
 ];
@@ -125,12 +126,14 @@ pub enum Value {
     Number(i64),
 }
 
-/// Where in its document a figure stands: the number only, never the document's words.
+/// Where in its document a figure stands: a number at most, never the document's words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
     Section(&'static str),
     Table(&'static str),
     Drawing(&'static str),
+    /// The table of recommended dimensions of a sheet that numbers none of its parts.
+    Dimensions,
 }
 
 /// A day of the calendar.
@@ -431,6 +434,7 @@ pub fn place_said(place: Place) -> Said {
         Place::Section(n) => ("src-place-section", n),
         Place::Table(n) => ("src-place-table", n),
         Place::Drawing(n) => ("src-place-drawing", n),
+        Place::Dimensions => return Said::new("src-place-dimensions"),
     };
     Said::new(key).with("number", Arg::Text(number.into()))
 }

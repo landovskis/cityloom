@@ -90,8 +90,8 @@ test.describe("standards profiles on the street page", () => {
   }) => {
     // CLM-112: listed apart from the browser's own profiles, and offered in the menu.
     await manageProfiles(page);
-    await expect(page.locator("#standards-shipped li")).toHaveCount(1);
-    await expect(page.locator("#standards-shipped li")).toContainText("Québec (MTQ)");
+    await expect(page.locator("#standards-shipped li")).toHaveCount(2);
+    await expect(page.locator("#standards-shipped li")).toContainText(["Québec (MTQ)", "Montréal (Répertoire)"]);
     await expect(page.locator("#standards-edit-qc-mtq")).toHaveCount(0);
     await page.locator("#standards-in-force").selectOption({ label: "Québec (MTQ)" });
     await expect(page.locator("#standards-active")).toHaveText('The checks use the standard "Québec (MTQ)".');

@@ -21,7 +21,7 @@
     { "paths": ["tests/e2e/tests/*.spec.ts"], "specs": "self" },
     { "paths": ["**/tests.rs", "crates/cityloom_editor/src/dependency_guard.rs", "crates/cityloom_editor/src/figures_guard.rs", "crates/cityloom_editor/src/guard_sources.rs", "crates/cityloom_editor/src/i18n_guard.rs", "crates/cityloom_editor/src/layout_guard.rs", "crates/cityloom_editor/src/ui_guard.rs", "crates/*/tests/**", "crates/cycling/*/tests/**", "crates/streets/*/tests/**", "crates/transit/*/tests/**", ".github/ISSUE_TEMPLATE/**", ".github/labels.yml", ".github/issue-labeler.yml", ".github/issue-flow.json", ".github/dependabot.yml", "sonar-project.properties"], "specs": "none" },
     { "paths": ["crates/cityloom_street/src/street/**", "crates/cityloom_street/src/lib.rs"], "specs": ["@street", "@junction", "@map", "@cross"] },
-    { "paths": ["crates/cityloom_standards/src/standards/**", "crates/cityloom_standards/src/lib.rs"], "specs": ["@standards", "@street", "@cross"] },
+    { "paths": ["crates/cityloom_standards/src/standards/**", "crates/cityloom_standards/src/lib.rs", "crates/cityloom_standard_qc_mtq/**", "crates/cityloom_standard_qc_mtl/**"], "specs": ["@standards", "@street", "@cross"] },
     { "paths": ["crates/cityloom_junction/src/junction/**", "crates/cityloom_junction/src/lib.rs"], "specs": ["@junction", "@cross"] },
     { "paths": ["crates/cityloom_transit/**", "crates/cityloom_cycling/**"], "specs": ["@map", "@cross"] },
     { "paths": ["crates/cityloom_map/src/map/**", "crates/cityloom_map/src/lib.rs", "crates/cityloom_place/src/place/**", "crates/cityloom_place/src/lib.rs"], "specs": ["@map", "@presentation", "@home", "@cross"] },

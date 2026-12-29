@@ -16,7 +16,7 @@ use crate::shared::units::{Units, parse_area_mm2, parse_length_mm, parse_number}
 use crate::standards::model::SPEED_RANGE_KMH;
 use crate::standards::model::{Field, Group, MAX_NAME, Measure, Refusal, Standards, WidthRange};
 use crate::standards::per_project::{self, Kept, OwnCopy, Read};
-use crate::standards::shipped::{SHIPPED, shipped};
+use crate::standards::shipped::{self, shipped};
 use crate::standards::store::{MAX_PROFILES, Profile, StandardsStore};
 use crate::standards::text::say_now;
 
@@ -244,7 +244,7 @@ impl StandardsVm {
     pub fn shipped_rows(&self) -> Vec<ShippedRow> {
         self.version.track();
         let active = self.in_force_now();
-        SHIPPED.iter().map(|s| ShippedRow { id: s.id, name: self.word(s.name), in_force: active.as_deref() == Some(s.id) }).collect()
+        shipped::all().iter().map(|s| ShippedRow { id: s.id, name: self.word(s.name), in_force: active.as_deref() == Some(s.id) }).collect()
     }
 
     /// The id of the profile in force, if any; tracked.

@@ -25,6 +25,8 @@ pub use cityloom_transit::transit;
 
 pub use cityloom_shared::shared;
 pub use cityloom_shell::shell;
+pub use cityloom_standard_qc_mtl::standard_qc_mtl;
+pub use cityloom_standard_qc_mtq::standard_qc_mtq;
 pub use cityloom_standards::standards;
 pub use cityloom_street::street;
 pub use cityloom_sync::sync;
@@ -38,12 +40,17 @@ use shared::catalogue::{CURBS, DIRECTIONS, KINDS, MATERIALS, REGIONS};
 /// The product's version, which this crate's is. It is handed to the slices: a slice's own crate has another.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// The profiles of the standard plugins, in the order they are listed.
+#[cfg(any(test, target_arch = "wasm32"))]
+const STANDARDS: &[&standards::shipped::Shipped] = &[&standard_qc_mtq::STANDARD, &standard_qc_mtl::STANDARD];
+
 /// Runs as the module loads. The design system's menus listen on the window, before anything a page mounts does, so that
 /// Escape in an open menu closes it alone; a menu opens once the shell has bound what is in it (`shell::view`).
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen(start)]
 pub fn start() {
     design_system_cityloom::bind_menus();
+    standards::shipped::register(STANDARDS);
 }
 
 /// The segment catalogue as JSON.
@@ -933,6 +940,8 @@ const PLUGINS: &[Plugin] = &[
     presentation_street::PLUGIN,
     presentation_junction::PLUGIN,
     presentation_screen::PLUGIN,
+    standard_qc_mtq::PLUGIN,
+    standard_qc_mtl::PLUGIN,
 ];
 
 /// The messages of every slice that is not a plugin: its `.ftl` files are registered here.
@@ -1037,7 +1046,9 @@ mod tests {
                 ("presentation", PluginKind::Output),
                 ("presentation_street", PluginKind::Extension("presentation")),
                 ("presentation_junction", PluginKind::Extension("presentation")),
-                ("presentation_screen", PluginKind::Extension("presentation"))
+                ("presentation_screen", PluginKind::Extension("presentation")),
+                ("standard_qc_mtq", PluginKind::Standard),
+                ("standard_qc_mtl", PluginKind::Standard)
             ]
         );
     }
@@ -1059,8 +1070,17 @@ mod tests {
                 ("presentation_street", None, None),
                 ("presentation_junction", None, None),
                 ("presentation_screen", Some("present.html"), None),
+                ("standard_qc_mtq", None, None),
+                ("standard_qc_mtl", None, None),
             ]
         );
+    }
+
+    #[test]
+    fn every_standard_plugin_s_profile_is_registered_and_the_tests_stand_in_is_the_same() {
+        let plugins = PLUGINS.iter().filter(|p| p.kind == PluginKind::Standard).count();
+        assert_eq!(STANDARDS.len(), plugins);
+        assert_eq!(STANDARDS[0], &standards::shipped::testing::QUEBEC, "standards::shipped::testing");
     }
 
     #[test]
