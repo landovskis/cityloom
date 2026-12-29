@@ -55,6 +55,7 @@ EDITOR_CRATES = [
     "cityloom_shared",
     "cityloom_shared_model",
     "cityloom_sync",
+    "cityloom_sync_model",
     "cityloom_standards",
     "cityloom_shell",
     "cityloom_street",

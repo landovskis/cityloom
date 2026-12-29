@@ -6,7 +6,13 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 use crate::sync::model::{Change, Report};
-use crate::sync::vm::SyncVm;
+
+/// What the hub asks of the page's sync view-model (`sync::vm::SyncVm`), which is above it.
+pub trait Syncs {
+    fn enable(self: Rc<Self>, user: &str, done: Box<dyn FnOnce(Report)>);
+    fn disable(&self);
+    fn stop(&self);
+}
 
 type Flush = Rc<dyn Fn()>;
 type Applied = Rc<dyn Fn(&[Change])>;
@@ -17,7 +23,7 @@ struct Hub {
     /// Who hears of a mark, by the storage the mark was made in.
     marked: Vec<(usize, Rc<dyn Fn()>)>,
     /// The page's sync view-model.
-    sync: Option<Weak<SyncVm>>,
+    sync: Option<Weak<dyn Syncs>>,
 }
 
 thread_local! {
@@ -83,11 +89,11 @@ pub fn marked(key: usize) {
 }
 
 /// The page's sync view-model.
-pub fn install(vm: &Rc<SyncVm>) {
-    HUB.with(|h| h.borrow_mut().sync = Some(Rc::downgrade(vm)));
+pub fn install(sync: &Rc<dyn Syncs>) {
+    HUB.with(|h| h.borrow_mut().sync = Some(Rc::downgrade(sync)));
 }
 
-pub fn current() -> Option<Rc<SyncVm>> {
+pub fn current() -> Option<Rc<dyn Syncs>> {
     HUB.with(|h| h.borrow().sync.as_ref().and_then(Weak::upgrade))
 }
 
@@ -199,5 +205,44 @@ mod tests {
         flush();
         flush();
         assert_eq!(count.get(), 1, "the one registered during the first flush runs in the second");
+    }
+
+    #[derive(Default)]
+    struct FakeSync(RefCell<Vec<String>>);
+
+    impl Syncs for FakeSync {
+        fn enable(self: Rc<Self>, user: &str, done: Box<dyn FnOnce(Report)>) {
+            self.0.borrow_mut().push(format!("enable {user}"));
+            done(Report::default());
+        }
+
+        fn disable(&self) {
+            self.0.borrow_mut().push("disable".into());
+        }
+
+        fn stop(&self) {
+            self.0.borrow_mut().push("stop".into());
+        }
+    }
+
+    #[test]
+    fn the_account_page_s_commands_reach_the_installed_sync() {
+        reset();
+        let answered = Rc::new(Cell::new(0));
+        let ask = || {
+            let answered = answered.clone();
+            enable("ada", Box::new(move |_| answered.set(answered.get() + 1)));
+        };
+        ask();
+        assert_eq!(answered.get(), 1, "with no sync installed, the asker is answered");
+        let fake = Rc::new(FakeSync::default());
+        let installed: Rc<dyn Syncs> = fake.clone();
+        install(&installed);
+        ask();
+        disable();
+        stop();
+        assert_eq!(*fake.0.borrow(), ["enable ada", "disable", "stop"]);
+        assert_eq!(answered.get(), 2);
+        reset();
     }
 }

@@ -173,6 +173,7 @@ cityloom_unit_test(
         "//crates/cityloom_street:sources",
         "//crates/cityloom_sync:guard_inputs",
         "//crates/cityloom_sync:sources",
+        "//crates/cityloom_sync_model:sources",
         "//crates/cityloom_ui:guard_inputs",
         "//crates/cityloom_plugin:guard_inputs",
         "//crates/cityloom_i18n:guard_inputs",
