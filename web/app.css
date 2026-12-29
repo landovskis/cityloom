@@ -1572,6 +1572,11 @@ fieldset.choice-switch {
   padding-left: 18px;
   list-style: disc;
 }
+/* A feed's address is one long word. */
+.credit-feeds li {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
 .back-links {
   margin-top: 28px;
   padding-top: 16px;

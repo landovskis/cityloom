@@ -90,7 +90,14 @@ fn network(tag: &str) -> TransitNetwork {
         patterns: vec![pattern],
     };
     TransitNetwork {
-        feeds: vec![Feed { id: "f-a".into(), url: "https://agency.example/f-a.zip".into() }],
+        feeds: vec![Feed {
+            id: "f-a".into(),
+            url: "https://agency.example/f-a.zip".into(),
+            agency: "Agency".into(),
+            licence: "CC BY 4.0".into(),
+            licence_url: "https://agency.example/licence".into(),
+            credit: None,
+        }],
         agencies: vec![Agency { id: "ag".into(), name: format!("{tag} agency") }],
         routes: vec![route("10", ten), route("20", twenty)],
         stops: vec![stop("a", 45.5), stop("b", 45.6)],
@@ -218,7 +225,14 @@ async fn a_saved_schedule_is_read_back(pool: PgPool) {
 
 /// The feed the fixture network is of.
 fn feed(id: &str) -> Feed {
-    Feed { id: id.into(), url: format!("https://agency.example/{id}.zip") }
+    Feed {
+        id: id.into(),
+        url: format!("https://agency.example/{id}.zip"),
+        agency: "Agency".into(),
+        licence: "CC BY 4.0".into(),
+        licence_url: "https://agency.example/licence".into(),
+        credit: None,
+    }
 }
 
 #[sqlx::test]
