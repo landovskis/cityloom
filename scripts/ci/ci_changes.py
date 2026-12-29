@@ -282,6 +282,18 @@ def with_web(crates: list[str]) -> list[str]:
     return [c for c in crates if 'name = "web"' in (ROOT / "crates" / c / "BUILD.bazel").read_text(encoding="utf-8")]
 
 
+def crate_outputs(rules: dict, s: "Selection", files: list[str] | None, event: str) -> dict[str, str]:
+    """The `wasm`, `crates` and `wasm_crates` outputs. No crate named means every crate, so a wasm check with none to
+    name is skipped, not run without names."""
+    crates = changed_crates(rules, files) if files and event == "pull_request" else None
+    web = None if crates is None else with_web(crates)
+    return {
+        "wasm": str(s.wasm and web != []).lower(),
+        "crates": " ".join(crates or []),
+        "wasm_crates": " ".join(web or []),
+    }
+
+
 def select(
     rules: dict,
     every_spec: list[str],
@@ -558,14 +570,9 @@ def main() -> int:
             print(f"  {f}: {describe(rule_for(rules, f))}")
     if a.event != "pull_request" and not s.docs_only:
         s = Selection(all=True, version=s.version, tiers=tiers)
-    # No crates named means every crate, so a wasm check with none to name is skipped, not run without names.
-    crates = changed_crates(rules, files) if files and a.event == "pull_request" else None
-    web = None if crates is None else with_web(crates)
     out = {
         "rust": str(s.rust).lower(),
-        "wasm": str(s.wasm and web != []).lower(),
-        "crates": " ".join(crates or []),
-        "wasm_crates": " ".join(web or []),
+        **crate_outputs(rules, s, files, a.event),
         "version": str(s.version).lower(),
         "browser": str(s.browser).lower(),
         "ui": str(s.ui).lower(),

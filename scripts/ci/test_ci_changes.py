@@ -83,6 +83,16 @@ class ChangedCrates(unittest.TestCase):
     def test_a_removed_crate_means_every_crate(self) -> None:
         self.assertIsNone(ci_changes.changed_crates(RULES, ["crates/cityloom_gone/src/lib.rs"]))
 
+    def test_a_change_with_no_web_target_skips_the_wasm_check(self) -> None:
+        files = ["crates/cityloom_store/src/lib.rs"]
+        out = ci_changes.crate_outputs(RULES, select(*files), files, "pull_request")
+        self.assertEqual(out, {"wasm": "false", "crates": "cityloom_store", "wasm_crates": ""})
+
+    def test_a_push_names_no_crate_and_checks_the_wasm(self) -> None:
+        files = ["crates/cityloom_store/src/lib.rs"]
+        out = ci_changes.crate_outputs(RULES, select(*files), files, "push")
+        self.assertEqual(out, {"wasm": "true", "crates": "", "wasm_crates": ""})
+
     def test_the_wasm_check_takes_only_the_crates_with_a_web_target(self) -> None:
         self.assertEqual(ci_changes.with_web(["cityloom_store", "cityloom_street"]), ["cityloom_street"])
 
