@@ -1552,6 +1552,29 @@ mod tests {
         sync::hub::reset();
     }
 
+    // A route's id is its feed's own: two feeds may give one to different routes.
+    #[test]
+    fn a_stop_of_the_street_page_takes_its_route_and_agency_from_its_own_feed() {
+        sync::hub::reset();
+        let mut page = StreetPage::open();
+        let source = |feed: &str| {
+            serde_json::json!({
+                "feed": feed, "version": "abc", "fetched": "2026-02-20",
+                "seasons": [{ "start": "2026-01-01", "end": "2026-12-31" }],
+            })
+        };
+        let route = |source: u32, id: &str, number: &str, agency: &str| serde_json::json!({ "source": source, "id": id, "short_name": number, "long_name": "", "agency": agency, "forward": [[18, 0, 0, 0, 0, 0]] });
+        let mut stop = page.stop("half", true, 50.0, -8.0);
+        stop["source"] = serde_json::json!(1);
+        // the stop's feed also has a route that does not serve it, listed first
+        let routes = [route(0, "r24", "24", "STM"), route(1, "r9", "9", "Exo"), route(1, "r24", "124", "RTL")];
+        page.answer(serde_json::json!([source("f-stm"), source("f-rtl")]), serde_json::json!({ "routes": routes, "stops": [stop] }));
+        let section = page.sheet.vm().transit_section().expect("the facts are in");
+        let stop = &section.stops[0].stop;
+        assert_eq!((stop.routes.as_slice(), stop.agency.as_str()), (["124".to_owned()].as_slice(), "RTL"));
+        sync::hub::reset();
+    }
+
     // OpenStreetMap commonly maps a relation for each direction or variant of a route.
     #[test]
     fn the_street_page_lists_openstreetmap_s_routes_once_each_way() {
