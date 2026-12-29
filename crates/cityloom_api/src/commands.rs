@@ -27,7 +27,7 @@ pub async fn run(name: &str, config: &AccountConfig, old_lookup_key: Option<zero
     let masters = MasterKeys::new(&config.data_keys, config.data_key_current).map_err(|e| e.to_string())?;
     let repo = PgRepo::new(pool, masters, LookupKey::new(config.lookup_key.clone()));
     match old {
-        None => repo.rewrap().await.map(|n| rewrapped(n)).map_err(|e| e.to_string()),
+        None => repo.rewrap().await.map(rewrapped).map_err(|e| e.to_string()),
         Some(old) => repo.rehash(&LookupKey::new(old)).await.map(|counts| counts.to_string()).map_err(|e| e.to_string()),
     }
 }

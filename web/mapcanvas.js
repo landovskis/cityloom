@@ -152,6 +152,10 @@ export async function createMapCanvas(container, { interactive = true } = {}) {
     } else {
       map.addSource("places", { type: "geojson", data, promoteId: "hot" });
       for (const layer of JSON.parse(places.layers)) map.addLayer(layer);
+      const drawn = () => emit({ kind: "drawn" });
+      map.once("idle", drawn);
+      // a draw that never ends (a worker or a glyph that never comes) must not leave the page's loader up
+      setTimeout(drawn, 10_000);
     }
     if (!map.getSource("pieces")) showPieces();
     if (!map.getSource("calming")) showCalming();

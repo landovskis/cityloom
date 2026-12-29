@@ -222,7 +222,7 @@ kbd {
   visibility: hidden;
 }
 
-/* While the streets of the page's area are got (`place::view::CityLoading`): the design system's loader on a card in the
+/* While the streets of the page's area are got, and on a map page until they are drawn (`place::view::CityLoading`): the design system's loader on a card in the
    middle of the window, shown only when the wait is long enough to notice. */
 .city-loading:empty {
   display: none;
@@ -1599,6 +1599,11 @@ fieldset.choice-switch {
 .credit-list {
   padding-left: 18px;
   list-style: disc;
+}
+/* A feed's address is one long word. */
+.credit-feeds li {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
 }
 .back-links {
   margin-top: 28px;

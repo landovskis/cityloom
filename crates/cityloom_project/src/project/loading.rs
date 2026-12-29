@@ -31,16 +31,20 @@ pub fn load_for_page(ports: Ports, done: impl FnOnce(Result<(), Problem>) + 'sta
 /// Gets the roads of the area the person is working in, from where they come from, unless they are already kept. `ports`
 /// are those of the page's project (`project::context::peek`) and `i18n` the words in the language the page starts in.
 /// Resolves with the empty string when the city is ready, or with what went wrong, in words; the city is then the
-/// sample, so the page still works.
+/// sample, so the page still works. With `keep_loader` the loader stays up, for the page to take down
+/// (`place::end_loading`).
 #[cfg(target_arch = "wasm32")]
-pub fn prepare_city(ports: Ports, i18n: Rc<I18n>) -> js_sys::Promise {
+pub fn prepare_city(ports: Ports, i18n: Rc<I18n>, keep_loader: bool) -> js_sys::Promise {
     js_sys::Promise::new(&mut |resolve, _| {
         let (ports, i18n) = (ports.clone(), i18n.clone());
         let announcer = ports.announcer.clone();
         let _ = any_spawner::Executor::init_wasm_bindgen();
         let waiting = crate::place::show_loading(i18n.clone());
         load_for_page(ports, move |result| {
-            drop(waiting);
+            match waiting {
+                Some(loader) if keep_loader => crate::place::hold_loading(loader),
+                waiting => drop(waiting),
+            }
             let problem = crate::place::problem_in_words(&i18n, result.map_err(|problem| problem.said));
             if !problem.is_empty() {
                 announcer.say(&problem);

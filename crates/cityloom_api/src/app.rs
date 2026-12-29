@@ -166,8 +166,7 @@ pub fn client_address(headers: &HeaderMap, peer: Option<IpAddr>) -> Option<IpAdd
         .filter_map(|v| v.to_str().ok())
         .flat_map(|v| v.split(','))
         .map(str::trim)
-        .filter(|entry| !entry.is_empty())
-        .next_back()
+        .rfind(|entry| !entry.is_empty())
         .and_then(|entry| entry.parse().ok())
         .or(peer)
 }

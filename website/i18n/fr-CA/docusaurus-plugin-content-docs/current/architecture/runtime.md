@@ -202,7 +202,7 @@ sequenceDiagram
   participant vm as MapVm / CityStore
   participant maplibre as MapLibre
   js->>js: importe le module et mapcanvas.js, wasm.default()
-  js->>prep: prepare_city()
+  js->>prep: prepare_city(true)
   alt le lieu porte la date de ses données
     alt routes conservées, faites par cet importeur
       prep-->>js: prêt
@@ -234,9 +234,14 @@ sequenceDiagram
     vm->>maplibre: les lieux, par le port Mapper
     mount-->>js: la page
     js->>js: mount_shell(), bind_report()
+    maplibre-->>vm: drawn
+    vm->>prep: end_loading()
   end
 ```
 
+- La page de la carte garde l’indicateur de chargement (`prepare_city(true)`) jusqu’à ce que la carte ait dessiné les rues :
+  `web/mapcanvas.js` annonce `drawn` (le premier `idle` de MapLibre après les lieux, ou 10 s), et `MapView` retire alors
+  l’indicateur (`place::end_loading`), comme lorsqu’il n’y aura pas de carte.
 - `prepare_city` (`lib.rs`, qui passe à `project::loading` les ports et les mots de la page) lit le projet de la page sans envoyer la page ailleurs (`project::context::peek`). Il
   construit `CityStore::current` et exécute `place::loader::Loader::load` (par `load_for_page`), puis se résout avec une
   chaîne vide, ou avec le problème en mots. Quand les données de la date du projet ne sont plus là, `load_for_page` note

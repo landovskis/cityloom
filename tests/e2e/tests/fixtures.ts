@@ -256,6 +256,8 @@ export async function mapReady(page: Page) {
     const m = (window as any).cityloomMap;
     return !!m && !!m.getSource("places") && m.areTilesLoaded() && m.querySourceFeatures("places").length > 0;
   });
+  // and the loader over the map has gone, so that a press or a hover reaches the map
+  await expect(page.locator("#city-loading")).toBeEmpty({ timeout: 15_000 });
 }
 
 /** Takes out of `errors` the ones a test expects (a request it refused, say), each of which must match one of

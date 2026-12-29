@@ -34,6 +34,9 @@ pub trait RecordSource {
     fn stale_keys(&self, scoped: &Shared) -> BTreeSet<String>;
 }
 
+/// Whether an unfinished move still holds a record.
+pub type Holds = Box<dyn Fn(&Id) -> bool>;
+
 /// The projects, over the root storage, which the list belongs to.
 pub trait ProjectSet {
     /// Whether the list can be read and changed.
@@ -59,7 +62,7 @@ pub trait ProjectSet {
     /// Whether work from before projects waits to be moved: no record but a project's own is to be sent or changed.
     fn legacy_waiting(&self, root: &Shared) -> bool;
     /// Which records an unfinished move still holds, read once; none where no move is unfinished.
-    fn legacy_hold(&self, root: &Shared) -> Option<Box<dyn Fn(&Id) -> bool>>;
+    fn legacy_hold(&self, root: &Shared) -> Option<Holds>;
     /// Gives every project's numbered rules (`r<n>`) random ids; says which became which: the project, the old id and
     /// the new one.
     fn rename_rules(&self, root: &Shared) -> Vec<(String, String, String)>;

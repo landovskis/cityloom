@@ -176,7 +176,7 @@ fn passes(ground: &Ground, line: &Line, matches: &[PatternMatch]) -> Vec<Pass> {
     let places = line.project_in_order(&ends);
     steps
         .into_iter()
-        .zip(places.chunks_exact(2))
+        .zip(places.as_chunks::<2>().0)
         .filter(|(step, at)| ground.street(step.road).is_some() && at.iter().all(|place| place.reached))
         .map(|(step, at)| Pass { road: step.road, forward: step.forward, enter: at[0].along, leave: at[1].along })
         .collect()

@@ -239,7 +239,14 @@ fn assert_scratch_removed(repo: &Memory) {
 }
 
 fn feed(n: usize) -> Feed {
-    Feed { id: format!("f-test{n}"), url: format!("https://agency{n}.example/gtfs.zip") }
+    Feed {
+        id: format!("f-test{n}"),
+        url: format!("https://agency{n}.example/gtfs.zip"),
+        agency: "Agency".into(),
+        licence: "CC BY 4.0".into(),
+        licence_url: "https://agency.example/licence".into(),
+        credit: None,
+    }
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
