@@ -340,7 +340,7 @@ fn facts_kept_from_an_earlier_visit_do_not_replace_a_newer_copy() {
         assert!(source.contains("2026-12-01"), "{when}: {source}");
     };
     check("pending");
-    assert!(t.transit.answer(Err(())), "asked");
+    assert!(t.transit.answer(Err(crate::shared::ports::NoAnswer)), "asked");
     check("failed");
 
     // once the server has answered with another, later schedule, the notice says so

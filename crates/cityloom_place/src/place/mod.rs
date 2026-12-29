@@ -54,6 +54,33 @@ pub fn show_loading(i18n: Rc<I18n>) -> Option<impl Drop> {
     slot.map(|slot| leptos::mount::mount_to(slot.unchecked_into(), move || leptos::view! { <view::CityLoading i18n=i18n/> }))
 }
 
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    static HELD_LOADER: std::cell::RefCell<Option<Box<dyn std::any::Any>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Keeps what `show_loading` gave past the load of the roads, for a page that has more to wait for.
+#[cfg(target_arch = "wasm32")]
+pub fn hold_loading(loader: impl std::any::Any) {
+    HELD_LOADER.set(Some(Box::new(loader)));
+}
+
+/// Takes down the loader `hold_loading` kept; nothing when none is kept.
+#[cfg(target_arch = "wasm32")]
+pub fn end_loading() {
+    drop(HELD_LOADER.take());
+}
+
+/// Draws the loader `hold_loading` kept again, in the words of `i18n`; nothing when none is kept.
+#[cfg(target_arch = "wasm32")]
+pub fn reword_loading(i18n: Rc<I18n>) {
+    if HELD_LOADER.take().is_some()
+        && let Some(loader) = show_loading(i18n)
+    {
+        hold_loading(loader);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use cityloom_transitmodel::{DayKind, Headway, Period, Route, Season, ServiceDay, ServicePattern, Stop, Timing, Trip};
 
-use super::read::{Trips, too_large};
+use super::read::{Shape, Trips, too_large};
 use super::{GtfsError, Limits};
 use crate::days::Calendar;
 
@@ -51,8 +51,8 @@ impl Call {
     fn to_bytes(&self) -> [u8; RECORD] {
         let (arrival, departure) = self.times.unwrap_or((NO_TIME, NO_TIME));
         let mut bytes = [0; RECORD];
-        for (part, number) in bytes.chunks_exact_mut(4).zip([self.trip, self.sequence, self.stop, arrival, departure]) {
-            part.copy_from_slice(&number.to_le_bytes());
+        for (part, number) in bytes.as_chunks_mut::<4>().0.iter_mut().zip([self.trip, self.sequence, self.stop, arrival, departure]) {
+            *part = number.to_le_bytes();
         }
         bytes
     }
@@ -164,7 +164,7 @@ pub(super) fn fold(buckets: Buckets, trips: &Trips, frequencies: &HashMap<String
     for path in paths {
         let bytes = std::fs::read(&path).map_err(scratch_failed)?;
         std::fs::remove_file(&path).map_err(scratch_failed)?;
-        let mut calls: Vec<Call> = bytes.chunks_exact(RECORD).map(Call::from_bytes).collect();
+        let mut calls: Vec<Call> = bytes.as_chunks::<RECORD>().0.iter().map(|record| Call::from_bytes(record)).collect();
         drop(bytes);
         // Stable, so calls of one sequence stay in the feed's order.
         calls.sort_by_key(|call| (call.trip, call.sequence));
@@ -215,7 +215,7 @@ impl Patterns {
 
     /// Refuses patterns that are too much to keep between them: each pattern's stops and shape are kept for it alone, so
     /// a long shape or list of stops that many patterns repeat multiplies.
-    pub fn check_size(&self, shapes: &HashMap<u32, Arc<[(f64, f64)]>>, limits: &Limits) -> Result<(), GtfsError> {
+    pub fn check_size(&self, shapes: &HashMap<u32, Shape>, limits: &Limits) -> Result<(), GtfsError> {
         let (mut points, mut stops) = (0usize, 0usize);
         for ((_, _, called), folded) in &self.0 {
             stops = stops.saturating_add(called.len());
@@ -276,7 +276,7 @@ impl Patterns {
         routes: &mut [Route],
         services: &[String],
         stops: &BTreeMap<u32, Stop>,
-        shapes: &HashMap<u32, Arc<[(f64, f64)]>>,
+        shapes: &HashMap<u32, Shape>,
         calendar: &Calendar,
         seasons: &[Season],
     ) -> Result<(), GtfsError> {

@@ -72,7 +72,7 @@ jobs:
       contents: read
       packages: write
 
-  # rustfmt and Prettier together (`just format-check`), both as Bazel fetches them.
+  # rustfmt and Prettier together (`just check-format`), both as Bazel fetches them.
   format:
     name: Format
     needs: images
@@ -90,7 +90,7 @@ jobs:
       - uses: ./.github/actions/bazel
         with:
           image-tag: ${{ needs.images.outputs.tag }}
-      - run: just format-check
+      - run: just check-format
 
   # Every crate's tests, the wasm type-check and the builds of presubmit's browser build, built with Bazel
   # (scripts/ci/bazel.sh). One job, which also saves the disk and repository caches that presubmit.yml's jobs restore:

@@ -123,17 +123,17 @@ fn fill_zones(street: &mut Street, road: &Road, ways: &[SourceWay], frame: ZoneF
 }
 
 /// What of a network the city is made of.
-struct LaidOut<'a> {
+pub(super) struct LaidOut<'a> {
     /// The roads meeting at each node, those whose other end the network lacks included.
     meeting: BTreeMap<NodeId, Vec<&'a Road>>,
     /// The nodes and the streets' roads, each in the order the city numbers them, from 1.
-    nodes: Vec<&'a cityloom_streetsmodel::Junction>,
-    roads: Vec<&'a Road>,
+    pub(super) nodes: Vec<&'a cityloom_streetsmodel::Junction>,
+    pub(super) roads: Vec<&'a Road>,
 }
 
 /// Roads that start and end at one node, that have no lanes, or that start or end at a node the network lacks are left
 /// out, and so is a node nothing leads to.
-fn laid_out(network: &Network) -> LaidOut<'_> {
+pub(super) fn laid_out(network: &Network) -> LaidOut<'_> {
     let roads: Vec<_> = network.roads.iter().filter(|r| r.edge.from != r.edge.to && !r.base_lanes().is_empty()).collect();
     let mut meeting: BTreeMap<NodeId, Vec<&Road>> = BTreeMap::new();
     for &r in &roads {
@@ -164,9 +164,7 @@ impl City {
 
 impl Layout {
     /// The layout of a network: a node for each end or meeting of streets, a street for each road, with a zone for each
-    /// of its zones.
-    /// Roads that start and end at one node, that have no lanes, that have no name, or that start or end at a node the
-    /// network lacks are left out, and so is a node nothing leads to.
+    /// of its zones. What of the network is left out is `laid_out`'s to say.
     pub fn from_network(network: &Network, name: &str) -> Layout {
         let LaidOut { meeting, nodes, roads } = laid_out(network);
         let index: BTreeMap<NodeId, usize> = nodes.iter().enumerate().map(|(i, n)| (n.id, i)).collect();

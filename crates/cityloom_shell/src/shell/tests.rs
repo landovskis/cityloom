@@ -5,7 +5,7 @@ use crate::shared::ports::PhotoStore;
 use crate::shared::testing::parity_problems;
 use crate::shell::ports::{Export, Forked, OpenProject, ShellPorts, Stale, Unforked};
 use crate::shell::view::i18n_keys;
-use crate::shell::vm::ShellVm;
+use crate::shell::vm::{Panels, ShellVm};
 use crate::shell::{Bare, RESOURCES};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -673,7 +673,14 @@ fn vm_with(project: FakeProject, asked: Rc<Asked>) -> Rc<ShellVm> {
     crate::sync::hub::reset();
     let (ports, ..) = crate::shared::ports::test_ports_with_page();
     let target = Rc::new(Bare::in_project(Some("p1".into())));
-    ShellVm::new_with(fakes(project, asked), ports, crate::shared::testing::i18n_for(Locale::En), target, "details-details", vec![], false, true)
+    ShellVm::new_with(
+        fakes(project, asked),
+        ports,
+        crate::shared::testing::i18n_for(Locale::En),
+        target,
+        Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
+        false,
+    )
 }
 
 fn vm_over(project: FakeProject) -> Rc<ShellVm> {

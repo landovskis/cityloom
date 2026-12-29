@@ -87,21 +87,7 @@ fn finding(vm: Vm, item: NetworkItem) -> impl IntoView {
     };
     // A list of its own, so a screen reader says how many places the finding concerns. A place pressed is shown in the
     // details, as a press on the map shows it, from where Open opens it.
-    let places = item
-        .places
-        .into_iter()
-        .map(|p| {
-            let hot = p.hot.clone();
-            view! {
-                <li>
-                    <button type="button" class="net-link" data-hot=p.hot on:click=move |_| {
-                        vm.with(|v| v.pick(Some(&hot)));
-                        super::details::focus_current();
-                    }>{p.name}</button>
-                </li>
-            }
-        })
-        .collect_view();
+    let places = item.places.into_iter().map(|p| super::details::place_link(vm, p)).collect_view();
     let more = item.more_places.map(|m| view! { <li class="net-more-places">{m}</li> });
     view! {
         <li class=class data-severity=item.severity data-rule=item.rule>

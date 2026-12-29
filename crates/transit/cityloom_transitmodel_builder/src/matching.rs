@@ -845,7 +845,7 @@ impl Streets {
         let (first, last) = if way.1 { (t.at(0.0).0, t.at(t.length()).0) } else { (t.at(t.length()).0, t.at(0.0).0) };
         let from = before.map_or(first, |j| own(ways[j].0).1);
         let to = after.map_or(last, |j| own(ways[j].0).0);
-        (distance(from, to) > 0.0).then(|| (to.0 - from.0, to.1 - from.1))
+        (distance(from, to) > 0.0).then_some((to.0 - from.0, to.1 - from.1))
     }
 
     /// Whether the road's own line is long enough to say which way it runs.

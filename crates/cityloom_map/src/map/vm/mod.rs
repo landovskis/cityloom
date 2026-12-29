@@ -11,6 +11,7 @@ pub(in crate::map) mod report;
 pub(in crate::map) mod report_review;
 pub mod selection;
 pub mod style;
+mod transit;
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -25,6 +26,7 @@ use crate::map::model::corridor::{self, Op, Outcome, Plan, Report};
 use crate::map::model::editable;
 use crate::map::model::network::{self, Check, NetworkFinding, NetworkReport, Place, PlaceKind, Severity};
 use crate::map::model::tools::Tools;
+use crate::map::model::transit::MapStreet;
 use crate::map::vm::areas::AreasVm;
 #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
 use crate::map::vm::camera::Insets;
@@ -341,9 +343,13 @@ pub trait PresentationPanel {
 
 /// The transit facts of the map's area as the map reaches them. They are another slice's, so the composition root
 /// (`lib.rs`) hands the map one of these.
-pub trait TransitNotice {
+pub trait MapTransit {
     /// That there is no timetable, in the page's language, where there is none; watched.
     fn notice(&self) -> Option<String>;
+    /// Whether there is a timetable; not so before the facts come. Watched.
+    fn timetable(&self) -> bool;
+    /// The bus routes of the street `uid`; none where nothing is known of it. Watched.
+    fn street(&self, uid: u32) -> Option<MapStreet>;
 }
 
 /// A place to open: in a list, or as a link on the map. Its name and small print are data, worded by the view
@@ -484,6 +490,8 @@ pub struct MapVm {
     version: &'static str,
     camera: ArcRwSignal<Camera>,
     canvas: ArcRwSignal<CanvasState>,
+    /// Whether the map has drawn the places it was first sent.
+    drawn: ArcRwSignal<bool>,
     why_no_roads: ArcRwSignal<Option<Said>>,
     moved: Cell<bool>,
     /// The part of the map the panels leave open, once the map has said it.
@@ -502,6 +510,8 @@ pub struct MapVm {
     /// The map's zoom level, as it last said it; none until it has.
     zoom: ArcRwSignal<Option<f64>>,
     sent_stops: RefCell<(String, String)>,
+    /// The same for the Transit layer.
+    sent_transit: RefCell<(String, String)>,
     hot: ArcRwSignal<Option<String>>,
     search: ArcRwSignal<String>,
     /// The result the arrow keys have moved to, by index into `results`.
@@ -527,8 +537,10 @@ pub struct MapVm {
     presentation: RefCell<Option<Rc<dyn PresentationPanel>>>,
     presentation_made: ArcRwSignal<bool>,
     /// The transit facts, once they are made (`set_transit`), and the signal that says they are.
-    transit: RefCell<Option<Rc<dyn TransitNotice>>>,
+    transit: RefCell<Option<Rc<dyn MapTransit>>>,
     transit_made: ArcRwSignal<bool>,
+    /// The Transit layer's switch and period (`transit.rs`).
+    layer: transit::Layer,
     /// The announcer the map speaks through, which keeps what it said last (`say_again`).
     said: Rc<LastSaid>,
     /// The last change made to the selected streets, which can be taken back as one step while this page is open.
@@ -585,11 +597,13 @@ impl MapVm {
             store,
             goal: crate::shared::goals::GoalChoice::new(ports.storage.clone()),
             tools: RefCell::new(Tools::all()),
+            layer: transit::Layer::new(ports.storage.clone()),
             ports,
             i18n,
             version,
             camera: ArcRwSignal::new(Camera::new(world, 800.0, 520.0)),
             canvas: ArcRwSignal::new(canvas),
+            drawn: ArcRwSignal::new(false),
             why_no_roads: ArcRwSignal::new(None),
             moved: Cell::new(false),
             viewport: Cell::new(None),
@@ -600,6 +614,7 @@ impl MapVm {
             design: ArcRwSignal::new(Design::After),
             zoom: ArcRwSignal::new(None),
             sent_stops: RefCell::new((String::new(), String::new())),
+            sent_transit: RefCell::new((String::new(), String::new())),
             hot: ArcRwSignal::new(None),
             search: ArcRwSignal::new(String::new()),
             active: ArcRwSignal::new(None),
@@ -1272,6 +1287,16 @@ impl MapVm {
         self.canvas.get()
     }
 
+    /// Whether the streets are still to be drawn on a map that may yet draw them.
+    #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
+    pub fn loading(&self) -> bool {
+        match self.canvas.get() {
+            CanvasState::Waiting => true,
+            CanvasState::Ready => !self.drawn.get(),
+            CanvasState::Unavailable(_) => false,
+        }
+    }
+
     /// Why the page's load could not have the area's roads (`place::why_no_roads`), for a map that has none.
     pub fn set_why_no_roads(&self, why: Option<Said>) {
         self.why_no_roads.set(why);
@@ -1320,6 +1345,7 @@ impl MapVm {
         match event {
             MapEvent::Ready => self.canvas_ready(),
             MapEvent::Failed => self.give_up(MISSING),
+            MapEvent::Drawn => self.drawn.set(true),
             MapEvent::Press { at, hot, area, vertex } => match self.areas.draw_now() {
                 Draw::Drawing(_) => self.areas.on_press(at, vertex),
                 Draw::Naming(_) => {}
@@ -1568,6 +1594,13 @@ impl MapVm {
             self.ports.mapper.set_stops(&stops.0, &stops.1);
             *self.sent_stops.borrow_mut() = stops;
         }
+        // untracked: this is also called by commands; the effect that follows the places asks for the lines itself
+        let lines = untrack(|| self.transit_lines());
+        let transit = (style::transit_layers(self.store.area().lat), overlay::transit(&view, &projection, &lines));
+        if *self.sent_transit.borrow() != transit {
+            self.ports.mapper.set_transit(&transit.0, &transit.1);
+            *self.sent_transit.borrow_mut() = transit;
+        }
         self.ports.mapper.set_zone_ticks(&style::zone_tick_layers(), &overlay::zone_ticks(&view, &projection));
         self.sync_editable();
     }
@@ -1801,7 +1834,7 @@ impl MapVm {
     // ---- the transit facts ----
 
     /// Gives the map the transit facts of its area.
-    pub fn set_transit(&self, transit: Rc<dyn TransitNotice>) {
+    pub fn set_transit(&self, transit: Rc<dyn MapTransit>) {
         *self.transit.borrow_mut() = Some(transit);
         self.transit_made.set(true);
     }
@@ -2911,7 +2944,7 @@ mod tests {
     }
 
     /// A city of one street that bends, kept for an area that the page opens.
-    fn area_vm() -> (Rc<MapVm>, Rc<FakeMapper>, Rc<RecordingNavigator>, Rc<MemoryStorage>) {
+    pub(super) fn area_vm() -> (Rc<MapVm>, Rc<FakeMapper>, Rc<RecordingNavigator>, Rc<MemoryStorage>) {
         let (vm, mapper, navigator, _, storage) = area_vm_all();
         (vm, mapper, navigator, storage)
     }
@@ -3199,6 +3232,7 @@ mod tests {
         let owner = Owner::new();
         owner.set();
         assert_eq!(vm.canvas_state(), CanvasState::Unavailable(NO_ROADS));
+        assert!(!vm.loading(), "no streets will come: the loader goes");
         assert_eq!(vm.title(), crate::shared::area::default_area().name, "the area that could not be loaded");
         assert!(vm.junction_rows().is_empty() && vm.street_rows().is_empty());
         assert_eq!((vm.places(), vm.changes()), (0, 0));
@@ -3284,6 +3318,23 @@ mod tests {
         assert!(matches!(&calls[0], MapCall::Places { layers, data } if layers.contains("places-street") && data.contains("\"s-1\"")), "{calls:?}");
         assert!(matches!(&calls[1], MapCall::Fit { bounds, insets } if bounds[0] < bounds[2] && bounds[1] < bounds[3] && *insets == [0.0; 4]), "{calls:?}");
         assert!(matches!(&calls[2], MapCall::Restrictions { .. }) && matches!(&calls[3], MapCall::Draft { .. }), "{calls:?}");
+    }
+
+    #[test]
+    fn the_map_is_loading_until_it_has_drawn_the_places() {
+        let (vm, mapper, ..) = area_vm();
+        assert!(vm.loading());
+        mapper.say(MapEvent::Ready);
+        assert!(vm.loading(), "the places are sent, not yet drawn");
+        mapper.say(MapEvent::Drawn);
+        assert!(!vm.loading());
+    }
+
+    #[test]
+    fn a_map_that_cannot_start_is_not_loading() {
+        let (vm, mapper, ..) = area_vm();
+        mapper.say(MapEvent::Failed);
+        assert!(!vm.loading());
     }
 
     #[test]

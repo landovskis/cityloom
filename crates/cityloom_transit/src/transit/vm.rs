@@ -13,7 +13,7 @@ use crate::city::store::CityStore;
 use crate::shared::area::{Area, Bounds, HALF_M, default_metro, metro_of};
 use crate::shared::core::{Core, Presents};
 use crate::shared::i18n::{Args, I18n};
-use crate::shared::ports::{Ports, TransitApi};
+use crate::shared::ports::{NoAnswer, Ports, TransitApi};
 use crate::shared::time::stamp;
 use crate::transit::model::{AreaTransit, JunctionTransit, StreetTransit, cut, join};
 use crate::transit::store::{Kept, TransitStore};
@@ -39,6 +39,7 @@ struct Model {
 struct Shown {
     transit: AreaTransit,
     no_timetable: bool,
+    timetable: bool,
     known: bool,
     confirmed: bool,
 }
@@ -51,6 +52,7 @@ impl Presents for Model {
         Shown {
             transit: join(&self.network, &self.frame, facts, &self.today),
             no_timetable: facts.map_or(self.unavailable, |facts| facts.sources.is_empty()),
+            timetable: facts.is_some_and(|facts| !facts.sources.is_empty()),
             known: facts.is_some(),
             confirmed: self.confirmed,
         }
@@ -114,7 +116,7 @@ impl Inner {
 
     /// Takes the answer to ask number `ask`, unless a later ask's was already taken. An answer that did not come, or
     /// that is none of the three, leaves what is kept.
-    fn answered(&self, ask: u64, answer: Result<Vec<u8>, ()>) {
+    fn answered(&self, ask: u64, answer: Result<Vec<u8>, NoAnswer>) {
         if ask <= self.taken.get() {
             return;
         }
@@ -228,6 +230,11 @@ impl TransitVm {
     /// The same for the junction at `node`.
     pub fn junction(&self, node: NodeId) -> Option<JunctionTransit> {
         self.inner.with_value(|inner| inner.core.view().transit.junctions.get(&node).cloned())
+    }
+
+    /// Whether the facts held are from a feed, so that there is a timetable; not so before there are facts.
+    pub fn timetable(&self) -> bool {
+        self.inner.with_value(|inner| inner.core.view().timetable)
     }
 
     /// That there is no timetable, in the page's language, where there is none.

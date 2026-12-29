@@ -641,13 +641,17 @@ impl AreaApi for FakeAreas {
     }
 }
 
+/// A request of transit facts that got nothing to read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NoAnswer;
+
 /// What a request of transit facts answers with, once: the body of the server's `200`, else nothing to read.
-pub type TransitAnswer = Box<dyn FnOnce(Result<Vec<u8>, ()>)>;
+pub type TransitAnswer = Box<dyn FnOnce(Result<Vec<u8>, NoAnswer>)>;
 
 /// The server's answer to a request of transit facts: its status and its body, `None` where the body could not be
 /// read. Only a `200` with a whole body answers.
-pub fn transit_answer(status: u16, body: Option<Vec<u8>>) -> Result<Vec<u8>, ()> {
-    body.filter(|_| status == 200).ok_or(())
+pub fn transit_answer(status: u16, body: Option<Vec<u8>>) -> Result<Vec<u8>, NoAnswer> {
+    body.filter(|_| status == 200).ok_or(NoAnswer)
 }
 
 /// The server's transit facts (`/api/transit`). Each answer arrives later, once, to `done`.
@@ -669,7 +673,7 @@ impl FakeTransit {
     }
 
     /// Answers the oldest pending call; false if there is none.
-    pub fn answer(&self, result: Result<Vec<u8>, ()>) -> bool {
+    pub fn answer(&self, result: Result<Vec<u8>, NoAnswer>) -> bool {
         let first = {
             let mut asked = self.asked.borrow_mut();
             if asked.is_empty() { None } else { Some(asked.remove(0)) }
@@ -741,6 +745,8 @@ pub enum MapEvent {
     Ready,
     /// The map could not start (no WebGL).
     Failed,
+    /// The map has drawn the places it was first given.
+    Drawn,
     /// The map was pressed at `at` (longitude, latitude). `hot` is the place there (`s-7`, `j-3`), `area` the
     /// restriction whose outline holds it, `vertex` the corner of the outline being drawn there: the page decides
     /// what the press means.
@@ -795,6 +801,10 @@ pub trait Mapper {
     /// Shows the transit stops: `layers` over a source named `stops` holding `data`, drawn over the curbside uses and
     /// under the junction marks and the zone boundaries. Called again whenever they change.
     fn set_stops(&self, layers: &str, data: &str);
+    /// Shows the Transit layer: `layers` over a source named `transit` holding `data`, drawn over the pieces and the
+    /// traffic calming and under the junction marks. Called again whenever they change; with no feature while the layer
+    /// is off.
+    fn set_transit(&self, layers: &str, data: &str);
     /// Shows the roads around the place, as context: `layers` over a source named `context` holding `data`, drawn under
     /// everything else on the map. Held across a new style.
     fn set_context(&self, layers: &str, data: &str);
@@ -837,6 +847,7 @@ impl Mapper for NoMapper {
     fn set_pieces(&self, _: &str, _: &str) {}
     fn set_calming(&self, _: &str, _: &str) {}
     fn set_stops(&self, _: &str, _: &str) {}
+    fn set_transit(&self, _: &str, _: &str) {}
     fn set_context(&self, _: &str, _: &str) {}
     fn centre(&self) -> [f64; 2] {
         [0.0, 0.0]
@@ -1789,6 +1800,8 @@ pub struct FakeMapper {
     calming_sent: Cell<usize>,
     listener: RefCell<Option<MapListener>>,
     centre: Cell<[f64; 2]>,
+    transit: RefCell<(String, String)>,
+    transit_sent: Cell<usize>,
 }
 
 impl FakeMapper {
@@ -1838,6 +1851,15 @@ impl FakeMapper {
         self.calming_sent.get()
     }
 
+    /// The last Transit layer it was asked to show (layers, data), and how many times; not among `take`'s calls.
+    pub fn transit(&self) -> (String, String) {
+        self.transit.borrow().clone()
+    }
+
+    pub fn transit_sent(&self) -> usize {
+        self.transit_sent.get()
+    }
+
     /// Moves the middle of the view, as the person panning would.
     pub fn set_centre(&self, at: [f64; 2]) {
         self.centre.set(at);
@@ -1875,6 +1897,10 @@ impl Mapper for FakeMapper {
     fn set_calming(&self, layers: &str, data: &str) {
         *self.calming.borrow_mut() = (layers.into(), data.into());
         self.calming_sent.set(self.calming_sent.get() + 1);
+    }
+    fn set_transit(&self, layers: &str, data: &str) {
+        *self.transit.borrow_mut() = (layers.into(), data.into());
+        self.transit_sent.set(self.transit_sent.get() + 1);
     }
     fn set_stops(&self, layers: &str, data: &str) {
         *self.stops.borrow_mut() = (layers.into(), data.into());
@@ -2279,6 +2305,7 @@ mod map_tests {
         let read = |s: &str| serde_json::from_str::<MapEvent>(s).unwrap();
         assert_eq!(read(r#"{"kind":"ready"}"#), MapEvent::Ready);
         assert_eq!(read(r#"{"kind":"failed"}"#), MapEvent::Failed);
+        assert_eq!(read(r#"{"kind":"drawn"}"#), MapEvent::Drawn);
         assert_eq!(
             read(r#"{"kind":"press","at":[1,2],"hot":"s-7","area":null,"vertex":null}"#),
             MapEvent::Press { at: [1.0, 2.0], hot: Some("s-7".into()), area: None, vertex: None }
@@ -2435,7 +2462,7 @@ mod map_tests {
     #[test]
     fn the_fake_answers_the_oldest_call() {
         let t = test_ports_full();
-        assert!(!t.transit.answer(Err(())), "nothing asked");
+        assert!(!t.transit.answer(Err(NoAnswer)), "nothing asked");
         let got = Rc::new(RefCell::new(Vec::new()));
         for body in ["first", "second"] {
             let got = got.clone();
@@ -2445,17 +2472,17 @@ mod map_tests {
         assert!(t.transit.answer(Ok(b"{}".to_vec())));
         assert_eq!(*got.borrow(), [("first", Ok(b"{}".to_vec()))]);
         assert_eq!(t.transit.calls(), ["second"]);
-        assert!(t.transit.answer(Err(())));
-        assert_eq!(got.borrow()[1], ("second", Err(())));
+        assert!(t.transit.answer(Err(NoAnswer)));
+        assert_eq!(got.borrow()[1], ("second", Err(NoAnswer)));
     }
 
     #[test]
     fn a_transit_answer_is_the_body_of_a_200_and_nothing_else() {
         assert_eq!(transit_answer(200, Some(b"{}".to_vec())), Ok(b"{}".to_vec()));
         // a download cut short
-        assert_eq!(transit_answer(200, None), Err(()));
+        assert_eq!(transit_answer(200, None), Err(NoAnswer));
         for status in [0, 201, 204, 304, 400, 403, 404, 429, 500, 503] {
-            assert_eq!(transit_answer(status, Some(br#"{"error":"unavailable"}"#.to_vec())), Err(()), "{status}");
+            assert_eq!(transit_answer(status, Some(br#"{"error":"unavailable"}"#.to_vec())), Err(NoAnswer), "{status}");
         }
     }
 
@@ -2602,6 +2629,17 @@ mod map_tests {
         assert_eq!(fake.stops(), ("[2]".into(), "{2}".into()));
         assert_eq!((fake.curbside_sent(), fake.stops_sent()), (2, 1), "every call counted, so a test can tell a repeat");
         assert!(fake.take().is_empty(), "not among take's calls");
+    }
+
+    #[test]
+    fn the_fake_mapper_records_the_transit_lines() {
+        let fake = FakeMapper::default();
+        assert_eq!((fake.transit(), fake.transit_sent()), ((String::new(), String::new()), 0));
+        fake.set_transit("[1]", "{1}");
+        fake.set_transit("[2]", "{2}");
+        assert_eq!((fake.transit(), fake.transit_sent()), (("[2]".into(), "{2}".into()), 2));
+        assert!(fake.take().is_empty(), "not among take's calls");
+        NoMapper.set_transit("[1]", "{1}");
     }
 
     #[test]

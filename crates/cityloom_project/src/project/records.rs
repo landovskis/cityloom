@@ -17,7 +17,7 @@ use crate::shared::ports::PhotoStore;
 use crate::shared::project_id::{FIRST, split_key, valid};
 use crate::shared::scoped::ScopedStorage;
 use crate::sync::model::{Id, Kind};
-use crate::sync::source::{ProjectSet, Shared};
+use crate::sync::source::{Holds, ProjectSet, Shared};
 
 pub struct ProjectRecords;
 
@@ -83,7 +83,7 @@ impl ProjectSet for ProjectRecords {
         legacy_waiting(root)
     }
 
-    fn legacy_hold(&self, root: &Shared) -> Option<Box<dyn Fn(&Id) -> bool>> {
+    fn legacy_hold(&self, root: &Shared) -> Option<Holds> {
         let hold = LegacyHold::read(root)?;
         Some(Box::new(move |id| hold.holds(id)))
     }

@@ -222,7 +222,7 @@ kbd {
   visibility: hidden;
 }
 
-/* While the streets of the page's area are got (`place::view::CityLoading`): the design system's loader on a card in the
+/* While the streets of the page's area are got, and on a map page until they are drawn (`place::view::CityLoading`): the design system's loader on a card in the
    middle of the window, shown only when the wait is long enough to notice. */
 .city-loading:empty {
   display: none;
@@ -2189,4 +2189,82 @@ body.map-page {
   background: linear-gradient(var(--warn-wash), var(--warn-wash)), var(--panel);
   color: var(--warn);
   box-shadow: inset 0 0 0 1px var(--warn-line);
+}
+
+/* The map's Transit layer (cityloom_map/src/map/view/details.rs): its controls, legend and list, and a street's
+   routes. */
+.map-transit-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 16px;
+  padding: 2px 8px 8px;
+}
+.map-transit-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  font-size: 14px;
+}
+.map-transit-switch input {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}
+#map-transit-legend ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 14px;
+  padding: 2px 8px 6px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+#map-transit-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* A street on the map's ground with a line along each side: the colours are `style.rs`'s, given per theme. */
+.transit-swatch {
+  flex: none;
+  background: var(--land);
+  border-radius: 3px;
+}
+.transit-swatch .transit-street {
+  fill: var(--map-ok);
+}
+.transit-swatch line {
+  stroke: light-dark(var(--light), var(--dark));
+}
+#map-transit-list {
+  padding-bottom: 6px;
+}
+.map-transit-band {
+  margin: 6px 0 0;
+  padding: 0 8px;
+  font-size: 13px;
+}
+#map-transit-list .net-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  padding: 0 8px;
+}
+.map-place-transit-total {
+  margin: 4px 0;
+  padding: 0 8px;
+}
+.map-place-transit {
+  padding: 0 8px;
+}
+.map-place-transit li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  padding: 4px 0;
+}
+.map-place-transit small {
+  flex-basis: 100%;
+  color: var(--ink-2);
 }
