@@ -6,10 +6,10 @@
 Reads the files the change touches (git diff base..head) and the rules in scripts/ci/spec-map.json, prints what it
 decided and, when GITHUB_OUTPUT is set, writes the job's outputs:
 
-    rust       true when the change touches something Rust reads, such as a crate, web/ or a workflow
-    wasm       the same: the wasm32 type-check; false when no changed crate has a `web` target
+    rust       true when the change touches something Rust reads; false on a pull request that touches no crate
+    wasm       the same for the wasm32 type-check; false when no changed crate has a `web` target
     crates     pull request only: the crate folders the change touches, which alone are built and tested, not those that
-               depend on them; "" is every crate, for a file Rust reads that is in no crate
+               depend on them; "" is every crate, when beside a crate's file Rust reads one that is in no crate
     wasm_crates   those of them with a `web` target
     database   true when a crate to be tested has tests that take a Postgres: presubmit's `Rust integration tests` job
     version    true unless every file is documentation or CI configuration (CI_CONFIGURATION): the version must be raised
@@ -64,6 +64,7 @@ CI_CONFIGURATION = (
 # What no Rust crate reads: a change to only these leaves the crates' tests as they were. Anything else outside crates/
 # (web/, tests/e2e/fixtures, third_party/, the justfile, the workflows) runs them: the tests include_str! the pages, read
 # the fixtures and are built by those files. So does BAZEL_COMMANDS, which holds the commands of those checks.
+# On a pull request, only beside a crate's file: changed_crates builds nothing for a change in no crate.
 RUST_NEUTRAL = ("tests/e2e/tests/**", "website/**", CI_SCRIPTS, CLAUDE_FILES)
 BAZEL_COMMANDS = "scripts/ci/bazel.sh"
 # What `just deploy` and postsubmit.yml's deploy jobs build the site from (scripts/deploy*.sh, scripts/build.sh, the tile
@@ -293,7 +294,7 @@ def with_database_tests(crates: list[str]) -> list[str]:
 def crate_outputs(rules: dict, s: "Selection", files: list[str] | None, event: str) -> dict[str, str]:
     """The `rust`, `wasm`, `crates`, `wasm_crates` and `database` outputs. A job given no crate name builds every crate,
     so with none to name it is skipped, not run without names."""
-    crates = changed_crates(rules, files) if files and event == "pull_request" else None
+    crates = changed_crates(rules, files) if files is not None and event == "pull_request" else None
     web = None if crates is None else with_web(crates)
     return {
         "rust": str(s.rust and crates != []).lower(),
