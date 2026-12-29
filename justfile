@@ -55,7 +55,7 @@ images *targets:
     PLAYWRIGHT_VERSION=$(version playwright) \
     RUST_WRITABLE_DIRS="target node_modules .tools" \
     JS_WRITABLE_DIRS=node_modules \
-    DOCS_WRITABLE_DIRS=website/node_modules \
+    DOCS_WRITABLE_DIRS=Documentation/site/node_modules \
     E2E_WRITABLE_DIRS=tests/e2e/node_modules \
     exec docker buildx bake "https://github.com/landovskis/build.git#$sha" {{targets}}
 
@@ -140,7 +140,7 @@ check-format:
 
 # Prettier as Bazel fetches it. `bazel run` starts it in a folder of its own, so every path is absolute.
 prettier := "bazel run //tests/e2e:prettier -- --ignore-path " + quote(justfile_directory() / ".prettierignore")
-prettified := quote(justfile_directory() / "tests/e2e") + " " + quote(justfile_directory()) + "/web/*.js " + quote(justfile_directory() / "website")
+prettified := quote(justfile_directory() / "tests/e2e") + " " + quote(justfile_directory()) + "/web/*.js " + quote(justfile_directory() / "Documentation/site")
 
 # What Clippy reads: not the `testing` libraries, which hold the fixtures of other crates' tests, nor what is `testonly` (examples); `web` is skipped, being for wasm only.
 clippy_targets := """
@@ -201,15 +201,15 @@ serve:
 
 # Install the documentation site's packages (once; `just setup` does not).
 setup-docs:
-    cd website && npm ci
+    cd Documentation/site && npm ci
 
-# Serve the documentation site (website/, English and fr-CA) with live reload at http://localhost:3000/. Run one language with `just docs --locale fr-CA`.
+# Serve the documentation site (Documentation/site/, English and fr-CA) with live reload at http://localhost:3000/. Run one language with `just docs --locale fr-CA`.
 docs *args:
-    cd website && npm start -- {{args}}
+    cd Documentation/site && npm start -- {{args}}
 
-# Build the documentation site for both languages into website/build; fails on a broken link.
+# Build the documentation site for both languages into Documentation/site/build; fails on a broken link.
 docs-build:
-    cd website && npm run build
+    cd Documentation/site && npm run build
 
 # Build, then upload the site to Railway (the cityloom project; needs the Railway CLI, logged in, `just prepare`'s tiles and `just places metro-areas`'s places).
 deploy:

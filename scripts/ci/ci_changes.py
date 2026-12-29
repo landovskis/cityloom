@@ -65,7 +65,7 @@ CI_CONFIGURATION = (
 # (web/, tests/e2e/fixtures, third_party/, the justfile, the workflows) runs them: the tests include_str! the pages, read
 # the fixtures and are built by those files. So does BAZEL_COMMANDS, which holds the commands of those checks.
 # On a pull request, only beside a crate's file: changed_crates builds nothing for a change in no crate.
-RUST_NEUTRAL = ("tests/e2e/tests/**", "website/**", CI_SCRIPTS, CLAUDE_FILES)
+RUST_NEUTRAL = ("tests/e2e/tests/**", "Documentation/site/**", CI_SCRIPTS, CLAUDE_FILES)
 BAZEL_COMMANDS = "scripts/ci/bazel.sh"
 # What `just deploy` and postsubmit.yml's deploy jobs build the site from (scripts/deploy*.sh, scripts/build.sh, the tile
 # cache's key): a push to main that changes one of these since the last deploy deploys; any other does not.
@@ -117,8 +117,7 @@ CARVED_OUT = (
 # file is put on one side by the pull request that adds it.
 NOT_SERVED = (
     "tests/**",
-    "website/**",
-    "docs/**",
+    "Documentation/**",
     "LICENSE*",
     "*.md",
     CLAUDE_FILES,

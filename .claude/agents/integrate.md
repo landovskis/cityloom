@@ -212,7 +212,7 @@ After the last PR:
 
 1. Which checks must be there: `git -C <W> -c core.quotePath=false diff --name-only --no-renames <start> <tip>` lists the batch's files.
    - Always: a check named `CI` is required. It is the check `main` itself requires, and Presubmit starts for every pull request.
-   - Any file starting `website/`: a check named `Documentation` is required too.
+   - Any file starting `Documentation/site/`: a check named `Documentation` is required too.
 
    Whatever this shows, take 6.2 and 6.3.
 

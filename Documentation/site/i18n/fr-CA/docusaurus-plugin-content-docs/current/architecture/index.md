@@ -254,7 +254,7 @@ navigateur : `browser_ports()` et `browser_ports_in(project)`, dont le stockage
 Le modèle ne contient jamais de texte. Il exprime les choses par des données `Said` (une clé de message et des
 arguments) que la langue courante met en mots; un historique suit donc un changement de langue. Chaque tranche qui
 possède des messages a `i18n/en.ftl` et `i18n/fr.ftl` (Fluent), et un test échoue quand les deux diffèrent. Les termes
-français sont dans `docs/glossary-fr-ca.md`.
+français sont dans `Documentation/glossary-fr-ca.md`.
 
 ## Modules WebAssembly
 

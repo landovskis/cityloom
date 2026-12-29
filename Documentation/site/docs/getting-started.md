@@ -116,7 +116,7 @@ Each feature of the editor is a crate of its own, so `just test-host cityloom_st
 CI is two workflows. `.github/workflows/presubmit.yml` checks every pull request and `.github/workflows/postsubmit.yml` checks `main` in full once the
 pull request is merged, then deploys it. Both run `just check-format`, the Rust tests and checks (presubmit only for the crates the change touches, postsubmit for every crate) and the browser tests with compiler warnings denied (Bazel's `--config=ci`), so a new compiler warning fails
 them; presubmit leaves out the E2E tier (the packed archive) and all but the smoke tests of the UI and integration tiers, which only postsubmit runs. A workflow of its own, `.github/workflows/docs.yml`, checks and builds this documentation (what `just docs-build` runs) when a change
-touches `website/`, and publishes it to GitHub Pages from main. For a change to documentation alone, presubmit runs only its formatting job and postsubmit does not start. A Postgres service runs for presubmit's `Rust integration tests` and `Browser tests` jobs and postsubmit's Rust and
+touches `Documentation/site/`, and publishes it to GitHub Pages from main. For a change to documentation alone, presubmit runs only its formatting job and postsubmit does not start. A Postgres service runs for presubmit's `Rust integration tests` and `Browser tests` jobs and postsubmit's Rust and
 browser integration jobs; presubmit's Unit tests have none. A pull request, apart from the integration pull request, does not raise the version in
 `version.bzl`: its description asks for a release on a line `Release: patch`, `minor`, `major` or
 `none`. The batch that merges it raises the version on its integration pull request, where CI requires the higher
@@ -179,7 +179,7 @@ v=cityloom-$(basename "$PWD" | tr -c 'A-Za-z0-9_.\n-' '-')-$(pwd -P | cksum | cu
 Build the documentation site in English and fr-CA:
 
 ```sh
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/src -v "$v-website-node-modules":/src/website/node_modules -w /src/website cityloom-docs sh -c 'npm ci && npm run build'
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/src -v "$v-website-node-modules":/src/Documentation/site/node_modules -w /src/Documentation/site cityloom-docs sh -c 'npm ci && npm run build'
 ```
 
 Serve the documentation site with live reload on http://localhost:3000/cityloom/. As with `just docs`, the port is open
@@ -187,7 +187,7 @@ on the host's loopback only, and the server shows one language at a time: add `-
 for the French site.
 
 ```sh
-docker run --rm -it --user "$(id -u):$(id -g)" -p 127.0.0.1:3000:3000 -v "$PWD":/src -v "$v-website-node-modules":/src/website/node_modules -w /src/website cityloom-docs npm run start -- --host 0.0.0.0
+docker run --rm -it --user "$(id -u):$(id -g)" -p 127.0.0.1:3000:3000 -v "$PWD":/src -v "$v-website-node-modules":/src/Documentation/site/node_modules -w /src/Documentation/site cityloom-docs npm run start -- --host 0.0.0.0
 ```
 
 `--user` makes the files the container writes into the checkout belong to you. You need it on Linux. Before you remove a
@@ -347,8 +347,8 @@ each start (`deploy/temporal/start.sh`).
 ```sh
 just setup-docs  # install this documentation's packages (once)
 just docs        # serve the site with live reload
-just docs-build  # build both languages into website/build
+just docs-build  # build both languages into Documentation/site/build
 ```
 
-The English pages are in `website/docs/` and the French ones in
-`website/i18n/fr-CA/docusaurus-plugin-content-docs/current/`. A page exists in both languages.
+The English pages are in `Documentation/site/docs/` and the French ones in
+`Documentation/site/i18n/fr-CA/docusaurus-plugin-content-docs/current/`. A page exists in both languages.

@@ -11,7 +11,7 @@ updates:
       actions:
         patterns: ["*"]
   - package-ecosystem: npm
-    directory: /website
+    directory: /Documentation/site
     schedule:
       interval: weekly
     groups:
