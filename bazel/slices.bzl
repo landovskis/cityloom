@@ -6,7 +6,9 @@ in ORDER. `cityloom_shared` is under all of them: any may depend on it, and it d
 composition root, is over all of them and may depend on any. The slices of PLUGINS are the editor's plugins, each with its
 kind: a travel category, or "output". A travel plugin depends on another only of its own category, and a slice that is
 not a plugin, the core, on none, but for the pairs CORE_STILL_USES still lists. An output plugin may depend on the core
-and on any travel plugin, and nothing but `cityloom_editor` depends on one.
+and on any travel plugin, and nothing but `cityloom_editor` depends on one. An extension, "extension:<host>", is a plugin
+of an output plugin: it may depend on what an output plugin may, and on its host, and nothing but `cityloom_editor`
+depends on it, its host included.
 
 A dependency for the tests is held as any other is, except
 a crate's on itself. No other crate may depend on an editor crate, but for its tests.
@@ -223,6 +225,10 @@ def _rank(crate):
         return len(ORDER) + 1
     return ORDER.index(name) + 1 if name in ORDER else None
 
+def _host(kind):
+    """The plugin that a plugin of kind `kind` extends; None where it extends none."""
+    return kind.removeprefix("extension:") if kind.startswith("extension:") else None
+
 def editor_faults(crate, deps, dev_deps, depends = DEPENDS, editors = EDITOR_CRATES, unused = False, plugins = PLUGINS, core_uses = CORE_STILL_USES):
     """What is wrong with the dependencies of a crate of crates/ on its others, by the slices' rules.
 
@@ -267,9 +273,13 @@ def editor_faults(crate, deps, dev_deps, depends = DEPENDS, editors = EDITOR_CRA
                 faults.append("{}: depends on {}, which DEPENDS does not list".format(crate, on_crate))
             if on not in plugins:
                 continue
-            if plugins[on] == "output":
-                faults.append("{}: depends on {}, an output plugin".format(crate, on_crate))
-            elif plugins.get(of) == "output":
+            host = _host(plugins.get(of, ""))
+            if _host(plugins[on]):
+                faults.append("{}: depends on {}, an extension plugin".format(crate, on_crate))
+            elif plugins[on] == "output":
+                if host != on:
+                    faults.append("{}: depends on {}, an output plugin".format(crate, on_crate))
+            elif plugins.get(of) == "output" or host:
                 continue
             elif of in plugins:
                 if plugins[of] != plugins[on]:

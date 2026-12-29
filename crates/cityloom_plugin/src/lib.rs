@@ -29,6 +29,9 @@ pub enum PluginKind {
     /// What is made of the design for others to see: it may use the core and any travel plugin, and only
     /// `cityloom_editor` may use it.
     Output,
+    /// A plugin of an output plugin, the one of this id: it may use what an output plugin may and its host, and only
+    /// `cityloom_editor` may use it.
+    Extension(&'static str),
 }
 
 impl PluginKind {
@@ -37,6 +40,15 @@ impl PluginKind {
         match self {
             PluginKind::Travel(category) => category.id(),
             PluginKind::Output => "output",
+            PluginKind::Extension(_) => "extension",
+        }
+    }
+
+    /// What `PLUGINS` of `bazel/slices.bzl` holds for it: its `id`, with an extension's host.
+    pub fn listed(self) -> String {
+        match self {
+            PluginKind::Extension(host) => format!("{}:{host}", self.id()),
+            _ => self.id().to_string(),
         }
     }
 }
@@ -91,5 +103,12 @@ mod tests {
     fn a_kind_is_named_as_the_build_names_it() {
         let ids = [PluginKind::Travel(Category::Streets), PluginKind::Output].map(PluginKind::id);
         assert_eq!(ids, ["streets", "output"]);
+    }
+
+    #[test]
+    fn a_kind_is_listed_with_its_host() {
+        let kinds = [PluginKind::Travel(Category::Transit), PluginKind::Output, PluginKind::Extension("presentation")];
+        assert_eq!(kinds.map(PluginKind::listed), ["transit", "output", "extension:presentation"]);
+        assert_eq!(PluginKind::Extension("presentation").id(), "extension");
     }
 }
