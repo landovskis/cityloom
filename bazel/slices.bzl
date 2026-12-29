@@ -3,8 +3,10 @@ break, so the package does not load; slices_test.bzl holds the rules.
 
 A slice's crate depends on another's only where DEPENDS lists it, with the reason, and never on one that is not before it
 in ORDER. `cityloom_shared` is under all of them: any may depend on it, and it depends on none. `cityloom_editor`, the
-composition root, is over all of them and may depend on any. The slices of PLUGINS are the editor's plugins, each with its category. A plugin depends on another only of its own
-category, and a slice that is not a plugin, the core, on none, but for the pairs CORE_STILL_USES still lists.
+composition root, is over all of them and may depend on any. The slices of PLUGINS are the editor's plugins, each with its
+kind: a travel category, or "output". A travel plugin depends on another only of its own category, and a slice that is
+not a plugin, the core, on none, but for the pairs CORE_STILL_USES still lists. An output plugin may depend on the core
+and on any travel plugin, and nothing but `cityloom_editor` depends on one.
 
 A dependency for the tests is held as any other is, except
 a crate's on itself. No other crate may depend on an editor crate, but for its tests.
@@ -153,7 +155,7 @@ DEPENDS = {
     },
 }
 
-# The plugins, by slice names, each with its category, one to a line: guard_sources.rs holds them to what the code
+# The plugins, by slice names, each with its kind, one to a line: guard_sources.rs holds them to what the code
 # declares.
 PLUGINS = {
     "cycling": "cycling",
@@ -257,7 +259,11 @@ def editor_faults(crate, deps, dev_deps, depends = DEPENDS, editors = EDITOR_CRA
                 faults.append("{}: depends on {}, which DEPENDS does not list".format(crate, on_crate))
             if on not in plugins:
                 continue
-            if of in plugins:
+            if plugins[on] == "output":
+                faults.append("{}: depends on {}, an output plugin".format(crate, on_crate))
+            elif plugins.get(of) == "output":
+                continue
+            elif of in plugins:
                 if plugins[of] != plugins[on]:
                     faults.append("{}: depends on {}, a plugin of another category".format(crate, on_crate))
             elif on not in core_uses.get(of, []):

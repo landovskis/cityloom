@@ -25,7 +25,7 @@ pub use cityloom_standards::standards;
 pub use cityloom_street::street;
 pub use cityloom_sync::sync;
 
-use cityloom_plugin::{Category, Plugin};
+use cityloom_plugin::{Category, Plugin, PluginKind};
 use shared::{atlas, json, symbols};
 use wasm_bindgen::prelude::*;
 
@@ -361,16 +361,19 @@ pub(crate) fn map_page(path: &str, plugins: &[Plugin]) -> (Category, map::model:
     use map::model::tools::Tools;
     let rail = [Category::Streets, Category::Transit, Category::Cycling]
         .map(|category| {
-            let own = plugins.iter().find(|p| p.category == category && p.page.map.is_some());
-            shell::RailItem { category, file: own.map_or("map.html", |p| p.page.file) }
+            let own = plugins.iter().filter(|p| p.kind == PluginKind::Travel(category)).filter_map(|p| p.page).find(|page| page.map.is_some());
+            shell::RailItem { category, file: own.map_or("map.html", |page| page.file) }
         })
         .to_vec();
     let file = path.split(['?', '#']).next().and_then(|path| path.rsplit('/').next()).unwrap_or_default();
-    let own = plugins.iter().find(|p| p.page.file == file).and_then(|p| p.page.map.map(|map| (p.category, map)));
+    let own = plugins.iter().find(|p| p.page.is_some_and(|page| page.file == file)).and_then(|p| match (p.kind, p.page?.map) {
+        (PluginKind::Travel(category), Some(map)) => Some((category, map)),
+        _ => None,
+    });
     if let Some((category, map)) = own {
         return (category, Tools::only(map.goals, map.checks, map.title), rail);
     }
-    let taken = || plugins.iter().filter_map(|p| p.page.map);
+    let taken = || plugins.iter().filter_map(|p| p.page?.map);
     let goals: Vec<&str> = taken().flat_map(|map| map.goals).copied().collect();
     let checks: Vec<&str> = taken().flat_map(|map| map.checks).copied().collect();
     (Category::Streets, Tools::without(&goals, &checks), rail)
@@ -950,8 +953,8 @@ mod tests {
     #[test]
     fn a_plugin_of_another_category_is_heard_with_no_change_to_the_core() {
         let words = shared::i18n::Resources { en: "stand-in-hello = Hello\n", fr: "stand-in-hello = Bonjour\n" };
-        let page = Page { file: "stand-in.html", map: None };
-        let stand_in = Plugin { id: "stand-in", category: Category::Transit, words, page };
+        let page = Some(Page { file: "stand-in.html", map: None });
+        let stand_in = Plugin { id: "stand-in", kind: PluginKind::Travel(Category::Transit), words, page };
         let plugins: Vec<Plugin> = PLUGINS.iter().copied().chain([stand_in]).collect();
         let said = |locale| i18n_with(locale, &plugins).tr_now("stand-in-hello", &shared::i18n::Args::new());
         assert_eq!((said(Locale::En), said(Locale::FrCa)), ("Hello".into(), "Bonjour".into()));
@@ -959,22 +962,26 @@ mod tests {
 
     #[test]
     fn the_plugins_and_their_categories() {
-        let held: Vec<_> = PLUGINS.iter().map(|p| (p.id, p.category)).collect();
-        assert_eq!(held, [("street", Category::Streets), ("junction", Category::Streets), ("transit", Category::Transit), ("cycling", Category::Cycling)]);
+        let held: Vec<_> = PLUGINS.iter().map(|p| (p.id, p.kind)).collect();
+        let of = PluginKind::Travel;
+        assert_eq!(
+            held,
+            [("street", of(Category::Streets)), ("junction", of(Category::Streets)), ("transit", of(Category::Transit)), ("cycling", of(Category::Cycling))]
+        );
     }
 
     #[test]
     fn each_plugin_declares_its_page() {
-        let held: Vec<_> = PLUGINS.iter().map(|p| (p.id, p.page.file, p.page.map)).collect();
+        let held: Vec<_> = PLUGINS.iter().map(|p| (p.id, p.page.map(|page| page.file), p.page.and_then(|page| page.map))).collect();
         let transit = MapTools { goals: &["buses"], checks: &["transit", "routes", "route-stops"], title: "transit-page-title" };
         let cycling = MapTools { goals: &[], checks: &["cycling"], title: "cycling-page-title" };
         assert_eq!(
             held,
             [
-                ("street", "street.html", None),
-                ("junction", "intersection.html", None),
-                ("transit", "transit.html", Some(transit)),
-                ("cycling", "cycling.html", Some(cycling)),
+                ("street", Some("street.html"), None),
+                ("junction", Some("intersection.html"), None),
+                ("transit", Some("transit.html"), Some(transit)),
+                ("cycling", Some("cycling.html"), Some(cycling)),
             ]
         );
     }
