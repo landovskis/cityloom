@@ -32,7 +32,11 @@ pub mod present_view;
 #[cfg(not(any(test, feature = "testing")))]
 mod present_view;
 pub mod records;
+pub mod step;
+pub mod step_junction;
+pub mod step_street;
 pub mod store;
+pub mod talk;
 #[cfg(any(test, feature = "testing"))]
 pub mod text;
 #[cfg(not(any(test, feature = "testing")))]

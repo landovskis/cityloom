@@ -3,37 +3,32 @@
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 use std::sync::Arc;
 
-use cityloom_report::Figure;
 use leptos::prelude::*;
 
 use crate::city::model::{City, CityView};
 use crate::city::projection::Projection;
-use crate::junction::figure;
 use crate::presentation::keys::Go;
-use crate::presentation::model::{Place, Presentation, Shown, shown};
+use crate::presentation::model::Shown;
 use crate::presentation::offline::Readiness;
 use crate::presentation::offline_vm::OfflineVm;
+use crate::presentation::step::StepKinds;
+pub use crate::presentation::step::{Figures, Picture};
+#[cfg(any(test, feature = "testing"))]
+pub use crate::presentation::step_street::Seen;
 use crate::presentation::store::PresentationStore;
+use crate::presentation::talk::Talk;
 use crate::shared::area::Area;
 use crate::shared::i18n::{Args, I18n, Locale, detect};
 use crate::shared::ports::{CityDrawn, CityMaps, MapData, MapEvent, Mapper, PIECES_MIN_ZOOM, Photo, Ports};
-use crate::shared::project_id::{FIRST, photo_key};
-use crate::shared::said::{self, Arg, Said};
-use crate::shared::units::Units;
-use crate::street::drawing;
-use crate::street::model::{Editor, View};
+use crate::shared::said::{Arg, Said};
 
 /// The zoom a street step's canvases are framed at: from where the streets are drawn as their pieces, and no closer
 /// than shows the street among its neighbours.
 pub const STEP_MIN_ZOOM: f64 = PIECES_MIN_ZOOM as f64;
 pub const STEP_MAX_ZOOM: f64 = 19.0;
-
-/// The box a step's figures are fitted into, each the same; the page scales the picture to its place.
-const FIGURE_W: f32 = 800.0;
-const FIGURE_H: f32 = 600.0;
 
 /// The room left round a street's box on its canvas, in pixels.
 pub const FRAME_PAD: f64 = 24.0;
@@ -50,91 +45,6 @@ pub struct StepDrawing {
     pub frame: [f64; 4],
     /// What a screen reader is told each map draws, Before and After, where the street opens.
     pub alts: Option<[String; 2]>,
-}
-
-/// One of a step's 2.5D figures, and what a screen reader is told it shows.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Picture {
-    pub figure: Figure,
-    pub alt: String,
-}
-
-/// A step's two 2.5D figures: a junction's, or a street's where no map can be drawn.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Figures {
-    pub before: Picture,
-    pub after: Picture,
-}
-
-#[cfg(any(test, feature = "testing"))]
-pub use seen::Seen;
-#[cfg(not(any(test, feature = "testing")))]
-use seen::Seen;
-
-/// Private in the shipped build: a test above this slice makes a `Seen` of its own.
-mod seen {
-    use crate::shared::catalogue::{KINDS, Side};
-    use crate::shared::said::{Arg, Said};
-    use crate::street::model::{CalmingKind, CalmingKindExt, Editor};
-
-    /// What a street's map draws, as far as words tell two designs apart: each stretch's pieces in order and the raised
-    /// elements along the street.
-    #[derive(PartialEq)]
-    pub struct Seen {
-        /// The stretch's name where the street has more than one, and its pieces.
-        pub stretches: Vec<(Option<Said>, Vec<SeenPiece>)>,
-        /// Where each raised element starts and ends, what it is and the side a chicane starts on.
-        pub raised: Vec<(i32, i32, CalmingKind, Option<Side>)>,
-    }
-
-    #[derive(PartialEq)]
-    pub struct SeenPiece {
-        kind: usize,
-        width_mm: i32,
-        /// Not said, but two pieces that differ by these are not the same.
-        direction: Option<&'static str>,
-        tram: bool,
-    }
-
-    impl Seen {
-        pub(super) fn of(mut editor: Editor) -> Seen {
-            let whole = editor.view();
-            let several = whole.zones.zones.len() > 1;
-            let mut stretches = Vec::new();
-            for zone in 0..whole.zones.zones.len().max(1) {
-                // a stretch past the loaded end of the street cannot be chosen, and is not drawn
-                if several && !editor.select_zone(zone) {
-                    continue;
-                }
-                let view = editor.view();
-                let pieces = view.segments.iter().map(|s| SeenPiece { kind: s.kind, width_mm: s.width_mm, direction: s.direction, tram: s.tram }).collect();
-                stretches.push((several.then(|| view.zones.zones[zone].label.clone()), pieces));
-            }
-            let raised = whole.calming.iter().map(|c| (c.from_mm, c.length_mm, c.kind, c.first)).collect();
-            Seen { stretches, raised }
-        }
-
-        /// "{ name }, seen from above: { pieces }." A list is put together from `say`'s words, two at a time.
-        pub fn said(&self, name: &Said, say: impl Fn(&Said) -> String) -> Said {
-            let joined = |key, items: Vec<String>| {
-                items.into_iter().reduce(|first, next| say(&Said::new(key).with("first", Arg::Text(first)).with("next", Arg::Text(next)))).unwrap_or_default()
-            };
-            let stretch = |(label, pieces): &(Option<Said>, Vec<SeenPiece>)| {
-                let piece = |p: &SeenPiece| {
-                    say(&Said::new("presentation-map-piece").with("kind", Arg::KindLower(KINDS[p.kind].id)).with("width", Arg::Length(p.width_mm)))
-                };
-                let pieces = joined("presentation-map-list", pieces.iter().map(piece).collect());
-                match label {
-                    Some(label) => say(&Said::new("presentation-map-stretch").with("stretch", Arg::Text(say(label))).with("pieces", Arg::Text(pieces))),
-                    None => pieces,
-                }
-            };
-            let stretches = joined("presentation-map-stretches", self.stretches.iter().map(stretch).collect());
-            let raised = self.raised.iter().map(|(.., kind, _)| say(&Said::new("presentation-map-raised").with("kind", Arg::MsgLower(kind.name_key()))));
-            let pieces = joined("presentation-map-list", (!stretches.is_empty()).then_some(stretches).into_iter().chain(raised).collect());
-            Said::new("presentation-map-alt").with("name", Arg::Text(say(name))).with("pieces", Arg::Text(pieces))
-        }
-    }
 }
 
 /// The city drawn in plan exactly as the map page draws it, which is where the present page's maps come from.
@@ -154,13 +64,15 @@ pub struct Surroundings {
     /// The project's area, whose tiles are kept to run offline.
     pub area: Area,
     pub plan: Rc<dyn PlanMap>,
+    /// The kinds of place a step may show.
+    pub kinds: StepKinds,
 }
 
 /// The Before and After of the step that is up, where it is a place.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Drawing {
-    Street(StepDrawing),
-    Junction(Rc<Figures>),
+    Plan(StepDrawing),
+    Figures(Rc<Figures>),
 }
 
 impl StepDrawing {
@@ -204,26 +116,17 @@ struct Canvas {
 
 pub struct PresentVm {
     ports: Ports,
-    /// The words of the document's language, which is not necessarily the page's.
-    i18n: Rc<I18n>,
-    city: City,
-    region: usize,
+    /// What is said and shown; this adds how it is stepped through.
+    talk: Rc<Talk>,
     projection: Projection,
     context: Vec<Vec<[f64; 2]>>,
     back: String,
     plan: Rc<dyn PlanMap>,
-    presentation: Presentation,
-    screens: Vec<Shown>,
-    /// The key that says why the kept presentation is not the one shown, where it cannot be read.
-    unreadable: Option<&'static str>,
     /// The city's overlays as it is and as After, made when the first street step is drawn or the canvases come.
     drawn: OnceCell<CityDrawn>,
-    /// The photos found on this device, by id.
-    photos: RefCell<HashMap<String, Arc<Photo>>>,
-    photos_read: ArcRwSignal<u32>,
     /// What each step draws, made once: the city is read once, so it does not change.
     drawings: RefCell<HashMap<usize, Option<Rc<Drawing>>>>,
-    /// The same for the figures of a street step, which only a page with no map asks for.
+    /// The same for the figures of a step shown in plan, which only a page with no map asks for.
     flat: RefCell<HashMap<usize, Option<Rc<Figures>>>>,
     /// Before and After, once the page has made them.
     canvases: RefCell<Option<Rc<[Canvas; 2]>>>,
@@ -262,30 +165,18 @@ impl PresentVm {
         context: Option<Vec<Vec<[f64; 2]>>>,
         surroundings: Surroundings,
     ) -> Rc<PresentVm> {
-        let Surroundings { back, area, plan } = surroundings;
-        let store = PresentationStore::new(ports.storage.clone());
-        let unreadable =
-            if store.is_future() { Some("presentation-newer-unpresentable") } else { store.is_damaged().then_some("presentation-damaged-read-only") };
-        let presentation = store.load();
-        let resolve = |key: &str| city.street_uid(key).map(Place::Street).or_else(|| city.junction_uid(key).map(Place::Junction));
-        let (screens, _) = shown(&presentation, &resolve);
+        let Surroundings { back, area, plan, kinds } = surroundings;
         let offline = OfflineVm::new(ports.clone(), i18n.clone(), area);
+        let talk = Talk::new(ports.clone(), i18n, city, region, kinds);
         let vm = Rc::new(PresentVm {
             offline,
             ports,
-            i18n,
-            city,
-            region,
+            talk,
             projection,
             context: context.unwrap_or_default(),
             back,
             plan,
-            presentation,
-            screens,
-            unreadable,
             drawn: OnceCell::new(),
-            photos: RefCell::default(),
-            photos_read: ArcRwSignal::new(0),
             drawings: RefCell::default(),
             flat: RefCell::default(),
             canvases: RefCell::default(),
@@ -294,54 +185,34 @@ impl PresentVm {
             started: ArcRwSignal::new(false),
             held: ArcRwSignal::new(false),
         });
-        vm.read_photos(Rc::downgrade(&vm));
         // the page that runs offline is the one that registers the worker, and says at once how it stands
         vm.offline.register();
         vm.offline.check();
         vm
     }
 
-    /// Asks once for every photo the steps name. The store may answer late; one not on this device is not answered.
-    fn read_photos(&self, me: Weak<PresentVm>) {
-        let project = self.ports.storage.project().unwrap_or_else(|| FIRST.to_string());
-        let wanted: HashMap<String, String> =
-            self.presentation.steps.iter().flat_map(|step| &step.photos).map(|id| (photo_key(&project, id), id.clone())).collect();
-        if wanted.is_empty() {
-            return;
-        }
-        self.ports.photos.get_many(
-            wanted.keys().cloned().collect(),
-            Box::new(move |found| {
-                let Some(vm) = me.upgrade() else { return };
-                let found = found.into_iter().filter_map(|(key, photo)| Some((wanted.get(&key)?.clone(), Arc::new(photo))));
-                vm.photos.borrow_mut().extend(found);
-                vm.photos_read.update(|n| *n = n.wrapping_add(1));
-            }),
-        );
-    }
-
     pub fn i18n(&self) -> Rc<I18n> {
-        self.i18n.clone()
+        self.talk.i18n()
     }
 
     /// The words of `key` in the presentation's language, which does not change while the page is open.
     pub fn word(&self, key: &'static str) -> String {
-        self.i18n.tr_now(key, &Args::new())
+        self.talk.word(key)
     }
 
     /// What `said` says in the presentation's language.
     pub fn say(&self, said: &Said) -> String {
-        said::say_now(&self.i18n, Units::default(), said)
+        self.talk.say(said)
     }
 
     /// Why there is nothing of the person's to show: the presentation kept is damaged, or a newer version's.
     pub fn unreadable(&self) -> Option<&'static str> {
-        self.unreadable
+        self.talk.unreadable()
     }
 
     /// Whether the presentation has places and none of them can be shown: all gone, or the city's roads are not here.
     pub fn places_missing(&self) -> bool {
-        !self.presentation.steps.is_empty() && !self.screens.iter().any(|screen| matches!(screen, Shown::Place { .. }))
+        self.talk.places_missing()
     }
 
     /// The step that is up, from 0 (the title); tracked.
@@ -351,12 +222,12 @@ impl PresentVm {
 
     /// How many steps there are: the title, the places that are still in the city, and the closing.
     pub fn count(&self) -> usize {
-        self.screens.len()
+        self.talk.screens().len()
     }
 
     /// Tracked.
     pub fn shown(&self) -> Shown {
-        self.screens[self.at()]
+        self.talk.screens()[self.at()]
     }
 
     /// "3 / 7"; tracked.
@@ -366,78 +237,23 @@ impl PresentVm {
 
     /// The title of the step that is up; tracked.
     pub fn heading(&self) -> String {
-        self.title_of(self.shown())
-    }
-
-    fn title_of(&self, screen: Shown) -> String {
-        let word = |key| self.word(key);
-        let or = |own: &str, other: &dyn Fn() -> String| if own.is_empty() { other() } else { own.to_string() };
-        match screen {
-            Shown::Title => or(&self.presentation.title, &|| word("presentation-heading")),
-            Shown::Closing => word("presentation-closing-heading"),
-            Shown::Place { index, .. } => {
-                let step = &self.presentation.steps[index];
-                or(&step.title, &|| {
-                    // a step is shown only where the city has its place
-                    let name = self.city.place_name(&step.place);
-                    name.map(|name| self.say(&name)).unwrap_or_default()
-                })
-            }
-        }
+        self.talk.title_of(self.shown())
     }
 
     /// What the step says under its title: who presents, the place's line or the closing ask; tracked.
     pub fn line(&self) -> String {
-        match self.shown() {
-            Shown::Title => self.presentation.presenter.clone(),
-            Shown::Closing => self.presentation.closing.clone(),
-            Shown::Place { index, .. } => self.presentation.steps[index].line.clone(),
-        }
+        self.talk.line_of(self.shown())
     }
 
     /// The photos of the step that are on this device, in the step's order, each with its description; tracked.
     pub fn photos(&self) -> Vec<Arc<Photo>> {
-        self.photos_read.track();
-        let Shown::Place { index, .. } = self.shown() else { return Vec::new() };
-        let photos = self.photos.borrow();
-        self.presentation.steps[index].photos.iter().filter_map(|id| photos.get(id).cloned()).collect()
+        self.talk.photos_of(self.shown())
     }
 
     /// What the After side is called: "After" and the scenario chosen, or the design as it is now where none is or the
     /// place that is up does not have it; tracked.
     pub fn after_label(&self) -> Said {
-        let name = match self.shown() {
-            Shown::Place { uid, .. } => self.scenario_at(uid),
-            Shown::Title | Shown::Closing => self.scenario(),
-        };
-        match name {
-            Some(name) => Said::new("presentation-after-name").with("name", Arg::Text(name)),
-            None => Said::new("presentation-after-now"),
-        }
-    }
-
-    /// The scenario chosen as After, in the city's spelling where the city has it.
-    fn scenario(&self) -> Option<String> {
-        let chosen = self.presentation.after.as_ref()?;
-        let spelled = self.city.scenario_names().into_iter().find(|name| name.to_lowercase() == chosen.to_lowercase());
-        Some(spelled.unwrap_or_else(|| chosen.clone()))
-    }
-
-    /// The scenario that `place`'s After is drawn with: none where it has no scenario by the chosen name, or, for a
-    /// junction, one whose design cannot be drawn.
-    fn scenario_at(&self, place: Place) -> Option<String> {
-        let name = self.scenario()?;
-        let has = match place {
-            Place::Street(uid) => self.city.street_key(uid).is_some_and(|key| self.city.has_scenario(&key, &name)),
-            Place::Junction(uid) => self.junction_scenario(uid).is_some(),
-        };
-        has.then_some(name)
-    }
-
-    /// The junction's scenario of the chosen name, where it has one whose design can be drawn.
-    fn junction_scenario(&self, uid: u32) -> Option<u32> {
-        let id = self.city.junction_scenario_named(uid, &self.scenario()?)?;
-        self.city.junction_editor_in(uid, self.region, Some(id)).map(|_| id)
+        self.talk.after_label_of(self.shown())
     }
 
     /// Whether the presentation was started with a press; tracked.
@@ -476,7 +292,7 @@ impl PresentVm {
         self.move_to(0);
         self.started.set(false);
         self.held.set(true);
-        self.ports.announcer.say(&self.i18n.tr_now("presentation-leave-offline", &Args::new()));
+        self.ports.announcer.say(&self.talk.i18n().tr_now("presentation-leave-offline", &Args::new()));
     }
 
     /// Whether leaving was asked for and the page stayed; tracked.
@@ -488,7 +304,7 @@ impl PresentVm {
         let to = to.min(self.count() - 1);
         if to != self.at.get_untracked() {
             self.at.set(to);
-            self.ports.announcer.say(&self.title_of(self.screens[to]));
+            self.ports.announcer.say(&self.talk.title_of(self.talk.screens()[to]));
             self.fit_canvases();
         }
     }
@@ -503,7 +319,7 @@ impl PresentVm {
         if let Some(made) = self.drawings.borrow().get(&at) {
             return made.clone();
         }
-        let made = self.make_drawing(self.screens[at]).map(Rc::new);
+        let made = self.make_drawing(self.talk.screens()[at]).map(Rc::new);
         self.drawings.borrow_mut().insert(at, made.clone());
         made
     }
@@ -514,11 +330,13 @@ impl PresentVm {
         self.drawings.borrow_mut().insert(step, None);
     }
 
-    /// The 2.5D figures of the street that is up, for a page that can draw no map; none on another step. Tracked.
-    pub fn street_figures(&self) -> Option<Rc<Figures>> {
+    /// The 2.5D figures of the step that is up and shown in plan, for a page that can draw no map; none on another
+    /// step. Tracked.
+    pub fn flat_figures(&self) -> Option<Rc<Figures>> {
         let at = self.at();
-        let Shown::Place { uid: Place::Street(uid), .. } = self.screens[at] else { return None };
-        self.flat.borrow_mut().entry(at).or_insert_with(|| self.make_street_figures(uid).map(Rc::new)).clone()
+        let screen = self.talk.screens()[at];
+        self.talk.plan_box(screen)?;
+        self.flat.borrow_mut().entry(at).or_insert_with(|| self.talk.figures(screen).map(Rc::new)).clone()
     }
 
     /// What both canvases draw on every street step.
@@ -528,8 +346,9 @@ impl PresentVm {
 
     fn drawn(&self) -> &CityDrawn {
         self.drawn.get_or_init(|| {
-            let before = self.city.view(self.region);
-            let after = self.city.view_after(self.region, self.presentation.after.as_deref());
+            let (city, region) = (self.talk.city(), self.talk.region());
+            let before = city.view(region);
+            let after = city.view_after(region, self.talk.after());
             self.plan.draw(&before, &after, &self.projection, &self.context)
         })
     }
@@ -563,10 +382,7 @@ impl PresentVm {
     /// Sends both canvases the city's streets, once: they are the same on every step. A presentation that shows no
     /// street sends nothing.
     fn send_city(&self, canvases: &[Canvas; 2]) {
-        let Some(frame) = self.screens.iter().find_map(|screen| match screen {
-            Shown::Place { uid: Place::Street(uid), .. } => self.frame_of(*uid),
-            _ => None,
-        }) else {
+        let Some(frame) = self.talk.screens().iter().find_map(|&screen| self.frame_of(&self.talk.plan_box(screen)?)) else {
             return;
         };
         // the lines' widths on the ground are a matter of the latitude, which the places of one city share
@@ -581,15 +397,14 @@ impl PresentVm {
     fn fit_canvases(&self) {
         let Some(canvases) = self.canvases() else { return };
         let Some(drawing) = self.drawing_at(self.at.get_untracked()) else { return };
-        let Drawing::Street(street) = &*drawing else { return };
+        let Drawing::Plan(street) = &*drawing else { return };
         for canvas in canvases.iter() {
             self.fit(canvas, street);
         }
     }
 
-    fn frame_of(&self, uid: u32) -> Option<[f64; 4]> {
-        let id = format!("s-{uid}");
-        self.drawn().boxes.iter().find(|(place, _)| *place == id).map(|(_, frame)| *frame)
+    fn frame_of(&self, id: &str) -> Option<[f64; 4]> {
+        self.drawn().boxes.iter().find(|(place, _)| place == id).map(|(_, frame)| *frame)
     }
 
     fn fit(&self, canvas: &Canvas, street: &StepDrawing) {
@@ -613,7 +428,7 @@ impl PresentVm {
                 if (canvas.port.size)() == canvas.fitted.get() {
                     return;
                 }
-                if let Some(Drawing::Street(street)) = self.drawing_at(self.at.get_untracked()).as_deref() {
+                if let Some(Drawing::Plan(street)) = self.drawing_at(self.at.get_untracked()).as_deref() {
                     self.fit(canvas, street);
                 }
             }
@@ -622,51 +437,9 @@ impl PresentVm {
     }
 
     fn make_drawing(&self, screen: Shown) -> Option<Drawing> {
-        match screen {
-            Shown::Place { uid: Place::Street(uid), .. } => self.street_drawing(uid).map(Drawing::Street),
-            Shown::Place { uid: Place::Junction(uid), .. } => self.junction_drawing(uid).map(Rc::new).map(Drawing::Junction),
-            Shown::Title | Shown::Closing => None,
+        match self.talk.plan_box(screen) {
+            Some(id) => Some(Drawing::Plan(StepDrawing { frame: self.frame_of(&id)?, alts: self.talk.alts(screen) })),
+            None => self.talk.figures(screen).map(Rc::new).map(Drawing::Figures),
         }
-    }
-
-    fn street_drawing(&self, uid: u32) -> Option<StepDrawing> {
-        let frame = self.frame_of(uid)?;
-        Some(StepDrawing { frame, alts: self.map_words(uid) })
-    }
-
-    /// The street's editors as it is today and with the chosen scenario, where it has it.
-    fn street_editors(&self, uid: u32) -> Option<(Editor, Editor)> {
-        let before = self.city.street_editor_today(uid, self.region)?;
-        let scenario = self.scenario().and_then(|name| self.city.street_scenario_named(uid, &name));
-        Some((before, self.city.street_editor_in(uid, self.region, scenario)?))
-    }
-
-    /// What a screen reader is told each of a street's maps draws: the pieces in order, seen from above. Where After
-    /// draws the same as Before it says that instead.
-    fn map_words(&self, uid: u32) -> Option<[String; 2]> {
-        let (before, after) = self.street_editors(uid)?;
-        let name = before.view().name;
-        let (before, after) = (Seen::of(before), Seen::of(after));
-        let words = |seen: &Seen| self.say(&seen.said(&name, |said| self.say(said)));
-        let after_words = if after == before { self.word("presentation-map-same") } else { words(&after) };
-        Some([words(&before), after_words])
-    }
-
-    /// The street's two designs as the report draws them.
-    fn make_street_figures(&self, uid: u32) -> Option<Figures> {
-        let (before, after) = self.street_editors(uid)?;
-        let (before, after) = (before.view(), after.view());
-        let (before_figure, after_figure) = drawing::figures(&before, &after, &self.i18n, FIGURE_W, FIGURE_H);
-        let alt = |v: &View| drawing::alt(v, &self.i18n, Units::default());
-        Some(Figures { before: Picture { figure: before_figure, alt: alt(&before) }, after: Picture { figure: after_figure, alt: alt(&after) } })
-    }
-
-    fn junction_drawing(&self, uid: u32) -> Option<Figures> {
-        let before = self.city.junction_editor_today(uid, self.region)?.view();
-        let after = self.city.junction_editor_in(uid, self.region, self.junction_scenario(uid))?.view();
-        // the present page has no choice of units: metres, as a page starts
-        let (before_figure, after_figure) = figure::figures(&before, &after, &self.i18n, Units::default(), FIGURE_W, FIGURE_H);
-        let picture = |figure, view| Picture { figure, alt: figure::alt(view, &self.i18n) };
-        Some(Figures { before: picture(before_figure, &before), after: picture(after_figure, &after) })
     }
 }

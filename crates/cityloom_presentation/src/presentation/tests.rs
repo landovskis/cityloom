@@ -91,8 +91,8 @@ fn more_than_five_places_warns() {
 
 fn resolve(key: &str) -> Option<Place> {
     match key {
-        "w1~a~b" => Some(Place::Street(1)),
-        "n7" => Some(Place::Junction(7)),
+        "w1~a~b" => Some(Place { kind: 0, uid: 1 }),
+        "n7" => Some(Place { kind: 1, uid: 7 }),
         _ => None,
     }
 }
@@ -101,7 +101,10 @@ fn resolve(key: &str) -> Option<Place> {
 fn shown_skips_places_that_are_gone() {
     let p = with_places(&["w1~a~b", "n9", "n7"]);
     let (shown, dropped) = shown(&p, &resolve);
-    assert_eq!(shown, [Shown::Title, Shown::Place { index: 0, uid: Place::Street(1) }, Shown::Place { index: 2, uid: Place::Junction(7) }, Shown::Closing]);
+    assert_eq!(
+        shown,
+        [Shown::Title, Shown::Place { index: 0, uid: Place { kind: 0, uid: 1 } }, Shown::Place { index: 2, uid: Place { kind: 1, uid: 7 } }, Shown::Closing]
+    );
     assert_eq!(dropped, [1]);
 }
 

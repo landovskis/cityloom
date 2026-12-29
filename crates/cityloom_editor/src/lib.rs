@@ -750,7 +750,8 @@ pub fn mount_present() -> Option<PresentPage> {
     let projection =
         city::projection::for_store(&store, city.view(region).origin_m).unwrap_or_else(|| city::projection::Projection::new(store.area().bounds(), [0.0, 0.0]));
     let back = shared::project_id::link_for("map.html", &*ports.storage);
-    let surroundings = presentation::present::Surroundings { back, area: store.area().clone(), plan: std::rc::Rc::new(Plan(map::MapPlan)) };
+    let surroundings =
+        presentation::present::Surroundings { back, area: store.area().clone(), plan: std::rc::Rc::new(Plan(map::MapPlan)), kinds: step_kinds() };
     let vm = presentation::present::PresentVm::new(ports, i18n_for(locale), city, region, projection, store.context(), surroundings);
     presentation::mount_present(vm.clone());
     Some(PresentPage(vm))
@@ -892,6 +893,14 @@ use presentation::document::PresentationDocument;
 
 fn presentation_document() -> project::model::Document {
     std::rc::Rc::new(PresentationDocument)
+}
+
+/// The kinds of place a presentation walks through, in the order a place's key is asked of them.
+fn step_kinds() -> presentation::step::StepKinds {
+    std::rc::Rc::new([
+        Box::new(presentation::step_street::StreetStep) as Box<dyn presentation::step::StepKind>,
+        Box::new(presentation::step_junction::JunctionStep),
+    ])
 }
 
 /// The map's drawing of the city, as the present page's maps.
