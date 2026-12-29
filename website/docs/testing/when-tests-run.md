@@ -34,8 +34,10 @@ Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from 
   it makes a database for the integration tier and removes it afterwards, which needs Docker. One spec alone is
   `just e2e tests/<name>.spec.ts`.
 
-The jobs are Format, Unit tests, Wasm type-check, Browser tests
-and Version bump, and `CI`, which gathers them.
+The jobs are Format, Unit tests, Integration tests, Wasm type-check, Browser tests
+and Version bump, and `CI`, which gathers them. Integration tests are the Rust tests that take a Postgres (tagged
+`resources:postgres:1` in their `BUILD.bazel`); Unit tests are the others, with no database. The job runs only when a
+crate to be tested has such a test.
 
 Unit tests and the wasm check build with [Bazel](https://bazel.build), by the commands of
 `scripts/ci/bazel.sh`. Bazel builds only what its cache holds no result for. Presubmit builds and tests only the crates whose

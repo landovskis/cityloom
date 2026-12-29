@@ -40,8 +40,9 @@ demande de fusion :
   le niveau d’intégration et la supprime ensuite, ce qui demande Docker. Pour une seule spécification :
   `just e2e tests/<nom>.spec.ts`.
 
-Les tâches sont Format, Unit tests, Wasm type-check, Browser tests
-et Version bump, et `CI`, qui les rassemble.
+Les tâches sont Format, Unit tests, Integration tests, Wasm type-check, Browser tests
+et Version bump, et `CI`, qui les rassemble. Integration tests sont les tests Rust qui utilisent un Postgres (marqués `resources:postgres:1` dans leur
+`BUILD.bazel`); Unit tests sont les autres, sans base de données. La tâche ne s’exécute que si une caisse à tester en a.
 
 Unit tests et la vérification wasm se construisent avec
 [Bazel](https://bazel.build), par les commandes de `scripts/ci/bazel.sh`. Bazel ne construit que ce dont sa cache n’a aucun résultat. La prévérification
