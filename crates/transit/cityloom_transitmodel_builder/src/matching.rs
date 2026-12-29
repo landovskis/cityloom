@@ -11,10 +11,8 @@ use std::sync::Arc;
 use cityloom_streetsmodel::catalogue::Side;
 use cityloom_streetsmodel::{Frame, Network, NodeId, RoadId, street};
 
+pub use cityloom_transitmodel::MATCH_THRESHOLD_M;
 use cityloom_transitmodel::{MIN_HEADING_M, SAME_CROSSING_M, STREET_STOP_M, ServicePattern, Stop};
-
-/// A stop or a shape point farther than this from every road is left unmatched.
-pub const MATCH_THRESHOLD_M: f64 = 30.0;
 
 /// How far apart, at most, the points of a shape are matched: a straight run of a shape may give only its two ends.
 const SAMPLE_M: f64 = 10.0;

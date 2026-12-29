@@ -129,9 +129,9 @@ fn open_street_with_store(ports: shared::ports::Ports, edge: u32) -> Option<(str
     let found = (edge != 0).then(|| store.open()).and_then(|city| {
         let editor = city.street_editor(edge, store.region())?;
         let ends = street::StreetEnds { ends: city.street_ends(edge), neighbours: city.street_neighbours(edge) };
-        Some((editor, ends))
+        Some((editor, ends, city))
     });
-    let Some((editor, ends)) = found else {
+    let Some((editor, ends, city)) = found else {
         ports.navigator.replace(&shared::project_id::link_for("map.html", &*ports.storage));
         return None;
     };
@@ -141,10 +141,24 @@ fn open_street_with_store(ports: shared::ports::Ports, edge: u32) -> Option<(str
     let areas = restriction::on_street::HeldAreas::holding(&ports, &store, edge);
     let binding = city::binding::CityBinding::street(store.clone(), edge);
     let transit = transit::PlaceOnCity::street(&store, edge);
-    transit_facts(ports.clone(), i18n.clone(), store.area().clone(), transit.taker());
-    let vm = street::StreetVm::with_transit(ports, i18n, editor, Some(std::rc::Rc::new(binding)), std::rc::Rc::new(areas), std::rc::Rc::new(transit));
+    let claimed = transit.taker();
+    let vm = street::StreetVm::with_transit(
+        ports.clone(),
+        i18n.clone(),
+        editor,
+        Some(std::rc::Rc::new(binding)),
+        std::rc::Rc::new(areas),
+        std::rc::Rc::new(transit),
+    );
     vm.watch_sync();
-    Some((street::Sheet::new(vm, ends, shell::tray::chosen_tab(), shell), store))
+    let sheet = street::Sheet::new(vm, ends, shell::tray::chosen_tab(), shell);
+    // One view-model of the facts for the claims and the page's section, so the server is asked once.
+    let (listed, road, frame) = (sheet.transit_taker(), road_of_street(&store, edge), store.area().bounds().frame());
+    transit_facts(ports, i18n, store.area().clone(), move |facts| {
+        claimed(facts);
+        listed(std::rc::Rc::new(TransitOnStreet { facts, edge, road, city, frame }));
+    });
+    Some((sheet, store))
 }
 
 /// The street half of the comparison page: the designs of street `edge` of the city of the page's project, read-only.
@@ -491,6 +505,105 @@ impl map::MapTransit for TransitOnMap {
         *self.routes.borrow_mut() = Some((revision, routes.clone()));
         routes
     }
+}
+
+/// The road of the network kept for `store`'s area that street `edge` of its city was made of.
+fn road_of_street(store: &city::store::CityStore, edge: u32) -> Option<cityloom_streetsmodel::Road> {
+    let network = store.network()?;
+    let id = city::ids::place_ids(&network).road(edge)?;
+    network.roads.into_iter().find(|road| road.edge.id == id)
+}
+
+/// The transit facts as the street page reaches them: what is said of its road, with each stop placed along the street.
+struct TransitOnStreet {
+    facts: transit::TransitVm,
+    /// The street's number, and the city and frame that place a stop along it.
+    edge: u32,
+    city: city::model::City,
+    frame: cityloom_streetsmodel::Frame,
+    /// None where the network kept for the area has no road for the street: nothing is then said of it.
+    road: Option<cityloom_streetsmodel::Road>,
+}
+
+impl street::StreetTransitSource for TransitOnStreet {
+    fn timetable(&self) -> Option<bool> {
+        self.facts.known().then(|| self.facts.timetable())
+    }
+
+    fn street(&self) -> Option<street::model::TransitStreet> {
+        if !self.facts.known() {
+            return None;
+        }
+        let found = self.road.as_ref().and_then(|road| Some((road, self.facts.street(road.edge.id)?)));
+        let Some((road, found)) = found else {
+            return Some(street::model::TransitStreet { routes: Vec::new(), travel: Vec::new(), stops: Vec::new() });
+        };
+        let travel =
+            found.travel.iter().map(|t| street::model::TransitTravel { forward: t.forward, seconds: t.seconds, fetched: t.source.date.clone() }).collect();
+        Some(street::model::TransitStreet { routes: listed_routes(&found), travel, stops: self.stops(road, &found) })
+    }
+}
+
+impl TransitOnStreet {
+    /// The stops of `found` that are on `road`, or past an end of it (a cut street's piece is given those of the whole),
+    /// each measured from the street's first end, which is the road's.
+    fn stops(&self, road: &cityloom_streetsmodel::Road, found: &transit::model::StreetTransit) -> Vec<street::model::TransitStop> {
+        found
+            .stops
+            .iter()
+            .filter_map(|stop| {
+                let [x_m, y_m] = self.frame.local(stop.lon, stop.lat);
+                if !transit::model::past_an_end(road, (x_m, y_m)) && transit::model::off_the_road(road, (x_m, y_m)) {
+                    return None;
+                }
+                // a route's id is its feed's own
+                let of_feed = || found.routes.iter().filter(|r| r.source.as_ref().is_some_and(|source| source.feed == stop.source.feed));
+                let serving: Vec<_> = stop.routes.iter().filter_map(|id| of_feed().find(|r| r.id == *id)).collect();
+                let agency = serving.first().copied().or_else(|| of_feed().next()).map(|r| r.agency.clone()).unwrap_or_default();
+                let mut named = std::collections::BTreeSet::new();
+                let routes = serving.iter().map(|r| number(r)).filter(|n| named.insert(*n)).map(str::to_owned).collect();
+                Some(street::model::TransitStop {
+                    id: stop.id.clone(),
+                    name: stop.name.clone(),
+                    forward: stop.forward,
+                    from_a_mm: self.city.along_street_mm(self.edge, x_m, y_m)?,
+                    routes,
+                    agency,
+                    fetched: stop.source.date.clone(),
+                })
+            })
+            .collect()
+    }
+}
+
+/// What riders know a route by: its number, or its name where it has none.
+fn number(route: &transit::model::StreetRoute) -> &str {
+    if route.reference.is_empty() { &route.name } else { &route.reference }
+}
+
+/// The routes of a road as the street page lists them, a table for each direction. OpenStreetMap commonly maps a relation
+/// for each direction or variant of a route, so of those that would read the same in one table, one is kept.
+fn listed_routes(found: &transit::model::StreetTransit) -> Vec<street::model::TransitRoute> {
+    let openstreetmap = found.provider == transit::model::Provider::OpenStreetMap;
+    let mut listed = std::collections::BTreeSet::new();
+    found
+        .routes
+        .iter()
+        .filter_map(|route| {
+            let mut first = |way: bool| !openstreetmap || listed.insert((number(route), route.agency.as_str(), way));
+            let (forward, backward) = (route.forward && first(true), route.backward && first(false));
+            (forward || backward).then(|| street::model::TransitRoute {
+                id: route.id.clone(),
+                reference: route.reference.clone(),
+                name: route.name.clone(),
+                agency: route.agency.clone(),
+                fetched: route.source.as_ref().map(|source| source.date.clone()),
+                forward,
+                backward,
+                buses_per_hour: route.buses_per_hour,
+            })
+        })
+        .collect()
 }
 
 /// What the route checks read of one road's facts.
@@ -1343,6 +1456,124 @@ mod tests {
         let t = testville_in_p1("/street.html?street=1&project=p1");
         let (_, store) = open_street_with_store(t.ports.clone(), 1).expect("street 1, in p1");
         assert_eq!(store.area().name, "Testville");
+        sync::hub::reset();
+    }
+
+    /// The page of street 1 of `testville_in_p1`'s roads (way 1, 100 m east from its first node), and what answers it.
+    struct StreetPage {
+        t: shared::ports::TestPorts,
+        sheet: street::Sheet,
+        frame: cityloom_streetsmodel::Frame,
+    }
+
+    impl StreetPage {
+        fn open() -> StreetPage {
+            let mut t = testville_in_p1("/street.html?street=1&project=p1");
+            let fetcher = std::rc::Rc::new(shared::ports::FakeFetcher::default());
+            t.ports.fetcher = fetcher.clone();
+            let (sheet, store) = open_street_with_store(t.ports.clone(), 1).expect("street 1, in p1");
+            let area = store.area().clone();
+            fetcher.answer(Ok(shared::tiles::testing::covering(area.lat, area.lon, None, "A road").0));
+            StreetPage { t, sheet, frame: area.bounds().frame() }
+        }
+
+        /// The server answers with `street`'s facts on way 1, from the feed of `sources`.
+        fn answer(&mut self, sources: serde_json::Value, mut street: serde_json::Value) {
+            street["ways"] = serde_json::json!([1]);
+            street["line"] = serde_json::json!([self.frame.lon_lat(0.0, 0.0), self.frame.lon_lat(100.0, 0.0)]);
+            let body = serde_json::json!({ "stamp": "s1", "facts": { "sources": sources, "streets": [street] } });
+            assert!(self.t.transit.answer(Ok(body.to_string().into_bytes())));
+        }
+
+        /// A stop of the feed's, `east_m` along the street from its first node and `north_m` to its side.
+        fn stop(&self, id: &str, forward: bool, east_m: f64, north_m: f64) -> serde_json::Value {
+            let [lon, lat] = self.frame.lon_lat(east_m, north_m);
+            serde_json::json!({ "source": 0, "id": id, "name": id, "forward": forward, "lon": lon, "lat": lat, "routes": ["r24"] })
+        }
+    }
+
+    #[test]
+    fn the_street_page_is_given_its_routes_and_where_its_stops_fall() {
+        sync::hub::reset();
+        let mut page = StreetPage::open();
+        let sources = serde_json::json!([{
+            "feed": "f-stm", "version": "abc", "fetched": "2026-02-20",
+            "seasons": [{ "start": "2026-01-01", "end": "2026-12-31" }],
+        }]);
+        let street = serde_json::json!({
+            "routes": [{ "source": 0, "id": "r24", "short_name": "24", "long_name": "Sherbrooke", "agency": "STM", "forward": [[18, 0, 0, 0, 0, 0]] }],
+            "travel": [{ "source": 0, "forward": true, "season": 0, "seconds": [60, null, null, null, null, null] }],
+            "stops": [
+                page.stop("half", true, 50.0, -8.0),
+                page.stop("near", false, 20.0, 8.0),
+                page.stop("past", true, 130.0, -8.0),
+                // of the stored street, but nowhere near this road of it
+                page.stop("off", true, 50.0, 80.0),
+            ],
+        });
+        assert_eq!(page.t.transit.calls().len(), 1, "the claims and the section share one ask");
+        page.answer(sources, street);
+
+        let section = page.sheet.vm().transit_section().expect("the facts are in");
+        assert!(section.timetable);
+        let route = &section.routes[0];
+        assert_eq!((route.id.as_str(), route.reference.as_str(), route.name.as_str(), route.agency.as_str()), ("r24", "24", "Sherbrooke", "STM"));
+        assert_eq!((route.forward, route.backward, route.fetched.as_deref()), (true, false, Some("2026-02-20")));
+        assert_eq!(route.buses_per_hour.expect("a timetable").0[0], 6.0);
+        let travel = &section.travel[0];
+        assert_eq!((travel.forward, travel.seconds[0], travel.fetched.as_str()), (true, Some(60), "2026-02-20"));
+
+        let stops: Vec<_> = section.stops.iter().map(|s| &s.stop).collect();
+        assert_eq!(stops.iter().map(|s| (s.id.as_str(), s.forward)).collect::<Vec<_>>(), [("half", true), ("near", false), ("past", true)]);
+        // measured from the street's first end, which is the road's
+        assert!((stops[0].from_a_mm - 50_000).abs() <= 1_000, "{}", stops[0].from_a_mm);
+        assert!((stops[1].from_a_mm - 20_000).abs() <= 1_000, "{}", stops[1].from_a_mm);
+        assert_eq!(section.stops[2].status, Some(street::model::StopMatch::Beyond));
+        assert_eq!((stops[0].name.as_str(), stops[0].agency.as_str(), stops[0].fetched.as_str()), ("half", "STM", "2026-02-20"));
+        assert_eq!(stops[0].routes, ["24"], "by the route's number, not its id");
+        sync::hub::reset();
+    }
+
+    // A feed may give two routes one number, and a route a name alone.
+    #[test]
+    fn a_stop_of_the_street_page_names_each_route_number_once() {
+        sync::hub::reset();
+        let mut page = StreetPage::open();
+        let sources = serde_json::json!([{
+            "feed": "f-stm", "version": "abc", "fetched": "2026-02-20",
+            "seasons": [{ "start": "2026-01-01", "end": "2026-12-31" }],
+        }]);
+        let route = |id: &str, number: &str| serde_json::json!({ "source": 0, "id": id, "short_name": number, "long_name": "Navette", "agency": "STM", "forward": [[18, 0, 0, 0, 0, 0]] });
+        let mut stop = page.stop("half", true, 50.0, -8.0);
+        stop["routes"] = serde_json::json!(["a", "b", "c", "d"]);
+        page.answer(sources, serde_json::json!({ "routes": [route("a", "24"), route("b", "12"), route("c", "24"), route("d", "")], "stops": [stop] }));
+        let section = page.sheet.vm().transit_section().expect("the facts are in");
+        assert_eq!(section.stops[0].stop.routes, ["24", "12", "Navette"]);
+        sync::hub::reset();
+    }
+
+    // OpenStreetMap commonly maps a relation for each direction or variant of a route.
+    #[test]
+    fn the_street_page_lists_openstreetmap_s_routes_once_each_way() {
+        sync::hub::reset();
+        let mut page = StreetPage::open();
+        let relation = |id: u32, name: &str, forward: bool| serde_json::json!({ "id": id, "reference": "2", "name": name, "operator": "STM", "forward": forward, "backward": !forward });
+        let street = serde_json::json!({ "osm": [relation(1, "Bus 2 east", true), relation(2, "Bus 2 west", false), relation(3, "Bus 2 east again", true)] });
+        page.answer(serde_json::json!([]), street);
+        let section = page.sheet.vm().transit_section().expect("the facts are in");
+        assert!(!section.timetable);
+        let routes: Vec<_> = section.routes.iter().map(|r| (r.name.as_str(), r.forward, r.backward, r.buses_per_hour)).collect();
+        assert_eq!(routes, [("Bus 2 east", true, false, None), ("Bus 2 west", false, true, None)]);
+        sync::hub::reset();
+    }
+
+    #[test]
+    fn the_street_page_without_an_answer_is_left_as_it_is() {
+        sync::hub::reset();
+        let page = StreetPage::open();
+        assert_eq!(page.sheet.vm().transit_section(), None, "asked, not answered");
+        page.t.transit.answer(Err(shared::ports::NoAnswer));
+        assert_eq!(page.sheet.vm().transit_section(), None);
         sync::hub::reset();
     }
 

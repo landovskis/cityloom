@@ -398,6 +398,13 @@ fn a_point_past_an_end_is_told_from_one_beside_the_road() {
     assert!(!past_an_end(&ring, (60.0, 300.0)));
 }
 
+#[test]
+fn a_stop_is_off_a_road_it_could_not_have_been_matched_beside() {
+    let straight = road(1, 1, 2, &[10], &[(100.0, 300.0), (200.0, 300.0)]);
+    assert!(!off_the_road(&straight, (150.0, 335.0)), "the matcher's 30 m and the road's 5 m from its stored street");
+    assert!(off_the_road(&straight, (150.0, 335.1)));
+}
+
 fn stop_ids(area: &AreaTransit, road: u32) -> Vec<&str> {
     area.streets.get(&RoadId(road)).map_or_else(Vec::new, |s| s.stops.iter().map(|s| s.id.as_str()).collect())
 }

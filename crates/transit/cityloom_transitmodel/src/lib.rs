@@ -22,6 +22,9 @@ pub const SAME_CROSSING_M: f64 = 15.0;
 /// How far from a CityLoom stop's span a feed's stop may lie and still be that stop. The worker's matcher and the street
 /// page both go by it.
 pub const STREET_STOP_M: f64 = 20.0;
+/// A stop or a shape point farther than this from every road is left unmatched by the worker's matcher. The pages go by
+/// it to say which stops of a stored street are on a road of it.
+pub const MATCH_THRESHOLD_M: f64 = 30.0;
 
 /// A chosen feed: its Transitland feed id, the agency's download address and what crediting it takes. A feed whose
 /// licence is not known cannot be chosen: without these it is not read.

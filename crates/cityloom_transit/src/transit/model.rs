@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use cityloom_streetsmodel::{Frame, Network, NodeId, Road, RoadId};
-use cityloom_transitmodel::{JunctionFacts, MIN_HEADING_M, Passage, Period, SeasonDates, StopFacts, StreetFacts, TurnKind, UnitFacts};
+use cityloom_transitmodel::{JunctionFacts, MATCH_THRESHOLD_M, MIN_HEADING_M, Passage, Period, SeasonDates, StopFacts, StreetFacts, TurnKind, UnitFacts};
 
 use crate::shared::area::Bounds;
 
@@ -376,6 +376,13 @@ pub fn share_along(road: &Road, at: (f64, f64)) -> f64 {
     let line: Vec<Xy> = road.points.iter().map(|p| (p.x_m(), p.y_m())).collect();
     let whole = length(&line);
     if whole > 0.0 { along(&line, Some(&at)) / whole } else { 0.0 }
+}
+
+/// Whether `at` is too far to the side of `road` for a stop of it: farther than the worker's matcher takes a stop from a
+/// street and a road may lie from that stored street, together.
+pub fn off_the_road(road: &Road, at: (f64, f64)) -> bool {
+    let line: Vec<Xy> = road.points.iter().map(|p| (p.x_m(), p.y_m())).collect();
+    nearest(&line, at).is_none_or(|found| found.distance > MATCH_THRESHOLD_M + NEAR_M)
 }
 
 /// Whether `at` lies past either end of `road`, as a stop of the stored street beyond where the road is cut does.
