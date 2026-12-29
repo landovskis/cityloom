@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 
 /// The periods `PlaceRoute::hourly` gives figures for, for the slices that read them.
 pub use cityloom_transitmodel::Period;
+/// The chosen feeds, with the agency and licence of each, for the slices that credit them.
+pub use cityloom_transitmodel::{Feed, feeds};
 
 fn is_empty<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()

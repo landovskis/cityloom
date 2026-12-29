@@ -408,6 +408,9 @@ map-report-place-left-out = The report shows the first { $shown } changed places
 }
 map-report-sources = Sources
 map-report-sources-intro = These are the rules that name a source. Naming a source records where a formula was taken from; each rule says whether its figures have been verified against it, with the section and the date of each.
+map-report-feeds = Transit data
+map-report-feed = { $agency }, schedule of { $date }. Licence: { $licence } { $url }
+map-report-feed-unlisted = { $feed }, schedule of { $date }. Its licence is not in this version’s list of feeds.
 map-report-sources-placeholders = Every other rule and recommendation in CityLoom is a placeholder of its own, with no source, until an authoritative one replaces it.
 map-report-sources-continued = Sources (continued)
 map-report-source-line = { $status }. { $applies }

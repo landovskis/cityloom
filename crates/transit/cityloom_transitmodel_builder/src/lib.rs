@@ -30,10 +30,7 @@ pub const MAX_FEED_BYTES: usize = 256 * 1024 * 1024;
 /// with a fix to what is read.
 pub const LOADER_VERSION: i32 = 1;
 
-/// The committed list of feeds (`transit_feeds.json`).
-pub fn feeds() -> Vec<Feed> {
-    serde_json::from_str(include_str!("../transit_feeds.json")).expect("transit_feeds.json is a list of feeds")
-}
+pub use cityloom_transitmodel::feeds;
 
 /// What can go wrong; kinds only, never a URL, header or key.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]

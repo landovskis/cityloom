@@ -3,11 +3,16 @@ load("//bazel:crate.bzl", "cityloom_library", "cityloom_unit_test")
 # The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
 _CRATES = [
     "serde",
+    "serde_json",
     "time",
 ]
 
+# The committed list of feeds, which `include_str!` reads while the library compiles.
+_COMPILE_DATA = ["transit_feeds.json"]
+
 cityloom_library(
     name = "lib",
+    compile_data = _COMPILE_DATA,
     crate_name = "cityloom_transitmodel",
     hub = "crates",
     crates = _CRATES,
@@ -16,6 +21,7 @@ cityloom_library(
 
 cityloom_library(
     name = "web",
+    compile_data = _COMPILE_DATA,
     crate_name = "cityloom_transitmodel",
     hub = "crates_web",
     crates = _CRATES,
@@ -24,6 +30,7 @@ cityloom_library(
 
 cityloom_library(
     name = "server",
+    compile_data = _COMPILE_DATA,
     crate_name = "cityloom_transitmodel",
     hub = "crates_server",
     crates = _CRATES,
@@ -33,5 +40,4 @@ cityloom_library(
 cityloom_unit_test(
     name = "unit",
     lib = ":lib",
-    dev_crates = ["serde_json"],
 )

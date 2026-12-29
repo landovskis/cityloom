@@ -402,6 +402,9 @@ map-report-place-left-out = Le rapport montre les { $shown } premiers lieux modi
 }
 map-report-sources = Sources
 map-report-sources-intro = Voici les règles qui citent une source. Citer une source indique d’où une formule a été tirée; chaque règle dit si ses chiffres ont été vérifiés auprès d’elle, avec la section et la date pour chacun.
+map-report-feeds = Données de transport en commun
+map-report-feed = { $agency }, horaire du { $date }. Licence : { $licence } { $url }
+map-report-feed-unlisted = { $feed }, horaire du { $date }. Sa licence ne figure pas dans la liste des flux de cette version.
 map-report-sources-placeholders = Toutes les autres règles et recommandations de CityLoom sont des valeurs provisoires qui lui sont propres, sans source, jusqu’à ce qu’une source faisant autorité les remplace.
 map-report-sources-continued = Sources (suite)
 map-report-source-line = { $status }. { $applies }

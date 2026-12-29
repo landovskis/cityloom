@@ -994,13 +994,13 @@ impl MapVm {
             profile_figures: crate::standards::model::set_apart(&crate::standards::model::Field::FORM),
             ..Default::default()
         };
-        let (place_pages, left_out) = self.core.read(|m| report::place_pages(&m.city, &v, m.region, &self.i18n, self.units()));
+        let (place_pages, left_out, feeds) = self.core.read(|m| report::place_pages(&m.city, &v, m.region, &self.i18n, self.units()));
         let units = self.units();
         let areas: Vec<_> = self.areas.list_now().into_iter().map(|r| (r.clone(), self.findings_in(&v, &[r]))).collect();
         // The area rules follow the network checks on one page: a city with none declared would leave a page nearly empty.
         let network_and_areas = [report_review::network_page(&network, &self.i18n, units), report_review::area_page(&areas, &self.i18n, units)].concat();
         let review_pages = vec![network_and_areas];
-        let facts = report::Facts { place_pages, left_out, review_pages, ..facts };
+        let facts = report::Facts { place_pages, left_out, feeds, review_pages, ..facts };
         report::build(&facts, self.version, self.ports.storage.now_ms(), &self.i18n)
     }
 
