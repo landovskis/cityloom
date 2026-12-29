@@ -111,9 +111,9 @@ pub struct NetworkRead {
     pub nodes: Vec<NodeRead>,
 }
 
-/// Which ways the pieces of `section` give a transit lane for, as laid out all day.
+/// Which ways the pieces of `section` give a transit lane for, as laid out all day; one with no direction is two-way.
 fn bus_ways(section: &[Segment]) -> BusWays<bool> {
-    let has = |direction| section.iter().any(|p| KINDS[p.kind].id == "bus" && p.direction == Some(direction));
+    let has = |direction| section.iter().any(|p| KINDS[p.kind].id == "bus" && p.direction.is_none_or(|own| own == direction));
     BusWays { forward: has(0), backward: has(1) }
 }
 
@@ -260,6 +260,18 @@ mod tests {
         assert_eq!(s.bus_mm, BusWays { forward: 0, backward: s.length_mm });
         assert_eq!(s.bus_imported_mm, BusWays::default(), "the sample has no transit lane as imported");
         assert!(s.ends.iter().all(|e| e.bus_ways == BusWays { forward: false, backward: true }));
+    }
+
+    #[test]
+    fn a_two_way_transit_lane_serves_both_directions() {
+        let mut city = City::new();
+        let uid = with_bus_lane(&mut city, 1);
+        city.streets.get_mut(&uid).unwrap().segments.iter_mut().find(|p| p.kind == crate::shared::catalogue::kind_index("bus").unwrap()).unwrap().direction =
+            None;
+        let read = city.network_read(0);
+        let s = read.streets.iter().find(|s| s.uid == uid).unwrap();
+        assert_eq!(s.bus_mm, BusWays { forward: s.length_mm, backward: s.length_mm });
+        assert!(s.ends.iter().all(|e| e.bus_ways == BusWays { forward: true, backward: true }));
     }
 
     #[test]
