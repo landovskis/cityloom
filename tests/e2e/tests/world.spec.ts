@@ -43,6 +43,10 @@ test("on the map the loader stays until the streets are drawn", { tag: "@smoke" 
   await expect(page.locator("#title-block")).toContainText("Plateau");
   await expect(page.locator("#city-loading")).toBeEmpty();
   expect(await page.evaluate(() => (window as any).drawnWhenGone)).toBe(true);
+  // A switch of language once it has gone does not bring it back.
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.locator('[data-lang="fr-CA"]').click();
+  await expect(page.locator("#city-loading")).toBeEmpty();
 });
 
 test("a map that never finishes drawing lets the loader go, and its words follow the language until then", async ({
