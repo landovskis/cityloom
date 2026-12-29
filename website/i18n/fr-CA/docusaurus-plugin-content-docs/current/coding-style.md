@@ -24,7 +24,7 @@ gardes et `across/` sont dans `crates/cityloom_editor/src/`, sauf `shared/contra
 ## Ce que les outils décident
 
 - rustfmt met en forme le Rust, et Prettier met en forme `tests/e2e/`, `web/*.js` et `website/`. `just format` exécute les
-  deux et `just format-check` ne fait que vérifier, comme l’intégration continue (voir [Tests et mise en
+  deux et `just check-format` ne fait que vérifier, comme l’intégration continue (voir [Tests et mise en
   forme](getting-started.md#tests-et-mise-en-forme)); pour `website/` seul, le flux de travail Documentation exécute
   la vérification de Prettier. Exemple : `justfile` (`format`). **Outil**
 - Le code compile sans avertissement : l’intégration continue refuse chaque avertissement du compilateur. Exemple :
@@ -33,8 +33,8 @@ gardes et `across/` sont dans `crates/cityloom_editor/src/`, sauf `shared/contra
   et le Markdown hors de `website/` et de `tests/e2e/` : ils sont mis en forme à la main. Exemple : `web/app.css` (`:root`).
   **Revue**
 
-Clippy ne refuse rien : il ne s’exécute que pour [SonarCloud](testing/when-tests-run.md#sonarcloud), ses constats plafonnés au niveau
-d’avertissement.
+`just clippy`, que `just check` exécute, échoue au moindre constat. L’intégration continue ne l’exécute pas : Clippy n’y
+s’exécute que pour [SonarCloud](testing/when-tests-run.md#sonarcloud), ses constats plafonnés au niveau d’avertissement.
 
 ## Rust
 

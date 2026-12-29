@@ -180,6 +180,17 @@ fn capitalised(s: &str) -> String {
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
+/// The details and notes panels of a page.
+pub struct Panels {
+    /// The message that names the details panel.
+    pub details_word: &'static str,
+    /// The ids of the notes' tabs.
+    pub tabs: Vec<String>,
+    /// Whether the notes start open when the person has not chosen (`NotesAtStart::open`): a page that cannot spare
+    /// the room for them on a narrow screen says no.
+    pub notes_default_open: bool,
+}
+
 impl ShellVm {
     /// The product's version, which the footer shows.
     pub fn version(&self) -> &'static str {
@@ -198,21 +209,13 @@ impl ShellVm {
         tabs: Vec<String>,
         system_dark: bool,
     ) -> Rc<ShellVm> {
-        ShellVm::new_with(features, ports, i18n, target, details_word, tabs, system_dark, true)
+        let panels = Panels { details_word, tabs, notes_default_open: true };
+        ShellVm::new_with(features, ports, i18n, target, panels, system_dark)
     }
 
-    /// As `new`, with whether the notes start open when the person has not chosen (`NotesAtStart::open`):
-    /// a page that cannot spare the room for them on a narrow screen says no.
-    pub fn new_with(
-        features: ShellPorts,
-        ports: Ports,
-        i18n: Rc<I18n>,
-        target: Rc<dyn Target>,
-        details_word: &'static str,
-        tabs: Vec<String>,
-        system_dark: bool,
-        notes_default_open: bool,
-    ) -> Rc<ShellVm> {
+    /// As `new`, for panels that may start with the notes closed.
+    pub fn new_with(features: ShellPorts, ports: Ports, i18n: Rc<I18n>, target: Rc<dyn Target>, panels: Panels, system_dark: bool) -> Rc<ShellVm> {
+        let Panels { details_word, tabs, notes_default_open } = panels;
         let storage = ports.storage.clone();
         let recall = |k: &str| storage.recall(k);
         let theme = recall(THEME_KEY).as_deref().and_then(Theme::parse);
@@ -812,7 +815,14 @@ mod tests {
         let (ports, said, storage, doc) = ports_for_test();
         prepare(&storage);
         let page = new_page();
-        let vm = ShellVm::new_with(no_features(), ports, en(), Rc::new(Fake(page.clone())), "details-details", tabs(), false, default_open);
+        let vm = ShellVm::new_with(
+            no_features(),
+            ports,
+            en(),
+            Rc::new(Fake(page.clone())),
+            Panels { details_word: "details-details", tabs: tabs(), notes_default_open: default_open },
+            false,
+        );
         Rig { vm, page, said, storage, doc }
     }
 

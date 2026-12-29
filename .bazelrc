@@ -52,7 +52,7 @@ build:release-quick --config=release
 build:release-quick --@rules_rust//rust/settings:lto=off
 build:release-quick --platforms=//bazel/triples:wasm
 
-# Formatting: rustfmt.toml. `just format` and `just format-check` use these.
+# Formatting: rustfmt.toml. `just format` and `just check-format` use these.
 build --@rules_rust//rust/settings:rustfmt.toml=//:rustfmt.toml
 # `--config=rustfmt`: fails on a file of a target that rustfmt would change.
 build:rustfmt --aspects=@rules_rust//rust:defs.bzl%rustfmt_aspect

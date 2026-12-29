@@ -50,10 +50,8 @@ fn the_shell_builds_the_sync_and_the_session_reports_to_it() {
         ports,
         crate::shared::testing::i18n_for(Locale::En),
         std::rc::Rc::new(crate::shell::Bare::default()),
-        "details-details",
-        vec![],
+        crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
         false,
-        true,
     );
     assert_eq!(vm.sync().status(), crate::sync::Status::Off);
     assert!(crate::sync::hub::current().is_some(), "the page's sync is where the other pages reach it");
@@ -69,10 +67,8 @@ fn the_shell_s_links_to_the_map_and_the_editors_stay_in_the_page_s_project() {
             ports,
             crate::shared::testing::i18n_for(Locale::En),
             target,
-            "details-details",
-            vec![],
+            crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
             false,
-            true,
         )
     };
     let vm = shell(std::rc::Rc::new(crate::shell::Bare::in_project(Some("p1".into()))));
@@ -105,10 +101,8 @@ fn a_page_opened_offline_learns_it_is_signed_in_when_the_network_returns_and_sta
         t.ports.clone(),
         crate::shared::testing::i18n_for(Locale::En),
         std::rc::Rc::new(crate::shell::Bare::default()),
-        "details-details",
-        vec![],
+        crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
         false,
-        true,
     );
     vm.session().start();
     t.account.answer(AccountReply::Me(Err(AccountError::Unavailable)));
@@ -140,10 +134,8 @@ fn a_copy_of_a_shared_design_is_shown_read_only_whatever_its_address_says() {
         ports,
         crate::shared::testing::i18n_for(Locale::En),
         target,
-        "details-details",
-        vec![],
+        crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
         false,
-        true,
     );
     assert!(vm.read_only());
     assert_eq!(vm.link("map.html"), format!("map.html?project={copy}&view=1"));
@@ -168,10 +160,8 @@ fn shell_of_a_copy(
         ports,
         crate::shared::testing::i18n_for(locale),
         target,
-        "details-details",
-        vec![],
+        crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
         false,
-        true,
     );
     (vm, said, storage, copy)
 }
@@ -251,7 +241,14 @@ fn forking_a_pictured_copy(
     *page.path.borrow_mut() = format!("/street.html?street=7&project={copy}&view=1");
     let target = std::rc::Rc::new(crate::shell::Bare::in_project(Some(copy)));
     let shell = crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En));
-    let vm = crate::shell::vm::ShellVm::new_with(shell, ports, crate::shared::testing::i18n_for(locale), target, "details-details", vec![], false, true);
+    let vm = crate::shell::vm::ShellVm::new_with(
+        shell,
+        ports,
+        crate::shared::testing::i18n_for(locale),
+        target,
+        crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
+        false,
+    );
     vm.fork();
     (vm, said, storage, photos)
 }
@@ -318,10 +315,8 @@ fn a_project_of_ones_own_shown_read_only_offers_no_fork() {
         ports,
         crate::shared::testing::i18n_for(Locale::En),
         target,
-        "details-details",
-        vec![],
+        crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
         false,
-        true,
     );
     assert!(vm.read_only() && !vm.can_fork());
     vm.fork();
@@ -459,10 +454,8 @@ fn a_page_shown_read_only_says_so_and_its_links_keep_it_read_only() {
             ports,
             crate::shared::testing::i18n_for(Locale::En),
             target,
-            "details-details",
-            vec![],
+            crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
             false,
-            true,
         )
     };
     let vm = shell("/map.html?project=p1&view=1");
@@ -518,10 +511,8 @@ fn a_page_shown_read_only_takes_no_region_says_nothing_on_load_and_refuses_a_cho
         ports,
         crate::shared::testing::i18n_for(Locale::En),
         street.clone(),
-        "details-details",
-        vec![],
+        crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
         false,
-        true,
     );
     assert!(shell.read_only() && shell.region_locked());
     assert!(said.take().is_empty(), "nothing said on load");
@@ -553,10 +544,8 @@ fn a_map_shown_read_only_still_takes_a_region_keeps_it_and_says_it() {
         ports,
         crate::shared::testing::i18n_for(Locale::En),
         target,
-        "details-details",
-        vec![],
+        crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
         false,
-        true,
     );
     assert!(shell.read_only() && !shell.region_locked());
     shell.choose_region("japan");
@@ -598,10 +587,8 @@ mod edits_cleared {
                 ports,
                 crate::shared::testing::i18n_for(Locale::En),
                 target,
-                "details-details",
-                vec![],
+                crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
                 false,
-                true,
             ),
             said,
         )
@@ -656,10 +643,8 @@ mod edits_cleared {
             ports,
             crate::shared::testing::i18n_for(Locale::En),
             target,
-            "details-details",
-            vec![],
+            crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
             false,
-            true,
         );
         assert!(vm.read_only());
         assert!(!vm.edits_cleared());
@@ -702,10 +687,8 @@ mod edits_cleared {
                 ports,
                 i18n.clone(),
                 Rc::new(Bare::in_project(Some("p1".into()))),
-                "details-details",
-                vec![],
+                crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
                 false,
-                true,
             );
             let out = html({
                 let vm = vm.clone();

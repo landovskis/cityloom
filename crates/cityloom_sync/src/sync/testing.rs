@@ -11,8 +11,8 @@ use crate::shared::ports::{
     ManualScheduler, Me, MemoryStorage, Photo, PhotoStore, Ports, RecordingAnnouncer, WorkAnswer, WorkAsk, WorkError, WorkPage, WorkPushed, WorkPut,
     WorkRecord, WorkResult, WorkStatus, WorkSync,
 };
-use crate::sync::model::{Id, Kind};
-use crate::sync::source::{PhotoRecords, ProjectSet, RecordSource, Shared, Sources};
+use crate::sync::model::Kind;
+use crate::sync::source::{Holds, PhotoRecords, ProjectSet, RecordSource, Shared, Sources};
 use crate::sync::vm::SyncVm;
 
 #[derive(Clone)]
@@ -287,7 +287,7 @@ impl ProjectSet for Untouched {
     fn legacy_waiting(&self, _: &Shared) -> bool {
         unreachable!("no test here reads a record")
     }
-    fn legacy_hold(&self, _: &Shared) -> Option<Box<dyn Fn(&Id) -> bool>> {
+    fn legacy_hold(&self, _: &Shared) -> Option<Holds> {
         unreachable!("no test here reads a record")
     }
     fn rename_rules(&self, _: &Shared) -> Vec<(String, String, String)> {

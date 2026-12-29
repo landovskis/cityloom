@@ -65,6 +65,38 @@ class Selections(unittest.TestCase):
         self.assertFalse(hasattr(ci_changes.Selection, "wasm_args"))
 
 
+class ChangedCrates(unittest.TestCase):
+    def test_only_the_crates_whose_files_changed_are_named(self) -> None:
+        files = [
+            "crates/cityloom_street/src/street/mod.rs",
+            "crates/streets/cityloom_streetsmodel/BUILD.bazel",
+            "website/docs/getting-started.md",
+        ]
+        self.assertEqual(
+            ci_changes.changed_crates(RULES, files), ["cityloom_street", "streets/cityloom_streetsmodel"]
+        )
+
+    def test_a_file_rust_reads_outside_the_crates_means_every_crate(self) -> None:
+        for path in ["MODULE.bazel", "bazel/crate.bzl", "web/map.html", "scripts/ci/bazel.sh"]:
+            self.assertIsNone(ci_changes.changed_crates(RULES, ["crates/cityloom_street/src/lib.rs", path]), path)
+
+    def test_a_removed_crate_means_every_crate(self) -> None:
+        self.assertIsNone(ci_changes.changed_crates(RULES, ["crates/cityloom_gone/src/lib.rs"]))
+
+    def test_a_change_with_no_web_target_skips_the_wasm_check(self) -> None:
+        files = ["crates/cityloom_store/src/lib.rs"]
+        out = ci_changes.crate_outputs(RULES, select(*files), files, "pull_request")
+        self.assertEqual(out, {"wasm": "false", "crates": "cityloom_store", "wasm_crates": ""})
+
+    def test_a_push_names_no_crate_and_checks_the_wasm(self) -> None:
+        files = ["crates/cityloom_store/src/lib.rs"]
+        out = ci_changes.crate_outputs(RULES, select(*files), files, "push")
+        self.assertEqual(out, {"wasm": "true", "crates": "", "wasm_crates": ""})
+
+    def test_the_wasm_check_takes_only_the_crates_with_a_web_target(self) -> None:
+        self.assertEqual(ci_changes.with_web(["cityloom_store", "cityloom_street"]), ["cityloom_street"])
+
+
 class Versions(unittest.TestCase):
     def changed(self, before: dict[str, str], after: dict[str, str]) -> list[str] | None:
         with tempfile.TemporaryDirectory() as folder:

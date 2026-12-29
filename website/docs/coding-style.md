@@ -24,14 +24,15 @@ with a slice's folder (`street/…`) is in that slice's crate, `crates/cityloom_
 ## What tools decide
 
 - rustfmt lays out the Rust, and Prettier lays out `tests/e2e/`, `web/*.js` and `website/`. `just format` runs both and
-  `just format-check` only checks, as CI does (see [Tests and formatting](getting-started.md#tests-and-formatting));
+  `just check-format` only checks, as CI does (see [Tests and formatting](getting-started.md#tests-and-formatting));
   for `website/` alone, the Documentation workflow runs the Prettier check. Example: `justfile` (`format`). **Tool**
 - The code compiles with no warning: CI denies every compiler warning. Example: `.github/actions/bazel/action.yml`
   (`--config=ci`). **Tool**
 - No formatter covers the rest, such as `web/*.css`, the HTML, `scripts/`, the SQL, the `.ftl` files, and the Markdown
   outside `website/` and `tests/e2e/`: these are laid out by hand. Example: `web/app.css` (`:root`). **Review**
 
-Clippy denies nothing: it runs only for [SonarCloud](testing/when-tests-run.md#sonarcloud), with its lints capped at warnings.
+`just clippy`, which `just check` runs, fails on any finding. CI does not run it: there Clippy runs only for
+[SonarCloud](testing/when-tests-run.md#sonarcloud), with its lints capped at warnings.
 
 ## Rust
 

@@ -15,7 +15,7 @@ Commit, and merge `origin/main` first if it moved: `main` takes only a branch th
 python3 scripts/ci/ci_changes.py --base "$(git merge-base origin/main HEAD)"   # prints what CI would run: `rust` and `wasm`, among others
 just test-host       # when `rust` is true; needs DATABASE_URL: `just db` prints it
 just test-wasm       # when `wasm` is true
-just format-check
+just check-format
 just docs-build      # when website/ changed (`just setup-docs` once)
 just verify          # the browser tests the change needs, in all three tiers; `--list` says which
 ```
@@ -61,7 +61,7 @@ In the pull request's body, from output you have seen, never in advance:
 ## Proof
 
 - `just verify`: ui (every spec), integration, e2e passed at <commit>. <a test that failed, and why>
-- `just test-host`, `just test-wasm`, `just format-check`: passed. <or "not run: no Rust change">
+- `just test-host`, `just test-wasm`, `just check-format`: passed. <or "not run: no Rust change">
 - Used it: <what was done, on which page, and what was seen>. <screenshot, for a visual change>
 - Not checked: <what, and why>.
 ```

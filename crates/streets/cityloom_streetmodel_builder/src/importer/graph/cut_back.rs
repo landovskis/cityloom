@@ -12,6 +12,9 @@ const RAMPS: [&str; 6] = ["motorway", "motorway_link", "trunk_link", "primary_li
 /// How long the place is where a ramp and its road part, in metres.
 const MERGE_M: f64 = 5.0;
 
+/// Where a road is cut: how far along its middle, and the point there.
+type Cut = (Distance, Pt2D);
+
 /// A road that ends at a junction, with its two edges.
 struct Sides {
     id: RoadNo,
@@ -104,7 +107,7 @@ impl Graph {
         // the narrowest; of two as narrow, one that leaves the junction
         sides.sort_by_key(|side| (side.half, self.roads[&side.id].to == at));
         let [thin, others @ ..] = &sides[..] else { return None };
-        let mut best: Option<((Distance, Pt2D), (Distance, Pt2D), &Sides)> = None;
+        let mut best: Option<(Cut, Cut, &Sides)> = None;
         for edge in &thin.edges {
             for wide in others.iter().rev() {
                 for wide_edge in &wide.edges {
@@ -197,7 +200,7 @@ fn along_at(edge: &PolyLine, corner: Pt2D) -> Option<Angle> {
 
 /// How much of a road's middle, from the junction on, lies before the line through a corner and square to the direction
 /// of the road's edge there; and where on the middle that is.
-fn cut_square(middle: &PolyLine, corner: Pt2D, along: Angle) -> Option<(Distance, Pt2D)> {
+fn cut_square(middle: &PolyLine, corner: Pt2D, along: Angle) -> Option<Cut> {
     let square = InfiniteLine::from_pt_angle(corner, along.rotate_degs(90.0));
     let hits = middle.lines().filter_map(|line| line.intersection_infinite(&square));
     hits.filter_map(|hit| Some((cut_at(middle, hit)?, hit))).min_by_key(|(cut, _)| *cut)

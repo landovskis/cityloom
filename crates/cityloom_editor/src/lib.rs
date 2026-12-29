@@ -1043,7 +1043,7 @@ mod tests {
         assert!(calls[0].contains(r#""tiles":["#), "{}", calls[0]);
         let notice = handed.borrow().clone().expect("handed to the map");
         assert_eq!(notice.notice(), None, "nothing is said before an answer");
-        t.transit.answer(Err(()));
+        t.transit.answer(Err(shared::ports::NoAnswer));
         assert_eq!(notice.notice().as_deref(), Some("Aucun horaire n’est disponible."));
     }
 

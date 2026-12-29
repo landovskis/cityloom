@@ -13,7 +13,7 @@ use crate::city::store::CityStore;
 use crate::shared::area::{Area, Bounds, HALF_M, default_metro, metro_of};
 use crate::shared::core::{Core, Presents};
 use crate::shared::i18n::{Args, I18n};
-use crate::shared::ports::{Ports, TransitApi};
+use crate::shared::ports::{NoAnswer, Ports, TransitApi};
 use crate::shared::time::stamp;
 use crate::transit::model::{AreaTransit, JunctionTransit, StreetTransit, cut, join};
 use crate::transit::store::{Kept, TransitStore};
@@ -116,7 +116,7 @@ impl Inner {
 
     /// Takes the answer to ask number `ask`, unless a later ask's was already taken. An answer that did not come, or
     /// that is none of the three, leaves what is kept.
-    fn answered(&self, ask: u64, answer: Result<Vec<u8>, ()>) {
+    fn answered(&self, ask: u64, answer: Result<Vec<u8>, NoAnswer>) {
         if ask <= self.taken.get() {
             return;
         }
