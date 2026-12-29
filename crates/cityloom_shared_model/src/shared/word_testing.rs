@@ -62,6 +62,17 @@ pub fn fr(said: &crate::shared::said::Said) -> String {
     crate::shared::said::say_now(&i18n_for(crate::shared::i18n::Locale::FrCa), crate::shared::units::Units::Metres, said)
 }
 
+pub fn count(html: &str, needle: &str) -> usize {
+    html.matches(needle).count()
+}
+
+pub fn button_tag(html: &str, id: &str) -> String {
+    let at = html.find(&format!("id=\"{id}\"")).unwrap();
+    let start = html[..at].rfind("<button").unwrap();
+    let end = html[at..].find('>').unwrap() + at;
+    html[start..=end].to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

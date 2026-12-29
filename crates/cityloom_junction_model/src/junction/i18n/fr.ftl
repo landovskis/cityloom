@@ -1,5 +1,5 @@
 # Ce que dit la jonction : son modèle (junction/model/mod.rs, read_model.rs), ses annonces
-# (junction/vm/text.rs), le tableau des virages (junction/view/turns.rs) et les vues de la page.
+# (junction/draw/text.rs), le tableau des virages (junction/view/turns.rs) et les vues de la page.
 
 ## Comment la jonction est réglée
 jn-control-uncontrolled = Aucune signalisation

@@ -1470,7 +1470,7 @@ fn move_said(m: signal::Move, arms: &[ArmView]) -> Said {
 }
 
 /// A conflict of phase `n` (from 0) as a sentence: the movement, and what it meets.
-pub(in crate::junction) fn conflict_said(n: usize, c: &signal::Conflict, arms: &[ArmView]) -> Said {
+pub fn conflict_said(n: usize, c: &signal::Conflict, arms: &[ArmView]) -> Said {
     let phase = Arg::Num(n as i64 + 1);
     let side = |uid: u32| Arg::Said(Box::new(compass_said(arms.iter().find(|a| a.uid == uid).map_or(0, |a| a.bearing))));
     let said = |m: signal::Move| Arg::Said(Box::new(move_said(m, arms)));
@@ -3320,7 +3320,7 @@ mod tests {
         assert_eq!(v.arms.iter().filter(|a| a.pedestrian).count(), 1);
         assert_eq!(v.traffic_arms, 3);
         let i18n = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En);
-        let iso = crate::junction::view::iso::iso_svg(&v, &i18n, 640.0, 640.0, crate::shared::units::Units::Metres);
+        let iso = crate::junction::draw::iso::iso_svg(&v, &i18n, 640.0, 640.0, crate::shared::units::Units::Metres);
         assert!(iso.markup.contains("iso-"));
         assert!(iso.markup.matches("data-role=\"arm\"").count() >= 4, "every street can be pressed");
     }
@@ -3329,8 +3329,8 @@ mod tests {
 
     #[test]
     fn a_walkway_arm_s_pieces_start_at_its_mouth_with_no_road_before_them_and_no_table_of_its_own() {
+        use crate::junction::draw::iso::flatten;
         use crate::junction::model::junction_with_walkways;
-        use crate::junction::view::iso::flatten;
         let mut j = junction_with_walkways(&[90], &WALKWAY);
         assert!(j.set_raised(true));
         let v = j.view();
@@ -3447,7 +3447,7 @@ mod tests {
         );
         let i18n = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En);
         let units = crate::shared::units::Units::Metres;
-        assert!(!crate::junction::view::iso::iso_svg(&v, &i18n, 640.0, 640.0, units).markup.is_empty());
+        assert!(!crate::junction::draw::iso::iso_svg(&v, &i18n, 640.0, 640.0, units).markup.is_empty());
     }
 
     #[test]
@@ -3458,7 +3458,7 @@ mod tests {
         assert_eq!(v.control, "uncontrolled");
         let i18n = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En);
         let units = crate::shared::units::Units::Metres;
-        assert!(!crate::junction::view::iso::iso_svg(&v, &i18n, 640.0, 640.0, units).markup.is_empty());
+        assert!(!crate::junction::draw::iso::iso_svg(&v, &i18n, 640.0, 640.0, units).markup.is_empty());
     }
 
     #[test]
@@ -4138,7 +4138,7 @@ mod tests {
 
     #[test]
     fn a_roundabouts_corner_sidewalk_runs_round_the_ring_from_one_streets_sidewalk_to_the_nexts() {
-        use crate::junction::view::iso::flatten;
+        use crate::junction::draw::iso::flatten;
         // The samples (a crossroads of unlike streets, a T, offset and skewed arms) and four narrow city streets.
         let mut junctions: Vec<Junction> = (0..JUNCTION_SAMPLES.len()).map(Junction::new).collect();
         junctions.push(junction_of(&[("sidewalk", 1_600), ("travel", 3_000), ("travel", 3_000), ("sidewalk", 1_600)]));
@@ -5035,15 +5035,15 @@ mod tests {
         let offered: Vec<Pattern> = p.patterns.iter().map(|o| o.pattern).collect();
         assert_eq!(offered, vec![Pattern::ThroughOnly, Pattern::All, Pattern::ProtectedLeftThenThrough, Pattern::Scramble]);
         assert_eq!((p.patterns[0].name, p.patterns[0].description), ("jn-pattern-through", "jn-pattern-through-desc"));
-        let drawings = crate::junction::view::phase_svg::phase_drawings(&v);
+        let drawings = crate::junction::draw::phase_svg::phase_drawings(&v);
         assert!(j.set_phase_pattern(0, Pattern::Scramble));
         let v2 = j.view();
         let p2 = &v2.signal.as_ref().unwrap().phases[0];
         assert_eq!(p2.pattern, Pattern::Scramble);
         assert!(p2.moves.is_empty());
         assert_eq!(en(&p2.summary), "People cross: north, east, south and west.");
-        assert_ne!(crate::junction::view::phase_svg::phase_drawings(&v2)[0], drawings[0], "the drawing follows the choice");
-        assert_eq!(crate::junction::view::phase_svg::phase_drawings(&v2)[1], drawings[1], "the other phases are drawn as they were");
+        assert_ne!(crate::junction::draw::phase_svg::phase_drawings(&v2)[0], drawings[0], "the drawing follows the choice");
+        assert_eq!(crate::junction::draw::phase_svg::phase_drawings(&v2)[1], drawings[1], "the other phases are drawn as they were");
         // Taking a street's straight-on movement away leaves a stored phase that matches no pattern: Custom, never offered.
         let mut k = Junction::new(0);
         assert!(k.set_phase_pattern(0, Pattern::ProtectedLeftThenThrough));

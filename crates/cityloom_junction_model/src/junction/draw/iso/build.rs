@@ -4,11 +4,11 @@
 
 use super::scene::{Post, Scene};
 use super::{IsoFrame, circle, content_points, flatten, height_of, hit_attrs, shades};
-use crate::junction::model::read_model::{ArmView, CornerView, CrossingView, JView, RingView};
-use crate::junction::view::frame::Frame;
-use crate::junction::view::iso_marks::{
+use crate::junction::draw::frame::Frame;
+use crate::junction::draw::iso_marks::{
     LEAVE_ARROW_MM, Spot, crossing_dimension, lane_arrow, lane_arrow_size, movement_strokes, plain_arrow, ring_arrows, spread_labels,
 };
+use crate::junction::model::read_model::{ArmView, CornerView, CrossingView, JView, RingView};
 use crate::shared::catalogue::KINDS;
 use crate::shared::diagram::Diagram;
 use crate::shared::i18n::{Args, I18n};

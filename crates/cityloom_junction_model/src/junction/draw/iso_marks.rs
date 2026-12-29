@@ -360,8 +360,8 @@ mod tests {
 
     // ---- what the 2.5D draws of them ----------------------------------------------------------------------------
 
-    use crate::junction::view::iso::{flatten, iso_svg};
-    use crate::junction::view::tests::{end_stop, end_use, junction_with_a_pocket, junction_with_stops, junction_with_uses};
+    use crate::junction::draw::iso::{flatten, iso_svg};
+    use crate::junction::model::{end_stop, end_use, junction_with_a_pocket, junction_with_stops, junction_with_uses};
     use crate::shared::units::Units;
 
     fn svg(j: &Junction) -> String {

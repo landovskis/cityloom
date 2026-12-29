@@ -1,5 +1,5 @@
 # What the junction says: its model (junction/model/mod.rs, read_model.rs), its announcements
-# (junction/vm/text.rs), the turns table (junction/view/turns.rs) and the page's views.
+# (junction/draw/text.rs), the turns table (junction/view/turns.rs) and the page's views.
 
 ## How a junction is run
 jn-control-uncontrolled = No control

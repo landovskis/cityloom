@@ -39,7 +39,10 @@ use crate::street::model::{Beyond, Editor, EndStop, EndUse, Street, View, named_
 #[cfg(any(test, feature = "testing"))]
 mod fixtures;
 #[cfg(any(test, feature = "testing"))]
-pub use fixtures::{JUNCTION_SAMPLES, junction_biked, junction_of, junction_two_way, junction_with_walkways, suspended_turbo};
+pub use fixtures::{
+    JUNCTION_SAMPLES, at_lane, end_stop, end_use, junction_biked, junction_of, junction_two_way, junction_with_a_beyond, junction_with_a_pocket,
+    junction_with_stops, junction_with_uses, junction_with_walkways, stopped, suspended_turbo,
+};
 
 pub const LEFT: u8 = 1;
 pub const THROUGH: u8 = 2;
@@ -1225,15 +1228,15 @@ impl Junction {
         &self.states[self.cursor]
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     fn current_mut(&mut self) -> &mut State {
         &mut self.states[self.cursor]
     }
 
     /// Puts `plan` in the current state as the person's own, whatever the lanes say: the tests' way to a plan the editing
     /// cannot reach (several streets' traffic in one phase).
-    #[cfg(test)]
-    pub(crate) fn set_plan_for_test(&mut self, plan: crate::junction::model::signal::SignalPlan) {
+    #[cfg(any(test, feature = "testing"))]
+    pub fn set_plan_for_test(&mut self, plan: crate::junction::model::signal::SignalPlan) {
         self.current_mut().signal_plan = Some(plan);
     }
 
@@ -2846,6 +2849,13 @@ pub fn valid(s: &State, region: usize) -> bool {
         }
     }
     crate::junction::model::read_model::layout(s, region).is_some()
+}
+
+impl crate::shared::presents::Presents for Junction {
+    type View = read_model::JView;
+    fn present(&self) -> read_model::JView {
+        self.view()
+    }
 }
 
 #[cfg(test)]

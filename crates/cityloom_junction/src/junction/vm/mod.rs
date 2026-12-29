@@ -7,7 +7,7 @@ pub mod compare;
 pub mod eye;
 pub mod home;
 pub mod keys;
-pub mod text;
+pub use crate::junction::draw::text;
 pub mod watch;
 
 use std::rc::Rc;
@@ -18,7 +18,7 @@ use crate::junction::model::read_model::JView;
 use crate::junction::model::signal;
 use crate::junction::model::{Junction, Refusal, State, Target};
 use crate::junction::vm::home::JunctionHome;
-use crate::shared::core::{Core, Presents};
+use crate::shared::core::Core;
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::keeper::Keeper;
 use crate::shared::place_facts::{NoTransit, PlaceTransit};
@@ -28,13 +28,6 @@ use crate::shared::said::say_now;
 use crate::shared::scenarios::{ScenarioHost, ScenarioPage, ScenarioState, ScenarioStore, scenario_actions};
 use crate::shared::units::Units;
 use crate::sync::model::{Change, Kind, Origin};
-
-impl Presents for Junction {
-    type View = JView;
-    fn present(&self) -> JView {
-        self.view()
-    }
-}
 
 pub struct JunctionVm {
     #[cfg(any(test, feature = "testing"))]

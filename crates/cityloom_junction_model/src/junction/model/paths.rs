@@ -363,10 +363,10 @@ impl JunctionPaths {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::junction::model::fixtures::{junction_biked, junction_two_way};
     use crate::junction::model::geometry::{dir, dist, l, m};
     use crate::junction::model::read_model::{JView, ride_lengths};
     use crate::junction::model::*;
+    use crate::junction::model::{junction_biked, junction_two_way};
     use serde_json::json;
 
     fn near(a: f64, b: f64, tol: f64) -> bool {

@@ -946,7 +946,7 @@ mod tests {
 
     #[test]
     fn every_timing_and_policy_edit_goes_to_the_plan_shown() {
-        let mut j = crate::junction::model::fixtures::junction_biked();
+        let mut j = crate::junction::model::junction_biked();
         let n = j.current().arms.iter().find(|a| a.bearing == 0).unwrap().uid;
         assert!(j.set_bus_lane(n, true), "the street's own, for transit priority");
         assert!(j.add_plan("Night") && j.view_plan(1));

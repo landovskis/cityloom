@@ -6,9 +6,9 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
+use crate::junction::draw::iso::eye_svg;
 use crate::junction::model::eye::{Corner, EyePoint, corners};
 use crate::junction::model::read_model::JView;
-use crate::junction::view::iso::eye_svg;
 use crate::junction::vm::JunctionVm;
 use crate::junction::vm::eye::{Chosen, chosen, corner_name, picture_label, picture_words, street_name};
 use crate::junction::vm::watch::Watch;

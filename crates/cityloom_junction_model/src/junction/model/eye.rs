@@ -199,7 +199,7 @@ mod tests {
 
     #[test]
     fn the_street_across_is_read_from_the_person_s_side() {
-        let v = view(&crate::junction::model::fixtures::junction_of(&[("sidewalk", 2_000), ("bike", 1_500), ("travel", 3_200), ("sidewalk", 1_800)]));
+        let v = view(&crate::junction::model::junction_of(&[("sidewalk", 2_000), ("bike", 1_500), ("travel", 3_200), ("sidewalk", 1_800)]));
         let corner = corners(std::slice::from_ref(&v))[0];
         let widths = |across| Across::of(&v, corner, across).unwrap().pieces.iter().map(|p| p.1).collect::<Vec<_>>();
         let (after, before) = (widths(corner.after), widths(corner.before));

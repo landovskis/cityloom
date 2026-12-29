@@ -449,7 +449,7 @@ mod tests {
 
     #[test]
     fn an_arm_with_a_beyond_says_where_its_end_zone_ends_in_both_languages() {
-        let (j, uid) = crate::junction::view::tests::junction_with_a_pocket(|_| {});
+        let (j, uid) = crate::junction::model::junction_with_a_pocket(|_| {});
         let mut j = j;
         j.select(Target::Arm(uid));
         assert_eq!(
@@ -461,7 +461,7 @@ mod tests {
             "Sample Avenue 2 (nord), 0 degré. Sa zone d’extrémité va jusqu’à 20,0\u{a0}m du centre, puis une transition de 10,0\u{a0}m. Zone suivante\u{a0}: zone 2."
         );
         // with no taper the zone across simply follows
-        let (mut j, uid) = crate::junction::view::tests::junction_with_a_beyond(|_| {}, |b| b.taper = None);
+        let (mut j, uid) = crate::junction::model::junction_with_a_beyond(|_| {}, |b| b.taper = None);
         j.select(Target::Arm(uid));
         assert_eq!(
             selection_text(&j.view(), &en(), Units::Metres).unwrap(),
@@ -479,8 +479,7 @@ mod tests {
 
     #[test]
     fn an_arm_with_a_stop_says_its_lane_in_both_languages() {
-        let (mut j, uid) =
-            crate::junction::view::tests::junction_with_stops(|_| {}, |lane, walk| vec![crate::junction::view::tests::end_stop(25_000, 33_000, lane, walk)]);
+        let (mut j, uid) = crate::junction::model::junction_with_stops(|_| {}, |lane, walk| vec![crate::junction::model::end_stop(25_000, 33_000, lane, walk)]);
         j.select(Target::Arm(uid));
         assert_eq!(
             selection_text(&j.view(), &en(), Units::Metres).unwrap(),
@@ -494,7 +493,7 @@ mod tests {
 
     #[test]
     fn an_arm_without_a_stop_says_nothing_of_one() {
-        let (mut j, uid) = crate::junction::view::tests::junction_with_stops(|_| {}, |_, _| Vec::new());
+        let (mut j, uid) = crate::junction::model::junction_with_stops(|_| {}, |_, _| Vec::new());
         j.select(Target::Arm(uid));
         assert_eq!(selection_text(&j.view(), &en(), Units::Metres).unwrap(), "Sample Avenue 2 (north), 0 degrees");
     }
@@ -510,8 +509,8 @@ mod tests {
             ("bus", 3_500, Some(1)),
             ("sidewalk", 3_000, None),
         ];
-        let (mut j, uid) = crate::junction::view::tests::stopped(0, &pieces, |p| {
-            let mut s = crate::junction::view::tests::at_lane(p, 0, 25_000, true);
+        let (mut j, uid) = crate::junction::model::stopped(0, &pieces, |p| {
+            let mut s = crate::junction::model::at_lane(p, 0, 25_000, true);
             s.lane = p.pieces.iter().position(|x| crate::shared::catalogue::KINDS[x.kind].id == "bus");
             s
         });
@@ -531,7 +530,7 @@ mod tests {
 
     #[test]
     fn a_stop_on_no_entering_lane_says_only_where_it_stands_in_both_languages() {
-        use crate::junction::view::tests::{end_stop, junction_with_stops};
+        use crate::junction::model::{end_stop, junction_with_stops};
         let (mut j, uid) = junction_with_stops(|_| {}, |lane, walk| vec![crate::street::model::EndStop { lane: None, ..end_stop(25_000, 33_000, lane, walk) }]);
         let v = j.view();
         let s = &v.arms.iter().find(|a| a.uid == uid).unwrap().stops[0];

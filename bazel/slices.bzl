@@ -62,6 +62,7 @@ EDITOR_CRATES = [
     "cityloom_street",
     "cityloom_street_model",
     "cityloom_junction",
+    "cityloom_junction_model",
     "cityloom_cycling",
     "cityloom_city",
     "cityloom_restriction",
