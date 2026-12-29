@@ -101,7 +101,7 @@ impl Goal {
         match self {
             Goal::ThroughTraffic => &["lanes"],
             Goal::SchoolRoute => &["walking", "crossings", "access"],
-            Goal::Buses => &["transit"],
+            Goal::Buses => &["transit", "routes", "route-stops"],
         }
     }
 
@@ -247,7 +247,7 @@ mod tests {
 
     #[test]
     fn a_goal_bears_on_its_network_checks_and_on_no_other() {
-        assert!(Goal::Buses.bears_on_network("transit"));
+        assert!(["transit", "routes", "route-stops"].iter().all(|c| Goal::Buses.bears_on_network(c)));
         assert!(Goal::SchoolRoute.bears_on_network("walking") && Goal::SchoolRoute.bears_on_network("crossings"));
         assert!(!Goal::Buses.bears_on_network("walking"));
         assert!(!Goal::ThroughTraffic.bears_on_network("lane"), "an id is matched whole");

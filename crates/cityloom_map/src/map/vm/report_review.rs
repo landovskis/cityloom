@@ -2,10 +2,11 @@
 //! appendix. Pure: each takes what the checks found and words it in the interface language. A page may run past one
 //! sheet; the writer continues it on the next.
 
+use crate::map::model::network::StopTally;
 use cityloom_report::Block;
 
-use crate::map::model::network::{Check, NetworkFinding, NetworkReport, Place, Severity};
-use crate::map::vm::AreaStreet;
+use crate::map::model::network::{Check, NetworkFinding, NetworkReport, Place, RouteCoverage, RouteStops, Severity};
+use crate::map::vm::{AreaStreet, stop_line};
 use crate::restriction::model::Restriction;
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::said::say_now;
@@ -15,6 +16,8 @@ use crate::shared::units::Units;
 pub const MAX_ROWS: usize = 10;
 /// The most places named for one finding; the rest are counted.
 pub const MAX_PLACE_NAMES: usize = 2;
+/// The most routes tabled; the rest are counted.
+pub const MAX_ROUTE_ROWS: usize = 20;
 /// The most streets listed as breaking an area's rule; the rest are counted.
 pub const MAX_AREA_STREETS: usize = 20;
 
@@ -43,7 +46,7 @@ fn place_names(places: &[Place], i18n: &I18n, units: Units) -> String {
     if more == 0 { names } else { i18n.tr_now("map-report-places-and-more", &Args::new().str("names", names).num("n", more as i64)) }
 }
 
-/// The network checks: a table of the six checks with Pass, Notice or Fail, then, for each that found something,
+/// The network checks: a table of the checks with Pass, Notice or Fail, then, for each that found something,
 /// its findings.
 pub fn network_page(report: &NetworkReport, i18n: &I18n, units: Units) -> Vec<Block> {
     let (pass, fail, notice) = (say(i18n, "map-report-pass"), say(i18n, "map-report-fail"), say(i18n, "map-report-notice"));
@@ -57,6 +60,7 @@ pub fn network_page(report: &NetworkReport, i18n: &I18n, units: Units) -> Vec<Bl
     let of = |rule: Check| report.findings.iter().filter(move |f| f.rule == rule);
     let rows = Check::ALL
         .iter()
+        .filter(|&&rule| report.judged(rule))
         .map(|&rule| {
             let result = if of(rule).any(|f| f.severity == Severity::Problem) {
                 fail.clone()
@@ -94,7 +98,73 @@ pub fn network_page(report: &NetworkReport, i18n: &I18n, units: Units) -> Vec<Bl
             page.push(Block::Paragraph { text: count(i18n, "net-more-findings", found.len() - MAX_ROWS) });
         }
     }
+    if report.judged(Check::Routes) {
+        page.push(route_table(&report.routes, i18n, units));
+        if report.routes.len() > MAX_ROUTE_ROWS {
+            page.push(Block::Paragraph { text: count(i18n, "net-more-routes", report.routes.len() - MAX_ROUTE_ROWS) });
+        }
+    }
+    if report.judged(Check::RouteStops) {
+        page.push(stops_table(&report.route_stops, i18n));
+        if report.route_stops.len() > MAX_ROUTE_ROWS {
+            page.push(Block::Paragraph { text: count(i18n, "net-more-routes", report.route_stops.len() - MAX_ROUTE_ROWS) });
+        }
+        page.extend(report.route_stops.iter().take(MAX_ROUTE_ROWS).filter(|r| !r.stops.is_empty()).flat_map(|r| stops_list(r, i18n, units)));
+    }
     page
+}
+
+fn route_name(name: &str, agency: &str) -> String {
+    if agency.is_empty() { name.to_owned() } else { format!("{name} ({agency})") }
+}
+
+fn stops_table(routes: &[RouteStops], i18n: &I18n) -> Block {
+    let change = |before: String, after: String| i18n.tr_now("net-stops-change", &Args::new().str("before", before).str("after", after));
+    let judged = |tally: &StopTally, v: usize| if tally.judged() { v.to_string() } else { i18n.tr_now("net-stops-unjudged", &Args::new()) };
+    let row = |r: &RouteStops| {
+        vec![
+            route_name(&r.name, &r.agency),
+            r.after.stops.to_string(),
+            change(judged(&r.before, r.before.no_shelter), judged(&r.after, r.after.no_shelter)),
+            change(judged(&r.before, r.before.short_or_narrow), judged(&r.after, r.after.short_or_narrow)),
+            change(r.before.unmatched.to_string(), r.after.unmatched.to_string()),
+        ]
+    };
+    Block::Table {
+        caption: say(i18n, "map-report-stops-caption"),
+        head: ["map-report-col-route", "map-report-col-stops", "map-report-col-shelterless", "map-report-col-size", "map-report-col-unmatched"]
+            .iter()
+            .map(|k| say(i18n, k))
+            .collect(),
+        rows: routes.iter().take(MAX_ROUTE_ROWS).map(row).collect(),
+    }
+}
+
+/// A route's stops in the order it passes them, as the network check lists them.
+fn stops_list(route: &RouteStops, i18n: &I18n, units: Units) -> [Block; 2] {
+    let heading = i18n.tr_now("map-report-stops-of", &Args::new().str("route", route_name(&route.name, &route.agency)));
+    let line = |s| stop_line(s, &|k, a| i18n.tr_now(k, a), &|d| say_now(i18n, units, d));
+    [Block::Heading { level: 3, text: heading }, Block::List { items: route.stops.iter().map(line).collect() }]
+}
+
+fn route_table(routes: &[RouteCoverage], i18n: &I18n, units: Units) -> Block {
+    let percent = |n: i64| i18n.tr_now("net-routes-percent", &Args::new().num("n", n));
+    let row = |r: &RouteCoverage| {
+        vec![
+            route_name(&r.name, &r.agency),
+            units.length_whole_in(r.length_clamped_mm(), i18n.locale()),
+            percent(r.percent(r.imported_mm)),
+            percent(r.percent(r.lane_mm)),
+        ]
+    };
+    Block::Table {
+        caption: say(i18n, "map-report-routes-caption"),
+        head: ["map-report-col-route", "map-report-col-length", "map-report-col-lane-before", "map-report-col-lane-after"]
+            .iter()
+            .map(|k| say(i18n, k))
+            .collect(),
+        rows: routes.iter().take(MAX_ROUTE_ROWS).map(row).collect(),
+    }
 }
 
 /// The area rules the person drew, each with the streets inside it and how many keep to its rule.
@@ -184,7 +254,7 @@ pub fn appendix(i18n: &I18n) -> Vec<Block> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::map::model::network::{Check, NetworkFinding, NetworkReport, Place, PlaceKind, Severity};
+    use crate::map::model::network::{Check, NetworkFinding, NetworkReport, Place, PlaceKind, RouteCoverage, RouteStops, Severity, StopTally};
     use crate::map::vm::AreaStreet;
     use crate::restriction::model::{Conflict, Restriction, Rule};
     use crate::shared::i18n::Locale;
@@ -224,19 +294,49 @@ mod tests {
     }
 
     #[test]
+    fn a_route_with_no_cityloom_stop_as_imported_has_no_before_for_its_shelters_and_boarding_areas() {
+        use crate::map::model::network::RouteStops;
+        let route = RouteStops {
+            name: "12".into(),
+            agency: "STM".into(),
+            before: StopTally { stops: 1, unmatched: 1, ..StopTally::default() },
+            after: StopTally { stops: 1, ..StopTally::default() },
+            stops: Vec::new(),
+        };
+        let Block::Table { rows, .. } = stops_table(&[route], &en()) else { panic!("a table") };
+        assert_eq!(rows[0][2..], ["Before not known, After 0", "Before not known, After 0", "Before 1, After 0"]);
+    }
+
+    #[test]
+    fn a_route_whose_cityloom_stops_are_all_gone_has_no_after_and_one_with_no_stop_before_lacked_nothing() {
+        use crate::map::model::network::RouteStops;
+        let route = |before, after| RouteStops { name: "12".into(), agency: "STM".into(), before, after, stops: Vec::new() };
+        let gone = route(StopTally { stops: 1, no_shelter: 1, ..StopTally::default() }, StopTally { stops: 1, unmatched: 1, ..StopTally::default() });
+        let added = route(StopTally::default(), StopTally { stops: 1, ..StopTally::default() });
+        let Block::Table { rows, .. } = stops_table(&[gone, added], &en()) else { panic!("a table") };
+        assert_eq!(rows[0][2], "Before 1, After not known");
+        assert_eq!(rows[1][2], "Before 0, After 0");
+    }
+
+    #[test]
     fn a_network_with_nothing_found_says_so_and_every_check_passes() {
         let page = network_page(&NetworkReport::default(), &en(), Units::Metres);
         let all = texts(&page).join("\n");
         assert!(all.contains("Network effects") && all.contains("found nothing"), "{all}");
         let (_, _, rows) = tables(&page)[0];
-        assert_eq!(rows.len(), Check::ALL.len(), "one row for each of the six checks");
+        assert_eq!(rows.len(), Check::ALL.len() - 2, "one row for each check of the network itself");
         assert!(rows.iter().all(|r| r[1] == "no findings" && r[2] == "Pass"), "{rows:?}");
         assert_eq!(tables(&page).len(), 1, "no findings table when nothing was found");
     }
 
     #[test]
     fn a_problem_fails_its_check_a_notice_only_flags_it_and_the_rest_pass() {
-        let report = NetworkReport { findings: vec![net(Check::Crossings, Severity::Problem, 1), net(Check::Cycling, Severity::Notice, 2)], unreadable: 3 };
+        let report = NetworkReport {
+            findings: vec![net(Check::Crossings, Severity::Problem, 1), net(Check::Cycling, Severity::Notice, 2)],
+            unreadable: 3,
+            routes: vec![],
+            route_stops: vec![],
+        };
         let page = network_page(&report, &en(), Units::Metres);
         let (_, _, rows) = tables(&page)[0];
         let row = |label: &str| rows.iter().find(|r| r[0] == label).unwrap().clone();
@@ -254,8 +354,12 @@ mod tests {
 
     #[test]
     fn findings_and_places_are_capped_and_the_rest_counted() {
-        let report =
-            NetworkReport { findings: (0..MAX_ROWS + 4).map(|_| net(Check::Crossings, Severity::Problem, MAX_PLACE_NAMES + 2)).collect(), unreadable: 0 };
+        let report = NetworkReport {
+            findings: (0..MAX_ROWS + 4).map(|_| net(Check::Crossings, Severity::Problem, MAX_PLACE_NAMES + 2)).collect(),
+            unreadable: 0,
+            routes: vec![],
+            route_stops: vec![],
+        };
         let page = network_page(&report, &en(), Units::Metres);
         let found = tables(&page)[1];
         assert_eq!(found.2.len(), MAX_ROWS);
@@ -263,9 +367,80 @@ mod tests {
         assert!(texts(&page).iter().any(|t| t == "4 more findings are not listed."));
     }
 
+    fn covered(name: &str, agency: &str, lane_mm: i64) -> RouteCoverage {
+        RouteCoverage { name: name.into(), agency: agency.into(), length_mm: 2_000_000, lane_mm, imported_mm: 0 }
+    }
+
+    #[test]
+    fn the_route_check_is_listed_only_with_routes_and_tables_each_of_them() {
+        let none = network_page(&NetworkReport::default(), &en(), Units::Metres);
+        assert!(!texts(&none).join("\n").contains("Transit lanes along routes"), "no data is no pass");
+        let report = NetworkReport { routes: vec![covered("12", "STM", 500_000), covered("5", "", 2_000_000)], ..NetworkReport::default() };
+        let page = network_page(&report, &en(), Units::Metres);
+        let found = tables(&page);
+        assert_eq!(found[0].2.len(), Check::ALL.len() - 1);
+        let (caption, _, rows) = found.last().unwrap();
+        assert_eq!(caption.as_str(), "Transit lanes along each route");
+        assert_eq!(rows[0], ["12 (STM)", "2000 m", "0 %", "25 %"]);
+        assert_eq!(rows[1], ["5", "2000 m", "0 %", "100 %"]);
+    }
+
+    #[test]
+    fn routes_past_the_table_s_length_are_counted() {
+        let routes = (0..MAX_ROUTE_ROWS + 3).map(|i| covered(&i.to_string(), "STM", 0)).collect();
+        let page = network_page(&NetworkReport { routes, ..NetworkReport::default() }, &en(), Units::Metres);
+        assert_eq!(tables(&page).last().unwrap().2.len(), MAX_ROUTE_ROWS);
+        assert!(texts(&page).join("\n").contains("3 more routes are not shown."));
+    }
+
+    #[test]
+    fn the_report_tables_each_route_s_stops_before_and_after() {
+        let tally = |no_shelter| StopTally { stops: 3, unmatched: 1, no_shelter, short_or_narrow: 0 };
+        let line = RouteStops { name: "12".into(), agency: "STM".into(), stops: vec![], before: tally(2), after: tally(0) };
+        let page = network_page(&NetworkReport { route_stops: vec![line], ..NetworkReport::default() }, &en(), Units::Metres);
+        let found = tables(&page);
+        let (caption, _, rows) = found.last().unwrap();
+        assert_eq!(caption.as_str(), "Stops along each route");
+        assert_eq!(rows[0], ["12 (STM)", "3", "Before 2, After 0", "Before 0, After 0", "Before 1, After 1"]);
+    }
+
+    #[test]
+    fn the_report_lists_each_route_s_stops_in_order_with_the_stop_each_is_matched_to() {
+        use crate::map::model::network::LineStop;
+        let stop = |name: &str, cityloom: Option<&str>| LineStop {
+            street: 1,
+            name: name.into(),
+            cityloom: cityloom.map(Into::into),
+            shelter: cityloom.map(|_| false),
+            short: cityloom.map(|_| Said::new("net-lead-none")),
+            narrow: cityloom.map(|_| Said::new("net-lead-none")),
+            no_area: None,
+        };
+        let stops = vec![stop("Laurier", None), stop("Fairmount", Some("King St."))];
+        let line = RouteStops { name: "12".into(), agency: "STM".into(), stops, before: StopTally::default(), after: StopTally::default() };
+        let page = network_page(&NetworkReport { route_stops: vec![line], ..NetworkReport::default() }, &en(), Units::Metres);
+        let [.., Block::Heading { level: 3, text }, Block::List { items }] = page.as_slice() else { panic!("a list of stops: {page:?}") };
+        assert_eq!(text, "Stops of route 12 (STM)");
+        let sentence = say(&en(), "net-lead-none");
+        assert_eq!(items[0], "Laurier: no CityLoom stop");
+        assert_eq!(items[1], format!("Fairmount: CityLoom stop King St.; no shelter. {sentence} {sentence}"));
+    }
+
+    #[test]
+    fn the_stop_lists_stop_at_the_table_s_routes_and_skip_one_with_no_stop() {
+        use crate::map::model::network::LineStop;
+        let stop = LineStop { street: 1, name: "Laurier".into(), cityloom: None, shelter: None, short: None, narrow: None, no_area: None };
+        let line = |stops| RouteStops { name: "12".into(), agency: String::new(), stops, before: StopTally::default(), after: StopTally::default() };
+        let mut route_stops = vec![line(Vec::new())];
+        route_stops.extend((0..MAX_ROUTE_ROWS).map(|_| line(vec![stop.clone()])));
+        let page = network_page(&NetworkReport { route_stops, ..NetworkReport::default() }, &en(), Units::Metres);
+        let lists = page.iter().filter(|b| matches!(b, Block::List { .. })).count();
+        assert_eq!(lists, MAX_ROUTE_ROWS - 1, "the first {MAX_ROUTE_ROWS} routes, one of which has no stop");
+    }
+
     #[test]
     fn the_network_page_follows_the_language() {
-        let report = NetworkReport { findings: vec![net(Check::Crossings, Severity::Problem, 1)], unreadable: 0 };
+        let report = NetworkReport { findings: vec![net(Check::Crossings, Severity::Problem, 1)], unreadable: 0, routes: vec![], route_stops: vec![] };
         let all = texts(&network_page(&report, &fr(), Units::Metres)).join("\n");
         assert!(all.contains("Effets sur le réseau") && all.contains("Échec") && !all.contains("Network effects"), "{all}");
     }

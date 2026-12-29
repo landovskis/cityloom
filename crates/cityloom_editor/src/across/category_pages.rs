@@ -31,7 +31,7 @@ fn the_map_shows_what_no_plugin_s_page_takes_with_the_verdicts() {
 #[test]
 fn the_transit_and_cycling_pages_show_their_plugin_s_tools_and_no_verdicts() {
     let (category, tools, _) = map_page("/transit.html?project=p1&view=1", PLUGINS);
-    assert_eq!((category, tools), (Category::Transit, Tools::only(&["buses"], &["transit"], "transit-page-title")));
+    assert_eq!((category, tools), (Category::Transit, Tools::only(&["buses"], &["transit", "routes", "route-stops"], "transit-page-title")));
     let (category, tools, _) = map_page("/cycling.html", PLUGINS);
     assert_eq!(category, Category::Cycling);
     assert_eq!((tools.goals, tools.checks), (vec![], vec![Check::Cycling]));

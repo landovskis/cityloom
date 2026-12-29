@@ -222,6 +222,11 @@ impl TransitVm {
         self.inner.with_value(|inner| inner.core.view().confirmed)
     }
 
+    /// The revision of the facts held, to key what is made from them; drawn again when they change.
+    pub fn revision(&self) -> u32 {
+        self.inner.with_value(|inner| inner.core.revision())
+    }
+
     /// What is known of the road; drawn again when the facts change.
     pub fn street(&self, road: RoadId) -> Option<StreetTransit> {
         self.inner.with_value(|inner| inner.core.view().transit.streets.get(&road).cloned())
