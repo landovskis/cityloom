@@ -32,7 +32,7 @@ async fn ask(app: &TestApp, body: &Value) -> Reply {
 }
 
 async fn keep_bytes(app: &TestApp, area: &str, tile: &str, stamp: &str, facts: Vec<u8>) {
-    app.repo.keep_facts(area, tile, &KeptFacts { stamp: stamp.to_owned(), facts }, t0()).await.unwrap();
+    app.repo.keep_facts(area, tile, &KeptFacts { stamp: stamp.to_owned(), version: cityloom_transitmodel::FACTS_VERSION, facts }, t0()).await.unwrap();
 }
 
 async fn keep(app: &TestApp, area: &str, tile: &str, stamp: &str, facts: &UnitFacts) {

@@ -76,7 +76,10 @@ the day it was fetched, its agencies and its seasons. A feed that says nothing o
 ## When they are computed and how they are kept
 
 - After each weekly refresh of the feeds, every tile and then every kept area. The refresh runs only with a
-  `TRANSITLAND_API_KEY`, and there is none at start-up: after a deploy, tiles get facts the following Monday.
+  `TRANSITLAND_API_KEY`, and there is none at start-up: after a deploy, tiles with no facts get them the following
+  Monday.
+- As the worker starts, if any kept facts are of an older `FACTS_VERSION` and a schedule is loaded, every tile and then
+  every kept area, with or without the key. With no schedule loaded, they are left as they are.
 - Every hour, the kept areas that have no facts, with or without the key.
 
 The worker reads the tiles from the site at `SITE_URL`, which has to be set on the worker. Without it the tiles are

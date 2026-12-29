@@ -85,6 +85,7 @@ erDiagram
     text area PK
     text tile PK
     text stamp
+    integer version
     bytea facts "JSON compressé (gzip)"
     timestamptz made_at
   }
@@ -151,7 +152,8 @@ Des migrations ultérieures ont modifié les tables de migrations antérieures 
 
 `0009_areas.sql` crée `areas`, `0010_transit_feeds.sql` crée `transit_feed_versions` et `0011_transit_schedule.sql` crée
 les treize tables de l’horaire de transport en commun, et `0012_transit_facts.sql` crée `transit_facts`; aucune des
-quatre ne modifie une table antérieure.
+quatre ne modifie une table antérieure. `0013_transit_facts_version.sql` ajoute `version` à `transit_facts`, à 1 dans les
+lignes déjà présentes.
 
 ## Clés et secrets
 
@@ -304,6 +306,7 @@ publiques, qui ne contiennent rien qui appartienne à une personne.
 | `transit_facts`           | `area`                   | En clair                                                                                           | L’identifiant d’une métropole, ou `at:<lat_e4>,<lon_e4>` pour un lieu conservé : avec `tile`, l’unité.                                                                                                                    |
 | `transit_facts`           | `tile`                   | En clair                                                                                           | `<x>_<y>`, la tuile d’une métropole, ou la date des données d’un lieu conservé.                                                                                                                                           |
 | `transit_facts`           | `stamp`                  | En clair                                                                                           | Elle change quand les renseignements changent.                                                                                                                                                                            |
+| `transit_facts`           | `version`                | En clair                                                                                           | La `FACTS_VERSION` qui a servi à calculer les renseignements.                                                                                                                                                             |
 | `transit_facts`           | `facts`                  | En clair, JSON `UnitFacts` compressé (gzip)                                                        | Ce que les horaires disent des rues et des jonctions de l’unité.                                                                                                                                                          |
 | `transit_facts`           | `made_at`                | En clair                                                                                           | Le moment où les renseignements ont été conservés la dernière fois.                                                                                                                                                       |
 

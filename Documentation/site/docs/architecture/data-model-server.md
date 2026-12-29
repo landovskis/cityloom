@@ -84,6 +84,7 @@ erDiagram
     text area PK
     text tile PK
     text stamp
+    integer version
     bytea facts "gzipped JSON"
     timestamptz made_at
   }
@@ -149,7 +150,8 @@ Later migrations changed the tables of earlier ones:
 
 `0009_areas.sql` makes `areas`, `0010_transit_feeds.sql` makes `transit_feed_versions` and `0011_transit_schedule.sql`
 makes the thirteen transit schedule tables, and `0012_transit_facts.sql` makes `transit_facts`; none of the four
-changes an earlier table.
+changes an earlier table. `0013_transit_facts_version.sql` adds `version` to `transit_facts`, 1 in the rows already
+there.
 
 ## Keys and secrets
 
@@ -299,6 +301,7 @@ public data, and holds nothing of a person's.
 | `transit_facts`           | `area`                   | In the clear                                                                                 | A metro id, or `at:<lat_e4>,<lon_e4>` for a kept area: with `tile`, the unit.                                                                                                                 |
 | `transit_facts`           | `tile`                   | In the clear                                                                                 | `<x>_<y>`, a metro's tile, or the date of a kept area's data.                                                                                                                                 |
 | `transit_facts`           | `stamp`                  | In the clear                                                                                 | Changes when the facts do.                                                                                                                                                                    |
+| `transit_facts`           | `version`                | In the clear                                                                                 | The `FACTS_VERSION` the facts were computed by.                                                                                                                                               |
 | `transit_facts`           | `facts`                  | In the clear, gzipped `UnitFacts` JSON                                                       | What the schedules say of the unit's streets and junctions.                                                                                                                                   |
 | `transit_facts`           | `made_at`                | In the clear                                                                                 | When the facts were last kept.                                                                                                                                                                |
 

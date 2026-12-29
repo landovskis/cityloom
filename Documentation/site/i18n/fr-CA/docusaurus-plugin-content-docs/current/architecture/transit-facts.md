@@ -85,8 +85,11 @@ l’unité n’y figure pas.
 ## Quand ils sont calculés et comment ils sont conservés
 
 - Après chaque actualisation hebdomadaire des flux, toutes les tuiles, puis tous les lieux conservés. Cette
-  actualisation n’a lieu qu’avec une `TRANSITLAND_API_KEY`, et aucune n’a lieu au démarrage : après un déploiement, les
-  tuiles reçoivent leurs renseignements le lundi suivant.
+  actualisation n’a lieu qu’avec une `TRANSITLAND_API_KEY`, et aucune n’a lieu au démarrage : après un déploiement, les
+  tuiles qui n’ont pas de renseignements les reçoivent le lundi suivant.
+- Au démarrage du travailleur, si des renseignements conservés sont d’une `FACTS_VERSION` antérieure et qu’un horaire
+  est chargé, toutes les tuiles, puis tous les lieux conservés, avec ou sans la clé. Si aucun horaire n’est chargé, ils
+  restent tels quels.
 - Toutes les heures, les lieux conservés qui n’en ont pas, avec ou sans la clé.
 
 Le travailleur lit les tuiles sur le site à l’adresse `SITE_URL`, qui doit être définie pour le travailleur. Sans elle,
