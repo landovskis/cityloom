@@ -13,8 +13,8 @@ try {
   throw error;
 }
 // The roads of the area being worked in, kept before the city is opened; if they cannot be got, the page says
-// so and has no map to show.
-await wasm.prepare_city();
+// so and has no map to show. The loader stays until the map has drawn the streets.
+await wasm.prepare_city(true);
 
 // The map of the page's project (`?project=p1`, else the one opened last); without one the module has sent the
 // page to the list.

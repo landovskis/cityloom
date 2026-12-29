@@ -29,8 +29,8 @@ just e2e-ui           # one tier alone: UI (no database, no archive)
 just e2e-integration  # the real server and a Postgres (`DATABASE_URL`)
 just e2e-archive      # the unpacked archive and the delivery specs
 just e2e-debug tests/street.spec.ts  # one spec with a browser window
-just check    # test, then e2e
-just format   # rustfmt and Prettier (just format-check only checks)
+just check    # check-format, then Clippy
+just format   # rustfmt and Prettier (just check-format only checks)
 ```
 
 The build is [Bazel](https://bazel.build)'s: install [Bazelisk](https://github.com/bazelbuild/bazelisk), which runs the release that `.bazelversion` names, and Bazel fetches the Rust release and its tools itself, and Node, the npm packages and Chromium. `just` runs Bazel for every step, so neither Rust nor Node is needed (the documentation site, `website/`, still uses npm).

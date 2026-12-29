@@ -113,15 +113,15 @@ L’ouverture d’un lieu exige les tuiles de routes : sans elles, aucun lieu n
 just db            # un Postgres jetable dans Docker pour les tests du serveur et la spécification du compte
 just test          # les tests de toutes les caisses, et une construction wasm32 du code que les tests sur l’hôte ne compilent pas; exige `DATABASE_URL`
 just e2e           # exécute les trois niveaux de tests Playwright de tests/e2e/, sur ce que Bazel construit pour eux (`just e2e-ui`, `just e2e-integration` et `just e2e-archive` en exécutent un chacun); le niveau d’intégration exige `DATABASE_URL`
-just check         # les deux
+just check         # check-format, puis Clippy; aucun test
 just format        # rustfmt et Prettier
-just format-check  # la même vérification, sans rien modifier
+just check-format  # la même vérification, sans rien modifier
 ```
 
 Chaque fonctionnalité de l’éditeur a sa propre caisse : `just test-host cityloom_street` en teste donc une seule;
 [Tester la caisse d’une tranche](testing/index.md#tester-la-caisse-dune-tranche) dit quels tests sont ailleurs.
 
-L’intégration continue se compose de deux flux de travail. `.github/workflows/presubmit.yml` vérifie chaque demande de fusion et `.github/workflows/postsubmit.yml` vérifie `main` au complet une fois la demande fusionnée, puis la déploie. Les deux exécutent `just format-check`, `just test` et les tests de navigateur en refusant les avertissements du compilateur (`--config=ci` de Bazel); un nouvel
+L’intégration continue se compose de deux flux de travail. `.github/workflows/presubmit.yml` vérifie chaque demande de fusion et `.github/workflows/postsubmit.yml` vérifie `main` au complet une fois la demande fusionnée, puis la déploie. Les deux exécutent `just check-format`, les tests et vérifications Rust (la prévérification seulement pour les caisses que le changement touche, la postvérification pour toutes) et les tests de navigateur en refusant les avertissements du compilateur (`--config=ci` de Bazel); un nouvel
 avertissement du compilateur les fait donc échouer. Le flux de prévérification omet le niveau de bout en bout (l’archive empaquetée) et, sauf les tests de base, les niveaux de l’interface et d’intégration, que seul le flux de postvérification exécute. Un flux de travail distinct, `.github/workflows/docs.yml`, vérifie et construit cette documentation (ce qu’exécute `just docs-build`) quand un
 changement touche `website/`, et la publie sur GitHub Pages depuis main. Pour un changement qui ne touche que la
 documentation, le flux de prévérification n’exécute que sa tâche de formatage et celui de postvérification ne démarre pas. Leurs tâches `test` et d’intégration

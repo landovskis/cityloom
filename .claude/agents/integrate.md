@@ -179,7 +179,7 @@ After the last PR:
    ```
 
    ```sh
-   cd <W> && just format-check > <W>-format.log 2>&1; echo "exit $?"
+   cd <W> && just check-format > <W>-format.log 2>&1; echo "exit $?"
    ```
 
 4. When either command did not print `exit 0`, look for a real failure in **both** logs, as one command:

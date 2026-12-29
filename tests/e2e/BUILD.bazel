@@ -51,7 +51,7 @@ $(execpath %s) pack --metro $$metro --out $@ --area plateau --source plateau.osm
 # `bazel run //tests/e2e:playwright -- <args>`.
 playwright_bin.playwright_binary(name = "playwright")
 
-# `just format` and `just format-check`.
+# `just format` and `just check-format`.
 prettier_bin.prettier_binary(name = "prettier")
 
 # The small OpenStreetMap extracts that the browser tests draw, and that tests of the crates read too: all of them, since

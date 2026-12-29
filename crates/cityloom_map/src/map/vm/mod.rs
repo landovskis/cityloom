@@ -521,6 +521,8 @@ pub struct MapVm {
     version: &'static str,
     camera: ArcRwSignal<Camera>,
     canvas: ArcRwSignal<CanvasState>,
+    /// Whether the map has drawn the places it was first sent.
+    drawn: ArcRwSignal<bool>,
     why_no_roads: ArcRwSignal<Option<Said>>,
     moved: Cell<bool>,
     /// The part of the map the panels leave open, once the map has said it.
@@ -632,6 +634,7 @@ impl MapVm {
             version,
             camera: ArcRwSignal::new(Camera::new(world, 800.0, 520.0)),
             canvas: ArcRwSignal::new(canvas),
+            drawn: ArcRwSignal::new(false),
             why_no_roads: ArcRwSignal::new(None),
             moved: Cell::new(false),
             viewport: Cell::new(None),
@@ -1358,6 +1361,16 @@ impl MapVm {
         self.canvas.get()
     }
 
+    /// Whether the streets are still to be drawn on a map that may yet draw them.
+    #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
+    pub fn loading(&self) -> bool {
+        match self.canvas.get() {
+            CanvasState::Waiting => true,
+            CanvasState::Ready => !self.drawn.get(),
+            CanvasState::Unavailable(_) => false,
+        }
+    }
+
     /// Why the page's load could not have the area's roads (`place::why_no_roads`), for a map that has none.
     pub fn set_why_no_roads(&self, why: Option<Said>) {
         self.why_no_roads.set(why);
@@ -1406,6 +1419,7 @@ impl MapVm {
         match event {
             MapEvent::Ready => self.canvas_ready(),
             MapEvent::Failed => self.give_up(MISSING),
+            MapEvent::Drawn => self.drawn.set(true),
             MapEvent::Press { at, hot, area, vertex } => match self.areas.draw_now() {
                 Draw::Drawing(_) => self.areas.on_press(at, vertex),
                 Draw::Naming(_) => {}
@@ -3396,6 +3410,7 @@ mod tests {
         let owner = Owner::new();
         owner.set();
         assert_eq!(vm.canvas_state(), CanvasState::Unavailable(NO_ROADS));
+        assert!(!vm.loading(), "no streets will come: the loader goes");
         assert_eq!(vm.title(), crate::shared::area::default_area().name, "the area that could not be loaded");
         assert!(vm.junction_rows().is_empty() && vm.street_rows().is_empty());
         assert_eq!((vm.places(), vm.changes()), (0, 0));
@@ -3481,6 +3496,23 @@ mod tests {
         assert!(matches!(&calls[0], MapCall::Places { layers, data } if layers.contains("places-street") && data.contains("\"s-1\"")), "{calls:?}");
         assert!(matches!(&calls[1], MapCall::Fit { bounds, insets } if bounds[0] < bounds[2] && bounds[1] < bounds[3] && *insets == [0.0; 4]), "{calls:?}");
         assert!(matches!(&calls[2], MapCall::Restrictions { .. }) && matches!(&calls[3], MapCall::Draft { .. }), "{calls:?}");
+    }
+
+    #[test]
+    fn the_map_is_loading_until_it_has_drawn_the_places() {
+        let (vm, mapper, ..) = area_vm();
+        assert!(vm.loading());
+        mapper.say(MapEvent::Ready);
+        assert!(vm.loading(), "the places are sent, not yet drawn");
+        mapper.say(MapEvent::Drawn);
+        assert!(!vm.loading());
+    }
+
+    #[test]
+    fn a_map_that_cannot_start_is_not_loading() {
+        let (vm, mapper, ..) = area_vm();
+        mapper.say(MapEvent::Failed);
+        assert!(!vm.loading());
     }
 
     #[test]

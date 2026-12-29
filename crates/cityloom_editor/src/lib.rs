@@ -94,12 +94,13 @@ fn present_ports_and_words(root: shared::ports::Ports) -> (shared::ports::Ports,
 }
 
 /// Gets the roads of the area of the page's project before the page opens its city (`project::loading::prepare_city`,
-/// which says what the promise resolves with).
+/// which says what the promise resolves with). A map page says `keep_loader`: its loader then stays until the map has
+/// drawn the streets.
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
-pub fn prepare_city() -> js_sys::Promise {
+pub fn prepare_city(keep_loader: Option<bool>) -> js_sys::Promise {
     let (ports, i18n) = roads_ports_and_words(shared::platform::browser_ports());
-    project::loading::prepare_city(ports, i18n)
+    project::loading::prepare_city(ports, i18n, keep_loader.unwrap_or(false))
 }
 
 /// The street editor on one street of the city of the page's project (`project::context`), which writes what is
@@ -723,7 +724,7 @@ impl PresentPage {
 #[wasm_bindgen]
 pub fn prepare_present() -> js_sys::Promise {
     let (ports, i18n) = present_ports_and_words(shared::platform::browser_ports());
-    project::loading::prepare_city(ports, i18n)
+    project::loading::prepare_city(ports, i18n, false)
 }
 
 /// Draws the present page of the page's project (`project::context::open_page`), in the presentation's language, over
@@ -1099,7 +1100,7 @@ mod tests {
         assert!(calls[0].contains(r#""tiles":["#), "{}", calls[0]);
         let notice = handed.borrow().clone().expect("handed to the map");
         assert_eq!(notice.notice(), None, "nothing is said before an answer");
-        t.transit.answer(Err(()));
+        t.transit.answer(Err(shared::ports::NoAnswer));
         assert_eq!(notice.notice().as_deref(), Some("Aucun horaire n’est disponible."));
     }
 

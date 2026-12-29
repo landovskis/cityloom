@@ -212,6 +212,11 @@ const ALLOWED: &[Entry] = &[
         uses: &["place::loader::Loader", "place::why_no_roads"],
         why: "The map page asks the place slice's loader for the roads around its place: those kept with its roads, else fetched once from the tiles and kept; the loader is the only code that reads the tile index and tiles. A map with no roads shows why the page's load could not have them, which the place slice alone knows.",
     },
+    Entry {
+        by: &["map/view/mod.rs"],
+        uses: &["place::end_loading", "place::reword_loading"],
+        why: "The map page's loader is the place slice's, kept up since the roads were got: the map takes it down once it has drawn the streets, and words it again on a switch of language meanwhile.",
+    },
     Entry { by: &["map/vm/report.rs"], uses: &["street::drawing", "junction::figure"], why: "The report draws the figures of the streets and the junctions." },
     Entry {
         by: &["project/vm.rs", "project/text.rs"],
@@ -225,7 +230,7 @@ const ALLOWED: &[Entry] = &[
     },
     Entry {
         by: &["project/loading.rs"],
-        uses: &["place::loader", "place::set_why_no_roads", "place::show_loading", "place::problem_in_words"],
+        uses: &["place::loader", "place::set_why_no_roads", "place::show_loading", "place::hold_loading", "place::problem_in_words"],
         why: "The pages get their project's roads before they open the city: through the place slice's loader, showing and wording it as that slice does, and telling it why there are none, for the map to show.",
     },
     Entry { by: &["project/store.rs"], uses: &["timeline::store"], why: "A project's milestones are among its records, which deleting the project blanks." },

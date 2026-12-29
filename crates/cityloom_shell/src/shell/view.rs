@@ -14,7 +14,7 @@ use crate::shared::units::Units;
 use crate::shell::ports::ShellPorts;
 use crate::shell::session_view::SessionMenu;
 use crate::shell::share_view::{ShareMenu, share_has_report};
-use crate::shell::vm::{NotesAtStart, RegionOption, ShellVm, Target, Theme};
+use crate::shell::vm::{NotesAtStart, Panels, RegionOption, ShellVm, Target, Theme};
 
 fn listen<E: JsCast + 'static>(target: &EventTarget, event: &str, mut f: impl FnMut(E) + 'static) {
     let cb = Closure::<dyn FnMut(Event)>::new(move |e: Event| f(e.unchecked_into()));
@@ -135,10 +135,8 @@ fn bind(ports: ShellPorts, i18n: Rc<I18n>, target: Rc<dyn Target>, details_word:
         crate::shared::platform::browser_ports(),
         i18n,
         target,
-        details_word,
-        tabs,
+        Panels { details_word, tabs, notes_default_open: notes.open(roomy) },
         dark.as_ref().is_some_and(|m| m.matches()),
-        notes.open(roomy),
     );
     // The markup's links to the map and the editors open them in the page's project, whichever another tab opened since.
     for a in all("a[href]") {
