@@ -195,28 +195,70 @@ pub type Document = Rc<dyn TravellingDocument>;
 - [ ] **Step 4:** `just test-host` for `cityloom_archive cityloom_share cityloom_account cityloom_editor`, `just test-wasm`. Expected: PASS.
 - [ ] **Step 5:** Commit `refactor(archive,share): reach the presentation through its port`.
 
-### Task 7: Presentation becomes a plugin
+Tasks 7 to 12 replace the plan's first Tasks 7 and 8, after the design's addendum of 2026-12-29 (presentation has
+plugins of its own). Same constraints: no behaviour change, no browser spec changed, message ids unchanged.
 
-**Files:**
-- Create: `presentation/document.rs` (`pub struct PresentationDocument`, moved from `lib.rs`; add to `i18n_guard` `LEFT_OUT`)
-- Modify: `presentation/mod.rs`, `cityloom_presentation/BUILD.bazel`, `cityloom_editor/src/lib.rs`, `bazel/slices.bzl`, `dependency_guard.rs`, `BUILD.bazel` of project, archive, share, map (drop the dependency)
+### Task 7: The extension plugin kind
+
+**Files:** `cityloom_plugin/src/lib.rs`, `bazel/slices.bzl`, `bazel/slices_test.bzl`, `cityloom_editor/src/guard_sources.rs`
 
 **Interfaces:**
-- Produces: `presentation::PLUGIN` = `{ id: "presentation", kind: Output, words: RESOURCES, page: Some(Page { file: "present.html", map: None }) }`.
+- Produces: `PluginKind::Extension(&'static str)` (the host's id), `id()` = `"extension"`; `PluginKind::listed() -> String`: `id()`, or `"extension:<host>"`, which is the value in `PLUGINS` of `bazel/slices.bzl`.
 
-- [ ] **Step 1: Failing test:** `each_plugin_declares_its_page` gains `("presentation", "present.html", None)`; `presentation::RESOURCES` leaves `CORE_RESOURCES`.
-- [ ] **Step 2:** `just test-host cityloom_editor`. Expected: FAIL.
-- [ ] **Step 3:** `ORDER` ends `..., "account", "map", "presentation", "reporting"` (both copies). `PLUGINS["presentation"] = "output"`. Remove `"presentation"` from `DEPENDS` of project, archive, share and map and from `CORE_STILL_USES`; `DEPENDS["presentation"]` gains `project`. `ALLOWED` loses the entries naming `presentation::store`, gains `presentation/document.rs` uses `project::model`.
-- [ ] **Step 4:** `just test-host`, `just test-wasm`, `bazel test //bazel/...`. Expected: PASS. `bazel query 'rdeps(//crates/..., //crates/cityloom_presentation:lib, 1)'` lists only presentation and editor.
-- [ ] **Step 5:** `just e2e tests/present.spec.ts tests/presentation.spec.ts tests/offline.spec.ts tests/share.spec.ts tests/archive.spec.ts`. Expected: PASS with no spec changed.
-- [ ] **Step 6:** Commit `refactor(presentation): presentation is a plugin of its own`.
+- [ ] Failing tests: `a_kind_is_listed_with_its_host`; in `slices_test.bzl`, with fake plugins: an extension may depend on its host, a travel plugin and the core; not on another output or extension; nothing but the editor (its host included) may depend on an extension.
+- [ ] `bazel test //bazel/... //crates/cityloom_plugin:unit`: FAIL, then implement, PASS. `just test-host cityloom_editor` PASS. Commit.
 
-### Task 8: Documentation and CI maps
+### Task 8: Presentation becomes an output plugin
 
-**Files:**
-- Modify: `CLAUDE.md` (layout, slices and their order, plugins), `map/CLAUDE.md` (report section moves to a new `cityloom_reporting/src/reporting/CLAUDE.md`), `presentation/CLAUDE.md`, `project/CLAUDE.md`, `Documentation/site/docs/architecture/index.md` and `project-layout.md` with their fr-CA pages, `scripts/ci/features.json` (`map.report` owner and code), `scripts/ci/spec-map.json` (`crates/cityloom_reporting/**` → `@map`)
+**Files:** `presentation/mod.rs` (`PLUGIN`), `presentation/document.rs` (`pub struct PresentationDocument`, from `cityloom_editor/src/lib.rs`), `cityloom_presentation/BUILD.bazel`, `bazel/slices.bzl`, `dependency_guard.rs`, `i18n_guard.rs`, editor `lib.rs`
 
-- [ ] **Step 1:** Make the edits.
-- [ ] **Step 2:** `just docs-build`, `just check`. Expected: PASS.
-- [ ] **Step 3:** `just verify`. Expected: PASS.
-- [ ] **Step 4:** Commit `docs: presentation and reporting are plugins`.
+**Interfaces:**
+- Produces: `presentation::PLUGIN` = `{ id: "presentation", kind: Output, words: RESOURCES, page: Some(present.html, map: None) }` (the page moves to the screen plugin in Task 11); `presentation::document::PresentationDocument`.
+
+- [ ] Failing test: the editor's `PLUGINS` tests gain presentation; `RESOURCES` leaves `CORE_RESOURCES`.
+- [ ] `ORDER` ends `..., "account", "map", "presentation", "reporting"`; `PLUGINS["presentation"] = "output"`; drop `"presentation"` from other slices' `DEPENDS`; `DEPENDS["presentation"]` gains `project`. `CORE_STILL_USES` loses its `presentation` entry (an output plugin needs none).
+- [ ] `just test-host`, `just test-wasm`, `bazel test //bazel/...` PASS. Commit.
+
+### Task 9: The step port and the talk
+
+**Files:** create `presentation/talk.rs`, `presentation/step.rs`, `presentation/step_street.rs`, `presentation/step_junction.rs` (the last two move out in Task 10); modify `present.rs`, `model.rs`, editor `lib.rs`, `across/presentation_pages.rs`
+
+**Interfaces:**
+- Produces, in `step.rs`: `Picture { figure, alt }`, `Figures { before, after }`, `At<'a> { city: &'a City, region: usize, i18n: &'a I18n, after: Option<&'a str> }`, and
+  `trait StepKind { fn find(&self, city, key) -> Option<u32>; fn plan_box(&self, uid) -> Option<String> (default None); fn alts(&self, at, uid) -> Option<[String; 2]> (default None); fn figures(&self, at, uid) -> Option<Figures>; fn has_scenario(&self, at, uid) -> bool (false where `at.after` is None) }`; `type StepKinds = Rc<[Box<dyn StepKind>]>`.
+- `model::Place { kind: usize, uid: u32 }` (the index in `StepKinds`).
+- `talk::Talk`: `new(ports, i18n, city, region, kinds) -> Rc<Talk>`; `unreadable`, `places_missing`, `screens`, `title_of`, `line_of`, `photos_of`, `after_label_of` (tracked where `PresentVm`'s are), `after`, `plan_box`, `alts`, `figures` (each by `Shown`), `city`, `region`, `word`, `say`, `i18n`.
+- `present::Drawing { Plan(StepDrawing), Figures(Rc<Figures>) }`; `Surroundings` gains `kinds: StepKinds`.
+
+- [ ] Failing test in `across/presentation_pages.rs`: with a fake `StepKind` in `Surroundings` that claims one key, the step's drawing is the fake's figures (core knows no street or junction).
+- [ ] Implement; every existing presentation test passes unchanged in what it asserts.
+- [ ] `just test-host cityloom_presentation`, `just test-host cityloom_editor`, `just test-wasm cityloom_presentation`; `just e2e tests/present.spec.ts tests/presentation.spec.ts` PASS. Commit.
+
+### Task 10: Street and junction step crates
+
+**Files:** create `crates/cityloom_presentation_street/{BUILD.bazel,src/lib.rs,src/presentation_street/{mod.rs,i18n/{en,fr}.ftl}}` and `crates/cityloom_presentation_junction/{BUILD.bazel,src/lib.rs,src/presentation_junction/mod.rs}`; move the `presentation-map-*` messages and `Seen` to the street crate; editor `BUILD.bazel` and `lib.rs`; `bazel/slices.bzl`; the guards; `cityloom_shared/BUILD.bazel` visibility
+
+**Interfaces:**
+- Produces: `presentation_street::{PLUGIN, StreetStep}`, `presentation_junction::{PLUGIN, JunctionStep}` (each `impl StepKind`, `StreetStep`'s `plan_box` is `s-<uid>`), `Words::NONE` for a plugin that says nothing.
+- `cityloom_presentation` depends on neither `cityloom_street` nor `cityloom_junction`.
+
+- [ ] Failing test: editor `PLUGINS` tests list both, `extension:presentation`, no page.
+- [ ] Move; `bazel query 'somepath(//crates/cityloom_presentation:lib, //crates/cityloom_street:lib + //crates/cityloom_junction:lib)'`: empty, or only through a core crate already allowed.
+- [ ] `just test-host`, `just test-wasm`, `bazel test //bazel/...`, the two specs of Task 9 PASS. Commit.
+
+### Task 11: The full screen crate and the format port
+
+**Files:** create `crates/cityloom_presentation_screen/` (`present.rs`, `present_view.rs`, `keys.rs`, `figure_svg.rs`, `offline.rs`, `offline_vm.rs`, `offline_view.rs`, `text.rs`'s `readiness_text`, `mount_present`, `mount_canvases`, their messages and tests); create `presentation/format.rs`; modify `presentation/{vm,view,mod}.rs`, editor `lib.rs`, `across/presentation_pages.rs`, guards, `slices.bzl`
+
+**Interfaces:**
+- Produces: `presentation::format::Format { fn href(&self, storage: &dyn Storage) -> String; fn register(&self); fn check(&self); fn control(&self) -> AnyView }`; `PanelVm::new(ports, i18n, source, format: Rc<dyn Format>, copied)`, `mount_panel(ports, i18n, store, copied, format)`; `presentation_screen::{PLUGIN (page present.html), ScreenFormat::new(ports, i18n, area), PresentVm, ...}`. `presentation::PLUGIN.page` = `None`.
+
+- [ ] Failing test: a panel over a fake `Format` links to its address and registers and checks it.
+- [ ] Move; `just test-host`, `just test-wasm`, `bazel test //bazel/...` PASS.
+- [ ] `just e2e tests/present.spec.ts tests/presentation.spec.ts tests/offline.spec.ts tests/share.spec.ts tests/archive.spec.ts` PASS with no spec changed. Commit.
+
+### Task 12: Documentation and CI maps
+
+**Files:** `CLAUDE.md`, `map/CLAUDE.md`, `presentation/CLAUDE.md` (split into the three new slices' files), `cityloom_reporting/src/reporting/CLAUDE.md`, `shared/CLAUDE.md`, `project/CLAUDE.md`, `Documentation/site/docs/architecture/{index,project-layout,runtime}.md` and fr-CA, `scripts/ci/features.json`, `scripts/ci/spec-map.json`
+
+- [ ] Make the edits. `just docs-build`, `just check` PASS. Commit.
