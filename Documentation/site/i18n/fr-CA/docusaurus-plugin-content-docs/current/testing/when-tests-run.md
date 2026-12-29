@@ -10,8 +10,7 @@ exécutent sont dans la [vue d’ensemble](index.md).
 ## Flux de prévérification
 
 `.github/workflows/presubmit.yml` s’exécute pour chaque demande de fusion, en refusant les avertissements du compilateur (`--config=ci` de Bazel) : un nouvel
-avertissement du compilateur le fait donc échouer. Un changement qui ne touche que la documentation (`website/**`,
-`docs/**`, `**/*.md`, `LICENSE*`) n’exécute que sa tâche Format : `changes` saute les autres, et `CI` réussit.
+avertissement du compilateur le fait donc échouer. Un changement qui ne touche que la documentation (`Documentation/**`, `**/*.md`, `LICENSE*`) n’exécute que sa tâche Format : `changes` saute les autres, et `CI` réussit.
 
 Sa tâche `changes` exécute `scripts/ci/ci_changes.py`, qui décide de ce qui s’exécute d’après les fichiers que change la
 demande de fusion :
@@ -109,10 +108,10 @@ Une demande de fusion qui ajoute un nouveau genre de fichier devrait le placer d
 
 ## Documentation
 
-`.github/workflows/docs.yml` s’exécute quand un changement touche `website/**`, le flux de travail, l’image de la
+`.github/workflows/docs.yml` s’exécute quand un changement touche `Documentation/site/**`, le flux de travail, l’image de la
 documentation (construite par `landovskis/build`) ou `images.yml`. Il construit le site dans les deux langues
 (la tâche Format vérifie sa mise en forme); un lien ou une ancre brisé fait échouer la construction. Il
-publie le site sur GitHub Pages depuis `main`. Un changement à `docs/**` ou à un `*.md` hors de `website/` ne le
+publie le site sur GitHub Pages depuis `main`. Un changement à `Documentation/**` ou à un `*.md` hors de `Documentation/site/` ne le
 démarre pas.
 
 ## Où les tâches s’exécutent
@@ -161,7 +160,7 @@ demandes de fusion.
   - sinon, pour une demande de fusion dont la description a une ligne `Release:`, la version de la base (des lignes à
     deux niveaux différents échouent);
   - sinon, une version supérieure à celle de la base.
-- **La vérification Documentation**, pour un changement à `website/`. `CI` ne la couvre pas.
+- **La vérification Documentation**, pour un changement à `Documentation/site/`. `CI` ne la couvre pas.
 - **La fusion elle-même.** L’agent d’intégration (`.claude/agents/integrate.md`) fusionne les demandes de fusion en un
   seul lot. Il fusionne leurs têtes approuvées sur une branche `integration/*`, augmente la version une seule fois,
   selon le niveau le plus élevé qu’elles demandent (il écarte celle qui demande `major` ou qui est en conflit avec une

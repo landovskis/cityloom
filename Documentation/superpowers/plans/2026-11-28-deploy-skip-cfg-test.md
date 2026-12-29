@@ -11,7 +11,7 @@ without whitespace and comments, removes each `#[cfg(test)]` item, and returns `
 
 **Tech Stack:** Python 3 standard library, `unittest`, git.
 
-**Spec:** `docs/superpowers/specs/2026-11-28-deploy-skip-cfg-test-design.md`
+**Spec:** `Documentation/superpowers/specs/2026-11-28-deploy-skip-cfg-test-design.md`
 
 ## Global Constraints
 

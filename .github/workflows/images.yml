@@ -29,6 +29,6 @@ jobs:
       versions-script: scripts/ci/image_versions.py
       rust-writable-dirs: target node_modules .tools
       js-writable-dirs: node_modules
-      docs-writable-dirs: website/node_modules
+      docs-writable-dirs: Documentation/site/node_modules
       e2e-writable-dirs: tests/e2e/node_modules
       source: https://github.com/landovskis/cityloom

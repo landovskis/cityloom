@@ -10,7 +10,7 @@ This repository holds three surfaces: a city map (`map.html`), the street cross-
   - `map/`: the city map (view-model, the overlay and its projection onto the map, views). `city/`: the city (made from OpenStreetMap), how it is kept in storage (`store.rs`) and the binding a page writes back through (`binding.rs`). `shell/`: the settings menu, sidebars and notes tabs every page shares.
   - `shared/`: what every slice uses: the catalogue and units, the ports a view-model reaches the browser through (`ports.rs`, with test fakes) and their browser side (`platform.rs`), the reactive `core.rs`, the `keeper.rs` that debounces writes, and the helpers views bind with.
 - A view-model has no page in it: it owns the model, exposes properties that are ready to show (words, flags, lists) and takes commands, and reaches the browser only through the ports, so it is tested on the host with fakes. A view (Leptos, client-side rendered) binds to those properties and sends commands; it decides nothing. Components are drawn to HTML in tests; `shell/view.rs` binds the markup the pages share and is checked in the browser.
-- A slice reaches another only through that slice's model (or `city`'s store and binding, or `shell`'s `Target`), never its view-model or views; `shared` depends on no slice. The compiler and the guards hold this ([Architecture](website/docs/architecture/index.md#crates)).
+- A slice reaches another only through that slice's model (or `city`'s store and binding, or `shell`'s `Target`), never its view-model or views; `shared` depends on no slice. The compiler and the guards hold this ([Architecture](Documentation/site/docs/architecture/index.md#crates)).
 - `web/`: the pages' markup and a few lines of start-up per page that load the module and call `mount_*`; no logic.
 - All catalogue widths, rules and capacity rates are synthetic placeholders.
 
@@ -33,7 +33,7 @@ just check    # check-format, then Clippy
 just format   # rustfmt and Prettier (just check-format only checks)
 ```
 
-The build is [Bazel](https://bazel.build)'s: install [Bazelisk](https://github.com/bazelbuild/bazelisk), which runs the release that `.bazelversion` names, and Bazel fetches the Rust release and its tools itself, and Node, the npm packages and Chromium. `just` runs Bazel for every step, so neither Rust nor Node is needed (the documentation site, `website/`, still uses npm).
+The build is [Bazel](https://bazel.build)'s: install [Bazelisk](https://github.com/bazelbuild/bazelisk), which runs the release that `.bazelversion` names, and Bazel fetches the Rust release and its tools itself, and Node, the npm packages and Chromium. `just` runs Bazel for every step, so neither Rust nor Node is needed (the documentation site, `Documentation/site/`, still uses npm).
 
 The server's tests and the account spec need a Postgres: `just db`, then `export DATABASE_URL=...` as it prints.
 

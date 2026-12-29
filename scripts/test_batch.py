@@ -104,7 +104,7 @@ class Level(Repo):
         self.assertTrue(out.startswith("the release level is none"), out)
 
     def test_documentation_and_ci_configuration_may_be_none(self) -> None:
-        head = self.branch("pr", {"docs/a.md": "a\n", "scripts/ci/a.py": "a\n"})
+        head = self.branch("pr", {"Documentation/a.md": "a\n", "scripts/ci/a.py": "a\n"})
         self.assertEqual(self.level(head, "Release: none"), (0, "none"))
 
     def test_two_different_lines_fail(self) -> None:

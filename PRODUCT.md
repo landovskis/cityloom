@@ -95,4 +95,4 @@ Do not fabricate data, outcomes, users, testimonials, or benchmarks.
 
 ## Accessibility & Inclusion
 
-An accessibility standard is required for public civic use. The specific level was not stated. WCAG 2.2 AA is assumed and should be confirmed. The repository already treats WCAG 2.2 AA as its target and checks for it (`website/docs/testing/quality-attributes.md`).
+An accessibility standard is required for public civic use. The specific level was not stated. WCAG 2.2 AA is assumed and should be confirmed. The repository already treats WCAG 2.2 AA as its target and checks for it (`Documentation/site/docs/testing/quality-attributes.md`).

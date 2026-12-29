@@ -16,21 +16,21 @@ Chaque règle se termine par ce qui l’applique :
 
 L’organisation du code (tranches, couches, ports) est décrite dans [Architecture](architecture/index.md). La façon dont
 il est testé est décrite dans [Tests](testing/index.md). Les termes français et les espacements sont dans
-[`docs/glossary-fr-ca.md`](https://github.com/alandovskis/cityloom/blob/main/docs/glossary-fr-ca.md). Un chemin qui
+[`Documentation/glossary-fr-ca.md`](https://github.com/alandovskis/cityloom/blob/main/Documentation/glossary-fr-ca.md). Un chemin qui
 commence par le dossier d’une tranche (`street/…`) est dans la caisse de cette tranche,
 `crates/cityloom_<tranche>/src/<tranche>/`; `shared/…` est dans `crates/cityloom_shared/src/shared/`; `lib.rs`, les
 gardes et `across/` sont dans `crates/cityloom_editor/src/`, sauf `shared/contrast.rs`, qui est dans `cityloom_shared`.
 
 ## Ce que les outils décident
 
-- rustfmt met en forme le Rust, et Prettier met en forme `tests/e2e/`, `web/*.js` et `website/`. `just format` exécute les
+- rustfmt met en forme le Rust, et Prettier met en forme `tests/e2e/`, `web/*.js` et `Documentation/site/`. `just format` exécute les
   deux et `just check-format` ne fait que vérifier, comme l’intégration continue (voir [Tests et mise en
-  forme](getting-started.md#tests-et-mise-en-forme)); pour `website/` seul, le flux de travail Documentation exécute
+  forme](getting-started.md#tests-et-mise-en-forme)); pour `Documentation/site/` seul, le flux de travail Documentation exécute
   la vérification de Prettier. Exemple : `justfile` (`format`). **Outil**
 - Le code compile sans avertissement : l’intégration continue refuse chaque avertissement du compilateur. Exemple :
   `.github/actions/bazel/action.yml` (`--config=ci`). **Outil**
 - Aucun outil de mise en forme ne couvre le reste, comme `web/*.css`, le HTML, `scripts/`, le SQL, les fichiers `.ftl`
-  et le Markdown hors de `website/` et de `tests/e2e/` : ils sont mis en forme à la main. Exemple : `web/app.css` (`:root`).
+  et le Markdown hors de `Documentation/site/` et de `tests/e2e/` : ils sont mis en forme à la main. Exemple : `web/app.css` (`:root`).
   **Revue**
 
 `just clippy`, que `just check` exécute, échoue au moindre constat. L’intégration continue ne l’exécute pas : Clippy n’y

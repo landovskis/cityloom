@@ -8,7 +8,7 @@
 
 **Tech Stack:** Rust, Leptos 0.8, Postgres (sqlx), Bazel, Playwright.
 
-**Spec:** `docs/superpowers/specs/2026-12-27-transit-on-map-and-editors-design.md` (read it, the root `CLAUDE.md` and `website/docs/architecture/transit-facts.md`).
+**Spec:** `Documentation/superpowers/specs/2026-12-27-transit-on-map-and-editors-design.md` (read it, the root `CLAUDE.md` and `website/docs/architecture/transit-facts.md`).
 
 ## Global Constraints
 
