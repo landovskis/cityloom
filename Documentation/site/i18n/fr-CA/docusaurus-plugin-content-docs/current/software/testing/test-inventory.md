@@ -38,7 +38,7 @@ Ils ne figurent dans aucun nombre de cette page ni dans la matrice de couverture
 | Fichier ou spécification de test                      | Niveau | Tests | Fonctionnalités                |
 | ----------------------------------------------------- | ------ | ----: | ------------------------------ |
 | `crates/cityloom_editor/src/across/category_pages.rs` | Modèle |     9 | `transit.page`, `cycling.page` |
-| `crates/cityloom_map/src/map/model/tools.rs`          | Modèle |     4 | `map.network-checks`           |
+| `crates/cityloom_map_model/src/map/model/tools.rs`    | Modèle |     4 | `map.network-checks`           |
 
 Les pages de catégorie ont aussi ajouté des tests de navigateur aux spécifications `network`, `a11y`, `language` et
 `footer` : le rail, les vérifications de chaque page, leur accessibilité dans les deux thèmes et leur place sur un
@@ -49,7 +49,7 @@ téléphone.
 ### Un test
 
 - **Rust** : une ligne de la liste qui se termine par `: test`. Les deux tests `#[ignore]` de
-  `crates/cityloom_street/src/street/view/iso/mod.rs` (`markup_size` et `preview`) sont dans la liste, donc comptés.
+  `crates/cityloom_street_model/src/street/draw/iso/mod.rs` (`markup_size` et `preview`) sont dans la liste, donc comptés.
   Elle ne contient aucun test de documentation.
 - **Playwright** : une ligne de la liste, c’est-à-dire un test d’un projet d’`tests/e2e/playwright.config.ts`. Un test déclaré
   dans une boucle compte une fois par tour. Avec `E2E_ARCHIVE=1`, le projet de bout en bout énumère aussi les
@@ -79,7 +79,7 @@ Le palier d’un test Rust vient de l’endroit où se trouve son fichier. La pr
    synchronisation, est donc ici.
 6. **Modèle de vue** : dans l’éditeur, un fichier sous un dossier `vm/`, ou nommé `vm.rs`.
 7. **Modèle** : tout autre test unitaire de l’éditeur. Il comprend les fonctions pures qui rendent le SVG dans `view/`
-   et `shared/` (comme `street/view/iso/`, `street/view/drawing.rs` et `shared/iso/`), et les autres fichiers de
+   et `shared/` (comme `street/draw/iso/`, `street/view/drawing.rs` et `shared/iso/`), et les autres fichiers de
    `shared/`.
 
 Le palier d’un test Playwright est le niveau de sa spécification dans `tests/e2e/tiers.json` : interface, intégration ou bout
@@ -234,25 +234,25 @@ spécifications.
 Les sommes dépassent les tests associés distincts, parce que 9 fichiers Rust et 8 spécifications appartiennent à plusieurs
 fonctionnalités :
 
-| Fichier de test ou spécification                             | Tests | Fonctionnalités                                                                                                                                                                                                                        |
-| ------------------------------------------------------------ | ----: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `crates/cityloom_junction/src/junction/view/phase_svg.rs`    |     9 | `junction.layout`, `junction.signal.phases`                                                                                                                                                                                            |
-| `crates/cityloom_junction/src/junction/view/signal_folds.rs` |     8 | `junction.layout`, `junction.signal.phases`                                                                                                                                                                                            |
-| `crates/cityloom_junction/src/junction/view/turns.rs`        |     1 | `junction.layout`, `junction.signal.phases`                                                                                                                                                                                            |
-| `crates/cityloom_junction/src/junction/vm/compare.rs`        |    11 | `junction.layout`, `design.compare`                                                                                                                                                                                                    |
-| `crates/cityloom_project/src/project/copies.rs`              |    13 | `projects.list`, `projects.share`                                                                                                                                                                                                      |
-| `crates/cityloom_shell/src/shell/session.rs`                 |    20 | `account.sign-in`, `shell.settings`                                                                                                                                                                                                    |
-| `crates/streets/cityloom_streetsmodel/src/catalogue.rs`      |     2 | `street.pieces`, `data.importer`                                                                                                                                                                                                       |
-| `crates/streets/cityloom_streetsmodel/src/corridor.rs`       |     4 | `map.network-checks`, `data.importer`                                                                                                                                                                                                  |
-| `crates/streets/cityloom_streetsmodel/src/street/speed.rs`   |     1 | `street.pieces`, `street.speed`                                                                                                                                                                                                        |
-| `tests/e2e/tests/a11y.spec.ts`                               |    21 | `street.stretches`, `shell.accessibility`                                                                                                                                                                                              |
-| `tests/e2e/tests/editors.spec.ts`                            |    26 | `street.pieces`, `shell.settings`                                                                                                                                                                                                      |
-| `tests/e2e/tests/focus-touch.spec.ts`                        |    10 | `junction.layout`, `shell.accessibility`                                                                                                                                                                                               |
-| `tests/e2e/tests/junction.spec.ts`                           |    81 | `junction.layout`, `junction.roundabout`, `junction.signal.phases`, `junction.signal.plans`, `junction.signal.calls`, `junction.signal.actuation`, `junction.signal.bicycles`, `junction.signal.transit`, `junction.signal.preemption` |
-| `tests/e2e/tests/map.spec.ts`                                |    38 | `map.city`, `map.goals`                                                                                                                                                                                                                |
-| `tests/e2e/tests/read-only.spec.ts`                          |     5 | `junction.signal.plans`, `junction.signal.calls`, `junction.signal.actuation`, `junction.signal.bicycles`, `junction.signal.transit`, `junction.signal.preemption`, `projects.read-only`                                               |
-| `tests/e2e/tests/street.spec.ts`                             |    71 | `street.pieces`, `street.stretches`, `street.checks`                                                                                                                                                                                   |
-| `tests/e2e/tests/world.spec.ts`                              |     4 | `city.area`, `city.edits`                                                                                                                                                                                                              |
+| Fichier de test ou spécification                                | Tests | Fonctionnalités                                                                                                                                                                                                                        |
+| --------------------------------------------------------------- | ----: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `crates/cityloom_junction_model/src/junction/draw/phase_svg.rs` |     9 | `junction.layout`, `junction.signal.phases`                                                                                                                                                                                            |
+| `crates/cityloom_junction/src/junction/view/signal_folds.rs`    |     8 | `junction.layout`, `junction.signal.phases`                                                                                                                                                                                            |
+| `crates/cityloom_junction/src/junction/view/turns.rs`           |     1 | `junction.layout`, `junction.signal.phases`                                                                                                                                                                                            |
+| `crates/cityloom_junction/src/junction/vm/compare.rs`           |    11 | `junction.layout`, `design.compare`                                                                                                                                                                                                    |
+| `crates/cityloom_project/src/project/copies.rs`                 |    13 | `projects.list`, `projects.share`                                                                                                                                                                                                      |
+| `crates/cityloom_shell/src/shell/session.rs`                    |    20 | `account.sign-in`, `shell.settings`                                                                                                                                                                                                    |
+| `crates/streets/cityloom_streetsmodel/src/catalogue.rs`         |     2 | `street.pieces`, `data.importer`                                                                                                                                                                                                       |
+| `crates/streets/cityloom_streetsmodel/src/corridor.rs`          |     4 | `map.network-checks`, `data.importer`                                                                                                                                                                                                  |
+| `crates/streets/cityloom_streetsmodel/src/street/speed.rs`      |     1 | `street.pieces`, `street.speed`                                                                                                                                                                                                        |
+| `tests/e2e/tests/a11y.spec.ts`                                  |    21 | `street.stretches`, `shell.accessibility`                                                                                                                                                                                              |
+| `tests/e2e/tests/editors.spec.ts`                               |    26 | `street.pieces`, `shell.settings`                                                                                                                                                                                                      |
+| `tests/e2e/tests/focus-touch.spec.ts`                           |    10 | `junction.layout`, `shell.accessibility`                                                                                                                                                                                               |
+| `tests/e2e/tests/junction.spec.ts`                              |    81 | `junction.layout`, `junction.roundabout`, `junction.signal.phases`, `junction.signal.plans`, `junction.signal.calls`, `junction.signal.actuation`, `junction.signal.bicycles`, `junction.signal.transit`, `junction.signal.preemption` |
+| `tests/e2e/tests/map.spec.ts`                                   |    38 | `map.city`, `map.goals`                                                                                                                                                                                                                |
+| `tests/e2e/tests/read-only.spec.ts`                             |     5 | `junction.signal.plans`, `junction.signal.calls`, `junction.signal.actuation`, `junction.signal.bicycles`, `junction.signal.transit`, `junction.signal.preemption`, `projects.read-only`                                               |
+| `tests/e2e/tests/street.spec.ts`                                |    71 | `street.pieces`, `street.stretches`, `street.checks`                                                                                                                                                                                   |
+| `tests/e2e/tests/world.spec.ts`                                 |     4 | `city.area`, `city.edits`                                                                                                                                                                                                              |
 
 ### `street.pieces`
 
@@ -263,10 +263,10 @@ La coupe d’une rue se compose d’éléments qu’on ajoute, retire, redimensi
 
 | Fichier de test ou spécification                               | Palier                                             | Tests |
 | -------------------------------------------------------------- | -------------------------------------------------- | ----: |
-| `crates/cityloom_shared/src/shared/catalogue.rs`               | Modèle                                             |     6 |
-| `crates/cityloom_street/src/street/model/mod.rs`               | Modèle                                             |   109 |
-| `crates/cityloom_street/src/street/model/pick.rs`              | Modèle                                             |    37 |
-| `crates/cityloom_street/src/street/model/pieces.rs`            | Modèle                                             |     2 |
+| `crates/cityloom_shared_model/src/shared/catalogue.rs`         | Modèle                                             |     6 |
+| `crates/cityloom_street_model/src/street/model/mod.rs`         | Modèle                                             |   109 |
+| `crates/cityloom_street_model/src/street/model/pick.rs`        | Modèle                                             |    37 |
+| `crates/cityloom_street_model/src/street/model/pieces.rs`      | Modèle                                             |     2 |
 | `crates/cityloom_street/src/street/view/inspector.rs`          | Modèle                                             |     5 |
 | `crates/cityloom_street/src/street/view/page.rs`               | Modèle                                             |     5 |
 | `crates/cityloom_street/src/street/vm/add_menu.rs`             | Modèle de vue                                      |     5 |
@@ -286,34 +286,34 @@ Une rue est dessinée en 2,5D, et on choisit un élément en appuyant dessus dan
 - Tests Rust : 240 (modèle)
 - Tests Playwright : 14 (niveau de l’interface)
 
-| Fichier de test ou spécification                               | Palier                | Tests |
-| -------------------------------------------------------------- | --------------------- | ----: |
-| `crates/cityloom_shared/src/shared/iso/format.rs`              | Modèle                |     2 |
-| `crates/cityloom_shared/src/shared/iso/ground.rs`              | Modèle                |     6 |
-| `crates/cityloom_shared/src/shared/iso/paint.rs`               | Modèle                |     7 |
-| `crates/cityloom_shared/src/shared/iso/shading.rs`             | Modèle                |     1 |
-| `crates/cityloom_street/src/street/view/iso/calming.rs`        | Modèle                |    17 |
-| `crates/cityloom_street/src/street/view/iso/curbside.rs`       | Modèle                |    14 |
-| `crates/cityloom_street/src/street/view/iso/green.rs`          | Modèle                |    12 |
-| `crates/cityloom_street/src/street/view/iso/joints.rs`         | Modèle                |     8 |
-| `crates/cityloom_street/src/street/view/iso/markings.rs`       | Modèle                |    18 |
-| `crates/cityloom_street/src/street/view/iso/mod.rs`            | Modèle                |    67 |
-| `crates/cityloom_street/src/street/view/iso/order.rs`          | Modèle                |     4 |
-| `crates/cityloom_street/src/street/view/iso/paint.rs`          | Modèle                |     9 |
-| `crates/cityloom_street/src/street/view/iso/projection.rs`     | Modèle                |    15 |
-| `crates/cityloom_street/src/street/view/iso/raised.rs`         | Modèle                |     9 |
-| `crates/cityloom_street/src/street/view/iso/scene/hits.rs`     | Modèle                |     2 |
-| `crates/cityloom_street/src/street/view/iso/scene/markings.rs` | Modèle                |     3 |
-| `crates/cityloom_street/src/street/view/iso/scene/objects.rs`  | Modèle                |     2 |
-| `crates/cityloom_street/src/street/view/iso/scene/raised.rs`   | Modèle                |     2 |
-| `crates/cityloom_street/src/street/view/iso/scene/surface.rs`  | Modèle                |     3 |
-| `crates/cityloom_street/src/street/view/iso/sign.rs`           | Modèle                |     2 |
-| `crates/cityloom_street/src/street/view/iso/solids.rs`         | Modèle                |    11 |
-| `crates/cityloom_street/src/street/view/iso/stops.rs`          | Modèle                |    12 |
-| `crates/cityloom_street/src/street/view/iso/surface.rs`        | Modèle                |     4 |
-| `crates/cityloom_street/src/street/view/iso/symbols.rs`        | Modèle                |     7 |
-| `crates/cityloom_street/src/street/view/iso/taper.rs`          | Modèle                |     3 |
-| `tests/e2e/tests/street-iso.spec.ts`                           | Niveau de l’interface |    14 |
+| Fichier de test ou spécification                                     | Palier                | Tests |
+| -------------------------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_shared_model/src/shared/iso/format.rs`              | Modèle                |     2 |
+| `crates/cityloom_shared_model/src/shared/iso/ground.rs`              | Modèle                |     6 |
+| `crates/cityloom_shared_model/src/shared/iso/paint.rs`               | Modèle                |     7 |
+| `crates/cityloom_shared_model/src/shared/iso/shading.rs`             | Modèle                |     1 |
+| `crates/cityloom_street_model/src/street/draw/iso/calming.rs`        | Modèle                |    17 |
+| `crates/cityloom_street_model/src/street/draw/iso/curbside.rs`       | Modèle                |    14 |
+| `crates/cityloom_street_model/src/street/draw/iso/green.rs`          | Modèle                |    12 |
+| `crates/cityloom_street_model/src/street/draw/iso/joints.rs`         | Modèle                |     8 |
+| `crates/cityloom_street_model/src/street/draw/iso/markings.rs`       | Modèle                |    18 |
+| `crates/cityloom_street_model/src/street/draw/iso/mod.rs`            | Modèle                |    67 |
+| `crates/cityloom_street_model/src/street/draw/iso/order.rs`          | Modèle                |     4 |
+| `crates/cityloom_street_model/src/street/draw/iso/paint.rs`          | Modèle                |     9 |
+| `crates/cityloom_street_model/src/street/draw/iso/projection.rs`     | Modèle                |    15 |
+| `crates/cityloom_street_model/src/street/draw/iso/raised.rs`         | Modèle                |     9 |
+| `crates/cityloom_street_model/src/street/draw/iso/scene/hits.rs`     | Modèle                |     2 |
+| `crates/cityloom_street_model/src/street/draw/iso/scene/markings.rs` | Modèle                |     3 |
+| `crates/cityloom_street_model/src/street/draw/iso/scene/objects.rs`  | Modèle                |     2 |
+| `crates/cityloom_street_model/src/street/draw/iso/scene/raised.rs`   | Modèle                |     2 |
+| `crates/cityloom_street_model/src/street/draw/iso/scene/surface.rs`  | Modèle                |     3 |
+| `crates/cityloom_street_model/src/street/draw/iso/sign.rs`           | Modèle                |     2 |
+| `crates/cityloom_street_model/src/street/draw/iso/solids.rs`         | Modèle                |    11 |
+| `crates/cityloom_street_model/src/street/draw/iso/stops.rs`          | Modèle                |    12 |
+| `crates/cityloom_street_model/src/street/draw/iso/surface.rs`        | Modèle                |     4 |
+| `crates/cityloom_street_model/src/street/draw/iso/symbols.rs`        | Modèle                |     7 |
+| `crates/cityloom_street_model/src/street/draw/iso/taper.rs`          | Modèle                |     3 |
+| `tests/e2e/tests/street-iso.spec.ts`                                 | Niveau de l’interface |    14 |
 
 ### `street.stretches`
 
@@ -322,18 +322,18 @@ Une rue se divise en tronçons, chacun avec sa propre disposition, dont on gliss
 - Tests Rust : 118 (modèle 95, modèle de vue 23)
 - Tests Playwright : 92 (niveau de l’interface)
 
-| Fichier de test ou spécification                        | Palier                | Tests |
-| ------------------------------------------------------- | --------------------- | ----: |
-| `crates/cityloom_street/src/street/model/joint.rs`      | Modèle                |     9 |
-| `crates/cityloom_street/src/street/model/plan.rs`       | Modèle                |     9 |
-| `crates/cityloom_street/src/street/model/transition.rs` | Modèle                |    24 |
-| `crates/cityloom_street/src/street/model/zones.rs`      | Modèle                |    30 |
-| `crates/cityloom_street/src/street/view/plan/hit.rs`    | Modèle                |     7 |
-| `crates/cityloom_street/src/street/view/plan/mod.rs`    | Modèle                |    14 |
-| `crates/cityloom_street/src/street/view/plan/scale.rs`  | Modèle                |     2 |
-| `crates/cityloom_street/src/street/vm/plan.rs`          | Modèle de vue         |    23 |
-| `tests/e2e/tests/street.spec.ts`                        | Niveau de l’interface |    71 |
-| `tests/e2e/tests/a11y.spec.ts`                          | Niveau de l’interface |    21 |
+| Fichier de test ou spécification                              | Palier                | Tests |
+| ------------------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_street_model/src/street/model/joint.rs`      | Modèle                |     9 |
+| `crates/cityloom_street_model/src/street/model/plan.rs`       | Modèle                |     9 |
+| `crates/cityloom_street_model/src/street/model/transition.rs` | Modèle                |    24 |
+| `crates/cityloom_street_model/src/street/model/zones.rs`      | Modèle                |    30 |
+| `crates/cityloom_street/src/street/view/plan/hit.rs`          | Modèle                |     7 |
+| `crates/cityloom_street/src/street/view/plan/mod.rs`          | Modèle                |    14 |
+| `crates/cityloom_street/src/street/view/plan/scale.rs`        | Modèle                |     2 |
+| `crates/cityloom_street/src/street/vm/plan.rs`                | Modèle de vue         |    23 |
+| `tests/e2e/tests/street.spec.ts`                              | Niveau de l’interface |    71 |
+| `tests/e2e/tests/a11y.spec.ts`                                | Niveau de l’interface |    21 |
 
 ### `street.speed`
 
@@ -342,11 +342,11 @@ Une rue et chacun de ses tronçons ont une limite de vitesse, importée d’Open
 - Tests Rust : 15 (modèle 14, `cityloom_streetmodel_builder` et `cityloom_model` 1)
 - Tests Playwright : 10 (niveau de l’interface)
 
-| Fichier de test ou spécification                           | Palier                                             | Tests |
-| ---------------------------------------------------------- | -------------------------------------------------- | ----: |
-| `crates/cityloom_street/src/street/model/zone_speed.rs`    | Modèle                                             |    14 |
-| `crates/streets/cityloom_streetsmodel/src/street/speed.rs` | `cityloom_streetmodel_builder` et `cityloom_model` |     1 |
-| `tests/e2e/tests/speed.spec.ts`                            | Niveau de l’interface                              |    10 |
+| Fichier de test ou spécification                              | Palier                                             | Tests |
+| ------------------------------------------------------------- | -------------------------------------------------- | ----: |
+| `crates/cityloom_street_model/src/street/model/zone_speed.rs` | Modèle                                             |    14 |
+| `crates/streets/cityloom_streetsmodel/src/street/speed.rs`    | `cityloom_streetmodel_builder` et `cityloom_model` |     1 |
+| `tests/e2e/tests/speed.spec.ts`                               | Niveau de l’interface                              |    10 |
 
 ### `street.curbside`
 
@@ -355,14 +355,14 @@ Les usages du bord de rue (stationnement, livraison, arbres, terrasses, stationn
 - Tests Rust : 68 (modèle)
 - Tests Playwright : 5 (niveau de l’interface)
 
-| Fichier de test ou spécification                        | Palier                | Tests |
-| ------------------------------------------------------- | --------------------- | ----: |
-| `crates/cityloom_street/src/street/model/curb.rs`       | Modèle                |    28 |
-| `crates/cityloom_street/src/street/model/curb_end.rs`   | Modèle                |     7 |
-| `crates/cityloom_street/src/street/model/curb_shown.rs` | Modèle                |    12 |
-| `crates/cityloom_street/src/street/model/map_uses.rs`   | Modèle                |    12 |
-| `crates/cityloom_street/src/street/view/curb_strip.rs`  | Modèle                |     9 |
-| `tests/e2e/tests/curb.spec.ts`                          | Niveau de l’interface |     5 |
+| Fichier de test ou spécification                              | Palier                | Tests |
+| ------------------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_street_model/src/street/model/curb.rs`       | Modèle                |    28 |
+| `crates/cityloom_street_model/src/street/model/curb_end.rs`   | Modèle                |     7 |
+| `crates/cityloom_street_model/src/street/model/curb_shown.rs` | Modèle                |    12 |
+| `crates/cityloom_street_model/src/street/model/map_uses.rs`   | Modèle                |    12 |
+| `crates/cityloom_street/src/street/view/curb_strip.rs`        | Modèle                |     9 |
+| `tests/e2e/tests/curb.spec.ts`                                | Niveau de l’interface |     5 |
 
 ### `street.stops`
 
@@ -371,11 +371,11 @@ Des arrêts d’autobus s’ajoutent le long d’une rue, en bordure, sur une av
 - Tests Rust : 52 (modèle)
 - Tests Playwright : 6 (niveau de l’interface)
 
-| Fichier de test ou spécification                      | Palier                | Tests |
-| ----------------------------------------------------- | --------------------- | ----: |
-| `crates/cityloom_street/src/street/model/stop.rs`     | Modèle                |    37 |
-| `crates/cityloom_street/src/street/model/stop_end.rs` | Modèle                |    15 |
-| `tests/e2e/tests/stops.spec.ts`                       | Niveau de l’interface |     6 |
+| Fichier de test ou spécification                            | Palier                | Tests |
+| ----------------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_street_model/src/street/model/stop.rs`     | Modèle                |    37 |
+| `crates/cityloom_street_model/src/street/model/stop_end.rs` | Modèle                |    15 |
+| `tests/e2e/tests/stops.spec.ts`                             | Niveau de l’interface |     6 |
 
 ### `street.calming`
 
@@ -384,11 +384,11 @@ Des éléments surélevés apaisent la circulation : plateaux surélevés, pass
 - Tests Rust : 58 (modèle)
 - Tests Playwright : 10 (niveau de l’interface)
 
-| Fichier de test ou spécification                           | Palier                | Tests |
-| ---------------------------------------------------------- | --------------------- | ----: |
-| `crates/cityloom_street/src/street/model/calming.rs`       | Modèle                |    52 |
-| `crates/cityloom_street/src/street/model/calming_shown.rs` | Modèle                |     6 |
-| `tests/e2e/tests/calming.spec.ts`                          | Niveau de l’interface |    10 |
+| Fichier de test ou spécification                                 | Palier                | Tests |
+| ---------------------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_street_model/src/street/model/calming.rs`       | Modèle                |    52 |
+| `crates/cityloom_street_model/src/street/model/calming_shown.rs` | Modèle                |     6 |
+| `tests/e2e/tests/calming.spec.ts`                                | Niveau de l’interface |    10 |
 
 ### `street.green`
 
@@ -397,12 +397,12 @@ Des arbres et des infrastructures vertes (fosses d’arbre, plates-bandes, jardi
 - Tests Rust : 64 (modèle)
 - Tests Playwright : 7 (niveau de l’interface)
 
-| Fichier de test ou spécification                        | Palier                | Tests |
-| ------------------------------------------------------- | --------------------- | ----: |
-| `crates/cityloom_street/src/street/model/green.rs`      | Modèle                |    59 |
-| `crates/cityloom_street/src/street/view/green_strip.rs` | Modèle                |     3 |
-| `crates/cityloom_street/src/street/view/green_tools.rs` | Modèle                |     2 |
-| `tests/e2e/tests/green.spec.ts`                         | Niveau de l’interface |     7 |
+| Fichier de test ou spécification                         | Palier                | Tests |
+| -------------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_street_model/src/street/model/green.rs` | Modèle                |    59 |
+| `crates/cityloom_street/src/street/view/green_strip.rs`  | Modèle                |     3 |
+| `crates/cityloom_street/src/street/view/green_tools.rs`  | Modèle                |     2 |
+| `tests/e2e/tests/green.spec.ts`                          | Niveau de l’interface |     7 |
 
 ### `street.checks`
 
@@ -411,14 +411,14 @@ Les vérifications d’une rue disent si ses éléments tiennent et respectent l
 - Tests Rust : 32 (modèle 17, modèle de vue 15)
 - Tests Playwright : 82 (niveau de l’interface)
 
-| Fichier de test ou spécification                         | Palier                | Tests |
-| -------------------------------------------------------- | --------------------- | ----: |
-| `crates/cityloom_shared/src/shared/check_fold.rs`        | Modèle                |     4 |
-| `crates/cityloom_street/src/street/model/profile.rs`     | Modèle                |     7 |
-| `crates/cityloom_street/src/street/model/unavailable.rs` | Modèle                |     6 |
-| `crates/cityloom_street/src/street/vm/impact.rs`         | Modèle de vue         |    15 |
-| `tests/e2e/tests/impact.spec.ts`                         | Niveau de l’interface |    11 |
-| `tests/e2e/tests/street.spec.ts`                         | Niveau de l’interface |    71 |
+| Fichier de test ou spécification                               | Palier                | Tests |
+| -------------------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_shared/src/shared/check_fold.rs`              | Modèle                |     4 |
+| `crates/cityloom_street_model/src/street/model/profile.rs`     | Modèle                |     7 |
+| `crates/cityloom_street_model/src/street/model/unavailable.rs` | Modèle                |     6 |
+| `crates/cityloom_street/src/street/vm/impact.rs`               | Modèle de vue         |    15 |
+| `tests/e2e/tests/impact.spec.ts`                               | Niveau de l’interface |    11 |
+| `tests/e2e/tests/street.spec.ts`                               | Niveau de l’interface |    71 |
 
 ### `street.templates`
 
@@ -427,12 +427,12 @@ Une rue se transforme d’un coup selon un modèle, comme une rue de transport e
 - Tests Rust : 50 (modèle 27, modèle de vue 23)
 - Tests Playwright : 5 (niveau de l’interface)
 
-| Fichier de test ou spécification                       | Palier                | Tests |
-| ------------------------------------------------------ | --------------------- | ----: |
-| `crates/cityloom_street/src/street/model/school.rs`    | Modèle                |    17 |
-| `crates/cityloom_street/src/street/model/templates.rs` | Modèle                |    10 |
-| `crates/cityloom_street/src/street/vm/transform.rs`    | Modèle de vue         |    23 |
-| `tests/e2e/tests/templates.spec.ts`                    | Niveau de l’interface |     5 |
+| Fichier de test ou spécification                             | Palier                | Tests |
+| ------------------------------------------------------------ | --------------------- | ----: |
+| `crates/cityloom_street_model/src/street/model/school.rs`    | Modèle                |    17 |
+| `crates/cityloom_street_model/src/street/model/templates.rs` | Modèle                |    10 |
+| `crates/cityloom_street/src/street/vm/transform.rs`          | Modèle de vue         |    23 |
+| `tests/e2e/tests/templates.spec.ts`                          | Niveau de l’interface |     5 |
 
 ### `street.standards`
 
@@ -441,13 +441,13 @@ Un profil de normes remplace les seuils intégrés que lisent les vérifications
 - Tests Rust : 36 (modèle 23, composant 13)
 - Tests Playwright : 7 (niveau de l’interface)
 
-| Fichier de test ou spécification                   | Palier                | Tests |
-| -------------------------------------------------- | --------------------- | ----: |
-| `crates/cityloom_standards/src/standards/model.rs` | Modèle                |    10 |
-| `crates/cityloom_standards/src/standards/store.rs` | Modèle                |    12 |
-| `crates/cityloom_standards/src/standards/tests.rs` | Composant             |    13 |
-| `crates/cityloom_standards/src/standards/view.rs`  | Modèle                |     1 |
-| `tests/e2e/tests/standards.spec.ts`                | Niveau de l’interface |     7 |
+| Fichier de test ou spécification                         | Palier                | Tests |
+| -------------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_standards_model/src/standards/model.rs` | Modèle                |    10 |
+| `crates/cityloom_standards_model/src/standards/store.rs` | Modèle                |    12 |
+| `crates/cityloom_standards/src/standards/tests.rs`       | Composant             |    13 |
+| `crates/cityloom_standards/src/standards/view.rs`        | Modèle                |     1 |
+| `tests/e2e/tests/standards.spec.ts`                      | Niveau de l’interface |     7 |
 
 ### `junction.layout`
 
@@ -456,33 +456,33 @@ Les branches, voies, virages, passages pour piétons et la signalisation d’une
 - Tests Rust : 797 (modèle 469, modèle de vue 93, composant 235)
 - Tests Playwright : 112 (niveau de l’interface)
 
-| Fichier de test ou spécification                             | Palier                | Tests |
-| ------------------------------------------------------------ | --------------------- | ----: |
-| `crates/cityloom_junction/src/junction/model/beyond.rs`      | Modèle                |    10 |
-| `crates/cityloom_junction/src/junction/model/control.rs`     | Modèle                |     4 |
-| `crates/cityloom_junction/src/junction/model/curbside.rs`    | Modèle                |     5 |
-| `crates/cityloom_junction/src/junction/model/geometry.rs`    | Modèle                |     9 |
-| `crates/cityloom_junction/src/junction/model/mod.rs`         | Modèle                |   163 |
-| `crates/cityloom_junction/src/junction/model/read_model.rs`  | Modèle                |   137 |
-| `crates/cityloom_junction/src/junction/model/stops.rs`       | Modèle                |    12 |
-| `crates/cityloom_junction/src/junction/view/drawing.rs`      | Modèle                |     3 |
-| `crates/cityloom_junction/src/junction/view/frame.rs`        | Modèle                |     3 |
-| `crates/cityloom_junction/src/junction/view/inspector.rs`    | Modèle                |     8 |
-| `crates/cityloom_junction/src/junction/view/iso/mod.rs`      | Modèle                |    59 |
-| `crates/cityloom_junction/src/junction/view/iso_marks.rs`    | Modèle                |    31 |
-| `crates/cityloom_junction/src/junction/view/notes.rs`        | Modèle                |     5 |
-| `crates/cityloom_junction/src/junction/view/page.rs`         | Modèle                |     2 |
-| `crates/cityloom_junction/src/junction/view/phase_svg.rs`    | Modèle                |     9 |
-| `crates/cityloom_junction/src/junction/view/signal_folds.rs` | Modèle                |     8 |
-| `crates/cityloom_junction/src/junction/view/tests.rs`        | Composant             |   235 |
-| `crates/cityloom_junction/src/junction/view/turns.rs`        | Modèle                |     1 |
-| `crates/cityloom_junction/src/junction/vm/compare.rs`        | Modèle de vue         |    11 |
-| `crates/cityloom_junction/src/junction/vm/keys.rs`           | Modèle de vue         |    11 |
-| `crates/cityloom_junction/src/junction/vm/mod.rs`            | Modèle de vue         |    56 |
-| `crates/cityloom_junction/src/junction/vm/text.rs`           | Modèle de vue         |    15 |
-| `tests/e2e/tests/junction.spec.ts`                           | Niveau de l’interface |    81 |
-| `tests/e2e/tests/junction-a11y.spec.ts`                      | Niveau de l’interface |    21 |
-| `tests/e2e/tests/focus-touch.spec.ts`                        | Niveau de l’interface |    10 |
+| Fichier de test ou spécification                                  | Palier                | Tests |
+| ----------------------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_junction_model/src/junction/model/beyond.rs`     | Modèle                |    10 |
+| `crates/cityloom_junction_model/src/junction/model/control.rs`    | Modèle                |     4 |
+| `crates/cityloom_junction_model/src/junction/model/curbside.rs`   | Modèle                |     5 |
+| `crates/cityloom_junction_model/src/junction/model/geometry.rs`   | Modèle                |     9 |
+| `crates/cityloom_junction_model/src/junction/model/mod.rs`        | Modèle                |   163 |
+| `crates/cityloom_junction_model/src/junction/model/read_model.rs` | Modèle                |   137 |
+| `crates/cityloom_junction_model/src/junction/model/stops.rs`      | Modèle                |    12 |
+| `crates/cityloom_junction/src/junction/view/drawing.rs`           | Modèle                |     3 |
+| `crates/cityloom_junction_model/src/junction/draw/frame.rs`       | Modèle                |     3 |
+| `crates/cityloom_junction/src/junction/view/inspector.rs`         | Modèle                |     8 |
+| `crates/cityloom_junction_model/src/junction/draw/iso/mod.rs`     | Modèle                |    59 |
+| `crates/cityloom_junction_model/src/junction/draw/iso_marks.rs`   | Modèle                |    31 |
+| `crates/cityloom_junction/src/junction/view/notes.rs`             | Modèle                |     5 |
+| `crates/cityloom_junction/src/junction/view/page.rs`              | Modèle                |     2 |
+| `crates/cityloom_junction_model/src/junction/draw/phase_svg.rs`   | Modèle                |     9 |
+| `crates/cityloom_junction/src/junction/view/signal_folds.rs`      | Modèle                |     8 |
+| `crates/cityloom_junction/src/junction/view/tests.rs`             | Composant             |   235 |
+| `crates/cityloom_junction/src/junction/view/turns.rs`             | Modèle                |     1 |
+| `crates/cityloom_junction/src/junction/vm/compare.rs`             | Modèle de vue         |    11 |
+| `crates/cityloom_junction/src/junction/vm/keys.rs`                | Modèle de vue         |    11 |
+| `crates/cityloom_junction/src/junction/vm/mod.rs`                 | Modèle de vue         |    56 |
+| `crates/cityloom_junction_model/src/junction/draw/text.rs`        | Modèle de vue         |    15 |
+| `tests/e2e/tests/junction.spec.ts`                                | Niveau de l’interface |    81 |
+| `tests/e2e/tests/junction-a11y.spec.ts`                           | Niveau de l’interface |    21 |
+| `tests/e2e/tests/focus-touch.spec.ts`                             | Niveau de l’interface |    10 |
 
 ### `junction.roundabout`
 
@@ -491,12 +491,12 @@ Une jonction devient un carrefour giratoire ou un giratoire turbo.
 - Tests Rust : 40 (modèle)
 - Tests Playwright : 81 (niveau de l’interface)
 
-| Fichier de test ou spécification                              | Palier                | Tests |
-| ------------------------------------------------------------- | --------------------- | ----: |
-| `crates/cityloom_junction/src/junction/model/turbo.rs`        | Modèle                |    22 |
-| `crates/cityloom_junction/src/junction/model/turbo_ring.rs`   | Modèle                |     2 |
-| `crates/cityloom_junction/src/junction/model/turbo_spiral.rs` | Modèle                |    16 |
-| `tests/e2e/tests/junction.spec.ts`                            | Niveau de l’interface |    81 |
+| Fichier de test ou spécification                                    | Palier                | Tests |
+| ------------------------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_junction_model/src/junction/model/turbo.rs`        | Modèle                |    22 |
+| `crates/cityloom_junction_model/src/junction/model/turbo_ring.rs`   | Modèle                |     2 |
+| `crates/cityloom_junction_model/src/junction/model/turbo_spiral.rs` | Modèle                |    16 |
+| `tests/e2e/tests/junction.spec.ts`                                  | Niveau de l’interface |    81 |
 
 ### `junction.signal.phases`
 
@@ -505,13 +505,13 @@ Les phases d’une jonction à feux se choisissent parmi des modèles tout faits
 - Tests Rust : 46 (modèle)
 - Tests Playwright : 81 (niveau de l’interface)
 
-| Fichier de test ou spécification                             | Palier                | Tests |
-| ------------------------------------------------------------ | --------------------- | ----: |
-| `crates/cityloom_junction/src/junction/model/signal.rs`      | Modèle                |    28 |
-| `crates/cityloom_junction/src/junction/view/phase_svg.rs`    | Modèle                |     9 |
-| `crates/cityloom_junction/src/junction/view/signal_folds.rs` | Modèle                |     8 |
-| `crates/cityloom_junction/src/junction/view/turns.rs`        | Modèle                |     1 |
-| `tests/e2e/tests/junction.spec.ts`                           | Niveau de l’interface |    81 |
+| Fichier de test ou spécification                                | Palier                | Tests |
+| --------------------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_junction_model/src/junction/model/signal.rs`   | Modèle                |    28 |
+| `crates/cityloom_junction_model/src/junction/draw/phase_svg.rs` | Modèle                |     9 |
+| `crates/cityloom_junction/src/junction/view/signal_folds.rs`    | Modèle                |     8 |
+| `crates/cityloom_junction/src/junction/view/turns.rs`           | Modèle                |     1 |
+| `tests/e2e/tests/junction.spec.ts`                              | Niveau de l’interface |    81 |
 
 ### `junction.signal.plans`
 
@@ -520,11 +520,11 @@ Des feux suivent des plans selon l’heure, d’après l’horaire de la semaine
 - Tests Rust : 14 (modèle)
 - Tests Playwright : 86 (niveau de l’interface)
 
-| Fichier de test ou spécification                       | Palier                | Tests |
-| ------------------------------------------------------ | --------------------- | ----: |
-| `crates/cityloom_junction/src/junction/model/plans.rs` | Modèle                |    14 |
-| `tests/e2e/tests/junction.spec.ts`                     | Niveau de l’interface |    81 |
-| `tests/e2e/tests/read-only.spec.ts`                    | Niveau de l’interface |     5 |
+| Fichier de test ou spécification                             | Palier                | Tests |
+| ------------------------------------------------------------ | --------------------- | ----: |
+| `crates/cityloom_junction_model/src/junction/model/plans.rs` | Modèle                |    14 |
+| `tests/e2e/tests/junction.spec.ts`                           | Niveau de l’interface |    81 |
+| `tests/e2e/tests/read-only.spec.ts`                          | Niveau de l’interface |     5 |
 
 ### `junction.signal.calls`
 
@@ -533,11 +533,11 @@ Des feux servent les piétons sur appel, par bouton-poussoir ou par détection p
 - Tests Rust : 33 (modèle)
 - Tests Playwright : 86 (niveau de l’interface)
 
-| Fichier de test ou spécification                       | Palier                | Tests |
-| ------------------------------------------------------ | --------------------- | ----: |
-| `crates/cityloom_junction/src/junction/model/calls.rs` | Modèle                |    33 |
-| `tests/e2e/tests/junction.spec.ts`                     | Niveau de l’interface |    81 |
-| `tests/e2e/tests/read-only.spec.ts`                    | Niveau de l’interface |     5 |
+| Fichier de test ou spécification                             | Palier                | Tests |
+| ------------------------------------------------------------ | --------------------- | ----: |
+| `crates/cityloom_junction_model/src/junction/model/calls.rs` | Modèle                |    33 |
+| `tests/e2e/tests/junction.spec.ts`                           | Niveau de l’interface |    81 |
+| `tests/e2e/tests/read-only.spec.ts`                          | Niveau de l’interface |     5 |
 
 ### `junction.signal.actuation`
 
@@ -546,11 +546,11 @@ Le vert des feux répond à la demande des véhicules (à la demande).
 - Tests Rust : 16 (modèle)
 - Tests Playwright : 86 (niveau de l’interface)
 
-| Fichier de test ou spécification                           | Palier                | Tests |
-| ---------------------------------------------------------- | --------------------- | ----: |
-| `crates/cityloom_junction/src/junction/model/actuation.rs` | Modèle                |    16 |
-| `tests/e2e/tests/junction.spec.ts`                         | Niveau de l’interface |    81 |
-| `tests/e2e/tests/read-only.spec.ts`                        | Niveau de l’interface |     5 |
+| Fichier de test ou spécification                                 | Palier                | Tests |
+| ---------------------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_junction_model/src/junction/model/actuation.rs` | Modèle                |    16 |
+| `tests/e2e/tests/junction.spec.ts`                               | Niveau de l’interface |    81 |
+| `tests/e2e/tests/read-only.spec.ts`                              | Niveau de l’interface |     5 |
 
 ### `junction.signal.bicycles`
 
@@ -559,11 +559,11 @@ Des feux détectent les vélos et leur donnent leur vert.
 - Tests Rust : 14 (modèle)
 - Tests Playwright : 86 (niveau de l’interface)
 
-| Fichier de test ou spécification                          | Palier                | Tests |
-| --------------------------------------------------------- | --------------------- | ----: |
-| `crates/cityloom_junction/src/junction/model/bicycles.rs` | Modèle                |    14 |
-| `tests/e2e/tests/junction.spec.ts`                        | Niveau de l’interface |    81 |
-| `tests/e2e/tests/read-only.spec.ts`                       | Niveau de l’interface |     5 |
+| Fichier de test ou spécification                                | Palier                | Tests |
+| --------------------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_junction_model/src/junction/model/bicycles.rs` | Modèle                |    14 |
+| `tests/e2e/tests/junction.spec.ts`                              | Niveau de l’interface |    81 |
+| `tests/e2e/tests/read-only.spec.ts`                             | Niveau de l’interface |     5 |
 
 ### `junction.signal.transit`
 
@@ -572,11 +572,11 @@ Des feux donnent la priorité au transport en commun par vert hâtif ou prolonga
 - Tests Rust : 16 (modèle)
 - Tests Playwright : 86 (niveau de l’interface)
 
-| Fichier de test ou spécification                         | Palier                | Tests |
-| -------------------------------------------------------- | --------------------- | ----: |
-| `crates/cityloom_junction/src/junction/model/transit.rs` | Modèle                |    16 |
-| `tests/e2e/tests/junction.spec.ts`                       | Niveau de l’interface |    81 |
-| `tests/e2e/tests/read-only.spec.ts`                      | Niveau de l’interface |     5 |
+| Fichier de test ou spécification                               | Palier                | Tests |
+| -------------------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_junction_model/src/junction/model/transit.rs` | Modèle                |    16 |
+| `tests/e2e/tests/junction.spec.ts`                             | Niveau de l’interface |    81 |
+| `tests/e2e/tests/read-only.spec.ts`                            | Niveau de l’interface |     5 |
 
 ### `junction.signal.preemption`
 
@@ -585,11 +585,11 @@ Les feux d’une jonction accordent la préemption aux appels d’urgence.
 - Tests Rust : 19 (modèle)
 - Tests Playwright : 86 (niveau de l’interface)
 
-| Fichier de test ou spécification                            | Palier                | Tests |
-| ----------------------------------------------------------- | --------------------- | ----: |
-| `crates/cityloom_junction/src/junction/model/preemption.rs` | Modèle                |    19 |
-| `tests/e2e/tests/junction.spec.ts`                          | Niveau de l’interface |    81 |
-| `tests/e2e/tests/read-only.spec.ts`                         | Niveau de l’interface |     5 |
+| Fichier de test ou spécification                                  | Palier                | Tests |
+| ----------------------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_junction_model/src/junction/model/preemption.rs` | Modèle                |    19 |
+| `tests/e2e/tests/junction.spec.ts`                                | Niveau de l’interface |    81 |
+| `tests/e2e/tests/read-only.spec.ts`                               | Niveau de l’interface |     5 |
 
 ### `design.scenarios`
 
@@ -598,10 +598,10 @@ Une rue ou une jonction a des scénarios nommés à côté de sa référence, qu
 - Tests Rust : 10 (modèle)
 - Tests Playwright : 9 (niveau de l’interface)
 
-| Fichier de test ou spécification            | Palier                | Tests |
-| ------------------------------------------- | --------------------- | ----: |
-| `crates/cityloom_city/src/city/scenario.rs` | Modèle                |    10 |
-| `tests/e2e/tests/scenarios.spec.ts`         | Niveau de l’interface |     9 |
+| Fichier de test ou spécification                  | Palier                | Tests |
+| ------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_city_model/src/city/scenario.rs` | Modèle                |    10 |
+| `tests/e2e/tests/scenarios.spec.ts`               | Niveau de l’interface |     9 |
 
 ### `design.compare`
 
@@ -610,15 +610,15 @@ Deux aménagements d’une même rue ou jonction se comparent côte à côte, av
 - Tests Rust : 65 (modèle 44, modèle de vue 21)
 - Tests Playwright : 8 (niveau de l’interface)
 
-| Fichier de test ou spécification                         | Palier                | Tests |
-| -------------------------------------------------------- | --------------------- | ----: |
-| `crates/cityloom_junction/src/junction/model/compare.rs` | Modèle                |    13 |
-| `crates/cityloom_junction/src/junction/vm/compare.rs`    | Modèle de vue         |    11 |
-| `crates/cityloom_shared/src/shared/compare.rs`           | Modèle                |     7 |
-| `crates/cityloom_shared/src/shared/compare_view.rs`      | Modèle                |    11 |
-| `crates/cityloom_street/src/street/model/compare.rs`     | Modèle                |    13 |
-| `crates/cityloom_street/src/street/vm/compare.rs`        | Modèle de vue         |    10 |
-| `tests/e2e/tests/compare.spec.ts`                        | Niveau de l’interface |     8 |
+| Fichier de test ou spécification                               | Palier                | Tests |
+| -------------------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_junction_model/src/junction/model/compare.rs` | Modèle                |    13 |
+| `crates/cityloom_junction/src/junction/vm/compare.rs`          | Modèle de vue         |    11 |
+| `crates/cityloom_shared/src/shared/compare.rs`                 | Modèle                |     7 |
+| `crates/cityloom_shared/src/shared/compare_view.rs`            | Modèle                |    11 |
+| `crates/cityloom_street_model/src/street/model/compare.rs`     | Modèle                |    13 |
+| `crates/cityloom_street/src/street/vm/compare.rs`              | Modèle de vue         |    10 |
+| `tests/e2e/tests/compare.spec.ts`                              | Niveau de l’interface |     8 |
 
 ### `map.city`
 
@@ -627,16 +627,16 @@ La carte de la ville montre la zone du projet avec ses rues et ses jonctions, et
 - Tests Rust : 197 (modèle 6, modèle de vue 191)
 - Tests Playwright : 39 (niveau de l’interface)
 
-| Fichier de test ou spécification                | Palier                | Tests |
-| ----------------------------------------------- | --------------------- | ----: |
-| `crates/cityloom_map/src/map/model/editable.rs` | Modèle                |     6 |
-| `crates/cityloom_map/src/map/vm/camera.rs`      | Modèle de vue         |    11 |
-| `crates/cityloom_map/src/map/vm/mod.rs`         | Modèle de vue         |   105 |
-| `crates/cityloom_map/src/map/vm/overlay.rs`     | Modèle de vue         |    50 |
-| `crates/cityloom_map/src/map/vm/selection.rs`   | Modèle de vue         |     4 |
-| `crates/cityloom_map/src/map/vm/style.rs`       | Modèle de vue         |    21 |
-| `tests/e2e/tests/map.spec.ts`                   | Niveau de l’interface |    38 |
-| `tests/e2e/tests/webgl.spec.ts`                 | Niveau de l’interface |     1 |
+| Fichier de test ou spécification                      | Palier                | Tests |
+| ----------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_map_model/src/map/model/editable.rs` | Modèle                |     6 |
+| `crates/cityloom_map/src/map/vm/camera.rs`            | Modèle de vue         |    11 |
+| `crates/cityloom_map/src/map/vm/mod.rs`               | Modèle de vue         |   105 |
+| `crates/cityloom_map/src/map/vm/overlay.rs`           | Modèle de vue         |    50 |
+| `crates/cityloom_map/src/map/vm/selection.rs`         | Modèle de vue         |     4 |
+| `crates/cityloom_map/src/map/vm/style.rs`             | Modèle de vue         |    21 |
+| `tests/e2e/tests/map.spec.ts`                         | Niveau de l’interface |    38 |
+| `tests/e2e/tests/webgl.spec.ts`                       | Niveau de l’interface |     1 |
 
 ### `map.search`
 
@@ -645,10 +645,10 @@ Les lieux de la carte se trouvent par leur nom dans la boîte de recherche.
 - Tests Rust : 2 (modèle)
 - Tests Playwright : 13 (niveau de l’interface)
 
-| Fichier de test ou spécification              | Palier                | Tests |
-| --------------------------------------------- | --------------------- | ----: |
-| `crates/cityloom_shared/src/shared/search.rs` | Modèle                |     2 |
-| `tests/e2e/tests/search.spec.ts`              | Niveau de l’interface |    13 |
+| Fichier de test ou spécification                    | Palier                | Tests |
+| --------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_shared_model/src/shared/search.rs` | Modèle                |     2 |
+| `tests/e2e/tests/search.spec.ts`                    | Niveau de l’interface |    13 |
 
 ### `map.goals`
 
@@ -672,8 +672,8 @@ Les vérifications du réseau repèrent culs-de-sac, passages pour piétons manq
 
 | Fichier de test ou spécification                       | Palier                                             | Tests |
 | ------------------------------------------------------ | -------------------------------------------------- | ----: |
-| `crates/cityloom_map/src/map/model/corridor.rs`        | Modèle                                             |     7 |
-| `crates/cityloom_map/src/map/model/network.rs`         | Modèle                                             |    23 |
+| `crates/cityloom_map_model/src/map/model/corridor.rs`  | Modèle                                             |     7 |
+| `crates/cityloom_map_model/src/map/model/network.rs`   | Modèle                                             |    23 |
 | `crates/streets/cityloom_streetsmodel/src/corridor.rs` | `cityloom_streetmodel_builder` et `cityloom_model` |     4 |
 | `tests/e2e/tests/network.spec.ts`                      | Niveau de l’interface                              |     8 |
 
@@ -684,14 +684,14 @@ Des règles se déclarent sur une zone tracée sur la carte (sans voitures, auto
 - Tests Rust : 108 (modèle 64, modèle de vue 44)
 - Tests Playwright : 18 (niveau de l’interface)
 
-| Fichier de test ou spécification                       | Palier                | Tests |
-| ------------------------------------------------------ | --------------------- | ----: |
-| `crates/cityloom_map/src/map/vm/areas.rs`              | Modèle de vue         |    44 |
-| `crates/cityloom_restriction/src/restriction/draw.rs`  | Modèle                |    14 |
-| `crates/cityloom_restriction/src/restriction/mod.rs`   | Modèle                |     1 |
-| `crates/cityloom_restriction/src/restriction/model.rs` | Modèle                |    26 |
-| `crates/cityloom_restriction/src/restriction/store.rs` | Modèle                |    23 |
-| `tests/e2e/tests/restrictions.spec.ts`                 | Niveau de l’interface |    18 |
+| Fichier de test ou spécification                             | Palier                | Tests |
+| ------------------------------------------------------------ | --------------------- | ----: |
+| `crates/cityloom_map/src/map/vm/areas.rs`                    | Modèle de vue         |    44 |
+| `crates/cityloom_restriction/src/restriction/draw.rs`        | Modèle                |    14 |
+| `crates/cityloom_restriction/src/restriction/mod.rs`         | Modèle                |     1 |
+| `crates/cityloom_restriction_model/src/restriction/model.rs` | Modèle                |    26 |
+| `crates/cityloom_restriction_model/src/restriction/store.rs` | Modèle                |    23 |
+| `tests/e2e/tests/restrictions.spec.ts`                       | Niveau de l’interface |    18 |
 
 ### `map.report`
 
@@ -714,18 +714,18 @@ La zone d’un projet est tirée de ses tuiles, découpée et transformée en un
 - Tests Rust : 185 (modèle)
 - Tests Playwright : 4 (niveau de l’interface)
 
-| Fichier de test ou spécification                      | Palier                | Tests |
-| ----------------------------------------------------- | --------------------- | ----: |
-| `crates/cityloom_city/src/city/import.rs`             | Modèle                |    32 |
-| `crates/cityloom_city/src/city/model.rs`              | Modèle                |   105 |
-| `crates/cityloom_city/src/city/model/neighbours.rs`   | Modèle                |     6 |
-| `crates/cityloom_city/src/city/model/network_read.rs` | Modèle                |     2 |
-| `crates/cityloom_city/src/city/projection.rs`         | Modèle                |     5 |
-| `crates/cityloom_shared/src/shared/area.rs`           | Modèle                |     9 |
-| `crates/cityloom_place/src/place/loader.rs`           | Modèle                |    13 |
-| `crates/cityloom_place/src/place/mod.rs`              | Modèle                |     6 |
-| `crates/cityloom_shared/src/shared/tiles.rs`          | Modèle                |     7 |
-| `tests/e2e/tests/world.spec.ts`                       | Niveau de l’interface |     4 |
+| Fichier de test ou spécification                            | Palier                | Tests |
+| ----------------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_city_model/src/city/import.rs`             | Modèle                |    32 |
+| `crates/cityloom_city_model/src/city/model.rs`              | Modèle                |   105 |
+| `crates/cityloom_city_model/src/city/model/neighbours.rs`   | Modèle                |     6 |
+| `crates/cityloom_city_model/src/city/model/network_read.rs` | Modèle                |     2 |
+| `crates/cityloom_city_model/src/city/projection.rs`         | Modèle                |     5 |
+| `crates/cityloom_shared_model/src/shared/area.rs`           | Modèle                |     9 |
+| `crates/cityloom_place/src/place/loader.rs`                 | Modèle                |    13 |
+| `crates/cityloom_place/src/place/mod.rs`                    | Modèle                |     6 |
+| `crates/cityloom_shared_model/src/shared/tiles.rs`          | Modèle                |     7 |
+| `tests/e2e/tests/world.spec.ts`                             | Niveau de l’interface |     4 |
 
 ### `city.edits`
 
@@ -734,16 +734,16 @@ Les modifications d’une rue ou d’une jonction sont conservées dans le navig
 - Tests Rust : 160 (modèle)
 - Tests Playwright : 10 (niveau de l’interface)
 
-| Fichier de test ou spécification              | Palier                | Tests |
-| --------------------------------------------- | --------------------- | ----: |
-| `crates/cityloom_city/src/city/binding.rs`    | Modèle                |     6 |
-| `crates/cityloom_city/src/city/edits.rs`      | Modèle                |    76 |
-| `crates/cityloom_city/src/city/keys.rs`       | Modèle                |     9 |
-| `crates/cityloom_city/src/city/store.rs`      | Modèle                |    61 |
-| `crates/cityloom_shared/src/shared/scoped.rs` | Modèle                |     7 |
-| `crates/cityloom_shared/src/shared/store.rs`  | Modèle                |     1 |
-| `tests/e2e/tests/edits.spec.ts`               | Niveau de l’interface |     6 |
-| `tests/e2e/tests/world.spec.ts`               | Niveau de l’interface |     4 |
+| Fichier de test ou spécification                    | Palier                | Tests |
+| --------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_city/src/city/binding.rs`          | Modèle                |     6 |
+| `crates/cityloom_city_model/src/city/edits.rs`      | Modèle                |    76 |
+| `crates/cityloom_city_model/src/city/keys.rs`       | Modèle                |     9 |
+| `crates/cityloom_city_model/src/city/store.rs`      | Modèle                |    61 |
+| `crates/cityloom_shared_model/src/shared/scoped.rs` | Modèle                |     7 |
+| `crates/cityloom_shared/src/shared/store.rs`        | Modèle                |     1 |
+| `tests/e2e/tests/edits.spec.ts`                     | Niveau de l’interface |     6 |
+| `tests/e2e/tests/world.spec.ts`                     | Niveau de l’interface |     4 |
 
 ### `data.importer`
 
@@ -797,13 +797,13 @@ La page d’accueil liste les projets de la personne; un projet se crée dans un
 - Tests Rust : 139 (modèle 22, composant 117)
 - Tests Playwright : 17 (niveau de l’interface)
 
-| Fichier de test ou spécification                  | Palier                | Tests |
-| ------------------------------------------------- | --------------------- | ----: |
-| `crates/cityloom_project/src/project/copies.rs`   | Modèle                |    13 |
-| `crates/cityloom_project/src/project/tests.rs`    | Composant             |   117 |
-| `crates/cityloom_shared/src/shared/project_id.rs` | Modèle                |     9 |
-| `tests/e2e/tests/home.spec.ts`                    | Niveau de l’interface |     5 |
-| `tests/e2e/tests/projects.spec.ts`                | Niveau de l’interface |    12 |
+| Fichier de test ou spécification                        | Palier                | Tests |
+| ------------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_project/src/project/copies.rs`         | Modèle                |    13 |
+| `crates/cityloom_project/src/project/tests.rs`          | Composant             |   117 |
+| `crates/cityloom_shared_model/src/shared/project_id.rs` | Modèle                |     9 |
+| `tests/e2e/tests/home.spec.ts`                          | Niveau de l’interface |     5 |
+| `tests/e2e/tests/projects.spec.ts`                      | Niveau de l’interface |    12 |
 
 ### `projects.timeline`
 
@@ -889,14 +889,14 @@ Le travail d’une personne connectée est conservé sur le serveur et fusionné
 - Tests Rust : 113 (modèle 50, composant 54, serveur 9)
 - Tests Playwright : 13 (niveau d’intégration)
 
-| Fichier de test ou spécification         | Palier               | Tests |
-| ---------------------------------------- | -------------------- | ----: |
-| `crates/cityloom_sync/src/sync/hub.rs`   | Modèle               |     4 |
-| `crates/cityloom_sync/src/sync/local.rs` | Modèle               |    24 |
-| `crates/cityloom_sync/src/sync/model.rs` | Modèle               |    22 |
-| `crates/cityloom_sync/src/sync/tests.rs` | Composant            |    54 |
-| `crates/cityloom_server/src/work.rs`     | Serveur              |     9 |
-| `tests/e2e/tests/sync.spec.ts`           | Niveau d’intégration |    13 |
+| Fichier de test ou spécification               | Palier               | Tests |
+| ---------------------------------------------- | -------------------- | ----: |
+| `crates/cityloom_sync_model/src/sync/hub.rs`   | Modèle               |     4 |
+| `crates/cityloom_sync_model/src/sync/local.rs` | Modèle               |    24 |
+| `crates/cityloom_sync_model/src/sync/model.rs` | Modèle               |    22 |
+| `crates/cityloom_sync/src/sync/tests.rs`       | Composant            |    54 |
+| `crates/cityloom_server/src/work.rs`           | Serveur              |     9 |
+| `tests/e2e/tests/sync.spec.ts`                 | Niveau d’intégration |    13 |
 
 ### `shell.settings`
 
@@ -905,19 +905,19 @@ Chaque page a la barre du haut, le menu des réglages (thème, unités, région,
 - Tests Rust : 118 (modèle 44, modèle de vue 30, composant 44)
 - Tests Playwright : 84 (niveau de l’interface)
 
-| Fichier de test ou spécification                | Palier                | Tests |
-| ----------------------------------------------- | --------------------- | ----: |
-| `crates/cityloom_shared/src/shared/shortcut.rs` | Modèle                |     1 |
-| `crates/cityloom_shared/src/shared/units.rs`    | Modèle                |    17 |
-| `crates/cityloom_shell/src/shell/header.rs`     | Modèle                |     1 |
-| `crates/cityloom_editor/src/shell/popover.rs`   | Modèle                |     4 |
-| `crates/cityloom_shell/src/shell/session.rs`    | Modèle                |    20 |
-| `crates/cityloom_editor/src/shell/share.rs`     | Modèle                |     1 |
-| `crates/cityloom_shell/src/shell/tests.rs`      | Composant             |    44 |
-| `crates/cityloom_shell/src/shell/vm.rs`         | Modèle de vue         |    30 |
-| `tests/e2e/tests/shell.spec.ts`                 | Niveau de l’interface |    47 |
-| `tests/e2e/tests/editors.spec.ts`               | Niveau de l’interface |    26 |
-| `tests/e2e/tests/footer.spec.ts`                | Niveau de l’interface |    11 |
+| Fichier de test ou spécification                      | Palier                | Tests |
+| ----------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_shared_model/src/shared/shortcut.rs` | Modèle                |     1 |
+| `crates/cityloom_shared_model/src/shared/units.rs`    | Modèle                |    17 |
+| `crates/cityloom_shell/src/shell/header.rs`           | Modèle                |     1 |
+| `crates/cityloom_editor/src/shell/popover.rs`         | Modèle                |     4 |
+| `crates/cityloom_shell/src/shell/session.rs`          | Modèle                |    20 |
+| `crates/cityloom_editor/src/shell/share.rs`           | Modèle                |     1 |
+| `crates/cityloom_shell/src/shell/tests.rs`            | Composant             |    44 |
+| `crates/cityloom_shell/src/shell/vm.rs`               | Modèle de vue         |    30 |
+| `tests/e2e/tests/shell.spec.ts`                       | Niveau de l’interface |    47 |
+| `tests/e2e/tests/editors.spec.ts`                     | Niveau de l’interface |    26 |
+| `tests/e2e/tests/footer.spec.ts`                      | Niveau de l’interface |    11 |
 
 ### `shell.language`
 
@@ -926,11 +926,11 @@ Chaque page de l’application se lit en anglais ou en français canadien, et le
 - Tests Rust : 23 (modèle)
 - Tests Playwright : 21 (niveau de l’interface)
 
-| Fichier de test ou spécification            | Palier                | Tests |
-| ------------------------------------------- | --------------------- | ----: |
-| `crates/cityloom_shared/src/shared/i18n.rs` | Modèle                |    18 |
-| `crates/cityloom_shared/src/shared/said.rs` | Modèle                |     5 |
-| `tests/e2e/tests/language.spec.ts`          | Niveau de l’interface |    21 |
+| Fichier de test ou spécification                  | Palier                | Tests |
+| ------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_shared_model/src/shared/i18n.rs` | Modèle                |    18 |
+| `crates/cityloom_shared_model/src/shared/said.rs` | Modèle                |     5 |
+| `tests/e2e/tests/language.spec.ts`                | Niveau de l’interface |    21 |
 
 ### `shell.accessibility`
 
@@ -939,11 +939,11 @@ Chaque page s’utilise au clavier et avec un lecteur d’écran, à tout zoom e
 - Tests Rust : 28 (garde)
 - Tests Playwright : 31 (niveau de l’interface)
 
-| Fichier de test ou spécification                | Palier                | Tests |
-| ----------------------------------------------- | --------------------- | ----: |
-| `crates/cityloom_shared/src/shared/contrast.rs` | Garde                 |    28 |
-| `tests/e2e/tests/a11y.spec.ts`                  | Niveau de l’interface |    21 |
-| `tests/e2e/tests/focus-touch.spec.ts`           | Niveau de l’interface |    10 |
+| Fichier de test ou spécification                      | Palier                | Tests |
+| ----------------------------------------------------- | --------------------- | ----: |
+| `crates/cityloom_shared_model/src/shared/contrast.rs` | Garde                 |    28 |
+| `tests/e2e/tests/a11y.spec.ts`                        | Niveau de l’interface |    21 |
+| `tests/e2e/tests/focus-touch.spec.ts`                 | Niveau de l’interface |    10 |
 
 ### `pages.about`
 
@@ -1008,23 +1008,23 @@ Cela fait 4 273 tests associés et 886 non associés.
 | `crates/cityloom_editor/src/layout_guard.rs`                                | Garde                                              |       3 |
 | `crates/cityloom_editor/src/lib.rs`                                         | Modèle                                             |       3 |
 | `crates/cityloom_map/src/map/view/tests.rs`                                 | Composant                                          |     122 |
-| `crates/cityloom_shared/src/shared/atlas.rs`                                | Modèle                                             |       3 |
+| `crates/cityloom_shared_model/src/shared/atlas.rs`                          | Modèle                                             |       3 |
 | `crates/cityloom_shared/src/shared/core.rs`                                 | Modèle                                             |       3 |
-| `crates/cityloom_shared/src/shared/diagram/mod.rs`                          | Modèle                                             |       2 |
-| `crates/cityloom_shared/src/shared/diagram/render.rs`                       | Modèle                                             |      13 |
-| `crates/cityloom_shared/src/shared/flat.rs`                                 | Modèle                                             |      21 |
-| `crates/cityloom_shared/src/shared/keeper.rs`                               | Modèle                                             |       3 |
+| `crates/cityloom_shared_model/src/shared/diagram/mod.rs`                    | Modèle                                             |       2 |
+| `crates/cityloom_shared_model/src/shared/diagram/render.rs`                 | Modèle                                             |      13 |
+| `crates/cityloom_shared_model/src/shared/flat.rs`                           | Modèle                                             |      21 |
+| `crates/cityloom_shared_model/src/shared/keeper.rs`                         | Modèle                                             |       3 |
 | `crates/cityloom_shared/src/shared/platform.rs`                             | Modèle                                             |       5 |
-| `crates/cityloom_shared/src/shared/ports.rs`                                | Modèle                                             |      31 |
-| `crates/cityloom_shared/src/shared/provenance.rs`                           | Modèle                                             |       1 |
+| `crates/cityloom_shared_model/src/shared/ports.rs`                          | Modèle                                             |      31 |
+| `crates/cityloom_shared_model/src/shared/provenance.rs`                     | Modèle                                             |       1 |
 | `crates/cityloom_shared/src/shared/random.rs`                               | Modèle                                             |       1 |
-| `crates/cityloom_shared/src/shared/sources.rs`                              | Modèle                                             |       8 |
+| `crates/cityloom_shared_model/src/shared/sources.rs`                        | Modèle                                             |       8 |
 | `crates/cityloom_shared/src/shared/sources_view.rs`                         | Modèle                                             |       3 |
-| `crates/cityloom_shared/src/shared/symbols.rs`                              | Modèle                                             |      13 |
+| `crates/cityloom_shared_model/src/shared/symbols.rs`                        | Modèle                                             |      13 |
 | `crates/cityloom_shared/src/shared/tick.rs`                                 | Modèle                                             |       3 |
-| `crates/cityloom_street/src/street/model/beyond.rs`                         | Modèle                                             |      17 |
-| `crates/cityloom_street/src/street/model/matching.rs`                       | Modèle                                             |       3 |
-| `crates/cityloom_street/src/street/model/replay.rs`                         | Modèle                                             |      15 |
+| `crates/cityloom_street_model/src/street/model/beyond.rs`                   | Modèle                                             |      17 |
+| `crates/cityloom_street_model/src/street/model/matching.rs`                 | Modèle                                             |       3 |
+| `crates/cityloom_street_model/src/street/model/replay.rs`                   | Modèle                                             |      15 |
 | `crates/cityloom_street/src/street/view/notes.rs`                           | Modèle                                             |       9 |
 | `crates/cityloom_street/src/street/view/scroll.rs`                          | Modèle                                             |       1 |
 | `crates/cityloom_street/src/street/view/tests.rs`                           | Composant                                          |     185 |
@@ -1084,7 +1084,7 @@ comptés.
 | `crates/cityloom_editor/src/lib.rs`                                   | Modèle                |             5 |
 | `crates/cityloom_map/src/map/view/tests.rs`                           | Composant             |             2 |
 | `crates/cityloom_shared/src/shared/platform.rs`                       | Modèle                |             1 |
-| `crates/cityloom_shared/src/shared/ports.rs`                          | Modèle                |             2 |
+| `crates/cityloom_shared_model/src/shared/ports.rs`                    | Modèle                |             2 |
 | `crates/cityloom_transit/src/transit/model/tests.rs`                  | Composant             |            20 |
 | `crates/cityloom_transit/src/transit/tests.rs`                        | Composant             |            24 |
 | `crates/transit/cityloom_transitmodel/src/facts.rs`                   | Modèle                |             5 |
@@ -1098,18 +1098,18 @@ Cela fait 143 tests Rust (serveur 53, modèle 44, composant 46) et 1 test Playwr
 Les tests de la couche du transport en commun de la carte (CLM-142), par fichier, comptés comme ceux des renseignements
 ci-dessus.
 
-| Fichier de test ou spécification               | Palier                | Tests ajoutés |
-| ---------------------------------------------- | --------------------- | ------------: |
-| `crates/cityloom_city/src/city/ids.rs`         | Modèle                |             2 |
-| `crates/cityloom_editor/src/lib.rs`            | Modèle                |             4 |
-| `crates/cityloom_map/src/map/model/transit.rs` | Modèle                |             6 |
-| `crates/cityloom_map/src/map/view/tests.rs`    | Composant             |            11 |
-| `crates/cityloom_map/src/map/vm/overlay.rs`    | Modèle de vue         |             2 |
-| `crates/cityloom_map/src/map/vm/style.rs`      | Modèle de vue         |             4 |
-| `crates/cityloom_map/src/map/vm/transit.rs`    | Modèle de vue         |            13 |
-| `crates/cityloom_shared/src/shared/ports.rs`   | Modèle                |             1 |
-| `crates/cityloom_shared/src/shared/time.rs`    | Modèle                |             2 |
-| `crates/cityloom_transit/src/transit/tests.rs` | Composant             |             1 |
-| `tests/e2e/tests/map.spec.ts`                  | Niveau de l’interface |             8 |
+| Fichier de test ou spécification                     | Palier                | Tests ajoutés |
+| ---------------------------------------------------- | --------------------- | ------------: |
+| `crates/cityloom_city_model/src/city/ids.rs`         | Modèle                |             2 |
+| `crates/cityloom_editor/src/lib.rs`                  | Modèle                |             4 |
+| `crates/cityloom_map_model/src/map/model/transit.rs` | Modèle                |             6 |
+| `crates/cityloom_map/src/map/view/tests.rs`          | Composant             |            11 |
+| `crates/cityloom_map/src/map/vm/overlay.rs`          | Modèle de vue         |             2 |
+| `crates/cityloom_map/src/map/vm/style.rs`            | Modèle de vue         |             4 |
+| `crates/cityloom_map/src/map/vm/transit.rs`          | Modèle de vue         |            13 |
+| `crates/cityloom_shared_model/src/shared/ports.rs`   | Modèle                |             1 |
+| `crates/cityloom_shared_model/src/shared/time.rs`    | Modèle                |             2 |
+| `crates/cityloom_transit/src/transit/tests.rs`       | Composant             |             1 |
+| `tests/e2e/tests/map.spec.ts`                        | Niveau de l’interface |             8 |
 
 Cela fait 46 tests Rust (modèle 15, modèle de vue 19, composant 12) et 8 tests Playwright.

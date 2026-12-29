@@ -10,7 +10,9 @@ Cette page est la vue d’ensemble de l’assemblage du code de CityLoom. La sec
 contiendra d’autres pages à côté d’elle. Un chemin qui commence par le dossier d’une tranche (`street/…`) est dans la
 caisse de cette tranche, `crates/cityloom_<tranche>/src/<tranche>/`; `shared/…` est dans
 `crates/cityloom_shared/src/shared/`; `lib.rs`, les gardes et `across/` sont dans `crates/cityloom_editor/src/`, sauf
-`shared/contrast.rs`, qui est dans `cityloom_shared`.
+`shared/contrast.rs`, qui est dans `cityloom_shared_model`. Quand une tranche a une caisse de modèle (voir
+[Caisses de modèle](#caisses-de-modèle)), ses dossiers `model/`, `draw/` et `i18n/` sont dans
+`crates/cityloom_<tranche>_model/src/<tranche>/`.
 
 Les [diagrammes C4](c4.md) dessinent l’ensemble du système : son contexte, ses conteneurs, ses composants et son déploiement.
 
@@ -55,7 +57,7 @@ faite de plusieurs tranches y est assemblée (voir [Pages et points d’entrée]
 Pour permettre une nouvelle dépendance, ajoutez une entrée au tableau `ALLOWED` de la garde. Une entrée a un `by`, un
 `uses` et un `why` :
 
-- `by` : qui peut l’utiliser, le dossier d’une tranche, un fichier (`reporting/vm/report.rs`) ou `*`, toute tranche;
+- `by` : qui peut l’utiliser, le dossier d’une tranche, un fichier (`reporting/report.rs`) ou `*`, toute tranche;
 - `uses` : des chemins de modules d’une autre tranche, chacun couvrant ce qui se trouve sous lui (`*::model` est le
   modèle de toute tranche);
 - `why` : la raison.
@@ -130,6 +132,18 @@ flowchart LR
   reporting --> map
 ```
 
+### Caisses de modèle
+
+Le serveur construit le rapport de revue de conception : ce que le rapport lit se compile donc sans navigateur. Une
+tranche dont il a besoin est divisée en deux : `cityloom_<tranche>_model` contient son modèle, ses textes et ses
+fonctions de dessin pures, et `cityloom_<tranche>` son modèle de vue et ses vues, qui réexporte les modules de la caisse
+de modèle sous les mêmes chemins. `cityloom_shared`, `sync`, `standards`, `street`, `junction`, `city`, `restriction`,
+`map` et `reporting` en ont une. Une caisse de modèle ne nomme ni Leptos, ni `web_sys`, ni aucune autre crate du
+navigateur (`bazel/slices.bzl` refuse la dépendance) et ne dépend de la caisse de vues d’aucune tranche. Son dossier
+`draw/` contient les fonctions de dessin : elles utilisent le modèle et `shared`, et le modèle ne les utilise pas.
+`cityloom_reporting_model` construit un rapport à partir des documents qu’un navigateur garde
+(`reporting/from_documents.rs`); un test le tient égal au rapport que donne la carte.
+
 ### Modules d’extension
 
 Un module d’extension est une fonctionnalité que le noyau n’a pas à connaître par son nom. Chacun déclare un `Plugin`
@@ -189,7 +203,7 @@ Les autres tranches gardent leurs fichiers côte à côte à leur racine : `mod
 `tests.rs` et `i18n/`, selon leurs besoins. Le shell garde son `vm.rs`, ses vues Leptos et `tests.rs` côte à côte.
 
 Le dessin est produit par des fonctions pures qui renvoient des chaînes SVG, placées avec `inner_html`
-(`street/view/iso/`, `junction/view/iso/`, et `map/view/svg.rs` pour la seule ville de la page À propos). La logique du
+(`street/draw/iso/`, `junction/draw/iso/`, et `map/view/svg.rs` pour la seule ville de la page À propos). La logique du
 pointeur et du clavier est faite de machines à états pures et testées. La page Carte fait exception : elle dessine avec
 MapLibre, sans SVG.
 
