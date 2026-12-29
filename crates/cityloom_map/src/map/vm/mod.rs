@@ -508,6 +508,9 @@ struct Worded {
     rows: Rc<WordedRows>,
 }
 
+/// The network report last made, with the city view and the routes it was made of.
+type NetworkMemo = (Rc<CityView>, Rc<Vec<RouteRead>>, Rc<NetworkReport>);
+
 /// The shapes where streets meet, each with the streets that meet there.
 type Meetings = Rc<Vec<(String, Vec<String>)>>;
 
@@ -577,7 +580,7 @@ pub struct MapVm {
     /// The last change made to the selected streets, which can be taken back as one step while this page is open.
     undoable: ArcRwSignal<Option<(Op, corridor::Undo)>>,
     /// The network findings for the city view they were made from: the rules run again only when the city changes.
-    network: RefCell<Option<(Rc<CityView>, Rc<Vec<RouteRead>>, Rc<NetworkReport>)>>,
+    network: RefCell<Option<NetworkMemo>>,
     /// The streets inside every area, for the city view and the areas they were found from: the status line, the
     /// checks lead and the city's Area rules row all count them, and they are found again only when either changes.
     area_findings: RefCell<Option<AreaFindings>>,
