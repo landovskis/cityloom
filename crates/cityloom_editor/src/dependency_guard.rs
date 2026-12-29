@@ -83,6 +83,7 @@ const SLICES: &[&str] = &[
     "place",
     "presentation",
     "project",
+    "reporting",
     "restriction",
     "share",
     "shell",
@@ -113,6 +114,7 @@ pub(crate) const ORDER: &[&str] = &[
     "share",
     "account",
     "map",
+    "reporting",
 ];
 
 /// Any slice of `SLICES`, as an entry's `by` or as the first component of its `uses`.
@@ -217,7 +219,7 @@ const ALLOWED: &[Entry] = &[
         uses: &["place::end_loading", "place::reword_loading"],
         why: "The map page's loader is the place slice's, kept up since the roads were got: the map takes it down once it has drawn the streets, and words it again on a switch of language meanwhile.",
     },
-    Entry { by: &["map/vm/report.rs"], uses: &["street::drawing", "junction::figure"], why: "The report draws the figures of the streets and the junctions." },
+    Entry { by: &["reporting"], uses: &["street::drawing", "junction::figure"], why: "The report draws the figures of the streets and the junctions." },
     Entry {
         by: &["project/vm.rs", "project/text.rs"],
         uses: &["place::gazetteer"],
@@ -1397,7 +1399,7 @@ mod tests {
                 ("share/model.rs", "archive::model::read_edits"),
                 ("junction/model/mod.rs", "street::model::Street"),
                 ("street/view/notes_tray.rs", "shell::tray::Tray"),
-                ("map/vm/report.rs", "street::drawing"),
+                ("reporting/vm/report.rs", "street::drawing"),
                 ("project/in_shell.rs", "shell::ports::OpenProject"),
                 ("city/records.rs", "sync::source::RecordSource"),
             ],
@@ -1637,16 +1639,11 @@ mod tests {
     }
 
     #[test]
-    fn the_report_may_draw_other_slices_figures() {
-        breaks(
-            "map/vm/report.rs",
-            &[
-                ("use crate::street::view::drawing;", &[]),
-                ("use crate::junction::view::figure;", &[]),
-                ("fn f() { crate::street::view::drawing::draw(); }", &[]),
-                ("use crate::{junction, street::*};", &[]),
-                ("use crate::map::view::details;", &["map::view::details"]),
-            ],
+    fn the_report_may_draw_other_slices_figures_but_not_use_their_views() {
+        holds(
+            ALLOWED,
+            &[("reporting/vm/report.rs", "map::view::details"), ("reporting/vm/report.rs", "map::vm::MapVm")],
+            &[("reporting/vm/report.rs", "street::drawing"), ("reporting/vm/report.rs", "junction::figure")],
         );
     }
 

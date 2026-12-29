@@ -36,6 +36,7 @@ ORDER = [
     "share",
     "account",
     "map",
+    "reporting",
 ]
 
 # The crates the editor is made of, as guard_sources.rs has them (it holds the two equal).
@@ -59,6 +60,7 @@ EDITOR_CRATES = [
     "cityloom_share",
     "cityloom_account",
     "cityloom_map",
+    "cityloom_reporting",
 ]
 
 # The dependencies between the slices' crates, by slice names: the crate's, then each it may use, with why.
@@ -144,14 +146,22 @@ DEPENDS = {
     },
     "map": {
         "city": "The map draws the city, and reaches its documents and projection.",
-        "junction": "The map words the junctions' checks, and its report draws the junctions' figures.",
+        "junction": "The map words the junctions' checks.",
         "place": "The map page asks for the roads around its place, and shows why there are none.",
         "presentation": "The presentation's plan is painted as the map draws a place: the map implements the port.",
         "project": "The map asks which project a page is opened in, and that project's area.",
         "restriction": "The map declares the area rules, draws their outlines and tints the streets that break them.",
         "shell": "The map page mounts the shell around itself, and its view-model is the shell's target.",
         "standards": "The map activates the standards profile and judges designs by it.",
-        "street": "The map words the streets' checks, and its report draws the streets' figures.",
+        "street": "The map words the streets' checks.",
+    },
+    "reporting": {
+        "city": "The report says what the city holds: its streets, junctions and changed places.",
+        "junction": "The report words a junction's checks and draws its figures.",
+        "map": "The report is made from what the map has worked out: `ReportInput`, and its network findings.",
+        "restriction": "The report lists the declared areas and the streets that break their rules.",
+        "standards": "The report names the standards in force and marks the rules they set.",
+        "street": "The report words a street's checks and draws its figures.",
     },
 }
 
@@ -160,6 +170,7 @@ DEPENDS = {
 PLUGINS = {
     "cycling": "cycling",
     "junction": "streets",
+    "reporting": "output",
     "street": "streets",
     "transit": "transit",
 }

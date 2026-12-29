@@ -3,6 +3,7 @@
 #![recursion_limit = "1024"]
 
 use cityloom_city::city;
+#[cfg(test)]
 use cityloom_junction::junction;
 use cityloom_place::place;
 use cityloom_presentation::presentation;

@@ -3,7 +3,7 @@
 use crate::shared::i18n::{Args, Locale};
 use crate::shared::ports::PhotoStore;
 use crate::shared::testing::parity_problems;
-use crate::shell::ports::{Export, Forked, OpenProject, ShellPorts, Stale, Unforked};
+use crate::shell::ports::{Export, Forked, OpenProject, ShareItem, ShellPorts, Stale, Unforked};
 use crate::shell::view::i18n_keys;
 use crate::shell::vm::{Panels, ShellVm};
 use crate::shell::{Bare, RESOURCES};
@@ -100,7 +100,7 @@ fn the_share_menu_is_a_button_and_a_hidden_menu_holding_print_and_export_in_the_
 
     for (locale, print, export) in [(Locale::En, "Print this sheet", "Export design"), (Locale::FrCa, "Imprimer cette fiche", "Exporter la conception")] {
         let i18n = crate::shared::testing::i18n_for(locale);
-        let page = html(move || view! { <ShareMenu i18n=i18n report=false/> }.into_any());
+        let page = html(move || view! { <ShareMenu i18n=i18n item=None/> }.into_any());
         assert!(page.contains(r#"id="share-btn""#) && page.contains(r#"aria-controls="share-menu""#), "{page}");
         assert!(page.contains(r#"id="share-btn-label""#) && page.contains(r#"id="share-heading""#), "{page}");
         let menu = &page[page.find(r#"id="share-menu""#).expect("the menu")..];
@@ -120,7 +120,7 @@ fn the_report_share_menu_has_the_download_item_and_no_print_item() {
 
     for (locale, said) in [(Locale::En, "Download report (PDF)"), (Locale::FrCa, "Télécharger le rapport (PDF)")] {
         let i18n = crate::shared::testing::i18n_for(locale);
-        let page = html(move || view! { <ShareMenu i18n=i18n report=true/> }.into_any());
+        let page = html(move || view! { <ShareMenu i18n=i18n item=Some(REPORT)/> }.into_any());
         assert!(page.contains(r#"id="share-btn""#) && page.contains(r#"id="share-menu""#), "{page}");
         assert!(!page.contains(r#"id="print""#), "no Print item: {page}");
         let at = page.find(r#"id="report""#).expect("the report item");
@@ -135,7 +135,7 @@ fn the_editors_share_menu_is_unchanged() {
     use leptos::prelude::*;
 
     let i18n = crate::shared::testing::i18n_for(Locale::En);
-    let page = html(move || view! { <ShareMenu i18n=i18n report=false/> }.into_any());
+    let page = html(move || view! { <ShareMenu i18n=i18n item=None/> }.into_any());
     assert!(page.contains(r#"id="print""#) && !page.contains(r#"id="report""#), "{page}");
     // The items are Print and Export design (#74), after the heading; the report variant swaps only Print.
     assert!(page.contains(r#"id="share-export""#), "{page}");
@@ -144,11 +144,11 @@ fn the_editors_share_menu_is_unchanged() {
 
 #[test]
 fn the_share_variant_follows_the_slots_data_share() {
-    use crate::shell::share_view::share_has_report;
-    assert!(share_has_report(Some("report")));
-    assert!(!share_has_report(Some("print")));
-    assert!(!share_has_report(Some("")));
-    assert!(!share_has_report(None));
+    use crate::shell::share_view::share_has_output;
+    assert!(share_has_output(Some("output")));
+    assert!(!share_has_output(Some("print")));
+    assert!(!share_has_output(Some("")));
+    assert!(!share_has_output(None));
 }
 
 #[test]
@@ -660,8 +660,17 @@ impl Export for Asked {
     }
 }
 
+const REPORT: ShareItem = ShareItem { id: "report", label: "report-menu", icon: "M8 2.5v7M5 6.5l3 3 3-3M3.5 11.5v2h9v-2" };
+
 fn fakes(project: FakeProject, asked: Rc<Asked>) -> ShellPorts {
-    ShellPorts { version: "9.9.9", project: Rc::new(project), stale: asked.clone(), export: asked, records: Rc::new(crate::sync::testing::untouched_sources()) }
+    ShellPorts {
+        share_item: REPORT,
+        version: "9.9.9",
+        project: Rc::new(project),
+        stale: asked.clone(),
+        export: asked,
+        records: Rc::new(crate::sync::testing::untouched_sources()),
+    }
 }
 
 /// What a test whose page is in a project of the person's own, with nothing stale, hands the shell.

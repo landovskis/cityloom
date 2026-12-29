@@ -44,14 +44,14 @@ fn place_names(places: &[Place], i18n: &I18n, units: Units) -> String {
     let names: Vec<String> = places.iter().take(MAX_PLACE_NAMES).map(|p| say_now(i18n, units, &p.name)).collect();
     let more = places.len().saturating_sub(MAX_PLACE_NAMES);
     let names = names.join(", ");
-    if more == 0 { names } else { i18n.tr_now("map-report-places-and-more", &Args::new().str("names", names).num("n", more as i64)) }
+    if more == 0 { names } else { i18n.tr_now("report-places-and-more", &Args::new().str("names", names).num("n", more as i64)) }
 }
 
 /// The network checks: a table of the checks with Pass, Notice or Fail, then, for each that found something,
 /// its findings.
 pub fn network_page(report: &NetworkReport, i18n: &I18n, units: Units) -> Vec<Block> {
-    let (pass, fail, notice) = (say(i18n, "map-report-pass"), say(i18n, "map-report-fail"), say(i18n, "map-report-notice"));
-    let mut page = vec![Block::Heading { level: 2, text: say(i18n, "map-report-network") }];
+    let (pass, fail, notice) = (say(i18n, "report-pass"), say(i18n, "report-fail"), say(i18n, "report-notice"));
+    let mut page = vec![Block::Heading { level: 2, text: say(i18n, "report-network") }];
     let n = report.findings.len();
     page.push(Block::Paragraph { text: if n == 0 { say(i18n, "net-lead-none") } else { count(i18n, "net-lead", n) } });
     if report.unreadable > 0 {
@@ -74,8 +74,8 @@ pub fn network_page(report: &NetworkReport, i18n: &I18n, units: Units) -> Vec<Bl
         })
         .collect();
     page.push(Block::Table {
-        caption: say(i18n, "map-report-network-caption"),
-        head: vec![say(i18n, "map-report-col-check"), say(i18n, "map-report-col-findings"), say(i18n, "map-report-col-result")],
+        caption: say(i18n, "report-network-caption"),
+        head: vec![say(i18n, "report-col-check"), say(i18n, "report-col-findings"), say(i18n, "report-col-result")],
         rows,
     });
     for rule in Check::ALL {
@@ -92,7 +92,7 @@ pub fn network_page(report: &NetworkReport, i18n: &I18n, units: Units) -> Vec<Bl
         };
         page.push(Block::Table {
             caption: say(i18n, &format!("net-rule-{}", rule.id())),
-            head: vec![say(i18n, "map-report-col-severity"), say(i18n, "map-report-col-finding"), say(i18n, "map-report-col-places")],
+            head: vec![say(i18n, "report-col-severity"), say(i18n, "report-col-finding"), say(i18n, "report-col-places")],
             rows: found.iter().take(MAX_ROWS).map(row).collect(),
         });
         if found.len() > MAX_ROWS {
@@ -132,8 +132,8 @@ fn stops_table(routes: &[RouteStops], i18n: &I18n) -> Block {
         ]
     };
     Block::Table {
-        caption: say(i18n, "map-report-stops-caption"),
-        head: ["map-report-col-route", "map-report-col-stops", "map-report-col-shelterless", "map-report-col-size", "map-report-col-unmatched"]
+        caption: say(i18n, "report-stops-caption"),
+        head: ["report-col-route", "report-col-stops", "report-col-shelterless", "report-col-size", "report-col-unmatched"]
             .iter()
             .map(|k| say(i18n, k))
             .collect(),
@@ -143,7 +143,7 @@ fn stops_table(routes: &[RouteStops], i18n: &I18n) -> Block {
 
 /// A route's stops in the order it passes them, as the network check lists them.
 fn stops_list(route: &RouteStops, i18n: &I18n, units: Units) -> [Block; 2] {
-    let heading = i18n.tr_now("map-report-stops-of", &Args::new().str("route", route_name(&route.name, &route.agency)));
+    let heading = i18n.tr_now("report-stops-of", &Args::new().str("route", route_name(&route.name, &route.agency)));
     let line = |s| stop_line(s, &|k, a| i18n.tr_now(k, a), &|d| say_now(i18n, units, d));
     [Block::Heading { level: 3, text: heading }, Block::List { items: route.stops.iter().map(line).collect() }]
 }
@@ -159,24 +159,21 @@ fn route_table(routes: &[RouteCoverage], i18n: &I18n, units: Units) -> Block {
         ]
     };
     Block::Table {
-        caption: say(i18n, "map-report-routes-caption"),
-        head: ["map-report-col-route", "map-report-col-length", "map-report-col-lane-before", "map-report-col-lane-after"]
-            .iter()
-            .map(|k| say(i18n, k))
-            .collect(),
+        caption: say(i18n, "report-routes-caption"),
+        head: ["report-col-route", "report-col-length", "report-col-lane-before", "report-col-lane-after"].iter().map(|k| say(i18n, k)).collect(),
         rows: routes.iter().take(MAX_ROUTE_ROWS).map(row).collect(),
     }
 }
 
 /// The area rules the person drew, each with the streets inside it and how many keep to its rule.
 pub fn area_page(areas: &[(Restriction, Vec<AreaStreet>)], i18n: &I18n, units: Units) -> Vec<Block> {
-    let mut page = vec![Block::Heading { level: 2, text: say(i18n, "map-report-areas") }];
+    let mut page = vec![Block::Heading { level: 2, text: say(i18n, "report-areas") }];
     if areas.is_empty() {
-        page.push(Block::Paragraph { text: say(i18n, "map-report-areas-none") });
+        page.push(Block::Paragraph { text: say(i18n, "report-areas-none") });
         return page;
     }
-    let (pass, fail, notice) = (say(i18n, "map-report-pass"), say(i18n, "map-report-fail"), say(i18n, "map-report-notice"));
-    page.push(Block::Paragraph { text: say(i18n, "map-report-areas-intro") });
+    let (pass, fail, notice) = (say(i18n, "report-pass"), say(i18n, "report-fail"), say(i18n, "report-notice"));
+    page.push(Block::Paragraph { text: say(i18n, "report-areas-intro") });
     let rows = areas
         .iter()
         .map(|(r, streets)| {
@@ -192,11 +189,8 @@ pub fn area_page(areas: &[(Restriction, Vec<AreaStreet>)], i18n: &I18n, units: U
         })
         .collect();
     page.push(Block::Table {
-        caption: say(i18n, "map-report-areas-caption"),
-        head: ["map-report-col-area", "map-report-col-rule", "map-report-col-inside", "map-report-col-conflicts", "map-report-col-result"]
-            .iter()
-            .map(|k| say(i18n, k))
-            .collect(),
+        caption: say(i18n, "report-areas-caption"),
+        head: ["report-col-area", "report-col-rule", "report-col-inside", "report-col-conflicts", "report-col-result"].iter().map(|k| say(i18n, k)).collect(),
         rows,
     });
     let breaking: Vec<Vec<String>> = areas
@@ -211,12 +205,12 @@ pub fn area_page(areas: &[(Restriction, Vec<AreaStreet>)], i18n: &I18n, units: U
     if !breaking.is_empty() {
         let more = breaking.len().saturating_sub(MAX_AREA_STREETS);
         page.push(Block::Table {
-            caption: say(i18n, "map-report-areas-streets-caption"),
-            head: ["map-report-col-street", "map-report-col-area", "map-report-col-why"].iter().map(|k| say(i18n, k)).collect(),
+            caption: say(i18n, "report-areas-streets-caption"),
+            head: ["report-col-street", "report-col-area", "report-col-why"].iter().map(|k| say(i18n, k)).collect(),
             rows: breaking.into_iter().take(MAX_AREA_STREETS).collect(),
         });
         if more > 0 {
-            page.push(Block::Paragraph { text: count(i18n, "map-report-areas-more", more) });
+            page.push(Block::Paragraph { text: count(i18n, "report-areas-more", more) });
         }
     }
     page
@@ -225,30 +219,30 @@ pub fn area_page(areas: &[(Restriction, Vec<AreaStreet>)], i18n: &I18n, units: U
 /// The words the report uses and what its checks rest on: a glossary, the status of the thresholds, the credits.
 pub fn appendix(i18n: &I18n) -> Vec<Block> {
     let terms: [(&str, &str); 8] = [
-        ("map-report-pass", "map-report-def-pass"),
-        ("map-report-fail", "map-report-def-fail"),
-        ("net-severity-problem", "map-report-def-problem"),
-        ("map-report-notice", "map-report-def-notice"),
-        ("map-report-term-before-after", "map-report-def-before-after"),
-        ("map-report-term-network", "map-report-def-network"),
-        ("map-report-term-area", "map-report-def-area"),
-        ("map-report-term-placeholder", "map-report-def-placeholder"),
+        ("report-pass", "report-def-pass"),
+        ("report-fail", "report-def-fail"),
+        ("net-severity-problem", "report-def-problem"),
+        ("report-notice", "report-def-notice"),
+        ("report-term-before-after", "report-def-before-after"),
+        ("report-term-network", "report-def-network"),
+        ("report-term-area", "report-def-area"),
+        ("report-term-placeholder", "report-def-placeholder"),
     ];
     vec![
-        Block::Heading { level: 2, text: say(i18n, "map-report-appendix") },
-        Block::Heading { level: 3, text: say(i18n, "map-report-appendix-thresholds") },
-        Block::Paragraph { text: say(i18n, "map-report-placeholder-notice") },
-        Block::Paragraph { text: say(i18n, "map-report-appendix-thresholds-status") },
-        Block::Heading { level: 3, text: say(i18n, "map-report-appendix-glossary") },
+        Block::Heading { level: 2, text: say(i18n, "report-appendix") },
+        Block::Heading { level: 3, text: say(i18n, "report-appendix-thresholds") },
+        Block::Paragraph { text: say(i18n, "report-placeholder-notice") },
+        Block::Paragraph { text: say(i18n, "report-appendix-thresholds-status") },
+        Block::Heading { level: 3, text: say(i18n, "report-appendix-glossary") },
         Block::Table {
-            caption: say(i18n, "map-report-appendix-glossary-caption"),
-            head: vec![say(i18n, "map-report-col-term"), say(i18n, "map-report-col-meaning")],
+            caption: say(i18n, "report-appendix-glossary-caption"),
+            head: vec![say(i18n, "report-col-term"), say(i18n, "report-col-meaning")],
             rows: terms.iter().map(|(term, meaning)| vec![say(i18n, term), say(i18n, meaning)]).collect(),
         },
-        Block::Heading { level: 3, text: say(i18n, "map-report-appendix-credits") },
-        Block::Paragraph { text: say(i18n, "map-report-credits-osm") },
-        Block::Paragraph { text: say(i18n, "map-report-credits-atlas") },
-        Block::Paragraph { text: say(i18n, "map-report-credits-software") },
+        Block::Heading { level: 3, text: say(i18n, "report-appendix-credits") },
+        Block::Paragraph { text: say(i18n, "report-credits-osm") },
+        Block::Paragraph { text: say(i18n, "report-credits-atlas") },
+        Block::Paragraph { text: say(i18n, "report-credits-software") },
     ]
 }
 
@@ -487,7 +481,7 @@ mod tests {
             let (_, head, rows) = tables(&page)[0];
             assert_eq!(head.len(), 2);
             let terms: Vec<&str> = rows.iter().map(|r| r[0].as_str()).collect();
-            for word in [i18n.tr_now("map-report-pass", &Default::default()), i18n.tr_now("map-report-fail", &Default::default())] {
+            for word in [i18n.tr_now("report-pass", &Default::default()), i18n.tr_now("report-fail", &Default::default())] {
                 assert!(terms.contains(&word.as_str()), "{terms:?}");
             }
             assert!(rows.iter().all(|r| !r[1].is_empty()));

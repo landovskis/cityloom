@@ -14,6 +14,7 @@ pub use cityloom_map::map;
 pub use cityloom_place::place;
 pub use cityloom_presentation::presentation;
 pub use cityloom_project::project;
+pub use cityloom_reporting::reporting;
 pub use cityloom_restriction::restriction;
 pub use cityloom_share::share;
 pub use cityloom_timeline::timeline;
@@ -341,6 +342,8 @@ pub fn mount_map(canvas: shared::platform::MapCanvas) -> Option<MapPage> {
     let area = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage)).area().clone();
     let page = map::draw_page(ports.clone(), i18n.clone(), shell, Box::new(presentation_panel), tools);
     let _ = drawn.set(page.leaving());
+    let inputs = page.report_inputs();
+    reporting::mount_report(reporting::ReportVm::new(ports.clone(), i18n.clone(), VERSION, Box::new(move |f| inputs.with(|input| f(input)))));
     transit_notice(ports, i18n, area, page.transit_taker());
     Some(page)
 }
@@ -863,6 +866,9 @@ fn record_sources() -> sync::source::Sources {
     }
 }
 
+/// The reporting plugin's item of the Share menu, on a page whose slot asks for one.
+const REPORT_ITEM: shell::ShareItem = shell::ShareItem { id: "report", label: "report-menu", icon: "M8 2.5v7M5 6.5l3 3 3-3M3.5 11.5v2h9v-2" };
+
 /// What a page's shell is handed: the projects, the city's stale edits, the archive of the page's project and the
 /// records the sync carries, over the page's root ports.
 fn shell_ports_over(root: &shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>) -> shell::ShellPorts {
@@ -872,6 +878,7 @@ fn shell_ports_over(root: &shared::ports::Ports, i18n: std::rc::Rc<shared::i18n:
         // The archive holds the work of the page's project (the sync keeps the root storage); with none it does nothing.
         export: archive::ArchiveVm::for_page(root.clone(), i18n, VERSION),
         records: std::rc::Rc::new(record_sources()),
+        share_item: REPORT_ITEM,
         version: VERSION,
     }
 }
@@ -882,7 +889,7 @@ fn shell_ports(i18n: std::rc::Rc<shared::i18n::I18n>) -> shell::ShellPorts {
 }
 
 /// The plugins the editor is built with.
-const PLUGINS: &[Plugin] = &[street::PLUGIN, junction::PLUGIN, transit::PLUGIN, cycling::PLUGIN];
+const PLUGINS: &[Plugin] = &[street::PLUGIN, junction::PLUGIN, transit::PLUGIN, cycling::PLUGIN, reporting::PLUGIN];
 
 /// The messages of every slice that is not a plugin: its `.ftl` files are registered here.
 const CORE_RESOURCES: &[shared::i18n::Resources] = &[
@@ -966,7 +973,13 @@ mod tests {
         let of = PluginKind::Travel;
         assert_eq!(
             held,
-            [("street", of(Category::Streets)), ("junction", of(Category::Streets)), ("transit", of(Category::Transit)), ("cycling", of(Category::Cycling))]
+            [
+                ("street", of(Category::Streets)),
+                ("junction", of(Category::Streets)),
+                ("transit", of(Category::Transit)),
+                ("cycling", of(Category::Cycling)),
+                ("reporting", PluginKind::Output)
+            ]
         );
     }
 
@@ -982,6 +995,7 @@ mod tests {
                 ("junction", Some("intersection.html"), None),
                 ("transit", Some("transit.html"), Some(transit)),
                 ("cycling", Some("cycling.html"), Some(cycling)),
+                ("reporting", None, None),
             ]
         );
     }

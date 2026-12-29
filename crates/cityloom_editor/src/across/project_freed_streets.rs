@@ -50,7 +50,7 @@ fn a_map_open_on_the_deleted_project_reads_its_city_again_without_failing() {
     let project = made(&t, &store, "A", &rimouski());
     assert!(store.open(&project.id));
     let page = enter(t.ports.clone()).unwrap();
-    let vm = MapVm::new(page.clone(), crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), "9.9.9");
+    let vm = MapVm::new(page.clone(), crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En));
     assert!(store.delete(&project.id));
     let after = everything(&t.storage);
     // As after the Back button, or another tab's write.

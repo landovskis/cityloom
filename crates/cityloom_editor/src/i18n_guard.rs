@@ -32,6 +32,7 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("presentation/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
     ("presentation/offline.rs", "the paths of the files a presentation keeps to run offline (the font names are folders); it holds no wording"),
     ("presentation/tests.rs", "test-only"),
+    ("reporting/tests.rs", "test-only"),
     ("transit/store.rs", "storage keys and persistence; it holds no wording"),
     ("transit/tests.rs", "test-only"),
     ("transit/model/tests.rs", "test-only"),
@@ -55,6 +56,7 @@ const LEFT_OUT: &[(&str, &str)] = &[
 const MIGRATED: &[&str] = &[
     // Files are added here as their task completes.
     "presentation/mod.rs",
+    "reporting/mod.rs",
     "presentation/figure_svg.rs",
     "presentation/keys.rs",
     "presentation/model.rs",
@@ -223,11 +225,13 @@ const MIGRATED: &[&str] = &[
     "map/view/selection_view.rs",
     "map/model/network.rs",
     "map/model/report_input.rs",
+    "reporting/view.rs",
+    "reporting/vm/mod.rs",
+    "reporting/vm/report.rs",
+    "reporting/vm/review.rs",
     "map/model/tools.rs",
     "map/model/transit.rs",
     "map/model/transit_routes.rs",
-    "map/vm/report.rs",
-    "map/vm/report_review.rs",
     "map/view/network_view.rs",
     "map/view/details.rs",
     "map/view/goal_view.rs",
@@ -342,6 +346,7 @@ const ALLOWED_LITERALS: &[(&str, &str)] = &[
     ("left: min(%, calc(100% - px)); width: max(%, px); top: px", "the style of a cell of the Green row, CSS"),
     ("notice notice--error", "two CSS classes of the design archive's refusal, drawn as the shared notice"),
     ("an archive serialises", "a panic message about the code, never shown"),
+    ("the inputs call the function they are given", "a panic message about the code, never shown"),
     ("lit warn", "two CSS classes of a movement in a phase drawing"),
     (
         "left: %; top: %; transform: translate(clamp(-cqw, -50%, cqw - 100%), clamp(-cqh, -50%, cqh - 100%))",
@@ -652,6 +657,7 @@ fn is_message_id(s: &str) -> bool {
 
 /// Literals shaped like a message id that are not one, each with the reason.
 const NOT_MESSAGE_IDS: &[(&str, &str)] = &[
+    ("report-slot", "the id of the element of a map page the report draws its notice into, not a message"),
     ("access-lane", "the end of the id of a standards profile field's input, not a message"),
     ("crossing-clearance", "the end of the id of a standards profile field's input, not a message"),
     ("qc-mtq", "the id of the Québec profile that comes with CityLoom, kept as the profile in force; not a message"),
@@ -1104,6 +1110,7 @@ const TRANSLATED: &[&str] = &[
     "presentation",
     "transit",
     "cycling",
+    "reporting",
 ];
 
 /// The files of `slices` in `sources` that are in neither list. A slice that no editor crate has a file of is a panic.
