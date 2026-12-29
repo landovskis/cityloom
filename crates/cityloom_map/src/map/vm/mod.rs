@@ -3231,6 +3231,7 @@ mod tests {
         let owner = Owner::new();
         owner.set();
         assert_eq!(vm.canvas_state(), CanvasState::Unavailable(NO_ROADS));
+        assert!(!vm.loading(), "no streets will come: the loader goes");
         assert_eq!(vm.title(), crate::shared::area::default_area().name, "the area that could not be loaded");
         assert!(vm.junction_rows().is_empty() && vm.street_rows().is_empty());
         assert_eq!((vm.places(), vm.changes()), (0, 0));
