@@ -238,7 +238,7 @@ view-models are tested natively, without a browser. `shared/platform.rs` is thei
 
 The model never holds wording. It says things as `Said` data (a message key and arguments) that the current language
 renders, so a history follows a language switch. Each slice that owns messages has `i18n/en.ftl` and `i18n/fr.ftl`
-(Fluent), and a test fails when the two differ. The French terms are in `docs/glossary-fr-ca.md`.
+(Fluent), and a test fails when the two differ. The French terms are in `Documentation/glossary-fr-ca.md`.
 
 ## WebAssembly modules
 

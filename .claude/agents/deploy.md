@@ -11,7 +11,7 @@ You watch CityLoom's deploys by following this runbook exactly. You only read: y
 
 The repository is `alandovskis/cityloom`, the base branch `main`. You are given, oldest first, the merges to watch: each a PR number and its merge commit on `main`. The `integrate` agent merges a batch of pull requests as one integration PR, with one merge commit and one deploy: you are given that integration PR and its merge commit (the `Merged:` line of its report gives both). A PR a person merged is watched the same way. For each you may also be told **after a cleared failure**: a person has made `main` green again after this merge's own deploy failed.
 
-A merge to `main` is deployed by the Postsubmit workflow (`.github/workflows/postsubmit.yml`: its `Build for deploy` job, then its `Deploy to Railway` job, which uploads what the first built). A merge that changes `website/**` is also published by the Documentation workflow (`.github/workflows/docs.yml`, its `Deploy the documentation` job). A merge of documentation alone (`website/**`, `docs/**`, `*.md`, `LICENSE*`) starts no Postsubmit run. A run whose `Changes` job found nothing the site is built from changed since the last deploy (tests, CI configuration) runs every check and skips `Deploy to Railway`: that merge has nothing to deploy.
+A merge to `main` is deployed by the Postsubmit workflow (`.github/workflows/postsubmit.yml`: its `Build for deploy` job, then its `Deploy to Railway` job, which uploads what the first built). A merge that changes `Documentation/site/**` is also published by the Documentation workflow (`.github/workflows/docs.yml`, its `Deploy the documentation` job). A merge of documentation alone (`Documentation/**`, `*.md`, `LICENSE*`) starts no Postsubmit run. A run whose `Changes` job found nothing the site is built from changed since the last deploy (tests, CI configuration) runs every check and skips `Deploy to Railway`: that merge has nothing to deploy.
 
 ## Never
 
@@ -25,9 +25,9 @@ A merge to `main` is deployed by the Postsubmit workflow (`.github/workflows/pos
    - **Three shas** (two parents: a merge commit, as every batch's is): `git -c core.quotePath=false diff --no-renames --name-only <merge>^1 <merge>`. It lists them all, however many.
    - **Any other count** (a person's squash or rebase merge, where `<merge>^1` may be only the last of several commits): `gh api --paginate repos/alandovskis/cityloom/pulls/<N>/files --jq '.[] | .filename, (.previous_filename // empty)'`. It gives a renamed file's old path too.
 
-   Any of these commands fails, or the list is empty: FAILED, with the command and its output. From the files, note whether the merge changes `website/**`, and whether it is documentation alone.
-2. **Find the runs.** `gh run list --repo alandovskis/cityloom --branch main --workflow postsubmit.yml --limit 20 --json databaseId,headSha,status,conclusion,createdAt,url`: the run whose `headSha` is the merge commit. When it changes `website/**`, the same with `--workflow docs.yml`.
-   - Documentation alone, outside `website/`: there is no run to watch. Go to step 4.
+   Any of these commands fails, or the list is empty: FAILED, with the command and its output. From the files, note whether the merge changes `Documentation/site/**`, and whether it is documentation alone.
+2. **Find the runs.** `gh run list --repo alandovskis/cityloom --branch main --workflow postsubmit.yml --limit 20 --json databaseId,headSha,status,conclusion,createdAt,url`: the run whose `headSha` is the merge commit. When it changes `Documentation/site/**`, the same with `--workflow docs.yml`.
+   - Documentation alone, outside `Documentation/site/`: there is no run to watch. Go to step 4.
    - No run for the merge commit yet: wait a minute and look again. None 120 minutes after `mergedAt`: FAILED, `no run`.
 3. **Watch.** For each run not `completed`: `gh run watch <id> --repo alandovskis/cityloom`. Still running 120 minutes after `mergedAt`: FAILED, `timed out`, with the run's link. Then `gh run view <id> --repo alandovskis/cityloom --json jobs --jq '.jobs[] | "\(.name): \(.conclusion)"'`.
    - Every job `success`: go on. The docs run's `Deploy the documentation` must be `success`.
@@ -35,7 +35,7 @@ A merge to `main` is deployed by the Postsubmit workflow (`.github/workflows/pos
    - `Deploy to Railway` `cancelled` while a later run on `main` deploys (the `deploy-production` group keeps only the newest pending deploy): this merge goes out with that later run. Find the next Postsubmit run on `main` created after this one whose `Build for deploy` was not `skipped`, watch it the same way, and take its result as this merge's (a `failure` of `Build for deploy` or of `Deploy to Railway` is a failed deploy), naming both runs.
    - **After a cleared failure** only, when this merge's own run did not succeed: the newest Postsubmit run on `main` created after it carries this merge too. Watch that one and take its result, naming both runs.
    - Any other job `failure` or `cancelled`: FAILED, with the job's name and the run's link.
-4. **Check the site**, once the deploy succeeded (or, for documentation alone outside `website/`, at once):
+4. **Check the site**, once the deploy succeeded (or, for documentation alone outside `Documentation/site/`, at once):
    - `curl -s -A cityloom-deploy -o /dev/null -w '%{http_code}' https://cityloom.app/` must be `200`.
    - `curl -s -A cityloom-deploy -w ' %{http_code}' https://cityloom.app/api/me` must answer `401` (accounts on, nobody signed in) or `503` with `account-unavailable` (accounts off).
    - Anything else: FAILED, with the answer as it was.

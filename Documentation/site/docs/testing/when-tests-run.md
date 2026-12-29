@@ -10,7 +10,7 @@ This page says what each workflow runs, and what must pass before a merge. The l
 ## Presubmit
 
 `.github/workflows/presubmit.yml` runs on every pull request, with compiler warnings denied (Bazel's `--config=ci`), so a new
-compiler warning fails it. A change to documentation alone (`website/**`, `docs/**`, `**/*.md`, `LICENSE*`) runs only its Format job:
+compiler warning fails it. A change to documentation alone (`Documentation/**`, `**/*.md`, `LICENSE*`) runs only its Format job:
 `changes` skips the others, and `CI` passes.
 
 Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from the files the pull request changes:
@@ -93,10 +93,10 @@ should put it on one side.
 
 ## Documentation
 
-`.github/workflows/docs.yml` runs when a change touches `website/**`, the workflow, the docs image (built by
+`.github/workflows/docs.yml` runs when a change touches `Documentation/site/**`, the workflow, the docs image (built by
 `landovskis/build`) or `images.yml`. It builds the site in
 both languages (the Format job checks its formatting); a broken link or anchor fails the build. It publishes the site to GitHub Pages from `main`. A change to
-`docs/**` or to a `*.md` outside `website/` does not start it.
+`Documentation/**` or to a `*.md` outside `Documentation/site/` does not start it.
 
 ## Where the jobs run
 
@@ -139,7 +139,7 @@ lints capped at warnings. It does not deny warnings.
   - else, for a pull request whose description has a `Release:` line, the base's version (lines with two different
     levels fail);
   - else, a version above the base's.
-- **The Documentation check**, for a change to `website/`. `CI` does not cover it.
+- **The Documentation check**, for a change to `Documentation/site/`. `CI` does not cover it.
 - **The merge itself.** The integrate agent (`.claude/agents/integrate.md`) merges pull requests as one batch. It merges
   their approved heads onto a branch `integration/*`, raises the version once, by the highest level they ask for (it
   leaves out one that asks for `major` or conflicts with another of the batch), runs `just test` and

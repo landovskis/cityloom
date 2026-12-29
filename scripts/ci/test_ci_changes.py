@@ -34,7 +34,7 @@ class Selections(unittest.TestCase):
             self.assertEqual((s.rust, s.wasm, s.all, s.version), (True, True, True, not path.startswith(".github")), path)
 
     def test_a_change_to_the_website_selects_nothing(self) -> None:
-        s = select("website/docs/getting-started.md", "website/docusaurus.config.ts")
+        s = select("Documentation/site/docs/getting-started.md", "Documentation/site/docusaurus.config.ts")
         self.assertEqual((s.rust, s.wasm, s.browser, s.version), (False, False, False, False))
 
     def test_a_spec_alone_leaves_the_crates_as_they_were(self) -> None:
@@ -70,7 +70,7 @@ class ChangedCrates(unittest.TestCase):
         files = [
             "crates/cityloom_street/src/street/mod.rs",
             "crates/streets/cityloom_streetsmodel/BUILD.bazel",
-            "website/docs/getting-started.md",
+            "Documentation/site/docs/getting-started.md",
         ]
         self.assertEqual(
             ci_changes.changed_crates(RULES, files), ["cityloom_street", "streets/cityloom_streetsmodel"]

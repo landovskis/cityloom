@@ -63,7 +63,7 @@ CI_CONFIGURATION = (
 # What no Rust crate reads: a change to only these leaves the crates' tests as they were. Anything else outside crates/
 # (web/, tests/e2e/fixtures, third_party/, the justfile, the workflows) runs them: the tests include_str! the pages, read
 # the fixtures and are built by those files. So does BAZEL_COMMANDS, which holds the commands of those checks.
-RUST_NEUTRAL = ("tests/e2e/tests/**", "website/**", CI_SCRIPTS, CLAUDE_FILES)
+RUST_NEUTRAL = ("tests/e2e/tests/**", "Documentation/site/**", CI_SCRIPTS, CLAUDE_FILES)
 BAZEL_COMMANDS = "scripts/ci/bazel.sh"
 # What `just deploy` and postsubmit.yml's deploy jobs build the site from (scripts/deploy*.sh, scripts/build.sh, the tile
 # cache's key): a push to main that changes one of these since the last deploy deploys; any other does not.
@@ -115,8 +115,7 @@ CARVED_OUT = (
 # file is put on one side by the pull request that adds it.
 NOT_SERVED = (
     "tests/**",
-    "website/**",
-    "docs/**",
+    "Documentation/**",
     "LICENSE*",
     "*.md",
     CLAUDE_FILES,

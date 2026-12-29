@@ -17,7 +17,7 @@
     "static": ["delivery", "serve"]
   },
   "rules": [
-    { "paths": ["website/**", "docs/**", "**/*.md", "LICENSE*"], "docs": true },
+    { "paths": ["Documentation/**", "**/*.md", "LICENSE*"], "docs": true },
     { "paths": ["tests/e2e/tests/*.spec.ts"], "specs": "self" },
     { "paths": ["**/tests.rs", "crates/cityloom_editor/src/dependency_guard.rs", "crates/cityloom_editor/src/figures_guard.rs", "crates/cityloom_editor/src/guard_sources.rs", "crates/cityloom_editor/src/i18n_guard.rs", "crates/cityloom_editor/src/layout_guard.rs", "crates/cityloom_editor/src/ui_guard.rs", "crates/*/tests/**", "crates/cycling/*/tests/**", "crates/streets/*/tests/**", "crates/transit/*/tests/**", ".github/ISSUE_TEMPLATE/**", ".github/labels.yml", ".github/issue-labeler.yml", ".github/issue-flow.json", ".github/dependabot.yml", "sonar-project.properties"], "specs": "none" },
     { "paths": ["crates/cityloom_street/src/street/**", "crates/cityloom_street/src/lib.rs"], "specs": ["@street", "@junction", "@map", "@cross"] },

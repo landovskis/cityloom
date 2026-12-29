@@ -34,18 +34,18 @@ tests/e2e/fixtures/generated/
 
 /data/
 
-# Rendered from docs/erd.mmd (mmdc -i docs/erd.mmd -o docs/erd.svg; the .png with -s 2)
-docs/erd.svg
-docs/erd.png
+# Rendered from Documentation/erd.mmd (mmdc -i Documentation/erd.mmd -o Documentation/erd.svg; the .png with -s 2)
+Documentation/erd.svg
+Documentation/erd.png
 
 # The spec and plan written for the no-catalogue-samples work are kept locally
-docs/superpowers/specs/2026-10-07-no-catalogue-samples-design.md
-docs/superpowers/plans/2026-10-07-no-catalogue-samples.md
+Documentation/superpowers/specs/2026-10-07-no-catalogue-samples-design.md
+Documentation/superpowers/plans/2026-10-07-no-catalogue-samples.md
 
-# The documentation site (website/): its packages, its build and Docusaurus's generated files.
-website/node_modules/
-website/build/
-website/.docusaurus/
+# The documentation site (Documentation/site/): its packages, its build and Docusaurus's generated files.
+Documentation/site/node_modules/
+Documentation/site/build/
+Documentation/site/.docusaurus/
 
 
 # Python: the scripts' bytecode.

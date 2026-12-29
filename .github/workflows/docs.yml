@@ -1,22 +1,22 @@
 name: Documentation
 
-# The documentation site (website/) on its own: checked and built for every change to it, and published to GitHub
+# The documentation site (Documentation/site/) on its own: checked and built for every change to it, and published to GitHub
 # Pages (https://alandovskis.github.io/cityloom/) from main. For a change to documentation alone, presubmit.yml runs only its
 # Format job and postsubmit.yml does not start, and the `CI` check does not cover the build: a broken build shows only in this workflow's Documentation check, on the
-# pull requests that change website/. The build reads nothing outside website/ (the same command as `just docs-build`,
-# without just). Formatting, website/'s too, is the Format job of presubmit.yml and postsubmit.yml. main does not require
+# pull requests that change Documentation/site/. The build reads nothing outside Documentation/site/ (the same command as `just docs-build`,
+# without just). Formatting, Documentation/site/'s too, is the Format job of presubmit.yml and postsubmit.yml. main does not require
 # this workflow's check, so a path filter is safe.
 on:
   push:
     branches: [main]
     paths:
-      - "website/**"
+      - "Documentation/site/**"
       - ".github/workflows/docs.yml"
       # The image the build runs in, and how it is made.
       - ".github/workflows/images.yml"
   pull_request:
     paths:
-      - "website/**"
+      - "Documentation/site/**"
       - ".github/workflows/docs.yml"
       # The image the build runs in, and how it is made.
       - ".github/workflows/images.yml"
@@ -57,17 +57,17 @@ jobs:
         with:
           persist-credentials: false
       - run: npm ci
-        working-directory: website
+        working-directory: Documentation/site
       # Builds English and fr-CA, and fails on a broken link (what `just docs-build` runs).
       - run: npm run build
-        working-directory: website
+        working-directory: Documentation/site
       # Only main is published: say so on a manual run from another branch, where `deploy` is skipped.
       - if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
         run: echo "Built only. The documentation is deployed from main; this run is on $GITHUB_REF." >> "$GITHUB_STEP_SUMMARY"
       # What `deploy` publishes; uploaded on every run, so a pull request shows the site would build.
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
-          path: website/build
+          path: Documentation/site/build
 
   # Pages is set to deploy from GitHub Actions in the repository's settings.
   deploy:

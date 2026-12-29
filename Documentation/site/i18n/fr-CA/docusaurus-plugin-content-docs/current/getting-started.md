@@ -123,7 +123,7 @@ Chaque fonctionnalité de l’éditeur a sa propre caisse : `just test-host cit
 
 L’intégration continue se compose de deux flux de travail. `.github/workflows/presubmit.yml` vérifie chaque demande de fusion et `.github/workflows/postsubmit.yml` vérifie `main` au complet une fois la demande fusionnée, puis la déploie. Les deux exécutent `just check-format`, les tests et vérifications Rust (la prévérification seulement pour les caisses que le changement touche, la postvérification pour toutes) et les tests de navigateur en refusant les avertissements du compilateur (`--config=ci` de Bazel); un nouvel
 avertissement du compilateur les fait donc échouer. Le flux de prévérification omet le niveau de bout en bout (l’archive empaquetée) et, sauf les tests de base, les niveaux de l’interface et d’intégration, que seul le flux de postvérification exécute. Un flux de travail distinct, `.github/workflows/docs.yml`, vérifie et construit cette documentation (ce qu’exécute `just docs-build`) quand un
-changement touche `website/`, et la publie sur GitHub Pages depuis main. Pour un changement qui ne touche que la
+changement touche `Documentation/site/`, et la publie sur GitHub Pages depuis main. Pour un changement qui ne touche que la
 documentation, le flux de prévérification n’exécute que sa tâche de formatage et celui de postvérification ne démarre pas. Leurs tâches `test` et d’intégration
 exécutent un service Postgres; les tâches de tests de l’interface et de bout en bout n’en ont pas besoin. Une demande de
 fusion, sauf la demande de fusion d’intégration, n’augmente pas la version dans `version.bzl` : sa
@@ -195,7 +195,7 @@ v=cityloom-$(basename "$PWD" | tr -c 'A-Za-z0-9_.\n-' '-')-$(pwd -P | cksum | cu
 Construisez le site de documentation en anglais et en fr-CA :
 
 ```sh
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/src -v "$v-website-node-modules":/src/website/node_modules -w /src/website cityloom-docs sh -c 'npm ci && npm run build'
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/src -v "$v-website-node-modules":/src/Documentation/site/node_modules -w /src/Documentation/site cityloom-docs sh -c 'npm ci && npm run build'
 ```
 
 Servez le site de documentation avec rechargement à chaud sur http://localhost:3000/cityloom/. Comme avec `just docs`,
@@ -203,7 +203,7 @@ le port n’est ouvert que sur la boucle locale de l’hôte, et le serveur n’
 `--locale fr-CA` après `--host 0.0.0.0` pour le site français.
 
 ```sh
-docker run --rm -it --user "$(id -u):$(id -g)" -p 127.0.0.1:3000:3000 -v "$PWD":/src -v "$v-website-node-modules":/src/website/node_modules -w /src/website cityloom-docs npm run start -- --host 0.0.0.0
+docker run --rm -it --user "$(id -u):$(id -g)" -p 127.0.0.1:3000:3000 -v "$PWD":/src -v "$v-website-node-modules":/src/Documentation/site/node_modules -w /src/Documentation/site cityloom-docs npm run start -- --host 0.0.0.0
 ```
 
 `--user` fait en sorte que les fichiers que le conteneur écrit dans le dépôt vous appartiennent. Il est nécessaire sous
@@ -380,8 +380,8 @@ réseau privé du projet l’atteint. Il conserve ses données dans deux bases d
 ```sh
 just setup-docs  # installer les paquets de cette documentation (une fois)
 just docs        # servir le site avec rechargement automatique
-just docs-build  # construire les deux langues dans website/build
+just docs-build  # construire les deux langues dans Documentation/site/build
 ```
 
-Les pages anglaises sont dans `website/docs/` et les pages françaises dans
-`website/i18n/fr-CA/docusaurus-plugin-content-docs/current/`. Chaque page existe dans les deux langues.
+Les pages anglaises sont dans `Documentation/site/docs/` et les pages françaises dans
+`Documentation/site/i18n/fr-CA/docusaurus-plugin-content-docs/current/`. Chaque page existe dans les deux langues.

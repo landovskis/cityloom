@@ -2,7 +2,7 @@ node_modules/
 test-results/
 playwright-report/
 web/pkg/
-website/build/
-website/.docusaurus/
+Documentation/site/build/
+Documentation/site/.docusaurus/
 tests/e2e/fixtures/generated/
 bazel-*
