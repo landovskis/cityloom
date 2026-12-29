@@ -51,7 +51,7 @@ flowchart LR
 ```
 
 `just test` exécute `just test-host`, puis `just test-wasm`. `just e2e` exécute, sur une seule construction, les trois
-niveaux. `just check` exécute les deux. `just test-host` exige toujours `DATABASE_URL`, quelles que soient les caisses
+niveaux. `just check` n’exécute aucun test, seulement la vérification de la mise en forme et Clippy. `just test-host` exige toujours `DATABASE_URL`, quelles que soient les caisses
 qu’il teste; `bazel test //crates/<caisse>/...` exécute les tests d’une caisse sans elle, pour chaque caisse sauf `cityloom_api`, `cityloom_store` et `cityloom_worker`, dont les
 tests de base de données l’exigent.
 

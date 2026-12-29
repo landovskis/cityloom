@@ -27,7 +27,7 @@ just e2e             # the three tiers; with arguments only those specs (`just e
 just e2e-debug tests/street.spec.ts # one spec with a browser window (`just setup` once)
 just deploy          # build and upload to Railway (needs the CLI logged in, `just prepare` tiles of every pre-built city of cities/, `just places metro-areas`'s data/metro-areas; a musl build with the zig that Bazel fetches; refuses a fake-provider server): scripts/deploy-build.sh, scripts/deploy-tiles.sh (publishes the tiles and the places as images; docker, and a GHCR login when they changed), then scripts/deploy-upload.sh
 just verify          # before a pull request: every browser test this branch's changes need, by CI's rules (`--list` only says which); own port and database
-just check           # everything; postsubmit runs the whole suite on main, so not needed locally
+just check           # check-format, then `just clippy`; no tests
 just format          # rustfmt + Prettier; `just check-format` only checks, as CI does
 just serve           # server on http://127.0.0.1:8137/ (E2E_PORT moves it; the background jobs are `bazel run //crates/cityloom_worker:cityloom_worker`); without DATABASE_URL the account side answers 503
 just docs            # Docusaurus site in website/ (English, fr-CA) on :3000; `just docs-build` fails on a broken link; `just setup-docs` once
@@ -68,7 +68,7 @@ Translation: English and fr-CA on every app page (all but `credits.html`) and th
 
 - How the code is written (Rust, Leptos and SVG, comments, tests, JavaScript, TypeScript, Python, shell, CSS, SQL, Fluent, commits and pull requests): `website/docs/coding-style.md`, which says what enforces each rule. The bullets below are what to know before starting.
 - Test-driven: write the failing test first. Commit each change separately once the tests pass.
-- Run the fewest tests that cover the change, not the whole suite (`just test`, `just e2e`, `just check`):
+- Run the fewest tests that cover the change, not the whole suite (`just test`, `just e2e`):
   - While working: the tests of what you changed (`bazel test --config=erase //crates/<crate>:unit --test_arg=<module>`, `just e2e tests/<name>.spec.ts`; `just test-host cityloom_api` for the server).
   - Before committing Rust: `just test-host <crate>` for each crate touched (the whole crate, since its guards are tests of it), and `just test-wasm <crate>` for one with `cfg(wasm32)` code. A crate is named by its folder under `crates/` (`cityloom_street`, `streets/cityloom_streetsmodel`).
   - Before a pull request: `just test-host` and `just test-wasm` for every crate (Bazel builds and tests only what its cache holds no result for, so this costs what the change touches and what depends on it), and `just verify` for the browser tests.

@@ -118,8 +118,15 @@ e2e-debug spec:
 verify *args:
     python3 scripts/ci/verify.py {{args}}
 
-# Everything: unit tests, then the browser tests.
-check: test e2e
+# The formatting, then Clippy. No tests: `just test` and `just e2e`.
+check: check-format clippy
+
+# Clippy on the libraries and programs, with its default lints: any finding fails.
+clippy:
+    #!/usr/bin/env sh
+    set -eu
+    targets=$({{clippy_targets}})
+    bazel build --keep_going --aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect --output_groups=clippy_checks --skip_incompatible_explicit_targets -- $targets
 
 # Format the Rust (rustfmt.toml), the scripts and the documentation site (.prettierrc.json).
 format:
@@ -135,6 +142,11 @@ check-format:
 prettier := "bazel run //tests/e2e:prettier -- --ignore-path " + quote(justfile_directory() / ".prettierignore")
 prettified := quote(justfile_directory() / "tests/e2e") + " " + quote(justfile_directory()) + "/web/*.js " + quote(justfile_directory() / "website")
 
+# What Clippy reads: not the `testing` libraries, which hold the fixtures of other crates' tests, nor what is `testonly` (examples); `web` is skipped, being for wasm only.
+clippy_targets := """
+    bazel query 'kind("rust_(library|shared_library|binary) rule", //crates/...) except filter(":testing$", //crates/...) except attr(testonly, 1, //crates/...)'
+"""
+
 # What the SonarCloud analysis reads, in target/sonar: the Rust coverage as LCOV (the tests of every crate but the server's three: the wasm-only code and the browser tests are not measured), and Clippy's findings as JSON, on the libraries and programs. Sonar judges the findings, so lints are capped at warnings here; a build error still fails.
 sonar-reports:
     #!/usr/bin/env sh
@@ -145,8 +157,7 @@ sonar-reports:
     # `erase`, as the tests (scripts/ci/bazel.sh).
     bazel coverage --config=erase --build_tests_only -- //crates/... -//crates/cityloom_api/... -//crates/cityloom_store/... -//crates/cityloom_worker/...
     cp "$(bazel info output_path)/_coverage/_coverage_report.dat" target/sonar/lcov.info
-    # Not the `testing` libraries, which hold the fixtures of other crates' tests, nor what is `testonly` (examples); `web` is skipped, being for wasm only.
-    targets=$(bazel query 'kind("rust_(library|shared_library|binary) rule", //crates/...) except filter(":testing$", //crates/...) except attr(testonly, 1, //crates/...)')
+    targets=$({{clippy_targets}})
     bazel build --config=clippy --skip_incompatible_explicit_targets --build_event_json_file=target/sonar/clippy-events.json -- $targets
     scripts/ci/clippy_report.py target/sonar/clippy-events.json > target/sonar/clippy.json
 

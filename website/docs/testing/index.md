@@ -50,7 +50,7 @@ flowchart LR
 ```
 
 `just test` runs `just test-host` and then `just test-wasm`. `just e2e` runs the three tiers, over one build. `just check`
-runs both. `just test-host` always needs `DATABASE_URL`, whichever crates it tests; `bazel test //crates/<crate>/...` runs one
+runs no tests, only the format check and Clippy. `just test-host` always needs `DATABASE_URL`, whichever crates it tests; `bazel test //crates/<crate>/...` runs one
 crate's tests without it, for every crate but `cityloom_api`, `cityloom_store` and `cityloom_worker`, whose database tests need it.
 
 | Level                                                      | What it proves                                                                                                                                             | Where it lives                                                                                                                                                                 | How to run                                                                                                | What it needs                       |

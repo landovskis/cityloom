@@ -105,7 +105,7 @@ Opening a place needs the road tiles: without them no place opens, the default o
 just db            # a throwaway Postgres in Docker for the server's tests and the account spec
 just test          # every crate's tests, and a wasm32 build of the code the host tests do not compile; needs `DATABASE_URL`
 just e2e           # runs the three tiers of Playwright tests in tests/e2e/, over what Bazel builds for them (`just e2e-ui`, `just e2e-integration` and `just e2e-archive` run one each); the integration tier needs `DATABASE_URL`
-just check         # both
+just check         # check-format, then Clippy; no tests
 just format        # rustfmt and Prettier
 just check-format  # the same, without changing anything
 ```

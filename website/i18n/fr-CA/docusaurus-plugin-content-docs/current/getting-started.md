@@ -113,7 +113,7 @@ L’ouverture d’un lieu exige les tuiles de routes : sans elles, aucun lieu n
 just db            # un Postgres jetable dans Docker pour les tests du serveur et la spécification du compte
 just test          # les tests de toutes les caisses, et une construction wasm32 du code que les tests sur l’hôte ne compilent pas; exige `DATABASE_URL`
 just e2e           # exécute les trois niveaux de tests Playwright de tests/e2e/, sur ce que Bazel construit pour eux (`just e2e-ui`, `just e2e-integration` et `just e2e-archive` en exécutent un chacun); le niveau d’intégration exige `DATABASE_URL`
-just check         # les deux
+just check         # check-format, puis Clippy; aucun test
 just format        # rustfmt et Prettier
 just check-format  # la même vérification, sans rien modifier
 ```
