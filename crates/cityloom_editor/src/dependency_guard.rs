@@ -860,7 +860,7 @@ fn names_another_variable(argument: &TokenTree) -> bool {
 }
 
 /// What is wrong with the crates' roots in `sources`. A root's paths are its own business, so every root but the
-/// editor's holds only `mod` and `use`; and no root, the editor's included, gives a crate another name by
+/// editor's holds only `mod` and `use` (a model crate's may declare a module inline, holding the same); and no root, the editor's included, gives a crate another name by
 /// `extern crate .. as`. A line with both faults has the second's message.
 fn root_faults(sources: &Sources) -> Vec<String> {
     let mut found = Vec::new();
@@ -868,7 +868,8 @@ fn root_faults(sources: &Sources) -> Vec<String> {
         let stream = TokenStream::from_str(&sources[file]).unwrap_or_else(|e| panic!("{} does not lex: {e}", guard_sources::path(file)));
         let mut faults = BTreeMap::new();
         if file != EDITOR_ROOT {
-            faults.extend(other_items(stream.clone()).into_iter().map(|line| (line, "holds more than `mod` and `use`, which this root may not")));
+            let inline = file.ends_with("_model/lib.rs");
+            faults.extend(other_items(stream.clone(), inline).into_iter().map(|line| (line, "holds more than `mod` and `use`, which this root may not")));
         }
         let mut renamed = Vec::new();
         renamed_crates(stream, &mut renamed);
@@ -895,8 +896,9 @@ fn renamed_crates(stream: TokenStream, lines: &mut Vec<usize>) {
     }
 }
 
-/// The line of each item of `stream` that is neither a `use` nor a `mod` whose body is another file.
-fn other_items(stream: TokenStream) -> Vec<usize> {
+/// The line of each item of `stream` that is neither a `use` nor a `mod` whose body is another file, nor, where
+/// `inline`, a `mod` whose braces hold only such items.
+fn other_items(stream: TokenStream, inline: bool) -> Vec<usize> {
     let t: Vec<TokenTree> = stream.into_iter().collect();
     let mut lines = Vec::new();
     let mut i = 0;
@@ -909,7 +911,10 @@ fn other_items(stream: TokenStream) -> Vec<usize> {
         let at = after_visibility(&t, i);
         let Some(word) = t.get(at) else { break };
         let module = is_word(word, "mod") && t.get(at + 2).is_some_and(|x| is_punct(x, ';'));
-        if !module && !is_word(word, "use") {
+        let body = if inline && is_word(word, "mod") { t.get(at + 2).and_then(braced) } else { None };
+        if let Some(body) = body {
+            lines.extend(other_items(body.stream(), inline));
+        } else if !module && !is_word(word, "use") {
             lines.push(word.span().start().line);
         }
         // An item ends at its `;` or, but for a `use`, at its braces, with the `;` some have after them.
@@ -926,6 +931,32 @@ mod tests {
 
     fn tree(files: &[(&str, &str)]) -> Sources {
         files.iter().map(|(path, text)| (path.to_string(), text.to_string())).collect()
+    }
+
+    /// A model crate declares its slice inline, so that its files do not take the paths of the slice's own crate.
+    #[test]
+    fn a_model_crate_s_root_may_declare_its_modules_inline() {
+        let root = "pub mod street {\n    pub mod model;\n    pub use cityloom_sync_model::sync;\n}\n";
+        assert_eq!(root_faults(&tree(&[("cityloom_street_model/lib.rs", root)])), Vec::<String>::new());
+        let logic = "pub mod street {\n    pub fn open() {}\n}\n";
+        let found = root_faults(&tree(&[("cityloom_street_model/lib.rs", logic)]));
+        assert_eq!(found, ["src/cityloom_street_model/lib.rs:2: holds more than `mod` and `use`, which this root may not"]);
+        // No other crate's may.
+        assert_eq!(root_faults(&tree(&[("cityloom_street/lib.rs", root)])).len(), 1);
+    }
+
+    /// Both crates of a split slice are read: the model's inline declaration does not hide the slice's `mod.rs`.
+    #[test]
+    fn both_crates_of_a_split_slice_are_read() {
+        let sources = tree(&[
+            ("cityloom_editor/lib.rs", ""),
+            ("cityloom_junction_model/lib.rs", "pub mod junction {\n    pub mod model;\n}\n"),
+            ("cityloom_junction/lib.rs", "pub mod junction;\n"),
+            ("junction/mod.rs", "fn f() { crate::reporting::vm::open(); }\n"),
+            ("junction/model/mod.rs", "fn f() { crate::map::model::open(); }\n"),
+        ]);
+        let used: Vec<String> = upward(&sources).iter().map(|u| format!("{u:?}")).collect();
+        assert_eq!(used.len(), 2, "{used:?}");
     }
 
     /// The line and path of each use in `junction/mod.rs` holding `code`.

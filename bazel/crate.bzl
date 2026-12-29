@@ -57,7 +57,7 @@ def _crate(name, crate_name, hub, deps, crate_features, crates, proc_macro_crate
     crate = _package_crate()
 
     # In this order: the slices' rules cannot read what target_faults refuses.
-    _check(target_faults(name, crate, crate_name, hub, crate_features, deps))
+    _check(target_faults(name, crate, crate_name, hub, crate_features, deps, crates = crates + proc_macro_crates))
     _check(editor_faults(crate, deps, []))
 
     return {

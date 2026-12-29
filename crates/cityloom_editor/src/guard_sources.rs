@@ -206,10 +206,13 @@ pub(crate) mod tests {
         starlark_list("ORDER = [\n    \"a\", \"b\",\n    other,\n]\n", "ORDER");
     }
 
-    /// Whether the crate name `name` is the kernel's or a slice's: `cityloom_shared`, or `cityloom_<slice in ORDER>`, a
-    /// `-` read as a `_`, as Rust names the crate.
+    /// Whether the crate name `name` is the kernel's or a slice's: `cityloom_shared`, or `cityloom_<slice in ORDER>`, or
+    /// either's model crate, a `-` read as a `_`, as Rust names the crate.
     fn is_the_editor_s_name(name: &str) -> bool {
-        name.replace('-', "_").strip_prefix("cityloom_").is_some_and(|slice| slice == "shared" || ORDER.contains(&slice))
+        name.replace('-', "_").strip_prefix("cityloom_").is_some_and(|name| {
+            let slice = name.strip_suffix("_model").unwrap_or(name);
+            slice == "shared" || ORDER.contains(&slice)
+        })
     }
 
     /// The crates under `dir` that are not among the editor's `editors` but look it: named as the kernel's or a slice's
@@ -231,6 +234,12 @@ pub(crate) mod tests {
     #[test]
     fn no_crate_that_is_part_of_the_editor_goes_unmarked() {
         assert_eq!(unmarked_editor_crates(&crates_dir(), CRATES), Vec::<String>::new(), "add these to CRATES and to EDITOR_CRATES of bazel/slices.bzl");
+    }
+
+    #[test]
+    fn a_model_crate_is_named_as_the_editor_s() {
+        assert!(is_the_editor_s_name("cityloom_street_model") && is_the_editor_s_name("cityloom_shared_model"));
+        assert!(!is_the_editor_s_name("cityloom_records_model") && !is_the_editor_s_name("cityloom_transitmodel"));
     }
 
     #[test]
