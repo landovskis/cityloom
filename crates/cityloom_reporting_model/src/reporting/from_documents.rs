@@ -7,23 +7,27 @@ use std::rc::Rc;
 
 use cityloom_report::ReportData;
 
+use crate::city::edits::{self, EDITS_KEY};
 use crate::city::projection;
 use crate::city::store::{CityStore, NETWORK_KEY};
 use crate::map::model::network::RouteRead;
 use crate::map::model::report_input::{ReportInput, gather};
 use crate::reporting::report;
-use crate::restriction::store::RestrictionStore;
+use crate::restriction::store::{self as restrictions, RESTRICTIONS_KEY, RestrictionStore};
 use crate::shared::area::Area;
 use crate::shared::catalogue::REGIONS;
 use crate::shared::i18n::{I18n, Locale};
 use crate::shared::ports::Storage;
 use crate::shared::units::Units;
+use crate::standards::per_project;
+use crate::standards::store::StandardsStore;
 
 /// What a report is built from.
 pub struct Documents {
     /// The area the project's city is made from.
     pub area: Area,
-    /// Storage key to text, as the browser keeps them.
+    /// Storage key to text, as the browser keeps them for its first project: a project's own documents go under
+    /// their bare keys (`cityloom-edits`, not `cityloom-edits@<id>`).
     pub records: BTreeMap<String, String>,
     pub locale: Locale,
     pub units: Units,
@@ -37,7 +41,7 @@ pub struct Documents {
 pub enum BuildError {
     /// No street network is kept, or it has no streets.
     NoStreets,
-    /// The street network kept cannot be read.
+    /// A document kept is damaged or a newer build's: a report without it would differ from the map's.
     Unreadable,
 }
 
@@ -74,10 +78,26 @@ impl Storage for Held {
     }
 }
 
+/// Whether every document a report reads is one this build reads, the network aside.
+fn readable(storage: &Rc<dyn Storage>) -> bool {
+    let edits = !matches!(edits::parse(storage.recall(EDITS_KEY).as_deref()), edits::Document::Future | edits::Document::Damaged(_));
+    let rules =
+        !matches!(restrictions::parse(storage.recall(RESTRICTIONS_KEY).as_deref()), restrictions::Document::Future | restrictions::Document::Damaged(_));
+    let standards = match per_project::read(&**storage) {
+        per_project::Read::Kept(_) => true,
+        per_project::Read::Unreadable => false,
+        per_project::Read::Legacy => StandardsStore::new(storage.clone()).is_readable(),
+    };
+    edits && rules && standards
+}
+
 /// The report of the city the documents keep, and the city's name. It makes the documents' standards profile the one
 /// in force on the calling thread, so a thread builds one report at a time.
 pub fn build(documents: &Documents, version: &str, now_ms: u64) -> Result<(ReportData, String), BuildError> {
     let storage: Rc<dyn Storage> = Rc::new(Held { records: RefCell::new(documents.records.clone()), now_ms });
+    if !readable(&storage) {
+        return Err(BuildError::Unreadable);
+    }
     crate::standards::store::activate(storage.clone());
     let store = CityStore::for_area(storage.clone(), documents.area.clone());
     if store.network().is_none() {

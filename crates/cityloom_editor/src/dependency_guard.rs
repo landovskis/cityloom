@@ -236,6 +236,7 @@ const ALLOWED: &[Entry] = &[
         by: &["reporting/from_documents.rs"],
         uses: &[
             "standards::store",
+            "standards::per_project",
             "city::RESOURCES",
             "junction::RESOURCES",
             "map::RESOURCES",
@@ -243,7 +244,7 @@ const ALLOWED: &[Entry] = &[
             "standards::RESOURCES",
             "street::RESOURCES",
         ],
-        why: "A report built from stored documents has no page to hand it the profile in force or the words.",
+        why: "A report built from stored documents has no page to hand it the profile in force or the words, and checks the profile can be read.",
     },
     Entry {
         by: &["project/vm.rs", "project/text.rs"],

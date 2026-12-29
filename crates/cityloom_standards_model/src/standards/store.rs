@@ -116,6 +116,11 @@ impl StandardsStore {
         }
     }
 
+    /// Whether this build reads the document: none kept, or one of its version that is not damaged.
+    pub fn is_readable(&self) -> bool {
+        matches!(self.load(), Loaded::Empty | Loaded::Current(_))
+    }
+
     /// Every profile, in creation order; none where the document is damaged or a newer build's.
     pub fn list(&self) -> Vec<Profile> {
         match self.load() {

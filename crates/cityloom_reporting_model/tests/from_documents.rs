@@ -114,14 +114,6 @@ fn no_network_is_an_error() {
 }
 
 #[test]
-fn damaged_edits_give_the_city_as_laid_out() {
-    let mut kept = records(|store, _| narrow(store));
-    kept.insert("cityloom-edits".into(), "{not json".into());
-    let (data, _) = build(&documents(kept), "1", 0).expect("a report");
-    assert_eq!(edited(&data), "0");
-}
-
-#[test]
 fn a_profile_does_not_outlive_its_report() {
     let with = documents(records(|_, storage| winter_rules(storage)));
     let without = documents(records(|_, _| {}));
@@ -129,21 +121,45 @@ fn a_profile_does_not_outlive_its_report() {
     assert!(!text(&build(&without, "1", 0).expect("a report").0).contains("Winter rules"));
 }
 
+/// A report that left out what it could not read would differ from the map, so none is built.
 #[test]
-fn newer_or_damaged_documents_never_panic() {
+fn a_newer_or_damaged_document_builds_no_report() {
     let whole = records(|store, storage| {
         narrow(store);
         winter_rules(storage);
     });
     let network_key = whole.keys().find(|k| k.starts_with("cityloom-network:")).expect("the network is kept").clone();
     for bad in ["{not json", r#"{"version":999}"#] {
-        let mut kept = whole.clone();
-        kept.insert(network_key.clone(), bad.into());
-        assert_eq!(build(&documents(kept), "1", 0).err(), Some(BuildError::Unreadable), "network {bad}");
-        for key in ["cityloom-edits", "cityloom-restrictions", "cityloom-project-standards"] {
+        for key in [network_key.as_str(), "cityloom-edits", "cityloom-restrictions", "cityloom-project-standards"] {
             let mut kept = whole.clone();
             kept.insert(key.into(), bad.into());
-            assert!(build(&documents(kept), "1", 0).is_ok(), "{key} {bad}");
+            assert_eq!(build(&documents(kept), "1", 0).err(), Some(BuildError::Unreadable), "{key} {bad}");
         }
     }
+}
+
+/// A project from before it kept a profile of its own follows the browser's, which must then be readable; one that
+/// keeps its own does not read it.
+#[test]
+fn the_browsers_standards_matter_only_to_a_project_without_its_own() {
+    let older = records(|_, _| {});
+    let own = records(|_, storage| winter_rules(storage));
+    for bad in ["{not json", r#"{"version":999}"#] {
+        let mut kept = older.clone();
+        kept.insert("cityloom-standards".into(), bad.into());
+        assert_eq!(build(&documents(kept), "1", 0).err(), Some(BuildError::Unreadable), "{bad}");
+        let mut kept = own.clone();
+        kept.insert("cityloom-standards".into(), bad.into());
+        assert!(build(&documents(kept), "1", 0).is_ok(), "{bad}");
+    }
+}
+
+/// An empty text is a document that was never written.
+#[test]
+fn an_empty_document_is_none() {
+    let mut kept = records(|_, _| {});
+    for key in ["cityloom-edits", "cityloom-restrictions", "cityloom-project-standards", "cityloom-standards"] {
+        kept.insert(key.into(), String::new());
+    }
+    assert!(build(&documents(kept), "1", 0).is_ok());
 }
