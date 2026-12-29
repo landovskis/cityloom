@@ -209,15 +209,26 @@ test("one or two long claims are shown whole, since the slide has room for them"
     [1, 420],
     [2, 300],
   ]) {
-    const cut = await page.evaluate(
+    const seen = await page.evaluate(
       ([count, length]) => {
-        const words = "Bus lane for routes 24, 80 and 535 on weekdays. ".repeat(12).slice(0, length);
+        const words = (n: number) => "Bus lane for routes 24, 80 and 535 on weekdays. ".repeat(12).slice(0, n);
+        const under = `<p class="present-source">${words(40)}</p><p class="present-note">${words(140)}</p>`;
         const claims = document.querySelector(".present-claims")!;
-        claims.innerHTML = `<li><p>${words}</p></li>`.repeat(count);
-        return [...claims.querySelectorAll("p")].map((p) => p.scrollHeight - p.clientHeight);
+        claims.innerHTML = `<li><p>${words(length)}</p>${under}</li>`.repeat(count);
+        document.querySelector(".present-line")!.textContent = words(200);
+        const bottom = document.querySelector(".present-line")!.getBoundingClientRect().bottom;
+        return {
+          cut: Math.max(
+            ...[...claims.querySelectorAll("li > p:first-child")].map((p) => p.scrollHeight - p.clientHeight),
+          ),
+          hidden: claims.scrollHeight - claims.clientHeight,
+          over: bottom - document.querySelector(".present-steps")!.getBoundingClientRect().top,
+        };
       },
       [count, length],
     );
-    expect(Math.max(...cut), `${count} claims: words are cut off`).toBeLessThanOrEqual(1);
+    expect(seen.cut, `${count} claims: words are cut off`).toBeLessThanOrEqual(1);
+    expect(seen.hidden, `${count} claims: a claim is cut off the list`).toBeLessThanOrEqual(1);
+    expect(seen.over, `${count} claims: the line runs into the buttons`).toBeLessThanOrEqual(0);
   }
 });
