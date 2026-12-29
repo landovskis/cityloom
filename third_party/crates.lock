@@ -1380,6 +1380,7 @@ dependencies = [
  "percent-encoding",
  "proc-macro2",
  "proptest",
+ "reactive_graph",
  "reqwest",
  "roxmltree",
  "serde",

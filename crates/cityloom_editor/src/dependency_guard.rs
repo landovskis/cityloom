@@ -955,8 +955,8 @@ mod tests {
             ("junction/mod.rs", "fn f() { crate::reporting::vm::open(); }\n"),
             ("junction/model/mod.rs", "fn f() { crate::map::model::open(); }\n"),
         ]);
-        let used: Vec<String> = upward(&sources).iter().map(|u| format!("{u:?}")).collect();
-        assert_eq!(used.len(), 2, "{used:?}");
+        let used: Vec<String> = upward(&sources).into_iter().map(|u| u.path).collect();
+        assert_eq!(used, ["reporting::vm::open", "map::model::open"]);
     }
 
     /// The line and path of each use in `junction/mod.rs` holding `code`.
