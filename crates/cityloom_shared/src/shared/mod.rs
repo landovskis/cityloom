@@ -3,8 +3,8 @@
 //! core a view-model is built on, and the helpers a view binds with.
 
 pub use cityloom_shared_model::shared::{
-    area, atlas, catalogue, diagram, ends, flat, i18n, iso, keeper, keys, photo_plan, place_facts, ports, presents, project_id, said, scenario_terms, scoped,
-    search, shortcut, sources, symbols, tiles, time, units,
+    area, atlas, catalogue, diagram, ends, flat, goal_terms, i18n, iso, keeper, keys, photo_plan, place_facts, ports, presents, project_id, said,
+    scenario_terms, scoped, search, shortcut, sources, symbols, tiles, time, units,
 };
 pub mod bind;
 pub mod check_fold;

@@ -11,6 +11,7 @@ pub mod shared {
     pub mod diagram;
     pub mod ends;
     pub mod flat;
+    pub mod goal_terms;
     pub mod i18n;
     pub mod iso;
     pub mod keeper;

@@ -80,6 +80,7 @@ EDITOR_CRATES = [
     "cityloom_share",
     "cityloom_account",
     "cityloom_map",
+    "cityloom_map_model",
     "cityloom_reporting",
 ]
 

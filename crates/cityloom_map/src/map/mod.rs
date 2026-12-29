@@ -3,7 +3,7 @@
 //! pointer (`web/mapcanvas.js`, reached through the `Mapper` port); the view-model,
 //! the places it hands the map, and the views around the map live here.
 
-pub mod model;
+pub use cityloom_map_model::map::{RESOURCES, model};
 #[cfg(any(test, feature = "testing"))]
 pub mod view;
 #[cfg(not(any(test, feature = "testing")))]
@@ -23,13 +23,9 @@ use leptos::web_sys::HtmlElement;
 use wasm_bindgen::prelude::*;
 
 use crate::place::loader::Loader;
-use crate::shared::i18n::Resources;
 use crate::shared::platform::browser_ports;
 use crate::shared::ports::Ports;
 use crate::shell::ShellPorts;
-
-/// What the map page says, in both languages.
-pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
 
 /// Makes the presentation panel the map leads to, from the page's ports and words: the composition root's, since what
 /// the panel reads belongs to slices the map does not put together.
