@@ -38,8 +38,9 @@ The jobs are Format, Unit tests, Wasm type-check, Browser tests
 and Version bump, and `CI`, which gathers them.
 
 Unit tests and the wasm check build with [Bazel](https://bazel.build), by the commands of
-`scripts/ci/bazel.sh`. Bazel builds, and in presubmit tests, only what its cache holds no result for: what the change
-touches and what depends on it. A test runs again when something it declares in its `BUILD.bazel` has changed. So a new
+`scripts/ci/bazel.sh`. Bazel builds only what its cache holds no result for. Presubmit builds and tests only the crates whose
+files the change touches, not those that depend on them, which postsubmit checks; a file Rust reads that is in no crate
+(`MODULE.bazel`, `bazel/`, `web/`) takes every crate. A test runs again when something it declares in its `BUILD.bazel` has changed. So a new
 crate needs a `BUILD.bazel`, and a new `src/main.rs` with tests or a new `tests/` folder needs its target there: the
 `changes` job fails without (`scripts/ci/bazel_complete.py`). The tests are built with Leptos's `--cfg erase_components`,
 which compiles the editor's tests in a third of the time. `just test` and the SonarCloud analysis use it too; the site

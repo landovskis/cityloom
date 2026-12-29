@@ -6,9 +6,11 @@
 Reads the files the change touches (git diff base..head) and the rules in scripts/ci/spec-map.json, prints what it
 decided and, when GITHUB_OUTPUT is set, writes the job's outputs:
 
-    rust       true when the change touches something Rust reads, such as a crate, web/ or a workflow; Bazel's cache then
-               says what to build and test
-    wasm       the same: the wasm32 type-check
+    rust       true when the change touches something Rust reads, such as a crate, web/ or a workflow
+    wasm       the same: the wasm32 type-check; false when no changed crate has a `web` target
+    crates     pull request only: the crate folders the change touches, which alone are built and tested, not those that
+               depend on them; "" is every crate, for a file Rust reads that is in no crate
+    wasm_crates   those of them with a `web` target
     version    true unless every file is documentation or CI configuration (CI_CONFIGURATION): the version must be raised
     browser    true when some browser tier runs (the shared build of the wasm and the server)
     ui         true when the UI tier has a spec to run (tests/e2e/tiers.json): presubmit then runs the tier's smoke tests
@@ -258,6 +260,26 @@ def asked_specs(rules: dict, every_spec: list[str], f: str) -> set[str] | None:
 
 def rust_reads(rules: dict, f: str) -> bool:
     return f == BAZEL_COMMANDS or not (is_docs(rules, f) or any(glob(p, f) for p in RUST_NEUTRAL))
+
+
+def crate_folder(path: str) -> str | None:
+    """The crate a file is in, as its folder under crates/; None for a file of no crate."""
+    for folder in Path(path).parents:
+        if folder.parts[:1] == ("crates",) and (ROOT / folder / "BUILD.bazel").is_file():
+            return folder.relative_to("crates").as_posix()
+    return None
+
+
+def changed_crates(rules: dict, files: list[str]) -> list[str] | None:
+    """The crates to build for a change, without those that depend on them; None for every crate, when a file Rust
+    reads is in no crate (MODULE.bazel, bazel/, web/)."""
+    folders = {crate_folder(f) for f in files if rust_reads(rules, f)}
+    return None if None in folders else sorted(folders)
+
+
+def with_web(crates: list[str]) -> list[str]:
+    """Those with a `web` target, which the wasm32 type-check builds."""
+    return [c for c in crates if 'name = "web"' in (ROOT / "crates" / c / "BUILD.bazel").read_text(encoding="utf-8")]
 
 
 def select(
@@ -536,9 +558,14 @@ def main() -> int:
             print(f"  {f}: {describe(rule_for(rules, f))}")
     if a.event != "pull_request" and not s.docs_only:
         s = Selection(all=True, version=s.version, tiers=tiers)
+    # No crates named means every crate, so a wasm check with none to name is skipped, not run without names.
+    crates = changed_crates(rules, files) if files and a.event == "pull_request" else None
+    web = None if crates is None else with_web(crates)
     out = {
         "rust": str(s.rust).lower(),
-        "wasm": str(s.wasm).lower(),
+        "wasm": str(s.wasm and web != []).lower(),
+        "crates": " ".join(crates or []),
+        "wasm_crates": " ".join(web or []),
         "version": str(s.version).lower(),
         "browser": str(s.browser).lower(),
         "ui": str(s.ui).lower(),

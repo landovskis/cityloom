@@ -24,7 +24,7 @@ permissions:
 # Actions are pinned to a commit; Dependabot proposes the updates.
 jobs:
   # What the change touches decides which jobs run (scripts/ci/ci_changes.py, rules in scripts/ci/spec-map.json): the Rust
-  # jobs when a crate is affected, where Bazel's cache then says what to build and test, and, by the browser specs its
+  # jobs when a crate is affected, for the crates the change touches and not those that depend on them, and, by the browser specs its
   # files can affect, the tiers that own them (tests/e2e/tiers.json): the smoke tests of the UI and integration tiers.
   # postsubmit.yml runs every spec of the three tiers on main.
   changes:
@@ -34,6 +34,8 @@ jobs:
     outputs:
       rust: ${{ steps.select.outputs.rust }}
       wasm: ${{ steps.select.outputs.wasm }}
+      crates: ${{ steps.select.outputs.crates }}
+      wasm_crates: ${{ steps.select.outputs.wasm_crates }}
       version: ${{ steps.select.outputs.version }}
       ui: ${{ steps.select.outputs.ui }}
       integration: ${{ steps.select.outputs.integration }}
@@ -80,11 +82,11 @@ jobs:
           image-tag: ${{ needs.images.outputs.tag }}
       - run: just check-format
 
-  # These two build with Bazel (scripts/ci/bazel.sh), from the cache that postsubmit.yml saves on main: only what the
-  # change touches, and what depends on it, is built and tested again. The time limits leave room for a run with no cache
+  # These two build with Bazel (scripts/ci/bazel.sh), from the cache that postsubmit.yml saves on main: only the crates the
+  # change touches are named (what depends on them is checked on main), with what they need. The time limits leave room for a run with no cache
   # (a new toolchain image, or the cache evicted).
   #
-  # Every crate's tests. A test result comes from the cache when nothing the test declares has changed.
+  # The changed crates' tests. A test result comes from the cache when nothing the test declares has changed.
   test:
     name: Unit tests
     needs: [changes, images]
@@ -114,7 +116,10 @@ jobs:
       - uses: ./.github/actions/bazel
         with:
           image-tag: ${{ needs.images.outputs.tag }}
-      - run: scripts/ci/bazel.sh tests
+      # Unquoted: one argument for each crate folder, and none for every crate.
+      - env:
+          CRATES: ${{ needs.changes.outputs.crates }}
+        run: scripts/ci/bazel.sh tests $CRATES
 
   # A type-check of the code only the wasm32 target compiles, beside the host tests (`just test` runs both in turn).
   wasm:
@@ -135,7 +140,9 @@ jobs:
       - uses: ./.github/actions/bazel
         with:
           image-tag: ${{ needs.images.outputs.tag }}
-      - run: scripts/ci/bazel.sh wasm
+      - env:
+          CRATES: ${{ needs.changes.outputs.wasm_crates }}
+        run: scripts/ci/bazel.sh wasm $CRATES
 
   # The smoke tests (those tagged `@smoke`) of the UI and integration tiers, which Bazel builds and runs in one job:
   # presubmit is kept under 5 minutes, and the whole tiers run in postsubmit.yml, before the deploy. The site is the quick

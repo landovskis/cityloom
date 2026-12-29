@@ -82,9 +82,9 @@ et l’autre caisse en apporterait donc une seconde copie. Un test d’une tranc
 haute, ou de ce que `lib.rs` assemble, est donc dans `crates/cityloom_editor/src/across/`, et
 `bazel test //crates/cityloom_editor/...` l’exécute, avec les gardes. Il atteint les modules privés `vm` et `view` d’une
 tranche par la bibliothèque `testing` de celle-ci, dont seuls les tests et les autres bibliothèques `testing` peuvent
-dépendre. L’intégration continue teste ce qu’un changement touche et ce qui en dépend
-([Quand les tests s’exécutent](when-tests-run.md)) : un changement à une tranche exécute donc aussi les tests de
-`cityloom_editor`.
+dépendre. La prévérification ne teste que les caisses qu’un changement touche
+([Quand les tests s’exécutent](when-tests-run.md)) : un changement à une seule tranche n’exécute donc les tests de
+`cityloom_editor` qu’après la fusion.
 
 ## Où va un nouveau test
 

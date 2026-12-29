@@ -78,8 +78,8 @@ that depends on the crate under test: the test compiles that crate's sources afr
 second copy of it. So a test of a lower slice that needs a later one, or what `lib.rs` puts together, is in
 `crates/cityloom_editor/src/across/`, and `bazel test //crates/cityloom_editor/...` runs it, with the guards. It reaches
 a slice's private `vm` and `view` through the slice's `testing` library, which only tests and other `testing` libraries
-may depend on. CI tests what a change touches and what depends on it ([When tests run](when-tests-run.md)), so a change
-to a slice also runs `cityloom_editor`'s tests.
+may depend on. Presubmit tests only the crates a change touches ([When tests run](when-tests-run.md)), so a change
+to a slice alone runs `cityloom_editor`'s tests only after the merge.
 
 ## Where a new test goes
 
