@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::city::model::{EndRead, NetworkRead, NodeRead, StopRead, StreetRead};
+use crate::shared::i18n::Args;
 use crate::shared::said::{Arg, Said};
 use crate::shared::sources::{Confidence, citation};
 use crate::standards::model::{Field, access_lane_mm, figure_count, figure_mm, set_apart};
@@ -830,6 +831,23 @@ fn long_blocks(ctx: &Ctx) -> Vec<NetworkFinding> {
             }
         })
         .collect()
+}
+
+/// A stop's name, the CityLoom stop it is matched to, and what that one lacks: what is missing first, then the
+/// sentences about its boarding area. `tr` and `say` are the watching ones on screen and the plain ones in the report.
+pub fn stop_line(stop: &LineStop, tr: &dyn Fn(&str, &Args) -> String, say: &dyn Fn(&Said) -> String) -> String {
+    let word = |key: &str| tr(key, &Args::new());
+    let named = |name: &str| if name.is_empty() { word("net-stops-unnamed") } else { name.to_owned() };
+    let matched = match &stop.cityloom {
+        Some(cityloom) => tr("net-stops-matched", &Args::new().str("name", named(cityloom))),
+        None => word("net-stops-none"),
+    };
+    let mut what = if stop.shelter == Some(false) { format!("{matched}; {}", word("net-stops-shelterless")) } else { matched };
+    let details: Vec<String> = stop.no_area.iter().chain(&stop.short).chain(&stop.narrow).map(say).collect();
+    if !details.is_empty() {
+        what = format!("{}. {}", what.trim_end_matches('.'), details.join(" "));
+    }
+    tr("net-stops-line", &Args::new().str("stop", named(&stop.name)).str("what", what))
 }
 
 #[cfg(test)]

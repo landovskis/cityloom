@@ -61,6 +61,23 @@ impl MapPage {
     }
 }
 
+/// What the design review report is made from, asked of the map when a report is wanted.
+#[derive(Clone)]
+pub struct ReportInputs(Rc<vm::MapVm>);
+
+impl ReportInputs {
+    /// Lends what the map has worked out, as it stands now, to `f`.
+    pub fn with<R>(&self, f: impl FnOnce(&model::report_input::ReportInput) -> R) -> R {
+        self.0.with_report_input(f)
+    }
+}
+
+impl MapPage {
+    pub fn report_inputs(&self) -> ReportInputs {
+        ReportInputs(self.0.clone())
+    }
+}
+
 #[wasm_bindgen]
 impl MapPage {
     /// Binds the shell every page shares (settings menu, sidebars, notes tabs)

@@ -25,8 +25,9 @@ use crate::city::store::CityStore;
 use crate::map::model::corridor::{self, Op, Outcome, Plan, Report};
 use crate::map::model::editable;
 use crate::map::model::network::{
-    self, Check, LineStop, NetworkFinding, NetworkReport, Place, PlaceKind, RouteCoverage, RouteRead, RouteStops, Severity, StopTally,
+    self, Check, NetworkFinding, NetworkReport, Place, PlaceKind, RouteCoverage, RouteRead, RouteStops, Severity, StopTally, stop_line,
 };
+use crate::map::model::report_input::{AreaStreet, ReportInput};
 use crate::map::model::tools::Tools;
 use crate::map::model::transit::MapStreet;
 use crate::map::vm::areas::AreasVm;
@@ -35,7 +36,7 @@ use crate::map::vm::camera::Insets;
 use crate::map::vm::camera::{Camera, World};
 use crate::map::vm::selection::SelectionVm;
 use crate::restriction::draw::Draw;
-use crate::restriction::model::{Conflict, Restriction, Rule, conflicts, speed_unknown};
+use crate::restriction::model::{Restriction, conflicts, speed_unknown};
 use crate::shared::catalogue::kind_key;
 use crate::shared::core::{Core, Presents};
 use crate::shared::i18n::{Args, I18n, Locale};
@@ -160,23 +161,6 @@ fn zones(n: usize) -> Arg {
 /// What a city's place says, in the language of the page.
 fn all_said(i18n: &I18n, units: Units, said: &[Said]) -> Vec<String> {
     said.iter().map(|s| said::say(i18n, units, s)).collect()
-}
-
-/// A stop's name, the CityLoom stop it is matched to, and what that one lacks: what is missing first, then the
-/// sentences about its boarding area. `tr` and `say` are the watching ones on screen and the plain ones in the report.
-fn stop_line(stop: &LineStop, tr: &dyn Fn(&str, &Args) -> String, say: &dyn Fn(&Said) -> String) -> String {
-    let word = |key: &str| tr(key, &Args::new());
-    let named = |name: &str| if name.is_empty() { word("net-stops-unnamed") } else { name.to_owned() };
-    let matched = match &stop.cityloom {
-        Some(cityloom) => tr("net-stops-matched", &Args::new().str("name", named(cityloom))),
-        None => word("net-stops-none"),
-    };
-    let mut what = if stop.shelter == Some(false) { format!("{matched}; {}", word("net-stops-shelterless")) } else { matched };
-    let details: Vec<String> = stop.no_area.iter().chain(&stop.short).chain(&stop.narrow).map(say).collect();
-    if !details.is_empty() {
-        what = format!("{}. {}", what.trim_end_matches('.'), details.join(" "));
-    }
-    tr("net-stops-line", &Args::new().str("stop", named(&stop.name)).str("what", what))
 }
 
 /// How a place is told to a screen reader: what it is, what it needs, whether it is changed, and what it
@@ -417,21 +401,6 @@ pub struct NoteItem {
     pub href: String,
     pub name: String,
     pub detail: String,
-}
-
-/// A street inside an area, and what it has that the area's rule does not allow.
-#[derive(Clone, Debug, PartialEq)]
-pub struct AreaStreet {
-    /// The area's id.
-    pub area: String,
-    pub uid: u32,
-    pub href: String,
-    /// The street and where it runs, as the notes name it.
-    pub name: Said,
-    pub rule: Rule,
-    pub conflicts: Vec<Conflict>,
-    /// A speed limit the street has no speed to check by.
-    pub speed_unknown: bool,
 }
 
 /// How many findings of a check the panel lists, and how many places of a finding it links: the rest are counted.
@@ -975,33 +944,43 @@ impl MapVm {
 
     // ---- the design review report ----
 
-    /// The design review report as data, worded in the language the page is in now: from the city view and the
-    /// network findings already worked out, with no rule run again.
-    pub fn report_data(&self) -> cityloom_report::ReportData {
-        let v = self.core.view_now();
-        let network = self.network_report_of(v.clone(), untrack(|| self.transit_routes()));
-        let by = |severity| network.findings.iter().filter(|f| f.severity == severity).count();
-        let facts = report::Facts {
-            area: v.name.to_string(),
-            streets: v.edges.len(),
-            junctions: v.nodes.iter().filter(|n| n.junction).count(),
-            places: v.places,
-            edited: v.edited,
-            failing: v.failing,
-            problems: by(Severity::Problem),
-            notices: by(Severity::Notice),
-            standard: said::say_now(&self.i18n, self.units(), &crate::standards::model::in_force()),
-            profile_figures: crate::standards::model::set_apart(&crate::standards::model::Field::FORM),
-            ..Default::default()
-        };
-        let (place_pages, left_out) = self.core.read(|m| report::place_pages(&m.city, &v, m.region, &self.i18n, self.units()));
+    /// What the design review report is made from: the city view and the network findings already worked out, with no
+    /// rule run again, the streets of each declared area, and the city, which is lent to `f`.
+    pub fn with_report_input<R>(&self, f: impl FnOnce(&ReportInput) -> R) -> R {
+        let view = self.core.view_now();
+        let network = self.network_report_of(view.clone(), untrack(|| self.transit_routes()));
+        let areas: Vec<_> = self.areas.list_now().into_iter().map(|r| (r.clone(), self.findings_in(&view, &[r]))).collect();
         let units = self.units();
-        let areas: Vec<_> = self.areas.list_now().into_iter().map(|r| (r.clone(), self.findings_in(&v, &[r]))).collect();
-        // The area rules follow the network checks on one page: a city with none declared would leave a page nearly empty.
-        let network_and_areas = [report_review::network_page(&network, &self.i18n, units), report_review::area_page(&areas, &self.i18n, units)].concat();
-        let review_pages = vec![network_and_areas];
-        let facts = report::Facts { place_pages, left_out, review_pages, ..facts };
-        report::build(&facts, self.version, self.ports.storage.now_ms(), &self.i18n)
+        self.core.read(|m| f(&ReportInput { city: &m.city, view, network, areas, region: m.region, units }))
+    }
+
+    /// The design review report as data, worded in the language the page is in now.
+    pub fn report_data(&self) -> cityloom_report::ReportData {
+        self.with_report_input(|input| {
+            let v = &input.view;
+            let by = |severity| input.network.findings.iter().filter(|f| f.severity == severity).count();
+            let (place_pages, left_out) = report::place_pages(input.city, v, input.region, &self.i18n, input.units);
+            // The area rules follow the network checks on one page: a city with none declared would leave a page nearly empty.
+            let network_and_areas =
+                [report_review::network_page(&input.network, &self.i18n, input.units), report_review::area_page(&input.areas, &self.i18n, input.units)]
+                    .concat();
+            let facts = report::Facts {
+                area: v.name.to_string(),
+                streets: v.edges.len(),
+                junctions: v.nodes.iter().filter(|n| n.junction).count(),
+                places: v.places,
+                edited: v.edited,
+                failing: v.failing,
+                problems: by(Severity::Problem),
+                notices: by(Severity::Notice),
+                standard: said::say_now(&self.i18n, input.units, &crate::standards::model::in_force()),
+                profile_figures: crate::standards::model::set_apart(&crate::standards::model::Field::FORM),
+                place_pages,
+                left_out,
+                review_pages: vec![network_and_areas],
+            };
+            report::build(&facts, self.version, self.ports.storage.now_ms(), &self.i18n)
+        })
     }
 
     /// Writes the report as a PDF and gives it to the person to keep; says so when it cannot. A request made while
@@ -2324,7 +2303,7 @@ mod tests {
     use crate::map::vm::camera::Insets;
     use crate::restriction::draw::Draw;
     use crate::restriction::fixtures::{bent_midpoint, square};
-    use crate::restriction::model::Conflict;
+    use crate::restriction::model::{Conflict, Rule};
     use crate::restriction::store::RestrictionStore;
     use crate::shared::area::Area;
     use crate::shared::goals::{GOAL_KEY, Goal};
@@ -4050,6 +4029,17 @@ mod tests {
         assert!(a.save());
         said.take();
         (vm, mapper, navigator, said, storage)
+    }
+
+    #[test]
+    fn the_report_input_holds_what_the_map_worked_out() {
+        let (vm, ..) = car_free_bendville();
+        vm.with_report_input(|input| {
+            assert_eq!(input.areas.len(), 1);
+            assert_eq!(input.areas[0].1, vm.findings());
+            assert!(Rc::ptr_eq(&input.view, &vm.view()));
+            assert_eq!(input.network.findings.len(), vm.network_count());
+        });
     }
 
     #[test]

@@ -5,8 +5,9 @@
 use crate::map::model::network::StopTally;
 use cityloom_report::Block;
 
+use crate::map::model::network::stop_line;
 use crate::map::model::network::{Check, NetworkFinding, NetworkReport, Place, RouteCoverage, RouteStops, Severity};
-use crate::map::vm::{AreaStreet, stop_line};
+use crate::map::model::report_input::AreaStreet;
 use crate::restriction::model::Restriction;
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::said::say_now;
@@ -255,7 +256,6 @@ pub fn appendix(i18n: &I18n) -> Vec<Block> {
 mod tests {
     use super::*;
     use crate::map::model::network::{Check, NetworkFinding, NetworkReport, Place, PlaceKind, RouteCoverage, RouteStops, Severity, StopTally};
-    use crate::map::vm::AreaStreet;
     use crate::restriction::model::{Conflict, Restriction, Rule};
     use crate::shared::i18n::Locale;
     use crate::shared::said::Said;

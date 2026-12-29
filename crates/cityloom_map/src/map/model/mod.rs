@@ -5,6 +5,7 @@
 pub mod corridor;
 pub mod editable;
 pub mod network;
+pub mod report_input;
 pub mod tools;
 pub mod transit;
 pub mod transit_routes;

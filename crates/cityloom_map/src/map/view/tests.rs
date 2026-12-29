@@ -1526,7 +1526,7 @@ mod report {
     #[test]
     fn review_pages_full_of_findings_are_written_whole_in_both_languages() {
         use crate::map::model::network::{Check, NetworkFinding, NetworkReport, Place, PlaceKind, Severity};
-        use crate::map::vm::AreaStreet;
+        use crate::map::model::report_input::AreaStreet;
         use crate::restriction::model::{Conflict, Restriction};
         use crate::shared::said::Said;
         for (locale, tag) in [(Locale::En, "en"), (Locale::FrCa, "fr-CA")] {
