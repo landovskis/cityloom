@@ -149,6 +149,13 @@ impl Pen<'_, '_> {
         (!nodes.is_empty()).then(|| Node::Group(TagGroup::with_children(tag, nodes)))
     }
 
+    /// Whether a heading goes here with a line of what it heads under it. A page with nothing on it takes it whatever
+    /// its size.
+    fn holds_heading(&self, text: &str, size: f32) -> bool {
+        let lines = wrap(self.bold, text, size, PAGE_W - 2.0 * MARGIN).len();
+        self.fresh() || self.y + lines as f32 * size * LEADING + GAP + BODY * LEADING <= self.bottom()
+    }
+
     /// A paragraph that continues on the next page when it does not fit: the node for the lines drawn and the lines left
     /// (as a paragraph's text), if any.
     fn paragraph(&mut self, text: &str) -> (Option<Node>, Option<String>) {
@@ -430,6 +437,10 @@ pub fn write_pdf(data: &ReportData, regular: &[u8], bold: &[u8]) -> Result<Vec<u
                             2 => 14.0,
                             _ => 12.0,
                         };
+                        if !pen.holds_heading(text, size) {
+                            queue.push_front((block, false));
+                            break;
+                        }
                         let top = pen.y;
                         let node = pen.text(Tag::Hn(level, Some(text.clone())), text, size, true);
                         if node.is_some() {
