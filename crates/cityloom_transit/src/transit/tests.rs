@@ -15,7 +15,7 @@ use super::vm::TransitVm;
 use crate::city::store::CityStore;
 use crate::shared::area::Area;
 use crate::shared::i18n::Locale;
-use crate::shared::ports::{Storage, TestPorts, TransitAnswer, TransitApi, test_ports_full};
+use crate::shared::ports::{NoAnswer, Storage, TestPorts, TransitAnswer, TransitApi, test_ports_full};
 use crate::shared::testing::{i18n_for, parity_problems};
 
 const NONE: &str = "No timetable is available.";
@@ -91,11 +91,11 @@ fn facts(area: &Area, departures: &[u32]) -> UnitFacts {
     }
 }
 
-fn given(stamp: &str, facts: &UnitFacts) -> Result<Vec<u8>, ()> {
+fn given(stamp: &str, facts: &UnitFacts) -> Result<Vec<u8>, NoAnswer> {
     Ok(json!({ "stamp": stamp, "facts": facts }).to_string().into_bytes())
 }
 
-fn said(body: &str) -> Result<Vec<u8>, ()> {
+fn said(body: &str) -> Result<Vec<u8>, NoAnswer> {
     Ok(body.as_bytes().to_vec())
 }
 
@@ -204,7 +204,7 @@ fn facts_are_known_once_an_answer_or_a_kept_copy_is_held() {
     assert!(!vm.known(), "nothing kept");
     vm.refresh();
     assert!(!vm.known(), "still loading");
-    assert!(t.transit.answer(Err(())));
+    assert!(t.transit.answer(Err(NoAnswer)));
     assert!(!vm.known(), "none came");
     vm.refresh();
     assert!(t.transit.answer(given("s1", &facts(&area, &[12, 24]))));
@@ -223,7 +223,7 @@ fn kept_facts_show_offline() {
     assert_eq!(morning(&vm), Some(4.0), "before any answer");
     vm.refresh();
     assert_eq!(asked(&t)["have"], "s1");
-    assert!(t.transit.answer(Err(())));
+    assert!(t.transit.answer(Err(NoAnswer)));
     assert_eq!(morning(&vm), Some(4.0));
 }
 
@@ -281,14 +281,14 @@ fn a_failed_ask_keeps_them_without_a_notice() {
     let t = kept(&area);
     let vm = page(&t, &area);
     vm.refresh();
-    assert!(t.transit.answer(Err(())));
+    assert!(t.transit.answer(Err(NoAnswer)));
     assert_eq!((morning(&vm), vm.notice()), (Some(4.0), None));
 }
 
 #[test]
 fn a_failed_ask_with_nothing_kept_says_no_timetable_in_the_pages_language() {
     let area = area();
-    for (answer, locale, words) in [(Err(()), Locale::En, NONE), (said("<html>"), Locale::FrCa, "Aucun horaire n’est disponible.")] {
+    for (answer, locale, words) in [(Err(NoAnswer), Locale::En, NONE), (said("<html>"), Locale::FrCa, "Aucun horaire n’est disponible.")] {
         let t = world(&area);
         let vm = TransitVm::new(t.ports.clone(), area.clone(), vec!["12_9".to_owned()], i18n_for(locale));
         vm.refresh();
@@ -359,7 +359,7 @@ impl TransitApi for OutOfOrder {
 }
 
 impl OutOfOrder {
-    fn answer(&self, call: usize, result: Result<Vec<u8>, ()>) {
+    fn answer(&self, call: usize, result: Result<Vec<u8>, NoAnswer>) {
         let done = self.0.borrow_mut()[call].take().unwrap();
         done(result);
     }
@@ -398,7 +398,7 @@ fn two_asks(area: &Area) -> (TestPorts, Rc<OutOfOrder>, TransitVm) {
 fn an_earlier_answer_is_taken_when_a_later_ask_failed() {
     let area = area();
     let (_t, server, vm) = two_asks(&area);
-    server.answer(1, Err(()));
+    server.answer(1, Err(NoAnswer));
     assert_eq!(vm.notice().as_deref(), Some(NONE));
     server.answer(0, given("s1", &facts(&area, &[12])));
     assert_eq!((morning(&vm), vm.notice()), (Some(4.0), None));
@@ -431,7 +431,7 @@ fn a_body_that_is_none_of_the_three_answers_keeps_what_is_kept() {
 #[test]
 fn facts_that_come_later_clear_the_notice() {
     let area = area();
-    for none in [said(r#"{"available":false}"#), Err(())] {
+    for none in [said(r#"{"available":false}"#), Err(NoAnswer)] {
         let t = world(&area);
         let vm = page(&t, &area);
         vm.refresh();
@@ -544,14 +544,14 @@ fn facts_are_confirmed_only_once_the_server_answers_for_them() {
         assert!(vm.known() && !vm.confirmed(), "kept, not asked");
         vm.refresh();
         assert!(!vm.confirmed(), "pending");
-        assert!(t.transit.answer(Err(())));
+        assert!(t.transit.answer(Err(NoAnswer)));
         assert!(vm.known() && !vm.confirmed(), "failed");
         vm.refresh();
         assert!(t.transit.answer(answer));
         assert!(vm.confirmed());
         // a later ask that fails takes nothing back
         vm.refresh();
-        assert!(t.transit.answer(Err(())));
+        assert!(t.transit.answer(Err(NoAnswer)));
         assert!(vm.confirmed());
     }
 }

@@ -495,8 +495,11 @@ pub(super) fn shape_ids(zip: &mut Zip) -> Result<Vec<String>, GtfsError> {
     Ok(ids.into_iter().collect())
 }
 
+/// A shape's points (latitude, longitude), in order.
+pub(super) type Shape = Arc<[(f64, f64)]>;
+
 /// The points, in order, of the shapes at the indices `used` of `ids`.
-pub(super) fn shapes(zip: &mut Zip, ids: &[String], used: &BTreeSet<u32>) -> Result<HashMap<u32, Arc<[(f64, f64)]>>, GtfsError> {
+pub(super) fn shapes(zip: &mut Zip, ids: &[String], used: &BTreeSet<u32>) -> Result<HashMap<u32, Shape>, GtfsError> {
     let budget = zip.budget.clone();
     let Some(t) = optional(zip, "shapes.txt")? else { return Ok(HashMap::new()) };
     let file = t.file;

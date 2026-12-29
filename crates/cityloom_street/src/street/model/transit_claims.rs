@@ -12,6 +12,9 @@ use crate::street::model::{Arg, SLOT_MIN, Said, Segment, Stop, StopKind, Street,
 /// The quarter hours of each day of the week, Monday first, as bits.
 type Week = [u128; 7];
 
+/// A route a claim names, and whether it is counted forward and backward.
+type CountedRoute<'a> = (&'a PlaceRoute, bool, bool);
+
 /// A direction of travel along the street: forward, `DIRECTIONS`' `away`, then backward.
 const DIRECTIONS_ALONG: [usize; 2] = [0, 1];
 
@@ -139,7 +142,7 @@ fn serves(route: &PlaceRoute, direction: usize, periods: &[Period]) -> bool {
 
 /// The routes of `named` in the directions gaining lane, and which of those are counted: those a route runs in one of
 /// that direction's `periods`.
-fn counted_routes<'a>(named: &[&'a PlaceRoute], gained: [bool; 2], periods: &[Vec<Period>; 2]) -> ([bool; 2], Vec<(&'a PlaceRoute, bool, bool)>) {
+fn counted_routes<'a>(named: &[&'a PlaceRoute], gained: [bool; 2], periods: &[Vec<Period>; 2]) -> ([bool; 2], Vec<CountedRoute<'a>>) {
     let counted: [bool; 2] = std::array::from_fn(|d| gained[d] && named.iter().any(|r| serves(r, d, &periods[d])));
     let routes = named
         .iter()
@@ -207,7 +210,7 @@ pub fn bus_lane(before: &Street, after: &Street, facts: &StreetPlaceFacts) -> Op
 }
 
 /// The claim of `kind` saying `said` of `routes`, with the line that says where they come from.
-fn transit_claim(kind: ClaimKind, said: Said, routes: &[(&PlaceRoute, bool, bool)], facts: &StreetPlaceFacts) -> Claim {
+fn transit_claim(kind: ClaimKind, said: Said, routes: &[CountedRoute<'_>], facts: &StreetPlaceFacts) -> Claim {
     let feeds: Vec<&str> = routes.iter().filter_map(|(r, ..)| r.feed.as_deref()).collect();
     let agencies: Vec<String> = routes.iter().filter(|(r, ..)| r.feed.is_some()).map(|(r, ..)| r.agency.clone()).collect();
     let sources: Vec<_> = facts.sources.iter().filter(|s| feeds.contains(&s.feed.as_str())).cloned().collect();
@@ -245,7 +248,7 @@ fn sections_of<'a>(street: &'a Street, stop: &Stop, length: i32) -> Vec<&'a [Seg
 
 /// What is said of `stop`, and the routes it says, each with the direction counted; `None` where no feed stop near it
 /// gives it a route. A route is named where it runs the stop's way and leaves at some time, as far as is known.
-fn stop_entry<'a>(street: &Street, stop: &Stop, length: i32, facts: &'a StreetPlaceFacts) -> Option<(Said, Vec<(&'a PlaceRoute, bool, bool)>)> {
+fn stop_entry<'a>(street: &Street, stop: &Stop, length: i32, facts: &'a StreetPlaceFacts) -> Option<(Said, Vec<CountedRoute<'a>>)> {
     // the side traffic keeps to runs forward; a stop that stands has a lane going that way
     let direction = usize::from(stop.side != street.side);
     let middle = stop.from_mm + stop.length_mm / 2;
@@ -265,7 +268,7 @@ fn stop_entry<'a>(street: &Street, stop: &Stop, length: i32, facts: &'a StreetPl
         }
     }
     let serving = |r: &PlaceRoute| nearest.iter().any(|s| r.feed.as_deref() == Some(s.feed.as_str()) && s.routes.contains(&r.id));
-    let routes: Vec<(&PlaceRoute, bool, bool)> = facts
+    let routes: Vec<CountedRoute<'_>> = facts
         .routes
         .iter()
         .filter(|r| serving(r) && !r.reference.trim().is_empty() && serves(r, direction, &Period::ALL))
@@ -310,7 +313,7 @@ fn percent(share: f64) -> i64 {
 }
 
 /// The routes as they are listed, and how many they are.
-fn route_names(routes: &[(&PlaceRoute, bool, bool)]) -> Option<(Said, i64)> {
+fn route_names(routes: &[CountedRoute<'_>]) -> Option<(Said, i64)> {
     let each: Vec<(&str, &str)> = routes.iter().map(|(route, ..)| (route.reference.as_str(), route.agency.as_str())).collect();
     let names = claims::route_names(&each, &each);
     let count = names.len() as i64;
@@ -320,7 +323,7 @@ fn route_names(routes: &[(&PlaceRoute, bool, bool)]) -> Option<(Said, i64)> {
 /// The period of `periods` with the most buses, and the hundredths of buses per hour then, summed over `routes`, each
 /// with whether its forward and its backward figures count. A tie takes the first in `Period::ALL`; `None` where no
 /// bus leaves in any of them.
-pub(super) fn busiest(routes: &[(&PlaceRoute, bool, bool)], periods: &[Period]) -> Option<(Period, u32)> {
+pub(super) fn busiest(routes: &[CountedRoute<'_>], periods: &[Period]) -> Option<(Period, u32)> {
     let mut best: Option<(Period, u32)> = None;
     for (at, period) in Period::ALL.into_iter().enumerate().filter(|(_, p)| periods.contains(p)) {
         let sum: u32 =

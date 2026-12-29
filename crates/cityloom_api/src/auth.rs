@@ -143,14 +143,14 @@ async fn callback(a: Arc<Account>, slug: String, jar: CookieJar, p: CallbackPara
 }
 
 pub async fn signout(State(a): State<Arc<Account>>, jar: CookieJar) -> Response {
-    if let Some(c) = jar.get(session::COOKIE) {
-        if let Err(e) = session::end(&*a.repo, c.value()).await {
-            // The cookie goes whatever happens, and the person is told they are out; the row that is left is useful
-            // only to someone who already holds the token. The log has the reason, never the token.
-            // The cookie goes whatever happens, and the person is told they are out; the row that is left is useful only to
-            // someone who already holds the token. The log has the reason, never the token.
-            tracing::error!(reason = %e, "a session could not be ended");
-        }
+    if let Some(c) = jar.get(session::COOKIE)
+        && let Err(e) = session::end(&*a.repo, c.value()).await
+    {
+        // The cookie goes whatever happens, and the person is told they are out; the row that is left is useful
+        // only to someone who already holds the token. The log has the reason, never the token.
+        // The cookie goes whatever happens, and the person is told they are out; the row that is left is useful only to
+        // someone who already holds the token. The log has the reason, never the token.
+        tracing::error!(reason = %e, "a session could not be ended");
     }
     // A link flow begun before signing out must not finish for the next person on this browser.
     (jar.add(session::removal()).add(flow::removal()), StatusCode::NO_CONTENT).into_response()

@@ -78,7 +78,7 @@ pub enum Kind {
 
 pub enum ClientSecret {
     Static(String),
-    Apple(apple::AppleSecret),
+    Apple(Box<apple::AppleSecret>),
 }
 
 impl ClientSecret {
@@ -118,7 +118,7 @@ impl Providers {
                 ProviderSecret::Static(s) => ClientSecret::Static(s.clone()),
                 ProviderSecret::Apple { team_id, key_id, private_key_pem } => match apple::AppleSecret::new(team_id, key_id, &creds.client_id, private_key_pem)
                 {
-                    Ok(a) => ClientSecret::Apple(a),
+                    Ok(a) => ClientSecret::Apple(Box::new(a)),
                     Err(_) => {
                         tracing::warn!("APPLE_PRIVATE_KEY is not a usable key");
                         continue;

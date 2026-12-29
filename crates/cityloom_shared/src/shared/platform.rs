@@ -10,9 +10,9 @@ use crate::shared::offline::BrowserOffline;
 #[cfg(target_arch = "wasm32")]
 use crate::shared::photo_plan;
 use crate::shared::ports::{
-    Account, AccountError, Announcer, Answer, ArchiveFiles, AreaAnswer, AreaApi, AreaFailure, Downloads, Fetched, Fetcher, Me, Navigator, Page, PdfWriter,
-    Photo, PhotoError, PhotoPicker, PhotoStore, Picked, Ports, ProviderInfo, Scheduler, Screen, ShareAnswer, ShareApi, ShareFailure, ShareMade, Storage,
-    TransitAnswer, TransitApi, WorkAnswer, WorkAsk, WorkError, WorkPage, WorkPushed, WorkPut, WorkSync,
+    Account, AccountError, Announcer, Answer, ArchiveFiles, AreaAnswer, AreaApi, AreaFailure, Downloads, Fetched, Fetcher, Me, Navigator, NoAnswer, Page,
+    PdfWriter, Photo, PhotoError, PhotoPicker, PhotoStore, Picked, Ports, ProviderInfo, Scheduler, Screen, ShareAnswer, ShareApi, ShareFailure, ShareMade,
+    Storage, TransitAnswer, TransitApi, WorkAnswer, WorkAsk, WorkError, WorkPage, WorkPushed, WorkPut, WorkSync,
 };
 use crate::shared::{live, store};
 
@@ -614,19 +614,19 @@ struct BrowserTransit;
 
 /// `POST api/transit`, relative to the page. The browser unzips the answer itself.
 #[cfg(target_arch = "wasm32")]
-async fn transit_api(json: &str) -> Result<Vec<u8>, ()> {
+async fn transit_api(json: &str) -> Result<Vec<u8>, NoAnswer> {
     use crate::shared::ports::transit_answer;
     use wasm_bindgen::JsCast;
     use wasm_bindgen_futures::JsFuture;
     let init = web_sys::RequestInit::new();
     init.set_method("POST");
-    let headers = web_sys::Headers::new().map_err(|_| ())?;
-    headers.set("content-type", "application/json").map_err(|_| ())?;
+    let headers = web_sys::Headers::new().map_err(|_| NoAnswer)?;
+    headers.set("content-type", "application/json").map_err(|_| NoAnswer)?;
     init.set_headers(&headers);
     init.set_body(&wasm_bindgen::JsValue::from_str(json));
-    let request = web_sys::Request::new_with_str_and_init("api/transit", &init).map_err(|_| ())?;
-    let window = web_sys::window().ok_or(())?;
-    let response: web_sys::Response = JsFuture::from(window.fetch_with_request(&request)).await.map_err(|_| ())?.dyn_into().map_err(|_| ())?;
+    let request = web_sys::Request::new_with_str_and_init("api/transit", &init).map_err(|_| NoAnswer)?;
+    let window = web_sys::window().ok_or(NoAnswer)?;
+    let response: web_sys::Response = JsFuture::from(window.fetch_with_request(&request)).await.map_err(|_| NoAnswer)?.dyn_into().map_err(|_| NoAnswer)?;
     let body = match response.array_buffer() {
         Ok(promise) => JsFuture::from(promise).await.ok().map(|buffer| js_sys::Uint8Array::new(&buffer).to_vec()),
         Err(_) => None,
@@ -644,7 +644,7 @@ impl TransitApi for BrowserTransit {
     /// Natively there is no network.
     #[cfg(not(target_arch = "wasm32"))]
     fn ask(&self, _body: &str, done: TransitAnswer) {
-        done(Err(()));
+        done(Err(NoAnswer));
     }
 }
 
@@ -1194,7 +1194,7 @@ mod tests {
         let got = Rc::new(RefCell::new(None));
         let g = got.clone();
         browser_ports().transit.ask("{}", Box::new(move |r| *g.borrow_mut() = Some(r)));
-        assert_eq!(*got.borrow(), Some(Err(())));
+        assert_eq!(*got.borrow(), Some(Err(NoAnswer)));
     }
 
     #[test]
