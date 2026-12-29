@@ -373,7 +373,7 @@ pub(crate) fn map_page(path: &str, plugins: &[Plugin]) -> (Category, map::model:
     if let Some((category, map)) = own {
         return (category, Tools::only(map.goals, map.checks, map.title), rail);
     }
-    let taken = || plugins.iter().filter_map(|p| p.page?.map);
+    let taken = || plugins.iter().filter(|p| matches!(p.kind, PluginKind::Travel(_))).filter_map(|p| p.page?.map);
     let goals: Vec<&str> = taken().flat_map(|map| map.goals).copied().collect();
     let checks: Vec<&str> = taken().flat_map(|map| map.checks).copied().collect();
     (Category::Streets, Tools::without(&goals, &checks), rail)
