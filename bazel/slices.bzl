@@ -3,8 +3,12 @@ break, so the package does not load; slices_test.bzl holds the rules.
 
 A slice's crate depends on another's only where DEPENDS lists it, with the reason, and never on one that is not before it
 in ORDER. `cityloom_shared` is under all of them: any may depend on it, and it depends on none. `cityloom_editor`, the
-composition root, is over all of them and may depend on any. The slices of PLUGINS are the editor's plugins, each with its category. A plugin depends on another only of its own
-category, and a slice that is not a plugin, the core, on none, but for the pairs CORE_STILL_USES still lists.
+composition root, is over all of them and may depend on any. The slices of PLUGINS are the editor's plugins, each with its
+kind: a travel category, or "output". A travel plugin depends on another only of its own category, and a slice that is
+not a plugin, the core, on none, but for the pairs CORE_STILL_USES still lists. An output plugin may depend on the core
+and on any travel plugin, and nothing but `cityloom_editor` depends on one. An extension, "extension:<host>", is a plugin
+of an output plugin: it may depend on what an output plugin may, and on its host, and nothing but `cityloom_editor`
+depends on it, its host included.
 
 A dependency for the tests is held as any other is, except
 a crate's on itself. No other crate may depend on an editor crate, but for its tests.
@@ -25,7 +29,6 @@ ORDER = [
     "cycling",
     "city",
     "restriction",
-    "presentation",
     "timeline",
     "place",
     "transit",
@@ -34,6 +37,11 @@ ORDER = [
     "share",
     "account",
     "map",
+    "presentation",
+    "presentation_junction",
+    "presentation_screen",
+    "presentation_street",
+    "reporting",
 ]
 
 # The crates the editor is made of, as guard_sources.rs has them (it holds the two equal).
@@ -49,6 +57,9 @@ EDITOR_CRATES = [
     "cityloom_city",
     "cityloom_restriction",
     "cityloom_presentation",
+    "cityloom_presentation_junction",
+    "cityloom_presentation_screen",
+    "cityloom_presentation_street",
     "cityloom_timeline",
     "cityloom_place",
     "cityloom_transit",
@@ -57,6 +68,7 @@ EDITOR_CRATES = [
     "cityloom_share",
     "cityloom_account",
     "cityloom_map",
+    "cityloom_reporting",
 ]
 
 # The dependencies between the slices' crates, by slice names: the crate's, then each it may use, with why.
@@ -91,9 +103,23 @@ DEPENDS = {
     },
     "presentation": {
         "city": "A step is a street or a junction of the city, named and drawn from it.",
-        "junction": "A junction step shows the junction's figure.",
-        "street": "A street step shows the street's figures where no map can be drawn, and words its pieces.",
+        "project": "The presentation travels with a project's design: it implements `project`'s port for that.",
         "sync": "The presentation and its photos are records that sync: each is marked, and the sync reads them through `records`.",
+    },
+    "presentation_junction": {
+        "city": "A junction step finds its place and its scenarios in the city.",
+        "junction": "A junction step shows the junction's figures.",
+        "presentation": "It extends the presentation: a kind of its steps.",
+    },
+    "presentation_screen": {
+        "city": "The present page shows the city's streets and junctions.",
+        "presentation": "It extends the presentation: the way it is delivered.",
+        "sync": "An offline copy is dated as the sync dates a change.",
+    },
+    "presentation_street": {
+        "city": "A street step finds its place and its scenarios in the city.",
+        "presentation": "It extends the presentation: a kind of its steps.",
+        "street": "A street step shows the street's figures where no map can be drawn, and words its pieces.",
     },
     "timeline": {
         "city": "A milestone is a snapshot of the city's edits, read from their store and restored to it.",
@@ -110,7 +136,6 @@ DEPENDS = {
     "project": {
         "city": "A project's area, streets and edits are the city's documents: the project lists them, moves and deletes them.",
         "place": "A new project's place is chosen from those the place slice finds, and its roads are got through that slice's loader.",
-        "presentation": "A project's presentation is among its records, which deleting it blanks and a copy takes.",
         "restriction": "A project's rules are among its records.",
         "shell": "The projects are what the shell asks about the page's own: they implement its port.",
         "standards": "A project's standards profile is one of its records.",
@@ -119,7 +144,6 @@ DEPENDS = {
     },
     "archive": {
         "city": "An archive carries the city's edits, and is read into its store.",
-        "presentation": "A presentation and its photos travel with the design.",
         "project": "The archive is of the project the page is opened in, whose record names its area.",
         "restriction": "An archive carries the rules with the designs.",
         "shell": "The archive is what the shell's Share menu exports with: it implements the shell's port.",
@@ -129,7 +153,6 @@ DEPENDS = {
     "share": {
         "archive": "A shared design is read as an archive's edits and rules are.",
         "city": "A shared design carries the city's edits.",
-        "presentation": "A presentation and its photos travel with the design.",
         "project": "A shared design opens as a copy the project slice keeps, and a project's links end before it does.",
         "restriction": "A shared design carries the rules with the designs.",
         "standards": "A project's standards profile travels with its design.",
@@ -137,27 +160,40 @@ DEPENDS = {
     },
     "account": {
         "archive": "The account page mounts the archive panel.",
+        "project": "The account page is handed what travels with a design, for the archive panel it mounts.",
         "shell": "The account page mounts the shell around itself.",
         "sync": "The account's choice of where the work is kept starts and stops the sync, through its hub.",
     },
     "map": {
         "city": "The map draws the city, and reaches its documents and projection.",
-        "junction": "The map words the junctions' checks, and its report draws the junctions' figures.",
+        "junction": "The map words the junctions' checks.",
         "place": "The map page asks for the roads around its place, and shows why there are none.",
-        "presentation": "The presentation's plan is painted as the map draws a place: the map implements the port.",
         "project": "The map asks which project a page is opened in, and that project's area.",
         "restriction": "The map declares the area rules, draws their outlines and tints the streets that break them.",
         "shell": "The map page mounts the shell around itself, and its view-model is the shell's target.",
         "standards": "The map activates the standards profile and judges designs by it.",
-        "street": "The map words the streets' checks, and its report draws the streets' figures.",
+        "street": "The map words the streets' checks.",
+    },
+    "reporting": {
+        "city": "The report says what the city holds: its streets, junctions and changed places.",
+        "junction": "The report words a junction's checks and draws its figures.",
+        "map": "The report is made from what the map has worked out: `ReportInput`, and its network findings.",
+        "restriction": "The report lists the declared areas and the streets that break their rules.",
+        "standards": "The report names the standards in force and marks the rules they set.",
+        "street": "The report words a street's checks and draws its figures.",
     },
 }
 
-# The plugins, by slice names, each with its category, one to a line: guard_sources.rs holds them to what the code
+# The plugins, by slice names, each with its kind, one to a line: guard_sources.rs holds them to what the code
 # declares.
 PLUGINS = {
     "cycling": "cycling",
     "junction": "streets",
+    "presentation": "output",
+    "presentation_junction": "extension:presentation",
+    "presentation_screen": "extension:presentation",
+    "presentation_street": "extension:presentation",
+    "reporting": "output",
     "street": "streets",
     "transit": "transit",
 }
@@ -167,7 +203,6 @@ PLUGINS = {
 CORE_STILL_USES = {
     "city": ["junction", "street"],
     "map": ["junction", "street"],
-    "presentation": ["junction", "street"],
     "restriction": ["street"],
 }
 
@@ -213,6 +248,10 @@ def _rank(crate):
         return len(ORDER) + 1
     return ORDER.index(name) + 1 if name in ORDER else None
 
+def _host(kind):
+    """The plugin that a plugin of kind `kind` extends; None where it extends none."""
+    return kind.removeprefix("extension:") if kind.startswith("extension:") else None
+
 def editor_faults(crate, deps, dev_deps, depends = DEPENDS, editors = EDITOR_CRATES, unused = False, plugins = PLUGINS, core_uses = CORE_STILL_USES):
     """What is wrong with the dependencies of a crate of crates/ on its others, by the slices' rules.
 
@@ -257,7 +296,15 @@ def editor_faults(crate, deps, dev_deps, depends = DEPENDS, editors = EDITOR_CRA
                 faults.append("{}: depends on {}, which DEPENDS does not list".format(crate, on_crate))
             if on not in plugins:
                 continue
-            if of in plugins:
+            host = _host(plugins.get(of, ""))
+            if _host(plugins[on]):
+                faults.append("{}: depends on {}, an extension plugin".format(crate, on_crate))
+            elif plugins[on] == "output":
+                if host != on:
+                    faults.append("{}: depends on {}, an output plugin".format(crate, on_crate))
+            elif plugins.get(of) == "output" or host:
+                continue
+            elif of in plugins:
                 if plugins[of] != plugins[on]:
                     faults.append("{}: depends on {}, a plugin of another category".format(crate, on_crate))
             elif on not in core_uses.get(of, []):

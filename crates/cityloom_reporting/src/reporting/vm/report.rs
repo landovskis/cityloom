@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use cityloom_report::{Block, Captioned, ReportData};
 
 use crate::city::model::{City, CityView, street_note};
-use crate::map::vm::report_review;
+use crate::reporting::vm::review as report_review;
 use crate::shared::catalogue::{Mode, class_key, mode_key};
 use crate::shared::claims::{Choice, Claim, listed, shown, with_meets};
 use crate::shared::i18n::{Args, I18n};
@@ -59,17 +59,17 @@ pub fn build(facts: &Facts, version: &str, when_ms: u64, i18n: &I18n) -> ReportD
     let say = |key: &str| i18n.tr_now(key, &Args::new());
     let cover = vec![
         Block::Heading { level: 1, text: facts.area.clone() },
-        Block::Paragraph { text: say("map-report-cover-title") },
-        Block::Paragraph { text: i18n.tr_now("map-report-exported", &Args::new().str("when", utc(when_ms, i18n))) },
-        Block::Paragraph { text: i18n.tr_now("map-report-version", &Args::new().str("version", version)) },
-        Block::Paragraph { text: say("map-report-scope") },
+        Block::Paragraph { text: say("report-cover-title") },
+        Block::Paragraph { text: i18n.tr_now("report-exported", &Args::new().str("when", utc(when_ms, i18n))) },
+        Block::Paragraph { text: i18n.tr_now("report-version", &Args::new().str("version", version)) },
+        Block::Paragraph { text: say("report-scope") },
         Block::Paragraph { text: facts.standard.clone() },
-        Block::Paragraph { text: say("map-report-study-notice") },
-        Block::Paragraph { text: say("map-report-placeholder-notice") },
+        Block::Paragraph { text: say("report-study-notice") },
+        Block::Paragraph { text: say("report-placeholder-notice") },
     ];
     ReportData {
         lang: i18n.locale_now().tag().to_string(),
-        title: i18n.tr_now("map-report-title", &Args::new().str("area", facts.area.clone())),
+        title: i18n.tr_now("report-title", &Args::new().str("area", facts.area.clone())),
         pages: if facts.places == 0 {
             vec![cover, summary(facts, i18n)]
         } else {
@@ -164,7 +164,7 @@ fn paginate(first: Vec<Block>, later: &dyn Fn() -> Block, groups: Vec<Vec<Block>
 fn rule_group(name: String, n: Note, i18n: &I18n) -> Vec<Block> {
     let mut group = vec![
         Block::Heading { level: 3, text: name },
-        Block::Paragraph { text: i18n.tr_now("map-report-source-line", &Args::new().str("status", n.summary).str("applies", n.applies)) },
+        Block::Paragraph { text: i18n.tr_now("report-source-line", &Args::new().str("status", n.summary).str("applies", n.applies)) },
     ];
     group.extend(n.figures.into_iter().map(|text| Block::Paragraph { text }));
     group.extend(n.sources.into_iter().map(|s| Block::Paragraph {
@@ -191,12 +191,12 @@ fn sources(i18n: &I18n, profile_figures: &[&'static str], feeds: &Feeds) -> Vec<
         })
         .chain((!feeds.is_empty()).then(|| feed_group(i18n, feeds)))
         .collect();
-    let first = vec![Block::Heading { level: 2, text: say("map-report-sources") }, Block::Paragraph { text: say("map-report-sources-intro") }];
+    let first = vec![Block::Heading { level: 2, text: say("report-sources") }, Block::Paragraph { text: say("report-sources-intro") }];
     paginate(
         first,
-        &|| Block::Heading { level: 2, text: say("map-report-sources-continued") },
+        &|| Block::Heading { level: 2, text: say("report-sources-continued") },
         groups,
-        Block::Paragraph { text: say("map-report-sources-placeholders") },
+        Block::Paragraph { text: say("report-sources-placeholders") },
     )
 }
 
@@ -204,7 +204,7 @@ fn sources(i18n: &I18n, profile_figures: &[&'static str], feeds: &Feeds) -> Vec<
 /// and, where the agency fixes it, its own wording.
 fn feed_group(i18n: &I18n, used: &Feeds) -> Vec<Block> {
     let listed = feeds();
-    let mut group = vec![Block::Heading { level: 3, text: i18n.tr_now("map-report-feeds", &Args::new()) }];
+    let mut group = vec![Block::Heading { level: 3, text: i18n.tr_now("report-feeds", &Args::new()) }];
     group.extend(used.iter().flat_map(|(id, dates)| {
         let dates = dates.iter().map(String::as_str).collect::<Vec<_>>().join(", ");
         let feed = listed.iter().find(|f| f.id == *id);
@@ -212,9 +212,9 @@ fn feed_group(i18n: &I18n, used: &Feeds) -> Vec<Block> {
             Some(feed) => {
                 let args = Args::new().str("agency", feed.agency.clone()).str("date", dates);
                 let args = args.str("licence", licence_words(feed, i18n)).str("url", feed.licence_url.clone());
-                i18n.tr_now("map-report-feed", &args)
+                i18n.tr_now("report-feed", &args)
             }
-            None => i18n.tr_now("map-report-feed-unlisted", &Args::new().str("feed", id.clone()).str("date", dates)),
+            None => i18n.tr_now("report-feed-unlisted", &Args::new().str("feed", id.clone()).str("date", dates)),
         };
         // the agency's own wording stands alone, so that it does not read as part of the licence's address
         let credit = feed.and_then(|f| f.credit.clone());
@@ -227,8 +227,8 @@ fn feed_group(i18n: &I18n, used: &Feeds) -> Vec<Block> {
 /// with a limit, else the licence as it is written, which is right for the name of a licence.
 fn licence_words(feed: &Feed, i18n: &I18n) -> String {
     let key = match feed.licence.as_str() {
-        "CC BY 4.0, non-commercial use only" => "map-report-licence-non-commercial",
-        "RTC’s own licence" | "STL’s own terms" | "STO’s own terms" | "Transcollines’ own terms" => "map-report-licence-own",
+        "CC BY 4.0, non-commercial use only" => "report-licence-non-commercial",
+        "RTC’s own licence" | "STL’s own terms" | "STO’s own terms" | "Transcollines’ own terms" => "report-licence-own",
         name => return name.to_string(),
     };
     i18n.tr_now(key, &Args::new())
@@ -236,33 +236,33 @@ fn licence_words(feed: &Feed, i18n: &I18n) -> String {
 
 fn summary(facts: &Facts, i18n: &I18n) -> Vec<Block> {
     let say = |key: &str| i18n.tr_now(key, &Args::new());
-    let mut page = vec![Block::Heading { level: 2, text: say("map-report-summary") }];
+    let mut page = vec![Block::Heading { level: 2, text: say("report-summary") }];
     if facts.places == 0 {
-        page.push(Block::Paragraph { text: say("map-report-nothing") });
+        page.push(Block::Paragraph { text: say("report-nothing") });
         return page;
     }
-    let (pass, fail, notice) = (say("map-report-pass"), say("map-report-fail"), say("map-report-notice"));
+    let (pass, fail, notice) = (say("report-pass"), say("report-fail"), say("report-notice"));
     let verdict = |n: usize, otherwise: &String| if n == 0 { pass.clone() } else { otherwise.clone() };
     let n = |v: usize| v.to_string();
     let city = Args::new().num("streets", facts.streets as i64).num("junctions", facts.junctions as i64);
     let row = |label: &str, figure: String, result: String| vec![say(label), figure, result];
     page.push(Block::Table {
-        caption: say("map-report-summary-caption"),
-        head: vec![say("map-report-col-measure"), say("map-report-col-figure"), say("map-report-col-result")],
+        caption: say("report-summary-caption"),
+        head: vec![say("report-col-measure"), say("report-col-figure"), say("report-col-result")],
         rows: vec![
-            row("map-report-row-city", i18n.tr_now("map-report-figure-city", &city), String::new()),
-            row("map-report-row-edited", n(facts.edited), String::new()),
-            row("map-report-row-failing", n(facts.failing), verdict(facts.failing, &fail)),
-            row("map-report-row-problems", n(facts.problems), verdict(facts.problems, &fail)),
-            row("map-report-row-notices", n(facts.notices), verdict(facts.notices, &notice)),
+            row("report-row-city", i18n.tr_now("report-figure-city", &city), String::new()),
+            row("report-row-edited", n(facts.edited), String::new()),
+            row("report-row-failing", n(facts.failing), verdict(facts.failing, &fail)),
+            row("report-row-problems", n(facts.problems), verdict(facts.problems, &fail)),
+            row("report-row-notices", n(facts.notices), verdict(facts.notices, &notice)),
         ],
     });
     if facts.problems == 0 && facts.notices == 0 {
-        page.push(Block::Paragraph { text: i18n.tr_now("map-report-none-found", &Args::new().str("result", pass)) });
+        page.push(Block::Paragraph { text: i18n.tr_now("report-none-found", &Args::new().str("result", pass)) });
     }
     if facts.left_out > 0 {
         let args = Args::new().num("shown", MAX_PLACES as i64).num("left", facts.left_out as i64);
-        page.push(Block::Paragraph { text: i18n.tr_now("map-report-place-left-out", &args) });
+        page.push(Block::Paragraph { text: i18n.tr_now("report-place-left-out", &args) });
     }
     page
 }
@@ -306,14 +306,14 @@ fn street_page(of: &Places, uid: u32, zones: usize, name: String, used: &mut Fee
     let tr = |key: &str, args: &Args| i18n.tr_now(key, args);
     let mut page = vec![Block::Heading { level: 2, text: name }];
     let (Some(before), Some(after)) = (city.street_editor_today(uid, region), city.street_editor(uid, region)) else {
-        page.push(Block::Paragraph { text: tr("map-report-place-street-missing", &Args::new()) });
+        page.push(Block::Paragraph { text: tr("report-place-street-missing", &Args::new()) });
         return page;
     };
     let (before_street, after_street) = (before.snapshot(), after.snapshot());
     let (before, after) = (before.view(), after.view());
     let locale = i18n.locale_now();
     if zones > 1 {
-        page.push(Block::Paragraph { text: tr("map-report-place-zones", &Args::new().num("zones", zones as i64)) });
+        page.push(Block::Paragraph { text: tr("report-place-zones", &Args::new().num("zones", zones as i64)) });
     }
     // the transit claims are of the figures the design keeps; one that keeps none has none here
     let choice = city.street_claims(uid, None);
@@ -324,41 +324,41 @@ fn street_page(of: &Places, uid: u32, zones: usize, name: String, used: &mut Fee
     let mut lines = Vec::new();
     let widths = Args::new().str("before", length(before.total_mm)).str("after", length(after.total_mm));
     if before.total_mm != after.total_mm {
-        lines.push(tr("map-report-place-width", &widths));
+        lines.push(tr("report-place-width", &widths));
     }
     if before.class != after.class {
         let class = |c| tr(class_key(c), &Args::new());
-        lines.push(tr("map-report-place-class", &Args::new().str("before", class(before.class)).str("after", class(after.class))));
+        lines.push(tr("report-place-class", &Args::new().str("before", class(before.class)).str("after", class(after.class))));
     }
     if before.speed_kmh != after.speed_kmh {
         let speed = |s: Option<u16>| match s {
             Some(k) => tr("st-speed-kmh", &Args::new().num("kmh", i64::from(k))),
             None => tr("st-speed-not-set", &Args::new()),
         };
-        lines.push(tr("map-report-place-speed", &Args::new().str("before", speed(before.speed_kmh)).str("after", speed(after.speed_kmh))));
+        lines.push(tr("report-place-speed", &Args::new().str("before", speed(before.speed_kmh)).str("after", speed(after.speed_kmh))));
     }
     let added = after.segments.iter().filter(|a| !before.segments.iter().any(|b| b.uid == a.uid)).count();
     let removed = before.segments.iter().filter(|b| !after.segments.iter().any(|a| a.uid == b.uid)).count();
     if added + removed > 0 {
-        lines.push(tr("map-report-place-pieces", &Args::new().num("added", added as i64).num("removed", removed as i64)));
+        lines.push(tr("report-place-pieces", &Args::new().num("added", added as i64).num("removed", removed as i64)));
     }
     if lines.is_empty() {
-        lines.push(tr("map-report-place-other", &Args::new()));
+        lines.push(tr("report-place-other", &Args::new()));
     }
     page.extend(lines.into_iter().map(|text| Block::Paragraph { text }));
     let (figure_before, figure_after) = crate::street::drawing::figures(&before, &after, i18n, FIGURE_W, FIGURE_H);
     let items = [
-        captioned("map-report-place-before", crate::street::drawing::alt(&before, i18n, units), figure_before, i18n),
-        captioned("map-report-place-after", crate::street::drawing::alt(&after, i18n, units), figure_after, i18n),
+        captioned("report-place-before", crate::street::drawing::alt(&before, i18n, units), figure_before, i18n),
+        captioned("report-place-after", crate::street::drawing::alt(&after, i18n, units), figure_after, i18n),
     ];
     page.push(Block::Figures { items: items.to_vec() });
     let share = |shares: &[crate::street::model::Share], mode: Mode| {
         let s = shares.iter().find(|s| s.mode == mode);
-        tr("map-report-place-share", &Args::new().str("length", length(s.map_or(0, |s| s.mm))).num("pct", i64::from(s.map_or(0, |s| s.pct))))
+        tr("report-place-share", &Args::new().str("length", length(s.map_or(0, |s| s.mm))).num("pct", i64::from(s.map_or(0, |s| s.pct))))
     };
     page.push(Block::Table {
-        caption: tr("map-report-place-width-caption", &Args::new()),
-        head: vec![tr("map-report-place-col-mode", &Args::new()), tr("map-report-place-before", &Args::new()), tr("map-report-place-after", &Args::new())],
+        caption: tr("report-place-width-caption", &Args::new()),
+        head: vec![tr("report-place-col-mode", &Args::new()), tr("report-place-before", &Args::new()), tr("report-place-after", &Args::new())],
         rows: Mode::ALL.iter().map(|&m| vec![tr(mode_key(m), &Args::new()), share(&before.outcomes.share, m), share(&after.outcomes.share, m)]).collect(),
     });
     fn read(c: &crate::street::model::Check) -> (&str, bool, &crate::shared::said::Said, &crate::shared::said::Said) {
@@ -373,10 +373,10 @@ fn junction_page(of: &Places, uid: u32, name: &str, failing: &[crate::shared::sa
     let tr = |key: &str, args: &Args| i18n.tr_now(key, args);
     let mut page = vec![Block::Heading { level: 2, text: name.to_string() }];
     let (Some(before), Some(after)) = (city.junction_editor_today(uid, region), city.junction_editor(uid, region)) else {
-        page.push(Block::Paragraph { text: tr("map-report-place-junction-undrawn", &Args::new()) });
+        page.push(Block::Paragraph { text: tr("report-place-junction-undrawn", &Args::new()) });
         if !failing.is_empty() {
             let list = failing.iter().map(|s| say_now(i18n, units, s)).collect::<Vec<_>>().join("; ");
-            page.push(Block::Paragraph { text: tr("map-report-place-junction-failing", &Args::new().str("failing", list)) });
+            page.push(Block::Paragraph { text: tr("report-place-junction-failing", &Args::new().str("failing", list)) });
         }
         return page;
     };
@@ -388,12 +388,12 @@ fn junction_page(of: &Places, uid: u32, name: &str, failing: &[crate::shared::sa
     let claims = crate::junction::model::claims::claims(&before, &after, kept, &arm_keys);
     page.extend(claims_block(&claims, choice.as_ref(), used, i18n, units));
     let control = |v: &crate::junction::model::read_model::JView| tr(crate::junction::model::control_key(v.control_index), &Args::new());
-    let key = if before.control_index == after.control_index { "map-report-place-control-same" } else { "map-report-place-control" };
+    let key = if before.control_index == after.control_index { "report-place-control-same" } else { "report-place-control" };
     page.push(Block::Paragraph { text: tr(key, &Args::new().str("before", control(&before)).str("after", control(&after))) });
     let (figure_before, figure_after) = crate::junction::figure::figures(&before, &after, i18n, units, FIGURE_W, FIGURE_H);
     let items = [
-        captioned("map-report-place-before", crate::junction::figure::alt(&before, i18n), figure_before, i18n),
-        captioned("map-report-place-after", crate::junction::figure::alt(&after, i18n), figure_after, i18n),
+        captioned("report-place-before", crate::junction::figure::alt(&before, i18n), figure_before, i18n),
+        captioned("report-place-after", crate::junction::figure::alt(&after, i18n), figure_after, i18n),
     ];
     page.push(Block::Figures { items: items.to_vec() });
     fn read(c: &crate::junction::model::read_model::Check) -> (&str, bool, &crate::shared::said::Said, &crate::shared::said::Said) {
@@ -420,15 +420,15 @@ fn claim_item(claim: &Claim, note: &str, i18n: &I18n, units: Units) -> String {
     let mut text = say_now(i18n, units, &with_meets(claim));
     if let Some(figures) = claim.meets.as_ref().and_then(|m| listed(m.figures.clone())) {
         let args = Args::new().str("claim", text).str("figures", say_now(i18n, units, &figures));
-        text = i18n.tr_now("map-report-claim-checked", &args);
+        text = i18n.tr_now("report-claim-checked", &args);
     }
     if let Some(source) = &claim.source {
         let args = Args::new().str("claim", text).str("source", say_now(i18n, units, source));
-        text = i18n.tr_now("map-report-claim-source", &args);
+        text = i18n.tr_now("report-claim-source", &args);
     }
     let note = note.trim();
     if !note.is_empty() {
-        text = i18n.tr_now("map-report-claim-note", &Args::new().str("claim", text).str("note", note.to_string()));
+        text = i18n.tr_now("report-claim-note", &Args::new().str("claim", text).str("note", note.to_string()));
     }
     text
 }
@@ -438,8 +438,8 @@ fn claim_item(claim: &Claim, note: &str, i18n: &I18n, units: Units) -> String {
 fn captioned(caption: &str, what: String, figure: cityloom_report::Figure, i18n: &I18n) -> Captioned {
     let tr = |key: &str, args: &Args| i18n.tr_now(key, args);
     let caption = tr(caption, &Args::new());
-    let note = if figure.omitted > 0 { tr("map-report-place-omitted", &Args::new()) } else { String::new() };
-    let alt = tr("map-report-place-alt", &Args::new().str("which", caption.clone()).str("what", what));
+    let note = if figure.omitted > 0 { tr("report-place-omitted", &Args::new()) } else { String::new() };
+    let alt = tr("report-place-alt", &Args::new().str("which", caption.clone()).str("what", what));
     Captioned { caption, alt, note, figure }
 }
 
@@ -481,19 +481,19 @@ pub(crate) fn pair_checks<'a, T>(
 /// first says what Before is.
 pub(crate) fn checks_block(checks: &[CheckPair], i18n: &I18n, units: Units) -> Vec<Block> {
     let tr = |key: &str, args: &Args| i18n.tr_now(key, args);
-    let mut blocks = vec![Block::Paragraph { text: tr("map-report-place-checks-intro", &Args::new()) }];
+    let mut blocks = vec![Block::Paragraph { text: tr("report-place-checks-intro", &Args::new()) }];
     let fails = |c: &&CheckPair| c.after == Some(false) || c.before == Some(false);
     let mut failing: Vec<&CheckPair> = checks.iter().filter(fails).collect();
     failing.sort_by_key(|c| c.after != Some(false));
     if failing.is_empty() {
-        let args = Args::new().num("n", checks.iter().filter(|c| c.after.is_some()).count() as i64).str("result", tr("map-report-pass", &Args::new()));
-        blocks.push(Block::Paragraph { text: tr("map-report-place-all-pass", &args) });
+        let args = Args::new().num("n", checks.iter().filter(|c| c.after.is_some()).count() as i64).str("result", tr("report-pass", &Args::new()));
+        blocks.push(Block::Paragraph { text: tr("report-place-all-pass", &args) });
         return blocks;
     }
     let word = |state: Option<bool>| match state {
-        Some(true) => tr("map-report-pass", &Args::new()),
-        Some(false) => tr("map-report-fail", &Args::new()),
-        None => tr("map-report-place-na", &Args::new()),
+        Some(true) => tr("report-pass", &Args::new()),
+        Some(false) => tr("report-fail", &Args::new()),
+        None => tr("report-place-na", &Args::new()),
     };
     let mut rows: Vec<Vec<String>> = failing
         .iter()
@@ -504,16 +504,16 @@ pub(crate) fn checks_block(checks: &[CheckPair], i18n: &I18n, units: Units) -> V
         })
         .collect();
     if failing.len() > MAX_FAILING_ROWS {
-        let more = tr("map-report-place-more", &Args::new().num("n", (failing.len() - MAX_FAILING_ROWS) as i64));
+        let more = tr("report-place-more", &Args::new().num("n", (failing.len() - MAX_FAILING_ROWS) as i64));
         rows.push(vec![more, String::new(), String::new(), String::new()]);
     }
     blocks.push(Block::Table {
-        caption: tr("map-report-place-checks-caption", &Args::new()),
+        caption: tr("report-place-checks-caption", &Args::new()),
         head: vec![
-            tr("map-report-place-col-check", &Args::new()),
-            tr("map-report-place-before", &Args::new()),
-            tr("map-report-place-after", &Args::new()),
-            tr("map-report-place-col-detail", &Args::new()),
+            tr("report-place-col-check", &Args::new()),
+            tr("report-place-before", &Args::new()),
+            tr("report-place-after", &Args::new()),
+            tr("report-place-col-detail", &Args::new()),
         ],
         rows,
     });
@@ -521,7 +521,7 @@ pub(crate) fn checks_block(checks: &[CheckPair], i18n: &I18n, units: Units) -> V
 }
 
 /// A time in milliseconds since 1970 as UTC (the civil-from-days algorithm, so no date crate): the ISO date and the
-/// zero-padded hours and minutes are neutral, and `map-report-when` lays them out in the page's language.
+/// zero-padded hours and minutes are neutral, and `report-when` lays them out in the page's language.
 fn utc(ms: u64, i18n: &I18n) -> String {
     let secs = ms / 1000;
     let (days, rest) = ((secs / 86_400) as i64, secs % 86_400);
@@ -536,7 +536,7 @@ fn utc(ms: u64, i18n: &I18n) -> String {
     let year = yoe + era * 400 + i64::from(month <= 2);
     let (hours, minutes) = (rest / 3600, rest % 3600 / 60);
     let args = Args::new().str("date", format!("{year:04}-{month:02}-{day:02}")).str("hours", format!("{hours:02}")).str("minutes", format!("{minutes:02}"));
-    i18n.tr_now("map-report-when", &args)
+    i18n.tr_now("report-when", &args)
 }
 
 /// The area's name as a file-name part: lower-case letters and digits, one hyphen between runs, `area` if none.
@@ -698,7 +698,7 @@ mod tests {
             [(Locale::En, ["not been checked", "not yet checked"]), (Locale::FrCa, ["n’ont pas été vérifiés", "n’ont pas encore été vérifiés"])]
         {
             let i18n = crate::shared::testing::i18n_for(locale);
-            for key in ["map-report-sources-intro", "src-applies-transition"] {
+            for key in ["report-sources-intro", "src-applies-transition"] {
                 let words = i18n.tr_now(key, &Args::new());
                 assert!(denials.iter().all(|d| !words.contains(d)), "{key}: {words}");
             }

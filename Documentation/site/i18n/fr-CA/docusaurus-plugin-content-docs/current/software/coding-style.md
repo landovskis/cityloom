@@ -141,7 +141,7 @@ porte sur le code hors des tests.
   ni `document()` et `window()` de Leptos : le navigateur est derrière les ports (voir
   [Ports](architecture/index.md#ports)). Exemple : `project/vm.rs` (`ProjectsVm`); `dependency_guard.rs`
   (`a_view_model_that_names_the_browser_breaks_a_rule`). **Garde** (`dependency_guard.rs`)
-- Un modèle de vue n’utilise aucune vue, sauf `map/vm/report.rs`, qui dessine les figures du rapport avec des
+- Un modèle de vue n’utilise aucune vue, sauf `reporting/vm/report.rs`, qui dessine les figures du rapport avec des
   fonctions des vues de la rue et de la jonction. Exemple : `project/vm.rs` (`ProjectsVm`). **Garde**
   (`dependency_guard.rs`) dans `street/`, `junction/` et `map/` et pour les vues d’une autre tranche, **Revue** pour le
   reste.

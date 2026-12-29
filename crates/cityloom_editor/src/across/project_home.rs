@@ -27,7 +27,7 @@ fn a_link_expired_by_this_device_s_clock_is_still_sent_before_the_project_goes()
     let t = test_ports_full();
     t.storage.set_now(1_800_000_000_000); // 2027-01-15T08:00:00Z
     let links = Rc::new(crate::share::links::ProjectShares::new(t.ports.clone()));
-    let vm = ProjectsVm::new_with(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), links);
+    let vm = ProjectsVm::new_with(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), links, crate::presentation_document());
     create(&vm, "Plateau");
     let id = id_of(&vm, "Plateau");
     let store = crate::share::store::ShareStore::new(Rc::new(crate::shared::scoped::ScopedStorage::new(t.ports.storage.clone(), &id)));

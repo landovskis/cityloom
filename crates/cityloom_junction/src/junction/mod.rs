@@ -29,13 +29,14 @@ use wasm_bindgen::prelude::*;
 use crate::shared::i18n::{I18n, Resources};
 use crate::shared::said::Said;
 use crate::shell::ShellPorts;
-use cityloom_plugin::{Category, Page, Plugin};
+use cityloom_plugin::{Category, Page, Plugin, PluginKind};
 
 /// What the junction says, in both languages.
 pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
 
 /// The junction editor, as the composition root lists it.
-pub const PLUGIN: Plugin = Plugin { id: "junction", category: Category::Streets, words: RESOURCES, page: Page { file: "intersection.html", map: None } };
+pub const PLUGIN: Plugin =
+    Plugin { id: "junction", kind: PluginKind::Travel(Category::Streets), words: RESOURCES, page: Some(Page { file: "intersection.html", map: None }) };
 
 /// One junction being edited. The page drives it through the components the
 /// module mounts; the script only starts it up and hands it what the shell

@@ -9,8 +9,7 @@ use serde_json::{Value, json};
 
 use crate::city::edits::{self, EDITS_KEY, JUNCTIONS, STREETS};
 use crate::city::store::{AREA_KEY, CHECKSUM_KEY, CONTEXT_KEY, NETWORK_KEY};
-use crate::presentation::store::{PresentationStore, RECORD};
-use crate::project::model::{Project, Refused, clean_name};
+use crate::project::model::{Project, Refused, TravellingDocument, clean_name};
 use crate::project::{copies, getting};
 use crate::restriction::store::RestrictionStore;
 use crate::shared::area::{Area, default_area, default_metro};
@@ -309,14 +308,14 @@ impl ProjectStore {
     /// Removes the project and its scoped keys, and marks deleted the project record and every record of the project
     /// (those its documents hold and those the sync document knows), so the server and other devices drop them too.
     /// False where there is no such project or the list cannot be changed.
-    pub fn delete(&self, id: &str) -> bool {
+    pub fn delete(&self, id: &str, document: &dyn TravellingDocument) -> bool {
         let area = self.get(id).map(|p| p.area);
         let removed = self.write(|projects| projects.iter().position(|p| p.id == id).map(|at| drop(projects.remove(at))).ok_or(Refused::Unknown));
         if removed.is_err() {
             return false;
         }
         // Read before the keys are blanked: afterwards nothing says what the project held.
-        let mut gone: BTreeSet<(Kind, String)> = records(&self.storage, id).into_iter().map(|(kind, key)| (kind, wire_key(id, &key))).collect();
+        let mut gone: BTreeSet<(Kind, String)> = records(&self.storage, id, document).into_iter().map(|(kind, key)| (kind, wire_key(id, &key))).collect();
         if let Loaded::Current(doc) = load(&*self.storage) {
             gone.extend(
                 doc.records
@@ -355,7 +354,7 @@ pub fn remove_photos(photos: &Rc<dyn PhotoStore>, project: &str) {
 
 /// The project's streets, junctions, rules, area, presentation and the photos it names, as kinds and the keys its own documents hold them under (not
 /// wire keys). A document that is damaged or a newer build's gives none. Takes the root storage.
-pub fn records(storage: &Rc<dyn Storage>, project: &str) -> Vec<(Kind, String)> {
+pub fn records(storage: &Rc<dyn Storage>, project: &str, document: &dyn TravellingDocument) -> Vec<(Kind, String)> {
     let scoped: Rc<dyn Storage> = Rc::new(ScopedStorage::new(storage.clone(), project));
     let mut out = Vec::new();
     if let Ok(draft) = edits::draft(scoped.recall(EDITS_KEY).as_deref()) {
@@ -364,12 +363,11 @@ pub fn records(storage: &Rc<dyn Storage>, project: &str) -> Vec<(Kind, String)> 
     }
     out.extend(RestrictionStore::new(scoped.clone()).raw_ids().into_iter().map(|key| (Kind::Rule, key)));
     out.extend(MilestoneStore::new(scoped.clone()).raw_ids().into_iter().map(|key| (Kind::Milestone, key)));
-    let presentation = PresentationStore::new(scoped.clone());
-    if presentation.raw().is_some() {
-        out.push((Kind::Presentation, RECORD.to_string()));
+    if let Some(kept) = document.raw(&scoped) {
+        out.push((Kind::Presentation, document.record().to_string()));
+        let photos: BTreeSet<String> = document.named_photos(&kept).into_iter().collect();
+        out.extend(photos.into_iter().map(|id| (Kind::Photo, id)));
     }
-    let photos: BTreeSet<String> = presentation.load().steps.into_iter().flat_map(|step| step.photos).collect();
-    out.extend(photos.into_iter().map(|id| (Kind::Photo, id)));
     if scoped.recall(AREA_KEY).is_some_and(|query| Area::from_query(&query).is_some()) {
         out.push((Kind::Area, AREA_RECORD.to_string()));
     }

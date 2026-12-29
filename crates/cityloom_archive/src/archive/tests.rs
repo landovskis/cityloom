@@ -13,7 +13,8 @@ use crate::archive::view::ArchiveView;
 use crate::archive::vm::ArchiveVm;
 use crate::city::edits::{self, EDITS_KEY, NEWEST};
 use crate::city::store::CityStore;
-use crate::presentation::store::{PRESENTATION_KEY, RECORD};
+const PRESENTATION_KEY: &str = "cityloom-presentation";
+const RECORD: &str = "current";
 use crate::restriction::model::Rule;
 use crate::restriction::store::{RESTRICTIONS_KEY, RestrictionStore};
 use crate::shared::area::Area;
@@ -57,7 +58,7 @@ fn snapshot(storage: &MemoryStorage) -> BTreeMap<String, String> {
 }
 
 fn archive_of(t: &TestPorts) -> String {
-    model::export(&t.ports.storage, &[], "9.9.9").expect("exports")
+    model::export(&t.ports.storage, &[], "9.9.9", &crate::project::model::FakeDocument).expect("exports")
 }
 
 fn raw(edits: Value, rules: Value) -> String {
@@ -82,9 +83,9 @@ fn the_design_survives_export_then_import_into_an_empty_device() {
     let (a, b) = (device(), device());
     design(&a.ports.storage);
     let text = archive_of(&a);
-    let archive = model::parse_and_validate(&text).expect("an archive this build made is whole");
+    let archive = model::parse_and_validate(&text, &crate::project::model::FakeDocument).expect("an archive this build made is whole");
     assert_eq!((archive.streets(), archive.junctions(), archive.rules()), (1, 1, 1));
-    let done = model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap();
+    let done = model::apply(&archive, &b.ports.storage, Choice::KeepMine, &crate::project::model::FakeDocument).unwrap();
     assert_eq!(done, Applied { added: 3, replaced: 0, kept: 0, same: 0, ..Applied::default() });
     assert_eq!(stored(&b.storage, EDITS_KEY), stored(&a.storage, EDITS_KEY));
     assert_eq!(stored(&b.storage, RESTRICTIONS_KEY)["restrictions"], stored(&a.storage, RESTRICTIONS_KEY)["restrictions"]);
@@ -112,8 +113,8 @@ fn claims_ride_the_archive_untouched() {
     let street = city.open().view(0).edges[0].uid;
     let chosen = Claims { chosen: vec![Chosen { key: ClaimKey::of(ClaimKind::Walking), note: "Twice as wide".into() }], transit: None };
     assert!(city.write_street_claims(street, None, Some(chosen)));
-    let archive = model::parse_and_validate(&archive_of(&a)).unwrap();
-    model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap();
+    let archive = model::parse_and_validate(&archive_of(&a), &crate::project::model::FakeDocument).unwrap();
+    model::apply(&archive, &b.ports.storage, Choice::KeepMine, &crate::project::model::FakeDocument).unwrap();
     let claims = |storage: &MemoryStorage| stored(storage, EDITS_KEY)["streets"].as_object().unwrap().values().next().unwrap()["claims"].clone();
     assert!(claims(&a.storage).is_object());
     assert_eq!(claims(&b.storage), claims(&a.storage));
@@ -124,17 +125,17 @@ fn claims_ride_the_archive_untouched() {
 fn importing_an_unchanged_archive_again_finds_everything_the_same_and_changes_nothing() {
     let (a, b) = (device(), device());
     design(&a.ports.storage);
-    let archive = model::parse_and_validate(&archive_of(&a)).unwrap();
-    model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap();
+    let archive = model::parse_and_validate(&archive_of(&a), &crate::project::model::FakeDocument).unwrap();
+    model::apply(&archive, &b.ports.storage, Choice::KeepMine, &crate::project::model::FakeDocument).unwrap();
     let before = snapshot(&b.storage);
-    let plan = model::plan_import(&archive, &b.ports.storage).unwrap();
+    let plan = model::plan_import(&archive, &b.ports.storage, &crate::project::model::FakeDocument).unwrap();
     assert_eq!((plan.count(Status::Same), plan.count(Status::New), plan.count(Status::Conflict)), (3, 0, 0));
-    let done = model::apply(&archive, &b.ports.storage, Choice::UseArchive).unwrap();
+    let done = model::apply(&archive, &b.ports.storage, Choice::UseArchive, &crate::project::model::FakeDocument).unwrap();
     assert_eq!(done, Applied { added: 0, replaced: 0, kept: 0, same: 3, ..Applied::default() });
     assert_eq!(snapshot(&b.storage), before);
     // and the archive of the device that imported it is the same design
-    let again = model::parse_and_validate(&archive_of(&b)).unwrap();
-    assert_eq!(model::plan_import(&again, &a.ports.storage).unwrap().count(Status::Same), 3);
+    let again = model::parse_and_validate(&archive_of(&b), &crate::project::model::FakeDocument).unwrap();
+    assert_eq!(model::plan_import(&again, &a.ports.storage, &crate::project::model::FakeDocument).unwrap().count(Status::Same), 3);
 }
 
 #[test]
@@ -194,7 +195,7 @@ fn conflict() -> (TestPorts, String, BTreeMap<String, String>) {
 #[test]
 fn a_place_that_differs_is_a_conflict_and_nothing_is_written_until_the_person_chooses() {
     let (b, text, before) = conflict();
-    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
+    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9", crate::project::model::FakeDocument::handed());
     vm.import_text(&text);
     assert!(!vm.detail_text().unwrap().contains("presentation"), "nothing is said of one where there is none");
     assert!(vm.confirming());
@@ -209,7 +210,7 @@ fn a_place_that_differs_is_a_conflict_and_nothing_is_written_until_the_person_ch
 #[test]
 fn keeping_mine_adds_only_what_is_new_and_leaves_the_place_that_differs() {
     let (b, text, before) = conflict();
-    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
+    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9", crate::project::model::FakeDocument::handed());
     vm.import_text(&text);
     vm.choose(Choice::KeepMine);
     assert_eq!(b.storage.recall(EDITS_KEY), before.get(EDITS_KEY).cloned(), "the street here is as it was");
@@ -220,8 +221,8 @@ fn keeping_mine_adds_only_what_is_new_and_leaves_the_place_that_differs() {
 #[test]
 fn using_the_archive_replaces_the_place_that_differs_and_marks_it() {
     let (b, text, before) = conflict();
-    let archive = model::parse_and_validate(&text).unwrap();
-    let done = model::apply(&archive, &b.ports.storage, Choice::UseArchive).unwrap();
+    let archive = model::parse_and_validate(&text, &crate::project::model::FakeDocument).unwrap();
+    let done = model::apply(&archive, &b.ports.storage, Choice::UseArchive, &crate::project::model::FakeDocument).unwrap();
     assert_eq!((done.added, done.replaced, done.kept), (1, 1, 0));
     assert_ne!(b.storage.recall(EDITS_KEY), before.get(EDITS_KEY).cloned());
     let key = archive.plan_keys(Kind::Street).remove(0);
@@ -232,7 +233,13 @@ fn using_the_archive_replaces_the_place_that_differs_and_marks_it() {
 impl model::Archive {
     fn plan_keys(&self, kind: Kind) -> Vec<String> {
         let b = device();
-        model::plan_import(self, &b.ports.storage).unwrap().entries.into_iter().filter(|e| e.kind == kind).map(|e| e.key).collect()
+        model::plan_import(self, &b.ports.storage, &crate::project::model::FakeDocument)
+            .unwrap()
+            .entries
+            .into_iter()
+            .filter(|e| e.kind == kind)
+            .map(|e| e.key)
+            .collect()
     }
 }
 
@@ -287,12 +294,12 @@ fn every_kind_of_bad_archive_gets_its_own_error_and_leaves_storage_byte_identica
         ("too large", format!("{{\"kind\":\"cityloom-design\",\"pad\":\"{}\"}}", "x".repeat(model::MAX_BYTES)), ArchiveError::TooLarge),
     ];
     for (name, text, expected) in cases {
-        assert_eq!(model::parse_and_validate(&text).unwrap_err(), expected, "{name}");
+        assert_eq!(model::parse_and_validate(&text, &crate::project::model::FakeDocument).unwrap_err(), expected, "{name}");
         // the same through the command: a specific message, and storage is untouched, on a device that has work
         let t = device();
         design(&t.ports.storage);
         let before = snapshot(&t.storage);
-        let vm = ArchiveVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
+        let vm = ArchiveVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9", crate::project::model::FakeDocument::handed());
         t.announcer.take();
         vm.import_text(&text);
         assert_eq!(snapshot(&t.storage), before, "{name}");
@@ -332,7 +339,7 @@ fn refused_by_local_work(key: &str, bad: &str, locale: Locale, expected: &str) {
     let b = device();
     b.storage.remember(key, bad);
     let before = snapshot(&b.storage);
-    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(locale), "9.9.9");
+    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(locale), "9.9.9", crate::project::model::FakeDocument::handed());
     b.announcer.take();
     vm.import_text(&text);
     assert_eq!(vm.result_text().as_deref(), Some(expected), "{locale:?}");
@@ -411,7 +418,7 @@ fn the_panel_says_the_browser_would_not_keep_the_import_in_both_languages() {
     ] {
         let b = device();
         b.storage.refuse(EDITS_KEY);
-        let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(locale), "9.9.9");
+        let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(locale), "9.9.9", crate::project::model::FakeDocument::handed());
         b.announcer.take();
         vm.import_text(&text);
         assert_eq!(vm.result_text().as_deref(), Some(expected), "{locale:?}");
@@ -428,7 +435,7 @@ fn the_panel_says_the_browser_would_not_keep_the_import_in_both_languages() {
 fn a_refusal_after_the_person_chooses_is_said_in_both_languages() {
     for (locale, expected) in LOCAL_EDITS_DAMAGED {
         let (b, text, _) = conflict();
-        let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(locale), "9.9.9");
+        let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(locale), "9.9.9", crate::project::model::FakeDocument::handed());
         vm.import_text(&text);
         assert!(vm.confirming(), "{locale:?}: the import waits on the person's choice");
         b.storage.remember(EDITS_KEY, "{ not json");
@@ -447,7 +454,7 @@ fn local_work_that_cannot_take_records_stops_the_import_and_is_left_byte_identic
         design(&a.ports.storage);
         a
     });
-    let archive = model::parse_and_validate(&text).unwrap();
+    let archive = model::parse_and_validate(&text, &crate::project::model::FakeDocument).unwrap();
     for (key, bad, expected) in [
         (EDITS_KEY, "{ not json", ArchiveError::LocalEdits { newer: false }),
         (EDITS_KEY, r#"{"version":99,"streets":{}}"#, ArchiveError::LocalEdits { newer: true }),
@@ -458,8 +465,8 @@ fn local_work_that_cannot_take_records_stops_the_import_and_is_left_byte_identic
         let b = device();
         b.storage.remember(key, bad);
         let before = snapshot(&b.storage);
-        assert_eq!(model::plan_import(&archive, &b.ports.storage).unwrap_err(), expected, "{bad}");
-        assert_eq!(model::apply(&archive, &b.ports.storage, Choice::UseArchive).unwrap_err(), expected, "{bad}");
+        assert_eq!(model::plan_import(&archive, &b.ports.storage, &crate::project::model::FakeDocument).unwrap_err(), expected, "{bad}");
+        assert_eq!(model::apply(&archive, &b.ports.storage, Choice::UseArchive, &crate::project::model::FakeDocument).unwrap_err(), expected, "{bad}");
         assert_eq!(snapshot(&b.storage), before, "{bad}: no copy aside, no marks, nothing written");
     }
 }
@@ -469,8 +476,8 @@ fn a_document_that_the_archive_has_nothing_for_does_not_stop_the_import() {
     let rules_only = raw(Value::Null, json!({"version": 1, "restrictions": {"r-1": {"name": "A", "rule": {"kind": "car_free"}, "ring": RING}}}));
     let b = device();
     b.storage.remember(EDITS_KEY, "damaged");
-    let archive = model::parse_and_validate(&rules_only).unwrap();
-    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap().added, 1);
+    let archive = model::parse_and_validate(&rules_only, &crate::project::model::FakeDocument).unwrap();
+    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine, &crate::project::model::FakeDocument).unwrap().added, 1);
     assert_eq!(b.storage.recall(EDITS_KEY).as_deref(), Some("damaged"));
 }
 
@@ -478,13 +485,13 @@ fn a_document_that_the_archive_has_nothing_for_does_not_stop_the_import() {
 fn a_write_that_fails_puts_back_what_was_written() {
     let a = device();
     design(&a.ports.storage);
-    let archive = model::parse_and_validate(&archive_of(&a)).unwrap();
+    let archive = model::parse_and_validate(&archive_of(&a), &crate::project::model::FakeDocument).unwrap();
     // the rules are written first; the edits then fail: the rules go back to what they were
     let b = device();
     assert!(RestrictionStore::new(b.ports.storage.clone()).add("Mine", Rule::CarFree, RING.to_vec()).is_some());
     let rules_before = b.storage.recall(RESTRICTIONS_KEY);
     b.storage.refuse(EDITS_KEY);
-    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap_err(), ArchiveError::StorageRefused);
+    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine, &crate::project::model::FakeDocument).unwrap_err(), ArchiveError::StorageRefused);
     assert_eq!(b.storage.recall(RESTRICTIONS_KEY), rules_before);
     assert_eq!(b.storage.recall(EDITS_KEY), None);
     let marked = sync::open(&*b.ports.storage).unwrap();
@@ -502,10 +509,10 @@ fn fields_this_build_does_not_know_are_ignored_and_reserved_ones_are_neither_rea
         "edits": edits_with(5, json!({"w1~n2~n3": {"ways": [1], "import": 11, "street": {}, "from_a_newer_build": {"x": [1, 2]}}})),
     })
     .to_string();
-    let archive = model::parse_and_validate(&text).expect("unknown fields are not an error");
+    let archive = model::parse_and_validate(&text, &crate::project::model::FakeDocument).expect("unknown fields are not an error");
     assert_eq!((archive.format_version, archive.app_version.as_str(), archive.source.area_key.as_deref()), (1, "9.9.9", Some("1,2")));
     let b = device();
-    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap().added, 1);
+    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine, &crate::project::model::FakeDocument).unwrap().added, 1);
     assert_eq!(stored(&b.storage, EDITS_KEY)["streets"]["w1~n2~n3"]["from_a_newer_build"], json!({"x": [1, 2]}), "a record travels as it is");
     // this build's own export of that device writes neither reserved field
     let out: Value = serde_json::from_str(&archive_of(&b)).unwrap();
@@ -514,13 +521,13 @@ fn fields_this_build_does_not_know_are_ignored_and_reserved_ones_are_neither_rea
 
 #[test]
 fn a_minimal_version_1_archive_is_read() {
-    let archive = model::parse_and_validate(r#"{"kind":"cityloom-design","format_version":1}"#).unwrap();
+    let archive = model::parse_and_validate(r#"{"kind":"cityloom-design","format_version":1}"#, &crate::project::model::FakeDocument).unwrap();
     assert!(archive.is_empty());
     let b = device();
-    let done = model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap();
+    let done = model::apply(&archive, &b.ports.storage, Choice::KeepMine, &crate::project::model::FakeDocument).unwrap();
     assert_eq!(done, Applied::default());
     assert!(b.storage.keys().is_empty());
-    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
+    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9", crate::project::model::FakeDocument::handed());
     vm.import_text(r#"{"kind":"cityloom-design","format_version":1}"#);
     assert_eq!(vm.result_text().unwrap(), "Nothing to import: everything in this archive is already on this device.");
 }
@@ -529,12 +536,12 @@ fn a_minimal_version_1_archive_is_read() {
 fn a_stale_record_in_an_archive_is_not_imported() {
     let stamped = json!({"street": {}, "import": 11});
     let streets = json!({"w1~n2~n3": stamped, "w4~n5~n6": {"street": {}}, "w7~n8~n9": {"street": {}, "import": 10}});
-    let archive = model::parse_and_validate(&raw(edits_with(17, streets), Value::Null)).unwrap();
+    let archive = model::parse_and_validate(&raw(edits_with(17, streets), Value::Null), &crate::project::model::FakeDocument).unwrap();
     assert_eq!(archive.streets(), 1);
     let b = device();
-    let plan = model::plan_import(&archive, &b.ports.storage).unwrap();
+    let plan = model::plan_import(&archive, &b.ports.storage, &crate::project::model::FakeDocument).unwrap();
     assert_eq!(plan.entries.len(), 1);
-    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap().added, 1);
+    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine, &crate::project::model::FakeDocument).unwrap().added, 1);
     let kept = stored(&b.storage, EDITS_KEY);
     assert_eq!(kept["streets"].as_object().unwrap().keys().collect::<Vec<_>>(), ["w1~n2~n3"]);
 }
@@ -544,7 +551,7 @@ const STALE_ONLY: &str =
 
 fn import_text_of(text: &str, locale: Locale) -> String {
     let b = device();
-    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(locale), "9.9.9");
+    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(locale), "9.9.9", crate::project::model::FakeDocument::handed());
     vm.import_text(text);
     vm.result_text().unwrap()
 }
@@ -553,7 +560,7 @@ fn import_text_of(text: &str, locale: Locale) -> String {
 fn an_archive_holding_only_stale_records_says_so_and_not_that_everything_is_already_here() {
     let streets = json!({"w1~n2~n3": {"street": {}}, "w4~n5~n6": {"street": {}, "import": 10}});
     let text = raw(edits_with(17, streets), Value::Null);
-    assert_eq!(model::parse_and_validate(&text).unwrap().stale(), 2);
+    assert_eq!(model::parse_and_validate(&text, &crate::project::model::FakeDocument).unwrap().stale(), 2);
     assert_eq!(import_text_of(&text, Locale::En), STALE_ONLY);
     assert!(import_text_of(&text, Locale::FrCa).starts_with("Rien à importer\u{a0}: cette archive a été enregistrée avant"));
 }
@@ -565,7 +572,7 @@ fn an_archive_of_stale_and_current_records_that_are_already_here_keeps_the_usual
     let mut doc = valid();
     doc["edits"]["streets"]["w9~n8~n7"] = json!({"street": {}});
     let text = doc.to_string();
-    let vm = ArchiveVm::new(a.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
+    let vm = ArchiveVm::new(a.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9", crate::project::model::FakeDocument::handed());
     vm.import_text(&text);
     assert_eq!(vm.result_text().unwrap(), "Nothing to import: everything in this archive is already on this device.");
 }
@@ -608,9 +615,9 @@ fn edits_of_every_version_this_build_reads_are_accepted_and_written_at_the_versi
     for (version, mut record, written) in cases {
         record["import"] = json!(11); // an unstamped record is stale and never imported
         let text = raw(edits_with(version, json!({"w1~n2~n3": record})), Value::Null);
-        let archive = model::parse_and_validate(&text).unwrap_or_else(|e| panic!("version {version}: {e:?}"));
+        let archive = model::parse_and_validate(&text, &crate::project::model::FakeDocument).unwrap_or_else(|e| panic!("version {version}: {e:?}"));
         let b = device();
-        assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap().added, 1, "version {version}");
+        assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine, &crate::project::model::FakeDocument).unwrap().added, 1, "version {version}");
         // the import stamp every imported record needs makes the document at least version 17; what the record holds
         // above that (a chosen curb, 27, or a transit claim, 28) raises it further
         assert_eq!(stored(&b.storage, EDITS_KEY)["version"], u32::max(written, edits::IMPORT_STAMP_VERSION), "version {version}");
@@ -621,67 +628,70 @@ fn edits_of_every_version_this_build_reads_are_accepted_and_written_at_the_versi
     let mut doc = doc;
     doc["junctions"]["n7"]["import"] = json!(11);
     let b = device();
-    let archive = model::parse_and_validate(&raw(doc, Value::Null)).unwrap();
-    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap().added, 1);
+    let archive = model::parse_and_validate(&raw(doc, Value::Null), &crate::project::model::FakeDocument).unwrap();
+    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine, &crate::project::model::FakeDocument).unwrap().added, 1);
     assert_eq!(stored(&b.storage, EDITS_KEY)["version"], edits::IMPORT_STAMP_VERSION);
     // a crossing on call needs version 18
     let calls = json!({"state": {"arms": [{"calls": 12}]}, "import": 11});
     let doc = json!({"version": 18, "streets": {}, "junctions": {"n8": calls}});
     let b = device();
-    let archive = model::parse_and_validate(&raw(doc, Value::Null)).unwrap();
-    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap().added, 1);
+    let archive = model::parse_and_validate(&raw(doc, Value::Null), &crate::project::model::FakeDocument).unwrap();
+    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine, &crate::project::model::FakeDocument).unwrap().added, 1);
     assert_eq!(stored(&b.storage, EDITS_KEY)["version"], edits::CALLS_VERSION);
     // a crossing on call with passive detection needs version 19
     let passive = json!({"state": {"arms": [{"calls": 12, "detection": "passive"}]}, "import": 11});
     let doc = json!({"version": 19, "streets": {}, "junctions": {"n9": passive}});
     let b = device();
-    let archive = model::parse_and_validate(&raw(doc, Value::Null)).unwrap();
-    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap().added, 1);
+    let archive = model::parse_and_validate(&raw(doc, Value::Null), &crate::project::model::FakeDocument).unwrap();
+    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine, &crate::project::model::FakeDocument).unwrap().added, 1);
     assert_eq!(stored(&b.storage, EDITS_KEY)["version"], edits::DETECTION_VERSION);
     // an actuated street needs version 20
     let actuated = json!({"state": {"arms": [{"actuation": {"min_green_s": 7, "gap_s": 3, "max_green_s": 45, "vehicles": 300}}]}, "import": 11});
     let doc = json!({"version": 20, "streets": {}, "junctions": {"n9": actuated}});
     let b = device();
-    let archive = model::parse_and_validate(&raw(doc, Value::Null)).unwrap();
-    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap().added, 1);
+    let archive = model::parse_and_validate(&raw(doc, Value::Null), &crate::project::model::FakeDocument).unwrap();
+    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine, &crate::project::model::FakeDocument).unwrap().added, 1);
     assert_eq!(stored(&b.storage, EDITS_KEY)["version"], edits::ACTUATION_VERSION);
     // a bike movement on detection needs version 21
     let detected = json!({"state": {"arms": [{"cyclists": 30}]}, "import": 11});
     let doc = json!({"version": 21, "streets": {}, "junctions": {"n9": detected}});
     let b = device();
-    let archive = model::parse_and_validate(&raw(doc, Value::Null)).unwrap();
-    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap().added, 1);
+    let archive = model::parse_and_validate(&raw(doc, Value::Null), &crate::project::model::FakeDocument).unwrap();
+    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine, &crate::project::model::FakeDocument).unwrap().added, 1);
     assert_eq!(stored(&b.storage, EDITS_KEY)["version"], edits::BICYCLE_VERSION);
     // a street given transit priority needs version 22
     let given = json!({"state": {"arms": [{"transit_priority": {"mode": "extension", "buses": 12}}]}, "import": 11});
     let doc = json!({"version": 22, "streets": {}, "junctions": {"n9": given}});
     let b = device();
-    let archive = model::parse_and_validate(&raw(doc, Value::Null)).unwrap();
-    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap().added, 1);
+    let archive = model::parse_and_validate(&raw(doc, Value::Null), &crate::project::model::FakeDocument).unwrap();
+    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine, &crate::project::model::FakeDocument).unwrap().added, 1);
     assert_eq!(stored(&b.storage, EDITS_KEY)["version"], edits::TRANSIT_VERSION);
     // a street with pre-emption on needs version 23
     let on = json!({"state": {"arms": [{"preemption": 2}]}, "import": 11});
     let doc = json!({"version": 23, "streets": {}, "junctions": {"n9": on}});
     let b = device();
-    let archive = model::parse_and_validate(&raw(doc, Value::Null)).unwrap();
-    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap().added, 1);
+    let archive = model::parse_and_validate(&raw(doc, Value::Null), &crate::project::model::FakeDocument).unwrap();
+    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine, &crate::project::model::FakeDocument).unwrap().added, 1);
     assert_eq!(stored(&b.storage, EDITS_KEY)["version"], edits::PREEMPTION_VERSION);
     // a junction with time-of-day plans needs version 24
     let planned = json!({"state": {"arms": [], "plans": [{"id": 1, "name": "Night"}]}, "import": 11});
     let doc = json!({"version": 24, "streets": {}, "junctions": {"n9": planned}});
     let b = device();
-    let archive = model::parse_and_validate(&raw(doc, Value::Null)).unwrap();
-    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap().added, 1);
+    let archive = model::parse_and_validate(&raw(doc, Value::Null), &crate::project::model::FakeDocument).unwrap();
+    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine, &crate::project::model::FakeDocument).unwrap().added, 1);
     assert_eq!(stored(&b.storage, EDITS_KEY)["version"], edits::PLANS_VERSION);
     // a street with the sources of its pieces needs version 25
     let sourced = json!({"street": {"pieces_sourced": true}, "import": 11});
     let doc = json!({"version": 25, "streets": {"w1~n2~n3": sourced}, "junctions": {}});
     let b = device();
-    let archive = model::parse_and_validate(&raw(doc, Value::Null)).unwrap();
-    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap().added, 1);
+    let archive = model::parse_and_validate(&raw(doc, Value::Null), &crate::project::model::FakeDocument).unwrap();
+    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine, &crate::project::model::FakeDocument).unwrap().added, 1);
     assert_eq!(stored(&b.storage, EDITS_KEY)["version"], edits::SOURCE_VERSION);
     for refused in [3, NEWEST + 1] {
-        assert!(model::parse_and_validate(&raw(edits_with(refused.into(), json!({})), Value::Null)).is_err(), "version {refused}");
+        assert!(
+            model::parse_and_validate(&raw(edits_with(refused.into(), json!({})), Value::Null), &crate::project::model::FakeDocument).is_err(),
+            "version {refused}"
+        );
     }
 }
 
@@ -689,8 +699,10 @@ fn edits_of_every_version_this_build_reads_are_accepted_and_written_at_the_versi
 fn new_records_join_a_document_that_holds_others_and_the_others_are_not_touched() {
     let b = device();
     b.storage.remember(EDITS_KEY, &edits_with(5, json!({"w9~n8~n7": {"street": {}, "theirs": 1}})).to_string());
-    let archive = model::parse_and_validate(&raw(edits_with(5, json!({"w1~n2~n3": {"street": {}, "import": 11}})), Value::Null)).unwrap();
-    model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap();
+    let archive =
+        model::parse_and_validate(&raw(edits_with(5, json!({"w1~n2~n3": {"street": {}, "import": 11}})), Value::Null), &crate::project::model::FakeDocument)
+            .unwrap();
+    model::apply(&archive, &b.ports.storage, Choice::KeepMine, &crate::project::model::FakeDocument).unwrap();
     let doc = stored(&b.storage, EDITS_KEY);
     assert_eq!(doc["streets"]["w9~n8~n7"], json!({"street": {}, "theirs": 1}));
     assert!(doc["streets"]["w1~n2~n3"].is_object());
@@ -702,7 +714,7 @@ fn new_records_join_a_document_that_holds_others_and_the_others_are_not_touched(
 #[test]
 fn export_offers_a_file_and_says_so_and_with_no_work_makes_none() {
     let t = device();
-    let vm = ArchiveVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
+    let vm = ArchiveVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9", crate::project::model::FakeDocument::handed());
     vm.export();
     assert_eq!(t.files.take_saved(), vec![]);
     assert_eq!(vm.result_text().unwrap(), "You have no design work to export yet, so no file was made.");
@@ -712,7 +724,7 @@ fn export_offers_a_file_and_says_so_and_with_no_work_makes_none() {
     let saved = t.files.take_saved();
     assert_eq!(saved.len(), 1);
     assert_eq!(saved[0].0, "cityloom-2001-09-09.cityloom-design.json");
-    assert!(model::parse_and_validate(&saved[0].1).is_ok());
+    assert!(model::parse_and_validate(&saved[0].1, &crate::project::model::FakeDocument).is_ok());
     assert_eq!(vm.result_text().unwrap(), "Saved cityloom-2001-09-09.cityloom-design.json with 3 records of your design work.");
     assert_eq!(t.announcer.take(), vec![vm.result_text().unwrap()]);
     t.files.refuse_saves(true);
@@ -732,10 +744,10 @@ fn with_no_project_open_the_archive_of_the_page_does_nothing_and_with_one_it_wor
         if gone {
             let p = ProjectStore::new(b.ports.storage.clone()).create("Gone").unwrap();
             assert!(ProjectStore::new(b.ports.storage.clone()).open(&p.id));
-            assert!(ProjectStore::new(b.ports.storage.clone()).delete(&p.id));
+            assert!(ProjectStore::new(b.ports.storage.clone()).delete(&p.id, &crate::project::model::FakeDocument));
         }
         let before = snapshot(&b.storage);
-        let vm = ArchiveVm::for_page(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
+        let vm = ArchiveVm::for_page(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9", crate::project::model::FakeDocument::handed());
         b.files.stage("x.cityloom-design.json", &text);
         vm.import();
         vm.import_text(&text);
@@ -748,7 +760,7 @@ fn with_no_project_open_the_archive_of_the_page_does_nothing_and_with_one_it_wor
     // the page's project: the import goes into it
     let p = ProjectStore::new(b.ports.storage.clone()).create("Here").unwrap();
     *b.page.path.borrow_mut() = format!("/account.html?project={}", p.id);
-    let vm = ArchiveVm::for_page(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
+    let vm = ArchiveVm::for_page(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9", crate::project::model::FakeDocument::handed());
     vm.import_text(&text);
     assert!(b.storage.recall(&format!("{EDITS_KEY}@{}", p.id)).is_some_and(|v| !v.is_empty()));
     assert_eq!(b.storage.recall(EDITS_KEY), None);
@@ -779,11 +791,11 @@ fn two_projects() -> (TestPorts, String) {
 #[test]
 fn an_export_from_a_project_holds_that_project_s_work_and_none_of_another_s() {
     let (t, p1) = two_projects();
-    let vm = ArchiveVm::for_page(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
+    let vm = ArchiveVm::for_page(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9", crate::project::model::FakeDocument::handed());
     vm.export();
     let saved = t.files.take_saved();
     assert_eq!(saved.len(), 1);
-    let archive = model::parse_and_validate(&saved[0].1).unwrap();
+    let archive = model::parse_and_validate(&saved[0].1, &crate::project::model::FakeDocument).unwrap();
     assert_eq!((archive.streets(), archive.junctions(), archive.rules()), (1, 0, 1));
     let doc: Value = serde_json::from_str(&saved[0].1).unwrap();
     assert_eq!(doc["edits"]["streets"], stored(&t.storage, &format!("{EDITS_KEY}@{p1}"))["streets"]);
@@ -818,10 +830,15 @@ fn an_import_into_a_project_writes_only_that_project_s_documents_and_marks_only_
     let text = doc.to_string();
 
     let before = snapshot(&t.storage);
-    let vm = ArchiveVm::for_page(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
+    let vm = ArchiveVm::for_page(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9", crate::project::model::FakeDocument::handed());
     vm.import_text(&text);
     assert!(vm.confirming(), "{:?}", vm.result_text());
-    let plan = model::plan_import(&model::parse_and_validate(&text).unwrap(), &crate::shared::scoped::in_project(t.ports.clone(), &p1).storage).unwrap();
+    let plan = model::plan_import(
+        &model::parse_and_validate(&text, &crate::project::model::FakeDocument).unwrap(),
+        &crate::shared::scoped::in_project(t.ports.clone(), &p1).storage,
+        &crate::project::model::FakeDocument,
+    )
+    .unwrap();
     assert_eq!((plan.count(Status::New), plan.count(Status::Same), plan.count(Status::Conflict)), (2, 1, 1));
     vm.choose(Choice::UseArchive);
     assert!(vm.result_text().unwrap().starts_with("Import finished. Added: 2. Replaced: 1."), "{:?}", vm.result_text());
@@ -858,7 +875,7 @@ fn an_import_into_a_project_writes_only_that_project_s_documents_and_marks_only_
 fn export_refuses_work_it_cannot_read_rather_than_make_an_archive_that_lacks_it() {
     let t = device();
     t.storage.remember(EDITS_KEY, "damaged");
-    let vm = ArchiveVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
+    let vm = ArchiveVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9", crate::project::model::FakeDocument::handed());
     vm.export();
     assert_eq!(t.files.take_saved(), vec![]);
     assert!(vm.result_is_error());
@@ -871,20 +888,29 @@ fn import_reads_the_file_the_person_picked_and_a_cancelled_chooser_does_nothing(
     design(&a.ports.storage);
     let text = archive_of(&a);
     let b = device();
-    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
+    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9", crate::project::model::FakeDocument::handed());
     vm.import();
     assert_eq!((vm.result_text(), b.storage.keys().len()), (None, 0), "no file chosen: nothing happens");
     b.files.stage("mine.cityloom-design.json", &text);
     vm.import();
     assert_eq!(vm.result_text().unwrap(), "Import finished. Added: 3. Replaced: 0. Kept as they were here: 0. Already identical: 0.");
-    assert_eq!(model::plan_import(&model::parse_and_validate(&text).unwrap(), &b.ports.storage).unwrap().count(Status::Same), 3);
+    assert_eq!(
+        model::plan_import(
+            &model::parse_and_validate(&text, &crate::project::model::FakeDocument).unwrap(),
+            &b.ports.storage,
+            &crate::project::model::FakeDocument
+        )
+        .unwrap()
+        .count(Status::Same),
+        3
+    );
 }
 
 #[test]
 fn the_result_follows_a_language_switch() {
     let a = device();
     let i18n = crate::shared::testing::i18n_for(Locale::En);
-    let vm = ArchiveVm::new(a.ports.clone(), i18n.clone(), "9.9.9");
+    let vm = ArchiveVm::new(a.ports.clone(), i18n.clone(), "9.9.9", crate::project::model::FakeDocument::handed());
     vm.import_text("nonsense");
     let english = vm.result_text().unwrap();
     i18n.set(Locale::FrCa);
@@ -908,7 +934,7 @@ fn view_of(vm: Rc<ArchiveVm>) -> leptos::prelude::AnyView {
 #[test]
 fn the_section_has_labelled_buttons_and_shows_the_question_and_the_result() {
     let (b, text, _) = conflict();
-    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
+    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9", crate::project::model::FakeDocument::handed());
     let idle = section(&vm);
     for id in ["archive-export", "archive-import"] {
         assert!(idle.contains(&format!("id=\"{id}\"")), "{id}");
@@ -944,7 +970,7 @@ fn the_ftl_files_have_the_same_messages_and_variables() {
 #[test]
 fn the_french_section_is_in_french() {
     let t = device();
-    let vm = ArchiveVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::FrCa), "9.9.9");
+    let vm = ArchiveVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::FrCa), "9.9.9", crate::project::model::FakeDocument::handed());
     let page = section(&vm);
     assert!(page.contains("Archive de conception") && page.contains("Exporter la conception"));
 }
@@ -972,7 +998,7 @@ mod profile {
     }
 
     fn archive(kept: Option<&Kept>) -> String {
-        model::export(&with_profile(kept).ports.storage, &[], "9.9.9").unwrap()
+        model::export(&with_profile(kept).ports.storage, &[], "9.9.9", &crate::project::model::FakeDocument).unwrap()
     }
 
     fn device_keeping(kept: Option<&Kept>) -> TestPorts {
@@ -994,29 +1020,34 @@ mod profile {
         let v: Value = serde_json::from_str(&text).unwrap();
         let bare = Kept::Own(Box::new(OwnCopy { source: None, ..copy }));
         assert_eq!(v["standards"], document(&bare), "the sharer's browser stays behind");
-        assert_eq!(model::parse_and_validate(&text).unwrap().standards, Some(bare));
+        assert_eq!(model::parse_and_validate(&text, &crate::project::model::FakeDocument).unwrap().standards, Some(bare));
     }
 
     #[test]
     fn an_import_with_the_same_profile_asks_nothing() {
         let text = archive(Some(&qc()));
         let b = device_keeping(Some(&qc()));
-        let plan = model::plan_import(&model::parse_and_validate(&text).unwrap(), &b.ports.storage).unwrap();
+        let plan = model::plan_import(
+            &model::parse_and_validate(&text, &crate::project::model::FakeDocument).unwrap(),
+            &b.ports.storage,
+            &crate::project::model::FakeDocument,
+        )
+        .unwrap();
         assert_eq!(plan.profile, Some(Status::Same));
-        let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
+        let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9", crate::project::model::FakeDocument::handed());
         vm.import_text(&text);
         assert!(!vm.confirming());
     }
 
     #[test]
     fn a_different_profile_is_a_conflict() {
-        let a = model::parse_and_validate(&archive(Some(&qc()))).unwrap();
+        let a = model::parse_and_validate(&archive(Some(&qc())), &crate::project::model::FakeDocument).unwrap();
         let b = device_keeping(Some(&Kept::Builtin));
-        assert_eq!(model::plan_import(&a, &b.ports.storage).unwrap().profile, Some(Status::Conflict));
-        let kept = model::apply(&a, &b.ports.storage, Choice::KeepMine).unwrap();
+        assert_eq!(model::plan_import(&a, &b.ports.storage, &crate::project::model::FakeDocument).unwrap().profile, Some(Status::Conflict));
+        let kept = model::apply(&a, &b.ports.storage, Choice::KeepMine, &crate::project::model::FakeDocument).unwrap();
         assert!(kept.profile_kept && !kept.profile_replaced);
         assert_eq!(read(&*b.ports.storage), Read::Kept(Kept::Builtin));
-        let used = model::apply(&a, &b.ports.storage, Choice::UseArchive).unwrap();
+        let used = model::apply(&a, &b.ports.storage, Choice::UseArchive, &crate::project::model::FakeDocument).unwrap();
         assert!(used.profile_replaced && !used.profile_kept);
         assert_eq!(read(&*b.ports.storage), Read::Kept(qc()));
         let crate::sync::model::Loaded::Current(doc) = crate::sync::model::load(&*b.ports.storage) else { panic!("a sync document") };
@@ -1027,8 +1058,17 @@ mod profile {
     fn a_legacy_project_is_asked_too() {
         let text = archive(Some(&qc()));
         let b = device_keeping(None);
-        assert_eq!(model::plan_import(&model::parse_and_validate(&text).unwrap(), &b.ports.storage).unwrap().profile, Some(Status::Conflict));
-        let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
+        assert_eq!(
+            model::plan_import(
+                &model::parse_and_validate(&text, &crate::project::model::FakeDocument).unwrap(),
+                &b.ports.storage,
+                &crate::project::model::FakeDocument
+            )
+            .unwrap()
+            .profile,
+            Some(Status::Conflict)
+        );
+        let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9", crate::project::model::FakeDocument::handed());
         vm.import_text(&text);
         assert!(vm.confirming());
         vm.choose(Choice::UseArchive);
@@ -1037,11 +1077,11 @@ mod profile {
 
     #[test]
     fn an_archive_without_profile_leaves_it() {
-        let a = model::parse_and_validate(&archive(None)).unwrap();
+        let a = model::parse_and_validate(&archive(None), &crate::project::model::FakeDocument).unwrap();
         assert_eq!(a.standards, None);
         let b = device_keeping(Some(&Kept::Builtin));
-        assert_eq!(model::plan_import(&a, &b.ports.storage).unwrap().profile, None);
-        let done = model::apply(&a, &b.ports.storage, Choice::UseArchive).unwrap();
+        assert_eq!(model::plan_import(&a, &b.ports.storage, &crate::project::model::FakeDocument).unwrap().profile, None);
+        let done = model::apply(&a, &b.ports.storage, Choice::UseArchive, &crate::project::model::FakeDocument).unwrap();
         assert!(!done.profile_replaced && !done.profile_kept);
         assert_eq!(read(&*b.ports.storage), Read::Kept(Kept::Builtin));
     }
@@ -1050,12 +1090,12 @@ mod profile {
     fn the_question_names_both_profiles() {
         let text = archive(Some(&qc()));
         let b = device_keeping(None);
-        let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
+        let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9", crate::project::model::FakeDocument::handed());
         vm.import_text(&text);
         let summary = vm.summary_text().unwrap();
         assert!(summary.contains("this browser's choice") && summary.contains("Québec (MTQ)"), "{summary}");
         let fr = device_keeping(Some(&Kept::Builtin));
-        let vm = ArchiveVm::new(fr.ports.clone(), crate::shared::testing::i18n_for(Locale::FrCa), "9.9.9");
+        let vm = ArchiveVm::new(fr.ports.clone(), crate::shared::testing::i18n_for(Locale::FrCa), "9.9.9", crate::project::model::FakeDocument::handed());
         vm.import_text(&text);
         let summary = vm.summary_text().unwrap();
         assert!(summary.contains("normes de base") && summary.contains("Québec (MTQ)"), "{summary}");
@@ -1064,7 +1104,7 @@ mod profile {
     #[test]
     fn when_places_differ_too_the_profile_is_named_beside_them() {
         let a = with_profile(Some(&qc()));
-        let text = model::export(&a.ports.storage, &[], "9.9.9").unwrap();
+        let text = model::export(&a.ports.storage, &[], "9.9.9", &crate::project::model::FakeDocument).unwrap();
         let b = with_profile(Some(&Kept::Builtin));
         // the same places, made differently: every one differs
         let mut s: Value = serde_json::from_str(&b.storage.recall(crate::city::edits::EDITS_KEY).unwrap()).unwrap();
@@ -1072,7 +1112,7 @@ mod profile {
             street["street"]["name"] = json!("Elsewhere");
         }
         b.storage.remember(crate::city::edits::EDITS_KEY, &s.to_string());
-        let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
+        let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9", crate::project::model::FakeDocument::handed());
         vm.import_text(&text);
         assert!(vm.confirming());
         assert!(vm.profile_text().is_some_and(|t| t.contains("Québec (MTQ)")), "{:?}", vm.profile_text());
@@ -1084,13 +1124,13 @@ mod profile {
 
     #[test]
     fn a_failed_import_leaves_the_profile_unmarked_and_as_it_was() {
-        let a = model::parse_and_validate(&archive(Some(&qc()))).unwrap();
+        let a = model::parse_and_validate(&archive(Some(&qc())), &crate::project::model::FakeDocument).unwrap();
         for here in [None, Some(Kept::Builtin)] {
             let b = device_keeping(here.as_ref());
             let marks = || crate::sync::model::open(&*b.ports.storage).map(|d| format!("{:?}", d.records.get("standards/current"))).unwrap_or_default();
             let (before, marked_before) = (b.storage.recall(KEY), marks());
             b.storage.refuse(crate::city::edits::EDITS_KEY);
-            assert_eq!(model::apply(&a, &b.ports.storage, Choice::UseArchive), Err(ArchiveError::StorageRefused));
+            assert_eq!(model::apply(&a, &b.ports.storage, Choice::UseArchive, &crate::project::model::FakeDocument), Err(ArchiveError::StorageRefused));
             assert_eq!(b.storage.recall(KEY), before, "{here:?}");
             assert_eq!(marks(), marked_before, "nothing sends the archive's profile ({here:?})");
         }
@@ -1100,7 +1140,7 @@ mod profile {
     fn an_import_that_only_changes_the_profile_says_so() {
         let text = archive(Some(&qc()));
         let b = with_profile(Some(&Kept::Builtin));
-        let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
+        let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9", crate::project::model::FakeDocument::handed());
         vm.import_text(&text);
         assert!(vm.confirming() && vm.detail_text().is_none() && vm.profile_text().is_none(), "the summary says it alone");
         vm.choose(Choice::UseArchive);
@@ -1112,10 +1152,10 @@ mod profile {
 
     #[test]
     fn a_refused_profile_write_puts_the_places_back() {
-        let a = model::parse_and_validate(&archive(Some(&qc()))).unwrap();
+        let a = model::parse_and_validate(&archive(Some(&qc())), &crate::project::model::FakeDocument).unwrap();
         let b = device_keeping(Some(&Kept::Builtin));
         b.storage.refuse(KEY);
-        assert_eq!(model::apply(&a, &b.ports.storage, Choice::UseArchive), Err(ArchiveError::StorageRefused));
+        assert_eq!(model::apply(&a, &b.ports.storage, Choice::UseArchive, &crate::project::model::FakeDocument), Err(ArchiveError::StorageRefused));
         let draft = crate::city::edits::draft(b.storage.recall(crate::city::edits::EDITS_KEY).as_deref()).unwrap();
         assert!(draft.raw_keys(crate::city::edits::STREETS).is_empty(), "the places went back");
         assert_eq!(read(&*b.ports.storage), Read::Kept(Kept::Builtin));
@@ -1126,18 +1166,18 @@ mod profile {
         let text = archive(Some(&qc()));
         let mut v: Value = serde_json::from_str(&text).unwrap();
         v["standards"] = json!({"version": 1, "profile": 7});
-        assert_eq!(model::parse_and_validate(&v.to_string()), Err(ArchiveError::Damaged(PART_PROFILE)));
+        assert_eq!(model::parse_and_validate(&v.to_string(), &crate::project::model::FakeDocument), Err(ArchiveError::Damaged(PART_PROFILE)));
         let newer = crate::standards::per_project::VERSION + 1;
         v["standards"] = json!({"version": newer, "profile": "builtin"});
-        assert_eq!(model::parse_and_validate(&v.to_string()), Err(ArchiveError::ProfileNewer(newer.into())));
+        assert_eq!(model::parse_and_validate(&v.to_string(), &crate::project::model::FakeDocument), Err(ArchiveError::ProfileNewer(newer.into())));
     }
 
     #[test]
     fn a_newer_profile_here_stops_the_import_of_a_profile() {
-        let a = model::parse_and_validate(&archive(Some(&qc()))).unwrap();
+        let a = model::parse_and_validate(&archive(Some(&qc())), &crate::project::model::FakeDocument).unwrap();
         let b = device_keeping(None);
         b.storage.remember(KEY, r#"{"version": 9, "profile": "builtin"}"#);
-        assert_eq!(model::plan_import(&a, &b.ports.storage), Err(ArchiveError::LocalProfileNewer));
+        assert_eq!(model::plan_import(&a, &b.ports.storage, &crate::project::model::FakeDocument), Err(ArchiveError::LocalProfileNewer));
     }
 }
 
@@ -1164,12 +1204,15 @@ fn an_archive_round_trips_the_presentation() {
     let doc: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(doc["presentation"], presentation("Rachel"), "the store's own document, a newer build's field too");
     assert_eq!(doc["format_version"], 1);
-    let archive = model::parse_and_validate(&text).unwrap();
-    let done = model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap();
+    let archive = model::parse_and_validate(&text, &crate::project::model::FakeDocument).unwrap();
+    let done = model::apply(&archive, &b.ports.storage, Choice::KeepMine, &crate::project::model::FakeDocument).unwrap();
     assert_eq!(done, Applied { added: 4, replaced: 0, kept: 0, same: 0, ..Applied::default() });
     assert_eq!(stored(&b.storage, PRESENTATION_KEY), presentation("Rachel"));
     assert!(pending(&b.storage, &current()), "marked, so that a device that syncs sends it");
-    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::UseArchive).unwrap(), Applied { same: 4, ..Applied::default() });
+    assert_eq!(
+        model::apply(&archive, &b.ports.storage, Choice::UseArchive, &crate::project::model::FakeDocument).unwrap(),
+        Applied { same: 4, ..Applied::default() }
+    );
 }
 
 #[test]
@@ -1178,15 +1221,15 @@ fn a_presentation_that_differs_follows_the_choice_made_for_the_import() {
     a.storage.remember(PRESENTATION_KEY, &presentation("Theirs").to_string());
     b.storage.remember(PRESENTATION_KEY, &presentation("Mine").to_string());
     let text = archive_of(&a);
-    let archive = model::parse_and_validate(&text).unwrap();
+    let archive = model::parse_and_validate(&text, &crate::project::model::FakeDocument).unwrap();
     assert!(!archive.is_empty(), "a presentation alone is work");
-    let done = model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap();
+    let done = model::apply(&archive, &b.ports.storage, Choice::KeepMine, &crate::project::model::FakeDocument).unwrap();
     assert_eq!(done, Applied { kept: 1, ..Applied::default() });
     assert_eq!(stored(&b.storage, PRESENTATION_KEY), presentation("Mine"));
     assert!(!pending(&b.storage, &current()));
 
     // The person is asked, rather than theirs being kept without a word.
-    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
+    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9", crate::project::model::FakeDocument::handed());
     vm.import_text(&text);
     assert!(vm.summary_text().is_some());
     assert_eq!(vm.detail_text().unwrap(), "Streets: 0. Junctions: 0. Area rules: 0. The presentation differs.");
@@ -1201,7 +1244,7 @@ fn a_presentation_that_differs_is_said_in_french() {
     let (a, b) = (device(), device());
     a.storage.remember(PRESENTATION_KEY, &presentation("Theirs").to_string());
     b.storage.remember(PRESENTATION_KEY, &presentation("Mine").to_string());
-    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::FrCa), "9.9.9");
+    let vm = ArchiveVm::new(b.ports.clone(), crate::shared::testing::i18n_for(Locale::FrCa), "9.9.9", crate::project::model::FakeDocument::handed());
     vm.import_text(&archive_of(&a));
     let detail = vm.detail_text().unwrap();
     assert!(detail.ends_with(" La présentation diffère."), "{detail}");
@@ -1211,7 +1254,7 @@ fn a_presentation_that_differs_is_said_in_french() {
 fn a_project_with_only_a_presentation_is_exported() {
     let t = device();
     t.storage.remember(PRESENTATION_KEY, &presentation("Rachel").to_string());
-    let vm = ArchiveVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9");
+    let vm = ArchiveVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9", crate::project::model::FakeDocument::handed());
     vm.export();
     assert_eq!(t.files.take_saved().len(), 1, "{:?}", vm.result_text());
 }
@@ -1220,9 +1263,9 @@ fn a_project_with_only_a_presentation_is_exported() {
 fn an_import_into_a_project_writes_and_marks_its_presentation() {
     let (a, b) = (device(), device());
     a.storage.remember(PRESENTATION_KEY, &presentation("Rachel").to_string());
-    let archive = model::parse_and_validate(&archive_of(&a)).unwrap();
+    let archive = model::parse_and_validate(&archive_of(&a), &crate::project::model::FakeDocument).unwrap();
     let scoped = crate::shared::scoped::in_project(b.ports.clone(), "p1").storage;
-    model::apply(&archive, &scoped, Choice::KeepMine).unwrap();
+    model::apply(&archive, &scoped, Choice::KeepMine, &crate::project::model::FakeDocument).unwrap();
     assert_eq!(stored(&b.storage, &format!("{PRESENTATION_KEY}@p1")), presentation("Rachel"));
     assert!(b.storage.recall(PRESENTATION_KEY).is_none());
     assert!(pending(&b.storage, &Id { kind: Kind::Presentation, key: format!("p1:{RECORD}") }));
@@ -1235,8 +1278,11 @@ fn an_archive_from_before_presentations_imports_as_before() {
     let text = archive_of(&a);
     assert!(serde_json::from_str::<Value>(&text).unwrap().get("presentation").is_none(), "no field without one");
     b.storage.remember(PRESENTATION_KEY, &presentation("Mine").to_string());
-    let archive = model::parse_and_validate(&text).unwrap();
-    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::UseArchive).unwrap(), Applied { added: 3, ..Applied::default() });
+    let archive = model::parse_and_validate(&text, &crate::project::model::FakeDocument).unwrap();
+    assert_eq!(
+        model::apply(&archive, &b.ports.storage, Choice::UseArchive, &crate::project::model::FakeDocument).unwrap(),
+        Applied { added: 3, ..Applied::default() }
+    );
     assert_eq!(stored(&b.storage, PRESENTATION_KEY), presentation("Mine"));
     assert!(!pending(&b.storage, &current()));
 }
@@ -1245,10 +1291,10 @@ fn an_archive_from_before_presentations_imports_as_before() {
 fn a_presentation_this_build_cannot_keep_is_ignored() {
     for unkept in [json!({"version": 2}), json!({}), json!(7), json!("x"), Value::Null] {
         let text = json!({"kind": "cityloom-design", "format_version": 1, "presentation": unkept}).to_string();
-        let archive = model::parse_and_validate(&text).expect("ignored, not an error");
+        let archive = model::parse_and_validate(&text, &crate::project::model::FakeDocument).expect("ignored, not an error");
         assert!(archive.is_empty());
         let b = device();
-        assert_eq!(model::apply(&archive, &b.ports.storage, Choice::UseArchive).unwrap(), Applied::default());
+        assert_eq!(model::apply(&archive, &b.ports.storage, Choice::UseArchive, &crate::project::model::FakeDocument).unwrap(), Applied::default());
         assert!(b.storage.keys().is_empty(), "{unkept}");
     }
 }
@@ -1257,19 +1303,23 @@ fn a_presentation_this_build_cannot_keep_is_ignored() {
 fn a_local_presentation_that_cannot_be_changed_stops_an_import_that_has_one() {
     let a = device();
     design(&a.ports.storage);
-    let without = model::parse_and_validate(&archive_of(&a)).unwrap();
+    let without = model::parse_and_validate(&archive_of(&a), &crate::project::model::FakeDocument).unwrap();
     a.storage.remember(PRESENTATION_KEY, &presentation("Theirs").to_string());
-    let with = model::parse_and_validate(&archive_of(&a)).unwrap();
+    let with = model::parse_and_validate(&archive_of(&a), &crate::project::model::FakeDocument).unwrap();
     for (bad, newer) in [("{not json", false), ("{\"version\":2}", true)] {
         let b = device();
         b.storage.remember(PRESENTATION_KEY, bad);
         let before = snapshot(&b.storage);
         let expected = ArchiveError::LocalPresentation { newer };
-        assert_eq!(model::apply(&with, &b.ports.storage, Choice::UseArchive).unwrap_err(), expected, "{bad}");
+        assert_eq!(model::apply(&with, &b.ports.storage, Choice::UseArchive, &crate::project::model::FakeDocument).unwrap_err(), expected, "{bad}");
         assert_eq!(snapshot(&b.storage), before, "{bad}: nothing written");
-        assert!(model::apply(&without, &b.ports.storage, Choice::KeepMine).is_ok(), "nothing of it to import: no matter");
+        assert!(model::apply(&without, &b.ports.storage, Choice::KeepMine, &crate::project::model::FakeDocument).is_ok(), "nothing of it to import: no matter");
         assert_eq!(b.storage.recall(PRESENTATION_KEY).as_deref(), Some(bad));
-        assert_eq!(model::export(&b.ports.storage, &[], "9.9.9"), Err(ArchiveError::ExportUnreadable), "{bad}: never exported without it");
+        assert_eq!(
+            model::export(&b.ports.storage, &[], "9.9.9", &crate::project::model::FakeDocument),
+            Err(ArchiveError::ExportUnreadable),
+            "{bad}: never exported without it"
+        );
         let said = crate::shared::testing::en(&expected.said());
         assert!(said.contains("presentation") && said.contains("Nothing"), "{said}");
     }
@@ -1284,14 +1334,18 @@ fn a_refused_profile_write_puts_back_the_presentation_too() {
         design(&a.ports.storage);
         a.storage.remember(PRESENTATION_KEY, &presentation("Theirs").to_string());
         per_project::keep(&*a.ports.storage, &Kept::Shipped("qc-mtq".into())).unwrap();
-        let archive = model::parse_and_validate(&archive_of(&a)).unwrap();
+        let archive = model::parse_and_validate(&archive_of(&a), &crate::project::model::FakeDocument).unwrap();
         per_project::keep(&*b.ports.storage, &Kept::Builtin).unwrap();
         if let Some(mine) = &mine {
             b.storage.remember(PRESENTATION_KEY, &mine.to_string());
         }
         b.storage.refuse(per_project::KEY);
-        assert_eq!(model::apply(&archive, &b.ports.storage, Choice::UseArchive), Err(ArchiveError::StorageRefused), "{mine:?}");
-        assert_eq!(crate::presentation::store::PresentationStore::new(b.ports.storage.clone()).raw(), mine, "the presentation went back");
+        assert_eq!(
+            model::apply(&archive, &b.ports.storage, Choice::UseArchive, &crate::project::model::FakeDocument),
+            Err(ArchiveError::StorageRefused),
+            "{mine:?}"
+        );
+        assert_eq!(crate::project::model::TravellingDocument::raw(&crate::project::model::FakeDocument, &b.ports.storage), mine, "the presentation went back");
         assert_eq!(per_project::read(&*b.ports.storage), Read::Kept(Kept::Builtin));
         if let crate::sync::model::Loaded::Current(doc) = crate::sync::model::load(&*b.ports.storage) {
             assert!(doc.records.iter().all(|(name, e)| !e.pending || name == "standards/current"), "{mine:?}: nothing of the import marked");
@@ -1304,7 +1358,7 @@ fn a_presentation_write_that_fails_puts_back_the_rest() {
     let (a, b) = (device(), device());
     design(&a.ports.storage);
     a.storage.remember(PRESENTATION_KEY, &presentation("Theirs").to_string());
-    let archive = model::parse_and_validate(&archive_of(&a)).unwrap();
+    let archive = model::parse_and_validate(&archive_of(&a), &crate::project::model::FakeDocument).unwrap();
     // This device has work of its own, which the archive's would add to and replace.
     design(&b.ports.storage);
     assert!(RestrictionStore::new(b.ports.storage.clone()).add("Mine", Rule::CarFree, RING.to_vec()).is_some());
@@ -1315,7 +1369,7 @@ fn a_presentation_write_that_fails_puts_back_the_rest() {
     let documents = |t: &TestPorts| [EDITS_KEY, RESTRICTIONS_KEY, PRESENTATION_KEY].map(|key| stored(&t.storage, key));
     let (before, marks) = (documents(&b), b.storage.recall(sync::SYNC_KEY));
     b.storage.refuse(PRESENTATION_KEY);
-    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::UseArchive).unwrap_err(), ArchiveError::StorageRefused);
+    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::UseArchive, &crate::project::model::FakeDocument).unwrap_err(), ArchiveError::StorageRefused);
     assert_eq!(documents(&b), before);
     assert_eq!(b.storage.recall(sync::SYNC_KEY), marks, "nothing marked");
 }
@@ -1349,7 +1403,7 @@ fn named(t: &TestPorts) -> Value {
 }
 
 fn archive_vm(t: &TestPorts) -> Rc<ArchiveVm> {
-    ArchiveVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9")
+    ArchiveVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), "9.9.9", crate::project::model::FakeDocument::handed())
 }
 
 /// The archive `t` offers, with what it then says.
@@ -1561,7 +1615,7 @@ fn an_export_or_import_asked_while_one_waits_is_said_to_be_busy() {
         let t = pictured(&["p-1"], &[]);
         let mut ports = t.ports.clone();
         ports.photos = Rc::new(SilentPhotos);
-        let vm = ArchiveVm::new(ports, crate::shared::testing::i18n_for(locale), "9.9.9");
+        let vm = ArchiveVm::new(ports, crate::shared::testing::i18n_for(locale), "9.9.9", crate::project::model::FakeDocument::handed());
         vm.export();
         assert_eq!(vm.result_text(), None, "waiting");
         t.files.stage("x.cityloom-design.json", "{}");
@@ -1609,7 +1663,7 @@ fn an_export_asked_while_an_import_removes_the_replaced_photos_is_told_it_is_bus
     store.put("first:p-old", picture("p-old", 10), Box::new(|_| {}));
     let mut ports = b.ports.clone();
     ports.photos = store.clone();
-    let vm = ArchiveVm::new(ports, crate::shared::testing::i18n_for(Locale::En), "9.9.9");
+    let vm = ArchiveVm::new(ports, crate::shared::testing::i18n_for(Locale::En), "9.9.9", crate::project::model::FakeDocument::handed());
     vm.import_text(&text);
     vm.choose(Choice::UseArchive);
     assert_eq!(vm.result_text(), None, "the removal has not answered");

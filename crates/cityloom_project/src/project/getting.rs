@@ -516,7 +516,7 @@ pub(super) mod tests {
                     h.vm.ask_delete(&id);
                     assert!(h.vm.confirm_delete());
                 } else {
-                    assert!(ProjectStore::new(h.t.ports.storage.clone()).delete(&id));
+                    assert!(ProjectStore::new(h.t.ports.storage.clone()).delete(&id, &crate::project::model::FakeDocument));
                 }
                 h.t.announcer.take();
                 assert!(h.t.areas.answer(answer.clone()));

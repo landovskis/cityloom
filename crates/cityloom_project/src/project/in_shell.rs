@@ -2,15 +2,17 @@
 
 use std::rc::Rc;
 
+use crate::project::model::Document;
 use crate::project::{context, copies};
 use crate::shared::ports::{PhotoStore, Storage};
 use crate::shell::ports::{Forked, OpenProject, Overtaken, Unforked};
 
-pub struct ShellProjects(Rc<dyn Storage>);
+pub struct ShellProjects(Rc<dyn Storage>, Document);
 
 impl ShellProjects {
-    pub fn new(storage: Rc<dyn Storage>) -> ShellProjects {
-        ShellProjects(storage)
+    /// `document` is what a fork carries with the design.
+    pub fn new(storage: Rc<dyn Storage>, document: Document) -> ShellProjects {
+        ShellProjects(storage, document)
     }
 }
 
@@ -24,7 +26,7 @@ impl OpenProject for ShellProjects {
     }
 
     fn fork(&self, photos: &Rc<dyn PhotoStore>, copy: &str, done: Box<dyn FnOnce(Result<Forked, Unforked>)>) {
-        copies::fork(&self.0, photos, copy, Box::new(move |forked| done(forked.map(as_the_shell_reads).map_err(refused))));
+        copies::fork(&self.0, photos, &self.1, copy, Box::new(move |forked| done(forked.map(as_the_shell_reads).map_err(refused))));
     }
 }
 

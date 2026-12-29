@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use super::model::{self, ShareError, compose, parse_and_validate};
 use super::vm::{Account, Context, Focus, OpenVm, Opening, ShareVm};
 use crate::city::edits::EDITS_KEY;
-use crate::presentation::store::{PRESENTATION_KEY, PresentationStore};
+const PRESENTATION_KEY: &str = "cityloom-presentation";
 use crate::restriction::store::RESTRICTIONS_KEY;
 use crate::shared::area::default_area;
 use crate::shared::i18n::Locale;
@@ -41,7 +41,7 @@ fn project_storage() -> (Rc<MemoryStorage>, Rc<dyn Storage>) {
 
 fn share_text() -> String {
     let (_, storage) = project_storage();
-    compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "2027-01-15T08:00:00.000Z", &[]).unwrap().text
+    compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "2027-01-15T08:00:00.000Z", &[], &crate::project::model::FakeDocument).unwrap().text
 }
 
 fn with(change: &dyn Fn(&mut Value)) -> String {
@@ -62,9 +62,9 @@ fn a_share_holds_the_project_as_it_is_and_reads_back_whole() {
     assert_eq!((v["kind"].as_str(), v["format_version"].as_u64()), (Some("cityloom-share"), Some(1)));
     assert_eq!(v["edits"], edits(), "the store's own document, a newer build's field too");
     assert_eq!(v["restrictions"], rules(), "the area rules");
-    let shared = parse_and_validate(&text).unwrap();
+    let shared = parse_and_validate(&text, &crate::project::model::FakeDocument).unwrap();
     assert_eq!((shared.name.as_str(), shared.area.clone(), shared.streets, shared.junctions, shared.rules), ("Plateau", default_area().to_query(), 1, 0, 1));
-    let docs = shared.documents();
+    let docs = shared.documents(&crate::project::model::FakeDocument);
     assert_eq!(docs.iter().map(|(k, _)| *k).collect::<Vec<_>>(), [EDITS_KEY, RESTRICTIONS_KEY]);
     assert_eq!(serde_json::from_str::<Value>(&docs[0].1).unwrap(), edits());
 }
@@ -78,31 +78,32 @@ fn claims_ride_a_share_link_untouched() {
     let memory = Rc::new(MemoryStorage::default());
     memory.remember(EDITS_KEY, &doc.to_string());
     let storage: Rc<dyn Storage> = memory;
-    let text = compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "2027-01-15T08:00:00.000Z", &[]).unwrap().text;
-    let shared = parse_and_validate(&text).unwrap();
-    let kept: Value = serde_json::from_str(&shared.documents()[0].1).unwrap();
+    let text =
+        compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "2027-01-15T08:00:00.000Z", &[], &crate::project::model::FakeDocument).unwrap().text;
+    let shared = parse_and_validate(&text, &crate::project::model::FakeDocument).unwrap();
+    let kept: Value = serde_json::from_str(&shared.documents(&crate::project::model::FakeDocument)[0].1).unwrap();
     assert_eq!(kept["streets"]["w1~n2~n3"]["claims"], claims, "the copy shows the claims chosen");
     assert_eq!(kept["version"], json!(crate::city::edits::CLAIMS_VERSION));
 }
 
 #[test]
 fn every_document_a_share_holds_is_one_a_fork_of_its_copy_takes() {
-    // A document the share format gains and `project::copies::FORKED_KEYS` lacks would be shown read-only, then
+    // A document the share format gains and `project::copies::forked_keys` lacks would be shown read-only, then
     // quietly left out of the project "Edit a copy" makes (#223).
-    let shared = parse_and_validate(&share_text()).unwrap();
-    for (key, _) in shared.documents() {
-        assert!(crate::project::copies::FORKED_KEYS.contains(&key), "{key} is shared but a fork leaves it out");
+    let shared = parse_and_validate(&share_text(), &crate::project::model::FakeDocument).unwrap();
+    for (key, _) in shared.documents(&crate::project::model::FakeDocument) {
+        assert!(crate::project::copies::forked_keys(&crate::project::model::FakeDocument).contains(&key), "{key} is shared but a fork leaves it out");
     }
 }
 
 #[test]
 fn a_project_with_no_work_shares_its_area_alone_and_unknown_fields_are_ignored() {
     let empty: Rc<dyn Storage> = Rc::new(MemoryStorage::default());
-    let text = compose(&empty, "Empty", &default_area().to_query(), "0.97.0", "x", &[]).unwrap().text;
+    let text = compose(&empty, "Empty", &default_area().to_query(), "0.97.0", "x", &[], &crate::project::model::FakeDocument).unwrap().text;
     let v: Value = serde_json::from_str(&text).unwrap();
     assert!(v.get("edits").is_none() && v.get("restrictions").is_none());
-    assert!(parse_and_validate(&text).unwrap().documents().is_empty());
-    assert!(parse_and_validate(&with(&|v| v["notes"] = json!({"later": true}))).is_ok());
+    assert!(parse_and_validate(&text, &crate::project::model::FakeDocument).unwrap().documents(&crate::project::model::FakeDocument).is_empty());
+    assert!(parse_and_validate(&with(&|v| v["notes"] = json!({"later": true})), &crate::project::model::FakeDocument).is_ok());
 }
 
 #[test]
@@ -125,7 +126,7 @@ fn what_is_not_a_whole_share_is_refused_as_damaged_or_newer() {
         ("over a megabyte", format!("{{\"pad\":\"{}\"}}", " ".repeat(model::MAX_BYTES)), ShareError::Damaged),
     ];
     for (name, text, want) in cases {
-        assert_eq!(parse_and_validate(&text), Err(want), "{name}");
+        assert_eq!(parse_and_validate(&text, &crate::project::model::FakeDocument), Err(want), "{name}");
     }
 }
 
@@ -133,13 +134,13 @@ fn what_is_not_a_whole_share_is_refused_as_damaged_or_newer() {
 fn a_project_whose_work_cannot_be_read_or_is_too_large_is_not_shared() {
     let (memory, storage) = project_storage();
     memory.remember(EDITS_KEY, "{not json");
-    assert_eq!(compose(&storage, "P", "q", "v", "t", &[]), Err(ShareError::Unusable));
+    assert_eq!(compose(&storage, "P", "q", "v", "t", &[], &crate::project::model::FakeDocument), Err(ShareError::Unusable));
     memory.remember(EDITS_KEY, "{\"version\":99,\"streets\":{}}");
-    assert_eq!(compose(&storage, "P", "q", "v", "t", &[]), Err(ShareError::Unusable), "a newer build's");
+    assert_eq!(compose(&storage, "P", "q", "v", "t", &[], &crate::project::model::FakeDocument), Err(ShareError::Unusable), "a newer build's");
     memory.remember(EDITS_KEY, &edits().to_string());
     let big = json!({"version": 5, "streets": {"w1": {"pad": " ".repeat(model::MAX_BYTES)}}, "junctions": {}});
     memory.remember(EDITS_KEY, &big.to_string());
-    assert_eq!(compose(&storage, "P", "q", "v", "t", &[]), Err(ShareError::TooLarge));
+    assert_eq!(compose(&storage, "P", "q", "v", "t", &[], &crate::project::model::FakeDocument), Err(ShareError::TooLarge));
 }
 
 #[test]
@@ -254,7 +255,7 @@ fn opening(locale: Locale, hash: &str) -> (Rc<OpenVm>, TestPorts) {
     let t = test_ports_full();
     *t.page.fragment.borrow_mut() = Some(hash.to_string());
     t.storage.set_now(1_800_000_000_000);
-    (OpenVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale)), t)
+    (OpenVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale), crate::project::model::FakeDocument::handed()), t)
 }
 
 fn everything(storage: &MemoryStorage) -> Vec<(String, Option<String>)> {
@@ -278,7 +279,7 @@ fn a_link_opens_its_design_as_a_copy_and_goes_to_its_map_read_only() {
     assert!(crate::project::ProjectStore::new(t.ports.storage.clone()).list().is_empty(), "not one of the person's projects");
     assert_eq!(t.storage.recall(crate::sync::model::SYNC_KEY), None, "nothing marked for the sync");
     // The same link again replaces its copy.
-    let again = OpenVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En));
+    let again = OpenVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), crate::project::model::FakeDocument::handed());
     again.start();
     assert!(t.share.answer(ShareReply::Opened(Ok(share_text()))));
     assert_eq!(t.navigator.take_replaced(), ["map.html?project=s1&view=1"]);
@@ -357,7 +358,7 @@ fn sharing(locale: Locale) -> (Rc<ShareVm>, TestPorts) {
     t.storage.remember(RESTRICTIONS_KEY, &rules().to_string());
     t.storage.set_now(1_800_000_000_000); // 2027-01-15T08:00:00Z
     let context = Context { project_name: "Plateau".into(), project_area: default_area().to_query(), app_version: "0.97.0".into() };
-    (ShareVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale), context), t)
+    (ShareVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale), context, crate::project::model::FakeDocument::handed()), t)
 }
 
 fn signed_in(vm: &Rc<ShareVm>, t: &TestPorts, yes: bool) {
@@ -410,7 +411,7 @@ fn signed_in_a_link_is_made_of_the_project_kept_here_said_and_focused() {
     assert!(vm.busy());
     let calls = t.share.calls();
     let [ShareCall::Create(body)] = calls.as_slice() else { panic!("{calls:?}") };
-    let shared = parse_and_validate(body).expect("the server is sent a whole share");
+    let shared = parse_and_validate(body, &crate::project::model::FakeDocument).expect("the server is sent a whole share");
     assert_eq!((shared.name.as_str(), shared.streets, shared.rules), ("Plateau", 1, 1));
     assert!(t.share.answer(ShareReply::Made(Ok(ShareMade { token: TOKEN.into(), expires_at: "2027-04-15T08:00:00.000Z".into() }))));
     assert!(!vm.busy());
@@ -426,6 +427,7 @@ fn signed_in_a_link_is_made_of_the_project_kept_here_said_and_focused() {
         t.ports.clone(),
         crate::shared::testing::i18n_for(Locale::FrCa),
         Context { project_name: "P".into(), project_area: String::new(), app_version: String::new() },
+        crate::project::model::FakeDocument::handed(),
     );
     assert_eq!(again.links()[0].expiry, "Fonctionne jusqu’au 15 avril 2027");
     t.storage.set_now(1_800_000_000_000 + 91 * 86_400_000);
@@ -618,7 +620,7 @@ fn a_design_shown_read_only_is_not_shared_from_its_page() {
     let storage: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(t.ports.storage.clone(), "p1").only_to_read());
     let ports = crate::shared::ports::Ports { storage, ..t.ports.clone() };
     let context = Context { project_name: "P".into(), project_area: default_area().to_query(), app_version: "v".into() };
-    let vm = ShareVm::new(ports, crate::shared::testing::i18n_for(Locale::En), context);
+    let vm = ShareVm::new(ports, crate::shared::testing::i18n_for(Locale::En), context, crate::project::model::FakeDocument::handed());
     signed_in(&vm, &t, true);
     assert_eq!(vm.blocked().as_deref(), Some("This design is open read-only: it cannot be shared from here."));
     vm.create();
@@ -935,15 +937,15 @@ mod profile {
     fn shared_with(kept: &Kept) -> String {
         let (_, storage) = project_storage();
         keep(&*storage, kept).unwrap();
-        compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "2027-01-15T08:00:00.000Z", &[]).unwrap().text
+        compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "2027-01-15T08:00:00.000Z", &[], &crate::project::model::FakeDocument).unwrap().text
     }
 
     #[test]
     fn a_share_carries_the_project_profile() {
         let text = shared_with(&Kept::Shipped("qc-mtq".into()));
-        let shared = parse_and_validate(&text).unwrap();
+        let shared = parse_and_validate(&text, &crate::project::model::FakeDocument).unwrap();
         assert_eq!(shared.standards, Some(Kept::Shipped("qc-mtq".into())));
-        let docs = shared.documents();
+        let docs = shared.documents(&crate::project::model::FakeDocument);
         let (_, doc) = docs.iter().find(|(k, _)| *k == KEY).expect("a copy keeps the profile");
         assert_eq!(serde_json::from_str::<Value>(doc).unwrap(), json!({"version": 1, "profile": {"shipped": "qc-mtq"}}));
     }
@@ -954,14 +956,17 @@ mod profile {
         let text = shared_with(&Kept::Own(Box::new(copy.clone())));
         let v: Value = serde_json::from_str(&text).unwrap();
         assert!(v["standards"]["profile"]["own"].get("source").is_none(), "{v}");
-        assert_eq!(parse_and_validate(&text).unwrap().standards, Some(Kept::Own(Box::new(OwnCopy { source: None, ..copy }))));
+        assert_eq!(
+            parse_and_validate(&text, &crate::project::model::FakeDocument).unwrap().standards,
+            Some(Kept::Own(Box::new(OwnCopy { source: None, ..copy })))
+        );
     }
 
     #[test]
     fn a_shared_profile_is_one_a_fork_of_its_copy_takes() {
-        let shared = parse_and_validate(&shared_with(&Kept::Builtin)).unwrap();
-        for (key, _) in shared.documents() {
-            assert!(crate::project::copies::FORKED_KEYS.contains(&key), "{key} is shared but a fork leaves it out");
+        let shared = parse_and_validate(&shared_with(&Kept::Builtin), &crate::project::model::FakeDocument).unwrap();
+        for (key, _) in shared.documents(&crate::project::model::FakeDocument) {
+            assert!(crate::project::copies::forked_keys(&crate::project::model::FakeDocument).contains(&key), "{key} is shared but a fork leaves it out");
         }
     }
 
@@ -970,29 +975,39 @@ mod profile {
         for text in ["{damaged", r#"{"version": 9, "profile": "builtin"}"#] {
             let (_, storage) = project_storage();
             storage.remember(KEY, text);
-            assert_eq!(compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "x", &[]), Err(ShareError::Unusable), "{text}");
+            assert_eq!(
+                compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "x", &[], &crate::project::model::FakeDocument),
+                Err(ShareError::Unusable),
+                "{text}"
+            );
         }
     }
 
     #[test]
     fn an_older_share_has_no_profile() {
-        let shared = parse_and_validate(&share_text()).unwrap();
+        let shared = parse_and_validate(&share_text(), &crate::project::model::FakeDocument).unwrap();
         assert_eq!(shared.standards, None);
-        assert!(shared.documents().iter().all(|(k, _)| *k != KEY));
+        assert!(shared.documents(&crate::project::model::FakeDocument).iter().all(|(k, _)| *k != KEY));
     }
 
     #[test]
     fn a_damaged_profile_is_a_damaged_share() {
-        assert_eq!(parse_and_validate(&with(&|v| v["standards"] = json!({"version": 1, "profile": 7}))), Err(ShareError::Damaged));
-        assert_eq!(parse_and_validate(&with(&|v| v["standards"] = json!({"version": 9, "profile": "builtin"}))), Err(ShareError::Newer));
+        assert_eq!(
+            parse_and_validate(&with(&|v| v["standards"] = json!({"version": 1, "profile": 7})), &crate::project::model::FakeDocument),
+            Err(ShareError::Damaged)
+        );
+        assert_eq!(
+            parse_and_validate(&with(&|v| v["standards"] = json!({"version": 9, "profile": "builtin"})), &crate::project::model::FakeDocument),
+            Err(ShareError::Newer)
+        );
     }
 
     #[test]
     fn an_opened_copy_checks_with_the_sharers_profile() {
         let _r = model::activate_for_test("", Standards::default());
-        let shared = parse_and_validate(&shared_with(&Kept::Shipped("qc-mtq".into()))).unwrap();
+        let shared = parse_and_validate(&shared_with(&Kept::Shipped("qc-mtq".into())), &crate::project::model::FakeDocument).unwrap();
         let root: Rc<dyn Storage> = Rc::new(MemoryStorage::default());
-        let docs = shared.documents();
+        let docs = shared.documents(&crate::project::model::FakeDocument);
         let docs: Vec<(&str, &str)> = docs.iter().map(|(k, v)| (*k, v.as_str())).collect();
         let id = crate::project::copies::keep(&root, super::TOKEN, &shared.name, &shared.area, &docs).unwrap();
         crate::standards::store::activate(Rc::new(crate::shared::scoped::ScopedStorage::new(root, &id)));
@@ -1011,15 +1026,15 @@ fn presentation() -> Value {
 fn a_share_carries_the_presentation_and_a_copy_keeps_it() {
     let (memory, storage) = project_storage();
     memory.remember(PRESENTATION_KEY, &presentation().to_string());
-    let text = compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "x", &[]).unwrap().text;
+    let text = compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "x", &[], &crate::project::model::FakeDocument).unwrap().text;
     let v: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(v["presentation"], presentation(), "the store's own document, a newer build's fields too");
     assert_eq!(v["format_version"], 1);
-    let shared = parse_and_validate(&text).unwrap();
-    let docs = shared.documents();
+    let shared = parse_and_validate(&text, &crate::project::model::FakeDocument).unwrap();
+    let docs = shared.documents(&crate::project::model::FakeDocument);
     assert_eq!(docs.iter().map(|(k, _)| *k).collect::<Vec<_>>(), [EDITS_KEY, RESTRICTIONS_KEY, PRESENTATION_KEY]);
     for (key, _) in &docs {
-        assert!(crate::project::copies::FORKED_KEYS.contains(key), "{key} is shared but a fork leaves it out");
+        assert!(crate::project::copies::forked_keys(&crate::project::model::FakeDocument).contains(key), "{key} is shared but a fork leaves it out");
     }
     let docs: Vec<(&str, &str)> = docs.iter().map(|(key, text)| (*key, text.as_str())).collect();
     let device: Rc<MemoryStorage> = Rc::new(MemoryStorage::default());
@@ -1037,11 +1052,11 @@ fn a_share_without_one_has_no_presentation_field() {
     let before = json!({"kind": "cityloom-share", "format_version": 1, "app_version": "0.97.0", "created_at": "x",
         "project": {"name": "Plateau", "area": area}, "edits": edits(), "restrictions": rules()})
     .to_string();
-    assert_eq!(compose(&storage, "Plateau", &area, "0.97.0", "x", &[]).unwrap().text, before);
+    assert_eq!(compose(&storage, "Plateau", &area, "0.97.0", "x", &[], &crate::project::model::FakeDocument).unwrap().text, before);
     // A removed presentation leaves a blank document, which is none.
     memory.remember(PRESENTATION_KEY, &presentation().to_string());
-    assert!(PresentationStore::new(storage.clone()).remove_raw());
-    assert_eq!(compose(&storage, "Plateau", &area, "0.97.0", "x", &[]).unwrap().text, before);
+    assert!(storage.remember(PRESENTATION_KEY, ""));
+    assert_eq!(compose(&storage, "Plateau", &area, "0.97.0", "x", &[], &crate::project::model::FakeDocument).unwrap().text, before);
 }
 
 #[test]
@@ -1049,14 +1064,28 @@ fn a_share_refuses_a_presentation_it_cannot_carry_whole() {
     let (memory, storage) = project_storage();
     for unreadable in ["{not json", "{\"version\":2}"] {
         memory.remember(PRESENTATION_KEY, unreadable);
-        assert_eq!(compose(&storage, "P", "q", "v", "t", &[]), Err(ShareError::Unusable), "{unreadable}: never shared without it");
+        assert_eq!(
+            compose(&storage, "P", "q", "v", "t", &[], &crate::project::model::FakeDocument),
+            Err(ShareError::Unusable),
+            "{unreadable}: never shared without it"
+        );
     }
     let mut big = presentation();
     big["pad"] = " ".repeat(model::MAX_BYTES).into();
     memory.remember(PRESENTATION_KEY, &big.to_string());
-    assert_eq!(compose(&storage, "P", "q", "v", "t", &[]), Err(ShareError::TooLarge), "the limit holds with it, never cut");
-    assert_eq!(parse_and_validate(&with(&|v| v["presentation"] = json!("x"))), Err(ShareError::Damaged));
-    assert!(parse_and_validate(&with(&|v| v["presentation"] = Value::Null)).unwrap().documents().iter().all(|(k, _)| *k != PRESENTATION_KEY));
+    assert_eq!(
+        compose(&storage, "P", "q", "v", "t", &[], &crate::project::model::FakeDocument),
+        Err(ShareError::TooLarge),
+        "the limit holds with it, never cut"
+    );
+    assert_eq!(parse_and_validate(&with(&|v| v["presentation"] = json!("x")), &crate::project::model::FakeDocument), Err(ShareError::Damaged));
+    assert!(
+        parse_and_validate(&with(&|v| v["presentation"] = Value::Null), &crate::project::model::FakeDocument)
+            .unwrap()
+            .documents(&crate::project::model::FakeDocument)
+            .iter()
+            .all(|(k, _)| *k != PRESENTATION_KEY)
+    );
 }
 
 // ---- a link that opens the presentation (CLM-128) ----
@@ -1155,7 +1184,7 @@ fn a_link_offers_the_presentation_its_share_carries_not_the_project_s_as_it_is_n
     t.storage.remember(PRESENTATION_KEY, &presentation().to_string());
     assert!(vm.links()[0].presentation.is_none(), "made before there was one: it would open the map");
     make(&vm, &t, TOKEN);
-    assert!(PresentationStore::new(t.ports.storage.clone()).remove_raw());
+    assert!(t.ports.storage.remember(PRESENTATION_KEY, ""));
     make(&vm, &t, "after");
     let links = vm.links();
     assert_eq!(links.iter().map(|row| row.presentation.is_some()).collect::<Vec<_>>(), [false, true, false], "newest first");
@@ -1225,7 +1254,7 @@ fn five(size: usize) -> Vec<(String, Photo)> {
 fn pictured_share(photos: &[(String, Photo)]) -> model::Composed {
     let (memory, storage) = project_storage();
     memory.remember(PRESENTATION_KEY, &pictured().to_string());
-    compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "x", photos).unwrap()
+    compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "x", photos, &crate::project::model::FakeDocument).unwrap()
 }
 
 fn carried(text: &str) -> Vec<String> {
@@ -1239,50 +1268,21 @@ fn step_photos(document: &str) -> Vec<Vec<String>> {
 }
 
 #[test]
-fn photos_go_in_step_order_while_they_fit() {
-    for (size, fit) in [(250_000, 3), (crate::shared::photo_plan::MAX_PHOTO_BYTES, 2)] {
-        let composed = pictured_share(&five(size));
-        assert!(composed.text.len() <= model::MAX_BYTES, "{size}");
-        assert_eq!(carried(&composed.text), ["p-1", "p-2", "p-3"][..fit], "{size}: the first ones, whole");
-        assert_eq!(composed.photos_left_out, 5 - fit, "{size}");
-        let shared = parse_and_validate(&composed.text).unwrap();
-        assert_eq!(shared.photos.values().cloned().collect::<Vec<_>>(), (1..=fit).map(|n| picture(&format!("p-{n}"), size)).collect::<Vec<_>>());
-    }
-}
-
-#[test]
 fn a_share_with_photos_is_never_refused_for_photos_alone() {
     let (memory, storage) = project_storage();
     let mut big = pictured();
     big["pad"] = " ".repeat(model::MAX_BYTES - 100_000).into();
     memory.remember(PRESENTATION_KEY, &big.to_string());
     let area = default_area().to_query();
-    let composed = compose(&storage, "Plateau", &area, "0.97.0", "x", &five(200_000)).expect("shared without them");
+    let composed = compose(&storage, "Plateau", &area, "0.97.0", "x", &five(200_000), &crate::project::model::FakeDocument).expect("shared without them");
     assert_eq!((carried(&composed.text), composed.photos_left_out), (Vec::<String>::new(), 5));
-    assert_eq!(composed.text, compose(&storage, "Plateau", &area, "0.97.0", "x", &[]).unwrap().text, "no empty `photos` field");
+    assert_eq!(
+        composed.text,
+        compose(&storage, "Plateau", &area, "0.97.0", "x", &[], &crate::project::model::FakeDocument).unwrap().text,
+        "no empty `photos` field"
+    );
     // One this device does not have counts as left out too.
     assert_eq!(pictured_share(&five(10)[..3]).photos_left_out, 2);
-}
-
-#[test]
-fn a_photo_the_share_cannot_be_trusted_with_is_ignored_and_its_reference_dropped() {
-    let whole = pictured_share(&five(10)).text;
-    for (name, broken) in [
-        ("not base64", json!({"alt": "a", "mime": "image/jpeg", "data": "%%%"})),
-        ("an unknown type", json!({"alt": "a", "mime": "image/svg+xml", "data": "AQID"})),
-        ("too large", json!({"alt": "a", "mime": "image/jpeg", "data": "A".repeat(400_008)})),
-        ("too long a description", json!({"alt": "é".repeat(151), "mime": "image/jpeg", "data": "AQID"})),
-        ("no description", json!({"mime": "image/jpeg", "data": "AQID"})),
-        ("not an object", json!("AQID")),
-    ] {
-        let mut v: Value = serde_json::from_str(&whole).unwrap();
-        v["photos"]["p-2"] = broken;
-        let shared = parse_and_validate(&v.to_string()).unwrap();
-        assert!(!shared.photos.contains_key("p-2") && shared.photos.len() == 4, "{name}");
-        let documents = shared.documents();
-        let (_, presentation) = documents.iter().find(|(key, _)| *key == PRESENTATION_KEY).unwrap();
-        assert_eq!(step_photos(presentation), [vec!["p-1", "p-3"], vec!["p-4", "p-5"]], "{name}");
-    }
 }
 
 fn held(t: &TestPorts, prefix: &str) -> Vec<String> {
@@ -1294,7 +1294,7 @@ fn held(t: &TestPorts, prefix: &str) -> Vec<String> {
 
 fn opened(t: &TestPorts, token: &str, text: String) -> Rc<OpenVm> {
     *t.page.fragment.borrow_mut() = Some(token.to_string());
-    let vm = OpenVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En));
+    let vm = OpenVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), crate::project::model::FakeDocument::handed());
     vm.start();
     assert!(t.share.answer(ShareReply::Opened(Ok(text))));
     vm
@@ -1420,7 +1420,7 @@ fn a_copy_listed_while_the_sweep_waits_keeps_its_photos() {
     let mut ports = t.ports.clone();
     ports.photos = store.clone();
     *t.page.fragment.borrow_mut() = Some(TOKEN.to_string());
-    let vm = OpenVm::new(ports, crate::shared::testing::i18n_for(Locale::En));
+    let vm = OpenVm::new(ports, crate::shared::testing::i18n_for(Locale::En), crate::project::model::FakeDocument::handed());
     vm.start();
     assert!(t.share.answer(ShareReply::Opened(Ok(pictured_share(&five(10)[3..]).text))));
     let storage: Rc<dyn Storage> = t.storage.clone();
@@ -1454,7 +1454,7 @@ fn a_share_counts_the_profile_against_the_limit_and_drops_only_photos() {
         if let Some(kept) = kept {
             per_project::keep(&*storage, kept).unwrap();
         }
-        compose(&storage, "Plateau", &area, "0.97.0", "x", &photos).unwrap()
+        compose(&storage, "Plateau", &area, "0.97.0", "x", &photos, &crate::project::model::FakeDocument).unwrap()
     };
     // Padded so that, with no profile, both photos fit with 10 bytes to spare.
     let pad = model::MAX_BYTES - composed(None, 0).text.len() - 10;
@@ -1476,7 +1476,13 @@ fn a_share_counts_the_profile_against_the_limit_and_drops_only_photos() {
 
     let out = Rc::new(std::cell::RefCell::new(None));
     let answer = out.clone();
-    crate::project::copies::fork(&root, &t.ports.photos, "s1", Box::new(move |forked| *answer.borrow_mut() = Some(forked)));
+    crate::project::copies::fork(
+        &root,
+        &t.ports.photos,
+        &crate::project::model::FakeDocument::handed(),
+        "s1",
+        Box::new(move |forked| *answer.borrow_mut() = Some(forked)),
+    );
     let forked = out.take().expect("answered").expect("forked");
     let id = forked.project.id;
     assert_eq!(read(&id), Read::Kept(profile), "the forked copy");

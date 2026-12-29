@@ -82,7 +82,11 @@ const SLICES: &[&str] = &[
     "map",
     "place",
     "presentation",
+    "presentation_junction",
+    "presentation_screen",
+    "presentation_street",
     "project",
+    "reporting",
     "restriction",
     "share",
     "shell",
@@ -104,7 +108,6 @@ pub(crate) const ORDER: &[&str] = &[
     "cycling",
     "city",
     "restriction",
-    "presentation",
     "timeline",
     "place",
     "transit",
@@ -113,6 +116,11 @@ pub(crate) const ORDER: &[&str] = &[
     "share",
     "account",
     "map",
+    "presentation",
+    "presentation_junction",
+    "presentation_screen",
+    "presentation_street",
+    "reporting",
 ];
 
 /// Any slice of `SLICES`, as an entry's `by` or as the first component of its `uses`.
@@ -217,7 +225,7 @@ const ALLOWED: &[Entry] = &[
         uses: &["place::end_loading", "place::reword_loading"],
         why: "The map page's loader is the place slice's, kept up since the roads were got: the map takes it down once it has drawn the streets, and words it again on a switch of language meanwhile.",
     },
-    Entry { by: &["map/vm/report.rs"], uses: &["street::drawing", "junction::figure"], why: "The report draws the figures of the streets and the junctions." },
+    Entry { by: &["reporting"], uses: &["street::drawing", "junction::figure"], why: "The report draws the figures of the streets and the junctions." },
     Entry {
         by: &["project/vm.rs", "project/text.rs"],
         uses: &["place::gazetteer"],
@@ -234,21 +242,25 @@ const ALLOWED: &[Entry] = &[
         why: "The pages get their project's roads before they open the city: through the place slice's loader, showing and wording it as that slice does, and telling it why there are none, for the map to show.",
     },
     Entry { by: &["project/store.rs"], uses: &["timeline::store"], why: "A project's milestones are among its records, which deleting the project blanks." },
-    Entry { by: &["project/store.rs"], uses: &["presentation::store"], why: "A project's deletion reads the presentation as it does the milestones." },
     Entry {
         by: &["city/records.rs", "restriction/records.rs", "timeline/records.rs", "presentation/records.rs", "standards/records.rs", "project/records.rs"],
         uses: &["sync::source"],
         why: "Each slice that keeps records gives the sync their source: it implements the sync's port.",
     },
-    Entry {
-        by: &["map/vm/plan.rs"],
-        uses: &["presentation::present::PlanMap", "presentation::present::CityDrawn", "presentation::present::CityMaps", "presentation::present::MapData"],
-        why: "The present page draws a place in plan exactly as the map does: the map implements the port it is painted through.",
-    },
     Entry { by: &["shell/ports.rs"], uses: &["sync::source::Sources"], why: "The shell is handed the sources its sync reads through." },
-    Entry { by: &["share", "project/copies.rs", "archive"], uses: &["presentation::store"], why: "A presentation travels with the design it presents." },
-    Entry { by: &["presentation"], uses: &["junction::figure"], why: "A junction step shows the report's 2.5D figure." },
-    Entry { by: &["presentation"], uses: &["street::drawing"], why: "A street step shows the report's 2.5D figures where the browser can draw no map." },
+    Entry {
+        by: &["account/mod.rs"],
+        uses: &["project::model"],
+        why: "The account page is handed what travels with a design, for the archive panel it mounts.",
+    },
+    Entry { by: &["presentation_junction"], uses: &["junction::figure"], why: "A junction step shows the report's 2.5D figure." },
+    Entry { by: &["presentation_street"], uses: &["street::drawing"], why: "A street step shows the report's 2.5D figures where the browser can draw no map." },
+    Entry { by: &["presentation_junction", "presentation_street"], uses: &["presentation::step"], why: "A step plugin implements the presentation's port." },
+    Entry {
+        by: &["presentation_screen"],
+        uses: &["presentation::format", "presentation::step", "presentation::store", "presentation::talk"],
+        why: "Full screen implements the presentation's port and delivers its talk.",
+    },
 ];
 
 /// The breaks of a layer's rules that are let pass, if any.
@@ -702,7 +714,7 @@ fn layer(file: &str) -> Option<&'static str> {
         return None;
     }
     // the presenting page's view-model and the offline one, beside the panel's `vm.rs`
-    if file == "presentation/present.rs" || file == "presentation/offline_vm.rs" {
+    if file == "presentation/talk.rs" || file == "presentation_screen/present.rs" || file == "presentation_screen/offline_vm.rs" {
         return Some(VIEW_MODEL);
     }
     match rest.split('/').next()? {
@@ -952,7 +964,7 @@ mod tests {
 
     #[test]
     fn the_present_view_model_is_one_file_of_one_slice() {
-        assert_eq!(layer("presentation/present.rs"), Some(VIEW_MODEL));
+        assert_eq!(layer("presentation_screen/present.rs"), Some(VIEW_MODEL));
         assert_eq!(layer("street/present.rs"), None, "a file of that name elsewhere is no view-model for it");
     }
 
@@ -1397,7 +1409,7 @@ mod tests {
                 ("share/model.rs", "archive::model::read_edits"),
                 ("junction/model/mod.rs", "street::model::Street"),
                 ("street/view/notes_tray.rs", "shell::tray::Tray"),
-                ("map/vm/report.rs", "street::drawing"),
+                ("reporting/vm/report.rs", "street::drawing"),
                 ("project/in_shell.rs", "shell::ports::OpenProject"),
                 ("city/records.rs", "sync::source::RecordSource"),
             ],
@@ -1637,16 +1649,11 @@ mod tests {
     }
 
     #[test]
-    fn the_report_may_draw_other_slices_figures() {
-        breaks(
-            "map/vm/report.rs",
-            &[
-                ("use crate::street::view::drawing;", &[]),
-                ("use crate::junction::view::figure;", &[]),
-                ("fn f() { crate::street::view::drawing::draw(); }", &[]),
-                ("use crate::{junction, street::*};", &[]),
-                ("use crate::map::view::details;", &["map::view::details"]),
-            ],
+    fn the_report_may_draw_other_slices_figures_but_not_use_their_views() {
+        holds(
+            ALLOWED,
+            &[("reporting/vm/report.rs", "map::view::details"), ("reporting/vm/report.rs", "map::vm::MapVm")],
+            &[("reporting/vm/report.rs", "street::drawing"), ("reporting/vm/report.rs", "junction::figure")],
         );
     }
 

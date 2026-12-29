@@ -6,6 +6,17 @@ use std::rc::Rc;
 use crate::shared::ports::PhotoStore;
 use crate::sync::source::Sources;
 
+/// The Share menu's item of an output plugin, which the composition root names: the plugin listens for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShareItem {
+    /// The button's id.
+    pub id: &'static str,
+    /// The message naming it, the plugin's.
+    pub label: &'static str,
+    /// The `d` of its 16 by 16 icon.
+    pub icon: &'static str,
+}
+
 /// The project a copy of a shared design was made into.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Forked {
@@ -61,6 +72,8 @@ pub trait Export {
 /// The ports the composition root hands the shell.
 #[derive(Clone)]
 pub struct ShellPorts {
+    /// What the Share menu offers on a page whose `#share-slot` says `data-share=\"output\"`.
+    pub share_item: ShareItem,
     pub project: Rc<dyn OpenProject>,
     pub stale: Rc<dyn Stale>,
     pub export: Rc<dyn Export>,

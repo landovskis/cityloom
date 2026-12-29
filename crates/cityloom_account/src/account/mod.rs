@@ -44,7 +44,7 @@ impl AccountPage {
 /// words; `shell` is what its shell is handed. The page's entry point (`lib.rs`, `mount_account`) calls it, having run
 /// `any_spawner::Executor::init_wasm_bindgen()` and moved the work from before projects into the first project (so the
 /// archive below finds it).
-pub fn draw_page(ports: Ports, i18n: Rc<I18n>, shell: ShellPorts) -> AccountPage {
+pub fn draw_page(ports: Ports, i18n: Rc<I18n>, shell: ShellPorts, document: crate::project::model::Document) -> AccountPage {
     let vm = vm::AccountVm::new(ports.clone(), i18n.clone());
     let slot_id = "account-slot";
     let slot = leptos::prelude::document().get_element_by_id(slot_id).unwrap_or_else(|| panic!("the page has no #{slot_id}"));
@@ -54,7 +54,7 @@ pub fn draw_page(ports: Ports, i18n: Rc<I18n>, shell: ShellPorts) -> AccountPage
     // work of the project opened last (the page is in none of its own), and does nothing when there is none; the
     // account stays the root storage's.
     if let Some(slot) = leptos::prelude::document().get_element_by_id("archive-slot") {
-        let archive = crate::archive::ArchiveVm::for_page(ports, i18n.clone(), shell.version);
+        let archive = crate::archive::ArchiveVm::for_page(ports, i18n.clone(), shell.version, document);
         leptos::mount::mount_to(slot.unchecked_into(), move || view! { <crate::archive::ArchiveView vm=archive/> }).forget();
     }
     AccountPage(i18n, shell)
