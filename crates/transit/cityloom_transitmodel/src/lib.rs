@@ -19,6 +19,9 @@ pub use schedule::{Agency, DayKind, Headway, Period, Route, SampledDates, Season
 pub const MIN_HEADING_M: f64 = 5.0;
 /// Two junctions no farther apart than this are one crossing, split in two.
 pub const SAME_CROSSING_M: f64 = 15.0;
+/// How far from a CityLoom stop's span a feed's stop may lie and still be that stop. The worker's matcher and the street
+/// page both go by it.
+pub const STREET_STOP_M: f64 = 20.0;
 
 /// A chosen feed: its Transitland feed id, the agency's download address and what crediting it takes. A feed whose
 /// licence is not known cannot be chosen: without these it is not read.

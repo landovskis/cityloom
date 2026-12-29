@@ -10,6 +10,7 @@ pub mod claims;
 pub mod compare;
 pub mod measures;
 pub mod pieces;
+mod transit;
 pub mod transit_claims;
 
 use serde::Serialize;
@@ -47,6 +48,7 @@ pub use transition::{BIKE_TAPER, LANE_ADDED, MERGE_FAST_HUNDREDTHS, MERGE_SLOW};
 pub use transition::{Change, Host, Transition, transition};
 mod templates;
 pub use templates::{Template, TemplateRefusal, TemplateView};
+pub use transit::{StopMatch, TransitRoute, TransitStop, TransitStreet, TransitTravel, match_stop};
 mod calming;
 mod calming_shown;
 mod curb;

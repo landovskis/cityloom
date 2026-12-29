@@ -11,7 +11,7 @@ use std::sync::Arc;
 use cityloom_streetsmodel::catalogue::Side;
 use cityloom_streetsmodel::{Frame, Network, NodeId, RoadId, street};
 
-use cityloom_transitmodel::{MIN_HEADING_M, SAME_CROSSING_M, ServicePattern, Stop};
+use cityloom_transitmodel::{MIN_HEADING_M, SAME_CROSSING_M, STREET_STOP_M, ServicePattern, Stop};
 
 /// A stop or a shape point farther than this from every road is left unmatched.
 pub const MATCH_THRESHOLD_M: f64 = 30.0;
@@ -34,8 +34,6 @@ const SHAPE_HEADING_M: f64 = 15.0;
 const AGAINST_COS: f64 = -0.5;
 /// The length of street that gives its heading at a junction.
 const HEADING_M: f64 = 10.0;
-/// How far from a CityLoom stop's span a feed's stop may lie and still be that stop.
-const STREET_STOP_M: f64 = 20.0;
 /// What being across the street from the curb costs a stop, in metres: enough to choose between the two directions of
 /// a street, and no more.
 const FAR_CURB_M: f64 = 0.5;
