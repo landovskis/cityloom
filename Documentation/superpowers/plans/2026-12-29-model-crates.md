@@ -49,9 +49,9 @@
 **Interfaces:**
 - Produces: a crate named `cityloom_<slice>_model` (slice in `ORDER`, or `shared`) is legal. It ranks below every slice crate, and among model crates by `ORDER` with `shared_model` lowest. It depends only on model crates. A slice crate may depend on any model crate at or below its own slice, listed in `DEPENDS`; its own model needs no entry. `target_faults` refuses a browser crate (the list under Global Constraints) in a model crate's `crates`, and a `server` hub target that is not named `server`.
 
-- [ ] Step 1: In `slices_test.bzl`, add failing cases: `cityloom_street_model` on `cityloom_shared_model` (no fault); on `cityloom_street` (fault: a model crate depends only on model crates); `cityloom_street_model` on `cityloom_junction_model` (fault: not below); `cityloom_street` on `cityloom_street_model` with no `DEPENDS` entry (no fault); a model crate with `leptos` in its crates (fault).
+- [ ] Step 1: In `slices_test.bzl`, add failing cases: `cityloom_street_model` on `cityloom_shared_model` (no fault); on `cityloom_street` (fault: a model crate depends only on model crates); `cityloom_street_model` on `cityloom_junction_model` (fault: not below); `cityloom_street` on `cityloom_street_model` with no `DEPENDS` entry (no fault); a model crate with `leptos` in its crates (fault); a `crates_server` library not named `server` (fault).
 - [ ] Step 2: Run `bazel test //bazel/...`. Expected: FAIL on the new cases.
-- [ ] Step 3: Implement in `slices.bzl`; teach `guard_sources` that `_model` crates are editor crates and that two crates may hold one slice's folder.
+- [ ] Step 3: In `guard_sources`' tests, plant a break in a `_model` crate of a test tree (wording in a migrated file, a use of a higher slice, a stray file at a layered slice's root) and check that each guard finds it. Then implement in `slices.bzl`, and teach `guard_sources` that `_model` crates are editor crates and that two crates may hold one slice's folder.
 - [ ] Step 4: Run `bazel test //bazel/...` and `just test-host cityloom_editor`. Expected: PASS.
 - [ ] Step 5: Commit `build: crate rules for browser-free model crates`.
 
@@ -84,7 +84,7 @@
 - Produces: in `sync::hub`, `pub trait Syncs { fn enable(&self, user: &str, done: Box<dyn FnOnce(Report)>); fn disable(&self); fn stop(&self); }`, `pub fn install(sync: &Rc<dyn Syncs>)` (held weakly). `SyncVm` implements it. `current()` goes if nothing outside the hub uses it; otherwise it stays in the slice crate.
 
 - [ ] Step 1: In `hub`'s tests, add `the_account_page_s_commands_reach_the_installed_sync` (a fake `Syncs`; enable, disable, stop each arrive once; with none installed, `enable` calls `done` with `Report::default()`). Run it. Expected: FAIL to compile, no `Syncs`.
-- [ ] Step 2: Implement the trait, then the split shape.
+- [ ] Step 2: Implement the trait, then the split shape. The hub's existing test that the sync hears of a mark moves with it and still passes, as do `SyncVm`'s.
 
 ### Task 5: `cityloom_standards_model`
 
@@ -118,9 +118,11 @@
 
 **Interfaces:**
 - Produces, in `map::model::report_input`:
-  `pub fn gather(city: &City, view: &CityView, projection: Option<&Projection>, areas: &[Restriction], region: usize, link: impl Fn(u32) -> String) -> (NetworkReport, Vec<(Restriction, Vec<AreaStreet>)>)` taking the transit `routes: &[RouteRead]` too. It holds what `MapVm::{findings_in, with_report_input}` compute today; `MapVm` calls it (keeping its own network cache) and its `findings_in` is built on the same function, so there is one implementation.
+  `pub fn area_streets(city: &City, view: &CityView, projection: &Projection, rule: &Restriction, region: usize, link: &dyn Fn(u32) -> String) -> Vec<AreaStreet>` and
+  `pub fn gather(city: &City, view: &CityView, projection: Option<&Projection>, rules: &[Restriction], region: usize, routes: &[RouteRead], link: &dyn Fn(u32) -> String) -> (NetworkReport, Vec<(Restriction, Vec<AreaStreet>)>)`.
+  They hold what `MapVm::{findings_in, with_report_input}` compute today. `MapVm` keeps its network cache and builds its own `findings_in` and report input on them, so there is one implementation.
 
-- [ ] Step 1: In `report_input`'s tests, add `gather_finds_what_the_map_lends` over a fixture city with one area rule that a street breaks: the area's list holds that street with its conflict, and `network` equals `network::check` of the city. Run. Expected: FAIL, no `gather`.
+- [ ] Step 1: In `report_input`'s tests, add `gather_finds_what_the_map_lends` over a fixture city with one area rule that a street breaks and one that none does: the first's list holds that street with its conflict, the second's is empty, and `network` equals `network::check` of the city with the same routes. Add `gather_without_a_projection_or_rules` (no streets listed for any rule; no rules give an empty list). Run. Expected: FAIL, no `gather`.
 - [ ] Step 2: Implement, then the split shape. `just test-host cityloom_map` passes unchanged.
 
 ### Task 11: `cityloom_reporting_model`, and the report built outside the browser
@@ -138,7 +140,7 @@
   `pub enum BuildError { NoStreets, Unreadable }`.
   It opens the city over an in-memory `Storage` of its own, activates the documents' standards profile on the calling thread first (the built-in one where they hold none), and builds the words from the model crates' `RESOURCES`.
 
-- [ ] Step 1: Write `tests/from_documents.rs` (server target): `a_report_is_built_from_stored_documents` (a small network and one edit; the data names the area, counts 1 edited place, and is French with `Locale::FrCa`); `no_network_is_an_error` (`Err(NoStreets)`); `damaged_edits_give_the_city_as_laid_out` (0 edited places, `Ok`); `a_profile_does_not_outlive_its_report` (build with a profile, then without: the second's `standard` is the built-in's).
+- [ ] Step 1: Write `tests/from_documents.rs` (server target): `a_report_is_built_from_stored_documents` (a small network and one edit; the data names the area, counts 1 edited place, and is French with `Locale::FrCa`); `no_network_is_an_error` (`Err(NoStreets)`); `damaged_edits_give_the_city_as_laid_out` (0 edited places, `Ok`); `a_profile_does_not_outlive_its_report` (on one thread, build with a profile, then without: the second's `standard` is the built-in's); `newer_or_damaged_documents_never_panic` (for each of network, edits, rules and profile, damaged and of a newer version: the same outcome the map has for that document, which is `Err(Unreadable)` or `Err(NoStreets)` where the map can show no city).
 - [ ] Step 2: Write `across/report_parity.rs`: `the_map_and_the_documents_give_the_same_report`: over one in-memory storage holding network, edits, an area rule, a profile and routes, `ReportVm::report_data()` equals `from_documents::build(…).0`, in both languages and both unit systems.
 - [ ] Step 3: Run both. Expected: FAIL to compile, no `from_documents`.
 - [ ] Step 4: The split shape, then `from_documents`. The parity test must pass with no allowance for differences; a difference is a bug in `build`.
