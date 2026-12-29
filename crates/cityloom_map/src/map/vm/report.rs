@@ -205,32 +205,31 @@ fn sources(i18n: &I18n, profile_figures: &[&'static str], feeds: &Feeds) -> Vec<
 fn feed_group(i18n: &I18n, used: &Feeds) -> Vec<Block> {
     let listed = feeds();
     let mut group = vec![Block::Heading { level: 3, text: i18n.tr_now("map-report-feeds", &Args::new()) }];
-    group.extend(used.iter().map(|(id, dates)| {
+    group.extend(used.iter().flat_map(|(id, dates)| {
         let dates = dates.iter().map(String::as_str).collect::<Vec<_>>().join(", ");
-        let text = match listed.iter().find(|f| f.id == *id) {
+        let feed = listed.iter().find(|f| f.id == *id);
+        let text = match feed {
             Some(feed) => {
                 let args = Args::new().str("agency", feed.agency.clone()).str("date", dates);
                 let args = args.str("licence", licence_words(feed, i18n)).str("url", feed.licence_url.clone());
-                let line = i18n.tr_now("map-report-feed", &args);
-                match &feed.credit {
-                    Some(credit) => format!("{line} {credit}"),
-                    None => line,
-                }
+                i18n.tr_now("map-report-feed", &args)
             }
             None => i18n.tr_now("map-report-feed-unlisted", &Args::new().str("feed", id.clone()).str("date", dates)),
         };
-        Block::Paragraph { text }
+        // the agency's own wording stands alone, so that it does not read as part of the licence's address
+        let credit = feed.and_then(|f| f.credit.clone());
+        std::iter::once(text).chain(credit).map(|text| Block::Paragraph { text })
     }));
     group
 }
 
-/// A feed's licence as the report says it: the name of a licence as it is written, else, for an agency's own terms and
-/// a licence with a limit, words of the report's language.
+/// A feed's licence as the report says it: words of the report's language for the agencies' own terms and the licence
+/// with a limit, else the licence as it is written, which is right for the name of a licence.
 fn licence_words(feed: &Feed, i18n: &I18n) -> String {
     let key = match feed.licence.as_str() {
-        name @ ("CC BY 4.0" | "ODbL 1.0") => return name.to_string(),
-        limited if limited.starts_with("CC BY 4.0") => "map-report-licence-non-commercial",
-        _ => "map-report-licence-own",
+        "CC BY 4.0, non-commercial use only" => "map-report-licence-non-commercial",
+        "RTC’s own licence" | "STL’s own terms" | "STO’s own terms" | "Transcollines’ own terms" => "map-report-licence-own",
+        name => return name.to_string(),
     };
     i18n.tr_now(key, &Args::new())
 }
@@ -736,6 +735,30 @@ mod tests {
             let first_rule = page.iter().find(|b| matches!(b, Block::Heading { level: 3, .. }));
             let has_text = page.iter().any(|b| matches!(b, Block::Paragraph { text } if text.contains("source-")));
             assert!(!has_text || first_rule.is_some(), "a page of sources does not say whose: {page:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod licence_tests {
+    use super::*;
+
+    #[test]
+    fn a_licence_nothing_here_words_is_printed_as_it_is_written() {
+        let mut feed = feeds().remove(0);
+        let i18n = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa);
+        for name in ["CC0 1.0", "CC BY 4.0, share alike"] {
+            feed.licence = name.to_string();
+            assert_eq!(licence_words(&feed, &i18n), name);
+        }
+    }
+
+    #[test]
+    fn a_french_report_words_every_listed_licence_that_is_not_a_name() {
+        let i18n = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa);
+        for feed in feeds() {
+            let printed = licence_words(&feed, &i18n);
+            assert!(printed != feed.licence || ["CC BY 4.0", "ODbL 1.0"].contains(&printed.as_str()), "{}: {printed}", feed.id);
         }
     }
 }

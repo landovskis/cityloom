@@ -1819,8 +1819,7 @@ mod report {
             bus_lanes(&vm, &storage, &[(first, &feed.id, "2026-12-21")]);
             let lines = feed_lines(&vm, "Données de transport en commun");
             assert!(
-                lines.len() == 1 && lines[0].contains(&format!("Licence\u{a0}: {french} https://"))
-                    || lines[0].contains(&format!("Licence\u{a0}: {french} http://")),
+                lines[0].contains(&format!("Licence\u{a0}: {french} https://")) || lines[0].contains(&format!("Licence\u{a0}: {french} http://")),
                 "{lines:?}"
             );
         }
@@ -1833,9 +1832,9 @@ mod report {
         let feed = crate::shared::place_facts::feeds().into_iter().find(|f| f.credit.is_some()).unwrap();
         bus_lanes(&vm, &storage, &[(first, &feed.id, "2026-12-21")]);
         let lines = feed_lines(&vm, "Données de transport en commun");
-        assert_eq!(lines.len(), 1, "{lines:?}");
         assert!(lines[0].starts_with(&format!("{}, horaire du 2026-12-21. Licence\u{a0}: ", feed.agency)), "{lines:?}");
-        assert!(lines[0].ends_with(feed.credit.as_deref().unwrap()), "{lines:?}");
+        assert!(lines[0].ends_with(&feed.licence_url), "nothing runs on from the address: {lines:?}");
+        assert_eq!(lines[1..], [feed.credit.clone().unwrap()]);
     }
 
     #[test]

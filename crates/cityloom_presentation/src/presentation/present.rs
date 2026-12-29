@@ -19,7 +19,7 @@ use crate::presentation::offline::Readiness;
 use crate::presentation::offline_vm::OfflineVm;
 use crate::presentation::store::PresentationStore;
 use crate::shared::area::Area;
-use crate::shared::claims::{Choice, Claim, DEFAULT_CHOSEN, shown as chosen_claims, with_meets};
+use crate::shared::claims::{Choice, Claim, shown as chosen_claims, with_meets};
 use crate::shared::i18n::{Args, I18n, Locale, detect};
 use crate::shared::ports::{MapEvent, Mapper, PIECES_MIN_ZOOM, Photo, Ports};
 use crate::shared::project_id::{FIRST, photo_key};
@@ -40,6 +40,8 @@ const FIGURE_H: f32 = 600.0;
 
 /// The room left round a street's box on its canvas, in pixels.
 pub const FRAME_PAD: f64 = 24.0;
+/// The most claims a slide lists: what `present.css` has room for, whatever a design's choice holds.
+const SLIDE_CLAIMS: usize = 3;
 
 /// One canvas of the page: the map on it, and its size in pixels.
 pub struct CanvasPort {
@@ -433,7 +435,7 @@ impl PresentVm {
         }
     }
 
-    /// The first `DEFAULT_CHOSEN` claims chosen for the design shown as After of the place that is up, in the
+    /// The first `SLIDE_CLAIMS` claims chosen for the design shown as After of the place that is up, in the
     /// advocate's order; none on another step, nor for a place that cannot be drawn. Tracked.
     pub fn claims(&self) -> Vec<Told> {
         let at = self.at();
@@ -453,7 +455,7 @@ impl PresentVm {
         };
         let told =
             |(claim, note): (Claim, String)| Told { text: self.say(&with_meets(&claim)), source: claim.source.as_ref().map(|source| self.say(source)), note };
-        chosen_claims(&offered, choice.as_ref()).chosen.into_iter().take(DEFAULT_CHOSEN).map(told).collect()
+        chosen_claims(&offered, choice.as_ref()).chosen.into_iter().take(SLIDE_CLAIMS).map(told).collect()
     }
 
     /// What the street's After offers against Before, and the claims chosen for that design. A transit claim is made

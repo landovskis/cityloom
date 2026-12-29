@@ -336,8 +336,11 @@ const ALLOWED: &[&str] = &[
 
 /// Literals that look like words and are not, each with the reason. Empty unless needed.
 const ALLOWED_LITERALS: &[(&str, &str)] = &[
-    ("CC BY 4.0", "the name of a licence, the same in every language"),
-    ("ODbL 1.0", "the name of a licence, the same in every language"),
+    ("CC BY 4.0, non-commercial use only", "a licence as the feed list writes it, matched and never shown"),
+    ("RTC’s own licence", "a licence as the feed list writes it, matched and never shown"),
+    ("STL’s own terms", "a licence as the feed list writes it, matched and never shown"),
+    ("STO’s own terms", "a licence as the feed list writes it, matched and never shown"),
+    ("Transcollines’ own terms", "a licence as the feed list writes it, matched and never shown"),
     ("the sync document serialises", "a panic message about the code, never shown"),
     ("the sync is given the root storage, not a project's", "a debug assertion about the code, never shown"),
     ("left: min(%, calc(100% - px)); width: max(%, px); top: px", "the style of a cell of the Green row, CSS"),

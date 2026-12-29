@@ -2786,3 +2786,29 @@ fn a_junction_step_tells_its_claims_with_the_transit_claim_s_source() {
     assert!(told[0].text.starts_with("Queue jump"), "{told:?}");
     assert_eq!((told[0].source.as_deref(), told[0].note.as_str()), (Some("STM, schedule of 2026-12-21"), "Ahead of the queue"));
 }
+
+#[test]
+fn a_junction_step_tells_the_claims_of_the_design_shown_as_after() {
+    let t = test_ports_full();
+    let (city, _, junction) = presented_city(&t);
+    let uid = city.junction_uid(&junction).unwrap();
+    let store = CityStore::sample(t.ports.storage.clone());
+    let mut design = store.open().junction_editor(uid, 0).unwrap();
+    let arms: Vec<u32> = design.current().arms.iter().map(|a| a.uid).collect();
+    assert!(arms.iter().any(|&arm| design.set_approach(arm, 2)), "a queue jump on some street");
+    store.change_junction_scenarios(uid, |s, base| s.create("Wider", base.clone())).unwrap();
+    let wider = store.open().junction_scenario_named(uid, "Wider").unwrap();
+    store.write_junction_scenario(uid, wider, design.snapshot()).unwrap();
+    let city = store.open();
+    let route = |from| ArmRoute { from, reference: "24".into(), feed: "f-a".into(), agency: "STM".into() };
+    let routes = design.current().arms.iter().filter_map(|a| city.street_key(a.edge)).map(route).collect();
+    let sources = vec![FeedDate { feed: "f-a".into(), version: "v1".into(), date: "2026-12-21".into() }];
+    let copy = TransitCopy { street: None, junction: Some(JunctionPlaceFacts { sources, routes }) };
+    // the queue jump is in the scenario only, so the baseline offers no such claim
+    let chosen = vec![Chosen { key: ClaimKey::of(ClaimKind::QueueJump), note: "In the scenario".into() }];
+    assert!(store.write_junction_claims(uid, Some(wider), Some(Choice { chosen, transit: Some(copy) })));
+    keep_presented(&t, &[&junction]);
+    let vm = present(&t, store.open());
+    vm.start();
+    assert_eq!(vm.claims().iter().map(|c| c.note.as_str()).collect::<Vec<_>>(), ["In the scenario"]);
+}

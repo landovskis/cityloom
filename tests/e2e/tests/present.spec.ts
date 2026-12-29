@@ -160,6 +160,9 @@ test("nothing moves by itself", async ({ page }) => {
   await page.waitForFunction(() => (window as any).cityloomMap.loaded());
   await page.waitForLoadState("networkidle");
 
+  // A capture makes the browser paint. The first one can come before a map's credit has been drawn, which is not the
+  // page changing, so it is thrown away
+  await page.screenshot();
   const first = await page.screenshot();
   // time passing is what is tested: no timer and no animation changes anything
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
@@ -167,4 +170,31 @@ test("nothing moves by itself", async ({ page }) => {
   const second = await page.screenshot();
 
   expect(second.equals(first), "the page changed by itself").toBe(true);
+});
+
+test("a slide full of long claims keeps its words off the buttons", async ({ page }) => {
+  await open(page);
+  await page.keyboard.press("PageDown");
+  await page.keyboard.press("PageDown");
+  await expect(page.locator(".present-claims li").first()).toBeVisible();
+
+  // More than any design says today: three claims of several lines, each with a source and the longest words an
+  // advocate may add (140 characters), and the longest line a step may hold (200)
+  await page.evaluate(() => {
+    const words = (length: number) => "Bus lane for routes 24, 80 and 535 on weekdays. ".repeat(12).slice(0, length);
+    const paragraph = (kind: string, length: number) => `<p class="${kind}">${words(length)}</p>`;
+    const claim = `<li>${paragraph("", 420)}${paragraph("present-source", 40)}${paragraph("present-note", 140)}</li>`;
+    document.querySelector(".present-claims")!.innerHTML = claim.repeat(3);
+    document.querySelector(".present-line")!.textContent = words(200);
+    const photo = `<img width="400" height="300" alt="" src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>">`;
+    document.querySelector(".present-photos")!.innerHTML = photo.repeat(3);
+  });
+
+  const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
+  const [claims, line, buttons] = await Promise.all([".present-claims", ".present-line", ".present-steps"].map(box));
+  expect(claims.y + claims.height, "the claims run into the line").toBeLessThanOrEqual(line.y + 1);
+  expect(line.y + line.height, "the line runs into the buttons").toBeLessThanOrEqual(buttons.y);
+  // the photos give up their room before any of the claims' words are cut off the list
+  const hidden = await page.locator(".present-claims").evaluate((list) => list.scrollHeight - list.clientHeight);
+  expect(hidden, "a claim is cut off the list").toBeLessThanOrEqual(1);
 });
