@@ -1,0 +1,20 @@
+[deploy]
+enabled = true
+
+[intake]
+enabled = true
+
+[plan]
+enabled = true
+
+[merge]
+enabled = true
+test_timeout_minutes = 180
+
+[implement]
+enabled = true
+pre_implement_timeout_min = 90
+
+[implement.sonar]
+project_key = "alandovskis_cityloom"
+pull_requests = false
