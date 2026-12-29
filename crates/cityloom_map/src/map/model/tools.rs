@@ -69,7 +69,7 @@ mod tests {
 
     #[test]
     fn what_is_taken_away_is_gone_and_the_rest_keeps_its_order() {
-        let tools = Tools::without(&["buses"], &["transit", "cycling"]);
+        let tools = Tools::without(&["buses"], &["transit", "cycling", "routes", "route-stops"]);
         assert_eq!(tools.goals, [Goal::ThroughTraffic, Goal::SchoolRoute]);
         assert_eq!(tools.checks, [Check::Access, Check::Crossings, Check::Lanes, Check::Walking]);
         assert!(tools.verdicts);

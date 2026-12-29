@@ -405,8 +405,8 @@
     },
     {
       "id": "map.network-checks",
-      "en": "The network checks find dead ends, missing crossings, broken cycling links and transit corridors across the area",
-      "fr-CA": "Les vérifications du réseau repèrent culs-de-sac, passages pour piétons manquants, liens cyclables rompus et axes de transport en commun dans la zone",
+      "en": "The network checks find dead ends, missing crossings, broken cycling links and transit corridors across the area, and each bus route's transit lanes and stops",
+      "fr-CA": "Les vérifications du réseau repèrent culs-de-sac, passages pour piétons manquants, liens cyclables rompus et axes de transport en commun dans la zone, et les voies réservées et les arrêts de chaque ligne d’autobus",
       "pages": ["map.html", "transit.html", "cycling.html"],
       "owner": "crates/cityloom_map/src/map",
       "code": [
@@ -416,7 +416,7 @@
         "crates/cityloom_map/src/map/view/network_view.rs",
         "crates/streets/cityloom_streetsmodel/src/corridor.rs"
       ],
-      "specs": ["network"]
+      "specs": ["network", "transit"]
     },
     {
       "id": "map.area-rules",

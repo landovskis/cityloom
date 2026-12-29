@@ -261,6 +261,37 @@ net-rule-crossings = Crossings
 net-rule-lanes = Lane counts
 net-rule-transit = Transit corridors
 net-rule-walking = Walking routes
+net-rule-routes = Transit lanes along routes
+net-routes-row = Route { $route } ({ $agency }): a transit lane along { $after } % (before: { $before } %) of { $length }
+net-routes-row-no-agency = Route { $route }: a transit lane along { $after } % (before: { $before } %) of { $length }
+net-routes-percent = { $n } %
+net-routes-partway = The transit lane of route { $route } stops partway along { $street }.
+net-routes-break = { $at }: route { $route } leaves the transit lane of { $street } and goes on along { $next } without one.
+net-more-routes = { $n ->
+    [one] 1 more route is not shown.
+   *[other] { $n } more routes are not shown.
+}
+net-rule-route-stops = Stops along routes
+net-stops-row = Route { $route } ({ $agency }): { $stops ->
+    [one] 1 stop
+   *[other] { $stops } stops
+}; without a shelter { $shelter } (before: { $shelterbefore }); boarding area unusable, short or narrow { $size } (before: { $sizebefore }); no CityLoom stop { $unmatched } (before: { $unmatchedbefore })
+net-stops-row-no-agency = Route { $route }: { $stops ->
+    [one] 1 stop
+   *[other] { $stops } stops
+}; without a shelter { $shelter } (before: { $shelterbefore }); boarding area unusable, short or narrow { $size } (before: { $sizebefore }); no CityLoom stop { $unmatched } (before: { $unmatchedbefore })
+net-stops-line = { $stop }: { $what }
+net-stops-matched = CityLoom stop { $name }
+net-stops-noname = with no name
+net-stops-unnamed = unnamed
+net-stops-none = no CityLoom stop
+net-stops-shelterless = no shelter
+net-stops-change = Before { $before }, After { $after }
+net-stops-unjudged = not known
+net-stops-unmatched = Route { $route } stops at { $stop } on { $street }, where there is no CityLoom stop.
+net-stops-no-shelter = Route { $route }: the stop { $stop } on { $street } has no shelter.
+net-stops-measure = Route { $route }, stop { $stop } on { $street }. { $what }
+net-stops-measure-standard = Route { $route }, stop { $stop } on { $street }. { $what } Standard: { $standard }.
 net-severity-problem = Problem
 net-severity-notice = Notice
 net-lanes = { $n ->
@@ -511,6 +542,17 @@ corridor-undo-failed = { $count ->
     [one] 1 street could not be written back; the others were restored.
    *[other] { $count } streets could not be written back; the others were restored.
 }
+map-report-routes-caption = Transit lanes along each route
+map-report-col-route = Route
+map-report-col-length = Length in the area
+map-report-col-lane-before = With a transit lane, Before
+map-report-col-lane-after = With a transit lane, After
+map-report-stops-caption = Stops along each route
+map-report-stops-of = Stops of route { $route }
+map-report-col-stops = Stops
+map-report-col-shelterless = Without a shelter
+map-report-col-size = Unusable, short or narrow
+map-report-col-unmatched = No CityLoom stop
 
 ## The Transit layer: the map's controls, legend and list, and a street's details
 map-transit-heading = Transit
