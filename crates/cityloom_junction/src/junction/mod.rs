@@ -29,11 +29,30 @@ use wasm_bindgen::prelude::*;
 use crate::shared::i18n::I18n;
 use crate::shared::said::Said;
 use crate::shell::ShellPorts;
-use cityloom_plugin::{Category, Page, Plugin, PluginKind};
+use cityloom_plugin::{Category, Page, Plugin, PluginKind, Words};
 
 /// The junction editor, as the composition root lists it.
-pub const PLUGIN: Plugin =
-    Plugin { id: "junction", kind: PluginKind::Travel(Category::Streets), words: RESOURCES, page: Some(Page { file: "intersection.html", map: None }) };
+pub struct JunctionPlugin;
+
+impl Plugin for JunctionPlugin {
+    fn id(&self) -> &'static str {
+        "junction"
+    }
+
+    fn kind(&self) -> PluginKind {
+        PluginKind::Travel(Category::Streets)
+    }
+
+    fn words(&self) -> Words {
+        RESOURCES
+    }
+
+    fn page(&self) -> Option<Page> {
+        Some(Page { file: "intersection.html", map: None })
+    }
+}
+
+pub const PLUGIN: JunctionPlugin = JunctionPlugin;
 
 /// One junction being edited. The page drives it through the components the
 /// module mounts; the script only starts it up and hands it what the shell

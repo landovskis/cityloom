@@ -31,7 +31,7 @@ mod tests;
 
 use std::rc::Rc;
 
-use cityloom_plugin::{Plugin, PluginKind};
+use cityloom_plugin::{Plugin, PluginKind, Words};
 use leptos::prelude::*;
 use wasm_bindgen::prelude::*;
 
@@ -43,7 +43,23 @@ use crate::shared::ports::Ports;
 pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
 
 /// Presentation mode, an output plugin: its words. Its page is the full screen plugin's.
-pub const PLUGIN: Plugin = Plugin { id: "presentation", kind: PluginKind::Output, words: RESOURCES, page: None };
+pub struct PresentationPlugin;
+
+impl Plugin for PresentationPlugin {
+    fn id(&self) -> &'static str {
+        "presentation"
+    }
+
+    fn kind(&self) -> PluginKind {
+        PluginKind::Output
+    }
+
+    fn words(&self) -> Words {
+        RESOURCES
+    }
+}
+
+pub const PLUGIN: PresentationPlugin = PresentationPlugin;
 
 /// Draws the presentation panel into `#presentation-slot` in the words of `i18n`, over the city `ports.storage` keeps.
 /// The panel draws nothing until its level is shown (`PanelVm::shown`). The page's entry point (`lib.rs`) puts it

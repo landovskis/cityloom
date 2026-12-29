@@ -56,7 +56,23 @@ pub const STANDARD: Shipped = Shipped {
 /// The standard's name, in both languages.
 pub const RESOURCES: Words = Words { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
 
-pub const PLUGIN: Plugin = Plugin { id: "standard_qc_mtl", kind: PluginKind::Standard, words: RESOURCES, page: None };
+pub struct StandardQcMtlPlugin;
+
+impl Plugin for StandardQcMtlPlugin {
+    fn id(&self) -> &'static str {
+        "standard_qc_mtl"
+    }
+
+    fn kind(&self) -> PluginKind {
+        PluginKind::Standard
+    }
+
+    fn words(&self) -> Words {
+        RESOURCES
+    }
+}
+
+pub const PLUGIN: StandardQcMtlPlugin = StandardQcMtlPlugin;
 
 #[cfg(test)]
 mod tests {

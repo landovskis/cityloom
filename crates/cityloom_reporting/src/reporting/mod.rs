@@ -1,7 +1,7 @@
 //! Reporting: the design review report of a map, built from what the map has worked out (`ReportInput`), written as a
 //! PDF and offered by the Share menu of the map pages. The core reaches it only through what `lib.rs` hands the shell.
 
-use cityloom_plugin::{Plugin, PluginKind};
+use cityloom_plugin::{Plugin, PluginKind, Words};
 
 #[cfg(test)]
 mod tests;
@@ -19,4 +19,20 @@ pub use cityloom_reporting_model::reporting::{report, review};
 pub use view::mount_report;
 pub use vm::{Inputs, ReportVm};
 
-pub const PLUGIN: Plugin = Plugin { id: "reporting", kind: PluginKind::Output, words: RESOURCES, page: None };
+pub struct ReportingPlugin;
+
+impl Plugin for ReportingPlugin {
+    fn id(&self) -> &'static str {
+        "reporting"
+    }
+
+    fn kind(&self) -> PluginKind {
+        PluginKind::Output
+    }
+
+    fn words(&self) -> Words {
+        RESOURCES
+    }
+}
+
+pub const PLUGIN: ReportingPlugin = ReportingPlugin;

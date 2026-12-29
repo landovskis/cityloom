@@ -6,9 +6,24 @@ use cityloom_plugin::{Category, MapTools, Page, Plugin, PluginKind, Words};
 pub const RESOURCES: Words = Words { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
 
 /// The cycling plugin, as the composition root lists it.
-pub const PLUGIN: Plugin = Plugin {
-    id: "cycling",
-    kind: PluginKind::Travel(Category::Cycling),
-    words: RESOURCES,
-    page: Some(Page { file: "cycling.html", map: Some(MapTools { goals: &[], checks: &["cycling"], title: "cycling-page-title" }) }),
-};
+pub struct CyclingPlugin;
+
+impl Plugin for CyclingPlugin {
+    fn id(&self) -> &'static str {
+        "cycling"
+    }
+
+    fn kind(&self) -> PluginKind {
+        PluginKind::Travel(Category::Cycling)
+    }
+
+    fn words(&self) -> Words {
+        RESOURCES
+    }
+
+    fn page(&self) -> Option<Page> {
+        Some(Page { file: "cycling.html", map: Some(MapTools { goals: &[], checks: &["cycling"], title: "cycling-page-title" }) })
+    }
+}
+
+pub const PLUGIN: CyclingPlugin = CyclingPlugin;

@@ -141,9 +141,10 @@ holds it to the report the map gives.
 
 ### Plugins
 
-A plugin is a feature the core is not to know by name. Each declares a `Plugin` (from `cityloom_plugin`: its id, kind,
-words and, where it has one, its page), and `cityloom_editor` lists them, at build time: the editor stays one WebAssembly
-module. A page is a file in `web/`; for a map page the declaration also names the goals and network checks it takes and
+A plugin is a feature the core is not to know by name. Each implements the `Plugin` trait of `cityloom_plugin` (its id
+and kind and, where it has them, its words and its page; without them a plugin says nothing and provides no page), and
+`cityloom_editor` registers each in a `PluginRegistry`, which keeps the order of registration and refuses a second plugin
+of an id. The list of plugins is fixed at build time: the editor stays one WebAssembly module. A page is a file in `web/`; for a map page the declaration also names the goals and network checks it takes and
 the message of its window title.
 
 There are four kinds:
