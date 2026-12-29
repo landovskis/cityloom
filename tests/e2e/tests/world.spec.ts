@@ -24,6 +24,27 @@ test(
   },
 );
 
+test("on the map the loader stays until the streets are drawn", { tag: "@smoke" }, async ({ page }) => {
+  // What the map had drawn at the moment the loader went.
+  await page.addInitScript(() => {
+    let shown = false;
+    new MutationObserver((_, observer) => {
+      const slot = document.getElementById("city-loading");
+      if (!slot) return;
+      if (slot.childElementCount) shown = true;
+      else if (shown) {
+        const map = (window as any).cityloomMap;
+        (window as any).drawnWhenGone = !!(map?.getSource("places") && map.loaded());
+        observer.disconnect();
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.goto("/map.html");
+  await expect(page.locator("#title-block")).toContainText("Plateau");
+  await expect(page.locator("#city-loading")).toBeEmpty();
+  expect(await page.evaluate(() => (window as any).drawnWhenGone)).toBe(true);
+});
+
 test("what is kept for the area is kept under its own keys", async ({ page }) => {
   await page.goto("/map.html");
   await expect(page.locator("#title-block")).toContainText("Plateau");

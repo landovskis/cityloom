@@ -741,6 +741,8 @@ pub enum MapEvent {
     Ready,
     /// The map could not start (no WebGL).
     Failed,
+    /// The map has drawn the places it was first given.
+    Drawn,
     /// The map was pressed at `at` (longitude, latitude). `hot` is the place there (`s-7`, `j-3`), `area` the
     /// restriction whose outline holds it, `vertex` the corner of the outline being drawn there: the page decides
     /// what the press means.
@@ -2299,6 +2301,7 @@ mod map_tests {
         let read = |s: &str| serde_json::from_str::<MapEvent>(s).unwrap();
         assert_eq!(read(r#"{"kind":"ready"}"#), MapEvent::Ready);
         assert_eq!(read(r#"{"kind":"failed"}"#), MapEvent::Failed);
+        assert_eq!(read(r#"{"kind":"drawn"}"#), MapEvent::Drawn);
         assert_eq!(
             read(r#"{"kind":"press","at":[1,2],"hot":"s-7","area":null,"vertex":null}"#),
             MapEvent::Press { at: [1.0, 2.0], hot: Some("s-7".into()), area: None, vertex: None }

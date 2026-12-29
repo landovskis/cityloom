@@ -168,6 +168,12 @@ pub fn MapView(vm: Rc<MapVm>) -> impl IntoView {
             });
             vm.with(|v| v.sync_places());
         });
+        // The page's loader, kept up since the roads were got, goes once the streets are drawn or there will be no map.
+        Effect::new(move |_| {
+            if !vm.with(|v| v.loading()) {
+                crate::place::end_loading();
+            }
+        });
         // The areas and the outline follow what is kept, the selection, a corner being dragged and the drawing.
         Effect::new(move |_| {
             vm.with(|v| {

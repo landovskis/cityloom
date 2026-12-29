@@ -152,6 +152,7 @@ export async function createMapCanvas(container, { interactive = true } = {}) {
     } else {
       map.addSource("places", { type: "geojson", data, promoteId: "hot" });
       for (const layer of JSON.parse(places.layers)) map.addLayer(layer);
+      map.once("idle", () => emit({ kind: "drawn" }));
     }
     if (!map.getSource("pieces")) showPieces();
     if (!map.getSource("calming")) showCalming();
