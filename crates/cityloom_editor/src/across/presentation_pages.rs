@@ -15,12 +15,13 @@ use crate::presentation::keys::Go;
 use crate::presentation::model::*;
 use crate::presentation::offline::{Readiness, files_to_keep};
 use crate::presentation::offline_view::OfflineControl;
-use crate::presentation::present::{CanvasPort, Drawing, FRAME_PAD, Picture, PresentVm, Seen, Surroundings};
+use crate::presentation::present::{CanvasPort, Drawing, FRAME_PAD, Picture, PresentVm, Surroundings};
 use crate::presentation::present_view::PresentView;
 use crate::presentation::step::{At, Figure, Figures, StepKind};
 use crate::presentation::store::{PRESENTATION_KEY, PresentationStore};
 use crate::presentation::view::PresentationView;
 use crate::presentation::vm::PanelVm;
+use crate::presentation_street::Seen;
 use crate::shared::area::Area;
 use crate::shared::i18n::{Args, I18n, Locale};
 use crate::shared::ports::{

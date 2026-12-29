@@ -33,8 +33,6 @@ pub mod present_view;
 mod present_view;
 pub mod records;
 pub mod step;
-pub mod step_junction;
-pub mod step_street;
 pub mod store;
 pub mod talk;
 #[cfg(any(test, feature = "testing"))]

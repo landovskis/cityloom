@@ -82,6 +82,8 @@ const SLICES: &[&str] = &[
     "map",
     "place",
     "presentation",
+    "presentation_junction",
+    "presentation_street",
     "project",
     "reporting",
     "restriction",
@@ -114,6 +116,8 @@ pub(crate) const ORDER: &[&str] = &[
     "account",
     "map",
     "presentation",
+    "presentation_junction",
+    "presentation_street",
     "reporting",
 ];
 
@@ -247,8 +251,9 @@ const ALLOWED: &[Entry] = &[
         uses: &["project::model"],
         why: "The account page is handed what travels with a design, for the archive panel it mounts.",
     },
-    Entry { by: &["presentation"], uses: &["junction::figure"], why: "A junction step shows the report's 2.5D figure." },
-    Entry { by: &["presentation"], uses: &["street::drawing"], why: "A street step shows the report's 2.5D figures where the browser can draw no map." },
+    Entry { by: &["presentation_junction"], uses: &["junction::figure"], why: "A junction step shows the report's 2.5D figure." },
+    Entry { by: &["presentation_street"], uses: &["street::drawing"], why: "A street step shows the report's 2.5D figures where the browser can draw no map." },
+    Entry { by: &["presentation_junction", "presentation_street"], uses: &["presentation::step"], why: "A step plugin implements the presentation's port." },
 ];
 
 /// The breaks of a layer's rules that are let pass, if any.

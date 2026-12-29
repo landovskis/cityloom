@@ -13,6 +13,8 @@ pub use cityloom_junction::junction;
 pub use cityloom_map::map;
 pub use cityloom_place::place;
 pub use cityloom_presentation::presentation;
+pub use cityloom_presentation_junction::presentation_junction;
+pub use cityloom_presentation_street::presentation_street;
 pub use cityloom_project::project;
 pub use cityloom_reporting::reporting;
 pub use cityloom_restriction::restriction;
@@ -897,10 +899,7 @@ fn presentation_document() -> project::model::Document {
 
 /// The kinds of place a presentation walks through, in the order a place's key is asked of them.
 fn step_kinds() -> presentation::step::StepKinds {
-    std::rc::Rc::new([
-        Box::new(presentation::step_street::StreetStep) as Box<dyn presentation::step::StepKind>,
-        Box::new(presentation::step_junction::JunctionStep),
-    ])
+    std::rc::Rc::new([Box::new(presentation_street::StreetStep) as Box<dyn presentation::step::StepKind>, Box::new(presentation_junction::JunctionStep)])
 }
 
 /// The map's drawing of the city, as the present page's maps.
@@ -922,7 +921,16 @@ impl presentation::present::PlanMap for Plan {
 }
 
 /// The plugins the editor is built with.
-const PLUGINS: &[Plugin] = &[street::PLUGIN, junction::PLUGIN, transit::PLUGIN, cycling::PLUGIN, reporting::PLUGIN, presentation::PLUGIN];
+const PLUGINS: &[Plugin] = &[
+    street::PLUGIN,
+    junction::PLUGIN,
+    transit::PLUGIN,
+    cycling::PLUGIN,
+    reporting::PLUGIN,
+    presentation::PLUGIN,
+    presentation_street::PLUGIN,
+    presentation_junction::PLUGIN,
+];
 
 /// The messages of every slice that is not a plugin: its `.ftl` files are registered here.
 const CORE_RESOURCES: &[shared::i18n::Resources] = &[
@@ -1023,7 +1031,9 @@ mod tests {
                 ("transit", of(Category::Transit)),
                 ("cycling", of(Category::Cycling)),
                 ("reporting", PluginKind::Output),
-                ("presentation", PluginKind::Output)
+                ("presentation", PluginKind::Output),
+                ("presentation_street", PluginKind::Extension("presentation")),
+                ("presentation_junction", PluginKind::Extension("presentation"))
             ]
         );
     }
@@ -1042,6 +1052,8 @@ mod tests {
                 ("cycling", Some("cycling.html"), Some(cycling)),
                 ("reporting", None, None),
                 ("presentation", Some("present.html"), None),
+                ("presentation_street", None, None),
+                ("presentation_junction", None, None),
             ]
         );
     }
@@ -1056,7 +1068,7 @@ mod tests {
     #[test]
     fn the_registry_holds_every_slice_s_words() {
         let folders = shared::testing::word_folders();
-        let all: Vec<_> = CORE_RESOURCES.iter().copied().chain(PLUGINS.iter().map(|p| p.words)).collect();
+        let all: Vec<_> = CORE_RESOURCES.iter().copied().chain(PLUGINS.iter().map(|p| p.words).filter(|words| !words.en.is_empty())).collect();
         for (folder, words) in &folders {
             let held = all.iter().filter(|r| r.en == words.en && r.fr == words.fr).count();
             assert_eq!(held, 1, "{} in RESOURCES", folder.display());

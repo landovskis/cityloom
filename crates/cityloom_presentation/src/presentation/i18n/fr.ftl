@@ -101,13 +101,6 @@ presentation-places-missing = Aucun des lieux de cette présentation ne peut êt
 presentation-previous = Précédent
 presentation-next = Suivant
 presentation-newer-unpresentable = Cette présentation vient d’une version plus récente de CityLoom : la présente version ne peut pas la présenter.
-presentation-map-alt = { $name }, en vue de dessus : { $pieces }.
-presentation-map-piece = { $kind } { $width }
-presentation-map-stretch = { $stretch } : { $pieces }
-presentation-map-list = { $first }, { $next }
-presentation-map-stretches = { $first }; { $next }
-presentation-map-raised = { $kind }
-presentation-map-same = Dessin identique à celui d’avant.
 
 # Si la présentation peut fonctionner sans réseau (le panneau de la carte et la première étape de la page de présentation).
 # $when : une date et une heure, comme les écrit la chronologie.

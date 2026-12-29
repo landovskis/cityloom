@@ -38,6 +38,8 @@ ORDER = [
     "account",
     "map",
     "presentation",
+    "presentation_junction",
+    "presentation_street",
     "reporting",
 ]
 
@@ -54,6 +56,8 @@ EDITOR_CRATES = [
     "cityloom_city",
     "cityloom_restriction",
     "cityloom_presentation",
+    "cityloom_presentation_junction",
+    "cityloom_presentation_street",
     "cityloom_timeline",
     "cityloom_place",
     "cityloom_transit",
@@ -97,10 +101,18 @@ DEPENDS = {
     },
     "presentation": {
         "city": "A step is a street or a junction of the city, named and drawn from it.",
-        "junction": "A junction step shows the junction's figure.",
         "project": "The presentation travels with a project's design: it implements `project`'s port for that.",
-        "street": "A street step shows the street's figures where no map can be drawn, and words its pieces.",
         "sync": "The presentation and its photos are records that sync: each is marked, and the sync reads them through `records`.",
+    },
+    "presentation_junction": {
+        "city": "A junction step finds its place and its scenarios in the city.",
+        "junction": "A junction step shows the junction's figures.",
+        "presentation": "It extends the presentation: a kind of its steps.",
+    },
+    "presentation_street": {
+        "city": "A street step finds its place and its scenarios in the city.",
+        "presentation": "It extends the presentation: a kind of its steps.",
+        "street": "A street step shows the street's figures where no map can be drawn, and words its pieces.",
     },
     "timeline": {
         "city": "A milestone is a snapshot of the city's edits, read from their store and restored to it.",
@@ -171,6 +183,8 @@ PLUGINS = {
     "cycling": "cycling",
     "junction": "streets",
     "presentation": "output",
+    "presentation_junction": "extension:presentation",
+    "presentation_street": "extension:presentation",
     "reporting": "output",
     "street": "streets",
     "transit": "transit",

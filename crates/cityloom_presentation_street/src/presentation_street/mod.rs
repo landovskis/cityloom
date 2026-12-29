@@ -1,5 +1,7 @@
 //! A street's step: two maps in plan, said piece by piece, and the report's 2.5D figures where no map can be drawn.
 
+use cityloom_plugin::{Plugin, PluginKind, Words};
+
 #[cfg(any(test, feature = "testing"))]
 pub use seen::Seen;
 #[cfg(not(any(test, feature = "testing")))]
@@ -78,6 +80,11 @@ mod seen {
         }
     }
 }
+
+/// What a street's maps are said to draw, in both languages.
+pub const RESOURCES: Words = Words { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
+
+pub const PLUGIN: Plugin = Plugin { id: "presentation_street", kind: PluginKind::Extension("presentation"), words: RESOURCES, page: None };
 
 pub struct StreetStep;
 

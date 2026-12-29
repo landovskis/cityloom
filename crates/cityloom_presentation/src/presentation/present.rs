@@ -16,8 +16,6 @@ use crate::presentation::offline::Readiness;
 use crate::presentation::offline_vm::OfflineVm;
 use crate::presentation::step::StepKinds;
 pub use crate::presentation::step::{Figures, Picture};
-#[cfg(any(test, feature = "testing"))]
-pub use crate::presentation::step_street::Seen;
 use crate::presentation::store::PresentationStore;
 use crate::presentation::talk::Talk;
 use crate::shared::area::Area;

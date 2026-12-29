@@ -60,6 +60,11 @@ pub struct Words {
     pub fr: &'static str,
 }
 
+impl Words {
+    /// Of a plugin that says nothing of its own.
+    pub const NONE: Words = Words { en: "", fr: "" };
+}
+
 /// The goals and network checks a map page takes, by their ids.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MapTools {

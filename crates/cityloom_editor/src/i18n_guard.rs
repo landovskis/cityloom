@@ -66,8 +66,8 @@ const MIGRATED: &[&str] = &[
     "presentation/photos.rs",
     "presentation/present.rs",
     "presentation/step.rs",
-    "presentation/step_junction.rs",
-    "presentation/step_street.rs",
+    "presentation_junction/mod.rs",
+    "presentation_street/mod.rs",
     "presentation/talk.rs",
     "presentation/present_view.rs",
     "presentation/text.rs",
@@ -1117,6 +1117,8 @@ const TRANSLATED: &[&str] = &[
     "transit",
     "cycling",
     "reporting",
+    "presentation_street",
+    "presentation_junction",
 ];
 
 /// The files of `slices` in `sources` that are in neither list. A slice that no editor crate has a file of is a panic.
