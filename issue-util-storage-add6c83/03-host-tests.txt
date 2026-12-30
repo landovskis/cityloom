@@ -1,0 +1,27 @@
+Commit add6c834b4857cc343ba99add84b955381c3bbef
+$ just test-host util/storage --test_output=errors
+Test summary from the isolated Bazel output directory:
+INFO: Build completed successfully, 2157 total actions
+//bazel:all_test_0                                              (cached) PASSED in 1.0s
+//bazel:all_test_1                                              (cached) PASSED in 0.7s
+//bazel:all_test_10                                             (cached) PASSED in 0.5s
+//bazel:all_test_2                                              (cached) PASSED in 0.6s
+//bazel:all_test_3                                              (cached) PASSED in 0.6s
+//bazel:all_test_4                                              (cached) PASSED in 0.9s
+//bazel:all_test_5                                              (cached) PASSED in 0.9s
+//bazel:all_test_6                                              (cached) PASSED in 0.8s
+//bazel:all_test_7                                              (cached) PASSED in 0.6s
+//bazel:all_test_8                                              (cached) PASSED in 0.8s
+//bazel:all_test_9                                              (cached) PASSED in 0.4s
+//crates/util/storage:area_db                                   (cached) PASSED in 4.3s
+//crates/util/storage:db                                        (cached) PASSED in 2.0s
+//crates/util/storage:no_plaintext                              (cached) PASSED in 1.7s
+//crates/util/storage:share_db                                  (cached) PASSED in 7.9s
+//crates/util/storage:store_unit                                (cached) PASSED in 0.6s
+//crates/util/storage:transit_db                                (cached) PASSED in 3.6s
+//crates/util/storage:transit_facts_db                          (cached) PASSED in 1.8s
+//crates/util/storage:transit_schedule_db                       (cached) PASSED in 4.4s
+//crates/util/storage:work_db                                   (cached) PASSED in 26.4s
+//crates/util/storage:model_unit                                         PASSED in 0.5s
+//crates/util/storage:unit                                               PASSED in 0.6s
+Executed 2 out of 22 tests: 22 tests pass.
