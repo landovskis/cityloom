@@ -31,7 +31,7 @@ pub use cityloom_standards::standards;
 pub use cityloom_street::street;
 pub use cityloom_sync::sync;
 
-use cityloom_plugin::{Category, Plugin, PluginKind};
+use cityloom_plugin::{Category, Plugin, PluginKind, PluginRegistry};
 use shared::{atlas, json, symbols};
 use wasm_bindgen::prelude::*;
 
@@ -334,7 +334,7 @@ pub fn mount_map(canvas: shared::platform::MapCanvas) -> Option<MapPage> {
     // One instance for the page: the shell switches it and the map's words follow.
     let i18n = i18n_browser(&ports);
     let shell = shell_ports(i18n.clone());
-    let (category, tools, rail) = map_page(&ports.page.path(), PLUGINS);
+    let (category, tools, rail) = map_page(&ports.page.path(), &plugins());
     // Before the map is drawn, so that it measures the rail, and before the shell binds, which rewrites its links. The
     // map a press carries from is there by the time there is a press.
     let drawn: std::rc::Rc<std::cell::OnceCell<shell::Leaving>> = std::rc::Rc::default();
@@ -370,23 +370,23 @@ fn mount_rail(items: Vec<shell::RailItem>, current: Category, i18n: std::rc::Rc<
 
 /// What the map page at `path` shows, and the rail on it: a map plugin's file shows what that plugin takes, and any
 /// other the map's own, which is what no plugin takes.
-pub(crate) fn map_page(path: &str, plugins: &[Plugin]) -> (Category, map::model::tools::Tools, Vec<shell::RailItem>) {
+pub(crate) fn map_page(path: &str, plugins: &PluginRegistry) -> (Category, map::model::tools::Tools, Vec<shell::RailItem>) {
     use map::model::tools::Tools;
     let rail = [Category::Streets, Category::Transit, Category::Cycling]
         .map(|category| {
-            let own = plugins.iter().filter(|p| p.kind == PluginKind::Travel(category)).filter_map(|p| p.page).find(|page| page.map.is_some());
+            let own = plugins.iter().filter(|p| p.kind() == PluginKind::Travel(category)).filter_map(|p| p.page()).find(|page| page.map.is_some());
             shell::RailItem { category, file: own.map_or("map.html", |page| page.file) }
         })
         .to_vec();
     let file = path.split(['?', '#']).next().and_then(|path| path.rsplit('/').next()).unwrap_or_default();
-    let own = plugins.iter().find(|p| p.page.is_some_and(|page| page.file == file)).and_then(|p| match (p.kind, p.page?.map) {
+    let own = plugins.iter().find(|p| p.page().is_some_and(|page| page.file == file)).and_then(|p| match (p.kind(), p.page()?.map) {
         (PluginKind::Travel(category), Some(map)) => Some((category, map)),
         _ => None,
     });
     if let Some((category, map)) = own {
         return (category, Tools::only(map.goals, map.checks, map.title), rail);
     }
-    let taken = || plugins.iter().filter(|p| matches!(p.kind, PluginKind::Travel(_))).filter_map(|p| p.page?.map);
+    let taken = || plugins.iter().filter(|p| matches!(p.kind(), PluginKind::Travel(_))).filter_map(|p| p.page()?.map);
     let goals: Vec<&str> = taken().flat_map(|map| map.goals).copied().collect();
     let checks: Vec<&str> = taken().flat_map(|map| map.checks).copied().collect();
     (Category::Streets, Tools::without(&goals, &checks), rail)
@@ -930,19 +930,24 @@ impl presentation_screen::present::PlanMap for Plan {
 }
 
 /// The plugins the editor is built with.
-const PLUGINS: &[Plugin] = &[
-    street::PLUGIN,
-    junction::PLUGIN,
-    transit::PLUGIN,
-    cycling::PLUGIN,
-    reporting::PLUGIN,
-    presentation::PLUGIN,
-    presentation_street::PLUGIN,
-    presentation_junction::PLUGIN,
-    presentation_screen::PLUGIN,
-    standard_qc_mtq::PLUGIN,
-    standard_qc_mtl::PLUGIN,
+const PLUGINS: &[&dyn Plugin] = &[
+    &street::PLUGIN,
+    &junction::PLUGIN,
+    &transit::PLUGIN,
+    &cycling::PLUGIN,
+    &reporting::PLUGIN,
+    &presentation::PLUGIN,
+    &presentation_street::PLUGIN,
+    &presentation_junction::PLUGIN,
+    &presentation_screen::PLUGIN,
+    &standard_qc_mtq::PLUGIN,
+    &standard_qc_mtl::PLUGIN,
 ];
+
+/// The registry of `PLUGINS`.
+fn plugins() -> PluginRegistry<'static> {
+    PluginRegistry::new(PLUGINS)
+}
 
 /// The messages of every slice that is not a plugin: its `.ftl` files are registered here.
 const CORE_RESOURCES: &[shared::i18n::Resources] = &[
@@ -962,12 +967,12 @@ const CORE_RESOURCES: &[shared::i18n::Resources] = &[
 
 /// The words of the app in `locale`.
 pub fn i18n_for(locale: shared::i18n::Locale) -> std::rc::Rc<shared::i18n::I18n> {
-    i18n_with(locale, PLUGINS)
+    i18n_with(locale, &plugins())
 }
 
 /// The words of the core and of `plugins`, in `locale`.
-fn i18n_with(locale: shared::i18n::Locale, plugins: &[Plugin]) -> std::rc::Rc<shared::i18n::I18n> {
-    let words: Vec<_> = CORE_RESOURCES.iter().copied().chain(plugins.iter().map(|p| p.words)).collect();
+fn i18n_with(locale: shared::i18n::Locale, plugins: &PluginRegistry) -> std::rc::Rc<shared::i18n::I18n> {
+    let words: Vec<_> = CORE_RESOURCES.iter().copied().chain(plugins.words()).collect();
     shared::i18n::I18n::new(locale, &words)
 }
 
@@ -976,6 +981,35 @@ pub fn i18n_browser(ports: &shared::ports::Ports) -> std::rc::Rc<shared::i18n::I
     let locale = shared::i18n::detect(ports);
     ports.page.set_lang(locale.tag());
     i18n_for(locale)
+}
+
+/// A plugin a test makes up.
+#[cfg(test)]
+#[derive(Clone, Copy)]
+pub(crate) struct StandIn {
+    pub id: &'static str,
+    pub kind: PluginKind,
+    pub words: shared::i18n::Resources,
+    pub page: Option<cityloom_plugin::Page>,
+}
+
+#[cfg(test)]
+impl Plugin for StandIn {
+    fn id(&self) -> &'static str {
+        self.id
+    }
+
+    fn kind(&self) -> PluginKind {
+        self.kind
+    }
+
+    fn words(&self) -> shared::i18n::Resources {
+        self.words
+    }
+
+    fn page(&self) -> Option<cityloom_plugin::Page> {
+        self.page
+    }
 }
 
 #[cfg(test)]
@@ -1013,8 +1047,9 @@ mod tests {
     fn a_plugin_of_another_category_is_heard_with_no_change_to_the_core() {
         let words = shared::i18n::Resources { en: "stand-in-hello = Hello\n", fr: "stand-in-hello = Bonjour\n" };
         let page = Some(Page { file: "stand-in.html", map: None });
-        let stand_in = Plugin { id: "stand-in", kind: PluginKind::Travel(Category::Transit), words, page };
-        let plugins: Vec<Plugin> = PLUGINS.iter().copied().chain([stand_in]).collect();
+        let stand_in = StandIn { id: "stand-in", kind: PluginKind::Travel(Category::Transit), words, page };
+        let mut plugins = plugins();
+        plugins.register(&stand_in);
         let said = |locale| i18n_with(locale, &plugins).tr_now("stand-in-hello", &shared::i18n::Args::new());
         assert_eq!((said(Locale::En), said(Locale::FrCa)), ("Hello".into(), "Bonjour".into()));
     }
@@ -1033,7 +1068,7 @@ mod tests {
 
     #[test]
     fn the_plugins_and_their_categories() {
-        let held: Vec<_> = PLUGINS.iter().map(|p| (p.id, p.kind)).collect();
+        let held: Vec<_> = plugins().iter().map(|p| (p.id(), p.kind())).collect();
         let of = PluginKind::Travel;
         assert_eq!(
             held,
@@ -1055,7 +1090,7 @@ mod tests {
 
     #[test]
     fn each_plugin_declares_its_page() {
-        let held: Vec<_> = PLUGINS.iter().map(|p| (p.id, p.page.map(|page| page.file), p.page.and_then(|page| page.map))).collect();
+        let held: Vec<_> = plugins().iter().map(|p| (p.id(), p.page().map(|page| page.file), p.page().and_then(|page| page.map))).collect();
         let transit = MapTools { goals: &["buses"], checks: &["transit", "routes", "route-stops"], title: "transit-page-title" };
         let cycling = MapTools { goals: &[], checks: &["cycling"], title: "cycling-page-title" };
         assert_eq!(
@@ -1078,22 +1113,21 @@ mod tests {
 
     #[test]
     fn every_standard_plugin_s_profile_is_registered_and_the_tests_stand_in_is_the_same() {
-        let plugins = PLUGINS.iter().filter(|p| p.kind == PluginKind::Standard).count();
+        let plugins = plugins().iter().filter(|p| p.kind() == PluginKind::Standard).count();
         assert_eq!(STANDARDS.len(), plugins);
         assert_eq!(STANDARDS[0], &standards::shipped::testing::QUEBEC, "standards::shipped::testing");
     }
 
+    /// The registry refuses a second plugin of an id, so making it is the check.
     #[test]
     fn no_two_plugins_share_an_id() {
-        let mut seen = std::collections::BTreeSet::new();
-        let twice: Vec<_> = PLUGINS.iter().map(|p| p.id).filter(|id| !seen.insert(*id)).collect();
-        assert_eq!(twice, Vec::<&str>::new(), "ids two plugins declare");
+        assert_eq!(plugins().iter().count(), PLUGINS.len());
     }
 
     #[test]
     fn the_registry_holds_every_slice_s_words() {
         let folders = shared::testing::word_folders();
-        let all: Vec<_> = CORE_RESOURCES.iter().copied().chain(PLUGINS.iter().map(|p| p.words).filter(|words| !words.en.is_empty())).collect();
+        let all: Vec<_> = CORE_RESOURCES.iter().copied().chain(plugins().words().filter(|words| !words.en.is_empty())).collect();
         for (folder, words) in &folders {
             let held = all.iter().filter(|r| r.en == words.en && r.fr == words.fr).count();
             assert_eq!(held, 1, "{} in RESOURCES", folder.display());

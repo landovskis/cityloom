@@ -1,14 +1,14 @@
 //! The map pages: Streets, Transit and Cycling. What each shows and where the rail leads (`map_page`), and that their
 //! files in web/ do not drift apart.
 
-use cityloom_plugin::{Category, MapTools, Page, Plugin, PluginKind};
+use cityloom_plugin::{Category, MapTools, Page, Plugin, PluginKind, PluginRegistry, Words};
 
 use crate::map::model::network::Check;
 use crate::map::model::tools::Tools;
 use crate::shared::goals::Goal;
 use crate::shared::i18n::{Args, Locale};
 use crate::shell::RailItem;
-use crate::{PLUGINS, map_page};
+use crate::{StandIn, map_page, plugins};
 
 const MAP: &str = include_str!("../../../../web/map.html");
 const TRANSIT: &str = include_str!("../../../../web/transit.html");
@@ -20,7 +20,7 @@ fn files(rail: &[RailItem]) -> Vec<(Category, &'static str)> {
 
 #[test]
 fn the_map_shows_what_no_plugin_s_page_takes_with_the_verdicts() {
-    let (category, tools, _) = map_page("/map.html?project=p1", PLUGINS);
+    let (category, tools, _) = map_page("/map.html?project=p1", &plugins());
     assert_eq!(category, Category::Streets);
     assert_eq!(tools.goals, [Goal::ThroughTraffic, Goal::SchoolRoute]);
     assert_eq!(tools.checks, [Check::Access, Check::Crossings, Check::Lanes, Check::Walking]);
@@ -30,9 +30,9 @@ fn the_map_shows_what_no_plugin_s_page_takes_with_the_verdicts() {
 
 #[test]
 fn the_transit_and_cycling_pages_show_their_plugin_s_tools_and_no_verdicts() {
-    let (category, tools, _) = map_page("/transit.html?project=p1&view=1", PLUGINS);
+    let (category, tools, _) = map_page("/transit.html?project=p1&view=1", &plugins());
     assert_eq!((category, tools), (Category::Transit, Tools::only(&["buses"], &["transit", "routes", "route-stops"], "transit-page-title")));
-    let (category, tools, _) = map_page("/cycling.html", PLUGINS);
+    let (category, tools, _) = map_page("/cycling.html", &plugins());
     assert_eq!(category, Category::Cycling);
     assert_eq!((tools.goals, tools.checks), (vec![], vec![Check::Cycling]));
     assert!(!tools.verdicts);
@@ -42,7 +42,7 @@ fn the_transit_and_cycling_pages_show_their_plugin_s_tools_and_no_verdicts() {
 #[test]
 fn the_rail_leads_to_each_category_s_page_on_every_map_page() {
     for path in ["/map.html", "/transit.html", "/cycling.html"] {
-        let (.., rail) = map_page(path, PLUGINS);
+        let (.., rail) = map_page(path, &plugins());
         assert_eq!(files(&rail), [(Category::Streets, "map.html"), (Category::Transit, "transit.html"), (Category::Cycling, "cycling.html")], "{path}");
     }
 }
@@ -50,9 +50,12 @@ fn the_rail_leads_to_each_category_s_page_on_every_map_page() {
 #[test]
 fn another_plugin_s_page_takes_its_tools_off_the_map_and_its_category_s_place_on_the_rail() {
     let page = Page { file: "stand-in.html", map: Some(MapTools { goals: &[], checks: &["walking"], title: "stand-in-title" }) };
-    let stand_in = Plugin { id: "stand-in", kind: PluginKind::Travel(Category::Cycling), page: Some(page), ..crate::cycling::PLUGIN };
-    let plugins: Vec<Plugin> = PLUGINS.iter().map(|p| if p.id == "cycling" { stand_in } else { *p }).collect();
-    let (_, tools, rail) = map_page("/map.html", &plugins);
+    let stand_in = StandIn { id: "stand-in", kind: PluginKind::Travel(Category::Cycling), words: Words::NONE, page: Some(page) };
+    let mut with_stand_in = PluginRegistry::default();
+    for plugin in plugins().iter() {
+        with_stand_in.register(if plugin.id() == "cycling" { &stand_in } else { plugin });
+    }
+    let (_, tools, rail) = map_page("/map.html", &with_stand_in);
     assert_eq!(tools.checks, [Check::Cycling, Check::Access, Check::Crossings, Check::Lanes]);
     assert_eq!(files(&rail)[2], (Category::Cycling, "stand-in.html"));
 }
@@ -60,13 +63,13 @@ fn another_plugin_s_page_takes_its_tools_off_the_map_and_its_category_s_place_on
 /// `Tools::only` leaves out an id it does not know, so a misspelled one would leave a page without its tool.
 #[test]
 fn every_goal_and_check_a_plugin_s_page_takes_is_one_the_map_has() {
-    for plugin in PLUGINS {
-        let Some(map) = plugin.page.and_then(|page| page.map) else { continue };
+    for plugin in plugins().iter() {
+        let Some(map) = plugin.page().and_then(|page| page.map) else { continue };
         for goal in map.goals {
-            assert!(Goal::from_id(goal).is_some(), "{}: no goal {goal}", plugin.id);
+            assert!(Goal::from_id(goal).is_some(), "{}: no goal {goal}", plugin.id());
         }
         for check in map.checks {
-            assert!(Check::ALL.iter().any(|c| c.id() == *check), "{}: no check {check}", plugin.id);
+            assert!(Check::ALL.iter().any(|c| c.id() == *check), "{}: no check {check}", plugin.id());
         }
     }
 }
@@ -74,9 +77,9 @@ fn every_goal_and_check_a_plugin_s_page_takes_is_one_the_map_has() {
 /// A page left out of `PROJECT_PAGES` would be linked without its project.
 #[test]
 fn every_plugin_s_page_opens_inside_a_project() {
-    for plugin in PLUGINS {
-        let Some(page) = plugin.page else { continue };
-        assert!(crate::shared::project_id::PROJECT_PAGES.contains(&page.file), "{}: {}", plugin.id, page.file);
+    for plugin in plugins().iter() {
+        let Some(page) = plugin.page() else { continue };
+        assert!(crate::shared::project_id::PROJECT_PAGES.contains(&page.file), "{}: {}", plugin.id(), page.file);
     }
 }
 
@@ -99,13 +102,13 @@ fn retitled(page: &str, key: &str, title: &str) -> String {
 #[test]
 fn the_category_pages_are_the_map_page_less_the_sections_they_lack() {
     let english = crate::shared::testing::i18n_for(Locale::En);
-    let renamed = |page: &str, plugin: Plugin| {
-        let key = plugin.page.and_then(|page| page.map).expect("a map page").title;
+    let renamed = |page: &str, plugin: &dyn Plugin| {
+        let key = plugin.page().and_then(|page| page.map).expect("a map page").title;
         retitled(page, key, &english.tr_now(key, &Args::new()))
     };
-    let transit = renamed(&without_section(MAP, "h-checks"), crate::transit::PLUGIN);
+    let transit = renamed(&without_section(MAP, "h-checks"), &crate::transit::PLUGIN);
     assert_eq!(TRANSIT, transit);
-    let cycling = renamed(&without_section(&without_section(MAP, "h-checks"), "h-goal"), crate::cycling::PLUGIN);
+    let cycling = renamed(&without_section(&without_section(MAP, "h-checks"), "h-goal"), &crate::cycling::PLUGIN);
     assert_eq!(CYCLING, cycling);
 }
 
@@ -140,11 +143,12 @@ fn the_rail_is_in_the_page_before_the_map_is_drawn() {
 #[test]
 fn an_output_plugin_with_a_map_page_is_not_on_the_rail_and_takes_no_tools() {
     let page = Page { file: "stand-in.html", map: Some(MapTools { goals: &["buses"], checks: &["walking"], title: "stand-in-title" }) };
-    let stand_in = Plugin { id: "stand-in", kind: PluginKind::Output, page: Some(page), ..crate::cycling::PLUGIN };
-    let plugins: Vec<Plugin> = PLUGINS.iter().copied().chain([stand_in]).collect();
-    let (_, plain, plain_rail) = map_page("/map.html", PLUGINS);
+    let stand_in = StandIn { id: "stand-in", kind: PluginKind::Output, words: Words::NONE, page: Some(page) };
+    let mut with_stand_in = plugins();
+    with_stand_in.register(&stand_in);
+    let (_, plain, plain_rail) = map_page("/map.html", &plugins());
     for path in ["/map.html", "/stand-in.html"] {
-        let (category, tools, rail) = map_page(path, &plugins);
+        let (category, tools, rail) = map_page(path, &with_stand_in);
         assert_eq!(category, Category::Streets, "{path}");
         assert_eq!(tools, plain, "{path}");
         assert_eq!(files(&rail), files(&plain_rail), "{path}");

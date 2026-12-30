@@ -150,9 +150,10 @@ navigateur (`bazel/slices.bzl` refuse la dépendance) et ne dépend de la caisse
 
 ### Modules d’extension
 
-Un module d’extension est une fonctionnalité que le noyau n’a pas à connaître par son nom. Chacun déclare un `Plugin`
+Un module d’extension est une fonctionnalité que le noyau n’a pas à connaître par son nom. Chacun implémente le trait `Plugin`
 (de `cityloom_plugin` : son identifiant, sa sorte, ses textes et, s’il en a une, sa page), et `cityloom_editor` les
-énumère, à la construction : l’éditeur reste un seul module WebAssembly. Une page est un fichier de `web/`; pour une page
+énumère, à la construction : l’éditeur reste un seul module WebAssembly. Il les lit au moyen d’un
+`PluginRegistry`, qui les garde dans l’ordre et refuse un deuxième module d’extension du même identifiant. Une page est un fichier de `web/`; pour une page
 de carte, la déclaration nomme aussi les objectifs et les vérifications du réseau qu’elle prend, ainsi que le message du
 titre de sa fenêtre.
 
