@@ -1,4 +1,4 @@
-load("//bazel:crate.bzl", "EDITOR_GUARD_INPUTS", "cityloom_library", "cityloom_unit_test")
+load("//bazel:crate.bzl", "EDITOR_GUARD_INPUTS", "cityloom_library", "cityloom_library_variant", "cityloom_unit_test")
 
 # The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
 _CRATES = [
@@ -10,39 +10,22 @@ _CRATES = [
 ]
 
 cityloom_library(
-    name = "lib",
     crate_name = "cityloom_presentation_screen",
-    hub = "crates",
     crates = _CRATES,
     deps = [
         "//crates/cityloom_city:lib",
         "//crates/cityloom_plugin:lib",
+        "//crates/editor/plugins/page:lib",
         "//crates/cityloom_presentation:lib",
-        "//crates/cityloom_report:lib",
+        "//crates/reporting/cityloom_report:lib",
         "//crates/cityloom_shared:lib",
-        "//crates/cityloom_sync:lib",
+        "//crates/sync/cityloom_sync:lib",
         "//crates/cityloom_ui:lib",
     ],
 )
 
-cityloom_library(
-    name = "web",
-    crate_name = "cityloom_presentation_screen",
-    hub = "crates_web",
-    crates = _CRATES,
-    deps = [
-        "//crates/cityloom_city:web",
-        "//crates/cityloom_plugin:web",
-        "//crates/cityloom_presentation:web",
-        "//crates/cityloom_report:web",
-        "//crates/cityloom_shared:web",
-        "//crates/cityloom_sync:web",
-        "//crates/cityloom_ui:web",
-    ],
-)
-
 # `lib` with the `testing` feature, for the tests of the crates that use it.
-cityloom_library(
+cityloom_library_variant(
     name = "testing",
     crate_features = ["testing"],
     crate_name = "cityloom_presentation_screen",
@@ -51,10 +34,11 @@ cityloom_library(
     deps = [
         "//crates/cityloom_city:testing",
         "//crates/cityloom_plugin:lib",
+        "//crates/editor/plugins/page:lib",
         "//crates/cityloom_presentation:testing",
-        "//crates/cityloom_report:lib",
+        "//crates/reporting/cityloom_report:lib",
         "//crates/cityloom_shared:testing",
-        "//crates/cityloom_sync:testing",
+        "//crates/sync/cityloom_sync:testing",
         "//crates/cityloom_ui:lib",
     ],
 )
@@ -63,7 +47,7 @@ cityloom_library(
 filegroup(
     name = "sources",
     srcs = glob(["src/**"]),
-    visibility = ["//crates/cityloom_editor:__pkg__"],
+    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
 )
 
 cityloom_unit_test(
@@ -83,6 +67,6 @@ cityloom_unit_test(
         "//crates/cityloom_city:lib": "//crates/cityloom_city:testing",
         "//crates/cityloom_presentation:lib": "//crates/cityloom_presentation:testing",
         "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",
-        "//crates/cityloom_sync:lib": "//crates/cityloom_sync:testing",
+        "//crates/sync/cityloom_sync:lib": "//crates/sync/cityloom_sync:testing",
     },
 )

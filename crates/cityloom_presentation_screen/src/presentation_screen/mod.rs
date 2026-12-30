@@ -38,7 +38,8 @@ mod tests;
 
 use std::rc::Rc;
 
-use cityloom_plugin::{Page, Plugin, PluginKind, Words};
+use cityloom_page_plugin::PagePlugin;
+use cityloom_plugin::{Plugin, PluginKind, Words};
 use leptos::prelude::*;
 use leptos::web_sys;
 use wasm_bindgen::prelude::*;
@@ -66,9 +67,11 @@ impl Plugin for PresentationScreenPlugin {
     fn words(&self) -> Words {
         RESOURCES
     }
+}
 
-    fn page(&self) -> Option<Page> {
-        Some(Page { file: "present.html", map: None })
+impl PagePlugin for PresentationScreenPlugin {
+    fn file(&self) -> &'static str {
+        "present.html"
     }
 }
 

@@ -1,0 +1,6 @@
+load("//bazel:crate.bzl", "cityloom_library")
+
+cityloom_library(
+    crate_name = "cityloom_page_plugin",
+    deps = ["//crates/cityloom_plugin:lib"],
+)

@@ -1,4 +1,4 @@
-load("//bazel:crate.bzl", "EDITOR_GUARD_INPUTS", "cityloom_library", "cityloom_unit_test")
+load("//bazel:crate.bzl", "EDITOR_GUARD_INPUTS", "cityloom_library", "cityloom_library_variant", "cityloom_unit_test")
 
 # The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
 _CRATES = [
@@ -9,33 +9,18 @@ _CRATES = [
 ]
 
 cityloom_library(
-    name = "lib",
     crate_name = "cityloom_shell",
-    hub = "crates",
     crates = _CRATES,
     deps = [
         "//crates/cityloom_plugin:lib",
         "//crates/cityloom_shared:lib",
-        "//crates/cityloom_sync:lib",
+        "//crates/sync/cityloom_sync:lib",
         "//crates/cityloom_ui:lib",
     ],
 )
 
-cityloom_library(
-    name = "web",
-    crate_name = "cityloom_shell",
-    hub = "crates_web",
-    crates = _CRATES,
-    deps = [
-        "//crates/cityloom_plugin:web",
-        "//crates/cityloom_shared:web",
-        "//crates/cityloom_sync:web",
-        "//crates/cityloom_ui:web",
-    ],
-)
-
 # `lib` with the `testing` feature, for the tests of the crates that use it.
-cityloom_library(
+cityloom_library_variant(
     name = "testing",
     crate_features = ["testing"],
     crate_name = "cityloom_shell",
@@ -44,7 +29,7 @@ cityloom_library(
     deps = [
         "//crates/cityloom_plugin:lib",
         "//crates/cityloom_shared:testing",
-        "//crates/cityloom_sync:testing",
+        "//crates/sync/cityloom_sync:testing",
         "//crates/cityloom_ui:lib",
     ],
 )
@@ -53,7 +38,7 @@ cityloom_library(
 filegroup(
     name = "sources",
     srcs = glob(["src/**"]),
-    visibility = ["//crates/cityloom_editor:__pkg__"],
+    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
 )
 
 cityloom_unit_test(
@@ -68,6 +53,6 @@ cityloom_unit_test(
     lib = ":lib",
     replaced = {
         "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",
-        "//crates/cityloom_sync:lib": "//crates/cityloom_sync:testing",
+        "//crates/sync/cityloom_sync:lib": "//crates/sync/cityloom_sync:testing",
     },
 )

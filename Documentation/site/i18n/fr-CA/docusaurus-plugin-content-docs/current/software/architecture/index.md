@@ -9,7 +9,7 @@ slug: /architecture
 Cette page est la vue d’ensemble de l’assemblage du code de CityLoom. La section Architecture de la barre latérale
 contiendra d’autres pages à côté d’elle. Un chemin qui commence par le dossier d’une tranche (`street/…`) est dans la
 caisse de cette tranche, `crates/cityloom_<tranche>/src/<tranche>/`; `shared/…` est dans
-`crates/cityloom_shared/src/shared/`; `lib.rs`, les gardes et `across/` sont dans `crates/cityloom_editor/src/`, sauf
+`crates/cityloom_shared/src/shared/`; `lib.rs`, les gardes et `across/` sont dans `crates/editor/cityloom_editor/src/`, sauf
 `shared/contrast.rs`, qui est dans `cityloom_shared_model`. Quand une tranche a une caisse de modèle (voir
 [Caisses de modèle](#caisses-de-modèle)), ses dossiers `model/`, `draw/` et `i18n/` sont dans
 `crates/cityloom_<tranche>_model/src/<tranche>/`.
@@ -52,7 +52,7 @@ code va dans la tranche qui possède la fonctionnalité.
 Une tranche peut utiliser le `model` d’une autre tranche, les modules ouverts à toute tranche (`city::store`,
 `city::projection`, `city::edits`, `restriction::store` et
 `sync::hub`) et `shared`. Elle n’utilise jamais le modèle de vue, les vues ni les textes d’une autre tranche, ni ses
-autres modules, sauf là où [`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/cityloom_editor/src/dependency_guard.rs) le permet (voir [Les gardes](../testing/levels.md#les-gardes)).
+autres modules, sauf là où [`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/cityloom_editor/src/dependency_guard.rs) le permet (voir [Les gardes](../testing/levels.md#les-gardes)).
 `shared` n’utilise aucune tranche. `lib.rs` est la racine de composition : il peut utiliser toute tranche, et une page
 faite de plusieurs tranches y est assemblée (voir [Pages et points d’entrée](#pages-et-points-dentrée)).
 
@@ -98,7 +98,7 @@ Trois choses tiennent les frontières :
 - [`bazel/slices.bzl`](https://github.com/alandovskis/cityloom/blob/main/bazel/slices.bzl) refuse une dépendance
   entre les caisses de deux tranches que sa table `DEPENDS` n’énumère pas, chacune avec sa raison, ou qui va à
   l’encontre de l’ordre. Le paquet d’une telle caisse ne se charge pas.
-- [`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/cityloom_editor/src/dependency_guard.rs)
+- [`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/cityloom_editor/src/dependency_guard.rs)
   tient ce qu’une tranche peut utiliser d’une tranche dont elle dépend, ainsi que les couches dans une tranche.
 
 Un test d’une caisse plus haute peut avoir besoin de ce qu’une tranche garde privé. Chaque tranche a donc une
@@ -151,11 +151,17 @@ navigateur (`bazel/slices.bzl` refuse la dépendance) et ne dépend de la caisse
 ### Modules d’extension
 
 Un module d’extension est une fonctionnalité que le noyau n’a pas à connaître par son nom. Chacun implémente le trait `Plugin`
-(de `cityloom_plugin` : son identifiant, sa sorte, ses textes et, s’il en a une, sa page), et `cityloom_editor` les
+(de `cityloom_plugin` : son identifiant, sa sorte et ses textes), et `cityloom_editor` les
 énumère, à la construction : l’éditeur reste un seul module WebAssembly. Il les lit au moyen d’un
-`PluginRegistry`, qui les garde dans l’ordre et refuse un deuxième module d’extension du même identifiant. Une page est un fichier de `web/`; pour une page
-de carte, la déclaration nomme aussi les objectifs et les vérifications du réseau qu’elle prend, ainsi que le message du
-titre de sa fenêtre.
+`PluginRegistry`, qui les garde dans l’ordre et refuse un deuxième module d’extension du même identifiant.
+
+Chaque type de module d’extension a son contrat dans sa propre bibliothèque, dans `crates/editor/plugins/`. Un module
+d’extension de page (`PagePlugin`, de `cityloom_page_plugin`) a une page : un fichier de `web/`. Un module d’extension de
+carte (`MapPlugin`, de `cityloom_map_plugin`) a une page de carte, et il nomme les objectifs et les vérifications du
+réseau qu’il prend, le message du titre de sa fenêtre et la présence de la section « Est-ce que ça fonctionne? ». Les
+deux sont indépendants : le module de la rue est les deux, avec sa page `street.html` et sa carte `map.html`.
+`cityloom_editor` énumère ceux qui mettent en œuvre chaque contrat à côté de ses modules d’extension : les pages de carte
+lisent les modules de carte, et seuls les tests lisent les modules de page.
 
 Il y a quatre sortes de modules :
 
@@ -203,7 +209,7 @@ un lecteur d’écran (`text.rs`), les machines à états du clavier (`keys.rs`)
 est construit pour la carte. `view/` contient les vues Leptos, le dessin SVG et les tests des composants
 (`view/tests.rs`).
 
-[`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/cityloom_editor/src/dependency_guard.rs) tient aussi les couches. Dans `street/`, `junction/` et `map/`, le modèle n’utilise ni le
+[`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/cityloom_editor/src/dependency_guard.rs) tient aussi les couches. Dans `street/`, `junction/` et `map/`, le modèle n’utilise ni le
 modèle de vue ni les vues de sa tranche, le modèle de vue n’utilise pas les vues, et aucun des deux ne prend la tranche
 entière. Dans toute tranche, le modèle (`model.rs`, `model/`) ne nomme ni Leptos ni les crates du navigateur
 (`web_sys`, `js_sys`, `gloo`, `wasm_bindgen` et leurs familles). Le modèle de vue (`vm.rs`, `vm/`) ne nomme ni les
@@ -338,6 +344,8 @@ flowchart LR
     slices["les 17 caisses des tranches"]
     shared[cityloom_shared]
     plugin[cityloom_plugin]
+    pageplugin[cityloom_page_plugin]
+    mapplugin[cityloom_map_plugin]
     i18n[cityloom_i18n]
     pdf[cityloom_report_pdf]
   end
@@ -364,6 +372,12 @@ flowchart LR
   shared --> plugin
   shared --> i18n
   i18n --> plugin
+  editor --> mapplugin
+  editor --> pageplugin
+  slices --> mapplugin
+  slices --> pageplugin
+  mapplugin --> plugin
+  pageplugin --> plugin
   shared --> model
   shared --> report
 

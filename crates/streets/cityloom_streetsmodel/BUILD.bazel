@@ -1,5 +1,5 @@
 load("@aspect_rules_js//js:defs.bzl", "js_library")
-load("//bazel:crate.bzl", "cityloom_integration_tests", "cityloom_library", "cityloom_unit_test")
+load("//bazel:crate.bzl", "cityloom_integration_tests", "cityloom_library", "cityloom_library_variant", "cityloom_unit_test")
 
 # A browser spec reads the importer's version.
 js_library(
@@ -16,20 +16,11 @@ _DEV_CRATES = [
 ]
 
 cityloom_library(
-    name = "lib",
     crate_name = "cityloom_streetsmodel",
-    hub = "crates",
     crates = _CRATES,
 )
 
-cityloom_library(
-    name = "web",
-    crate_name = "cityloom_streetsmodel",
-    hub = "crates_web",
-    crates = _CRATES,
-)
-
-cityloom_library(
+cityloom_library_variant(
     name = "server",
     crate_name = "cityloom_streetsmodel",
     hub = "crates_server",

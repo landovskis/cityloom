@@ -1,4 +1,4 @@
-load("//bazel:crate.bzl", "EDITOR_GUARD_INPUTS", "cityloom_library", "cityloom_unit_test")
+load("//bazel:crate.bzl", "EDITOR_GUARD_INPUTS", "cityloom_library", "cityloom_library_variant", "cityloom_unit_test")
 
 # The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
 _CRATES = [
@@ -7,40 +7,27 @@ _CRATES = [
 ]
 
 cityloom_library(
-    name = "lib",
     crate_name = "cityloom_standards_model",
-    hub = "crates",
     crates = _CRATES,
     deps = [
         "//crates/cityloom_shared_model:lib",
-        "//crates/cityloom_sync_model:lib",
+        "//crates/sync/cityloom_sync_model:lib",
     ],
 )
 
-cityloom_library(
-    name = "web",
-    crate_name = "cityloom_standards_model",
-    hub = "crates_web",
-    crates = _CRATES,
-    deps = [
-        "//crates/cityloom_shared_model:web",
-        "//crates/cityloom_sync_model:web",
-    ],
-)
-
-cityloom_library(
+cityloom_library_variant(
     name = "server",
     crate_name = "cityloom_standards_model",
     hub = "crates_server",
     crates = _CRATES,
     deps = [
         "//crates/cityloom_shared_model:server",
-        "//crates/cityloom_sync_model:server",
+        "//crates/sync/cityloom_sync_model:server",
     ],
 )
 
 # `lib` with the `testing` feature, for the tests of the crates that use it.
-cityloom_library(
+cityloom_library_variant(
     name = "testing",
     crate_features = ["testing"],
     crate_name = "cityloom_standards_model",
@@ -48,7 +35,7 @@ cityloom_library(
     crates = _CRATES,
     deps = [
         "//crates/cityloom_shared_model:testing",
-        "//crates/cityloom_sync_model:testing",
+        "//crates/sync/cityloom_sync_model:testing",
     ],
 )
 
@@ -56,7 +43,7 @@ cityloom_library(
 filegroup(
     name = "sources",
     srcs = glob(["src/**"]),
-    visibility = ["//crates/cityloom_editor:__pkg__"],
+    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
 )
 
 cityloom_unit_test(
@@ -66,6 +53,6 @@ cityloom_unit_test(
     lib = ":lib",
     replaced = {
         "//crates/cityloom_shared_model:lib": "//crates/cityloom_shared_model:testing",
-        "//crates/cityloom_sync_model:lib": "//crates/cityloom_sync_model:testing",
+        "//crates/sync/cityloom_sync_model:lib": "//crates/sync/cityloom_sync_model:testing",
     },
 )

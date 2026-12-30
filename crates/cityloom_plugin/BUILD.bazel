@@ -1,18 +1,10 @@
-load("//bazel:crate.bzl", "cityloom_library", "cityloom_unit_test")
+load("//bazel:crate.bzl", "cityloom_library", "cityloom_library_variant", "cityloom_unit_test")
 
 cityloom_library(
-    name = "lib",
     crate_name = "cityloom_plugin",
-    hub = "crates",
 )
 
-cityloom_library(
-    name = "web",
-    crate_name = "cityloom_plugin",
-    hub = "crates_web",
-)
-
-cityloom_library(
+cityloom_library_variant(
     name = "server",
     crate_name = "cityloom_plugin",
     hub = "crates_server",

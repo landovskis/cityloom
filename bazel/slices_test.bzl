@@ -37,7 +37,7 @@ def _unlisted_impl(ctx):
     # Crates of no slice, the crate's own targets and third-party crates are any crate's to use.
     asserts.equals(env, [], _of("place", [
         "//crates/streets/cityloom_streetsmodel:lib",
-        "//crates/cityloom_report_pdf:lib",
+        "//crates/reporting/formats/pdf:lib",
         ":lib",
         "lib",
         "@crates//:serde",
@@ -141,7 +141,7 @@ def _shared_impl(ctx):
     asserts.equals(env, [], _of("sync", [
         _lib("shared"),
         "//crates/streets/cityloom_streetsmodel:lib",
-        "//crates/cityloom_report_pdf:lib",
+        "//crates/reporting/formats/pdf:lib",
     ]))
     for on in ["sync", "editor"]:
         asserts.equals(
@@ -176,7 +176,7 @@ def _outsider_impl(ctx):
 
     # For its tests it may.
     asserts.equals(env, [], editor_faults("model", [], [_lib("editor")]))
-    asserts.equals(env, [], editor_faults("model", ["//crates/cityloom_report:lib"], []))
+    asserts.equals(env, [], editor_faults("model", ["//crates/reporting/cityloom_report:lib"], []))
     return unittest.end(env)
 
 def _testing_impl(ctx):

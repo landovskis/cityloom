@@ -4,6 +4,7 @@ load(
     "cityloom_binary",
     "cityloom_integration_tests",
     "cityloom_library",
+    "cityloom_library_variant",
     "cityloom_main_test",
     "cityloom_unit_test",
 )
@@ -48,10 +49,8 @@ _DEV_CRATES = [
 
 # With the fake sign-in provider, for tests. `jsonwebtoken` is what the feature turns on: only the hub `crates` has it.
 cityloom_library(
-    name = "lib",
     crate_features = ["test-provider"],
     crate_name = "cityloom_api",
-    hub = "crates",
     crates = _CRATES + ["jsonwebtoken"],
     proc_macro_crates = _PROC_MACRO_CRATES,
     deps = [
@@ -61,10 +60,11 @@ cityloom_library(
         "//crates/transit/cityloom_transitmodel:lib",
         "//crates/transit/cityloom_transitmodel_builder:lib",
     ],
+    web = False,
 )
 
 # The one that is deployed: no fake provider.
-cityloom_library(
+cityloom_library_variant(
     name = "server",
     crate_name = "cityloom_api",
     hub = "crates_server",
@@ -84,7 +84,7 @@ filegroup(
     name = "places_list",
     srcs = ["tests/data/places/places.json"],
     visibility = [
-        "//crates/cityloom_editor:__pkg__",
+        "//crates/editor/cityloom_editor:__pkg__",
         "//crates/cityloom_place:__pkg__",
     ],
 )

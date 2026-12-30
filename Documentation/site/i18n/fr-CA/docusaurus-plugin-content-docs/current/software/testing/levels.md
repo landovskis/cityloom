@@ -114,8 +114,8 @@ aucune tâche de CI ne fait la comparaison.
 
 ## Tests du rapport et du PDF
 
-- `cityloom_report` a ses tests dans le code, dans `crates/cityloom_report/src/lib.rs`.
-- `crates/cityloom_report_pdf/tests/pdf.rs` écrit des PDF avec `write_pdf` et les relit avec lopdf.
+- `cityloom_report` a ses tests dans le code, dans `crates/reporting/cityloom_report/src/lib.rs`.
+- `crates/reporting/formats/pdf/tests/pdf.rs` écrit des PDF avec `write_pdf` et les relit avec lopdf.
 - Les tests de l’éditeur écrivent le rapport par l’écrivain de PDF : `cityloom_report_pdf` est l’une des dépendances
   de développement de l’éditeur, et reste donc hors de la construction de l’éditeur lui-même. `scripts/build.sh` échoue
   si le JavaScript de l’éditeur exporte `report_pdf`.
@@ -167,7 +167,7 @@ Les gardes sont des tests sur le code lui-même. Ils s’exécutent avec les tes
 - **`figures_guard.rs`** échoue quand un chiffre noté comme vérifié auprès de son document (`shared::sources::FIGURES`) a
   une autre valeur dans CityLoom, et sur un chiffre du tableau auquel aucune tranche ne donne de valeur.
 - **`layout_guard.rs`** garde les fichiers de `street/`, `junction/` et `map/` dans `model/`, `vm/` et `view/` : leur
-  racine ne contient que `mod.rs`, `CLAUDE.md` et `i18n/`. Elle ne laisse aussi à `cityloom_editor/src/` aucun dossier
+  racine ne contient que `mod.rs`, `CLAUDE.md` et `i18n/`. Elle ne laisse aussi à `editor/cityloom_editor/src/` aucun dossier
   sauf `across/`.
 - **`ui_guard.rs`** échoue quand une tranche dessine elle-même un groupe de boutons radio, des boutons plus et moins ou une
   section des détails avec son titre au lieu d’utiliser ceux de `cityloom_ui`, ou une question, des onglets ou un

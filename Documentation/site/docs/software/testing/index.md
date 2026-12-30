@@ -16,7 +16,7 @@ the [Test inventory](test-inventory.md), and how the tests of each feature sprea
 [Coverage matrix](coverage-matrix.md). On this page, in [Levels of tests](levels.md) and in
 [Quality attributes](quality-attributes.md), the paths of the editor's files are given by slice. A path that starts with
 a slice's folder (`street/…`) is in that slice's crate, `crates/cityloom_<slice>/src/<slice>/`; `shared/…` is in
-`crates/cityloom_shared/src/shared/`; `lib.rs`, the guards and `across/` are in `crates/cityloom_editor/src/`, except
+`crates/cityloom_shared/src/shared/`; `lib.rs`, the guards and `across/` are in `crates/editor/cityloom_editor/src/`, except
 `shared/contrast.rs`, which is in `cityloom_shared_model`.
 
 ## The levels at a glance
@@ -62,7 +62,7 @@ crate's tests without it, for every crate but `cityloom_api`, `cityloom_store` a
 | wasm32 build check                                         | The code only the browser build compiles still compiles                                                                                                    | The editor, the report's PDF writer and the cycling and transit models                                                                                                         | `just test-wasm`                                                                                          | The `wasm32-unknown-unknown` target |
 | Server tests                                               | The server's routes, its database and its sealing                                                                                                          | `crates/cityloom_{api,store,worker}/tests/`                                                                                                                                    | `just test-host`                                                                                          | `DATABASE_URL`                      |
 | `cityloom_streetmodel_builder` and `cityloom_streetsmodel` | The importer, the tiles, the archive and the pipeline's commands                                                                                           | `crates/streets/cityloom_streetmodel_builder/tests/`, `crates/streets/cityloom_streetsmodel/src/`                                                                              | `bazel test //crates/streets/cityloom_streetmodel_builder/... //crates/streets/cityloom_streetsmodel/...` | Nothing                             |
-| Report and PDF tests                                       | The design review and the PDF written from it                                                                                                              | `crates/cityloom_report/src/lib.rs`, `crates/cityloom_report_pdf/tests/pdf.rs`                                                                                                 | `bazel test //crates/cityloom_report/... //crates/cityloom_report_pdf/...`                                | Nothing                             |
+| Report and PDF tests                                       | The design review and the PDF written from it                                                                                                              | `crates/reporting/cityloom_report/src/lib.rs`, `crates/reporting/formats/pdf/tests/pdf.rs`                                                                                     | `bazel test //crates/reporting/cityloom_report/... //crates/reporting/formats/pdf/...`                    | Nothing                             |
 | Browser tests, UI tier                                     | One page in a real browser, the network stubbed                                                                                                            | `tests/e2e/tests/`, `tests/e2e/tiers.json` (`ui`)                                                                                                                              | `just e2e-ui`                                                                                             | The built wasm and server, Chromium |
 | Browser tests, integration tier                            | The pages against the real server and a database                                                                                                           | `tests/e2e/tests/`, `tests/e2e/tiers.json` (`integration`)                                                                                                                     | `just e2e-integration`                                                                                    | The same, and `DATABASE_URL`        |
 | Browser tests, E2E tier                                    | The path from the packed archive to the page, and the real server's delivery                                                                               | `tests/e2e/tests/`, `tests/e2e/tiers.json` (`e2e`, `archive_also`)                                                                                                             | `just e2e-archive`                                                                                        | The same, and the packed archive    |
@@ -70,14 +70,14 @@ crate's tests without it, for every crate but `cityloom_api`, `cityloom_store` a
 
 ## Testing one feature crate
 
-Each slice is a crate, `cityloom_<slice>`, and its tests run alone: `bazel test //crates/cityloom_street/...`, or one
-module of its unit tests with `bazel test //crates/cityloom_street:unit --test_arg=street::vm`. Before a commit, run the
+Each slice is a crate, `cityloom_<slice>`, and its tests run alone: `bazel test //crates/streets/cityloom_street/...`, or one
+module of its unit tests with `bazel test //crates/streets/cityloom_street:unit --test_arg=street::vm`. Before a commit, run the
 whole crate with `just test-host cityloom_street`, which needs `DATABASE_URL`.
 
 A crate cannot use a slice above it in [the order](../architecture/index.md#crates), and a unit test cannot use a crate
 that depends on the crate under test: the test compiles that crate's sources afresh, so the other crate would bring a
 second copy of it. So a test of a lower slice that needs a later one, or what `lib.rs` puts together, is in
-`crates/cityloom_editor/src/across/`, and `bazel test //crates/cityloom_editor/...` runs it, with the guards. It reaches
+`crates/editor/cityloom_editor/src/across/`, and `bazel test //crates/editor/cityloom_editor/...` runs it, with the guards. It reaches
 a slice's private `vm` and `view` through the slice's `testing` library, which only tests and other `testing` libraries
 may depend on. Presubmit tests only the crates a change touches ([When tests run](when-tests-run.md)), so a change
 to a slice alone runs `cityloom_editor`'s tests only after the merge.

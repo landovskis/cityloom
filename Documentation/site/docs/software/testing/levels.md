@@ -103,8 +103,8 @@ builder's, but no CI job makes the comparison.
 
 ## Report and PDF tests
 
-- `cityloom_report` has its tests inline, in `crates/cityloom_report/src/lib.rs`.
-- `crates/cityloom_report_pdf/tests/pdf.rs` writes PDFs with `write_pdf` and reads them back with lopdf.
+- `cityloom_report` has its tests inline, in `crates/reporting/cityloom_report/src/lib.rs`.
+- `crates/reporting/formats/pdf/tests/pdf.rs` writes PDFs with `write_pdf` and reads them back with lopdf.
 - The editor's tests write the report through the PDF writer: `cityloom_report_pdf` is one of the editor's
   dev-dependencies, so it stays out of the editor's own build. `scripts/build.sh` fails if the editor's JavaScript
   exports `report_pdf`.
@@ -148,7 +148,7 @@ The guards are tests about the code itself. They run with the host tests.
 - **`figures_guard.rs`** fails when a figure recorded as verified against its document (`shared::sources::FIGURES`) has
   another value in CityLoom, and on a figure of the table that no slice gives a value for.
 - **`layout_guard.rs`** keeps the files of `street/`, `junction/` and `map/` in `model/`, `vm/` and `view/`: their
-  roots hold only `mod.rs`, `CLAUDE.md` and `i18n/`. It also lets `cityloom_editor/src/` hold no folder but `across/`.
+  roots hold only `mod.rs`, `CLAUDE.md` and `i18n/`. It also lets `editor/cityloom_editor/src/` hold no folder but `across/`.
 - **`ui_guard.rs`** fails when a slice draws its own radio group, stepper or headed section of the details instead of
   `cityloom_ui`'s, or its own question, tabs or scrolling table instead of the design system's.
 - **`atlas_contract.rs`** holds the Atlas table (`shared::atlas::MEASURES`) as a contract: every measure it lists is

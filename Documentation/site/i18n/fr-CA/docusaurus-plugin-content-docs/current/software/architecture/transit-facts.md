@@ -123,7 +123,7 @@ dans le corps de la requête et n’est jamais journalisée.
 ## Comment la page les rattache
 
 Les pages de la carte, de rue et de jonction font leur demande une fois leurs routes prêtes
-(`cityloom_editor/src/lib.rs`, `transit_facts`). Pour
+(`editor/cityloom_editor/src/lib.rs`, `transit_facts`). Pour
 une zone sans date, elles demandent toutes les tuiles situées à 500 m ou moins de la zone, soit la marge des tuiles : une
 route appartient à la tuile qui contient son milieu, qui, pour une route entrant dans la zone, peut se trouver au-delà de
 la limite d’une tuile. La
@@ -148,7 +148,7 @@ quand rien n’est conservé et que le serveur n’a pas de renseignements ou n�
 
 La couche **Transport en commun** de la carte (`cityloom_map/src/map/vm/transit.rs`) dessine les rues selon le nombre
 d’autobus par heure. La carte n’utilise pas la tranche du transport en commun : elle déclare un port, `MapTransit`, que
-`cityloom_editor/src/lib.rs` réalise à partir de `TransitVm`. Les renseignements lui sont remis après coup, et la couche
+`editor/cityloom_editor/src/lib.rs` réalise à partir de `TransitVm`. Les renseignements lui sont remis après coup, et la couche
 apparaît à leur arrivée. Elle est la même sur les trois pages de carte, Rues (`map.html`), Transport collectif
 (`transit.html`) et Vélo (`cycling.html`) : la case et la plage passent de l’une à l’autre.
 
@@ -181,7 +181,7 @@ apparaît à leur arrivée. Elle est la même sur les trois pages de carte, Rues
 ## Comment les éditeurs les montrent
 
 Ni la tranche de la rue ni celle de la jonction n’utilisent la tranche du transport en commun : chacune déclare un port,
-`StreetTransitSource` et `JunctionTransitSource`, que `cityloom_editor/src/lib.rs` réalise à partir du `TransitVm` de la
+`StreetTransitSource` et `JunctionTransitSource`, que `editor/cityloom_editor/src/lib.rs` réalise à partir du `TransitVm` de la
 page. Rien n’est dessiné tant qu’il n’y a pas de renseignements. Les deux pages nomment la société de transport et le
 jour où chaque flux a été récupéré; la page de rue les indique aussi à chaque temps de parcours quand un sens en a plus
 d’un, et à chaque arrêt quand il y a plus d’un flux. Un trajet que seul OpenStreetMap connaît n’a ni fréquence ni temps de parcours.

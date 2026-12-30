@@ -62,8 +62,8 @@ site(
     name = "site",
     maplibre = "//:node_modules/maplibre-gl/dir",
     modules = [
-        "//crates/cityloom_editor:bindgen",
-        "//crates/cityloom_report_pdf:bindgen",
+        "//crates/editor/cityloom_editor:bindgen",
+        "//crates/reporting/formats/pdf:bindgen",
     ],
     pages = [":web_pages"],
     tags = ["manual"],

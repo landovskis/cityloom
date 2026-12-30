@@ -3,6 +3,7 @@ load(
     "cityloom_binary",
     "cityloom_integration_tests",
     "cityloom_library",
+    "cityloom_library_variant",
     "cityloom_unit_test",
 )
 
@@ -42,16 +43,15 @@ _DEPS = [
 ]
 
 cityloom_library(
-    name = "lib",
     crate_name = "cityloom_worker",
-    hub = "crates",
     crates = _CRATES,
     proc_macro_crates = _PROC_MACRO_CRATES,
     deps = [dep + ":lib" for dep in _DEPS],
+    web = False,
 )
 
 # What the deployed program is built from.
-cityloom_library(
+cityloom_library_variant(
     name = "server",
     crate_name = "cityloom_worker",
     hub = "crates_server",

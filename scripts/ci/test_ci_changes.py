@@ -53,8 +53,8 @@ class Selections(unittest.TestCase):
 
     def test_the_editor_s_guards_are_not_deploy_inputs(self) -> None:
         for name in ["ui_guard.rs", "guard_sources.rs"]:
-            self.assertFalse(ci_changes.served(f"crates/cityloom_editor/src/{name}"), name)
-        self.assertTrue(ci_changes.served("crates/cityloom_editor/src/lib.rs"))
+            self.assertFalse(ci_changes.served(f"crates/editor/cityloom_editor/src/{name}"), name)
+        self.assertTrue(ci_changes.served("crates/editor/cityloom_editor/src/lib.rs"))
 
     def test_the_browser_tests_are_not_deploy_inputs(self) -> None:
         for name in ["tests/e2e/BUILD.bazel", "tests/e2e/bazel-run.mjs"]:
@@ -68,20 +68,20 @@ class Selections(unittest.TestCase):
 class ChangedCrates(unittest.TestCase):
     def test_only_the_crates_whose_files_changed_are_named(self) -> None:
         files = [
-            "crates/cityloom_street/src/street/mod.rs",
+            "crates/streets/cityloom_street/src/street/mod.rs",
             "crates/streets/cityloom_streetsmodel/BUILD.bazel",
             "Documentation/site/docs/software/getting-started.md",
         ]
         self.assertEqual(
-            ci_changes.changed_crates(RULES, files), ["cityloom_street", "streets/cityloom_streetsmodel"]
+            ci_changes.changed_crates(RULES, files), ["streets/cityloom_street", "streets/cityloom_streetsmodel"]
         )
 
     def test_a_model_crate_brings_the_slice_split_from_it(self) -> None:
         # the slice's crate holds the tests of the model's words and view-models
-        files = ["crates/cityloom_street_model/src/street/i18n/en.ftl", "crates/cityloom_shared_model/src/lib.rs"]
+        files = ["crates/streets/cityloom_street_model/src/street/i18n/en.ftl", "crates/cityloom_shared_model/src/lib.rs"]
         self.assertEqual(
             ci_changes.changed_crates(RULES, files),
-            ["cityloom_shared", "cityloom_shared_model", "cityloom_street", "cityloom_street_model"],
+            ["cityloom_shared", "cityloom_shared_model", "streets/cityloom_street", "streets/cityloom_street_model"],
         )
 
     def test_a_crate_whose_name_only_ends_in_model_brings_no_other(self) -> None:
@@ -90,7 +90,7 @@ class ChangedCrates(unittest.TestCase):
 
     def test_a_file_outside_the_crates_beside_a_crate_means_every_crate(self) -> None:
         for path in ["MODULE.bazel", "bazel/crate.bzl", "web/map.html", "scripts/ci/bazel.sh"]:
-            self.assertIsNone(ci_changes.changed_crates(RULES, ["crates/cityloom_street/src/lib.rs", path]), path)
+            self.assertIsNone(ci_changes.changed_crates(RULES, ["crates/streets/cityloom_street/src/lib.rs", path]), path)
 
     def test_a_version_bump_alone_builds_none(self) -> None:
         out = ci_changes.crate_outputs(RULES, select(), [], "pull_request")
@@ -115,7 +115,7 @@ class ChangedCrates(unittest.TestCase):
         self.assertEqual(out, {"rust": "true", "wasm": "true", "crates": "", "wasm_crates": "", "database": "true"})
 
     def test_a_change_with_no_database_test_skips_the_integration_tests(self) -> None:
-        files = ["crates/cityloom_street/src/street/mod.rs"]
+        files = ["crates/streets/cityloom_street/src/street/mod.rs"]
         out = ci_changes.crate_outputs(RULES, select(*files), files, "pull_request")
         self.assertEqual(out["database"], "false")
 
@@ -125,7 +125,7 @@ class ChangedCrates(unittest.TestCase):
         self.assertEqual(out["database"], "false")
 
     def test_the_wasm_check_takes_only_the_crates_with_a_web_target(self) -> None:
-        self.assertEqual(ci_changes.with_web(["cityloom_store", "cityloom_street"]), ["cityloom_street"])
+        self.assertEqual(ci_changes.with_web(["cityloom_store", "streets/cityloom_street"]), ["streets/cityloom_street"])
 
 
 class Versions(unittest.TestCase):

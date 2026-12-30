@@ -1,0 +1,81 @@
+load("//bazel:crate.bzl", "EDITOR_GUARD_INPUTS", "cityloom_library", "cityloom_library_variant", "cityloom_unit_test")
+
+# The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
+_CRATES = [
+    "any_spawner",
+    "design_system_cityloom",
+    "leptos",
+    "serde",
+    "serde_json",
+    "wasm-bindgen",
+    "web-sys",
+]
+_DEV_CRATES = ["fluent-syntax"]
+
+cityloom_library(
+    crate_name = "cityloom_street",
+    crates = _CRATES,
+    deps = [
+        "//crates/streets/cityloom_streetsmodel:lib",
+        "//crates/reporting/cityloom_report:lib",
+        "//crates/cityloom_shared:lib",
+        "//crates/cityloom_plugin:lib",
+        "//crates/editor/plugins/page:lib",
+        "//crates/editor/plugins/map:lib",
+        "//crates/cityloom_shell:lib",
+        "//crates/standards/cityloom_standards:lib",
+        "//crates/sync/cityloom_sync:lib",
+        "//crates/cityloom_ui:lib",
+        "//crates/streets/cityloom_street_model:lib",
+    ],
+)
+
+# `lib` with the `testing` feature, for the tests of the crates that use it.
+cityloom_library_variant(
+    name = "testing",
+    crate_features = ["testing"],
+    crate_name = "cityloom_street",
+    hub = "crates",
+    crates = _CRATES,
+    deps = [
+        "//crates/streets/cityloom_streetsmodel:lib",
+        "//crates/reporting/cityloom_report:lib",
+        "//crates/cityloom_shared:testing",
+        "//crates/cityloom_plugin:lib",
+        "//crates/editor/plugins/page:lib",
+        "//crates/editor/plugins/map:lib",
+        "//crates/cityloom_shell:testing",
+        "//crates/standards/cityloom_standards:testing",
+        "//crates/sync/cityloom_sync:testing",
+        "//crates/cityloom_ui:lib",
+        "//crates/streets/cityloom_street_model:testing",
+    ],
+)
+
+# What the editor's guards walk.
+filegroup(
+    name = "sources",
+    srcs = glob(["src/**"]),
+    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
+)
+
+cityloom_unit_test(
+    name = "unit",
+    compile_data = ["//:web_pages"],
+    # The street page's tests read web/street.html, and `shared::testing` reads the words of every editor crate: both
+    # found through CARGO_MANIFEST_DIR.
+    data = glob(["src/**"]) + EDITOR_GUARD_INPUTS + [
+        "//:web_pages",
+        "//crates/cityloom_shared:sources",
+    ],
+    lib = ":lib",
+    dev_crates = _DEV_CRATES,
+    replaced = {
+        "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",
+        "//crates/cityloom_shell:lib": "//crates/cityloom_shell:testing",
+        "//crates/standards/cityloom_standards:lib": "//crates/standards/cityloom_standards:testing",
+        "//crates/sync/cityloom_sync:lib": "//crates/sync/cityloom_sync:testing",
+        "//crates/streets/cityloom_street_model:lib": "//crates/streets/cityloom_street_model:testing",
+    },
+    size = "medium",
+)

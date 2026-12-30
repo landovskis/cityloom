@@ -107,7 +107,7 @@ facts unpacked for one answer. It builds two answers at a time; a request that w
 
 ## How the page joins them
 
-The map, street and junction pages ask once their roads are ready (`cityloom_editor/src/lib.rs`, `transit_facts`).
+The map, street and junction pages ask once their roads are ready (`editor/cityloom_editor/src/lib.rs`, `transit_facts`).
 For an area with no date they ask for every tile within 500 m of the area's box, the tiles' own margin: a road belongs to the tile holding its
 midpoint, which for a road entering the area may be past a tile seam. The transit slice
 (`cityloom_transit/src/transit/`) cuts the answer to the area plus 100 m, keeps it in the browser under
@@ -128,7 +128,7 @@ the server has no facts or did not answer.
 ## How the map shows them
 
 The map's **Transit** layer (`cityloom_map/src/map/vm/transit.rs`) draws the streets by buses per hour. The map does not
-use the transit slice: it declares a port, `MapTransit`, that `cityloom_editor/src/lib.rs` implements over `TransitVm`.
+use the transit slice: it declares a port, `MapTransit`, that `editor/cityloom_editor/src/lib.rs` implements over `TransitVm`.
 The facts are handed over late, and the layer appears when they come. It is the same on the three map pages, Streets
 (`map.html`), Transit (`transit.html`) and Cycling (`cycling.html`): the switch and the period go from one to another.
 
@@ -156,7 +156,7 @@ The facts are handed over late, and the layer appears when they come. It is the 
 ## How the editors show them
 
 Neither the street slice nor the junction slice uses the transit slice: each declares a port, `StreetTransitSource` and
-`JunctionTransitSource`, that `cityloom_editor/src/lib.rs` implements over the page's `TransitVm`. Nothing is drawn
+`JunctionTransitSource`, that `editor/cityloom_editor/src/lib.rs` implements over the page's `TransitVm`. Nothing is drawn
 until facts are held. Both pages name the agency and the day each feed was fetched; the street page also names them on
 each travel time where a direction has more than one, and on each stop where there is more than one feed. A route that only OpenStreetMap
 knows has no frequency and no travel time.

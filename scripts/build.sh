@@ -27,7 +27,7 @@ chmod -R u+w web/pkg web/vendor
 # Bazel's cache, gives the files their times in no particular order.
 find web/pkg web/vendor \( -name '*.br' -o -name '*.gz' \) -exec touch {} +
 # The editor must not carry the PDF writer (krilla): a crate that depends on `cityloom_report_pdf` would pull it in.
-# `bazel query 'somepath(//crates/cityloom_editor:web, @crates_web//:krilla)'` must print nothing.
+# `bazel query 'somepath(//crates/editor/cityloom_editor:web, @crates_web//:krilla)'` must print nothing.
 if grep -q report_pdf web/pkg/cityloom_editor.js; then
   echo "web/pkg/cityloom_editor.js exports report_pdf: the editor links the PDF writer (cityloom_report_pdf)" >&2
   exit 1

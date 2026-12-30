@@ -1,0 +1,82 @@
+load("//bazel:crate.bzl", "EDITOR_GUARD_INPUTS", "cityloom_library", "cityloom_library_variant", "cityloom_unit_test")
+
+# The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
+_CRATES = [
+    "any_spawner",
+    "design_system_cityloom",
+    "js-sys",
+    "leptos",
+    "serde",
+    "serde_json",
+    "wasm-bindgen",
+    "web-sys",
+]
+
+cityloom_library(
+    crate_name = "cityloom_project",
+    crates = _CRATES,
+    deps = [
+        "//crates/cityloom_city:lib",
+        "//crates/cityloom_place:lib",
+        "//crates/cityloom_restriction:lib",
+        "//crates/cityloom_shared:lib",
+        "//crates/cityloom_shell:lib",
+        "//crates/standards/cityloom_standards:lib",
+        "//crates/sync/cityloom_sync:lib",
+        "//crates/projects/cityloom_timeline:lib",
+        "//crates/cityloom_ui:lib",
+    ],
+)
+
+# `lib` with the `testing` feature, for the tests of the crates that use it.
+cityloom_library_variant(
+    name = "testing",
+    crate_features = ["testing"],
+    crate_name = "cityloom_project",
+    hub = "crates",
+    crates = _CRATES,
+    deps = [
+        "//crates/cityloom_city:testing",
+        "//crates/cityloom_place:testing",
+        "//crates/cityloom_restriction:testing",
+        "//crates/cityloom_shared:testing",
+        "//crates/cityloom_shell:testing",
+        "//crates/standards/cityloom_standards:testing",
+        "//crates/sync/cityloom_sync:testing",
+        "//crates/projects/cityloom_timeline:testing",
+        "//crates/cityloom_ui:lib",
+    ],
+)
+
+# What the editor's guards walk.
+filegroup(
+    name = "sources",
+    srcs = glob(["src/**"]),
+    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
+)
+
+cityloom_unit_test(
+    name = "unit",
+    compile_data = [
+        "//:web_pages",
+    ],
+    # `shared::testing` reads the words of every editor crate, found through CARGO_MANIFEST_DIR.
+    data = glob(["src/**"]) + EDITOR_GUARD_INPUTS + [
+        "//:web_pages",
+        "//crates/cityloom_shared:sources",
+    ],
+    lib = ":lib",
+    replaced = {
+        "//crates/cityloom_city:lib": "//crates/cityloom_city:testing",
+        "//crates/cityloom_place:lib": "//crates/cityloom_place:testing",
+        "//crates/cityloom_restriction:lib": "//crates/cityloom_restriction:testing",
+        "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",
+        "//crates/cityloom_shell:lib": "//crates/cityloom_shell:testing",
+        "//crates/standards/cityloom_standards:lib": "//crates/standards/cityloom_standards:testing",
+        "//crates/sync/cityloom_sync:lib": "//crates/sync/cityloom_sync:testing",
+        "//crates/projects/cityloom_timeline:lib": "//crates/projects/cityloom_timeline:testing",
+    },
+    deps = [
+        "//crates/streets/cityloom_streetsmodel:lib",
+    ],
+)

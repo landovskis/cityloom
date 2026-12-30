@@ -1,4 +1,4 @@
-load("//bazel:crate.bzl", "EDITOR_GUARD_INPUTS", "cityloom_library", "cityloom_unit_test")
+load("//bazel:crate.bzl", "EDITOR_GUARD_INPUTS", "cityloom_library", "cityloom_library_variant", "cityloom_unit_test")
 
 # The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
 _CRATES = [
@@ -13,38 +13,21 @@ _CRATES = [
 ]
 
 cityloom_library(
-    name = "lib",
     crate_name = "cityloom_shared",
-    hub = "crates",
     crates = _CRATES,
     deps = [
         "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/transit/cityloom_transitmodel:lib",
-        "//crates/cityloom_report:lib",
+        "//crates/reporting/cityloom_report:lib",
         "//crates/cityloom_plugin:lib",
         "//crates/cityloom_i18n:lib",
         "//crates/cityloom_shared_model:lib",
     ],
 )
 
-cityloom_library(
-    name = "web",
-    crate_name = "cityloom_shared",
-    hub = "crates_web",
-    crates = _CRATES,
-    deps = [
-        "//crates/streets/cityloom_streetsmodel:web",
-        "//crates/transit/cityloom_transitmodel:web",
-        "//crates/cityloom_report:web",
-        "//crates/cityloom_plugin:web",
-        "//crates/cityloom_i18n:web",
-        "//crates/cityloom_shared_model:web",
-    ],
-)
-
 # `lib` with the `testing` feature, for the tests of the crates that use it: a feature is a target's own, and a test
 # cannot turn one on for a library it depends on.
-cityloom_library(
+cityloom_library_variant(
     name = "testing",
     crate_features = ["testing"],
     crate_name = "cityloom_shared",
@@ -53,7 +36,7 @@ cityloom_library(
     deps = [
         "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/transit/cityloom_transitmodel:lib",
-        "//crates/cityloom_report:lib",
+        "//crates/reporting/cityloom_report:lib",
         "//crates/cityloom_plugin:lib",
         "//crates/cityloom_i18n:testing",
         "//crates/cityloom_shared_model:testing",
@@ -66,19 +49,19 @@ filegroup(
     name = "sources",
     srcs = glob(["src/**"]),
     visibility = [
-        "//crates/cityloom_editor:__pkg__",
+        "//crates/editor/cityloom_editor:__pkg__",
         "//crates/cityloom_junction:__pkg__",
         "//crates/cityloom_city:__pkg__",
         "//crates/cityloom_restriction:__pkg__",
         "//crates/cityloom_presentation:__pkg__",
-        "//crates/cityloom_timeline:__pkg__",
+        "//crates/projects/cityloom_timeline:__pkg__",
         "//crates/cityloom_transit:__pkg__",
         "//crates/cityloom_place:__pkg__",
-        "//crates/cityloom_project:__pkg__",
+        "//crates/projects/cityloom_project:__pkg__",
         "//crates/cityloom_archive:__pkg__",
         "//crates/cityloom_share:__pkg__",
         "//crates/cityloom_account:__pkg__",
-        "//crates/cityloom_map:__pkg__", "//crates/cityloom_reporting:__pkg__",
+        "//crates/cityloom_map:__pkg__", "//crates/reporting/cityloom_reporting:__pkg__",
         "//crates/cityloom_presentation_junction:__pkg__",
         "//crates/cityloom_presentation_street:__pkg__",
         "//crates/cityloom_presentation_screen:__pkg__",
@@ -86,8 +69,8 @@ filegroup(
         "//crates/standards/cityloom_standards:__pkg__",
         "//crates/standards/cityloom_standard_qc_mtq:__pkg__",
         "//crates/standards/cityloom_standard_qc_mtl:__pkg__",
-        "//crates/cityloom_street:__pkg__",
-        "//crates/cityloom_sync:__pkg__",
+        "//crates/streets/cityloom_street:__pkg__",
+        "//crates/sync/cityloom_sync:__pkg__",
     ],
 )
 

@@ -118,8 +118,8 @@ from rust_text import code_mask, item_end, test_items  # noqa: E402
 # these to that script.
 BAZEL_TARGETS = ("//crates/...", "//bazel:all")
 WASM_TARGETS = (
-    "//crates/cityloom_editor:web",
-    "//crates/cityloom_report_pdf:web",
+    "//crates/editor/cityloom_editor:web",
+    "//crates/reporting/formats/pdf:web",
     "//crates/cycling/cityloom_cyclemodel:web",
     "//crates/transit/cityloom_transitmodel:web",
 )
@@ -155,15 +155,15 @@ GUARDED = TEST_FILES + (
     "justfile",
     "tests/e2e/playwright.config.ts",  # which tests Playwright finds, and the app server they run against
     # The guards.
-    "crates/cityloom_editor/src/*_guard.rs",
-    "crates/cityloom_editor/src/guard_sources.rs",
+    "crates/editor/cityloom_editor/src/*_guard.rs",
+    "crates/editor/cityloom_editor/src/guard_sources.rs",
     "crates/cityloom_shared/src/shared/contrast.rs",
 )
 # The guarded files the red commit may add to, and only add to (Kiln's import rules judge what it adds).
 RED_ADDITIONS = (
     "bazel/slices.bzl",  # only new entries of DEPENDS
-    "crates/cityloom_editor/src/dependency_guard.rs",
-    "crates/cityloom_editor/src/i18n_guard.rs",
+    "crates/editor/cityloom_editor/src/dependency_guard.rs",
+    "crates/editor/cityloom_editor/src/i18n_guard.rs",
     "scripts/ci/features.json",
 )
 
@@ -175,7 +175,9 @@ RESOLVED_CHECKS = (
     "tests/e2e/package.json",
     "sonar-project.properties",
     "crates/*/src/**/*_guard.rs",
+    "crates/*/*/src/**/*_guard.rs",
     "crates/*/build.rs",
+    "crates/*/*/build.rs",
     "dockerfiles/**",
     "**/.cargo/**",
     "**/.prettierignore",

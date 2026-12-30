@@ -1,12 +1,10 @@
-load("//bazel:crate.bzl", "cityloom_library")
+load("//bazel:crate.bzl", "cityloom_library", "cityloom_library_variant")
 
 # The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
 _CRATES = []
 
 cityloom_library(
-    name = "lib",
     crate_name = "cityloom_presentation_junction",
-    hub = "crates",
     crates = _CRATES,
     deps = [
         "//crates/cityloom_city:lib",
@@ -17,22 +15,8 @@ cityloom_library(
     ],
 )
 
-cityloom_library(
-    name = "web",
-    crate_name = "cityloom_presentation_junction",
-    hub = "crates_web",
-    crates = _CRATES,
-    deps = [
-        "//crates/cityloom_city:web",
-        "//crates/cityloom_junction:web",
-        "//crates/cityloom_plugin:web",
-        "//crates/cityloom_presentation:web",
-        "//crates/cityloom_shared:web",
-    ],
-)
-
 # `lib` with the `testing` feature, for the tests of the crates that use it.
-cityloom_library(
+cityloom_library_variant(
     name = "testing",
     crate_features = ["testing"],
     crate_name = "cityloom_presentation_junction",
@@ -51,5 +35,5 @@ cityloom_library(
 filegroup(
     name = "sources",
     srcs = glob(["src/**"]),
-    visibility = ["//crates/cityloom_editor:__pkg__"],
+    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
 )

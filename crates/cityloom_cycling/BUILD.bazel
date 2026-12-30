@@ -1,26 +1,19 @@
 load("//bazel:crate.bzl", "cityloom_library", "cityloom_unit_test")
 
 cityloom_library(
-    name = "lib",
     crate_name = "cityloom_cycling",
-    hub = "crates",
     crates = [],
-    deps = ["//crates/cityloom_plugin:lib"],
-)
-
-cityloom_library(
-    name = "web",
-    crate_name = "cityloom_cycling",
-    hub = "crates_web",
-    crates = [],
-    deps = ["//crates/cityloom_plugin:web"],
+    deps = [
+        "//crates/cityloom_plugin:lib",
+        "//crates/editor/plugins/map:lib",
+    ],
 )
 
 # What the editor's guards walk.
 filegroup(
     name = "sources",
     srcs = glob(["src/**"]),
-    visibility = ["//crates/cityloom_editor:__pkg__"],
+    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
 )
 
 cityloom_unit_test(

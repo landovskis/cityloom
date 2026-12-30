@@ -54,7 +54,7 @@ case "$command" in
   wasm)
     for folder in ${folders[@]+"${folders[@]}"}; do targets+=("//$folder:web"); done
     # The editor and the report's PDF, with every crate under them, and the two models that neither uses yet.
-    [ ${#targets[@]} -gt 0 ] || targets=(//crates/cityloom_editor:web //crates/cityloom_report_pdf:web
+    [ ${#targets[@]} -gt 0 ] || targets=(//crates/editor/cityloom_editor:web //crates/reporting/formats/pdf:web
       //crates/cycling/cityloom_cyclemodel:web //crates/transit/cityloom_transitmodel:web)
     bazel build --platforms=//bazel/triples:wasm ${options[@]+"${options[@]}"} "${targets[@]}"
     ;;

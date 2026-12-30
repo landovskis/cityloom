@@ -1,4 +1,4 @@
-load("//bazel:crate.bzl", "cityloom_library", "cityloom_unit_test")
+load("//bazel:crate.bzl", "cityloom_library", "cityloom_library_variant", "cityloom_unit_test")
 
 # The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
 _CRATES = [
@@ -11,24 +11,13 @@ _CRATES = [
 _COMPILE_DATA = ["transit_feeds.json"]
 
 cityloom_library(
-    name = "lib",
     compile_data = _COMPILE_DATA,
     crate_name = "cityloom_transitmodel",
-    hub = "crates",
     crates = _CRATES,
     deps = ["//crates/streets/cityloom_streetsmodel:lib"],
 )
 
-cityloom_library(
-    name = "web",
-    compile_data = _COMPILE_DATA,
-    crate_name = "cityloom_transitmodel",
-    hub = "crates_web",
-    crates = _CRATES,
-    deps = ["//crates/streets/cityloom_streetsmodel:web"],
-)
-
-cityloom_library(
+cityloom_library_variant(
     name = "server",
     compile_data = _COMPILE_DATA,
     crate_name = "cityloom_transitmodel",
