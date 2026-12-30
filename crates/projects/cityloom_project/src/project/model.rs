@@ -6,7 +6,7 @@ use std::rc::Rc;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::shared::ports::{Photo, Storage};
+use cityloom_util_ports_model::ports::{Photo, Storage};
 
 /// A document a plugin keeps in each project, which travels with the project's design: projects, archives and shared
 /// designs carry it through this port, and do not read it. The composition root hands the plugin's.
@@ -46,12 +46,12 @@ pub const NAME_MAX: usize = 80;
 /// A named container tied to an area.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Project {
-    /// `first`, `p-<hex>` or `p<n>` (`shared::project_id::valid`).
+    /// `first`, `p-<hex>` or `p<n>` (`cityloom_util_ports_model::project_id::valid`).
     pub id: String,
     pub name: String,
     /// `Area::to_query()`.
     pub area: String,
-    /// `sync::model::stamp`.
+    /// `cityloom_util_text_model::time::stamp`.
     pub created_at: String,
     /// Made by the sync for a project whose places came before its own record (`ProjectStore::ensure`): kept on this
     /// device only and never sent, so it cannot replace the project's name elsewhere; the project's record replaces it
@@ -98,7 +98,7 @@ pub trait ProjectLinks {
     /// Deletes them on the server, one after the other; `progress` hears each step (a link ended, or a wait the
     /// server asked for), `done` hears `Ok` once none is left, or why one could not be deleted (data: a `Said`), the
     /// rest then left as they are.
-    fn end(&self, id: &str, progress: Box<dyn Fn(Ending)>, done: Box<dyn FnOnce(Result<(), crate::shared::said::Said>)>);
+    fn end(&self, id: &str, progress: Box<dyn Fn(Ending)>, done: Box<dyn FnOnce(Result<(), cityloom_util_text_model::said::Said>)>);
 }
 
 /// A step of ending a project's links.
@@ -120,7 +120,7 @@ impl ProjectLinks for NoLinks {
     fn listed(&self, _: &str) -> usize {
         0
     }
-    fn end(&self, _: &str, _: Box<dyn Fn(Ending)>, done: Box<dyn FnOnce(Result<(), crate::shared::said::Said>)>) {
+    fn end(&self, _: &str, _: Box<dyn Fn(Ending)>, done: Box<dyn FnOnce(Result<(), cityloom_util_text_model::said::Said>)>) {
         done(Ok(()));
     }
 }

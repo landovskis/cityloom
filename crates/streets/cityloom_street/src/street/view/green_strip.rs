@@ -9,12 +9,12 @@ use leptos::prelude::*;
 use leptos::wasm_bindgen::JsCast;
 use leptos::web_sys::HtmlElement;
 
-use crate::shared::i18n::Args;
 use crate::street::model::{GreenCell, snap};
 use crate::street::vm::keys::{ZoneAction, on_strip};
 use crate::street::vm::plan::is_boundary_drag;
 use crate::street::vm::text::green_cell_text;
 use crate::street::vm::watch::SheetWatch;
+use cityloom_util_text_model::i18n::Args;
 
 /// The height of a line of the row, in pixels: a cell is a target of at least 24 pixels (WCAG 2.5.8).
 pub const TRACK_PX: u32 = 24;
@@ -59,7 +59,7 @@ fn cell_of(w: SheetWatch, i: usize) -> Option<GreenCell> {
 fn green_cell(w: SheetWatch, i: usize, on_down: impl Fn(leptos::ev::PointerEvent, usize) + Copy + 'static) -> impl IntoView {
     let name = move || {
         let (i18n, units) = (w.i18n(), w.units());
-        cell_of(w, i).map(|c| crate::shared::said::say(&i18n, units, &c.label)).unwrap_or_default()
+        cell_of(w, i).map(|c| cityloom_util_text_model::said::say(&i18n, units, &c.label)).unwrap_or_default()
     };
     let failing = move || cell_of(w, i).is_some_and(|c| c.failing);
     view! {
@@ -233,8 +233,8 @@ pub fn GreenStrip(vm: Rc<crate::street::vm::StreetVm>) -> impl IntoView {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::said::Said;
     use crate::street::model::GreenKind;
+    use cityloom_util_text_model::said::Said;
 
     fn cell(from_mm: i32, to_mm: i32, track: usize) -> GreenCell {
         GreenCell {

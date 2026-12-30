@@ -10,9 +10,9 @@ use crate::junction::model::geometry::{P, at, l as line, m, poly, strip};
 use crate::junction::model::read_model::ArmLayout;
 use crate::junction::model::{LEFT, RIGHT, THROUGH};
 use crate::junction::model::{Piece, Profile};
-use crate::shared::catalogue::{KINDS, Side, is_roadway};
-use crate::shared::said::{Arg, Said};
 use crate::street::model::{EndStop, StopKind};
+use cityloom_util_text_model::catalogue::{KINDS, Side, is_roadway};
+use cityloom_util_text_model::said::{Arg, Said};
 
 /// One stop on an arm, as the plan draws and the checks read it.
 #[derive(Debug, Serialize)]
@@ -134,8 +134,8 @@ pub fn draw(l: &ArmLayout, off: f64, stop: &EndStop, stop_line: Option<f64>, cut
 mod tests {
     use super::*;
     use crate::junction::model::{Piece, unlabelled};
-    use crate::shared::catalogue::{Side, kind_index};
     use crate::street::model::StreetExt;
+    use cityloom_util_text_model::catalogue::{Side, kind_index};
     use serde_json::Value;
 
     const ROW: i32 = 18_000;

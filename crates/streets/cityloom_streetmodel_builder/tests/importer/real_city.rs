@@ -129,9 +129,9 @@ mod kept {
     use std::rc::Rc;
 
     use cityloom_city::city::store::CityStore;
-    use cityloom_shared::shared::area::{Area, default_area};
-    use cityloom_shared::shared::ports::MemoryStorage;
     use cityloom_streetmodel_builder::importer;
+    use cityloom_util_place_model::area::{Area, default_area};
+    use cityloom_util_ports_model::ports::MemoryStorage;
 
     use super::common::{Follow, document, edit_everything, followed, shifted_from, store_with};
 
@@ -227,9 +227,9 @@ mod two_way_track {
     use std::rc::Rc;
 
     use cityloom_city::city::store::CityStore;
-    use cityloom_shared::shared::area::Area;
-    use cityloom_shared::shared::ports::{MemoryStorage, Storage};
     use cityloom_streetmodel_builder::importer;
+    use cityloom_util_place_model::area::Area;
+    use cityloom_util_ports_model::ports::{MemoryStorage, Storage};
 
     const FIXTURE: &str = include_str!("de_maisonneuve.osm");
 

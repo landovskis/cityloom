@@ -7,10 +7,10 @@ use std::rc::Rc;
 use crate::project::model::{Ending, ProjectLinks};
 use crate::share::model::ShareError;
 use crate::share::store::ShareStore;
-use crate::shared::ports::{Ports, ShareFailure};
-use crate::shared::said::Said;
-use crate::shared::scoped::ScopedStorage;
-use crate::sync::model::stamp;
+use cityloom_util_ports_model::ports::{Ports, ShareFailure};
+use cityloom_util_ports_model::scoped::ScopedStorage;
+use cityloom_util_text_model::said::Said;
+use cityloom_util_text_model::time::stamp;
 
 /// The links of the projects of the browser whose ROOT ports these are.
 pub struct ProjectShares {

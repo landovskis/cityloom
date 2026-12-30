@@ -2,7 +2,7 @@
 //! and a white panel facing the eye on it. (The speed limit has no sign in the drawing: it is set at the street page's
 //! details panel's Street level.)
 
-use crate::shared::diagram::{Pt, Shape};
+use cityloom_util_draw_model::diagram::{Pt, Shape};
 
 use super::order::Bx;
 use super::projection::Projection;
@@ -95,17 +95,17 @@ mod tests {
         assert_eq!(count(&m, "class=\"iso-sign\""), 0, "{m}");
         assert!(!m.contains("MAXIMUM") && !m.contains("iso-sign-text"), "the speed limit is set at the details panel's Street level, not drawn");
         // Nor does the drawing's label say it: the label says what is drawn.
-        let label = crate::street::draw::iso::iso_label(&e.view(), &en(), crate::shared::units::Units::Metres);
+        let label = crate::street::draw::iso::iso_label(&e.view(), &en(), cityloom_util_text_model::units::Units::Metres);
         assert!(!label.contains("Speed"), "{label}");
-        let fr = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa);
-        let label = crate::street::draw::iso::iso_label(&e.view(), &fr, crate::shared::units::Units::Metres);
+        let fr = cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::FrCa);
+        let label = crate::street::draw::iso::iso_label(&e.view(), &fr, cityloom_util_text_model::units::Units::Metres);
         assert!(!label.contains("vitesse"), "{label}");
     }
 
     #[test]
     fn the_sign_s_text_is_4_5_to_1_on_its_panel() {
-        use crate::shared::contrast::{contrast, token};
-        let css = crate::shared::contrast::editor_css();
+        use cityloom_util_draw_model::contrast::{contrast, token};
+        let css = cityloom_util_draw_model::contrast::editor_css();
         let (panel, ink) = (token(css, "iso-sign-panel"), token(css, "iso-sign-ink"));
         for (p, i) in [(panel.0.unwrap(), ink.0.unwrap()), (panel.1.unwrap(), ink.1.unwrap())] {
             assert!(contrast(&p, &i) >= 4.5, "{p} {i}");

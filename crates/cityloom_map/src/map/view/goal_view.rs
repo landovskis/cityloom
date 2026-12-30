@@ -7,14 +7,14 @@ use std::rc::Rc;
 use leptos::prelude::*;
 
 use crate::map::vm::MapVm;
-use crate::shared::bind::Bound;
-use crate::shared::goals::Place;
+use cityloom_util_design_model::goal_terms::Place;
+use cityloom_util_view::bind::Bound;
 
 #[component]
 pub fn GoalGuide(vm: Rc<MapVm>) -> impl IntoView {
     let vm = Bound::new(vm);
     view! {
-        {move || vm.with(|v| crate::shared::goals_view::goal_picker(v.goal().clone(), &v.tools().goals, v.i18n()))}
+        {move || vm.with(|v| cityloom_util_design::goals_view::goal_picker(v.goal().clone(), &v.tools().goals, v.i18n()))}
         {move || {
             let selected = !vm.with(|v| v.selection().streets()).is_empty();
             let pick: Option<Rc<dyn Fn(&'static str)>> =
@@ -24,7 +24,7 @@ pub fn GoalGuide(vm: Rc<MapVm>) -> impl IntoView {
                         super::details::focus_current();
                     }) as Rc<dyn Fn(&'static str)>
                 });
-            vm.with(|v| crate::shared::goals_view::goal_guidance(v.shown_goal(), Place::Map, v.i18n(), pick))
+            vm.with(|v| cityloom_util_design::goals_view::goal_guidance(v.shown_goal(), Place::Map, v.i18n(), pick))
         }}
     }
 }

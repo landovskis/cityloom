@@ -69,15 +69,15 @@ tests are one test crate (`crates/streets/cityloom_streetmodel_builder/tests/imp
 
 A Rust test's level comes from where its file is. The first rule that matches decides:
 
-1. **Guard**: `i18n_guard.rs`, `layout_guard.rs`, `atlas_contract.rs` and `shared/contrast.rs` (then all in `cityloom_editor`), and `crates/cityloom_server/tests/no_plaintext.rs`.
+1. **Guard**: `i18n_guard.rs`, `layout_guard.rs`, `atlas_contract.rs` and `crates/util/cityloom_util_draw_model/src/contrast.rs` (then all in `cityloom_editor`), and `crates/cityloom_server/tests/no_plaintext.rs`.
 2. **Server**: `crates/cityloom_server/`.
 3. **`cityloom_streetmodel_builder` and `cityloom_model`**: `crates/streets/cityloom_streetmodel_builder/` and `crates/streets/cityloom_streetsmodel/`.
 4. **Report and PDF**: `crates/reporting/cityloom_report/` and `crates/reporting/formats/pdf/`.
 5. **Component**: in the editor, a file named `tests.rs`. `sync/tests.rs`, which tests the sync, is
    therefore here.
 6. **View-model**: in the editor, a file under a `vm/` folder, or named `vm.rs`.
-7. **Model**: every other unit test of the editor. It includes the pure SVG renderers of `view/` and `shared/` (such as
-   `street/draw/iso/`, `street/view/drawing.rs` and `shared/iso/`), and the other files of `shared/`.
+7. **Model**: every other unit test of the editor. It includes the pure SVG renderers of `view/` and `crates/util/` (such as
+   `street/draw/iso/`, `street/view/drawing.rs` and `crates/util/cityloom_util_draw_model/src/iso/`), and the other files of `crates/util/`.
 
 A Playwright test's level is the tier of its spec in `tests/e2e/tiers.json`: UI, integration or E2E.
 
@@ -94,19 +94,19 @@ The 45 features are those of `scripts/ci/features.json`.
 
 ## By level
 
-| Level                                               | Runner       | Files                                                                                                                                      |     Tests |
-| --------------------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | --------: |
-| Model                                               | `bazel test` | Every other unit test of the editor                                                                                                        |     2,328 |
-| View-model                                          | `bazel test` | In the editor, a file under a `vm/` folder or named `vm.rs`                                                                                |       664 |
-| Component                                           | `bazel test` | In the editor, a file named `tests.rs`                                                                                                     |       871 |
-| Guard                                               | `bazel test` | The editor's `i18n_guard.rs`, `layout_guard.rs`, `atlas_contract.rs`, `shared/contrast.rs`, `crates/cityloom_server/tests/no_plaintext.rs` |        53 |
-| Server                                              | `bazel test` | `crates/cityloom_server/`, without `no_plaintext.rs`                                                                                       |       264 |
-| `cityloom_streetmodel_builder` and `cityloom_model` | `bazel test` | `crates/streets/cityloom_streetmodel_builder/`, `crates/streets/cityloom_streetsmodel/`                                                    |       348 |
-| Report and PDF                                      | `bazel test` | `crates/reporting/cityloom_report/`, `crates/reporting/formats/pdf/`                                                                       |        24 |
-| UI tier                                             | Playwright   | The specs of `ui` in `tests/e2e/tiers.json`                                                                                                |       552 |
-| Integration tier                                    | Playwright   | The specs of `integration` in `tests/e2e/tiers.json`                                                                                       |        34 |
-| E2E tier                                            | Playwright   | The specs of `e2e` in `tests/e2e/tiers.json`                                                                                               |        21 |
-| **Total**                                           |              |                                                                                                                                            | **5,159** |
+| Level                                               | Runner       | Files                                                                                                                                                                        |     Tests |
+| --------------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------: |
+| Model                                               | `bazel test` | Every other unit test of the editor                                                                                                                                          |     2,328 |
+| View-model                                          | `bazel test` | In the editor, a file under a `vm/` folder or named `vm.rs`                                                                                                                  |       664 |
+| Component                                           | `bazel test` | In the editor, a file named `tests.rs`                                                                                                                                       |       871 |
+| Guard                                               | `bazel test` | The editor's `i18n_guard.rs`, `layout_guard.rs`, `atlas_contract.rs`, `crates/util/cityloom_util_draw_model/src/contrast.rs`, `crates/cityloom_server/tests/no_plaintext.rs` |        53 |
+| Server                                              | `bazel test` | `crates/cityloom_server/`, without `no_plaintext.rs`                                                                                                                         |       264 |
+| `cityloom_streetmodel_builder` and `cityloom_model` | `bazel test` | `crates/streets/cityloom_streetmodel_builder/`, `crates/streets/cityloom_streetsmodel/`                                                                                      |       348 |
+| Report and PDF                                      | `bazel test` | `crates/reporting/cityloom_report/`, `crates/reporting/formats/pdf/`                                                                                                         |        24 |
+| UI tier                                             | Playwright   | The specs of `ui` in `tests/e2e/tiers.json`                                                                                                                                  |       552 |
+| Integration tier                                    | Playwright   | The specs of `integration` in `tests/e2e/tiers.json`                                                                                                                         |        34 |
+| E2E tier                                            | Playwright   | The specs of `e2e` in `tests/e2e/tiers.json`                                                                                                                                 |        21 |
+| **Total**                                           |              |                                                                                                                                                                              | **5,159** |
 
 ## By crate and by tier
 
@@ -256,7 +256,7 @@ A street's cross-section is laid out from pieces that are added, removed, resize
 
 | Test file or spec                                                 | Level                                               | Tests |
 | ----------------------------------------------------------------- | --------------------------------------------------- | ----: |
-| `crates/cityloom_shared_model/src/shared/catalogue.rs`            | Model                                               |     6 |
+| `crates/util/cityloom_util_text_model/src/catalogue.rs`           | Model                                               |     6 |
 | `crates/streets/cityloom_street_model/src/street/model/mod.rs`    | Model                                               |   109 |
 | `crates/streets/cityloom_street_model/src/street/model/pick.rs`   | Model                                               |    37 |
 | `crates/streets/cityloom_street_model/src/street/model/pieces.rs` | Model                                               |     2 |
@@ -281,10 +281,10 @@ A street is drawn in 2.5D, and a piece is chosen by pressing it on the drawing.
 
 | Test file or spec                                                            | Level   | Tests |
 | ---------------------------------------------------------------------------- | ------- | ----: |
-| `crates/cityloom_shared_model/src/shared/iso/format.rs`                      | Model   |     2 |
-| `crates/cityloom_shared_model/src/shared/iso/ground.rs`                      | Model   |     6 |
-| `crates/cityloom_shared_model/src/shared/iso/paint.rs`                       | Model   |     7 |
-| `crates/cityloom_shared_model/src/shared/iso/shading.rs`                     | Model   |     1 |
+| `crates/util/cityloom_util_draw_model/src/iso/format.rs`                     | Model   |     2 |
+| `crates/util/cityloom_util_draw_model/src/iso/ground.rs`                     | Model   |     6 |
+| `crates/util/cityloom_util_draw_model/src/iso/paint.rs`                      | Model   |     7 |
+| `crates/util/cityloom_util_draw_model/src/iso/shading.rs`                    | Model   |     1 |
 | `crates/streets/cityloom_street_model/src/street/draw/iso/calming.rs`        | Model   |    17 |
 | `crates/streets/cityloom_street_model/src/street/draw/iso/curbside.rs`       | Model   |    14 |
 | `crates/streets/cityloom_street_model/src/street/draw/iso/green.rs`          | Model   |    12 |
@@ -406,7 +406,7 @@ A street's checks say whether its pieces fit and meet the standards, and the Imp
 
 | Test file or spec                                                      | Level      | Tests |
 | ---------------------------------------------------------------------- | ---------- | ----: |
-| `crates/cityloom_shared/src/shared/check_fold.rs`                      | Model      |     4 |
+| `crates/util/cityloom_util_view/src/check_fold.rs`                     | Model      |     4 |
 | `crates/streets/cityloom_street_model/src/street/model/profile.rs`     | Model      |     7 |
 | `crates/streets/cityloom_street_model/src/street/model/unavailable.rs` | Model      |     6 |
 | `crates/streets/cityloom_street/src/street/vm/impact.rs`               | View-model |    15 |
@@ -607,8 +607,8 @@ Two designs of one street or junction are compared side by side, with what diffe
 | ------------------------------------------------------------------ | ---------- | ----: |
 | `crates/cityloom_junction_model/src/junction/model/compare.rs`     | Model      |    13 |
 | `crates/cityloom_junction/src/junction/vm/compare.rs`              | View-model |    11 |
-| `crates/cityloom_shared/src/shared/compare.rs`                     | Model      |     7 |
-| `crates/cityloom_shared/src/shared/compare_view.rs`                | Model      |    11 |
+| `crates/util/cityloom_util_design/src/compare.rs`                  | Model      |     7 |
+| `crates/util/cityloom_util_design/src/compare_view.rs`             | Model      |    11 |
 | `crates/streets/cityloom_street_model/src/street/model/compare.rs` | Model      |    13 |
 | `crates/streets/cityloom_street/src/street/vm/compare.rs`          | View-model |    10 |
 | `tests/e2e/tests/compare.spec.ts`                                  | UI tier    |     8 |
@@ -638,10 +638,10 @@ Places of the map are found by name from the search box.
 - Rust tests: 2 (model)
 - Playwright tests: 13 (UI tier)
 
-| Test file or spec                                   | Level   | Tests |
-| --------------------------------------------------- | ------- | ----: |
-| `crates/cityloom_shared_model/src/shared/search.rs` | Model   |     2 |
-| `tests/e2e/tests/search.spec.ts`                    | UI tier |    13 |
+| Test file or spec                                    | Level   | Tests |
+| ---------------------------------------------------- | ------- | ----: |
+| `crates/util/cityloom_util_text_model/src/search.rs` | Model   |     2 |
+| `tests/e2e/tests/search.spec.ts`                     | UI tier |    13 |
 
 ### `map.goals`
 
@@ -650,11 +650,11 @@ A planning goal chosen on the map is followed on the street and junction pages.
 - Rust tests: 13 (model)
 - Playwright tests: 38 (UI tier)
 
-| Test file or spec                                 | Level   | Tests |
-| ------------------------------------------------- | ------- | ----: |
-| `crates/cityloom_shared/src/shared/goals.rs`      | Model   |     8 |
-| `crates/cityloom_shared/src/shared/goals_view.rs` | Model   |     5 |
-| `tests/e2e/tests/map.spec.ts`                     | UI tier |    38 |
+| Test file or spec                                    | Level   | Tests |
+| ---------------------------------------------------- | ------- | ----: |
+| `crates/util/cityloom_util_design/src/goals.rs`      | Model   |     8 |
+| `crates/util/cityloom_util_design/src/goals_view.rs` | Model   |     5 |
+| `tests/e2e/tests/map.spec.ts`                        | UI tier |    38 |
 
 ### `map.network-checks`
 
@@ -714,10 +714,10 @@ A project's area is fetched from its tiles, cut out and made into a city of stre
 | `crates/cityloom_city_model/src/city/model/neighbours.rs`   | Model   |     6 |
 | `crates/cityloom_city_model/src/city/model/network_read.rs` | Model   |     2 |
 | `crates/cityloom_city_model/src/city/projection.rs`         | Model   |     5 |
-| `crates/cityloom_shared_model/src/shared/area.rs`           | Model   |     9 |
+| `crates/util/cityloom_util_place_model/src/area.rs`         | Model   |     9 |
 | `crates/cityloom_place/src/place/loader.rs`                 | Model   |    13 |
 | `crates/cityloom_place/src/place/mod.rs`                    | Model   |     6 |
-| `crates/cityloom_shared_model/src/shared/tiles.rs`          | Model   |     7 |
+| `crates/util/cityloom_util_place_model/src/tiles.rs`        | Model   |     7 |
 | `tests/e2e/tests/world.spec.ts`                             | UI tier |     4 |
 
 ### `city.edits`
@@ -727,16 +727,16 @@ A street's or junction's edits are kept in the browser under its OpenStreetMap i
 - Rust tests: 160 (model)
 - Playwright tests: 10 (UI tier)
 
-| Test file or spec                                   | Level   | Tests |
-| --------------------------------------------------- | ------- | ----: |
-| `crates/cityloom_city/src/city/binding.rs`          | Model   |     6 |
-| `crates/cityloom_city_model/src/city/edits.rs`      | Model   |    76 |
-| `crates/cityloom_city_model/src/city/keys.rs`       | Model   |     9 |
-| `crates/cityloom_city_model/src/city/store.rs`      | Model   |    61 |
-| `crates/cityloom_shared_model/src/shared/scoped.rs` | Model   |     7 |
-| `crates/cityloom_shared/src/shared/store.rs`        | Model   |     1 |
-| `tests/e2e/tests/edits.spec.ts`                     | UI tier |     6 |
-| `tests/e2e/tests/world.spec.ts`                     | UI tier |     4 |
+| Test file or spec                                     | Level   | Tests |
+| ----------------------------------------------------- | ------- | ----: |
+| `crates/cityloom_city/src/city/binding.rs`            | Model   |     6 |
+| `crates/cityloom_city_model/src/city/edits.rs`        | Model   |    76 |
+| `crates/cityloom_city_model/src/city/keys.rs`         | Model   |     9 |
+| `crates/cityloom_city_model/src/city/store.rs`        | Model   |    61 |
+| `crates/util/cityloom_util_ports_model/src/scoped.rs` | Model   |     7 |
+| `crates/util/storage/src/store.rs`                    | Model   |     1 |
+| `tests/e2e/tests/edits.spec.ts`                       | UI tier |     6 |
+| `tests/e2e/tests/world.spec.ts`                       | UI tier |     4 |
 
 ### `data.importer`
 
@@ -790,13 +790,13 @@ The home page lists the person's projects; a project is made in a town or city a
 - Rust tests: 139 (model 22, component 117)
 - Playwright tests: 17 (UI tier)
 
-| Test file or spec                                        | Level     | Tests |
-| -------------------------------------------------------- | --------- | ----: |
-| `crates/projects/cityloom_project/src/project/copies.rs` | Model     |    13 |
-| `crates/projects/cityloom_project/src/project/tests.rs`  | Component |   117 |
-| `crates/cityloom_shared_model/src/shared/project_id.rs`  | Model     |     9 |
-| `tests/e2e/tests/home.spec.ts`                           | UI tier   |     5 |
-| `tests/e2e/tests/projects.spec.ts`                       | UI tier   |    12 |
+| Test file or spec                                         | Level     | Tests |
+| --------------------------------------------------------- | --------- | ----: |
+| `crates/projects/cityloom_project/src/project/copies.rs`  | Model     |    13 |
+| `crates/projects/cityloom_project/src/project/tests.rs`   | Component |   117 |
+| `crates/util/cityloom_util_ports_model/src/project_id.rs` | Model     |     9 |
+| `tests/e2e/tests/home.spec.ts`                            | UI tier   |     5 |
+| `tests/e2e/tests/projects.spec.ts`                        | UI tier   |    12 |
 
 ### `projects.timeline`
 
@@ -847,10 +847,10 @@ A design opened read-only can be looked at and chosen in, and no control changes
 - Rust tests: 1 (model)
 - Playwright tests: 5 (UI tier)
 
-| Test file or spec                             | Level   | Tests |
-| --------------------------------------------- | ------- | ----: |
-| `crates/cityloom_shared/src/shared/locked.rs` | Model   |     1 |
-| `tests/e2e/tests/read-only.spec.ts`           | UI tier |     5 |
+| Test file or spec                              | Level   | Tests |
+| ---------------------------------------------- | ------- | ----: |
+| `crates/util/cityloom_util_view/src/locked.rs` | Model   |     1 |
+| `tests/e2e/tests/read-only.spec.ts`            | UI tier |     5 |
 
 ### `account.sign-in`
 
@@ -898,19 +898,19 @@ Every page has the top bar, the settings menu (theme, units, region, keyboard sh
 - Rust tests: 118 (model 44, view-model 30, component 44)
 - Playwright tests: 84 (UI tier)
 
-| Test file or spec                                     | Level      | Tests |
-| ----------------------------------------------------- | ---------- | ----: |
-| `crates/cityloom_shared_model/src/shared/shortcut.rs` | Model      |     1 |
-| `crates/cityloom_shared_model/src/shared/units.rs`    | Model      |    17 |
-| `crates/cityloom_shell/src/shell/header.rs`           | Model      |     1 |
-| `crates/editor/cityloom_editor/src/shell/popover.rs`  | Model      |     4 |
-| `crates/cityloom_shell/src/shell/session.rs`          | Model      |    20 |
-| `crates/editor/cityloom_editor/src/shell/share.rs`    | Model      |     1 |
-| `crates/cityloom_shell/src/shell/tests.rs`            | Component  |    44 |
-| `crates/cityloom_shell/src/shell/vm.rs`               | View-model |    30 |
-| `tests/e2e/tests/shell.spec.ts`                       | UI tier    |    47 |
-| `tests/e2e/tests/editors.spec.ts`                     | UI tier    |    26 |
-| `tests/e2e/tests/footer.spec.ts`                      | UI tier    |    11 |
+| Test file or spec                                    | Level      | Tests |
+| ---------------------------------------------------- | ---------- | ----: |
+| `crates/util/cityloom_util_view/src/shortcut.rs`     | Model      |     1 |
+| `crates/util/cityloom_util_text_model/src/units.rs`  | Model      |    17 |
+| `crates/cityloom_shell/src/shell/header.rs`          | Model      |     1 |
+| `crates/editor/cityloom_editor/src/shell/popover.rs` | Model      |     4 |
+| `crates/cityloom_shell/src/shell/session.rs`         | Model      |    20 |
+| `crates/editor/cityloom_editor/src/shell/share.rs`   | Model      |     1 |
+| `crates/cityloom_shell/src/shell/tests.rs`           | Component  |    44 |
+| `crates/cityloom_shell/src/shell/vm.rs`              | View-model |    30 |
+| `tests/e2e/tests/shell.spec.ts`                      | UI tier    |    47 |
+| `tests/e2e/tests/editors.spec.ts`                    | UI tier    |    26 |
+| `tests/e2e/tests/footer.spec.ts`                     | UI tier    |    11 |
 
 ### `shell.language`
 
@@ -919,11 +919,11 @@ Every app page can be read in English or in Canadian French, and the choice is k
 - Rust tests: 23 (model)
 - Playwright tests: 21 (UI tier)
 
-| Test file or spec                                 | Level   | Tests |
-| ------------------------------------------------- | ------- | ----: |
-| `crates/cityloom_shared_model/src/shared/i18n.rs` | Model   |    18 |
-| `crates/cityloom_shared_model/src/shared/said.rs` | Model   |     5 |
-| `tests/e2e/tests/language.spec.ts`                | UI tier |    21 |
+| Test file or spec                                  | Level   | Tests |
+| -------------------------------------------------- | ------- | ----: |
+| `crates/util/cityloom_util_text_model/src/i18n.rs` | Model   |    18 |
+| `crates/util/cityloom_util_text_model/src/said.rs` | Model   |     5 |
+| `tests/e2e/tests/language.spec.ts`                 | UI tier |    21 |
 
 ### `shell.accessibility`
 
@@ -932,11 +932,11 @@ Every page is usable by keyboard and screen reader, at any zoom and width, and i
 - Rust tests: 28 (guard)
 - Playwright tests: 31 (UI tier)
 
-| Test file or spec                                     | Level   | Tests |
-| ----------------------------------------------------- | ------- | ----: |
-| `crates/cityloom_shared_model/src/shared/contrast.rs` | Guard   |    28 |
-| `tests/e2e/tests/a11y.spec.ts`                        | UI tier |    21 |
-| `tests/e2e/tests/focus-touch.spec.ts`                 | UI tier |    10 |
+| Test file or spec                                      | Level   | Tests |
+| ------------------------------------------------------ | ------- | ----: |
+| `crates/util/cityloom_util_draw_model/src/contrast.rs` | Guard   |    28 |
+| `tests/e2e/tests/a11y.spec.ts`                         | UI tier |    21 |
+| `tests/e2e/tests/focus-touch.spec.ts`                  | UI tier |    10 |
 
 ### `pages.about`
 
@@ -999,20 +999,20 @@ That is 4,273 mapped tests and 886 unmapped ones.
 | `crates/editor/cityloom_editor/src/layout_guard.rs`                         | Guard                                               |       3 |
 | `crates/editor/cityloom_editor/src/lib.rs`                                  | Model                                               |       3 |
 | `crates/cityloom_map/src/map/view/tests.rs`                                 | Component                                           |     122 |
-| `crates/cityloom_shared_model/src/shared/atlas.rs`                          | Model                                               |       3 |
-| `crates/cityloom_shared/src/shared/core.rs`                                 | Model                                               |       3 |
-| `crates/cityloom_shared_model/src/shared/diagram/mod.rs`                    | Model                                               |       2 |
-| `crates/cityloom_shared_model/src/shared/diagram/render.rs`                 | Model                                               |      13 |
-| `crates/cityloom_shared_model/src/shared/flat.rs`                           | Model                                               |      21 |
-| `crates/cityloom_shared_model/src/shared/keeper.rs`                         | Model                                               |       3 |
-| `crates/cityloom_shared/src/shared/platform.rs`                             | Model                                               |       5 |
-| `crates/cityloom_shared_model/src/shared/ports.rs`                          | Model                                               |      31 |
-| `crates/cityloom_shared_model/src/shared/provenance.rs`                     | Model                                               |       1 |
-| `crates/cityloom_shared/src/shared/random.rs`                               | Model                                               |       1 |
-| `crates/cityloom_shared_model/src/shared/sources.rs`                        | Model                                               |       8 |
-| `crates/cityloom_shared/src/shared/sources_view.rs`                         | Model                                               |       3 |
-| `crates/cityloom_shared_model/src/shared/symbols.rs`                        | Model                                               |      13 |
-| `crates/cityloom_shared/src/shared/tick.rs`                                 | Model                                               |       3 |
+| `crates/util/cityloom_util_text_model/src/atlas.rs`                         | Model                                               |       3 |
+| `crates/util/cityloom_util_view/src/core.rs`                                | Model                                               |       3 |
+| `crates/util/cityloom_util_draw_model/src/diagram/mod.rs`                   | Model                                               |       2 |
+| `crates/util/cityloom_util_draw_model/src/diagram/render.rs`                | Model                                               |      13 |
+| `crates/util/cityloom_util_draw_model/src/flat.rs`                          | Model                                               |      21 |
+| `crates/util/cityloom_util_ports_model/src/keeper.rs`                       | Model                                               |       3 |
+| `crates/util/cityloom_util_browser/src/platform.rs`                         | Model                                               |       5 |
+| `crates/util/cityloom_util_ports_model/src/ports.rs`                        | Model                                               |      31 |
+| `crates/util/cityloom_util_place_model/src/provenance.rs`                   | Model                                               |       1 |
+| `crates/util/cityloom_util_browser/src/random.rs`                           | Model                                               |       1 |
+| `crates/util/cityloom_util_design_model/src/sources.rs`                     | Model                                               |       8 |
+| `crates/util/cityloom_util_design/src/sources_view.rs`                      | Model                                               |       3 |
+| `crates/util/cityloom_util_draw_model/src/symbols.rs`                       | Model                                               |      13 |
+| `crates/util/cityloom_util_view/src/tick.rs`                                | Model                                               |       3 |
 | `crates/streets/cityloom_street_model/src/street/model/beyond.rs`           | Model                                               |      17 |
 | `crates/streets/cityloom_street_model/src/street/model/matching.rs`         | Model                                               |       3 |
 | `crates/streets/cityloom_street_model/src/street/model/replay.rs`           | Model                                               |      15 |
@@ -1073,8 +1073,8 @@ The tests of the transit facts (CLM-139), by file. They are not in the counts ab
 | `crates/cityloom_worker/tests/facts.rs`                               | Server    |          22 |
 | `crates/editor/cityloom_editor/src/lib.rs`                            | Model     |           5 |
 | `crates/cityloom_map/src/map/view/tests.rs`                           | Component |           2 |
-| `crates/cityloom_shared/src/shared/platform.rs`                       | Model     |           1 |
-| `crates/cityloom_shared_model/src/shared/ports.rs`                    | Model     |           2 |
+| `crates/util/cityloom_util_browser/src/platform.rs`                   | Model     |           1 |
+| `crates/util/cityloom_util_ports_model/src/ports.rs`                  | Model     |           2 |
 | `crates/cityloom_transit/src/transit/model/tests.rs`                  | Component |          20 |
 | `crates/cityloom_transit/src/transit/tests.rs`                        | Component |          24 |
 | `crates/transit/cityloom_transitmodel/src/facts.rs`                   | Model     |           5 |
@@ -1096,8 +1096,8 @@ The tests of the map's Transit layer (CLM-142), by file, counted as those of the
 | `crates/cityloom_map/src/map/vm/overlay.rs`          | View-model |           2 |
 | `crates/cityloom_map/src/map/vm/style.rs`            | View-model |           4 |
 | `crates/cityloom_map/src/map/vm/transit.rs`          | View-model |          13 |
-| `crates/cityloom_shared_model/src/shared/ports.rs`   | Model      |           1 |
-| `crates/cityloom_shared_model/src/shared/time.rs`    | Model      |           2 |
+| `crates/util/cityloom_util_ports_model/src/ports.rs` | Model      |           1 |
+| `crates/util/cityloom_util_text_model/src/time.rs`   | Model      |           2 |
 | `crates/cityloom_transit/src/transit/tests.rs`       | Component  |           1 |
 | `tests/e2e/tests/map.spec.ts`                        | UI tier    |           8 |
 

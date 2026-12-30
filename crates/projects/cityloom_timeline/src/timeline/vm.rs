@@ -5,14 +5,14 @@ use std::rc::{Rc, Weak};
 
 use leptos::prelude::*;
 
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::ports::Ports;
-use crate::shared::time::when_text;
 use crate::sync::hub;
 use crate::timeline::model::{Draft, Milestone};
 use crate::timeline::store::MilestoneStore;
 use crate::timeline::text::{aspect_key, author_text, how_key, made_under_text, place_label, refused_key, summary_text};
 use crate::timeline::work::{self, capture, records_of, summary_of};
+use cityloom_util_ports_model::ports::Ports;
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::time::when_text;
 
 /// What the page is opened in, which this slice does not look up itself (the composition root does).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -145,7 +145,7 @@ impl TimelineVm {
 
     /// The address of the project's map, which the page leads back to: read-only where this page is.
     pub fn back_href(&self) -> String {
-        crate::shared::project_id::link_for("map.html", &*self.ports.storage)
+        cityloom_util_ports_model::project_id::link_for("map.html", &*self.ports.storage)
     }
 
     /// What marks a milestone the app saved before a restore (tracked).

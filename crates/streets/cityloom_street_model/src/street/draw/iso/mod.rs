@@ -12,16 +12,16 @@
 //! The code is split by what it draws: `projection` (where a point lands), `raised` (the strips standing
 //! above the roadway), `order` (what is painted after what), `solids` (boxes on the pieces), `surface` (the roadway), `markings` (which
 //! lines and symbols a street carries), `symbols` (their shapes) and `paint` (the rule for a symbol's room). `scene` builds each
-//! layer as `shared::diagram` shapes, which `shared::diagram::render` writes through the projection (`iso_svg`).
+//! layer as `cityloom_util_draw_model::diagram` shapes, which `cityloom_util_draw_model::diagram::render` writes through the projection (`iso_svg`).
 
-use crate::shared::diagram::render::render;
-use crate::shared::diagram::{Diagram, Layer, LayerKind, Pt, Section, Shape};
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::iso::shading::shade_filters;
-use crate::shared::said::say;
-use crate::shared::units::Units;
 use crate::street::model::StopKindExt;
 use crate::street::model::{CalmingKind, SegView, ShownCalming, ShownGreen, ShownInstance, ShownStop, View};
+use cityloom_util_draw_model::diagram::render::render;
+use cityloom_util_draw_model::diagram::{Diagram, Layer, LayerKind, Pt, Section, Shape};
+use cityloom_util_draw_model::iso::shading::shade_filters;
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::say;
+use cityloom_util_text_model::units::Units;
 
 mod calming;
 mod curbside;
@@ -301,11 +301,11 @@ mod tests {
     use super::solids::blocks;
     use super::testing::{count, drawn, en, furnished, joined, joined_from_last, marked, one_way_bikes, top_of, xs, xs_ys};
     use super::*;
-    use crate::shared::catalogue::{KINDS, MATERIALS, kind_index};
-    use crate::shared::diagram::render::layer_markup;
-    use crate::shared::i18n::Locale;
     use crate::street::model::Editor;
     use crate::street::model::StreetExt;
+    use cityloom_util_draw_model::diagram::render::layer_markup;
+    use cityloom_util_text_model::catalogue::{KINDS, MATERIALS, kind_index};
+    use cityloom_util_text_model::i18n::Locale;
 
     /// How far a face rises on the drawing, in pixels: the first polygon of `class` in the `nth` group drawn for `uid`.
     fn rise_of(markup: &str, uid: u32, nth: usize, class: &str) -> f64 {
@@ -465,9 +465,9 @@ mod tests {
 
     #[test]
     fn a_joint_is_drawn_in_its_material_s_own_tone_and_the_width_the_material_says() {
-        let css = crate::shared::contrast::editor_css();
-        for m in MATERIALS.iter().filter(|m| crate::shared::iso::ground::joints(m.id).is_some()) {
-            let j = crate::shared::iso::ground::joints(m.id).unwrap();
+        let css = cityloom_util_draw_model::contrast::editor_css();
+        for m in MATERIALS.iter().filter(|m| cityloom_util_draw_model::iso::ground::joints(m.id).is_some()) {
+            let j = cityloom_util_draw_model::iso::ground::joints(m.id).unwrap();
             let rule = &css[css.find(&format!(".joints.j-{} {{", m.id)).unwrap_or_else(|| panic!("no rule for {}", m.id))..];
             let rule = &rule[..rule.find('}').unwrap()];
             let tone = if j.alt { "alt" } else { "line" };
@@ -648,7 +648,7 @@ mod tests {
     fn every_curb_a_piece_can_have_draws_in_2_5d() {
         let mut e = Editor::new(0);
         let u = e.add(kind_index("bike").unwrap(), 2);
-        for c in 0..crate::shared::catalogue::CURBS.len() {
+        for c in 0..cityloom_util_text_model::catalogue::CURBS.len() {
             if e.set_curb(u, Some(c)) {
                 assert!(!drawn(&e).contains("NaN"), "curb {c}");
             }
@@ -869,7 +869,7 @@ mod tests {
         assert!(front > 0 && side > 0);
         assert_eq!(count(&m, "filter=\"url(#iso-shade-front)\""), front);
         assert_eq!(count(&m, "filter=\"url(#iso-shade-side)\""), side);
-        let css = crate::shared::contrast::editor_css();
+        let css = cityloom_util_draw_model::contrast::editor_css();
         assert!(!css.contains("brightness(0.9)") && !css.contains("brightness(0.78)"));
     }
 
@@ -878,14 +878,14 @@ mod tests {
         let v = Editor::new(0).view();
         assert_eq!(iso_label(&v, &en(), Units::Metres), "Sample Street 1 in 2.5D, along a 40 m stretch. 6 segments.");
         assert_eq!(iso_label(&v, &en(), Units::Feet), "Sample Street 1 in 2.5D, along a 131 ft stretch. 6 segments.");
-        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
+        let fr = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
         assert_eq!(iso_label(&v, &fr, Units::Metres), "Sample Street 1 en 2,5D, sur un tronçon de 40\u{a0}m. 6 éléments.");
     }
 
     /// The sample street divided at 20 m and 40 m of 60 m, with the frame the zone operations need.
     fn three_zones() -> Editor {
-        use crate::shared::catalogue::Side;
         use crate::street::model::{Street, ZoneEnd, ZoneFrame, zoned};
+        use cityloom_util_text_model::catalogue::Side;
         let today = Street::sample(0, Side::Right);
         let now = zoned(today.clone(), &[0, 20_000, 40_000], 60_000);
         Editor::from_street(&today, &now, 0).with_frame(Some(ZoneFrame { length_mm: 60_000, from_end: ZoneEnd::First }))
@@ -893,8 +893,8 @@ mod tests {
 
     /// The sample street divided at 100 m of 160 m: no boundary lies near the 40 m shown of zone 1.
     fn zones_far_apart() -> Editor {
-        use crate::shared::catalogue::Side;
         use crate::street::model::{Street, ZoneEnd, ZoneFrame, zoned};
+        use cityloom_util_text_model::catalogue::Side;
         let today = Street::sample(0, Side::Right);
         let now = zoned(today.clone(), &[0, 100_000], 160_000);
         Editor::from_street(&today, &now, 0).with_frame(Some(ZoneFrame { length_mm: 160_000, from_end: ZoneEnd::First }))
@@ -904,7 +904,7 @@ mod tests {
     fn a_street_of_one_zone_has_the_same_2_5d_label_as_before() {
         let v = Editor::new(0).view();
         assert_eq!(iso_label(&v, &en(), Units::Metres), "Sample Street 1 in 2.5D, along a 40 m stretch. 6 segments.");
-        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
+        let fr = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
         assert_eq!(iso_label(&v, &fr, Units::Metres), "Sample Street 1 en 2,5D, sur un tronçon de 40\u{a0}m. 6 éléments.");
     }
 
@@ -915,7 +915,7 @@ mod tests {
         let v = e.view();
         assert!(v.zones.joint.is_none());
         assert_eq!(iso_label(&v, &en(), Units::Metres), "Sample Street 1 in 2.5D, from 0.0 m to 100.0 m, along a 40 m stretch. 6 segments.");
-        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
+        let fr = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
         assert_eq!(iso_label(&v, &fr, Units::Metres), "Sample Street 1 en 2,5D, de 0,0\u{a0}m à 100,0\u{a0}m, sur un tronçon de 40\u{a0}m. 6 éléments.");
     }
 
@@ -926,7 +926,7 @@ mod tests {
             iso_label(&v, &en(), Units::Metres),
             "Sample Street 1 in 2.5D, along a 40 m stretch centred on 50.0 m, where the section changes abruptly: the stretch from 0.0 m to 50.0 m is in front and the one from 50.0 m to 100.0 m beyond. The stretch from 50.0 m to 100.0 m has 5 segments. A transition of 53 m leads into the stretch from 0.0 m to 50.0 m."
         );
-        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
+        let fr = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
         assert_eq!(
             iso_label(&v, &fr, Units::Metres),
             "Sample Street 1 en 2,5D, sur un tronçon de 40\u{a0}m centré sur 50,0\u{a0}m, là où la coupe change brusquement\u{a0}: le tronçon de 0,0\u{a0}m à 50,0\u{a0}m est au premier plan et celui de 50,0\u{a0}m à 100,0\u{a0}m, au-delà. Le tronçon de 50,0\u{a0}m à 100,0\u{a0}m compte 5 éléments. Une transition de 53\u{a0}m mène au tronçon de 0,0\u{a0}m à 50,0\u{a0}m."
@@ -1231,7 +1231,7 @@ mod tests {
     #[test]
     #[ignore]
     fn preview() {
-        use crate::shared::symbols::{CURB_HATCH, HATCH, MATERIAL_HATCH};
+        use cityloom_util_draw_model::symbols::{CURB_HATCH, HATCH, MATERIAL_HATCH};
         let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
         let defs: String = HATCH.iter().chain(MATERIAL_HATCH.iter()).chain(CURB_HATCH.iter()).map(|(_, s)| *s).collect();
         let streets: Vec<(String, Editor)> = (0..4)
@@ -1262,8 +1262,8 @@ mod tests {
 
     /// A view of a street of Sample Avenue 2 (trees, a median) in two zones, zone `selected` shown.
     fn avenue_joined(selected: usize) -> View {
-        use crate::shared::catalogue::Side;
         use crate::street::model::zoned;
+        use cityloom_util_text_model::catalogue::Side;
         let s = zoned(crate::street::model::Street::sample(1, Side::Right), &[0, 50_000], 100_000);
         let mut e = Editor::from_street(&s, &s, 0);
         assert!(e.select_zone(selected));
@@ -1521,7 +1521,7 @@ mod tests {
         let v = joined(true, 1);
         let en_label = iso_label(&v, &en(), Units::Metres);
         assert!(en_label.ends_with("has 5 segments. A transition of 53 m leads into the stretch from 0.0 m to 50.0 m."), "{en_label}");
-        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
+        let fr = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
         let fr_label = iso_label(&v, &fr, Units::Metres);
         assert!(fr_label.ends_with("compte 5 éléments. Une transition de 53\u{a0}m mène au tronçon de 0,0\u{a0}m à 50,0\u{a0}m."), "{fr_label}");
         // Seen from zone 1, zone 2 (across the boundary) hosts it and it leads into zone 1.

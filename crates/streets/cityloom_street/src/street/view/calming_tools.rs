@@ -8,8 +8,6 @@ use cityloom_ui::Section;
 use leptos::prelude::*;
 use leptos::web_sys::{HtmlInputElement, HtmlSelectElement};
 
-use crate::shared::catalogue::Side;
-use crate::shared::i18n::Args;
 use crate::street::model::CalmingKind;
 use crate::street::model::CalmingKindExt;
 use crate::street::view::curb_tools::typed_length;
@@ -17,6 +15,8 @@ use crate::street::view::focus_later;
 use crate::street::vm::StreetVm;
 use crate::street::vm::row::CalmingRow;
 use crate::street::vm::watch::SheetWatch;
+use cityloom_util_text_model::catalogue::Side;
+use cityloom_util_text_model::i18n::Args;
 
 /// The kind the select shows as a value, and reads back.
 fn kind_value(k: CalmingKind) -> String {

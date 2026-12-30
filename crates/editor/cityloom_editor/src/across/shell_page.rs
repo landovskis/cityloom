@@ -1,21 +1,25 @@
 //! The shell over what the composition root hands it (`shell_ports_over`, `record_sources`) and over the later slices.
 
-use crate::shared::i18n::Locale;
 use crate::street::vm::areas::NoAreas;
+use cityloom_util_text_model::i18n::Locale;
 
 #[test]
 fn the_account_menu_says_whether_the_work_is_synced_in_both_languages() {
-    use crate::shared::ports::{AccountReply, Me, WorkPage, WorkReply, test_ports_full};
-    use crate::shared::testing::html;
     use crate::shell::session::SessionVm;
     use crate::shell::session_view::SessionMenu;
+    use cityloom_util_ports_model::ports::{AccountReply, Me, WorkPage, WorkReply, test_ports_full};
+    use cityloom_util_view::testing::html;
     use leptos::prelude::*;
 
     crate::sync::hub::reset();
     for (locale, pending, synced) in [(Locale::En, "Not synced yet", "Synced"), (Locale::FrCa, "Pas encore synchronisé", "Synchronisé")] {
         let t = test_ports_full();
-        let vm = SessionVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale));
-        vm.set_sync(crate::sync::SyncVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale), std::rc::Rc::new(crate::record_sources())));
+        let vm = SessionVm::new(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(locale));
+        vm.set_sync(crate::sync::SyncVm::new(
+            t.ports.clone(),
+            cityloom_util_text_model::word_testing::i18n_for(locale),
+            std::rc::Rc::new(crate::record_sources()),
+        ));
         vm.start();
         let me = Me { id: "u".into(), display_name: "Ada".into(), store_on_server: Some(true), identities: vec![] };
         t.account.answer(AccountReply::Me(Ok(me)));
@@ -30,9 +34,13 @@ fn the_account_menu_says_whether_the_work_is_synced_in_both_languages() {
         assert!(out.contains(&format!(">{synced}<")), "{locale:?}: {out}");
         let signed_out = {
             let t = test_ports_full();
-            let vm = SessionVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale));
+            let vm = SessionVm::new(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(locale));
             // a sync is attached, and nothing is synced: the choice was never made
-            vm.set_sync(crate::sync::SyncVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale), std::rc::Rc::new(crate::record_sources())));
+            vm.set_sync(crate::sync::SyncVm::new(
+                t.ports.clone(),
+                cityloom_util_text_model::word_testing::i18n_for(locale),
+                std::rc::Rc::new(crate::record_sources()),
+            ));
             vm.start();
             t.account.answer(AccountReply::Me(Ok(Me { store_on_server: None, id: "u".into(), display_name: "Ada".into(), identities: vec![] })));
             draw(&vm)
@@ -43,12 +51,12 @@ fn the_account_menu_says_whether_the_work_is_synced_in_both_languages() {
 
 #[test]
 fn the_shell_builds_the_sync_and_the_session_reports_to_it() {
-    let (ports, ..) = crate::shared::ports::test_ports_with_time();
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports_with_time();
     crate::sync::hub::reset();
     let vm = crate::shell::vm::ShellVm::new_with(
-        crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En)),
+        crate::shell_ports_over(&ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En)),
         ports,
-        crate::shared::testing::i18n_for(Locale::En),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
         std::rc::Rc::new(crate::shell::Bare::default()),
         crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
         false,
@@ -61,11 +69,11 @@ fn the_shell_builds_the_sync_and_the_session_reports_to_it() {
 fn the_shell_s_links_to_the_map_and_the_editors_stay_in_the_page_s_project() {
     let shell = |target: std::rc::Rc<dyn crate::shell::Target>| {
         crate::sync::hub::reset();
-        let (ports, ..) = crate::shared::ports::test_ports_with_time();
+        let (ports, ..) = cityloom_util_ports_model::ports::test_ports_with_time();
         crate::shell::vm::ShellVm::new_with(
-            crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En)),
+            crate::shell_ports_over(&ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En)),
             ports,
-            crate::shared::testing::i18n_for(Locale::En),
+            cityloom_util_text_model::word_testing::i18n_for(Locale::En),
             target,
             crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
             false,
@@ -79,10 +87,10 @@ fn the_shell_s_links_to_the_map_and_the_editors_stay_in_the_page_s_project() {
     assert_eq!(vm.link("account.html"), "account.html");
     assert_eq!(shell(std::rc::Rc::new(crate::shell::Bare::default())).link("map.html"), "map.html", "a page outside a project");
     // an editor's page is in the project its storage is
-    let (ports, ..) = crate::shared::ports::test_ports();
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
     let street = crate::street::vm::StreetVm::new(
-        crate::shared::scoped::in_project(ports, "p2"),
-        crate::shared::testing::i18n_for(Locale::En),
+        cityloom_util_ports_model::scoped::in_project(ports, "p2"),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
         crate::street::model::Editor::new(0),
         None,
         std::rc::Rc::new(NoAreas),
@@ -93,13 +101,13 @@ fn the_shell_s_links_to_the_map_and_the_editors_stay_in_the_page_s_project() {
 
 #[test]
 fn a_page_opened_offline_learns_it_is_signed_in_when_the_network_returns_and_starts_the_sync_once() {
-    use crate::shared::ports::{AccountCall, AccountError, AccountReply, Me, WorkAsk, WorkCall, WorkPage, WorkReply, test_ports_full};
+    use cityloom_util_ports_model::ports::{AccountCall, AccountError, AccountReply, Me, WorkAsk, WorkCall, WorkPage, WorkReply, test_ports_full};
     crate::sync::hub::reset();
     let t = test_ports_full();
     let vm = crate::shell::vm::ShellVm::new_with(
-        crate::shell_ports_over(&t.ports.clone(), crate::shared::testing::i18n_for(Locale::En)),
+        crate::shell_ports_over(&t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En)),
         t.ports.clone(),
-        crate::shared::testing::i18n_for(Locale::En),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
         std::rc::Rc::new(crate::shell::Bare::default()),
         crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
         false,
@@ -124,15 +132,15 @@ fn a_page_opened_offline_learns_it_is_signed_in_when_the_network_returns_and_sta
 #[test]
 fn a_copy_of_a_shared_design_is_shown_read_only_whatever_its_address_says() {
     crate::sync::hub::reset();
-    let (ports, page, storage) = crate::shared::ports::test_ports_with_page();
-    let root: std::rc::Rc<dyn crate::shared::ports::Storage> = storage.clone();
+    let (ports, page, storage) = cityloom_util_ports_model::ports::test_ports_with_page();
+    let root: std::rc::Rc<dyn cityloom_util_ports_model::ports::Storage> = storage.clone();
     let copy = crate::project::copies::keep(&root, "tok", "Shared", "q", &[]).unwrap();
     *page.path.borrow_mut() = format!("/street.html?street=7&project={copy}");
     let target = std::rc::Rc::new(crate::shell::Bare::in_project(Some(copy.clone())));
     let vm = crate::shell::vm::ShellVm::new_with(
-        crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En)),
+        crate::shell_ports_over(&ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En)),
         ports,
-        crate::shared::testing::i18n_for(Locale::En),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
         target,
         crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
         false,
@@ -146,19 +154,24 @@ fn a_copy_of_a_shared_design_is_shown_read_only_whatever_its_address_says() {
 /// A shell over the street page of a copy of a shared design (#221), what it says recorded.
 fn shell_of_a_copy(
     locale: Locale,
-) -> (std::rc::Rc<crate::shell::vm::ShellVm>, std::rc::Rc<crate::shared::ports::RecordingAnnouncer>, std::rc::Rc<crate::shared::ports::MemoryStorage>, String) {
+) -> (
+    std::rc::Rc<crate::shell::vm::ShellVm>,
+    std::rc::Rc<cityloom_util_ports_model::ports::RecordingAnnouncer>,
+    std::rc::Rc<cityloom_util_ports_model::ports::MemoryStorage>,
+    String,
+) {
     crate::sync::hub::reset();
-    let (mut ports, page, storage) = crate::shared::ports::test_ports_with_page();
-    let said = std::rc::Rc::new(crate::shared::ports::RecordingAnnouncer::default());
+    let (mut ports, page, storage) = cityloom_util_ports_model::ports::test_ports_with_page();
+    let said = std::rc::Rc::new(cityloom_util_ports_model::ports::RecordingAnnouncer::default());
     ports.announcer = said.clone();
-    let root: std::rc::Rc<dyn crate::shared::ports::Storage> = storage.clone();
+    let root: std::rc::Rc<dyn cityloom_util_ports_model::ports::Storage> = storage.clone();
     let copy = crate::project::copies::keep(&root, "tok", "Shared", "area=45.5,-73.5&name=Plateau", &[("cityloom-restrictions", "{}")]).unwrap();
     *page.path.borrow_mut() = format!("/street.html?street=7&project={copy}&view=1");
     let target = std::rc::Rc::new(crate::shell::Bare::in_project(Some(copy.clone())));
     let vm = crate::shell::vm::ShellVm::new_with(
-        crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En)),
+        crate::shell_ports_over(&ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En)),
         ports,
-        crate::shared::testing::i18n_for(locale),
+        cityloom_util_text_model::word_testing::i18n_for(locale),
         target,
         crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
         false,
@@ -198,18 +211,18 @@ fn a_fork_is_said_in_french() {
 /// A photo store that keeps back the answer to `get_many`, as IndexedDB answers later, or never.
 #[derive(Default)]
 struct HeldPhotos {
-    kept: crate::shared::ports::MemoryPhotos,
+    kept: cityloom_util_ports_model::ports::MemoryPhotos,
     held: std::cell::RefCell<Vec<Box<dyn FnOnce()>>>,
 }
 
-impl crate::shared::ports::PhotoStore for HeldPhotos {
-    fn put(&self, key: &str, photo: crate::shared::ports::Photo, done: Box<dyn FnOnce(Result<(), crate::shared::ports::PhotoError>)>) {
+impl cityloom_util_ports_model::ports::PhotoStore for HeldPhotos {
+    fn put(&self, key: &str, photo: cityloom_util_ports_model::ports::Photo, done: Box<dyn FnOnce(Result<(), cityloom_util_ports_model::ports::PhotoError>)>) {
         self.kept.put(key, photo, done);
     }
-    fn get(&self, key: &str, done: Box<dyn FnOnce(Option<crate::shared::ports::Photo>)>) {
+    fn get(&self, key: &str, done: Box<dyn FnOnce(Option<cityloom_util_ports_model::ports::Photo>)>) {
         self.kept.get(key, done);
     }
-    fn get_many(&self, _: Vec<String>, done: Box<dyn FnOnce(Vec<(String, crate::shared::ports::Photo)>)>) {
+    fn get_many(&self, _: Vec<String>, done: Box<dyn FnOnce(Vec<(String, cityloom_util_ports_model::ports::Photo)>)>) {
         self.held.borrow_mut().push(Box::new(move || done(Vec::new())));
     }
     fn remove(&self, key: &str, done: Box<dyn FnOnce(bool)>) {
@@ -225,26 +238,26 @@ fn forking_a_pictured_copy(
     locale: Locale,
 ) -> (
     std::rc::Rc<crate::shell::vm::ShellVm>,
-    std::rc::Rc<crate::shared::ports::RecordingAnnouncer>,
-    std::rc::Rc<crate::shared::ports::MemoryStorage>,
+    std::rc::Rc<cityloom_util_ports_model::ports::RecordingAnnouncer>,
+    std::rc::Rc<cityloom_util_ports_model::ports::MemoryStorage>,
     std::rc::Rc<HeldPhotos>,
 ) {
     crate::sync::hub::reset();
-    let (mut ports, page, storage) = crate::shared::ports::test_ports_with_page();
-    let said = std::rc::Rc::new(crate::shared::ports::RecordingAnnouncer::default());
+    let (mut ports, page, storage) = cityloom_util_ports_model::ports::test_ports_with_page();
+    let said = std::rc::Rc::new(cityloom_util_ports_model::ports::RecordingAnnouncer::default());
     let photos = std::rc::Rc::new(HeldPhotos::default());
     ports.announcer = said.clone();
     ports.photos = photos.clone();
-    let root: std::rc::Rc<dyn crate::shared::ports::Storage> = storage.clone();
+    let root: std::rc::Rc<dyn cityloom_util_ports_model::ports::Storage> = storage.clone();
     let presentation = r#"{"version":1,"title":"Rachel","steps":[{"place":"w1","photos":["p-1"]}]}"#;
     let copy = crate::project::copies::keep(&root, "tok", "Shared", "area=45.5,-73.5&name=Plateau", &[("cityloom-presentation", presentation)]).unwrap();
     *page.path.borrow_mut() = format!("/street.html?street=7&project={copy}&view=1");
     let target = std::rc::Rc::new(crate::shell::Bare::in_project(Some(copy)));
-    let shell = crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En));
+    let shell = crate::shell_ports_over(&ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En));
     let vm = crate::shell::vm::ShellVm::new_with(
         shell,
         ports,
-        crate::shared::testing::i18n_for(locale),
+        cityloom_util_text_model::word_testing::i18n_for(locale),
         target,
         crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
         false,
@@ -260,7 +273,7 @@ fn the_fork_button_waits_while_the_photos_are_copied_and_stays_in_the_tab_order(
     let (vm, _, _, _) = forking_a_pictured_copy(Locale::En);
     assert!(vm.forked().is_none(), "the store has not answered");
     let html = fork_html(vm);
-    let button = crate::shared::testing::button_tag(&html, "fork-btn");
+    let button = cityloom_util_text_model::word_testing::button_tag(&html, "fork-btn");
     assert!(button.contains(r#"aria-disabled="true""#) && !button.contains(" disabled"), "{button}");
     crate::sync::hub::reset();
 }
@@ -279,7 +292,7 @@ fn a_copy_changed_or_deleted_while_its_photos_were_copied_is_said_as_such() {
             if deleted {
                 store.delete(&new, &crate::PresentationDocument);
             } else {
-                use crate::shared::ports::Storage as _;
+                use cityloom_util_ports_model::ports::Storage as _;
                 assert!(storage.remember(&format!("cityloom-presentation@{new}"), r#"{"version":1,"title":"Mine","steps":[]}"#));
             }
             for answer in photos.held.take() {
@@ -293,7 +306,7 @@ fn a_copy_changed_or_deleted_while_its_photos_were_copied_is_said_as_such() {
             if deleted {
                 assert_eq!(said, left, "a copy that is gone is not said to be among the projects");
                 assert_eq!(vm.fork_error().as_deref(), Some(left));
-                assert!(html.contains(left) && !crate::shared::testing::button_tag(&html, "fork-btn").contains("aria-disabled"), "{html}");
+                assert!(html.contains(left) && !cityloom_util_text_model::word_testing::button_tag(&html, "fork-btn").contains("aria-disabled"), "{html}");
             } else {
                 assert!(vm.fork_note().ends_with(left), "{}", vm.fork_note());
             }
@@ -306,14 +319,14 @@ fn a_copy_changed_or_deleted_while_its_photos_were_copied_is_said_as_such() {
 #[test]
 fn a_project_of_ones_own_shown_read_only_offers_no_fork() {
     crate::sync::hub::reset();
-    let (ports, page, storage) = crate::shared::ports::test_ports_with_page();
+    let (ports, page, storage) = cityloom_util_ports_model::ports::test_ports_with_page();
     let own = crate::project::ProjectStore::new(storage.clone()).create("Mine").unwrap();
     *page.path.borrow_mut() = format!("/map.html?project={}&view=1", own.id);
     let target = std::rc::Rc::new(crate::shell::Bare::in_project(Some(own.id.clone())));
     let vm = crate::shell::vm::ShellVm::new_with(
-        crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En)),
+        crate::shell_ports_over(&ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En)),
         ports,
-        crate::shared::testing::i18n_for(Locale::En),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
         target,
         crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
         false,
@@ -328,7 +341,7 @@ fn a_project_of_ones_own_shown_read_only_offers_no_fork() {
 /// beside the button, and leaves no project; the button stays to try again.
 #[test]
 fn a_fork_that_fails_is_said_and_leaves_nothing() {
-    use crate::shared::ports::Storage;
+    use cityloom_util_ports_model::ports::Storage;
     let (vm, said, storage, _) = shell_of_a_copy(Locale::En);
     storage.refuse("cityloom-restrictions@p1");
     vm.fork();
@@ -351,7 +364,7 @@ fn a_fork_that_fails_is_said_and_leaves_nothing() {
 /// (and so this CityLoom) would.
 #[test]
 fn a_fork_refused_by_a_newer_list_of_projects_says_to_reload() {
-    use crate::shared::ports::Storage;
+    use cityloom_util_ports_model::ports::Storage;
     for (locale, words) in [
         (Locale::En, "No copy was made: your projects were last changed by a newer CityLoom. Reload the page and try again."),
         (
@@ -370,7 +383,7 @@ fn a_fork_refused_by_a_newer_list_of_projects_says_to_reload() {
 }
 
 fn fork_html(vm: std::rc::Rc<crate::shell::vm::ShellVm>) -> String {
-    crate::shared::testing::html(move || {
+    cityloom_util_view::testing::html(move || {
         use leptos::prelude::IntoAny;
         leptos::view! { <crate::shell::view::ForkAction vm=vm/> }.into_any()
     })
@@ -382,7 +395,7 @@ fn fork_html(vm: std::rc::Rc<crate::shell::vm::ShellVm>) -> String {
 fn a_copy_s_pages_hold_the_fork_in_a_notice_of_its_own() {
     let notice = |locale: Locale| {
         let (vm, _, _, _) = shell_of_a_copy(locale);
-        let html = crate::shared::testing::html(move || {
+        let html = cityloom_util_view::testing::html(move || {
             use leptos::prelude::IntoAny;
             leptos::view! { <crate::shell::view::ForkNotice vm=vm/> }.into_any()
         });
@@ -400,7 +413,7 @@ fn a_copy_s_pages_hold_the_fork_in_a_notice_of_its_own() {
     // once forked, the notice says so where it can be seen, not only to a screen reader
     let (vm, _, _, _) = shell_of_a_copy(Locale::En);
     vm.fork();
-    let forked = crate::shared::testing::html(move || {
+    let forked = cityloom_util_view::testing::html(move || {
         use leptos::prelude::IntoAny;
         leptos::view! { <crate::shell::view::ForkNotice vm=vm/> }.into_any()
     });
@@ -446,13 +459,13 @@ fn the_fork_is_a_described_button_then_a_link_to_the_new_project() {
 fn a_page_shown_read_only_says_so_and_its_links_keep_it_read_only() {
     let shell = |path: &str| {
         crate::sync::hub::reset();
-        let (ports, page, _) = crate::shared::ports::test_ports_with_page();
+        let (ports, page, _) = cityloom_util_ports_model::ports::test_ports_with_page();
         *page.path.borrow_mut() = path.to_string();
         let target = std::rc::Rc::new(crate::shell::Bare::in_project(Some("p1".into())));
         crate::shell::vm::ShellVm::new_with(
-            crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En)),
+            crate::shell_ports_over(&ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En)),
             ports,
-            crate::shared::testing::i18n_for(Locale::En),
+            cityloom_util_text_model::word_testing::i18n_for(Locale::En),
             target,
             crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
             false,
@@ -468,8 +481,8 @@ fn a_page_shown_read_only_says_so_and_its_links_keep_it_read_only() {
     crate::sync::hub::reset();
 
     let tag = |locale: Locale| {
-        let i18n = crate::shared::testing::i18n_for(locale);
-        crate::shared::testing::html(move || {
+        let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
+        cityloom_util_view::testing::html(move || {
             use leptos::prelude::IntoAny;
             leptos::view! { <crate::shell::view::ReadOnlyTag i18n=i18n/> }.into_any()
         })
@@ -488,28 +501,28 @@ fn a_page_shown_read_only_says_so_and_its_links_keep_it_read_only() {
 /// street keeps its own, the menu shows that one, and neither the region kept nor "region chosen" is said or written.
 #[test]
 fn a_page_shown_read_only_takes_no_region_says_nothing_on_load_and_refuses_a_choice() {
-    use crate::shared::ports::{RecordingAnnouncer, Storage};
-    use crate::shell::vm::REGION_KEY;
+    use cityloom_util_ports_model::keys::REGION_KEY;
+    use cityloom_util_ports_model::ports::{RecordingAnnouncer, Storage};
     use std::rc::Rc;
     crate::sync::hub::reset();
-    let (mut ports, page, storage) = crate::shared::ports::test_ports_with_page();
+    let (mut ports, page, storage) = cityloom_util_ports_model::ports::test_ports_with_page();
     let said = Rc::new(RecordingAnnouncer::default());
     ports.announcer = said.clone();
     *page.path.borrow_mut() = "/street.html?street=7&project=p1&view=1".into();
     storage.remember(REGION_KEY, "united-kingdom");
-    let view: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(storage.clone(), "p1").only_to_read());
+    let view: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(storage.clone(), "p1").only_to_read());
     let street = crate::street::vm::StreetVm::new(
-        crate::shared::ports::Ports { storage: view, ..ports.clone() },
-        crate::shared::testing::i18n_for(Locale::En),
+        cityloom_util_ports_model::ports::Ports { storage: view, ..ports.clone() },
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
         crate::street::model::Editor::new(0),
         None,
         std::rc::Rc::new(NoAreas),
     );
     let before = street.read(|e| e.snapshot());
     let shell = crate::shell::vm::ShellVm::new_with(
-        crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En)),
+        crate::shell_ports_over(&ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En)),
         ports,
-        crate::shared::testing::i18n_for(Locale::En),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
         street.clone(),
         crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
         false,
@@ -530,19 +543,19 @@ fn a_page_shown_read_only_takes_no_region_says_nothing_on_load_and_refuses_a_cho
 /// is chosen, kept and said as on any page.
 #[test]
 fn a_map_shown_read_only_still_takes_a_region_keeps_it_and_says_it() {
-    use crate::shared::ports::{RecordingAnnouncer, Storage};
-    use crate::shell::vm::REGION_KEY;
+    use cityloom_util_ports_model::keys::REGION_KEY;
+    use cityloom_util_ports_model::ports::{RecordingAnnouncer, Storage};
     use std::rc::Rc;
     crate::sync::hub::reset();
-    let (mut ports, page, storage) = crate::shared::ports::test_ports_with_page();
+    let (mut ports, page, storage) = cityloom_util_ports_model::ports::test_ports_with_page();
     let said = Rc::new(RecordingAnnouncer::default());
     ports.announcer = said.clone();
     *page.path.borrow_mut() = "/map.html?project=p1&view=1".into();
     let target = Rc::new(crate::shell::Bare::in_project(Some("p1".into())));
     let shell = crate::shell::vm::ShellVm::new_with(
-        crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En)),
+        crate::shell_ports_over(&ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En)),
         ports,
-        crate::shared::testing::i18n_for(Locale::En),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
         target,
         crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
         false,
@@ -559,10 +572,10 @@ fn a_map_shown_read_only_still_takes_a_region_keeps_it_and_says_it() {
 mod edits_cleared {
     use std::rc::Rc;
 
-    use crate::shared::i18n::{Args, Locale};
-    use crate::shared::ports::{MemoryStorage, RecordingAnnouncer, Storage, test_ports_with_page};
     use crate::shell::vm::ShellVm;
     use crate::shell::{Bare, view::EditsClearedNotice};
+    use cityloom_util_ports_model::ports::{MemoryStorage, RecordingAnnouncer, Storage, test_ports_with_page};
+    use cityloom_util_text_model::i18n::{Args, Locale};
 
     const MESSAGE: &str = "The map was rebuilt with one street per block, so your earlier street and junction edits were cleared.";
 
@@ -583,9 +596,9 @@ mod edits_cleared {
         let target = Rc::new(Bare::in_project(project.map(String::from)));
         (
             ShellVm::new_with(
-                crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En)),
+                crate::shell_ports_over(&ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En)),
                 ports,
-                crate::shared::testing::i18n_for(Locale::En),
+                cityloom_util_text_model::word_testing::i18n_for(Locale::En),
                 target,
                 crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
                 false,
@@ -639,9 +652,9 @@ mod edits_cleared {
         crate::sync::hub::reset();
         let target = Rc::new(Bare::in_project(Some("p1".into())));
         let vm = ShellVm::new_with(
-            crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En)),
+            crate::shell_ports_over(&ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En)),
             ports,
-            crate::shared::testing::i18n_for(Locale::En),
+            cityloom_util_text_model::word_testing::i18n_for(Locale::En),
             target,
             crate::shell::vm::Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
             false,
@@ -674,16 +687,16 @@ mod edits_cleared {
 
     #[test]
     fn the_notice_is_a_status_with_the_message_and_a_dismiss_button_in_both_languages() {
-        use crate::shared::testing::html;
+        use cityloom_util_view::testing::html;
         use leptos::prelude::*;
         for (locale, button) in [(Locale::En, "Dismiss"), (Locale::FrCa, "Fermer")] {
             let storage = storage_with("cityloom-edits@p1", &edits_document(None));
             let (mut ports, _, _) = test_ports_with_page();
             ports.storage = storage;
             crate::sync::hub::reset();
-            let i18n = crate::shared::testing::i18n_for(locale);
+            let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
             let vm = ShellVm::new_with(
-                crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En)),
+                crate::shell_ports_over(&ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En)),
                 ports,
                 i18n.clone(),
                 Rc::new(Bare::in_project(Some("p1".into()))),
@@ -718,7 +731,7 @@ mod edits_cleared {
 fn a_fork_says_how_many_photos_it_did_not_receive() {
     let (vm, said, storage, copy) = shell_of_a_copy(Locale::En);
     let doc = r#"{"version":1,"title":"T","steps":[{"place":"w1","photos":["p-gone"]}]}"#;
-    crate::shared::ports::Storage::remember(&*storage, &format!("cityloom-presentation@{copy}"), doc);
+    cityloom_util_ports_model::ports::Storage::remember(&*storage, &format!("cityloom-presentation@{copy}"), doc);
     vm.fork();
     let words = "1 photo of the shared design is not in your copy: the link did not carry it, or this browser could not keep it.";
     assert!(said.take().join(" ").contains(words));

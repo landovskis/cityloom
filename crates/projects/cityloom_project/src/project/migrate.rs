@@ -20,12 +20,13 @@ use crate::city::store::AREA_KEY;
 use crate::project::model::{Project, clean_name};
 use crate::project::store::ProjectStore;
 use crate::restriction::store::{RESTRICTIONS_KEY, RestrictionStore};
-use crate::shared::area::{Area, default_area, is_montreal};
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::ports::Storage;
-use crate::shared::project_id::{FIRST, round_trips};
-use crate::shared::scoped::{SCOPED_KEYS, ScopedStorage};
-use crate::sync::model::{Id, Kind, Loaded, claim_at, load, stamp};
+use crate::sync::model::{Id, Kind, Loaded, claim_at, load};
+use cityloom_util_place_model::area::{Area, default_area, is_montreal};
+use cityloom_util_ports_model::ports::Storage;
+use cityloom_util_ports_model::project_id::{FIRST, round_trips};
+use cityloom_util_ports_model::scoped::{SCOPED_KEYS, ScopedStorage};
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::time::stamp;
 
 /// What is kept under `key`, where it is more than blank.
 fn kept(storage: &Rc<dyn Storage>, key: &str) -> Option<String> {

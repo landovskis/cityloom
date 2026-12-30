@@ -18,8 +18,8 @@ L’organisation du code (tranches, couches, ports) est décrite dans [Architect
 il est testé est décrite dans [Tests](testing/index.md). Les termes français et les espacements sont dans
 [`Documentation/glossary-fr-ca.md`](https://github.com/alandovskis/cityloom/blob/main/Documentation/glossary-fr-ca.md). Un chemin qui
 commence par le dossier d’une tranche (`street/…`) est dans la caisse de cette tranche,
-`crates/cityloom_<tranche>/src/<tranche>/`; `sync/…` est dans `crates/util/storage/src/sync/`; `shared/…` est dans `crates/cityloom_shared/src/shared/`; `lib.rs`, les
-gardes et `across/` sont dans `crates/editor/cityloom_editor/src/`, sauf `shared/contrast.rs`, qui est dans `cityloom_shared_model`.
+`crates/cityloom_<tranche>/src/<tranche>/`; `sync/…` est dans `crates/util/storage/src/sync/`; les modules utilitaires sont dans `crates/util/`; `lib.rs`, les
+gardes et `across/` sont dans `crates/editor/cityloom_editor/src/`.
 
 ## Ce que les outils décident
 
@@ -51,7 +51,7 @@ s’exécute que pour [SonarCloud](testing/when-tests-run.md#sonarcloud), ses co
 
 - Dans l’éditeur, le serveur, `cityloom_streetmodel_builder` et les deux caisses du rapport, un fichier de `src/` s’ouvre sur un
   commentaire `//!` qui dit ce que contient le fichier. Les racines de caisse du serveur et de `cityloom_streetmodel_builder`
-  (`lib.rs`, `main.rs`) n’en ont pas, ni certains `tests.rs` de l’éditeur. Exemple : `shared/iso/format.rs` (le
+  (`lib.rs`, `main.rs`) n’en ont pas, ni certains `tests.rs` de l’éditeur. Exemple : `crates/util/cityloom_util_draw_model/src/iso/format.rs` (le
   fichier de `esc`). **Revue**
 - Les importations au début de presque chaque fichier forment jusqu’à trois groupes, séparés par une ligne vide : la
   bibliothèque standard, les autres caisses, puis cette caisse. Exemple : `project/vm.rs` (les importations au-dessus
@@ -81,7 +81,7 @@ s’exécute que pour [SonarCloud](testing/when-tests-run.md#sonarcloud), ses co
 - Une valeur qui n’est pas `Send`, gardée dans un `StoredValue`, y est mise avec `new_local`. Exemple :
   `street/vm/watch.rs` (`SheetWatch::new`). **Outil** (le compilateur)
 - Un composant Leptos garde le plus souvent son modèle de vue dans une poignée `Copy` sur un `Rc`. Exemples :
-  `junction/vm/watch.rs` (`Watch`), `street/vm/watch.rs` (`SheetWatch`), `shared/bind.rs` (`Bound`). **Revue**
+  `junction/vm/watch.rs` (`Watch`), `street/vm/watch.rs` (`SheetWatch`), `crates/util/cityloom_util_view/src/bind.rs` (`Bound`). **Revue**
 
 ### Constantes et unités
 
@@ -95,7 +95,7 @@ s’exécute que pour [SonarCloud](testing/when-tests-run.md#sonarcloud), ses co
   `crates/streets/cityloom_streetsmodel/src/lane.rs`). Exemples : `crates/streets/cityloom_streetsmodel/src/street/calming.rs` (`length_mm`),
   `junction/model/mod.rs` (`corner_mm`). **Revue**
 - Une longueur est écrite pour la personne par `Units::*_in(…, locale)`, jamais par un `format!("{:.1}")` hors de
-  `shared/units.rs`, et un nombre que la personne saisit est lu par `parse_number`. Exemple : `shared/units.rs`
+  `crates/util/cityloom_util_text_model/src/units.rs`, et un nombre que la personne saisit est lu par `parse_number`. Exemple : `crates/util/cityloom_util_text_model/src/units.rs`
   (`length_in`, `parse_number`). **Revue**
 
 ## MVVM
@@ -143,7 +143,7 @@ porte sur le code hors des tests.
 - Un modèle de vue n’utilise aucune vue. Exemple : `project/vm.rs` (`ProjectsVm`). **Garde**
   (`layer_guard.rs`) dans `street/`, `junction/` et `map/`, **Revue** ailleurs.
 - Un modèle de vue qui prend les ports est testé en natif contre leurs doublures, par `test_ports()`,
-  `test_ports_with_time()` ou une autre fonction de `shared/ports.rs` (voir [Tests des modèles de
+  `test_ports_with_time()` ou une autre fonction de `crates/util/cityloom_util_ports_model/src/ports.rs` (voir [Tests des modèles de
   vue](testing/levels.md#tests-des-modèles-de-vue)). Exemple : `standards/tests.rs` (`setup`). **Revue**
 
 ### Vue
@@ -156,7 +156,7 @@ porte sur le code hors des tests.
   du modèle sous forme de fermeture. Exemple : `street/view/inspector.rs` (`commit_width`). **Revue**
 - Un signal propre à une vue ne contient que ce dont son composant a besoin pendant qu’il est affiché, comme ce qui y
   est saisi ou choisi, ce qui est ouvert ou pointé, ou une taille mesurée. Seules des vues de la rue et de la
-  jonction, et `shared/scenarios_view.rs`, ont de tels signaux. Exemple : `street/view/green_tools.rs` (`Fields`).
+  jonction, et `crates/util/cityloom_util_design/src/scenarios_view.rs`, ont de tels signaux. Exemple : `street/view/green_tools.rs` (`Fields`).
   **Revue**
 - Ce que fait une touche dans les dessins de la rue et de la jonction est le plus souvent décidé par une fonction pure
   et testée, dont la vue exécute la réponse ou la transmet à son modèle de vue. Le dessin du contour d’une zone sur la
@@ -173,18 +173,18 @@ porte sur le code hors des tests.
   DOM. Exemple : `street/view/plan/mod.rs` (`plan_svg`). **Revue**
 - Un texte mis dans du balisage SVG passe par `esc`. Exemple : `street/view/plan/mod.rs` (`thing`). **Revue**
 - Une coordonnée est presque toujours arrondie avant d’être écrite dans du balisage SVG, par exemple par `f1`.
-  Exemple : `shared/iso/format.rs` (`f1`). **Revue**
+  Exemple : `crates/util/cityloom_util_draw_model/src/iso/format.rs` (`f1`). **Revue**
 
 ## Commentaires
 
 - Presque chaque commentaire de documentation commence par une majuscule et se termine par un point. Exemple :
   `street/view/plan/mod.rs` (`plan_svg`). **Revue**
 - Il dit le plus souvent ce qu’est la chose, par un groupe nominal (comme « The… » ou « Whether… »), ou ce qu’elle
-  fait, par un verbe à la troisième personne (comme « Keeps… » ou « Draws… »). Exemple : `shared/iso/format.rs`
+  fait, par un verbe à la troisième personne (comme « Keeps… » ou « Draws… »). Exemple : `crates/util/cityloom_util_draw_model/src/iso/format.rs`
   (`f1`). **Revue**
-- Le Rust n’a que des commentaires de ligne, aucun commentaire de bloc. Exemple : `shared/iso/format.rs` (`esc`).
+- Le Rust n’a que des commentaires de ligne, aucun commentaire de bloc. Exemple : `crates/util/cityloom_util_draw_model/src/iso/format.rs` (`esc`).
   **Revue**
-- Aucun `TODO` ni `FIXME` ne reste dans le Rust. Exemple : `shared/iso/format.rs` (`f1`). **Revue**
+- Aucun `TODO` ni `FIXME` ne reste dans le Rust. Exemple : `crates/util/cityloom_util_draw_model/src/iso/format.rs` (`f1`). **Revue**
 
 ## Tests
 
@@ -193,9 +193,9 @@ L’endroit où va un nouveau test est indiqué dans [Tests](testing/index.md#o�
 - Le nom de presque chaque test Rust est une phrase qui énonce le comportement; aucun n’a de préfixe `test_`.
   Exemple : `crates/util/storage/src/store/crypto.rs` (`two_seals_of_one_value_differ`). **Revue**
 - Les tests unitaires gardés dans le fichier qu’ils testent sont presque toujours dans un `mod tests` à sa fin, avec
-  `use super::*`. Exemple : `shared/iso/format.rs` (`tests`). **Revue**
+  `use super::*`. Exemple : `crates/util/cityloom_util_draw_model/src/iso/format.rs` (`tests`). **Revue**
 - Une doublure d’un port est nommée d’après ce qu’elle fait à la place du port, comme `RecordingAnnouncer`,
-  `MemoryStorage` ou `FixedClock`. Exemples : `shared/ports.rs` (`RecordingAnnouncer`),
+  `MemoryStorage` ou `FixedClock`. Exemples : `crates/util/cityloom_util_ports_model/src/ports.rs` (`RecordingAnnouncer`),
   `crates/util/storage/src/store/clock.rs` (`FixedClock`). **Revue**
 
 ## Autres langages
@@ -237,8 +237,8 @@ Ce qui relève de JavaScript est décrit dans [Architecture](architecture/index.
 - Une feuille de style s’ouvre sur un commentaire. Exemple : `web/app.css` (au-dessus de `:root`). **Revue**
 - Une couleur est une propriété personnalisée, utilisée avec `var(--…)`, sauf quelques-unes écrites sur place, comme
   le `#000` d’un masque. Exemple : `web/app.css` (`--accent`). **Revue**
-- Une nouvelle paire de couleurs pour du texte ou une commande est mesurée dans `shared/contrast.rs`. Exemple :
-  `shared/contrast.rs` (`contrast`). **Garde** (`shared/contrast.rs`) pour les paires qu’elle énumère, **Revue** pour
+- Une nouvelle paire de couleurs pour du texte ou une commande est mesurée dans `crates/util/cityloom_util_draw_model/src/contrast.rs`. Exemple :
+  `crates/util/cityloom_util_draw_model/src/contrast.rs` (`contrast`). **Garde** (`crates/util/cityloom_util_draw_model/src/contrast.rs`) pour les paires qu’elle énumère, **Revue** pour
   l’ajout d’une nouvelle.
 - Une classe est nommée en kebab-case; une classe faite d’un identifiant du catalogue en garde la graphie
   (`mat-rain_garden`). Exemple : `web/editor.css` (`insp-meter`). **Revue**
@@ -267,7 +267,7 @@ Ce qui relève de JavaScript est décrit dans [Architecture](architecture/index.
 - Un identifiant en kebab-case écrit dans un fichier de la liste `MIGRATED` de la garde existe dans les deux langues.
   Exemple : `i18n_guard.rs` (`every_message_id_used_in_a_migrated_file_exists_in_both_languages`). **Garde**
   (`i18n_guard.rs`)
-- Les deux langues ont les mêmes identifiants, avec les mêmes variables. Exemple : `shared/testing.rs`
+- Les deux langues ont les mêmes identifiants, avec les mêmes variables. Exemple : `crates/util/cityloom_util_view/src/testing.rs`
   (`parity_problems`). **Garde** (le test de parité de la tranche, voir
   [Traduction](testing/quality-attributes.md#traduction)).
 

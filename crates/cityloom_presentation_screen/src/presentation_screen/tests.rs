@@ -1,19 +1,19 @@
 use crate::presentation::store::PresentationStore;
 use crate::presentation_screen::offline::{PRESENT_ASSETS, Readiness, files_to_keep, holds, readiness};
 use crate::presentation_screen::present::{STEP_MIN_ZOOM, StepDrawing, page_language};
-use crate::shared::i18n::Locale;
-use crate::shared::ports::{Kept, Storage, test_ports_full};
-use crate::shared::testing::count;
+use cityloom_util_ports_model::ports::{Kept, Storage, test_ports_full};
+use cityloom_util_text_model::i18n::Locale;
+use cityloom_util_text_model::word_testing::count;
 
 #[test]
 fn both_languages_have_the_same_messages() {
     let words = crate::presentation_screen::RESOURCES;
-    assert_eq!(crate::shared::testing::parity_problems(words.en, words.fr), Vec::<String>::new());
+    assert_eq!(cityloom_util_text_model::word_testing::parity_problems(words.en, words.fr), Vec::<String>::new());
 }
 
 #[test]
 fn only_a_page_of_the_site_other_than_the_share_page_can_be_gone_back_to() {
-    let from = |referrer: &str| crate::shared::ports::came_from_a_page(referrer, "https://cityloom.example");
+    let from = |referrer: &str| cityloom_util_ports_model::ports::came_from_a_page(referrer, "https://cityloom.example");
     assert!(from("https://cityloom.example/map.html?project=p1") && from("https://cityloom.example/"));
     assert!(!from("https://cityloom.example/share.html?present=1") && !from("https://cityloom.example/share.html#cut"));
     assert!(!from("") && !from("https://mail.example/inbox") && !from("https://cityloom.example.org/map.html"));
@@ -25,7 +25,7 @@ fn a_word_of_a_figure_is_placed_by_its_middle_as_shares_of_the_figure() {
     let word = |at, text: &str| Item::Text { at, size: 10.0, color: Rgb(0, 0, 0), text: text.into() };
     let figure = Figure { width: 200.0, height: 100.0, items: vec![word((90.0, 53.0), "ab"), word((-30.0, 500.0), "out")], omitted: 0 };
     let labels = crate::presentation_screen::figure_svg::labels(&figure);
-    let middle = 90.0 + crate::shared::flat::text_width("ab", 10.0) / 2.0;
+    let middle = 90.0 + cityloom_util_draw_model::flat::text_width("ab", 10.0) / 2.0;
     assert!((labels[0].left - middle / 2.0).abs() < 1e-3 && (labels[0].top - 50.0).abs() < 1e-3, "{labels:?}");
     assert_eq!((labels[1].left, labels[1].top), (0.0, 100.0), "never outside");
 }
@@ -72,7 +72,7 @@ fn a_long_street_is_framed_no_farther_than_its_pieces_show_and_a_short_one_as_it
 #[test]
 fn the_page_takes_the_presentation_s_language_else_the_person_s() {
     let t = test_ports_full();
-    t.storage.remember(crate::shared::i18n::LANG_KEY, "fr-CA");
+    t.storage.remember(cityloom_util_text_model::i18n::LANG_KEY, "fr-CA");
     assert_eq!(page_language(&t.ports), Locale::FrCa);
     PresentationStore::new(t.ports.storage.clone()).change_in(Locale::En, |p| p.set_title("x")).unwrap();
     assert_eq!(page_language(&t.ports), Locale::En);

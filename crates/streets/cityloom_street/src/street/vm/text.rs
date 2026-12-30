@@ -4,11 +4,11 @@
 //! Every sentence is a message (`src/street/i18n`); these functions only choose
 //! which one and hand it the lengths, written in the language of the page.
 
-use crate::shared::catalogue::{KINDS, StreetClass, kind_key};
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::said::{Arg, Said};
-use crate::shared::units::Units;
 use crate::street::model::{CalmingStripView, GreenRowView, PlanView, SideView, StripCell, Template, TemplateRefusal, TemplateReport, View, ZoneRefusal};
+use cityloom_util_text_model::catalogue::{KINDS, StreetClass, kind_key};
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::{Arg, Said};
+use cityloom_util_text_model::units::Units;
 
 /// What an edit says of the street becoming pedestrian or carrying traffic again, after what it already said;
 /// nothing when the class is the one it was.
@@ -21,19 +21,19 @@ pub fn class_change_text(before: StreetClass, v: &View, i18n: &I18n, units: Unit
     }
 }
 
-/// What the model said, in words, for a view (see `shared::said`).
+/// What the model said, in words, for a view (see `cityloom_util_text_model::said`).
 pub fn say(i18n: &I18n, units: Units, said: &Said) -> String {
-    crate::shared::said::say(i18n, units, said)
+    cityloom_util_text_model::said::say(i18n, units, said)
 }
 
 /// The same, for a command: nothing is watched.
 pub fn say_now(i18n: &I18n, units: Units, said: &Said) -> String {
-    crate::shared::said::say_now(i18n, units, said)
+    cityloom_util_text_model::said::say_now(i18n, units, said)
 }
 
 pub use crate::street::model::check_label;
 
-/// What a scenario action did, or why it did nothing (`shared::scenarios::scenario_actions`).
+/// What a scenario action did, or why it did nothing (`cityloom_util_design::scenarios::scenario_actions`).
 pub fn scenario_text(said: &Said, i18n: &I18n, units: Units) -> String {
     say_now(i18n, units, said)
 }
@@ -213,16 +213,16 @@ fn listed(items: Vec<Said>) -> Option<Said> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::i18n::Locale;
     use crate::street::model::Editor;
     use crate::street::model::StreetExt;
+    use cityloom_util_text_model::i18n::Locale;
 
     fn en() -> std::rc::Rc<I18n> {
-        crate::shared::testing::i18n_for(Locale::En)
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En)
     }
 
     fn fr() -> std::rc::Rc<I18n> {
-        crate::shared::testing::i18n_for(Locale::FrCa)
+        cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa)
     }
 
     fn uid(e: &Editor, i: usize) -> u32 {
@@ -408,7 +408,7 @@ mod tests {
         assert_eq!(french_after(0, remove), "Retrait\u{a0}: stationnement");
         let surface = |e: &mut Editor| {
             let u = piece(e, "parking");
-            assert!(e.set_material(u, crate::shared::catalogue::MATERIALS.iter().position(|m| m.id == "permeable").unwrap()));
+            assert!(e.set_material(u, cityloom_util_text_model::catalogue::MATERIALS.iter().position(|m| m.id == "permeable").unwrap()));
         };
         assert_eq!(english_after(0, surface), "Parking surface: permeable paving");
         assert_eq!(french_after(0, surface), "Stationnement, surface\u{a0}: revêtement perméable");
@@ -452,7 +452,7 @@ mod tests {
         let u = piece(&e, "parking");
         e.remove(u);
         let v = e.view();
-        let i18n = crate::shared::testing::i18n_for(Locale::En);
+        let i18n = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
         let en_said = edit_text(&v, &i18n, Units::Metres).unwrap();
         assert!(en_said.starts_with("Remove parking. "), "{en_said}");
         i18n.set(Locale::FrCa);
@@ -461,8 +461,8 @@ mod tests {
     }
 
     fn zoned_editor() -> Editor {
-        use crate::shared::catalogue::Side;
         use crate::street::model::{Street, ZoneEnd, ZoneFrame, zoned};
+        use cityloom_util_text_model::catalogue::Side;
         let street = zoned(Street::sample(0, Side::Right), &[0, 10_000, 30_000], 40_000);
         Editor::from_street(&street, &street, 0).with_frame(Some(ZoneFrame { length_mm: 40_000, from_end: ZoneEnd::First }))
     }
@@ -478,7 +478,7 @@ mod tests {
     fn a_failing_stop_row_reads_with_one_colon_in_french() {
         use crate::street::model::StopKind;
         let mut e = zoned_editor();
-        e.add_stop(crate::shared::catalogue::Side::Right, 10_000, 12_000, StopKind::Island).unwrap();
+        e.add_stop(cityloom_util_text_model::catalogue::Side::Right, 10_000, 12_000, StopKind::Island).unwrap();
         let checks = e.view().checks;
         let failing: Vec<_> = checks.iter().filter(|c| c.id.starts_with("stop-") && !c.ok).collect();
         assert!(!failing.is_empty());
@@ -556,11 +556,12 @@ mod tests {
 
     #[test]
     fn a_failing_stop_row_names_its_stop_in_both_languages() {
-        use crate::shared::catalogue::Side;
         use crate::street::model::{Piece, StopKind, Street, ZoneEnd, ZoneFrame};
-        let piece = |id: &str, direction| Piece { kind: crate::shared::catalogue::kind_index(id).unwrap(), width_mm: 3000, direction, variants: Vec::new() };
+        use cityloom_util_text_model::catalogue::Side;
+        let piece =
+            |id: &str, direction| Piece { kind: cityloom_util_text_model::catalogue::kind_index(id).unwrap(), width_mm: 3000, direction, variants: Vec::new() };
         let s = Street::imported(
-            crate::shared::catalogue::StreetClass::Local,
+            cityloom_util_text_model::catalogue::StreetClass::Local,
             Side::Right,
             &[piece("sidewalk", None), piece("travel", Some(1)), piece("travel", Some(1)), piece("sidewalk", None)],
         );
@@ -628,7 +629,7 @@ mod tests {
         }
         let mut offending = Vec::new();
         for (locale, source) in [(Locale::En, crate::street::RESOURCES.en), (Locale::FrCa, crate::street::RESOURCES.fr)] {
-            let i18n = crate::shared::testing::i18n_for(locale);
+            let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
             let resource = fluent_syntax::parser::parse(source).expect("the street's messages parse");
             for entry in &resource.body {
                 let Entry::Message(m) = entry else { continue };

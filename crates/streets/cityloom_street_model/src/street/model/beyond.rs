@@ -6,9 +6,9 @@
 
 use super::StreetExt;
 use super::{Host, LENGTH_TOLERANCE_MM, Segment, Street, ZoneEnd, ZoneFrame, total, transition};
-use crate::shared::catalogue::is_roadway;
-use crate::shared::said::{Arg, Said};
 use cityloom_streetsmodel::street::same_pieces;
+use cityloom_util_text_model::catalogue::is_roadway;
+use cityloom_util_text_model::said::{Arg, Said};
 
 /// A kind, and its span across each of the two sections a taper joins, where it has one.
 type SpanChange = (usize, Option<(i32, i32)>, Option<(i32, i32)>);
@@ -140,9 +140,9 @@ fn anchor(changes: &[Row], at: usize, side: fn(&Row) -> Option<(i32, i32)>) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::{Side, kind_index};
     use crate::street::model::{Speed, zoned};
     use ZoneEnd::{First, Last};
+    use cityloom_util_text_model::catalogue::{Side, kind_index};
 
     const LEN: i32 = 100_000;
 

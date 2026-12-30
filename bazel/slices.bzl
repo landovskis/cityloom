@@ -36,8 +36,14 @@ ORDER = [
 # The crates the editor is made of, as guard_sources.rs has them (it holds the two equal).
 EDITOR_CRATES = [
     "cityloom_editor",
-    "cityloom_shared",
-    "cityloom_shared_model",
+    "cityloom_util_browser",
+    "cityloom_util_design",
+    "cityloom_util_design_model",
+    "cityloom_util_draw_model",
+    "cityloom_util_place_model",
+    "cityloom_util_ports_model",
+    "cityloom_util_text_model",
+    "cityloom_util_view",
     "cityloom_storage",
     "cityloom_standards",
     "cityloom_standards_model",
@@ -69,6 +75,8 @@ EDITOR_CRATES = [
     "cityloom_reporting",
     "cityloom_reporting_model",
 ]
+
+UTIL_CRATES = [crate for crate in EDITOR_CRATES if crate.startswith("cityloom_util_")]
 
 # The editor's crates that are in a folder of crates/ of their own, by that folder; the others are directly in crates/.
 GROUPED_CRATES = {
@@ -152,7 +160,6 @@ DEPENDS = {
     "presentation_screen": {
         "city": "The present page shows the city's streets and junctions.",
         "presentation": "It extends the presentation: the way it is delivered.",
-        "sync": "An offline copy is dated as the sync dates a change.",
     },
     "presentation_street": {
         "city": "A street step finds its place and its scenarios in the city.",
@@ -194,7 +201,6 @@ DEPENDS = {
         "project": "A shared design opens as a copy the project slice keeps, and a project's links end before it does.",
         "restriction": "A shared design carries the rules with the designs.",
         "standards": "A project's standards profile travels with its design.",
-        "sync": "A link's times are stamped as the sync's are.",
     },
     "account": {
         "archive": "The account page mounts the archive panel.",
@@ -318,7 +324,7 @@ def editor_package(crate):
     """The absolute Bazel package of an editor crate."""
     if crate == "cityloom_storage":
         return _STORAGE
-    group = GROUPED_CRATES.get(crate)
+    group = "util" if crate in UTIL_CRATES else GROUPED_CRATES.get(crate)
     return "//crates/" + (group + "/" if group else "") + crate
 
 def plugin_allows(consumer, provider):
@@ -358,8 +364,9 @@ def _visibility():
         consumer = crate.removeprefix("cityloom_").removesuffix("_model")
         package = editor_package(crate) + ":__pkg__"
         providers = DEPENDS.get(consumer, {}).keys()
-        if consumer != "shared":
-            providers = providers + ["shared"]
+        for utility in UTIL_CRATES:
+            if utility != crate and (not model or utility.endswith("_model")):
+                grants[utility].append(package)
         for provider in providers:
             base = "cityloom_storage" if provider == "sync" else "cityloom_" + provider
             if not model:
@@ -389,8 +396,10 @@ def crate_visibility(crate, target):
     if crate not in _VISIBILITY:
         return ["//visibility:public"]
     packages = _VISIBILITY[crate]
-    # The importer parity example and tests are testonly consumers.
-    if target == "testing" and crate in ["cityloom_city", "cityloom_junction", "cityloom_shared"]:
+    # The share tests inspect sync records. The importer parity example and tests use the editor models.
+    if target == "testing" and crate == "cityloom_storage":
+        return packages + ["//crates/cityloom_share:__pkg__"]
+    if target == "testing" and crate in ["cityloom_city", "cityloom_junction", "cityloom_util_place_model", "cityloom_util_ports_model"]:
         return packages + ["//crates/streets/cityloom_streetmodel_builder:__pkg__"]
     return packages
 

@@ -703,7 +703,7 @@ svg pattern circle {
   stroke-linejoin: round;
 }
 /* A zebra's stripes and a stop line are pavement paint, as the street's markings are: the white of --iso-paint-white
-   with its 0.5 px dark edge (--iso-paint-edge), 3:1 on every material in both themes (shared/contrast.rs). */
+   with its 0.5 px dark edge (--iso-paint-edge), 3:1 on every material in both themes (crates/util/cityloom_util_draw_model/src/contrast.rs). */
 #drawing .iso-zebra,
 #drawing .iso-stopline {
   fill: var(--iso-paint-white);
@@ -1015,7 +1015,7 @@ svg pattern circle {
 .iso-flat.mat-rain_garden {
   fill: var(--mat-rain_garden);
 }
-/* The 2.5D's textures (shared/iso/ground.rs) are drawn in the material's own colours (`--mat-*-line`, `-alt`), whatever the
+/* The 2.5D's textures (crates/util/cityloom_util_draw_model/src/iso/ground.rs) are drawn in the material's own colours (`--mat-*-line`, `-alt`), whatever the
    theme, and kept faint so that the paint, the symbols and the outlines read over them. */
 .hatch[fill^="url(#iso-m-"] {
   opacity: 0.8;
@@ -1156,7 +1156,7 @@ svg pattern circle {
 /* The press targets (street/view/iso/scene/hits.rs): each piece's silhouette over the whole drawing, with no paint of its own.
    The stroke makes the target wider than the piece by 5 px a side, which is what lets a far, narrow piece be pressed;
    narrower pieces are drawn last, so they win where targets overlap. The hover and pressed states are a tint of the
-   selection's blue with the selection's dark casing round it (a test in shared/contrast.rs reads the opacities). A tap selects and a drag scrolls the
+   selection's blue with the selection's dark casing round it (a test in crates/util/cityloom_util_draw_model/src/contrast.rs reads the opacities). A tap selects and a drag scrolls the
    page: pan and pinch stay the browser's. */
 #drawing.iso {
   touch-action: manipulation;
@@ -1250,7 +1250,7 @@ svg pattern circle {
 }
 /* The picked stretch: a tint over the bands, edged in two tones, a handle at each end. Every mark on the plan is a
    light line over a dark casing twice its width, so one of the two is 3:1 on any band and the panel; the fills only
-   tint (shared/contrast.rs). */
+   tint (crates/util/cityloom_util_draw_model/src/contrast.rs). */
 .plan-pick-casing {
   fill: none;
   stroke: var(--plan-pick-casing);
@@ -2112,8 +2112,8 @@ svg pattern circle {
 .opt[role="radio"][aria-disabled="true"] {
   cursor: default;
 }
-/* Inside a page's locked controls (`shared::locked`, a disabled fieldset on a page shown read-only) a choice is greyed:
-   ink-3, the chosen one ink-2 with its tick and no wash, no pointer and no hover fill (pinned in shared/contrast.rs). */
+/* Inside a page's locked controls (`cityloom_util_view::locked`, a disabled fieldset on a page shown read-only) a choice is greyed:
+   ink-3, the chosen one ink-2 with its tick and no wash, no pointer and no hover fill (pinned in crates/util/cityloom_util_draw_model/src/contrast.rs). */
 .opt[role="radio"]:disabled {
   color: var(--ink-3);
   cursor: default;
@@ -2460,7 +2460,7 @@ svg pattern circle {
 }
 /* A turn on a page shown read-only (`read-only`, set by the junction's views; it sits outside the locked fieldsets):
    allowed ones on the fill in ink-2, unserved ones keep their warning (with `.turn.bad`'s), banned ones their stroke (pinned in
-   shared/contrast.rs). A turn an editable page disables (a street the lane cannot reach) keeps its own look. */
+   crates/util/cityloom_util_draw_model/src/contrast.rs). A turn an editable page disables (a street the lane cannot reach) keeps its own look. */
 .turn.read-only[aria-pressed="true"] {
   border-color: var(--rule);
   background: var(--fill);
@@ -3149,7 +3149,7 @@ svg pattern circle {
   font-size: 14px;
 }
 /* An item the street cannot take stays listed, dimmed, with the reason as text under its run (ink-2 on the panel,
-   measured in shared/contrast.rs). */
+   measured in crates/util/cityloom_util_draw_model/src/contrast.rs). */
 .add-item[aria-disabled="true"] {
   color: var(--ink-2);
   cursor: not-allowed;
@@ -3189,7 +3189,7 @@ svg pattern circle {
 
 /* A modal <dialog> (street/view/transform.rs): the groups, the open group's choices and the preview side by side,
    Cancel and Apply under them; one column under 720 px, the list capped there so the preview under it stays near. It keeps one height at every width, so that the options do not
-   move under the pointer when pointing at one shows its preview and the dialog, centred by the browser, would grow. Its text pairs are measured in shared/contrast.rs. */
+   move under the pointer when pointing at one shows its preview and the dialog, centred by the browser, would grow. Its text pairs are measured in crates/util/cityloom_util_draw_model/src/contrast.rs. */
 .transform-dialog {
   width: min(960px, 100vw - 32px);
   max-width: min(960px, 100vw - 32px);

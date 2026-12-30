@@ -2,7 +2,7 @@
 //! and name. Pure: the map's view-model feeds it what the pointer and the keys do, and says what came of it.
 
 use crate::restriction::model::{LonLat, same_spot, valid};
-use crate::shared::said::Said;
+use cityloom_util_text_model::said::Said;
 
 /// Where the drawing of an outline is.
 #[derive(Clone, Debug, Default, PartialEq)]

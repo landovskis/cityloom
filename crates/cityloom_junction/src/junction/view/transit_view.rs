@@ -8,9 +8,9 @@ use leptos::prelude::*;
 
 use crate::junction::model::transit_facts::{ArmGroup, ArmName, PassageRow, PassageTurn, TransitList};
 use crate::junction::vm::watch::Watch;
-use crate::shared::i18n::Args;
-use crate::shared::time::day_text;
-use crate::shared::units::Units;
+use cityloom_util_text_model::i18n::Args;
+use cityloom_util_text_model::time::day_text;
+use cityloom_util_text_model::units::Units;
 
 /// The periods of the figures, in their order (`cityloom_transitmodel::Period::ALL`).
 const PERIODS: [&str; 6] =

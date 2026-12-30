@@ -3,12 +3,12 @@
 use std::rc::Rc;
 
 use crate::account::vm::AccountVm;
-use crate::shared::i18n::Locale;
-use crate::shared::ports::{AccountReply, LinkedIdentity, Me, TestPorts, test_ports_full};
+use cityloom_util_ports_model::ports::{AccountReply, LinkedIdentity, Me, TestPorts, test_ports_full};
+use cityloom_util_text_model::i18n::Locale;
 
 fn new_vm(locale: Locale) -> (Rc<AccountVm>, TestPorts) {
     let t = test_ports_full();
-    (AccountVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale)), t)
+    (AccountVm::new(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(locale)), t)
 }
 
 fn identity(id: &str, provider: &str, label: Option<&str>) -> LinkedIdentity {
@@ -21,18 +21,19 @@ fn me(store: Option<bool>, identities: Vec<LinkedIdentity>) -> Me {
 
 fn sync_for(t: &TestPorts) -> Rc<crate::sync::SyncVm> {
     crate::sync::hub::reset();
-    crate::sync::SyncVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()))
+    crate::sync::SyncVm::new(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()))
 }
 
 #[test]
 fn choosing_the_server_merges_the_work_and_says_how_many_places_went_each_way() {
-    use crate::shared::ports::{WorkAsk, WorkCall, WorkPage, WorkPushed, WorkReply, WorkResult, WorkStatus};
+    use cityloom_util_ports_model::ports::{WorkAsk, WorkCall, WorkPage, WorkPushed, WorkReply, WorkResult, WorkStatus};
     let (vm, t) = new_vm(Locale::En);
     let _sync = sync_for(&t);
     vm.load();
     t.account.answer(AccountReply::Me(Ok(me(None, vec![identity("a", "google", None)]))));
     // a street edited here, in the first project, before storage was turned on
-    let first: Rc<dyn crate::shared::ports::Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(t.ports.storage.clone(), "first"));
+    let first: Rc<dyn cityloom_util_ports_model::ports::Storage> =
+        Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(t.ports.storage.clone(), "first"));
     let store = crate::city::store::CityStore::sample(first);
     let mut s = store.open().street_editor(1, 0).unwrap().snapshot();
     s.segments[0].width_mm -= 100;
@@ -54,7 +55,7 @@ fn choosing_the_server_merges_the_work_and_says_how_many_places_went_each_way() 
 
 #[test]
 fn a_merge_that_could_not_finish_says_no_counts() {
-    use crate::shared::ports::{WorkError, WorkReply};
+    use cityloom_util_ports_model::ports::{WorkError, WorkReply};
     let (vm, t) = new_vm(Locale::En);
     let _sync = sync_for(&t);
     vm.load();

@@ -1,8 +1,8 @@
 //! The markings layer as shapes: paint quads and symbols on the surface.
 
-use crate::shared::diagram::{Layer, LayerKind, Pt, Shape};
-use crate::shared::iso::paint::{Paint, class, quads};
 use crate::street::model::SegView;
+use cityloom_util_draw_model::diagram::{Layer, LayerKind, Pt, Shape};
+use cityloom_util_draw_model::iso::paint::{Paint, class, quads};
 
 use crate::street::draw::iso::calming::outside;
 use crate::street::draw::iso::markings::{Mark, markings as inferred};
@@ -88,10 +88,10 @@ pub(in crate::street::draw::iso) fn markings_cut(p: &Projection, segs: &[SegView
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::diagram::render::layer_markup;
     use crate::street::draw::iso::projection::Reach;
     use crate::street::draw::iso::scene::testing::each_run;
     use crate::street::model::Editor;
+    use cityloom_util_draw_model::diagram::render::layer_markup;
 
     #[test]
     fn the_markings_layer_is_paint_and_symbols_only_on_every_sample() {
@@ -114,7 +114,7 @@ mod tests {
         for width in [600.0, 1050.0, 1800.0] {
             let p = Projection::fit(width, v.row_mm.max(v.total_mm)).over(Reach::STRETCH);
             let l = markings(&p, &v.segments, None);
-            let m = crate::shared::diagram::render::layer_markup(&l, &p);
+            let m = cityloom_util_draw_model::diagram::render::layer_markup(&l, &p);
             assert!(!m.contains("NaN") && !m.contains("inf"), "{width}");
             let all = crate::street::draw::iso::testing::xs(&m);
             assert!(!all.is_empty());

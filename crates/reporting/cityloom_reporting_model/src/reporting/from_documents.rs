@@ -14,13 +14,13 @@ use crate::map::model::network::RouteRead;
 use crate::map::model::report_input::{ReportInput, gather};
 use crate::reporting::report;
 use crate::restriction::store::{self as restrictions, RESTRICTIONS_KEY, RestrictionStore};
-use crate::shared::area::Area;
-use crate::shared::catalogue::REGIONS;
-use crate::shared::i18n::{I18n, Locale};
-use crate::shared::ports::Storage;
-use crate::shared::units::Units;
 use crate::standards::per_project;
 use crate::standards::store::StandardsStore;
+use cityloom_util_place_model::area::Area;
+use cityloom_util_ports_model::ports::Storage;
+use cityloom_util_text_model::catalogue::REGIONS;
+use cityloom_util_text_model::i18n::{I18n, Locale};
+use cityloom_util_text_model::units::Units;
 
 /// What a report is built from.
 pub struct Documents {

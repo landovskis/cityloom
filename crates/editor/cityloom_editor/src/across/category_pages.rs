@@ -6,10 +6,10 @@ use cityloom_plugin::{Category, PluginKind};
 
 use crate::map::model::network::Check;
 use crate::map::model::tools::Tools;
-use crate::shared::goals::Goal;
-use crate::shared::i18n::{Args, Locale};
 use crate::shell::RailItem;
 use cityloom_registry::MAPS;
+use cityloom_util_design_model::goal_terms::Goal;
+use cityloom_util_text_model::i18n::{Args, Locale};
 
 use crate::{PAGES, StandInMap, map_page, plugins};
 
@@ -101,7 +101,7 @@ fn every_goal_and_check_a_plugin_s_page_takes_is_one_the_map_has() {
 fn every_plugin_s_page_opens_inside_a_project() {
     let pages = PAGES.iter().map(|p| (p.id(), p.file()));
     for (id, file) in pages.chain(MAPS.iter().map(|p| (p.id(), p.map_file()))) {
-        assert!(crate::shared::project_id::PROJECT_PAGES.contains(&file), "{id}: {file}");
+        assert!(cityloom_util_ports_model::project_id::PROJECT_PAGES.contains(&file), "{id}: {file}");
     }
 }
 
@@ -170,7 +170,7 @@ fn retitled(page: &str, key: &str, title: &str) -> String {
 
 #[test]
 fn the_category_pages_are_the_map_page_less_the_sections_they_lack() {
-    let english = crate::shared::testing::i18n_for(Locale::En);
+    let english = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
     let renamed = |page: &str, plugin: &dyn MapPlugin| {
         let key = plugin.tools().title;
         retitled(page, key, &english.tr_now(key, &Args::new()))
@@ -184,7 +184,7 @@ fn the_category_pages_are_the_map_page_less_the_sections_they_lack() {
 #[test]
 fn every_word_of_the_category_pages_is_a_message_in_both_languages() {
     for locale in [Locale::En, Locale::FrCa] {
-        let i18n = crate::shared::testing::i18n_for(locale);
+        let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
         for (name, page) in [("transit", TRANSIT), ("cycling", CYCLING)] {
             let keys = crate::shell::view::i18n_keys(page);
             assert!(!keys.is_empty(), "{name}.html");

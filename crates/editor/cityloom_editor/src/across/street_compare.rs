@@ -2,18 +2,18 @@
 
 use crate::city::binding::CityBinding;
 use crate::city::store::CityStore;
-use crate::shared::compare::CompareHost;
-use crate::shared::compare::{DiffGroup, Pick, Summary};
-use crate::shared::i18n::Locale;
-use crate::shared::ports::Ports;
-use crate::shared::ports::{FakePage, MemoryStorage, Page, RecordingAnnouncer, Storage, test_ports_with_time};
-use crate::shared::said::Arg;
-use crate::shared::said::Said;
-use crate::shared::scenarios::{Action, ScenarioStore};
-use crate::shared::scoped::ScopedStorage;
 use crate::street::model::Street;
 use crate::street::vm::areas::NoAreas;
 use crate::street::vm::compare::StreetCompareVm;
+use cityloom_util_design::compare::CompareHost;
+use cityloom_util_design::compare::{DiffGroup, Pick, Summary};
+use cityloom_util_design_model::scenario_terms::{Action, ScenarioStore};
+use cityloom_util_ports_model::ports::Ports;
+use cityloom_util_ports_model::ports::{FakePage, MemoryStorage, Page, RecordingAnnouncer, Storage, test_ports_with_time};
+use cityloom_util_ports_model::scoped::ScopedStorage;
+use cityloom_util_text_model::i18n::Locale;
+use cityloom_util_text_model::said::Arg;
+use cityloom_util_text_model::said::Said;
 use std::rc::Rc;
 
 struct Rig {
@@ -51,7 +51,12 @@ fn rig(widths: &[i32], query: &str, read_only: bool) -> Rig {
     let scoped: Rc<dyn Storage> = if read_only { Rc::new(ScopedStorage::new(storage.clone(), "p1").only_to_read()) } else { own };
     ports.storage = scoped.clone();
     let binding = CityBinding::street(CityStore::sample(scoped), edge);
-    let vm = StreetCompareVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(binding.clone()), std::rc::Rc::new(NoAreas));
+    let vm = StreetCompareVm::new(
+        ports.clone(),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+        std::rc::Rc::new(binding.clone()),
+        std::rc::Rc::new(NoAreas),
+    );
     Rig { vm, binding, page, said, storage, ports }
 }
 
@@ -78,7 +83,12 @@ fn rig_with(baseline: fn(&mut Street), edits: &[fn(&mut Street)]) -> Rig {
     *page.path.borrow_mut() = format!("/compare.html?street={edge}");
     ports.storage = own.clone();
     let binding = CityBinding::street(CityStore::sample(own), edge);
-    let vm = StreetCompareVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(binding.clone()), std::rc::Rc::new(NoAreas));
+    let vm = StreetCompareVm::new(
+        ports.clone(),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+        std::rc::Rc::new(binding.clone()),
+        std::rc::Rc::new(NoAreas),
+    );
     Rig { vm, binding, page, said, storage, ports }
 }
 
@@ -88,7 +98,7 @@ fn baseline_of(r: &Rig) -> Street {
 }
 
 fn kind(id: &str) -> usize {
-    crate::shared::catalogue::kind_index(id).unwrap()
+    cityloom_util_text_model::catalogue::kind_index(id).unwrap()
 }
 
 fn piece_lines(r: &Rig) -> Vec<Said> {
@@ -97,7 +107,7 @@ fn piece_lines(r: &Rig) -> Vec<Said> {
 
 /// The lines as the page says them in English.
 fn english(lines: &[Said]) -> Vec<String> {
-    lines.iter().map(crate::shared::testing::en).collect()
+    lines.iter().map(cityloom_util_text_model::word_testing::en).collect()
 }
 
 #[test]
@@ -138,7 +148,7 @@ fn a_piece_of_another_kind_in_b_is_listed_as_becoming_it() {
         &[|s| {
             let bike = kind("bike");
             s.segments[1].kind = bike;
-            s.segments[1].material = crate::shared::catalogue::KINDS[bike].materials[0];
+            s.segments[1].material = cityloom_util_text_model::catalogue::KINDS[bike].materials[0];
             s.segments[1].curb = None;
         }],
     );
@@ -151,8 +161,8 @@ fn a_piece_of_another_kind_in_b_is_listed_as_becoming_it() {
 
 #[test]
 fn each_other_difference_is_named_in_also() {
-    use crate::shared::catalogue::{KINDS, Side};
     use crate::street::model::{Calming, CalmingKind, Green, GreenKind, Instance, Speed, Stop, StopKind, TreeSize, Use, Zone};
+    use cityloom_util_text_model::catalogue::{KINDS, Side};
     /// Two stretches, the second from 20 m on with its own section, its first piece widened by `widen_mm`.
     fn zones(s: &mut Street, widen_mm: i32) {
         s.length_mm = Some(60_000);
@@ -271,9 +281,13 @@ fn choosing_rewrites_the_address_and_says_the_headline() {
 fn opening_and_choosing_write_nothing() {
     let r = rig(&[500, 900], "", false);
     let before = stored(&r.storage);
-    let again =
-        StreetCompareVm::new(r.ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(r.binding.clone()), std::rc::Rc::new(NoAreas))
-            .unwrap();
+    let again = StreetCompareVm::new(
+        r.ports.clone(),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+        std::rc::Rc::new(r.binding.clone()),
+        std::rc::Rc::new(NoAreas),
+    )
+    .unwrap();
     let ids: Vec<u32> = r.binding.scenarios().iter().map(|(id, _)| *id).collect();
     again.choose(Pick::A, Some(ids[1]));
     again.choose(Pick::B, None);

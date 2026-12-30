@@ -7,15 +7,16 @@ use crate::city::store::CityStore;
 use crate::junction::model::Junction;
 use crate::junction::model::{ALL_WAY_STOP, SIGNAL};
 use crate::junction::vm::JunctionVm;
-use crate::shared::claims::{ClaimKey, ClaimKind, ClaimsHost, with_meets};
-use crate::shared::claims_page::SETTLE_MS;
-use crate::shared::i18n::Locale;
-use crate::shared::place_facts::{ArmRoute, FakeTransit, FeedDate, JunctionPlaceFacts, TransitCopy};
-use crate::shared::ports::{ManualScheduler, MemoryStorage, Ports, RecordingAnnouncer, Storage, test_ports, test_ports_with_time};
-use crate::shared::scenarios::ScenarioHost;
-use crate::shared::scoped::ScopedStorage;
 use crate::sync::hub;
 use crate::sync::model::{Change, Origin};
+use cityloom_util_design::claims_page::ClaimsHost;
+use cityloom_util_design::claims_page::SETTLE_MS;
+use cityloom_util_design::scenarios::ScenarioHost;
+use cityloom_util_design_model::claims::{ClaimKey, ClaimKind, with_meets};
+use cityloom_util_design_model::place_facts::{ArmRoute, FakeTransit, FeedDate, JunctionPlaceFacts, TransitCopy};
+use cityloom_util_ports_model::ports::{ManualScheduler, MemoryStorage, Ports, RecordingAnnouncer, Storage, test_ports, test_ports_with_time};
+use cityloom_util_ports_model::scoped::ScopedStorage;
+use cityloom_util_text_model::i18n::Locale;
 
 struct Rig {
     vm: Rc<JunctionVm>,
@@ -30,7 +31,13 @@ fn open(storage: Rc<MemoryStorage>, ports: Ports, said: Rc<RecordingAnnouncer>, 
     let node = store.open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
     let junction = store.open().junction_editor(node, 0).unwrap();
     let binding = CityBinding::junction(store, node);
-    Rig { vm: JunctionVm::new(ports, crate::shared::testing::i18n_for(Locale::En), junction, Some(Rc::new(binding.clone()))), said, time, storage, binding }
+    Rig {
+        vm: JunctionVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), junction, Some(Rc::new(binding.clone()))),
+        said,
+        time,
+        storage,
+        binding,
+    }
 }
 
 fn rig() -> Rig {
@@ -50,7 +57,7 @@ fn chosen(vm: &JunctionVm) -> Vec<ClaimKind> {
 
 /// The chosen claims as the page says them.
 fn words(vm: &JunctionVm) -> Vec<String> {
-    vm.shown().chosen.iter().map(|(c, _)| crate::shared::said::say_now(&vm.i18n, vm.units_now(), &with_meets(c))).collect()
+    vm.shown().chosen.iter().map(|(c, _)| cityloom_util_text_model::said::say_now(&vm.i18n, vm.units_now(), &with_meets(c))).collect()
 }
 
 /// Every corner tightened to 3 m, then the control changed: two claims, the control first, then the corners.
@@ -75,7 +82,7 @@ fn change_a_street_of(storage: &Rc<MemoryStorage>) {
     let arm = store.open().junction_editor(node, 0).unwrap().current().arms[0].uid;
     let mut street = store.open().street_editor(arm, 0).unwrap();
     let lanes: Vec<(u32, i32)> =
-        street.view().segments.iter().filter(|s| crate::shared::catalogue::KINDS[s.kind].id == "travel").map(|s| (s.uid, s.width_mm)).collect();
+        street.view().segments.iter().filter(|s| cityloom_util_text_model::catalogue::KINDS[s.kind].id == "travel").map(|s| (s.uid, s.width_mm)).collect();
     assert!(!lanes.is_empty());
     for (uid, width) in lanes {
         assert!(street.set_width(uid, width - 500));
@@ -158,7 +165,7 @@ fn a_choice_changed_on_another_device_is_read_on_the_sync() {
     r.vm.watch_sync();
     tighten(&r);
     assert!(r.vm.drop_claim(ClaimKey::of(ClaimKind::Control)));
-    let mut elsewhere = crate::shared::claims::Choice::from_shown(&r.vm.shown());
+    let mut elsewhere = cityloom_util_design_model::claims::Choice::from_shown(&r.vm.shown());
     elsewhere.chosen[0].note = "From the other laptop".into();
     assert!(r.binding.keep_claims(None, Some(elsewhere)));
     r.said.take();
@@ -219,7 +226,8 @@ fn read_only_refuses_and_writes_nothing() {
     let store = CityStore::sample(storage.clone());
     let junction = store.open().junction_editor(node, 0).unwrap();
     let binding = CityBinding::junction(store, node);
-    let vm = JunctionVm::new(Ports { storage, ..ports }, crate::shared::testing::i18n_for(Locale::En), junction, Some(Rc::new(binding.clone())));
+    let vm =
+        JunctionVm::new(Ports { storage, ..ports }, cityloom_util_text_model::word_testing::i18n_for(Locale::En), junction, Some(Rc::new(binding.clone())));
     let corners = ClaimKey::of(ClaimKind::Corners);
     assert!(chosen(&vm).contains(&ClaimKind::Corners), "the claims can be read");
     let before = root.recall("cityloom-edits@p1");
@@ -241,7 +249,7 @@ fn a_place_that_is_no_drawable_junction_has_no_before() {
     let binding = CityBinding::junction(store, node);
     assert!(binding.junction_editor_today().is_none(), "a meeting the editor cannot draw has no Before to claim against");
     let (ports, ..) = test_ports();
-    let vm = JunctionVm::new(ports, crate::shared::testing::i18n_for(Locale::En), Junction::new(0), Some(Rc::new(binding)));
+    let vm = JunctionVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), Junction::new(0), Some(Rc::new(binding)));
     assert_eq!(vm.shown(), Default::default(), "so its page offers nothing");
 }
 
@@ -262,7 +270,7 @@ fn a_queue_jump_is_claimed_for_the_routes_that_arrive_by_the_street_and_keeps_th
     };
     let transit = FakeTransit::holding(Some(facts("v1", "24")));
     let binding = CityBinding::junction(store, node);
-    let i18n = crate::shared::testing::i18n_for(Locale::En);
+    let i18n = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
     let vm = JunctionVm::with_transit(ports, i18n, junction, Some(Rc::new(binding.clone())), Rc::new(transit.clone()));
     let uids: Vec<u32> = vm.read(|j| j.current().arms.iter().map(|a| a.uid).collect());
     assert!(uids.iter().any(|&uid| vm.apply(|j| j.set_approach(uid, 2))), "a queue jump on some street");

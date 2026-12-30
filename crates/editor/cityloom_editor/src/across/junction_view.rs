@@ -7,18 +7,24 @@ use leptos::prelude::*;
 use crate::junction::model::*;
 use crate::junction::view::page;
 use crate::junction::vm::JunctionVm;
-use crate::shared::testing::{button_tag, count, html};
-use crate::shared::units::Units;
+use cityloom_util_text_model::units::Units;
+use cityloom_util_text_model::word_testing::{button_tag, count};
+use cityloom_util_view::testing::html;
 
 fn shared(sample: usize) -> Rc<JunctionVm> {
-    JunctionVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), Junction::new(sample), None)
+    JunctionVm::new(
+        cityloom_util_browser::platform::browser_ports(),
+        cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+        Junction::new(sample),
+        None,
+    )
 }
 
 #[test]
 fn a_junction_page_for_a_project_not_here_goes_to_the_list_and_for_no_junction_to_its_project_s_map() {
-    use crate::shared::ports::Storage;
+    use cityloom_util_ports_model::ports::Storage;
     crate::sync::hub::reset();
-    let t = crate::shared::ports::test_ports_full();
+    let t = cityloom_util_ports_model::ports::test_ports_full();
     assert_eq!(crate::project::ProjectStore::new(t.ports.storage.clone()).create("P").unwrap().id, "p1");
     *t.page.path.borrow_mut() = "/intersection.html?junction=3&project=gone".into();
     assert!(!crate::enter_junction_in(t.ports.clone(), 3));
@@ -39,18 +45,18 @@ fn read_only_junction(sample: usize) -> Rc<JunctionVm> {
 }
 
 fn read_only_of(j: Junction) -> Rc<JunctionVm> {
-    use crate::shared::ports::Storage;
-    let (ports, ..) = crate::shared::ports::test_ports();
-    let storage: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
-    let ports = crate::shared::ports::Ports { storage, ..ports };
-    JunctionVm::new(ports, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), j, None)
+    use cityloom_util_ports_model::ports::Storage;
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
+    let storage: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
+    let ports = cityloom_util_ports_model::ports::Ports { storage, ..ports };
+    JunctionVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En), j, None)
 }
 
 #[test]
 fn the_junction_page_and_the_page_of_one_that_cannot_be_drawn_start_in_the_stored_language() {
     // open_junction and mount_bare_shell both take their words from i18n_browser.
-    use crate::shared::i18n::{LANG_KEY, Locale};
-    let (ports, page, _) = crate::shared::ports::test_ports_with_page();
+    use cityloom_util_text_model::i18n::{LANG_KEY, Locale};
+    let (ports, page, _) = cityloom_util_ports_model::ports::test_ports_with_page();
     ports.storage.remember(LANG_KEY, "fr-CA");
     let i18n = crate::i18n_browser(&ports);
     assert_eq!(i18n.locale_now(), Locale::FrCa);
@@ -71,7 +77,7 @@ fn opening_the_junction_page_puts_the_stored_profile_in_force() {
     crate::sync::hub::reset();
     let _hub = HubReset;
     let _restore = crate::standards::model::Restore;
-    let t = crate::shared::ports::test_ports_full();
+    let t = cityloom_util_ports_model::ports::test_ports_full();
     assert_eq!(crate::project::ProjectStore::new(t.ports.storage.clone()).create("P").unwrap().id, "p1");
     // A project from before CLM-113: it follows the browser's chosen profile.
     t.storage.forget("cityloom-project-standards@p1");
@@ -81,19 +87,19 @@ fn opening_the_junction_page_puts_the_stored_profile_in_force() {
     crate::standards::model::set_active(None);
     *t.page.path.borrow_mut() = "/intersection.html?junction=999&project=p1".into();
     let _ = crate::open_junction_in(t.ports.clone(), 999);
-    assert_eq!(crate::standards::model::active_name(), Some(crate::shared::said::Arg::Text("Clear".into())), "in force before any junction is read");
+    assert_eq!(crate::standards::model::active_name(), Some(cityloom_util_text_model::said::Arg::Text("Clear".into())), "in force before any junction is read");
 }
 
 // ---- the junction's scenarios ---------------------------------------------------------------
 
 /// A junction of the sample city, bound to it, so that it keeps scenarios.
 fn city_junction() -> Rc<JunctionVm> {
-    let (ports, ..) = crate::shared::ports::test_ports();
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
     let store = crate::city::store::CityStore::sample(ports.storage.clone());
     let node = store.open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
     let junction = store.open().junction_editor(node, 0).unwrap();
     let binding = Rc::new(crate::city::binding::CityBinding::junction(store, node));
-    JunctionVm::new(ports, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), junction, Some(binding))
+    JunctionVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En), junction, Some(binding))
 }
 
 fn scenarios_drawn(s: &Rc<JunctionVm>) -> String {
@@ -103,7 +109,7 @@ fn scenarios_drawn(s: &Rc<JunctionVm>) -> String {
 
 #[test]
 fn the_junction_s_scenarios_are_a_labelled_menu_and_a_name_field_with_its_refusal() {
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
     let owner = Owner::new();
     owner.set();
     let s = city_junction();
@@ -123,16 +129,16 @@ fn the_junction_s_scenarios_are_a_labelled_menu_and_a_name_field_with_its_refusa
 }
 
 /// A junction of the sample city kept in `storage`, bound to it, so that it keeps scenarios.
-fn junction_in(storage: Rc<dyn crate::shared::ports::Storage>) -> (Rc<JunctionVm>, u32) {
-    let (ports, ..) = crate::shared::ports::test_ports();
+fn junction_in(storage: Rc<dyn cityloom_util_ports_model::ports::Storage>) -> (Rc<JunctionVm>, u32) {
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
     let store = crate::city::store::CityStore::sample(storage.clone());
     let node = store.open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
     let junction = store.open().junction_editor(node, 0).unwrap();
     let binding = Rc::new(crate::city::binding::CityBinding::junction(store, node));
     (
         JunctionVm::new(
-            crate::shared::ports::Ports { storage, ..ports },
-            crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En),
+            cityloom_util_ports_model::ports::Ports { storage, ..ports },
+            cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
             junction,
             Some(binding),
         ),
@@ -142,12 +148,12 @@ fn junction_in(storage: Rc<dyn crate::shared::ports::Storage>) -> (Rc<JunctionVm
 
 #[test]
 fn the_junction_s_compare_link_names_the_junction_and_the_design_shown_and_keeps_read_only() {
-    use crate::shared::ports::Storage;
-    use crate::shared::scenarios::ScenarioHost;
-    use crate::shared::scoped::ScopedStorage;
+    use cityloom_util_design::scenarios::ScenarioHost;
+    use cityloom_util_ports_model::ports::Storage;
+    use cityloom_util_ports_model::scoped::ScopedStorage;
     let owner = Owner::new();
     owner.set();
-    let (ports, ..) = crate::shared::ports::test_ports();
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
     let base = ports.storage.clone();
     let editable: Rc<dyn Storage> = Rc::new(ScopedStorage::new(base.clone(), "p1"));
     let (s, node) = junction_in(editable);
@@ -171,11 +177,11 @@ fn the_junction_s_compare_link_names_the_junction_and_the_design_shown_and_keeps
 #[test]
 fn compare_draws_an_iso_for_each_design_and_the_summary() {
     use crate::junction::vm::compare::JunctionCompareVm;
-    let (ports, ..) = crate::shared::ports::test_ports();
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
     let store = crate::city::store::CityStore::sample(ports.storage.clone());
     let node = store.open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
     let binding = Rc::new(crate::city::binding::CityBinding::junction(store, node));
-    let vm = JunctionCompareVm::new(ports, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), binding).unwrap();
+    let vm = JunctionCompareVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En), binding).unwrap();
     let h = html(move || view! { <crate::junction::view::compare::JunctionCompare vm=vm/> }.into_any());
     assert_eq!(count(&h, "class=\"compare-iso\""), 2, "{h}");
     assert_eq!(count(&h, "class=\"eye-frame\""), 2, "the two at eye level: {h}");

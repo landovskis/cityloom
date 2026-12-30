@@ -9,15 +9,15 @@ use cityloom_ui::Section;
 use leptos::prelude::*;
 use leptos::web_sys::{HtmlInputElement, HtmlSelectElement};
 
-use crate::shared::i18n::Args;
-use crate::shared::said::say;
-use crate::shared::units::parse_number;
 use crate::street::model::GreenKindExt;
 use crate::street::model::{GreenCell, GreenForm, GreenKind, TreeSize};
 use crate::street::view::curb_tools::typed_length;
 use crate::street::view::focus_later;
 use crate::street::vm::StreetVm;
 use crate::street::vm::watch::SheetWatch;
+use cityloom_util_text_model::i18n::Args;
+use cityloom_util_text_model::said::say;
+use cityloom_util_text_model::units::parse_number;
 
 /// The sizes a tree can be, in the order the select lists them.
 const SIZES: [(TreeSize, &str); 3] = [(TreeSize::S, "green-size-s"), (TreeSize::M, "green-size-m"), (TreeSize::L, "green-size-l")];
@@ -157,7 +157,7 @@ pub fn GreenTools(vm: Rc<StreetVm>) -> impl IntoView {
     let is_tree = move || f.kind.get() == kind_index(GreenKind::Tree);
     let at_mm = move || {
         let typed = f.at.get();
-        if typed.trim().is_empty() { 0 } else { crate::shared::units::parse_length_mm(&typed, w.units()).unwrap_or(0) }
+        if typed.trim().is_empty() { 0 } else { cityloom_util_text_model::units::parse_length_mm(&typed, w.units()).unwrap_or(0) }
     };
     let host_ids = move || w.hosts_at(at_mm()).into_iter().map(|(i, _)| i).collect::<Vec<_>>();
     let host_value = move || effective_host(&host_ids(), &f.host.get()).0.map(|h| h.to_string()).unwrap_or_default();

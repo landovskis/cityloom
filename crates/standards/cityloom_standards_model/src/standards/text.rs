@@ -1,18 +1,18 @@
 //! What the Profiles section says in words: it only hands the model's `Said` data to the page's language.
 
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::said::Said;
-use crate::shared::units::Units;
 use crate::standards::model::{Field, Measure};
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::Said;
+use cityloom_util_text_model::units::Units;
 
-/// What the model said, in words, for a view (see `shared::said`).
+/// What the model said, in words, for a view (see `cityloom_util_text_model::said`).
 pub fn say(i18n: &I18n, units: Units, said: &Said) -> String {
-    crate::shared::said::say(i18n, units, said)
+    cityloom_util_text_model::said::say(i18n, units, said)
 }
 
 /// The same, for a command: nothing is watched.
 pub fn say_now(i18n: &I18n, units: Units, said: &Said) -> String {
-    crate::shared::said::say_now(i18n, units, said)
+    cityloom_util_text_model::said::say_now(i18n, units, said)
 }
 
 /// The label of a one-value figure's field: the figure's name and the unit it is typed in.

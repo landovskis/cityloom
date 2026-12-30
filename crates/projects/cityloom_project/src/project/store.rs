@@ -12,14 +12,15 @@ use crate::city::store::{AREA_KEY, CHECKSUM_KEY, CONTEXT_KEY, NETWORK_KEY};
 use crate::project::model::{Project, Refused, TravellingDocument, clean_name};
 use crate::project::{copies, getting};
 use crate::restriction::store::RestrictionStore;
-use crate::shared::area::{Area, default_area, default_metro};
-use crate::shared::keys::TRANSIT_KEY;
-use crate::shared::ports::{PhotoStore, Storage};
-use crate::shared::project_id::{photo_key, round_trips, split_key, valid, wire_key};
-use crate::shared::scoped::{SCOPED_KEYS, ScopedStorage};
 use crate::standards::per_project;
-use crate::sync::model::{AREA_RECORD, Id, Kind, Loaded, STANDARDS_RECORD, load, mark, mark_all, stamp};
+use crate::sync::model::{AREA_RECORD, Id, Kind, Loaded, STANDARDS_RECORD, load, mark, mark_all};
 use crate::timeline::store::MilestoneStore;
+use cityloom_util_place_model::area::{Area, default_area, default_metro};
+use cityloom_util_ports_model::keys::TRANSIT_KEY;
+use cityloom_util_ports_model::ports::{PhotoStore, Storage};
+use cityloom_util_ports_model::project_id::{photo_key, round_trips, split_key, valid, wire_key};
+use cityloom_util_ports_model::scoped::{SCOPED_KEYS, ScopedStorage};
+use cityloom_util_text_model::time::stamp;
 
 /// The shape of the document.
 pub const VERSION: u32 = 1;

@@ -6,10 +6,10 @@ use cityloom_report::Figure;
 use crate::junction::draw::iso::{build_diagram, iso_label};
 use crate::junction::model::read_model::JView;
 #[cfg(any(test, feature = "testing"))]
-use crate::shared::flat::flatten_fit;
-use crate::shared::flat::flatten_fit_pair;
-use crate::shared::i18n::I18n;
-use crate::shared::units::Units;
+use cityloom_util_draw_model::flat::flatten_fit;
+use cityloom_util_draw_model::flat::flatten_fit_pair;
+use cityloom_util_text_model::i18n::I18n;
+use cityloom_util_text_model::units::Units;
 
 /// The frame the drawing is laid out in, large so that the names are never clamped away from the street they name; `flatten_fit` fits it to the box.
 const POINT_SIZE: f64 = 1000.0;

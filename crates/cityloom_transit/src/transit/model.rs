@@ -8,7 +8,7 @@ use cityloom_streetsmodel::{Frame, Network, NodeId, Road, RoadId};
 pub use cityloom_transitmodel::TurnKind;
 use cityloom_transitmodel::{JunctionFacts, MATCH_THRESHOLD_M, MIN_HEADING_M, Passage, Period, SeasonDates, StopFacts, StreetFacts, UnitFacts};
 
-use crate::shared::area::Bounds;
+use cityloom_util_place_model::area::Bounds;
 
 #[cfg(test)]
 mod tests;

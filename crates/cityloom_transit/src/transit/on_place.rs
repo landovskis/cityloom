@@ -1,4 +1,4 @@
-//! The port the claims of a street or junction of the city read its buses through (`shared::place_facts::PlaceTransit`),
+//! The port the claims of a street or junction of the city read its buses through (`cityloom_util_design_model::place_facts::PlaceTransit`),
 //! implemented over the area's facts (`TransitVm`): `street` and `junction` cannot use this slice.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -8,9 +8,9 @@ use leptos::prelude::{ArcRwSignal, Get, Set};
 
 use crate::city::model::City;
 use crate::city::store::CityStore;
-use crate::shared::place_facts::{ArmRoute, FeedDate, JunctionPlaceFacts, PlaceRoute, PlaceStop, PlaceTransit, StreetPlaceFacts, TransitCopy};
 use crate::transit::model::{FeedRef, JunctionTransit, Provider, StopFact, StreetTransit, past_an_end, share_along};
 use crate::transit::vm::TransitVm;
+use cityloom_util_design_model::place_facts::{ArmRoute, FeedDate, JunctionPlaceFacts, PlaceRoute, PlaceStop, PlaceTransit, StreetPlaceFacts, TransitCopy};
 
 /// The facts of one place of the city, a street or a junction, found in the area's facts by the network's own ids.
 #[derive(Clone)]

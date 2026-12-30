@@ -1,9 +1,9 @@
 //! A zone's speed (`street::model`) judged by an area's rule.
 
-use crate::shared::catalogue::Side;
 use crate::street::model::StreetExt;
 use crate::street::model::{Editor, ZoneEnd, ZoneFrame};
 use crate::street::model::{Speed, Street};
+use cityloom_util_text_model::catalogue::Side;
 
 const LEN: i32 = 60_000;
 

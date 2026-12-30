@@ -9,12 +9,12 @@ use crate::junction::draw::iso_marks::{
     LEAVE_ARROW_MM, Spot, crossing_dimension, lane_arrow, lane_arrow_size, movement_strokes, plain_arrow, ring_arrows, spread_labels,
 };
 use crate::junction::model::read_model::{ArmView, CornerView, CrossingView, JView, RingView};
-use crate::shared::catalogue::KINDS;
-use crate::shared::diagram::Diagram;
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::said::say;
-use crate::shared::units::Units;
 use crate::street::model::StopKind;
+use cityloom_util_draw_model::diagram::Diagram;
+use cityloom_util_text_model::catalogue::KINDS;
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::say;
+use cityloom_util_text_model::units::Units;
 
 type P = (f64, f64);
 

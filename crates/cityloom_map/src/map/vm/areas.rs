@@ -14,10 +14,10 @@ use crate::map::vm::{overlay, style};
 use crate::restriction::draw::{Draw, Outcome, Step};
 use crate::restriction::model::{LonLat, Restriction, Rule, valid};
 use crate::restriction::store::RestrictionStore;
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::ports::Ports;
-use crate::shared::said::{self, Said};
-use crate::shared::units::Units;
+use cityloom_util_ports_model::ports::Ports;
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::{self, Said};
+use cityloom_util_text_model::units::Units;
 
 /// How far apart, in degrees either way, a corner let go can be from where it was and still be where it was: the
 /// map reports a corner pressed and let go without a move where its tiles draw it, about a tenth of a metre off
@@ -589,15 +589,15 @@ impl AreasVm {
 mod tests {
     use super::*;
     use crate::restriction::store::{RESTRICTIONS_KEY, RestrictionStore};
-    use crate::shared::i18n::Locale;
-    use crate::shared::ports::{FakeMapper, MapCall, MemoryStorage, RecordingAnnouncer, Storage, test_ports};
+    use cityloom_util_ports_model::ports::{FakeMapper, MapCall, MemoryStorage, RecordingAnnouncer, Storage, test_ports};
+    use cityloom_util_text_model::i18n::Locale;
 
     const SQUARE: [LonLat; 4] = [[-73.60, 45.52], [-73.59, 45.52], [-73.59, 45.53], [-73.60, 45.53]];
 
     fn rig() -> (Rc<AreasVm>, Rc<FakeMapper>, Rc<RecordingAnnouncer>, Rc<MemoryStorage>) {
         let (ports, said, storage) = test_ports();
         let mapper = Rc::new(FakeMapper::default());
-        let vm = AreasVm::new(Ports { mapper: mapper.clone(), ..ports }, crate::shared::testing::i18n_for(Locale::En));
+        let vm = AreasVm::new(Ports { mapper: mapper.clone(), ..ports }, cityloom_util_text_model::word_testing::i18n_for(Locale::En));
         (vm, mapper, said, storage)
     }
 
@@ -798,7 +798,7 @@ mod tests {
         let (ports, _, storage) = test_ports();
         let newer = r#"{"version":2,"restrictions":{}}"#;
         storage.remember(RESTRICTIONS_KEY, newer);
-        let vm = AreasVm::new(ports, crate::shared::testing::i18n_for(Locale::En));
+        let vm = AreasVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En));
         assert!(vm.is_future());
         assert_eq!(vm.lead(), "These area rules were saved by a newer version of CityLoom, so they cannot be shown or changed here.");
         assert!(!vm.start());
@@ -825,7 +825,7 @@ mod tests {
         assert_eq!(vm.rule_choice("car_free"), "Car-free");
         assert_eq!(vm.kmh_text(30), "30 km/h");
         assert_eq!(vm.word("restriction-rule-no-parking"), "No parking or loading");
-        let fr = AreasVm::new(test_ports().0, crate::shared::testing::i18n_for(Locale::FrCa));
+        let fr = AreasVm::new(test_ports().0, cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
         assert_eq!(fr.kmh_text(30), "30\u{a0}km/h");
         assert_eq!(fr.lead(), "Aucune règle de zone pour l’instant. Déclarez-en une pour vérifier les rues qu’elle contient.");
     }
@@ -1220,7 +1220,7 @@ mod tests {
     #[test]
     fn a_redrawn_renamed_and_unnamed_area_is_said_in_french_with_its_typography() {
         let (ports, said, _) = test_ports();
-        let vm = AreasVm::new(ports, crate::shared::testing::i18n_for(Locale::FrCa));
+        let vm = AreasVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
         draw_square(&vm);
         said.take();
         vm.set_form_name("Mile End");
@@ -1255,7 +1255,7 @@ mod tests {
     #[test]
     fn the_first_french_announcements_of_an_area() {
         let (ports, said, _) = test_ports();
-        let vm = AreasVm::new(ports, crate::shared::testing::i18n_for(Locale::FrCa));
+        let vm = AreasVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
         draw_square(&vm);
         said.take();
         vm.set_form_name("Mile End");
@@ -1293,7 +1293,7 @@ mod tests {
     #[test]
     fn the_deleted_note_and_the_lead_follow_a_switch_of_language() {
         let (ports, ..) = test_ports();
-        let i18n = crate::shared::testing::i18n_for(Locale::En);
+        let i18n = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
         let vm = AreasVm::new(ports, i18n.clone());
         declare(&vm, "A");
         declare(&vm, "B");
@@ -1347,13 +1347,13 @@ mod tests {
     /// brought back, each refusal is said, nothing is written; one can still be chosen.
     #[test]
     fn shown_read_only_no_area_changes_and_one_can_still_be_chosen() {
-        use crate::shared::scoped::ScopedStorage;
+        use cityloom_util_ports_model::scoped::ScopedStorage;
         let (ports, said, storage) = test_ports();
         let own: Rc<dyn Storage> = Rc::new(ScopedStorage::new(storage.clone(), "p1"));
         let kept = RestrictionStore::new(own).add("A", Rule::CarFree, SQUARE.to_vec()).unwrap();
         let view: Rc<dyn Storage> = Rc::new(ScopedStorage::new(storage.clone(), "p1").only_to_read());
         let mapper = Rc::new(FakeMapper::default());
-        let vm = AreasVm::new(Ports { storage: view, mapper: mapper.clone(), ..ports.clone() }, crate::shared::testing::i18n_for(Locale::En));
+        let vm = AreasVm::new(Ports { storage: view, mapper: mapper.clone(), ..ports.clone() }, cityloom_util_text_model::word_testing::i18n_for(Locale::En));
         assert!(vm.read_only());
         let snapshot = || {
             let mut keys = storage.keys();
@@ -1361,10 +1361,10 @@ mod tests {
             keys.into_iter().map(|k| (k.clone(), storage.recall(&k))).collect::<Vec<_>>()
         };
         let empty: Rc<dyn Storage> = Rc::new(ScopedStorage::new(storage.clone(), "p2").only_to_read());
-        let none = AreasVm::new(Ports { storage: empty, ..ports.clone() }, crate::shared::testing::i18n_for(Locale::En));
+        let none = AreasVm::new(Ports { storage: empty, ..ports.clone() }, cityloom_util_text_model::word_testing::i18n_for(Locale::En));
         assert_eq!(none.lead(), "This design has no area rules.", "none can be declared: the lead does not ask for one");
         let empty: Rc<dyn Storage> = Rc::new(ScopedStorage::new(storage.clone(), "p2").only_to_read());
-        let none = AreasVm::new(Ports { storage: empty, ..ports.clone() }, crate::shared::testing::i18n_for(Locale::FrCa));
+        let none = AreasVm::new(Ports { storage: empty, ..ports.clone() }, cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
         assert_eq!(none.lead(), "Cet aménagement n’a aucune règle de zone.");
         let before = snapshot();
         vm.select(Some(&kept.id));

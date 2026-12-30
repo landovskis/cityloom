@@ -17,13 +17,13 @@ use crate::project::model::NoLinks;
 use crate::project::model::{Ending, Project, ProjectLinks, clean_name};
 use crate::project::store::{ProjectStore, last_changed, remove_photos};
 use crate::project::text::{changed_text, place_detail, refused_key};
-use crate::shared::area::{Area, Metro, default_metro, metro_of};
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::ports::Ports;
-use crate::shared::project_id::{FIRST, link};
-use crate::shared::said::{Said, say, say_now};
-use crate::shared::units::Units;
 use crate::sync::hub;
+use cityloom_util_place_model::area::{Area, Metro, default_metro, metro_of};
+use cityloom_util_ports_model::ports::Ports;
+use cityloom_util_ports_model::project_id::{FIRST, link};
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::{Said, say, say_now};
+use cityloom_util_text_model::units::Units;
 
 /// A project as the list shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]

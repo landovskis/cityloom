@@ -1,8 +1,8 @@
 //! The panel's words that are more than one message: how a language is named in the document and in the list, and
 //! the names given to a place the city cannot name.
 
-use crate::shared::i18n::Locale;
-use crate::shared::said::Said;
+use cityloom_util_text_model::i18n::Locale;
+use cityloom_util_text_model::said::Said;
 
 /// The value of the language list's option for `locale`, which is also how the document names it.
 pub fn language_code(locale: Locale) -> &'static str {

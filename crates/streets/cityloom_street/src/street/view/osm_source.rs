@@ -7,11 +7,11 @@
 use cityloom_ui::Section;
 use leptos::prelude::*;
 
-use crate::shared::i18n::Args;
-use crate::shared::said::{Arg, Said, say};
 use crate::street::vm::osm_source::{OsmSource, Read, WayShown, WayTags, WidthRead};
 use crate::street::vm::watch::SheetWatch;
 use cityloom_streetsmodel::street::Rewrite;
+use cityloom_util_text_model::i18n::Args;
+use cityloom_util_text_model::said::{Arg, Said, say};
 
 /// The section of piece `uid`.
 pub fn osm_source_section(w: SheetWatch, uid: u32) -> impl IntoView {

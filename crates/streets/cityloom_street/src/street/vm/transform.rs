@@ -2,11 +2,11 @@
 
 use std::rc::Rc;
 
-use crate::shared::catalogue::{KINDS, PEDESTRIAN_KINDS, kind_index};
-use crate::shared::said::Said;
 use crate::street::model::{Template, TemplateReport, TemplateView, View};
 use crate::street::vm::StreetVm;
 use crate::street::vm::impact::{Cause, Impact, Input, diff};
+use cityloom_util_text_model::catalogue::{KINDS, PEDESTRIAN_KINDS, kind_index};
+use cityloom_util_text_model::said::Said;
 
 /// One whole-street change the dialog offers: a kind the motor pieces become, an Atlas measure, or a template.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -278,12 +278,12 @@ impl DialogState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::{REGIONS, Side, StreetClass, kind_index};
-    use crate::shared::i18n::Locale;
-    use crate::shared::ports::{ManualScheduler, RecordingAnnouncer, test_ports_with_time};
     use crate::street::model::{Editor, Piece, Street, StreetExt, TemplateRefusal, ZoneEnd, ZoneFrame};
     use crate::street::vm::IMPACT_DELAY_MS;
     use crate::street::vm::areas::NoAreas;
+    use cityloom_util_ports_model::ports::{ManualScheduler, RecordingAnnouncer, test_ports_with_time};
+    use cityloom_util_text_model::catalogue::{REGIONS, Side, StreetClass, kind_index};
+    use cityloom_util_text_model::i18n::Locale;
 
     const LENGTH: i32 = 60_000;
 
@@ -301,7 +301,11 @@ mod tests {
 
     fn rig(sample: usize) -> Rig {
         let (ports, said, _, time) = test_ports_with_time();
-        Rig { vm: StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), Editor::new(sample), None, std::rc::Rc::new(NoAreas)), said, time }
+        Rig {
+            vm: StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), Editor::new(sample), None, std::rc::Rc::new(NoAreas)),
+            said,
+            time,
+        }
     }
 
     fn street(pieces: &[(&str, i32, Option<usize>)]) -> Street {
@@ -314,7 +318,7 @@ mod tests {
         let region = REGIONS.iter().position(|r| r.drive_side == Side::Right).unwrap();
         let (ports, said, _, time) = test_ports_with_time();
         let editor = Editor::from_street(street, street, region).with_frame(frame_mm.map(|length_mm| ZoneFrame { length_mm, from_end: ZoneEnd::First }));
-        Rig { vm: StreetVm::new(ports, crate::shared::testing::i18n_for(locale), editor, None, std::rc::Rc::new(NoAreas)), said, time }
+        Rig { vm: StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(locale), editor, None, std::rc::Rc::new(NoAreas)), said, time }
     }
 
     fn sidewalk() -> usize {
@@ -491,7 +495,7 @@ mod tests {
 
     #[test]
     fn the_choices_offer_the_pedestrian_kinds_and_only_the_measures_that_fit() {
-        use crate::shared::catalogue::PEDESTRIAN_KINDS;
+        use cityloom_util_text_model::catalogue::PEDESTRIAN_KINDS;
         let r = rig(1);
         let choices = r.vm.transform_choices();
         let transit = |c: &TransformChoices| -> Vec<&'static str> { c.transit.iter().flat_map(|(_, codes)| codes.iter().copied()).collect() };

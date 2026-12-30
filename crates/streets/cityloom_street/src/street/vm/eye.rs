@@ -3,11 +3,11 @@
 
 use std::rc::Rc;
 
-use crate::shared::catalogue::{KINDS, Side, kind_key};
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::units::Units;
 use crate::street::model::{Ahead, EyePoint, Walk};
 use crate::street::vm::StreetVm;
+use cityloom_util_text_model::catalogue::{KINDS, Side, kind_key};
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::units::Units;
 
 /// How far one step of the keyboard, or of the slider, moves the person, in millimetres.
 pub const STEP_MM: i32 = 1_000;
@@ -80,9 +80,9 @@ impl StreetVm {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::i18n::Locale;
-    use crate::shared::testing::i18n_for as i18n;
     use crate::street::model::{Editor, Street, StreetExt, Use, ZoneEnd, ZoneFrame};
+    use cityloom_util_text_model::i18n::Locale;
+    use cityloom_util_text_model::word_testing::i18n_for as i18n;
 
     fn editor(length_mm: i32) -> Editor {
         let s = Street::sample(0, Side::Right);
@@ -134,7 +134,7 @@ mod tests {
         let mut e = editor(120_000);
         e.split_zone(Some(50_000)).unwrap();
         e.select_zone(1);
-        e.add(crate::shared::catalogue::kind_index("bike").unwrap(), 2);
+        e.add(cityloom_util_text_model::catalogue::kind_index("bike").unwrap(), 2);
         let w = [Rc::new(e.walk())];
         let said = picture_words(&w[0], &eye_point(&w, 10_000, Side::Left), &i18n(Locale::En), Units::Metres);
         assert!(said[1].contains("40 m") && said[1].contains("Bike lane"), "{said:?}");

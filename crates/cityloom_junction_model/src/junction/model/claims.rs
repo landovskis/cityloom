@@ -1,6 +1,6 @@
 //! What a junction can claim, Before (the junction as imported) against After (its design): the length of each
 //! crossing, the longest walk without a refuge, the crossings added, the corners tightened and the control. Data only
-//! (`shared::claims::Claim`), in the fixed order of `ClaimKind`; a claim whose value did not change is not offered.
+//! (`cityloom_util_design_model::claims::Claim`), in the fixed order of `ClaimKind`; a claim whose value did not change is not offered.
 //! Before's arms are its own, numbered by the junction made from the city, so an arm of After is paired with the one
 //! of Before that carries the same street (`ArmView.edge`), or the same uid on a junction that is no city's. The claims
 //! of what the design gives buses (CLM-145) come first, and only with the place's facts.
@@ -10,9 +10,9 @@ use std::collections::BTreeMap;
 use crate::junction::model::read_model::{ArmView, CornerView, JView};
 use crate::junction::model::transit::Mode;
 use crate::junction::model::{APPROACHES, control_key};
-use crate::shared::claims::{CheckRead, Claim, ClaimKey, ClaimKind, judged, listed, route_names, source_line};
-use crate::shared::place_facts::{ArmRoute, JunctionPlaceFacts};
-use crate::shared::said::{Arg, Said};
+use cityloom_util_design_model::claims::{CheckRead, Claim, ClaimKey, ClaimKind, judged, listed, route_names, source_line};
+use cityloom_util_design_model::place_facts::{ArmRoute, JunctionPlaceFacts};
+use cityloom_util_text_model::said::{Arg, Said};
 
 /// The claims of a junction whose Before is `before` and whose After is `after`.
 pub fn claims(before: &JView, after: &JView, transit: Option<&JunctionPlaceFacts>, arm_keys: &BTreeMap<u32, String>) -> Vec<Claim> {
@@ -186,8 +186,8 @@ mod tests {
     use crate::junction::model::plans::{DEFAULT_PLAN, DayType};
     use crate::junction::model::transit::Mode;
     use crate::junction::model::{Junction, PRIORITY, RULE_DEAD_END, junction_biked};
-    use crate::shared::place_facts::FeedDate;
-    use crate::shared::testing::{en, fr};
+    use cityloom_util_design_model::place_facts::FeedDate;
+    use cityloom_util_text_model::word_testing::{en, fr};
 
     fn arm_of(j: &Junction, bearing: i32) -> u32 {
         j.current().arms.iter().find(|a| a.bearing == bearing).unwrap().uid

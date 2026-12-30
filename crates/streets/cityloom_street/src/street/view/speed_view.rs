@@ -7,10 +7,10 @@ use leptos::prelude::*;
 use leptos::wasm_bindgen::JsCast;
 use leptos::web_sys::HtmlSelectElement;
 
-use crate::shared::i18n::Args;
-use crate::shared::said::{Arg, Said, say};
 use crate::street::vm::watch::SheetWatch;
 use crate::street::vm::{SpeedOption, StreetVm};
+use cityloom_util_text_model::i18n::Args;
+use cityloom_util_text_model::said::{Arg, Said, say};
 
 /// The value of the option "Same as the street".
 const STREET: &str = "street";

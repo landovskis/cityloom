@@ -8,7 +8,6 @@ use cityloom_junction::junction;
 use cityloom_place::place;
 use cityloom_project::project;
 use cityloom_restriction::restriction;
-use cityloom_shared::shared;
 use cityloom_shell::shell;
 use cityloom_standards::standards;
 use cityloom_street::street;

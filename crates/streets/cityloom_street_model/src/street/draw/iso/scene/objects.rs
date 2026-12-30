@@ -1,8 +1,8 @@
 //! The objects layer as shapes: what stands on the pieces (trees, shelters, posts, racks), a group per box with the faces
 //! the eye sees, in the order the eye needs among themselves.
 
-use crate::shared::diagram::{Face, Layer, LayerKind, Pt, Shape};
 use crate::street::model::{SegView, ShownGreen, ShownInstance, ShownStop};
+use cityloom_util_draw_model::diagram::{Face, Layer, LayerKind, Pt, Shape};
 
 use crate::street::draw::iso::curbside;
 use crate::street::draw::iso::green;
@@ -80,9 +80,9 @@ pub(in crate::street::draw::iso) fn objects(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::diagram::render::layer_markup;
     use crate::street::draw::iso::scene::testing::each_object_run;
     use crate::street::draw::iso::solids::{Solid, blocks};
+    use cityloom_util_draw_model::diagram::render::layer_markup;
 
     #[test]
     fn the_objects_layer_holds_one_group_per_box_of_every_kind_on_every_sample() {
@@ -108,13 +108,13 @@ mod tests {
     fn a_far_lower_object_is_painted_over_a_nearer_taller_strip() {
         // The spec's accepted exception: objects are a layer over every raised strip, so a post beyond a median that
         // stands nearer the middle of the street and higher is still painted over it. Checked on the real assembly.
-        use crate::shared::catalogue::kind_index;
         use crate::street::draw::iso::iso_svg;
         use crate::street::draw::iso::projection::Reach;
         use crate::street::draw::iso::projection::drawn_mm;
         use crate::street::draw::iso::raised::height_mm;
         use crate::street::draw::iso::testing::en;
         use crate::street::model::Editor;
+        use cityloom_util_text_model::catalogue::kind_index;
         let mut e = Editor::new(0);
         let bike = e.add(kind_index("bike").unwrap(), 1);
         let median = e.add(kind_index("median").unwrap(), 3);

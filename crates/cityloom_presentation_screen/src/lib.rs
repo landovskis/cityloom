@@ -5,7 +5,5 @@
 
 use cityloom_city::city;
 use cityloom_presentation::presentation;
-use cityloom_shared::shared;
-use cityloom_storage::sync;
 
 pub mod presentation_screen;

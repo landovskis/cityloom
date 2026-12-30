@@ -7,11 +7,11 @@ use design_system_cityloom::{
 };
 use leptos::prelude::*;
 
-use crate::shared::catalogue::kind_key;
-use crate::shared::i18n::Args;
 use crate::standards::model::{Field, Group, Measure};
 use crate::standards::text::{figure_label, say};
 use crate::standards::vm::{FOREIGN, Form, FormView, Row, ShippedRow, StandardsVm};
+use cityloom_util_text_model::catalogue::kind_key;
+use cityloom_util_text_model::i18n::Args;
 
 type Vm = StoredValue<Rc<StandardsVm>, LocalStorage>;
 

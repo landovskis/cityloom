@@ -13,12 +13,12 @@ use crate::city::model::City;
 use crate::presentation::model::{Place, Presentation, Shown, shown};
 use crate::presentation::step::{At, Figures, StepKind, StepKinds, Told};
 use crate::presentation::store::PresentationStore;
-use crate::shared::claims::{Claim, shown as chosen_claims, with_meets};
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::ports::{Photo, Ports};
-use crate::shared::project_id::{FIRST, photo_key};
-use crate::shared::said::{self, Arg, Said};
-use crate::shared::units::Units;
+use cityloom_util_design_model::claims::{Claim, shown as chosen_claims, with_meets};
+use cityloom_util_ports_model::ports::{Photo, Ports};
+use cityloom_util_ports_model::project_id::{FIRST, photo_key};
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::{self, Arg, Said};
+use cityloom_util_text_model::units::Units;
 
 /// The most claims a screen lists: what a slide has room for, whatever a design's choice holds.
 const SLIDE_CLAIMS: usize = 3;

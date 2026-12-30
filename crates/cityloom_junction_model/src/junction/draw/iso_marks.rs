@@ -362,10 +362,10 @@ mod tests {
 
     use crate::junction::draw::iso::{flatten, iso_svg};
     use crate::junction::model::{end_stop, end_use, junction_with_a_pocket, junction_with_stops, junction_with_uses};
-    use crate::shared::units::Units;
+    use cityloom_util_text_model::units::Units;
 
     fn svg(j: &Junction) -> String {
-        iso_svg(&j.view(), &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), 1000.0, 1000.0, Units::Metres).markup
+        iso_svg(&j.view(), &cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En), 1000.0, 1000.0, Units::Metres).markup
     }
 
     fn count(s: &str, needle: &str) -> usize {
@@ -487,11 +487,14 @@ mod tests {
         let uid = j.current().arms[0].uid;
         j.select(Target::Arm(uid));
         let v = j.view();
-        let s = iso_svg(&v, &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), 1000.0, 1000.0, Units::Metres);
+        let s = iso_svg(&v, &cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En), 1000.0, 1000.0, Units::Metres);
         let m = v.movements.iter().find(|m| m.from == uid && m.allowed).unwrap();
         let path = flatten(&m.path);
         let (x, y) = s.frame.at(path[0], 0.0);
-        assert!(s.markup.contains(&format!("d=\"M{} {}", crate::shared::iso::format::f1(x), crate::shared::iso::format::f1(y))), "the turn starts at {x},{y}");
+        assert!(
+            s.markup.contains(&format!("d=\"M{} {}", cityloom_util_draw_model::iso::format::f1(x), cityloom_util_draw_model::iso::format::f1(y))),
+            "the turn starts at {x},{y}"
+        );
     }
 
     #[test]
@@ -515,8 +518,8 @@ mod tests {
 
     #[test]
     fn a_stop_far_side_of_the_crossing_has_no_run_and_a_bulb_or_island_says_which() {
-        use crate::shared::catalogue::Side;
         use crate::street::model::StopKind;
+        use cityloom_util_text_model::catalogue::Side;
         for (kind, class) in [(StopKind::Bulb, "stop-pad stop-bulb"), (StopKind::Island, "stop-pad stop-island")] {
             let (j, _) = junction_with_stops(
                 |_| {},
@@ -647,7 +650,8 @@ mod tests {
             for sample in 0..4 {
                 let j = Junction::new(sample);
                 let v = j.view();
-                let m = iso_svg(&v, &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), width, 800.0, Units::Metres).markup;
+                let m = iso_svg(&v, &cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En), width, 800.0, Units::Metres)
+                    .markup;
                 let texts = dimension_texts(&m);
                 for (i, a) in texts.iter().enumerate() {
                     assert!(texts[i + 1..].iter().all(|b| !overlap(a, b)), "sample {sample} at {width}: {a:?} meets another in {texts:?}");

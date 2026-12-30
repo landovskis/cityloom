@@ -1,7 +1,7 @@
 //! What a map page is given to work with: its goals, its network checks and its window title.
 
 use crate::map::model::network::Check;
-use crate::shared::goal_terms::Goal;
+use cityloom_util_design_model::goal_terms::Goal;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tools {

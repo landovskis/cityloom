@@ -148,9 +148,9 @@ pub fn draw(bearing: f64, lat: &dyn Fn(i32) -> f64, base: &Profile, next: &Profi
 mod tests {
     use super::*;
     use crate::junction::model::unlabelled;
-    use crate::shared::catalogue::kind_index;
-    use crate::shared::said::Said;
     use crate::street::model::BeyondTaper;
+    use cityloom_util_text_model::catalogue::kind_index;
+    use cityloom_util_text_model::said::Said;
     use serde_json::Value;
 
     const LEN: f64 = 36_000.0;

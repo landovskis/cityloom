@@ -9,7 +9,7 @@ slug: /architecture/runtime
 This page follows CityLoom as it runs: how the street network is prepared from OpenStreetMap, what is deployed, and
 what happens when a page opens, when a person edits a street, and when a design is shared. How the code is organised is
 on the [overview](./index.md). A path that starts with a slice's folder (`street/…`) is in that slice's crate,
-`crates/cityloom_<slice>/src/<slice>/`; `shared/…` is in `crates/cityloom_shared/src/shared/`; `lib.rs`, the guards
+`crates/cityloom_<slice>/src/<slice>/`; utility modules are in `crates/util/`; `lib.rs`, the guards
 and `across/` are in `crates/editor/cityloom_editor/src/`.
 
 ## From OpenStreetMap to tiles
@@ -256,7 +256,7 @@ sequenceDiagram
   one `?project=<id>` names, else the one opened last. When the address names a project that is not here, or names none
   and none was opened before, the page goes to `index.html?missing=1` and `mount_map` gives nothing. `open_page` scopes
   the storage to the project (`ScopedStorage::guarded`) and remembers the project as the one opened last.
-- With `view=1` in the address (`shared::project_id::VIEW`), or when the project is a copy of a shared design, the
+- With `view=1` in the address (`cityloom_util_ports_model::project_id::VIEW`), or when the project is a copy of a shared design, the
   storage is only read (`ScopedStorage::only_to_read`) and `project::context::read_only` is true.
 - `MapVm::new` opens `CityStore::current`. `CityStore::open` lays out the network kept under `cityloom-network` with
   `Layout::from_network`. MapLibre draws the city through the `Mapper` port (`BrowserMapper`, over the canvas).
@@ -270,7 +270,7 @@ renderers of `street/draw/iso/`, not by MapLibre.
 
 A presentation can be made ready to run with no network (presentation mode, on the map's panel and the present page's
 title step). The Rust in `presentation_screen/offline.rs` lists what to keep: `present.html`, `boot.js`, the page's versioned
-files and the area's road tiles. The page keeps them itself, in Cache Storage (`shared/offline.rs`), one keep at a time
+files and the area's road tiles. The page keeps them itself, in Cache Storage (`crates/util/cityloom_util_browser/src/offline.rs`), one keep at a time
 across tabs under a Web Lock. The offline worker, `web/sw.js`, only answers from those caches. It is served unversioned
 at the site's root, so that its scope is the whole site.
 
@@ -374,12 +374,12 @@ sequenceDiagram
 
 - `StreetVm::edit` changes the street (`Editor`) through `core_edit`, then calls `touch`. Nothing is kept while the
   page is read-only. `JunctionVm` does the same for a junction, with `write_junction`.
-- `Keeper` (`shared/keeper.rs`) writes 250 ms after the last `touch`, through the `Scheduler` port. `flush` writes at
+- `Keeper` (`crates/util/cityloom_util_ports_model/src/keeper.rs`) writes 250 ms after the last `touch`, through the `Scheduler` port. `flush` writes at
   once when a write is waiting. A write that fails is said once (`not-kept`).
 - On `pagehide`, `web/app.js` calls the page's `flush`. The shell also calls `sync::hub::flush()`, so every editor
   writes what it holds, and then `SyncVm::leave`, which sends what waits as a `keepalive` request cut to 60,000 bytes.
 - `CityStore::write_street` opens the city as it is stored now, and keeps the one record in the project's edits
-  document, `cityloom-edits@<project>` (`shared/scoped.rs`). When the stored record changed, it calls
+  document, `cityloom-edits@<project>` (`crates/util/cityloom_util_ports_model/src/scoped.rs`). When the stored record changed, it calls
   `sync::model::mark`, which marks the record in the sync document and calls `sync::hub::marked`.
 - The shell builds the page's `SyncVm`, which hears marks through `sync::hub::on_marked`. Its `touch` does nothing
   unless the person is signed in with storage on the server. A run asks `/api/work` for what changed since the last

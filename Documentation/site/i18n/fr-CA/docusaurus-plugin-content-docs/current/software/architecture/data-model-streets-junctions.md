@@ -9,7 +9,7 @@ slug: /architecture/data-model-streets-junctions
 Cette page dessine les données sur lesquelles travaille CityLoom : le réseau routier que fait l’importateur, ainsi que la
 rue et la jonction telles que les éditeurs les conservent, avec leurs scénarios. Un chemin de l’éditeur qui commence
 par le dossier d’une tranche (`street/…`) est dans la caisse de cette tranche, `crates/cityloom_<tranche>/src/<tranche>/`,
-et `shared/…` dans `crates/cityloom_shared/src/shared/`, comme dans la [vue d’ensemble](./index.md); ceux du réseau sont
+et les modules utilitaires dans `crates/util/`, comme dans la [vue d’ensemble](./index.md); ceux du réseau sont
 sous
 `crates/streets/cityloom_streetsmodel/src/`.
 
@@ -588,7 +588,7 @@ erDiagram
   une `Street` dans l’enregistrement d’une rue, un `State` dans celui d’une jonction. Un lieu conserve au plus
   `MAX_SCENARIOS` (8) scénarios; les noms sont épurés de leurs espaces de début et de fin, ont au plus
   `MAX_NAME_CHARS` (60) caractères et sont uniques sans égard à la casse. `scenarios` est absent quand il n’y en a pas.
-- `Choice` (`shared/claims.rs`) : les chiffres clés que la personne qui défend le projet a choisis pour un
+- `Choice` (`crates/util/cityloom_util_design_model/src/claims.rs`) : les chiffres clés que la personne qui défend le projet a choisis pour un
   aménagement, dans leur ordre, chacun la clé d’un chiffre (son genre et, pour une jonction, la branche dont il parle) et
   une note de 140 caractères au plus. Celui de la référence est le `claims` de l’enregistrement, celui d’un scénario son
   propre `claims`; dupliquer un scénario le copie, un nouveau scénario n’en a pas. `claims` est absent quand aucun choix
@@ -605,7 +605,7 @@ rapport lisent la référence.
 OpenStreetMap d’une rue, ou les nœuds d’une jonction, avec la version que chacun avait quand les données ont été lues,
 lorsqu’elle est connue. Contrairement à l’`OsmRef` du réseau, un `SourceRef` ne dit pas s’il est un chemin ou un nœud :
 le lieu le dit. `refs` (`street/from_road.rs`) les fait à partir de la `Provenance` d’une route ou d’une jonction.
-L’éditeur appelle `SourceRef` `OsmRef` (`shared/provenance.rs`).
+L’éditeur appelle `SourceRef` `OsmRef` (`crates/util/cityloom_util_place_model/src/provenance.rs`).
 
 La clé d’un lieu, sous laquelle son enregistrement est conservé, est construite à partir de ces identifiants
 (`city/keys.rs`) :

@@ -32,11 +32,11 @@ use std::rc::Rc;
 use leptos::prelude::*;
 use leptos::web_sys::{Element, HtmlElement, KeyboardEvent, MouseEvent};
 
-use crate::shared::i18n::Args;
 use crate::street::draw::iso::{fit, iso_label_at, iso_svg, max_height};
 use crate::street::vm::StreetVm;
 use crate::street::vm::keys::{self, Action};
 use crate::street::vm::watch::SheetWatch;
+use cityloom_util_text_model::i18n::Args;
 
 /// Puts the focus on the element, once the page has drawn what was just changed: what a command of the details panel
 /// gives the focus to when the control that had it goes away.
@@ -78,7 +78,7 @@ pub fn StreetDrawing(vm: Rc<StreetVm>) -> impl IntoView {
         // Control or Command with Z or Y undoes and redoes, wherever the keyboard is.
         // Not while a dialog is open (the Transform dialog): nothing changes the street behind it until Apply.
         window_event_listener(leptos::ev::keydown, move |e: KeyboardEvent| {
-            use crate::shared::shortcut::Shortcut;
+            use cityloom_util_view::shortcut::Shortcut;
             let modal = document().query_selector("dialog[open]").ok().flatten().is_some();
             match page_shortcut(e.meta_key() || e.ctrl_key(), typing(&e), modal, &e.key(), e.shift_key()) {
                 Some(Shortcut::Undo) => {
@@ -167,11 +167,11 @@ pub fn StreetDrawing(vm: Rc<StreetVm>) -> impl IntoView {
 #[cfg(any(target_arch = "wasm32", test))]
 /// What Control or Command (`command`) with `key` does on the street page: undo or redo, unless the person is typing
 /// in a field or a dialog is open over the page (`modal`).
-pub fn page_shortcut(command: bool, typing: bool, modal: bool, key: &str, shift: bool) -> Option<crate::shared::shortcut::Shortcut> {
+pub fn page_shortcut(command: bool, typing: bool, modal: bool, key: &str, shift: bool) -> Option<cityloom_util_view::shortcut::Shortcut> {
     if !command || typing || modal {
         return None;
     }
-    crate::shared::shortcut::shortcut(key, shift)
+    cityloom_util_view::shortcut::shortcut(key, shift)
 }
 
 /// Puts the keyboard on the drawing, as pressing it does.
@@ -237,7 +237,7 @@ fn typing(e: &KeyboardEvent) -> bool {
 /// Where that column does not scroll (a phone: the page scrolls), nothing limits the drawing's height.
 #[cfg(target_arch = "wasm32")]
 fn watch_size(wrap: Element, width: RwSignal<f64>, room: RwSignal<f64>) {
-    use crate::shared::column_room::{height, room_in_column};
+    use cityloom_util_view::column_room::{height, room_in_column};
     use leptos::wasm_bindgen::{JsCast, closure::Closure};
 
     let column = wrap.closest(".stage-scroll").ok().flatten();

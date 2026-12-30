@@ -2,13 +2,13 @@
 
 use std::rc::Rc;
 
-use crate::shared::i18n::Locale;
-use crate::shared::ports::{AccountCall, AccountReply, LinkedIdentity, Me, TestPorts, test_ports_full};
 use crate::shell::session::{Session, SessionVm};
+use cityloom_util_ports_model::ports::{AccountCall, AccountReply, LinkedIdentity, Me, TestPorts, test_ports_full};
+use cityloom_util_text_model::i18n::Locale;
 
 fn vm(locale: Locale) -> (Rc<SessionVm>, TestPorts) {
     let t = test_ports_full();
-    (SessionVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale)), t)
+    (SessionVm::new(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(locale)), t)
 }
 
 fn me(name: &str) -> Me {
@@ -22,10 +22,14 @@ fn me(name: &str) -> Me {
 
 #[test]
 fn a_person_who_stores_their_work_on_the_server_starts_the_sync_and_signing_out_stops_it() {
-    use crate::shared::ports::{WorkAsk, WorkCall, WorkPage, WorkReply};
+    use cityloom_util_ports_model::ports::{WorkAsk, WorkCall, WorkPage, WorkReply};
     crate::sync::hub::reset();
     let (vm, t) = vm(Locale::En);
-    vm.set_sync(crate::sync::SyncVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources())));
+    vm.set_sync(crate::sync::SyncVm::new(
+        t.ports.clone(),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+        std::rc::Rc::new(crate::record_sources()),
+    ));
     vm.start();
     assert_eq!(vm.sync_status(), None, "nothing is synced before it is known");
     t.account.answer(AccountReply::Me(Ok(Me { store_on_server: Some(true), ..me("Ada") })));
@@ -40,10 +44,14 @@ fn a_person_who_stores_their_work_on_the_server_starts_the_sync_and_signing_out_
 
 #[test]
 fn a_page_that_believes_in_another_account_than_the_cookies_reads_the_session_again_and_syncs_as_the_new_one() {
-    use crate::shared::ports::{WorkAsk, WorkCall, WorkPage, WorkReply};
+    use cityloom_util_ports_model::ports::{WorkAsk, WorkCall, WorkPage, WorkReply};
     crate::sync::hub::reset();
     let (vm, t) = vm(Locale::En);
-    vm.set_sync(crate::sync::SyncVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources())));
+    vm.set_sync(crate::sync::SyncVm::new(
+        t.ports.clone(),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+        std::rc::Rc::new(crate::record_sources()),
+    ));
     vm.start();
     t.account.answer(AccountReply::Me(Ok(Me { id: "ada".into(), store_on_server: Some(true), ..me("Ada") })));
     // signed in as Bob in another tab meanwhile: the server answers for Bob
@@ -60,7 +68,11 @@ fn a_person_who_has_not_chosen_server_storage_is_not_synced() {
     crate::sync::hub::reset();
     for choice in [None, Some(false)] {
         let (vm, t) = vm(Locale::En);
-        vm.set_sync(crate::sync::SyncVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources())));
+        vm.set_sync(crate::sync::SyncVm::new(
+            t.ports.clone(),
+            cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+            std::rc::Rc::new(crate::record_sources()),
+        ));
         vm.start();
         t.account.answer(AccountReply::Me(Ok(Me { store_on_server: choice, ..me("Ada") })));
         assert_eq!((t.work.calls(), vm.sync_status()), (vec![], None), "{choice:?}");

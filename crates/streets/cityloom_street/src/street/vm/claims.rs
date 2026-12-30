@@ -1,17 +1,17 @@
-//! The street page's headline claims (CLM-121): `StreetVm` as a `shared::claims_page::ClaimsPage`, so the claims
+//! The street page's headline claims (CLM-121): `StreetVm` as a `cityloom_util_design::claims_page::ClaimsPage`, so the claims
 //! panel's host. The claims are the design shown against the street as imported (`street::model::claims`); the
 //! advocate's choice is kept with the design through the page's home (`StreetHome::keep_claims`), never in the
 //! street's history, so choosing a claim is no edit Undo takes back.
 
 use std::rc::{Rc, Weak};
 
-use crate::shared::claims::{Choice, Claim};
-use crate::shared::claims_page::{self, ClaimsPage, ClaimsState};
-use crate::shared::i18n::I18n;
-use crate::shared::place_facts::TransitCopy;
-use crate::shared::ports::Scheduler;
-use crate::shared::units::Units;
 use crate::street::vm::StreetVm;
+use cityloom_util_design::claims_page::{self, ClaimsPage, ClaimsState};
+use cityloom_util_design_model::claims::{Choice, Claim};
+use cityloom_util_design_model::place_facts::TransitCopy;
+use cityloom_util_ports_model::ports::Scheduler;
+use cityloom_util_text_model::i18n::I18n;
+use cityloom_util_text_model::units::Units;
 
 impl StreetVm {
     /// Reads the choice of design `scenario` (None: the baseline) as the city keeps it: when the page opens, shows

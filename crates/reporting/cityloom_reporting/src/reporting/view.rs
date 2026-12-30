@@ -6,7 +6,7 @@ use design_system_cityloom::{Notice, NoticeTone};
 use leptos::prelude::*;
 
 use crate::reporting::vm::ReportVm;
-use crate::shared::bind::Bound;
+use cityloom_util_view::bind::Bound;
 
 /// Visible text in the status area, with a button to close it.
 #[component]

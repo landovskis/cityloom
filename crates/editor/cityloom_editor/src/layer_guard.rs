@@ -751,8 +751,8 @@ mod tests {
 
     #[test]
     fn a_message_names_the_real_path_of_its_file() {
-        let messages = ["src/shared/units.rs:3: uses x".to_string(), "src/none/such.rs:1: uses y".to_string(), "EXCEPTIONS: nothing".to_string()];
-        assert_eq!(located(&messages), "crates/cityloom_shared_model/src/shared/units.rs:3: uses x\nsrc/none/such.rs:1: uses y\nEXCEPTIONS: nothing");
+        let messages = ["src/units.rs:3: uses x".to_string(), "src/none/such.rs:1: uses y".to_string(), "EXCEPTIONS: nothing".to_string()];
+        assert_eq!(located(&messages), "crates/util/cityloom_util_text_model/src/units.rs:3: uses x\nsrc/none/such.rs:1: uses y\nEXCEPTIONS: nothing");
     }
 
     #[test]
@@ -817,6 +817,7 @@ mod tests {
                 unknown_folders(&src)
                     .into_iter()
                     .filter(|folder| *krate != "cityloom_storage" || folder != "store")
+                    .filter(|folder| *krate != "cityloom_util_draw_model" || !matches!(folder.as_str(), "diagram" | "iso"))
                     .map(move |folder| format!("crates/{krate}/src/{folder}/"))
             })
             .collect();
@@ -1371,9 +1372,9 @@ mod tests {
     fn only_the_editor_s_root_reads_a_crate_s_version() {
         let read = "const V: &str = env!(\"CARGO_PKG_VERSION\");\n";
         let others = "// env!(\"CARGO_PKG_VERSION\")\nconst S: &str = \"env!(CARGO_PKG_VERSION)\";\nfn f() { g(env!(\"CARGO_PKG_VERSION\")); }\n#[cfg(test)]\nmod tests {\n    fn t() { option_env!(\"CARGO_PKG_VERSION_MAJOR\"); }\n}\nconst N: &str = env!(\"CARGO_PKG_NAME\");\n";
-        let sources = tree(&[("cityloom_editor/lib.rs", read), ("cityloom_shared/lib.rs", read), ("shell/mod.rs", others)]);
+        let sources = tree(&[("cityloom_editor/lib.rs", read), ("cityloom_util_browser/lib.rs", read), ("shell/mod.rs", others)]);
         let found: Vec<String> = version_readers(&sources).iter().map(|m| m.split_once(": ").unwrap().0.to_string()).collect();
-        assert_eq!(found, ["src/cityloom_shared/lib.rs:1", "src/shell/mod.rs:3", "src/shell/mod.rs:6"]);
+        assert_eq!(found, ["src/cityloom_util_browser/lib.rs:1", "src/shell/mod.rs:3", "src/shell/mod.rs:6"]);
     }
 
     #[test]
@@ -1398,7 +1399,7 @@ mod tests {
     #[test]
     fn a_lower_crate_s_root_may_declare_modules_and_use() {
         let root = "//! The kernel.\n\n#![recursion_limit = \"1024\"]\n\n/// Shared.\npub mod shared;\n#[cfg(test)]\nuse shared::testing::{dom, ssr};\npub(crate) mod a;\nmod r#b;\npub use shared::json;\npub(in crate::shared) use shared::{atlas, symbols};\nuse ::std::fmt as f;\n#[cfg(test)]\nmod guard;\n";
-        assert_eq!(root_lines(&[("cityloom_shared/lib.rs", root)]), Vec::<String>::new());
+        assert_eq!(root_lines(&[("cityloom_util_browser/lib.rs", root)]), Vec::<String>::new());
     }
 
     #[test]
@@ -1424,15 +1425,15 @@ mod tests {
         ] {
             let root = format!("pub mod shared;\n{item}\n");
             let line = 1 + item.lines().count();
-            assert_eq!(root_lines(&[("cityloom_shared/lib.rs", &root)]), [format!("src/cityloom_shared/lib.rs:{line}")], "{item}");
+            assert_eq!(root_lines(&[("cityloom_util_browser/lib.rs", &root)]), [format!("src/cityloom_util_browser/lib.rs:{line}")], "{item}");
         }
     }
 
     #[test]
     fn each_item_of_a_root_is_read_to_its_end() {
         let root = "fn a() {}\nconst B: S = S { x: 0 };\nstruct C;\nuse x::{y, z};\nextern crate w as v;\nmod d {}\nmod e;\nfn f() {}\n";
-        let expected = [1, 2, 3, 5, 6, 8].map(|line| format!("src/cityloom_shared/lib.rs:{line}"));
-        assert_eq!(root_lines(&[("cityloom_shared/lib.rs", root)]), expected);
+        let expected = [1, 2, 3, 5, 6, 8].map(|line| format!("src/cityloom_util_browser/lib.rs:{line}"));
+        assert_eq!(root_lines(&[("cityloom_util_browser/lib.rs", root)]), expected);
         let nested = "mod inner {\n    pub extern crate cityloom_storage as sync;\n}\n";
         assert_eq!(root_lines(&[("cityloom_editor/lib.rs", nested)]), ["src/cityloom_editor/lib.rs:2"]);
     }

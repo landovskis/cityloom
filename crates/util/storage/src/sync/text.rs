@@ -1,6 +1,6 @@
 //! The words syncing says that are not the editors' own.
-use crate::shared::i18n::{Args, I18n};
 use crate::sync::vm::Status;
+use cityloom_util_text_model::i18n::{Args, I18n};
 
 /// What the account menu says of the sync; None when nothing is synced (signed out, or storage not on the server).
 /// Tracked: ask in a view and it follows a language switch.

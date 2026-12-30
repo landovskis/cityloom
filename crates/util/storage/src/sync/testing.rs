@@ -7,13 +7,13 @@ use std::rc::Rc;
 
 use serde_json::Value;
 
-use crate::shared::ports::{
-    ManualScheduler, Me, MemoryStorage, Photo, PhotoStore, Ports, RecordingAnnouncer, WorkAnswer, WorkAsk, WorkError, WorkPage, WorkPushed, WorkPut,
-    WorkRecord, WorkResult, WorkStatus, WorkSync,
-};
 use crate::sync::model::Kind;
 use crate::sync::source::{Holds, PhotoRecords, ProjectSet, RecordSource, Shared, Sources};
 use crate::sync::vm::SyncVm;
+use cityloom_util_ports_model::ports::{
+    ManualScheduler, Me, MemoryStorage, Photo, PhotoStore, Ports, RecordingAnnouncer, WorkAnswer, WorkAsk, WorkError, WorkPage, WorkPushed, WorkPut,
+    WorkRecord, WorkResult, WorkStatus, WorkSync,
+};
 
 #[derive(Clone)]
 pub struct Row {

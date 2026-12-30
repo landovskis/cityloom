@@ -1,13 +1,14 @@
 //! What a street can claim, Before (the street as imported) against After (its design): the speed limit, the raised
 //! elements, the space for each way of getting about (in metres and as a share of the width), and trees and planting.
-//! Data only (`shared::claims::Claim`), in the fixed order of `ClaimKind`; a claim whose value did not change is not
+//! Data only (`cityloom_util_design_model::claims::Claim`), in the fixed order of `ClaimKind`; a claim whose value did not change is not
 //! offered. The views of both are the editors' (`Editor::view`), as the report reads them.
 
-use crate::shared::catalogue::{KINDS, Mode};
-use crate::shared::claims::{CheckRead, Claim, ClaimKey, ClaimKind, judged, listed};
-use crate::shared::place_facts::StreetPlaceFacts;
 use crate::street::model::transit_claims::{bus_lane, bus_stops};
-use crate::street::model::{Arg, CalmingKind, CalmingKindExt, GreenKind, Said, SegView, Street, View};
+use crate::street::model::{CalmingKind, CalmingKindExt, GreenKind, SegView, Street, View};
+use cityloom_util_design_model::claims::{CheckRead, Claim, ClaimKey, ClaimKind, judged, listed};
+use cityloom_util_design_model::place_facts::StreetPlaceFacts;
+use cityloom_util_text_model::catalogue::{KINDS, Mode};
+use cityloom_util_text_model::said::{Arg, Said};
 
 /// The raised elements in the order a claim lists them.
 const RAISED: [CalmingKind; 4] = [CalmingKind::Table, CalmingKind::Crossing, CalmingKind::Chicane, CalmingKind::ModalFilter];
@@ -102,9 +103,9 @@ fn planting(street: &Street) -> (i64, i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::{REGIONS, Side, kind_index};
-    use crate::shared::testing::{en, fr};
     use crate::street::model::{Calming, Editor, Green, StreetExt};
+    use cityloom_util_text_model::catalogue::{REGIONS, Side, kind_index};
+    use cityloom_util_text_model::word_testing::{en, fr};
 
     fn view(today: &Street, now: &Street) -> View {
         let region = REGIONS.iter().position(|r| r.drive_side == Side::Right).unwrap_or(0);
@@ -258,8 +259,8 @@ mod tests {
     #[test]
     fn lengths_follow_the_units_chosen() {
         let c = claims_of(&wider_sidewalk());
-        let i18n = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En);
-        let feet = crate::shared::said::say_now(&i18n, crate::shared::units::Units::Feet, &said(&c, ClaimKind::Walking));
+        let i18n = cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En);
+        let feet = cityloom_util_text_model::said::say_now(&i18n, cityloom_util_text_model::units::Units::Feet, &said(&c, ClaimKind::Walking));
         assert_eq!(feet, "Space for walking: 21.7 ft (37 %) before, 24.9 ft (42 %) after.");
     }
 

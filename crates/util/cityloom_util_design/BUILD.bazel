@@ -1,0 +1,52 @@
+load("//bazel:crate.bzl", "EDITOR_GUARD_INPUTS", "cityloom_library", "cityloom_library_variant", "cityloom_unit_test")
+
+_CRATES = ["design_system_cityloom", "leptos"]
+
+cityloom_library(
+    crate_name = "cityloom_util_design",
+    crates = _CRATES,
+    deps = [
+        "//crates/util/cityloom_util_design_model:lib",
+        "//crates/util/cityloom_util_draw_model:lib",
+        "//crates/util/cityloom_util_place_model:lib",
+        "//crates/util/cityloom_util_ports_model:lib",
+        "//crates/util/cityloom_util_text_model:lib",
+        "//crates/util/cityloom_util_view:lib",
+    ],
+)
+
+cityloom_library_variant(
+    name = "testing",
+    crate_features = ["testing"],
+    crate_name = "cityloom_util_design",
+    hub = "crates",
+    crates = _CRATES,
+    deps = [
+        "//crates/util/cityloom_util_design_model:testing",
+        "//crates/util/cityloom_util_draw_model:testing",
+        "//crates/util/cityloom_util_place_model:testing",
+        "//crates/util/cityloom_util_ports_model:testing",
+        "//crates/util/cityloom_util_text_model:testing",
+        "//crates/util/cityloom_util_view:testing",
+    ],
+)
+
+filegroup(
+    name = "sources",
+    srcs = glob(["src/**"]),
+    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
+)
+
+cityloom_unit_test(
+    name = "unit",
+    data = EDITOR_GUARD_INPUTS,
+    lib = ":lib",
+    replaced = {
+        "//crates/util/cityloom_util_design_model:lib": "//crates/util/cityloom_util_design_model:testing",
+        "//crates/util/cityloom_util_draw_model:lib": "//crates/util/cityloom_util_draw_model:testing",
+        "//crates/util/cityloom_util_place_model:lib": "//crates/util/cityloom_util_place_model:testing",
+        "//crates/util/cityloom_util_ports_model:lib": "//crates/util/cityloom_util_ports_model:testing",
+        "//crates/util/cityloom_util_text_model:lib": "//crates/util/cityloom_util_text_model:testing",
+        "//crates/util/cityloom_util_view:lib": "//crates/util/cityloom_util_view:testing",
+    },
+)

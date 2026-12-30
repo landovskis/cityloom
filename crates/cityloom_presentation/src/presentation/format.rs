@@ -3,7 +3,7 @@
 
 use leptos::prelude::*;
 
-use crate::shared::ports::Storage;
+use cityloom_util_ports_model::ports::Storage;
 
 pub trait Format {
     /// The address that presents the project of `storage`, read-only where the storage is.

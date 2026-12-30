@@ -1,7 +1,7 @@
 //! The Montréal design standard, after the sheets of the Ville de Montréal's Répertoire des pratiques d'aménagement de la
 //! rue (https://montreal-amenagement-rues.powerappsportals.com/, read on 2026-12-29; no sheet shows a date): the figures
 //! they set apart from the built-in ones, each with the record of the sheet it was checked against, and its name. The
-//! sheets' other figures that a check reads are the built-in ones already (`shared::sources`). `cityloom_editor` hands
+//! sheets' other figures that a check reads are the built-in ones already (`cityloom_util_design_model::sources`). `cityloom_editor` hands
 //! `STANDARD` to the standards slice (`standards::shipped::register`). No new project starts on it: it is a city's, and a
 //! province is the finest a default is chosen by.
 //!
@@ -9,10 +9,10 @@
 
 use cityloom_plugin::{Plugin, PluginKind, Words};
 
-use crate::shared::catalogue::StreetClass;
-use crate::shared::sources::{Day, Place, Value, Verification};
 use crate::standards::model::{Field, WidthRange};
 use crate::standards::shipped::{Shipped, ShippedFigure, ShippedTarget, ShippedWidth};
+use cityloom_util_design_model::sources::{Day, Place, Value, Verification};
+use cityloom_util_text_model::catalogue::StreetClass;
 
 /// The id of the profile, as projects, share links and archives keep it.
 pub const ID: &str = "qc-mtl";
@@ -78,9 +78,9 @@ impl Plugin for QcMtlPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::{KINDS, kind_index};
-    use crate::shared::sources::SOURCES;
     use crate::standards::model::Standards;
+    use cityloom_util_design_model::sources::SOURCES;
+    use cityloom_util_text_model::catalogue::{KINDS, kind_index};
 
     #[test]
     fn montreal_sets_its_lane_widths_speed_targets_and_refuge_island_and_nothing_else() {

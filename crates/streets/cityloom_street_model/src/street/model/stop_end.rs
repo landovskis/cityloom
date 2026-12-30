@@ -5,7 +5,7 @@
 use super::StopKind;
 use super::stop::{bus_lane, stand};
 use super::{LENGTH_TOLERANCE_MM, Street, ZoneEnd, ZoneFrame};
-use crate::shared::catalogue::Side;
+use cityloom_util_text_model::catalogue::Side;
 
 pub use crate::standards::model::STOP_CLEAR_MM;
 
@@ -103,8 +103,8 @@ mod tests {
     use super::super::fixtures::zoned;
     use super::super::{Segment, Stop};
     use super::*;
-    use crate::shared::catalogue::{KINDS, kind_index};
     use crate::street::model::StreetExt;
+    use cityloom_util_text_model::catalogue::{KINDS, kind_index};
 
     const LEN: i32 = 60_000;
 

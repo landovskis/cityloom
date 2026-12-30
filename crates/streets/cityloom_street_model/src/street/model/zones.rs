@@ -10,7 +10,8 @@ use serde::Serialize;
 use super::Speed;
 use super::transition::{Host, Transition, transition};
 use super::zone_speed::taper_kmh;
-use super::{Arg, Editor, Said, snap};
+use super::{Editor, snap};
+use cityloom_util_text_model::said::{Arg, Said};
 
 /// Why a transition fails its check.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -308,11 +309,11 @@ impl Editor {
 mod tests {
     use super::super::fixtures::zoned;
     use super::*;
-    use crate::shared::catalogue::{KINDS, Side, StreetClass, kind_index};
     use crate::street::model::Segment;
     use crate::street::model::Street;
     use crate::street::model::StreetExt;
     use cityloom_streetsmodel::street::flip;
+    use cityloom_util_text_model::catalogue::{KINDS, Side, StreetClass, kind_index};
 
     fn sample() -> Street {
         Street::sample(0, Side::Right)
@@ -800,7 +801,7 @@ mod tests {
         let before = e.snapshot();
         assert!(before.segments.iter().any(|s| s.direction.is_some()));
         let revs = revisions(&e);
-        let uk = crate::shared::catalogue::REGIONS.iter().position(|r| r.id == "united-kingdom").unwrap();
+        let uk = cityloom_util_text_model::catalogue::REGIONS.iter().position(|r| r.id == "united-kingdom").unwrap();
         assert!(e.set_region(uk));
         assert_eq!(revisions(&e), revs + 1);
         let after = e.snapshot();
@@ -822,8 +823,8 @@ mod tests {
         e.view().checks.into_iter().filter(|c| c.id == id).collect()
     }
 
-    fn say_in(locale: crate::shared::i18n::Locale, said: &Said) -> String {
-        crate::shared::said::say_now(&crate::shared::testing::i18n_for(locale), crate::shared::units::Units::Metres, said)
+    fn say_in(locale: cityloom_util_text_model::i18n::Locale, said: &Said) -> String {
+        cityloom_util_text_model::said::say_now(&cityloom_util_text_model::word_testing::i18n_for(locale), cityloom_util_text_model::units::Units::Metres, said)
     }
 
     /// Two zones split at `first_zone_mm`, the far one given a travel lane at the street's edge.
@@ -842,7 +843,7 @@ mod tests {
         assert_eq!(room.len(), 1);
         assert!(!room[0].ok);
         assert_eq!(room[0].zone, Some(Said::new("check-boundary").with("at", Arg::Length(20_000))));
-        let detail = say_in(crate::shared::i18n::Locale::En, &room[0].detail);
+        let detail = say_in(cityloom_util_text_model::i18n::Locale::En, &room[0].detail);
         assert_eq!(detail, "The transition needs 49.5 m but the stretch from 0.0 m to 20.0 m is 20.0 m long.");
         assert!(!e.view().zones.zones[0].ok, "the host zone");
     }
@@ -890,7 +891,7 @@ mod tests {
     #[test]
     fn the_french_detail_keeps_its_units_after_a_no_break_space() {
         let e = lane_added_after(20_000);
-        let detail = say_in(crate::shared::i18n::Locale::FrCa, &check(&e, "transition-room")[0].detail);
+        let detail = say_in(cityloom_util_text_model::i18n::Locale::FrCa, &check(&e, "transition-room")[0].detail);
         assert!(detail.contains("49,5\u{a0}m"), "{detail}");
     }
 

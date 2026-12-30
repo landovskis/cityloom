@@ -43,10 +43,10 @@ use crate::archive::model::{ArchiveError, read_edits, read_rules};
 use crate::city::edits::EDITS_KEY;
 use crate::project::model::TravellingDocument;
 use crate::restriction::store::RESTRICTIONS_KEY;
-use crate::shared::area::Area;
-use crate::shared::ports::{Photo, ShareFailure, Storage};
-use crate::shared::said::{Arg, Said};
 use crate::standards::per_project::{self, Kept, Read};
+use cityloom_util_place_model::area::Area;
+use cityloom_util_ports_model::ports::{Photo, ShareFailure, Storage};
+use cityloom_util_text_model::said::{Arg, Said};
 
 /// The `kind` of every share document.
 pub const MAGIC: &str = "cityloom-share";
@@ -171,8 +171,8 @@ pub fn opens_a_link(hash: &str, search: &str) -> bool {
     if valid_token(hash) {
         return true;
     }
-    let meant = if hash.is_empty() { opens_presentation(search) } else { !crate::shared::ports::is_account_fragment(hash) };
-    meant && crate::shared::project_id::named_project(search).is_none()
+    let meant = if hash.is_empty() { opens_presentation(search) } else { !cityloom_util_ports_model::ports::is_account_fragment(hash) };
+    meant && cityloom_util_ports_model::project_id::named_project(search).is_none()
 }
 
 /// The link that opens the share behind `token`, on the site at `origin`. The token rides in the fragment, which the

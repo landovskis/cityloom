@@ -13,13 +13,13 @@ use super::{IsoFrame, content_points};
 use crate::junction::model::eye::EyePoint;
 use crate::junction::model::geometry::{dir, right};
 use crate::junction::model::read_model::JView;
-use crate::shared::diagram::render::render;
-use crate::shared::diagram::{Diagram, Layer, LayerKind, Projection, Pt, Section, Shape};
-use crate::shared::i18n::I18n;
-use crate::shared::iso::paint::{Paint, class};
-use crate::shared::iso::person::{EYE_MM, FOCAL_PX, HEIGHT, HORIZON, VANISH, WIDTH, sky_and_ground};
-use crate::shared::iso::shading::shade_filters;
-use crate::shared::units::Units;
+use cityloom_util_draw_model::diagram::render::render;
+use cityloom_util_draw_model::diagram::{Diagram, Layer, LayerKind, Projection, Pt, Section, Shape};
+use cityloom_util_draw_model::iso::paint::{Paint, class};
+use cityloom_util_draw_model::iso::person::{EYE_MM, FOCAL_PX, HEIGHT, HORIZON, VANISH, WIDTH, sky_and_ground};
+use cityloom_util_draw_model::iso::shading::shade_filters;
+use cityloom_util_text_model::i18n::I18n;
+use cityloom_util_text_model::units::Units;
 
 type P = (f64, f64);
 
@@ -254,9 +254,9 @@ mod tests {
     use super::*;
     use crate::junction::model::eye::{Corner, corners};
     use crate::junction::model::{CONTROLS, Junction};
-    use crate::shared::i18n::Locale;
-    use crate::shared::iso::person::SIDEWALK_MM;
-    use crate::shared::testing::i18n_for;
+    use cityloom_util_draw_model::iso::person::SIDEWALK_MM;
+    use cityloom_util_text_model::i18n::Locale;
+    use cityloom_util_text_model::word_testing::i18n_for;
     use std::rc::Rc;
 
     fn count(markup: &str, what: &str) -> usize {
@@ -420,7 +420,7 @@ mod tests {
 
     #[test]
     fn a_control_stands_behind_the_curb_on_the_drivers_own_side_in_either_traffic() {
-        use crate::shared::catalogue::{REGIONS, Side};
+        use cityloom_util_text_model::catalogue::{REGIONS, Side};
         for side in [Side::Right, Side::Left] {
             let region = REGIONS.iter().position(|r| r.drive_side == side).unwrap();
             let mut j = crate::junction::model::junction_two_way(1, 1, region);

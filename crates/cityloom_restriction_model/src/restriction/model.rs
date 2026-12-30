@@ -6,9 +6,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::city::model::EdgeView;
 use crate::city::projection::Projection;
-use crate::shared::catalogue::{CAR_KINDS, KINDS};
-use crate::shared::said::{Arg, Said};
 use crate::street::model::Street;
+use cityloom_util_text_model::catalogue::{CAR_KINDS, KINDS};
+use cityloom_util_text_model::said::{Arg, Said};
 
 /// A position on the earth: longitude, then latitude, in degrees (GeoJSON's order).
 pub type LonLat = [f64; 2];
@@ -345,7 +345,7 @@ mod tests {
     use crate::street::model::StreetExt;
     #[test]
     fn every_area_rule_has_its_own_registry_id_and_is_a_placeholder_for_now() {
-        use crate::shared::sources::{Confidence, citation};
+        use cityloom_util_design_model::sources::{Confidence, citation};
         let rules = [Rule::CarFree, Rule::BusAndBikeOnly, Rule::SpeedLimit { kmh: 30 }, Rule::NoParkingOrLoading];
         let ids: Vec<_> = rules.iter().map(|r| r.source_rule()).collect();
         assert!(ids.iter().enumerate().all(|(i, a)| ids[..i].iter().all(|b| a != b)), "{ids:?}");
@@ -354,7 +354,7 @@ mod tests {
 
     use super::*;
     use crate::restriction::fixtures::{bent_midpoint, bent_store, square};
-    use crate::shared::testing::{en, fr};
+    use cityloom_util_text_model::word_testing::{en, fr};
 
     const SQUARE: [LonLat; 4] = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
     /// A U: the notch between x 1 and 2 reaches down to y 1.
@@ -441,7 +441,7 @@ mod tests {
 
     #[test]
     fn the_streets_inside_are_those_whose_midpoint_is() {
-        let (ports, ..) = crate::shared::ports::test_ports();
+        let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
         let store = bent_store(ports.storage);
         let v = store.open().view(0);
         let (p, mid) = bent_midpoint(&store);
@@ -452,8 +452,8 @@ mod tests {
         assert!(holds(&square(mid, 0.0005), &v.edges[0].shape_mm, &p));
     }
 
-    use crate::shared::catalogue::{KINDS, Side, StreetClass, kind_index};
     use crate::street::model::{Piece, Street, Window};
+    use cityloom_util_text_model::catalogue::{KINDS, Side, StreetClass, kind_index};
 
     fn piece(id: &str) -> Piece {
         let kind = kind_index(id).unwrap();
@@ -525,7 +525,7 @@ mod tests {
 
     #[test]
     fn car_free_forbids_what_the_catalogue_calls_cars_and_still_allows_buses() {
-        use crate::shared::catalogue::CAR_KINDS;
+        use cityloom_util_text_model::catalogue::CAR_KINDS;
         assert_eq!(Rule::CarFree.forbids(), &CAR_KINDS[..]);
         let calm = street(&["sidewalk", "bus", "bike", "shoulder"]);
         assert_eq!(conflicts(Rule::CarFree, &calm), vec![], "a bus lane, a bike lane and a shoulder are not cars to the rule");

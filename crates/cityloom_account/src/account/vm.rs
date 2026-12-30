@@ -6,10 +6,10 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::ports::{AccountError, Me, Ports, ProviderInfo};
 use crate::sync::hub;
 use crate::sync::model::Report;
+use cityloom_util_ports_model::ports::{AccountError, Me, Ports, ProviderInfo};
+use cityloom_util_text_model::i18n::{Args, I18n};
 
 /// Where the page comes back to from a provider.
 const PAGE: &str = "%2Faccount.html";
@@ -374,12 +374,12 @@ impl AccountVm {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::i18n::Locale;
-    use crate::shared::ports::{AccountCall, AccountError, AccountReply, LinkedIdentity, Me, TestPorts, test_ports_full};
+    use cityloom_util_ports_model::ports::{AccountCall, AccountError, AccountReply, LinkedIdentity, Me, TestPorts, test_ports_full};
+    use cityloom_util_text_model::i18n::Locale;
 
     fn new_vm(locale: Locale) -> (Rc<AccountVm>, TestPorts) {
         let t = test_ports_full();
-        (AccountVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale)), t)
+        (AccountVm::new(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(locale)), t)
     }
 
     fn identity(id: &str, provider: &str, label: Option<&str>) -> LinkedIdentity {
@@ -681,7 +681,11 @@ mod tests {
 
     fn sync_for(t: &TestPorts) -> Rc<crate::sync::SyncVm> {
         crate::sync::hub::reset();
-        crate::sync::SyncVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::sync::testing::untouched_sources()))
+        crate::sync::SyncVm::new(
+            t.ports.clone(),
+            cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+            std::rc::Rc::new(crate::sync::testing::untouched_sources()),
+        )
     }
 
     #[test]

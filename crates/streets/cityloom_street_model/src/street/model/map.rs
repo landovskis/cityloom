@@ -8,8 +8,8 @@ use cityloom_streetsmodel::street::{
 use cityloom_streetsmodel::{Control, Junction, Lane, Network, NodeId, Point, Road, SourceWay};
 
 use super::{Piece, Segment, Speed, Street, StreetExt, Zone, ZoneEnd, ZoneFrame};
-use crate::shared::catalogue::{Side, StreetClass};
-use crate::shared::provenance::OsmRef;
+use cityloom_util_place_model::provenance::OsmRef;
+use cityloom_util_text_model::catalogue::{Side, StreetClass};
 
 pub struct NodeDef {
     pub x_mm: i32,

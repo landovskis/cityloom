@@ -95,7 +95,7 @@ pub fn transit_colour(line: Line, on_dark: bool) -> &'static str {
 }
 /// The streets' pieces' source, and the zoom they are drawn from.
 pub const PIECES: &str = "pieces";
-pub use crate::shared::ports::PIECES_MIN_ZOOM;
+use cityloom_util_ports_model::ports::PIECES_MIN_ZOOM;
 /// The line round every piece on each theme's ground: a fill alone may be too close to the ground, so this is what sets
 /// a piece apart from it (3:1, WCAG 1.4.11).
 pub const PIECE_EDGE_LIGHT: &str = "#4b5563";
@@ -990,7 +990,7 @@ mod tests {
         assert_eq!(ZONE_TICKS, "zone-ticks");
         assert_eq!(l[0]["paint"]["line-color"], "#ffffff");
         assert_eq!(l[1]["paint"]["line-color"], MARK);
-        assert!(crate::shared::contrast::contrast(MARK, "#ffffff") >= 3.0);
+        assert!(cityloom_util_draw_model::contrast::contrast(MARK, "#ffffff") >= 3.0);
     }
 
     fn curbside() -> Vec<Value> {
@@ -1066,7 +1066,7 @@ mod tests {
 
     #[test]
     fn a_ring_and_casing_pass_three_to_one() {
-        // the ring is the ink, the casing white; a local sRGB luminance, as the map is exempt from `shared/contrast.rs`
+        // the ring is the ink, the casing white; a local sRGB luminance, as the map is exempt from `crates/util/cityloom_util_draw_model/src/contrast.rs`
         let luminance = |hex: &str| {
             let channel = |i: usize| {
                 let c = f64::from(u8::from_str_radix(&hex[1 + 2 * i..3 + 2 * i], 16).unwrap()) / 255.0;
@@ -1169,7 +1169,7 @@ mod tests {
         assert_eq!(core["paint"]["line-color"], colour());
         assert_eq!(core["paint"]["line-opacity"], opacity(1.0));
         assert!(marks.iter().all(|m| core["paint"]["line-width"].as_f64().unwrap() >= m["paint"]["line-width"].as_f64().unwrap() + 2.0));
-        use crate::shared::contrast::contrast;
+        use cityloom_util_draw_model::contrast::contrast;
         for (mark, on) in [("#ffffff", OK), ("#ffffff", CONFLICT), (MARK, CHANGED), (MARK, BAD)] {
             assert!(contrast(mark, on) >= 3.0, "{mark} on {on}");
         }
@@ -1177,7 +1177,7 @@ mod tests {
 
     #[test]
     fn a_pieces_edge_stands_out_from_the_ground_in_both_themes() {
-        use crate::shared::contrast::{app_css, contrast, token};
+        use cityloom_util_draw_model::contrast::{app_css, contrast, token};
         let (light, dark) = token(app_css(), "land");
         for (edge, land) in [(PIECE_EDGE_LIGHT, light.unwrap()), (PIECE_EDGE_DARK, dark.unwrap())] {
             let seen = contrast(edge, &land);
@@ -1187,8 +1187,8 @@ mod tests {
 
     #[test]
     fn every_kind_is_filled_with_the_street_editors_colour_in_both_themes() {
-        use crate::shared::catalogue::KINDS;
-        use crate::shared::contrast::{app_css, editor_css, token};
+        use cityloom_util_draw_model::contrast::{app_css, editor_css, token};
+        use cityloom_util_text_model::catalogue::KINDS;
         let (light, dark) = (piece_layer("pieces-fill-light"), piece_layer("pieces-fill-dark"));
         let filled = |layer: &Value, id: &str| {
             let arms = layer["paint"]["fill-color"].as_array().expect("a match").clone();
@@ -1231,8 +1231,8 @@ mod tests {
 
     #[test]
     fn the_context_colours_are_none_of_the_places_and_quieter_than_a_place_on_each_ground() {
-        use crate::shared::contrast::{contrast, token};
-        let app = crate::shared::contrast::app_css();
+        use cityloom_util_draw_model::contrast::{contrast, token};
+        let app = cityloom_util_draw_model::contrast::app_css();
         let (light, dark) = token(app, "land");
         let is_colour = |c: &str| c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|d| d.is_ascii_hexdigit());
         for (colour, land) in [(CONTEXT_LIGHT, light.unwrap()), (CONTEXT_DARK, dark.unwrap())] {
@@ -1298,8 +1298,8 @@ mod tests {
 
     #[test]
     fn each_kind_has_a_colour_of_its_own_in_each_theme_that_stands_out_from_the_ground() {
-        use crate::shared::contrast::{app_css, contrast, token};
         use crate::street::model::CalmingKind;
+        use cityloom_util_draw_model::contrast::{app_css, contrast, token};
         let (light, dark) = token(app_css(), "land");
         let (light, dark) = (light.unwrap(), dark.unwrap());
         for (theme, land, on_dark) in [("light", &light, false), ("dark", &dark, true)] {
@@ -1326,9 +1326,9 @@ mod tests {
 
     #[test]
     fn the_lines_on_a_mark_stand_out_from_the_ground_the_pieces_and_the_slab_they_lie_on() {
-        use crate::shared::catalogue::kind_index;
-        use crate::shared::contrast::{app_css, contrast, token};
         use crate::street::model::CalmingKind;
+        use cityloom_util_draw_model::contrast::{app_css, contrast, token};
+        use cityloom_util_text_model::catalogue::kind_index;
         let (light, dark) = token(app_css(), "land");
         for (on_dark, land) in [(false, light.unwrap()), (true, dark.unwrap())] {
             let ink = if on_dark { CALMING_INK_DARK } else { CALMING_INK_LIGHT };
@@ -1476,7 +1476,7 @@ mod tests {
 
     #[test]
     fn the_transit_lines_keep_3_to_1_on_the_ground_in_both_themes() {
-        use crate::shared::contrast::{app_css, contrast, token};
+        use cityloom_util_draw_model::contrast::{app_css, contrast, token};
         let (light, dark) = token(app_css(), "land");
         for (theme, land) in [("light", light.unwrap()), ("dark", dark.unwrap())] {
             let casing = transit_layer(&format!("transit-casing-{theme}"))["paint"]["line-color"].as_str().unwrap().to_string();

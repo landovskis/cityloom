@@ -11,10 +11,10 @@ use crate::project::copies;
 use crate::project::model::Document;
 use crate::project::store::{ProjectStore, remove_photos};
 use crate::share::model as share;
-use crate::shared::ports::{Photo, Storage, test_ports};
-use crate::shared::project_id::photo_key;
-use crate::shared::scoped::ScopedStorage;
 use crate::sync::model::{Kind, open};
+use cityloom_util_ports_model::ports::{Photo, Storage, test_ports};
+use cityloom_util_ports_model::project_id::photo_key;
+use cityloom_util_ports_model::scoped::ScopedStorage;
 
 fn photo(id: &str) -> Photo {
     Photo { id: id.into(), alt: "A crossing".into(), mime: "image/jpeg".into(), bytes: vec![1] }
@@ -129,7 +129,7 @@ fn five(size: usize) -> Vec<(String, Photo)> {
 fn pictured_share(photos: &[(String, Photo)]) -> share::Composed {
     let (ports, ..) = test_ports();
     assert!(ports.storage.remember(PRESENTATION_KEY, &pictured().to_string()));
-    let area = crate::shared::area::default_area().to_query();
+    let area = cityloom_util_place_model::area::default_area().to_query();
     share::compose(&ports.storage, "Plateau", &area, "0.97.0", "x", photos, &PresentationDocument).unwrap()
 }
 
@@ -145,7 +145,7 @@ fn step_photos(document: &str) -> Vec<Vec<String>> {
 
 #[test]
 fn photos_go_in_step_order_while_they_fit() {
-    for (size, fit) in [(250_000, 3), (crate::shared::photo_plan::MAX_PHOTO_BYTES, 2)] {
+    for (size, fit) in [(250_000, 3), (cityloom_util_ports_model::photo_plan::MAX_PHOTO_BYTES, 2)] {
         let composed = pictured_share(&five(size));
         assert!(composed.text.len() <= share::MAX_BYTES, "{size}");
         assert_eq!(carried(&composed.text), ["p-1", "p-2", "p-3"][..fit], "{size}: the first ones, whole");

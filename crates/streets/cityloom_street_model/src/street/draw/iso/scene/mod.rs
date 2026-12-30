@@ -1,4 +1,4 @@
-//! The 2.5D as shapes: builders that give each layer of the drawing as `shared::diagram` data, which the renderer
+//! The 2.5D as shapes: builders that give each layer of the drawing as `cityloom_util_draw_model::diagram` data, which the renderer
 //! writes (`iso_svg` puts them together).
 
 mod hits;
@@ -22,7 +22,6 @@ pub(super) use surface::surface;
 
 #[cfg(test)]
 pub(super) mod testing {
-    use crate::shared::catalogue::Side;
     use crate::street::draw::iso::curbside::{self, Over};
     use crate::street::draw::iso::projection::{Projection, Reach, STRETCH_MM};
     use crate::street::draw::iso::span_mm;
@@ -30,6 +29,7 @@ pub(super) mod testing {
     use crate::street::draw::iso::testing::{furnished, joined, joined_from_last, marked};
     use crate::street::model::StreetExt;
     use crate::street::model::{Editor, SegView, ShownInstance, ShownStop, StopKind, Street, Use, View, ZoneEnd, ZoneFrame};
+    use cityloom_util_text_model::catalogue::Side;
 
     /// A street with a curbside programme and a frame, so that its uses are shown.
     pub fn curbed() -> Editor {
@@ -45,7 +45,7 @@ pub(super) mod testing {
     pub fn racked() -> Editor {
         let mut e = curbed();
         e.add_curb(Side::Left, 20_000, 8_000, Use::BikeParking).unwrap();
-        e.add(crate::shared::catalogue::kind_index("busshelter").unwrap(), 1);
+        e.add(cityloom_util_text_model::catalogue::kind_index("busshelter").unwrap(), 1);
         e
     }
 
@@ -63,8 +63,8 @@ pub(super) mod testing {
 
     /// A street of `pieces` with a stop of `kind` on its right, with a shelter when asked.
     pub fn stopped(pieces: &[(&str, i32, Option<usize>)], kind: StopKind, shelter: bool, from_end: ZoneEnd) -> Editor {
-        use crate::shared::catalogue::{REGIONS, StreetClass, kind_index};
         use crate::street::model::Piece;
+        use cityloom_util_text_model::catalogue::{REGIONS, StreetClass, kind_index};
         let pieces: Vec<Piece> =
             pieces.iter().map(|&(id, width_mm, direction)| Piece { kind: kind_index(id).unwrap(), width_mm, direction, variants: Vec::new() }).collect();
         let s = Street::imported(StreetClass::Local, Side::Right, &pieces);

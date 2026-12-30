@@ -1,8 +1,8 @@
 //! The words of what an export or an import did.
 use crate::archive::model::{Applied, ArchiveError, Status};
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::said::{say, say_now};
-use crate::shared::units::Units;
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::{say, say_now};
+use cityloom_util_text_model::units::Units;
 
 /// What the last command did, as data: the words follow a language switch.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,7 +42,7 @@ pub struct Differences {
     /// Whether the presentation differs.
     pub presentation: bool,
     /// The sentence naming the project's standards profile and the archive's, when they differ (CLM-113).
-    pub profile: Option<crate::shared::said::Said>,
+    pub profile: Option<cityloom_util_text_model::said::Said>,
 }
 
 impl Differences {

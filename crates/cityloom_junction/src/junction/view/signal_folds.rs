@@ -2,9 +2,9 @@
 //! what the option has set and how many warnings (its findings) it has, so a closed fold hides no problem.
 
 use crate::junction::model::read_model::JView;
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::said::say;
-use crate::shared::units::Units;
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::say;
+use cityloom_util_text_model::units::Units;
 
 /// One signal option of the plan level, in the level's order: the time-of-day plans above the phases, the others under
 /// them.
@@ -117,10 +117,10 @@ pub fn warnings_line(n: usize, i18n: &I18n) -> String {
 mod tests {
     use super::*;
     use crate::junction::model::{Junction, signal, transit};
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
 
-    fn en() -> std::rc::Rc<crate::shared::i18n::I18n> {
-        crate::shared::testing::i18n_for(Locale::En)
+    fn en() -> std::rc::Rc<cityloom_util_text_model::i18n::I18n> {
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En)
     }
 
     fn at(j: &Junction, bearing: i32) -> u32 {
@@ -139,7 +139,10 @@ mod tests {
         assert_eq!(set_line(SignalFold::Preemption, &v, &en), "None with pre-emption");
         let plans = v.plans.as_ref().unwrap();
         let default = plans.plans.iter().find(|p| p.id == plans.viewing).unwrap();
-        assert_eq!(set_line(SignalFold::Plans, &v, &en), crate::shared::said::say_now(&en, crate::shared::units::Units::Metres, &default.name));
+        assert_eq!(
+            set_line(SignalFold::Plans, &v, &en),
+            cityloom_util_text_model::said::say_now(&en, cityloom_util_text_model::units::Units::Metres, &default.name)
+        );
         let s = v.signal.as_ref().unwrap();
         assert_eq!(warnings(SignalFold::Calls, &v), s.calls.findings.len());
         assert_eq!(warnings(SignalFold::Preemption, &v), s.preemption.findings.len());
@@ -208,7 +211,7 @@ mod tests {
 
     #[test]
     fn each_fold_counts_its_own_option_s_findings_and_no_other_s() {
-        use crate::shared::said::Said;
+        use cityloom_util_text_model::said::Said;
         let base = Junction::new(0).view();
         let lists: [(SignalFold, fn(&mut JView) -> &mut Vec<Said>); 5] = [
             (SignalFold::Calls, |v| &mut v.signal.as_mut().unwrap().calls.findings),
@@ -241,7 +244,7 @@ mod tests {
         assert_eq!(ids, ["jn-fold-plans", "jn-fold-calls", "jn-fold-actuation", "jn-fold-bikes", "jn-fold-priority", "jn-fold-preemption"]);
         let en = en();
         for f in SignalFold::ALL {
-            assert!(!en.tr_now(f.heading(), &crate::shared::i18n::Args::new()).is_empty());
+            assert!(!en.tr_now(f.heading(), &cityloom_util_text_model::i18n::Args::new()).is_empty());
         }
         assert!(en.missing().is_empty(), "{:?}", en.missing());
     }
@@ -262,7 +265,7 @@ mod tests {
 
     #[test]
     fn the_folds_speak_french() {
-        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
+        let fr = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
         let mut j = Junction::new(0);
         let v = j.view();
         let none = set_line(SignalFold::Calls, &v, &fr);

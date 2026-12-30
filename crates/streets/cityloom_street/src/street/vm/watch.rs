@@ -5,9 +5,6 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::shared::catalogue::Side;
-use crate::shared::i18n::I18n;
-use crate::shared::units::Units;
 #[cfg(test)]
 use crate::street::model::StopKind;
 use crate::street::model::{CalmingKind, Editor, GreenForm, SegView, Use, View};
@@ -15,6 +12,9 @@ use crate::street::vm::StreetVm;
 use crate::street::vm::add_menu::{Entry, Item, Topic};
 use crate::street::vm::keys::Action;
 use crate::street::vm::row::Row;
+use cityloom_util_text_model::catalogue::Side;
+use cityloom_util_text_model::i18n::I18n;
+use cityloom_util_text_model::units::Units;
 
 /// What a component reads of the street view-model and tells it. The view-model
 /// is kept where only this thread can reach it, so the handle is `Copy` and any
@@ -30,11 +30,11 @@ impl SheetWatch {
     }
 
     /// The planning goal chosen.
-    pub fn vm_goal(&self) -> crate::shared::goals::GoalChoice {
+    pub fn vm_goal(&self) -> cityloom_util_design::goals::GoalChoice {
         self.vm.with_value(|v| v.goal().clone())
     }
 
-    pub fn passes(&self) -> crate::shared::check_fold::PassFold {
+    pub fn passes(&self) -> cityloom_util_view::check_fold::PassFold {
         self.vm.with_value(|v| v.passes().clone())
     }
 
@@ -209,11 +209,11 @@ impl SheetWatch {
         self.vm.with_value(|v| v.pick_calming_kind(kind));
     }
 
-    pub fn calming_first_shown(&self) -> crate::shared::catalogue::Side {
+    pub fn calming_first_shown(&self) -> cityloom_util_text_model::catalogue::Side {
         self.vm.with_value(|v| v.calming_first_shown())
     }
 
-    pub fn pick_calming_first(&self, side: crate::shared::catalogue::Side) {
+    pub fn pick_calming_first(&self, side: cityloom_util_text_model::catalogue::Side) {
         self.vm.with_value(|v| v.pick_calming_first(side));
     }
 
@@ -344,7 +344,7 @@ impl SheetWatch {
     }
 
     /// The pieces a new element starting at `at_mm` can stand on, drawing again when the street is edited.
-    pub fn hosts_at(&self, at_mm: i32) -> Vec<(usize, crate::shared::said::Said)> {
+    pub fn hosts_at(&self, at_mm: i32) -> Vec<(usize, cityloom_util_text_model::said::Said)> {
         let _ = self.view();
         self.vm.with_value(|v| v.hosts_at(at_mm))
     }

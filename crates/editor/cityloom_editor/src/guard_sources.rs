@@ -10,8 +10,14 @@ use std::path::{Path, PathBuf};
 /// The crates the editor is made of.
 pub const CRATES: &[&str] = &[
     "cityloom_editor",
-    "cityloom_shared",
-    "cityloom_shared_model",
+    "cityloom_util_browser",
+    "cityloom_util_design",
+    "cityloom_util_design_model",
+    "cityloom_util_draw_model",
+    "cityloom_util_place_model",
+    "cityloom_util_ports_model",
+    "cityloom_util_text_model",
+    "cityloom_util_view",
     "cityloom_storage",
     "cityloom_standards",
     "cityloom_standards_model",
@@ -237,16 +243,16 @@ pub(crate) mod tests {
         starlark_list("ORDER = [\n    \"a\", \"b\",\n    other,\n]\n", "ORDER");
     }
 
-    /// Whether the crate name `name` is the kernel's or a slice's: `cityloom_shared`, or `cityloom_<slice in ORDER>`, or
+    /// Whether the crate name `name` is a utility's or a slice's: `cityloom_util_*`, or `cityloom_<slice in ORDER>`, or
     /// either's model crate, a `-` read as a `_`, as Rust names the crate.
     fn is_the_editor_s_name(name: &str) -> bool {
         name.replace('-', "_").strip_prefix("cityloom_").is_some_and(|name| {
             let slice = name.strip_suffix("_model").unwrap_or(name);
-            slice == "shared" || SLICES.contains(&slice)
+            slice.starts_with("util_") || SLICES.contains(&slice)
         })
     }
 
-    /// The crates under `dir` that are not among the editor's `editors` but look it: named as the kernel's or a slice's
+    /// The crates under `dir` that are not among the editor's `editors` but look it: named as a utility's or a slice's
     /// crate is, or with words of their own (`src/*/i18n/`). Sorted. One that depends on an editor crate is refused by
     /// Bazel (bazel/slices.bzl).
     fn unmarked_editor_crates(dir: &Path, editors: &[&str]) -> Vec<String> {
@@ -270,7 +276,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_model_crate_is_named_as_the_editor_s() {
-        assert!(is_the_editor_s_name("cityloom_street_model") && is_the_editor_s_name("cityloom_shared_model"));
+        assert!(is_the_editor_s_name("cityloom_street_model") && is_the_editor_s_name("cityloom_util_ports_model"));
         assert!(!is_the_editor_s_name("cityloom_records_model") && !is_the_editor_s_name("cityloom_transitmodel"));
     }
 
@@ -349,9 +355,9 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_crate_named_for_the_kernel_or_a_slice_is_part_of_the_editor() {
+    fn a_crate_named_for_a_utility_or_a_slice_is_part_of_the_editor() {
         let names = [
-            "cityloom_shared",
+            "cityloom_util_browser",
             "cityloom_street",
             "cityloom_city",
             "group/cityloom_map",
@@ -363,7 +369,7 @@ pub(crate) mod tests {
         ];
         let files: Vec<String> = names.iter().map(|name| format!("{name}/BUILD.bazel")).collect();
         let dir = crates_with("named", &files.iter().map(|file| (file.as_str(), "")).collect::<Vec<_>>());
-        let expected = ["cityloom-junction", "cityloom_map", "cityloom_shared", "cityloom_street"];
+        let expected = ["cityloom-junction", "cityloom_map", "cityloom_street", "cityloom_util_browser"];
         assert_eq!(unmarked_editor_crates(&dir, &["cityloom_city"]), expected);
         std::fs::remove_dir_all(dir).unwrap();
     }

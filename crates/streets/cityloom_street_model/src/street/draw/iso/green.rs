@@ -4,9 +4,9 @@
 //! standing its planting height above it; a rain garden and a bioswale are a flush patch of the rain-garden material
 //! with an outline. An element on a roadway piece is not shown at all (`Editor::green_shown`).
 
-use crate::shared::catalogue::KINDS;
 use crate::street::model::TreeSizeExt;
 use crate::street::model::{GreenKind, SegView, ShownGreen, TreeSize};
+use cityloom_util_text_model::catalogue::KINDS;
 
 use super::order::Bx;
 use super::projection::Projection;
@@ -102,14 +102,14 @@ pub(super) fn blocks(segs: &[SegView], shown: &[ShownGreen], p: &Projection) -> 
 
 #[cfg(test)]
 mod tests {
-    use crate::shared::catalogue::Side;
-    use crate::shared::units::Units;
     use crate::street::draw::iso::projection::points;
     use crate::street::draw::iso::testing::{count, drawn, en, joined, joined_from_last};
     use crate::street::draw::iso::{Projection, drawn_mm, iso_label, iso_svg};
     use crate::street::model::StreetExt;
     use crate::street::model::TreeSizeExt;
     use crate::street::model::{Editor, Green, GreenKind, SAMPLES, Street, TreeSize, Use, ZoneEnd, ZoneFrame};
+    use cityloom_util_text_model::catalogue::Side;
+    use cityloom_util_text_model::units::Units;
 
     fn fnv(s: &str) -> u64 {
         s.bytes().fold(0xcbf29ce484222325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100000001b3))
@@ -342,7 +342,7 @@ mod tests {
         e.add_green(on_the_left(GreenKind::Bed, 20_000, 4_000)).unwrap();
         e.add_green(tree(50_000, 1_700, TreeSize::M)).unwrap();
         assert_eq!(iso_label(&e.view(), &en(), Units::Metres), format!("{none} Trees and plantings shown: 2."));
-        let fr = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa);
+        let fr = cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::FrCa);
         assert!(iso_label(&e.view(), &fr, Units::Metres).ends_with("Arbres et plantations montrés\u{a0}: 2."));
     }
 }

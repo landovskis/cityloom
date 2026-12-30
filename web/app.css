@@ -194,7 +194,7 @@ kbd {
   position: relative;
   margin-left: 6px;
 }
-/* A page that shows its project read-only offers its editing controls disabled (`shared::locked::locked`). */
+/* A page that shows its project read-only offers its editing controls disabled (`cityloom_util_view::locked::locked`). */
 .read-only-controls {
   display: contents;
   min-width: 0;
@@ -1674,7 +1674,7 @@ fieldset.choice-switch {
 .net-more {
   margin: 0 8px 4px;
 }
-/* The sources behind a rule, under its check, network check or area rule (shared/sources_view.rs): a disclosure, so the list stays out of the way. */
+/* The sources behind a rule, under its check, network check or area rule (crates/util/cityloom_util_design/src/sources_view.rs): a disclosure, so the list stays out of the way. */
 details.src {
   margin-top: 4px;
   color: var(--ink-2);

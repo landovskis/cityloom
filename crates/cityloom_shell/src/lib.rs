@@ -2,7 +2,6 @@
 
 #![recursion_limit = "1024"]
 
-use cityloom_shared::shared;
 use cityloom_storage::sync;
 
 pub mod shell;

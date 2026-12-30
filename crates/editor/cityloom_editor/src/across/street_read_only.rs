@@ -3,11 +3,6 @@
 
 use crate::city::binding::CityBinding;
 use crate::city::store::CityStore;
-use crate::shared::catalogue::{Side, kind_index};
-use crate::shared::i18n::Locale;
-use crate::shared::ports::Ports;
-use crate::shared::ports::{ManualScheduler, MemoryStorage, RecordingAnnouncer, Storage, test_ports_with_time};
-use crate::shared::scoped::ScopedStorage;
 use crate::street::model::CalmingKind;
 use crate::street::model::Editor;
 use crate::street::model::GreenForm;
@@ -16,6 +11,11 @@ use crate::street::vm::StreetVm;
 use crate::street::vm::add_menu::Item;
 use crate::street::vm::areas::NoAreas;
 use crate::street::vm::level::Level;
+use cityloom_util_ports_model::ports::Ports;
+use cityloom_util_ports_model::ports::{ManualScheduler, MemoryStorage, RecordingAnnouncer, Storage, test_ports_with_time};
+use cityloom_util_ports_model::scoped::ScopedStorage;
+use cityloom_util_text_model::catalogue::{Side, kind_index};
+use cityloom_util_text_model::i18n::Locale;
 use std::rc::Rc;
 
 struct Rig {
@@ -48,7 +48,7 @@ fn rig_in(locale: Locale) -> Rig {
     let binding = CityBinding::street(store, edge);
     let vm = StreetVm::new(
         Ports { storage: view, ..ports },
-        crate::shared::testing::i18n_for(locale),
+        cityloom_util_text_model::word_testing::i18n_for(locale),
         street,
         Some(std::rc::Rc::new(binding)),
         std::rc::Rc::new(NoAreas),
@@ -70,7 +70,7 @@ fn a_region_is_not_taken_and_nothing_is_said() {
     let r = rig();
     assert!(r.vm.region_is_design(), "the drive side is the design's");
     let (street, region) = (r.vm.read(|e| e.snapshot()), r.vm.region_id());
-    let left = crate::shared::catalogue::REGIONS.iter().position(|g| g.id == "united-kingdom").unwrap();
+    let left = cityloom_util_text_model::catalogue::REGIONS.iter().position(|g| g.id == "united-kingdom").unwrap();
     assert_ne!(region, "united-kingdom");
     assert!(!r.vm.apply_region(left));
     assert_eq!((r.vm.read(|e| e.snapshot()), r.vm.region_id()), (street, region));
@@ -81,7 +81,7 @@ fn a_region_is_not_taken_and_nothing_is_said() {
 fn the_street_says_it_is_read_only_and_one_opened_to_edit_is_not() {
     assert!(rig().vm.read_only());
     let (ports, ..) = test_ports_with_time();
-    assert!(!StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), Editor::new(0), None, std::rc::Rc::new(NoAreas)).read_only());
+    assert!(!StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), Editor::new(0), None, std::rc::Rc::new(NoAreas)).read_only());
 }
 
 /// The hint under the drawing names only the keys that work: shown read-only, the arrows that choose.
@@ -90,10 +90,10 @@ fn the_focus_hint_names_only_what_the_keys_still_do() {
     assert_eq!(rig().vm.focus_hint_key(), "st-focus-hint-read-only");
     let (ports, ..) = test_ports_with_time();
     assert_eq!(
-        StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), Editor::new(0), None, std::rc::Rc::new(NoAreas)).focus_hint_key(),
+        StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), Editor::new(0), None, std::rc::Rc::new(NoAreas)).focus_hint_key(),
         "st-focus-hint"
     );
-    let tr = |locale| crate::shared::testing::i18n_for(locale).tr_now("st-focus-hint-read-only", &crate::shared::i18n::Args::new());
+    let tr = |locale| cityloom_util_text_model::word_testing::i18n_for(locale).tr_now("st-focus-hint-read-only", &cityloom_util_text_model::i18n::Args::new());
     assert_eq!(tr(Locale::En), "Arrows select.");
     assert_eq!(tr(Locale::FrCa), "Les flèches sélectionnent.");
 }

@@ -6,7 +6,7 @@ use std::rc::Rc;
 use design_system_cityloom::Loader;
 use leptos::prelude::*;
 
-use crate::shared::i18n::{Args, I18n};
+use cityloom_util_text_model::i18n::{Args, I18n};
 
 /// The element of a page's markup the loader is drawn in; a page without one waits without saying so (the About page,
 /// which can be read meanwhile).
@@ -22,13 +22,13 @@ pub fn CityLoading(i18n: Rc<I18n>) -> impl IntoView {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::i18n::Locale;
-    use crate::shared::testing::html;
+    use cityloom_util_text_model::i18n::Locale;
+    use cityloom_util_view::testing::html;
 
     #[test]
     fn the_wait_for_the_streets_is_a_status_in_words_in_both_languages() {
         for (locale, words) in [(Locale::En, "Loading the streets…"), (Locale::FrCa, "Chargement des rues…")] {
-            let i18n = crate::shared::testing::i18n_for(locale);
+            let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
             let out = html(move || view! { <CityLoading i18n=i18n/> }.into_any());
             assert!(out.contains(r#"role="status""#) && out.contains(r#"class="loader""#) && out.contains(words), "{out}");
         }

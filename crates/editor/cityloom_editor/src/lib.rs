@@ -23,7 +23,6 @@ pub use cityloom_share::share;
 pub use cityloom_timeline::timeline;
 pub use cityloom_transit::transit;
 
-pub use cityloom_shared::shared;
 pub use cityloom_shell::shell;
 pub use cityloom_standard_qc_mtl::standard_qc_mtl;
 pub use cityloom_standard_qc_mtq::standard_qc_mtq;
@@ -35,10 +34,12 @@ use cityloom_map_plugin::MapPlugin;
 #[cfg(test)]
 use cityloom_plugin::Plugin;
 use cityloom_plugin::{Category, PluginKind, PluginRegistry};
-use shared::{atlas, json, symbols};
+use cityloom_util_draw_model::symbols;
+use cityloom_util_text_model::atlas;
+use cityloom_util_view::json::serialize as json;
 use wasm_bindgen::prelude::*;
 
-use shared::catalogue::{CURBS, DIRECTIONS, KINDS, MATERIALS, REGIONS};
+use cityloom_util_text_model::catalogue::{CURBS, DIRECTIONS, KINDS, MATERIALS, REGIONS};
 
 /// The product's version, which this crate's is. It is handed to the slices: a slice's own crate has another.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -80,7 +81,7 @@ pub fn atlas() -> String {
 /// Says `text` to a screen reader.
 #[wasm_bindgen]
 pub fn say(text: &str) {
-    shared::live::say(text);
+    cityloom_util_browser::live::say(text);
 }
 
 /// What the roads of a page are got with, from the page's own ports (root storage): the ports of the page's project,
@@ -88,15 +89,19 @@ pub fn say(text: &str) {
 /// browser's; `detect` only reads, the page sets `<html lang>` itself later). With no project the root's, so the
 /// default area's roads are got: only the roads are kept (shared by every project), no project's work.
 #[cfg(any(target_arch = "wasm32", test))]
-fn roads_ports_and_words(root: shared::ports::Ports) -> (shared::ports::Ports, std::rc::Rc<shared::i18n::I18n>) {
+fn roads_ports_and_words(
+    root: cityloom_util_ports_model::ports::Ports,
+) -> (cityloom_util_ports_model::ports::Ports, std::rc::Rc<cityloom_util_text_model::i18n::I18n>) {
     let ports = project::context::peek(root.clone()).unwrap_or(root);
-    let i18n = i18n_for(shared::i18n::detect(&ports));
+    let i18n = i18n_for(cityloom_util_text_model::i18n::detect(&ports));
     (ports, i18n)
 }
 
 /// `roads_ports_and_words` for the present page: the words are the presentation's, and the document says so.
 #[cfg(any(target_arch = "wasm32", test))]
-fn present_ports_and_words(root: shared::ports::Ports) -> (shared::ports::Ports, std::rc::Rc<shared::i18n::I18n>) {
+fn present_ports_and_words(
+    root: cityloom_util_ports_model::ports::Ports,
+) -> (cityloom_util_ports_model::ports::Ports, std::rc::Rc<cityloom_util_text_model::i18n::I18n>) {
     let ports = project::context::peek(root.clone()).unwrap_or(root);
     let locale = presentation_screen::present::page_language(&ports);
     ports.page.set_lang(locale.tag());
@@ -109,7 +114,7 @@ fn present_ports_and_words(root: shared::ports::Ports) -> (shared::ports::Ports,
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 pub fn prepare_city(keep_loader: Option<bool>) -> js_sys::Promise {
-    let (ports, i18n) = roads_ports_and_words(shared::platform::browser_ports());
+    let (ports, i18n) = roads_ports_and_words(cityloom_util_browser::platform::browser_ports());
     project::loading::prepare_city(ports, i18n, keep_loader.unwrap_or(false))
 }
 
@@ -119,16 +124,16 @@ pub fn prepare_city(keep_loader: Option<bool>) -> js_sys::Promise {
 /// slice says which project, the city holds the street (`CityBinding`, its `StreetHome`), the street slice edits it.
 #[wasm_bindgen]
 pub fn open_street(edge: u32) -> Option<street::Sheet> {
-    open_street_in(shared::platform::browser_ports(), edge)
+    open_street_in(cityloom_util_browser::platform::browser_ports(), edge)
 }
 
 /// `open_street` from the page's own ports (root storage).
-pub fn open_street_in(ports: shared::ports::Ports, edge: u32) -> Option<street::Sheet> {
+pub fn open_street_in(ports: cityloom_util_ports_model::ports::Ports, edge: u32) -> Option<street::Sheet> {
     open_street_with_store(ports, edge).map(|(sheet, _)| sheet)
 }
 
 /// `open_street_in`, giving also the store the sheet's street reads and writes (tests read its area).
-fn open_street_with_store(ports: shared::ports::Ports, edge: u32) -> Option<(street::Sheet, city::store::CityStore)> {
+fn open_street_with_store(ports: cityloom_util_ports_model::ports::Ports, edge: u32) -> Option<(street::Sheet, city::store::CityStore)> {
     let root = ports.clone();
     let ports = project::context::open_page(ports)?;
     // The standards the browser chose are in force before the street is read: the checks and the widths a piece may
@@ -142,7 +147,7 @@ fn open_street_with_store(ports: shared::ports::Ports, edge: u32) -> Option<(str
         Some((editor, ends, city))
     });
     let Some((editor, ends, city)) = found else {
-        ports.navigator.replace(&shared::project_id::link_for("map.html", &*ports.storage));
+        ports.navigator.replace(&cityloom_util_ports_model::project_id::link_for("map.html", &*ports.storage));
         return None;
     };
     // One instance for the page: the shell switches it and the street's words follow.
@@ -174,12 +179,20 @@ fn open_street_with_store(ports: shared::ports::Ports, edge: u32) -> Option<(str
 /// The street half of the comparison page: the designs of street `edge` of the city of the page's project, read-only.
 /// `ports` are already scoped to the project (`project::context::peek`); nothing is written. None when the street cannot
 /// be opened (not a street of the city), and nothing is mounted.
-fn compare_street(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>, edge: u32) -> Option<std::rc::Rc<dyn shared::compare::CompareHost>> {
+fn compare_street(
+    ports: cityloom_util_ports_model::ports::Ports,
+    i18n: std::rc::Rc<cityloom_util_text_model::i18n::I18n>,
+    edge: u32,
+) -> Option<std::rc::Rc<dyn cityloom_util_design::compare::CompareHost>> {
     street::mount_compare_street(compare_street_vm(ports, i18n, edge)?)
 }
 
 /// `compare_street`'s view-model, before it is mounted (tests read it on the host).
-fn compare_street_vm(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>, edge: u32) -> Option<std::rc::Rc<street::StreetCompareVm>> {
+fn compare_street_vm(
+    ports: cityloom_util_ports_model::ports::Ports,
+    i18n: std::rc::Rc<cityloom_util_text_model::i18n::I18n>,
+    edge: u32,
+) -> Option<std::rc::Rc<street::StreetCompareVm>> {
     standards::store::activate(ports.storage.clone());
     let store = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage));
     let areas = restriction::on_street::HeldAreas::holding(&ports, &store, edge);
@@ -191,17 +204,17 @@ fn compare_street_vm(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n
 /// gone to that project's map; where the project is not here, to the list.
 #[wasm_bindgen]
 pub fn enter_junction(node: u32) -> bool {
-    enter_junction_in(shared::platform::browser_ports(), node)
+    enter_junction_in(cityloom_util_browser::platform::browser_ports(), node)
 }
 
 /// `enter_junction` from the page's own ports (root storage).
-pub fn enter_junction_in(ports: shared::ports::Ports, node: u32) -> bool {
+pub fn enter_junction_in(ports: cityloom_util_ports_model::ports::Ports, node: u32) -> bool {
     let Some(ports) = project::context::enter(ports) else { return false };
     // No junction is numbered 0: the page's script gives 0 for an address with no junction.
     let here =
         node != 0 && city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage)).open().junction_name(node).is_some();
     if !here {
-        ports.navigator.replace(&shared::project_id::link_for("map.html", &*ports.storage));
+        ports.navigator.replace(&cityloom_util_ports_model::project_id::link_for("map.html", &*ports.storage));
     }
     here
 }
@@ -214,9 +227,9 @@ pub fn mount_bare_shell(node: u32) {
     // Components create effects as they are built, before any is mounted.
     let _ = any_spawner::Executor::init_wasm_bindgen();
     // `open_junction` already watches for the project's removal.
-    let Some(ports) = project::context::enter(shared::platform::browser_ports()) else { return };
+    let Some(ports) = project::context::enter(cityloom_util_browser::platform::browser_ports()) else { return };
     let project = ports.storage.project();
-    let map = shared::project_id::link_for("map.html", &*ports.storage);
+    let map = cityloom_util_ports_model::project_id::link_for("map.html", &*ports.storage);
     let i18n = i18n_browser(&ports);
     let name = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage)).open().junction_name(node);
     junction::mount_stuck(i18n.clone(), name, map);
@@ -230,16 +243,16 @@ pub fn mount_bare_shell(node: u32) {
 /// edits it.
 #[wasm_bindgen]
 pub fn open_junction(node: u32) -> Option<junction::Editor> {
-    open_junction_in(shared::platform::browser_ports(), node)
+    open_junction_in(cityloom_util_browser::platform::browser_ports(), node)
 }
 
 /// `open_junction` from the page's own ports (root storage).
-pub fn open_junction_in(ports: shared::ports::Ports, node: u32) -> Option<junction::Editor> {
+pub fn open_junction_in(ports: cityloom_util_ports_model::ports::Ports, node: u32) -> Option<junction::Editor> {
     open_junction_with_store(ports, node).map(|(editor, _)| editor)
 }
 
 /// `open_junction_in`, giving also the store the editor's junction reads and writes (tests read its area).
-fn open_junction_with_store(ports: shared::ports::Ports, node: u32) -> Option<(junction::Editor, city::store::CityStore)> {
+fn open_junction_with_store(ports: cityloom_util_ports_model::ports::Ports, node: u32) -> Option<(junction::Editor, city::store::CityStore)> {
     let root = ports.clone();
     let ports = project::context::open_page(ports)?;
     // The standards profile the street page uses, in force before any junction is read, so both pages agree.
@@ -267,14 +280,22 @@ fn open_junction_with_store(ports: shared::ports::Ports, node: u32) -> Option<(j
 /// side and read-only. `ports` are already scoped to the project (`project::context::peek`); nothing is written. None
 /// when the junction cannot be opened (not a junction of the city, or not drawable with its streets as they now are),
 /// and nothing is mounted.
-fn compare_junction(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>, node: u32) -> Option<std::rc::Rc<dyn shared::compare::CompareHost>> {
+fn compare_junction(
+    ports: cityloom_util_ports_model::ports::Ports,
+    i18n: std::rc::Rc<cityloom_util_text_model::i18n::I18n>,
+    node: u32,
+) -> Option<std::rc::Rc<dyn cityloom_util_design::compare::CompareHost>> {
     junction::mount_compare_junction(compare_junction_vm(ports, i18n, node)?)
 }
 
 /// `compare_junction`'s view-model, before it is mounted (tests read it on the host). The project's standards profile
 /// is activated first, as for the street's comparison, so both designs are checked under the figures the project's
 /// other pages use.
-fn compare_junction_vm(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>, node: u32) -> Option<std::rc::Rc<junction::JunctionCompareVm>> {
+fn compare_junction_vm(
+    ports: cityloom_util_ports_model::ports::Ports,
+    i18n: std::rc::Rc<cityloom_util_text_model::i18n::I18n>,
+    node: u32,
+) -> Option<std::rc::Rc<junction::JunctionCompareVm>> {
     standards::store::activate(ports.storage.clone());
     let store = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage));
     let binding = city::binding::CityBinding::junction(store, node);
@@ -296,9 +317,9 @@ pub fn mount_standards(sheet: &street::Sheet) {
     let (for_units, for_change) = (vm.clone(), vm.clone());
     // A choice is the page's project's (CLM-113); an edit of an own profile reaches every one of the person's projects
     // using it, never a copy of a shared design.
-    let root = shared::platform::browser_ports().storage;
+    let root = cityloom_util_browser::platform::browser_ports().storage;
     let copies = root.clone();
-    let ports = project::context::peek(shared::platform::browser_ports()).unwrap_or_else(shared::platform::browser_ports);
+    let ports = project::context::peek(cityloom_util_browser::platform::browser_ports()).unwrap_or_else(cityloom_util_browser::platform::browser_ports);
     standards::mount_profiles(
         slot,
         ports,
@@ -315,7 +336,7 @@ pub fn mount_standards(sheet: &street::Sheet) {
 
 /// The home page as its script sees it: the list of projects (`project`), and nothing else. It is in no project.
 #[wasm_bindgen]
-pub struct HomePage(std::rc::Rc<shared::i18n::I18n>);
+pub struct HomePage(std::rc::Rc<cityloom_util_text_model::i18n::I18n>);
 
 #[wasm_bindgen]
 impl HomePage {
@@ -331,7 +352,7 @@ impl HomePage {
 pub fn mount_projects() -> HomePage {
     // Components create effects as they are built, before any is mounted.
     let _ = any_spawner::Executor::init_wasm_bindgen();
-    let ports = shared::platform::browser_ports();
+    let ports = cityloom_util_browser::platform::browser_ports();
     let i18n = i18n_browser(&ports);
     // A project's share links made here end before it does (#221): the share slice keeps them.
     let links = std::rc::Rc::new(share::links::ProjectShares::new(ports.clone()));
@@ -346,11 +367,11 @@ use map::MapPage;
 /// has then gone to the list. Put together here, where slices may meet: the project slice says which project, the map
 /// slice draws it.
 #[wasm_bindgen]
-pub fn mount_map(canvas: shared::platform::MapCanvas) -> Option<MapPage> {
+pub fn mount_map(canvas: cityloom_util_browser::platform::MapCanvas) -> Option<MapPage> {
     // Components create effects as they are built, before any is mounted.
     let _ = any_spawner::Executor::init_wasm_bindgen();
-    let ports = project::context::open_page(shared::platform::browser_ports())?;
-    let ports = shared::ports::Ports { mapper: std::rc::Rc::new(shared::platform::BrowserMapper::new(canvas)), ..ports };
+    let ports = project::context::open_page(cityloom_util_browser::platform::browser_ports())?;
+    let ports = cityloom_util_ports_model::ports::Ports { mapper: std::rc::Rc::new(cityloom_util_browser::platform::BrowserMapper::new(canvas)), ..ports };
     // One instance for the page: the shell switches it and the map's words follow.
     let i18n = i18n_browser(&ports);
     let shell = shell_ports(i18n.clone());
@@ -379,7 +400,7 @@ pub fn mount_map(canvas: shared::platform::MapCanvas) -> Option<MapPage> {
 }
 
 /// Draws the rail of the editor's categories into the place each map page keeps for it.
-fn mount_rail(items: Vec<shell::RailItem>, current: Category, i18n: std::rc::Rc<shared::i18n::I18n>, leaving: shell::Leaving) {
+fn mount_rail(items: Vec<shell::RailItem>, current: Category, i18n: std::rc::Rc<cityloom_util_text_model::i18n::I18n>, leaving: shell::Leaving) {
     use wasm_bindgen::JsCast;
     let slot = leptos::prelude::document().get_element_by_id("rail-slot").expect("the page has no #rail-slot");
     leptos::mount::mount_to(slot.unchecked_into::<leptos::web_sys::HtmlElement>(), move || {
@@ -415,7 +436,7 @@ pub(crate) fn map_page(path: &str, maps: &[&dyn MapPlugin]) -> (Category, map::m
 pub fn mount_account() -> account::AccountPage {
     // Components create effects as they are built, before any is mounted.
     let _ = any_spawner::Executor::init_wasm_bindgen();
-    let ports = shared::platform::browser_ports();
+    let ports = cityloom_util_browser::platform::browser_ports();
     let i18n = i18n_browser(&ports);
     let shell = account_shell_ports(&ports, i18n.clone());
     account::draw_page(ports, i18n, shell, presentation_document())
@@ -425,18 +446,18 @@ pub fn mount_account() -> account::AccountPage {
 /// is in no project and syncs as soon as its shell knows who is signed in, and a sign-in comes back here: so the work is
 /// moved first, as on the home page, before the ports (the export is of the project found then) or anything else of the
 /// page is built.
-fn account_shell_ports(root: &shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>) -> shell::ShellPorts {
+fn account_shell_ports(root: &cityloom_util_ports_model::ports::Ports, i18n: std::rc::Rc<cityloom_util_text_model::i18n::I18n>) -> shell::ShellPorts {
     project::migrate::move_legacy_work(&root.storage, &i18n);
     shell_ports_over(root, i18n)
 }
 
 /// The city the presentation panel names its places in: that of the map page's project, in the area its record names.
-fn panel_city(ports: &shared::ports::Ports) -> city::store::CityStore {
+fn panel_city(ports: &cityloom_util_ports_model::ports::Ports) -> city::store::CityStore {
     city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage))
 }
 
 /// Whether the page's project is a copy of a shared design, which the presentation panel words a missing photo by.
-fn copy_check(ports: &shared::ports::Ports) -> presentation::Copied {
+fn copy_check(ports: &cityloom_util_ports_model::ports::Ports) -> presentation::Copied {
     let storage = ports.storage.clone();
     std::rc::Rc::new(move || storage.project().is_some_and(|id| project::copies::is_copy(&*storage, &id)))
 }
@@ -460,7 +481,10 @@ impl map::PresentationPanel for PanelOnMap {
 }
 
 /// The presentation panel the map page makes (`map::MakePanel`), drawn into the map's details.
-fn presentation_panel(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>) -> std::rc::Rc<dyn map::PresentationPanel> {
+fn presentation_panel(
+    ports: cityloom_util_ports_model::ports::Ports,
+    i18n: std::rc::Rc<cityloom_util_text_model::i18n::I18n>,
+) -> std::rc::Rc<dyn map::PresentationPanel> {
     let store = panel_city(&ports);
     let copied = copy_check(&ports);
     let format = presentation_screen::ScreenFormat::new(ports.clone(), i18n.clone(), store.area().clone());
@@ -767,9 +791,9 @@ const TILE_MARGIN_M: f64 = 500.0;
 
 /// Makes the transit facts of `area` for the map page's notice and layer (`transit_facts`) and hands them to `made`.
 fn transit_notice(
-    ports: shared::ports::Ports,
-    i18n: std::rc::Rc<shared::i18n::I18n>,
-    area: shared::area::Area,
+    ports: cityloom_util_ports_model::ports::Ports,
+    i18n: std::rc::Rc<cityloom_util_text_model::i18n::I18n>,
+    area: cityloom_util_place_model::area::Area,
     made: impl FnOnce(std::rc::Rc<dyn map::MapTransit>) + 'static,
 ) {
     let store = city::store::CityStore::for_area(ports.storage.clone(), area.clone());
@@ -786,13 +810,13 @@ fn transit_notice(
 /// touches, so they are made once the index has come, or has failed to (then only those kept are shown); a dated one
 /// needs no index.
 fn transit_facts(
-    ports: shared::ports::Ports,
-    i18n: std::rc::Rc<shared::i18n::I18n>,
-    area: shared::area::Area,
+    ports: cityloom_util_ports_model::ports::Ports,
+    i18n: std::rc::Rc<cityloom_util_text_model::i18n::I18n>,
+    area: cityloom_util_place_model::area::Area,
     made: impl FnOnce(transit::TransitVm) + 'static,
 ) {
-    let (dir, dated) = (shared::area::tiles_of(&area), area.data.is_some());
-    let bounds = shared::area::Bounds::around(area.lat, area.lon, shared::area::HALF_M + TILE_MARGIN_M);
+    let (dir, dated) = (cityloom_util_place_model::area::tiles_of(&area), area.data.is_some());
+    let bounds = cityloom_util_place_model::area::Bounds::around(area.lat, area.lon, cityloom_util_place_model::area::HALF_M + TILE_MARGIN_M);
     let fetcher = ports.fetcher.clone();
     let make = move |tiles: Vec<String>| {
         let vm = transit::TransitVm::new(ports, area, tiles, i18n);
@@ -803,10 +827,10 @@ fn transit_facts(
         return make(Vec::new());
     }
     fetcher.fetch(
-        &shared::tiles::index_url(dir),
+        &cityloom_util_place_model::tiles::index_url(dir),
         None,
         Box::new(move |index| {
-            let index = index.ok().and_then(|body| shared::tiles::Index::parse(&body, dir).ok());
+            let index = index.ok().and_then(|body| cityloom_util_place_model::tiles::Index::parse(&body, dir).ok());
             make(index.map(|index| index.tiles_touching(bounds)).unwrap_or_default())
         }),
     );
@@ -815,7 +839,7 @@ fn transit_facts(
 /// The timeline page as its script sees it: the milestones of the project it is opened in (`timeline`).
 #[wasm_bindgen]
 pub struct TimelinePage {
-    i18n: std::rc::Rc<shared::i18n::I18n>,
+    i18n: std::rc::Rc<cityloom_util_text_model::i18n::I18n>,
     project: Option<String>,
 }
 
@@ -840,7 +864,7 @@ impl TimelinePage {
 pub fn mount_timeline() -> Option<TimelinePage> {
     // Components create effects as they are built, before any is mounted.
     let _ = any_spawner::Executor::init_wasm_bindgen();
-    let ports = project::context::open_page(shared::platform::browser_ports())?;
+    let ports = project::context::open_page(cityloom_util_browser::platform::browser_ports())?;
     let i18n = i18n_browser(&ports);
     let project = ports.storage.project();
     let name = project.as_deref().and_then(|id| project::context::find(&*ports.storage, id)).map(|p| p.name).unwrap_or_default();
@@ -852,9 +876,9 @@ pub fn mount_timeline() -> Option<TimelinePage> {
 /// The comparison page as its script sees it: two designs of one place of the project it is opened in, side by side.
 #[wasm_bindgen]
 pub struct ComparePage {
-    i18n: std::rc::Rc<shared::i18n::I18n>,
+    i18n: std::rc::Rc<cityloom_util_text_model::i18n::I18n>,
     project: Option<String>,
-    host: std::rc::Rc<dyn shared::compare::CompareHost>,
+    host: std::rc::Rc<dyn cityloom_util_design::compare::CompareHost>,
 }
 
 #[wasm_bindgen]
@@ -878,17 +902,17 @@ impl ComparePage {
 /// starts in the units the shell starts in (`Units::default()`, as every page: the choice is not remembered).
 struct CompareTarget {
     bare: shell::Bare,
-    host: std::rc::Rc<dyn shared::compare::CompareHost>,
+    host: std::rc::Rc<dyn cityloom_util_design::compare::CompareHost>,
 }
 
 impl CompareTarget {
-    fn new(project: Option<String>, host: std::rc::Rc<dyn shared::compare::CompareHost>) -> CompareTarget {
+    fn new(project: Option<String>, host: std::rc::Rc<dyn cityloom_util_design::compare::CompareHost>) -> CompareTarget {
         CompareTarget { bare: shell::Bare::in_project(project), host }
     }
 }
 
 impl shell::Target for CompareTarget {
-    fn set_units(&self, units: shared::units::Units) {
+    fn set_units(&self, units: cityloom_util_text_model::units::Units) {
         self.host.set_units(units);
     }
 
@@ -914,7 +938,7 @@ impl shell::Target for CompareTarget {
 pub fn mount_compare() -> Option<ComparePage> {
     // Components create effects as they are built, before any is mounted.
     let _ = any_spawner::Executor::init_wasm_bindgen();
-    let root = shared::platform::browser_ports();
+    let root = cityloom_util_browser::platform::browser_ports();
     let Some(ports) = project::context::peek(root.clone()) else {
         root.navigator.replace(project::context::MISSING_HREF);
         return None;
@@ -928,7 +952,7 @@ pub fn mount_compare() -> Option<ComparePage> {
         (None, None) => None,
     };
     let Some(host) = mounted else {
-        ports.navigator.replace(&shared::project_id::link_for("map.html", &*ports.storage));
+        ports.navigator.replace(&cityloom_util_ports_model::project_id::link_for("map.html", &*ports.storage));
         return None;
     };
     Some(ComparePage { i18n, project: ports.storage.project(), host })
@@ -936,7 +960,7 @@ pub fn mount_compare() -> Option<ComparePage> {
 
 /// The place the comparison page's address `path` names by `name` (`street` or `junction`): a number other than 0.
 fn compared_place(path: &str, name: &str) -> Option<u32> {
-    shared::compare::params(path).find(|(key, _)| *key == name).and_then(|(_, value)| value.parse::<u32>().ok()).filter(|&n| n != 0)
+    cityloom_util_design::compare::params(path).find(|(key, _)| *key == name).and_then(|(_, value)| value.parse::<u32>().ok()).filter(|&n| n != 0)
 }
 
 /// The present page as its script sees it: the presentation of the project it is opened in, full screen at 16:9. It
@@ -947,7 +971,7 @@ pub struct PresentPage(std::rc::Rc<presentation_screen::present::PresentVm>);
 #[wasm_bindgen]
 impl PresentPage {
     /// The maps of a street step, Before and After, which the script makes once the page is drawn.
-    pub fn mount_canvases(&self, before: shared::platform::MapCanvas, after: shared::platform::MapCanvas) {
+    pub fn mount_canvases(&self, before: cityloom_util_browser::platform::MapCanvas, after: cityloom_util_browser::platform::MapCanvas) {
         presentation_screen::mount_canvases(&self.0, before, after);
     }
 }
@@ -957,7 +981,7 @@ impl PresentPage {
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 pub fn prepare_present() -> js_sys::Promise {
-    let (ports, i18n) = present_ports_and_words(shared::platform::browser_ports());
+    let (ports, i18n) = present_ports_and_words(cityloom_util_browser::platform::browser_ports());
     project::loading::prepare_city(ports, i18n, false)
 }
 
@@ -968,7 +992,7 @@ pub fn prepare_present() -> js_sys::Promise {
 pub fn mount_present() -> Option<PresentPage> {
     // Components create effects as they are built, before any is mounted.
     let _ = any_spawner::Executor::init_wasm_bindgen();
-    let ports = project::context::open_page(shared::platform::browser_ports())?;
+    let ports = project::context::open_page(cityloom_util_browser::platform::browser_ports())?;
     let locale = presentation_screen::present::page_language(&ports);
     ports.page.set_lang(locale.tag());
     let store = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage));
@@ -977,7 +1001,7 @@ pub fn mount_present() -> Option<PresentPage> {
     // without the area's roads there is no place in the city, so nothing is ever projected
     let projection =
         city::projection::for_store(&store, city.view(region).origin_m).unwrap_or_else(|| city::projection::Projection::new(store.area().bounds(), [0.0, 0.0]));
-    let back = shared::project_id::link_for("map.html", &*ports.storage);
+    let back = cityloom_util_ports_model::project_id::link_for("map.html", &*ports.storage);
     let surroundings =
         presentation_screen::present::Surroundings { back, area: store.area().clone(), plan: std::rc::Rc::new(Plan(map::MapPlan)), kinds: step_kinds() };
     let vm = presentation_screen::present::PresentVm::new(ports, i18n_for(locale), city, region, projection, store.context(), surroundings);
@@ -988,7 +1012,7 @@ pub fn mount_present() -> Option<PresentPage> {
 /// The share page as its script sees it (#221): the links of the project it is opened in, or a link being opened.
 #[wasm_bindgen]
 pub struct SharePage {
-    i18n: std::rc::Rc<shared::i18n::I18n>,
+    i18n: std::rc::Rc<cityloom_util_text_model::i18n::I18n>,
     project: Option<String>,
 }
 
@@ -1015,7 +1039,7 @@ impl SharePage {
 pub fn mount_share() -> Option<SharePage> {
     // Components create effects as they are built, before any is mounted.
     let _ = any_spawner::Executor::init_wasm_bindgen();
-    let root = shared::platform::browser_ports();
+    let root = cityloom_util_browser::platform::browser_ports();
     let search = root.page.path().split_once('?').map(|(_, search)| search.to_string()).unwrap_or_default();
     if share::model::opens_a_link(&root.page.hash(), &search) {
         let i18n = i18n_browser(&root);
@@ -1029,7 +1053,7 @@ pub fn mount_share() -> Option<SharePage> {
     let record = project.as_deref().and_then(|id| project::context::find(&*ports.storage, id));
     let context = share::Context {
         project_name: record.as_ref().map(|p| p.name.clone()).unwrap_or_default(),
-        project_area: record.map(|p| p.area).unwrap_or_else(|| shared::area::default_area().to_query()),
+        project_area: record.map(|p| p.area).unwrap_or_else(|| cityloom_util_place_model::area::default_area().to_query()),
         app_version: VERSION.to_string(),
     };
     share::mount_share(ports, i18n.clone(), context, presentation_document());
@@ -1062,7 +1086,7 @@ impl AboutPage {
 pub fn mount_about() -> AboutPage {
     // Components create effects as they are built, before any is mounted.
     let _ = any_spawner::Executor::init_wasm_bindgen();
-    let ports = shared::platform::browser_ports();
+    let ports = cityloom_util_browser::platform::browser_ports();
     let i18n = i18n_browser(&ports);
     project::migrate::move_legacy_work(&ports.storage, &i18n);
     let shell = shell_ports(i18n.clone());
@@ -1071,11 +1095,12 @@ pub fn mount_about() -> AboutPage {
 
 /// The edits of a project the importer has left behind, as the shell reaches them. Put together here: the project slice
 /// says where the project is and its documents are, the city holds the edits. Takes the root storage.
-struct StaleEdits(std::rc::Rc<dyn shared::ports::Storage>);
+struct StaleEdits(std::rc::Rc<dyn cityloom_util_ports_model::ports::Storage>);
 
 impl shell::ports::Stale for StaleEdits {
     fn discard(&self, project: &str) -> usize {
-        let storage: std::rc::Rc<dyn shared::ports::Storage> = std::rc::Rc::new(shared::scoped::ScopedStorage::new(self.0.clone(), project));
+        let storage: std::rc::Rc<dyn cityloom_util_ports_model::ports::Storage> =
+            std::rc::Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(self.0.clone(), project));
         city::store::CityStore::current(storage.clone(), project::context::area_of(&*storage)).discard_stale()
     }
 }
@@ -1100,7 +1125,7 @@ const REPORT_ITEM: shell::ShareItem = shell::ShareItem { id: "report", label: "r
 
 /// What a page's shell is handed: the projects, the city's stale edits, the archive of the page's project and the
 /// records the sync carries, over the page's root ports.
-fn shell_ports_over(root: &shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>) -> shell::ShellPorts {
+fn shell_ports_over(root: &cityloom_util_ports_model::ports::Ports, i18n: std::rc::Rc<cityloom_util_text_model::i18n::I18n>) -> shell::ShellPorts {
     shell::ShellPorts {
         project: std::rc::Rc::new(project::in_shell::ShellProjects::new(root.storage.clone(), presentation_document())),
         stale: std::rc::Rc::new(StaleEdits(root.storage.clone())),
@@ -1113,8 +1138,8 @@ fn shell_ports_over(root: &shared::ports::Ports, i18n: std::rc::Rc<shared::i18n:
 }
 
 /// `shell_ports_over` the browser's ports.
-fn shell_ports(i18n: std::rc::Rc<shared::i18n::I18n>) -> shell::ShellPorts {
-    shell_ports_over(&shared::platform::browser_ports(), i18n)
+fn shell_ports(i18n: std::rc::Rc<cityloom_util_text_model::i18n::I18n>) -> shell::ShellPorts {
+    shell_ports_over(&cityloom_util_browser::platform::browser_ports(), i18n)
 }
 
 use presentation::document::PresentationDocument;
@@ -1138,10 +1163,10 @@ impl presentation_screen::present::PlanMap for Plan {
         after: &city::model::CityView,
         projection: &city::projection::Projection,
         context: &[Vec<[f64; 2]>],
-    ) -> shared::ports::CityDrawn {
+    ) -> cityloom_util_ports_model::ports::CityDrawn {
         self.0.draw(before, after, projection, context)
     }
-    fn paint(&self, mapper: &dyn shared::ports::Mapper, lat: f64, data: &shared::ports::MapData) {
+    fn paint(&self, mapper: &dyn cityloom_util_ports_model::ports::Mapper, lat: f64, data: &cityloom_util_ports_model::ports::MapData) {
         self.0.paint(mapper, lat, data);
     }
 }
@@ -1156,7 +1181,7 @@ fn plugins() -> PluginRegistry<'static> {
 }
 
 /// The messages of every slice that is not a plugin: its `.ftl` files are registered here.
-const CORE_RESOURCES: &[shared::i18n::Resources] = &[
+const CORE_RESOURCES: &[cityloom_util_text_model::i18n::Resources] = &[
     shell::RESOURCES,
     account::RESOURCES,
     city::RESOURCES,
@@ -1172,19 +1197,19 @@ const CORE_RESOURCES: &[shared::i18n::Resources] = &[
 ];
 
 /// The words of the app in `locale`.
-pub fn i18n_for(locale: shared::i18n::Locale) -> std::rc::Rc<shared::i18n::I18n> {
+pub fn i18n_for(locale: cityloom_util_text_model::i18n::Locale) -> std::rc::Rc<cityloom_util_text_model::i18n::I18n> {
     i18n_with(locale, &plugins())
 }
 
 /// The words of the core and of `plugins`, in `locale`.
-fn i18n_with(locale: shared::i18n::Locale, plugins: &PluginRegistry) -> std::rc::Rc<shared::i18n::I18n> {
+fn i18n_with(locale: cityloom_util_text_model::i18n::Locale, plugins: &PluginRegistry) -> std::rc::Rc<cityloom_util_text_model::i18n::I18n> {
     let words: Vec<_> = CORE_RESOURCES.iter().copied().chain(plugins.words()).collect();
-    shared::i18n::I18n::new(locale, &words)
+    cityloom_util_text_model::i18n::I18n::new(locale, &words)
 }
 
 /// The words of the app in the language a page starts in, which the document then says it is in.
-pub fn i18n_browser(ports: &shared::ports::Ports) -> std::rc::Rc<shared::i18n::I18n> {
-    let locale = shared::i18n::detect(ports);
+pub fn i18n_browser(ports: &cityloom_util_ports_model::ports::Ports) -> std::rc::Rc<cityloom_util_text_model::i18n::I18n> {
+    let locale = cityloom_util_text_model::i18n::detect(ports);
     ports.page.set_lang(locale.tag());
     i18n_for(locale)
 }
@@ -1195,7 +1220,7 @@ pub fn i18n_browser(ports: &shared::ports::Ports) -> std::rc::Rc<shared::i18n::I
 pub(crate) struct StandIn {
     pub id: &'static str,
     pub kind: PluginKind,
-    pub words: shared::i18n::Resources,
+    pub words: cityloom_util_text_model::i18n::Resources,
 }
 
 #[cfg(test)]
@@ -1208,7 +1233,7 @@ impl Plugin for StandIn {
         self.kind
     }
 
-    fn words(&self) -> shared::i18n::Resources {
+    fn words(&self) -> cityloom_util_text_model::i18n::Resources {
         self.words
     }
 }
@@ -1272,23 +1297,23 @@ mod across;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shared::i18n::Locale;
-    use shared::ports::test_ports_with_page;
+    use cityloom_util_ports_model::ports::test_ports_with_page;
+    use cityloom_util_text_model::i18n::Locale;
 
     #[test]
     fn a_plugin_of_another_category_is_heard_with_no_change_to_the_core() {
-        let words = shared::i18n::Resources { en: "stand-in-hello = Hello\n", fr: "stand-in-hello = Bonjour\n" };
+        let words = cityloom_util_text_model::i18n::Resources { en: "stand-in-hello = Hello\n", fr: "stand-in-hello = Bonjour\n" };
         let stand_in = StandIn { id: "stand-in", kind: PluginKind::Travel(Category::Transit), words };
         let mut plugins = plugins();
         plugins.register(&stand_in);
-        let said = |locale| i18n_with(locale, &plugins).tr_now("stand-in-hello", &shared::i18n::Args::new());
+        let said = |locale| i18n_with(locale, &plugins).tr_now("stand-in-hello", &cityloom_util_text_model::i18n::Args::new());
         assert_eq!((said(Locale::En), said(Locale::FrCa)), ("Hello".into(), "Bonjour".into()));
     }
 
     #[test]
     fn the_presentation_travels_as_its_store_keeps_it() {
         use project::model::TravellingDocument;
-        let (ports, ..) = shared::ports::test_ports();
+        let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
         let document = PresentationDocument;
         assert_eq!((document.key(), document.record(), document.field()), ("cityloom-presentation", "current", "presentation"));
         let written = serde_json::json!({ "version": 1, "title": "T", "language": "fr-CA", "steps": [] });
@@ -1337,7 +1362,7 @@ mod tests {
 
     #[test]
     fn the_registry_holds_every_slice_s_words() {
-        let folders = shared::testing::word_folders();
+        let folders = cityloom_util_text_model::word_testing::word_folders();
         let all: Vec<_> = CORE_RESOURCES.iter().copied().chain(plugins().words().filter(|words| !words.en.is_empty())).collect();
         for (folder, words) in &folders {
             let held = all.iter().filter(|r| r.en == words.en && r.fr == words.fr).count();
@@ -1348,7 +1373,7 @@ mod tests {
 
     #[test]
     fn the_slices_are_handed_the_product_s_version() {
-        let t = shared::ports::test_ports_full();
+        let t = cityloom_util_ports_model::ports::test_ports_full();
         let projects = project::ProjectStore::new(t.ports.storage.clone());
         projects.create("Testville").unwrap();
         let shell = shell_ports_over(&t.ports, i18n_for(Locale::En));
@@ -1367,7 +1392,7 @@ mod tests {
 
     /// A browser holding project `p1`, whose record names Testville and whose storage has no area of its own, with the
     /// roads of a T junction (node 2) whose first arm is street 1, and the page at `path`.
-    fn testville_in_p1(path: &str) -> shared::ports::TestPorts {
+    fn testville_in_p1(path: &str) -> cityloom_util_ports_model::ports::TestPorts {
         use cityloom_streetsmodel::{
             Control, Direction, Edge, Junction, Lane, LaneKind, Network, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone,
         };
@@ -1404,13 +1429,13 @@ mod tests {
             junctions: vec![node(1, 0.0, 0.0, false), node(2, 100.0, 0.0, true), node(3, 200.0, 0.0, false), node(4, 100.0, 100.0, false)],
             roads: vec![road(1, 1, 2, (0.0, 0.0), (100.0, 0.0)), road(2, 2, 3, (100.0, 0.0), (200.0, 0.0)), road(3, 2, 4, (100.0, 0.0), (100.0, 100.0))],
         };
-        let t = shared::ports::test_ports_full();
+        let t = cityloom_util_ports_model::ports::test_ports_full();
         let projects = project::ProjectStore::new(t.ports.storage.clone());
         let p = projects.create("Testville").unwrap();
         assert_eq!(p.id, "p1");
-        let area = shared::area::Area::new("Testville", 1.0, 2.0);
+        let area = cityloom_util_place_model::area::Area::new("Testville", 1.0, 2.0);
         assert!(projects.put_raw(project::model::Project { area: area.to_query(), ..p }));
-        let own = shared::scoped::in_project(t.ports.clone(), "p1").storage;
+        let own = cityloom_util_ports_model::scoped::in_project(t.ports.clone(), "p1").storage;
         // kept with the importer's version, so that a record written over these roads is read again
         assert!(city::store::CityStore::for_area(own, area).keep_network_from(&network, Some(&cityloom_streetsmodel::with_importer("testville"))));
         *t.page.path.borrow_mut() = path.into();
@@ -1427,7 +1452,10 @@ mod tests {
     }
 
     /// The notice the map is handed for `area`, once it is.
-    fn handed_notice(t: &shared::ports::TestPorts, area: shared::area::Area) -> std::rc::Rc<std::cell::RefCell<Option<std::rc::Rc<dyn map::MapTransit>>>> {
+    fn handed_notice(
+        t: &cityloom_util_ports_model::ports::TestPorts,
+        area: cityloom_util_place_model::area::Area,
+    ) -> std::rc::Rc<std::cell::RefCell<Option<std::rc::Rc<dyn map::MapTransit>>>> {
         let handed = std::rc::Rc::new(std::cell::RefCell::new(None));
         let into = handed.clone();
         transit_notice(t.ports.clone(), i18n_for(Locale::FrCa), area, move |notice| *into.borrow_mut() = Some(notice));
@@ -1436,20 +1464,20 @@ mod tests {
 
     #[test]
     fn the_map_s_transit_notice_asks_with_the_tiles_of_its_area() {
-        let mut t = shared::ports::test_ports_full();
-        let fetcher = std::rc::Rc::new(shared::ports::FakeFetcher::default());
+        let mut t = cityloom_util_ports_model::ports::test_ports_full();
+        let fetcher = std::rc::Rc::new(cityloom_util_ports_model::ports::FakeFetcher::default());
         t.ports.fetcher = fetcher.clone();
-        let area = shared::area::default_area();
+        let area = cityloom_util_place_model::area::default_area();
         let handed = handed_notice(&t, area.clone());
         assert!(handed.borrow().is_none() && t.transit.calls().is_empty(), "the tiles come from the index");
-        assert_eq!(fetcher.asked()[0].0, shared::tiles::index_url(shared::area::tiles_of(&area)));
-        fetcher.answer(Ok(shared::tiles::testing::covering(area.lat, area.lon, None, "A road").0));
+        assert_eq!(fetcher.asked()[0].0, cityloom_util_place_model::tiles::index_url(cityloom_util_place_model::area::tiles_of(&area)));
+        fetcher.answer(Ok(cityloom_util_place_model::tiles::testing::covering(area.lat, area.lon, None, "A road").0));
         let calls = t.transit.calls();
         assert_eq!(calls.len(), 1);
         assert!(calls[0].contains(r#""tiles":["#), "{}", calls[0]);
         let notice = handed.borrow().clone().expect("handed to the map");
         assert_eq!(notice.notice(), None, "nothing is said before an answer");
-        t.transit.answer(Err(shared::ports::NoAnswer));
+        t.transit.answer(Err(cityloom_util_ports_model::ports::NoAnswer));
         assert_eq!(notice.notice().as_deref(), Some("Aucun horaire n’est disponible."));
     }
 
@@ -1458,11 +1486,11 @@ mod tests {
     fn tiles_asked_with_a_corner_at(north_m: f64, east_m: f64) -> Vec<String> {
         const DLAT: f64 = 0.018;
         const DLON: f64 = 0.0257;
-        let mut t = shared::ports::test_ports_full();
-        let fetcher = std::rc::Rc::new(shared::ports::FakeFetcher::default());
+        let mut t = cityloom_util_ports_model::ports::test_ports_full();
+        let fetcher = std::rc::Rc::new(cityloom_util_ports_model::ports::FakeFetcher::default());
         t.ports.fetcher = fetcher.clone();
-        let area = shared::area::default_area();
-        let corner = shared::area::Bounds::around(area.lat, area.lon, 1.0);
+        let area = cityloom_util_place_model::area::default_area();
+        let corner = cityloom_util_place_model::area::Bounds::around(area.lat, area.lon, 1.0);
         let lat = area.lat + north_m * (corner.north - area.lat);
         let lon = area.lon + east_m * (corner.east - area.lon);
         let names: Vec<String> = (0..3).flat_map(|x| (0..3).map(move |y| format!("{x}_{y}"))).collect();
@@ -1499,9 +1527,9 @@ mod tests {
     #[test]
     fn the_map_is_handed_the_routes_of_the_facts_on_the_roads_of_its_area() {
         let mut t = testville_in_p1("/map.html?project=p1");
-        let fetcher = std::rc::Rc::new(shared::ports::FakeFetcher::default());
+        let fetcher = std::rc::Rc::new(cityloom_util_ports_model::ports::FakeFetcher::default());
         t.ports.fetcher = fetcher.clone();
-        t.ports.storage = shared::scoped::in_project(t.ports.clone(), "p1").storage;
+        t.ports.storage = cityloom_util_ports_model::scoped::in_project(t.ports.clone(), "p1").storage;
         let area = panel_city(&t.ports).area().clone();
         let network = city::store::CityStore::for_area(t.ports.storage.clone(), area.clone()).network().expect("kept for p1");
         let frame = area.bounds().frame();
@@ -1514,7 +1542,7 @@ mod tests {
             "streets": [{ "ways": [1], "line": line, "routes": [route] }],
         });
         let handed = handed_notice(&t, area.clone());
-        fetcher.answer(Ok(shared::tiles::testing::covering(area.lat, area.lon, None, "A road").0));
+        fetcher.answer(Ok(cityloom_util_place_model::tiles::testing::covering(area.lat, area.lon, None, "A road").0));
         let map = handed.borrow().clone().expect("handed to the map");
         assert!(map.routes().is_empty(), "nothing is known before an answer");
         t.transit.answer(Ok(serde_json::json!({ "stamp": "s", "facts": facts }).to_string().into_bytes()));
@@ -1526,10 +1554,10 @@ mod tests {
 
     #[test]
     fn a_dated_area_s_transit_notice_is_asked_at_once_and_needs_no_index() {
-        let mut t = shared::ports::test_ports_full();
-        let fetcher = std::rc::Rc::new(shared::ports::FakeFetcher::default());
+        let mut t = cityloom_util_ports_model::ports::test_ports_full();
+        let fetcher = std::rc::Rc::new(cityloom_util_ports_model::ports::FakeFetcher::default());
         t.ports.fetcher = fetcher.clone();
-        let handed = handed_notice(&t, shared::area::default_area().dated("2026-04-23"));
+        let handed = handed_notice(&t, cityloom_util_place_model::area::default_area().dated("2026-04-23"));
         assert!(handed.borrow().is_some() && fetcher.asked().is_empty());
         let calls = t.transit.calls();
         assert_eq!(calls.len(), 1);
@@ -1539,10 +1567,10 @@ mod tests {
     #[test]
     fn without_the_tile_index_nothing_is_asked_and_the_notice_says_no_timetable() {
         for index in [Err("offline".to_string()), Ok(b"not an index".to_vec())] {
-            let mut t = shared::ports::test_ports_full();
-            let fetcher = std::rc::Rc::new(shared::ports::FakeFetcher::default());
+            let mut t = cityloom_util_ports_model::ports::test_ports_full();
+            let fetcher = std::rc::Rc::new(cityloom_util_ports_model::ports::FakeFetcher::default());
             t.ports.fetcher = fetcher.clone();
-            let handed = handed_notice(&t, shared::area::default_area());
+            let handed = handed_notice(&t, cityloom_util_place_model::area::default_area());
             fetcher.answer(index);
             assert!(t.transit.calls().is_empty());
             let notice = handed.borrow().clone().expect("handed to the map all the same");
@@ -1584,8 +1612,8 @@ mod tests {
             points: vec![Point::new(100.0, 300.0), Point::new(300.0, 300.0)],
         };
         let network = Network { junctions: vec![node(1, 100.0), node(2, 300.0)], roads: vec![road], ..Network::default() };
-        let t = shared::ports::test_ports_full();
-        let area = shared::area::default_area().dated("2026-04-23");
+        let t = cityloom_util_ports_model::ports::test_ports_full();
+        let area = cityloom_util_place_model::area::default_area().dated("2026-04-23");
         assert!(city::store::CityStore::for_area(t.ports.storage.clone(), area.clone()).keep_network(&network));
         let frame = area.bounds().frame();
         street["ways"] = serde_json::json!([10]);
@@ -1695,9 +1723,9 @@ mod tests {
 
     #[test]
     fn a_page_s_roads_are_got_in_its_project_and_worded_in_the_language_it_starts_in() {
-        use shared::ports::Storage;
+        use cityloom_util_ports_model::ports::Storage;
         let t = testville_in_p1("/map.html?project=p1");
-        t.storage.remember(shared::i18n::LANG_KEY, Locale::FrCa.tag());
+        t.storage.remember(cityloom_util_text_model::i18n::LANG_KEY, Locale::FrCa.tag());
         let (ports, i18n) = roads_ports_and_words(t.ports.clone());
         assert_eq!(ports.storage.project().as_deref(), Some("p1"));
         assert_eq!(i18n.locale_now(), Locale::FrCa);
@@ -1707,10 +1735,10 @@ mod tests {
 
     #[test]
     fn the_present_page_waits_for_its_roads_in_the_presentation_s_language_not_the_browser_s() {
-        use shared::ports::Storage;
+        use cityloom_util_ports_model::ports::Storage;
         let t = testville_in_p1("/present.html?project=p1");
-        let own = shared::scoped::in_project(t.ports.clone(), "p1").storage;
-        t.storage.remember(shared::i18n::LANG_KEY, Locale::En.tag());
+        let own = cityloom_util_ports_model::scoped::in_project(t.ports.clone(), "p1").storage;
+        t.storage.remember(cityloom_util_text_model::i18n::LANG_KEY, Locale::En.tag());
         assert!(own.remember(presentation::store::PRESENTATION_KEY, r#"{"version":1,"title":"T","language":"fr-CA"}"#));
         let (ports, i18n) = present_ports_and_words(t.ports.clone());
         assert_eq!(ports.storage.project().as_deref(), Some("p1"), "the project's area is the one got");
@@ -1729,7 +1757,7 @@ mod tests {
 
     /// The page of street 1 of `testville_in_p1`'s roads (way 1, 100 m east from its first node), and what answers it.
     struct StreetPage {
-        t: shared::ports::TestPorts,
+        t: cityloom_util_ports_model::ports::TestPorts,
         sheet: street::Sheet,
         frame: cityloom_streetsmodel::Frame,
     }
@@ -1737,11 +1765,11 @@ mod tests {
     impl StreetPage {
         fn open() -> StreetPage {
             let mut t = testville_in_p1("/street.html?street=1&project=p1");
-            let fetcher = std::rc::Rc::new(shared::ports::FakeFetcher::default());
+            let fetcher = std::rc::Rc::new(cityloom_util_ports_model::ports::FakeFetcher::default());
             t.ports.fetcher = fetcher.clone();
             let (sheet, store) = open_street_with_store(t.ports.clone(), 1).expect("street 1, in p1");
             let area = store.area().clone();
-            fetcher.answer(Ok(shared::tiles::testing::covering(area.lat, area.lon, None, "A road").0));
+            fetcher.answer(Ok(cityloom_util_place_model::tiles::testing::covering(area.lat, area.lon, None, "A road").0));
             StreetPage { t, sheet, frame: area.bounds().frame() }
         }
 
@@ -1863,7 +1891,7 @@ mod tests {
         sync::hub::reset();
         let page = StreetPage::open();
         assert_eq!(page.sheet.vm().transit_section(), None, "asked, not answered");
-        page.t.transit.answer(Err(shared::ports::NoAnswer));
+        page.t.transit.answer(Err(cityloom_util_ports_model::ports::NoAnswer));
         assert_eq!(page.sheet.vm().transit_section(), None);
         sync::hub::reset();
     }
@@ -1871,7 +1899,7 @@ mod tests {
     /// The page of junction 2 of `testville_in_p1`'s roads, where streets 1 (from the west), 2 (to the east) and 3 (to the
     /// north) meet, and what answers it.
     struct JunctionPage {
-        t: shared::ports::TestPorts,
+        t: cityloom_util_ports_model::ports::TestPorts,
         editor: junction::Editor,
         frame: cityloom_streetsmodel::Frame,
     }
@@ -1879,11 +1907,11 @@ mod tests {
     impl JunctionPage {
         fn open() -> JunctionPage {
             let mut t = testville_in_p1("/intersection.html?junction=2&project=p1");
-            let fetcher = std::rc::Rc::new(shared::ports::FakeFetcher::default());
+            let fetcher = std::rc::Rc::new(cityloom_util_ports_model::ports::FakeFetcher::default());
             t.ports.fetcher = fetcher.clone();
             let (editor, store) = open_junction_with_store(t.ports.clone(), 2).expect("junction 2, in p1");
             let area = store.area().clone();
-            fetcher.answer(Ok(shared::tiles::testing::covering(area.lat, area.lon, None, "A road").0));
+            fetcher.answer(Ok(cityloom_util_place_model::tiles::testing::covering(area.lat, area.lon, None, "A road").0));
             JunctionPage { t, editor, frame: area.bounds().frame() }
         }
 
@@ -2058,11 +2086,11 @@ mod tests {
 
     #[test]
     fn a_junction_s_compared_designs_are_those_the_project_s_city_keeps() {
-        use shared::compare::{CompareHost, Pick};
-        use shared::scenarios::{Action, ScenarioStore};
+        use cityloom_util_design::compare::{CompareHost, Pick};
+        use cityloom_util_design_model::scenario_terms::{Action, ScenarioStore};
         sync::hub::reset();
         let t = testville_in_p1("/compare.html?junction=2&project=p1");
-        let own = shared::scoped::in_project(t.ports.clone(), "p1").storage;
+        let own = cityloom_util_ports_model::scoped::in_project(t.ports.clone(), "p1").storage;
         let area = project::context::area_of(&*own);
         let binding = city::binding::CityBinding::junction(city::store::CityStore::current(own, area), 2);
         let id = binding.act(Action::Create("Raised".into())).unwrap().unwrap();
@@ -2072,7 +2100,7 @@ mod tests {
         let ports = project::context::peek(t.ports.clone()).expect("p1 is here");
         let vm = compare_junction_vm(ports, i18n_for(Locale::En), 2).expect("junction 2, compared");
         assert_eq!(vm.compare_state().pick_now(Pick::B), Some(id));
-        assert_eq!(vm.summary().also, [shared::said::Said::new("cmp-other-raised")]);
+        assert_eq!(vm.summary().also, [cityloom_util_text_model::said::Said::new("cmp-other-raised")]);
         sync::hub::reset();
     }
 
@@ -2088,13 +2116,14 @@ mod tests {
 
     #[test]
     fn the_comparison_shows_lengths_in_the_units_the_shell_chooses() {
-        use shared::compare::CompareHost;
-        use shared::units::Units;
+        use cityloom_util_design::compare::CompareHost;
+        use cityloom_util_text_model::units::Units;
         use shell::Target;
-        let (mut ports, _, storage, _) = shared::ports::test_ports_with_time();
-        let page = std::rc::Rc::new(shared::ports::FakePage::default());
+        let (mut ports, _, storage, _) = cityloom_util_ports_model::ports::test_ports_with_time();
+        let page = std::rc::Rc::new(cityloom_util_ports_model::ports::FakePage::default());
         ports.page = page.clone();
-        let own: std::rc::Rc<dyn shared::ports::Storage> = std::rc::Rc::new(shared::scoped::ScopedStorage::new(storage, "p1"));
+        let own: std::rc::Rc<dyn cityloom_util_ports_model::ports::Storage> =
+            std::rc::Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(storage, "p1"));
         let store = city::store::CityStore::sample(own.clone());
         let edge = store.open().view(0).edges[0].uid;
         *page.path.borrow_mut() = format!("/compare.html?street={edge}");
@@ -2109,22 +2138,26 @@ mod tests {
         assert_eq!(vm.units(), Units::Feet);
         assert_eq!(target.project().as_deref(), Some("p1"));
         assert!(target.apply_region(0));
-        assert_eq!(target.region_id(), shared::catalogue::REGIONS[0].id);
+        assert_eq!(target.region_id(), cityloom_util_text_model::catalogue::REGIONS[0].id);
     }
 
     // ---- what the shell is handed -------------------------------------------------------------
 
     /// A browser holding `testville_in_p1`'s city and a copy of a shared design of the same place, its street page open.
-    fn on_a_copy() -> (shared::ports::TestPorts, String) {
+    fn on_a_copy() -> (cityloom_util_ports_model::ports::TestPorts, String) {
         let t = testville_in_p1("/street.html?street=1&project=p1");
-        let area = shared::area::Area::new("Testville", 1.0, 2.0).to_query();
+        let area = cityloom_util_place_model::area::Area::new("Testville", 1.0, 2.0).to_query();
         let copy = project::copies::keep(&t.ports.storage, "tok", "Shared", &area, &[]).unwrap();
         *t.page.path.borrow_mut() = format!("/street.html?street=1&project={copy}");
         (t, copy)
     }
 
     /// What the shell's projects answer to a fork; the tests' photo store answers at once.
-    fn fork_through(shell: &shell::ShellPorts, t: &shared::ports::TestPorts, copy: &str) -> Result<shell::ports::Forked, shell::ports::Unforked> {
+    fn fork_through(
+        shell: &shell::ShellPorts,
+        t: &cityloom_util_ports_model::ports::TestPorts,
+        copy: &str,
+    ) -> Result<shell::ports::Forked, shell::ports::Unforked> {
         let answer = std::rc::Rc::new(std::cell::RefCell::new(None));
         let told = answer.clone();
         shell.project.fork(&t.ports.photos, copy, Box::new(move |forked| *told.borrow_mut() = Some(forked)));
@@ -2132,7 +2165,7 @@ mod tests {
     }
 
     /// The copy is read-only, is known for a copy, and is forked into a project listed among the person's own.
-    fn assert_real_projects(shell: &shell::ShellPorts, t: &shared::ports::TestPorts, copy: &str) {
+    fn assert_real_projects(shell: &shell::ShellPorts, t: &cityloom_util_ports_model::ports::TestPorts, copy: &str) {
         assert!(shell.project.read_only(Some(copy), ""));
         assert!(!shell.project.read_only(Some("p1"), ""));
         assert!(shell.project.read_only(Some("p1"), "view=1"));
@@ -2164,9 +2197,9 @@ mod tests {
 
     #[test]
     fn the_shell_is_handed_the_discard_of_a_project_s_stale_edits() {
-        use shared::ports::Storage;
+        use cityloom_util_ports_model::ports::Storage;
         sync::hub::reset();
-        let t = shared::ports::test_ports_full();
+        let t = cityloom_util_ports_model::ports::test_ports_full();
         let stale = serde_json::json!({"version": city::edits::IMPORT_STAMP_VERSION, "streets": {"w1~n1~n2": {"ways": [1]}}, "junctions": {}});
         t.storage.remember("cityloom-edits@p1", &stale.to_string());
         let shell = shell_ports_over(&t.ports, i18n_for(Locale::En));
@@ -2190,8 +2223,8 @@ mod tests {
     }
 
     /// `saved` is one archive, of the area and the street work of project p1.
-    fn assert_holds_p1_s_work(t: &shared::ports::TestPorts, saved: &[(String, String)]) {
-        use shared::ports::Storage;
+    fn assert_holds_p1_s_work(t: &cityloom_util_ports_model::ports::TestPorts, saved: &[(String, String)]) {
+        use cityloom_util_ports_model::ports::Storage;
         let [(_, text)] = saved else { panic!("one file is offered: {saved:?}") };
         let file: serde_json::Value = serde_json::from_str(text).unwrap();
         let kept: serde_json::Value = serde_json::from_str(&t.storage.recall("cityloom-edits@p1").expect("p1's edits")).unwrap();
@@ -2202,15 +2235,15 @@ mod tests {
 
     /// The street work of `testville_in_p1`, as a browser from before projects keeps it: under the bare keys, with no
     /// project listed.
-    fn work_from_before_projects() -> shared::ports::TestPorts {
-        use shared::ports::Storage;
+    fn work_from_before_projects() -> cityloom_util_ports_model::ports::TestPorts {
+        use cityloom_util_ports_model::ports::Storage;
         let old = testville_in_p1("/street.html?street=1&project=p1");
         let (sheet, _) = open_street_with_store(old.ports.clone(), 1).expect("street 1, in p1");
         assert!(sheet.view_model().apply(|e| e.set_speed(Some(30))));
         sheet.flush();
-        let t = shared::ports::test_ports_full();
+        let t = cityloom_util_ports_model::ports::test_ports_full();
         t.storage.remember("cityloom-edits", &old.storage.recall("cityloom-edits@p1").expect("p1's edits"));
-        t.storage.remember("cityloom-area", &shared::area::Area::new("Testville", 1.0, 2.0).to_query());
+        t.storage.remember("cityloom-area", &cityloom_util_place_model::area::Area::new("Testville", 1.0, 2.0).to_query());
         *t.page.path.borrow_mut() = "/account.html".into();
         t
     }
@@ -2245,9 +2278,9 @@ mod tests {
 
     #[test]
     fn a_fork_the_browser_or_a_newer_list_refuses_says_which() {
-        use shared::ports::Storage;
+        use cityloom_util_ports_model::ports::Storage;
         use shell::ports::Unforked;
-        let t = shared::ports::test_ports_full();
+        let t = cityloom_util_ports_model::ports::test_ports_full();
         let copy = project::copies::keep(&t.ports.storage, "tok", "Shared", "area=45.5,-73.5&name=A", &[("cityloom-restrictions", "{}")]).unwrap();
         let shell = shell_ports_over(&t.ports, i18n_for(Locale::En));
         t.storage.refuse("cityloom-restrictions@p1");
@@ -2260,8 +2293,8 @@ mod tests {
     /// Each kind's source is the slice that keeps it: what it writes lands in that slice's document.
     #[test]
     fn each_kind_of_record_comes_from_the_slice_that_keeps_it() {
+        use cityloom_util_ports_model::ports::Storage;
         use serde_json::json;
-        use shared::ports::Storage;
         let area = "area=45.5000,-73.6000&name=Home";
         let ring = json!([[-73.6, 45.52], [-73.59, 45.52], [-73.59, 45.53]]);
         let sources = record_sources();
@@ -2281,12 +2314,12 @@ mod tests {
             (&sources.standards, "current", json!({"version": 1, "profile": "builtin"}), "cityloom-project-standards", r#"{"profile":"builtin","version":1}"#),
         ];
         for (source, key, body, kept_under, kept) in cases {
-            let t = shared::ports::test_ports_full();
+            let t = cityloom_util_ports_model::ports::test_ports_full();
             assert!(source.write(&t.ports.storage, key, &body), "{kept_under}");
             assert_eq!(t.storage.recall(kept_under).as_deref(), Some(kept), "{kept_under}");
             assert_eq!(t.storage.keys(), [kept_under], "{kept_under}");
         }
-        let t = shared::ports::test_ports_full();
+        let t = cityloom_util_ports_model::ports::test_ports_full();
         let project = json!({"name": "Plateau", "area": area, "created_at": "2027-01-15T08:00:00.000Z"});
         assert!(sources.projects.write(&t.ports.storage, "p1", &project));
         assert_eq!(t.storage.keys(), [project::store::PROJECTS_KEY]);
@@ -2296,7 +2329,7 @@ mod tests {
         let photo = sources.photos.photo("p-1", &json!({"alt": "A crossing", "mime": "image/jpeg", "data": "AQID"})).expect("a photo");
         assert_eq!((photo.id.as_str(), photo.alt.as_str(), photo.mime.as_str(), &photo.bytes[..]), ("p-1", "A crossing", "image/jpeg", &[1, 2, 3][..]));
         assert!(sources.photos.photo("p-1", &json!({"data": "AQID"})).is_none());
-        let t = shared::ports::test_ports_full();
+        let t = cityloom_util_ports_model::ports::test_ports_full();
         assert!(!sources.photos.named(&t.ports.storage, "p-1"), "no presentation names it");
         assert!(sources.presentation.write(&t.ports.storage, "current", &json!({"version": 1, "steps": [{"place": "w1", "photos": ["p-1"]}]})));
         assert!(sources.photos.named(&t.ports.storage, "p-1") && !sources.photos.named(&t.ports.storage, "p-2"));
@@ -2314,7 +2347,7 @@ mod tests {
 
     #[test]
     fn the_shell_s_export_does_nothing_on_a_page_in_no_project() {
-        let t = shared::ports::test_ports_full();
+        let t = cityloom_util_ports_model::ports::test_ports_full();
         shell_ports_over(&t.ports, i18n_for(Locale::En)).export.export();
         assert!(t.files.take_saved().is_empty());
     }

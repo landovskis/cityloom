@@ -3,7 +3,8 @@
 use serde::Serialize;
 
 use super::ZoneEnd;
-use super::{Change, Editor, Host, Said, SegView, Transition};
+use super::{Change, Editor, Host, SegView, Transition};
+use cityloom_util_text_model::said::Said;
 
 /// The stretch the 2.5D shows, in millimetres (a test pins it to `iso::STRETCH_MM`).
 pub const SHOWN_MM: i32 = 40_000;
@@ -176,7 +177,7 @@ mod tests {
     #[test]
     fn the_neighbours_pieces_follow_the_shown_time() {
         use super::super::{KINDS, Variant};
-        use crate::shared::catalogue::kind_index;
+        use cityloom_util_text_model::catalogue::kind_index;
         let mut e = two_zones(true);
         assert!(e.select_zone(1));
         {

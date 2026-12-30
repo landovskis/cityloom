@@ -10,9 +10,9 @@ use crate::junction::model::read_model::Check;
 use crate::junction::model::read_model::{CrossingView, JView};
 use crate::junction::vm::JunctionVm;
 use crate::junction::vm::watch::Watch;
-use crate::shared::i18n::{Args, I18n, Locale};
-use crate::shared::said::say;
-use crate::shared::units::Units;
+use cityloom_util_text_model::i18n::{Args, I18n, Locale};
+use cityloom_util_text_model::said::say;
+use cityloom_util_text_model::units::Units;
 
 /// How far it is to cross: the length, or the stages and their length, written in `locale`.
 fn crossing_text(c: &CrossingView, units: Units, locale: Locale) -> String {
@@ -120,8 +120,8 @@ pub fn ConflictNote(vm: Rc<JunctionVm>) -> impl IntoView {
 pub fn GoalGuide(vm: Rc<JunctionVm>) -> impl IntoView {
     let watch = Watch::new(vm);
     view! {
-        {move || crate::shared::goals_view::goal_picker(watch.goal(), &crate::shared::goals::Goal::ALL, &watch.i18n())}
-        {move || crate::shared::goals_view::goal_guidance(watch.goal().get(), crate::shared::goals::Place::Junction, &watch.i18n(), None)}
+        {move || cityloom_util_design::goals_view::goal_picker(watch.goal(), &cityloom_util_design_model::goal_terms::Goal::ALL, &watch.i18n())}
+        {move || cityloom_util_design::goals_view::goal_guidance(watch.goal().get(), cityloom_util_design_model::goal_terms::Place::Junction, &watch.i18n(), None)}
     }
 }
 
@@ -144,7 +144,7 @@ pub fn Checks(vm: Rc<JunctionVm>) -> impl IntoView {
                         <div>
                             <b>{watch.say(&k.label)}<span class="sr-only">{watch.tr(if k.ok { "jn-check-passes" } else { "jn-check-fails" })}</span>{marked.then(|| view! { <span class="goal-mark">{watch.tr("goal-check-mark")}</span> })}</b>
                             <span>{check_detail(k, &watch.i18n(), units)}</span>
-                            {crate::shared::sources_view::source_note_under(k.id, &k.profile_figures, &watch.say(&k.label), &watch.i18n(), units)}
+                            {cityloom_util_design::sources_view::source_note_under(k.id, &k.profile_figures, &watch.say(&k.label), &watch.i18n(), units)}
                         </div>
                     </li>
                 }
@@ -168,7 +168,7 @@ pub fn PassingChecks(vm: Rc<JunctionVm>) -> impl IntoView {
     move || {
         let (v, _) = watch.now();
         let passing = v.checks.iter().filter(|k| k.ok).count();
-        crate::shared::check_fold::passing_toggle(watch.passes(), passing, v.checks.len(), &watch.i18n())
+        cityloom_util_view::check_fold::passing_toggle(watch.passes(), passing, v.checks.len(), &watch.i18n())
     }
 }
 
@@ -179,7 +179,7 @@ pub fn AtlasSource(vm: Rc<JunctionVm>) -> impl IntoView {
     move || {
         let (_, units) = watch.now();
         let i18n = watch.i18n();
-        crate::shared::sources_view::source_note("atlas-junction", &watch.tr("src-atlas-junction-label"), &i18n, units)
+        cityloom_util_design::sources_view::source_note("atlas-junction", &watch.tr("src-atlas-junction-label"), &i18n, units)
     }
 }
 
@@ -222,8 +222,8 @@ pub fn Revisions(vm: Rc<JunctionVm>) -> impl IntoView {
 mod tests {
     use crate::junction::model::read_model::Check;
     use crate::junction::model::*;
-    use crate::shared::said::Said;
-    use crate::shared::units::Units;
+    use cityloom_util_text_model::said::Said;
+    use cityloom_util_text_model::units::Units;
 
     use super::*;
 
@@ -257,16 +257,16 @@ mod tests {
 
     #[test]
     fn a_crossing_check_names_its_length_in_the_units_shown() {
-        let en = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En);
+        let en = cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En);
         assert_eq!(check_detail(&check("crossing", 9_000), &en, Units::Metres), "Longest crossing in one go: 9.0 m");
         assert_eq!(check_detail(&check("crossing", 9_000), &en, Units::Feet), "Longest crossing in one go: 29.5 ft");
-        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
+        let fr = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
         assert_eq!(check_detail(&check("crossing", 9_000), &fr, Units::Metres), "Plus longue traversée d’un seul coup\u{a0}: 9,0\u{a0}m");
     }
 
     #[test]
     fn other_checks_and_a_crossing_check_without_a_length_say_only_their_detail() {
-        let en = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En);
+        let en = cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En);
         assert_eq!(check_detail(&check("turning-speed", 9_000), &en, Units::Metres), "Longest crossing in one go");
         assert_eq!(check_detail(&check("crossing", 0), &en, Units::Metres), "Longest crossing in one go");
     }

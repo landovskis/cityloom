@@ -8,7 +8,7 @@ use leptos::prelude::*;
 
 use crate::map::model::corridor::Op;
 use crate::map::vm::{MapVm, Stage};
-use crate::shared::bind::Bound;
+use cityloom_util_view::bind::Bound;
 
 type Vm = Bound<MapVm>;
 

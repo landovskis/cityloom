@@ -7,9 +7,9 @@ use std::rc::Rc;
 use serde_json::{Map, Value};
 
 use crate::presentation::model::{Presentation, Refused};
-use crate::shared::i18n::Locale;
-use crate::shared::ports::Storage;
 use crate::sync::model::{Kind, mark};
+use cityloom_util_ports_model::ports::Storage;
+use cityloom_util_text_model::i18n::Locale;
 
 /// The shape of the document. Raised when the shape changes.
 pub const VERSION: u32 = 1;

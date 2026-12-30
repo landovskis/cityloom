@@ -54,9 +54,9 @@ impl Layout {
     /// Ask the streets map for the layout, then check priority signs against the arms the editor can draw.
     pub fn from_network(network: &Network, name: &str) -> Layout {
         let mut layout = Layout(map::Layout::from_network(network, name, junction_at));
-        for map::Priority { node, stops } in std::mem::take(&mut layout.0.priorities) {
+        for map::Priority { node, stops } in std::mem::take(&mut layout.priorities) {
             if layout.side_streets_stop(node, &stops) {
-                layout.0.nodes[node].control = PRIORITY;
+                layout.nodes[node].control = PRIORITY;
             }
         }
         layout
@@ -73,10 +73,10 @@ mod tests {
     use super::*;
     use crate::junction::model::CONTROLS;
     use crate::junction::model::{SIGNAL, UNCONTROLLED};
-    use crate::shared::catalogue::{KINDS, REGIONS, Side, StreetClass};
-    use crate::shared::said::{Arg, Said};
-    use crate::shared::testing::en;
     use crate::street::model::{Segment, Speed, Street, StreetExt};
+    use cityloom_util_text_model::catalogue::{KINDS, REGIONS, Side, StreetClass};
+    use cityloom_util_text_model::said::{Arg, Said};
+    use cityloom_util_text_model::word_testing::en;
 
     fn lane(kind: LaneKind, way: Direction, width_m: f64) -> Lane {
         Lane { tracks: Vec::new(), ways: Vec::new(), kind, direction: way, width_m, buffer_type: None, windows: vec![], shape: vec![] }
@@ -190,7 +190,7 @@ mod tests {
         let p = pieces(&left);
         assert_eq!(p[0].direction, Some(0));
         let street = Street::imported(StreetClass::Local, Side::Right, &p);
-        assert_eq!(street.segments[0].curb, Some(crate::shared::catalogue::DEFAULT_CURB));
+        assert_eq!(street.segments[0].curb, Some(cityloom_util_text_model::catalogue::DEFAULT_CURB));
     }
 
     #[test]
@@ -244,7 +244,7 @@ mod tests {
 
     #[test]
     fn a_street_and_a_junction_carry_the_osm_ways_and_nodes_they_were_made_from_with_their_versions() {
-        use crate::shared::provenance::OsmRef;
+        use cityloom_util_place_model::provenance::OsmRef;
         let mut net = crossing();
         net.roads[1].provenance = Provenance::of_ways([WayRef::with_version(200, 12)]);
         net.junctions[0].provenance = Provenance::of_nodes([NodeRef::with_version(10, 4)]);
@@ -536,7 +536,7 @@ mod tests {
         assert_eq!(en(&layout.node_name(gate)), format!("End of {street}"));
         assert_eq!(en(&layout.end_name(gate)), format!("the end of {street}"));
         // the title is not kept: renaming a street changes it
-        for e in &mut layout.0.edges {
+        for e in &mut layout.edges {
             if e.name.as_deref() == Some("Side Road") {
                 e.name = Some("Renamed Road".into());
             }
@@ -754,7 +754,7 @@ mod tests {
 
     #[test]
     fn a_painted_bike_lane_is_imported_without_a_curb_and_a_track_with_one() {
-        use crate::shared::catalogue::DEFAULT_CURB;
+        use cityloom_util_text_model::catalogue::DEFAULT_CURB;
         for (track, curb) in [(false, None), (true, Some(DEFAULT_CURB))] {
             let mut net = zoned_road(80.0);
             net.roads[0].zones.truncate(1);
@@ -769,7 +769,7 @@ mod tests {
 
     #[test]
     fn each_zone_says_whether_its_bike_lane_has_a_curb() {
-        use crate::shared::catalogue::DEFAULT_CURB;
+        use cityloom_util_text_model::catalogue::DEFAULT_CURB;
         let mut net = zoned_road(80.0);
         net.roads[0].zones[0].lanes = beside_a_bike_lane(true);
         net.roads[0].zones[1].lanes = beside_a_bike_lane(false);
@@ -784,8 +784,8 @@ mod tests {
         net.roads[0].zones.truncate(1);
         let street = Layout::from_network(&net, "x").edges[0].section.clone();
         let mut editor = crate::street::model::Editor::from_street(&street, &street, 0);
-        editor.add(crate::shared::catalogue::kind_index("bike").unwrap(), 2);
-        assert_eq!(curbs(&editor.snapshot().segments).0, [Some(crate::shared::catalogue::DEFAULT_CURB)]);
+        editor.add(cityloom_util_text_model::catalogue::kind_index("bike").unwrap(), 2);
+        assert_eq!(curbs(&editor.snapshot().segments).0, [Some(cityloom_util_text_model::catalogue::DEFAULT_CURB)]);
     }
 
     #[test]
@@ -852,8 +852,8 @@ mod tests {
     #[test]
     fn an_unchanged_zoned_street_is_not_saved() {
         use crate::city::store::CityStore;
-        use crate::shared::area::Area;
-        use crate::shared::ports::test_ports;
+        use cityloom_util_place_model::area::Area;
+        use cityloom_util_ports_model::ports::test_ports;
         let (ports, ..) = test_ports();
         let store = CityStore::for_area(ports.storage, Area::new("Testville", 1.0, 2.0));
         assert!(store.keep_network(&zoned_road(80.0)));

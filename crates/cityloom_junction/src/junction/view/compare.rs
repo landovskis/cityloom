@@ -7,8 +7,8 @@ use leptos::prelude::*;
 use super::eye::EyeLevel;
 use crate::junction::draw::iso::{IsoSvg, iso_label, iso_pair};
 use crate::junction::vm::compare::JunctionCompareVm;
-use crate::shared::compare::CompareHost;
-use crate::shared::compare_view::{CompareFrame, columns_changed};
+use cityloom_util_design::compare::CompareHost;
+use cityloom_util_design::compare_view::{CompareFrame, columns_changed};
 
 /// The width both drawings are laid out for; the page's styles scale them to the column (`width: 100%`).
 const DRAWN_WIDTH: f64 = 560.0;

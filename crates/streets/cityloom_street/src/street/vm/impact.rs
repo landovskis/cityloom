@@ -10,11 +10,11 @@
 //! single step of the history, so it is a single `Impact`. Undo and Redo are the same comparison made across the
 //! step they moved over, so the summary of an undo is the reverse of the summary of the edit.
 
-use crate::shared::catalogue::{Mode, StreetClass, mode_key};
-use crate::shared::said::{Arg, Said};
 use crate::street::model::View;
 use crate::street::vm::areas::AreaCheck;
 use crate::street::vm::text::check_label;
+use cityloom_util_text_model::catalogue::{Mode, StreetClass, mode_key};
+use cityloom_util_text_model::said::{Arg, Said};
 
 /// One check as the Checks tab lists it: whether it passes, and what it is called.
 #[derive(Clone, Debug, PartialEq)]
@@ -192,10 +192,10 @@ fn headline(cause: Cause, before: &Input, after: &Input) -> Said {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::{Side, kind_index};
-    use crate::shared::testing::{en, fr};
     use crate::street::model::StreetExt;
     use crate::street::model::{Editor, Street, ZoneEnd, ZoneFrame, zoned};
+    use cityloom_util_text_model::catalogue::{Side, kind_index};
+    use cityloom_util_text_model::word_testing::{en, fr};
 
     fn input(e: &Editor) -> Input {
         Input::of(&e.view(), &[])
@@ -256,9 +256,9 @@ mod tests {
         let uid = first(&e);
         let i = change(&mut e, |e| e.set_width(uid, 3_000));
         assert_eq!(fr(&i.uses[0].said()), "Marche\u{a0}: 6,6\u{a0}m \u{2192} 6,3\u{a0}m (0,3\u{a0}m de moins)");
-        let feet = crate::shared::said::say_now(
-            &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En),
-            crate::shared::units::Units::Feet,
+        let feet = cityloom_util_text_model::said::say_now(
+            &cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+            cityloom_util_text_model::units::Units::Feet,
             &i.uses[0].said(),
         );
         assert!(feet.contains("ft"), "{feet}");

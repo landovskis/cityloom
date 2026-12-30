@@ -10,9 +10,9 @@ use serde_json::Value;
 
 use crate::junction::model::THROUGH;
 use crate::junction::model::read_model::{ArmView, JView, PhaseView};
-use crate::shared::catalogue::KINDS;
-use crate::shared::iso::format::f1;
-use crate::shared::symbols;
+use cityloom_util_draw_model::iso::format::f1;
+use cityloom_util_draw_model::symbols;
+use cityloom_util_text_model::catalogue::KINDS;
 
 type P = (f64, f64);
 
@@ -160,8 +160,8 @@ fn draw(v: &JView, phase: &PhaseView, bike_symbol: &str) -> String {
 mod tests {
     use super::*;
     use crate::junction::model::{Junction, junction_of};
-    use crate::shared::catalogue::{REGIONS, Side};
-    use crate::shared::testing::count;
+    use cityloom_util_text_model::catalogue::{REGIONS, Side};
+    use cityloom_util_text_model::word_testing::count;
 
     fn draw(j: &Junction, phase: usize) -> (String, usize) {
         let v = j.view();

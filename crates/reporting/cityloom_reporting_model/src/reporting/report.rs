@@ -10,13 +10,13 @@ use crate::city::model::{City, CityView, street_note};
 use crate::map::model::network::Severity;
 use crate::map::model::report_input::ReportInput;
 use crate::reporting::review as report_review;
-use crate::shared::catalogue::{Mode, class_key, mode_key};
-use crate::shared::claims::{Choice, Claim, listed, shown, with_meets};
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::place_facts::{Feed, feeds};
-use crate::shared::said::say_now;
-use crate::shared::sources::Note;
-use crate::shared::units::Units;
+use cityloom_util_design_model::claims::{Choice, Claim, listed, shown, with_meets};
+use cityloom_util_design_model::place_facts::{Feed, feeds};
+use cityloom_util_design_model::sources::Note;
+use cityloom_util_text_model::catalogue::{Mode, class_key, mode_key};
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::say_now;
+use cityloom_util_text_model::units::Units;
 
 /// What the report says about the city, counted by the view-model from the city view and the cached checks.
 #[derive(Clone, Debug, Default)]
@@ -211,11 +211,12 @@ fn rule_group(name: String, n: Note, i18n: &I18n) -> Vec<Block> {
 /// reads one says the profile set it, as its note on the page does.
 fn sources(i18n: &I18n, profile_figures: &[&'static str], feeds: &Feeds) -> Vec<Vec<Block>> {
     let say = |key: &str| i18n.tr_now(key, &Args::new());
-    let units = crate::shared::units::Units::Metres;
-    let groups = crate::shared::sources::cited()
+    let units = cityloom_util_text_model::units::Units::Metres;
+    let groups = cityloom_util_design_model::sources::cited()
         .map(|(rule, label)| {
-            let overridden: Vec<&'static str> = crate::shared::sources::figures_of(rule).iter().copied().filter(|id| profile_figures.contains(id)).collect();
-            let n = crate::shared::sources::note_now(rule, &overridden, i18n, units);
+            let overridden: Vec<&'static str> =
+                cityloom_util_design_model::sources::figures_of(rule).iter().copied().filter(|id| profile_figures.contains(id)).collect();
+            let n = cityloom_util_design_model::sources::note_now(rule, &overridden, i18n, units);
             rule_group(say(label), n, i18n)
         })
         .chain((!feeds.is_empty()).then(|| feed_group(i18n, feeds)))
@@ -390,14 +391,14 @@ fn street_page(of: &Places, uid: u32, zones: usize, name: String, used: &mut Fee
         head: vec![tr("report-place-col-mode", &Args::new()), tr("report-place-before", &Args::new()), tr("report-place-after", &Args::new())],
         rows: Mode::ALL.iter().map(|&m| vec![tr(mode_key(m), &Args::new()), share(&before.outcomes.share, m), share(&after.outcomes.share, m)]).collect(),
     });
-    fn read(c: &crate::street::model::Check) -> (&str, bool, &crate::shared::said::Said, &crate::shared::said::Said) {
+    fn read(c: &crate::street::model::Check) -> (&str, bool, &cityloom_util_text_model::said::Said, &cityloom_util_text_model::said::Said) {
         (c.id, c.ok, &c.label, &c.detail)
     }
     page.extend(checks_block(&pair_checks(&before.checks, &after.checks, read), i18n, units));
     page
 }
 
-fn junction_page(of: &Places, uid: u32, name: &str, failing: &[crate::shared::said::Said], used: &mut Feeds) -> Vec<Block> {
+fn junction_page(of: &Places, uid: u32, name: &str, failing: &[cityloom_util_text_model::said::Said], used: &mut Feeds) -> Vec<Block> {
     let Places { city, region, i18n, units } = *of;
     let tr = |key: &str, args: &Args| i18n.tr_now(key, args);
     let mut page = vec![Block::Heading { level: 2, text: name.to_string() }];
@@ -425,7 +426,7 @@ fn junction_page(of: &Places, uid: u32, name: &str, failing: &[crate::shared::sa
         captioned("report-place-after", crate::junction::draw::figure::alt(&after, i18n), figure_after, i18n),
     ];
     page.push(Block::Figures { items: items.to_vec() });
-    fn read(c: &crate::junction::model::read_model::Check) -> (&str, bool, &crate::shared::said::Said, &crate::shared::said::Said) {
+    fn read(c: &crate::junction::model::read_model::Check) -> (&str, bool, &cityloom_util_text_model::said::Said, &cityloom_util_text_model::said::Said) {
         (c.id, c.ok, &c.label, &c.detail)
     }
     page.extend(checks_block(&pair_checks(&before.checks, &after.checks, read), i18n, units));
@@ -477,8 +478,8 @@ pub struct CheckPair<'a> {
     pub id: &'a str,
     pub before: Option<bool>,
     pub after: Option<bool>,
-    pub label: &'a crate::shared::said::Said,
-    pub detail: &'a crate::shared::said::Said,
+    pub label: &'a cityloom_util_text_model::said::Said,
+    pub detail: &'a cityloom_util_text_model::said::Said,
 }
 
 /// Pairs the checks of the imported state with those of the current one by id: the current ones first, then those only the
@@ -486,7 +487,7 @@ pub struct CheckPair<'a> {
 pub fn pair_checks<'a, T>(
     before: &'a [T],
     after: &'a [T],
-    read: impl Fn(&'a T) -> (&'a str, bool, &'a crate::shared::said::Said, &'a crate::shared::said::Said),
+    read: impl Fn(&'a T) -> (&'a str, bool, &'a cityloom_util_text_model::said::Said, &'a cityloom_util_text_model::said::Said),
 ) -> Vec<CheckPair<'a>> {
     let mut pairs: Vec<CheckPair> = after
         .iter()
@@ -574,7 +575,7 @@ pub fn slug(name: &str) -> String {
     for c in name.chars().flat_map(char::to_lowercase) {
         if c.is_ascii_alphanumeric() {
             out.push(c);
-        } else if let Some(base) = crate::shared::search::unaccent(c) {
+        } else if let Some(base) = cityloom_util_text_model::search::unaccent(c) {
             out.push(base);
         } else if !out.ends_with('-') && !out.is_empty() {
             out.push('-');
@@ -589,21 +590,21 @@ pub fn slug(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::i18n::Locale;
-    use crate::shared::sources::{Confidence, NoteSource};
+    use cityloom_util_design_model::sources::{Confidence, NoteSource};
+    use cityloom_util_text_model::i18n::Locale;
 
     #[test]
     fn a_claim_that_meets_gives_its_section_and_date() {
-        use crate::shared::claims::{ClaimKey, ClaimKind, meets_in};
-        use crate::shared::said::Said;
-        use crate::shared::sources::{Day, FIGURES, Figure, Place, Value, Verification, figures_of};
+        use cityloom_util_design_model::claims::{ClaimKey, ClaimKind, meets_in};
+        use cityloom_util_design_model::sources::{Day, FIGURES, Figure, Place, Value, Verification, figures_of};
+        use cityloom_util_text_model::said::Said;
         let ids = figures_of("crossing");
         let checked =
             Verification { source: "mtq-t1-c8", place: Place::Section("8.10.2"), value: Value::Length(2_000), checked: Day { year: 2026, month: 12, day: 1 } };
         let figures: Vec<Figure> = FIGURES.iter().map(|f| Figure { verified: ids.contains(&f.id).then_some(checked), ..*f }).collect();
-        let said = Said::new("claim-text").with("text", crate::shared::said::Arg::Text("Crossing: 11.4 m before, 9.0 m after.".into()));
+        let said = Said::new("claim-text").with("text", cityloom_util_text_model::said::Arg::Text("Crossing: 11.4 m before, 9.0 m after.".into()));
         let mut claim = Claim { key: ClaimKey::of(ClaimKind::Crossing), said, rules: vec!["crossing"], meets: None, source: None, feeds: Vec::new() };
-        let en = crate::shared::testing::i18n_for(Locale::En);
+        let en = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
         assert_eq!(claim_item(&claim, "", &en, Units::Metres), "Crossing: 11.4 m before, 9.0 m after.");
         assert_eq!(claim_item(&claim, "  Shorter  ", &en, Units::Metres), "Crossing: 11.4 m before, 9.0 m after. — Shorter");
         assert_eq!(claim_item(&claim, "   ", &en, Units::Metres), "Crossing: 11.4 m before, 9.0 m after.", "blank words add nothing");
@@ -612,7 +613,7 @@ mod tests {
         assert!(item.starts_with("Crossing: 11.4 m before, 9.0 m after. Meets "), "{item}");
         assert!(item.contains("§ 8.10.2") && item.contains("2026"), "the section and the day it was checked: {item}");
         assert!(item.ends_with(") — Shorter"), "the figures in brackets, then the advocate's words: {item}");
-        let fr = claim_item(&claim, "Plus court", &crate::shared::testing::i18n_for(Locale::FrCa), Units::Metres);
+        let fr = claim_item(&claim, "Plus court", &cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa), Units::Metres);
         assert!(fr.contains("Conforme à\u{a0}:") && fr.contains("§ 8.10.2"), "{fr}");
         assert!(fr.ends_with(") — Plus court"), "{fr}");
     }
@@ -627,10 +628,10 @@ mod tests {
 
     #[test]
     fn the_time_is_written_in_utc() {
-        assert_eq!(utc(0, &crate::shared::testing::i18n_for(Locale::En)), "1970-01-01 00:00");
-        assert_eq!(utc(1_793_966_400_000, &crate::shared::testing::i18n_for(Locale::En)), "2026-11-06 12:00");
-        assert_eq!(utc(951_782_400_000 + 86_399_000, &crate::shared::testing::i18n_for(Locale::En)), "2000-02-29 23:59");
-        assert_eq!(utc(1_793_966_400_000, &crate::shared::testing::i18n_for(Locale::FrCa)), "2026-11-06 12\u{a0}h\u{a0}00");
+        assert_eq!(utc(0, &cityloom_util_text_model::word_testing::i18n_for(Locale::En)), "1970-01-01 00:00");
+        assert_eq!(utc(1_793_966_400_000, &cityloom_util_text_model::word_testing::i18n_for(Locale::En)), "2026-11-06 12:00");
+        assert_eq!(utc(951_782_400_000 + 86_399_000, &cityloom_util_text_model::word_testing::i18n_for(Locale::En)), "2000-02-29 23:59");
+        assert_eq!(utc(1_793_966_400_000, &cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa)), "2026-11-06 12\u{a0}h\u{a0}00");
     }
 
     #[test]
@@ -668,7 +669,7 @@ mod tests {
     #[test]
     fn the_real_sources_pages_fit_their_budget_in_both_languages_and_name_every_cited_rule() {
         for locale in [Locale::En, Locale::FrCa] {
-            let i18n = crate::shared::testing::i18n_for(locale);
+            let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
             let pages = sources(&i18n, &[], &Default::default());
             for page in &pages {
                 assert!(page.iter().map(lines_of).sum::<usize>() <= PAGE_LINES, "a Sources page is over the budget in {locale:?}: {page:?}");
@@ -676,13 +677,13 @@ mod tests {
             let headings: Vec<_> =
                 pages.iter().flatten().filter_map(|b| if let Block::Heading { level: 3, text } = b { Some(text.clone()) } else { None }).collect();
             let distinct: std::collections::BTreeSet<_> = headings.iter().collect();
-            assert_eq!(distinct.len(), crate::shared::sources::cited().count(), "a cited rule has no heading, or two share one");
+            assert_eq!(distinct.len(), cityloom_util_design_model::sources::cited().count(), "a cited rule has no heading, or two share one");
         }
     }
 
     #[test]
     fn the_cover_names_the_standard_and_a_rule_whose_figure_the_profile_sets_says_so() {
-        let i18n = crate::shared::testing::i18n_for(Locale::En);
+        let i18n = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
         let text = |pages: &[Vec<Block>]| format!("{pages:?}");
         let facts = Facts { places: 1, standard: "The checks use the standard \"Plateau\".".into(), ..Default::default() };
         let plain = build(&facts, "1.0.0", 0, &i18n).pages;
@@ -707,7 +708,7 @@ mod tests {
 
     #[test]
     fn a_rule_of_the_sources_pages_lists_its_checked_figures_after_its_status() {
-        let i18n = crate::shared::testing::i18n_for(Locale::En);
+        let i18n = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
         let note = Note {
             confidence: Confidence::Verified,
             summary: "Source: verified".into(),
@@ -726,7 +727,7 @@ mod tests {
         for (locale, denials) in
             [(Locale::En, ["not been checked", "not yet checked"]), (Locale::FrCa, ["n’ont pas été vérifiés", "n’ont pas encore été vérifiés"])]
         {
-            let i18n = crate::shared::testing::i18n_for(locale);
+            let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
             for key in ["report-sources-intro", "src-applies-transition"] {
                 let words = i18n.tr_now(key, &Args::new());
                 assert!(denials.iter().all(|d| !words.contains(d)), "{key}: {words}");
@@ -775,7 +776,7 @@ mod licence_tests {
     #[test]
     fn a_licence_nothing_here_words_is_printed_as_it_is_written() {
         let mut feed = feeds().remove(0);
-        let i18n = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa);
+        let i18n = cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::FrCa);
         for name in ["CC0 1.0", "CC BY 4.0, share alike"] {
             feed.licence = name.to_string();
             assert_eq!(licence_words(&feed, &i18n), name);
@@ -784,7 +785,7 @@ mod licence_tests {
 
     #[test]
     fn a_french_report_words_every_listed_licence_that_is_not_a_name() {
-        let i18n = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa);
+        let i18n = cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::FrCa);
         for feed in feeds() {
             let printed = licence_words(&feed, &i18n);
             assert!(printed != feed.licence || ["CC BY 4.0", "ODbL 1.0"].contains(&printed.as_str()), "{}: {printed}", feed.id);

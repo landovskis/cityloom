@@ -90,7 +90,7 @@ pub fn counterpart(a: &[Segment], b: &[Segment]) -> Vec<Option<usize>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::kind_index;
+    use cityloom_util_text_model::catalogue::kind_index;
 
     fn seg(uid: u32, id: &str, w: i32) -> Segment {
         Segment::new(uid, kind_index(id).unwrap(), w)

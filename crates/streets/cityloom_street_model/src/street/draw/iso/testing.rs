@@ -2,14 +2,14 @@
 
 use std::rc::Rc;
 
-use crate::shared::catalogue::{DIRECTIONS, kind_index};
-use crate::shared::i18n::{I18n, Locale};
 use crate::street::model::{Editor, View, ZoneEnd, two_zones};
+use cityloom_util_text_model::catalogue::{DIRECTIONS, kind_index};
+use cityloom_util_text_model::i18n::{I18n, Locale};
 
 use super::iso_svg;
 
 pub fn en() -> Rc<I18n> {
-    crate::shared::testing::i18n_for(Locale::En)
+    cityloom_util_text_model::word_testing::i18n_for(Locale::En)
 }
 
 /// The drawing without its press targets, the invisible layer that ends the markup (#139): the pins and comparisons

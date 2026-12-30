@@ -6,11 +6,11 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::shared::i18n::Args;
 #[cfg(any(target_arch = "wasm32", test))]
 use crate::street::vm::level::Level;
 use crate::street::vm::watch::SheetWatch;
 use crate::street::vm::{Crumb, StreetVm};
+use cityloom_util_text_model::i18n::Args;
 
 /// The id of the step of the path that is the level shown, which takes the focus when a step is pressed.
 pub const CURRENT_ID: &str = "panel-path-current";
@@ -66,7 +66,7 @@ pub fn PanelPath(vm: Rc<StreetVm>) -> impl IntoView {
 }
 
 /// Moves the focus to the step that is the level shown, once the path is drawn again: from there Tab enters the level.
-/// Not if the person has moved the focus on to another control before that frame (`shared::focus::after_press`).
+/// Not if the person has moved the focus on to another control before that frame (`cityloom_util_view::focus::after_press`).
 fn focus_current() {
-    crate::shared::focus::after_press(CURRENT_ID);
+    cityloom_util_view::focus::after_press(CURRENT_ID);
 }

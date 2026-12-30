@@ -5,12 +5,6 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::shared::catalogue::KINDS;
-use crate::shared::ends::EndView;
-use crate::shared::i18n::{Args, Locale};
-use crate::shared::live;
-use crate::shared::testing::{button_tag, count, html};
-use crate::shared::units::{Units, group_thousands};
 use crate::street::model::Editor;
 use crate::street::model::StreetExt;
 use crate::street::view::{self, add_menu, inspector, notes, page, transform};
@@ -19,10 +13,23 @@ use crate::street::vm::areas::NoAreas;
 use crate::street::vm::keys::Action as StreetAction;
 use crate::street::vm::transform::{Choice, DialogState, Group, Outcome};
 use crate::street::vm::watch::SheetWatch;
+use cityloom_util_browser::live;
+use cityloom_util_place_model::ends::EndView;
+use cityloom_util_text_model::catalogue::KINDS;
+use cityloom_util_text_model::i18n::{Args, Locale};
+use cityloom_util_text_model::units::{Units, group_thousands};
+use cityloom_util_text_model::word_testing::{button_tag, count};
+use cityloom_util_view::testing::html;
 // ---- what the keys do on the street ---------------------------------------------------
 
 fn street_watch() -> (Rc<StreetVm>, SheetWatch) {
-    let s = StreetVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(Locale::En), Editor::new(0), None, Rc::new(NoAreas));
+    let s = StreetVm::new(
+        cityloom_util_browser::platform::browser_ports(),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+        Editor::new(0),
+        None,
+        Rc::new(NoAreas),
+    );
     let w = SheetWatch::new(s.clone());
     live::take_said();
     (s, w)
@@ -135,7 +142,13 @@ fn the_piece_pane_says_where_the_piece_is_counted_from_and_where_its_width_sits_
 }
 
 fn street_shared(sample: usize) -> Rc<StreetVm> {
-    StreetVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(Locale::En), Editor::new(sample), None, Rc::new(NoAreas))
+    StreetVm::new(
+        cityloom_util_browser::platform::browser_ports(),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+        Editor::new(sample),
+        None,
+        Rc::new(NoAreas),
+    )
 }
 
 fn street_html<V: IntoView + 'static>(f: impl FnOnce() -> V) -> String {
@@ -143,7 +156,7 @@ fn street_html<V: IntoView + 'static>(f: impl FnOnce() -> V) -> String {
 }
 
 fn street_ends() -> Vec<EndView> {
-    use crate::shared::said::{Arg, Said};
+    use cityloom_util_text_model::said::{Arg, Said};
     vec![
         EndView { name: Said::new("city-the-edge-of-the-map"), title: Said::new("city-the-edge-of-the-map"), junction: false, uid: 0, heading: None },
         EndView {
@@ -157,8 +170,8 @@ fn street_ends() -> Vec<EndView> {
 }
 
 fn street_in(locale: Locale) -> Rc<StreetVm> {
-    let (ports, _, _) = crate::shared::ports::test_ports();
-    StreetVm::new(ports, crate::shared::testing::i18n_for(locale), Editor::new(0), None, Rc::new(NoAreas))
+    let (ports, _, _) = cityloom_util_ports_model::ports::test_ports();
+    StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(locale), Editor::new(0), None, Rc::new(NoAreas))
 }
 
 #[test]
@@ -239,12 +252,12 @@ fn the_street_heading_names_the_street_and_no_more() {
 
 #[test]
 fn a_street_without_a_name_is_headed_by_its_class_in_the_language_of_the_page() {
-    use crate::shared::catalogue::Side;
     use crate::street::model::Street;
+    use cityloom_util_text_model::catalogue::Side;
     let unnamed = Street { name: None, ..Street::sample(0, Side::Right) };
     let s = StreetVm::new(
-        crate::shared::platform::browser_ports(),
-        crate::shared::testing::i18n_for(Locale::En),
+        cityloom_util_browser::platform::browser_ports(),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
         Editor::from_street(&unnamed, &unnamed, 0),
         None,
         Rc::new(NoAreas),
@@ -271,8 +284,14 @@ fn a_city_street_s_heading_links_to_the_junctions_it_runs_between() {
 
 #[test]
 fn in_a_project_the_heading_s_links_open_the_places_of_that_project() {
-    let (ports, ..) = crate::shared::ports::test_ports();
-    let s = StreetVm::new(crate::shared::scoped::in_project(ports, "p1"), crate::shared::testing::i18n_for(Locale::En), Editor::new(1), None, Rc::new(NoAreas));
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
+    let s = StreetVm::new(
+        cityloom_util_ports_model::scoped::in_project(ports, "p1"),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+        Editor::new(1),
+        None,
+        Rc::new(NoAreas),
+    );
     let h = street_html(|| view! { <page::StreetHeader vm=s.clone() ends=Some(street_ends()) neighbours=Some([Some(7), Some(3)])/> });
     assert!(h.contains("href=\"intersection.html?junction=2&amp;project=p1\""), "{h}");
     assert!(h.contains("href=\"street.html?street=7&amp;project=p1\"") && h.contains("href=\"street.html?street=3&amp;project=p1\""), "{h}");
@@ -356,10 +375,16 @@ fn the_street_s_history_buttons_are_off_until_there_is_something_to_undo() {
 
 /// A street of project `p1` on a page that shows the project read-only.
 fn read_only_street() -> Rc<StreetVm> {
-    use crate::shared::ports::Storage;
-    let (ports, ..) = crate::shared::ports::test_ports();
-    let storage: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
-    StreetVm::new(crate::shared::ports::Ports { storage, ..ports }, crate::shared::testing::i18n_for(Locale::En), Editor::new(0), None, Rc::new(NoAreas))
+    use cityloom_util_ports_model::ports::Storage;
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
+    let storage: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
+    StreetVm::new(
+        cityloom_util_ports_model::ports::Ports { storage, ..ports },
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+        Editor::new(0),
+        None,
+        Rc::new(NoAreas),
+    )
 }
 
 #[test]
@@ -384,7 +409,7 @@ fn a_street_shown_read_only_offers_its_piece_s_details_disabled_and_its_pieces_t
     let u = segment(&s, 1);
     s.select(Some(u));
     let read_only = s.read_only();
-    let h = html(|| crate::shared::locked::locked(read_only, view! { <inspector::StreetInspector vm=s.clone()/> }));
+    let h = html(|| cityloom_util_view::locked::locked(read_only, view! { <inspector::StreetInspector vm=s.clone()/> }));
     assert!(h.starts_with(r#"<fieldset disabled class="read-only-controls""#), "{h}");
     assert!(h.contains("piece-remove"), "the details are still shown: {h}");
     let h = street_html(|| view! { <view::piece_list::PieceList vm=s.clone()/> });
@@ -528,7 +553,7 @@ fn the_add_menu_follows_the_language_and_the_street() {
         let greyed = Memo::new(move |_| w.add_entries(Topic::Transit).iter().filter(|e| e.unavailable.is_some()).count());
         let found = Memo::new(move |_| w.add_search("avancée").len());
         assert_eq!((greyed.get(), found.get()), (3, 0));
-        let parking = crate::shared::catalogue::kind_index("parking").unwrap();
+        let parking = cityloom_util_text_model::catalogue::kind_index("parking").unwrap();
         assert!(s.edit(|e| e.add(parking, 2) != 0));
         assert_eq!(greyed.get(), 0, "a curbside lane makes room for stops");
         s.i18n().set(Locale::FrCa);
@@ -559,7 +584,7 @@ fn the_add_menu_offers_every_kind_of_green_greyed_where_green_cannot_go() {
     let panel = add_panel(&h);
     assert_eq!(count(panel, "aria-disabled=\"true\""), 4, "{panel}");
     assert_eq!(count(panel, "aria-describedby=\"add-reason-green\""), 4, "{panel}");
-    let reason = crate::shared::testing::en(&crate::shared::said::Said::new("green-refused-no-anchor"));
+    let reason = cityloom_util_text_model::word_testing::en(&cityloom_util_text_model::said::Said::new("green-refused-no-anchor"));
     let at = panel.find("id=\"add-reason-green\"").unwrap_or_else(|| panic!("{panel}"));
     assert!(panel[at..].contains(&format!(">{reason}</p>")) && at > panel.find("<b>Bioswale</b>").unwrap(), "{reason}: {panel}");
     let s = add_menu_on(&planted, "planting", Locale::FrCa);
@@ -640,7 +665,7 @@ fn the_add_menu_s_search_of_items_the_street_can_take_greys_none() {
     for (id, data) in [("bike", "kind-bike"), ("bikerack", "kind-bikerack"), ("bikeshare", "kind-bikeshare")] {
         let button = &h[h.find(&format!("data-item=\"{data}\"")).unwrap_or_else(|| panic!("{data}: {h}"))..];
         let button = &button[..button.find("</button>").unwrap()];
-        let drawn = format!("<span class=\"add-icon\">{}</span>", crate::shared::symbols::icon(id));
+        let drawn = format!("<span class=\"add-icon\">{}</span>", cityloom_util_draw_model::symbols::icon(id));
         assert!(button.contains(&drawn), "{data} holds its own icon: {button}");
     }
     assert_eq!(count(&h, ">Cycling</span>"), 3, "{h}");
@@ -716,7 +741,7 @@ fn the_space_table_has_a_buffer_row_only_on_a_street_that_has_a_buffer() {
     let none = street_html(|| view! { <notes::Space vm=s.clone()/> });
     assert!(!none.contains("mc-neutral") && !none.contains("Buffer"));
     s.edit(|e| {
-        e.add(crate::shared::catalogue::kind_index("buffer").unwrap(), 3);
+        e.add(cityloom_util_text_model::catalogue::kind_index("buffer").unwrap(), 3);
         true
     });
     let h = street_html(|| view! { <notes::Space vm=s.clone()/> });
@@ -747,7 +772,7 @@ fn the_width_bars_draw_today_and_after_a_change_the_design_with_a_legend_of_the_
     assert_eq!(count(&h, r#"class="space-bar""#), 2, "{h}");
     assert!(h.find(">Today<").unwrap() < h.find(">Your design<").unwrap(), "{h}");
     assert!(h.contains(r#"<span class="up">+0.1</span>"#), "the change beside the use's width: {h}");
-    let walking = s.view().outcomes.share.iter().find(|u| u.mode == crate::shared::catalogue::Mode::Foot).unwrap().mm;
+    let walking = s.view().outcomes.share.iter().find(|u| u.mode == cityloom_util_text_model::catalogue::Mode::Foot).unwrap().mm;
     assert!(h.contains(&format!("<b>{}</b>", Units::Metres.length_fine_in(walking, Locale::En))), "each width with its unit: {h}");
 }
 
@@ -1035,16 +1060,16 @@ fn a_sidewalk_shows_its_curb_with_the_rest_and_a_planting_strip_has_no_direction
 
 #[test]
 fn the_days_of_a_window_are_said_in_its_row_and_a_window_of_every_day_says_none() {
-    use crate::shared::catalogue::{Side, StreetClass, kind_index};
     use crate::street::model::{Piece, Street, Window};
+    use cityloom_util_text_model::catalogue::{Side, StreetClass, kind_index};
     let kind = |id| kind_index(id).unwrap();
     let rows = |days: Option<&str>| {
         let window = Window { kind: kind("bus"), from_min: 360, to_min: 600, days: days.map(str::to_string) };
         let street =
             Street::imported(StreetClass::Local, Side::Right, &[Piece { kind: kind("parking"), width_mm: 3000, direction: Some(0), variants: vec![window] }]);
         let s = StreetVm::new(
-            crate::shared::platform::browser_ports(),
-            crate::shared::testing::i18n_for(Locale::En),
+            cityloom_util_browser::platform::browser_ports(),
+            cityloom_util_text_model::word_testing::i18n_for(Locale::En),
             Editor::from_street(&street, &street, 0),
             None,
             Rc::new(NoAreas),
@@ -1059,15 +1084,15 @@ fn the_days_of_a_window_are_said_in_its_row_and_a_window_of_every_day_says_none(
 }
 
 fn osm_street_shared(locale: Locale) -> Rc<StreetVm> {
-    use crate::shared::catalogue::{Side, StreetClass, kind_index};
-    use crate::shared::provenance::OsmRef;
     use crate::street::model::{Piece, Street};
+    use cityloom_util_place_model::provenance::OsmRef;
+    use cityloom_util_text_model::catalogue::{Side, StreetClass, kind_index};
     let travel = kind_index("travel").unwrap();
     let mut street = Street::imported(StreetClass::Local, Side::Right, &[Piece { kind: travel, width_mm: 3200, direction: Some(0), variants: Vec::new() }]);
     street.source = vec![OsmRef { id: 4687530, version: Some(49) }, OsmRef { id: 7, version: None }];
     StreetVm::new(
-        crate::shared::platform::browser_ports(),
-        crate::shared::testing::i18n_for(locale),
+        cityloom_util_browser::platform::browser_ports(),
+        cityloom_util_text_model::word_testing::i18n_for(locale),
         Editor::from_street(&street, &street, 0),
         None,
         Rc::new(NoAreas),
@@ -1138,7 +1163,13 @@ fn the_panel_s_lengths_and_steps_follow_the_units() {
 // ---- the notes in French ----------------------------------------------------------------
 
 fn street_shared_in(sample: usize, locale: Locale) -> Rc<StreetVm> {
-    StreetVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(locale), Editor::new(sample), None, Rc::new(NoAreas))
+    StreetVm::new(
+        cityloom_util_browser::platform::browser_ports(),
+        cityloom_util_text_model::word_testing::i18n_for(locale),
+        Editor::new(sample),
+        None,
+        Rc::new(NoAreas),
+    )
 }
 
 #[test]
@@ -1269,8 +1300,8 @@ fn the_clock_and_the_welcome_are_in_french() {
 
 #[test]
 fn the_clock_note_names_the_days_in_each_language() {
-    let en = crate::shared::testing::i18n_for(Locale::En);
-    let fr = crate::shared::testing::i18n_for(Locale::FrCa);
+    let en = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
+    let fr = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
     let mut e = Editor::new(1);
     assert!(e.apply_measure("B3"));
     let mut seg = e.view().segments.into_iter().find(|x| !x.variants.is_empty()).unwrap();
@@ -1286,8 +1317,8 @@ fn the_clock_note_names_the_days_in_each_language() {
 
 #[test]
 fn the_window_title_names_the_street_and_where_it_runs_in_each_language() {
-    let en = crate::shared::testing::i18n_for(Locale::En);
-    let fr = crate::shared::testing::i18n_for(Locale::FrCa);
+    let en = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
+    let fr = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
     let ends = ["Rue A".to_string(), "Rue B".to_string()];
     assert_eq!(page::page_title(&en, "Main St", &ends), "Main St between Rue A and Rue B \u{b7} CityLoom");
     assert_eq!(page::page_title(&fr, "Main St", &ends), "Main St entre Rue A et Rue B \u{b7} CityLoom");
@@ -1408,7 +1439,7 @@ fn the_panel_is_drawn_again_in_the_language_the_shell_switches() {
 #[test]
 fn the_group_ids_are_those_of_the_add_menu() {
     use crate::street::vm::add_menu::Topic;
-    assert_eq!(Topic::ALL.map(Topic::id), crate::shared::catalogue::GROUP_IDS);
+    assert_eq!(Topic::ALL.map(Topic::id), cityloom_util_text_model::catalogue::GROUP_IDS);
 }
 
 #[test]
@@ -1433,7 +1464,7 @@ fn the_lengths_around_the_section_follow_the_language() {
 
 #[test]
 fn the_street_ftl_files_have_the_same_messages_and_variables() {
-    use crate::shared::testing::parity_problems;
+    use cityloom_util_text_model::word_testing::parity_problems;
     assert_eq!(parity_problems(crate::street::RESOURCES.en, crate::street::RESOURCES.fr), Vec::<String>::new());
 }
 
@@ -1446,9 +1477,9 @@ fn the_street_french_writes_an_ordinary_space_before_a_colon() {
 
 #[test]
 fn the_pedestrian_street_messages_exist_in_both_languages() {
-    use crate::shared::i18n::{Args, Locale};
+    use cityloom_util_text_model::i18n::{Args, Locale};
     for locale in Locale::ALL {
-        let i18n = crate::shared::testing::i18n_for(locale);
+        let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
         for id in [
             "make-pedestrian-button",
             "make-pedestrian-hint",
@@ -1462,7 +1493,7 @@ fn the_pedestrian_street_messages_exist_in_both_languages() {
             assert!(i18n.has_message(id, locale), "{id} in {}", locale.tag());
         }
     }
-    let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
+    let (en, fr) = (cityloom_util_text_model::word_testing::i18n_for(Locale::En), cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
     let none = Args::new();
     assert_eq!(
         (en.tr_now("rev-made-pedestrian", &none), fr.tr_now("rev-made-pedestrian", &none)),
@@ -1544,7 +1575,7 @@ fn the_dialog_has_a_tab_per_group_with_its_count() {
 
 #[test]
 fn a_street_without_traffic_has_no_make_pedestrian_tab() {
-    use crate::shared::catalogue::kind_index;
+    use cityloom_util_text_model::catalogue::kind_index;
     let s = street_shared(1);
     assert!(s.apply(|e| e.make_pedestrian(kind_index("sidewalk").unwrap())));
     let h = street_html(|| view! { <transform::TransformDialog vm=s.clone()/> });
@@ -1559,7 +1590,7 @@ fn the_transit_choices_are_grouped_by_family() {
     let choices = s.transform_choices();
     let h = choices_html(&s, Group::Transit, None);
     assert_eq!(count(&h, "role=\"group\""), choices.transit.len(), "{h}");
-    let i18n = crate::shared::testing::i18n_for(Locale::En);
+    let i18n = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
     for (family, codes) in &choices.transit {
         let heading = format!("transform-family-{family}-h");
         assert!(h.contains(&format!("role=\"group\" aria-labelledby=\"{heading}\"")), "{family}: {h}");
@@ -1595,12 +1626,12 @@ fn the_transit_choices_are_grouped_by_family() {
 #[test]
 fn every_family_has_a_heading_in_both_languages() {
     for locale in Locale::ALL {
-        let i18n = crate::shared::testing::i18n_for(locale);
+        let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
         for family in 'a'..='f' {
             assert!(i18n.has_message(&format!("transform-family-{family}"), locale), "{family} in {}", locale.tag());
         }
     }
-    let fr = crate::shared::testing::i18n_for(Locale::FrCa);
+    let fr = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
     assert_eq!(fr.tr_now("transform-family-a", &Args::new()), "Rues de transport en commun");
 }
 
@@ -1630,7 +1661,7 @@ fn every_option_is_named_and_a_disabled_template_says_why() {
     assert!(!school.contains("aria-disabled") && !h.contains("template-reason-school"), "{school}");
     // Every option of every group has its id, and the chosen one is the list's active descendant.
     let s = street_shared(0);
-    let sidewalk = Choice::Pedestrian(crate::shared::catalogue::kind_index("sidewalk").unwrap());
+    let sidewalk = Choice::Pedestrian(cityloom_util_text_model::catalogue::kind_index("sidewalk").unwrap());
     let h = choices_html(&s, Group::Pedestrian, Some(sidewalk));
     assert_eq!(count(&h, "role=\"option\""), 3);
     for (id, name) in [("sidewalk", "Sidewalk"), ("planting", "Planting strip"), ("terrace", "Café terrace")] {
@@ -1671,7 +1702,7 @@ fn the_list_s_first_choice_is_active_when_it_takes_the_focus_but_not_chosen() {
 #[test]
 fn the_dialog_makes_a_choice_s_preview_once_until_the_street_changes() {
     let s = street_shared(0);
-    let sidewalk = Choice::Pedestrian(crate::shared::catalogue::kind_index("sidewalk").unwrap());
+    let sidewalk = Choice::Pedestrian(cityloom_util_text_model::catalogue::kind_index("sidewalk").unwrap());
     let w = s.clone();
     street_html(move || {
         let previews = transform::Previews::new(SheetWatch::new(w.clone()));
@@ -1680,7 +1711,7 @@ fn the_dialog_makes_a_choice_s_preview_once_until_the_street_changes() {
         assert!(!Rc::ptr_eq(&a, &previews.of(Choice::Measure("B1"))));
         assert!(Rc::ptr_eq(&a, &previews.of(sidewalk)), "kept while other choices are previewed");
         // The street changes (a reload from another device): it is made again, from the street as it now is.
-        assert!(w.apply(|e| e.make_pedestrian(crate::shared::catalogue::kind_index("planting").unwrap())));
+        assert!(w.apply(|e| e.make_pedestrian(cityloom_util_text_model::catalogue::kind_index("planting").unwrap())));
         let c = previews.of(sidewalk);
         assert!(!Rc::ptr_eq(&a, &c));
         assert!(!c.before.has_motor, "the street as it now is");
@@ -1705,7 +1736,7 @@ fn the_preview_is_empty_until_a_choice_is_shown() {
     assert!(h.contains("class=\"empty-state\"") && h.contains("<p>Choose a change to see what it does to the street.</p>"), "{h}");
     assert!(!h.contains("transform-figure"), "{h}");
     // A kind the motor pieces become: Now and After, at one scale, and what changes.
-    let sidewalk = Choice::Pedestrian(crate::shared::catalogue::kind_index("sidewalk").unwrap());
+    let sidewalk = Choice::Pedestrian(cityloom_util_text_model::catalogue::kind_index("sidewalk").unwrap());
     let h = preview_html(&s, Some(sidewalk));
     assert!(!h.contains("empty-state"));
     assert!(tag_of(&h, "transform-preview-h").starts_with("<h3") && h.contains(">Sidewalk</h3>"), "{h}");
@@ -1713,7 +1744,7 @@ fn the_preview_is_empty_until_a_choice_is_shown() {
     assert_eq!(count(&h, "role=\"img\""), 2, "{h}");
     let preview = s.preview(sidewalk);
     let Outcome::Changed { after, .. } = &preview.outcome else { panic!("the sample can be made pedestrian") };
-    let i18n = crate::shared::testing::i18n_for(Locale::En);
+    let i18n = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
     for v in [&preview.before, after] {
         let alt = crate::street::draw::figure::alt(v, &i18n, Units::Metres);
         assert!(h.contains(&format!("aria-label=\"{alt}\"")), "{alt}: {h}");
@@ -1751,10 +1782,10 @@ fn the_live_line_says_the_shown_choice_and_its_outcome_and_nothing_else() {
         out
     };
     assert_eq!(said(None), None);
-    let sidewalk = Choice::Pedestrian(crate::shared::catalogue::kind_index("sidewalk").unwrap());
+    let sidewalk = Choice::Pedestrian(cityloom_util_text_model::catalogue::kind_index("sidewalk").unwrap());
     let Outcome::Changed { impact, .. } = s.preview(sidewalk).outcome else { panic!("the sample can be made pedestrian") };
     assert!(!impact.is_empty());
-    assert_eq!(said(Some(sidewalk)), Some(("Sidewalk".to_string(), crate::shared::testing::en(&impact.verdict_said()))));
+    assert_eq!(said(Some(sidewalk)), Some(("Sidewalk".to_string(), cityloom_util_text_model::word_testing::en(&impact.verdict_said()))));
     let (name, reason) = said(Some(Choice::Template(crate::street::model::Template::BusCorridor))).unwrap();
     assert_eq!(name, "Bus corridor");
     assert!(reason.starts_with("Bus corridor needs a street at least 13.8 m wide."), "{reason}");
@@ -1769,14 +1800,14 @@ fn the_live_line_says_the_shown_choice_and_its_outcome_and_nothing_else() {
 fn the_preview_s_drawings_have_ids_of_their_own() {
     // The page's drawing keeps its ids; each preview figure carries its own, so neither shadows the other.
     assert_eq!(
-        crate::shared::iso::format::scoped_ids(
+        cityloom_util_draw_model::iso::format::scoped_ids(
             r#"<pattern id="iso-m-brick"/><path data-uid="3" fill="url(#iso-m-brick)" filter="url(#h-x)"/>"#,
             "transform-now-"
         ),
         r#"<pattern id="transform-now-iso-m-brick"/><path data-uid="3" fill="url(#transform-now-iso-m-brick)" filter="url(#h-x)"/>"#
     );
     let s = street_shared(0);
-    let h = preview_html(&s, Some(Choice::Pedestrian(crate::shared::catalogue::kind_index("sidewalk").unwrap())));
+    let h = preview_html(&s, Some(Choice::Pedestrian(cityloom_util_text_model::catalogue::kind_index("sidewalk").unwrap())));
     assert!(h.contains(" id=\"transform-now-iso-") && h.contains(" id=\"transform-after-iso-"), "{h}");
     assert!(!h.contains(" id=\"iso-") && !h.contains("url(#iso-"), "{h}");
     for reference in h.split("url(#").skip(1).map(|r| &r[..r.find(')').unwrap()]).filter(|r| r.starts_with("transform-")) {
@@ -1795,7 +1826,7 @@ fn the_dialog_opens_and_closes_with_nothing_chosen_so_it_keeps_no_drawing() {
 
 #[test]
 fn undo_and_redo_keys_wait_while_a_dialog_is_open() {
-    use crate::shared::shortcut::Shortcut;
+    use cityloom_util_view::shortcut::Shortcut;
     assert_eq!(view::page_shortcut(true, false, false, "z", false), Some(Shortcut::Undo));
     assert_eq!(view::page_shortcut(true, false, false, "y", false), Some(Shortcut::Redo));
     assert_eq!(view::page_shortcut(true, false, true, "z", false), None, "the Transform dialog is open");
@@ -1857,7 +1888,7 @@ fn the_left_panel_holds_the_inspector_and_no_transit_table() {
 
 #[test]
 fn the_transform_messages_exist_in_both_languages() {
-    let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
+    let (en, fr) = (cityloom_util_text_model::word_testing::i18n_for(Locale::En), cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
     for id in [
         "transform-button",
         "transform-dialog-title",
@@ -1884,7 +1915,7 @@ fn the_transform_messages_exist_in_both_languages() {
 #[test]
 fn a_bike_lane_is_offered_no_other_times() {
     let s = street_shared_in(0, Locale::En);
-    let bike = s.edit(|e| e.add(crate::shared::catalogue::kind_index("bike").unwrap(), 1));
+    let bike = s.edit(|e| e.add(cityloom_util_text_model::catalogue::kind_index("bike").unwrap(), 1));
     s.edit(|e| e.select(Some(bike)));
     let h = street_html(|| view! { <inspector::StreetInspector vm=s.clone()/> });
     assert!(h.contains("Bike lane") && !h.contains("Other times") && !h.contains("Add other times"), "{h}");
@@ -1892,12 +1923,18 @@ fn a_bike_lane_is_offered_no_other_times() {
 
 /// The sample street divided at `starts` (drawn on 40 m), loaded with a frame `frame_mm` long anchored at its first end.
 fn zoned_street(starts: &[i32], frame_mm: Option<i32>, locale: Locale) -> Rc<StreetVm> {
-    use crate::shared::catalogue::Side;
     use crate::street::model::{Street, ZoneEnd, ZoneFrame, zoned};
+    use cityloom_util_text_model::catalogue::Side;
     let street = zoned(Street::sample(0, Side::Right), starts, 40_000);
     let frame = frame_mm.map(|length_mm| ZoneFrame { length_mm, from_end: ZoneEnd::First });
-    let (ports, _, _) = crate::shared::ports::test_ports();
-    StreetVm::new(ports, crate::shared::testing::i18n_for(locale), Editor::from_street(&street, &street, 0).with_frame(frame), None, Rc::new(NoAreas))
+    let (ports, _, _) = cityloom_util_ports_model::ports::test_ports();
+    StreetVm::new(
+        ports,
+        cityloom_util_text_model::word_testing::i18n_for(locale),
+        Editor::from_street(&street, &street, 0).with_frame(frame),
+        None,
+        Rc::new(NoAreas),
+    )
 }
 
 // ---- the plan: the whole street from above, in place of the zone strip ----------------------------------------
@@ -2008,7 +2045,7 @@ fn the_rows_sit_under_the_plan_in_a_plan_rows_wrapper() {
         assert!(wrapper.contains(&format!("<div id=\"{slot}\"")), "{slot} in {wrapper}");
     }
     // Out of sight until the keyboard is in one of them, then shown as they were.
-    let editor = crate::shared::contrast::editor_css();
+    let editor = cityloom_util_draw_model::contrast::editor_css();
     let rule = |sel: &str| {
         let i = editor.find(&format!("\n{sel} {{")).unwrap_or_else(|| panic!("{sel}"));
         &editor[i..i + editor[i..].find('}').unwrap()]
@@ -2020,7 +2057,7 @@ fn the_rows_sit_under_the_plan_in_a_plan_rows_wrapper() {
 
 #[test]
 fn the_plan_scrolls_inside_itself_and_keeps_its_point_in_sight() {
-    let editor = crate::shared::contrast::editor_css();
+    let editor = cityloom_util_draw_model::contrast::editor_css();
     let rule = |sel: &str| {
         let i = editor.find(&format!("\n{sel} {{")).unwrap_or_else(|| panic!("{sel}"));
         &editor[i..i + editor[i..].find('}').unwrap()]
@@ -2162,12 +2199,12 @@ fn the_path_is_in_french_too() {
 // ---- the speed limit control -------------------------------------------------------
 
 fn speed_html(locale: Locale) -> String {
-    use crate::shared::catalogue::Side;
     use crate::street::model::{Speed, Street};
+    use cityloom_util_text_model::catalogue::Side;
     let mut street = Street::sample(0, Side::Right);
     street.speed = Speed::Kmh(50);
-    let (ports, _, _) = crate::shared::ports::test_ports();
-    let s = StreetVm::new(ports, crate::shared::testing::i18n_for(locale), Editor::from_street(&street, &street, 0), None, Rc::new(NoAreas));
+    let (ports, _, _) = cityloom_util_ports_model::ports::test_ports();
+    let s = StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(locale), Editor::from_street(&street, &street, 0), None, Rc::new(NoAreas));
     street_html(|| view! { <crate::street::view::speed_view::SpeedLimit vm=s.clone()/> })
 }
 
@@ -2197,7 +2234,7 @@ fn curb_html(s: &Rc<StreetVm>) -> String {
 
 /// The sample street (parking on both sides) with a 6 m parking space at the start of the right side, chosen.
 fn curb_street(locale: Locale) -> Rc<StreetVm> {
-    use crate::shared::catalogue::Side;
+    use cityloom_util_text_model::catalogue::Side;
     let s = zoned_street(&[0], Some(40_000), locale);
     s.select_curb(Side::Right, 0);
     assert!(s.add_curb(crate::street::model::Use::Parking, 6_000));
@@ -2231,7 +2268,7 @@ fn the_curb_strip_is_a_listbox_with_one_tab_stop() {
 #[test]
 fn a_use_that_fails_a_check_says_so_and_a_street_without_a_curbside_lane_has_no_strip() {
     let s = curb_street(Locale::En);
-    s.select_curb(crate::shared::catalogue::Side::Right, 0);
+    s.select_curb(cityloom_util_text_model::catalogue::Side::Right, 0);
     assert!(s.resize_curb(3_000), "shorter than a parking space is allowed and fails its check");
     let h = curb_html(&s);
     assert!(h.contains("Fails a check. See the checks.") && h.contains("failing"), "{h}");
@@ -2295,7 +2332,7 @@ fn the_curb_tools_follow_the_language() {
 
 #[test]
 fn the_curb_cells_share_the_zone_cells_minimum_width_and_scrolling() {
-    let editor = crate::shared::contrast::editor_css();
+    let editor = cityloom_util_draw_model::contrast::editor_css();
     let rule = |head: &str| {
         let i = editor.find(head).unwrap_or_else(|| panic!("{head}"));
         &editor[i..i + editor[i..].find('}').unwrap()]
@@ -2314,15 +2351,21 @@ fn the_curb_cells_share_the_zone_cells_minimum_width_and_scrolling() {
 
 /// A street of (kind, width, direction) pieces, 40 m long, anchored at its first end, with traffic on the right.
 fn stop_street(pieces: &[(&str, i32, Option<usize>)], locale: Locale) -> Rc<StreetVm> {
-    use crate::shared::catalogue::{REGIONS, Side, StreetClass, kind_index};
     use crate::street::model::{Piece, Street, ZoneEnd, ZoneFrame};
+    use cityloom_util_text_model::catalogue::{REGIONS, Side, StreetClass, kind_index};
     let pieces: Vec<Piece> =
         pieces.iter().map(|&(id, width_mm, direction)| Piece { kind: kind_index(id).unwrap(), width_mm, direction, variants: Vec::new() }).collect();
     let street = Street::imported(StreetClass::Local, Side::Right, &pieces);
     let region = REGIONS.iter().position(|r| r.drive_side == Side::Right).unwrap();
     let frame = Some(ZoneFrame { length_mm: 40_000, from_end: ZoneEnd::First });
-    let (ports, _, _) = crate::shared::ports::test_ports();
-    StreetVm::new(ports, crate::shared::testing::i18n_for(locale), Editor::from_street(&street, &street, region).with_frame(frame), None, Rc::new(NoAreas))
+    let (ports, _, _) = cityloom_util_ports_model::ports::test_ports();
+    StreetVm::new(
+        ports,
+        cityloom_util_text_model::word_testing::i18n_for(locale),
+        Editor::from_street(&street, &street, region).with_frame(frame),
+        None,
+        Rc::new(NoAreas),
+    )
 }
 
 const PARKED: [(&str, i32, Option<usize>); 6] =
@@ -2331,7 +2374,7 @@ const AT_THE_CURB: [(&str, i32, Option<usize>); 4] = [("sidewalk", 3000, None), 
 
 /// Bus lane beside parking, with a 12 m curb extension at the start of the right side, chosen.
 fn parked_with_a_stop(locale: Locale) -> Rc<StreetVm> {
-    use crate::shared::catalogue::Side;
+    use cityloom_util_text_model::catalogue::Side;
     let s = stop_street(&PARKED, locale);
     s.select_stop(Side::Right, 0);
     assert!(s.add_stop(crate::street::model::StopKind::Bulb, 12_000));
@@ -2435,7 +2478,7 @@ fn the_stop_tools_render_labelled_controls() {
 
 #[test]
 fn the_stop_tools_show_only_while_a_stop_is_chosen() {
-    use crate::shared::catalogue::Side;
+    use cityloom_util_text_model::catalogue::Side;
     let s = parked_with_a_stop(Locale::En);
     // the free stretch after the stop is chosen: no commands, a stop is added from the Add a piece menu
     s.select_stop(Side::Right, 1);
@@ -2530,10 +2573,10 @@ fn the_green_tools_show_only_while_an_element_is_chosen() {
     let h = green_tools_html(&s);
     assert!(!h.contains("green-") && !h.contains("Tree and planting commands"), "{h}");
     // one with no length cannot take green, and nothing is drawn
-    let street = crate::street::model::Street::sample(0, crate::shared::catalogue::Side::Right);
+    let street = crate::street::model::Street::sample(0, cityloom_util_text_model::catalogue::Side::Right);
     let unknown = StreetVm::new(
-        crate::shared::platform::browser_ports(),
-        crate::shared::testing::i18n_for(Locale::En),
+        cityloom_util_browser::platform::browser_ports(),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
         Editor::from_street(&street, &street, 0).with_frame(None),
         None,
         Rc::new(NoAreas),
@@ -2631,9 +2674,9 @@ fn the_piece_list_is_worded_in_french_with_the_glossary_s_word() {
 // ---- the summary of the last change (#64) --------------------------------------------------
 
 /// A street page whose clock the test holds, so the summary can be left to settle.
-fn timed_street(locale: Locale) -> (Rc<StreetVm>, Rc<crate::shared::ports::ManualScheduler>) {
-    let (ports, _, _, time) = crate::shared::ports::test_ports_with_time();
-    (StreetVm::new(ports, crate::shared::testing::i18n_for(locale), Editor::new(0), None, Rc::new(NoAreas)), time)
+fn timed_street(locale: Locale) -> (Rc<StreetVm>, Rc<cityloom_util_ports_model::ports::ManualScheduler>) {
+    let (ports, _, _, time) = cityloom_util_ports_model::ports::test_ports_with_time();
+    (StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(locale), Editor::new(0), None, Rc::new(NoAreas)), time)
 }
 
 fn last_change(s: &Rc<StreetVm>) -> String {
@@ -2715,7 +2758,7 @@ fn a_change_that_leaves_every_check_as_it_was_says_so_beside_the_space_it_moved(
 #[test]
 fn making_the_street_pedestrian_is_one_change_that_says_what_it_became() {
     let (s, time) = timed_street(Locale::En);
-    let sidewalk = crate::shared::catalogue::kind_index("sidewalk").unwrap();
+    let sidewalk = cityloom_util_text_model::catalogue::kind_index("sidewalk").unwrap();
     assert!(s.apply(|e| e.make_pedestrian(sidewalk)));
     time.advance(600);
     let h = last_change(&s);
@@ -2749,9 +2792,9 @@ fn the_card_is_a_polite_live_region_in_the_page_and_the_first_tab_is_called_impa
     assert!(page.contains("<span>Impact</span>"), "{page}");
     // The card is in the first tab's panel, above the width table.
     assert!(page.find("id=\"impact-card\"").unwrap() < page.find("id=\"h-space\"").unwrap());
-    let en = crate::shared::testing::i18n_for(Locale::En);
-    let fr = crate::shared::testing::i18n_for(Locale::FrCa);
-    let say = |i: &crate::shared::i18n::I18n| i.tr_now("ui-tab-impact", &crate::shared::i18n::Args::new());
+    let en = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
+    let fr = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
+    let say = |i: &cityloom_util_text_model::i18n::I18n| i.tr_now("ui-tab-impact", &cityloom_util_text_model::i18n::Args::new());
     assert_eq!((say(&en).as_str(), say(&fr).as_str()), ("Impact", "Incidence"));
 }
 
@@ -2920,8 +2963,8 @@ fn the_calming_tools_follow_the_language_and_the_units() {
 
 // ---- the flat figure of the 2.5D --------------------------------------------------------
 
-fn en() -> std::rc::Rc<crate::shared::i18n::I18n> {
-    crate::shared::testing::i18n_for(Locale::En)
+fn en() -> std::rc::Rc<cityloom_util_text_model::i18n::I18n> {
+    cityloom_util_text_model::word_testing::i18n_for(Locale::En)
 }
 
 fn in_box(f: &cityloom_report::Figure, w: f32, h: f32) -> bool {
@@ -2962,8 +3005,8 @@ fn two_streets_with_different_widths_give_different_figures() {
 fn the_street_alt_text_names_what_is_drawn() {
     let v = Editor::new(0).view();
     let (en, fr) = (
-        crate::street::draw::figure::alt(&v, &crate::shared::testing::i18n_for(Locale::En), crate::shared::units::Units::Metres),
-        crate::street::draw::figure::alt(&v, &crate::shared::testing::i18n_for(Locale::FrCa), crate::shared::units::Units::Metres),
+        crate::street::draw::figure::alt(&v, &cityloom_util_text_model::word_testing::i18n_for(Locale::En), cityloom_util_text_model::units::Units::Metres),
+        crate::street::draw::figure::alt(&v, &cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa), cityloom_util_text_model::units::Units::Metres),
     );
     assert!(!en.is_empty() && !fr.is_empty() && en != fr, "{en} / {fr}");
 }
@@ -2977,7 +3020,7 @@ fn the_neighbouring_zone_is_not_drawn_in_the_figure() {
     assert!(v.zones.joint.is_some(), "the fixture's boundary is near");
     let (all, p) = crate::street::draw::iso::diagram_and_projection(&v, &en(), 252.0);
     assert_eq!(all.sections.len(), 2);
-    let both = crate::shared::flat::flatten(&all, &p, 252.0, 200.0);
+    let both = cityloom_util_draw_model::flat::flatten(&all, &p, 252.0, 200.0);
     let one = crate::street::draw::figure::figure(&v, &en(), 252.0, 200.0);
     assert!(one.items.len() < both.items.len(), "{} {}", one.items.len(), both.items.len());
 }
@@ -3014,7 +3057,7 @@ fn the_checks_list_what_fails_first_and_fold_what_passes_until_asked() {
 
 #[test]
 fn choosing_a_goal_marks_the_checks_that_bear_on_it_and_leaves_the_street_as_it_was() {
-    use crate::shared::goals::Goal;
+    use cityloom_util_design_model::goal_terms::Goal;
     let s = street_shared(0);
     let before = serde_json::to_string(&*s.view_now()).unwrap();
     let plain = street_html(|| view! { <notes::Checks vm=s.clone()/> });
@@ -3133,9 +3176,9 @@ fn a_street_outside_the_city_draws_no_scenarios() {
     assert!(!scenarios_drawn(&s).contains("scenario"));
 }
 
-fn project_storage(read_only: bool) -> Rc<dyn crate::shared::ports::Storage> {
-    let (ports, ..) = crate::shared::ports::test_ports();
-    let scoped = crate::shared::scoped::ScopedStorage::new(ports.storage.clone(), "p1");
+fn project_storage(read_only: bool) -> Rc<dyn cityloom_util_ports_model::ports::Storage> {
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
+    let scoped = cityloom_util_ports_model::scoped::ScopedStorage::new(ports.storage.clone(), "p1");
     Rc::new(if read_only { scoped.only_to_read() } else { scoped })
 }
 
@@ -3153,12 +3196,12 @@ fn saved_before_street(locale: Locale, read_only: bool) -> (Rc<StreetVm>, u32) {
     let mut street = Editor::new(0).snapshot();
     street.pieces_sourced = false;
     let uid = street.segments[0].uid;
-    let (ports, ..) = crate::shared::ports::test_ports();
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
     let storage = project_storage(read_only);
     (
         StreetVm::new(
-            crate::shared::ports::Ports { storage, ..ports },
-            crate::shared::testing::i18n_for(locale),
+            cityloom_util_ports_model::ports::Ports { storage, ..ports },
+            cityloom_util_text_model::word_testing::i18n_for(locale),
             Editor::from_street(&street, &street, 0),
             None,
             Rc::new(NoAreas),
@@ -3193,23 +3236,23 @@ mod transit {
     use std::cell::RefCell;
 
     use super::*;
-    use crate::shared::ports::{Storage, test_ports};
-    use crate::shared::scoped::ScopedStorage;
     use crate::street::model::{Street, TransitRoute, TransitStreet, TransitTravel, ZoneEnd, ZoneFrame};
     use crate::street::view::transit_view::StreetTransit;
     use crate::street::vm::transit::fake::{FakeTimetable, stop};
+    use cityloom_util_ports_model::ports::{Storage, test_ports};
+    use cityloom_util_ports_model::scoped::ScopedStorage;
 
     const LANGUAGES: [Locale; 2] = [Locale::En, Locale::FrCa];
 
     fn vm(locale: Locale, length_mm: i32, read_only: bool) -> Rc<StreetVm> {
-        let street = Street::sample(0, crate::shared::catalogue::Side::Right);
+        let street = Street::sample(0, cityloom_util_text_model::catalogue::Side::Right);
         let (mut ports, _, _) = test_ports();
         if read_only {
             let root = ports.storage.clone();
             ports.storage = Rc::new(ScopedStorage::new(root, "p1").only_to_read()) as Rc<dyn Storage>;
         }
         let editor = Editor::from_street(&street, &street, 0).with_frame(Some(ZoneFrame { length_mm, from_end: ZoneEnd::First }));
-        StreetVm::new(ports, crate::shared::testing::i18n_for(locale), editor, None, Rc::new(NoAreas))
+        StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(locale), editor, None, Rc::new(NoAreas))
     }
 
     fn route(reference: &str, agency: &str, fetched: Option<&str>, buses: Option<[f64; 6]>) -> TransitRoute {
@@ -3380,7 +3423,7 @@ mod transit {
 
     /// A street whose two ends read the same: a connection on the street itself, at each end.
     fn alike_ends(looped: bool) -> Vec<EndView> {
-        use crate::shared::said::Said;
+        use cityloom_util_text_model::said::Said;
         let end = |uid, heading: &'static str| EndView {
             name: Said::new("city-a-connection"),
             title: Said::new("city-a-connection"),

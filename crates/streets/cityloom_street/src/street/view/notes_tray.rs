@@ -7,11 +7,11 @@ use std::rc::Rc;
 use design_system_cityloom::{StatusTone, TabCount, TabItem};
 use leptos::prelude::*;
 
-use crate::shared::i18n::I18n;
 use crate::shell::tray::{TrayPage, Words, changes_page, checks_page, claims_page, tr};
 use crate::street::view::notes::{failing, failing_text};
 use crate::street::vm::StreetVm;
 use crate::street::vm::watch::SheetWatch;
+use cityloom_util_text_model::i18n::I18n;
 
 #[component]
 pub fn StreetNotes(vm: Rc<StreetVm>, chosen: RwSignal<String>) -> impl IntoView {

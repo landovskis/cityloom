@@ -1,12 +1,12 @@
-//! Holds the table of figures (`shared::sources::FIGURES`) against the figures the slices use: a figure recorded as
+//! Holds the table of figures (`cityloom_util_design_model::sources::FIGURES`) against the figures the slices use: a figure recorded as
 //! verified whose value in CityLoom is not the value recorded for it fails. It is here, at the crate's root, because
-//! `shared` uses no slice, and in one place so that a figure no slice gives a value for fails too.
+//! the utility crates use no slice, and in one place so that a figure no slice gives a value for fails too.
 
 use crate::junction::model::ISLAND_MIN_ROAD_MM;
 use crate::junction::model::read_model::RAMP_MM;
-use crate::shared::sources::{FIGURES, Figure, Value};
 use crate::standards::model::{Field, Measure};
 use crate::street::model::{BIKE_TAPER, LANE_ADDED, MERGE_FAST_HUNDREDTHS, MERGE_SLOW, Use, UseExt};
+use cityloom_util_design_model::sources::{FIGURES, Figure, Value};
 
 /// The value of every figure as CityLoom has it built in, by its id. The target speed has none: only a profile sets it.
 fn built_in() -> Vec<(&'static str, Value)> {
@@ -74,7 +74,7 @@ fn every_figure_has_a_built_in_value_but_the_target_speed() {
 
 #[test]
 fn a_figure_that_differs_from_its_record_in_value_or_in_kind_is_found() {
-    use crate::shared::sources::{Day, Place, Verification};
+    use cityloom_util_design_model::sources::{Day, Place, Verification};
     let record = |id: &str, value| {
         let verified = Some(Verification { source: "mtq-t1-c15", place: Place::Section("1"), value, checked: Day { year: 2026, month: 12, day: 1 } });
         let f = FIGURES.iter().find(|f| f.id == id).unwrap();

@@ -6,8 +6,8 @@ use std::rc::Rc;
 pub use cityloom_report::Figure;
 
 use crate::city::model::City;
-use crate::shared::claims::{Choice, Claim};
-use crate::shared::i18n::I18n;
+use cityloom_util_design_model::claims::{Choice, Claim};
+use cityloom_util_text_model::i18n::I18n;
 
 /// The box a step's figures are fitted into, each the same; the page scales the picture to its place.
 pub const FIGURE_W: f32 = 800.0;

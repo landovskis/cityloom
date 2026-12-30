@@ -5,8 +5,8 @@
 
 use super::matching::match_pieces;
 use super::{Segment, ZoneEnd};
-use crate::shared::catalogue::{KINDS, is_roadway};
 use crate::standards::model::{Field, figure_kmh};
+use cityloom_util_text_model::catalogue::{KINDS, is_roadway};
 
 /// The zone that holds the taper: the one without the added or dropped piece.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -225,8 +225,8 @@ pub fn transition(near: &[Segment], far: &[Segment], speed_kmh: Option<u16>, fro
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::kind_index;
     use ZoneEnd::{First, Last};
+    use cityloom_util_text_model::catalogue::kind_index;
 
     fn k(id: &str) -> usize {
         kind_index(id).unwrap()

@@ -28,7 +28,7 @@ oubliée la respecte. Il faut dire ce que la faire une seule fois doit donner.
 ## Tests des modèles de vue
 
 Un modèle de vue n’atteint le navigateur que par les ports : ses tests s’exécutent donc en natif contre leurs
-doublures, dans `shared/ports.rs`.
+doublures, dans `crates/util/cityloom_util_ports_model/src/ports.rs`.
 
 - `test_ports()` donne un ensemble de ports avec un `RecordingAnnouncer` (ce qui a été dit à un lecteur d’écran) et un
   `MemoryStorage`, que le test peut lire.
@@ -43,7 +43,7 @@ Les tests des modèles de vue sont les `mod tests` de `street/vm/mod.rs`, de `ju
 
 ## Tests de composant
 
-Un test de composant rend une vue en HTML sur l’hôte, avec `shared::testing::html` (`shared/testing.rs`), et lit le
+Un test de composant rend une vue en HTML sur l’hôte, avec `cityloom_util_view::testing::html` (`crates/util/cityloom_util_view/src/testing.rs`), et lit le
 balisage. Ils se trouvent dans le `tests.rs` de chaque tranche : `account`, `archive`, `junction/view`, `map/view`,
 `presentation`, `project`, `share`, `shell`, `standards`, `street/view`, `sync` et `timeline`.
 
@@ -162,7 +162,7 @@ Les gardes sont des tests sur le code lui-même. Ils s’exécutent avec les tes
   morte d’`ALLOWED_LITERALS` ou de `NOT_MESSAGE_IDS`.
 - **`layer_guard.rs`** vérifie les couches, l’accès au navigateur, les racines des caisses et la lecture
   de la version. Chaque exception doit couvrir une infraction et en donner la raison.
-- **`figures_guard.rs`** échoue quand un chiffre noté comme vérifié auprès de son document (`shared::sources::FIGURES`) a
+- **`figures_guard.rs`** échoue quand un chiffre noté comme vérifié auprès de son document (`cityloom_util_design_model::sources::FIGURES`) a
   une autre valeur dans CityLoom, et sur un chiffre du tableau auquel aucune tranche ne donne de valeur.
 - **`layout_guard.rs`** garde les fichiers de `street/`, `junction/` et `map/` dans `model/`, `vm/` et `view/` : leur
   racine ne contient que `mod.rs`, `CLAUDE.md` et `i18n/`. Elle ne laisse aussi à `editor/cityloom_editor/src/` aucun dossier
@@ -170,14 +170,14 @@ Les gardes sont des tests sur le code lui-même. Ils s’exécutent avec les tes
 - **`ui_guard.rs`** échoue quand une tranche dessine elle-même un groupe de boutons radio, des boutons plus et moins ou une
   section des détails avec son titre au lieu d’utiliser ceux de `cityloom_ui`, ou une question, des onglets ou un
   tableau à défilement au lieu d’utiliser ceux du système de design.
-- **`atlas_contract.rs`** tient le tableau Atlas (`shared::atlas::MEASURES`) pour un contrat : chaque mesure qu’il
+- **`atlas_contract.rs`** tient le tableau Atlas (`cityloom_util_text_model::atlas::MEASURES`) pour un contrat : chaque mesure qu’il
   énumère est construite, rien d’autre ne l’est, et chaque mesure est nommée dans les deux langues.
-- **`shared/contrast.rs`** mesure les jetons de couleur du CSS selon les critères 1.4.3 (texte) et 1.4.11 (le reste)
+- **`crates/util/cityloom_util_draw_model/src/contrast.rs`** mesure les jetons de couleur du CSS selon les critères 1.4.3 (texte) et 1.4.11 (le reste)
   des WCAG.
 - **`no_plaintext.rs`** (dans les tests du serveur) lit chaque colonne de `users`, `identities`, `sessions`, `work` et
   `shares` en octets bruts et n’y trouve rien de ce avec quoi la personne s’est connectée.
 
-Les six premiers sont des modules `#[cfg(test)]` de `cityloom_editor`; `contrast.rs` est dans `cityloom_shared`.
+Les six premiers sont des modules `#[cfg(test)]` de `cityloom_editor`; `contrast.rs` est dans `cityloom_util_draw_model`.
 
 Bazel vérifie les dépendances entre les caisses de l’éditeur à l’analyse. `bazel/slices.bzl` définit la
 visibilité de chaque bibliothèque à partir de `DEPENDS` et des règles des tranches et des modules d’extension.

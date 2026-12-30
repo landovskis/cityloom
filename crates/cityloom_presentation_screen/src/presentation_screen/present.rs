@@ -18,10 +18,10 @@ use crate::presentation::talk::Talk;
 use crate::presentation_screen::keys::Go;
 use crate::presentation_screen::offline::Readiness;
 use crate::presentation_screen::offline_vm::OfflineVm;
-use crate::shared::area::Area;
-use crate::shared::i18n::{Args, I18n, Locale, detect};
-use crate::shared::ports::{CityDrawn, CityMaps, MapData, MapEvent, Mapper, PIECES_MIN_ZOOM, Photo, Ports};
-use crate::shared::said::{Arg, Said};
+use cityloom_util_place_model::area::Area;
+use cityloom_util_ports_model::ports::{CityDrawn, CityMaps, MapData, MapEvent, Mapper, PIECES_MIN_ZOOM, Photo, Ports};
+use cityloom_util_text_model::i18n::{Args, I18n, Locale, detect};
+use cityloom_util_text_model::said::{Arg, Said};
 
 /// The zoom a street step's canvases are framed at: from where the streets are drawn as their pieces, and no closer
 /// than shows the street among its neighbours.

@@ -8,10 +8,11 @@ use std::rc::Rc;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use crate::shared::ports::Storage;
-use crate::shared::project_id::{FIRST, split_key};
-use crate::sync::model::{Id, Kind, Loaded, load, mark, stamp};
+use crate::sync::model::{Id, Kind, Loaded, load, mark};
 use crate::timeline::model::{Draft, MAX_BYTES, MAX_TOTAL_BYTES, Milestone, Refused, Snapshot, clean_name};
+use cityloom_util_ports_model::ports::Storage;
+use cityloom_util_ports_model::project_id::{FIRST, split_key};
+use cityloom_util_text_model::time::stamp;
 
 /// The shape of the document. Raised when the shape changes.
 pub const VERSION: u32 = 1;
@@ -251,9 +252,9 @@ impl MilestoneStore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::ports::{MemoryStorage, test_ports};
     use crate::sync::model::open;
     use crate::timeline::model::Summary;
+    use cityloom_util_ports_model::ports::{MemoryStorage, test_ports};
 
     fn store() -> (MilestoneStore, Rc<MemoryStorage>) {
         let (ports, _, storage) = test_ports();

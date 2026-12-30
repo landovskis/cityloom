@@ -25,9 +25,9 @@ use cityloom_ui::{RadioGroup, RadioNaming, RadioOption};
 #[cfg(target_arch = "wasm32")]
 use crate::map::vm::camera::Insets;
 use crate::map::vm::{Design, MapVm, NoteItem, PlaceRow, StateTag};
-use crate::shared::bind::Bound;
-use crate::shared::said::Said;
-use crate::shared::tick::Tick;
+use cityloom_util_text_model::said::Said;
+use cityloom_util_view::bind::Bound;
+use cityloom_util_view::tick::Tick;
 
 type Vm = Bound<MapVm>;
 
@@ -175,7 +175,7 @@ pub fn MapView(vm: Rc<MapVm>) -> impl IntoView {
         });
         // The loader was made with the words the page started in: it follows a switch made while it is up.
         let words = vm.with(|v| v.i18n().clone());
-        Effect::new(move |before: Option<crate::shared::i18n::Locale>| {
+        Effect::new(move |before: Option<cityloom_util_text_model::i18n::Locale>| {
             let now = words.locale();
             if before.is_some_and(|before| before != now) {
                 crate::place::reword_loading(words.clone());

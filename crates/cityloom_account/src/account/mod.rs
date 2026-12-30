@@ -6,9 +6,9 @@ use std::rc::Rc;
 use leptos::prelude::*;
 use wasm_bindgen::prelude::*;
 
-use crate::shared::i18n::{I18n, Resources};
-use crate::shared::ports::Ports;
 use crate::shell::ShellPorts;
+use cityloom_util_ports_model::ports::Ports;
+use cityloom_util_text_model::i18n::{I18n, Resources};
 
 #[cfg(test)]
 mod tests;

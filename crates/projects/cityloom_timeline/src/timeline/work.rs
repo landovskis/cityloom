@@ -9,11 +9,11 @@ use serde_json::Value;
 
 use crate::city::edits::{self, Document as EditsDocument, EDITS_KEY, JUNCTIONS, STREETS};
 use crate::restriction::store::{self as rules, RESTRICTIONS_KEY, RestrictionStore};
-use crate::shared::ports::Storage;
-use crate::shared::project_id::{FIRST, wire_key};
 use crate::sync::model::{Id, Kind, mark_all, open, save};
 use crate::timeline::model::{Draft, Milestone, Refused, Snapshot, Summary};
 use crate::timeline::store::MilestoneStore;
+use cityloom_util_ports_model::ports::Storage;
+use cityloom_util_ports_model::project_id::{FIRST, wire_key};
 
 /// The records of a snapshot, by kind (`Street`, `Junction`, `Rule`) and the key the project's documents hold them under.
 pub type Records = BTreeMap<(Kind, String), Value>;
@@ -266,8 +266,8 @@ fn put_back(storage: &Rc<dyn Storage>, then: &Records, differences: &[Difference
 mod tests {
     use super::*;
     use crate::city::edits::{IMPORT_STAMP_VERSION, STALE_BEFORE_IMPORT};
-    use crate::shared::ports::{MemoryStorage, test_ports};
     use crate::sync::model::Id;
+    use cityloom_util_ports_model::ports::{MemoryStorage, test_ports};
     use serde_json::json;
 
     fn setup() -> (Rc<dyn Storage>, Rc<MemoryStorage>) {
@@ -466,7 +466,7 @@ mod tests {
     #[test]
     fn the_mark_of_a_dropped_backup_is_found_under_the_project_s_wire_key_in_any_project() {
         let (ports, _, memory) = test_ports();
-        let storage: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(ports.storage, "p1"));
+        let storage: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(ports.storage, "p1"));
         keep(&storage, &[("w1", 1)], &[("r1", "Zone")]);
         let before = milestone(&storage, "Before");
         storage.remember(RESTRICTIONS_KEY, "");

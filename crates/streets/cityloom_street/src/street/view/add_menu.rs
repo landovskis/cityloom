@@ -9,14 +9,14 @@ use leptos::either::Either;
 use leptos::prelude::*;
 
 use super::page::{MenuParts, say};
-use crate::shared::catalogue::KINDS;
-use crate::shared::i18n::Args;
-use crate::shared::said::{self, Said};
-use crate::shared::symbols::icon;
 use crate::street::vm::StreetVm;
 use crate::street::vm::add_menu::{Entry, Item, Run, RunView, Topic, runs};
 use crate::street::vm::keys::{AddFocus, add_menu_key};
 use crate::street::vm::watch::SheetWatch;
+use cityloom_util_draw_model::symbols::icon;
+use cityloom_util_text_model::catalogue::KINDS;
+use cityloom_util_text_model::i18n::Args;
+use cityloom_util_text_model::said::{self, Said};
 
 /// The button that opens the menu, and the menu: a disclosure (not a WAI-ARIA menu, since it holds a search box and
 /// tabs). It opens on the topic of what is selected with the focus in the search box; the arrows move through the

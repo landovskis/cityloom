@@ -36,7 +36,7 @@ pub struct Milestone {
     #[serde(default)]
     pub id: String,
     pub name: String,
-    /// When it was made (`sync::model::stamp`, UTC to the millisecond, so two compare as text).
+    /// When it was made (`cityloom_util_text_model::time::stamp`, UTC to the millisecond, so two compare as text).
     pub created_at: String,
     /// Made by the app (before a restore), not named by the person.
     #[serde(default, skip_serializing_if = "is_false")]

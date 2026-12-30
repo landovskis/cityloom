@@ -10,7 +10,7 @@ Cette page suit CityLoom pendant qu’il fonctionne : comment le réseau de rue
 qui est déployé, et ce qui se passe quand une page s’ouvre, quand une personne modifie une rue et quand un aménagement
 est partagé. L’organisation du code est décrite dans la [vue d’ensemble](./index.md). Un chemin qui commence par le
 dossier d’une tranche (`street/…`) est dans la caisse de cette tranche, `crates/cityloom_<tranche>/src/<tranche>/`;
-`shared/…` est dans `crates/cityloom_shared/src/shared/`; `lib.rs`, les gardes et `across/` sont dans
+les modules utilitaires sont dans `crates/util/`; `lib.rs`, les gardes et `across/` sont dans
 `crates/editor/cityloom_editor/src/`.
 
 ## D’OpenStreetMap aux tuiles
@@ -265,7 +265,7 @@ sequenceDiagram
   celui que nomme `?project=<id>`, sinon le dernier ouvert. Quand l’adresse nomme un projet qui n’est pas ici, ou n’en
   nomme aucun et qu’aucun n’a été ouvert avant, la page va à `index.html?missing=1` et `mount_map` ne donne rien.
   `open_page` limite le stockage au projet (`ScopedStorage::guarded`) et retient le projet comme le dernier ouvert.
-- Avec `view=1` dans l’adresse (`shared::project_id::VIEW`), ou quand le projet est une copie d’un aménagement partagé,
+- Avec `view=1` dans l’adresse (`cityloom_util_ports_model::project_id::VIEW`), ou quand le projet est une copie d’un aménagement partagé,
   le stockage est seulement lu (`ScopedStorage::only_to_read`) et `project::context::read_only` est vrai.
 - `MapVm::new` ouvre `CityStore::current`. `CityStore::open` dispose le réseau conservé sous `cityloom-network` avec
   `Layout::from_network`. MapLibre dessine la ville par le port `Mapper` (`BrowserMapper`, sur le canevas).
@@ -280,7 +280,7 @@ rendu pures de `street/draw/iso/`, et non par MapLibre.
 Une présentation peut être préparée pour fonctionner sans réseau (mode présentation, dans le panneau de la carte et à
 l’étape du titre de la page de présentation). Le code Rust de `presentation_screen/offline.rs` dresse la liste de ce qu’il faut
 conserver : `present.html`, `boot.js`, les fichiers versionnés de la page et les tuiles de routes de la zone. La page les
-conserve elle-même, dans Cache Storage (`shared/offline.rs`), une conservation à la fois entre les onglets, sous un
+conserve elle-même, dans Cache Storage (`crates/util/cityloom_util_browser/src/offline.rs`), une conservation à la fois entre les onglets, sous un
 verrou Web (Web Lock). Le service worker hors ligne, `web/sw.js`, ne fait que répondre à partir de ces caches. Il est
 servi sans version à la racine du site, pour que sa portée soit tout le site.
 
@@ -388,13 +388,13 @@ sequenceDiagram
 
 - `StreetVm::edit` change la rue (`Editor`) par `core_edit`, puis appelle `touch`. Rien n’est conservé tant que la page
   est en lecture seule. `JunctionVm` fait de même pour une jonction, avec `write_junction`.
-- `Keeper` (`shared/keeper.rs`) écrit 250 ms après le dernier `touch`, par le port `Scheduler`. `flush` écrit aussitôt
+- `Keeper` (`crates/util/cityloom_util_ports_model/src/keeper.rs`) écrit 250 ms après le dernier `touch`, par le port `Scheduler`. `flush` écrit aussitôt
   quand une écriture attend. Une écriture qui échoue est dite une seule fois (`not-kept`).
 - Au `pagehide`, `web/app.js` appelle le `flush` de la page. Le shell appelle aussi `sync::hub::flush()`, pour que
   chaque éditeur écrive ce qu’il tient, puis `SyncVm::leave`, qui envoie ce qui attend dans une requête `keepalive`
   réduite à 60 000 octets.
 - `CityStore::write_street` ouvre la ville telle qu’elle est conservée maintenant, et conserve le seul enregistrement
-  dans le document des modifications du projet, `cityloom-edits@<project>` (`shared/scoped.rs`). Quand l’enregistrement
+  dans le document des modifications du projet, `cityloom-edits@<project>` (`crates/util/cityloom_util_ports_model/src/scoped.rs`). Quand l’enregistrement
   conservé a changé, il appelle `sync::model::mark`, qui marque l’enregistrement dans le document de synchronisation et
   appelle `sync::hub::marked`.
 - Le shell construit le `SyncVm` de la page, qui entend les marques par `sync::hub::on_marked`. Son `touch` ne fait rien

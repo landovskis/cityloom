@@ -6,10 +6,10 @@ use std::rc::Rc;
 use cityloom_streetsmodel::{IMPORTER_VERSION, NetworkTile, importer_of};
 
 use crate::city::store::CityStore;
-use crate::shared::area::{Area, tiles_of};
-use crate::shared::ports::{AreaFailure, Fetched, Ports};
-use crate::shared::said::{Arg, Said};
-use crate::shared::tiles;
+use cityloom_util_place_model::area::{Area, tiles_of};
+use cityloom_util_place_model::tiles;
+use cityloom_util_ports_model::ports::{AreaFailure, Fetched, Ports};
+use cityloom_util_text_model::said::{Arg, Said};
 
 /// The roads that were fetched could not be read; `e` says what was wrong with them.
 fn not_understood(e: String) -> Said {
@@ -294,9 +294,9 @@ mod tests {
 
     use super::*;
     use crate::city::store::{CONTEXT_KEY, NETWORK_KEY};
-    use crate::shared::area::default_area;
-    use crate::shared::ports::{AreaFailure, AreaStreets, FakeAreas, FakeFetcher, MemoryStorage, Ports, test_ports_full, test_ports_with_fetcher};
-    use crate::shared::tiles::testing::{AREA, INDEX, covering, tile};
+    use cityloom_util_place_model::area::default_area;
+    use cityloom_util_place_model::tiles::testing::{AREA, INDEX, covering, tile};
+    use cityloom_util_ports_model::ports::{AreaFailure, AreaStreets, FakeAreas, FakeFetcher, MemoryStorage, Ports, test_ports_full, test_ports_with_fetcher};
 
     type Seen<T> = Rc<RefCell<Option<T>>>;
 
@@ -306,12 +306,20 @@ mod tests {
 
     /// What a loader said, in English.
     fn en(said: &Said) -> String {
-        crate::shared::said::say_now(&crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), crate::shared::units::Units::Metres, said)
+        cityloom_util_text_model::said::say_now(
+            &cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+            cityloom_util_text_model::units::Units::Metres,
+            said,
+        )
     }
 
     /// What a loader said, in French.
     fn fr(said: &Said) -> String {
-        crate::shared::said::say_now(&crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa), crate::shared::units::Units::Metres, said)
+        cityloom_util_text_model::said::say_now(
+            &cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::FrCa),
+            cityloom_util_text_model::units::Units::Metres,
+            said,
+        )
     }
 
     /// The URLs asked and not yet answered, oldest first.
@@ -382,7 +390,7 @@ mod tests {
 
     #[test]
     fn a_toronto_place_reads_torontos_tiles_and_no_other() {
-        let area = crate::shared::area::metro("toronto").expect("Toronto is in the catalogue").start();
+        let area = cityloom_util_place_model::area::metro("toronto").expect("Toronto is in the catalogue").start();
         let (index, tile) = covering(area.lat, area.lon, Some("t"), "Augusta Avenue");
         let (ports, fetcher, store, result) = loading(area.clone());
         assert_eq!(urls(&fetcher), ["data/metro-toronto/index.json"]);
@@ -404,7 +412,7 @@ mod tests {
 
     #[test]
     fn a_toronto_place_whose_index_cannot_be_had_is_not_covered() {
-        let area = crate::shared::area::metro("toronto").expect("Toronto is in the catalogue").start();
+        let area = cityloom_util_place_model::area::metro("toronto").expect("Toronto is in the catalogue").start();
         let (_, fetcher, _, result) = loading(area);
         fetcher.answer(Err("404".into()));
         let said = result.borrow_mut().take().expect("it is answered").unwrap_err().said;
@@ -1002,7 +1010,7 @@ mod tests {
     #[test]
     fn a_dated_place_inside_montreals_box_still_asks_the_server() {
         let area = in_one_tile().dated("2026-04-23");
-        assert!(crate::shared::area::is_montreal(&area));
+        assert!(cityloom_util_place_model::area::is_montreal(&area));
         let (_, areas, fetcher, ..) = dated(area, None);
         assert_eq!(areas.calls().len(), 1);
         assert!(fetcher.asked().is_empty());

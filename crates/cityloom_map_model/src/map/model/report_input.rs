@@ -6,8 +6,8 @@ use crate::city::model::{City, CityView, street_note};
 use crate::city::projection::Projection;
 use crate::map::model::network::{self, NetworkReport, RouteRead};
 use crate::restriction::model::{Conflict, Restriction, Rule, conflicts, speed_unknown};
-use crate::shared::said::Said;
-use crate::shared::units::Units;
+use cityloom_util_text_model::said::Said;
+use cityloom_util_text_model::units::Units;
 
 /// A street inside an area, and what it has that the area's rule does not allow.
 #[derive(Clone, Debug, PartialEq)]
@@ -77,7 +77,7 @@ mod tests {
     use super::*;
     use crate::map::model::network::check;
     use crate::restriction::fixtures::{bent_midpoint, bent_store, square};
-    use crate::shared::ports::MemoryStorage;
+    use cityloom_util_ports_model::ports::MemoryStorage;
 
     fn car_free(id: &str, ring: Vec<[f64; 2]>) -> Restriction {
         Restriction { id: id.to_string(), name: String::new(), rule: Rule::CarFree, ring }

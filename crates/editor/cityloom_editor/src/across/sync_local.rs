@@ -8,12 +8,12 @@ use serde_json::Value;
 use crate::city::edits::{self, Draft, EDITS_KEY, STREETS};
 use crate::project::store::{PLACEHOLDER_NAME, ProjectStore};
 use crate::record_sources;
-use crate::shared::ports::Storage;
-use crate::shared::ports::{MemoryStorage, test_ports};
 use crate::street::model::StreetExt;
 use crate::sync::local::*;
 use crate::sync::model::AREA_RECORD;
 use crate::sync::model::{Id, Kind};
+use cityloom_util_ports_model::ports::Storage;
+use cityloom_util_ports_model::ports::{MemoryStorage, test_ports};
 use serde_json::json;
 
 /// Where the first project keeps its edits.
@@ -202,8 +202,8 @@ fn a_damaged_presentation_pauses_presentations_alone() {
 
 fn many_zone_record(zones: usize) -> Value {
     use crate::city::edits::StreetRecord;
-    use crate::shared::catalogue::Side;
     use crate::street::model::{Street, zoned};
+    use cityloom_util_text_model::catalogue::Side;
     let starts: Vec<i32> = (0..zones as i32).map(|i| i * 5_000).collect();
     let mut street = zoned(Street::sample(0, Side::Right), &starts, zones as i32 * 5_000);
     for (i, zone) in street.zones.iter_mut().enumerate() {
@@ -275,7 +275,7 @@ fn a_document_from_a_newer_build_or_a_damaged_one_is_unusable_and_never_written_
 }
 
 fn project_body(name: &str) -> Value {
-    json!({"id": "ignored", "name": name, "area": crate::shared::area::default_area().to_query(), "created_at": "2027-01-15T08:00:00.000Z"})
+    json!({"id": "ignored", "name": name, "area": cityloom_util_place_model::area::default_area().to_query(), "created_at": "2027-01-15T08:00:00.000Z"})
 }
 
 fn list_ids(s: &Rc<dyn Storage>) -> Vec<String> {
@@ -337,7 +337,8 @@ fn a_copy_of_a_shared_design_is_never_listed_read_or_sent() {
     let (s, _) = storage();
     let mut draft = Draft::new();
     assert!(draft.put_raw(STREETS, "w1", json!({"mine": "shared"})));
-    let copy = crate::project::copies::keep(&s, "tok", "Shared", &crate::shared::area::default_area().to_query(), &[(EDITS_KEY, &draft.to_json())]).unwrap();
+    let copy = crate::project::copies::keep(&s, "tok", "Shared", &cityloom_util_place_model::area::default_area().to_query(), &[(EDITS_KEY, &draft.to_json())])
+        .unwrap();
     assert!(crate::project::context::find(&*s, &copy).is_some(), "the pages find it");
     assert!(ProjectStore::new(s.clone()).get(&copy).is_none(), "the person's list does not");
     assert!(!projects(&record_sources(), &s).contains(&copy));
@@ -413,8 +414,8 @@ fn a_record_for_a_project_not_in_the_list_brings_a_placeholder_that_its_own_reco
     assert!(write(&record_sources(), &s, &Id::new(Kind::Street, "p9:w1"), &stamped(json!({"x": 1}))));
     let placeholder = ProjectStore::new(s.clone()).get("p9").expect("its places are reachable");
     assert_eq!(placeholder.name, PLACEHOLDER_NAME);
-    assert_eq!(placeholder.area, crate::shared::area::default_area().to_query());
-    assert_eq!(placeholder.created_at, crate::sync::model::stamp(1_800_000_000_000));
+    assert_eq!(placeholder.area, cityloom_util_place_model::area::default_area().to_query());
+    assert_eq!(placeholder.created_at, cityloom_util_text_model::time::stamp(1_800_000_000_000));
     assert!(placeholder.placeholder);
     assert!(write(&record_sources(), &s, &Id::new(Kind::Street, "p9:w2"), &stamped(json!({"x": 2}))));
     assert_eq!(ProjectStore::new(s.clone()).list().len(), 1, "one placeholder");
@@ -426,7 +427,7 @@ fn a_record_for_a_project_not_in_the_list_brings_a_placeholder_that_its_own_reco
         &record_sources(),
         &s,
         &Id::new(Kind::Project, "p9"),
-        &json!({"name": "Verdun", "area": crate::shared::area::default_area().to_query(), "created_at": "2027-01-15T08:00:00.000Z", "placeholder": true})
+        &json!({"name": "Verdun", "area": cityloom_util_place_model::area::default_area().to_query(), "created_at": "2027-01-15T08:00:00.000Z", "placeholder": true})
     ));
     let list = ProjectStore::new(s.clone()).list();
     assert_eq!(list.iter().map(|p| (p.id.as_str(), p.name.as_str(), p.placeholder)).collect::<Vec<_>>(), [("p9", "Verdun", false)]);
@@ -480,7 +481,7 @@ fn work_under_the_old_keys_is_held_only_while_the_move_is_unfinished() {
     let street = Id::new(Kind::Street, "w1");
     let area = Id::new(Kind::Area, AREA_RECORD);
     // nothing kept under the old edits or rules: no move is waiting, nothing is held, not even an area left behind
-    memory.remember("cityloom-area", &crate::shared::area::default_area().to_query());
+    memory.remember("cityloom-area", &cityloom_util_place_model::area::default_area().to_query());
     assert!(legacy_hold(&record_sources(), &s).is_none());
     let mut draft = Draft::new();
     assert!(draft.put_raw(STREETS, "w1", stamped(json!({"x": 1}))));
@@ -491,7 +492,7 @@ fn work_under_the_old_keys_is_held_only_while_the_move_is_unfinished() {
     assert!(!hold.holds(&Id::new(Kind::Street, "p1:w1")), "another project's");
     assert!(hold.holds(&area), "a Montreal area the move would take");
     // an area the move would leave behind is not held
-    memory.remember("cityloom-area", &crate::shared::area::Area::new("Berlin", 52.5, 13.4).to_query());
+    memory.remember("cityloom-area", &cityloom_util_place_model::area::Area::new("Berlin", 52.5, 13.4).to_query());
     assert!(!legacy_hold(&record_sources(), &s).unwrap().holds(&area));
     // once `first` holds it, it is sent from there
     assert!(write(&record_sources(), &s, &street, &stamped(json!({"x": 2}))));

@@ -10,11 +10,11 @@ use crate::junction::model::State;
 use crate::junction::model::compare::{arms, checks, control, others, signal};
 use crate::junction::model::read_model::JView;
 use crate::junction::vm::home::JunctionHome;
-use crate::shared::compare::{Compare, CompareHost, CompareState, DiffGroup, Pick, Summary};
-use crate::shared::i18n::I18n;
-use crate::shared::ports::Ports;
-use crate::shared::said::{Arg, Said};
-use crate::shared::units::Units;
+use cityloom_util_design::compare::{Compare, CompareHost, CompareState, DiffGroup, Pick, Summary};
+use cityloom_util_ports_model::ports::Ports;
+use cityloom_util_text_model::i18n::I18n;
+use cityloom_util_text_model::said::{Arg, Said};
+use cityloom_util_text_model::units::Units;
 
 /// One side's design: the junction as kept, and what the drawing and the summary read of it.
 struct Side {
@@ -83,7 +83,7 @@ impl CompareHost for JunctionCompareVm {
     }
 
     fn back_href(&self) -> String {
-        crate::shared::project_id::link_for(&format!("intersection.html?junction={}", self.node), &*self.shared.ports.storage)
+        cityloom_util_ports_model::project_id::link_for(&format!("intersection.html?junction={}", self.node), &*self.shared.ports.storage)
     }
 
     fn back_key(&self) -> &'static str {
@@ -108,9 +108,9 @@ mod tests {
     use super::*;
 
     use crate::junction::model::{Junction, ROUNDABOUT};
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
 
-    use crate::shared::said::say_now;
+    use cityloom_util_text_model::said::say_now;
 
     /// One side of the comparison, read from `j` as `open_side` reads a design.
     fn side(j: &Junction) -> Side {
@@ -128,7 +128,7 @@ mod tests {
         let mut b = a.clone();
         assert!(b.set_turbo(Some(0)));
         let label = b.view().turbo.as_ref().unwrap().label_key;
-        let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
+        let (en, fr) = (cityloom_util_text_model::word_testing::i18n_for(Locale::En), cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
 
         let summary = JunctionCompareVm::summary_of(&side(&a), &side(&b));
         let lines = &group(&summary, "cmp-h-control").lines;

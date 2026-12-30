@@ -20,7 +20,7 @@ pub mod vm;
 #[cfg(not(any(test, feature = "testing")))]
 mod vm;
 
-use crate::shared::i18n::Resources;
+use cityloom_util_text_model::i18n::Resources;
 
 pub use ports::{ShareItem, ShellPorts};
 pub use rail::{CategoryRail, Leaving, RailItem};

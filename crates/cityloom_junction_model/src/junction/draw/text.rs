@@ -9,11 +9,11 @@ use crate::junction::model::control_key;
 use crate::junction::model::curbside::CurbUseView;
 use crate::junction::model::read_model::{ArmView, JView};
 use crate::junction::model::stops::{self, StopView};
-use crate::shared::catalogue::Side;
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::said::{Arg, Said, say, say_now};
-use crate::shared::units::Units;
 use crate::street::model::{StopKindExt, UseExt};
+use cityloom_util_text_model::catalogue::Side;
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::{Arg, Said, say, say_now};
+use cityloom_util_text_model::units::Units;
 
 /// How a message is asked for: tracked for a view, or as it is now for a command.
 #[derive(Clone, Copy)]
@@ -277,7 +277,7 @@ pub fn selection_text(v: &JView, i18n: &I18n, units: Units) -> Option<String> {
     })
 }
 
-/// What a scenario action did, or why it did nothing (`shared::scenarios::scenario_actions`).
+/// What a scenario action did, or why it did nothing (`cityloom_util_design::scenarios::scenario_actions`).
 pub fn scenario_text(said: &Said, i18n: &I18n, units: Units) -> String {
     say_now(i18n, units, said)
 }
@@ -286,18 +286,18 @@ pub fn scenario_text(said: &Said, i18n: &I18n, units: Units) -> String {
 mod tests {
     use super::*;
     use crate::junction::model::*;
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
 
     fn arm_at(j: &Junction, bearing: i32) -> u32 {
         j.current().arms.iter().find(|a| a.bearing == bearing).unwrap().uid
     }
 
     fn en() -> std::rc::Rc<I18n> {
-        crate::shared::testing::i18n_for(Locale::En)
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En)
     }
 
     fn fr() -> std::rc::Rc<I18n> {
-        crate::shared::testing::i18n_for(Locale::FrCa)
+        cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa)
     }
 
     #[test]
@@ -511,7 +511,7 @@ mod tests {
         ];
         let (mut j, uid) = crate::junction::model::stopped(0, &pieces, |p| {
             let mut s = crate::junction::model::at_lane(p, 0, 25_000, true);
-            s.lane = p.pieces.iter().position(|x| crate::shared::catalogue::KINDS[x.kind].id == "bus");
+            s.lane = p.pieces.iter().position(|x| cityloom_util_text_model::catalogue::KINDS[x.kind].id == "bus");
             s
         });
         let v = j.view();

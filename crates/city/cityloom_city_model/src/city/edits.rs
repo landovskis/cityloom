@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::junction::model::State;
-use crate::shared::claims::{Choice, ClaimKind};
 use crate::street::model::Street;
+use cityloom_util_design_model::claims::{Choice, ClaimKind};
 
 use super::scenario::Scenarios;
 
@@ -171,9 +171,9 @@ pub struct StreetRecord {
     /// Alternative designs of the street; `street` is the baseline.
     #[serde(default, skip_serializing_if = "Scenarios::is_empty")]
     pub scenarios: Scenarios<Street>,
-    /// The claims the advocate chose for the baseline (`shared::claims`); none where they never chose.
+    /// The claims the advocate chose for the baseline (`cityloom_util_design_model::claims`); none where they never chose.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub claims: Option<crate::shared::claims::Choice>,
+    pub claims: Option<cityloom_util_design_model::claims::Choice>,
     /// The `IMPORTER_VERSION` of the network the place came from; none in a record from before importer 11, which is
     /// stale.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -201,9 +201,9 @@ pub struct JunctionRecord {
     /// Alternative states of the junction; `state` is the baseline.
     #[serde(default, skip_serializing_if = "Scenarios::is_empty")]
     pub scenarios: Scenarios<State>,
-    /// The claims the advocate chose for the baseline (`shared::claims`); none where they never chose.
+    /// The claims the advocate chose for the baseline (`cityloom_util_design_model::claims`); none where they never chose.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub claims: Option<crate::shared::claims::Choice>,
+    pub claims: Option<cityloom_util_design_model::claims::Choice>,
     /// The `IMPORTER_VERSION` of the network the place came from; none in a record from before importer 11, which is
     /// stale.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1029,7 +1029,7 @@ mod tests {
                 scenarios: Default::default(),
                 claims: None,
                 import: None,
-                street: crate::street::model::Street::sample(0, crate::shared::catalogue::Side::Right),
+                street: crate::street::model::Street::sample(0, cityloom_util_text_model::catalogue::Side::Right),
             },
         );
         let Document::Current(back) = parse(Some(&e.to_json())) else { panic!("not read back") };
@@ -1528,7 +1528,7 @@ mod tests {
 
     #[test]
     fn claims_make_the_document_the_claims_version() {
-        use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
+        use cityloom_util_design_model::claims::{Choice, Chosen, ClaimKey, ClaimKind};
         let choice = Choice { chosen: vec![Chosen { key: ClaimKey::of(ClaimKind::Walking), note: "Twice as wide".into() }], transit: None };
         let mut e = Edits::new();
         e.streets.insert("w7~n1~n2".into(), street_record());
@@ -1558,14 +1558,14 @@ mod tests {
     }
 
     /// A choice of one claim of `kind`, with no copy of the transit figures.
-    fn choosing(kind: crate::shared::claims::ClaimKind) -> crate::shared::claims::Choice {
-        use crate::shared::claims::{Choice, Chosen, ClaimKey};
+    fn choosing(kind: cityloom_util_design_model::claims::ClaimKind) -> cityloom_util_design_model::claims::Choice {
+        use cityloom_util_design_model::claims::{Choice, Chosen, ClaimKey};
         Choice { chosen: vec![Chosen { key: ClaimKey::of(kind), note: String::new() }], transit: None }
     }
 
     /// A choice keeping a copy of the transit figures and no claim.
-    fn copying() -> crate::shared::claims::Choice {
-        crate::shared::claims::Choice { chosen: Vec::new(), transit: Some(Default::default()) }
+    fn copying() -> cityloom_util_design_model::claims::Choice {
+        cityloom_util_design_model::claims::Choice { chosen: Vec::new(), transit: Some(Default::default()) }
     }
 
     /// What `e` is written as, after checking that it is read back the same and that a draft, deciding on the raw JSON,
@@ -1585,7 +1585,7 @@ mod tests {
 
     #[test]
     fn a_transit_claim_or_a_copy_raises_the_version() {
-        use crate::shared::claims::ClaimKind::{BusLane, BusStops, QueueJump, SignalPriority};
+        use cityloom_util_design_model::claims::ClaimKind::{BusLane, BusStops, QueueJump, SignalPriority};
         assert_eq!(TRANSIT_CLAIMS_VERSION, 28);
         assert_eq!(CHOSEN_CURB_VERSION + 1, TRANSIT_CLAIMS_VERSION, "the version after the chosen curb's is the transit claims'");
         assert_eq!(NEWEST, TRANSIT_CLAIMS_VERSION);
@@ -1609,7 +1609,7 @@ mod tests {
 
     #[test]
     fn a_scenarios_copy_raises_it_too() {
-        use crate::shared::claims::ClaimKind::QueueJump;
+        use cityloom_util_design_model::claims::ClaimKind::QueueJump;
         for choice in [choosing(QueueJump), copying()] {
             let mut record = street_record();
             record.scenarios.create("A", record.street.clone()).unwrap();
@@ -1628,7 +1628,7 @@ mod tests {
 
     #[test]
     fn other_claims_keep_their_version() {
-        use crate::shared::claims::ClaimKind::*;
+        use cityloom_util_design_model::claims::ClaimKind::*;
         let others = [Speed, Raised, Walking, Cycling, Planting, Transit, Driving, Parking, Crossing, LongestStage, CrossingsAdded, Corners, Control];
         for kind in others {
             let mut e = Edits::new();
@@ -1690,8 +1690,8 @@ mod tests {
     }
 
     fn pedestrian_record() -> StreetRecord {
-        use crate::shared::catalogue::{Side, StreetClass, kind_index};
         use crate::street::model::{Piece, Street};
+        use cityloom_util_text_model::catalogue::{Side, StreetClass, kind_index};
         let walk = Piece { kind: kind_index("sidewalk").unwrap(), width_mm: 3000, direction: None, variants: Vec::new() };
         StreetRecord {
             ways: [8].into(),
@@ -1712,7 +1712,7 @@ mod tests {
         let street = &back.streets["w8~n1~n2"].street;
         assert_eq!(
             (street.class, street.class_before),
-            (crate::shared::catalogue::StreetClass::Pedestrian, Some(crate::shared::catalogue::StreetClass::Local))
+            (cityloom_util_text_model::catalogue::StreetClass::Pedestrian, Some(cityloom_util_text_model::catalogue::StreetClass::Local))
         );
         assert_eq!(back, e);
     }
@@ -1783,13 +1783,14 @@ mod tests {
             scenarios: Default::default(),
             claims: None,
             import: None,
-            street: crate::street::model::Street::sample(0, crate::shared::catalogue::Side::Right),
+            street: crate::street::model::Street::sample(0, cityloom_util_text_model::catalogue::Side::Right),
         }
     }
 
     /// A street of two zones, the second with a section of its own and a name, anchored at its last end.
     fn zoned_record() -> StreetRecord {
-        let mut street = crate::street::model::zoned(crate::street::model::Street::sample(0, crate::shared::catalogue::Side::Right), &[0, 20_000], 60_000);
+        let mut street =
+            crate::street::model::zoned(crate::street::model::Street::sample(0, cityloom_util_text_model::catalogue::Side::Right), &[0, 20_000], 60_000);
         let mut own = street.segments.clone();
         own[0].width_mm += 100;
         street.zones[1].segments = Some(own);
@@ -1845,7 +1846,7 @@ mod tests {
     fn curb_record() -> StreetRecord {
         let mut r = street_record();
         r.street.curb.push(crate::street::model::Instance {
-            side: crate::shared::catalogue::Side::Right,
+            side: cityloom_util_text_model::catalogue::Side::Right,
             from_mm: 0,
             length_mm: 6_000,
             use_: crate::street::model::Use::Parking,
@@ -1932,7 +1933,7 @@ mod tests {
             from_mm: 10_000,
             length_mm: 24_000,
             kind: crate::street::model::CalmingKind::Chicane,
-            first: Some(crate::shared::catalogue::Side::Left),
+            first: Some(cityloom_util_text_model::catalogue::Side::Left),
         });
         r
     }
@@ -2078,7 +2079,7 @@ mod tests {
     fn stop_record() -> StreetRecord {
         let mut r = street_record();
         r.street.stops.push(crate::street::model::Stop {
-            side: crate::shared::catalogue::Side::Right,
+            side: cityloom_util_text_model::catalogue::Side::Right,
             from_mm: 0,
             length_mm: 12_000,
             kind: crate::street::model::StopKind::Curb,
@@ -2486,13 +2487,13 @@ mod tests {
         };
         pedestrian.street.segments[0].source = Some(source);
         pedestrian.street.curb.push(crate::street::model::Instance {
-            side: crate::shared::catalogue::Side::Right,
+            side: cityloom_util_text_model::catalogue::Side::Right,
             from_mm: 0,
             length_mm: 6_000,
             use_: crate::street::model::Use::Parking,
         });
         pedestrian.street.stops.push(crate::street::model::Stop {
-            side: crate::shared::catalogue::Side::Left,
+            side: cityloom_util_text_model::catalogue::Side::Left,
             from_mm: 0,
             length_mm: 12_000,
             kind: crate::street::model::StopKind::Bulb,
@@ -2505,9 +2506,9 @@ mod tests {
             kind: crate::street::model::CalmingKind::Crossing,
             first: None,
         });
-        pedestrian.claims = Some(crate::shared::claims::Choice {
-            chosen: vec![crate::shared::claims::Chosen {
-                key: crate::shared::claims::ClaimKey::of(crate::shared::claims::ClaimKind::Walking),
+        pedestrian.claims = Some(cityloom_util_design_model::claims::Choice {
+            chosen: vec![cityloom_util_design_model::claims::Chosen {
+                key: cityloom_util_design_model::claims::ClaimKey::of(cityloom_util_design_model::claims::ClaimKind::Walking),
                 note: "Twice as wide".into(),
             }],
             transit: None,
@@ -2794,7 +2795,7 @@ mod tests {
             scenarios: Default::default(),
             claims: None,
             import: None,
-            street: crate::street::model::Street::sample(0, crate::shared::catalogue::Side::Right),
+            street: crate::street::model::Street::sample(0, cityloom_util_text_model::catalogue::Side::Right),
         };
         assert_eq!(Ids::from_street_record("w7~n1~n2", &street), leaving(ids(Some("w7~n1~n2"), &[7], &[1, 2]), 1, 90));
         let junction = JunctionRecord {

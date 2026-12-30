@@ -4,7 +4,7 @@
 use super::Use;
 use super::curb::curbside;
 use super::{LENGTH_TOLERANCE_MM, Street, ZoneEnd, ZoneFrame};
-use crate::shared::catalogue::Side;
+use cityloom_util_text_model::catalogue::Side;
 
 /// One curbside use in a street's end zone, as the arm that ends there reads it. Everything is in the arm's orientation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,8 +74,8 @@ mod tests {
     use super::super::Instance;
     use super::super::fixtures::zoned;
     use super::*;
-    use crate::shared::catalogue::{KINDS, kind_index};
     use crate::street::model::StreetExt;
+    use cityloom_util_text_model::catalogue::{KINDS, kind_index};
 
     const LEN: i32 = 60_000;
 

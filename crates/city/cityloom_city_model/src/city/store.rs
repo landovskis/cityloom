@@ -11,12 +11,12 @@ use crate::city::edits::{self, DAMAGED_KEY, Document, Draft, EDITS_KEY, Edits, J
 use crate::city::model::{City, Layout};
 use crate::city::scenario::Scenarios;
 use crate::junction::model::State;
-use crate::shared::area::{Area, default_area};
-use crate::shared::claims::Choice;
-use crate::shared::ports::Storage;
-use crate::shared::scenario_terms::{Refusal, ScenarioFailure};
 use crate::street::model::Street;
 use crate::sync::model::Kind;
+use cityloom_util_design_model::claims::Choice;
+use cityloom_util_design_model::scenario_terms::{Refusal, ScenarioFailure};
+use cityloom_util_place_model::area::{Area, default_area};
+use cityloom_util_ports_model::ports::Storage;
 
 /// The area the person is working in, which every page opens its city from.
 pub const AREA_KEY: &str = "cityloom-area";
@@ -27,7 +27,7 @@ pub const CHECKSUM_KEY: &str = "cityloom-checksum";
 /// The roads around an area, outside its box, that the map draws as context, with the checksum of the roads they were
 /// made with; the area's key follows. The person's cache, like the network: one per area, never synced.
 pub const CONTEXT_KEY: &str = "cityloom-context";
-pub use crate::shared::keys::REGION_KEY;
+use cityloom_util_ports_model::keys::REGION_KEY;
 
 /// The roads around an area as kept under `CONTEXT_KEY`, with the checksum of the roads they were made with.
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -186,8 +186,8 @@ impl CityStore {
         if self.sample {
             let mut layout = Layout::sample();
             if self.keyless {
-                layout.0.nodes.iter_mut().for_each(|n| n.source.clear());
-                layout.0.edges.iter_mut().for_each(|e| e.section.source.clear());
+                layout.nodes.iter_mut().for_each(|n| n.source.clear());
+                layout.edges.iter_mut().for_each(|e| e.section.source.clear());
             }
             return layout;
         }
@@ -441,7 +441,7 @@ impl CityStore {
     /// first when none is chosen or it is unknown.
     pub fn region(&self) -> usize {
         let id = self.storage.recall(REGION_KEY);
-        crate::shared::catalogue::REGIONS.iter().position(|r| Some(r.id) == id.as_deref()).unwrap_or(0)
+        cityloom_util_text_model::catalogue::REGIONS.iter().position(|r| Some(r.id) == id.as_deref()).unwrap_or(0)
     }
 }
 
@@ -449,9 +449,9 @@ impl CityStore {
 mod tests {
     use super::*;
     use crate::city::edits::{self, Document, Edits, StreetRecord};
-    use crate::shared::catalogue::StreetClass;
-    use crate::shared::ports::{MemoryStorage, test_ports};
     use crate::street::model::{Street, pedestrianised};
+    use cityloom_util_ports_model::ports::{MemoryStorage, test_ports};
+    use cityloom_util_text_model::catalogue::StreetClass;
 
     /// Keeps `network` as the tiles of this build's importer make it (a checksum with its `+i<N>`), so a record
     /// written over it is fresh.
@@ -459,7 +459,7 @@ mod tests {
         store.keep_network_from(network, Some(&cityloom_streetsmodel::with_importer("test")))
     }
 
-    fn store() -> (CityStore, Rc<crate::shared::ports::MemoryStorage>) {
+    fn store() -> (CityStore, Rc<cityloom_util_ports_model::ports::MemoryStorage>) {
         let (ports, _, storage) = test_ports();
         (CityStore::sample(ports.storage), storage)
     }
@@ -547,7 +547,7 @@ mod tests {
 
     #[test]
     fn the_context_is_the_persons_cache_kept_for_every_project_and_never_synced() {
-        use crate::shared::scoped::ScopedStorage;
+        use cityloom_util_ports_model::scoped::ScopedStorage;
         let place = Area::new("A", 1.0, 2.0);
         let network = Network::default();
         let inner = Rc::new(MemoryStorage::default());
@@ -1123,9 +1123,9 @@ mod tests {
 
     /// `street` with the curb every imported bike lane had before the curb was read.
     fn with_the_old_curbs(mut street: Street) -> Street {
-        let bike = crate::shared::catalogue::kind_index("bike").unwrap();
+        let bike = cityloom_util_text_model::catalogue::kind_index("bike").unwrap();
         let own = street.zones.iter_mut().filter_map(|z| z.segments.as_mut()).flatten();
-        street.segments.iter_mut().chain(own).filter(|s| s.kind == bike).for_each(|s| s.curb = Some(crate::shared::catalogue::DEFAULT_CURB));
+        street.segments.iter_mut().chain(own).filter(|s| s.kind == bike).for_each(|s| s.curb = Some(cityloom_util_text_model::catalogue::DEFAULT_CURB));
         street
     }
 
@@ -1158,7 +1158,7 @@ mod tests {
         assert!(editor.view().changed);
         assert!(editor.reset());
         assert!(
-            editor.snapshot().segments.iter().all(|s| crate::shared::catalogue::KINDS[s.kind].id != "bike" || s.curb.is_none()),
+            editor.snapshot().segments.iter().all(|s| cityloom_util_text_model::catalogue::KINDS[s.kind].id != "bike" || s.curb.is_none()),
             "Start over gives the street as it is mapped"
         );
     }
@@ -1313,7 +1313,7 @@ mod tests {
         assert_eq!(city.view(0).edited, 1, "the record matches by the width the street had");
         let editor = city.street_editor(street, 0).unwrap();
         assert_eq!(editor.snapshot(), saved, "its pieces, the medians too, are shown as saved");
-        assert_eq!(editor.view().segments.iter().filter(|s| s.kind == crate::shared::catalogue::kind_index("median").unwrap()).count(), 2);
+        assert_eq!(editor.view().segments.iter().filter(|s| s.kind == cityloom_util_text_model::catalogue::kind_index("median").unwrap()).count(), 2);
     }
 
     #[test]
@@ -1395,9 +1395,9 @@ mod tests {
         let v = s.open().view(0);
         assert_eq!((v.name.as_str(), v.edges.len()), ("Testville", 1));
         assert_eq!(
-            crate::shared::said::say_now(
-                &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En),
-                crate::shared::units::Units::Metres,
+            cityloom_util_text_model::said::say_now(
+                &cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+                cityloom_util_text_model::units::Units::Metres,
                 &v.edges[0].called
             ),
             "Only Street"
@@ -1674,8 +1674,8 @@ mod tests {
         assert_eq!(keyless.change_street_scenarios(1, |s, base| s.create("A", base.clone())), Err(ScenarioFailure::NotKept), "a place with no key keeps none");
     }
 
-    fn choice(note: &str) -> crate::shared::claims::Choice {
-        use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
+    fn choice(note: &str) -> cityloom_util_design_model::claims::Choice {
+        use cityloom_util_design_model::claims::{Choice, Chosen, ClaimKey, ClaimKind};
         Choice { chosen: vec![Chosen { key: ClaimKey::of(ClaimKind::Walking), note: note.into() }], transit: None }
     }
 

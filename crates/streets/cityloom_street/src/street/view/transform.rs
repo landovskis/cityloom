@@ -11,11 +11,6 @@ use std::rc::Rc;
 use design_system_cityloom::{EmptyState, IconButton, StatusTone, TabItem, TabList};
 use leptos::prelude::*;
 
-use crate::shared::atlas::name_key;
-use crate::shared::catalogue::{KINDS, kind_key};
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::iso::format::scoped_ids;
-use crate::shared::symbols::icon;
 use crate::street::draw::iso::{IsoSvg, iso_pair, iso_svg};
 use crate::street::model::{TemplateRefusal, View};
 use crate::street::view::notes::{SubHeading, impact_details};
@@ -23,6 +18,11 @@ use crate::street::vm::StreetVm;
 use crate::street::vm::text::say;
 use crate::street::vm::transform::{Choice, DialogState, Group, ListKey, Outcome, Preview, TransformChoices};
 use crate::street::vm::watch::SheetWatch;
+use cityloom_util_draw_model::iso::format::scoped_ids;
+use cityloom_util_draw_model::symbols::icon;
+use cityloom_util_text_model::atlas::name_key;
+use cityloom_util_text_model::catalogue::{KINDS, kind_key};
+use cityloom_util_text_model::i18n::{Args, I18n};
 
 /// How wide the preview draws the street, in pixels; the picture is scaled to its column.
 pub const TRANSFORM_PREVIEW_WIDTH: f64 = 360.0;

@@ -1,8 +1,9 @@
 //! The sample streets the tests are written against. They are not part of the app: a street in the
 //! app is a road of the network, with the lanes and name OpenStreetMap gives it.
 
-use super::{Choice, Content, Editor, EndInfo, Pick, Said, Segment, Speed, State, Street, StreetExt, Zone, ZoneEnd, default_directions};
-use crate::shared::catalogue::{KINDS, REGIONS, Side, StreetClass, kind_index};
+use super::{Choice, Content, Editor, EndInfo, Pick, Segment, Speed, State, Street, StreetExt, Zone, ZoneEnd, default_directions};
+use cityloom_util_text_model::catalogue::{KINDS, REGIONS, Side, StreetClass, kind_index};
+use cityloom_util_text_model::said::Said;
 
 pub struct Sample {
     pub name: &'static str,

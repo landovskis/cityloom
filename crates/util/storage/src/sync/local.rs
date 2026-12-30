@@ -3,7 +3,7 @@
 //! document is damaged or from a newer build, in any project, is not `usable`: nothing is read, listed, written or
 //! replaced for it. The records themselves are reached through `sources` (`sync::source`), one for each kind.
 //!
-//! Every function takes the ROOT storage. A record's key is its wire key (`shared::project_id`): the project is read
+//! Every function takes the ROOT storage. A record's key is its wire key (`cityloom_util_ports_model::project_id`): the project is read
 //! from it and the record is kept in that project's own documents (`ScopedStorage`). A `project` record is the
 //! project's entry in the list, its key the project id.
 //!
@@ -18,11 +18,11 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
-use crate::shared::ports::{Photo, PhotoStore};
-use crate::shared::project_id::{photo_key, split_key, wire_key};
-use crate::shared::scoped::ScopedStorage;
 use crate::sync::model::{Id, Kind, valid_key};
 use crate::sync::source::{Shared, Sources};
+use cityloom_util_ports_model::ports::{Photo, PhotoStore};
+use cityloom_util_ports_model::project_id::{photo_key, split_key, wire_key};
+use cityloom_util_ports_model::scoped::ScopedStorage;
 
 /// The first project, always, and every listed one.
 pub fn projects(sources: &Sources, storage: &Shared) -> Vec<String> {

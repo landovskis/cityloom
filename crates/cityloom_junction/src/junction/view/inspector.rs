@@ -30,10 +30,10 @@ use crate::junction::view::transit_view::bus_routes;
 use crate::junction::view::turns::turn_glyph;
 use crate::junction::vm::JunctionVm;
 use crate::junction::vm::watch::Watch;
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::locked::locked;
-use crate::shared::said::Said;
-use crate::shared::units::{Units, parse_number};
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::Said;
+use cityloom_util_text_model::units::{Units, parse_number};
+use cityloom_util_view::locked::locked;
 
 // ---- text the panel is made of ---------------------------------------------
 
@@ -172,7 +172,7 @@ fn wide_section(w: Watch, id: &'static str, heading: &'static str, body: impl In
     view! { <Section id=id heading=Signal::derive(words(w, heading)) span=true>{body}</Section> }
 }
 
-/// A section of editing controls: offered disabled on a junction shown read-only (`shared::locked`).
+/// A section of editing controls: offered disabled on a junction shown read-only (`cityloom_util_view::locked`).
 fn edit_section(w: Watch, id: &'static str, heading: &'static str, body: impl IntoView + 'static) -> AnyView {
     locked(w.read_only(), section(w, id, heading, body))
 }
@@ -685,9 +685,9 @@ fn signal_summary(w: Watch) -> impl IntoView {
 const PATH_CURRENT: &str = "jn-path-current";
 
 /// Moves the focus to the path's current step once the panel is drawn again: from there Tab enters the level. Not if
-/// the person has moved the focus on to another control before that frame (`shared::focus::after_press`).
+/// the person has moved the focus on to another control before that frame (`cityloom_util_view::focus::after_press`).
 fn focus_current() {
-    crate::shared::focus::after_press(PATH_CURRENT);
+    cityloom_util_view::focus::after_press(PATH_CURRENT);
 }
 
 /// A step of the path: what it says, and where its button goes; none for the last.
@@ -1758,7 +1758,8 @@ fn plans_section(w: Watch) -> impl IntoView {
     let (day, minute) = (RwSignal::new(DayType::Weekday), RwSignal::new(8 * 60_u32));
     let answer = move || {
         let p = plans.with(|p| p.as_ref().and_then(|p| p.runs_at(day.get(), minute.get()).map(|x| x.name.clone())))?;
-        let args = Args::new().str("time", crate::shared::said::hhmm(minute.get() as i32)).str("day", w.tr(day.get().on_key())).str("plan", w.say(&p));
+        let args =
+            Args::new().str("time", cityloom_util_text_model::said::hhmm(minute.get() as i32)).str("day", w.tr(day.get().on_key())).str("plan", w.say(&p));
         Some(tr(w, "jn-plans-runs-at", args))
     };
     let runs = view! {
@@ -1773,7 +1774,7 @@ fn plans_section(w: Watch) -> impl IntoView {
                 {DayType::ALL.into_iter().map(|d| view! { <option value=d.id() selected=move || day.get() == d>{words(w, d.key())}</option> }).collect_view()}
             </select>
             <label for="runs-at-time">{words(w, "jn-plans-runs-time")}</label>
-            <input type="time" id="runs-at-time" step="60" value=move || crate::shared::said::hhmm(minute.get_untracked() as i32)
+            <input type="time" id="runs-at-time" step="60" value=move || cityloom_util_text_model::said::hhmm(minute.get_untracked() as i32)
                 on:change=move |ev| {
                     if let Some(m) = minute_of(&event_target::<HtmlInputElement>(&ev).value()) {
                         minute.set(m as u32);
@@ -1813,26 +1814,26 @@ fn schedule_table(
     let periods =
         Memo::new(move |_| plans.with(|p| p.as_ref().and_then(|p| p.days.iter().find(|d| d.day == day).map(|d| d.periods.clone())).unwrap_or_default()));
     let label = move |key: &'static str, start: u32| {
-        move || tr(w, key, Args::new().str("time", crate::shared::said::hhmm(start as i32)).str("day", w.tr(day.on_key())))
+        move || tr(w, key, Args::new().str("time", cityloom_util_text_model::said::hhmm(start as i32)).str("day", w.tr(day.on_key())))
     };
     let d = day.id();
     // A row a period, keyed by its start and plan: an edit of either makes the row again.
     let row = move |p: PeriodView| {
         let start = p.start_min;
         let first = start == 0;
-        let end = if p.end_min >= MINUTES_A_DAY { w.tr("jn-plans-midnight") } else { crate::shared::said::hhmm(p.end_min as i32) };
+        let end = if p.end_min >= MINUTES_A_DAY { w.tr("jn-plans-midnight") } else { cityloom_util_text_model::said::hhmm(p.end_min as i32) };
         let start_cell = if first {
-            view! { <th scope="row">{crate::shared::said::hhmm(0)}</th> }.into_any()
+            view! { <th scope="row">{cityloom_util_text_model::said::hhmm(0)}</th> }.into_any()
         } else {
             view! {
                 <th scope="row">
                     <input type="time" step="60" id=format!("period-start-{d}-{start}") aria-label=label("jn-period-start-of", start)
-                        value=crate::shared::said::hhmm(start as i32)
+                        value=cityloom_util_text_model::said::hhmm(start as i32)
                         on:change=move |ev| {
                             let input = event_target::<HtmlInputElement>(&ev);
                             let to = minute_of(&input.value()).unwrap_or(-1);
                             if !w.edit(|j| j.set_period_start(day, start, to)) {
-                                input.set_value(&crate::shared::said::hhmm(start as i32));
+                                input.set_value(&cityloom_util_text_model::said::hhmm(start as i32));
                             } else if to != start as i32 {
                                 // The row is keyed by its start, so it is drawn again (and may move): the focus follows
                                 // the period to its new start field once it is there, never left on the body.
@@ -2939,7 +2940,7 @@ fn preemption_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
     let totals = move || preempt.with(|p| p.streets.iter().filter_map(|s| s.totals.map(|t| (t, s.preempted.clone(), s.delayed.clone()))).collect::<Vec<_>>());
     let has_totals = Memo::new(move |_| preempt.with(|p| p.streets.iter().any(|s| s.totals.is_some())));
     let seconds = move |s: u32| tr(w, "jn-calls-seconds", Args::new().num("seconds", i64::from(s)));
-    let total_row = move |(t, preempted, delayed): (preemption::Totals, crate::shared::said::Said, crate::shared::said::Said)| {
+    let total_row = move |(t, preempted, delayed): (preemption::Totals, cityloom_util_text_model::said::Said, cityloom_util_text_model::said::Said)| {
         let longest = move || wait_cell(w, t.longest_to_green_s, "jn-preempt-no-call-said");
         view! {
             <tr>
@@ -3124,7 +3125,7 @@ fn fold(
 
 /// What a street has of the transit measures, as the fold says it: the bus lane, then the Atlas codes, or "None set".
 fn transit_set(w: Watch, uid: u32) -> String {
-    use crate::shared::said::{Arg, Said};
+    use cityloom_util_text_model::said::{Arg, Said};
     let Some(items) = w.arm(uid, |a| {
         let t = &a.transit;
         let mut items: Vec<Said> = Vec::new();
@@ -3302,7 +3303,7 @@ fn panel_of(w: Watch, kind: Option<&'static str>, uid: u32, lane: usize) -> AnyV
 mod tests {
     use super::*;
     use crate::junction::model::RIGHT;
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
 
     fn crossing(j: &Junction, bearing: i32) -> CrossingView {
         j.view().arms.into_iter().find(|a| a.bearing == bearing).unwrap().crossing.unwrap()
@@ -3325,8 +3326,8 @@ mod tests {
     #[test]
     fn a_number_field_with_an_empty_hint_is_not_described_by_one() {
         let vm = crate::junction::vm::JunctionVm::new(
-            crate::shared::platform::browser_ports(),
-            crate::shared::testing::i18n_for(Locale::En),
+            cityloom_util_browser::platform::browser_ports(),
+            cityloom_util_text_model::word_testing::i18n_for(Locale::En),
             Junction::new(0),
             None,
         );
@@ -3340,7 +3341,7 @@ mod tests {
             tag: Signal::derive(String::new),
             hint: Signal::derive(move || hint.to_string()),
         };
-        let html = |hint| crate::shared::testing::html(move || num_view(w, field(hint), Rc::new(|_| {}), Box::new(|_| {})));
+        let html = |hint| cityloom_util_view::testing::html(move || num_view(w, field(hint), Rc::new(|_| {}), Box::new(|_| {})));
         assert!(!html("").contains("aria-describedby"));
         assert!(html("1 m to 2 m").contains("aria-describedby=\"f-hint\""));
     }
@@ -3355,7 +3356,7 @@ mod tests {
 
     #[test]
     fn a_crossing_in_stages_is_described_by_its_stages() {
-        let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
+        let (en, fr) = (cityloom_util_text_model::word_testing::i18n_for(Locale::En), cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
         let j = Junction::new(0);
         assert_eq!(crossing_range(&crossing(&j, 0), &en, Units::Metres), "2 stages of 9.0 m");
         assert_eq!(crossing_range(&crossing(&j, 0), &en, Units::Feet), "2 stages of 29.5 ft");
@@ -3364,7 +3365,7 @@ mod tests {
 
     #[test]
     fn a_crossing_in_one_go_is_described_by_its_length() {
-        let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
+        let (en, fr) = (cityloom_util_text_model::word_testing::i18n_for(Locale::En), cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
         let j = Junction::new(0);
         assert_eq!(crossing_range(&crossing(&j, 90), &en, Units::Metres), "11.4 m to cross");
         assert_eq!(crossing_range(&crossing(&j, 90), &fr, Units::Metres), "11,4\u{a0}m à traverser");
@@ -3374,12 +3375,12 @@ mod tests {
     fn a_crossing_that_is_too_far_says_so() {
         let mut c = crossing(&Junction::new(0), 90);
         c.too_far = true;
-        assert_eq!(crossing_range(&c, &crate::shared::testing::i18n_for(Locale::En), Units::Metres), "11.4 m to cross. Too far in one go.");
+        assert_eq!(crossing_range(&c, &cityloom_util_text_model::word_testing::i18n_for(Locale::En), Units::Metres), "11.4 m to cross. Too far in one go.");
     }
 
     #[test]
     fn a_range_is_written_in_the_units_shown() {
-        let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
+        let (en, fr) = (cityloom_util_text_model::word_testing::i18n_for(Locale::En), cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
         assert_eq!(range_text(&en, Units::Metres, 1_000, 15_000), "1.0 m to 15.0 m");
         assert_eq!(range_text(&en, Units::Feet, 3_048, 6_096), "10.0 ft to 20.0 ft");
         assert_eq!(range_text(&fr, Units::Metres, 1_000, 15_000), "De 1,0\u{a0}m à 15,0\u{a0}m");
@@ -3387,7 +3388,7 @@ mod tests {
 
     #[test]
     fn each_class_of_turn_has_its_own_words() {
-        let en = crate::shared::testing::i18n_for(Locale::En);
+        let en = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
         let words = |key: &str| en.tr_now(key, &Args::new().num("n", 1).str("street", "X"));
         assert_eq!([LEFT, THROUGH, RIGHT].map(|c| words(dest_key(c))), ["Lane 1 to X, left", "Lane 1 to X, straight on", "Lane 1 to X, right"]);
         assert_eq!([LEFT, THROUGH, RIGHT].map(|c| words(goes_key(c))), ["Left to X", "Straight on to X", "Right to X"]);

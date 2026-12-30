@@ -1,7 +1,7 @@
 //! What the timetable says of the buses through a junction (CLM-143), listed by the street they arrive by. Derived,
 //! never saved. Pure, no wording. (`transit.rs` is transit signal priority.)
 
-use crate::shared::said::Said;
+use cityloom_util_text_model::said::Said;
 
 /// How a route turns through the junction, as the streets' geometry has it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,7 +133,7 @@ pub fn list(passages: &[TransitPassage], arms: &[ListArm], only: Option<u32>, ti
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::said::Arg;
+    use cityloom_util_text_model::said::Arg;
 
     fn arm(uid: u32, edge: u32, bearing: i32, label: &str) -> ListArm {
         ListArm { uid, edge, bearing, label: Said::new("jn-arm-name").with("street", Arg::Text(label.into())) }

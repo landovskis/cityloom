@@ -3,13 +3,13 @@
 use crate::junction::model::{Junction, State};
 use crate::junction::vm::JunctionVm;
 use crate::junction::vm::home::JunctionHome;
-use crate::shared::scenarios::ScenarioStore;
+use cityloom_util_design_model::scenario_terms::ScenarioStore;
 use leptos::prelude::*;
 use std::rc::Rc;
 
 use crate::city::binding::CityBinding;
 use crate::city::store::CityStore;
-use crate::shared::ports::{ManualScheduler, MemoryStorage, RecordingAnnouncer, Storage, test_ports_with_time};
+use cityloom_util_ports_model::ports::{ManualScheduler, MemoryStorage, RecordingAnnouncer, Storage, test_ports_with_time};
 
 struct Rig {
     vm: Rc<JunctionVm>,
@@ -20,7 +20,12 @@ struct Rig {
 
 fn rig(sample: usize) -> Rig {
     let (ports, said, storage, time) = test_ports_with_time();
-    Rig { vm: JunctionVm::new(ports, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), Junction::new(sample), None), said, time, storage }
+    Rig {
+        vm: JunctionVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En), Junction::new(sample), None),
+        said,
+        time,
+        storage,
+    }
 }
 
 #[test]
@@ -45,10 +50,10 @@ fn a_junction_changed_by_a_sync_is_reloaded_and_announced() {
 
 #[test]
 fn a_sync_reloads_the_scenario_shown_and_falls_back_to_the_baseline_when_it_is_gone() {
-    use crate::shared::scenarios::Action;
-    use crate::shared::scenarios::ScenarioHost;
     use crate::sync::hub;
     use crate::sync::model::{Change, Origin};
+    use cityloom_util_design::scenarios::ScenarioHost;
+    use cityloom_util_design_model::scenario_terms::Action;
     hub::reset();
     let (r, binding) = city_rig();
     r.vm.watch_sync();
@@ -80,8 +85,8 @@ fn a_sync_reloads_the_scenario_shown_and_falls_back_to_the_baseline_when_it_is_g
 
 #[test]
 fn an_edit_of_a_scenario_deleted_elsewhere_shows_the_baseline_says_so_and_leaves_the_storage_warning_for_real_failures() {
-    use crate::shared::scenarios::Action;
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
+    use cityloom_util_design_model::scenario_terms::Action;
     let (r, binding) = city_rig();
     let imported = corner(&r);
     assert!(r.vm.create_scenario("Raised"));
@@ -102,8 +107,8 @@ fn an_edit_of_a_scenario_deleted_elsewhere_shows_the_baseline_says_so_and_leaves
 
 #[test]
 fn an_action_whose_flush_finds_the_scenario_gone_stops_there_with_the_baseline_shown() {
-    use crate::shared::scenarios::Action;
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
+    use cityloom_util_design_model::scenario_terms::Action;
     let actions: [(&str, fn(&JunctionVm) -> bool); 5] = [
         ("switch", |vm| vm.switch_scenario(None)),
         ("create", |vm| vm.create_scenario("Protected")),
@@ -136,8 +141,8 @@ fn an_action_whose_flush_finds_the_scenario_gone_stops_there_with_the_baseline_s
 #[test]
 fn a_scenario_deleted_elsewhere_while_only_a_part_was_chosen_in_it_says_no_change_was_lost() {
     use crate::junction::model::Target;
-    use crate::shared::scenarios::Action;
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
+    use cityloom_util_design_model::scenario_terms::Action;
     let (r, binding) = city_rig();
     assert!(r.vm.create_scenario("Raised"));
     let id = r.vm.scenario_state().active_now().unwrap();
@@ -155,8 +160,8 @@ fn a_scenario_deleted_elsewhere_while_only_a_part_was_chosen_in_it_says_no_chang
 #[test]
 fn the_baseline_shown_for_a_scenario_deleted_elsewhere_keeps_the_part_chosen() {
     use crate::junction::model::Target;
-    use crate::shared::scenarios::Action;
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
+    use cityloom_util_design_model::scenario_terms::Action;
     let (r, binding) = city_rig();
     assert!(r.vm.create_scenario("Raised"));
     let id = r.vm.scenario_state().active_now().unwrap();
@@ -172,9 +177,9 @@ fn the_baseline_shown_for_a_scenario_deleted_elsewhere_keeps_the_part_chosen() {
 
 #[test]
 fn shown_read_only_the_scenarios_can_be_looked_at_and_no_action_on_them_is_taken() {
-    use crate::shared::ports::{Ports, Storage, test_ports};
-    use crate::shared::scenarios::ScenarioHost;
-    use crate::shared::scoped::ScopedStorage;
+    use cityloom_util_design::scenarios::ScenarioHost;
+    use cityloom_util_ports_model::ports::{Ports, Storage, test_ports};
+    use cityloom_util_ports_model::scoped::ScopedStorage;
     let (ports, said, root) = test_ports();
     let writable: Rc<dyn Storage> = Rc::new(ScopedStorage::new(root.clone(), "p1"));
     let node = CityStore::sample(writable.clone()).open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
@@ -185,7 +190,7 @@ fn shown_read_only_the_scenarios_can_be_looked_at_and_no_action_on_them_is_taken
     let binding = CityBinding::junction(store, node);
     let vm = JunctionVm::new(
         Ports { storage, ..ports },
-        crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En),
+        cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
         junction,
         Some(Rc::new(binding.clone())),
     );
@@ -269,7 +274,12 @@ fn city_rig() -> (Rig, CityBinding) {
     let binding = CityBinding::junction(store, node);
     (
         Rig {
-            vm: JunctionVm::new(ports, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), junction, Some(Rc::new(binding.clone()))),
+            vm: JunctionVm::new(
+                ports,
+                cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+                junction,
+                Some(Rc::new(binding.clone())),
+            ),
             said,
             time,
             storage,
@@ -293,7 +303,7 @@ fn last_said(r: &Rig) -> String {
 
 #[test]
 fn two_named_scenarios_are_made_and_switching_between_them_and_the_baseline_loses_nothing() {
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
     let (r, binding) = city_rig();
     assert!(r.vm.scenarios_offered());
     assert_eq!(r.vm.scenario_state().active_now(), None, "the page opens on the baseline");
@@ -319,7 +329,7 @@ fn two_named_scenarios_are_made_and_switching_between_them_and_the_baseline_lose
 
 #[test]
 fn right_after_a_switch_undo_has_nothing_to_undo_and_start_over_touches_only_the_design_shown() {
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
     let (r, binding) = city_rig();
     let uid = r.vm.read(|j| j.current().arms[0].uid);
     let imported = corner(&r);
@@ -333,7 +343,7 @@ fn right_after_a_switch_undo_has_nothing_to_undo_and_start_over_touches_only_the
     let (ports, _, _, _) = test_ports_with_time();
     let again = JunctionVm::new(
         ports,
-        crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En),
+        cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
         binding.junction_editor(None).unwrap(),
         Some(Rc::new(binding.clone())),
     );
@@ -357,7 +367,7 @@ fn right_after_a_switch_undo_has_nothing_to_undo_and_start_over_touches_only_the
 
 #[test]
 fn start_over_in_a_scenario_made_from_a_junction_never_edited_can_be_undone() {
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
     let (r, binding) = city_rig();
     let imported = corner(&r);
     assert!(r.vm.create_scenario("Raised"));
@@ -373,7 +383,7 @@ fn start_over_in_a_scenario_made_from_a_junction_never_edited_can_be_undone() {
 
 #[test]
 fn an_edit_in_a_scenario_changes_only_it_and_can_be_undone() {
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
     let (r, binding) = city_rig();
     let baseline = corner(&r);
     assert!(r.vm.create_scenario("Raised"));
@@ -392,13 +402,13 @@ fn an_edit_in_a_scenario_changes_only_it_and_can_be_undone() {
 
 #[test]
 fn a_junction_scenario_is_duplicated_renamed_and_deleted_and_a_refusal_is_said_in_the_language_of_the_page() {
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
     let (r, binding) = city_rig();
     assert!(r.vm.create_scenario("Raised"));
     assert!(r.vm.duplicate_scenario("Raised, protected"));
     assert!(r.vm.rename_scenario("Protected"));
     assert_eq!(last_said(&r), "Scenario “Raised, protected” renamed “Protected”.");
-    r.vm.i18n().set(crate::shared::i18n::Locale::FrCa);
+    r.vm.i18n().set(cityloom_util_text_model::i18n::Locale::FrCa);
     assert!(!r.vm.rename_scenario("raised"));
     assert_eq!(last_said(&r), "Un autre scénario s’appelle déjà «\u{a0}raised\u{a0}».");
     assert!(!r.vm.delete_scenario());
@@ -471,9 +481,9 @@ fn a_sync_that_opens_the_junction_off_a_signal_says_the_calls_it_took_off_once()
 
 #[test]
 fn a_sync_that_suspends_the_signal_says_its_crossings_stay_on_call() {
-    use crate::shared::catalogue::StreetClass;
     use crate::sync::hub;
     use crate::sync::model::{Change, Origin};
+    use cityloom_util_text_model::catalogue::StreetClass;
     hub::reset();
     let (r, binding) = city_rig();
     r.vm.watch_sync();
@@ -542,7 +552,13 @@ fn a_city_that_cannot_be_written_is_said_once_and_the_page_goes_on() {
     r.time.advance(300);
     r.vm.edit(|j| j.set_corner(n, 7_500));
     r.time.advance(300);
-    assert_eq!(r.said.take(), vec![crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En).tr_now("not-kept", &crate::shared::i18n::Args::new())]);
+    assert_eq!(
+        r.said.take(),
+        vec![
+            cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En)
+                .tr_now("not-kept", &cityloom_util_text_model::i18n::Args::new())
+        ]
+    );
     assert_eq!(r.vm.read(|j| j.arm(n).unwrap().corner_mm), 7_500);
 }
 

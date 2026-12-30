@@ -7,13 +7,13 @@ use crate::junction::model::{
     APPROACHES, FILTER_CODE, GATE_SIGNAL, GATE_YIELD, Junction, Q_CURB, Q_OFFSET, Q_VIRTUAL, RULE_AROUND, RULE_DEAD_END, RULE_RIRO, RULE_WITHIN, RULES,
     STOP_BULB, STOP_PLATFORM, STOPS, State,
 };
-use crate::shared::atlas::{MEASURES, Where, name_key};
-use crate::shared::catalogue::StreetClass;
-use crate::shared::i18n::{Args, Locale};
-use crate::shared::said::say_now;
-use crate::shared::units::Units;
 use crate::street::model::measures::DEFS;
 use crate::street::model::{Editor, SAMPLES};
+use cityloom_util_text_model::atlas::{MEASURES, Where, name_key};
+use cityloom_util_text_model::catalogue::StreetClass;
+use cityloom_util_text_model::i18n::{Args, Locale};
+use cityloom_util_text_model::said::say_now;
+use cityloom_util_text_model::units::Units;
 
 fn listed(place: Where) -> BTreeSet<&'static str> {
     MEASURES.iter().filter(|m| m.place == place).map(|m| m.code).collect()
@@ -97,7 +97,7 @@ fn codes_after(saved: &State, streets: &State) -> serde_json::Value {
         arm.beyond = street.beyond.clone();
         arm.edge = street.edge;
     }
-    let j = Junction::from_city(crate::shared::said::Said::new("city-earlier"), &state, &state, 0).expect("draws");
+    let j = Junction::from_city(cityloom_util_text_model::said::Said::new("city-earlier"), &state, &state, 0).expect("draws");
     let east = j.current().arms.iter().find(|a| a.bearing == 90).unwrap().uid;
     transit(&j, east)["codes"].clone()
 }

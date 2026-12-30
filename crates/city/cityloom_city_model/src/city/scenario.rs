@@ -1,12 +1,12 @@
 //! Named alternative designs for one place. A place's record keeps its current design as the baseline (what every
 //! record written before scenarios holds); its scenarios are the alternatives kept beside it, each a whole design of
 //! the same kind (a `Street` for a street, a `State` for a junction). The actions on them and why one is refused are
-//! `shared::scenario_terms`'.
+//! `cityloom_util_design_model::scenario_terms`'.
 
 use serde::{Deserialize, Serialize};
 
-use crate::shared::claims::Choice;
-use crate::shared::scenario_terms::{Action, MAX_NAME_CHARS, MAX_SCENARIOS, Refusal};
+use cityloom_util_design_model::claims::Choice;
+use cityloom_util_design_model::scenario_terms::{Action, MAX_NAME_CHARS, MAX_SCENARIOS, Refusal};
 
 /// One alternative: a name the person chose and the whole design.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -15,7 +15,7 @@ pub struct Scenario<T> {
     pub id: u32,
     pub name: String,
     pub design: T,
-    /// The claims the advocate chose for this design (`shared::claims`); none where they never chose.
+    /// The claims the advocate chose for this design (`cityloom_util_design_model::claims`); none where they never chose.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub claims: Option<Choice>,
 }

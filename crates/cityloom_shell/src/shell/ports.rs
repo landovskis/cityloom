@@ -3,8 +3,8 @@
 
 use std::rc::Rc;
 
-use crate::shared::ports::PhotoStore;
 use crate::sync::source::Sources;
+use cityloom_util_ports_model::ports::PhotoStore;
 
 /// The Share menu's item of an output plugin, which the composition root names: the plugin listens for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

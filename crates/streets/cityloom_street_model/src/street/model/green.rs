@@ -13,8 +13,9 @@ use serde::Serialize;
 
 use super::curb::{CurbRefusal, Failure, check_rows};
 use super::stop::{bus_lane, stand};
-use super::{Arg, Check, Editor, SNAP_MM, Said, Segment, Stop, ZoneEnd, ZoneFrame, snap, total};
-use crate::shared::catalogue::{KINDS, REGIONS, Side, is_roadway};
+use super::{Check, Editor, SNAP_MM, Segment, Stop, ZoneEnd, ZoneFrame, snap, total};
+use cityloom_util_text_model::catalogue::{KINDS, REGIONS, Side, is_roadway};
+use cityloom_util_text_model::said::{Arg, Said};
 
 use crate::standards::model::{Field, TREE_SPACING_MM, figure_mm, figure_mm2};
 
@@ -1039,12 +1040,12 @@ fn judge_continuity(judging: &mut Judging, g: &Green, host_kinds: &[&'static str
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::Side;
-    use crate::shared::catalogue::kind_index;
     use crate::street::model::Street;
     use crate::street::model::StreetExt;
     use crate::street::model::fixtures::zoned;
     use crate::street::model::{Editor, EndInfo, Segment, ZoneEnd, ZoneFrame};
+    use cityloom_util_text_model::catalogue::Side;
+    use cityloom_util_text_model::catalogue::kind_index;
 
     fn tree(from_mm: i32, offset_mm: i32) -> Green {
         Green { kind: GreenKind::Tree, from_mm, length_mm: 1_500, offset_mm, width_mm: 1_500, size: Some(TreeSize::M) }

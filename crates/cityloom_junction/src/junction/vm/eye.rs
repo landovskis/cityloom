@@ -7,11 +7,11 @@ use crate::junction::model::control_key;
 use crate::junction::model::eye::{Across, Corner, corners};
 use crate::junction::model::read_model::{ArmView, JView};
 use crate::junction::vm::JunctionVm;
-use crate::shared::catalogue::{KINDS, kind_key};
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::said::say;
-use crate::shared::units::Units;
 use crate::street::model::StopKindExt;
+use cityloom_util_text_model::catalogue::{KINDS, kind_key};
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::say;
+use cityloom_util_text_model::units::Units;
 
 /// Where the person stands and what they look across. A choice an edit has taken away gives way to the first there is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,8 +121,8 @@ impl JunctionVm {
 mod tests {
     use super::*;
     use crate::junction::model::{CONTROLS, Junction};
-    use crate::shared::i18n::Locale;
-    use crate::shared::testing::i18n_for;
+    use cityloom_util_text_model::i18n::Locale;
+    use cityloom_util_text_model::word_testing::i18n_for;
 
     fn control(id: &str) -> usize {
         CONTROLS.iter().position(|c| c.id == id).unwrap()
@@ -249,7 +249,7 @@ mod tests {
         let stop = StopView {
             index: 0,
             kind: StopKind::Curb,
-            side: crate::shared::catalogue::Side::Left,
+            side: cityloom_util_text_model::catalogue::Side::Left,
             shelter: false,
             name: None,
             enters: true,

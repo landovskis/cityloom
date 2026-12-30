@@ -3,9 +3,9 @@
 
 use serde::Deserialize;
 
-use crate::shared::area::{Area, is_date, metro, metros};
-use crate::shared::said::{Arg, Said};
-use crate::shared::search::fold;
+use cityloom_util_place_model::area::{Area, is_date, metro, metros};
+use cityloom_util_text_model::said::{Arg, Said};
+use cityloom_util_text_model::search::fold;
 
 /// Where the server gives the list of places, relative to the pages.
 pub const PLACES_URL: &str = "data/places.json";
@@ -199,7 +199,7 @@ fn key(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
 
     const LIST: &str = r#"{"data":"2026-04-23","places":[
         {"name":"Montréal","kind":"city","lat":45.5032,"lon":-73.5698,"city":"montreal","province":"QC"},
@@ -231,7 +231,7 @@ mod tests {
     }
 
     fn words(said: &Said, locale: Locale) -> String {
-        crate::place::say_now(&crate::shared::testing::i18n_for(locale), said)
+        crate::place::say_now(&cityloom_util_text_model::word_testing::i18n_for(locale), said)
     }
 
     fn names(found: &[Found]) -> Vec<String> {
@@ -249,7 +249,7 @@ mod tests {
             assert_eq!((names(&found), matched), (vec!["Montréal".to_string(), "Toronto".into(), "Vancouver".into()], 3), "{text:?}");
         }
         let cities = Gazetteer::cities().search("").0;
-        for (found, metro) in cities.iter().zip(crate::shared::area::metros()) {
+        for (found, metro) in cities.iter().zip(cityloom_util_place_model::area::metros()) {
             assert_eq!((&found.area, found.province, &found.kind, &found.near), (&metro.start(), metro.province, &None, &None));
         }
         assert_eq!(cities.len(), 3);
@@ -259,7 +259,7 @@ mod tests {
     #[test]
     fn each_city_is_found_by_its_name_in_both_languages() {
         let cities = Gazetteer::cities();
-        for metro in crate::shared::area::metros() {
+        for metro in cityloom_util_place_model::area::metros() {
             for locale in [Locale::En, Locale::FrCa] {
                 let name = words(&metro.name(), locale);
                 assert_eq!(cities.search(&name).0[0].area, metro.start(), "{name}");
@@ -311,7 +311,7 @@ mod tests {
     fn the_whole_name_comes_before_its_start_and_a_city_before_a_town_and_the_rest() {
         let (found, matched) = list().search("montreal");
         assert_eq!((names(&found), matched), (vec!["Montréal".to_string(), "Montréal-Ouest".into()], 2));
-        assert_eq!(found[0].area, crate::shared::area::default_area(), "the pre-built city");
+        assert_eq!(found[0].area, cityloom_util_place_model::area::default_area(), "the pre-built city");
 
         // A start of the name before a start of a word, whatever the kinds; a town before the rest.
         assert_eq!(names(&list().search("sainte").0), ["Sainte-Adèle", "Chauveau (Sainte-Foy)"]);

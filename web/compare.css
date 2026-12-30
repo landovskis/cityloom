@@ -1,5 +1,5 @@
 /* The comparison page: two designs of one place, side by side from 900 px and one under the other below. Its colours
-   are the home page's (the same tokens, so the pairs `shared/contrast.rs` measures are the ones used here). */
+   are the home page's (the same tokens, so the pairs `crates/util/cityloom_util_draw_model/src/contrast.rs` measures are the ones used here). */
 
 .compare-page {
   position: relative;

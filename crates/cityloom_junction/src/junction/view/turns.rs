@@ -9,7 +9,7 @@ use crate::junction::model::read_model::JView;
 use crate::junction::model::{LEFT, THROUGH, compass_key};
 use crate::junction::vm::JunctionVm;
 use crate::junction::vm::watch::Watch;
-use crate::shared::i18n::Args;
+use cityloom_util_text_model::i18n::Args;
 
 /// A turn arrow, pointing up, in a 16 by 16 box: the stem and its branch.
 pub fn turn_glyph(class: u8, size: u32) -> impl IntoView {

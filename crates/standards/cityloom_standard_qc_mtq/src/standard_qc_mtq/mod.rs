@@ -6,9 +6,9 @@
 
 use cityloom_plugin::{Plugin, PluginKind, Words};
 
-use crate::shared::sources::checked_on;
 use crate::standards::model::WidthRange;
 use crate::standards::shipped::{Shipped, ShippedWidth};
+use cityloom_util_design_model::sources::checked_on;
 
 /// The id of the profile, as projects, share links and archives keep it.
 pub const ID: &str = "qc-mtq";
@@ -20,7 +20,7 @@ pub const STANDARD: Shipped = Shipped {
     targets: &[],
     figures: &[],
     // The widest of each stays the catalogue's. Its two clearances (a crossing's 5 m, the 0.5 m door buffer) are the
-    // built-in figures, verified in `shared::sources::FIGURES`, so it does not set them apart.
+    // built-in figures, verified in `cityloom_util_design_model::sources::FIGURES`, so it does not set them apart.
     widths: &[
         // A travel lane of an urban street with parking or bike lanes: 3.0 m (§ 5.4.3).
         ShippedWidth { kind: "travel", range: WidthRange { min_mm: 3000, max_mm: 4000 }, narrowest: checked_on("mtq-t1-c5", "5.4.3", 3000) },
@@ -56,9 +56,9 @@ impl Plugin for QcMtqPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::{KINDS, kind_index};
-    use crate::shared::sources::{SOURCES, Value};
     use crate::standards::model::Standards;
+    use cityloom_util_design_model::sources::{SOURCES, Value};
+    use cityloom_util_text_model::catalogue::{KINDS, kind_index};
 
     #[test]
     fn quebec_sets_the_narrowest_travel_parking_and_bike_lanes_of_tome_i_and_nothing_else() {

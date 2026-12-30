@@ -11,7 +11,8 @@ cityloom_library(
     crates = _CRATES,
     deps = [
         "//crates/city/cityloom_city:lib",
-        "//crates/cityloom_shared:lib",
+        "//crates/util/cityloom_util_ports_model:lib",
+        "//crates/util/cityloom_util_text_model:lib",
         "//crates/streets/cityloom_street:lib",
         "//crates/cityloom_restriction_model:lib",
     ],
@@ -27,7 +28,8 @@ cityloom_library_variant(
     deps = [
         "//crates/city/cityloom_city:testing",
         "//crates/streets/cityloom_streetsmodel:lib",
-        "//crates/cityloom_shared:testing",
+        "//crates/util/cityloom_util_ports_model:testing",
+        "//crates/util/cityloom_util_text_model:testing",
         "//crates/streets/cityloom_street:testing",
         "//crates/cityloom_restriction_model:testing",
     ],
@@ -42,12 +44,13 @@ filegroup(
 
 cityloom_unit_test(
     name = "unit",
-    # `shared::testing` reads the words of every editor crate, found through CARGO_MANIFEST_DIR.
-    data = glob(["src/**"]) + EDITOR_GUARD_INPUTS + ["//crates/cityloom_shared:sources"],
+    # `cityloom_util_text_model::word_testing` reads the words of every editor crate, found through CARGO_MANIFEST_DIR.
+    data = glob(["src/**"]) + EDITOR_GUARD_INPUTS,
     lib = ":lib",
     replaced = {
         "//crates/city/cityloom_city:lib": "//crates/city/cityloom_city:testing",
-        "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",
+        "//crates/util/cityloom_util_ports_model:lib": "//crates/util/cityloom_util_ports_model:testing",
+        "//crates/util/cityloom_util_text_model:lib": "//crates/util/cityloom_util_text_model:testing",
         "//crates/streets/cityloom_street:lib": "//crates/streets/cityloom_street:testing",
         "//crates/cityloom_restriction_model:lib": "//crates/cityloom_restriction_model:testing",
     },

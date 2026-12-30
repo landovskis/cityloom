@@ -7,9 +7,9 @@
 
 use serde::Serialize;
 
-use crate::shared::catalogue::{DirectionRule, KINDS, Side, kind_index};
-use crate::shared::i18n::{Args, I18n};
 use crate::street::model::{Segment, Variant};
+use cityloom_util_text_model::catalogue::{DirectionRule, KINDS, Side, kind_index};
+use cityloom_util_text_model::i18n::{Args, I18n};
 
 /// One measure: its Atlas code, and whether it is for a freeway. Its name is the Atlas's (`name`).
 pub struct Def {
@@ -69,7 +69,7 @@ fn id(s: &Segment) -> &'static str {
 }
 
 fn is_road(s: &Segment) -> bool {
-    crate::shared::catalogue::is_roadway(s.kind)
+    cityloom_util_text_model::catalogue::is_roadway(s.kind)
 }
 
 /// Which direction (0 away, 1 toward) lanes on the left half of the street run.

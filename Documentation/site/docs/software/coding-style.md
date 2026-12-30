@@ -17,9 +17,7 @@ Each rule ends with what enforces it:
 How the code is organised (slices, layers, ports) is in [Architecture](architecture/index.md). How it is tested is in
 [Testing](testing/index.md). The French terms and the spacing are in
 [`Documentation/glossary-fr-ca.md`](https://github.com/alandovskis/cityloom/blob/main/Documentation/glossary-fr-ca.md). A path that starts
-with a slice's folder (`street/…`) is in that slice's crate, `crates/cityloom_<slice>/src/<slice>/`; `sync/…` is in `crates/util/storage/src/sync/`; `shared/…` is in
-`crates/cityloom_shared/src/shared/`; `lib.rs`, the guards and `across/` are in `crates/editor/cityloom_editor/src/`, except
-`shared/contrast.rs`, which is in `cityloom_shared_model`.
+with a slice's folder (`street/…`) is in that slice's crate, `crates/cityloom_<slice>/src/<slice>/`; `sync/…` is in `crates/util/storage/src/sync/`; utility modules are in `crates/util/`; `lib.rs`, the guards and `across/` are in `crates/editor/cityloom_editor/src/`.
 
 ## What tools decide
 
@@ -49,7 +47,7 @@ with a slice's folder (`street/…`) is in that slice's crate, `crates/cityloom_
 
 - In the editor, the server, `cityloom_streetmodel_builder` and the two report crates, a file of `src/` opens with a `//!`
   comment that says what the file holds. The crate roots of the server and of `cityloom_streetmodel_builder` (`lib.rs`,
-  `main.rs`) have none, nor have some `tests.rs` of the editor. Example: `shared/iso/format.rs` (the file of `esc`).
+  `main.rs`) have none, nor have some `tests.rs` of the editor. Example: `crates/util/cityloom_util_draw_model/src/iso/format.rs` (the file of `esc`).
   **Review**
 - The imports at the top of almost every file are in up to three groups, with a blank line between them: the standard
   library, other crates, then this crate. Example: `project/vm.rs` (the imports above `ProjectsVm`). **Review**
@@ -78,7 +76,7 @@ with a slice's folder (`street/…`) is in that slice's crate, `crates/cityloom_
 - A value that is not `Send`, kept in a `StoredValue`, is put there with `new_local`. Example: `street/vm/watch.rs`
   (`SheetWatch::new`). **Tool** (the compiler)
 - A Leptos component usually keeps its view-model in a `Copy` handle over an `Rc`. Examples: `junction/vm/watch.rs`
-  (`Watch`), `street/vm/watch.rs` (`SheetWatch`), `shared/bind.rs` (`Bound`). **Review**
+  (`Watch`), `street/vm/watch.rs` (`SheetWatch`), `crates/util/cityloom_util_view/src/bind.rs` (`Bound`). **Review**
 
 ### Constants and units
 
@@ -91,7 +89,7 @@ with a slice's folder (`street/…`) is in that slice's crate, `crates/cityloom_
   an `f64` (`width_m` in `crates/streets/cityloom_streetsmodel/src/lane.rs`). Examples: `crates/streets/cityloom_streetsmodel/src/street/calming.rs`
   (`length_mm`), `junction/model/mod.rs` (`corner_mm`). **Review**
 - A length is written for the person by `Units::*_in(…, locale)`, never by a `format!("{:.1}")` outside
-  `shared/units.rs`, and a number the person types is read by `parse_number`. Example: `shared/units.rs` (`length_in`,
+  `crates/util/cityloom_util_text_model/src/units.rs`, and a number the person types is read by `parse_number`. Example: `crates/util/cityloom_util_text_model/src/units.rs` (`length_in`,
   `parse_number`). **Review**
 
 ## MVVM
@@ -136,7 +134,7 @@ rule here that says what a layer does not use is about the code outside tests.
 - A view-model uses no view. Example: `project/vm.rs` (`ProjectsVm`). **Guard** (`layer_guard.rs`) in
   `street/`, `junction/` and `map/`, **Review** elsewhere.
 - A view-model that takes the ports is tested natively against their fakes, through `test_ports()`,
-  `test_ports_with_time()` or another helper of `shared/ports.rs` (see [View-model
+  `test_ports_with_time()` or another helper of `crates/util/cityloom_util_ports_model/src/ports.rs` (see [View-model
   tests](testing/levels.md#view-model-tests)). Example: `standards/tests.rs` (`setup`). **Review**
 
 ### View
@@ -149,7 +147,7 @@ rule here that says what a layer does not use is about the code outside tests.
   Example: `street/view/inspector.rs` (`commit_width`). **Review**
 - A signal of a view's own holds only what its component needs while it is shown, such as what is typed or chosen
   there, what is open or pointed at, or a measured size. Only views of the street and the junction, and
-  `shared/scenarios_view.rs`, have such signals. Example: `street/view/green_tools.rs` (`Fields`). **Review**
+  `crates/util/cityloom_util_design/src/scenarios_view.rs`, have such signals. Example: `street/view/green_tools.rs` (`Fields`). **Review**
 - What a key does in the drawings of the street and the junction is mostly decided by a pure function with tests,
   whose answer the view carries out or hands to its view-model. The drawing of an area's outline on the map is a pure
   state machine with tests, which the view-model steps. Elsewhere, as for Enter in a field or the arrows in the map's
@@ -163,16 +161,16 @@ rule here that says what a layer does not use is about the code outside tests.
   use no Leptos, no signal and no DOM. Example: `street/view/plan/mod.rs` (`plan_svg`). **Review**
 - Text put into SVG markup goes through `esc`. Example: `street/view/plan/mod.rs` (`thing`). **Review**
 - A coordinate is almost always rounded before it is written into SVG markup, for example by `f1`. Example:
-  `shared/iso/format.rs` (`f1`). **Review**
+  `crates/util/cityloom_util_draw_model/src/iso/format.rs` (`f1`). **Review**
 
 ## Comments
 
 - Almost every documentation comment begins with a capital and ends with a period. Example: `street/view/plan/mod.rs`
   (`plan_svg`). **Review**
 - It usually says what the thing is, with a noun phrase (such as "The…" or "Whether…"), or what it does, with a verb
-  in the third person (such as "Keeps…" or "Draws…"). Example: `shared/iso/format.rs` (`f1`). **Review**
-- The Rust has only line comments, no block comments. Example: `shared/iso/format.rs` (`esc`). **Review**
-- No `TODO` or `FIXME` is left in the Rust. Example: `shared/iso/format.rs` (`f1`). **Review**
+  in the third person (such as "Keeps…" or "Draws…"). Example: `crates/util/cityloom_util_draw_model/src/iso/format.rs` (`f1`). **Review**
+- The Rust has only line comments, no block comments. Example: `crates/util/cityloom_util_draw_model/src/iso/format.rs` (`esc`). **Review**
+- No `TODO` or `FIXME` is left in the Rust. Example: `crates/util/cityloom_util_draw_model/src/iso/format.rs` (`f1`). **Review**
 
 ## Tests
 
@@ -181,9 +179,9 @@ Where a new test goes is in [Testing](testing/index.md#where-a-new-test-goes).
 - The name of almost every Rust test is a sentence that states the behaviour; none has a `test_` prefix. Example:
   `crates/util/storage/src/store/crypto.rs` (`two_seals_of_one_value_differ`). **Review**
 - The unit tests kept in the file they test are almost always in a `mod tests` at its end, with `use super::*`.
-  Example: `shared/iso/format.rs` (`tests`). **Review**
+  Example: `crates/util/cityloom_util_draw_model/src/iso/format.rs` (`tests`). **Review**
 - A fake of a port is named for what it does in place of the port, such as `RecordingAnnouncer`, `MemoryStorage` or
-  `FixedClock`. Examples: `shared/ports.rs` (`RecordingAnnouncer`), `crates/util/storage/src/store/clock.rs`
+  `FixedClock`. Examples: `crates/util/cityloom_util_ports_model/src/ports.rs` (`RecordingAnnouncer`), `crates/util/storage/src/store/clock.rs`
   (`FixedClock`). **Review**
 
 ## Other languages
@@ -224,8 +222,8 @@ What belongs in JavaScript is in [Architecture](architecture/index.md#javascript
 - A stylesheet opens with a comment. Example: `web/app.css` (above `:root`). **Review**
 - A colour is a custom property, used with `var(--…)`, apart from a few written in place, such as the `#000` of a
   mask. Example: `web/app.css` (`--accent`). **Review**
-- A new colour pair for text or a control is measured in `shared/contrast.rs`. Example: `shared/contrast.rs`
-  (`contrast`). **Guard** (`shared/contrast.rs`) for the pairs it lists, **Review** for adding a new one.
+- A new colour pair for text or a control is measured in `crates/util/cityloom_util_draw_model/src/contrast.rs`. Example: `crates/util/cityloom_util_draw_model/src/contrast.rs`
+  (`contrast`). **Guard** (`crates/util/cityloom_util_draw_model/src/contrast.rs`) for the pairs it lists, **Review** for adding a new one.
 - A class is named in kebab case; a class made from a catalogue id keeps its spelling (`mat-rain_garden`). Example:
   `web/editor.css` (`insp-meter`). **Review**
 
@@ -250,7 +248,7 @@ What belongs in JavaScript is in [Architecture](architecture/index.md#javascript
   `project/i18n/en.ftl` (`project-delete-confirm-links`). **Review**
 - A kebab-case id written in a file of the guard's `MIGRATED` list exists in both languages. Example: `i18n_guard.rs`
   (`every_message_id_used_in_a_migrated_file_exists_in_both_languages`). **Guard** (`i18n_guard.rs`)
-- Both languages have the same ids, with the same variables. Example: `shared/testing.rs`
+- Both languages have the same ids, with the same variables. Example: `crates/util/cityloom_util_view/src/testing.rs`
   (`parity_problems`). **Guard** (the parity test of the slice, see
   [Translation](testing/quality-attributes.md#translation)).
 

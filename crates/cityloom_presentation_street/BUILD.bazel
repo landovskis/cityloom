@@ -10,7 +10,8 @@ cityloom_library(
         "//crates/city/cityloom_city:lib",
         "//crates/cityloom_plugin:lib",
         "//crates/cityloom_presentation:lib",
-        "//crates/cityloom_shared:lib",
+        "//crates/util/cityloom_util_design_model:lib",
+        "//crates/util/cityloom_util_text_model:lib",
         "//crates/streets/cityloom_street:lib",
     ],
 )
@@ -26,7 +27,8 @@ cityloom_library_variant(
         "//crates/city/cityloom_city:testing",
         "//crates/cityloom_plugin:lib",
         "//crates/cityloom_presentation:testing",
-        "//crates/cityloom_shared:testing",
+        "//crates/util/cityloom_util_design_model:testing",
+        "//crates/util/cityloom_util_text_model:testing",
         "//crates/streets/cityloom_street:testing",
     ],
 )

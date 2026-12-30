@@ -9,8 +9,8 @@ use crate::map::vm::MapVm;
 use crate::project::ProjectStore;
 use crate::project::context::enter;
 use crate::project::model::Project;
-use crate::shared::area::Area;
-use crate::shared::ports::{MemoryStorage, Storage, TestPorts, test_ports_full};
+use cityloom_util_place_model::area::Area;
+use cityloom_util_ports_model::ports::{MemoryStorage, Storage, TestPorts, test_ports_full};
 
 const DATE: &str = "2026-04-23";
 
@@ -50,7 +50,7 @@ fn a_map_open_on_the_deleted_project_reads_its_city_again_without_failing() {
     let project = made(&t, &store, "A", &rimouski());
     assert!(store.open(&project.id));
     let page = enter(t.ports.clone()).unwrap();
-    let vm = MapVm::new(page.clone(), crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En));
+    let vm = MapVm::new(page.clone(), cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En));
     assert!(store.delete(&project.id, &crate::PresentationDocument));
     let after = everything(&t.storage);
     // As after the Back button, or another tab's write.

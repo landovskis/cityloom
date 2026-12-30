@@ -1,8 +1,8 @@
 //! The things that stand on the pieces, drawn as plain boxes: a tree, a bus shelter, a post on a curb.
 
-use crate::shared::catalogue::KINDS;
 use crate::street::model::pieces::{curb_edges, curb_width_mm};
 use crate::street::model::{SegView, TreeSize, TreeSizeExt};
+use cityloom_util_text_model::catalogue::KINDS;
 
 use super::green::AUTOMATIC_CLEAR_MM;
 use super::order::Bx;
@@ -143,14 +143,14 @@ pub(super) fn blocks_among(segs: &[SegView], i: usize, p: &Projection, explicit:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::kind_index;
-    use crate::shared::diagram::render::layer_markup;
-    use crate::shared::diagram::{Layer, LayerKind};
     use crate::street::draw::iso::iso_svg;
     use crate::street::draw::iso::projection::points;
     use crate::street::draw::iso::projection::{EYE_BACK_MM, drawn_mm};
     use crate::street::draw::iso::testing::{count, drawn, en, furnished};
     use crate::street::model::Editor;
+    use cityloom_util_draw_model::diagram::render::layer_markup;
+    use cityloom_util_draw_model::diagram::{Layer, LayerKind};
+    use cityloom_util_text_model::catalogue::kind_index;
 
     /// A box as markup, in a layer of its own.
     fn block(out: &mut String, p: &Projection, b: &Block) {

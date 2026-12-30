@@ -19,9 +19,9 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::shared::i18n::I18n;
-use crate::shared::ports::Ports;
-use crate::shared::units::Units;
+use cityloom_util_ports_model::ports::Ports;
+use cityloom_util_text_model::i18n::I18n;
+use cityloom_util_text_model::units::Units;
 
 /// Draws the Profiles section into `slot` (the street page's `#standards-slot`). `units` is read tracked, so that the
 /// lengths follow the page's units; `on_change` is called when the profile in force, or what it holds, may have changed
@@ -29,7 +29,7 @@ use crate::shared::units::Units;
 pub fn mount_profiles(
     slot: leptos::web_sys::HtmlElement,
     ports: Ports,
-    root: Rc<dyn crate::shared::ports::Storage>,
+    root: Rc<dyn cityloom_util_ports_model::ports::Storage>,
     owned: Rc<dyn Fn(&str) -> bool>,
     i18n: Rc<I18n>,
     units: Rc<dyn Fn() -> Units>,

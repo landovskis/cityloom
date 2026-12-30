@@ -5,7 +5,8 @@
 
 use serde::Serialize;
 
-use super::{CalmingStripView, CurbView, Editor, GreenRowView, Host, Pick, Run, Said, Side, StopsView, ZoneEnd};
+use super::{CalmingStripView, CurbView, Editor, GreenRowView, Host, Pick, Run, Side, StopsView, ZoneEnd};
+use cityloom_util_text_model::said::Said;
 
 /// The plan of the street. Runs, boundaries and objects come in left-to-right order.
 #[derive(Clone, Debug, PartialEq, Serialize)]

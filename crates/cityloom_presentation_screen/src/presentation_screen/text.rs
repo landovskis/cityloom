@@ -1,8 +1,8 @@
 //! The offline line's words.
 
 use crate::presentation_screen::offline::Readiness;
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::time::when_text;
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::time::when_text;
 
 /// Whether the presentation can run offline, in words (tracked). The time is written as the timeline writes one, from
 /// the sync stamp (`2026-11-12T15:04:00.000Z`, UTC) `Ready` holds.

@@ -3,7 +3,6 @@
 
 #![recursion_limit = "1024"]
 
-use cityloom_shared_model::shared;
 use cityloom_standards_model::standards;
 
 pub mod street {

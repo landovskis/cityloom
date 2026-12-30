@@ -159,7 +159,7 @@ mod tests {
 
     #[test]
     fn a_mark_is_heard_by_the_sync_of_the_storage_it_was_made_in_by_its_identity() {
-        use crate::shared::ports::{MemoryStorage, Storage};
+        use cityloom_util_ports_model::ports::{MemoryStorage, Storage};
         reset();
         let (mine, theirs) = (MemoryStorage::default(), MemoryStorage::default());
         let heard = Rc::new(Cell::new(0));

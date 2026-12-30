@@ -14,8 +14,8 @@ use super::calming::{CHICANE_WIDTH_MM, CalmingExt};
 use super::curb::curbside;
 use super::stop::{bus_lane, stand};
 use super::{Calming, CalmingKind, Segment, Side, Street, ZoneEnd, ZoneFrame};
-use crate::shared::catalogue::{KINDS, Mode, is_motor};
 use crate::standards::model::{Field, figure_mm};
+use cityloom_util_text_model::catalogue::{KINDS, Mode, is_motor};
 
 /// One part of a curbside use: where it stands along the street and across it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -216,9 +216,9 @@ fn stop_extent(segs: &[Segment], edges: &[(i32, i32)], side: Side, driving: Side
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::kind_index;
     use crate::street::model::StreetExt;
     use crate::street::model::{Calming, CalmingKind, Instance, Stop, Zone};
+    use cityloom_util_text_model::catalogue::kind_index;
 
     const LEN: i32 = 60_000;
 
@@ -439,7 +439,7 @@ mod tests {
 
     #[test]
     fn the_pieces_a_table_lifts_are_the_flat_ones() {
-        use crate::shared::catalogue::KINDS;
+        use cityloom_util_text_model::catalogue::KINDS;
         let lifted: Vec<&str> = (0..KINDS.len()).filter(|&k| calming_lifts(k)).map(|k| KINDS[k].id).collect();
         assert_eq!(lifted, ["bike", "travel", "bus", "parking", "loading", "shoulder", "buffer"]);
     }

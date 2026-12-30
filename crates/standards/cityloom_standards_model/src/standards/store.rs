@@ -7,11 +7,11 @@ use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::shared::ports::Storage;
-use crate::shared::said::Arg;
 use crate::standards::model::{Active, Refusal, Standards, clean_name, set_active};
 use crate::standards::per_project;
 use crate::standards::shipped::shipped;
+use cityloom_util_ports_model::ports::Storage;
+use cityloom_util_text_model::said::Arg;
 
 /// The shape of the document. Raised when the shape changes; version 1, before the figures of the calming, green, stop
 /// and transition checks, version 2, before the junction's, and version 3, before the network checks',
@@ -363,8 +363,8 @@ pub fn activate(storage: Rc<dyn Storage>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::ports::MemoryStorage;
     use crate::standards::model::{self, ACCESS_LANE_MM, Field, WidthRange};
+    use cityloom_util_ports_model::ports::MemoryStorage;
 
     fn store() -> (StandardsStore, Rc<MemoryStorage>) {
         let storage = Rc::new(MemoryStorage::default());
@@ -419,7 +419,7 @@ mod tests {
         s.select(Some(&id)).unwrap();
         assert_eq!(s.active_id(), Some(id.clone()));
         assert_eq!(model::access_lane_mm(), 3500);
-        assert_eq!(model::active_name(), Some(crate::shared::said::Arg::Text("City of X".into())));
+        assert_eq!(model::active_name(), Some(cityloom_util_text_model::said::Arg::Text("City of X".into())));
         s.select(None).unwrap();
         assert_eq!(model::access_lane_mm(), ACCESS_LANE_MM);
         s.select(Some(&id)).unwrap();
@@ -431,9 +431,9 @@ mod tests {
 
     #[test]
     fn a_shipped_profile_is_chosen_as_an_own_one_and_puts_its_figures_in_force() {
-        use crate::shared::catalogue::kind_index;
-        use crate::shared::said::Arg;
         use crate::standards::shipped::testing::QUEBEC_MTQ;
+        use cityloom_util_text_model::catalogue::kind_index;
+        use cityloom_util_text_model::said::Arg;
         let _r = tidy();
         let (s, storage) = store();
         assert!(s.list().is_empty(), "a shipped profile is not one of the browser's");

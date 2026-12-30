@@ -23,17 +23,17 @@ use leptos::web_sys::HtmlElement;
 use wasm_bindgen::prelude::*;
 
 use crate::place::loader::Loader;
-use crate::shared::platform::browser_ports;
-use crate::shared::ports::Ports;
 use crate::shell::ShellPorts;
+use cityloom_util_browser::platform::browser_ports;
+use cityloom_util_ports_model::ports::Ports;
 
 /// Makes the presentation panel the map leads to, from the page's ports and words: the composition root's, since what
 /// the panel reads belongs to slices the map does not put together.
-pub type MakePanel = Box<dyn Fn(Ports, Rc<crate::shared::i18n::I18n>) -> Rc<dyn vm::PresentationPanel>>;
+pub type MakePanel = Box<dyn Fn(Ports, Rc<cityloom_util_text_model::i18n::I18n>) -> Rc<dyn vm::PresentationPanel>>;
 
 /// The map page as the script sees it: what the pages around it ask of it. The About page's has no presentation panel.
 #[wasm_bindgen]
-pub struct MapPage(Rc<vm::MapVm>, Rc<crate::shared::i18n::I18n>, ShellPorts, Option<MakePanel>);
+pub struct MapPage(Rc<vm::MapVm>, Rc<cityloom_util_text_model::i18n::I18n>, ShellPorts, Option<MakePanel>);
 
 impl MapPage {
     /// What a press on the category rail does with this map: it keeps the selection and the last change's Undo for
@@ -112,7 +112,7 @@ impl MapPage {
 /// `ports` are the page's project's, with its map, and `i18n` its words; `shell` is what its shell is handed, and
 /// `panel` what `MapPage::bind_presentation` makes the presentation panel with. A page given no verdicts or no goals
 /// keeps no element for them. The page's entry point (`lib.rs`, `mount_map`) calls it, having run `any_spawner::Executor::init_wasm_bindgen()`.
-pub fn draw_page(ports: Ports, i18n: Rc<crate::shared::i18n::I18n>, shell: ShellPorts, panel: MakePanel, tools: model::tools::Tools) -> MapPage {
+pub fn draw_page(ports: Ports, i18n: Rc<cityloom_util_text_model::i18n::I18n>, shell: ShellPorts, panel: MakePanel, tools: model::tools::Tools) -> MapPage {
     // The roads around the place, as kept with its roads, fetched only when they are not; drawn as context.
     let store = crate::city::store::CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage));
     let context = Loader::new(ports.clone());
@@ -168,7 +168,7 @@ pub fn draw_page(ports: Ports, i18n: Rc<crate::shared::i18n::I18n>, shell: Shell
 /// Draws the About page's window title and hands back what the page needs to reach it. The city behind the card and
 /// how it stands come later, from `MapPage::mount_city`, once the area's roads are got. Called by the About page's
 /// entry point (`lib.rs`, `mount_about`) with the page's one set of words, `i18n`.
-pub fn mount_about(i18n: std::rc::Rc<crate::shared::i18n::I18n>, shell: ShellPorts) -> MapPage {
+pub fn mount_about(i18n: std::rc::Rc<cityloom_util_text_model::i18n::I18n>, shell: ShellPorts) -> MapPage {
     // The About page shows the city of the project opened last (with none, the default area's, only read).
     let root = browser_ports();
     let ports = crate::project::context::peek(root.clone()).unwrap_or(root);

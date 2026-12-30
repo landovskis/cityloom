@@ -13,7 +13,11 @@ cityloom_library(
         "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/transit/cityloom_transitmodel:lib",
         "//crates/reporting/cityloom_report:lib",
-        "//crates/cityloom_shared_model:lib",
+        "//crates/util/cityloom_util_design_model:lib",
+        "//crates/util/cityloom_util_draw_model:lib",
+        "//crates/util/cityloom_util_place_model:lib",
+        "//crates/util/cityloom_util_ports_model:lib",
+        "//crates/util/cityloom_util_text_model:lib",
         "//crates/standards/cityloom_standards_model:lib",
     ],
 )
@@ -27,7 +31,11 @@ cityloom_library_variant(
         "//crates/streets/cityloom_streetsmodel:server",
         "//crates/transit/cityloom_transitmodel:server",
         "//crates/reporting/cityloom_report:server",
-        "//crates/cityloom_shared_model:server",
+        "//crates/util/cityloom_util_design_model:server",
+        "//crates/util/cityloom_util_draw_model:server",
+        "//crates/util/cityloom_util_place_model:server",
+        "//crates/util/cityloom_util_ports_model:server",
+        "//crates/util/cityloom_util_text_model:server",
         "//crates/standards/cityloom_standards_model:server",
     ],
 )
@@ -43,7 +51,11 @@ cityloom_library_variant(
         "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/transit/cityloom_transitmodel:lib",
         "//crates/reporting/cityloom_report:lib",
-        "//crates/cityloom_shared_model:testing",
+        "//crates/util/cityloom_util_design_model:testing",
+        "//crates/util/cityloom_util_draw_model:testing",
+        "//crates/util/cityloom_util_place_model:testing",
+        "//crates/util/cityloom_util_ports_model:testing",
+        "//crates/util/cityloom_util_text_model:testing",
         "//crates/standards/cityloom_standards_model:testing",
     ],
 )
@@ -57,12 +69,16 @@ filegroup(
 
 cityloom_unit_test(
     name = "unit",
-    # `shared::testing` reads the words of every editor crate, found through CARGO_MANIFEST_DIR.
+    # `cityloom_util_text_model::word_testing` reads the words of every editor crate, found through CARGO_MANIFEST_DIR.
     data = glob(["src/**"]) + EDITOR_GUARD_INPUTS + ["//:web_pages"],
     lib = ":lib",
     compile_data = ["//:web_pages"],
     replaced = {
-        "//crates/cityloom_shared_model:lib": "//crates/cityloom_shared_model:testing",
+        "//crates/util/cityloom_util_design_model:lib": "//crates/util/cityloom_util_design_model:testing",
+        "//crates/util/cityloom_util_draw_model:lib": "//crates/util/cityloom_util_draw_model:testing",
+        "//crates/util/cityloom_util_place_model:lib": "//crates/util/cityloom_util_place_model:testing",
+        "//crates/util/cityloom_util_ports_model:lib": "//crates/util/cityloom_util_ports_model:testing",
+        "//crates/util/cityloom_util_text_model:lib": "//crates/util/cityloom_util_text_model:testing",
         "//crates/standards/cityloom_standards_model:lib": "//crates/standards/cityloom_standards_model:testing",
     },
     size = "medium",

@@ -6,7 +6,7 @@
 
 use super::read_model::{ArmView, Check, JView};
 use super::{Arm, State, control_key};
-use crate::shared::said::{Arg, Said};
+use cityloom_util_text_model::said::{Arg, Said};
 
 /// One street of the junction that is not the same in the two designs; the street is the same in both by its `uid`.
 /// A street only one design has counts as having no lanes, no crossing and no bike box in the other.
@@ -226,7 +226,7 @@ pub fn others(a: &JView, b: &JView, sa: &State, sb: &State) -> Vec<JOther> {
 mod tests {
     use super::*;
     use crate::junction::model::{Junction, PRIORITY, ROUNDABOUT, SIGNAL, TimingField};
-    use crate::shared::testing::en;
+    use cityloom_util_text_model::word_testing::en;
 
     fn base() -> Junction {
         Junction::new(0)

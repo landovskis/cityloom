@@ -7,15 +7,15 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::shared::catalogue::{REGIONS, Side};
-use crate::shared::i18n::{Args, I18n, LANG_KEY, Locale};
-use crate::shared::ports::Ports;
-use crate::shared::units::Units;
 use crate::shell::ports::{Overtaken, ShareItem, ShellPorts, Unforked};
 use crate::shell::session::SessionVm;
 use crate::sync::SyncVm;
+use cityloom_util_ports_model::ports::Ports;
+use cityloom_util_text_model::catalogue::{REGIONS, Side};
+use cityloom_util_text_model::i18n::{Args, I18n, LANG_KEY, Locale};
+use cityloom_util_text_model::units::Units;
 
-pub use crate::shared::keys::REGION_KEY;
+use cityloom_util_ports_model::keys::REGION_KEY;
 pub const THEME_KEY: &str = "cityloom-theme";
 pub const INSPECTOR_KEY: &str = "cityloom-inspector";
 pub const NOTES_KEY: &str = "cityloom-notes";
@@ -312,9 +312,9 @@ impl ShellVm {
     }
 
     /// `href` as a link of this page: one to the map or an editor names the page's project, so it opens there whichever
-    /// project another tab opened since, and read-only where this page is (`shared::project_id::link_in`).
+    /// project another tab opened since, and read-only where this page is (`cityloom_util_ports_model::project_id::link_in`).
     pub fn link(&self, href: &str) -> String {
-        crate::shared::project_id::link_in(href, self.target.project().as_deref(), self.read_only())
+        cityloom_util_ports_model::project_id::link_in(href, self.target.project().as_deref(), self.read_only())
     }
 
     /// Whether the page shows its project read-only, by the question asked to give the page's view-models a storage
@@ -355,7 +355,7 @@ impl ShellVm {
                     Ok(forked) if forked.meanwhile == Some(Overtaken::Deleted) => vm.refuse_fork(("shell-fork-photos-left", forked.photos_lost)),
                     Ok(forked) => {
                         vm.fork_error.set(None);
-                        let href = crate::shared::project_id::editable_in(&vm.ports.page.path(), &forked.id);
+                        let href = cityloom_util_ports_model::project_id::editable_in(&vm.ports.page.path(), &forked.id);
                         let key = if forked.meanwhile.is_some() { "shell-fork-photos-left" } else { "shell-fork-photos-lost" };
                         let lost = (key, forked.photos_lost);
                         vm.forked.set(Some((href, forked.name.clone(), lost)));
@@ -580,9 +580,9 @@ impl ShellVm {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::i18n::{Args, LANG_KEY};
-    use crate::shared::ports::{FakePage, MemoryStorage, RecordingAnnouncer, Storage, test_ports_with_page};
     use crate::shell::tests::no_features;
+    use cityloom_util_ports_model::ports::{FakePage, MemoryStorage, RecordingAnnouncer, Storage, test_ports_with_page};
+    use cityloom_util_text_model::i18n::{Args, LANG_KEY};
     use std::cell::{Cell, RefCell};
 
     struct Page {

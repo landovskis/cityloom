@@ -1,10 +1,10 @@
 //! The surface layer as shapes: the top of every roadway piece, one group per piece.
 
-use crate::shared::catalogue::{KINDS, MATERIALS, kind_key};
-use crate::shared::diagram::{Layer, LayerKind, Pt, Shape, Texture};
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::iso::ground::{joints, tile_mm};
 use crate::street::model::SegView;
+use cityloom_util_draw_model::diagram::{Layer, LayerKind, Pt, Shape, Texture};
+use cityloom_util_draw_model::iso::ground::{joints, tile_mm};
+use cityloom_util_text_model::catalogue::{KINDS, MATERIALS, kind_key};
+use cityloom_util_text_model::i18n::{Args, I18n};
 
 use crate::street::draw::iso::curbside::{Over, flat_parts};
 use crate::street::draw::iso::joints::runs;
@@ -98,12 +98,12 @@ pub(in crate::street::draw::iso) fn surface(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::diagram::render::layer_markup;
     use crate::street::draw::iso::raised::strips;
     use crate::street::draw::iso::scene::testing::each_run;
     use crate::street::draw::iso::surface::split;
     use crate::street::draw::iso::testing::en;
     use crate::street::model::Editor;
+    use cityloom_util_draw_model::diagram::render::layer_markup;
 
     #[test]
     fn the_surface_layer_holds_a_group_per_roadway_piece_and_a_sliver_per_piece_the_host_lacks() {
@@ -134,7 +134,7 @@ mod tests {
             let p = Projection::fit(width, v.row_mm.max(v.total_mm)).over(Reach::STRETCH);
             let (flat, _) = split(strips(&v.segments, &p));
             let l = surface(&p, &v.segments, &en(), &flat, false, None, &[]);
-            let m = crate::shared::diagram::render::layer_markup(&l, &p);
+            let m = cityloom_util_draw_model::diagram::render::layer_markup(&l, &p);
             assert!(!m.contains("NaN") && !m.contains("inf"), "{width}");
             let all = crate::street::draw::iso::testing::xs(&m);
             assert!(!all.is_empty());

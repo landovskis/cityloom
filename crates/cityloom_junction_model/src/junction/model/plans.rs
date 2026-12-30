@@ -22,7 +22,7 @@ use std::borrow::Cow;
 use serde::{Deserialize, Serialize};
 
 use crate::junction::model::{Arm, Junction, Refusal, SIGNAL, State, Timing, actuation, calls, in_force, settle_settings, transit};
-use crate::shared::said::{Arg, Said};
+use cityloom_util_text_model::said::{Arg, Said};
 
 /// The id of the default plan: the junction's own settings. Never stored, never removed.
 pub const DEFAULT_PLAN: u32 = 0;
@@ -562,7 +562,7 @@ impl Junction {
 mod tests {
     use super::*;
     use crate::junction::model::{PRIORITY, TimingField};
-    use crate::shared::testing::{en, fr};
+    use cityloom_util_text_model::word_testing::{en, fr};
 
     /// The sample signal ("Avenue and street"), its first street's uid.
     fn signal() -> (Junction, u32) {

@@ -3,7 +3,7 @@
 //! list, `store::find` and `ProjectStore`, does not), and `context` opens it only to read. It is not one of the person's projects: `ProjectStore::list` (the home
 //! page, the sync, the move from before projects) does not hold it, nothing of it is ever marked or sent, and it is
 //! kept in a document of its own, `cityloom-shared-copies` (`{"version":1,"copies":[…]}`, oldest first), which a page
-//! showing a design read-only cannot write (`shared::scoped::DESIGN_KEYS`).
+//! showing a design read-only cannot write (`cityloom_util_ports_model::scoped::DESIGN_KEYS`).
 //!
 //! Opening the same link again replaces its copy (the same id). At most `MAX_COPIES` are kept, holding at most
 //! `MAX_COPIES_BYTES` together, and the browser's storage refusing a copy makes the oldest make room: the oldest goes
@@ -18,10 +18,10 @@ use serde_json::{Value, json};
 use crate::project::model::{Document, TravellingDocument};
 use crate::project::model::{Project, Refused};
 use crate::project::store::ProjectStore;
-use crate::shared::ports::{Photo, PhotoStore, Storage, put_photos, remove_photo_keys};
-use crate::shared::project_id::{photo_key, split_photo_key, valid};
-use crate::shared::scoped::{SCOPED_KEYS, ScopedStorage};
 use crate::sync::model::Kind;
+use cityloom_util_ports_model::ports::{Photo, PhotoStore, Storage, put_photos, remove_photo_keys};
+use cityloom_util_ports_model::project_id::{photo_key, split_photo_key, valid};
+use cityloom_util_ports_model::scoped::{SCOPED_KEYS, ScopedStorage};
 
 /// Where the copies are listed.
 pub const COPIES_KEY: &str = "cityloom-shared-copies";
@@ -42,7 +42,7 @@ pub struct SharedCopy {
     pub name: String,
     /// `Area::to_query()`, as the shared design's project named it.
     pub area: String,
-    /// When this device opened it (`sync::model::stamp`).
+    /// When this device opened it (`cityloom_util_text_model::time::stamp`).
     pub opened_at: String,
 }
 
@@ -148,7 +148,7 @@ pub fn keep_as(storage: &Rc<dyn Storage>, id: &str, token: &str, name: &str, are
         token: token.to_string(),
         name: name.to_string(),
         area: area.to_string(),
-        opened_at: crate::sync::model::stamp(storage.now_ms()),
+        opened_at: cityloom_util_text_model::time::stamp(storage.now_ms()),
     };
     let known = documents.iter().all(|(key, _)| SCOPED_KEYS.contains(key));
     let scoped = ScopedStorage::new(storage.clone(), &id);
@@ -313,7 +313,7 @@ fn fork_design(storage: &Rc<dyn Storage>, document: &dyn TravellingDocument, id:
 mod tests {
     use super::*;
     use crate::project::model::FakeDocument;
-    use crate::shared::ports::MemoryStorage;
+    use cityloom_util_ports_model::ports::MemoryStorage;
 
     const EDITS: &str = "cityloom-edits";
     const RULES: &str = "cityloom-restrictions";
@@ -433,7 +433,7 @@ mod tests {
     fn forked_now(storage: &Rc<dyn Storage>, id: &str) -> Result<Project, Unforked> {
         let out = Rc::new(std::cell::RefCell::new(None));
         let answer = out.clone();
-        let photos: Rc<dyn PhotoStore> = Rc::new(crate::shared::ports::MemoryPhotos::default());
+        let photos: Rc<dyn PhotoStore> = Rc::new(cityloom_util_ports_model::ports::MemoryPhotos::default());
         fork(storage, &photos, &FakeDocument::handed(), id, Box::new(move |forked| *answer.borrow_mut() = Some(forked)));
         out.take().expect("answered").map(|forked| forked.project)
     }
@@ -536,12 +536,12 @@ mod tests {
     /// A photo store during whose `put` something else happens, once: another tab, or the person, while a fork copies.
     #[derive(Default)]
     struct Meanwhile {
-        kept: crate::shared::ports::MemoryPhotos,
+        kept: cityloom_util_ports_model::ports::MemoryPhotos,
         happens: std::cell::RefCell<Option<Box<dyn FnOnce()>>>,
     }
 
     impl PhotoStore for Meanwhile {
-        fn put(&self, key: &str, photo: Photo, done: Box<dyn FnOnce(Result<(), crate::shared::ports::PhotoError>)>) {
+        fn put(&self, key: &str, photo: Photo, done: Box<dyn FnOnce(Result<(), cityloom_util_ports_model::ports::PhotoError>)>) {
             if let Some(happens) = self.happens.take() {
                 happens();
             }

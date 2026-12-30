@@ -4,9 +4,9 @@
 //! sidewalk height, a raised strip of their own (`lift`) in the raised layer with its faces; a tree is one tree at
 //! the middle of its use and bike parking a rack every metre.
 
-use crate::shared::catalogue::{KINDS, MATERIALS, kind_index};
 use crate::street::model::{SegView, ShownInstance, ShownStop, TreeSize};
 use crate::street::model::{StopKindExt, UseExt};
+use cityloom_util_text_model::catalogue::{KINDS, MATERIALS, kind_index};
 
 use super::order::Bx;
 use super::projection::{Projection, Reach};
@@ -167,13 +167,13 @@ pub(super) fn blocks(segs: &[SegView], shown: &[ShownInstance], p: &Projection) 
 
 #[cfg(test)]
 mod tests {
-    use crate::shared::catalogue::{KINDS, MATERIALS, Side, kind_index};
-    use crate::shared::units::Units;
     use crate::street::draw::iso::projection::points;
     use crate::street::draw::iso::testing::{count, drawn, en, furnished, joined, marked};
     use crate::street::draw::iso::{Projection, drawn_mm, iso_label, iso_svg};
     use crate::street::model::StreetExt;
     use crate::street::model::{Editor, Street, Use, ZoneEnd, ZoneFrame};
+    use cityloom_util_text_model::catalogue::{KINDS, MATERIALS, Side, kind_index};
+    use cityloom_util_text_model::units::Units;
 
     /// Sample Street 1 (parking at both edges: pieces 1 and 4) 60 m long, anchored at its first end.
     fn street() -> Editor {
@@ -323,7 +323,7 @@ mod tests {
         e.add_curb(Side::Left, 10_000, 6_000, Use::Tree).unwrap();
         e.add_curb(Side::Left, 50_000, 6_000, Use::Tree).unwrap();
         assert_eq!(iso_label(&e.view(), &en(), Units::Metres), format!("{none} 2 curbside uses are shown."));
-        let fr = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa);
+        let fr = cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::FrCa);
         assert!(iso_label(&e.view(), &fr, Units::Metres).ends_with("2 usages du bord de rue sont montrés."));
     }
 

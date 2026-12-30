@@ -9,11 +9,11 @@ use serde_json::{Value, json};
 use crate::map::model::network::{Place, PlaceKind};
 use crate::map::model::transit::{Band, Line, MapRoute, MapStreet, buses, line};
 use crate::map::vm::{Hot, MapVm, NetworkPlace, parse_hot, style};
-use crate::shared::i18n::{Args, Locale};
-use crate::shared::keys::MAP_TRANSIT_KEY;
-use crate::shared::ports::Storage;
-use crate::shared::time::day_text;
-use crate::shared::units::Units;
+use cityloom_util_ports_model::keys::MAP_TRANSIT_KEY;
+use cityloom_util_ports_model::ports::Storage;
+use cityloom_util_text_model::i18n::{Args, Locale};
+use cityloom_util_text_model::time::day_text;
+use cityloom_util_text_model::units::Units;
 
 /// How many periods there are (`map::model::transit`): a period is under this.
 const PERIODS: u8 = 6;
@@ -291,10 +291,10 @@ mod tests {
     use crate::map::model::transit::{Band, Line, MapRoute, MapStreet};
     use crate::map::vm::tests::area_vm;
     use crate::map::vm::{MapTransit, MapVm};
-    use crate::shared::i18n::Locale;
-    use crate::shared::keys::MAP_TRANSIT_KEY;
-    use crate::shared::ports::{FakeMapper, MapEvent, MemoryStorage, Ports, Storage, test_ports};
-    use crate::shared::scoped::ScopedStorage;
+    use cityloom_util_ports_model::keys::MAP_TRANSIT_KEY;
+    use cityloom_util_ports_model::ports::{FakeMapper, MapEvent, MemoryStorage, Ports, Storage, test_ports};
+    use cityloom_util_ports_model::scoped::ScopedStorage;
+    use cityloom_util_text_model::i18n::Locale;
 
     /// The transit facts: whether there is a timetable, and the streets with routes.
     struct Facts {
@@ -340,7 +340,7 @@ mod tests {
 
     fn over(storage: Rc<dyn Storage>) -> Rc<MapVm> {
         let ports = Ports { storage, ..test_ports().0 };
-        MapVm::on_sample(ports, crate::shared::testing::i18n_for(Locale::En))
+        MapVm::on_sample(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En))
     }
 
     /// The uids of the sample city's streets, in the order the view holds them.

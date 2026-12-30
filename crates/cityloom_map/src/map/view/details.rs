@@ -15,15 +15,15 @@ use leptos::prelude::*;
 use cityloom_ui::Section;
 
 use crate::map::vm::{MapLevel, MapVm, NetworkPlace};
-use crate::shared::bind::Bound;
+use cityloom_util_view::bind::Bound;
 
 /// The id of the path's current step, which takes the focus after its City step is pressed.
 const CURRENT: &str = "map-path-current";
 
 /// Moves the focus to the path's current step once the details are drawn again: from there Tab enters the level. Not
-/// if the person has moved the focus on to another control before that frame (`shared::focus::after_press`).
+/// if the person has moved the focus on to another control before that frame (`cityloom_util_view::focus::after_press`).
 pub(crate) fn focus_current() {
-    crate::shared::focus::after_press(CURRENT);
+    cityloom_util_view::focus::after_press(CURRENT);
 }
 
 /// The shell's own control to press so the details are shown, given the notes toggle's `aria-expanded`: the toggle,

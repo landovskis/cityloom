@@ -6,7 +6,6 @@ use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
 
-use cityloom_shared::shared::area::Bounds;
 use cityloom_streetmodel_builder::importer::import_whole;
 use cityloom_streetmodel_builder::metro_index::Grid;
 use cityloom_streetmodel_builder::osm::{self, Element};
@@ -14,6 +13,7 @@ use cityloom_streetmodel_builder::places::{self, HALF_M, Place, Places, Position
 use cityloom_streetmodel_builder::progress::StepError;
 use cityloom_streetmodel_builder::region;
 use cityloom_streetsmodel::Frame;
+use cityloom_util_place_model::area::Bounds;
 use serde_json::Value;
 use support::{TESTVILLE, calls, city_named, fake_tool, quiet_progress, write_city};
 
@@ -350,7 +350,7 @@ fn two_places_at_one_position_share_a_cut() {
 
 #[test]
 fn half_is_the_editors() {
-    assert_eq!(HALF_M, cityloom_shared::shared::area::HALF_M);
+    assert_eq!(HALF_M, cityloom_util_place_model::area::HALF_M);
     let at = Position::of(48.448_89, -68.524_02).unwrap();
     assert_eq!(at, Position { lat_e4: 484_489, lon_e4: -685_240 });
     assert_eq!(at.file(), "48.4489,-68.5240.osm.gz");

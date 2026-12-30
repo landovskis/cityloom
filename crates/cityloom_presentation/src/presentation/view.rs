@@ -9,10 +9,10 @@ use leptos::prelude::*;
 
 use crate::presentation::model::{MAX_LINE_CHARS, MAX_PHOTOS_PER_STEP, MAX_TITLE_CHARS};
 use crate::presentation::vm::{PanelVm, StepRow};
-use crate::shared::focus::after_press;
-use crate::shared::locked::locked;
-use crate::shared::platform::{object_url, revoke_object_url};
-use crate::shared::ports::Photo;
+use cityloom_util_browser::platform::{object_url, revoke_object_url};
+use cityloom_util_ports_model::ports::Photo;
+use cityloom_util_view::focus::after_press;
+use cityloom_util_view::locked::locked;
 
 type Vm = StoredValue<Rc<PanelVm>, LocalStorage>;
 

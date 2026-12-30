@@ -11,10 +11,10 @@ use crate::reporting::vm::ReportVm;
 use crate::restriction::fixtures::{bent_midpoint, bent_store, square};
 use crate::restriction::model::Rule;
 use crate::restriction::store::RestrictionStore;
-use crate::shared::i18n::{I18n, Locale};
-use crate::shared::ports::{FakeMapper, MapEvent, MemoryStorage, Ports, test_ports, test_ports_with_pdf};
-use crate::shared::testing::html;
 use cityloom_report::{Block, ReportData};
+use cityloom_util_ports_model::ports::{FakeMapper, MapEvent, MemoryStorage, Ports, test_ports, test_ports_with_pdf};
+use cityloom_util_text_model::i18n::{I18n, Locale};
+use cityloom_util_view::testing::html;
 
 /// A map with the report of it.
 struct Reported {
@@ -51,25 +51,27 @@ fn reported(map: Rc<MapVm>, ports: Ports, i18n: Rc<I18n>, version: &'static str)
     Reported { map, report }
 }
 
-fn sample_in(locale: Locale) -> (Reported, Rc<crate::shared::ports::FakePdfWriter>, Rc<crate::shared::ports::FakeDownloads>, Rc<MemoryStorage>) {
+fn sample_in(
+    locale: Locale,
+) -> (Reported, Rc<cityloom_util_ports_model::ports::FakePdfWriter>, Rc<cityloom_util_ports_model::ports::FakeDownloads>, Rc<MemoryStorage>) {
     let (ports, pdf, downloads) = test_ports_with_pdf();
     let storage = Rc::new(MemoryStorage::default());
     storage.set_now(1_793_966_400_000); // 2026-11-06 12:00:00 UTC
     let ports = Ports { storage: storage.clone(), ..ports };
-    let i18n = crate::shared::testing::i18n_for(locale);
+    let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
     let map = MapVm::on_sample(ports.clone(), i18n.clone());
     (reported(map, ports, i18n, "9.9.9"), pdf, downloads, storage)
 }
 
 /// The report of the map of `ports`' area, over the sample city.
 fn over_sample(ports: Ports, locale: Locale) -> Reported {
-    let i18n = crate::shared::testing::i18n_for(locale);
+    let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
     reported(MapVm::on_sample(ports.clone(), i18n.clone()), ports, i18n, "9.9.9")
 }
 
 /// The report of the page's own map: here the default area, whose roads are not kept.
 fn over_no_places(ports: Ports, locale: Locale) -> Reported {
-    let i18n = crate::shared::testing::i18n_for(locale);
+    let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
     reported(MapVm::new(ports.clone(), i18n.clone()), ports, i18n, "9.9.9")
 }
 
@@ -83,7 +85,7 @@ fn ready_areas_vm(locale: Locale, areas: &[(&str, Rule)]) -> Reported {
     }
     let mapper = Rc::new(FakeMapper::default());
     let ports = Ports { mapper: mapper.clone(), ..ports };
-    let i18n = crate::shared::testing::i18n_for(locale);
+    let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
     let map = MapVm::new(ports.clone(), i18n.clone());
     map.attach();
     mapper.say(MapEvent::Ready);
@@ -137,7 +139,7 @@ fn the_report_has_a_cover_a_summary_and_the_sources_pages() {
 #[test]
 fn the_report_names_the_version_it_was_made_with() {
     let (ports, ..) = test_ports_with_pdf();
-    let i18n = crate::shared::testing::i18n_for(Locale::En);
+    let i18n = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
     let vm = reported(MapVm::new(ports.clone(), i18n.clone()), ports, i18n, "8.8.8");
     let cover = texts(&vm.report_data().pages[0]).join("\n");
     assert!(cover.contains("8.8.8"), "{cover}");
@@ -289,7 +291,7 @@ fn a_long_area_name_is_kept_whole() {
         &crate::reporting::vm::report::Facts { area: name.to_string(), ..Default::default() },
         "1.0.0",
         0,
-        &crate::shared::testing::i18n_for(Locale::En),
+        &cityloom_util_text_model::word_testing::i18n_for(Locale::En),
     );
     assert!(matches!(&built.pages[0][0], Block::Heading { level: 1, text } if text == name));
 }
@@ -413,15 +415,19 @@ fn a_failing_check_is_a_fail_row_and_a_passing_place_says_all_pass() {
     assert!(texts(page).join("\n").contains("pass: Pass."), "{:?}", texts(page));
 }
 
-fn pairs<'a>(said: &'a crate::shared::said::Said, states: &[(Option<bool>, Option<bool>)]) -> Vec<crate::reporting::vm::report::CheckPair<'a>> {
+fn pairs<'a>(said: &'a cityloom_util_text_model::said::Said, states: &[(Option<bool>, Option<bool>)]) -> Vec<crate::reporting::vm::report::CheckPair<'a>> {
     states.iter().map(|&(before, after)| crate::reporting::vm::report::CheckPair { id: "x", before, after, label: said, detail: said }).collect()
 }
 
 #[test]
 fn more_than_eight_failing_checks_are_cut_with_a_count() {
-    let said = crate::shared::said::Said::new("report-pass");
+    let said = cityloom_util_text_model::said::Said::new("report-pass");
     let checks = pairs(&said, &[(Some(true), Some(false)); 11]);
-    let blocks = crate::reporting::vm::report::checks_block(&checks, &crate::shared::testing::i18n_for(Locale::En), crate::shared::units::Units::Metres);
+    let blocks = crate::reporting::vm::report::checks_block(
+        &checks,
+        &cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+        cityloom_util_text_model::units::Units::Metres,
+    );
     let (_, rows) = tables(&blocks)[0];
     assert_eq!(rows.len(), 9);
     assert_eq!(rows[8][0], "3 more failing checks");
@@ -430,10 +436,14 @@ fn more_than_eight_failing_checks_are_cut_with_a_count() {
 
 #[test]
 fn the_checks_table_puts_before_beside_after_and_lists_a_check_failing_in_either() {
-    let said = crate::shared::said::Said::new("report-pass");
+    let said = cityloom_util_text_model::said::Said::new("report-pass");
     let checks =
         pairs(&said, &[(Some(false), Some(true)), (Some(true), Some(false)), (Some(false), Some(false)), (Some(true), Some(true)), (Some(false), None)]);
-    let blocks = crate::reporting::vm::report::checks_block(&checks, &crate::shared::testing::i18n_for(Locale::En), crate::shared::units::Units::Metres);
+    let blocks = crate::reporting::vm::report::checks_block(
+        &checks,
+        &cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+        cityloom_util_text_model::units::Units::Metres,
+    );
     let (_, rows) = tables(&blocks)[0];
     let states: Vec<(&str, &str)> = rows.iter().map(|r| (r[1].as_str(), r[2].as_str())).collect();
     // those failing now first, then those that only failed before; the passing one is not listed
@@ -444,12 +454,13 @@ fn the_checks_table_puts_before_beside_after_and_lists_a_check_failing_in_either
 
 #[test]
 fn the_plural_messages_read_right_in_french_for_zero_one_and_many() {
-    let fr = crate::shared::testing::i18n_for(Locale::FrCa);
-    let line = |added: i64, removed: i64| fr.tr_now("report-place-pieces", &crate::shared::i18n::Args::new().num("added", added).num("removed", removed));
+    let fr = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
+    let line =
+        |added: i64, removed: i64| fr.tr_now("report-place-pieces", &cityloom_util_text_model::i18n::Args::new().num("added", added).num("removed", removed));
     assert_eq!(line(2, 0), "Éléments\u{a0}: 2 ajoutés, 0 retiré.");
     assert_eq!(line(0, 1), "Éléments\u{a0}: 0 ajouté, 1 retiré.");
     assert_eq!(line(1, 1), "Éléments\u{a0}: 1 ajouté, 1 retiré.");
-    let pass = |n: i64| fr.tr_now("report-place-all-pass", &crate::shared::i18n::Args::new().num("n", n).str("result", "Réussite"));
+    let pass = |n: i64| fr.tr_now("report-place-all-pass", &cityloom_util_text_model::i18n::Args::new().num("n", n).str("result", "Réussite"));
     assert_eq!(pass(0), "0 vérification réussie\u{a0}: Réussite.");
     assert_eq!(pass(1), "1 vérification réussie\u{a0}: Réussite.");
     assert_eq!(pass(5), "5 vérifications réussies\u{a0}: Réussite.");
@@ -486,8 +497,8 @@ fn a_junction_page_says_the_control_before_and_after() {
 
 /// The page with its checks replaced by the worst case: `MAX_FAILING_ROWS` plus three failing checks, each with a long
 /// detail, so that the table is as long as a page's table gets.
-fn with_worst_checks(mut page: Vec<Block>, i18n: &crate::shared::i18n::I18n) -> Vec<Block> {
-    use crate::shared::said::{Arg, Said};
+fn with_worst_checks(mut page: Vec<Block>, i18n: &cityloom_util_text_model::i18n::I18n) -> Vec<Block> {
+    use cityloom_util_text_model::said::{Arg, Said};
     let keep = page.iter().rposition(|b| matches!(b, Block::Figures { .. }) || matches!(b, Block::Table { head, .. } if head.len() == 3)).unwrap();
     page.truncate(keep + 1);
     let long =
@@ -498,7 +509,7 @@ fn with_worst_checks(mut page: Vec<Block>, i18n: &crate::shared::i18n::I18n) -> 
         .zip(&detail)
         .map(|(l, d)| crate::reporting::vm::report::CheckPair { id: "x", before: Some(true), after: Some(false), label: l, detail: d })
         .collect();
-    page.extend(crate::reporting::vm::report::checks_block(&checks, i18n, crate::shared::units::Units::Metres));
+    page.extend(crate::reporting::vm::report::checks_block(&checks, i18n, cityloom_util_text_model::units::Units::Metres));
     page
 }
 
@@ -529,9 +540,9 @@ fn review_pages_full_of_findings_are_written_whole_in_both_languages() {
     use crate::map::model::network::{Check, NetworkFinding, NetworkReport, Place, PlaceKind, Severity};
     use crate::map::model::report_input::AreaStreet;
     use crate::restriction::model::{Conflict, Restriction};
-    use crate::shared::said::Said;
+    use cityloom_util_text_model::said::Said;
     for (locale, tag) in [(Locale::En, "en"), (Locale::FrCa, "fr-CA")] {
-        let i18n = crate::shared::testing::i18n_for(locale);
+        let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
         let place = |uid| Place { kind: PlaceKind::Street, uid, name: Said::new("city-unnamed") };
         let network = NetworkReport {
             findings: Check::ALL
@@ -574,7 +585,7 @@ fn review_pages_full_of_findings_are_written_whole_in_both_languages() {
                 (Restriction { id: format!("r{i}"), name: "Zone de la très longue rue Saint-Jean-Baptiste".into(), rule, ring: vec![] }, streets)
             })
             .collect();
-        let units = crate::shared::units::Units::Metres;
+        let units = cityloom_util_text_model::units::Units::Metres;
         let pages = vec![
             [crate::reporting::review::network_page(&network, &i18n, units), crate::reporting::review::area_page(&areas, &i18n, units)].concat(),
             crate::reporting::review::appendix(&i18n),
@@ -619,7 +630,7 @@ fn more_than_forty_edited_places_give_forty_pages_and_a_note() {
     let (pages, left, _) = crate::reporting::vm::report::place_pages_up_to(2, &city, &view, 0, &vm.i18n(), vm.units());
     assert_eq!((pages.len(), left), (2, view.edited - 2));
     let facts = crate::reporting::vm::report::Facts { places: 5, edited: 3, place_pages: pages, left_out: left, ..Default::default() };
-    let data = crate::reporting::vm::report::build(&facts, "1.0.0", 0, &crate::shared::testing::i18n_for(Locale::En));
+    let data = crate::reporting::vm::report::build(&facts, "1.0.0", 0, &cityloom_util_text_model::word_testing::i18n_for(Locale::En));
     // The facts carry no review pages, so only the appendix follows the two changed places.
     assert_eq!(without_sources(data.pages.clone()).len(), 4 + 1);
     assert!(texts(&data.pages[1]).join("\n").contains("not shown"), "{:?}", texts(&data.pages[1]));
@@ -630,7 +641,7 @@ fn list_items(page: &[Block]) -> Option<&Vec<String>> {
 }
 
 /// The street's claims, as the city now keeps it.
-fn street_claims_of(storage: &Rc<MemoryStorage>, uid: u32) -> Vec<crate::shared::claims::Claim> {
+fn street_claims_of(storage: &Rc<MemoryStorage>, uid: u32) -> Vec<cityloom_util_design_model::claims::Claim> {
     let city = CityStore::sample(storage.clone()).open();
     let (before, after) = (city.street_editor_today(uid, 0).unwrap(), city.street_editor(uid, 0).unwrap());
     crate::street::model::claims::claims(&before.view(), &before.snapshot(), &after.view(), &after.snapshot(), None)
@@ -639,8 +650,13 @@ fn street_claims_of(storage: &Rc<MemoryStorage>, uid: u32) -> Vec<crate::shared:
 /// The street's claims as the page offers them, worded in English.
 fn offered_claims(storage: &Rc<MemoryStorage>, uid: u32) -> Vec<String> {
     let claims = street_claims_of(storage, uid);
-    let i18n = crate::shared::testing::i18n_for(Locale::En);
-    claims.iter().map(|c| crate::shared::said::say_now(&i18n, crate::shared::units::Units::Metres, &crate::shared::claims::with_meets(c))).collect()
+    let i18n = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
+    claims
+        .iter()
+        .map(|c| {
+            cityloom_util_text_model::said::say_now(&i18n, cityloom_util_text_model::units::Units::Metres, &cityloom_util_design_model::claims::with_meets(c))
+        })
+        .collect()
 }
 
 /// A street widened by a whole sidewalk's worth and given a speed limit: several claims.
@@ -675,7 +691,7 @@ fn a_changed_street_page_opens_with_its_first_three_claims() {
 
 #[test]
 fn a_chosen_order_and_note_lead_the_page() {
-    use crate::shared::claims::{Choice, Chosen};
+    use cityloom_util_design_model::claims::{Choice, Chosen};
     let (vm, _, _, storage) = sample_in(Locale::En);
     let street = a_street(&vm);
     change_street(&storage, street);
@@ -690,20 +706,20 @@ fn a_chosen_order_and_note_lead_the_page() {
 }
 
 /// The figures a design keeps: one feed, fetched 2026-12-21.
-fn feed_dates() -> Vec<crate::shared::place_facts::FeedDate> {
-    vec![crate::shared::place_facts::FeedDate { feed: "f-a".into(), version: "v1".into(), date: "2026-12-21".into() }]
+fn feed_dates() -> Vec<cityloom_util_design_model::place_facts::FeedDate> {
+    vec![cityloom_util_design_model::place_facts::FeedDate { feed: "f-a".into(), version: "v1".into(), date: "2026-12-21".into() }]
 }
 
 #[test]
 fn a_transit_claim_is_printed_from_the_figures_the_design_keeps_with_their_source() {
-    use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
-    use crate::shared::place_facts::{PlaceRoute, StreetPlaceFacts, TransitCopy};
+    use cityloom_util_design_model::claims::{Choice, Chosen, ClaimKey, ClaimKind};
+    use cityloom_util_design_model::place_facts::{PlaceRoute, StreetPlaceFacts, TransitCopy};
     let (vm, _, _, storage) = sample_in(Locale::En);
     let street = a_street(&vm);
     change_street(&storage, street);
     let store = CityStore::sample(storage.clone());
     let mut e = store.open().street_editor(street, 0).unwrap();
-    assert!(e.add(crate::shared::catalogue::kind_index("bus").unwrap(), 1) != 0);
+    assert!(e.add(cityloom_util_text_model::catalogue::kind_index("bus").unwrap(), 1) != 0);
     assert!(store.write_street(street, e.snapshot()));
     let route = PlaceRoute {
         id: "24".into(),
@@ -727,7 +743,7 @@ fn a_transit_claim_is_printed_from_the_figures_the_design_keeps_with_their_sourc
     assert!(items[0].ends_with(" (STM, schedule of 2026-12-21) — School side"), "{items:?}");
     assert!(items[1].starts_with("Speed limit") && items[1].ends_with(" — Slower"), "{items:?}");
     let city = CityStore::sample(storage.clone()).open();
-    let fr = crate::shared::testing::i18n_for(Locale::FrCa);
+    let fr = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
     let (french, _, _) = crate::reporting::vm::report::place_pages(&city, &city.view(0), 0, &fr, vm.units());
     let items = list_items(&french[0]).expect("a list");
     assert!(items[0].ends_with(" (STM, horaire du 2026-12-21) — School side"), "{items:?}");
@@ -735,12 +751,12 @@ fn a_transit_claim_is_printed_from_the_figures_the_design_keeps_with_their_sourc
 
 /// A bus lane on each of `streets`, its claim chosen from figures of `feed` as fetched on `date`.
 fn bus_lanes(vm: &Reported, storage: &Rc<MemoryStorage>, streets: &[(u32, &str, &str)]) {
-    use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
-    use crate::shared::place_facts::{FeedDate, PlaceRoute, StreetPlaceFacts, TransitCopy};
+    use cityloom_util_design_model::claims::{Choice, Chosen, ClaimKey, ClaimKind};
+    use cityloom_util_design_model::place_facts::{FeedDate, PlaceRoute, StreetPlaceFacts, TransitCopy};
     for &(street, feed, date) in streets {
         let store = CityStore::sample(storage.clone());
         let mut e = store.open().street_editor(street, 0).unwrap();
-        assert!(e.add(crate::shared::catalogue::kind_index("bus").unwrap(), 1) != 0);
+        assert!(e.add(cityloom_util_text_model::catalogue::kind_index("bus").unwrap(), 1) != 0);
         assert!(store.write_street(street, e.snapshot()));
         let route = PlaceRoute {
             id: "24".into(),
@@ -785,14 +801,14 @@ fn the_sources_pages_list_each_feed_a_printed_claim_rests_on_once_with_its_licen
     let (vm, _, _, storage) = sample_in(Locale::En);
     let [first, second] = two_streets(&vm);
     bus_lanes(&vm, &storage, &[(first, STM, "2026-12-21"), (second, STM, "2026-12-21")]);
-    let feed = crate::shared::place_facts::feeds().into_iter().find(|f| f.id == STM).unwrap();
+    let feed = cityloom_util_design_model::place_facts::feeds().into_iter().find(|f| f.id == STM).unwrap();
     let lines = feed_lines(&vm, "Transit data");
     assert_eq!(lines, [format!("{}, schedule of 2026-12-21. Licence: {} {}", feed.agency, feed.licence, feed.licence_url)]);
 }
 
 #[test]
 fn a_feed_the_design_keeps_but_no_printed_claim_uses_is_not_listed() {
-    use crate::shared::place_facts::{FeedDate, PlaceRoute};
+    use cityloom_util_design_model::place_facts::{FeedDate, PlaceRoute};
     let (vm, _, _, storage) = sample_in(Locale::En);
     let [first, _] = two_streets(&vm);
     bus_lanes(&vm, &storage, &[(first, STM, "2026-12-21")]);
@@ -813,7 +829,7 @@ fn a_french_report_says_in_french_what_is_not_the_name_of_a_licence() {
     for (part, french) in [("RTC", "les conditions propres à l’agence"), ("Levis", "CC BY 4.0, usage non commercial seulement")] {
         let (vm, _, _, storage) = sample_in(Locale::FrCa);
         let [first, _] = two_streets(&vm);
-        let feed = crate::shared::place_facts::feeds()
+        let feed = cityloom_util_design_model::place_facts::feeds()
             .into_iter()
             .find(|f| if part == "RTC" { f.licence.contains("own licence") } else { f.licence.contains("non-commercial") })
             .unwrap();
@@ -827,7 +843,7 @@ fn a_french_report_says_in_french_what_is_not_the_name_of_a_licence() {
 fn a_feeds_fixed_wording_is_printed_and_in_french_the_line_is_french() {
     let (vm, _, _, storage) = sample_in(Locale::FrCa);
     let [first, _] = two_streets(&vm);
-    let feed = crate::shared::place_facts::feeds().into_iter().find(|f| f.credit.is_some()).unwrap();
+    let feed = cityloom_util_design_model::place_facts::feeds().into_iter().find(|f| f.credit.is_some()).unwrap();
     bus_lanes(&vm, &storage, &[(first, &feed.id, "2026-12-21")]);
     let lines = feed_lines(&vm, "Données de transport en commun");
     assert!(lines[0].starts_with(&format!("{}, horaire du 2026-12-21. Licence\u{a0}: ", feed.agency)), "{lines:?}");
@@ -845,7 +861,7 @@ fn a_feed_no_longer_in_the_list_is_still_named() {
 
 #[test]
 fn figures_a_design_keeps_name_no_feed_where_no_transit_claim_is_chosen() {
-    use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
+    use cityloom_util_design_model::claims::{Choice, Chosen, ClaimKey, ClaimKind};
     let (vm, _, _, storage) = sample_in(Locale::En);
     let [first, _] = two_streets(&vm);
     change_street(&storage, first);
@@ -870,8 +886,8 @@ fn with_no_transit_claim_printed_the_sources_pages_name_no_feed() {
 
 #[test]
 fn a_junctions_transit_claim_is_printed_for_the_streets_the_kept_figures_name() {
-    use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
-    use crate::shared::place_facts::{ArmRoute, JunctionPlaceFacts, TransitCopy};
+    use cityloom_util_design_model::claims::{Choice, Chosen, ClaimKey, ClaimKind};
+    use cityloom_util_design_model::place_facts::{ArmRoute, JunctionPlaceFacts, TransitCopy};
     let (vm, _, _, storage) = sample_in(Locale::En);
     let node = vm.view().nodes.iter().find(|n| n.junction).unwrap().uid;
     let store = CityStore::sample(storage.clone());
@@ -895,7 +911,7 @@ fn a_junctions_transit_claim_is_printed_for_the_streets_the_kept_figures_name() 
 
 #[test]
 fn an_empty_choice_puts_no_list() {
-    use crate::shared::claims::Choice;
+    use cityloom_util_design_model::claims::Choice;
     let (vm, _, _, storage) = sample_in(Locale::En);
     let street = a_street(&vm);
     change_street(&storage, street);
@@ -917,7 +933,7 @@ fn a_changed_junction_page_opens_with_its_claim() {
 
 #[test]
 fn a_junction_page_follows_its_saved_choice() {
-    use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
+    use cityloom_util_design_model::claims::{Choice, Chosen, ClaimKey, ClaimKind};
     let (vm, _, _, storage) = sample_in(Locale::En);
     let node = vm.view().nodes.iter().find(|n| n.junction).unwrap().uid;
     change_junction(&storage, node);
@@ -933,7 +949,7 @@ fn a_junction_page_follows_its_saved_choice() {
 
 #[test]
 fn a_chosen_claim_that_no_longer_holds_is_left_out_and_not_replaced() {
-    use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
+    use cityloom_util_design_model::claims::{Choice, Chosen, ClaimKey, ClaimKind};
     let (vm, _, _, storage) = sample_in(Locale::En);
     let street = a_street(&vm);
     change_street(&storage, street);
@@ -997,7 +1013,7 @@ fn a_long_street_name_is_kept_whole_in_the_heading() {
     let mut view = city.view(0);
     let long = "Avenue du Très Long Nom de Rue Qui Continue Encore et Encore Jusqu’à Dépasser La Largeur De La Page";
     view.edges.iter_mut().find(|e| e.uid == street).unwrap().called =
-        crate::shared::said::Said::new("city-name").with("name", crate::shared::said::Arg::Text(long.to_string()));
+        cityloom_util_text_model::said::Said::new("city-name").with("name", cityloom_util_text_model::said::Arg::Text(long.to_string()));
     let (pages, _, _) = crate::reporting::vm::report::place_pages(&city, &view, 0, &vm.i18n(), vm.units());
     assert!(matches!(&pages[0][0], Block::Heading { text, .. } if text.contains(long)), "{:?}", pages[0][0]);
 }
@@ -1032,7 +1048,7 @@ fn download_report_saves_the_pdf_it_is_given() {
 #[test]
 fn download_report_says_when_the_writer_fails() {
     let (ports, pdf, downloads) = test_ports_with_pdf();
-    let said = Rc::new(crate::shared::ports::RecordingAnnouncer::default());
+    let said = Rc::new(cityloom_util_ports_model::ports::RecordingAnnouncer::default());
     let ports = Ports { announcer: said.clone(), ..ports };
     let vm = over_sample(ports, Locale::En);
     vm.download_report();
@@ -1049,7 +1065,7 @@ fn download_report_says_when_the_writer_fails() {
 #[test]
 fn download_report_says_when_the_file_cannot_be_saved() {
     let (ports, pdf, downloads) = test_ports_with_pdf();
-    let said = Rc::new(crate::shared::ports::RecordingAnnouncer::default());
+    let said = Rc::new(cityloom_util_ports_model::ports::RecordingAnnouncer::default());
     let ports = Ports { announcer: said.clone(), ..ports };
     let vm = over_sample(ports, Locale::En);
     downloads.fail();
@@ -1129,7 +1145,7 @@ fn facts() -> crate::reporting::vm::report::Facts {
 }
 
 fn built(facts: &crate::reporting::vm::report::Facts, locale: Locale) -> ReportData {
-    crate::reporting::vm::report::build(facts, "1.0.0", 0, &crate::shared::testing::i18n_for(locale))
+    crate::reporting::vm::report::build(facts, "1.0.0", 0, &cityloom_util_text_model::word_testing::i18n_for(locale))
 }
 
 #[test]

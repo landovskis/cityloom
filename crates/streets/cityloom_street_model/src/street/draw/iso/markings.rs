@@ -2,10 +2,10 @@
 //! sur le marquage routier): which lines lie between neighbouring pieces and which symbol each lane carries.
 //! A pure function of the `View`, with no SVG: the drawing is `paint.rs`.
 
-use crate::shared::catalogue::KINDS;
-use crate::shared::iso::paint::{Paint, Pattern, Style};
 use crate::street::model::SegView;
 use crate::street::model::pieces::curb_edges;
+use cityloom_util_draw_model::iso::paint::{Paint, Pattern, Style};
+use cityloom_util_text_model::catalogue::KINDS;
 
 const SOLID_WHITE: Style = Style { paint: Paint::White, pattern: Pattern::Solid, double: false };
 const BROKEN_WHITE: Style = Style { paint: Paint::White, pattern: Pattern::Broken, double: false };
@@ -98,9 +98,9 @@ pub fn markings(segs: &[SegView]) -> Markings {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::{DIRECTIONS, REGIONS, Side, kind_index};
     use crate::street::model::Editor;
     use crate::street::model::StreetExt;
+    use cityloom_util_text_model::catalogue::{DIRECTIONS, REGIONS, Side, kind_index};
 
     /// Where piece `i` ends, across the street.
     fn edge(e: &Editor, i: usize) -> i32 {
@@ -304,7 +304,7 @@ mod tests {
         // At 08:00 the variant (a bus lane) is shown: parking beside a bus lane has no line, and the symbol is the bus's.
         assert!(e.set_time(8 * 60));
         let v = e.view();
-        assert_eq!(crate::shared::catalogue::KINDS[v.segments[2].kind].id, "bus");
+        assert_eq!(cityloom_util_text_model::catalogue::KINDS[v.segments[2].kind].id, "bus");
         let rush = markings(&v.segments);
         assert!(at(&rush, edge(&e, 1)).is_empty());
         assert_eq!(rush.marks[0], Mark { uid: lane, symbol: Symbol::Bus { toward: v.segments[2].direction == Some("toward") } });
@@ -313,7 +313,7 @@ mod tests {
     #[test]
     fn a_street_with_no_roadway_has_no_lines_and_no_marks() {
         let mut e = Editor::new(0);
-        for uid in e.view().segments.iter().filter(|s| crate::shared::catalogue::KINDS[s.kind].id != "sidewalk").map(|s| s.uid).collect::<Vec<_>>() {
+        for uid in e.view().segments.iter().filter(|s| cityloom_util_text_model::catalogue::KINDS[s.kind].id != "sidewalk").map(|s| s.uid).collect::<Vec<_>>() {
             assert!(e.remove(uid));
         }
         assert_eq!(markings(&e.view().segments), Markings { lines: Vec::new(), marks: Vec::new() });
@@ -370,8 +370,8 @@ mod tests {
 
     #[test]
     fn an_imported_part_time_bus_lane_is_marked_the_way_it_runs() {
-        use crate::shared::catalogue::StreetClass;
         use crate::street::model::{Piece, Street, Window};
+        use cityloom_util_text_model::catalogue::StreetClass;
         let (parking, bus) = (kind_index("parking").unwrap(), kind_index("bus").unwrap());
         let lane = |direction| Piece { kind: parking, width_mm: 3000, direction, variants: vec![Window { kind: bus, from_min: 420, to_min: 540, days: None }] };
         let street = Street::imported(StreetClass::Local, Side::Right, &[lane(Some(1)), lane(Some(0))]);

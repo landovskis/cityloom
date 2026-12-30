@@ -146,7 +146,7 @@ fn place(out: &[(Option<usize>, Segment)], a: usize, n: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::kind_index;
+    use cityloom_util_text_model::catalogue::kind_index;
 
     fn seg(uid: u32, id: &str, w: i32) -> Segment {
         Segment::new(uid, kind_index(id).unwrap(), w)
@@ -427,7 +427,7 @@ mod tests {
         target[0].material = 3;
         target[0].curb = Some(4);
         let out = replay(&before, &after, &target).section;
-        let k = &crate::shared::catalogue::KINDS[travel];
+        let k = &cityloom_util_text_model::catalogue::KINDS[travel];
         assert_eq!(out[0].kind, travel);
         assert_eq!(out[0].material, k.materials[0], "brick is no travel surface: the kind's own");
         assert_eq!((out[0].curb, out[0].direction), (None, Some(1)));

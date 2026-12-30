@@ -16,7 +16,7 @@ use super::joint::SHOWN_MM;
 use super::stop::{Stand, bus_lane, stand};
 use super::{Editor, REGIONS, Segment, Use, ZoneEnd};
 use super::{GreenKind, TreeSize};
-use crate::shared::catalogue::is_roadway;
+use cityloom_util_text_model::catalogue::is_roadway;
 
 /// One transit stop as the 2.5D shows it, on the selected zone's section.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -220,9 +220,9 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::Side;
     use crate::street::model::StreetExt;
     use crate::street::model::{Street, ZoneFrame};
+    use cityloom_util_text_model::catalogue::Side;
 
     const LEN: i32 = 60_000;
 
@@ -291,8 +291,8 @@ mod tests {
 
     // ---- the stops, mapped by the same stretch ----
 
-    use crate::shared::catalogue::kind_index;
     use crate::street::model::{Piece, StopKind};
+    use cityloom_util_text_model::catalogue::kind_index;
 
     /// Right-hand traffic, the bus in the last lane; a parking lane between it and the right sidewalk.
     fn bus_street(extra: &[(&str, i32, Option<usize>)]) -> Street {
@@ -305,11 +305,11 @@ mod tests {
     fn street_of(ids: &[(&str, i32, Option<usize>)]) -> Street {
         let pieces: Vec<Piece> =
             ids.iter().map(|&(id, width_mm, direction)| Piece { kind: kind_index(id).unwrap(), width_mm, direction, variants: Vec::new() }).collect();
-        Street::imported(crate::shared::catalogue::StreetClass::Local, Side::Right, &pieces)
+        Street::imported(cityloom_util_text_model::catalogue::StreetClass::Local, Side::Right, &pieces)
     }
 
     fn stop_editor(s: &Street, from_end: ZoneEnd) -> Editor {
-        let region = crate::shared::catalogue::REGIONS.iter().position(|r| r.drive_side == Side::Right).unwrap();
+        let region = cityloom_util_text_model::catalogue::REGIONS.iter().position(|r| r.drive_side == Side::Right).unwrap();
         Editor::from_street(s, s, region).with_frame(Some(ZoneFrame { length_mm: LEN, from_end }))
     }
 

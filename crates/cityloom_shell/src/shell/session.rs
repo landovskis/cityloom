@@ -6,9 +6,9 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::ports::{AccountError, Ports, ProviderInfo};
 use crate::sync::SyncVm;
+use cityloom_util_ports_model::ports::{AccountError, Ports, ProviderInfo};
+use cityloom_util_text_model::i18n::{Args, I18n};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Session {
@@ -272,12 +272,12 @@ impl SessionVm {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::i18n::Locale;
-    use crate::shared::ports::{AccountCall, AccountError, AccountReply, LinkedIdentity, Me, TestPorts, test_ports_full};
+    use cityloom_util_ports_model::ports::{AccountCall, AccountError, AccountReply, LinkedIdentity, Me, TestPorts, test_ports_full};
+    use cityloom_util_text_model::i18n::Locale;
 
     fn vm(locale: Locale) -> (Rc<SessionVm>, TestPorts) {
         let t = test_ports_full();
-        (SessionVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale)), t)
+        (SessionVm::new(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(locale)), t)
     }
 
     fn me(name: &str) -> Me {

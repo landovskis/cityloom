@@ -11,9 +11,9 @@ use cityloom_city::city::model::{City, CityView, EdgeView, NodeView};
 use cityloom_city::city::projection::Projection;
 use cityloom_city::city::store::CityStore;
 use cityloom_junction::junction::model::RING_STEP_MM;
-use cityloom_shared::shared::area::Area;
-use cityloom_shared::shared::ports::{MemoryStorage, Storage};
 use cityloom_streetmodel_builder::importer::{Control, Network};
+use cityloom_util_place_model::area::Area;
+use cityloom_util_ports_model::ports::{MemoryStorage, Storage};
 
 /// The control of the node that stands for the OSM node `osm`.
 pub fn control_at(net: &Network, osm: i64) -> Control {

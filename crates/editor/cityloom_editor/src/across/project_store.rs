@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use crate::project::store::ProjectStore;
-use crate::shared::ports::{MemoryStorage, Storage, test_ports};
 use crate::sync::model::{Id, Kind, Loaded, load, mark};
+use cityloom_util_ports_model::ports::{MemoryStorage, Storage, test_ports};
 
 fn store() -> (ProjectStore, Rc<MemoryStorage>) {
     let (ports, _, storage) = test_ports();
@@ -17,7 +17,7 @@ fn entry_of(storage: &MemoryStorage, id: &Id) -> Option<crate::sync::model::Entr
 }
 
 fn scoped(storage: &Rc<MemoryStorage>, project: &str) -> Rc<dyn Storage> {
-    Rc::new(crate::shared::scoped::ScopedStorage::new(storage.clone(), project))
+    Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(storage.clone(), project))
 }
 
 #[test]
@@ -49,15 +49,15 @@ fn delete_marks_every_record_of_the_project_deleted_and_no_other_projects() {
         };
         crate::timeline::store::MilestoneStore::new(scoped(&storage, &p.id)).create(milestone).unwrap();
         crate::presentation::store::PresentationStore::new(scoped(&storage, &p.id))
-            .change_in(crate::shared::i18n::Locale::En, |d| d.set_title("Walk"))
+            .change_in(cityloom_util_text_model::i18n::Locale::En, |d| d.set_title("Walk"))
             .unwrap();
-        assert!(CityStore::choose(&*scoped(&storage, &p.id), &crate::shared::area::default_area()));
+        assert!(CityStore::choose(&*scoped(&storage, &p.id), &cityloom_util_place_model::area::default_area()));
     }
     // A junction known only to the sync document (its own document no longer holds it): marked deleted too.
     mark(&*storage, Kind::Junction, &format!("{}:n7", a.id), false);
     storage.set_now(5_000);
     assert!(s.delete(&a.id, &crate::PresentationDocument));
-    let wire = |kind: Kind, key: &str| Id::new(kind, &crate::shared::project_id::wire_key(&a.id, key));
+    let wire = |kind: Kind, key: &str| Id::new(kind, &cityloom_util_ports_model::project_id::wire_key(&a.id, key));
     for id in [
         wire(Kind::Street, &keys[0]),
         wire(Kind::Rule, "r1"),
@@ -69,9 +69,9 @@ fn delete_marks_every_record_of_the_project_deleted_and_no_other_projects() {
     ] {
         let e = entry_of(&storage, &id).unwrap_or_else(|| panic!("{id:?} has an entry"));
         assert!(e.deleted && e.pending, "{id:?}");
-        assert_eq!(e.edited_at, crate::sync::model::stamp(5_000), "{id:?}");
+        assert_eq!(e.edited_at, cityloom_util_text_model::time::stamp(5_000), "{id:?}");
     }
-    let other = |kind: Kind, key: &str| Id::new(kind, &crate::shared::project_id::wire_key(&b.id, key));
+    let other = |kind: Kind, key: &str| Id::new(kind, &cityloom_util_ports_model::project_id::wire_key(&b.id, key));
     for id in [
         other(Kind::Street, &keys[1]),
         other(Kind::Rule, "r1"),
@@ -92,7 +92,7 @@ mod dated_area {
     use std::rc::Rc;
 
     use crate::project::{ProjectStore, copies};
-    use crate::shared::ports::{MemoryStorage, Storage};
+    use cityloom_util_ports_model::ports::{MemoryStorage, Storage};
 
     const DATED: &str = "area=48.4489,-68.5240&name=Rimouski&data=2026-04-23";
 
@@ -108,7 +108,7 @@ mod dated_area {
         assert_eq!(shared.area, DATED);
         let id = copies::keep(&root, "tok", &shared.name, &shared.area, &[]).unwrap();
         assert_eq!(copies::find(&*root, &id).unwrap().area, DATED);
-        let photos: Rc<dyn crate::shared::ports::PhotoStore> = Rc::new(crate::shared::ports::MemoryPhotos::default());
+        let photos: Rc<dyn cityloom_util_ports_model::ports::PhotoStore> = Rc::new(cityloom_util_ports_model::ports::MemoryPhotos::default());
         let out = Rc::new(std::cell::RefCell::new(None));
         let answer = out.clone();
         copies::fork(&root, &photos, &crate::presentation_document(), &id, Box::new(move |forked| *answer.borrow_mut() = Some(forked)));

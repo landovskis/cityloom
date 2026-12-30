@@ -11,10 +11,10 @@ use crate::reporting::ReportVm;
 use crate::restriction::fixtures::{bendville, bent_midpoint, bent_store, square};
 use crate::restriction::model::Rule;
 use crate::restriction::store::RestrictionStore;
-use crate::shared::i18n::Locale;
-use crate::shared::ports::{MemoryStorage, Ports, Storage, test_ports};
-use crate::shared::units::Units;
 use crate::standards::per_project::{self, Kept, OwnCopy};
+use cityloom_util_ports_model::ports::{MemoryStorage, Ports, Storage, test_ports};
+use cityloom_util_text_model::i18n::Locale;
+use cityloom_util_text_model::units::Units;
 
 const NOW: u64 = 1_793_966_400_000;
 
@@ -71,7 +71,7 @@ fn the_map_and_the_documents_give_the_same_report() {
             let storage = worked_on();
             let ports = Ports { storage: storage.clone(), ..test_ports().0 };
             crate::standards::store::activate(storage.clone());
-            let i18n = crate::shared::testing::i18n_for(locale);
+            let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
             let map = MapVm::new(ports.clone(), i18n.clone());
             map.set_units(units);
             map.set_transit(Rc::new(Transit));

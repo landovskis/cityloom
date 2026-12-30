@@ -6,12 +6,6 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::shared::catalogue::{KINDS, StreetClass, class_key, kind_index};
-use crate::shared::i18n::{Args, I18n, Locale};
-use crate::shared::ports::Ports;
-use crate::shared::ports::Storage;
-use crate::shared::said::{Arg, Said};
-use crate::shared::units::{Units, parse_area_mm2, parse_length_mm, parse_number};
 #[cfg(any(test, feature = "testing"))]
 use crate::standards::model::SPEED_RANGE_KMH;
 use crate::standards::model::{Field, Group, MAX_NAME, Measure, Refusal, Standards, WidthRange};
@@ -19,6 +13,12 @@ use crate::standards::per_project::{self, Kept, OwnCopy, Read};
 use crate::standards::shipped::{self, shipped};
 use crate::standards::store::{MAX_PROFILES, Profile, StandardsStore};
 use crate::standards::text::say_now;
+use cityloom_util_ports_model::ports::Ports;
+use cityloom_util_ports_model::ports::Storage;
+use cityloom_util_text_model::catalogue::{KINDS, StreetClass, class_key, kind_index};
+use cityloom_util_text_model::i18n::{Args, I18n, Locale};
+use cityloom_util_text_model::said::{Arg, Said};
+use cityloom_util_text_model::units::{Units, parse_area_mm2, parse_length_mm, parse_number};
 
 /// A profile as the list shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]

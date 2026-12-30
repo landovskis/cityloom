@@ -10,8 +10,9 @@
 use super::CalmingKind as Kind;
 use super::calming::CalmingKindExt;
 use super::zones::MIN_ZONE_MM;
-use super::{Arg, Editor, Pick, Said, Segment, Speed, snap};
+use super::{Editor, Pick, Segment, Speed, snap};
 use cityloom_streetsmodel::street::speed_in;
+use cityloom_util_text_model::said::{Arg, Said};
 
 /// The speed limit of a school zone, in kilometres an hour.
 pub const SCHOOL_KMH: u16 = 30;
@@ -209,7 +210,7 @@ mod tests {
         e.apply_template(Template::School).unwrap();
         assert_eq!(starts(&e), [0, 20_000, 80_000]);
         e.pick_whole();
-        let sidewalk = crate::shared::catalogue::kind_index("sidewalk").unwrap();
+        let sidewalk = cityloom_util_text_model::catalogue::kind_index("sidewalk").unwrap();
         let first_sidewalk = |section: &[Segment]| section.iter().find(|g| g.kind == sidewalk).map(|g| (g.uid, g.width_mm));
         let (uid, _) = first_sidewalk(e.current()).unwrap();
         let school_uid = first_sidewalk(e.snapshot().sections()[1]).unwrap().0;

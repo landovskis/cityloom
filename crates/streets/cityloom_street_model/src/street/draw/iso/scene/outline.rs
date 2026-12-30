@@ -1,9 +1,9 @@
 //! The outline of the selected piece as shapes: a dark casing under a light line, round everything drawn for it.
 
-use crate::shared::catalogue::KINDS;
-use crate::shared::diagram::{Layer, LayerKind, Pt, Shape};
 use crate::street::model::SegView;
 use crate::street::model::pieces::curb_edges;
+use cityloom_util_draw_model::diagram::{Layer, LayerKind, Pt, Shape};
+use cityloom_util_text_model::catalogue::KINDS;
 
 use crate::street::draw::iso::projection::Projection;
 use crate::street::draw::iso::raised::{beside, curb_top_mm, height_mm, inner_face};
@@ -43,8 +43,8 @@ pub(in crate::street::draw::iso) fn silhouette(p: &Projection, segs: &[SegView],
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::kind_index;
     use crate::street::model::Editor;
+    use cityloom_util_text_model::catalogue::kind_index;
 
     #[test]
     fn the_outline_of_a_bike_lane_behind_a_buffer_reaches_the_top_of_its_curb() {

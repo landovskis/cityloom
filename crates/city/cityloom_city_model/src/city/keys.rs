@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::shared::provenance::OsmRef;
+use cityloom_util_place_model::provenance::OsmRef;
 
 /// A junction's key: `n` and the smallest OpenStreetMap node of the set it was made from.
 pub fn junction_key(source: &[OsmRef]) -> Option<String> {

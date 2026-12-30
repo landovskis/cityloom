@@ -6,14 +6,15 @@ use leptos::prelude::*;
 
 use crate::map::model::transit::{Band, Line, MapRoute, MapStreet};
 use crate::map::vm::style;
-use crate::shared::testing::{count, html};
+use cityloom_util_text_model::word_testing::count;
+use cityloom_util_view::testing::html;
 // ---- the city map ---------------------------------------------------------------------------
 
 use crate::city::store::CityStore;
 use crate::map::view as map_ui;
 use crate::map::vm::MapVm;
-use crate::shared::i18n::{Args, I18n, Locale};
-use crate::shared::ports::{MemoryStorage, test_ports};
+use cityloom_util_ports_model::ports::{MemoryStorage, test_ports};
+use cityloom_util_text_model::i18n::{Args, I18n, Locale};
 
 fn map_vm() -> (Rc<MapVm>, Rc<MemoryStorage>) {
     map_vm_in(Locale::En)
@@ -21,7 +22,7 @@ fn map_vm() -> (Rc<MapVm>, Rc<MemoryStorage>) {
 
 fn map_vm_in(locale: Locale) -> (Rc<MapVm>, Rc<MemoryStorage>) {
     let (ports, _, storage) = test_ports();
-    (MapVm::on_sample(ports, crate::shared::testing::i18n_for(locale)), storage)
+    (MapVm::on_sample(ports, cityloom_util_text_model::word_testing::i18n_for(locale)), storage)
 }
 
 fn map_html<V: IntoView + 'static>(f: impl FnOnce() -> V) -> String {
@@ -52,10 +53,11 @@ fn the_map_tools_zoom_in_out_and_to_the_whole_city() {
 /// The sample city on a map that has said its zoom is `zoom`, in `locale`.
 fn zoomed_map_vm(locale: Locale, zoom: f64) -> Rc<MapVm> {
     let (ports, ..) = test_ports();
-    let mapper = Rc::new(crate::shared::ports::FakeMapper::default());
-    let vm = MapVm::on_sample(crate::shared::ports::Ports { mapper: mapper.clone(), ..ports }, crate::shared::testing::i18n_for(locale));
+    let mapper = Rc::new(cityloom_util_ports_model::ports::FakeMapper::default());
+    let vm =
+        MapVm::on_sample(cityloom_util_ports_model::ports::Ports { mapper: mapper.clone(), ..ports }, cityloom_util_text_model::word_testing::i18n_for(locale));
     vm.attach();
-    mapper.say(crate::shared::ports::MapEvent::Zoom { zoom });
+    mapper.say(cityloom_util_ports_model::ports::MapEvent::Zoom { zoom });
     vm
 }
 
@@ -65,15 +67,15 @@ fn the_design_switch_is_a_named_radio_group_of_before_and_after_from_zoom_17() {
     let h = map_html(|| view! { <map_ui::DesignSwitch vm=vm.clone()/> });
     assert!(h.contains("role=\"radiogroup\"") && h.contains("aria-label=\"Street design\"") && h.contains("id=\"map-design\""), "{h}");
     assert_eq!(count(&h, "role=\"radio\""), 2, "{h}");
-    let before = crate::shared::testing::button_tag(&h, "map-design-before");
-    let after = crate::shared::testing::button_tag(&h, "map-design-after");
+    let before = cityloom_util_text_model::word_testing::button_tag(&h, "map-design-before");
+    let after = cityloom_util_text_model::word_testing::button_tag(&h, "map-design-after");
     assert!(before.contains("aria-checked=\"false\"") && before.contains("tabindex=\"-1\""), "{before}");
     assert!(after.contains("aria-checked=\"true\"") && after.contains("tabindex=\"0\""), "{after}");
     assert!(h.contains(">Before<") && h.contains(">After<"), "{h}");
     vm.choose_design(crate::map::vm::Design::Before);
     let h = map_html(|| view! { <map_ui::DesignSwitch vm=vm.clone()/> });
-    assert!(crate::shared::testing::button_tag(&h, "map-design-before").contains("aria-checked=\"true\""), "{h}");
-    assert!(crate::shared::testing::button_tag(&h, "map-design-after").contains("aria-checked=\"false\""), "{h}");
+    assert!(cityloom_util_text_model::word_testing::button_tag(&h, "map-design-before").contains("aria-checked=\"true\""), "{h}");
+    assert!(cityloom_util_text_model::word_testing::button_tag(&h, "map-design-after").contains("aria-checked=\"false\""), "{h}");
 }
 
 #[test]
@@ -118,7 +120,7 @@ fn the_selected_streets_panel_names_the_streets_in_the_design_shown() {
 #[test]
 fn a_map_page_with_nothing_to_show_says_why() {
     let (ports, ..) = test_ports();
-    let vm = MapVm::new(ports, crate::shared::testing::i18n_for(Locale::En)); // the default area, whose roads are not kept: so no map
+    let vm = MapVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En)); // the default area, whose roads are not kept: so no map
     let h = map_html(|| view! { <map_ui::MapView vm=vm.clone()/> });
     assert!(h.contains("role=\"status\"") && h.contains("The roads of this place could not be loaded"), "{h}");
     assert!(!h.contains("hidden"), "{h}");
@@ -127,8 +129,8 @@ fn a_map_page_with_nothing_to_show_says_why() {
 #[test]
 fn the_note_of_a_map_with_a_known_reason_shows_it_and_is_not_announced_again() {
     let (ports, ..) = test_ports();
-    let vm = MapVm::new(ports, crate::shared::testing::i18n_for(Locale::En));
-    vm.set_why_no_roads(Some(crate::shared::said::Said::new("place-area-busy")));
+    let vm = MapVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En));
+    vm.set_why_no_roads(Some(cityloom_util_text_model::said::Said::new("place-area-busy")));
     let h = map_html(|| view! { <map_ui::MapView vm=vm.clone()/> });
     assert!(h.contains("Many towns are being fetched right now.") && !h.contains("could not be loaded"), "{h}");
     assert!(!h.contains("role=\"status\"") && !h.contains("hidden"), "{h}");
@@ -137,8 +139,8 @@ fn the_note_of_a_map_with_a_known_reason_shows_it_and_is_not_announced_again() {
 #[test]
 fn a_map_page_whose_area_s_roads_were_not_had_names_the_area() {
     let (ports, _, _) = test_ports(); // the default area, whose roads are not kept
-    let vm = MapVm::new(ports, crate::shared::testing::i18n_for(Locale::En));
-    let area = crate::shared::area::default_area().name;
+    let vm = MapVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En));
+    let area = cityloom_util_place_model::area::default_area().name;
     let h = map_html(|| view! { <map_ui::Status vm=vm.clone()/> });
     assert!(h.contains("class=\"fit bad\"") && h.contains("No roads to show.") && !h.contains("tick"), "{h}");
     let h = map_html(|| view! { <map_ui::TitleBlock vm=vm.clone()/> });
@@ -152,16 +154,16 @@ fn a_map_page_whose_area_s_roads_were_not_had_names_the_area() {
 #[test]
 fn the_map_opens_the_area_of_its_project_and_offers_no_way_to_change_it() {
     use crate::project::ProjectStore;
-    use crate::shared::area::Area;
-    use crate::shared::ports::Storage;
-    let (ports, page, storage) = crate::shared::ports::test_ports_with_page();
+    use cityloom_util_place_model::area::Area;
+    use cityloom_util_ports_model::ports::Storage;
+    let (ports, page, storage) = cityloom_util_ports_model::ports::test_ports_with_page();
     let p = ProjectStore::new(ports.storage.clone()).create("Here").unwrap();
     let area = Area::from_query(&p.area).expect("a project names its area");
     *page.path.borrow_mut() = format!("/map.html?project={}", p.id);
     let before: Vec<(String, Option<String>)> = storage.keys().into_iter().map(|k| (k.clone(), storage.recall(&k))).collect();
     let ports = crate::project::context::peek(ports).expect("the page's project");
     assert_eq!(CityStore::current_area(&*ports.storage, crate::project::context::area_of(&*ports.storage)), area);
-    let vm = MapVm::new(ports, crate::shared::testing::i18n_for(Locale::En));
+    let vm = MapVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En));
     assert_eq!(vm.title(), area.name);
     let h = map_html(|| view! { <map_ui::TitleBlock vm=vm.clone()/><map_ui::SearchBox vm=vm.clone()/><map_ui::MapTools vm=vm.clone()/> });
     assert!(h.contains(&format!("id=\"tb-street\">{}<", area.name)), "{h}");
@@ -371,7 +373,7 @@ fn every_view_of_the_map_page_speaks_french_with_no_english_left() {
 #[test]
 fn a_french_map_page_with_nothing_to_show_says_why_in_french() {
     let (ports, ..) = test_ports();
-    let vm = MapVm::new(ports, crate::shared::testing::i18n_for(Locale::FrCa));
+    let vm = MapVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
     let h = map_html(|| view! { <map_ui::MapView vm=vm.clone()/> });
     assert!(h.contains("Les rues de ce lieu n’ont pas pu être chargées"), "{h}");
     let h = map_html(|| view! { <map_ui::Status vm=vm.clone()/> });
@@ -398,7 +400,7 @@ fn the_places_list_and_the_status_follow_a_switch_of_language_without_a_new_view
 
 #[test]
 fn the_map_ftl_files_have_the_same_messages_and_variables() {
-    use crate::shared::testing::parity_problems;
+    use cityloom_util_text_model::word_testing::parity_problems;
     assert_eq!(parity_problems(crate::map::RESOURCES.en, crate::map::RESOURCES.fr), Vec::<String>::new());
 }
 
@@ -409,7 +411,7 @@ fn counted(i18n: &I18n, key: &str, extra: fn(Args) -> Args) -> [String; 3] {
 
 #[test]
 fn zero_and_one_are_singular_in_french_and_zero_is_plural_in_english_in_every_count() {
-    let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
+    let (en, fr) = (cityloom_util_text_model::word_testing::i18n_for(Locale::En), cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
     let none = |a: Args| a;
     let names = |a: Args| a.str("names", "X");
     let shown = |a: Args| a.num("shown", 8);
@@ -500,7 +502,7 @@ const MAP_HTML: &str = include_str!("../../../../../web/map.html");
 #[test]
 fn every_data_i18n_key_in_map_html_exists_in_both_languages() {
     use crate::shell::view::i18n_keys;
-    let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
+    let (en, fr) = (cityloom_util_text_model::word_testing::i18n_for(Locale::En), cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
     let keys = i18n_keys(MAP_HTML);
     assert!(keys.len() > 32, "the page should have been converted: {}", keys.len());
     for (key, _) in keys {
@@ -513,7 +515,7 @@ fn every_data_i18n_key_in_map_html_exists_in_both_languages() {
 
 #[test]
 fn the_english_text_in_map_html_is_the_english_message() {
-    let en = crate::shared::testing::i18n_for(Locale::En);
+    let en = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
     for (key, fallback) in crate::shell::view::i18n_keys(MAP_HTML) {
         assert_eq!(fallback, en.tr_now(&key, &Args::new()), "{key}");
     }
@@ -530,7 +532,7 @@ fn map_html_has_a_language_row_and_sets_the_language_in_the_head() {
 #[test]
 fn the_window_title_of_the_map_page_is_its_header_s_message_in_english() {
     // The header sets the title in the language of the page; the markup's own is the English message.
-    let en = crate::shared::testing::i18n_for(Locale::En);
+    let en = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
     assert!(MAP_HTML.contains(&format!("<title>{}</title>", en.tr_now("map-page-title", &Args::new()))));
     assert!(!MAP_HTML.contains("<title data-i18n"), "the shell does not write the title");
 }
@@ -542,7 +544,7 @@ const ABOUT_HTML: &str = include_str!("../../../../../web/about.html");
 #[test]
 fn every_data_i18n_key_in_about_html_exists_in_both_languages() {
     use crate::shell::view::i18n_keys;
-    let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
+    let (en, fr) = (cityloom_util_text_model::word_testing::i18n_for(Locale::En), cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
     let keys = i18n_keys(ABOUT_HTML);
     assert!(keys.len() >= 17, "the page should have been converted: {}", keys.len());
     for (key, _) in keys {
@@ -555,7 +557,7 @@ fn every_data_i18n_key_in_about_html_exists_in_both_languages() {
 
 #[test]
 fn the_english_text_in_about_html_is_the_english_message() {
-    let en = crate::shared::testing::i18n_for(Locale::En);
+    let en = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
     for (key, fallback) in crate::shell::view::i18n_keys(ABOUT_HTML) {
         assert_eq!(fallback, en.tr_now(&key, &Args::new()), "{key}");
     }
@@ -572,7 +574,7 @@ fn about_html_has_a_language_row_and_sets_the_language_in_the_head() {
 #[test]
 fn the_window_title_of_the_about_page_is_its_heading_in_english() {
     // mount_about sets the title in the language of the page; the markup's own is the English message.
-    let en = crate::shared::testing::i18n_for(Locale::En);
+    let en = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
     assert!(ABOUT_HTML.contains(&format!("<title>{}</title>", en.tr_now("map-about-heading", &Args::new()))));
     assert!(!ABOUT_HTML.contains("<title data-i18n"), "the shell does not write the title");
 }
@@ -593,7 +595,7 @@ fn the_about_page_has_one_h1_a_skip_link_to_it_and_the_introduction_under_it() {
 fn the_about_page_sends_to_the_projects_and_never_to_a_map_it_has_no_project_for() {
     assert!(ABOUT_HTML.contains(r#"<a class="btn btn--outline" href="index.html" data-i18n="map-about-open-projects">Open your projects</a>"#));
     assert!(!ABOUT_HTML.contains(r#"href="map.html"#), "no project is open on this page, so no map");
-    let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
+    let (en, fr) = (cityloom_util_text_model::word_testing::i18n_for(Locale::En), cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
     assert_eq!(fr.tr_now("map-about-open-projects", &Args::new()), "Ouvrir vos projets");
     assert_eq!(fr.tr_now("map-about-heading", &Args::new()), "À propos de CityLoom");
     assert_eq!(en.tr_now("map-about-skip", &Args::new()), "Skip to the introduction");
@@ -604,8 +606,8 @@ fn the_about_page_sends_to_the_projects_and_never_to_a_map_it_has_no_project_for
 fn the_openstreetmap_credit_stays_a_link_and_reads_naturally_in_both_languages() {
     assert!(ABOUT_HTML.contains(r#"<a href="https://www.openstreetmap.org/copyright" data-i18n="map-home-osm-contributors">"#));
     let credit = |i18n: &I18n| ["map-home-streets-by", "map-home-osm-contributors"].map(|k| i18n.tr_now(k, &Args::new())).join(" ");
-    assert_eq!(credit(&crate::shared::testing::i18n_for(Locale::En)), "Streets © OpenStreetMap contributors");
-    assert_eq!(credit(&crate::shared::testing::i18n_for(Locale::FrCa)), "Rues © les contributeurs d’OpenStreetMap");
+    assert_eq!(credit(&cityloom_util_text_model::word_testing::i18n_for(Locale::En)), "Streets © OpenStreetMap contributors");
+    assert_eq!(credit(&cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa)), "Rues © les contributeurs d’OpenStreetMap");
 }
 
 #[test]
@@ -632,8 +634,8 @@ use crate::map::view::areas_view::Areas;
 use crate::restriction::fixtures::{bent_midpoint, bent_store, square};
 use crate::restriction::model::Rule;
 use crate::restriction::store::RestrictionStore;
-use crate::shared::ports::{FakeMapper, MapEvent, Ports};
-use crate::shared::testing::button_tag;
+use cityloom_util_ports_model::ports::{FakeMapper, MapEvent, Ports};
+use cityloom_util_text_model::word_testing::button_tag;
 
 /// Bendville's map, its tiles answered, with the areas kept in storage first, round its street's midpoint.
 fn ready_areas_vm(locale: Locale, areas: &[(&str, Rule)]) -> Rc<MapVm> {
@@ -649,7 +651,7 @@ fn ready_areas_vm_off(locale: Locale, areas: &[(&str, Rule)], east: f64) -> Rc<M
         RestrictionStore::new(storage.clone()).add(name, *rule, square([mid[0] + east, mid[1]], 0.0005)).unwrap();
     }
     let mapper = Rc::new(FakeMapper::default());
-    let vm = MapVm::new(Ports { mapper: mapper.clone(), ..ports }, crate::shared::testing::i18n_for(locale));
+    let vm = MapVm::new(Ports { mapper: mapper.clone(), ..ports }, cityloom_util_text_model::word_testing::i18n_for(locale));
     vm.attach();
     mapper.say(MapEvent::Ready);
     vm
@@ -662,15 +664,15 @@ fn areas_html(vm: &Rc<MapVm>) -> String {
 /// Bendville's map of project `p1`, its tiles answered, with one area kept first round its street's midpoint, on a page
 /// that shows the project read-only.
 fn read_only_areas_vm() -> Rc<MapVm> {
-    use crate::shared::ports::Storage;
+    use cityloom_util_ports_model::ports::Storage;
     let (ports, _, storage) = test_ports();
-    let own: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(storage.clone(), "p1"));
+    let own: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(storage.clone(), "p1"));
     let store = bent_store(own.clone());
     let (_, mid) = bent_midpoint(&store);
     RestrictionStore::new(own).add("Car zone", Rule::CarFree, square([mid[0], mid[1]], 0.0005)).unwrap();
-    let view: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(storage, "p1").only_to_read());
+    let view: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(storage, "p1").only_to_read());
     let mapper = Rc::new(FakeMapper::default());
-    let vm = MapVm::new(Ports { storage: view, mapper: mapper.clone(), ..ports }, crate::shared::testing::i18n_for(Locale::En));
+    let vm = MapVm::new(Ports { storage: view, mapper: mapper.clone(), ..ports }, cityloom_util_text_model::word_testing::i18n_for(Locale::En));
     vm.attach();
     mapper.say(MapEvent::Ready);
     vm
@@ -895,8 +897,8 @@ fn a_city_whose_roads_arrive_after_the_page_was_made_is_drawn_and_fitted_on_reop
     use cityloom_streetsmodel::{
         Control, Direction, Edge, Junction, Lane, LaneKind, Network, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone,
     };
-    let (ports, _, storage) = crate::shared::ports::test_ports();
-    let vm = MapVm::new(ports, crate::shared::testing::i18n_for(Locale::En));
+    let (ports, _, storage) = cityloom_util_ports_model::ports::test_ports();
+    let vm = MapVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En));
     assert!(vm.view().edges.is_empty(), "no roads are kept yet");
     let node = |id, x_m| Junction {
         id: NodeId(id),
@@ -1004,7 +1006,7 @@ fn each_route_s_stops_are_folded_under_its_line() {
 fn the_buses_goal_marks_the_two_route_checks_where_there_are_routes() {
     let (vm, _) = map_vm();
     vm.set_transit(Rc::new(OneRoute));
-    vm.goal().set(Some(crate::shared::goals::Goal::Buses));
+    vm.goal().set(Some(cityloom_util_design_model::goal_terms::Goal::Buses));
     let h = map_html(|| view! { <network_view::NetworkChecks vm=vm.clone()/> });
     assert_eq!(count(&h, "goal-mark"), 3, "{h}");
 }
@@ -1105,10 +1107,11 @@ mod selection {
 
     #[test]
     fn shown_read_only_the_selected_streets_can_be_listed_and_cleared_but_no_change_is_offered() {
-        use crate::shared::ports::Storage;
+        use cityloom_util_ports_model::ports::Storage;
         let (ports, _, storage) = test_ports();
-        let view: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(storage, "p1").only_to_read());
-        let vm = MapVm::on_sample(crate::shared::ports::Ports { storage: view, ..ports }, crate::shared::testing::i18n_for(Locale::En));
+        let view: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(storage, "p1").only_to_read());
+        let vm =
+            MapVm::on_sample(cityloom_util_ports_model::ports::Ports { storage: view, ..ports }, cityloom_util_text_model::word_testing::i18n_for(Locale::En));
         vm.toggle_selected(Some("s-1"));
         let h = map_html(|| view! { <crate::map::view::selection_view::SelectedStreets vm=vm.clone()/> });
         assert!(h.contains("1 street selected.") && h.contains("Clear the selection"), "{h}");
@@ -1240,7 +1243,7 @@ mod corridor_words {
 mod goals {
     use super::*;
     use crate::map::model::corridor::Op;
-    use crate::shared::goals::Goal;
+    use cityloom_util_design_model::goal_terms::Goal;
 
     fn guide(vm: &Rc<MapVm>) -> String {
         map_html(|| view! { <crate::map::view::goal_view::GoalGuide vm=vm.clone()/> })
@@ -1253,7 +1256,7 @@ mod goals {
             for r in g.networks() {
                 assert!(rules.contains(r), "{r} of {} is not a network check", g.id());
             }
-            for p in g.picks_at(crate::shared::goals::Place::Map) {
+            for p in g.picks_at(cityloom_util_design_model::goal_terms::Place::Map) {
                 assert!(Op::from_id(p.code).is_some(), "{} is not a change of the corridor panel", p.code);
             }
         }
@@ -1591,9 +1594,9 @@ fn the_changes_are_a_level_the_city_leads_to_and_the_path_names() {
     let row = map_html(|| view! { <crate::map::view::details::ChangesRow vm=fr.clone()/> });
     assert!(row.contains(">Modifications<") && row.contains(">Aucune pour l’instant<"), "{row}");
     // what a press does is said for a touch screen too: Add to the selection, not only Shift
-    let en = crate::shared::testing::i18n_for(Locale::En);
+    let en = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
     assert!(en.tr_now("map-city-hint", &Args::new()).contains("Add to the selection"));
-    let fr_i18n = crate::shared::testing::i18n_for(Locale::FrCa);
+    let fr_i18n = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
     assert!(fr_i18n.tr_now("map-city-hint", &Args::new()).contains(&fr_i18n.tr_now("map-add-selection", &Args::new())));
     vm.show_changes();
     let h = map_html(|| view! { <crate::map::view::details::MapPath vm=vm.clone()/> });

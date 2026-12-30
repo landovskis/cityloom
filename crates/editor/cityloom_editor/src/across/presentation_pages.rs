@@ -25,20 +25,21 @@ use crate::presentation_screen::offline_vm::OfflineVm;
 use crate::presentation_screen::present::{CanvasPort, Drawing, FRAME_PAD, Picture, PresentVm, Surroundings};
 use crate::presentation_screen::present_view::PresentView;
 use crate::presentation_street::Seen;
-use crate::shared::area::Area;
-use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
-use crate::shared::i18n::{Args, I18n, Locale};
-use crate::shared::place_facts::{ArmRoute, FeedDate, JunctionPlaceFacts, PlaceRoute, StreetPlaceFacts, TransitCopy};
-use crate::shared::ports::{
+use crate::street::model::CalmingKind;
+use crate::sync::model::{Id, Kind, open};
+use cityloom_util_design_model::claims::{Choice, Chosen, ClaimKey, ClaimKind};
+use cityloom_util_design_model::place_facts::{ArmRoute, FeedDate, JunctionPlaceFacts, PlaceRoute, StreetPlaceFacts, TransitCopy};
+use cityloom_util_place_model::area::Area;
+use cityloom_util_ports_model::ports::{
     FakeFetcher, FakeMapper, KeepFailure, Kept, MapCall, MapEvent, MemoryPhotos, MemoryStorage, Photo, PhotoError, PhotoStore, Ports, RecordingAnnouncer,
     Storage, TestPorts, test_ports, test_ports_full,
 };
-use crate::shared::said::Said;
-use crate::shared::scoped::ScopedStorage;
-use crate::shared::testing::{count, html};
-use crate::shared::units::Units;
-use crate::street::model::CalmingKind;
-use crate::sync::model::{Id, Kind, open};
+use cityloom_util_ports_model::scoped::ScopedStorage;
+use cityloom_util_text_model::i18n::{Args, I18n, Locale};
+use cityloom_util_text_model::said::Said;
+use cityloom_util_text_model::units::Units;
+use cityloom_util_text_model::word_testing::count;
+use cityloom_util_view::testing::html;
 
 // ---- the panel's view-model ---------------------------------------------------------------
 
@@ -50,7 +51,7 @@ fn panel_in(locale: Locale) -> (Rc<PanelVm>, Rc<RecordingAnnouncer>, Rc<MemorySt
     let (ports, announcer, storage) = (t.ports, t.announcer, t.storage);
     let store = CityStore::sample(ports.storage.clone());
     let city = store.clone();
-    let vm = panel_vm(ports, crate::shared::testing::i18n_for(locale), Rc::new(move || Some(city.open())));
+    let vm = panel_vm(ports, cityloom_util_text_model::word_testing::i18n_for(locale), Rc::new(move || Some(city.open())));
     (vm, announcer, storage, store)
 }
 
@@ -65,7 +66,7 @@ fn street_keys(store: &CityStore) -> Vec<String> {
 }
 
 fn said(vm: &PanelVm, said: &Said) -> String {
-    crate::shared::said::say_now(&vm.i18n(), Units::Metres, said)
+    cityloom_util_text_model::said::say_now(&vm.i18n(), Units::Metres, said)
 }
 
 #[test]
@@ -247,7 +248,7 @@ fn read_only_changes_nothing_and_says_so() {
     PresentationStore::new(storage.clone()).change_in(Locale::En, |p| p.add_step("n1")).unwrap();
     ports.storage = Rc::new(ScopedStorage::new(ports.storage, "p1").only_to_read());
     let kept = storage.keys();
-    let vm = panel_vm(ports, crate::shared::testing::i18n_for(Locale::En), Rc::new(|| None));
+    let vm = panel_vm(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(|| None));
     assert!(vm.read_only());
     assert!(!vm.set_title("A") && !vm.set_presenter("A") && !vm.set_closing("A") && !vm.set_language("fr") && !vm.set_after(None));
     assert!(!vm.set_step_title("n1", "A") && !vm.set_step_line("n1", "A") && !vm.add_place("n2") && !vm.move_up("n1") && !vm.move_down("n1"));
@@ -273,7 +274,7 @@ fn six_places_warn() {
 #[test]
 fn a_city_without_roads_flags_nothing() {
     let (ports, ..) = test_ports();
-    let vm = panel_vm(ports, crate::shared::testing::i18n_for(Locale::En), Rc::new(|| None));
+    let vm = panel_vm(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(|| None));
     vm.add_place("n1");
     assert_eq!((vm.steps()[0].gone, vm.steps()[0].lacks_scenario), (false, false));
 }
@@ -283,7 +284,7 @@ fn the_present_link_names_the_project_and_keeps_read_only() {
     let (mut ports, ..) = test_ports();
     let scoped = ScopedStorage::new(ports.storage.clone(), "p1").only_to_read();
     ports.storage = Rc::new(scoped);
-    let vm = panel_vm(ports, crate::shared::testing::i18n_for(Locale::En), Rc::new(|| None));
+    let vm = panel_vm(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(|| None));
     assert_eq!(vm.present_href(), "present.html?project=p1&view=1");
 }
 
@@ -380,7 +381,7 @@ fn the_list_keeps_its_role_and_read_only_locks_the_controls() {
             PresentationStore::new(Rc::new(own)).change_in(Locale::En, |p| p.add_step("n1")).unwrap();
             ports.storage = Rc::new(ScopedStorage::new(ports.storage, "p1").only_to_read());
         }
-        let vm = panel_vm(ports, crate::shared::testing::i18n_for(Locale::En), Rc::new(|| None));
+        let vm = panel_vm(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(|| None));
         vm.shown();
         html(move || view! { <crate::presentation::view::PresentationView vm=vm/> }.into_any())
     };
@@ -468,7 +469,7 @@ fn a_damaged_presentation_on_a_read_only_page_says_only_that_it_cannot_be_read()
         let (mut ports, _, storage) = test_ports();
         storage.remember(&format!("{PRESENTATION_KEY}@first"), "not json");
         ports.storage = Rc::new(ScopedStorage::new(ports.storage.clone(), "first").only_to_read());
-        let vm = panel_vm(ports, crate::shared::testing::i18n_for(locale), Rc::new(|| None));
+        let vm = panel_vm(ports, cityloom_util_text_model::word_testing::i18n_for(locale), Rc::new(|| None));
         vm.shown();
         assert_eq!(vm.damaged_notice().as_deref(), Some(words));
     }
@@ -505,7 +506,7 @@ fn a_change_of_this_device_s_that_a_later_one_replaced_is_said() {
         if let Some(project) = project {
             ports.storage = Rc::new(ScopedStorage::new(ports.storage, project));
         }
-        let _vm = panel_vm(ports, crate::shared::testing::i18n_for(Locale::En), Rc::new(|| None));
+        let _vm = panel_vm(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(|| None));
         let change = |kind, key: &str, origin| Change { id: Id::new(kind, key), origin };
         crate::sync::hub::publish(&[
             change(Kind::Presentation, key, Origin::Remote),
@@ -540,7 +541,7 @@ fn photo_panel(places: usize) -> (Rc<PanelVm>, TestPorts, Vec<String>) {
     t.storage.with_randomness(true);
     let store = CityStore::sample(t.ports.storage.clone());
     let keys: Vec<String> = street_keys(&store).into_iter().take(places).collect();
-    let vm = panel_vm(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(move || Some(store.open())));
+    let vm = panel_vm(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(move || Some(store.open())));
     for key in &keys {
         vm.add_place(key);
     }
@@ -778,7 +779,7 @@ fn a_read_only_project_keeps_every_photo_and_takes_none() {
     store.change_in(Locale::En, |p| p.add_photo(0, "p-used")).unwrap();
     plant(&t, &["p1:p-used", "p1:p-orphan"]);
     t.ports.storage = Rc::new(ScopedStorage::new(t.ports.storage.clone(), "p1").only_to_read());
-    let vm = panel_vm(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(|| None));
+    let vm = panel_vm(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(|| None));
     vm.shown();
     let kept = t.storage.keys();
     t.picker.stage(Ok(vec![1]));
@@ -803,7 +804,7 @@ fn a_project_s_photo_travels_under_its_own_key() {
     let mut t = test_ports_full();
     t.storage.with_randomness(true);
     t.ports.storage = Rc::new(ScopedStorage::new(t.ports.storage.clone(), "p1"));
-    let vm = panel_vm(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(|| None));
+    let vm = panel_vm(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(|| None));
     vm.add_place("n1");
     keep(&vm, &t, "n1", "A crossing");
     let id = PresentationStore::new(t.ports.storage.clone()).load().steps[0].photos[0].clone();
@@ -819,7 +820,7 @@ fn a_thumbnail_has_its_alt_text_and_a_remove_button_that_names_it() {
     behind(&t.storage, |p| p.add_photo(0, "p-elsewhere"));
     // a new panel, as on the next visit: the bytes come from the store
     let store = CityStore::sample(t.ports.storage.clone());
-    let vm = panel_vm(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(move || Some(store.open())));
+    let vm = panel_vm(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(move || Some(store.open())));
     vm.shown();
     let shown = vm.clone();
     let h = html(move || view! { <crate::presentation::view::PresentationView vm=shown/> }.into_any());
@@ -896,7 +897,7 @@ fn a_photo_kept_after_its_step_has_gone_is_taken_out_again() {
     t.storage.with_randomness(true);
     let late = Rc::new(LatePhotos::default());
     t.ports.photos = late.clone();
-    let vm = panel_vm(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(|| None));
+    let vm = panel_vm(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(|| None));
     vm.add_place("n1");
     t.picker.stage(Ok(vec![1]));
     vm.add_photo("n1");
@@ -1085,7 +1086,7 @@ fn a_refresh_during_a_read_asks_again_and_a_late_nothing_does_not_hide_the_photo
         let mut t = test_ports_full();
         let late = Rc::new(LateReads::default());
         t.ports.photos = late.clone();
-        let vm = panel_vm(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(|| None));
+        let vm = panel_vm(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(|| None));
         vm.add_place("n1");
         behind(&t.storage, |p| p.add_photo(0, "p-late"));
         vm.shown();
@@ -1136,7 +1137,7 @@ fn the_sweep_looks_up_a_project_s_photo_under_its_own_key() {
     let entry = crate::sync::model::Entry { edited_at: "2027-01-15T08:00:00.000Z".into(), pending: false, deleted: false, rev: 4, blocked: false };
     doc.records.insert("picture/p1:p-held".into(), entry);
     assert!(crate::sync::model::save(&*t.storage, &doc));
-    panel_vm(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(|| None)).shown();
+    panel_vm(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(|| None)).shown();
     assert_eq!(kept_photos(&t), ["p1:p-held"]);
 }
 
@@ -1150,7 +1151,7 @@ fn a_shared_copy_says_a_photo_it_lacks_was_not_carried_by_its_link() {
         for (id, words) in [(copy.as_str(), copy_words), ("p1", own_words)] {
             let mut ports = t.ports.clone();
             ports.storage = Rc::new(ScopedStorage::new(t.ports.storage.clone(), id));
-            let vm = panel_vm(ports, crate::shared::testing::i18n_for(locale), Rc::new(|| None));
+            let vm = panel_vm(ports, cityloom_util_text_model::word_testing::i18n_for(locale), Rc::new(|| None));
             assert_eq!(vm.missing_photo(), words, "{id}");
         }
     }
@@ -1214,7 +1215,7 @@ fn a_photo_a_step_takes_while_the_sweep_waits_for_the_keys_is_kept() {
     for id in ["p-new", "p-orphan"] {
         late.kept.put(&format!("first:{id}"), photo(id), Box::new(|_| {}));
     }
-    let vm = panel_vm(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(|| None));
+    let vm = panel_vm(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(|| None));
     vm.add_place("n1");
     vm.shown();
     behind(&t.storage, |p| p.add_photo(0, "p-new"));
@@ -1255,7 +1256,7 @@ fn a_refused_description_is_the_field_s_error_and_the_field_takes_any_length() {
 // ---- presenting (CLM-126) ----
 
 fn words(vm: &PresentVm, said: &Said) -> String {
-    crate::shared::said::say_now(&vm.i18n(), Units::Metres, said)
+    cityloom_util_text_model::said::say_now(&vm.i18n(), Units::Metres, said)
 }
 
 const BACK: &str = "map.html?project=p";
@@ -1324,7 +1325,7 @@ fn present_vm(
 }
 
 fn present(t: &TestPorts, city: City) -> Rc<PresentVm> {
-    present_vm(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), city, 0, projection(), None, BACK.to_string())
+    present_vm(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), city, 0, projection(), None, BACK.to_string())
 }
 
 /// A presentation of the first two streets and a junction, over the sample city.
@@ -1455,7 +1456,7 @@ fn a_street_step_frames_its_box_and_after_draws_the_scenario() {
     let lines = vec![vec![[-73.59, 45.52], [-73.58, 45.53]]];
     let vm = present_vm(
         t.ports.clone(),
-        crate::shared::testing::i18n_for(Locale::En),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
         CityStore::sample(t.ports.storage.clone()).open(),
         0,
         projection(),
@@ -1590,7 +1591,7 @@ fn a_place_step_says_its_own_words_else_the_places_name_in_the_documents_languag
         })
         .unwrap();
     let name = city.place_name(&streets[1]).unwrap();
-    let vm = present_vm(t.ports.clone(), crate::shared::testing::i18n_for(Locale::FrCa), city, 0, projection(), None, BACK.to_string());
+    let vm = present_vm(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa), city, 0, projection(), None, BACK.to_string());
     vm.start();
     assert_eq!((vm.heading().as_str(), vm.line().as_str()), ("The corner", "Make it safe."));
     assert_eq!(words(&vm, &vm.after_label()), "Après · Wider", "as the city spells it");
@@ -1844,14 +1845,14 @@ fn map_words(locale: Locale, change: impl FnOnce(&mut cityloom_streetsmodel::str
         })
         .unwrap();
     keep_presented(&t, &[&street_keys(&store)[0]]);
-    let vm = present_vm(t.ports.clone(), crate::shared::testing::i18n_for(locale), store.open(), 0, projection(), None, BACK.to_string());
+    let vm = present_vm(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(locale), store.open(), 0, projection(), None, BACK.to_string());
     vm.start();
     let Some(Drawing::Plan(street)) = vm.drawing().as_deref().cloned() else { panic!("a street step") };
     street.alts.expect("the street opens")
 }
 
 fn kind_at(id: &str) -> usize {
-    crate::shared::catalogue::KINDS.iter().position(|k| k.id == id).unwrap()
+    cityloom_util_text_model::catalogue::KINDS.iter().position(|k| k.id == id).unwrap()
 }
 
 #[test]
@@ -2069,7 +2070,7 @@ fn a_street_s_figures_are_today_s_and_the_scenario_s() {
 fn a_french_presentation_is_drawn_in_french() {
     let t = test_ports_full();
     let (city, _, _) = presented_city(&t);
-    let vm = present_vm(t.ports.clone(), crate::shared::testing::i18n_for(Locale::FrCa), city, 0, projection(), None, BACK.to_string());
+    let vm = present_vm(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa), city, 0, projection(), None, BACK.to_string());
     let page = drawn_page(&vm);
     assert!(page.contains("Démarrer en plein écran") && page.contains("Quitter"), "{page}");
     assert!(page.contains("Précédent") && page.contains("Suivant"), "{page}");
@@ -2079,8 +2080,8 @@ fn a_french_presentation_is_drawn_in_french() {
 fn the_panel_links_to_the_present_page() {
     let t = test_ports_full();
     let storage = Rc::new(ScopedStorage::new(t.storage.clone(), "p1").only_to_read());
-    let ports = crate::shared::ports::Ports { storage, ..t.ports.clone() };
-    let vm = panel_vm(ports, crate::shared::testing::i18n_for(Locale::En), Rc::new(|| None));
+    let ports = cityloom_util_ports_model::ports::Ports { storage, ..t.ports.clone() };
+    let vm = panel_vm(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(|| None));
     vm.shown();
     let page = html(move || view! { <PresentationView vm=vm.clone()/> }.into_any());
     let link = tag_of(&page, "presentation-present");
@@ -2118,7 +2119,7 @@ const BUILD: &str = "b2";
 
 /// The index of the Montréal tiles naming the one that holds the sample city's area, and another far from it.
 fn offline_index() -> Vec<u8> {
-    let area = crate::shared::area::default_area();
+    let area = cityloom_util_place_model::area::default_area();
     let (x, y) = (((area.lon + 74.40) / 0.0257).floor() as i64, ((area.lat - 45.20) / 0.018).floor() as i64);
     let mut names = Vec::new();
     for x in x - 1..=x + 1 {
@@ -2130,8 +2131,8 @@ fn offline_index() -> Vec<u8> {
 
 /// The tiles of `offline_index` the sample city's area touches.
 fn offline_tiles() -> Vec<String> {
-    let area = crate::shared::area::default_area();
-    crate::shared::tiles::Index::parse(&offline_index(), "data/metro").unwrap().tiles_touching(area.bounds())
+    let area = cityloom_util_place_model::area::default_area();
+    cityloom_util_place_model::tiles::Index::parse(&offline_index(), "data/metro").unwrap().tiles_touching(area.bounds())
 }
 
 fn offline_wanted() -> Vec<String> {
@@ -2188,7 +2189,7 @@ impl OfflinePanel {
 
 fn offline_panel(t: &TestPorts) -> OfflinePanel {
     let store = CityStore::sample(t.ports.storage.clone());
-    let i18n = crate::shared::testing::i18n_for(Locale::En);
+    let i18n = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
     let screen = ScreenFormat::new(t.ports.clone(), i18n.clone(), area_of(&t.ports));
     let copied = crate::copy_check(&t.ports);
     let panel = PanelVm::new(t.ports.clone(), i18n, Rc::new(move || Some(store.open())), screen.clone(), copied);
@@ -2709,7 +2710,7 @@ fn the_present_page_shows_what_the_step_kind_that_claims_a_place_draws() {
         plan: Rc::new(crate::Plan(crate::map::vm::plan::MapPlan)),
         kinds: Rc::new([Box::new(Claimed(streets[0].clone())) as Box<dyn StepKind>]),
     };
-    let vm = PresentVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), city, 0, projection(), None, surroundings);
+    let vm = PresentVm::new(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), city, 0, projection(), None, surroundings);
     vm.start();
     assert_eq!(vm.shown(), Shown::Place { index: 0, uid: Place { kind: 0, uid: 7 } });
     let Some(Drawing::Figures(drawing)) = vm.drawing().as_deref().cloned() else { panic!("the claimed step draws figures") };
@@ -2743,7 +2744,7 @@ fn the_panel_links_to_and_shows_whatever_format_it_is_handed() {
     let t = test_ports_full();
     let format = Rc::new(Elsewhere::default());
     let copied = crate::copy_check(&t.ports);
-    let vm = PanelVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(|| None), format.clone(), copied);
+    let vm = PanelVm::new(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(|| None), format.clone(), copied);
     vm.shown();
     assert_eq!((vm.present_href().as_str(), format.checks.get()), ("elsewhere.html", 1));
     let shown = vm.clone();
@@ -2758,7 +2759,7 @@ fn redesign_street(t: &TestPorts) {
     let mut e = store.open().street_editor(1, 0).unwrap();
     let speed = if e.view().speed_kmh == Some(30) { 40 } else { 30 };
     assert!(e.set_speed(Some(speed)));
-    assert!(e.add(crate::shared::catalogue::kind_index("bus").unwrap(), 1) != 0);
+    assert!(e.add(cityloom_util_text_model::catalogue::kind_index("bus").unwrap(), 1) != 0);
     e.add_green_clear(&GreenForm::new(GreenKind::Tree)).expect("a tree fits");
     assert!(store.write_street(1, e.snapshot()));
 }
@@ -2773,7 +2774,7 @@ fn presenting_street_one(t: &TestPorts, locale: Locale) -> Rc<PresentVm> {
     let store = CityStore::sample(t.ports.storage.clone());
     let key = street_keys(&store)[0].clone();
     PresentationStore::new(t.ports.storage.clone()).change_in(locale, |p| p.add_step(&key)).unwrap();
-    let vm = present_vm(t.ports.clone(), crate::shared::testing::i18n_for(locale), store.open(), 0, projection(), None, BACK.to_string());
+    let vm = present_vm(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(locale), store.open(), 0, projection(), None, BACK.to_string());
     vm.start();
     vm
 }

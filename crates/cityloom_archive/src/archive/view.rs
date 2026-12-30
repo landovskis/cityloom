@@ -7,7 +7,7 @@ use leptos::prelude::*;
 
 use crate::archive::model::Choice;
 use crate::archive::vm::ArchiveVm;
-use crate::shared::i18n::Args;
+use cityloom_util_text_model::i18n::Args;
 
 type Vm = StoredValue<Rc<ArchiveVm>, LocalStorage>;
 

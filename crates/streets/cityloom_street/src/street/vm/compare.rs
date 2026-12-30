@@ -6,16 +6,16 @@
 
 use std::rc::Rc;
 
-use crate::shared::compare::{Compare, CompareHost, CompareState, DiffGroup, Pick, Summary};
-use crate::shared::i18n::I18n;
-use crate::shared::ports::Ports;
-use crate::shared::said::{Arg, Said};
-use crate::shared::units::Units;
 use crate::street::model::compare::{lanes, others, pieces};
 use crate::street::model::{Street, StreetExt, View, Walk};
 use crate::street::vm::areas::{AreaCheck, StreetAreas};
 use crate::street::vm::home::StreetHome;
 use crate::street::vm::impact::{Cause, Input, diff};
+use cityloom_util_design::compare::{Compare, CompareHost, CompareState, DiffGroup, Pick, Summary};
+use cityloom_util_ports_model::ports::Ports;
+use cityloom_util_text_model::i18n::I18n;
+use cityloom_util_text_model::said::{Arg, Said};
+use cityloom_util_text_model::units::Units;
 
 /// One side's design: the street as kept, and what the drawings and the summary read of it.
 struct Side {
@@ -102,7 +102,7 @@ impl CompareHost for StreetCompareVm {
     }
 
     fn back_href(&self) -> String {
-        crate::shared::project_id::link_for(&format!("street.html?street={}", self.edge), &*self.shared.ports.storage)
+        cityloom_util_ports_model::project_id::link_for(&format!("street.html?street={}", self.edge), &*self.shared.ports.storage)
     }
 
     fn back_key(&self) -> &'static str {

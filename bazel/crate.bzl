@@ -1,7 +1,7 @@
 """How a crate of crates/ is built by Bazel."""
 
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_shared_library", "rust_test")
-load(":slices.bzl", "EDITOR_CRATES", "crate_of_package", "crate_visibility", "editor_package", "target_faults", "unreplaced_plugins")
+load(":slices.bzl", "EDITOR_CRATES", "UTIL_CRATES", "crate_of_package", "crate_visibility", "editor_package", "target_faults", "unreplaced_plugins")
 
 # A third-party crate that the code names otherwise than its package does: its name in the hubs (package_alias in
 # third_party/crates.MODULE.bazel) is the name it is used under.
@@ -13,6 +13,9 @@ _EDITOR_PACKAGES = [editor_package(crate) for crate in EDITOR_CRATES]
 # What a test that reads every editor crate's words takes as data.
 EDITOR_GUARD_INPUTS = [package + ":guard_inputs" for package in _EDITOR_PACKAGES]
 
+# The guards and the editor's cross-slice tests read every utility source.
+UTIL_SOURCES = [editor_package(crate) + ":sources" for crate in UTIL_CRATES] + ["//crates/util/storage:sources"]
+
 # Files of a crate's src/ that only the tests compile (their `mod` lines are under #[cfg(test)]).
 _TEST_ONLY = [
     "src/**/tests.rs",
@@ -23,15 +26,14 @@ _TEST_ONLY = [
     "src/across/**/*.rs",
     # By path, not by name: cityloom_streetmodel_builder's progress/testing.rs is part of its library.
     "src/street/draw/iso/testing.rs",
-    "src/testing.rs",
 ]
 
 # Files that a library built with its `testing` feature compiles as well (their `mod` lines are under
 # #[cfg(any(test, feature = "testing"))]).
 _TESTING_FEATURE = [
-    "src/shared/contrast.rs",
-    "src/shared/testing.rs",
-    "src/shared/word_testing.rs",
+    "src/contrast.rs",
+    "src/testing.rs",
+    "src/word_testing.rs",
     "src/sync/testing.rs",
     "src/street/model/fixtures.rs",
     "src/junction/model/fixtures.rs",

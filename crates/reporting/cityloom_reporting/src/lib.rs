@@ -10,7 +10,6 @@ use cityloom_junction::junction;
 use cityloom_map::map;
 #[cfg(test)]
 use cityloom_restriction::restriction;
-use cityloom_shared::shared;
 #[cfg(test)]
 use cityloom_standards::standards;
 #[cfg(test)]
