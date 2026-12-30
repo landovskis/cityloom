@@ -49,24 +49,17 @@ that owns the feature.
 
 A slice may use another slice's `model`, the modules open to every slice (`city::store`,
 `city::projection`, `city::edits`, `restriction::store` and `sync::hub`) and
-`shared`. It never uses another slice's view-model, views or text, nor its other modules, except where
-[`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/cityloom_editor/src/dependency_guard.rs) allows it (see [The guards](../testing/levels.md#the-guards)). `shared` uses no slice.
+`shared`. Keep view-models, views and text private. Expose the specific interfaces other slices need.
+`shared` uses no slice.
 `lib.rs` is the composition root: it may use any slice, and a page made of several slices is put together there (see
 [Pages and entry points](#pages-and-entry-points)).
 
-To allow a new dependency, add an entry to the guard's `ALLOWED` table. An entry has a `by`, a `uses` and a `why`:
+To add a dependency, list the provider under the consuming slice in `DEPENDS` in `bazel/slices.bzl`.
+Give the reason and add the target to the consumer's `BUILD.bazel`. The provider must come earlier
+in `ORDER` and satisfy the plugin rules. If a lower slice needs behaviour from a higher one, define
+a port in the lower slice and supply it in the composition root.
 
-- `by`: who may use it, a slice's folder, a file (`reporting/report.rs`) or `*`, any slice;
-- `uses`: module paths of another slice, each covering what is under it (`*::model` is any slice's model);
-- `why`: the reason.
-
-The guard fails on a use of another slice that no entry allows, on an entry that nothing uses, on an entry with a blank
-reason, and on a folder of an editor crate's `src/` that is not in its `SLICES` list: a new slice goes into `SLICES`.
-Test code is exempt: an item under `#[cfg(test)]`, and a file whose `mod` declaration is under it.
-
-The guard reads names, not resolved items: an item that a slice re-exports counts as that slice's. The slices also have
-an order, and none uses one later in it, so no two slices use each other (the root `CLAUDE.md` lists the order). Its
-header comment lists every limit. It does not hold two narrower habits either. `sync::model` uses
+For example, `sync::model` uses
 no other slice, only `shared` and the sync's own hub; the stores and the editors use it (`Id`, `Kind`, `Change`,
 `Origin`, `Report`, `mark`). The sync itself uses no
 slice: it reads and writes each kind of record through a port (`sync::source`), which the slice that keeps the records
@@ -88,11 +81,12 @@ Three things hold the boundaries:
 
 - The compiler refuses a cycle between crates, and a use of what another crate keeps private. A slice's `vm` and `view`
   are private to its crate; what other crates need of them is re-exported by name.
-- [`bazel/slices.bzl`](https://github.com/alandovskis/cityloom/blob/main/bazel/slices.bzl) refuses a dependency
-  between two slices' crates that its `DEPENDS` table does not list, each with its reason, or that goes against the
-  order. The package of such a crate does not load.
-- [`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/cityloom_editor/src/dependency_guard.rs)
-  holds what a slice may use of one it depends on, and the layers inside a slice.
+- [`bazel/slices.bzl`](https://github.com/alandovskis/cityloom/blob/main/bazel/slices.bzl) turns
+  `DEPENDS` into target visibility. Bazel rejects an unauthorized consumer during analysis, including
+  a test in that package. A model package gets access only to other models among the editor libraries.
+- [`layer_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/cityloom_editor/src/layer_guard.rs)
+  checks the layers within a slice. Bazel visibility applies to packages, so Rust privacy and review
+  govern which items a consumer may use inside a visible library.
 
 A test of a crate above may need what a slice keeps private. Each slice therefore has a `testing` library, built with
 the `testing` feature, which makes its `vm`, its `view` and its test helpers visible. Only tests and other `testing`
@@ -194,7 +188,7 @@ In the street and junction slices, `vm/` also holds the words for a screen reade
 report and what is built for the map. `view/` holds the Leptos views, the SVG drawing and the component tests
 (`view/tests.rs`).
 
-[`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/cityloom_editor/src/dependency_guard.rs) also holds the layers. In `street/`, `junction/` and `map/`, the model uses neither the
+[`layer_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/cityloom_editor/src/layer_guard.rs) also holds the layers. In `street/`, `junction/` and `map/`, the model uses neither the
 view-model nor the views of its slice, the view-model does not use the views, and neither takes the slice whole. In
 every slice, the model (`model.rs`, `model/`) names neither Leptos nor the browser's crates (`web_sys`, `js_sys`,
 `gloo`, `wasm_bindgen` and their families). The view-model (`vm.rs`, `vm/`) names neither the browser's crates, even

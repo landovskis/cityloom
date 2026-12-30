@@ -125,8 +125,7 @@ dans `view/tests.rs`); seuls `mod.rs`, `i18n/` et `CLAUDE.md` restent à la raci
 
 - `lib.rs` : les points d’entrée qu’appellent les pages (`mount_*`) et le registre des messages de toutes les tranches.
 - `guard_sources.rs` : ce que lisent les gardes, les fichiers de toutes les caisses de l’éditeur.
-- `dependency_guard.rs` : un test qui échoue quand une tranche utilise une autre tranche d’une façon que son tableau
-  `ALLOWED` ne permet pas, ou quand une couche utilise ce que ses règles lui interdisent.
+- `layer_guard.rs` vérifie les couches de chaque tranche, l’accès au navigateur, les racines des caisses et la lecture de la version.
 - `figures_guard.rs` : un test qui échoue quand un chiffre vérifié auprès de son document a une autre valeur dans CityLoom.
 - `i18n_guard.rs` : un test qui échoue quand un fichier traduit contient ses propres mots au lieu d’un message.
 - `layout_guard.rs` : un test qui échoue quand un fichier est laissé à la racine de `street/`, `junction/` ou `map/` au

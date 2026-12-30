@@ -1,17 +1,14 @@
 """How a crate of crates/ is built by Bazel."""
 
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_shared_library", "rust_test")
-load(":slices.bzl", "EDITOR_CRATES", "GROUPED_CRATES", "crate_of_package", "editor_faults", "target_faults")
+load(":slices.bzl", "EDITOR_CRATES", "crate_of_package", "crate_visibility", "editor_package", "target_faults")
 
 # A third-party crate that the code names otherwise than its package does: its name in the hubs (package_alias in
 # third_party/crates.MODULE.bazel) is the name it is used under.
 _RENAMED = ["design_system_cityloom"]
 
 # The editor crates' packages: directly in crates/, or in their group's folder.
-_EDITOR_PACKAGES = [
-    "//crates/{}".format("/".join([GROUPED_CRATES[crate], crate]) if crate in GROUPED_CRATES else crate)
-    for crate in EDITOR_CRATES
-]
+_EDITOR_PACKAGES = [editor_package(crate) for crate in EDITOR_CRATES]
 
 # What a test that reads every editor crate's words takes as data.
 EDITOR_GUARD_INPUTS = [package + ":guard_inputs" for package in _EDITOR_PACKAGES]
@@ -63,9 +60,7 @@ def _crate(name, crate_name, hub, deps, crate_features, crates, proc_macro_crate
     """The attributes that a library and a binary of a crate of crates/ share."""
     crate = _package_crate()
 
-    # In this order: the slices' rules cannot read what target_faults refuses.
     _check(target_faults(name, crate, crate_name, hub, crate_features, deps, crates = crates + proc_macro_crates))
-    _check(editor_faults(crate, deps, []))
 
     return {
         "name": name,
@@ -77,7 +72,8 @@ def _crate(name, crate_name, hub, deps, crate_features, crates, proc_macro_crate
         "rustc_env": {"CARGO_MANIFEST_DIR": native.package_name()},
         # CARGO_PKG_VERSION; rules_rust's own default when None.
         "version": version,
-        "visibility": ["//visibility:public"],
+        "visibility": crate_visibility(crate, name),
+        "testonly": name == "testing",
         "deps": _labels(hub, crates) + deps,
     }
 
@@ -209,12 +205,6 @@ def _test_aliases(library, dev_crates):
     aliases.update(_aliases("crates", dev_crates))
     return aliases
 
-def _check_tests(library, deps, unused = False):
-    """Holds what the tests of `library` depend on, `deps` beside its own, to the slices' rules."""
-
-    # existing_rule gives the third-party crates too, which the rules pass over.
-    _check(editor_faults(_package_crate(), list(library["deps"]), deps, unused = unused))
-
 def _test(
         lib,
         crate_name,
@@ -224,7 +214,6 @@ def _test(
         dev_proc_macro_crates = [],
         rustc_env = {},
         replaced = {},
-        unused = False,
         **kwargs):
     """A test compiled as its library is, with the dev-dependencies as well.
 
@@ -237,13 +226,11 @@ def _test(
         dev_proc_macro_crates: Those of them that are macros.
         rustc_env: What rustc is told beside what the library's is.
         replaced: Dependencies of the library that the test takes another target for: label to label.
-        unused: Whether these are all the crate's tests depend on, so that a listed pair it does not use is a fault.
         **kwargs: The attributes of rust_test.
     """
     library = native.existing_rule(lib.removeprefix(":"))
     if not library:
         fail("{} is not a library of this package declared before its tests".format(lib))
-    _check_tests(library, deps + replaced.values(), unused)
     rust_test(
         aliases = _test_aliases(library, dev_crates + dev_proc_macro_crates),
         compile_data = _list(library["compile_data"]) + compile_data,
@@ -270,7 +257,6 @@ def cityloom_example(name, lib, root, deps = [], dev_crates = [], dev_proc_macro
         dev_proc_macro_crates: Those of them that are macros.
     """
     library = native.existing_rule(lib.removeprefix(":"))
-    _check_tests(library, deps)
     rust_binary(
         name = name,
         # The dev-dependencies are what tests may use, and so is this.
@@ -329,7 +315,6 @@ def cityloom_unit_test(
         replaced = replaced,
         env_inherit = env_inherit,
         # Every editor crate has this test, and it has the dev-dependencies.
-        unused = True,
     )
 
 def cityloom_main_test(name, lib, dev_crates = [], dev_proc_macro_crates = [], size = "small"):

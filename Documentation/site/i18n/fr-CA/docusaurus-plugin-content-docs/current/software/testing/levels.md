@@ -160,10 +160,8 @@ Les gardes sont des tests sur le code lui-même. Ils s’exécutent avec les tes
   quelques fichiers laissés de côté, chacun avec sa raison), sur un identifiant de message utilisé qui n’est pas dans
   les deux langues, sur un fichier d’une tranche traduite qui n’est dans aucune des deux listes, et sur une entrée
   morte d’`ALLOWED_LITERALS` ou de `NOT_MESSAGE_IDS`.
-- **`dependency_guard.rs`** échoue sur une utilisation d’une autre tranche que son tableau `ALLOWED` ne permet pas, sur
-  un manquement à une règle des couches ou des bibliothèques que son tableau `EXCEPTIONS` ne laisse pas passer, sur une
-  entrée que rien n’utilise ou qui n’a pas de raison, et sur un dossier du `src/` d’une caisse de l’éditeur qui n’est
-  pas dans `SLICES`. Le code des tests en est exempté.
+- **`layer_guard.rs`** vérifie les couches, l’accès au navigateur, les racines des caisses et la lecture
+  de la version. Chaque exception doit couvrir une infraction et en donner la raison.
 - **`figures_guard.rs`** échoue quand un chiffre noté comme vérifié auprès de son document (`shared::sources::FIGURES`) a
   une autre valeur dans CityLoom, et sur un chiffre du tableau auquel aucune tranche ne donne de valeur.
 - **`layout_guard.rs`** garde les fichiers de `street/`, `junction/` et `map/` dans `model/`, `vm/` et `view/` : leur
@@ -181,7 +179,6 @@ Les gardes sont des tests sur le code lui-même. Ils s’exécutent avec les tes
 
 Les six premiers sont des modules `#[cfg(test)]` de `cityloom_editor`; `contrast.rs` est dans `cityloom_shared`.
 
-Quelle caisse peut dépendre de laquelle n’est pas un test du code, mais une règle de la construction :
-`bazel/slices.bzl` fait échouer le chargement d’un paquet dont le `BUILD.bazel` nomme une dépendance que sa table
-`DEPENDS` n’énumère pas, ou qui va à l’encontre de l’ordre des tranches, et tient les bibliothèques `testing` hors de ce
-qui est livré. `bazel/slices_test.bzl` porte ces règles, et `just test-host` l’exécute.
+Bazel vérifie les dépendances entre les caisses de l’éditeur à l’analyse. `bazel/slices.bzl` définit la
+visibilité de chaque bibliothèque à partir de `DEPENDS` et des règles des tranches et des modules d’extension.
+Les bibliothèques `testing` portent l’attribut `testonly`. Lancez `bazel test //bazel:all` pour vérifier ces règles.

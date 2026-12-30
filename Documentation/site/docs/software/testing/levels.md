@@ -142,9 +142,8 @@ The guards are tests about the code itself. They run with the host tests.
 - **`i18n_guard.rs`** fails on wording in the files of its `MIGRATED` list (`LEFT_OUT` names the few left out, each
   with its reason), on a message id used that is not in both languages, on a file of a translated slice in neither
   list, and on a dead entry of `ALLOWED_LITERALS` or `NOT_MESSAGE_IDS`.
-- **`dependency_guard.rs`** fails on a use of another slice that its `ALLOWED` table does not allow, on a break of a
-  layer or library rule that its `EXCEPTIONS` table does not let pass, on an entry that nothing uses or that has no
-  reason, and on a folder of an editor crate's `src/` that is not in `SLICES`. Test code is exempt.
+- **`layer_guard.rs`** checks layers, browser access, crate roots and version reads. Each layer exception
+  must cover a violation and give a reason.
 - **`figures_guard.rs`** fails when a figure recorded as verified against its document (`shared::sources::FIGURES`) has
   another value in CityLoom, and on a figure of the table that no slice gives a value for.
 - **`layout_guard.rs`** keeps the files of `street/`, `junction/` and `map/` in `model/`, `vm/` and `view/`: their
@@ -159,7 +158,6 @@ The guards are tests about the code itself. They run with the host tests.
 
 The first six are `#[cfg(test)]` modules of `cityloom_editor`; `contrast.rs` is in `cityloom_shared`.
 
-Which crate may depend on which is not a test of the code but a rule of the build: `bazel/slices.bzl`, which fails the
-loading of a package whose `BUILD.bazel` names a dependency that its `DEPENDS` table does not list, or that goes against
-the order of the slices, and which keeps `testing` libraries out of what is shipped. `bazel/slices_test.bzl` holds those
-rules, and `just test-host` runs it.
+Bazel checks dependencies between editor crates during analysis. `bazel/slices.bzl` generates each
+library's visibility from `DEPENDS` and the slice and plugin rules. The `testing` libraries are
+`testonly`. Run `bazel test //bazel:all` to check the visibility rules.
