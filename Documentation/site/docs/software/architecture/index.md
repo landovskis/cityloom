@@ -142,10 +142,15 @@ holds it to the report the map gives.
 ### Plugins
 
 A plugin is a feature the core is not to know by name. Each implements the `Plugin` trait (from `cityloom_plugin`: its
-id, kind, words and, where it has one, its page), and `cityloom_editor` lists them, at build time: the editor stays one
+id, kind and words), and `cityloom_editor` lists them, at build time: the editor stays one
 WebAssembly module. It reads them through a `PluginRegistry`, which holds them in order and refuses a second plugin of
-an id. A page is a file in `web/`; for a map page the declaration also names the goals and network checks it takes and
-the message of its window title.
+an id.
+
+Each plugin type has its contract in a library of its own, in `crates/editor/plugins/`. A page plugin
+(`PagePlugin`, from `cityloom_page_plugin`) has a page: a file in `web/`. A map plugin (`MapPlugin`, from
+`cityloom_map_plugin`) is a page plugin whose page is a map page, and names the goals and network checks it takes and the
+message of its window title. `cityloom_editor` lists the implementers of each beside its plugins: the map pages read the
+map plugins, and only the tests read the page plugins.
 
 There are four kinds:
 
@@ -316,6 +321,8 @@ flowchart LR
     slices["the slices' 17 crates"]
     shared[cityloom_shared]
     plugin[cityloom_plugin]
+    pageplugin[cityloom_page_plugin]
+    mapplugin[cityloom_map_plugin]
     i18n[cityloom_i18n]
     pdf[cityloom_report_pdf]
   end
@@ -342,6 +349,12 @@ flowchart LR
   shared --> plugin
   shared --> i18n
   i18n --> plugin
+  editor --> mapplugin
+  editor --> pageplugin
+  slices --> mapplugin
+  slices --> pageplugin
+  mapplugin --> pageplugin
+  pageplugin --> plugin
   shared --> model
   shared --> report
 

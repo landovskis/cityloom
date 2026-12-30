@@ -151,11 +151,16 @@ navigateur (`bazel/slices.bzl` refuse la dépendance) et ne dépend de la caisse
 ### Modules d’extension
 
 Un module d’extension est une fonctionnalité que le noyau n’a pas à connaître par son nom. Chacun implémente le trait `Plugin`
-(de `cityloom_plugin` : son identifiant, sa sorte, ses textes et, s’il en a une, sa page), et `cityloom_editor` les
+(de `cityloom_plugin` : son identifiant, sa sorte et ses textes), et `cityloom_editor` les
 énumère, à la construction : l’éditeur reste un seul module WebAssembly. Il les lit au moyen d’un
-`PluginRegistry`, qui les garde dans l’ordre et refuse un deuxième module d’extension du même identifiant. Une page est un fichier de `web/`; pour une page
-de carte, la déclaration nomme aussi les objectifs et les vérifications du réseau qu’elle prend, ainsi que le message du
-titre de sa fenêtre.
+`PluginRegistry`, qui les garde dans l’ordre et refuse un deuxième module d’extension du même identifiant.
+
+Chaque type de module d’extension a son contrat dans sa propre bibliothèque, dans `crates/editor/plugins/`. Un module
+d’extension de page (`PagePlugin`, de `cityloom_page_plugin`) a une page : un fichier de `web/`. Un module d’extension de
+carte (`MapPlugin`, de `cityloom_map_plugin`) est un module d’extension de page dont la page est une page de carte, et il
+nomme les objectifs et les vérifications du réseau qu’il prend, ainsi que le message du titre de sa fenêtre.
+`cityloom_editor` énumère ceux qui mettent en œuvre chaque contrat à côté de ses modules d’extension : les pages de carte
+lisent les modules de carte, et seuls les tests lisent les modules de page.
 
 Il y a quatre sortes de modules :
 
@@ -338,6 +343,8 @@ flowchart LR
     slices["les 17 caisses des tranches"]
     shared[cityloom_shared]
     plugin[cityloom_plugin]
+    pageplugin[cityloom_page_plugin]
+    mapplugin[cityloom_map_plugin]
     i18n[cityloom_i18n]
     pdf[cityloom_report_pdf]
   end
@@ -364,6 +371,12 @@ flowchart LR
   shared --> plugin
   shared --> i18n
   i18n --> plugin
+  editor --> mapplugin
+  editor --> pageplugin
+  slices --> mapplugin
+  slices --> pageplugin
+  mapplugin --> pageplugin
+  pageplugin --> plugin
   shared --> model
   shared --> report
 
