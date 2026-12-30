@@ -1,22 +1,17 @@
-//! A city made from a street network read from OpenStreetMap.
+//! Adapting the streets map to the junction editor and the city's place numbers.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
-use cityloom_streetsmodel::street::{
-    PieceSource, bike_curbs, class_of, has_empty_buffer, lanes_before_buffers, legacy_pieces, one_way_bike_lanes, piece_sources, pieces, refs,
-};
-use cityloom_streetsmodel::{Control, Lane, Network, NodeId, Point, Road, RoadId, RoadType, SourceWay};
+use cityloom_streetsmodel::{Control, Junction, Network, NodeId, Road, RoadId, RoadType};
 
-use super::model::{City, EdgeDef, Layout, NodeDef};
+use super::model::{City, Layout};
 use crate::junction::model::{ALL_WAY_STOP, MAX_ARMS, MIN_ARMS, PRIORITY, SIGNAL, UNCONTROLLED};
-use crate::shared::catalogue::Side;
-use crate::street::model::StreetExt;
-use crate::street::model::{Piece, Segment, Speed, Street, Zone, ZoneEnd, ZoneFrame};
+use crate::street::model::map::{self, laid_out};
 
 /// How wide a corner is rounded where nothing in the data says.
 const CORNER_MM: i32 = 4_000;
 
-/// The control of a junction where `roads` meet, before what a priority leaves to stop is known (`settle_priority`).
+/// The control of a junction where `roads` meet, before the editor checks which arms stop.
 /// Where no sign is mapped, side streets stop, but for motorways: nothing stops where they meet or part.
 fn control_of(c: &Control, roads: &[&Road]) -> usize {
     match c {
@@ -27,123 +22,9 @@ fn control_of(c: &Control, roads: &[&Road]) -> usize {
     }
 }
 
-/// How far along a road to look for the way it leaves a junction: past the rounding of its corner.
-const LOOK_M: f64 = 20.0;
-
-/// The way a road leaves its first point and its last, in degrees clockwise from north, from a point
-/// about `LOOK_M` along it (or its far end, if it is shorter).
-fn headings(points: &[Point]) -> Option<(f64, f64)> {
-    let along = |line: &[Point]| -> Option<f64> {
-        let origin = *line.first()?;
-        let mut run = 0.0;
-        let mut at = origin;
-        for &p in &line[1..] {
-            run += p.distance(at);
-            at = p;
-            if run >= LOOK_M {
-                break;
-            }
-        }
-        let (dx, dy) = (at.x_m() - origin.x_m(), at.y_m() - origin.y_m());
-        (dx != 0.0 || dy != 0.0).then(|| dx.atan2(dy).to_degrees().rem_euclid(360.0))
-    };
-    let reversed: Vec<Point> = points.iter().rev().copied().collect();
-    Some((along(points)?, along(&reversed)?))
-}
-
-/// A road's centreline in layout millimetres with its two ends set to where its nodes are, so that a street
-/// meets its junctions; None for a road with fewer than two points.
-fn shape_mm(points: &[Point], from: (i32, i32), to: (i32, i32), mm_of: &impl Fn(f64, f64) -> (i32, i32)) -> Option<Vec<(i32, i32)>> {
-    if points.len() < 2 {
-        return None;
-    }
-    let mut line: Vec<(i32, i32)> = points.iter().map(|p| mm_of(p.x_m(), p.y_m())).collect();
-    let last = line.len() - 1;
-    line[0] = from;
-    line[last] = to;
-    Some(line)
-}
-
-/// Gives `street`, made from the first zone of `road`, a zone for each of the road's, measured along it as `frame`
-/// says: each with its own pieces (uids the street issues) and speed limit, then settled, so a zone like the first
-/// is the street's base. From the last end the zones are listed from that end, the road's last piece first.
-/// Zones that would make the street unsound (a piece with no lanes, starts the same once rounded) are not opened:
-/// the street keeps its first zone only, since an unsound street is never kept, so an edit to it would be lost.
-fn open_zones(street: &mut Street, road: &Road, ways: &[SourceWay], frame: ZoneFrame) {
-    let mut zoned = street.clone();
-    fill_zones(&mut zoned, road, ways, frame);
-    if zoned.is_sound() {
-        *street = zoned;
-    }
-}
-
-/// Gives each of `segments`, made of `pieces(lanes)`, what `road` says of it beyond its piece: its source, with the width,
-/// direction and time windows `Street::imported` gave it, which the editor fits to its kind; and no curb where it is a
-/// bike lane that has none (`bike_curbs`), since a new piece starts with one.
-fn read_from(segments: &mut [Segment], road: &Road, lanes: &[Lane], ways: &[SourceWay]) {
-    for ((segment, source), curbed) in segments.iter_mut().zip(piece_sources(road, lanes, ways)).zip(bike_curbs(road, lanes, ways)) {
-        let (width_mm, direction, variants) = (segment.width_mm, segment.direction, segment.variants.clone());
-        segment.source = Some(PieceSource { width_mm, direction, variants, ..source });
-        if !curbed {
-            segment.curb = None;
-        }
-    }
-}
-
-/// `open_zones` without the check that the zoned street is sound.
-fn fill_zones(street: &mut Street, road: &Road, ways: &[SourceWay], frame: ZoneFrame) {
-    let length_m = road.length_m();
-    if road.zones.len() < 2 || length_m <= 0.0 {
-        return;
-    }
-    let at_mm = |m: f64| (m / length_m * frame.length_mm as f64).round() as i32;
-    let ends = road.zones.iter().skip(1).map(|z| z.from.metres()).chain([length_m]);
-    let mut zones = Vec::with_capacity(road.zones.len());
-    for (zone, end) in road.zones.iter().zip(ends) {
-        let mut segments = Street::imported(street.class, street.side, &pieces(&zone.lanes)).segments;
-        read_from(&mut segments, road, &zone.lanes, ways);
-        for s in &mut segments {
-            s.uid = street.next_uid;
-            street.next_uid += 1;
-        }
-        let from_mm = match frame.from_end {
-            ZoneEnd::First => at_mm(zone.from.metres()),
-            ZoneEnd::Last => at_mm(length_m - end),
-        };
-        zones.push(Zone { from_mm, segments: Some(segments), name: None, speed: Speed::from_kmh(zone.speed_kmh) });
-    }
-    if frame.from_end == ZoneEnd::Last {
-        zones.reverse();
-    }
-    street.zones = zones;
-    street.from_end = frame.from_end;
-    street.length_mm = Some(frame.length_mm);
-    street.settle_zones();
-    street.settle_class();
-}
-
-/// What of a network the city is made of.
-pub(super) struct LaidOut<'a> {
-    /// The roads meeting at each node, those whose other end the network lacks included.
-    meeting: BTreeMap<NodeId, Vec<&'a Road>>,
-    /// The nodes and the streets' roads, each in the order the city numbers them, from 1.
-    pub(super) nodes: Vec<&'a cityloom_streetsmodel::Junction>,
-    pub(super) roads: Vec<&'a Road>,
-}
-
-/// Roads that start and end at one node, that have no lanes, or that start or end at a node the network lacks are left
-/// out, and so is a node nothing leads to.
-pub(super) fn laid_out(network: &Network) -> LaidOut<'_> {
-    let roads: Vec<_> = network.roads.iter().filter(|r| r.edge.from != r.edge.to && !r.base_lanes().is_empty()).collect();
-    let mut meeting: BTreeMap<NodeId, Vec<&Road>> = BTreeMap::new();
-    for &r in &roads {
-        meeting.entry(r.edge.from).or_default().push(r);
-        meeting.entry(r.edge.to).or_default().push(r);
-    }
-    let nodes: Vec<_> = network.junctions.iter().filter(|n| meeting.contains_key(&n.id)).collect();
-    let kept: BTreeSet<NodeId> = nodes.iter().map(|n| n.id).collect();
-    let roads = roads.into_iter().filter(|r| kept.contains(&r.edge.from) && kept.contains(&r.edge.to)).collect();
-    LaidOut { meeting, nodes, roads }
+/// The junction editor's initial control and corner radius, where a meeting has enough arms to be a junction.
+fn junction_at(node: &Junction, roads: &[&Road]) -> Option<(usize, i32)> {
+    (node.junction && (MIN_ARMS..=MAX_ARMS).contains(&roads.len())).then(|| (control_of(&node.control, roads), CORNER_MM))
 }
 
 /// A network's ids of the roads and nodes of a city, by the city's numbers.
@@ -152,7 +33,7 @@ pub type NetworkIds = (BTreeMap<u32, RoadId>, BTreeMap<u32, NodeId>);
 impl City {
     /// The network's ids of the streets and junctions of the city made from it (`from_network`).
     pub fn network_ids(network: &Network) -> NetworkIds {
-        let LaidOut { nodes, roads, .. } = laid_out(network);
+        let map::LaidOut { nodes, roads, .. } = laid_out(network);
         (roads.iter().zip(1..).map(|(r, uid)| (uid, r.edge.id)).collect(), nodes.iter().zip(1..).map(|(n, uid)| (uid, n.id)).collect())
     }
 
@@ -165,93 +46,17 @@ impl City {
 /// The street of the city made of `network` that each of its roads became: its uid and its length, in millimetres.
 pub fn road_streets(network: &Network) -> BTreeMap<cityloom_streetsmodel::RoadId, (u32, i32)> {
     let layout = Layout::from_network(network, "");
-    let LaidOut { roads, .. } = laid_out(network);
+    let roads = laid_out(network).roads;
     roads.iter().enumerate().map(|(i, r)| (r.edge.id, (i as u32 + 1, layout.street_length_mm(i)))).collect()
 }
 
 impl Layout {
-    /// The layout of a network: a node for each end or meeting of streets, a street for each road, with a zone for each
-    /// of its zones. What of the network is left out is `laid_out`'s to say.
+    /// Ask the streets map for the layout, then check priority signs against the arms the editor can draw.
     pub fn from_network(network: &Network, name: &str) -> Layout {
-        let LaidOut { meeting, nodes, roads } = laid_out(network);
-        let index: BTreeMap<NodeId, usize> = nodes.iter().enumerate().map(|(i, n)| (n.id, i)).collect();
-        let (min_x, max_y) = nodes.iter().fold((f64::MAX, f64::MIN), |(x, y), n| (x.min(n.position.x_m()), y.max(n.position.y_m())));
-        let origin_m = (!nodes.is_empty()).then_some((min_x, max_y));
-        let mm_of = |x_m: f64, y_m: f64| (((x_m - min_x) * 1000.0).round() as i32, ((max_y - y_m) * 1000.0).round() as i32);
-        let node_mm = |id: NodeId| {
-            let n = nodes[index[&id]];
-            mm_of(n.position.x_m(), n.position.y_m())
-        };
-        let edges: Vec<EdgeDef> = roads
-            .iter()
-            .map(|r| {
-                let class = class_of(r.road_type);
-                let pieces = pieces(r.base_lanes());
-                let side = if network.left_hand { Side::Left } else { Side::Right };
-                let mut section = Street {
-                    name: Some(r.name.clone()),
-                    source: refs(&r.provenance),
-                    speed: Speed::from_kmh(r.base_speed_kmh()),
-                    pieces_sourced: true,
-                    ..Street::imported(class, side, &pieces)
-                };
-                read_from(&mut section.segments, r, r.base_lanes(), &network.ways);
-                let row_of = |pieces: &[Piece]| Street::imported(class, side, pieces).row_mm;
-                let ways = r.provenance.refs.iter().filter_map(|of| network.ways.binary_search_by_key(&of.id(), |w| w.id).ok()).map(|i| &network.ways[i]);
-                let mut legacy_rows_mm: Vec<i32> = lanes_before_buffers(r.base_lanes(), has_empty_buffer(ways))
-                    .into_iter()
-                    .flat_map(|lanes| [one_way_bike_lanes(&lanes), lanes])
-                    .flat_map(|lanes| [row_of(&self::pieces(&lanes)), row_of(&legacy_pieces(&lanes))])
-                    .collect();
-                legacy_rows_mm.sort_unstable();
-                legacy_rows_mm.dedup();
-                legacy_rows_mm.retain(|&row| row != section.row_mm);
-                EdgeDef {
-                    a: index[&r.edge.from],
-                    b: index[&r.edge.to],
-                    class,
-                    name: Some(r.name.clone()),
-                    headings: headings(&r.points),
-                    shape: shape_mm(&r.points, node_mm(r.edge.from), node_mm(r.edge.to), &mm_of),
-                    legacy_rows_mm,
-                    section,
-                }
-            })
-            .collect();
-
-        let nodes = nodes
-            .iter()
-            .map(|n| {
-                let junction = n.junction && (MIN_ARMS..=MAX_ARMS).contains(&meeting[&n.id].len());
-                NodeDef {
-                    x_mm: ((n.position.x_m() - min_x) * 1000.0).round() as i32,
-                    y_mm: ((max_y - n.position.y_m()) * 1000.0).round() as i32,
-                    junction,
-                    control: if junction { control_of(&n.control, &meeting[&n.id]) } else { 0 },
-                    corner_mm: if junction { CORNER_MM } else { 0 },
-                    source: refs(&n.provenance),
-                }
-            })
-            .collect();
-        let mut layout = Layout { name: name.to_string(), side: if network.left_hand { Side::Left } else { Side::Right }, nodes, edges, origin_m };
-        // zones are measured along the street as laid out, from the end the layout anchors them on; a road cut at
-        // both ends has none, and opens with its first zone only
-        for (edge, road) in roads.iter().enumerate().filter(|(_, r)| r.zones.len() > 1) {
-            if let Some(frame) = layout.zone_frame(edge) {
-                open_zones(&mut layout.edges[edge].section, road, &network.ways, frame);
-            }
-        }
-        for junction in &network.junctions {
-            let (Control::Priority(free), Some(&node)) = (&junction.control, index.get(&junction.id)) else { continue };
-            // the streets traffic arrives by, and whether each has a sign
-            let stops: Vec<(usize, bool)> = layout
-                .edges_at(node)
-                .into_iter()
-                .filter(|&e| roads[e].arrives_at(layout.edges[e].a == node))
-                .map(|e| (e, !free.contains(&roads[e].edge.id)))
-                .collect();
-            if layout.nodes[node].junction && layout.side_streets_stop(node, &stops) {
-                layout.nodes[node].control = PRIORITY;
+        let mut layout = Layout(map::Layout::from_network(network, name, junction_at));
+        for map::Priority { node, stops } in std::mem::take(&mut layout.0.priorities) {
+            if layout.side_streets_stop(node, &stops) {
+                layout.0.nodes[node].control = PRIORITY;
             }
         }
         layout
@@ -260,6 +65,7 @@ impl Layout {
 
 #[cfg(test)]
 mod tests {
+    use cityloom_streetsmodel::street::{pieces, refs};
     use cityloom_streetsmodel::{
         BufferType, Control, Direction, Edge, Junction, Lane, LaneKind, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone,
     };
@@ -267,9 +73,10 @@ mod tests {
     use super::*;
     use crate::junction::model::CONTROLS;
     use crate::junction::model::{SIGNAL, UNCONTROLLED};
-    use crate::shared::catalogue::{KINDS, StreetClass};
+    use crate::shared::catalogue::{KINDS, REGIONS, Side, StreetClass};
     use crate::shared::said::{Arg, Said};
     use crate::shared::testing::en;
+    use crate::street::model::{Segment, Speed, Street, StreetExt};
 
     fn lane(kind: LaneKind, way: Direction, width_m: f64) -> Lane {
         Lane { tracks: Vec::new(), ways: Vec::new(), kind, direction: way, width_m, buffer_type: None, windows: vec![], shape: vec![] }
@@ -496,6 +303,21 @@ mod tests {
     }
 
     #[test]
+    fn the_streets_map_lays_out_the_same_roads_as_the_city_in_left_hand_traffic() {
+        let mut network = crossing();
+        network.left_hand = true;
+        network.roads[0].zones[0].speed_kmh = Some(40);
+        let map = map::Layout::from_network(&network, "Testville", junction_at);
+        let city = City::from_network(&network, "Testville");
+        let region = REGIONS.iter().position(|r| r.drive_side == Side::Left).unwrap();
+        assert_eq!(map.side, Side::Left);
+        assert_eq!(map.edges.len(), city.view(region).edges.len());
+        assert_eq!(map.edges[0].section.speed, Speed::Kmh(40));
+        assert_eq!(map.edges[0].section.side, Side::Left);
+        assert_eq!(map.edges[0].section, city.street_editor(1, region).unwrap().snapshot());
+    }
+
+    #[test]
     fn a_street_takes_the_speed_of_its_road() {
         use crate::street::model::Speed;
         for (road_speed, speed, kmh) in [(Some(40), Speed::Kmh(40), Some(40)), (None, Speed::NotSet, None)] {
@@ -714,7 +536,7 @@ mod tests {
         assert_eq!(en(&layout.node_name(gate)), format!("End of {street}"));
         assert_eq!(en(&layout.end_name(gate)), format!("the end of {street}"));
         // the title is not kept: renaming a street changes it
-        for e in &mut layout.edges {
+        for e in &mut layout.0.edges {
             if e.name.as_deref() == Some("Side Road") {
                 e.name = Some("Renamed Road".into());
             }

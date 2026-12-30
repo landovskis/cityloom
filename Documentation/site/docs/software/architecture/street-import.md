@@ -25,6 +25,7 @@ sequenceDiagram
   participant db as Postgres (areas)
   participant loader as Page (Loader)
   participant city as Page (CityStore)
+  participant streets as Streets map
 
   rect rgba(128, 128, 128, 0.12)
     Note over dev,server: Ahead of time, a city
@@ -72,13 +73,15 @@ sequenceDiagram
     end
     loader->>loader: clip_to the place's box
     loader->>city: keep_network_from
-    city->>city: Layout::from_network makes streets and junctions
+    city->>streets: Layout::from_network asks for the street layout
+    streets-->>city: streets and connections
+    city->>city: check junction priorities
     city->>city: City::load_on applies the person's edits
   end
 ```
 
 - When the browser already holds the area's streets, made by this importer from the same data, the page asks for nothing
-  more than the index, and goes straight to its last two steps.
+  more than the index, and goes straight to laying out the streets and applying the edits.
 - Two people who ask for the same new area at once wait for one import. The server runs two imports at a time.
 - If a kept area cannot be remade, the server answers with the older tile. The page's other failures are on
   [How CityLoom runs](./runtime.md#a-page-opening).

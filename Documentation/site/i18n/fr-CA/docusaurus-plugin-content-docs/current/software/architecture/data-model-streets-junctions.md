@@ -30,7 +30,7 @@ Les types se trouvent dans `cityloom_streetsmodel` et dans les caisses de l’é
   `city/scenario.rs`).
 
 Le réseau se tient entre l’importateur et l’éditeur pour que l’éditeur ne dépende pas de l’importateur.
-`city/import.rs` lit chaque route du réseau comme une rue avec
+La carte des rues (`street/model/map.rs`) lit chaque route du réseau comme une rue avec
 `cityloom_streetsmodel::street::{class_of, pieces, refs}` (`street/from_road.rs`).
 
 ## Le réseau routier

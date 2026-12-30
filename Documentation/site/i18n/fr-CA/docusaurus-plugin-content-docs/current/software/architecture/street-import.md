@@ -27,6 +27,7 @@ sequenceDiagram
   participant db as Postgres (areas)
   participant loader as Page (Loader)
   participant city as Page (CityStore)
+  participant streets as Carte des rues
 
   rect rgba(128, 128, 128, 0.12)
     Note over dev,server: À l’avance, une ville
@@ -74,13 +75,15 @@ sequenceDiagram
     end
     loader->>loader: clip_to découpe le cadre du lieu
     loader->>city: keep_network_from
-    city->>city: Layout::from_network fait les rues et les jonctions
+    city->>streets: Layout::from_network demande la disposition des rues
+    streets-->>city: rues et connexions
+    city->>city: vérifier les priorités aux jonctions
     city->>city: City::load_on applique les modifications de la personne
   end
 ```
 
 - Quand le navigateur a déjà les rues du lieu, faites par cet importateur à partir des mêmes données, la page ne demande
-  rien de plus que l’index et passe directement à ses deux dernières étapes.
+  rien de plus que l’index et passe directement à la disposition des rues et à l’application des modifications.
 - Deux personnes qui demandent en même temps le même nouveau lieu attendent une seule importation. Le serveur exécute
   deux importations à la fois.
 - Si un lieu conservé ne peut pas être refait, le serveur répond avec l’ancienne tuile. Les autres échecs de la page sont
