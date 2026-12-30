@@ -38,8 +38,8 @@ These are not in any count on this page or in the coverage matrix.
 | ----------------------------------------------------- | ------- | ----: | ------------------------------ |
 | `crates/cityloom_editor/src/across/category_pages.rs` | Model   |     9 | `transit.page`, `cycling.page` |
 | `crates/cityloom_map_model/src/map/model/tools.rs`    | Model   |     4 | `map.network-checks`           |
-| `tests/e2e/tests/street.spec.ts`                      | UI tier |     3 | `street.transit`               |
-| `tests/e2e/tests/junction.spec.ts`                    | UI tier |     4 | `junction.transit`             |
+| `tests/e2e/tests/street.spec.ts`                      | UI tier |     5 | `street.transit`               |
+| `tests/e2e/tests/junction.spec.ts`                    | UI tier |     6 | `junction.transit`             |
 
 The category pages also added browser tests to the `network`, `a11y`, `language` and `footer` specs: the rail, the
 pages' checks, their accessibility in both themes, and their room on a phone.

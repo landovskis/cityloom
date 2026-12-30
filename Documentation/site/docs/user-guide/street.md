@@ -45,3 +45,10 @@ for people on foot and on bikes) along the street, with refusals that say why an
 limit (lower for a chicane), bus and bike lanes (a chicane cannot cross one; a modal filter cannot cross a bus lane and
 needs a sidewalk or a bike lane beside it), transit stops and junctions; the 2.5D draws tables with their ramps,
 chicanes as blocks reaching into the roadway and a modal filter as one block across the motor lanes.
+
+## Transit
+
+Where CityLoom knows the buses of the area, the street level of the Details panel has a Transit section: the routes of
+each direction with their buses per hour in each period, the scheduled time to travel the street, and the timetable's
+stops, each said to be on your street or not, with an Add stop button for one that is missing. Without a timetable, the
+routes OpenStreetMap maps are listed with no frequency.

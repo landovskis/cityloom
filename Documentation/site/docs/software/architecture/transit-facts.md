@@ -12,7 +12,7 @@ schedules come from and how they are loaded is under [Transit feeds](./data-mode
 that keeps the facts under [Transit facts](./data-model-server.md#transit-facts). Paths below are relative to `crates/`.
 
 The map page shows the routes and frequencies of the streets ([How the map shows them](#how-the-map-shows-them)). The
-street and junction pages show those of one street or junction, with the travel times and the stops
+street and junction pages show those of one street or junction, and the street page also the travel times and the stops
 ([How the editors show them](#how-the-editors-show-them)).
 
 ```mermaid
@@ -111,7 +111,9 @@ The map, street and junction pages ask once their roads are ready (`cityloom_edi
 For an area with no date they ask for every tile within 500 m of the area's box, the tiles' own margin: a road belongs to the tile holding its
 midpoint, which for a road entering the area may be past a tile seam. The transit slice
 (`cityloom_transit/src/transit/`) cuts the answer to the area plus 100 m, keeps it in the browser under
-`cityloom-transit:<area key>` and shows the kept facts first on the next visit.
+`cityloom-transit:<area key>` and shows the kept facts first on the next visit. It keeps the `FACTS_VERSION` of its
+build with them, and offers their stamp as held only when that is its own: a tab still on an older build drops the
+fields it does not know.
 
 The page's roads are not the worker's: a street may be cut at the area's edge or merged. `join` (`model.rs`) gives a
 road the stored street that shares an OpenStreetMap way with it, lies within 5 m of its midpoint and runs along it, the
@@ -155,13 +157,16 @@ The facts are handed over late, and the layer appears when they come. It is the 
 
 Neither the street slice nor the junction slice uses the transit slice: each declares a port, `StreetTransitSource` and
 `JunctionTransitSource`, that `cityloom_editor/src/lib.rs` implements over the page's `TransitVm`. Nothing is drawn
-until facts are held. Both pages name the agency and the day each feed was fetched. A route that only OpenStreetMap
+until facts are held. Both pages name the agency and the day each feed was fetched; the street page also names them on
+each travel time where a direction has more than one, and on each stop where there is more than one feed. A route that only OpenStreetMap
 knows has no frequency and no travel time.
 
 - **The street page**, at the Street level of the details, lists the routes of each direction with their buses per hour
-  in the six periods, the scheduled time to travel the street, and the timetable's stops. A stop of the timetable is
+  in the six periods, the scheduled time to travel the street, and the timetable's stops. Each direction is named for the
+  end it heads for, with the point of the compass where both ends read the same, and for the street's two ends where it
+  is a loop. A stop of the timetable is
   **On your street** when the street has one spanning its position or within 20 m (`STREET_STOP_M`) on the side traffic
-  keeps to in its direction (either side where the street's motor lanes there all go one way), **Not on your street**
+  keeps to in its direction (either side where the street's motor lanes there all go one way, with no driving or bus lane both ways), **Not on your street**
   otherwise, or **Beyond this street** when it falls past an end. **Add stop** puts one of the standards profile's
   minimum length there, named as the timetable names it, as one step that Undo takes back. It is not offered on a
   read-only page.
@@ -170,7 +175,8 @@ knows has no frequency and no travel time.
   whatever the design changes.
 - **Signal priority** on a street starts at the timetable's buses per hour, arriving by it on a weekday morning, held to
   60; with no figure it starts at 12. The stored rate does not change when facts arrive later. Where it differs from the
-  timetable's figure, the page says so, and a button takes the figure.
+  timetable's figure, the page says so, and a button takes the figure. The figure is worked out from the facts of the
+  street, so it can differ from the sum of the turns listed as arriving by it: a bus that ends at the junction counts.
 
 ## Known limits
 

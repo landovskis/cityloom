@@ -39,8 +39,8 @@ Ils ne figurent dans aucun nombre de cette page ni dans la matrice de couverture
 | ----------------------------------------------------- | --------------------- | ----: | ------------------------------ |
 | `crates/cityloom_editor/src/across/category_pages.rs` | Modèle                |     9 | `transit.page`, `cycling.page` |
 | `crates/cityloom_map_model/src/map/model/tools.rs`    | Modèle                |     4 | `map.network-checks`           |
-| `tests/e2e/tests/street.spec.ts`                      | Niveau de l’interface |     3 | `street.transit`               |
-| `tests/e2e/tests/junction.spec.ts`                    | Niveau de l’interface |     4 | `junction.transit`             |
+| `tests/e2e/tests/street.spec.ts`                      | Niveau de l’interface |     5 | `street.transit`               |
+| `tests/e2e/tests/junction.spec.ts`                    | Niveau de l’interface |     6 | `junction.transit`             |
 
 Les pages de catégorie ont aussi ajouté des tests de navigateur aux spécifications `network`, `a11y`, `language` et
 `footer` : le rail, les vérifications de chaque page, leur accessibilité dans les deux thèmes et leur place sur un

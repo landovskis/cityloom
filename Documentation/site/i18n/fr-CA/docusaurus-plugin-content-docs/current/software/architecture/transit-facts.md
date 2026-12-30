@@ -16,7 +16,7 @@ Les chemins ci-dessous partent de `crates/`.
 
 La page de la carte montre les lignes d’autobus et les fréquences des rues
 ([Comment la carte les montre](#comment-la-carte-les-montre)). Les pages de rue et de jonction montrent celles d’une
-seule rue ou jonction, avec les temps de parcours et les arrêts
+seule rue ou jonction, et la page de rue aussi les temps de parcours et les arrêts
 ([Comment les éditeurs les montrent](#comment-les-éditeurs-les-montrent)).
 
 ```mermaid
@@ -129,7 +129,9 @@ route appartient à la tuile qui contient son milieu, qui, pour une route entran
 la limite d’une tuile. La
 tranche du transport en commun (`cityloom_transit/src/transit/`) découpe la réponse à la zone du lieu élargie de 100 m,
 la conserve dans le navigateur sous `cityloom-transit:<area key>` et, à la visite suivante, affiche d’abord ce qui est
-conservé.
+conservé. Elle
+conserve avec eux la `FACTS_VERSION` de sa version, et ne déclare détenir leur empreinte (`have`) que si c’est la
+sienne : un onglet resté sur une version antérieure laisse tomber les champs qu’il ne connaît pas.
 
 Les routes de la page ne sont pas celles du travailleur : une rue peut être coupée au bord de la zone ou fusionnée.
 `join` (`model.rs`) attribue à une route la rue enregistrée qui partage avec elle une voie OpenStreetMap, passe à 5 m au
@@ -181,13 +183,16 @@ apparaît à leur arrivée. Elle est la même sur les trois pages de carte, Rues
 Ni la tranche de la rue ni celle de la jonction n’utilisent la tranche du transport en commun : chacune déclare un port,
 `StreetTransitSource` et `JunctionTransitSource`, que `cityloom_editor/src/lib.rs` réalise à partir du `TransitVm` de la
 page. Rien n’est dessiné tant qu’il n’y a pas de renseignements. Les deux pages nomment la société de transport et le
-jour où chaque flux a été récupéré. Un trajet que seul OpenStreetMap connaît n’a ni fréquence ni temps de parcours.
+jour où chaque flux a été récupéré; la page de rue les indique aussi à chaque temps de parcours quand un sens en a plus
+d’un, et à chaque arrêt quand il y a plus d’un flux. Un trajet que seul OpenStreetMap connaît n’a ni fréquence ni temps de parcours.
 
 - **La page de rue**, au niveau de la rue dans les détails, énumère les lignes de chaque sens avec leur nombre
-  d’autobus par heure dans les six périodes, le temps de parcours prévu à l’horaire et les arrêts de l’horaire. Un arrêt
+  d’autobus par heure dans les six périodes, le temps de parcours prévu à l’horaire et les arrêts de l’horaire. Chaque
+  sens est désigné par l’extrémité vers laquelle il va, avec le point cardinal quand les deux extrémités se lisent de la
+  même façon, et par les deux extrémités de la rue quand elle forme une boucle. Un arrêt
   de l’horaire est **Sur votre rue** quand la rue en a un qui couvre sa position ou à 20 m ou moins (`STREET_STOP_M`),
-  du côté où circule le trafic dans son sens (de l’un ou l’autre côté là où les voies motorisées de la rue vont toutes
-  dans le même sens), sinon **Absent de votre rue**, ou **Au-delà de cette rue** s’il tombe après une extrémité.
+  du côté où se fait la circulation dans son sens (de l’un ou l’autre côté là où les voies motorisées de la rue vont
+  toutes dans le même sens, sans voie de circulation ni voie d’autobus à double sens), sinon **Absent de votre rue**, ou **Au-delà de cette rue** s’il tombe après une extrémité.
   **Ajouter l’arrêt** en place un de la longueur minimale du profil de normes, nommé comme dans l’horaire, en une seule
   étape qu’Annuler défait. Ce bouton n’est pas offert sur une page en lecture seule.
 - **La page de jonction** énumère les passages des lignes dans la jonction, selon la rue par laquelle elles arrivent :
@@ -195,7 +200,9 @@ jour où chaque flux a été récupéré. Un trajet que seul OpenStreetMap conna
   telles qu’elles circulent aujourd’hui, quoi que change l’aménagement.
 - **La priorité aux feux** d’une rue part du nombre d’autobus par heure que l’horaire fait arriver par elle un matin de
   semaine, limité à 60; sans chiffre, elle part de 12. Le nombre enregistré ne change pas quand des renseignements
-  arrivent plus tard. Quand il diffère du chiffre de l’horaire, la page le dit, et un bouton reprend ce chiffre.
+  arrivent plus tard. Quand il diffère du chiffre de l’horaire, la page le dit, et un bouton reprend ce chiffre. Ce chiffre est tiré des
+  renseignements de la rue : il peut donc différer de la somme des virages énumérés comme arrivant par elle, puisqu’un
+  autobus dont le trajet se termine à la jonction compte.
 
 ## Limites connues
 
