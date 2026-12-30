@@ -6,6 +6,7 @@ cityloom_library(
     deps = [
         "//crates/cityloom_plugin:lib",
         "//crates/editor/plugins/page:lib",
+        "//crates/editor/plugins/map:lib",
     ],
 )
 

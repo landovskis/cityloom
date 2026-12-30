@@ -31,7 +31,7 @@ use crate::shared::i18n::I18n;
 use crate::shared::said::Said;
 use crate::shell::ShellPorts;
 use cityloom_page_plugin::PagePlugin;
-use cityloom_plugin::{Category, Page, Plugin, PluginKind, Words};
+use cityloom_plugin::{Category, Plugin, PluginKind, Words};
 
 /// The junction editor, as the composition root lists it.
 pub struct JunctionPlugin;
@@ -50,10 +50,6 @@ impl Plugin for JunctionPlugin {
 
     fn words(&self) -> Words {
         RESOURCES
-    }
-
-    fn page(&self) -> Option<Page> {
-        Some(Page { file: "intersection.html", map: None })
     }
 }
 

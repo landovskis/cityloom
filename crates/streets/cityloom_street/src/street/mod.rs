@@ -31,7 +31,7 @@ use wasm_bindgen::prelude::*;
 use crate::shared::locked::locked;
 use crate::shell::ShellPorts;
 use cityloom_page_plugin::PagePlugin;
-use cityloom_plugin::{Category, Page, Plugin, PluginKind, Words};
+use cityloom_plugin::{Category, Plugin, PluginKind, Words};
 
 /// The street editor, as the composition root lists it.
 pub struct StreetPlugin;
@@ -50,10 +50,6 @@ impl Plugin for StreetPlugin {
 
     fn words(&self) -> Words {
         RESOURCES
-    }
-
-    fn page(&self) -> Option<Page> {
-        Some(Page { file: "street.html", map: None })
     }
 }
 

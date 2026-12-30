@@ -13,8 +13,9 @@ pub use on_place::PlaceOnCity;
 pub use store::TRANSIT_KEY;
 pub use vm::TransitVm;
 
+use cityloom_map_plugin::{MapPlugin, MapTools};
 use cityloom_page_plugin::PagePlugin;
-use cityloom_plugin::{Category, MapTools, Page, Plugin, PluginKind, Words};
+use cityloom_plugin::{Category, Plugin, PluginKind, Words};
 
 /// What the slice says, in both languages.
 pub const RESOURCES: Words = Words { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
@@ -37,17 +38,16 @@ impl Plugin for TransitPlugin {
     fn words(&self) -> Words {
         RESOURCES
     }
-
-    fn page(&self) -> Option<Page> {
-        Some(Page {
-            file: "transit.html",
-            map: Some(MapTools { goals: &["buses"], checks: &["transit", "routes", "route-stops"], title: "transit-page-title" }),
-        })
-    }
 }
 
 impl PagePlugin for TransitPlugin {
     fn file(&self) -> &'static str {
         "transit.html"
+    }
+}
+
+impl MapPlugin for TransitPlugin {
+    fn tools(&self) -> MapTools {
+        MapTools { goals: &["buses"], checks: &["transit", "routes", "route-stops"], title: "transit-page-title" }
     }
 }

@@ -31,6 +31,7 @@ pub use cityloom_standards::standards;
 pub use cityloom_street::street;
 pub use cityloom_sync::sync;
 
+use cityloom_map_plugin::MapPlugin;
 use cityloom_plugin::{Category, Plugin, PluginKind, PluginRegistry};
 use shared::{atlas, json, symbols};
 use wasm_bindgen::prelude::*;
@@ -355,7 +356,7 @@ pub fn mount_map(canvas: shared::platform::MapCanvas) -> Option<MapPage> {
     // One instance for the page: the shell switches it and the map's words follow.
     let i18n = i18n_browser(&ports);
     let shell = shell_ports(i18n.clone());
-    let (category, tools, rail) = map_page(&ports.page.path(), &plugins());
+    let (category, tools, rail) = map_page(&ports.page.path(), MAPS);
     // Before the map is drawn, so that it measures the rail, and before the shell binds, which rewrites its links. The
     // map a press carries from is there by the time there is a press.
     let drawn: std::rc::Rc<std::cell::OnceCell<shell::Leaving>> = std::rc::Rc::default();
@@ -391,25 +392,27 @@ fn mount_rail(items: Vec<shell::RailItem>, current: Category, i18n: std::rc::Rc<
 
 /// What the map page at `path` shows, and the rail on it: a map plugin's file shows what that plugin takes, and any
 /// other the map's own, which is what no plugin takes.
-pub(crate) fn map_page(path: &str, plugins: &PluginRegistry) -> (Category, map::model::tools::Tools, Vec<shell::RailItem>) {
+pub(crate) fn map_page(path: &str, maps: &[&dyn MapPlugin]) -> (Category, map::model::tools::Tools, Vec<shell::RailItem>) {
     use map::model::tools::Tools;
     let rail = [Category::Streets, Category::Transit, Category::Cycling]
         .map(|category| {
-            let own = plugins.iter().filter(|p| p.kind() == PluginKind::Travel(category)).filter_map(|p| p.page()).find(|page| page.map.is_some());
-            shell::RailItem { category, file: own.map_or("map.html", |page| page.file) }
+            let own = maps.iter().find(|p| p.kind() == PluginKind::Travel(category));
+            shell::RailItem { category, file: own.map_or("map.html", |p| p.file()) }
         })
         .to_vec();
     let file = path.split(['?', '#']).next().and_then(|path| path.rsplit('/').next()).unwrap_or_default();
-    let own = plugins.iter().find(|p| p.page().is_some_and(|page| page.file == file)).and_then(|p| match (p.kind(), p.page()?.map) {
-        (PluginKind::Travel(category), Some(map)) => Some((category, map)),
-        _ => None,
-    });
-    if let Some((category, map)) = own {
+    let travel = || {
+        maps.iter().filter_map(|p| match p.kind() {
+            PluginKind::Travel(category) => Some((category, p)),
+            _ => None,
+        })
+    };
+    if let Some((category, plugin)) = travel().find(|(_, p)| p.file() == file) {
+        let map = plugin.tools();
         return (category, Tools::only(map.goals, map.checks, map.title), rail);
     }
-    let taken = || plugins.iter().filter(|p| matches!(p.kind(), PluginKind::Travel(_))).filter_map(|p| p.page()?.map);
-    let goals: Vec<&str> = taken().flat_map(|map| map.goals).copied().collect();
-    let checks: Vec<&str> = taken().flat_map(|map| map.checks).copied().collect();
+    let goals: Vec<&str> = travel().flat_map(|(_, p)| p.tools().goals).copied().collect();
+    let checks: Vec<&str> = travel().flat_map(|(_, p)| p.tools().checks).copied().collect();
     (Category::Streets, Tools::without(&goals, &checks), rail)
 }
 
@@ -1169,6 +1172,9 @@ const PLUGINS: &[&dyn Plugin] = &[
 pub(crate) const PAGES: &[&dyn cityloom_page_plugin::PagePlugin] =
     &[&street::PLUGIN, &junction::PLUGIN, &transit::PLUGIN, &cycling::PLUGIN, &presentation_screen::PLUGIN];
 
+/// The map plugins among `PLUGINS`, which the map pages take their tools and rail from.
+const MAPS: &[&dyn MapPlugin] = &[&transit::PLUGIN, &cycling::PLUGIN];
+
 /// The registry of `PLUGINS`.
 fn plugins() -> PluginRegistry<'static> {
     PluginRegistry::new(PLUGINS)
@@ -1215,7 +1221,6 @@ pub(crate) struct StandIn {
     pub id: &'static str,
     pub kind: PluginKind,
     pub words: shared::i18n::Resources,
-    pub page: Option<cityloom_plugin::Page>,
 }
 
 #[cfg(test)]
@@ -1231,9 +1236,40 @@ impl Plugin for StandIn {
     fn words(&self) -> shared::i18n::Resources {
         self.words
     }
+}
 
-    fn page(&self) -> Option<cityloom_plugin::Page> {
-        self.page
+/// A map plugin a test makes up.
+#[cfg(test)]
+#[derive(Clone, Copy)]
+pub(crate) struct StandInMap {
+    pub id: &'static str,
+    pub kind: PluginKind,
+    pub file: &'static str,
+    pub tools: cityloom_map_plugin::MapTools,
+}
+
+#[cfg(test)]
+impl Plugin for StandInMap {
+    fn id(&self) -> &'static str {
+        self.id
+    }
+
+    fn kind(&self) -> PluginKind {
+        self.kind
+    }
+}
+
+#[cfg(test)]
+impl cityloom_page_plugin::PagePlugin for StandInMap {
+    fn file(&self) -> &'static str {
+        self.file
+    }
+}
+
+#[cfg(test)]
+impl cityloom_map_plugin::MapPlugin for StandInMap {
+    fn tools(&self) -> cityloom_map_plugin::MapTools {
+        self.tools
     }
 }
 
@@ -1264,15 +1300,13 @@ mod across;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cityloom_plugin::{MapTools, Page};
     use shared::i18n::Locale;
     use shared::ports::test_ports_with_page;
 
     #[test]
     fn a_plugin_of_another_category_is_heard_with_no_change_to_the_core() {
         let words = shared::i18n::Resources { en: "stand-in-hello = Hello\n", fr: "stand-in-hello = Bonjour\n" };
-        let page = Some(Page { file: "stand-in.html", map: None });
-        let stand_in = StandIn { id: "stand-in", kind: PluginKind::Travel(Category::Transit), words, page };
+        let stand_in = StandIn { id: "stand-in", kind: PluginKind::Travel(Category::Transit), words };
         let mut plugins = plugins();
         plugins.register(&stand_in);
         let said = |locale| i18n_with(locale, &plugins).tr_now("stand-in-hello", &shared::i18n::Args::new());
@@ -1309,29 +1343,6 @@ mod tests {
                 ("presentation_screen", PluginKind::Extension("presentation")),
                 ("standard_qc_mtq", PluginKind::Standard),
                 ("standard_qc_mtl", PluginKind::Standard)
-            ]
-        );
-    }
-
-    #[test]
-    fn each_plugin_declares_its_page() {
-        let held: Vec<_> = plugins().iter().map(|p| (p.id(), p.page().map(|page| page.file), p.page().and_then(|page| page.map))).collect();
-        let transit = MapTools { goals: &["buses"], checks: &["transit", "routes", "route-stops"], title: "transit-page-title" };
-        let cycling = MapTools { goals: &[], checks: &["cycling"], title: "cycling-page-title" };
-        assert_eq!(
-            held,
-            [
-                ("street", Some("street.html"), None),
-                ("junction", Some("intersection.html"), None),
-                ("transit", Some("transit.html"), Some(transit)),
-                ("cycling", Some("cycling.html"), Some(cycling)),
-                ("reporting", None, None),
-                ("presentation", None, None),
-                ("presentation_street", None, None),
-                ("presentation_junction", None, None),
-                ("presentation_screen", Some("present.html"), None),
-                ("standard_qc_mtq", None, None),
-                ("standard_qc_mtl", None, None),
             ]
         );
     }

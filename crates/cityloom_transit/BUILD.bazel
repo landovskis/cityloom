@@ -17,6 +17,7 @@ cityloom_library(
         "//crates/cityloom_shared:lib",
         "//crates/cityloom_plugin:lib",
         "//crates/editor/plugins/page:lib",
+        "//crates/editor/plugins/map:lib",
     ],
 )
 
@@ -34,6 +35,7 @@ cityloom_library_variant(
         "//crates/cityloom_shared:testing",
         "//crates/cityloom_plugin:lib",
         "//crates/editor/plugins/page:lib",
+        "//crates/editor/plugins/map:lib",
     ],
 )
 

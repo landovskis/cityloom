@@ -761,6 +761,7 @@
         "crates/cityloom_i18n/src/parity.rs",
         "crates/cityloom_plugin/src/lib.rs",
         "crates/editor/plugins/page/src/lib.rs",
+        "crates/editor/plugins/map/src/lib.rs",
         "crates/cityloom_shared_model/src/shared/said.rs",
         "crates/cityloom_shell/src/shell/i18n/*.ftl"
       ],

@@ -69,24 +69,6 @@ impl Words {
     pub const NONE: Words = Words { en: "", fr: "" };
 }
 
-/// The goals and network checks a map page takes, by their ids.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct MapTools {
-    pub goals: &'static [&'static str],
-    pub checks: &'static [&'static str],
-    /// The message of the page's window title.
-    pub title: &'static str,
-}
-
-/// A page a plugin provides.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Page {
-    /// Its file in web/.
-    pub file: &'static str,
-    /// `Some` for a map page, which is its category's rail item.
-    pub map: Option<MapTools>,
-}
-
 /// A feature of the editor that the core does not know by name.
 pub trait Plugin {
     /// Its name in `PLUGINS` of `bazel/slices.bzl`.
@@ -97,11 +79,6 @@ pub trait Plugin {
     /// What it says, in both languages.
     fn words(&self) -> Words {
         Words::NONE
-    }
-
-    /// The page it provides, if it has one.
-    fn page(&self) -> Option<Page> {
-        None
     }
 }
 
@@ -167,8 +144,8 @@ mod tests {
     }
 
     #[test]
-    fn a_plugin_says_nothing_and_has_no_page_unless_it_says_so() {
-        assert_eq!((Plain("plain").words().en, Plain("plain").words().fr, Plain("plain").page()), ("", "", None));
+    fn a_plugin_says_nothing_unless_it_says_so() {
+        assert_eq!((Plain("plain").words().en, Plain("plain").words().fr), ("", ""));
     }
 
     #[test]
