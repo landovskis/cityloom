@@ -125,8 +125,26 @@ fn facts(line: [(f64, f64); 2]) -> UnitFacts {
         junctions: vec![JunctionFacts {
             node: 2,
             routes: vec![
-                Passage { source: 0, route: "r24".into(), from_ways: vec![1], to_ways: vec![2], turn: TurnKind::Straight },
-                Passage { source: 0, route: "r80".into(), from_ways: vec![2], to_ways: vec![3], turn: TurnKind::Right },
+                Passage {
+                    source: 0,
+                    route: "r24".into(),
+                    from_ways: vec![1],
+                    to_ways: vec![2],
+                    turn: TurnKind::Straight,
+                    from_forward: false,
+                    to_forward: false,
+                    departures: Vec::new(),
+                },
+                Passage {
+                    source: 0,
+                    route: "r80".into(),
+                    from_ways: vec![2],
+                    to_ways: vec![3],
+                    turn: TurnKind::Right,
+                    from_forward: false,
+                    to_forward: false,
+                    departures: Vec::new(),
+                },
             ],
             osm: vec![],
         }],

@@ -288,6 +288,9 @@ pub struct NoFacts;
 
 #[async_trait::async_trait]
 impl FactsRepo for NoFacts {
+    async fn has_older(&self, _: u32) -> Result<bool, RepoError> {
+        Err(RepoError::Unavailable)
+    }
     async fn facts(&self, _: &str, _: &str) -> Result<Option<KeptFacts>, RepoError> {
         Err(RepoError::Unavailable)
     }

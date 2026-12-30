@@ -7,6 +7,7 @@ use cityloom_streetsmodel::{Frame, Network, NodeId, RoadId};
 use leptos::prelude::*;
 use serde::Deserialize;
 
+use cityloom_transitmodel::FACTS_VERSION;
 use cityloom_transitmodel::UnitFacts;
 
 use crate::city::store::CityStore;
@@ -77,7 +78,7 @@ impl Reply {
             available: Option<bool>,
         }
         match serde_json::from_slice(body).ok()? {
-            Body { stamp: Some(stamp), facts: Some(facts), .. } => Some(Reply::Facts(Kept { stamp, facts })),
+            Body { stamp: Some(stamp), facts: Some(facts), .. } => Some(Reply::Facts(Kept { stamp, facts, version: FACTS_VERSION })),
             Body { unchanged: Some(true), .. } => Some(Reply::Unchanged),
             Body { available: Some(false), .. } => Some(Reply::Unavailable),
             _ => None,
@@ -108,7 +109,9 @@ impl Inner {
             // the city whose tiles the area's roads are read from (`shared::area::tiles_of`)
             None => serde_json::json!({ "area": metro_of(&self.area).unwrap_or_else(default_metro).id, "tiles": self.tiles }),
         };
-        if let Some(have) = self.core.read(|model| model.kept.as_ref().map(|kept| kept.stamp.clone())) {
+        // only what this format kept whole is offered as held
+        let whole = |model: &Model| model.kept.as_ref().filter(|kept| kept.version == FACTS_VERSION).map(|kept| kept.stamp.clone());
+        if let Some(have) = self.core.read(whole) {
             body["have"] = have.into();
         }
         Some(body.to_string())
@@ -126,11 +129,11 @@ impl Inner {
         };
         self.taken.set(ask);
         match reply {
-            Reply::Facts(Kept { stamp, facts }) => {
+            Reply::Facts(Kept { stamp, facts, version }) => {
                 // the answer is of whole tiles: only the area's part is held, in the page and in storage
                 let within = Bounds::around(self.area.lat, self.area.lon, HALF_M + MARGIN_M);
                 let facts = self.core.read(|model| cut(facts, &within, &model.network));
-                let kept = Kept { stamp, facts };
+                let kept = Kept { stamp, facts, version };
                 self.store.keep(&kept);
                 self.core.edit(|model| (model.kept, model.confirmed) = (Some(kept), true));
             }

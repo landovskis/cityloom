@@ -15,6 +15,14 @@ use crate::shared::ports::Storage;
 pub(super) struct Kept {
     pub stamp: String,
     pub facts: UnitFacts,
+    /// The `FACTS_VERSION` of the build that kept them: an older one drops the fields it does not know, so what it
+    /// kept is not the server's facts of that stamp. 1 for those kept before it was said.
+    #[serde(default = "first_version")]
+    pub version: u32,
+}
+
+fn first_version() -> u32 {
+    1
 }
 
 pub(super) struct TransitStore {

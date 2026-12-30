@@ -16,6 +16,7 @@ pub mod plan;
 pub mod row;
 pub mod text;
 pub mod transform;
+pub mod transit;
 pub mod watch;
 
 use std::cell::{Cell, RefCell};
@@ -88,6 +89,9 @@ pub struct StreetVm {
     areas: Rc<dyn StreetAreas>,
     /// What is known of the buses of the street, for its claims (`vm::claims`).
     transit: Rc<dyn PlaceTransit>,
+    /// What the timetable says of the street, once the page has it (`set_transit`), and the count that says it came.
+    timetable: RefCell<Option<Rc<dyn transit::StreetTransitSource>>>,
+    timetable_set: ArcRwSignal<u32>,
     /// The kind picked for the free stretch (side, start) chosen on a stops row; another stretch starts from the kind
     /// that fits there.
     stop_pick: ArcRwSignal<Option<(Side, i32, StopKind)>>,
@@ -194,6 +198,8 @@ impl StreetVm {
                 home,
                 areas,
                 transit,
+                timetable: RefCell::new(None),
+                timetable_set: ArcRwSignal::new(0),
                 stop_pick: ArcRwSignal::new(None),
                 calming_pick: ArcRwSignal::new(CalmingKind::Table),
                 calming_first_pick: ArcRwSignal::new(Side::Right),

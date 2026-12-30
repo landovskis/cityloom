@@ -1,12 +1,16 @@
+import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
 import {
   addFromMenu,
+  EDITOR_TRANSIT_ANSWER,
+  expectFirstFiguresInView,
   expect,
   live,
   mapReady,
   menuItem,
   OPEN_ENDS_TILE,
+  openPlaceAt,
   openStreet,
   makeStretches,
   pickRunAt,
@@ -19,6 +23,7 @@ import {
   test,
   tileFrom,
   transform,
+  TRANSIT_PLACES,
   installClock,
 } from "./fixtures";
 
@@ -1072,4 +1077,58 @@ test("a street cut at both ends says a stretch of it cannot be picked", async ({
     "Both ends of this street are cut by the edge of the map, so it can only be changed along its whole length.",
   );
   await expect(planBoundaries(page)).toHaveCount(0);
+});
+
+test.describe("the street's transit (CLM-143)", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/api/transit", (route) => route.fulfill({ json: EDITOR_TRANSIT_ANSWER }));
+    await openPlaceAt(page, "street", TRANSIT_PLACES.street);
+    await expect(page.locator("#drawing")).toBeVisible();
+  });
+
+  test("lists the route and its travel time, and adds the timetable's stop, which Undo takes back", async ({
+    page,
+  }) => {
+    const transit = page.locator("#street-transit-slot");
+    await expect(transit.getByRole("heading", { name: "Transit", exact: true })).toBeVisible();
+    const route = transit.getByRole("table", { name: /^Buses per hour toward / }).getByRole("row", { name: /^24 / });
+    await expect(route.getByRole("cell").first()).toHaveText("20.0");
+    await expect(transit.getByRole("table", { name: "Scheduled time to travel this street" })).toContainText("45 s");
+    await expect(transit).toContainText("Test Transit, data fetched on");
+
+    const stop = transit.getByRole("listitem").filter({ hasText: "Saint-Laurent / Test" });
+    const add = stop.getByRole("button", { name: /^Add stop ?, Saint-Laurent \/ Test$/ });
+    await expect(stop).toContainText("Not on your street");
+    await add.click();
+    // the new stop is chosen, so the panel is at its level
+    await expect(page.locator("#panel-path-current")).toBeFocused();
+    await expect(page.locator("#stop-name")).toHaveValue("Saint-Laurent / Test");
+    await showStreetLevel(page);
+    await expect(stop).toContainText("On your street");
+    await expect(add).toHaveCount(0);
+
+    await page.locator("#undo").click();
+    await expect(stop).toContainText("Not on your street");
+    await expect(add).toBeVisible();
+    await expect(page.locator("#undo")).toBeDisabled();
+  });
+
+  for (const width of [1440, 375]) {
+    test(`shows the weekday morning figures without scrolling the tables, ${width} px wide`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await expectFirstFiguresInView(page.locator(".transit-facts .data-table"));
+    });
+  }
+
+  for (const scheme of ["light", "dark"] as const) {
+    test(`its transit section has no axe violations in ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await expect(page.locator("#street-transit-slot .transit-facts")).toBeVisible();
+      const found = await new AxeBuilder({ page })
+        .include("#street-transit-slot")
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+        .analyze();
+      expect(found.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+    });
+  }
 });

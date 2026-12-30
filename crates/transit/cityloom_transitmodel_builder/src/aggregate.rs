@@ -109,6 +109,16 @@ fn cover<'a>(coverings: &mut Coverings<'a>, ground: &Ground, pattern: &'a Servic
     }
 }
 
+/// Adds a pattern's departures to a sum, by season and period; a season the sum does not have yet starts at zero.
+fn add_departures(sum: &mut Vec<[u32; 6]>, departures: &[[u32; 6]]) {
+    sum.resize(sum.len().max(departures.len()), [0; Period::ALL.len()]);
+    for (sum, departures) in sum.iter_mut().zip(departures) {
+        for (sum, &departures) in sum.iter_mut().zip(departures) {
+            *sum = sum.saturating_add(departures);
+        }
+    }
+}
+
 /// The departures that pass the busiest point of a street, by season and period: those of the patterns that run there.
 /// Each period has its own busiest point.
 fn passing(coverings: &[Covering<'_>], seasons: usize) -> Vec<[u32; 6]> {
@@ -117,11 +127,7 @@ fn passing(coverings: &[Covering<'_>], seasons: usize) -> Vec<[u32; 6]> {
     for &(point, _) in coverings.iter().flat_map(|c| &c.parts) {
         let mut here = vec![[0_u32; Period::ALL.len()]; seasons];
         for covering in coverings.iter().filter(|c| c.parts.iter().any(|&(from, to)| (from..=to).contains(&point))) {
-            for (sum, departures) in here.iter_mut().zip(covering.departures) {
-                for (sum, &departures) in sum.iter_mut().zip(departures) {
-                    *sum = sum.saturating_add(departures);
-                }
-            }
+            add_departures(&mut here, covering.departures);
         }
         for (most, here) in most.iter_mut().zip(here) {
             for (most, here) in most.iter_mut().zip(here) {
@@ -132,15 +138,17 @@ fn passing(coverings: &[Covering<'_>], seasons: usize) -> Vec<[u32; 6]> {
     most
 }
 
-/// A passage in the order it is listed: source, route, the ways from and to, and the turn.
-type PassageKey = (u32, String, Vec<i64>, Vec<i64>, TurnKind);
+/// A passage in the order it is listed: source, route, the ways from and to, the turn, and whether it runs forward
+/// along the road it comes from and along the one it goes to.
+type PassageKey = (u32, String, Vec<i64>, Vec<i64>, TurnKind, bool, bool);
 
 /// What the schedules have said so far of what the unit owns.
 #[derive(Default)]
 struct Found {
     streets: BTreeMap<RoadId, Street>,
     /// By the junction's OpenStreetMap node, which more than one junction of the network may stand for.
-    junctions: BTreeMap<i64, BTreeSet<PassageKey>>,
+    /// The departures of each passage, by season.
+    junctions: BTreeMap<i64, BTreeMap<PassageKey, Vec<[u32; 6]>>>,
 }
 
 impl Found {
@@ -157,7 +165,7 @@ impl Found {
                     continue;
                 }
                 cover(&mut coverings, ground, pattern, &matches);
-                said |= self.add_passages(ground, source, route, &matches);
+                said |= self.add_passages(ground, source, route, pattern, &matches);
                 said |= self.add_stops(ground, source, route, &network.stops, &matches);
                 for (road, forward, season, samples) in travel::of_pattern(ground, network, pattern, &matches) {
                     self.streets.entry(road).or_default().travel.entry((source, forward, season)).or_default().add(samples);
@@ -186,9 +194,10 @@ impl Found {
         !coverings.is_empty()
     }
 
-    /// Notes each junction a pattern comes through from one street to the next.
-    fn add_passages(&mut self, ground: &Ground, source: u32, route: &Route, matches: &[PatternMatch]) -> bool {
-        let mut said = false;
+    /// Notes each junction a pattern comes through from one street to the next, and adds its departures to each such
+    /// passage once, however often it passes.
+    fn add_passages(&mut self, ground: &Ground, source: u32, route: &Route, pattern: &ServicePattern, matches: &[PatternMatch]) -> bool {
+        let mut passed: BTreeSet<(i64, PassageKey)> = BTreeSet::new();
         for steps in matches.iter().flat_map(|m| m.steps.windows(2)) {
             let Some((node, turn)) = steps[1].entered else { continue };
             let Some(node) = ground.junction(node) else { continue };
@@ -198,8 +207,12 @@ impl Found {
                 Turn::Right => TurnKind::Right,
                 Turn::UTurn => TurnKind::UTurn,
             };
-            self.junctions.entry(node).or_default().insert((source, route.id.clone(), ground.ways(steps[0].road), ground.ways(steps[1].road), turn));
-            said = true;
+            let [from, to] = [&steps[0], &steps[1]];
+            passed.insert((node, (source, route.id.clone(), ground.ways(from.road), ground.ways(to.road), turn, from.forward, to.forward)));
+        }
+        let said = !passed.is_empty();
+        for (node, key) in passed {
+            add_departures(self.junctions.entry(node).or_default().entry(key).or_default(), &pattern.departures);
         }
         said
     }
@@ -269,7 +282,16 @@ impl Found {
                     .remove(&node)
                     .unwrap_or_default()
                     .into_iter()
-                    .map(|(source, route, from_ways, to_ways, turn)| Passage { source, route, from_ways, to_ways, turn })
+                    .map(|((source, route, from_ways, to_ways, turn, from_forward, to_forward), departures)| Passage {
+                        source,
+                        route,
+                        from_ways,
+                        to_ways,
+                        turn,
+                        from_forward,
+                        to_forward,
+                        departures,
+                    })
                     .collect();
                 let osm = if routes.is_empty() { osm_passages(ground.bus_routes, &ids) } else { Vec::new() };
                 (!routes.is_empty() || !osm.is_empty()).then_some(JunctionFacts { node, routes, osm })

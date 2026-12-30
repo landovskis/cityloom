@@ -178,6 +178,7 @@ mod tests {
             turn: None,
             from: from.map(RoadId),
             to: None,
+            buses_per_hour: None,
             source: source.map(feed),
         }
     }

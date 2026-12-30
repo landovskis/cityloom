@@ -9,6 +9,8 @@ use crate::accounts::RepoError;
 pub struct KeptFacts {
     /// Changes when the facts do.
     pub stamp: String,
+    /// The `FACTS_VERSION` the facts were computed by.
+    pub version: u32,
     /// Gzipped `UnitFacts` JSON.
     pub facts: Vec<u8>,
 }
@@ -40,6 +42,9 @@ pub trait FactsRepo: Send + Sync {
 
     /// Removes the facts of the unit, if it has any.
     async fn remove_facts(&self, area: &str, tile: &str) -> Result<(), RepoError>;
+
+    /// Whether any unit's facts were computed by a version before `version`.
+    async fn has_older(&self, version: u32) -> Result<bool, RepoError>;
 
     /// The kept areas, or only those that have no facts, in order of position and date.
     async fn areas(&self, only_without_facts: bool) -> Result<Vec<AreaUnit>, RepoError>;

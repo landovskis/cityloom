@@ -51,3 +51,10 @@ cyclables (une chicane ne peut pas en traverser; un filtre modal ne peut pas tra
 un trottoir ou une piste cyclable à côté), des arrêts et des jonctions; le 2,5D dessine les plateaux avec leurs rampes,
 les chicanes comme des blocs qui avancent dans la chaussée et un filtre modal comme un seul bloc en travers des voies
 motorisées.
+
+## Le transport en commun
+
+Quand CityLoom connaît les autobus du secteur, le niveau de la rue du panneau Détails a une section Transport en commun :
+les lignes de chaque sens avec leurs autobus par heure à chaque période, la durée prévue du trajet sur la rue et les
+arrêts de l’horaire, chacun indiqué comme présent sur votre rue ou non, avec un bouton Ajouter l’arrêt pour celui qui
+manque. Sans horaire, les lignes cartographiées dans OpenStreetMap sont énumérées sans fréquence.

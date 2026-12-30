@@ -14,7 +14,8 @@ use cityloom_streetsmodel::{
     Control, Direction, Edge, Frame, Junction, Lane, LaneKind, Network, NetworkTile, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone,
 };
 use cityloom_transitmodel::{
-    Agency, BusRoutes, Period, Route, SampledDates, Season, ServiceDay, ServicePattern, Stop, TransitNetwork, TransitTile, Trip, UnitFacts, Weekly,
+    Agency, BusRoutes, FACTS_VERSION, Period, Route, SampledDates, Season, ServiceDay, ServicePattern, Stop, TransitNetwork, TransitTile, Trip, UnitFacts,
+    Weekly,
 };
 use cityloom_transitmodel_builder::TransitError;
 use cityloom_transitmodel_builder::aggregate::Schedule;
@@ -185,10 +186,12 @@ impl TileSite for Site {
 /// Facts by area and tile, and the kept areas with their tiles.
 #[derive(Default)]
 struct Memory {
-    facts: Mutex<BTreeMap<(String, String), (String, Vec<u8>)>>,
+    facts: Mutex<BTreeMap<(String, String), (String, u32, Vec<u8>)>>,
     areas: Mutex<BTreeMap<(i32, i32, Date), Vec<u8>>>,
     /// The latitudes of the areas whose tile the database fails to read.
     broken: Mutex<Vec<i32>>,
+    /// Whether the database fails to say if any facts are old.
+    versions_unreadable: AtomicBool,
 }
 
 impl Memory {
@@ -197,7 +200,11 @@ impl Memory {
     }
 
     fn kept(&self, area: &str, tile: &str) -> Option<KeptFacts> {
-        self.facts.lock().unwrap().get(&(area.into(), tile.into())).map(|(stamp, facts)| KeptFacts { stamp: stamp.clone(), facts: facts.clone() })
+        self.facts.lock().unwrap().get(&(area.into(), tile.into())).map(|(stamp, version, facts)| KeptFacts {
+            stamp: stamp.clone(),
+            version: *version,
+            facts: facts.clone(),
+        })
     }
 
     fn units(&self) -> usize {
@@ -214,12 +221,18 @@ impl FactsRepo for Memory {
         Ok(self.kept(area, tile).map(|kept| kept.stamp))
     }
     async fn keep_facts(&self, area: &str, tile: &str, kept: &KeptFacts, _: OffsetDateTime) -> Result<(), RepoError> {
-        self.facts.lock().unwrap().insert((area.into(), tile.into()), (kept.stamp.clone(), kept.facts.clone()));
+        self.facts.lock().unwrap().insert((area.into(), tile.into()), (kept.stamp.clone(), kept.version, kept.facts.clone()));
         Ok(())
     }
     async fn remove_facts(&self, area: &str, tile: &str) -> Result<(), RepoError> {
         self.facts.lock().unwrap().remove(&(area.into(), tile.into()));
         Ok(())
+    }
+    async fn has_older(&self, version: u32) -> Result<bool, RepoError> {
+        if self.versions_unreadable.load(Ordering::SeqCst) {
+            return Err(RepoError::Unavailable);
+        }
+        Ok(self.facts.lock().unwrap().values().any(|(_, kept, _)| *kept < version))
     }
     async fn areas(&self, only_without_facts: bool) -> Result<Vec<AreaUnit>, RepoError> {
         let facts = self.facts.lock().unwrap();
@@ -280,7 +293,7 @@ async fn a_tile_no_feed_reaches_is_not_stored() {
     // Tile 9_9's core is far from the street, so it owns none of it.
     let site = Site::with(&[(INDEX, index(&[("9_9", &sum(&tile_bytes()))])), ("data/metro-quebec/9_9.json", tile_bytes())]);
     let repo = Memory::default();
-    let old = KeptFacts { stamp: "old".into(), facts: gzip(b"{}") };
+    let old = KeptFacts { stamp: "old".into(), version: FACTS_VERSION, facts: gzip(b"{}") };
     repo.keep_facts("quebec", "9_9", &old, NOW).await.unwrap();
     assert_eq!(compute_tiles(&site, &repo, &schedules("v1"), NOW).await, report(0, 0, 1, 0));
     assert!(repo.kept("quebec", "9_9").is_none(), "the facts it had are removed");
@@ -533,7 +546,7 @@ impl ScheduleSource for Unreadable {
 async fn schedules_that_cannot_be_read_change_no_facts() {
     let repo = Arc::new(Memory::default());
     repo.add_area(455_000, gzip(&tile_bytes()));
-    let old = KeptFacts { stamp: "old".into(), facts: gzip(b"{}") };
+    let old = KeptFacts { stamp: "old".into(), version: FACTS_VERSION, facts: gzip(b"{}") };
     repo.keep_facts("quebec", "0_0", &old, NOW).await.unwrap();
     FactsJob::new(repo.clone(), Some(Arc::new(Site::quebec())), Arc::new(Unreadable)).after_refresh(NOW).await;
     assert_eq!(repo.units(), 1);
@@ -630,7 +643,7 @@ async fn a_unit_that_panics_does_not_stop_the_others() {
 async fn a_tile_that_is_not_the_one_the_index_names_is_not_kept() {
     let site = Site::with(&[(INDEX, index(&[("0_0", &sum(b"the newer tile"))])), (TILE, tile_bytes())]);
     let repo = Memory::default();
-    let old = KeptFacts { stamp: "old".into(), facts: gzip(b"{}") };
+    let old = KeptFacts { stamp: "old".into(), version: FACTS_VERSION, facts: gzip(b"{}") };
     repo.keep_facts("quebec", "0_0", &old, NOW).await.unwrap();
     assert_eq!(compute_tiles(&site, &repo, &schedules("v1"), NOW).await, report(0, 0, 0, 1));
     assert_eq!(repo.kept("quebec", "0_0").unwrap().stamp, "old");
@@ -640,7 +653,7 @@ async fn a_tile_that_is_not_the_one_the_index_names_is_not_kept() {
 async fn with_no_schedule_loaded_the_tiles_are_left_alone() {
     let repo = Arc::new(Memory::default());
     repo.add_area(455_000, gzip(&tile_bytes()));
-    let old = KeptFacts { stamp: "old".into(), facts: gzip(b"{}") };
+    let old = KeptFacts { stamp: "old".into(), version: FACTS_VERSION, facts: gzip(b"{}") };
     repo.keep_facts("quebec", "0_0", &old, NOW).await.unwrap();
     let site = Arc::new(Site::quebec());
     let none = Arc::new(Loads { count: AtomicUsize::new(0), schedules: Vec::new() });
@@ -648,4 +661,110 @@ async fn with_no_schedule_loaded_the_tiles_are_left_alone() {
     assert_eq!(repo.kept("quebec", "0_0").unwrap().stamp, "old");
     assert!(site.asked.lock().unwrap().is_empty());
     assert_eq!(repo.units(), 2, "the area is computed");
+}
+
+/// Facts of the format before this one, of the area at 455_000 and of Quebec's tile.
+async fn old_facts() -> Arc<Memory> {
+    let repo = Arc::new(Memory::default());
+    repo.add_area(455_000, gzip(&tile_bytes()));
+    let old = KeptFacts { stamp: "old".into(), version: FACTS_VERSION - 1, facts: gzip(b"{}") };
+    repo.keep_facts(&area_key(455_000, -735_900), "2026-12-01", &old, NOW).await.unwrap();
+    repo.keep_facts("quebec", "0_0", &old, NOW).await.unwrap();
+    repo
+}
+
+/// The stamp and version of the facts of `old_facts`, the area's then the tile's.
+fn stamps(repo: &Memory) -> [(String, u32); 2] {
+    [(area_key(455_000, -735_900), "2026-12-01"), ("quebec".into(), "0_0")].map(|(area, tile)| {
+        let kept = repo.kept(&area, tile).expect("kept");
+        (kept.stamp, kept.version)
+    })
+}
+
+/// The job of a worker with no Transitland key, which has no refresh, ready, over `repo` and Quebec's site.
+fn started(repo: &Arc<Memory>, source: Vec<Schedule>) -> (Arc<FactsJob>, Arc<Site>, Arc<Loads>, tokio::task::JoinHandle<()>) {
+    let site = Arc::new(Site::quebec());
+    let loads = Arc::new(Loads { count: AtomicUsize::new(0), schedules: source });
+    let job = Arc::new(FactsJob::new(repo.clone(), Some(site.clone()), loads.clone()));
+    let handle = spawn_new_areas(job.clone(), Arc::new(FixedClock::new(NOW)), Arc::new(AtomicBool::new(true)));
+    (job, site, loads, handle)
+}
+
+#[tokio::test(start_paused = true)]
+async fn old_facts_are_all_computed_again_at_start_up() {
+    let repo = old_facts().await;
+    let (job, _, loads, handle) = started(&repo, vec![schedule("v1")]);
+    wait_until(|| loads.count() == 1).await;
+    // the run holds the job's turn until it is done
+    drop(job.turns().lock_owned().await);
+    for (stamp, version) in stamps(&repo) {
+        assert_ne!(stamp, "old");
+        assert_eq!(version, FACTS_VERSION);
+    }
+    an_hour(&job).await;
+    assert_eq!(loads.count(), 1, "once");
+    handle.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn current_facts_are_left_alone_at_start_up() {
+    let repo = Arc::new(Memory::default());
+    let current = KeptFacts { stamp: "old".into(), version: FACTS_VERSION, facts: gzip(b"{}") };
+    repo.keep_facts("quebec", "0_0", &current, NOW).await.unwrap();
+    let (job, site, loads, handle) = started(&repo, vec![schedule("v1")]);
+    an_hour(&job).await;
+    assert_eq!(loads.count(), 0);
+    assert!(site.asked.lock().unwrap().is_empty());
+    assert_eq!(repo.kept("quebec", "0_0").unwrap().stamp, "old");
+    handle.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn with_no_schedule_old_facts_are_left_alone() {
+    let repo = old_facts().await;
+    let (job, site, loads, handle) = started(&repo, Vec::new());
+    wait_until(|| loads.count() == 1).await;
+    an_hour(&job).await;
+    assert_eq!(stamps(&repo), [("old".to_string(), FACTS_VERSION - 1), ("old".to_string(), FACTS_VERSION - 1)]);
+    assert!(site.asked.lock().unwrap().is_empty());
+    handle.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn facts_whose_versions_cannot_be_read_do_not_stop_the_hourly_runs() {
+    let repo = old_facts().await;
+    repo.versions_unreadable.store(true, Ordering::SeqCst);
+    repo.add_area(455_001, gzip(&tile_bytes()));
+    let (_, site, loads, handle) = started(&repo, vec![schedule("v1")]);
+    wait_until(|| repo.units() == 3).await;
+    assert_eq!(loads.count(), 1, "for the new area alone");
+    assert!(site.asked.lock().unwrap().is_empty());
+    assert_eq!(stamps(&repo), [("old".to_string(), FACTS_VERSION - 1), ("old".to_string(), FACTS_VERSION - 1)]);
+    handle.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn schedules_unreadable_at_start_up_leave_old_facts_alone() {
+    let repo = old_facts().await;
+    let job = Arc::new(FactsJob::new(repo.clone(), None, Arc::new(Unreadable)));
+    let handle = spawn_new_areas(job.clone(), Arc::new(FixedClock::new(NOW)), Arc::new(AtomicBool::new(true)));
+    an_hour(&job).await;
+    assert_eq!(stamps(&repo), [("old".to_string(), FACTS_VERSION - 1), ("old".to_string(), FACTS_VERSION - 1)]);
+    assert!(!handle.is_finished());
+    handle.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn old_facts_wait_for_the_database_to_be_ready() {
+    let (repo, loads) = (old_facts().await, Arc::new(Loads::default()));
+    let job = Arc::new(FactsJob::new(repo.clone(), None, loads.clone()));
+    let ready = Arc::new(AtomicBool::new(false));
+    let handle = spawn_new_areas(job.clone(), Arc::new(FixedClock::new(NOW)), ready.clone());
+    an_hour(&job).await;
+    assert_eq!(loads.count(), 0);
+    ready.store(true, Ordering::Release);
+    // the clock is paused: the job's next look at `ready` needs time to pass
+    tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+    wait_until(|| loads.count() == 1).await;
+    handle.abort();
 }

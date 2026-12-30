@@ -11,6 +11,7 @@ cityloom_library(
     crates = _CRATES,
     deps = [
         "//crates/streets/cityloom_streetsmodel:lib",
+        "//crates/transit/cityloom_transitmodel:lib",
         "//crates/reporting/cityloom_report:lib",
         "//crates/cityloom_shared_model:lib",
         "//crates/standards/cityloom_standards_model:lib",
@@ -24,6 +25,7 @@ cityloom_library_variant(
     crates = _CRATES,
     deps = [
         "//crates/streets/cityloom_streetsmodel:server",
+        "//crates/transit/cityloom_transitmodel:server",
         "//crates/reporting/cityloom_report:server",
         "//crates/cityloom_shared_model:server",
         "//crates/standards/cityloom_standards_model:server",
@@ -39,6 +41,7 @@ cityloom_library_variant(
     crates = _CRATES,
     deps = [
         "//crates/streets/cityloom_streetsmodel:lib",
+        "//crates/transit/cityloom_transitmodel:lib",
         "//crates/reporting/cityloom_report:lib",
         "//crates/cityloom_shared_model:testing",
         "//crates/standards/cityloom_standards_model:testing",

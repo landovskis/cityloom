@@ -26,6 +26,7 @@ use crate::junction::model::{
 };
 use crate::junction::model::{preemption, preemption::Outcome as EmergencyOutcome};
 use crate::junction::view::signal_folds::{SignalFold, set_line, shown, warnings, warnings_line};
+use crate::junction::view::transit_view::bus_routes;
 use crate::junction::view::turns::turn_glyph;
 use crate::junction::vm::JunctionVm;
 use crate::junction::vm::watch::Watch;
@@ -639,6 +640,7 @@ fn junction_panel(w: Watch) -> AnyView {
         {dropped}
         {wide_section(w, "i-h-streets", "jn-insp-streets", view! { <ul class="jn-goes">{streets}</ul> })}
         {signal_summary(w)}
+        {bus_routes(w, None)}
         <p class="insp-empty jn-tip">{words(w, "jn-insp-empty")}</p>
     }
     .into_any()
@@ -2684,6 +2686,41 @@ fn priority_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
                 )
             })
         };
+        let timetable = Memo::new(move |_| {
+            let rate = street(uid).and_then(|s| s.priority)?.buses;
+            let (figure, held) = w.timetable_buses(uid)?;
+            Some((figure, held, figure == rate))
+        });
+        let timetable_note = {
+            let (field_id, read_only) = (format!("transit-rate-{uid}"), w.read_only());
+            move || {
+                let (figure, held, same) = timetable.get()?;
+                let note_id = format!("transit-timetable-{uid}");
+                let described_by = note_id.clone();
+                let key = match (held, same) {
+                    (false, true) => "jn-transit-timetable-same",
+                    (false, false) => "jn-transit-timetable-differs",
+                    (true, true) => "jn-transit-timetable-held-same",
+                    (true, false) => "jn-transit-timetable-held-differs",
+                };
+                let args = move || Args::new().num("count", i64::from(figure)).num("max", i64::from(transit::MAX_BUSES_PER_HOUR));
+                let button = (!same && !read_only).then(|| {
+                    let field = field_id.clone();
+                    view! {
+                        <button type="button" class="btn btn--outline" id=format!("transit-use-timetable-{uid}") aria-describedby=described_by
+                            on:click=move |_| {
+                                // The button goes once the figures agree: the field takes the focus it had.
+                                if w.use_timetable_buses(uid) {
+                                    focus_after_swap(field.clone());
+                                }
+                            }>
+                            {words(w, "jn-transit-timetable-use")}
+                        </button>
+                    }
+                });
+                Some(view! { <p class="insp-range" id=note_id>{move || tr(w, key, args())}</p> {button} })
+            }
+        };
         let (group, head) = (format!("transit-mode-{uid}"), format!("transit-mode-h-{uid}"));
         let draw = {
             let group = group.clone();
@@ -2715,6 +2752,7 @@ fn priority_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
                     />
                     <p class="insp-range" id=status_id>{status}</p>
                     {rate}
+                    {timetable_note}
                     {effect}
                 </div>
             </li>
@@ -3198,6 +3236,7 @@ fn arm_panel(w: Watch, uid: u32, crossing_only: bool) -> AnyView {
         {crossing_entry(w, uid)}
         {move || (!walk.get()).then(|| view! { {signal_section(w, uid)} })}
         {bike_box_section(w, uid)}
+        {bus_routes(w, Some(uid))}
         {move || (!walk.get()).then(|| fold(w, "jn-fold-transit", "i-h-transit", "jn-insp-transit", move || transit_set(w, uid), String::new, transit_section(w, uid)))}
         {fold(
             w,

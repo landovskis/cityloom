@@ -15,8 +15,9 @@ renseignements sous
 Les chemins ci-dessous partent de `crates/`.
 
 La page de la carte montre les lignes d’autobus et les fréquences des rues
-([Comment la carte les montre](#comment-la-carte-les-montre)). Les temps de parcours, les arrêts et ce qu’on sait des
-jonctions parviennent au modèle de vue de la page, `TransitVm`, et aucune vue ne les dessine encore.
+([Comment la carte les montre](#comment-la-carte-les-montre)). Les pages de rue et de jonction montrent celles d’une
+seule rue ou jonction, et la page de rue aussi les temps de parcours et les arrêts
+([Comment les éditeurs les montrent](#comment-les-éditeurs-les-montrent)).
 
 ```mermaid
 flowchart LR
@@ -68,7 +69,8 @@ d’autobus d’OpenStreetMap et tous les horaires chargés.
 - **Arrêts.** Chaque arrêt est placé sur la rue à laquelle il est apparié, avec le sens et les lignes qui le
   desservent.
 - **Jonctions.** Chaque ligne qui passe par une jonction donne les voies d’où elle vient et où elle va, et indique si
-  elle va tout droit, tourne à gauche, tourne à droite ou fait demi-tour. Le virage est
+  elle va tout droit, tourne à gauche, tourne à droite ou fait demi-tour, avec les départs de ses variantes pour chaque
+  saison et chaque période. Le virage est
   lu sur le tracé des deux rues elles-mêmes, sur les 10 m de chacune les plus près de la jonction, et non à partir de la
   position de la jonction, qui peut être à côté d’elles. Une rue dont le tracé fait moins de 5 m, un reste du recul
   depuis ses jonctions, ne donne aucune direction par elle-même. Quand ses deux jonctions sont à 15 m ou moins, un même
@@ -85,9 +87,12 @@ l’unité n’y figure pas.
 
 ## Quand ils sont calculés et comment ils sont conservés
 
-- Après chaque actualisation hebdomadaire des flux, toutes les tuiles, puis tous les lieux conservés. Cette
-  actualisation n’a lieu qu’avec une `TRANSITLAND_API_KEY`, et aucune n’a lieu au démarrage : après un déploiement, les
-  tuiles reçoivent leurs renseignements le lundi suivant.
+- Après chaque actualisation hebdomadaire des flux, le lundi, toutes les tuiles, puis tous les lieux conservés. Cette
+  actualisation n’a lieu qu’avec une `TRANSITLAND_API_KEY`, et aucune n’a lieu au démarrage : après un déploiement, une
+  tuile sans renseignements attend la prochaine, à moins que le passage ci-dessous n’ait lieu.
+- Au démarrage du travailleur, si des renseignements conservés sont d’une `FACTS_VERSION` antérieure et qu’un horaire
+  est chargé, toutes les tuiles, puis tous les lieux conservés, avec ou sans la clé. Si aucun horaire n’est chargé, ils
+  restent tels quels.
 - Toutes les heures, les lieux conservés qui n’en ont pas, avec ou sans la clé.
 
 Le travailleur lit les tuiles sur le site à l’adresse `SITE_URL`, qui doit être définie pour le travailleur. Sans elle,
@@ -117,20 +122,24 @@ dans le corps de la requête et n’est jamais journalisée.
 
 ## Comment la page les rattache
 
-La page de la carte fait sa demande une fois ses routes prêtes (`editor/cityloom_editor/src/lib.rs`, `transit_notice`). Pour
-une zone sans date, elle demande toutes les tuiles situées à 500 m ou moins de la zone, soit la marge des tuiles : une
+Les pages de la carte, de rue et de jonction font leur demande une fois leurs routes prêtes
+(`editor/cityloom_editor/src/lib.rs`, `transit_facts`). Pour
+une zone sans date, elles demandent toutes les tuiles situées à 500 m ou moins de la zone, soit la marge des tuiles : une
 route appartient à la tuile qui contient son milieu, qui, pour une route entrant dans la zone, peut se trouver au-delà de
 la limite d’une tuile. La
 tranche du transport en commun (`cityloom_transit/src/transit/`) découpe la réponse à la zone du lieu élargie de 100 m,
 la conserve dans le navigateur sous `cityloom-transit:<area key>` et, à la visite suivante, affiche d’abord ce qui est
-conservé.
+conservé. Elle
+conserve avec eux la `FACTS_VERSION` de sa version, et ne déclare détenir leur empreinte (`have`) que si c’est la
+sienne : un onglet resté sur une version antérieure laisse tomber les champs qu’il ne connaît pas.
 
 Les routes de la page ne sont pas celles du travailleur : une rue peut être coupée au bord de la zone ou fusionnée.
 `join` (`model.rs`) attribue à une route la rue enregistrée qui partage avec elle une voie OpenStreetMap, passe à 5 m au
 plus de son milieu et la longe, la plus proche s’il y en a plusieurs. Elle inverse les sens quand la route va dans
 l’autre direction, attribue chaque arrêt à une seule des routes qui ont pris sa rue, et trouve les routes par lesquelles
 une ligne entre dans une jonction et en sort. De chaque source, elle montre une seule saison : celle qui comprend la
-date du jour, sinon la prochaine, sinon la dernière.
+date du jour, sinon la prochaine, sinon la dernière. Un passage dans une jonction n’a un nombre d’autobus par heure que
+si les deux routes qu’il emprunte ont une rue enregistrée, car rien d’autre ne dit dans quel sens il les parcourt.
 
 La carte indique **Aucun horaire n’est disponible** quand les renseignements n’ont aucun flux parmi leurs sources, ou
 quand rien n’est conservé et que le serveur n’a pas de renseignements ou n’a pas répondu.
@@ -168,6 +177,32 @@ apparaît à leur arrivée. Elle est la même sur les trois pages de carte, Rues
   soit la somme qui fixe sa tranche, ou **Aucun autobus pendant cette plage horaire**. Aucun total n’est donné si aucune
   ligne n’a d’horaire, ni si celles qui en ont un ne font passer aucun autobus et que la fréquence d’une autre est
   inconnue. Le total donné ne compte pas les lignes dont la fréquence est inconnue.
+
+## Comment les éditeurs les montrent
+
+Ni la tranche de la rue ni celle de la jonction n’utilisent la tranche du transport en commun : chacune déclare un port,
+`StreetTransitSource` et `JunctionTransitSource`, que `editor/cityloom_editor/src/lib.rs` réalise à partir du `TransitVm` de la
+page. Rien n’est dessiné tant qu’il n’y a pas de renseignements. Les deux pages nomment la société de transport et le
+jour où chaque flux a été récupéré; la page de rue les indique aussi à chaque temps de parcours quand un sens en a plus
+d’un, et à chaque arrêt quand il y a plus d’un flux. Un trajet que seul OpenStreetMap connaît n’a ni fréquence ni temps de parcours.
+
+- **La page de rue**, au niveau de la rue dans les détails, énumère les lignes de chaque sens avec leur nombre
+  d’autobus par heure dans les six périodes, le temps de parcours prévu à l’horaire et les arrêts de l’horaire. Chaque
+  sens est désigné par l’extrémité vers laquelle il va, avec le point cardinal quand les deux extrémités se lisent de la
+  même façon, et par les deux extrémités de la rue quand elle forme une boucle. Un arrêt
+  de l’horaire est **Sur votre rue** quand la rue en a un qui couvre sa position ou à 20 m ou moins (`STREET_STOP_M`),
+  du côté où se fait la circulation dans son sens (de l’un ou l’autre côté là où les voies motorisées de la rue vont
+  toutes dans le même sens, sans voie de circulation ni voie d’autobus à double sens), sinon **Absent de votre rue**, ou **Au-delà de cette rue** s’il tombe après une extrémité.
+  **Ajouter l’arrêt** en place un de la longueur minimale du profil de normes, nommé comme dans l’horaire, en une seule
+  étape qu’Annuler défait. Ce bouton n’est pas offert sur une page en lecture seule.
+- **La page de jonction** énumère les passages des lignes dans la jonction, selon la rue par laquelle elles arrivent :
+  ligne, virage, rue de sortie et autobus par heure. Le niveau d’une rue énumère les siens. La liste montre les lignes
+  telles qu’elles circulent aujourd’hui, quoi que change l’aménagement.
+- **La priorité aux feux** d’une rue part du nombre d’autobus par heure que l’horaire fait arriver par elle un matin de
+  semaine, limité à 60; sans chiffre, elle part de 12. Le nombre enregistré ne change pas quand des renseignements
+  arrivent plus tard. Quand il diffère du chiffre de l’horaire, la page le dit, et un bouton reprend ce chiffre. Ce chiffre est tiré des
+  renseignements de la rue : il peut donc différer de la somme des virages énumérés comme arrivant par elle, puisqu’un
+  autobus dont le trajet se termine à la jonction compte.
 
 ## Limites connues
 

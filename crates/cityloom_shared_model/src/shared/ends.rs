@@ -13,4 +13,7 @@ pub struct EndView {
     /// The end named in full, as the place calls itself: what a reader matches against the place's own title.
     pub title: Said,
     pub junction: bool,
+    /// The point of the compass one heading to this end travels ("south-east"), for where both ends read the same;
+    /// none on a loop, whose ends are one place.
+    pub heading: Option<Said>,
 }

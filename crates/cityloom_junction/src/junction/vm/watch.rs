@@ -5,6 +5,7 @@ use std::rc::Rc;
 use leptos::prelude::*;
 
 use crate::junction::model::read_model::{ArmView, JView};
+use crate::junction::model::transit_facts::TransitList;
 use crate::junction::model::{Junction, Target};
 use crate::junction::vm::JunctionVm;
 use crate::junction::vm::keys::{Action, Step};
@@ -57,6 +58,11 @@ impl Watch {
 
     pub fn passes(&self) -> crate::shared::check_fold::PassFold {
         self.vm.with_value(|v| v.passes().clone())
+    }
+
+    /// The buses through the junction, or those arriving by the arm `only` (`JunctionVm::transit_list`). Watched.
+    pub fn transit_list(&self, only: Option<u32>) -> Option<TransitList> {
+        self.vm.with_value(|v| v.transit_list(only))
     }
 
     /// The view, drawing again when the junction is edited.
@@ -159,6 +165,16 @@ impl Watch {
     /// Sets the buses an hour of street `uid`, given priority, as the person does. Whether it was done.
     pub fn set_buses(&self, uid: u32, rate: i32) -> bool {
         self.vm.with_value(|v| v.set_buses(uid, rate))
+    }
+
+    /// The timetable's buses an hour towards the junction by arm `uid`, and whether it was held to the bound. Watched.
+    pub fn timetable_buses(&self, uid: u32) -> Option<(u32, bool)> {
+        self.vm.with_value(|v| v.timetable_buses(uid))
+    }
+
+    /// Takes the timetable's figure as the buses an hour of street `uid`, as the person does. Whether it was done.
+    pub fn use_timetable_buses(&self, uid: u32) -> bool {
+        self.vm.with_value(|v| v.use_timetable_buses(uid))
     }
 
     /// Turns street `uid`'s pre-emption on or off, as the person does. Whether it was done.

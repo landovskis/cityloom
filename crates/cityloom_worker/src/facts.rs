@@ -1,5 +1,6 @@
 //! The transit facts of each unit: a tile of the metro areas of `CITIES`, computed after each weekly refresh of the
-//! feeds, and a kept area, computed then and by an hourly catch-up. What the facts say is
+//! feeds, and a kept area, computed then and by an hourly catch-up. A start with facts of an older `FACTS_VERSION`
+//! computes every unit too. What the facts say is
 //! `cityloom_transitmodel_builder`'s `aggregate.rs`.
 //!
 //! A kept area's position is never logged, nor the key its facts are kept under, which holds it.
@@ -172,7 +173,7 @@ async fn compute_tile(
         repo.remove_facts(city, name).await.map_err(|_| Failure::Database)?;
         return Ok(Outcome::Empty);
     }
-    repo.keep_facts(city, name, &KeptFacts { stamp, facts }, now).await.map_err(|_| Failure::Database)?;
+    repo.keep_facts(city, name, &KeptFacts { stamp, version: FACTS_VERSION, facts }, now).await.map_err(|_| Failure::Database)?;
     Ok(Outcome::Made)
 }
 
@@ -230,7 +231,7 @@ async fn compute_area(
         return Ok(Some(Outcome::Unchanged));
     }
     let (facts, empty) = facts_of(bytes, true, None, schedules.clone()).await?;
-    repo.keep_facts(&area, &tile, &KeptFacts { stamp, facts }, now).await.map_err(|_| Failure::Database)?;
+    repo.keep_facts(&area, &tile, &KeptFacts { stamp, version: FACTS_VERSION, facts }, now).await.map_err(|_| Failure::Database)?;
     Ok(Some(if empty { Outcome::Empty } else { Outcome::Made }))
 }
 
@@ -318,6 +319,37 @@ impl FactsJob {
         self.unreadable.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Computes every tile and every area with `schedules`. The caller holds the turn.
+    async fn all_units(&self, schedules: &Arc<[Schedule]>, now: OffsetDateTime) {
+        match &self.site {
+            // a database that is new or restored has none until a refresh loads one: what the tiles have is better
+            Some(_) if schedules.is_empty() => tracing::warn!("no schedule is loaded: the transit facts of the metro tiles are left as they are"),
+            Some(site) => log("tiles", compute_tiles(site.as_ref(), self.repo.as_ref(), schedules, now).await),
+            None => tracing::warn!("SITE_URL is not set or is not an address: the transit facts of the metro tiles are not computed"),
+        }
+        let Some(areas) = list(self.repo.as_ref(), false).await else { return };
+        let (report, lasting) = compute_each(self.repo.as_ref(), schedules, &areas, now).await;
+        *self.unreadable() = lasting;
+        log("areas", report);
+    }
+
+    /// Computes every unit again when an older `FACTS_VERSION` made the facts of some, without waiting for a refresh,
+    /// which needs a Transitland key. With no schedule loaded they are left as they are: there is nothing better to
+    /// make them from.
+    async fn old_facts(&self, now: OffsetDateTime) {
+        let _running = self.running.lock().await;
+        match self.repo.has_older(FACTS_VERSION).await {
+            Ok(true) => {}
+            Ok(false) => return,
+            Err(e) => return tracing::warn!(%e, "the versions of the transit facts could not be read"),
+        }
+        let Some(schedules) = self.load().await else { return };
+        if schedules.is_empty() {
+            return tracing::warn!("no schedule is loaded: transit facts of an older format are left as they are");
+        }
+        self.all_units(&schedules, now).await;
+    }
+
     /// Computes the areas that have no facts, loading the schedules only when there is one to try.
     async fn new_areas(&self, now: OffsetDateTime) {
         let _running = self.running.lock().await;
@@ -343,16 +375,7 @@ impl AfterRefresh for FactsJob {
     async fn after_refresh(&self, now: OffsetDateTime) {
         let _running = self.running.lock().await;
         let Some(schedules) = self.load().await else { return };
-        match &self.site {
-            // a database that is new or restored has none until a refresh loads one: what the tiles have is better
-            Some(_) if schedules.is_empty() => tracing::warn!("no schedule is loaded: the transit facts of the metro tiles are left as they are"),
-            Some(site) => log("tiles", compute_tiles(site.as_ref(), self.repo.as_ref(), &schedules, now).await),
-            None => tracing::warn!("SITE_URL is not set or is not an address: the transit facts of the metro tiles are not computed"),
-        }
-        let Some(areas) = list(self.repo.as_ref(), false).await else { return };
-        let (report, lasting) = compute_each(self.repo.as_ref(), &schedules, &areas, now).await;
-        *self.unreadable() = lasting;
-        log("areas", report);
+        self.all_units(&schedules, now).await;
     }
 
     fn turns(&self) -> Arc<Mutex<()>> {
@@ -360,12 +383,14 @@ impl AfterRefresh for FactsJob {
     }
 }
 
-/// Once the database is ready (`ready`) and then hourly, computes the areas that have no facts yet.
+/// Once the database is ready (`ready`), computes again any facts of an older format (and then every unit); then at
+/// once and hourly, computes the areas that have no facts yet.
 pub fn spawn_new_areas(job: Arc<FactsJob>, clock: Arc<dyn Clock>, ready: Arc<AtomicBool>) -> JoinHandle<()> {
     tokio::spawn(async move {
         while !ready.load(Ordering::Acquire) {
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
+        job.old_facts(clock.now()).await;
         let mut every_hour = tokio::time::interval(Duration::from_secs(3600));
         every_hour.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {

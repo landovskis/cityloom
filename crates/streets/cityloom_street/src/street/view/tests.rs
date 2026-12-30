@@ -145,12 +145,13 @@ fn street_html<V: IntoView + 'static>(f: impl FnOnce() -> V) -> String {
 fn street_ends() -> Vec<EndView> {
     use crate::shared::said::{Arg, Said};
     vec![
-        EndView { name: Said::new("city-the-edge-of-the-map"), title: Said::new("city-the-edge-of-the-map"), junction: false, uid: 0 },
+        EndView { name: Said::new("city-the-edge-of-the-map"), title: Said::new("city-the-edge-of-the-map"), junction: false, uid: 0, heading: None },
         EndView {
             name: Said::new("city-junction-number").with("n", Arg::Num(4)),
             title: Said::new("city-junction-number").with("n", Arg::Num(4)),
             junction: true,
             uid: 2,
+            heading: None,
         },
     ]
 }
@@ -3183,5 +3184,279 @@ fn only_a_page_that_can_be_edited_offers_start_over_for_a_source_not_kept() {
         let (s, uid) = saved_before_street(locale, true);
         let h = osm_html(&s, uid);
         assert!(h.contains(note) && !h.contains(start_over), "{h}");
+    }
+}
+
+// ---- the timetable's section (CLM-143) ------------------------------------------------------------------------
+
+mod transit {
+    use std::cell::RefCell;
+
+    use super::*;
+    use crate::shared::ports::{Storage, test_ports};
+    use crate::shared::scoped::ScopedStorage;
+    use crate::street::model::{Street, TransitRoute, TransitStreet, TransitTravel, ZoneEnd, ZoneFrame};
+    use crate::street::view::transit_view::StreetTransit;
+    use crate::street::vm::transit::fake::{FakeTimetable, stop};
+
+    const LANGUAGES: [Locale; 2] = [Locale::En, Locale::FrCa];
+
+    fn vm(locale: Locale, length_mm: i32, read_only: bool) -> Rc<StreetVm> {
+        let street = Street::sample(0, crate::shared::catalogue::Side::Right);
+        let (mut ports, _, _) = test_ports();
+        if read_only {
+            let root = ports.storage.clone();
+            ports.storage = Rc::new(ScopedStorage::new(root, "p1").only_to_read()) as Rc<dyn Storage>;
+        }
+        let editor = Editor::from_street(&street, &street, 0).with_frame(Some(ZoneFrame { length_mm, from_end: ZoneEnd::First }));
+        StreetVm::new(ports, crate::shared::testing::i18n_for(locale), editor, None, Rc::new(NoAreas))
+    }
+
+    fn route(reference: &str, agency: &str, fetched: Option<&str>, buses: Option<[f64; 6]>) -> TransitRoute {
+        TransitRoute {
+            id: reference.into(),
+            reference: reference.into(),
+            name: "Masson".into(),
+            agency: agency.into(),
+            fetched: fetched.map(String::from),
+            forward: true,
+            backward: false,
+            buses_per_hour: buses.map(|b| (b, b)),
+        }
+    }
+
+    fn facts(timetable: bool, street: TransitStreet) -> Rc<FakeTimetable> {
+        Rc::new(FakeTimetable { timetable: Some(timetable), street: RefCell::new(Some(street)) })
+    }
+
+    fn only(routes: Vec<TransitRoute>) -> TransitStreet {
+        TransitStreet { routes, travel: Vec::new(), stops: Vec::new() }
+    }
+
+    fn shown(s: &Rc<StreetVm>) -> String {
+        street_html(|| view! { <StreetTransit vm=s.clone() ends=Some(street_ends())/> })
+    }
+
+    #[test]
+    fn no_section_before_facts() {
+        for locale in LANGUAGES {
+            let s = vm(locale, 60_000, false);
+            assert!(!shown(&s).contains("st-transit"), "{}", shown(&s));
+            s.set_transit(Rc::new(FakeTimetable::default()));
+            assert!(!shown(&s).contains("st-transit"), "{}", shown(&s));
+        }
+    }
+
+    #[test]
+    fn openstreetmap_routes_say_frequency_unknown() {
+        for (locale, unknown, none) in [
+            (Locale::En, "Frequency unknown", "No timetable is available for this area."),
+            (Locale::FrCa, "Fréquence inconnue", "Aucun horaire n’est disponible pour ce secteur."),
+        ] {
+            let s = vm(locale, 60_000, false);
+            // a figure OpenStreetMap could not have given is not shown either
+            s.set_transit(facts(false, only(vec![route("47", "Société de transport", None, Some([7.0; 6]))])));
+            let h = shown(&s);
+            assert!(h.contains(unknown) && h.contains(none), "{h}");
+            assert!(h.contains(">47 Masson<") && h.contains("Société de transport"), "{h}");
+            assert!(!h.contains("7.0") && !h.contains("7,0"), "{h}");
+        }
+    }
+
+    #[test]
+    fn a_feed_route_without_figures_says_frequency_unknown() {
+        for (locale, unknown) in [(Locale::En, "Frequency unknown"), (Locale::FrCa, "Fréquence inconnue")] {
+            let s = vm(locale, 60_000, false);
+            s.set_transit(facts(true, only(vec![route("47", "STM", Some("2026-12-01"), None)])));
+            let h = shown(&s);
+            assert!(h.contains(unknown), "{h}");
+        }
+    }
+
+    #[test]
+    fn figures_are_shown_by_direction_toward_the_street_s_ends() {
+        for (locale, caption, figure, first) in [
+            (Locale::En, "Buses per hour toward Junction 4", ">4.5<", "Weekdays, 6 to 9 a.m."),
+            (Locale::FrCa, "Autobus par heure vers Jonction 4", ">4,5<", "Semaine, 6\u{a0}h à 9\u{a0}h"),
+        ] {
+            let s = vm(locale, 60_000, false);
+            s.set_transit(facts(true, only(vec![route("47", "STM", Some("2026-12-01"), Some([4.5, 0.0, 1.0, 2.0, 3.0, 4.0]))])));
+            let h = shown(&s);
+            assert!(h.contains("class=\"data-table\"") && h.contains("role=\"region\""), "{h}");
+            assert!(h.contains(caption) && h.contains(figure) && h.contains(first), "{h}");
+            assert_eq!(count(&h, "<table"), 1, "no route runs the other way: {h}");
+        }
+    }
+
+    #[test]
+    fn the_travel_time_is_said_by_direction_with_the_standing_note() {
+        for (locale, time, none, note) in [
+            (Locale::En, "3 min 20 s", "No service", "the time is for the whole of that longer street"),
+            (Locale::FrCa, "3\u{a0}min 20\u{a0}s", "Aucun service", "la durée vaut pour toute cette rue plus longue"),
+        ] {
+            let s = vm(locale, 60_000, false);
+            let mut street = only(Vec::new());
+            street.travel.push(TransitTravel {
+                forward: true,
+                seconds: [Some(200), Some(45), None, None, None, None],
+                agency: "STM".into(),
+                fetched: "2026-12-01".into(),
+            });
+            s.set_transit(facts(true, street));
+            let h = shown(&s);
+            assert!(h.contains(time) && h.contains(none) && h.contains(note) && h.contains(">45"), "{h}");
+        }
+    }
+
+    #[test]
+    fn each_feed_says_agency_and_date() {
+        for (locale, stm, rtl) in [
+            (Locale::En, "STM, data fetched on December 1, 2026", "RTL, data fetched on November 2, 2026"),
+            (Locale::FrCa, "STM, données obtenues le 1er décembre 2026", "RTL, données obtenues le 2 novembre 2026"),
+        ] {
+            let s = vm(locale, 60_000, false);
+            let routes = vec![
+                route("47", "STM", Some("2026-12-01"), Some([1.0; 6])),
+                route("97", "STM", Some("2026-12-01"), Some([1.0; 6])),
+                route("8", "RTL", Some("2026-11-02"), Some([1.0; 6])),
+            ];
+            s.set_transit(facts(true, only(routes)));
+            let h = shown(&s);
+            assert_eq!(count(&h, stm), 1, "{h}");
+            assert!(h.contains(rtl), "{h}");
+        }
+    }
+
+    #[test]
+    fn a_stop_beyond_has_no_add() {
+        for (locale, on, beyond, missing, add) in [
+            (Locale::En, "On your street", "Beyond this street", "Not on your street", "Add stop"),
+            (Locale::FrCa, "Sur votre rue", "Au-delà de cette rue", "Absent de votre rue", "Ajouter l’arrêt"),
+        ] {
+            for read_only in [false, true] {
+                let s = vm(locale, 60_000, read_only);
+                let mut street = only(Vec::new());
+                street.stops = vec![stop("near", true, 30_000), stop("far", true, 70_000)];
+                s.set_transit(facts(true, street));
+                let h = shown(&s);
+                assert!(h.contains(beyond) && h.contains(missing) && !h.contains(on), "{h}");
+                assert_eq!(count(&h, "<button"), usize::from(!read_only), "{h}");
+                assert_eq!(h.contains(add), !read_only, "{h}");
+                assert!(h.contains("Mont-Royal") && h.contains("97"), "{h}");
+                if !read_only {
+                    assert!(s.add_transit_stop("near", true));
+                    let h = shown(&s);
+                    assert!(h.contains(on) && !h.contains("<button"), "{h}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_add_that_would_be_refused_says_why() {
+        for (locale, why) in [(Locale::En, "That would run past the end of the street."), (Locale::FrCa, "Cet arrêt dépasserait l’extrémité de la rue.")]
+        {
+            let s = vm(locale, 6_000, false);
+            let mut street = only(Vec::new());
+            street.stops = vec![stop("short", true, 3_000)];
+            s.set_transit(facts(true, street));
+            let h = shown(&s);
+            let button = &h[h.find("<button").expect("an Add")..];
+            let button = &button[..button.find('>').unwrap()];
+            assert!(button.contains("aria-disabled=\"true\"") && button.contains("aria-describedby=\"st-transit-why-0\""), "{button}");
+            assert!(h.contains("id=\"st-transit-why-0\"") && h.contains(why), "{h}");
+        }
+    }
+
+    #[test]
+    fn a_street_with_nothing_on_it_says_so() {
+        for (locale, none) in [(Locale::En, "No bus route is known on this street."), (Locale::FrCa, "Aucune ligne d’autobus n’est connue sur cette rue.")]
+        {
+            let s = vm(locale, 60_000, false);
+            s.set_transit(facts(true, only(Vec::new())));
+            assert!(shown(&s).contains(none), "{}", shown(&s));
+        }
+    }
+
+    /// A street whose two ends read the same: a connection on the street itself, at each end.
+    fn alike_ends(looped: bool) -> Vec<EndView> {
+        use crate::shared::said::Said;
+        let end = |uid, heading: &'static str| EndView {
+            name: Said::new("city-a-connection"),
+            title: Said::new("city-a-connection"),
+            junction: false,
+            uid,
+            heading: (!looped).then(|| Said::new(heading)),
+        };
+        vec![end(1, "jn-compass-nw"), end(if looped { 1 } else { 2 }, "jn-compass-se")]
+    }
+
+    /// Routes, travel times and stops in both directions.
+    fn both_ways() -> TransitStreet {
+        let travel = |forward| TransitTravel { forward, seconds: [Some(45); 6], agency: "STM".into(), fetched: "2026-12-01".into() };
+        let mut route = route("47", "STM", Some("2026-12-01"), Some([1.0; 6]));
+        route.backward = true;
+        TransitStreet { routes: vec![route], travel: vec![travel(true), travel(false)], stops: vec![stop("a", true, 30_000), stop("b", false, 30_000)] }
+    }
+
+    fn shown_between(s: &Rc<StreetVm>, ends: Vec<EndView>) -> String {
+        street_html(|| view! { <StreetTransit vm=s.clone() ends=Some(ends)/> })
+    }
+
+    #[test]
+    fn ends_that_read_the_same_are_told_apart_by_the_way_of_travel() {
+        for (locale, south_east, north_west) in [
+            (Locale::En, "a connection (south-east)", "a connection (north-west)"),
+            (Locale::FrCa, "un raccordement (sud-est)", "un raccordement (nord-ouest)"),
+        ] {
+            let s = vm(locale, 60_000, false);
+            s.set_transit(facts(true, both_ways()));
+            let h = shown_between(&s, alike_ends(false));
+            for place in [south_east, north_west] {
+                // the routes' caption, the travel row and the stop list
+                assert_eq!(count(&h, place), 3, "{place}: {h}");
+            }
+        }
+    }
+
+    // A loop's two ends are one place, with no way to tell them by the compass.
+    #[test]
+    fn a_loop_names_its_directions_by_its_two_ends() {
+        for (locale, far, start, none) in
+            [(Locale::En, "far end", "toward the start", "connection"), (Locale::FrCa, "autre extrémité", "vers le début", "raccordement")]
+        {
+            let s = vm(locale, 60_000, false);
+            s.set_transit(facts(true, both_ways()));
+            let h = shown_between(&s, alike_ends(true));
+            assert!(h.contains(far) && h.contains(start) && !h.contains(none), "{h}");
+        }
+    }
+
+    // Two feeds fetched the same day: only the agency tells their rows and stops apart.
+    #[test]
+    fn rows_and_stops_of_two_feeds_name_their_agencies() {
+        for (locale, stm, rtl) in [
+            (Locale::En, "STM, data fetched on December 1, 2026", "RTL, data fetched on December 1, 2026"),
+            (Locale::FrCa, "STM, données obtenues le 1er décembre 2026", "RTL, données obtenues le 1er décembre 2026"),
+        ] {
+            let s = vm(locale, 60_000, false);
+            let travel = |agency: &str| TransitTravel { forward: true, seconds: [Some(45); 6], agency: agency.into(), fetched: "2026-12-01".into() };
+            let mut theirs = stop("b", true, 40_000);
+            theirs.agency = "RTL".into();
+            let routes = vec![route("47", "STM", Some("2026-12-01"), Some([1.0; 6])), route("8", "RTL", Some("2026-12-01"), Some([1.0; 6]))];
+            s.set_transit(facts(true, TransitStreet { routes, travel: vec![travel("STM"), travel("RTL")], stops: vec![stop("a", true, 30_000), theirs] }));
+            let h = shown(&s);
+            // a travel row, a stop, and the feed's line under the section
+            assert_eq!((count(&h, stm), count(&h, rtl)), (3, 3), "{h}");
+        }
+    }
+
+    // One feed: the line under the section says it once for all.
+    #[test]
+    fn one_feed_s_stops_and_single_travel_rows_do_not_repeat_it() {
+        let s = vm(Locale::En, 60_000, false);
+        s.set_transit(facts(true, both_ways()));
+        let h = shown(&s);
+        assert_eq!(count(&h, "STM, data fetched on December 1, 2026"), 1, "{h}");
     }
 }
