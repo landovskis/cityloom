@@ -29,6 +29,11 @@ def _visibility_impl(ctx):
         asserts.false(env, street in crate_visibility("cityloom_junction_model", target))
         asserts.false(env, "//crates/cityloom_transit:__pkg__" in views)
         asserts.equals(env, target == "testing", importer in crate_visibility("cityloom_city", target))
+    for target in ["store", "server"]:
+        asserts.equals(env, ["//crates/cityloom_api:__pkg__", "//crates/cityloom_worker:__pkg__"], crate_visibility("cityloom_storage", target))
+    for target in ["model", "model_web", "model_server", "model_testing"]:
+        asserts.true(env, "//crates/cityloom_city_model:__pkg__" in crate_visibility("cityloom_storage", target))
+        asserts.false(env, "//crates/cityloom_api:__pkg__" in crate_visibility("cityloom_storage", target))
     return unittest.end(env)
 
 def _registry_impl(ctx):
@@ -98,9 +103,9 @@ def _named_impl(ctx):
 def _testing_impl(ctx):
     env = unittest.begin(ctx)
     for name, hub in [("lib", "crates"), ("web", "crates_web"), ("server", "crates_server"), ("program", "crates")]:
-        found = target_faults(name, "cityloom_sync", "cityloom_sync", hub, ["testing"], [])
-        asserts.true(env, "cityloom_sync:{}: turns on its testing feature, which only the `testing` library may".format(name) in found, str(found))
-    asserts.equals(env, [], target_faults("testing", "cityloom_sync", "cityloom_sync", "crates", ["testing"], [
+        found = target_faults(name, "cityloom_storage", "cityloom_storage", hub, ["testing"], [])
+        asserts.true(env, "cityloom_storage:{}: turns on its testing feature, which only the `testing` library may".format(name) in found, str(found))
+    asserts.equals(env, [], target_faults("testing", "cityloom_storage", "cityloom_storage", "crates", ["testing"], [
         _lib("shared", "testing"),
         "//crates/streets/cityloom_streetsmodel:lib",
     ]))
@@ -108,6 +113,12 @@ def _testing_impl(ctx):
 
 def _shipped_impl(ctx):
     env = unittest.begin(ctx)
+    for name, hub in [("web", "crates_web"), ("server", "crates_server")]:
+        dep = "//crates/util/storage:model_" + name
+        asserts.equals(env, [], target_faults(name, "cityloom_city_model", "cityloom_city_model", hub, [], [dep]))
+        asserts.equals(env, [], target_faults("model_" + name, "cityloom_storage", "cityloom_storage_model", hub, [], []))
+    asserts.true(env, bool(target_faults("model", "cityloom_storage", "cityloom_storage_model", "crates", [], [], crates = ["leptos"])))
+    asserts.true(env, bool(target_faults("web", "cityloom_editor", "cityloom_editor", "crates_web", [], ["//crates/util/storage:store"])))
     for name, hub in [("web", "crates_web"), ("server", "crates_server")]:
         asserts.equals(env, [], target_faults(name, "model", "model", hub, ["import"], ["//crates/lower:" + name, ":" + name]))
 
@@ -166,10 +177,10 @@ def _depends_impl(ctx):
     env = unittest.begin(ctx)
 
     for name in ORDER:
-        asserts.true(env, "cityloom_" + name in EDITOR_CRATES, name)
+        asserts.true(env, "cityloom_" + name in EDITOR_CRATES or name == "sync" and "cityloom_storage" in EDITOR_CRATES, name)
     for name in EDITOR_CRATES:
         base = name.removeprefix("cityloom_").removesuffix("_model")
-        asserts.true(env, base in ORDER + ["shared", "editor"], name)
+        asserts.true(env, base in ORDER + ["shared", "editor", "storage"], name)
     for of, ons in DEPENDS.items():
         asserts.true(env, "cityloom_" + of in EDITOR_CRATES, of)
         for on, why in ons.items():

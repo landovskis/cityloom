@@ -16,14 +16,14 @@ use cityloom_api::area::{self, Areas, Import, Limits, Source};
 use cityloom_api::config::{Config, RateLimit};
 use cityloom_api::fake_provider::{self, FakeLogin, FakeState, LOGIN_COOKIE, parse_form_post};
 use cityloom_api::providers::{HttpClient, Providers};
-use cityloom_store::accounts::{IdentityInput, IdentityView, Removal, Repo, RepoError, SessionRow, UserView};
-use cityloom_store::area::{AreaRepo, Kept};
-use cityloom_store::clock::FixedClock;
-use cityloom_store::crypto::{LookupKey, MasterKeys};
-use cityloom_store::db::PgRepo;
-use cityloom_store::facts::{AreaUnit, FactsRepo, KeptFacts};
-use cityloom_store::share::{Created, ShareError, ShareRepo, Token};
-use cityloom_store::work::{Ask, Pulled, Pushed, Put, WorkError, WorkRepo};
+use cityloom_storage::accounts::{IdentityInput, IdentityView, Removal, Repo, RepoError, SessionRow, UserView};
+use cityloom_storage::area::{AreaRepo, Kept};
+use cityloom_storage::clock::FixedClock;
+use cityloom_storage::crypto::{LookupKey, MasterKeys};
+use cityloom_storage::db::PgRepo;
+use cityloom_storage::facts::{AreaUnit, FactsRepo, KeptFacts};
+use cityloom_storage::share::{Created, ShareError, ShareRepo, Token};
+use cityloom_storage::work::{Ask, Pulled, Pushed, Put, WorkError, WorkRepo};
 use cityloom_streetmodel_builder::places::Position;
 use http_body_util::BodyExt;
 use sqlx::PgPool;
@@ -262,7 +262,7 @@ fn account_with(
         transit_rate: GENEROUS,
         transit_turns: Arc::new(tokio::sync::Semaphore::new(2)),
         transit_queue: std::time::Duration::from_secs(5),
-        ready: Arc::new(std::sync::atomic::AtomicBool::new(true)), // `#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]` has migrated the database already
+        ready: Arc::new(std::sync::atomic::AtomicBool::new(true)), // `#[sqlx::test(migrator = "cityloom_storage::db::MIGRATOR")]` has migrated the database already
         fake: Some(fake),
     }
 }

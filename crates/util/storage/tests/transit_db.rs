@@ -1,7 +1,7 @@
 //! The Postgres `TransitRepo`: needs `DATABASE_URL`, like the other `*_db` tests.
 use std::path::PathBuf;
 
-use cityloom_store::db::PgJobs;
+use cityloom_storage::db::PgJobs;
 use cityloom_transitmodel::{NewVersion, retention_cutoff};
 use cityloom_transitmodel_builder::spool::{Download, Spool};
 use cityloom_transitmodel_builder::{TransitError, TransitRepo};

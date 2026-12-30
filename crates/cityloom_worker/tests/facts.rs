@@ -7,9 +7,9 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use cityloom_store::accounts::RepoError;
-use cityloom_store::clock::FixedClock;
-use cityloom_store::facts::{AreaUnit, FactsRepo, KeptFacts, area_key};
+use cityloom_storage::accounts::RepoError;
+use cityloom_storage::clock::FixedClock;
+use cityloom_storage::facts::{AreaUnit, FactsRepo, KeptFacts, area_key};
 use cityloom_streetsmodel::{
     Control, Direction, Edge, Frame, Junction, Lane, LaneKind, Network, NetworkTile, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone,
 };

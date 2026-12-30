@@ -73,7 +73,7 @@ def _crate(name, crate_name, hub, deps, crate_features, crates, proc_macro_crate
         # CARGO_PKG_VERSION; rules_rust's own default when None.
         "version": version,
         "visibility": crate_visibility(crate, name),
-        "testonly": name == "testing",
+        "testonly": "testing" in crate_features,
         "deps": _labels(hub, crates) + deps,
     }
 
@@ -88,7 +88,8 @@ def cityloom_library_variant(
         compile_data = [],
         cdylib = False,
         version = None,
-        srcs = None):
+        srcs = None,
+        crate_root = None):
     """One target of a crate of crates/, without its tests: its `server` or `testing` library. cityloom_library
     declares `lib` and `web`.
 
@@ -104,6 +105,7 @@ def cityloom_library_variant(
         cdylib: Whether it is linked into a module of its own, as wasm-bindgen reads it, which no crate can depend on.
         version: The CARGO_PKG_VERSION its code is compiled with: the editor's alone has one, the product's.
         srcs: Its sources, where they are not the package's own: a generated crate's.
+        crate_root: The library's entry point when the package has more than one.
     """
     # What the editor's guards read of every crate of crates/ (editor/cityloom_editor/src/guard_sources.rs): its
     # BUILD.bazel, which makes it a crate, and whether it has words of its own.
@@ -123,6 +125,7 @@ def cityloom_library_variant(
     rule = rust_shared_library if cdylib else rust_library
     rule(
         srcs = srcs,
+        crate_root = crate_root,
         # What the sources include_str!: translations and the like. Not the notes.
         compile_data = compile_data + native.glob(
             ["src/**"],
@@ -132,7 +135,7 @@ def cityloom_library_variant(
                 "src/**/*.rs",
             ],
         ),
-        target_compatible_with = ["@platforms//cpu:wasm32"] if name == "web" else [],
+        target_compatible_with = ["@platforms//cpu:wasm32"] if hub == "crates_web" else [],
         **_crate(name, crate_name, hub, deps, crate_features, crates, proc_macro_crates, version)
     )
 
@@ -174,11 +177,11 @@ def cityloom_library(
     cityloom_library_variant(name = "lib", hub = "crates", deps = deps, crates = crates, **shared)
     if not web:
         return
-    _check(["{}: cityloom_library takes `lib` targets, not {}".format(crate_name, dep) for dep in deps if not dep.endswith(":lib")])
+    _check(["{}: cityloom_library takes `lib` or `model` targets, not {}".format(crate_name, dep) for dep in deps if not dep.endswith(":lib") and not dep.endswith(":model")])
     cityloom_library_variant(
         name = "web",
         hub = "crates_web",
-        deps = [dep.removesuffix(":lib") + ":web" for dep in deps],
+        deps = [dep.removesuffix(":lib") + ":web" if dep.endswith(":lib") else dep + "_web" for dep in deps],
         crates = crates if web_crates == None else web_crates,
         cdylib = web_cdylib,
         **shared
@@ -289,7 +292,8 @@ def cityloom_unit_test(
         dev_proc_macro_crates = [],
         replaced = {},
         env_inherit = [],
-        size = "small"):
+        size = "small",
+        srcs = None):
     """The tests in a library's own sources.
 
     Not rust_test's `crate`: it takes no sources beside the library's, and the library leaves the test-only files out.
@@ -297,6 +301,7 @@ def cityloom_unit_test(
     Args:
         name: The target: `unit`, in every crate.
         lib: The library tested, one of this package from the hub `crates`.
+        srcs: The library and test sources when a package holds more than one library.
         data: What the tests read at run time.
         compile_data: What only the tests read at compile time.
         deps: The crates of crates/ only the tests depend on.
@@ -311,10 +316,10 @@ def cityloom_unit_test(
         lib,
         name = name,
         size = size,
-        srcs = native.glob(["src/**/*.rs"]),
+        srcs = native.glob(["src/**/*.rs"]) if srcs == None else srcs,
         compile_data = compile_data,
         crate_name = None,
-        crate_root = "src/lib.rs",
+        crate_root = native.existing_rule(lib.removeprefix(":")).get("crate_root") or "src/lib.rs",
         data = data,
         deps = deps,
         dev_crates = dev_crates,

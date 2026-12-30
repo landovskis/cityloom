@@ -4,9 +4,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use cityloom_store::accounts::SessionPurge;
-use cityloom_store::clock::Clock;
-use cityloom_store::share::{Purged, SharePurge};
+use cityloom_storage::accounts::SessionPurge;
+use cityloom_storage::clock::Clock;
+use cityloom_storage::share::{Purged, SharePurge};
 use tokio::task::JoinHandle;
 
 /// Waits for `ready`, looking once a second.
@@ -51,10 +51,10 @@ pub fn spawn_share_purge(repo: Arc<dyn SharePurge>, clock: Arc<dyn Clock>, ready
 #[cfg(test)]
 mod tests {
     use async_trait::async_trait;
-    use cityloom_store::accounts::{IdentityInput, MemoryRepo, Repo};
-    use cityloom_store::clock::FixedClock;
-    use cityloom_store::crypto::LookupKey;
-    use cityloom_store::share::ShareError;
+    use cityloom_storage::accounts::{IdentityInput, MemoryRepo, Repo};
+    use cityloom_storage::clock::FixedClock;
+    use cityloom_storage::crypto::LookupKey;
+    use cityloom_storage::share::ShareError;
     use time::OffsetDateTime;
 
     use super::*;

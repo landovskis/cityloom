@@ -13,8 +13,8 @@ use p256::pkcs8::{EncodePrivateKey, LineEnding};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use cityloom_store::clock::Clock;
-use cityloom_store::crypto::random_bytes;
+use cityloom_storage::clock::Clock;
+use cityloom_storage::crypto::random_bytes;
 
 pub const LOGIN_COOKIE: &str = "fake-login";
 const LIFETIME_SECS: i64 = 3600;
@@ -257,7 +257,7 @@ mod tests {
     use axum::body::Body;
     use axum::http::{Request, StatusCode, header};
     use base64::Engine;
-    use cityloom_store::clock::FixedClock;
+    use cityloom_storage::clock::FixedClock;
     use http_body_util::BodyExt;
     use sha2::{Digest, Sha256};
     use tower::ServiceExt;

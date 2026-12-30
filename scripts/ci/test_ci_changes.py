@@ -105,12 +105,17 @@ class ChangedCrates(unittest.TestCase):
             )
 
     def test_a_change_with_no_web_target_skips_the_wasm_check(self) -> None:
-        files = ["crates/cityloom_store/src/lib.rs"]
+        files = ["crates/cityloom_worker/src/lib.rs"]
         out = ci_changes.crate_outputs(RULES, select(*files), files, "pull_request")
-        self.assertEqual(out, {"rust": "true", "wasm": "false", "crates": "cityloom_store", "wasm_crates": "", "database": "true"})
+        self.assertEqual(out, {"rust": "true", "wasm": "false", "crates": "cityloom_worker", "wasm_crates": "", "database": "true"})
+
+    def test_storage_has_both_a_web_target_and_database_tests(self) -> None:
+        for path in ["crates/util/storage/src/sync/model.rs", "crates/util/storage/src/store/db.rs"]:
+            out = ci_changes.crate_outputs(RULES, select(path), [path], "pull_request")
+            self.assertEqual(out, {"rust": "true", "wasm": "true", "crates": "util/storage", "wasm_crates": "util/storage", "database": "true"})
 
     def test_a_push_names_no_crate_and_checks_the_wasm(self) -> None:
-        files = ["crates/cityloom_store/src/lib.rs"]
+        files = ["crates/cityloom_worker/src/lib.rs"]
         out = ci_changes.crate_outputs(RULES, select(*files), files, "push")
         self.assertEqual(out, {"rust": "true", "wasm": "true", "crates": "", "wasm_crates": "", "database": "true"})
 
@@ -125,7 +130,7 @@ class ChangedCrates(unittest.TestCase):
         self.assertEqual(out["database"], "false")
 
     def test_the_wasm_check_takes_only_the_crates_with_a_web_target(self) -> None:
-        self.assertEqual(ci_changes.with_web(["cityloom_store", "streets/cityloom_street"]), ["streets/cityloom_street"])
+        self.assertEqual(ci_changes.with_web(["cityloom_worker", "streets/cityloom_street"]), ["streets/cityloom_street"])
 
 
 class Versions(unittest.TestCase):

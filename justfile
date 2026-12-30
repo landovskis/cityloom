@@ -155,7 +155,7 @@ sonar-reports:
     # What a run that fails leaves is not the last one's reports.
     rm -f target/sonar/lcov.info target/sonar/clippy.json
     # `erase`, as the tests (scripts/ci/bazel.sh).
-    bazel coverage --config=erase --build_tests_only -- //crates/... -//crates/cityloom_api/... -//crates/cityloom_store/... -//crates/cityloom_worker/...
+    bazel coverage --config=erase --build_tests_only --test_tag_filters=-resources:postgres:1 -- //crates/... -//crates/cityloom_api/... -//crates/util/storage:store_unit -//crates/cityloom_worker/...
     cp "$(bazel info output_path)/_coverage/_coverage_report.dat" target/sonar/lcov.info
     targets=$({{clippy_targets}})
     bazel build --config=clippy --skip_incompatible_explicit_targets --build_event_json_file=target/sonar/clippy-events.json -- $targets

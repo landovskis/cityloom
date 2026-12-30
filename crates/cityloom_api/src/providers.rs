@@ -9,7 +9,7 @@ use time::OffsetDateTime;
 
 use crate::config::{AccountConfig, ProviderCreds, ProviderSecret};
 use crate::flow::FlowState;
-use cityloom_store::accounts::Claims;
+use cityloom_storage::accounts::Claims;
 
 pub mod apple;
 pub mod microsoft;

@@ -11,8 +11,8 @@ pub mod providers;
 pub mod session;
 pub mod static_files;
 
-use cityloom_store::crypto;
-use cityloom_store::{accounts, clock, db, facts, share, work};
+use cityloom_storage::crypto;
+use cityloom_storage::{accounts, clock, db, facts, share, work};
 use config::{Config, Mount};
 
 /// The account side. No connection is made here: a Postgres that is down at start-up leaves the account routes
@@ -129,5 +129,5 @@ pub async fn run(mut config: Config) -> std::io::Result<()> {
     let app = app::router(&config, account);
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
     tracing::info!(addr = %config.bind, "listening");
-    axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).with_graceful_shutdown(cityloom_store::shutdown::signal()).await
+    axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).with_graceful_shutdown(cityloom_storage::shutdown::signal()).await
 }

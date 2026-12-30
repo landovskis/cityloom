@@ -1,7 +1,7 @@
-use cityloom_store::accounts::{self, Claims, IdentityInput, Outcome, Removal, Repo, RepoError, SessionPurge};
-use cityloom_store::crypto::{LookupKey, MasterKeys};
-use cityloom_store::db::{PgJobs, PgRepo};
-use cityloom_store::db::{migrate, spawn_migrations};
+use cityloom_storage::accounts::{self, Claims, IdentityInput, Outcome, Removal, Repo, RepoError, SessionPurge};
+use cityloom_storage::crypto::{LookupKey, MasterKeys};
+use cityloom_storage::db::{PgJobs, PgRepo};
+use cityloom_storage::db::{migrate, spawn_migrations};
 use sqlx::PgPool;
 use std::sync::atomic::{AtomicBool, Ordering};
 use time::OffsetDateTime;
@@ -155,9 +155,9 @@ async fn the_background_migration_marks_a_reachable_database_ready(pool: PgPool)
 
 #[tokio::test]
 async fn the_background_migration_keeps_trying_while_the_database_is_down() {
-    let pool = cityloom_store::db::connect_lazy("postgres://nobody:nothing@127.0.0.1:1/none").unwrap();
+    let pool = cityloom_storage::db::connect_lazy("postgres://nobody:nothing@127.0.0.1:1/none").unwrap();
     let ready = std::sync::Arc::new(AtomicBool::new(false));
-    let task = cityloom_store::db::spawn_migrations_every(pool, ready.clone(), std::time::Duration::from_millis(10), std::time::Duration::from_millis(40));
+    let task = cityloom_storage::db::spawn_migrations_every(pool, ready.clone(), std::time::Duration::from_millis(10), std::time::Duration::from_millis(40));
     tokio::time::sleep(std::time::Duration::from_millis(400)).await;
     assert!(!ready.load(Ordering::Acquire) && !task.is_finished(), "still retrying, not given up");
     task.abort();

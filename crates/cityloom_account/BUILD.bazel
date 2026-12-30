@@ -17,7 +17,7 @@ cityloom_library(
         "//crates/projects/cityloom_project:lib",
         "//crates/cityloom_shared:lib",
         "//crates/cityloom_shell:lib",
-        "//crates/sync/cityloom_sync:lib",
+        "//crates/util/storage:lib",
         "//crates/cityloom_ui:lib",
     ],
 )
@@ -34,7 +34,7 @@ cityloom_library_variant(
         "//crates/projects/cityloom_project:testing",
         "//crates/cityloom_shared:testing",
         "//crates/cityloom_shell:testing",
-        "//crates/sync/cityloom_sync:testing",
+        "//crates/util/storage:testing",
         "//crates/cityloom_ui:lib",
     ],
 )
@@ -63,6 +63,6 @@ cityloom_unit_test(
         "//crates/projects/cityloom_project:lib": "//crates/projects/cityloom_project:testing",
         "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",
         "//crates/cityloom_shell:lib": "//crates/cityloom_shell:testing",
-        "//crates/sync/cityloom_sync:lib": "//crates/sync/cityloom_sync:testing",
+        "//crates/util/storage:lib": "//crates/util/storage:testing",
     },
 )

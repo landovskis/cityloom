@@ -2,7 +2,7 @@
 //! words, in the module `standards`, which `cityloom_standards` re-exports.
 
 use cityloom_shared_model::shared;
-use cityloom_sync_model::sync;
+use cityloom_storage_model::sync;
 
 pub mod standards {
     pub mod model;

@@ -1,11 +1,11 @@
 //! The worker's jobs as they are started, against a real Postgres: they reach the database and purge what has expired.
 use std::time::Duration;
 
-use cityloom_store::accounts::{self, Claims, Repo};
-use cityloom_store::clock::{Clock, SystemClock};
-use cityloom_store::crypto::{LookupKey, MasterKeys};
-use cityloom_store::db::PgRepo;
-use cityloom_store::share::{ShareRepo, Token};
+use cityloom_storage::accounts::{self, Claims, Repo};
+use cityloom_storage::clock::{Clock, SystemClock};
+use cityloom_storage::crypto::{LookupKey, MasterKeys};
+use cityloom_storage::db::PgRepo;
+use cityloom_storage::share::{ShareRepo, Token};
 use cityloom_worker::{Settings, start};
 use sqlx::PgPool;
 use time::OffsetDateTime;
@@ -21,7 +21,7 @@ async fn count(pool: &PgPool, query: &'static str) -> i64 {
     sqlx::query_scalar(query).fetch_one(pool).await.unwrap()
 }
 
-#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
+#[sqlx::test(migrator = "cityloom_storage::db::MIGRATOR")]
 async fn started_it_deletes_expired_sessions_and_the_bodies_of_expired_shares(pool: PgPool) {
     let keys = MasterKeys::new(&[(1, zeroize::Zeroizing::new([1; 32]))], 1).unwrap();
     let r = PgRepo::new(pool.clone(), keys, LookupKey::new(zeroize::Zeroizing::new([3; 32])));

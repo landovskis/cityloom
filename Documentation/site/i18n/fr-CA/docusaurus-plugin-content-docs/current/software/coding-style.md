@@ -18,7 +18,7 @@ L’organisation du code (tranches, couches, ports) est décrite dans [Architect
 il est testé est décrite dans [Tests](testing/index.md). Les termes français et les espacements sont dans
 [`Documentation/glossary-fr-ca.md`](https://github.com/alandovskis/cityloom/blob/main/Documentation/glossary-fr-ca.md). Un chemin qui
 commence par le dossier d’une tranche (`street/…`) est dans la caisse de cette tranche,
-`crates/cityloom_<tranche>/src/<tranche>/`; `shared/…` est dans `crates/cityloom_shared/src/shared/`; `lib.rs`, les
+`crates/cityloom_<tranche>/src/<tranche>/`; `sync/…` est dans `crates/util/storage/src/sync/`; `shared/…` est dans `crates/cityloom_shared/src/shared/`; `lib.rs`, les
 gardes et `across/` sont dans `crates/editor/cityloom_editor/src/`, sauf `shared/contrast.rs`, qui est dans `cityloom_shared_model`.
 
 ## Ce que les outils décident
@@ -62,12 +62,12 @@ s’exécute que pour [SonarCloud](testing/when-tests-run.md#sonarcloud), ses co
 
 ### Erreurs et refus
 
-- Il n’y a aucun `unsafe`. Exemple : `crates/cityloom_store/src/crypto.rs` (`seal`) chiffre sans lui. **Revue**
+- Il n’y a aucun `unsafe`. Exemple : `crates/util/storage/src/store/crypto.rs` (`seal`) chiffre sans lui. **Revue**
 - Le message de presque chaque `expect` énonce le fait qui rend l’échec impossible, en minuscules sauf pour un nom
-  comme `HMAC`. Exemple : `crates/cityloom_store/src/crypto.rs` (`seal` : `"a key is 32 bytes"`). **Revue**
+  comme `HMAC`. Exemple : `crates/util/storage/src/store/crypto.rs` (`seal` : `"a key is 32 bytes"`). **Revue**
 - Hors des tests, presque chaque `unwrap()` sert à un `write!` dans une `String` ou au verrou d’un mutex. Une donnée
   reçue ne passe jamais par `unwrap()`. Exemples : `map/view/svg.rs` (`map_svg`),
-  `crates/cityloom_store/src/clock.rs` (`FixedClock`). **Revue**
+  `crates/util/storage/src/store/clock.rs` (`FixedClock`). **Revue**
 - Un refus du modèle est le plus souvent une énumération avec une variante par raison. Exemple :
   `street/model/pick.rs` (`PickRefusal`). **Revue**
 - Les mots d’un tel refus sont un message, atteint par sa clé, et l’énumération n’en contient aucun (voir
@@ -191,12 +191,12 @@ porte sur le code hors des tests.
 L’endroit où va un nouveau test est indiqué dans [Tests](testing/index.md#où-va-un-nouveau-test).
 
 - Le nom de presque chaque test Rust est une phrase qui énonce le comportement; aucun n’a de préfixe `test_`.
-  Exemple : `crates/cityloom_store/src/crypto.rs` (`two_seals_of_one_value_differ`). **Revue**
+  Exemple : `crates/util/storage/src/store/crypto.rs` (`two_seals_of_one_value_differ`). **Revue**
 - Les tests unitaires gardés dans le fichier qu’ils testent sont presque toujours dans un `mod tests` à sa fin, avec
   `use super::*`. Exemple : `shared/iso/format.rs` (`tests`). **Revue**
 - Une doublure d’un port est nommée d’après ce qu’elle fait à la place du port, comme `RecordingAnnouncer`,
   `MemoryStorage` ou `FixedClock`. Exemples : `shared/ports.rs` (`RecordingAnnouncer`),
-  `crates/cityloom_store/src/clock.rs` (`FixedClock`). **Revue**
+  `crates/util/storage/src/store/clock.rs` (`FixedClock`). **Revue**
 
 ## Autres langages
 
@@ -246,11 +246,11 @@ Ce qui relève de JavaScript est décrit dans [Architecture](architecture/index.
 ### Migrations SQL
 
 - Une migration est nommée `000N_name.sql` et s’ouvre sur un commentaire. Son SQL est en minuscules et ses noms sont
-  en snake_case. Exemple : `crates/cityloom_store/migrations/0005_shares.sql` (`shares_user`). **Revue**
+  en snake_case. Exemple : `crates/util/storage/migrations/0005_shares.sql` (`shares_user`). **Revue**
 - Une migration fusionnée n’est pas modifiée : une nouvelle est ajoutée. Exemple :
-  `crates/cityloom_store/migrations/0003_work_project_kind.sql` supprime et remplace `work_kind_check`, que
+  `crates/util/storage/migrations/0003_work_project_kind.sql` supprime et remplace `work_kind_check`, que
   `0002_work.sql` a créé. Aucune vérification de la demande de fusion ne cherche une modification; au démarrage du
-  serveur, son outil de migration (`migrate` dans `crates/cityloom_store/src/db.rs`) refuse une migration appliquée
+  serveur, son outil de migration (`migrate` dans `crates/util/storage/src/store/db.rs`) refuse une migration appliquée
   dont la somme de contrôle diffère. **Revue**
 
 ### Messages Fluent

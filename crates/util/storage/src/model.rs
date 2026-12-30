@@ -1,5 +1,5 @@
 //! What cloud edits are without a browser or a view-model: the marks of what waits to be sent, the rules of merging, and
-//! the hub the stores and editors report to, in the module `sync`, which `cityloom_sync` re-exports.
+//! the hub the stores and editors report to, in the module `sync`, which `cityloom_storage` re-exports.
 
 use cityloom_shared_model::shared;
 

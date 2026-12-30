@@ -8,7 +8,7 @@ slug: /test-inventory
 Cette page compte les tests de CityLoom par palier, par caisse et par niveau, et par fonctionnalité, et dit quels tests
 n’appartiennent à aucune fonctionnalité. Les paliers eux-mêmes sont décrits dans [Paliers de tests](levels.md). Les nombres sont
 ceux du commit `0d9cb8b9` (version 0.113.0). À ce commit, le serveur était une seule caisse, `cityloom_server`; elle a depuis été divisée en
-`cityloom_api`, `cityloom_store` et `cityloom_worker`. Aucun script ne produit ni ne vérifie ces nombres : ils restent donc
+`cityloom_api`, `util/storage` et `cityloom_worker`. Aucun script ne produit ni ne vérifie ces nombres : ils restent donc
 ceux de ce commit jusqu’au prochain décompte.
 
 Il y a 5 159 tests : 4 552 tests Rust et 607 tests Playwright. Ce sont les tests qu’énumèrent ces
@@ -893,10 +893,10 @@ Le travail d’une personne connectée est conservé sur le serveur et fusionné
 
 | Fichier de test ou spécification                    | Palier               | Tests |
 | --------------------------------------------------- | -------------------- | ----: |
-| `crates/sync/cityloom_sync_model/src/sync/hub.rs`   | Modèle               |     4 |
-| `crates/sync/cityloom_sync_model/src/sync/local.rs` | Modèle               |    24 |
-| `crates/sync/cityloom_sync_model/src/sync/model.rs` | Modèle               |    22 |
-| `crates/sync/cityloom_sync/src/sync/tests.rs`       | Composant            |    54 |
+| `crates/util/storage/src/sync/hub.rs`   | Modèle               |     4 |
+| `crates/util/storage/src/sync/local.rs` | Modèle               |    24 |
+| `crates/util/storage/src/sync/model.rs` | Modèle               |    22 |
+| `crates/util/storage/src/sync/tests.rs`       | Composant            |    54 |
 | `crates/cityloom_server/src/work.rs`                | Serveur              |     9 |
 | `tests/e2e/tests/sync.spec.ts`                      | Niveau d’intégration |    13 |
 
@@ -1078,8 +1078,8 @@ comptés.
 | `crates/cityloom_api/src/config.rs`                                   | Serveur               |             1 |
 | `crates/cityloom_api/tests/area_api.rs`                               | Serveur               |             1 |
 | `crates/cityloom_api/tests/transit_api.rs`                            | Serveur               |            12 |
-| `crates/cityloom_store/tests/transit_facts_db.rs`                     | Serveur               |             3 |
-| `crates/cityloom_store/tests/transit_schedule_db.rs`                  | Serveur               |             5 |
+| `crates/util/storage/tests/transit_facts_db.rs`                     | Serveur               |             3 |
+| `crates/util/storage/tests/transit_schedule_db.rs`                  | Serveur               |             5 |
 | `crates/cityloom_worker/src/lib.rs`                                   | Serveur               |             2 |
 | `crates/cityloom_worker/src/tiles.rs`                                 | Serveur               |             7 |
 | `crates/cityloom_worker/tests/facts.rs`                               | Serveur               |            22 |

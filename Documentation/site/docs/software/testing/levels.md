@@ -59,7 +59,7 @@ The server's tests are in three crates:
 
 - `crates/cityloom_api/tests/`: `api`, `area_api`, `areas`, `auth_flow`, `data_mount`, `providers`, `rotate`,
   `share_api`, `static_files`, `transit_api`, `unavailable` and `work_api`, with their helpers in `tests/support/mod.rs`.
-- `crates/cityloom_store/tests/`, the database: `area_db`, `db`, `no_plaintext`, `share_db`, `transit_db`, `transit_facts_db` and `work_db`.
+- `crates/util/storage/tests/`, the database: `area_db`, `db`, `no_plaintext`, `share_db`, `transit_db`, `transit_facts_db` and `work_db`.
 - `crates/cityloom_worker/tests/`, the background jobs: `jobs_db` (the purges against a database), `transit` (when
   the weekly refresh runs) and `facts` (which transit facts are computed, against a fake site and store).
 

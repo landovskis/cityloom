@@ -1,7 +1,7 @@
 //! The schedule tables of the Postgres `TransitRepo`: needs `DATABASE_URL`, like the other `*_db` tests.
 use std::sync::{Arc, Mutex, OnceLock};
 
-use cityloom_store::db::PgJobs;
+use cityloom_storage::db::PgJobs;
 use cityloom_transitmodel::{
     Agency, Feed, Headway, NewVersion, Route, SampledDates, Season, ServiceDay, ServicePattern, Stop, TransitNetwork, Trip, Weekly, retention_cutoff,
 };

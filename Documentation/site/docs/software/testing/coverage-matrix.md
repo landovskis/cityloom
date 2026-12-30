@@ -107,9 +107,9 @@ belong to several features: 51 at the model level, 11 at the view-model level, 7
 The figures were read from SonarCloud (the project `alandovskis_cityloom`) on 23 November 2026 at 08:22 UTC. The last
 analysis was then the one of 23 November 2026 at 07:25:52 UTC, of revision `0d9cb8b9`, the commit of the counts above.
 
-- They are the coverage of the host tests only, without `cityloom_api`, `cityloom_store` and `cityloom_worker` (`just sonar-reports`, which
+- They are the coverage of the host tests only, without `cityloom_api`, `crates/util/storage/src/store/` and `cityloom_worker` (`just sonar-reports`, which
   `.github/workflows/sonar.yml` runs). The browser tests are not in them.
-- `cityloom_api`, `cityloom_store`, `cityloom_worker`, `cityloom_report` and `cityloom_report_pdf` are not measured: `sonar.sources` in
+- `cityloom_api`, `crates/util/storage/src/store/`, `cityloom_worker`, `cityloom_report` and `cityloom_report_pdf` are not measured: `sonar.sources` in
   `sonar-project.properties` leaves them out. The code under `cfg(target_arch = "wasm32")` is not measured either.
 - The 0.0 of `web/` is not a measure of its tests: the only coverage report is the Rust one, so nothing measures
   `web/`. Since these figures were read, `web/**/*.js` has been left out of coverage; analyses after that
@@ -125,7 +125,7 @@ analysis was then the one of 23 November 2026 at 07:25:52 UTC, of revision `0d9c
 | `cityloom_model`               |              99.2 |          1,851 |              15 |
 | `cityloom_streetmodel_builder` |              97.6 |          3,147 |              77 |
 | `cityloom_api`                 |      not measured |   not measured |    not measured |
-| `cityloom_store`               |      not measured |   not measured |    not measured |
+| `crates/util/storage/src/store/`               |      not measured |   not measured |    not measured |
 | `cityloom_worker`              |      not measured |   not measured |    not measured |
 | `cityloom_report`              |      not measured |   not measured |    not measured |
 | `cityloom_report_pdf`          |      not measured |   not measured |    not measured |

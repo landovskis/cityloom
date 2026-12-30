@@ -2,7 +2,7 @@
 
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 
-Workspace binary and library, the server. What it shares with the worker (database, crypto, rules) is `cityloom_store`; the background jobs are `cityloom_worker`. Not built to wasm (`just test` type-checks wasm with `--exclude cityloom_api --exclude cityloom_store --exclude cityloom_worker --exclude cityloom_streetmodel_builder`).
+Workspace binary and library, the server. What it shares with the worker (database, crypto, rules) is `cityloom_storage`; the background jobs are `cityloom_worker`. The API uses the storage package’s server targets.
 
 ## Modules
 
@@ -11,7 +11,7 @@ Workspace binary and library, the server. What it shares with the worker (databa
 - `config`: env into `Config` (`.env.example`); key fields `Zeroizing`. `AccountSide::Off(OffReason)` when `DATABASE_URL` or a key variable is missing/invalid: `/auth/*` and `/api/*` answer 503, site still served. A database down at start-up is not `Off`: lazy pool, `require_ready` answers 503 until a background task has migrated.
 - `session`: `__Host-cityloom-session`, 30 days sliding, refreshed after a day. `flow`: `__Host-cityloom-flow`, encrypted, ten minutes, `safe_return`.
 - `providers`: one OpenID Connect client for OpenStreetMap, Google, Microsoft, Apple. `apple.rs` signs/renews Apple's client secret; `microsoft.rs` checks the issuer against the token's own tenant.
-- `auth`, `api` (`api/transit.rs` is `/api/transit`, below; `api/work.rs` is `/api/work`, see `crates/sync/cityloom_sync/src/sync/CLAUDE.md`).
+- `auth`, `api` (`api/transit.rs` is `/api/transit`, below; `api/work.rs` is `/api/work`, see `crates/util/storage/src/sync/CLAUDE.md`).
 - `app`: router, Origin check on changes, `require_ready`, request logs without queries (and without a share's token: `loggable_path`). Rate limits keyed on the rightmost `X-Forwarded-For` (Railway's proxy appends it; `client_address`): `/auth` `AUTH_RATE_PERIOD_SECS`/`AUTH_RATE_BURST` (6 s, 20); `/api/work` own limiter `WORK_RATE_PERIOD_SECS`/`WORK_RATE_BURST` (1 s, 60); `/api/share` own limiter `SHARE_RATE_PERIOD_SECS`/`SHARE_RATE_BURST` (1 s, 30); `/api/area` own limiter `AREA_RATE_PERIOD_SECS`/`AREA_RATE_BURST` (2 s, 20); `/api/transit` own limiter `TRANSIT_RATE_PERIOD_SECS`/`TRANSIT_RATE_BURST` (2 s, 20). `tests/e2e/playwright.config.ts` raises the bursts.
 - `fake_provider`: feature `test-provider` only, never in a release (`scripts/check-no-fake.sh`); tests pick who signs in with the `fake-login` cookie.
 
@@ -72,4 +72,4 @@ Workspace binary and library, the server. What it shares with the worker (databa
 
 ## Tests
 
-`cityloom_api/tests/`: `auth_flow`, `api`, `rotate`, `providers`, `static_files`, `unavailable`, `work_api`, `share_api`, `transit_api`, `area_api` (with `data/places/`, a one-place folder), `areas`, `data_mount`. The database tests are in `cityloom_store/tests/`.
+`cityloom_api/tests/`: `auth_flow`, `api`, `rotate`, `providers`, `static_files`, `unavailable`, `work_api`, `share_api`, `transit_api`, `area_api` (with `data/places/`, a one-place folder), `areas`, `data_mount`. The database tests are in `util/storage/tests/`.

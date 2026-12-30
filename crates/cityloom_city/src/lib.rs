@@ -5,7 +5,7 @@
 
 use cityloom_junction::junction;
 use cityloom_shared::shared;
+use cityloom_storage::sync;
 use cityloom_street::street;
-use cityloom_sync::sync;
 
 pub mod city;

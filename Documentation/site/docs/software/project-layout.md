@@ -59,7 +59,7 @@ The files at the top level:
 There are 33 crates, all in `crates/`. Some are grouped in folders of their own: the cycling data's in `crates/cycling/`, the editor's in `crates/editor/`,
 the projects' and the timeline's in `crates/projects/`, the report's in `crates/reporting/` (the PDF writer,
 `cityloom_report_pdf`, in `crates/reporting/formats/pdf/`), the design standards' in `crates/standards/`, the streets' in
-`crates/streets/`, the sync's in `crates/sync/` and the transit data's in `crates/transit/`. Those that run in the browser are built to WebAssembly.
+`crates/streets/`, the sync's in `crates/util/storage/` and the transit data's in `crates/transit/`. Those that run in the browser are built to WebAssembly.
 
 | Crate                           | Runs in                   | What it is                                                                                                                                                                                                                                                                 |
 | ------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -76,7 +76,7 @@ the projects' and the timeline's in `crates/projects/`, the report's in `crates/
 | `cityloom_report`               | The browser               | The design-review report as plain data (serde only). The editor fills it and hands it to the PDF writer.                                                                                                                                                                   |
 | `cityloom_report_pdf`           | The browser               | The PDF writer. It is a module of its own, `web/pkg/cityloom_report_pdf*`, that `web/report.js` loads the first time a report is asked for, so its large dependency (krilla) stays out of the editor's module. The build fails if the editor links it.                     |
 | `cityloom_api`                  | The server                | The server: it sends `web/`, signs people in and keeps accounts and stored work in Postgres. `tests/` holds its integration tests.                                                                                                                                         |
-| `cityloom_store`                | The server                | What the server and the worker share: the database (`migrations/` holds its schema), the encryption and the rules over what is kept.                                                                                                                                       |
+| `cityloom_storage` | The browser and server | In `crates/util/storage/`, the sync model and view-model live in `src/sync/`. The server and worker use `src/store/` for the database, encryption and storage rules. The schema is in `migrations/`. |
 | `cityloom_worker`               | The server                | The background jobs, a program of its own: the weekly fetch of the transit feeds and the daily purges.                                                                                                                                                                     |
 | `cityloom_streetmodel_builder`  | A developer's machine, CI | The data preparation behind `just prepare` and `just pack`: it downloads the extract, imports it once (`src/importer/`), cuts the network into tiles and packs them into a `.citymodel` archive (`src/archive/`), which the server unpacks. It lives in `crates/streets/`. |
 | `cityloom_cyclemodel`           | The server                | The cycling data as it is kept (`crates/cycling/`). Empty so far.                                                                                                                                                                                                          |
@@ -87,7 +87,7 @@ the projects' and the timeline's in `crates/projects/`, the report's in `crates/
 ## The editor's crates and folders
 
 The editor has one crate per feature (a slice), `cityloom_<slice>`, whose code is in the folder of the slice,
-`crates/cityloom_<slice>/src/<slice>/` (in its group's folder, if it has one); `shared/` is in `cityloom_shared`, and `across/` in `cityloom_editor`.
+`crates/cityloom_<slice>/src/<slice>/` (in its group's folder, if it has one); `sync/` is in `crates/util/storage/src/sync/`, `shared/` is in `cityloom_shared`, and `across/` in `cityloom_editor`.
 [Architecture](architecture/index.md#crates) says which may depend on which.
 
 | Folder          | What it holds                                                                                                                   |

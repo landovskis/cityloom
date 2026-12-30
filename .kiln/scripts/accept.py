@@ -94,7 +94,9 @@ _DEPLOYMENT = "deployment"
 
 # The first entry that names a path gives its reason.
 RISKY = (
-    ("crates/cityloom_store/**", _STORED),
+    ("crates/util/storage/src/store/**", _STORED),
+    ("crates/util/storage/migrations/**", _STORED),
+    ("crates/util/storage/tests/**", _STORED),
     ("**/store.rs", _STORED),
     ("**/store/**", _STORED),
     ("crates/projects/cityloom_project/src/project/migrate.rs", _STORED),
@@ -103,7 +105,7 @@ RISKY = (
     ("crates/cityloom_worker/**", f"the worker ({_ACCOUNTS})"),
     ("crates/cityloom_account/**", _ACCOUNTS),
     ("crates/cityloom_share/**", _ACCOUNTS),
-    ("crates/sync/cityloom_sync/**", _ACCOUNTS),
+    ("crates/util/storage/**", _ACCOUNTS),
     # Tests that need more than one slice: what holds the sync, the accounts, sharing and the stored data to their
     # behaviour.
     (f"{_EDITOR}/src/across/city_store.rs", _STORED),

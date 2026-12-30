@@ -62,7 +62,7 @@ Les fichiers du premier niveau :
 Il y a 33 caisses, toutes dans `crates/`. Certaines sont regroupées dans des dossiers : celles des données cyclables dans
 `crates/cycling/`, celles de l’éditeur dans `crates/editor/`, celles des projets et du calendrier dans `crates/projects/`, celles du rapport dans `crates/reporting/`
 (le générateur de PDF, `cityloom_report_pdf`, dans `crates/reporting/formats/pdf/`), celles des normes de conception dans
-`crates/standards/`, celles des rues dans `crates/streets/`, celles de la synchronisation dans `crates/sync/` et celles des
+`crates/standards/`, celles des rues dans `crates/streets/`, celles de la synchronisation dans `crates/util/storage/` et celles des
 données de transport en commun dans `crates/transit/`. Celles qui s’exécutent dans le navigateur sont
 construites en WebAssembly.
 
@@ -81,7 +81,7 @@ construites en WebAssembly.
 | `cityloom_report`               | Le navigateur                              | Le rapport d’examen de la conception sous forme de données simples (serde seulement). L’éditeur le remplit et le remet au générateur de PDF.                                                                                                                                                              |
 | `cityloom_report_pdf`           | Le navigateur                              | Le générateur de PDF. C’est un module distinct, `web/pkg/cityloom_report_pdf*`, que `web/report.js` charge la première fois qu’un rapport est demandé, pour que sa lourde dépendance (krilla) reste hors du module de l’éditeur. La construction échoue si l’éditeur le lie.                              |
 | `cityloom_api`                  | Le serveur                                 | Le serveur : il envoie `web/`, connecte les gens et conserve les comptes et le travail stocké dans Postgres. `tests/` contient ses tests d’intégration.                                                                                                                                                   |
-| `cityloom_store`                | Le serveur                                 | Ce que partagent le serveur et le travailleur : la base de données (`migrations/` contient son schéma), le chiffrement et les règles sur ce qui est conservé.                                                                                                                                             |
+| `cityloom_storage` | Le navigateur et le serveur | Dans `crates/util/storage/`, le modèle de synchronisation et son modèle de vue sont dans `src/sync/`. Le serveur et le travailleur utilisent `src/store/` pour la base de données, le chiffrement et les règles de conservation. Le schéma est dans `migrations/`. |
 | `cityloom_worker`               | Le serveur                                 | Les tâches de fond, un programme à part : la récupération hebdomadaire des flux de transport en commun et les purges quotidiennes.                                                                                                                                                                        |
 | `cityloom_streetmodel_builder`  | Le poste d’un développeur, l’IC            | La préparation des données derrière `just prepare` et `just pack` : il télécharge l’extrait, l’importe une seule fois (`src/importer/`), découpe le réseau en tuiles et les empaquette dans une archive `.citymodel` (`src/archive/`), que le serveur décompresse. Elle se trouve dans `crates/streets/`. |
 | `cityloom_cyclemodel`           | Le serveur                                 | Les données cyclables telles qu’elles sont conservées (`crates/cycling/`). Vide pour l’instant.                                                                                                                                                                                                           |
@@ -92,7 +92,7 @@ construites en WebAssembly.
 ## Les caisses et les dossiers de l’éditeur
 
 L’éditeur compte une caisse par fonctionnalité (une tranche), `cityloom_<tranche>`, dont le code est dans le dossier de la
-tranche, `crates/cityloom_<tranche>/src/<tranche>/`; `shared/` est dans `cityloom_shared`, et `across/` dans
+tranche, `crates/cityloom_<tranche>/src/<tranche>/`; `sync/` est dans `crates/util/storage/src/sync/`, `shared/` est dans `cityloom_shared`, et `across/` dans
 `cityloom_editor`. [Architecture](architecture/index.md#caisses) indique laquelle peut dépendre de laquelle.
 
 | Dossier         | Contenu                                                                                                                                                                   |

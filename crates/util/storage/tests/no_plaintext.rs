@@ -1,8 +1,8 @@
-use cityloom_store::accounts::{self, Claims, Repo};
-use cityloom_store::crypto::{LookupKey, MasterKeys};
-use cityloom_store::db::PgRepo;
-use cityloom_store::share::{ShareRepo, Token};
-use cityloom_store::work::{Id, Kind, Put, WorkRepo};
+use cityloom_storage::accounts::{self, Claims, Repo};
+use cityloom_storage::crypto::{LookupKey, MasterKeys};
+use cityloom_storage::db::PgRepo;
+use cityloom_storage::share::{ShareRepo, Token};
+use cityloom_storage::work::{Id, Kind, Put, WorkRepo};
 use sqlx::{Column, PgPool, Row, TypeInfo, ValueRef};
 
 /// Every column of every row of every table of the schema, as the raw bytes Postgres sends.

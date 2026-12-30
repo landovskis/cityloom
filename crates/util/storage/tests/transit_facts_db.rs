@@ -1,8 +1,8 @@
 //! The unit facts in Postgres, and the areas they are computed for: needs `DATABASE_URL`, like the other `*_db` tests.
-use cityloom_store::area::{AreaRepo, Kept};
-use cityloom_store::crypto::{LookupKey, MasterKeys};
-use cityloom_store::db::{PgJobs, PgRepo};
-use cityloom_store::facts::{AreaUnit, FactsRepo, KeptFacts, area_key};
+use cityloom_storage::area::{AreaRepo, Kept};
+use cityloom_storage::crypto::{LookupKey, MasterKeys};
+use cityloom_storage::db::{PgJobs, PgRepo};
+use cityloom_storage::facts::{AreaUnit, FactsRepo, KeptFacts, area_key};
 use cityloom_streetmodel_builder::places::Position;
 use sqlx::PgPool;
 use time::macros::date;

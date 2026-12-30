@@ -8,8 +8,8 @@ use std::future::Future;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use cityloom_store::clock::{Clock, SystemClock};
-use cityloom_store::db;
+use cityloom_storage::clock::{Clock, SystemClock};
+use cityloom_storage::db;
 use cityloom_transitmodel_builder::TransitKey;
 use cityloom_transitmodel_builder::reqwest_api::ReqwestTransitland;
 use tokio::task::JoinHandle;
@@ -88,7 +88,7 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
-    use cityloom_store::clock::SystemClock;
+    use cityloom_storage::clock::SystemClock;
 
     use super::*;
 

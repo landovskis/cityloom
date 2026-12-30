@@ -6,6 +6,6 @@ use cityloom_city::city;
 use cityloom_restriction::restriction;
 use cityloom_shared::shared;
 use cityloom_standards::standards;
-use cityloom_sync::sync;
+use cityloom_storage::sync;
 
 pub mod timeline;

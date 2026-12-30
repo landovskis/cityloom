@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use crate::app::{Account, json_error, require_origin, require_ready};
 use crate::session::{self, Read};
-use cityloom_store::accounts::{self, RepoError, UnlinkError};
+use cityloom_storage::accounts::{self, RepoError, UnlinkError};
 
 mod area;
 mod share;

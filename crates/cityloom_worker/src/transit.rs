@@ -1,5 +1,5 @@
 //! The transit feeds: the weekly run of `cityloom_transitmodel_builder`'s refresh, which fetches, purges and loads.
-//! What is kept is `cityloom_store`'s `db/transit.rs`.
+//! What is kept is `cityloom_storage`'s `db/transit.rs`.
 use async_trait::async_trait;
 use cityloom_transitmodel::Feed;
 use cityloom_transitmodel_builder::{TransitRepo, TransitlandApi, refresh};
@@ -55,7 +55,7 @@ pub fn next_run(after: OffsetDateTime) -> OffsetDateTime {
 pub fn spawn_refresh(
     repo: std::sync::Arc<dyn TransitRepo>,
     api: std::sync::Arc<dyn TransitlandApi>,
-    clock: std::sync::Arc<dyn cityloom_store::clock::Clock>,
+    clock: std::sync::Arc<dyn cityloom_storage::clock::Clock>,
     ready: std::sync::Arc<std::sync::atomic::AtomicBool>,
     feeds: Vec<Feed>,
     after: std::sync::Arc<dyn AfterRefresh>,

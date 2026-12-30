@@ -173,7 +173,7 @@ flowchart LR
 - The four providers are OpenStreetMap, Google, Microsoft and Apple (`osm`, `google`, `microsoft`, `apple`), all as one
   OpenID Connect client.
 - Postgres holds the tables `users`, `identities`, `sessions`, `work`, `shares` and `areas`
-  (`cityloom_store/migrations/`). On Railway, `DATABASE_URL` refers to the Postgres service's. Without `DATABASE_URL`, `/auth/*` and `/api/*` answer 503
+  (`util/storage/migrations/`). On Railway, `DATABASE_URL` refers to the Postgres service's. Without `DATABASE_URL`, `/auth/*` and `/api/*` answer 503
   and the site is still served.
 
 How accounts, stored work and shared designs are kept, and how they are encrypted, is on the

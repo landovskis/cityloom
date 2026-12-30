@@ -53,7 +53,7 @@ flowchart LR
 
 `just test` exécute `just test-host`, puis `just test-wasm`. `just e2e` exécute, sur une seule construction, les trois
 niveaux. `just check` n’exécute aucun test, seulement la vérification de la mise en forme et Clippy. `just test-host` exige toujours `DATABASE_URL`, quelles que soient les caisses
-qu’il teste; `bazel test //crates/<caisse>/...` exécute les tests d’une caisse sans elle, pour chaque caisse sauf `cityloom_api`, `cityloom_store` et `cityloom_worker`, dont les
+qu’il teste; `bazel test //crates/<caisse>/...` exécute les tests d’une caisse sans elle, pour chaque caisse sauf `cityloom_api`, `util/storage` et `cityloom_worker`, dont les
 tests de base de données l’exigent.
 
 | Palier                                                    | Ce qu’il prouve                                                                                                                                                                 | Où il se trouve                                                                                                                                                           | Comment l’exécuter                                                                                        | Ce qu’il exige                             |
@@ -217,7 +217,7 @@ ne couvre, ce palier et le numéro de son billet.
   cache ni n’utilise une fenêtre privée. Toutes les autres spécifications s’exécutent avec les service workers bloqués,
   sauf le test de connexion et de synchronisation de `account-server.spec.ts`.
 - SonarCloud ne mesure que la couverture des tests sur l’hôte : ni le code propre au wasm, ni les tests dans le
-  navigateur, ni `cityloom_api`, `cityloom_store`, `cityloom_worker`, `cityloom_report` ou `cityloom_report_pdf`, que `sonar-project.properties` laisse
+  navigateur, ni `cityloom_api`, `crates/util/storage/src/store/`, `cityloom_worker`, `cityloom_report` ou `cityloom_report_pdf`, que `sonar-project.properties` laisse
   de côté. Ses nombres sont dans [Couverture de lignes](coverage-matrix.md#couverture-de-lignes). Elle n’est mesurée que sur `main`
   et ne bloque pas une fusion.
 - `CI` est la seule vérification exigée sur `main` : ni SonarCloud ni la vérification Documentation ne le sont.

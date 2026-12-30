@@ -28,8 +28,8 @@ pub use cityloom_shell::shell;
 pub use cityloom_standard_qc_mtl::standard_qc_mtl;
 pub use cityloom_standard_qc_mtq::standard_qc_mtq;
 pub use cityloom_standards::standards;
+pub use cityloom_storage::sync;
 pub use cityloom_street::street;
-pub use cityloom_sync::sync;
 
 use cityloom_map_plugin::MapPlugin;
 #[cfg(test)]

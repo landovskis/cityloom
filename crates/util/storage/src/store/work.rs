@@ -420,7 +420,7 @@ mod tests {
 
     #[test]
     fn the_shared_truth_table_decides_every_case() {
-        let cases: Vec<TableCase> = serde_json::from_str(include_str!("../tests/data/accept_rules.json")).unwrap();
+        let cases: Vec<TableCase> = serde_json::from_str(include_str!("../../tests/data/accept_rules.json")).unwrap();
         assert!(cases.len() >= 7, "the table is not empty");
         for c in cases {
             let rows: Vec<(&str, Meta)> = c.row.iter().map(|r| ("a", meta(r.rev, at(r.edited_at)))).collect();
