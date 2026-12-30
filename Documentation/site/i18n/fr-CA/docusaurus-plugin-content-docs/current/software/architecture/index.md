@@ -141,8 +141,10 @@ navigateur (`bazel/slices.bzl` refuse la dépendance) et ne dépend de la caisse
 ### Modules d’extension
 
 Un module d’extension est une fonctionnalité que le noyau n’a pas à connaître par son nom. Chacun implémente le trait `Plugin`
-(de `cityloom_plugin` : son identifiant, sa sorte et ses textes), et `cityloom_editor` les
-énumère, à la construction : l’éditeur reste un seul module WebAssembly. Il les lit au moyen d’un
+(de `cityloom_plugin` : son identifiant, sa sorte et ses textes), C’est la compilation qui les
+énumère : `bazel/registry.bzl` écrit la caisse `cityloom_registry` d’après `PLUGINS` et `PLUGIN_PLACES` de
+`bazel/slices.bzl`, de sorte qu’un nouveau module n’exige aucune liste dans `cityloom_editor`, et l’éditeur reste un seul
+module WebAssembly. L’éditeur les lit au moyen d’un
 `PluginRegistry`, qui les garde dans l’ordre et refuse un deuxième module d’extension du même identifiant.
 
 Chaque type de module d’extension a son contrat dans sa propre bibliothèque, dans `crates/editor/plugins/`. Un module
@@ -150,8 +152,8 @@ d’extension de page (`PagePlugin`, de `cityloom_page_plugin`) a une page : un 
 carte (`MapPlugin`, de `cityloom_map_plugin`) a une page de carte, et il nomme les objectifs et les vérifications du
 réseau qu’il prend, le message du titre de sa fenêtre et la présence de la section « Est-ce que ça fonctionne? ». Les
 deux sont indépendants : le module de la rue est les deux, avec sa page `street.html` et sa carte `map.html`.
-`cityloom_editor` énumère ceux qui mettent en œuvre chaque contrat à côté de ses modules d’extension : les pages de carte
-lisent les modules de carte, et seuls les tests lisent les modules de page.
+Le registre énumère les modules de carte, que les pages de carte lisent;
+`cityloom_editor` énumère les modules de page, que seuls les tests lisent.
 
 Il y a quatre sortes de modules :
 
@@ -334,6 +336,7 @@ flowchart LR
     slices["les 17 caisses des tranches"]
     shared[cityloom_shared]
     plugin[cityloom_plugin]
+    registry[cityloom_registry]
     pageplugin[cityloom_page_plugin]
     mapplugin[cityloom_map_plugin]
     i18n[cityloom_i18n]
@@ -366,6 +369,9 @@ flowchart LR
   editor --> pageplugin
   slices --> mapplugin
   slices --> pageplugin
+  editor --> registry
+  registry --> slices
+  registry --> mapplugin
   mapplugin --> plugin
   pageplugin --> plugin
   shared --> model

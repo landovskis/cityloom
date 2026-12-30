@@ -32,7 +32,9 @@ pub use cityloom_street::street;
 pub use cityloom_sync::sync;
 
 use cityloom_map_plugin::MapPlugin;
-use cityloom_plugin::{Category, Plugin, PluginKind, PluginRegistry};
+#[cfg(test)]
+use cityloom_plugin::Plugin;
+use cityloom_plugin::{Category, PluginKind, PluginRegistry};
 use shared::{atlas, json, symbols};
 use wasm_bindgen::prelude::*;
 
@@ -41,17 +43,13 @@ use shared::catalogue::{CURBS, DIRECTIONS, KINDS, MATERIALS, REGIONS};
 /// The product's version, which this crate's is. It is handed to the slices: a slice's own crate has another.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// The profiles of the standard plugins, in the order they are listed.
-#[cfg(any(test, target_arch = "wasm32"))]
-const STANDARDS: &[&standards::shipped::Shipped] = &[&standard_qc_mtq::STANDARD, &standard_qc_mtl::STANDARD];
-
 /// Runs as the module loads. The design system's menus listen on the window, before anything a page mounts does, so that
 /// Escape in an open menu closes it alone; a menu opens once the shell has bound what is in it (`shell::view`).
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen(start)]
 pub fn start() {
     design_system_cityloom::bind_menus();
-    standards::shipped::register(STANDARDS);
+    standards::shipped::register(cityloom_registry::STANDARDS);
 }
 
 /// The segment catalogue as JSON.
@@ -356,7 +354,7 @@ pub fn mount_map(canvas: shared::platform::MapCanvas) -> Option<MapPage> {
     // One instance for the page: the shell switches it and the map's words follow.
     let i18n = i18n_browser(&ports);
     let shell = shell_ports(i18n.clone());
-    let (category, tools, rail) = map_page(&ports.page.path(), MAPS);
+    let (category, tools, rail) = map_page(&ports.page.path(), cityloom_registry::MAPS);
     // Before the map is drawn, so that it measures the rail, and before the shell binds, which rewrites its links. The
     // map a press carries from is there by the time there is a press.
     let drawn: std::rc::Rc<std::cell::OnceCell<shell::Leaving>> = std::rc::Rc::default();
@@ -1148,31 +1146,13 @@ impl presentation_screen::present::PlanMap for Plan {
     }
 }
 
-/// The plugins the editor is built with.
-const PLUGINS: &[&dyn Plugin] = &[
-    &street::PLUGIN,
-    &junction::PLUGIN,
-    &transit::PLUGIN,
-    &cycling::PLUGIN,
-    &reporting::PLUGIN,
-    &presentation::PLUGIN,
-    &presentation_street::PLUGIN,
-    &presentation_junction::PLUGIN,
-    &presentation_screen::PLUGIN,
-    &standard_qc_mtq::PLUGIN,
-    &standard_qc_mtl::PLUGIN,
-];
-
-/// The page plugins among `PLUGINS`. Only the tests read it: no shipped code asks for a plugin's file.
+/// The page plugins among the registry's. Only the tests read it: no shipped code asks for a plugin's file.
 #[cfg(test)]
 pub(crate) const PAGES: &[&dyn cityloom_page_plugin::PagePlugin] = &[&street::PLUGIN, &junction::PLUGIN, &presentation_screen::PLUGIN];
 
-/// The map plugins among `PLUGINS`, which the map pages take their tools and rail from.
-const MAPS: &[&dyn MapPlugin] = &[&street::PLUGIN, &transit::PLUGIN, &cycling::PLUGIN];
-
-/// The registry of `PLUGINS`.
+/// The registry of the plugins the editor is built with: those of `PLUGINS` in `bazel/slices.bzl`.
 fn plugins() -> PluginRegistry<'static> {
-    PluginRegistry::new(PLUGINS)
+    PluginRegistry::new(cityloom_registry::PLUGINS)
 }
 
 /// The messages of every slice that is not a plugin: its `.ftl` files are registered here.
@@ -1342,24 +1322,14 @@ mod tests {
     #[test]
     fn every_standard_plugin_s_profile_is_registered_and_the_tests_stand_in_is_the_same() {
         let plugins = plugins().iter().filter(|p| p.kind() == PluginKind::Standard).count();
-        assert_eq!(STANDARDS.len(), plugins);
-        assert_eq!(STANDARDS[0], &standards::shipped::testing::QUEBEC, "standards::shipped::testing");
-    }
-
-    /// `bazel/slices.bzl` says which plugins there are and what each provides, and the registry is written from it.
-    #[test]
-    fn the_registry_lists_what_the_crate_rules_do() {
-        use cityloom_registry as registry;
-        let ids = |held: &[&dyn Plugin]| held.iter().map(|p| p.id()).collect::<Vec<_>>();
-        assert_eq!(ids(registry::PLUGINS), ids(PLUGINS));
-        assert_eq!(registry::MAPS.iter().map(|p| p.id()).collect::<Vec<_>>(), ["street", "transit", "cycling"]);
-        assert_eq!(registry::STANDARDS, STANDARDS);
+        assert_eq!(cityloom_registry::STANDARDS.len(), plugins);
+        assert_eq!(cityloom_registry::STANDARDS[0], &standards::shipped::testing::QUEBEC, "standards::shipped::testing");
     }
 
     /// The registry refuses a second plugin of an id, so making it is the check.
     #[test]
     fn no_two_plugins_share_an_id() {
-        assert_eq!(plugins().iter().count(), PLUGINS.len());
+        assert_eq!(plugins().iter().count(), cityloom_registry::PLUGINS.len());
     }
 
     #[test]
@@ -1370,7 +1340,7 @@ mod tests {
             let held = all.iter().filter(|r| r.en == words.en && r.fr == words.fr).count();
             assert_eq!(held, 1, "{} in RESOURCES", folder.display());
         }
-        assert_eq!(folders.len(), all.len(), "an entry of CORE_RESOURCES or PLUGINS with no i18n folder of an editor crate");
+        assert_eq!(folders.len(), all.len(), "an entry of CORE_RESOURCES or the registry with no i18n folder of an editor crate");
     }
 
     #[test]
