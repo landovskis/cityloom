@@ -362,6 +362,31 @@ fn path_mm(points: &[(i32, i32)]) -> f64 {
     points.windows(2).map(|w| ((w[1].0 - w[0].0) as f64).hypot((w[1].1 - w[0].1) as f64)).sum()
 }
 
+/// How far along the line through `points` the point of it nearest `at` is, in millimetres; on the first segment's line
+/// before the start and the last's past the end. None where the line has no length.
+fn along_mm(points: &[(i32, i32)], at: (f64, f64)) -> Option<i64> {
+    let mut segments = points.windows(2).filter(|w| w[0] != w[1]).peekable();
+    let (mut start, mut first) = (0.0, true);
+    // the distance from `at` to the nearest point found so far, and how far along the line that point is
+    let mut best: Option<(f64, f64)> = None;
+    while let Some(w) = segments.next() {
+        let (dx, dy) = ((w[1].0 - w[0].0) as f64, (w[1].1 - w[0].1) as f64);
+        let (px, py) = (at.0 - w[0].0 as f64, at.1 - w[0].1 as f64);
+        let length = dx.hypot(dy);
+        // how far along the segment's line, as a share of the segment
+        let t = (px * dx + py * dy) / (length * length);
+        let on = t.clamp(0.0, 1.0);
+        let off = (px - on * dx).hypot(py - on * dy);
+        if best.is_none_or(|(nearest, _)| off < nearest) {
+            let beyond_an_end = (first && t < 0.0) || (segments.peek().is_none() && t > 1.0);
+            best = Some((off, start + if beyond_an_end { t } else { on } * length));
+        }
+        start += length;
+        first = false;
+    }
+    best.map(|(_, along)| along.round() as i64)
+}
+
 impl Layout {
     /// The key of the junction at `node`, from the OpenStreetMap nodes it was made from.
     pub(super) fn node_key(&self, node: usize) -> Option<String> {
@@ -554,9 +579,16 @@ impl Layout {
 
     /// The two ends of street `edge`, first the one the street editor looks from.
     pub(super) fn end_views(&self, edge: usize) -> Vec<EndView> {
-        [self.edges[edge].a, self.edges[edge].b]
+        let (a, b) = (self.edges[edge].a, self.edges[edge].b);
+        [(a, b), (b, a)]
             .into_iter()
-            .map(|n| EndView { uid: node_uid(n), name: self.end_name_beside(n, edge), title: self.end_name(n), junction: self.nodes[n].junction })
+            .map(|(n, other)| EndView {
+                uid: node_uid(n),
+                name: self.end_name_beside(n, edge),
+                title: self.end_name(n),
+                junction: self.nodes[n].junction,
+                heading: (a != b).then(|| junction::compass(self.bearing(other, n))),
+            })
             .collect()
     }
 
@@ -1261,6 +1293,15 @@ impl City {
     /// Where the layout's origin lies in the network it was made from (`CityView::origin_m`), without drawing the city.
     pub fn origin_m(&self) -> Option<[f64; 2]> {
         self.layout.origin_m.map(|(x, y)| [x, y])
+    }
+
+    /// Where the point `x_m`, `y_m` of the network's frame (metres east and north) falls along street `edge`, in
+    /// millimetres from node `a` along `street_shape`: that of the nearest point of the centreline. Not clamped:
+    /// beyond an end it is negative or over the street's length, measured along the end segment's line. None for a
+    /// city on no network, a street not in the city and a centreline of no length.
+    pub fn along_street_mm(&self, edge: u32, x_m: f64, y_m: f64) -> Option<i64> {
+        let (origin_x, origin_y) = self.layout.origin_m?;
+        along_mm(&self.layout.shape_of(self.edge_index(edge)?), ((x_m - origin_x) * 1000.0, (origin_y - y_m) * 1000.0))
     }
 
     /// What the junctions say of the two ends of a street, node `a` first: whether the end is a junction, whether it
@@ -3021,6 +3062,18 @@ mod tests {
     }
 
     #[test]
+    fn an_end_says_which_way_one_heading_to_it_travels_and_a_loop_s_does_not() {
+        let mut layout = named(&[(0, "Avenue Y")]);
+        let (a, b) = (layout.edges[0].a, layout.edges[0].b);
+        (layout.nodes[a].x_mm, layout.nodes[a].y_mm) = (0, 0);
+        (layout.nodes[b].x_mm, layout.nodes[b].y_mm) = (100_000, 100_000);
+        let headings = |layout: &Layout| layout.end_views(0).iter().map(|end| end.heading.as_ref().map(en)).collect::<Vec<_>>();
+        assert_eq!(headings(&layout), [Some("north-west".to_string()), Some("south-east".to_string())]);
+        layout.edges[0].b = a;
+        assert_eq!(headings(&layout), [None, None]);
+    }
+
+    #[test]
     fn a_street_s_own_name_is_left_out_of_the_names_of_its_ends() {
         // a junction is titled by the other streets that meet there
         let cross = named(&[(5, "Main Street"), (16, "Side Road"), (19, "Lane X")]);
@@ -4015,5 +4068,53 @@ mod tests {
         assert!(city.keep_street(2, s.clone()));
         let back = City::load(&edits_of(&city));
         assert_eq!(back.streets[&2], s, "found by its width and key");
+    }
+
+    /// The sample city with street 1 bent (30 m east, then 40 m south), its layout origin 100 m east and 200 m north
+    /// of its network's.
+    fn bent_on_a_network() -> City {
+        let mut layout = Layout::sample();
+        layout.origin_m = Some((100.0, 200.0));
+        layout.edges[0].shape = Some(vec![(0, 0), (30_000, 0), (30_000, 40_000)]);
+        City::on(layout)
+    }
+
+    #[test]
+    fn a_point_beside_the_middle_is_half_way() {
+        // 3 m east of the point 5 m down the second leg
+        assert_eq!(bent_on_a_network().along_street_mm(1, 133.0, 195.0), Some(35_000));
+    }
+
+    #[test]
+    fn a_point_past_the_first_end_is_negative() {
+        // 4 m short of the first end and 2 m beside the first leg
+        assert_eq!(bent_on_a_network().along_street_mm(1, 96.0, 198.0), Some(-4_000));
+    }
+
+    #[test]
+    fn a_point_past_the_last_end_is_over_the_length() {
+        // 6 m beyond the last end and 1 m beside the second leg
+        assert_eq!(bent_on_a_network().along_street_mm(1, 131.0, 154.0), Some(76_000));
+    }
+
+    #[test]
+    fn the_sample_city_on_no_network_has_no_answer() {
+        assert_eq!(City::new().along_street_mm(1, 0.0, 0.0), None);
+        assert_eq!(bent_on_a_network().along_street_mm(99, 133.0, 195.0), None);
+    }
+
+    #[test]
+    fn a_point_outside_the_bend_is_at_the_bend() {
+        assert_eq!(bent_on_a_network().along_street_mm(1, 133.0, 204.0), Some(30_000));
+    }
+
+    #[test]
+    fn points_of_the_line_given_twice_are_passed_over() {
+        let mut city = bent_on_a_network();
+        city.layout.edges[0].shape = Some(vec![(0, 0), (0, 0), (30_000, 0), (30_000, 0)]);
+        assert_eq!(city.along_street_mm(1, 96.0, 198.0), Some(-4_000));
+        assert_eq!(city.along_street_mm(1, 136.0, 198.0), Some(36_000));
+        city.layout.edges[0].shape = Some(vec![(0, 0), (0, 0)]);
+        assert_eq!(city.along_street_mm(1, 96.0, 198.0), None);
     }
 }

@@ -34,10 +34,12 @@ How the tests of each feature spread over the levels is in the [Coverage matrix]
 
 These are not in any count on this page or in the coverage matrix.
 
-| Test file or spec                                     | Level | Tests | Features                       |
-| ----------------------------------------------------- | ----- | ----: | ------------------------------ |
-| `crates/cityloom_editor/src/across/category_pages.rs` | Model |     9 | `transit.page`, `cycling.page` |
-| `crates/cityloom_map_model/src/map/model/tools.rs`    | Model |     4 | `map.network-checks`           |
+| Test file or spec                                     | Level   | Tests | Features                       |
+| ----------------------------------------------------- | ------- | ----: | ------------------------------ |
+| `crates/cityloom_editor/src/across/category_pages.rs` | Model   |     9 | `transit.page`, `cycling.page` |
+| `crates/cityloom_map_model/src/map/model/tools.rs`    | Model   |     4 | `map.network-checks`           |
+| `tests/e2e/tests/street.spec.ts`                      | UI tier |     5 | `street.transit`               |
+| `tests/e2e/tests/junction.spec.ts`                    | UI tier |     6 | `junction.transit`             |
 
 The category pages also added browser tests to the `network`, `a11y`, `language` and `footer` specs: the rail, the
 pages' checks, their accessibility in both themes, and their room on a phone.

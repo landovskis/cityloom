@@ -872,7 +872,7 @@ jn-rev-buses =
     }
 jn-transit-heading = Transit signal priority
 jn-transit-intro = A street with transit and a phase of its own can give its buses priority. An early green cuts short the phases before its own when a bus comes during red; a green extension holds its green for a bus coming just after it would end. Without priority a bus waits for its street's green like other traffic.
-jn-transit-bounds = Placeholder figures: a street given priority has { $rate } buses an hour, spread over one hour. An early green brings the street's green forward by at most { $early } s, and an extension holds it by at most { $extension } s; a street given priority for one green gets none for the next. Yellow and all-red are never shortened, nor a phase's minimum green, a walk and its clearance or a bicycle clearance: an early green they keep shorter is a finding. The street's transit early green (its timing) stays a fixed lead every cycle, whatever comes.
+jn-transit-bounds = Placeholder figures: a street given priority has { $rate } buses an hour to begin with, or the timetable’s figure where it has one; they are spread over one hour. An early green brings the street's green forward by at most { $early } s, and an extension holds it by at most { $extension } s; a street given priority for one green gets none for the next. Yellow and all-red are never shortened, nor a phase's minimum green, a walk and its clearance or a bicycle clearance: an early green they keep shorter is a finding. The street's transit early green (its timing) stays a fixed lead every cycle, whatever comes.
 jn-transit-group = Buses on { $street }
 jn-transit-mode = Priority
 jn-transit-mode-off = None
@@ -887,6 +887,15 @@ jn-transit-no-transit = This street has no transit, so its buses cannot be given
 jn-transit-no-phase = No phase of the plan is this street's own, so its buses cannot be given priority.
 jn-transit-rate = Buses an hour
 jn-transit-rate-range = { $min } to { $max } buses an hour (placeholder bound)
+jn-transit-timetable-same = This is the timetable’s figure: the buses arriving by this street on a weekday morning.
+jn-transit-timetable-differs =
+    The timetable says { $count ->
+        [one] { $count } bus an hour arrives
+       *[other] { $count } buses an hour arrive
+    } by this street on a weekday morning.
+jn-transit-timetable-held-same = Held to the limit of { $max } buses an hour: the timetable says more arrive by this street on a weekday morning.
+jn-transit-timetable-held-differs = The timetable says more than { $max } buses an hour arrive by this street on a weekday morning, which is held to { $max }.
+jn-transit-timetable-use = Use the timetable’s figure
 jn-transit-effect =
     In the hour { $buses ->
         [one] 1 bus
@@ -1178,3 +1187,36 @@ eye-jn-bulb-here = The curb comes out over the parking on this side, so the cros
 eye-jn-bulb-there = The curb comes out over the parking on the other side, so the crossing ends sooner.
 eye-jn-bike-box = A bike box lies ahead of the line where traffic stops.
 eye-jn-stop = Bus stop on this street ({ $kind }), { $length } from the middle of the junction.
+
+## The bus routes through the junction, as the timetable has them (CLM-143)
+jn-routes = Bus routes
+jn-routes-no-timetable = No timetable is available for this area.
+jn-routes-none = No bus route is known through this junction.
+jn-routes-none-arm = No bus route is known to arrive by this street.
+jn-routes-today = These are the routes as they run today. Changes to this design do not change the list.
+jn-routes-unplaced = Some routes through this junction have no known arriving street. They are listed at the Junction level.
+jn-routes-caption = Buses per hour arriving by { $street }
+jn-routes-caption-unknown = Buses per hour, arriving street not known
+# A street's name, with its direction in degrees where another street has the same name.
+jn-routes-arm-bearing = { $arm }, { $degrees }°
+jn-routes-route = Route
+jn-routes-no-number = Route with no number
+jn-routes-straight = Straight on
+jn-routes-left = Left
+jn-routes-right = Right
+jn-routes-uturn = U-turn
+jn-routes-not-known = Turn not known
+jn-routes-way = { $turn }, { $street }
+jn-routes-to = to { $street }
+jn-routes-leaves-not-known = street left by not known
+jn-routes-unknown = Frequency unknown
+jn-routes-weekday-am = Weekdays, 6 to 9 a.m.
+jn-routes-weekday-midday = Weekdays, 9 a.m. to 3 p.m.
+jn-routes-weekday-pm = Weekdays, 3 to 6 p.m.
+jn-routes-weekday-evening = Weekdays, 6 to 11 p.m.
+jn-routes-saturday = Saturday, 7 a.m. to 10 p.m.
+jn-routes-sunday = Sunday, 7 a.m. to 10 p.m.
+jn-routes-osm = Routes mapped in OpenStreetMap
+jn-routes-osm-note = OpenStreetMap does not say how often these run, nor which street they arrive by. Frequency unknown.
+jn-routes-source = { $agency }, data fetched { $date }
+jn-routes-source-date = Data fetched { $date }

@@ -21,7 +21,7 @@ fn t0() -> OffsetDateTime {
 
 /// Bytes that are no text, as a gzipped file's are.
 fn kept(stamp: &str, mark: u8) -> KeptFacts {
-    KeptFacts { stamp: stamp.into(), facts: vec![0x1f, 0x8b, 0, mark, 0xff] }
+    KeptFacts { stamp: stamp.into(), version: 2, facts: vec![0x1f, 0x8b, 0, mark, 0xff] }
 }
 
 async fn found(r: &dyn FactsRepo, area: &str, tile: &str) -> Option<(String, Vec<u8>)> {
@@ -97,4 +97,26 @@ async fn an_areas_tile_is_read_one_at_a_time(pool: PgPool) {
     assert_eq!(api.area_tile(AT.lat_e4, AT.lon_e4, date!(2027 - 01 - 01)).await, Ok(Some(vec![2])));
     // An area that is gone.
     assert_eq!(jobs.area_tile(AT.lat_e4 + 1, AT.lon_e4, DATA).await, Ok(None));
+}
+
+#[sqlx::test]
+async fn facts_kept_before_the_version_column_are_older(pool: PgPool) {
+    let jobs = PgJobs::new(pool.clone());
+    let api = repo(pool.clone());
+    assert_eq!(api.has_older(2).await, Ok(false), "no facts at all");
+
+    // As a row was written before the column: it names no version.
+    sqlx::query("insert into transit_facts (area, tile, stamp, facts, made_at) values ('montreal', '1_2', 'a', $1, $2)")
+        .bind(vec![1_u8])
+        .bind(t0())
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(jobs.facts("montreal", "1_2").await.unwrap().map(|k| k.version), Some(1));
+    assert_eq!(jobs.has_older(2).await, Ok(true));
+    assert_eq!(api.has_older(1).await, Ok(false));
+
+    jobs.keep_facts("montreal", "1_2", &kept("b", 1), t0()).await.unwrap();
+    assert_eq!(api.facts("montreal", "1_2").await.unwrap().map(|k| k.version), Some(2), "kept again, it takes the new version");
+    assert_eq!(jobs.has_older(2).await, Ok(false));
 }

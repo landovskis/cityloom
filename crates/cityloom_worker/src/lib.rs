@@ -34,9 +34,9 @@ impl Settings {
     }
 }
 
-/// Starts the jobs: the migrations, the two purges, the hourly transit facts of new areas and, with a Transitland key,
-/// the weekly refresh, after which all transit facts are computed. No connection is
-/// made here, so a database that is down only makes them wait. The error never holds a secret.
+/// Starts the jobs: the migrations, the two purges, the hourly transit facts of new areas (before which facts of an
+/// older format are computed again) and, with a Transitland key, the weekly refresh, after which all transit facts are
+/// computed. No connection is made here, so a database that is down only makes them wait. The error never holds a secret.
 pub fn start(settings: Settings, clock: Arc<dyn Clock>) -> Result<Vec<JoinHandle<()>>, String> {
     let url = settings.database_url.ok_or("DATABASE_URL is not set")?;
     let pool = db::connect_lazy(&url).map_err(|_| "DATABASE_URL could not be used".to_string())?;

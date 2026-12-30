@@ -32,7 +32,7 @@ async fn ask(app: &TestApp, body: &Value) -> Reply {
 }
 
 async fn keep_bytes(app: &TestApp, area: &str, tile: &str, stamp: &str, facts: Vec<u8>) {
-    app.repo.keep_facts(area, tile, &KeptFacts { stamp: stamp.to_owned(), facts }, t0()).await.unwrap();
+    app.repo.keep_facts(area, tile, &KeptFacts { stamp: stamp.to_owned(), version: cityloom_transitmodel::FACTS_VERSION, facts }, t0()).await.unwrap();
 }
 
 async fn keep(app: &TestApp, area: &str, tile: &str, stamp: &str, facts: &UnitFacts) {
@@ -65,7 +65,16 @@ fn facts(sources: &[&str], source_index: u32, way: i64) -> UnitFacts {
         }],
         junctions: vec![JunctionFacts {
             node: way,
-            routes: vec![Passage { source: source_index, route: "r".to_owned(), from_ways: Vec::new(), to_ways: Vec::new(), turn: TurnKind::Straight }],
+            routes: vec![Passage {
+                source: source_index,
+                route: "r".to_owned(),
+                from_ways: Vec::new(),
+                to_ways: Vec::new(),
+                turn: TurnKind::Straight,
+                from_forward: false,
+                to_forward: false,
+                departures: Vec::new(),
+            }],
             osm: Vec::new(),
         }],
     }

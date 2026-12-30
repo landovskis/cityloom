@@ -193,6 +193,9 @@ const MIGRATED: &[&str] = &[
     "street/vm/row.rs",
     "street/vm/transform.rs",
     "street/view/stop_tools.rs",
+    "street/view/transit_view.rs",
+    "street/vm/transit.rs",
+    "street/model/transit.rs",
     "street/view/green_strip.rs",
     "street/view/green_tools.rs",
     "street/view/speed_view.rs",
@@ -281,6 +284,9 @@ const MIGRATED: &[&str] = &[
     "junction/model/plans.rs",
     "junction/model/preemption.rs",
     "junction/model/transit.rs",
+    "junction/model/transit_facts.rs",
+    "junction/vm/transit_list.rs",
+    "junction/view/transit_view.rs",
     "junction/draw/text.rs",
     "junction/view/turns.rs",
     "junction/model/turbo.rs",
@@ -686,6 +692,12 @@ fn is_message_id(s: &str) -> bool {
 
 /// Literals shaped like a message id that are not one, each with the reason.
 const NOT_MESSAGE_IDS: &[(&str, &str)] = &[
+    ("st-transit-fwd", "an element id in the street's transit section, not a message"),
+    ("st-transit-bwd", "an element id in the street's transit section, not a message"),
+    ("st-transit-stops-fwd", "an element id in the street's transit section, not a message"),
+    ("st-transit-stops-bwd", "an element id in the street's transit section, not a message"),
+    ("jn-routes-unknown-arm", "an element id of the junction's bus routes, not a message"),
+    ("street-transit-slot", "the element of web/street.html the transit section is mounted into, not a message"),
     ("cityloom-presentation", "the key a presentation is kept under, which the tests' fake document repeats; not a message"),
     ("report-slot", "the id of the element of a map page the report draws its notice into, not a message"),
     ("access-lane", "the end of the id of a standards profile field's input, not a message"),

@@ -46,7 +46,7 @@ fn clean_name(name: Option<&str>) -> Option<String> {
 
 impl Editor {
     /// Whether `candidate` may stand where it is, ignoring the stop `own` (the one being changed).
-    fn stop_fits(&self, candidate: &Stop, own: Option<usize>, frame: ZoneFrame) -> Result<(), CurbRefusal> {
+    pub(super) fn stop_fits(&self, candidate: &Stop, own: Option<usize>, frame: ZoneFrame) -> Result<(), CurbRefusal> {
         let content = &self.states[self.cursor].content;
         if candidate.from_mm < 0 || candidate.to_mm() > frame.length_mm {
             return Err(CurbRefusal::TooLong);

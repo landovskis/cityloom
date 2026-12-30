@@ -378,7 +378,56 @@ fn a_junction_keeps_the_turn() {
     let facts = facts(vec![left, again]);
     let [junction] = &facts.junctions[..] else { panic!("one junction: {:?}", facts.junctions) };
     assert_eq!(junction.node, MIDDLE);
-    assert_eq!(junction.routes, [Passage { source: 0, route: "10".into(), from_ways: vec![WEST], to_ways: vec![NORTH], turn: TurnKind::Left }]);
+    let turn = Passage {
+        source: 0,
+        route: "10".into(),
+        from_ways: vec![WEST],
+        to_ways: vec![NORTH],
+        turn: TurnKind::Left,
+        from_forward: true,
+        to_forward: true,
+        departures: vec![[2, 0, 0, 0, 0, 0]],
+    };
+    assert_eq!(junction.routes, [turn]);
+}
+
+/// The passage from the street of way `from` to that of way `to`.
+fn passage(facts: &UnitFacts, from: i64, to: i64) -> Vec<&Passage> {
+    facts.junctions.iter().flat_map(|j| &j.routes).filter(|p| p.from_ways == [from] && p.to_ways == [to]).collect()
+}
+
+/// A pattern of route 10 along `shape` with `departures` in the morning peak.
+fn leaving(id: &str, shape: &[(f64, f64)], departures: u32) -> ServicePattern {
+    let runs: Vec<Run> = (0..departures).map(|i| (at(7, 10 * i), EVERY_MINUTE)).collect();
+    pattern(id, shape, &[], &runs)
+}
+
+#[test]
+fn a_passage_counts_the_departures_of_every_pattern_through_it() {
+    let turning = [(0.0, 200.0), (200.0, 200.0), (200.0, 400.0)];
+    let facts = facts(vec![leaving("10:0:0", &turning, 4), leaving("10:0:1", &turning, 2)]);
+    let [turn] = passage(&facts, WEST, NORTH)[..] else { panic!("one passage: {:?}", facts.junctions) };
+    assert_eq!(turn.departures, [[6, 0, 0, 0, 0, 0]]);
+}
+
+#[test]
+fn a_pattern_passing_twice_counts_once() {
+    let shape = [(0.0, 200.0), (400.0, 200.0), (0.0, 200.0), (400.0, 200.0)];
+    let facts = facts(vec![leaving("10:0:0", &shape, 3)]);
+    let [through] = passage(&facts, WEST, EAST)[..] else { panic!("one passage: {:?}", facts.junctions) };
+    assert_eq!(through.departures, [[3, 0, 0, 0, 0, 0]]);
+}
+
+#[test]
+fn straight_through_each_way_is_two_passages() {
+    // one way runs through the junction, so both directions name it on both sides
+    let mut network = plus();
+    network.roads[1].provenance = Provenance::of_ways([WayRef::new(WEST)]);
+    let schedules = [schedule("f-one", vec![leaving("10:0:0", EASTBOUND, 4), leaving("10:1:0", WESTBOUND, 2)])];
+    let bus_routes = BusRoutes::default();
+    let facts = unit_facts(&Unit { network: &network, bus_routes: &bus_routes, frame: FRAME, core: None }, &schedules);
+    let found: Vec<(bool, bool, u32)> = passage(&facts, WEST, WEST).iter().map(|p| (p.from_forward, p.to_forward, p.departures[0][0])).collect();
+    assert_eq!(found, [(false, false, 2), (true, true, 4)]);
 }
 
 #[test]

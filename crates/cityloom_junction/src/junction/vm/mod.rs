@@ -8,6 +8,7 @@ pub mod eye;
 pub mod home;
 pub mod keys;
 pub use crate::junction::draw::text;
+pub mod transit_list;
 pub mod watch;
 
 use std::rc::Rc;
@@ -47,6 +48,9 @@ pub struct JunctionVm {
     goal: crate::shared::goals::GoalChoice,
     /// What is known of the buses of the junction, for its claims (`vm::claims`).
     transit: Rc<dyn PlaceTransit>,
+    /// What the timetable says of the junction, once the page has it (`set_transit`), and the count that says it came.
+    timetable: std::cell::RefCell<Option<Rc<dyn transit_list::JunctionTransitSource>>>,
+    timetable_set: ArcRwSignal<u32>,
     /// Whether the details show the signal plan, a level of its own under the junction's (nothing chosen).
     #[cfg(any(test, feature = "testing"))]
     pub plan: ArcRwSignal<bool>,
@@ -137,6 +141,8 @@ impl JunctionVm {
                 street_keys,
                 goal,
                 transit,
+                timetable: Default::default(),
+                timetable_set: ArcRwSignal::new(0),
                 plan: ArcRwSignal::new(false),
                 passes: Default::default(),
                 scenarios,
@@ -407,7 +413,14 @@ impl JunctionVm {
     /// by what was done and how its buses fared over the hour; a refusal is said with its reason (no transit, say). The
     /// mode it has already is said not at all.
     pub fn set_transit_priority(&self, uid: u32, mode: Option<crate::junction::model::transit::Mode>) -> bool {
-        self.policy_edit(|j| j.set_transit_priority(uid, mode), |v, i18n| text::transit_text(v, i18n, uid))
+        let initial = untrack(|| self.timetable_buses(uid)).map_or(crate::junction::model::transit::DEFAULT_BUSES_PER_HOUR, |(rate, _)| rate);
+        self.policy_edit(|j| j.set_transit_priority_at(uid, mode, initial), |v, i18n| text::transit_text(v, i18n, uid))
+    }
+
+    /// The person takes the timetable's figure as street `uid`'s buses an hour: `set_buses` with it. False with no figure.
+    pub fn use_timetable_buses(&self, uid: u32) -> bool {
+        let Some((rate, _)) = untrack(|| self.timetable_buses(uid)) else { return false };
+        self.set_buses(uid, rate as i32)
     }
 
     /// The person sets how many buses an hour come on street `uid`'s approach, given priority. Announced as

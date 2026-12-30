@@ -1010,3 +1010,43 @@ eye-street-thing = { $count ->
    *[other] { $name } × { $count }, le plus proche à { $nearest }
 }
 eye-street-things = Devant : { $things }.
+
+# Le transport en commun de la rue, d’après l’horaire (CLM-143).
+st-transit = Transport en commun
+st-transit-no-timetable = Aucun horaire n’est disponible pour ce secteur.
+st-transit-no-routes = Aucune ligne d’autobus n’est connue sur cette rue.
+st-transit-toward = Autobus par heure vers { $place }
+st-transit-forward = Autobus par heure vers l’autre extrémité de la rue
+st-transit-backward = Autobus par heure vers le début de la rue
+st-transit-route = Ligne
+st-transit-no-number = Ligne sans numéro
+st-transit-unknown = Fréquence inconnue
+st-transit-weekday-am = Semaine, 6 h à 9 h
+st-transit-weekday-midday = Semaine, 9 h à 15 h
+st-transit-weekday-pm = Semaine, 15 h à 18 h
+st-transit-weekday-evening = Semaine, 18 h à 23 h
+st-transit-saturday = Samedi, 7 h à 22 h
+st-transit-sunday = Dimanche, 7 h à 22 h
+st-transit-travel = Durée prévue du trajet sur cette rue
+st-transit-travel-note = Quand cette rue n’est qu’un tronçon d’une rue plus longue dans l’horaire, la durée vaut pour toute cette rue plus longue.
+st-transit-direction = Direction
+st-transit-way = Vers { $place }
+st-transit-place-heading = { $place } ({ $heading })
+st-transit-way-forward = Vers l’autre extrémité
+st-transit-way-backward = Vers le début
+st-transit-duration = { $min } min { $s } s
+st-transit-duration-seconds = { $s } s
+st-transit-no-service = Aucun service
+st-transit-stops = Arrêts vers { $place }
+st-transit-stops-forward = Arrêts vers l’autre extrémité
+st-transit-stops-backward = Arrêts vers le début
+st-transit-stop-routes = { $count ->
+    [one] Ligne { $routes }
+   *[other] Lignes { $routes }
+}
+st-transit-on-street = Sur votre rue
+st-transit-missing = Absent de votre rue
+st-transit-beyond = Au-delà de cette rue
+st-transit-add = Ajouter l’arrêt
+st-transit-source = { $agency }, données obtenues le { $date }
+st-transit-source-date = Données obtenues le { $date }

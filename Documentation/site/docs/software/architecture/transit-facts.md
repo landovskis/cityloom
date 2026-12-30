@@ -12,8 +12,8 @@ schedules come from and how they are loaded is under [Transit feeds](./data-mode
 that keeps the facts under [Transit facts](./data-model-server.md#transit-facts). Paths below are relative to `crates/`.
 
 The map page shows the routes and frequencies of the streets ([How the map shows them](#how-the-map-shows-them)). The
-travel times, the stops and what is known of the junctions reach the page's view-model, `TransitVm`, and no view draws
-them yet.
+street and junction pages show those of one street or junction, and the street page also the travel times and the stops
+([How the editors show them](#how-the-editors-show-them)).
 
 ```mermaid
 flowchart LR
@@ -62,7 +62,7 @@ routes and every loaded schedule.
   cross from end to end has no time from it.
 - **Stops.** Each stop goes on the street it is matched to, with the direction and the routes that serve it.
 - **Junctions.** Each route through a junction gives the ways it comes from and goes to, and whether it goes straight,
-  turns left, turns right or makes a U-turn. The turn is read from the lines of the two streets themselves, over the
+  turns left, turns right or makes a U-turn, with the departures of its patterns in each season and period. The turn is read from the lines of the two streets themselves, over the
   10 m of each nearest the junction, not from the junction's position, which may be to one side of them. A street with less than 5 m of line, a remnant of cutting back
   from its junctions, gives no direction of its own. Where its two junctions are within 15 m, one crossing split in two,
   it takes the direction of the next street the route runs, so a turn across it is told at the first of them. Where they
@@ -76,8 +76,11 @@ the day it was fetched, its agencies and its seasons. A feed that says nothing o
 
 ## When they are computed and how they are kept
 
-- After each weekly refresh of the feeds, every tile and then every kept area. The refresh runs only with a
-  `TRANSITLAND_API_KEY`, and there is none at start-up: after a deploy, tiles get facts the following Monday.
+- After each weekly refresh of the feeds, on Monday, every tile and then every kept area. The refresh runs only with a
+  `TRANSITLAND_API_KEY`, and there is none at start-up: after a deploy, a tile with no facts waits for the next one,
+  unless the pass below runs.
+- As the worker starts, if any kept facts are of an older `FACTS_VERSION` and a schedule is loaded, every tile and then
+  every kept area, with or without the key. With no schedule loaded, they are left as they are.
 - Every hour, the kept areas that have no facts, with or without the key.
 
 The worker reads the tiles from the site at `SITE_URL`, which has to be set on the worker. Without it the tiles are
@@ -104,17 +107,20 @@ facts unpacked for one answer. It builds two answers at a time; a request that w
 
 ## How the page joins them
 
-The map page asks once its roads are ready (`cityloom_editor/src/lib.rs`, `transit_notice`). For an area with no
-date it asks for every tile within 500 m of the area's box, the tiles' own margin: a road belongs to the tile holding its
+The map, street and junction pages ask once their roads are ready (`cityloom_editor/src/lib.rs`, `transit_facts`).
+For an area with no date they ask for every tile within 500 m of the area's box, the tiles' own margin: a road belongs to the tile holding its
 midpoint, which for a road entering the area may be past a tile seam. The transit slice
 (`cityloom_transit/src/transit/`) cuts the answer to the area plus 100 m, keeps it in the browser under
-`cityloom-transit:<area key>` and shows the kept facts first on the next visit.
+`cityloom-transit:<area key>` and shows the kept facts first on the next visit. It keeps the `FACTS_VERSION` of its
+build with them, and offers their stamp as held only when that is its own: a tab still on an older build drops the
+fields it does not know.
 
 The page's roads are not the worker's: a street may be cut at the area's edge or merged. `join` (`model.rs`) gives a
 road the stored street that shares an OpenStreetMap way with it, lies within 5 m of its midpoint and runs along it, the
 nearest if several do. It swaps the directions where the road runs the other way, gives each stop to one of the roads
 that took its street, and finds the roads a route enters and leaves a junction by. Of each source it shows one season:
-the one that holds today, else the next one, else the last.
+the one that holds today, else the next one, else the last. A way through a junction has buses per hour only when both
+of the roads it takes have a stored street, since nothing else says which way a passage runs along them.
 
 The map says **No timetable is available** when the facts have no feed among their sources, or when nothing is kept and
 the server has no facts or did not answer.
@@ -146,6 +152,31 @@ The facts are handed over late, and the layer appears when they come. It is the 
   **All routes** gives the street's total in the period, the sum that sets its band, or **No bus in this period**. No
   total is given where no route has a timetable, nor where those that do run no bus and another's frequency is unknown. A total that
   is given does not count the routes of unknown frequency.
+
+## How the editors show them
+
+Neither the street slice nor the junction slice uses the transit slice: each declares a port, `StreetTransitSource` and
+`JunctionTransitSource`, that `cityloom_editor/src/lib.rs` implements over the page's `TransitVm`. Nothing is drawn
+until facts are held. Both pages name the agency and the day each feed was fetched; the street page also names them on
+each travel time where a direction has more than one, and on each stop where there is more than one feed. A route that only OpenStreetMap
+knows has no frequency and no travel time.
+
+- **The street page**, at the Street level of the details, lists the routes of each direction with their buses per hour
+  in the six periods, the scheduled time to travel the street, and the timetable's stops. Each direction is named for the
+  end it heads for, with the point of the compass where both ends read the same, and for the street's two ends where it
+  is a loop. A stop of the timetable is
+  **On your street** when the street has one spanning its position or within 20 m (`STREET_STOP_M`) on the side traffic
+  keeps to in its direction (either side where the street's motor lanes there all go one way, with no driving or bus lane both ways), **Not on your street**
+  otherwise, or **Beyond this street** when it falls past an end. **Add stop** puts one of the standards profile's
+  minimum length there, named as the timetable names it, as one step that Undo takes back. It is not offered on a
+  read-only page.
+- **The junction page** lists the ways the routes take through the junction, by the street they arrive by: route, turn,
+  street left by and buses per hour. A street's level lists its own. The list shows the routes as they run today,
+  whatever the design changes.
+- **Signal priority** on a street starts at the timetable's buses per hour, arriving by it on a weekday morning, held to
+  60; with no figure it starts at 12. The stored rate does not change when facts arrive later. Where it differs from the
+  timetable's figure, the page says so, and a button takes the figure. The figure is worked out from the facts of the
+  street, so it can differ from the sum of the turns listed as arriving by it: a bus that ends at the junction counts.
 
 ## Known limits
 
