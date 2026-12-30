@@ -300,8 +300,13 @@ def _visibility():
     grants["cityloom_editor"] = ["//visibility:private"]
     for consumer, providers in DEPENDS.items():
         for provider, why in providers.items():
-            if not why.strip() or ORDER.index(provider) >= ORDER.index(consumer) or not plugin_allows(consumer, provider):
-                fail("Invalid DEPENDS entry: {} on {} ({})".format(consumer, provider, why))
+            edge = "DEPENDS: {} on {}".format(consumer, provider)
+            if not why.strip():
+                fail(edge + " needs a reason")
+            if ORDER.index(provider) >= ORDER.index(consumer):
+                fail(edge + " violates slice order")
+            if not plugin_allows(consumer, provider):
+                fail(edge + " violates plugin boundaries")
 
     for crate in EDITOR_CRATES:
         if crate == "cityloom_editor":

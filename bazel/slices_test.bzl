@@ -156,6 +156,7 @@ def _tables_impl(ctx):
     for of, ons in CORE_STILL_USES.items():
         asserts.true(env, of in ORDER and of not in PLUGINS, "CORE_STILL_USES: {} is no core slice".format(of))
         for on in ons:
+            asserts.true(env, on in DEPENDS.get(of, {}), "Unused CORE_STILL_USES grant: {} on {}".format(of, on))
             asserts.true(env, on in PLUGINS, "CORE_STILL_USES: {} on {}, no plugin".format(of, on))
             asserts.true(env, PLUGINS.get(on) != "output", "CORE_STILL_USES: {} on {}, an output plugin".format(of, on))
     for name, kind in PLUGINS.items():

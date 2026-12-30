@@ -314,7 +314,6 @@ def cityloom_unit_test(
         dev_proc_macro_crates = dev_proc_macro_crates,
         replaced = replaced,
         env_inherit = env_inherit,
-        # Every editor crate has this test, and it has the dev-dependencies.
     )
 
 def cityloom_main_test(name, lib, dev_crates = [], dev_proc_macro_crates = [], size = "small"):
