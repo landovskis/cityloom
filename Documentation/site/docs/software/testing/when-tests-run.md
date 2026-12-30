@@ -43,7 +43,8 @@ crate to be tested has such a test.
 Unit tests and the wasm check build with [Bazel](https://bazel.build), by the commands of
 `scripts/ci/bazel.sh`. Bazel builds only what its cache holds no result for. Presubmit builds and tests only the crates whose
 files the change touches, not those that depend on them, which postsubmit checks (but a change in a model crate also builds and tests the slice's
-crate split from it, which holds tests of it); a change in no crate (`MODULE.bazel`, `bazel/`,
+crate split from it, which holds tests of it, a change in `cityloom_editor` the guards, `editor/guards`, and `bazel/slices.bzl` or `bazel/registry.bzl`
+brings both); any other change in no crate (`MODULE.bazel`, `bazel/`,
 `web/`) runs neither, and postsubmit is the first to run them; the browser tests still build the site. Such a file changed beside a crate's takes every crate. A test runs again when something it declares in its `BUILD.bazel` has changed. So a new
 crate needs a `BUILD.bazel`, and a new `src/main.rs` with tests or a new `tests/` folder needs its target there, since
 without one its tests do not run. The tests are built with Leptos's `--cfg erase_components`,

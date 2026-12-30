@@ -76,6 +76,16 @@ class ChangedCrates(unittest.TestCase):
             ci_changes.changed_crates(RULES, files), ["streets/cityloom_street", "streets/cityloom_streetsmodel"]
         )
 
+    def test_the_editor_brings_the_guards(self) -> None:
+        self.assertEqual(
+            ci_changes.changed_crates(RULES, ["crates/editor/cityloom_editor/src/lib.rs"]),
+            ["editor/cityloom_editor", "editor/guards"],
+        )
+
+    def test_the_lists_of_the_crate_rules_alone_bring_the_editor_and_the_guards(self) -> None:
+        for path in ["bazel/slices.bzl", "bazel/registry.bzl"]:
+            self.assertEqual(ci_changes.changed_crates(RULES, [path]), ["editor/cityloom_editor", "editor/guards"], path)
+
     def test_a_model_crate_brings_the_slice_split_from_it(self) -> None:
         # the slice's crate holds the tests of the model's words and view-models
         files = ["crates/streets/cityloom_street_model/src/street/i18n/en.ftl", "crates/cityloom_shared_model/src/lib.rs"]

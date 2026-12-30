@@ -155,14 +155,13 @@ GUARDED = TEST_FILES + (
     "justfile",
     "tests/e2e/playwright.config.ts",  # which tests Playwright finds, and the app server they run against
     # The guards.
-    "crates/editor/cityloom_editor/src/*_guard.rs",
-    "crates/editor/cityloom_editor/src/guard_sources.rs",
+    "crates/editor/guards/**",
     "crates/cityloom_shared/src/shared/contrast.rs",
 )
 # The guarded files the red commit may add to, and only add to (Kiln's import rules judge what it adds).
 RED_ADDITIONS = (
     "bazel/slices.bzl",  # only new entries of DEPENDS
-    "crates/editor/cityloom_editor/src/i18n_guard.rs",
+    "crates/editor/guards/src/i18n_guard.rs",
     "scripts/ci/features.json",
 )
 

@@ -57,7 +57,7 @@ PROTECTED = (
     ("scripts/**", "the scripts that check and ship the product"),
     ("crates/*/src/**/*_guard.rs", "a guard"),
     ("crates/*/*/src/**/*_guard.rs", "a guard"),
-    (f"{_EDITOR}/src/guard_sources.rs", "a guard"),
+    ("crates/editor/guards/**", "a guard"),
     ("crates/cityloom_shared/src/shared/contrast.rs", "a guard"),
     ("**/BUILD.bazel", "what Bazel builds and tests"),
     ("**/*.bzl", "the rules Bazel builds and tests by"),

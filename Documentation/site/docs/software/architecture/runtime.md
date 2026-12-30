@@ -9,8 +9,8 @@ slug: /architecture/runtime
 This page follows CityLoom as it runs: how the street network is prepared from OpenStreetMap, what is deployed, and
 what happens when a page opens, when a person edits a street, and when a design is shared. How the code is organised is
 on the [overview](./index.md). A path that starts with a slice's folder (`street/…`) is in that slice's crate,
-`crates/cityloom_<slice>/src/<slice>/`; `shared/…` is in `crates/cityloom_shared/src/shared/`; `lib.rs`, the guards
-and `across/` are in `crates/editor/cityloom_editor/src/`.
+`crates/cityloom_<slice>/src/<slice>/`; `shared/…` is in `crates/cityloom_shared/src/shared/`; `lib.rs` and
+`across/` are in `crates/editor/cityloom_editor/src/`, the guards in `crates/editor/guards/src/`.
 
 ## From OpenStreetMap to tiles
 
