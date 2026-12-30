@@ -141,7 +141,7 @@ navigateur (`bazel/slices.bzl` refuse la dépendance) et ne dépend de la caisse
 ### Modules d’extension
 
 Un module d’extension est une fonctionnalité que le noyau n’a pas à connaître par son nom. Chacun implémente le trait `Plugin`
-(de `cityloom_plugin` : son identifiant, sa sorte et ses textes), C’est la compilation qui les
+(de `cityloom_plugin` : son identifiant, sa sorte et ses textes). C’est la compilation qui les
 énumère : `bazel/registry.bzl` écrit la caisse `cityloom_registry` d’après `PLUGINS` et `PLUGIN_PLACES` de
 `bazel/slices.bzl`, de sorte qu’un nouveau module n’exige aucune liste dans `cityloom_editor`, et l’éditeur reste un seul
 module WebAssembly. L’éditeur les lit au moyen d’un

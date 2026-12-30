@@ -1323,6 +1323,9 @@ mod tests {
     fn every_standard_plugin_s_profile_is_registered_and_the_tests_stand_in_is_the_same() {
         let plugins = plugins().iter().filter(|p| p.kind() == PluginKind::Standard).count();
         assert_eq!(cityloom_registry::STANDARDS.len(), plugins);
+        // The order they are listed in, which is that of `PLUGINS` in `bazel/slices.bzl`.
+        let ids: Vec<_> = cityloom_registry::STANDARDS.iter().map(|s| s.id).collect();
+        assert_eq!(ids, ["qc-mtq", "qc-mtl"]);
         assert_eq!(cityloom_registry::STANDARDS[0], &standards::shipped::testing::QUEBEC, "standards::shipped::testing");
     }
 
