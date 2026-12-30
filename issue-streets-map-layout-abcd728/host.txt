@@ -1,0 +1,37 @@
+Commit abcd728c7f78d8e3361da486c0edbf098eb8983a
+$ just test
+Selected results from the test-host step
+
+//crates/city/cityloom_city:unit
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.97s
+
+//crates/city/cityloom_city_model:unit
+test city::import::tests::a_road_of_two_zones_opens_as_one_street_of_two_zones ... ok
+test city::import::tests::a_street_kept_before_sources_that_is_otherwise_as_imported_is_not_edited ... ok
+test city::import::tests::the_city_s_numbers_lead_back_to_the_network_s_ids_past_what_is_left_out ... ok
+test city::import::tests::the_streets_map_lays_out_the_same_roads_as_the_city_in_left_hand_traffic ... ok
+test city::import::tests::side_streets_stop_where_the_main_street_is_the_straight_one_the_editor_frees ... ok
+test city::store::tests::a_zoned_street_is_kept_and_comes_back_through_the_store_with_its_zones ... ok
+test result: ok. 396 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 55.35s
+
+//crates/streets/cityloom_street:unit
+test result: ok. 522 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 27.45s
+
+//crates/streets/cityloom_street_model:unit
+test result: ok. 941 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 105.87s
+
+//crates/cityloom_map:unit
+test result: ok. 460 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 167.81s
+
+//crates/editor/cityloom_editor:unit
+test result: ok. 690 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 232.71s
+
+//crates/reporting/cityloom_reporting_model:unit
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.75s
+
+//crates/reporting/cityloom_reporting_model:from_documents
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.11s
+
+Full test-host result: 93 passed, 2 timed out at 300 seconds.
+//crates/streets/cityloom_streetmodel_builder:importer TIMEOUT
+//crates/streets/cityloom_streetmodel_builder:network_parity TIMEOUT
