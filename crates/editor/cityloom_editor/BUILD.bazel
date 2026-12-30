@@ -181,6 +181,7 @@ cityloom_unit_test(
     replaced = {
         "//crates/editor/registry:lib": "//crates/editor/registry:testing",
         "//crates/cityloom_junction:lib": "//crates/cityloom_junction:testing",
+        "//crates/cityloom_cycling:lib": "//crates/cityloom_cycling:testing",
         "//crates/cityloom_city:lib": "//crates/cityloom_city:testing",
         "//crates/cityloom_restriction:lib": "//crates/cityloom_restriction:testing",
         "//crates/cityloom_presentation:lib": "//crates/cityloom_presentation:testing",

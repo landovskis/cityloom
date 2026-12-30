@@ -288,6 +288,22 @@ def _library_target(label):
         return None
     return target or package.split("/")[-1]
 
+def unreplaced_plugins(deps, replaced):
+    """The faults of a test that takes the registry's `testing` library, which holds every plugin's: a plugin that the
+    test keeps as `lib` among `deps` is then linked twice. `replaced` is the test's, label to label."""
+    if "//crates/editor/registry:testing" not in replaced.values():
+        return []
+    fault = "{}: the test takes the registry's `testing` library, so it replaces this plugin's `lib` too, or links it twice"
+    found = []
+    for dep in deps:
+        label = str(dep).lstrip("@")
+        if label in replaced or not label.startswith("//crates/") or _library_target(label) != "lib":
+            continue
+        crate = crate_of_package(label[2:].partition(":")[0])
+        if crate.removeprefix("cityloom_") in PLUGINS:
+            found.append(fault.format(crate))
+    return found
+
 def editor_package(crate):
     """The absolute Bazel package of an editor crate."""
     group = GROUPED_CRATES.get(crate)

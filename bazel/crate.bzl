@@ -1,7 +1,7 @@
 """How a crate of crates/ is built by Bazel."""
 
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_shared_library", "rust_test")
-load(":slices.bzl", "EDITOR_CRATES", "crate_of_package", "crate_visibility", "editor_package", "target_faults")
+load(":slices.bzl", "EDITOR_CRATES", "crate_of_package", "crate_visibility", "editor_package", "target_faults", "unreplaced_plugins")
 
 # A third-party crate that the code names otherwise than its package does: its name in the hubs (package_alias in
 # third_party/crates.MODULE.bazel) is the name it is used under.
@@ -237,6 +237,7 @@ def _test(
     library = native.existing_rule(lib.removeprefix(":"))
     if not library:
         fail("{} is not a library of this package declared before its tests".format(lib))
+    _check(unreplaced_plugins(list(library["deps"]) + deps, replaced))
     rust_test(
         aliases = _test_aliases(library, dev_crates + dev_proc_macro_crates),
         compile_data = _list(library["compile_data"]) + compile_data,
