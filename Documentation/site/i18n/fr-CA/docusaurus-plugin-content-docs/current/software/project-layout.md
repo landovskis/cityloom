@@ -59,7 +59,7 @@ Les fichiers du premier niveau :
 
 ## Les caisses
 
-Il y a 33 caisses, toutes dans `crates/`. Certaines sont regroupées dans des dossiers : celles des données cyclables dans
+Il y a 33 caisses, toutes dans `crates/`. Certaines sont regroupées dans des dossiers : celles de la ville dans `crates/city/`, celles des données cyclables dans
 `crates/cycling/`, celles de l’éditeur dans `crates/editor/`, celles des projets et du calendrier dans `crates/projects/`, celles du rapport dans `crates/reporting/`
 (le générateur de PDF, `cityloom_report_pdf`, dans `crates/reporting/formats/pdf/`), celles des normes de conception dans
 `crates/standards/`, celles des rues dans `crates/streets/`, celles de la synchronisation dans `crates/util/storage/` et celles des

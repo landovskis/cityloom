@@ -14,7 +14,7 @@ cityloom_library(
         "//crates/cityloom_shared_model:lib",
         "//crates/util/storage:model",
         "//crates/streets/cityloom_street_model:lib",
-        "//crates/cityloom_city_model:lib",
+        "//crates/city/cityloom_city_model:lib",
     ],
 )
 
@@ -28,7 +28,7 @@ cityloom_library_variant(
         "//crates/cityloom_shared_model:server",
         "//crates/util/storage:model_server",
         "//crates/streets/cityloom_street_model:server",
-        "//crates/cityloom_city_model:server",
+        "//crates/city/cityloom_city_model:server",
     ],
 )
 
@@ -44,7 +44,7 @@ cityloom_library_variant(
         "//crates/cityloom_shared_model:testing",
         "//crates/util/storage:model_testing",
         "//crates/streets/cityloom_street_model:testing",
-        "//crates/cityloom_city_model:testing",
+        "//crates/city/cityloom_city_model:testing",
     ],
 )
 
@@ -64,6 +64,6 @@ cityloom_unit_test(
         "//crates/cityloom_shared_model:lib": "//crates/cityloom_shared_model:testing",
         "//crates/util/storage:model": "//crates/util/storage:model_testing",
         "//crates/streets/cityloom_street_model:lib": "//crates/streets/cityloom_street_model:testing",
-        "//crates/cityloom_city_model:lib": "//crates/cityloom_city_model:testing",
+        "//crates/city/cityloom_city_model:lib": "//crates/city/cityloom_city_model:testing",
     },
 )

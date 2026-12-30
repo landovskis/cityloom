@@ -28,26 +28,19 @@ use crate::junction::model::{ALL_WAY_STOP, PRIORITY, SIGNAL};
 use crate::shared::catalogue::{DEFAULT_CURB, KINDS, REGIONS, Side, StreetClass};
 use crate::shared::claims::Choice;
 use crate::shared::ends::EndView;
+#[cfg(any(test, feature = "testing"))]
 use crate::shared::provenance::OsmRef;
 use crate::shared::said::{Arg, Said};
 #[cfg(any(test, feature = "testing"))]
 use crate::street::model::SAMPLES;
 use crate::street::model::StreetExt;
+use crate::street::model::map::path_mm;
+#[cfg(any(test, feature = "testing"))]
+use crate::street::model::map::{EdgeDef, NodeDef};
 use crate::street::model::{
     Beyond, Editor, EndInfo, EndStop, EndUse, Host, LENGTH_TOLERANCE_MM, MapCalming, MapStop, MapUse, MapUses, Speed, Street, ZoneEnd, ZoneFrame, named_said,
     transition, unnamed_said,
 };
-
-pub(super) struct NodeDef {
-    pub(super) x_mm: i32,
-    pub(super) y_mm: i32,
-    /// Where three to five streets meet. Otherwise the street runs off the map.
-    pub(super) junction: bool,
-    pub(super) control: usize,
-    pub(super) corner_mm: i32,
-    /// The OSM nodes it was made from.
-    pub(super) source: Vec<OsmRef>,
-}
 
 #[cfg(any(test, feature = "testing"))]
 const fn junction_at(x_m: i32, y_m: i32, control: usize, corner_mm: i32) -> NodeDef {
@@ -57,30 +50,6 @@ const fn junction_at(x_m: i32, y_m: i32, control: usize, corner_mm: i32) -> Node
 #[cfg(any(test, feature = "testing"))]
 const fn gate_at(x_m: i32, y_m: i32) -> NodeDef {
     NodeDef { x_mm: x_m * 1000, y_mm: y_m * 1000, junction: false, control: 0, corner_mm: 0, source: Vec::new() }
-}
-
-pub(super) struct EdgeDef {
-    /// Node indices. The street editor shows the street looking from `a` to `b`.
-    pub(super) a: usize,
-    pub(super) b: usize,
-    /// What sort of street it is.
-    pub(super) class: StreetClass,
-    /// Its name, where the network gives it one.
-    pub(super) name: Option<String>,
-    /// The street as it first stands.
-    pub(super) section: Street,
-    /// The way the street leaves node `a` and node `b`, in degrees clockwise from north, where its real
-    /// shape is known. Otherwise it leaves along the straight line to its other end.
-    pub(super) headings: Option<(f64, f64)>,
-    /// The street's centreline in layout millimetres, from node `a` to node `b`, where its real shape is
-    /// known. Otherwise it runs along the straight line between them.
-    pub(super) shape: Option<Vec<(i32, i32)>>,
-    /// The widths the street was laid out at before, where they are not its own: a saved edit made then still finds
-    /// it. They are importer version 4 or older (every buffer a 600 mm median, nothing merged) and a bike track that
-    /// runs both ways as one that ran one way (the lane of a track mapped as ways of its own was read as one way
-    /// before those ways were fetched), alone and together, and each of these with the painted buffer of a bike lane as
-    /// importer version 15 read it, a median (`lanes_before_buffers`). Never saved; empty where none differs.
-    pub(super) legacy_rows_mm: Vec<i32>,
 }
 
 /// A street of the hand-made test city: between two nodes, laid out like one of the sample streets.
@@ -169,17 +138,15 @@ fn node_uid(i: usize) -> u32 {
     i as u32 + 1
 }
 
-/// Where the junctions and street ends are, and which street joins which. The
-/// network is fixed for a city; what a resident edits is kept apart from it.
-pub struct Layout {
-    pub(super) name: String,
-    /// The side traffic keeps to.
-    pub(super) side: Side,
-    pub(super) nodes: Vec<NodeDef>,
-    pub(super) edges: Vec<EdgeDef>,
-    /// Where the layout's origin lies in the network it was made from, in metres east and north of the
-    /// network's own origin. The sample city is on no network, so has none.
-    pub(super) origin_m: Option<(f64, f64)>,
+/// The streets map as used by the city, with its junctions settled and its edits kept separately.
+pub struct Layout(pub(super) crate::street::model::map::Layout);
+
+impl std::ops::Deref for Layout {
+    type Target = crate::street::model::map::Layout;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
 }
 
 /// The messages that name a place that is not a junction, as a title or in a sentence. The end of an unnamed
@@ -260,13 +227,14 @@ impl Layout {
                 legacy_rows_mm: Vec::new(),
             })
             .collect();
-        Layout {
+        Layout(crate::street::model::map::Layout {
             name: NAME.to_string(),
             side: Side::Right,
             nodes: NODES.into_iter().enumerate().map(|(i, n)| NodeDef { source: vec![OsmRef { id: 1000 + i as i64, version: None }], ..n }).collect(),
             edges,
             origin_m: None,
-        }
+            priorities: Vec::new(),
+        })
     }
 }
 
@@ -357,11 +325,6 @@ fn alone(keys: Vec<Option<String>>) -> Vec<Option<String>> {
     keys.into_iter().map(|k| k.filter(|k| count[k] == 1)).collect()
 }
 
-/// How long a line through these points is, in millimetres.
-fn path_mm(points: &[(i32, i32)]) -> f64 {
-    points.windows(2).map(|w| ((w[1].0 - w[0].0) as f64).hypot((w[1].1 - w[0].1) as f64)).sum()
-}
-
 /// How far along the line through `points` the point of it nearest `at` is, in millimetres; on the first segment's line
 /// before the start and the last's past the end. None where the line has no length.
 fn along_mm(points: &[(i32, i32)], at: (f64, f64)) -> Option<i64> {
@@ -447,35 +410,6 @@ impl Layout {
         Ids { key, nodes: super::keys::ids(&self.nodes[node].source), ..Ids::default() }
     }
 
-    /// The street's centreline from node `a` to node `b`, in millimetres: its own shape, or the straight line.
-    fn shape_of(&self, edge: usize) -> Vec<(i32, i32)> {
-        let e = &self.edges[edge];
-        e.shape.clone().unwrap_or_else(|| {
-            let (a, b) = (&self.nodes[e.a], &self.nodes[e.b]);
-            vec![(a.x_mm, a.y_mm), (b.x_mm, b.y_mm)]
-        })
-    }
-
-    /// How long street `edge` is as laid out, in millimetres.
-    pub(super) fn street_length_mm(&self, edge: usize) -> i32 {
-        path_mm(&self.shape_of(edge)).round() as i32
-    }
-
-    /// Where street `edge` lies as loaded, for its zones: its length along the centreline and the end they are
-    /// measured from, the first end when it is an OpenStreetMap node, else the second, else none (the road is cut by
-    /// the area's box at both ends, so no end is a place to measure from).
-    pub(super) fn zone_frame(&self, edge: usize) -> Option<ZoneFrame> {
-        let e = self.edges.get(edge)?;
-        let from_end = if !self.nodes[e.a].source.is_empty() {
-            ZoneEnd::First
-        } else if !self.nodes[e.b].source.is_empty() {
-            ZoneEnd::Last
-        } else {
-            return None;
-        };
-        Some(ZoneFrame { length_mm: path_mm(&self.shape_of(edge)).round() as i32, from_end })
-    }
-
     /// The bearing at which street `edge` leaves `node`, to the nearest step the junction editor uses.
     fn leaving(&self, edge: usize, node: usize) -> i32 {
         let e = &self.edges[edge];
@@ -495,10 +429,6 @@ impl Layout {
         let dy = (self.nodes[to].y_mm - self.nodes[from].y_mm) as f64;
         let deg = dx.atan2(-dy).to_degrees();
         ((deg / junction::BEARING_STEP as f64).round() as i32 * junction::BEARING_STEP).rem_euclid(360)
-    }
-
-    pub(super) fn edges_at(&self, node: usize) -> Vec<usize> {
-        (0..self.edges.len()).filter(|&e| self.edges[e].a == node || self.edges[e].b == node).collect()
     }
 
     fn other_end(&self, edge: usize, node: usize) -> usize {
@@ -906,7 +836,7 @@ impl City {
                     forget_streets(&mut state);
                     today_junctions.insert(node_uid(n), OnceCell::from(state));
                 } else {
-                    layout.nodes[n].junction = false;
+                    layout.0.nodes[n].junction = false;
                 }
             }
         }
@@ -2048,7 +1978,7 @@ mod tests {
         // The box cuts the street at its first end: that end has no node of its own.
         let mut layout = Layout::sample();
         let first = city.node_index(street.a).expect("the street's first end");
-        layout.nodes[first].source.clear();
+        layout.0.nodes[first].source.clear();
         let cut = City::on(layout);
         assert_eq!(cut.street_end_infos(street.uid, 0).map(|x| x.cut), [true, false]);
         assert!(!cut.street_end_infos(999, 0)[0].cut, "a street the city does not have says nothing");
@@ -2068,7 +1998,7 @@ mod tests {
     fn named(names: &[(usize, &str)]) -> Layout {
         let mut layout = Layout::sample();
         for &(e, name) in names {
-            layout.edges[e].name = Some(name.to_string());
+            layout.0.edges[e].name = Some(name.to_string());
         }
         layout
     }
@@ -2335,11 +2265,11 @@ mod tests {
     fn reordered() -> Layout {
         let mut layout = Layout::sample();
         let last = layout.nodes.len() - 1;
-        layout.nodes.reverse();
-        for e in &mut layout.edges {
+        layout.0.nodes.reverse();
+        for e in &mut layout.0.edges {
             (e.a, e.b) = (last - e.a, last - e.b);
         }
-        layout.edges.reverse();
+        layout.0.edges.reverse();
         layout
     }
 
@@ -2387,7 +2317,7 @@ mod tests {
         assert!(city.keep_street(1, street.clone()));
         let edits = edits_of(&city);
         let mut layout = Layout::sample();
-        layout.edges.reverse();
+        layout.0.edges.reverse();
         let back = City::load_on(layout, &edits);
         let last = back.layout.edges.len() as u32; // street 1 is now the last
         assert_eq!(back.streets[&last], street, "the edit followed its street");
@@ -2402,7 +2332,7 @@ mod tests {
         assert!(city.keep_street(1, narrowed(&city, 1)));
         let edits = edits_of(&city);
         let mut layout = Layout::sample();
-        layout.edges[0].section.source = vec![OsmRef { id: 9_999_999, version: None }]; // another way now
+        layout.0.edges[0].section.source = vec![OsmRef { id: 9_999_999, version: None }]; // another way now
         let back = City::load_on(layout, &edits);
         assert_eq!(back.streets[&1], back.today_streets[&1]);
         assert_eq!(edits.streets.len(), 1, "loading does not take a record out of the document");
@@ -2419,7 +2349,7 @@ mod tests {
         assert!(city.keep_street(1, street));
         let edits = edits_of(&city);
         let mut layout = Layout::sample();
-        layout.edges[0].section.speed = imported;
+        layout.0.edges[0].section.speed = imported;
         let back = City::load_on(layout, &edits);
         assert!(back.took_streets.contains_key(&1), "the record applied");
         back.streets[&1].speed_kmh()
@@ -2429,7 +2359,7 @@ mod tests {
     /// set to `chosen`: the street's record as it would be written.
     fn speed_record(imported: crate::street::model::Speed, chosen: crate::street::model::Speed) -> StreetRecord {
         let mut layout = Layout::sample();
-        layout.edges[0].section.speed = imported;
+        layout.0.edges[0].section.speed = imported;
         let mut city = City::load_on(layout, &Edits::new());
         let mut street = narrowed(&city, 1);
         street.speed = chosen;
@@ -2467,13 +2397,13 @@ mod tests {
     fn an_unchanged_speed_follows_a_later_import() {
         use crate::street::model::Speed;
         let mut layout = Layout::sample();
-        layout.edges[0].section.speed = Speed::Kmh(30);
+        layout.0.edges[0].section.speed = Speed::Kmh(30);
         let mut city = City::load_on(layout, &Edits::new());
         let street = narrowed(&city, 1);
         assert!(city.keep_street(1, street));
         let edits = edits_of(&city);
         let mut layout = Layout::sample();
-        layout.edges[0].section.speed = Speed::Kmh(40);
+        layout.0.edges[0].section.speed = Speed::Kmh(40);
         let back = City::load_on(layout, &edits);
         assert!(back.took_streets.contains_key(&1), "the record applied");
         assert_eq!(back.streets[&1].speed_kmh(), Some(40));
@@ -2524,8 +2454,8 @@ mod tests {
     #[test]
     fn the_map_names_an_unnamed_street_by_the_class_it_has_now() {
         let mut layout = Layout::sample();
-        layout.edges[0].name = None;
-        layout.edges[0].section.name = None;
+        layout.0.edges[0].name = None;
+        layout.0.edges[0].section.name = None;
         let mut city = City::on(layout);
         let s = crate::street::model::pedestrianised(&city.street_editor(1, 0).unwrap().snapshot());
         assert!(city.keep_street(1, s));
@@ -2563,8 +2493,8 @@ mod tests {
         let (a, b) = (layout.edges[0].a, layout.edges[0].b);
         let copy = |n: &NodeDef| NodeDef { x_mm: n.x_mm, y_mm: n.y_mm, junction: false, control: 0, corner_mm: 0, source: n.source.clone() };
         let (na, nb) = (copy(&layout.nodes[a]), copy(&layout.nodes[b]));
-        layout.nodes.push(na);
-        layout.nodes.push(nb);
+        layout.0.nodes.push(na);
+        layout.0.nodes.push(nb);
         let n = layout.nodes.len();
         let e = &layout.edges[0];
         let twin = EdgeDef {
@@ -2577,7 +2507,7 @@ mod tests {
             shape: e.shape.clone(),
             legacy_rows_mm: Vec::new(),
         };
-        layout.edges.push(twin);
+        layout.0.edges.push(twin);
         layout
     }
 
@@ -2585,13 +2515,14 @@ mod tests {
         let node = |n: &NodeDef| NodeDef { source: n.source.clone(), ..*n };
         let edge =
             |e: &EdgeDef| EdgeDef { name: e.name.clone(), section: e.section.clone(), shape: e.shape.clone(), legacy_rows_mm: e.legacy_rows_mm.clone(), ..*e };
-        Layout {
+        Layout(crate::street::model::map::Layout {
             name: l.name.clone(),
             side: l.side,
             nodes: l.nodes.iter().map(node).collect(),
             edges: l.edges.iter().map(edge).collect(),
             origin_m: l.origin_m,
-        }
+            priorities: Vec::new(),
+        })
     }
 
     #[test]
@@ -2623,7 +2554,7 @@ mod tests {
         let mut layout = Layout::sample();
         let far = layout.edges[0].a;
         assert_ne!(far, node);
-        layout.nodes[far].source.clear();
+        layout.0.nodes[far].source.clear();
         assert!(layout.edge_keys()[0].as_deref().is_some_and(|k| k.contains("~x~")), "{:?}", layout.edge_keys()[0]);
         assert!(!junction_is_as_first_laid_out(&City::load_on(layout, &edits)));
     }
@@ -2632,7 +2563,7 @@ mod tests {
     fn a_junction_kept_where_an_arm_street_was_cut_at_the_box_comes_back_where_the_street_is_whole() {
         let mut cut = Layout::sample();
         let far = cut.edges[0].a;
-        cut.nodes[far].source.clear();
+        cut.0.nodes[far].source.clear();
         let mut city = City::on(cut);
         let mut state = city.junction(node_uid(1)).unwrap().clone();
         state.ring_extra_mm = 500;
@@ -2666,14 +2597,14 @@ mod tests {
         let mut layout = Layout::sample();
         let at = layout.edges_at(node);
         let way = layout.edges[at[0]].section.source.clone();
-        layout.edges[at[1]].section.source = way.clone(); // the way runs on through the junction
+        layout.0.edges[at[1]].section.source = way.clone(); // the way runs on through the junction
         let leaving = layout.leaving_deg(at[0], node).round() as i32;
         let street = ArmStreet { key: None, ways: super::super::keys::ids(&way), leaving };
         assert_eq!(City::on(clone_layout(&layout)).arm_street(node, &street), Some(at[0]));
         // the other street of the way now leaves the junction almost as the first does
         let far = layout.other_end(at[1], node);
         let near = &layout.nodes[layout.other_end(at[0], node)];
-        (layout.nodes[far].x_mm, layout.nodes[far].y_mm) = (near.x_mm + 1_000, near.y_mm - 5_000);
+        (layout.0.nodes[far].x_mm, layout.0.nodes[far].y_mm) = (near.x_mm + 1_000, near.y_mm - 5_000);
         assert_eq!(City::on(layout).arm_street(node, &street), None);
     }
 
@@ -2701,7 +2632,7 @@ mod tests {
         assert!(city.keep_junction(node_uid(1), state));
         let edits = edits_of(&city);
         let mut layout = Layout::sample();
-        layout.edges[0].section.source.clear(); // street 1 has no way
+        layout.0.edges[0].section.source.clear(); // street 1 has no way
         let back = City::load_on(layout, &edits);
         assert_eq!(back.streets[&1], back.today_streets[&1], "the street with no key is left as it was");
         assert_eq!(back.streets[&2], narrowed(&City::new(), 2), "another street takes its edit");
@@ -2810,7 +2741,7 @@ mod tests {
     /// The sample city with the junction at `CROSSROADS` run by `control`.
     fn crossroads_with(control: usize) -> Layout {
         let mut layout = Layout::sample();
-        layout.nodes[CROSSROADS].control = control;
+        layout.0.nodes[CROSSROADS].control = control;
         layout
     }
 
@@ -2903,7 +2834,7 @@ mod tests {
     #[test]
     fn a_place_without_a_key_has_no_record() {
         let mut layout = Layout::sample();
-        layout.edges[0].section.source.clear();
+        layout.0.edges[0].section.source.clear();
         let mut city = City::on(layout);
         assert!(city.keep_street(1, narrowed(&city, 1)));
         assert!(city.street_record(1).is_none(), "a street with no way has no key");
@@ -3040,7 +2971,7 @@ mod tests {
         assert_eq!((en(&lane.end_name(16)), fr(&lane.end_name(16))), ("the end of Lane X".into(), "le bout de Lane X".into()));
         // a meeting the junction editor cannot draw is a connection on its street
         let mut meeting = named(&[(0, "Avenue Y")]);
-        meeting.nodes[1].junction = false;
+        meeting.0.nodes[1].junction = false;
         assert_eq!((en(&meeting.node_name(1)), fr(&meeting.node_name(1))), ("Connection on Avenue Y".into(), "Raccordement sur Avenue Y".into()));
         assert_eq!(en(&meeting.end_name(1)), "a connection on Avenue Y");
         // an end where no road has wording of its own to lend (the sample city's streets are named in their
@@ -3065,11 +2996,11 @@ mod tests {
     fn an_end_says_which_way_one_heading_to_it_travels_and_a_loop_s_does_not() {
         let mut layout = named(&[(0, "Avenue Y")]);
         let (a, b) = (layout.edges[0].a, layout.edges[0].b);
-        (layout.nodes[a].x_mm, layout.nodes[a].y_mm) = (0, 0);
-        (layout.nodes[b].x_mm, layout.nodes[b].y_mm) = (100_000, 100_000);
+        (layout.0.nodes[a].x_mm, layout.0.nodes[a].y_mm) = (0, 0);
+        (layout.0.nodes[b].x_mm, layout.0.nodes[b].y_mm) = (100_000, 100_000);
         let headings = |layout: &Layout| layout.end_views(0).iter().map(|end| end.heading.as_ref().map(en)).collect::<Vec<_>>();
         assert_eq!(headings(&layout), [Some("north-west".to_string()), Some("south-east".to_string())]);
-        layout.edges[0].b = a;
+        layout.0.edges[0].b = a;
         assert_eq!(headings(&layout), [None, None]);
     }
 
@@ -3085,12 +3016,12 @@ mod tests {
         assert_eq!(en(&two.end_name_beside(15, 19)), en(&two.end_name(15)));
         // a connection on the street itself is only a connection; the end of it keeps the street's name
         let mut meeting = named(&[(0, "Avenue Y")]);
-        meeting.nodes[1].junction = false;
+        meeting.0.nodes[1].junction = false;
         assert_eq!((en(&meeting.end_name_beside(1, 0)), fr(&meeting.end_name_beside(1, 0))), ("a connection".into(), "un raccordement".into()));
         let lane = named(&[(19, "Lane X")]);
         assert_eq!(en(&lane.end_name_beside(16, 19)), "the end of Lane X");
         // an unnamed road that also meets there is what the connection is on, not left unsaid
-        meeting.edges[1].section.name = None;
+        meeting.0.edges[1].section.name = None;
         let said = en(&meeting.end_name_beside(1, 0));
         assert!(said.starts_with("a connection on ") && said.contains("unnamed"), "{said}");
     }
@@ -3141,7 +3072,7 @@ mod tests {
     fn anchored_at_the_last_end_the_distance_is_measured_back_from_it() {
         let mut city = City::new();
         let (a, b) = (city.layout.edges[1].a, city.layout.edges[1].b);
-        city.layout.nodes[a].source.clear();
+        city.layout.0.nodes[a].source.clear();
         assert!(!city.layout.nodes[b].source.is_empty(), "street 2 can be anchored at b");
         let frame = city.layout.zone_frame(1).unwrap();
         assert_eq!(frame.from_end, ZoneEnd::Last);
@@ -3525,7 +3456,7 @@ mod tests {
     fn zones_measured_from_the_last_end_run_from_node_a_in_reverse() {
         let mut city = City::new();
         let a = city.layout.edges[1].a;
-        city.layout.nodes[a].source.clear();
+        city.layout.0.nodes[a].source.clear();
         let mut street = zoned_street(&city, 2, &[0, 3], Some(1));
         street.from_end = ZoneEnd::Last;
         assert!(city.keep_street(2, street.clone()));
@@ -3554,7 +3485,7 @@ mod tests {
             beyond.from_end = end;
             if end == ZoneEnd::Last {
                 let a = city.layout.edges[1].a;
-                city.layout.nodes[a].source.clear();
+                city.layout.0.nodes[a].source.clear();
             }
             assert!(city.keep_street(2, beyond.clone()));
             let e = &city.view(0).edges[1];
@@ -3972,9 +3903,9 @@ mod tests {
         assert!(length > 0);
         assert_eq!(city.layout.zone_frame(0), Some(ZoneFrame { length_mm: length, from_end: ZoneEnd::First }));
         let (a, b) = (city.layout.edges[0].a, city.layout.edges[0].b);
-        city.layout.nodes[a].source.clear();
+        city.layout.0.nodes[a].source.clear();
         assert_eq!(city.layout.zone_frame(0), Some(ZoneFrame { length_mm: length, from_end: ZoneEnd::Last }));
-        city.layout.nodes[b].source.clear();
+        city.layout.0.nodes[b].source.clear();
         assert_eq!(city.layout.zone_frame(0), None);
     }
 
@@ -3984,8 +3915,8 @@ mod tests {
         let e = city.street_editor(1, 0).unwrap();
         assert_eq!(e.frame(), city.layout.zone_frame(0));
         let (a, b) = (city.layout.edges[0].a, city.layout.edges[0].b);
-        city.layout.nodes[a].source.clear();
-        city.layout.nodes[b].source.clear();
+        city.layout.0.nodes[a].source.clear();
+        city.layout.0.nodes[b].source.clear();
         let mut e = city.street_editor(1, 0).unwrap();
         assert_eq!(e.frame(), None);
         assert_eq!(e.split_zone(None), Err(crate::street::model::ZoneRefusal::NoAnchor));
@@ -4074,8 +4005,8 @@ mod tests {
     /// of its network's.
     fn bent_on_a_network() -> City {
         let mut layout = Layout::sample();
-        layout.origin_m = Some((100.0, 200.0));
-        layout.edges[0].shape = Some(vec![(0, 0), (30_000, 0), (30_000, 40_000)]);
+        layout.0.origin_m = Some((100.0, 200.0));
+        layout.0.edges[0].shape = Some(vec![(0, 0), (30_000, 0), (30_000, 40_000)]);
         City::on(layout)
     }
 
@@ -4111,10 +4042,10 @@ mod tests {
     #[test]
     fn points_of_the_line_given_twice_are_passed_over() {
         let mut city = bent_on_a_network();
-        city.layout.edges[0].shape = Some(vec![(0, 0), (0, 0), (30_000, 0), (30_000, 0)]);
+        city.layout.0.edges[0].shape = Some(vec![(0, 0), (0, 0), (30_000, 0), (30_000, 0)]);
         assert_eq!(city.along_street_mm(1, 96.0, 198.0), Some(-4_000));
         assert_eq!(city.along_street_mm(1, 136.0, 198.0), Some(36_000));
-        city.layout.edges[0].shape = Some(vec![(0, 0), (0, 0)]);
+        city.layout.0.edges[0].shape = Some(vec![(0, 0), (0, 0)]);
         assert_eq!(city.along_street_mm(1, 96.0, 198.0), None);
     }
 }

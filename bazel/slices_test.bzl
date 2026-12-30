@@ -22,7 +22,7 @@ def _visibility_impl(ctx):
         asserts.true(env, street in shared and model not in shared)
         asserts.true(env, model in crate_visibility("cityloom_shared_model", target))
         asserts.false(env, "//crates/cityloom_shared:__pkg__" in models)
-        asserts.false(env, "//crates/cityloom_city:__pkg__" in crate_visibility("cityloom_shell", target))
+        asserts.false(env, "//crates/city/cityloom_city:__pkg__" in crate_visibility("cityloom_shell", target))
         asserts.true(env, editor in views and junction in views)
         asserts.true(env, street in models and model in models and junction in models)
         asserts.false(env, model in views)
@@ -32,7 +32,7 @@ def _visibility_impl(ctx):
     for target in ["store", "server"]:
         asserts.equals(env, ["//crates/cityloom_api:__pkg__", "//crates/cityloom_worker:__pkg__"], crate_visibility("cityloom_storage", target))
     for target in ["model", "model_web", "model_server", "model_testing"]:
-        asserts.true(env, "//crates/cityloom_city_model:__pkg__" in crate_visibility("cityloom_storage", target))
+        asserts.true(env, "//crates/city/cityloom_city_model:__pkg__" in crate_visibility("cityloom_storage", target))
         asserts.false(env, "//crates/cityloom_api:__pkg__" in crate_visibility("cityloom_storage", target))
     return unittest.end(env)
 

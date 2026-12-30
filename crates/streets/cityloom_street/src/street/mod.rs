@@ -2,6 +2,7 @@
 //! model, view-model, words and views live together.
 
 pub use cityloom_street_model::street::{RESOURCES, draw, model};
+pub use model::map;
 #[cfg(any(test, feature = "testing"))]
 pub mod view;
 #[cfg(not(any(test, feature = "testing")))]

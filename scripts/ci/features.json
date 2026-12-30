@@ -277,9 +277,9 @@
       "en": "A street or a junction has named scenarios beside its baseline, made, renamed, duplicated, deleted and switched between",
       "fr-CA": "Une rue ou une jonction a des scénarios nommés à côté de sa référence, qu’on crée, renomme, duplique, supprime et entre lesquels on passe",
       "pages": ["street.html", "intersection.html"],
-      "owner": "crates/cityloom_city/src/city",
+      "owner": "crates/city/cityloom_city/src/city",
       "code": [
-        "crates/cityloom_city_model/src/city/scenario.rs",
+        "crates/city/cityloom_city_model/src/city/scenario.rs",
         "crates/cityloom_shared/src/shared/scenarios.rs",
         "crates/cityloom_shared/src/shared/scenarios_view.rs"
       ],
@@ -374,7 +374,7 @@
         "crates/cityloom_map/src/map/vm/overlay.rs",
         "crates/cityloom_map/src/map/vm/style.rs",
         "crates/cityloom_map/src/map/view/details.rs",
-        "crates/cityloom_city_model/src/city/ids.rs",
+        "crates/city/cityloom_city_model/src/city/ids.rs",
         "crates/editor/cityloom_editor/src/lib.rs",
         "crates/cityloom_shared_model/src/shared/keys.rs",
         "web/mapcanvas.js"
@@ -457,11 +457,12 @@
         "crates/projects/cityloom_project/src/project/loading.rs",
         "crates/cityloom_shared_model/src/shared/area.rs",
         "crates/cityloom_shared_model/src/shared/tiles.rs",
-        "crates/cityloom_city_model/src/city/import.rs",
-        "crates/cityloom_city_model/src/city/projection.rs",
-        "crates/cityloom_city_model/src/city/model.rs",
+        "crates/streets/cityloom_street_model/src/street/model/map.rs",
+        "crates/city/cityloom_city_model/src/city/import.rs",
+        "crates/city/cityloom_city_model/src/city/projection.rs",
+        "crates/city/cityloom_city_model/src/city/model.rs",
         "crates/editor/cityloom_editor/src/across/city_model.rs",
-        "crates/cityloom_city_model/src/city/model/*.rs"
+        "crates/city/cityloom_city_model/src/city/model/*.rs"
       ],
       "specs": ["world"]
     },
@@ -513,13 +514,13 @@
       "en": "A street's or junction's edits are kept in the browser under its OpenStreetMap ids, and survive a reload",
       "fr-CA": "Les modifications d’une rue ou d’une jonction sont conservées dans le navigateur sous ses identifiants OpenStreetMap, et survivent au rechargement",
       "pages": ["street.html", "intersection.html", "map.html"],
-      "owner": "crates/cityloom_city/src/city",
+      "owner": "crates/city/cityloom_city/src/city",
       "code": [
-        "crates/cityloom_city_model/src/city/edits.rs",
-        "crates/cityloom_city_model/src/city/keys.rs",
-        "crates/cityloom_city_model/src/city/store.rs",
+        "crates/city/cityloom_city_model/src/city/edits.rs",
+        "crates/city/cityloom_city_model/src/city/keys.rs",
+        "crates/city/cityloom_city_model/src/city/store.rs",
         "crates/editor/cityloom_editor/src/across/city_store.rs",
-        "crates/cityloom_city/src/city/binding.rs",
+        "crates/city/cityloom_city/src/city/binding.rs",
         "crates/cityloom_shared/src/shared/store.rs",
         "crates/cityloom_shared_model/src/shared/scoped.rs"
       ],
@@ -727,6 +728,7 @@
         "crates/util/storage/src/sync/*.rs",
         "crates/editor/cityloom_editor/src/across/sync_*.rs",
         "crates/cityloom_*/src/*/records.rs",
+        "crates/city/cityloom_city_model/src/city/records.rs",
         "crates/cityloom_shared_model/src/shared/time.rs",
         "crates/util/storage/src/store/work.rs",
         "crates/util/storage/src/store/db/work.rs"

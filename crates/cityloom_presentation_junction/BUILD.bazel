@@ -7,7 +7,7 @@ cityloom_library(
     crate_name = "cityloom_presentation_junction",
     crates = _CRATES,
     deps = [
-        "//crates/cityloom_city:lib",
+        "//crates/city/cityloom_city:lib",
         "//crates/cityloom_junction:lib",
         "//crates/cityloom_plugin:lib",
         "//crates/cityloom_presentation:lib",
@@ -23,7 +23,7 @@ cityloom_library_variant(
     hub = "crates",
     crates = _CRATES,
     deps = [
-        "//crates/cityloom_city:testing",
+        "//crates/city/cityloom_city:testing",
         "//crates/cityloom_junction:testing",
         "//crates/cityloom_plugin:lib",
         "//crates/cityloom_presentation:testing",

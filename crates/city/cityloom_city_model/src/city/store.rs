@@ -186,8 +186,8 @@ impl CityStore {
         if self.sample {
             let mut layout = Layout::sample();
             if self.keyless {
-                layout.nodes.iter_mut().for_each(|n| n.source.clear());
-                layout.edges.iter_mut().for_each(|e| e.section.source.clear());
+                layout.0.nodes.iter_mut().for_each(|n| n.source.clear());
+                layout.0.edges.iter_mut().for_each(|e| e.section.source.clear());
             }
             return layout;
         }

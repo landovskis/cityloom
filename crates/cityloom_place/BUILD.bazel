@@ -12,7 +12,7 @@ cityloom_library(
     crate_name = "cityloom_place",
     crates = _CRATES,
     deps = [
-        "//crates/cityloom_city:lib",
+        "//crates/city/cityloom_city:lib",
         "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/cityloom_shared:lib",
     ],
@@ -26,7 +26,7 @@ cityloom_library_variant(
     hub = "crates",
     crates = _CRATES,
     deps = [
-        "//crates/cityloom_city:testing",
+        "//crates/city/cityloom_city:testing",
         "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/cityloom_shared:testing",
     ],
@@ -52,7 +52,7 @@ cityloom_unit_test(
     ],
     lib = ":lib",
     replaced = {
-        "//crates/cityloom_city:lib": "//crates/cityloom_city:testing",
+        "//crates/city/cityloom_city:lib": "//crates/city/cityloom_city:testing",
         "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",
     },
 )

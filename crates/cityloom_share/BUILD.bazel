@@ -15,7 +15,7 @@ cityloom_library(
     crates = _CRATES,
     deps = [
         "//crates/cityloom_archive:lib",
-        "//crates/cityloom_city:lib",
+        "//crates/city/cityloom_city:lib",
         "//crates/projects/cityloom_project:lib",
         "//crates/cityloom_restriction:lib",
         "//crates/cityloom_shared:lib",
@@ -33,7 +33,7 @@ cityloom_library_variant(
     crates = _CRATES,
     deps = [
         "//crates/cityloom_archive:testing",
-        "//crates/cityloom_city:testing",
+        "//crates/city/cityloom_city:testing",
         "//crates/projects/cityloom_project:testing",
         "//crates/cityloom_restriction:testing",
         "//crates/cityloom_shared:testing",
@@ -62,7 +62,7 @@ cityloom_unit_test(
     lib = ":lib",
     replaced = {
         "//crates/cityloom_archive:lib": "//crates/cityloom_archive:testing",
-        "//crates/cityloom_city:lib": "//crates/cityloom_city:testing",
+        "//crates/city/cityloom_city:lib": "//crates/city/cityloom_city:testing",
         "//crates/projects/cityloom_project:lib": "//crates/projects/cityloom_project:testing",
         "//crates/cityloom_restriction:lib": "//crates/cityloom_restriction:testing",
         "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",
