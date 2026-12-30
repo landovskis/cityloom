@@ -1,4 +1,4 @@
-load("//bazel:crate.bzl", "EDITOR_GUARD_INPUTS", "cityloom_library", "cityloom_unit_test")
+load("//bazel:crate.bzl", "EDITOR_GUARD_INPUTS", "cityloom_library", "cityloom_library_variant", "cityloom_unit_test")
 
 # The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
 _CRATES = [
@@ -8,9 +8,7 @@ _CRATES = [
 ]
 
 cityloom_library(
-    name = "lib",
     crate_name = "cityloom_shared_model",
-    hub = "crates",
     crates = _CRATES,
     deps = [
         "//crates/streets/cityloom_streetsmodel:lib",
@@ -21,21 +19,7 @@ cityloom_library(
     ],
 )
 
-cityloom_library(
-    name = "web",
-    crate_name = "cityloom_shared_model",
-    hub = "crates_web",
-    crates = _CRATES,
-    deps = [
-        "//crates/streets/cityloom_streetsmodel:web",
-        "//crates/transit/cityloom_transitmodel:web",
-        "//crates/reporting/cityloom_report:web",
-        "//crates/cityloom_plugin:web",
-        "//crates/cityloom_i18n:web",
-    ],
-)
-
-cityloom_library(
+cityloom_library_variant(
     name = "server",
     crate_name = "cityloom_shared_model",
     hub = "crates_server",
@@ -51,7 +35,7 @@ cityloom_library(
 
 # `lib` with the `testing` feature, for the tests of the crates that use it: a feature is a target's own, and a test
 # cannot turn one on for a library it depends on.
-cityloom_library(
+cityloom_library_variant(
     name = "testing",
     # What `shared::contrast` includes.
     compile_data = ["//:web_pages"],

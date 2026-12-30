@@ -221,7 +221,7 @@ def test_builder_dependencies_are_risky() -> None:
     build = (root / _BUILDER / "BUILD.bazel").read_text(encoding="utf-8")
     assert "cityloom_library" in build
     # `_EDITOR` must stay what only the example and the tests take.
-    for rule in re.findall(r"^cityloom_(?:library|binary)\(.*?^\)$", build, re.DOTALL | re.MULTILINE):
+    for rule in re.findall(r"^cityloom_(?:library|library_variant|binary)\(.*?^\)$", build, re.DOTALL | re.MULTILINE):
         assert "_EDITOR" not in rule
     found, pending = {_BUILDER}, set(_CRATE_LABEL.findall(_TEST_ONLY.sub("", build)))
     while pending:

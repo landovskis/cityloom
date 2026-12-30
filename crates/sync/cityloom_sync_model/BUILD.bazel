@@ -1,4 +1,4 @@
-load("//bazel:crate.bzl", "cityloom_library", "cityloom_unit_test")
+load("//bazel:crate.bzl", "cityloom_library", "cityloom_library_variant", "cityloom_unit_test")
 
 # The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
 _CRATES = [
@@ -8,22 +8,12 @@ _CRATES = [
 ]
 
 cityloom_library(
-    name = "lib",
     crate_name = "cityloom_sync_model",
-    hub = "crates",
     crates = _CRATES,
     deps = ["//crates/cityloom_shared_model:lib"],
 )
 
-cityloom_library(
-    name = "web",
-    crate_name = "cityloom_sync_model",
-    hub = "crates_web",
-    crates = _CRATES,
-    deps = ["//crates/cityloom_shared_model:web"],
-)
-
-cityloom_library(
+cityloom_library_variant(
     name = "server",
     crate_name = "cityloom_sync_model",
     hub = "crates_server",
@@ -32,7 +22,7 @@ cityloom_library(
 )
 
 # `lib` with the `testing` feature, for the tests of the crates that use it.
-cityloom_library(
+cityloom_library_variant(
     name = "testing",
     crate_features = ["testing"],
     crate_name = "cityloom_sync_model",

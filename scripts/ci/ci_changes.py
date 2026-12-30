@@ -287,7 +287,8 @@ def changed_crates(rules: dict, files: list[str]) -> list[str] | None:
 
 def with_web(crates: list[str]) -> list[str]:
     """Those with a `web` target, which the wasm32 type-check builds."""
-    return [c for c in crates if 'name = "web"' in (ROOT / "crates" / c / "BUILD.bazel").read_text(encoding="utf-8")]
+    builds = {c: (ROOT / "crates" / c / "BUILD.bazel").read_text(encoding="utf-8") for c in crates}
+    return [c for c, build in builds.items() if "cityloom_library(" in build and "web = False" not in build]
 
 
 def with_database_tests(crates: list[str]) -> list[str]:

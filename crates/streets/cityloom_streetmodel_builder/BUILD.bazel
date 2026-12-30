@@ -4,6 +4,7 @@ load(
     "cityloom_example",
     "cityloom_integration_tests",
     "cityloom_library",
+    "cityloom_library_variant",
     "cityloom_unit_test",
 )
 
@@ -31,19 +32,18 @@ _COMMAND_LINE = [
 ]
 
 cityloom_library(
-    name = "lib",
     crate_features = _COMMAND_LINE,
     crate_name = "cityloom_streetmodel_builder",
-    hub = "crates",
     crates = _CRATES,
     deps = [
         "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/transit/cityloom_transitmodel:lib",
     ],
+    web = False,
 )
 
 # The server's: the importer without the command line.
-cityloom_library(
+cityloom_library_variant(
     name = "server",
     crate_features = ["import"],
     crate_name = "cityloom_streetmodel_builder",

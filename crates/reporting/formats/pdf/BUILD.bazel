@@ -11,24 +11,12 @@ _CRATES = [
 _DEV_CRATES = ["lopdf"]
 
 cityloom_library(
-    name = "lib",
     crate_name = "cityloom_report_pdf",
-    hub = "crates",
     crates = _CRATES,
     deps = [
         "//crates/reporting/cityloom_report:lib",
     ],
-)
-
-cityloom_library(
-    name = "web",
-    cdylib = True,
-    crate_name = "cityloom_report_pdf",
-    hub = "crates_web",
-    crates = _CRATES,
-    deps = [
-        "//crates/reporting/cityloom_report:web",
-    ],
+    web_cdylib = True,
 )
 
 # The module the pages load, and its JavaScript. `manual`: only scripts/build.sh asks for it, so that `bazel test

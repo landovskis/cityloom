@@ -8,16 +8,7 @@ _CRATES = [
 ]
 
 cityloom_library(
-    name = "lib",
     crate_name = "cityloom_ui",
-    hub = "crates",
-    crates = _CRATES,
-)
-
-cityloom_library(
-    name = "web",
-    crate_name = "cityloom_ui",
-    hub = "crates_web",
     crates = _CRATES,
 )
 

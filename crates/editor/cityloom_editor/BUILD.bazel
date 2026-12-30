@@ -21,9 +21,7 @@ _DEV_CRATES = [
 ]
 
 cityloom_library(
-    name = "lib",
     crate_name = "cityloom_editor",
-    hub = "crates",
     version = VERSION,
     crates = _CRATES,
     deps = [
@@ -54,43 +52,7 @@ cityloom_library(
         "//crates/streets/cityloom_street:lib",
         "//crates/sync/cityloom_sync:lib",
     ],
-)
-
-cityloom_library(
-    name = "web",
-    cdylib = True,
-    crate_name = "cityloom_editor",
-    hub = "crates_web",
-    version = VERSION,
-    crates = _CRATES,
-    deps = [
-        "//crates/cityloom_junction:web",
-        "//crates/cityloom_cycling:web",
-        "//crates/cityloom_city:web",
-        "//crates/cityloom_restriction:web",
-        "//crates/cityloom_presentation:web",
-        "//crates/cityloom_presentation_junction:web",
-        "//crates/cityloom_presentation_screen:web",
-        "//crates/cityloom_presentation_street:web",
-        "//crates/projects/cityloom_timeline:web",
-        "//crates/cityloom_place:web",
-        "//crates/cityloom_transit:web",
-        "//crates/projects/cityloom_project:web",
-        "//crates/cityloom_archive:web",
-        "//crates/cityloom_share:web",
-        "//crates/cityloom_account:web",
-        "//crates/cityloom_map:web",
-        "//crates/reporting/cityloom_reporting:web",
-        "//crates/streets/cityloom_streetsmodel:web",
-        "//crates/cityloom_shared:web",
-        "//crates/cityloom_plugin:web",
-        "//crates/cityloom_shell:web",
-        "//crates/standards/cityloom_standards:web",
-        "//crates/standards/cityloom_standard_qc_mtq:web",
-        "//crates/standards/cityloom_standard_qc_mtl:web",
-        "//crates/streets/cityloom_street:web",
-        "//crates/sync/cityloom_sync:web",
-    ],
+    web_cdylib = True,
 )
 
 # The module the pages load, and its JavaScript. `manual`: only scripts/build.sh asks for it, so that `bazel test

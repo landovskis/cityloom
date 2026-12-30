@@ -81,7 +81,7 @@ def _crate(name, crate_name, hub, deps, crate_features, crates, proc_macro_crate
         "deps": _labels(hub, crates) + deps,
     }
 
-def cityloom_library(
+def cityloom_library_variant(
         name,
         crate_name,
         hub,
@@ -92,7 +92,8 @@ def cityloom_library(
         compile_data = [],
         cdylib = False,
         version = None):
-    """A crate of crates/, without its tests.
+    """One target of a crate of crates/, without its tests: its `server` or `testing` library. cityloom_library
+    declares `lib` and `web`.
 
     Args:
         name: The target. `web` is the one built for the browser, and only for it.
@@ -134,6 +135,51 @@ def cityloom_library(
         ),
         target_compatible_with = ["@platforms//cpu:wasm32"] if name == "web" else [],
         **_crate(name, crate_name, hub, deps, crate_features, crates, proc_macro_crates, version)
+    )
+
+def cityloom_library(
+        crate_name,
+        deps = [],
+        crates = [],
+        proc_macro_crates = [],
+        crate_features = [],
+        compile_data = [],
+        version = None,
+        web = True,
+        web_crates = None,
+        web_cdylib = False):
+    """A crate of crates/, without its tests: `lib`, built for any platform, and `web`, built for wasm32 only.
+
+    Args:
+        crate_name: The crate's name.
+        deps: The `lib` targets of the crates of crates/ it depends on. `web` takes their `web` targets.
+        crates: The third-party crates it depends on, by their names in the hubs.
+        proc_macro_crates: Those of them that are macros.
+        crate_features: Its own features.
+        compile_data: What it reads at compile time from outside its src/.
+        version: The CARGO_PKG_VERSION its code is compiled with: the editor's alone has one, the product's.
+        web: Whether it has a `web` target. The server's crates have none.
+        web_crates: The third-party crates of `web`, where they are not `crates`.
+        web_cdylib: Whether `web` is linked into a module of its own, as wasm-bindgen reads it.
+    """
+    shared = {
+        "crate_name": crate_name,
+        "proc_macro_crates": proc_macro_crates,
+        "crate_features": crate_features,
+        "compile_data": compile_data,
+        "version": version,
+    }
+    cityloom_library_variant(name = "lib", hub = "crates", deps = deps, crates = crates, **shared)
+    if not web:
+        return
+    _check(["{}: cityloom_library takes `lib` targets, not {}".format(crate_name, dep) for dep in deps if not dep.endswith(":lib")])
+    cityloom_library_variant(
+        name = "web",
+        hub = "crates_web",
+        deps = [dep.removesuffix(":lib") + ":web" for dep in deps],
+        crates = crates if web_crates == None else web_crates,
+        cdylib = web_cdylib,
+        **shared
     )
 
 def cityloom_binary(name, crate_name, hub, deps, crates = [], proc_macro_crates = [], crate_features = []):

@@ -2,6 +2,7 @@ load(
     "//bazel:crate.bzl",
     "cityloom_integration_tests",
     "cityloom_library",
+    "cityloom_library_variant",
     "cityloom_unit_test",
 )
 
@@ -36,17 +37,16 @@ _DEPS = [
 
 # For tests and what is built with the API's test provider.
 cityloom_library(
-    name = "lib",
     compile_data = _MIGRATIONS,
     crate_name = "cityloom_store",
-    hub = "crates",
     crates = _CRATES,
     proc_macro_crates = _PROC_MACRO_CRATES,
     deps = [dep + ":lib" for dep in _DEPS],
+    web = False,
 )
 
 # What the deployed programs are built from.
-cityloom_library(
+cityloom_library_variant(
     name = "server",
     compile_data = _MIGRATIONS,
     crate_name = "cityloom_store",
