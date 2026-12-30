@@ -1,12 +1,12 @@
 //! The raised layer as shapes: every strip standing above the roadway with its faces, and the curbside uses lifted into
 //! strips of their own, in the order the eye needs among themselves.
 
-use crate::shared::catalogue::{KINDS, kind_key};
-use crate::shared::diagram::{Face, Layer, LayerKind, Pt, Shape};
-use crate::shared::i18n::{Args, I18n};
 use crate::street::model::GreenKind;
 use crate::street::model::GreenKindExt;
 use crate::street::model::SegView;
+use cityloom_util_draw_model::diagram::{Face, Layer, LayerKind, Pt, Shape};
+use cityloom_util_text_model::catalogue::{KINDS, kind_key};
+use cityloom_util_text_model::i18n::{Args, I18n};
 
 use super::surface::top;
 use super::tables;
@@ -257,11 +257,11 @@ mod tests {
 
     #[test]
     fn a_joint_with_a_taper_draws_the_taper_in_the_host_sections_raised_layer_as_before() {
-        use crate::shared::catalogue::kind_index;
-        use crate::shared::diagram::render::layer_markup;
         use crate::street::draw::iso::span_mm;
         use crate::street::draw::iso::testing::{joined, joined_from_last};
         use crate::street::model::Use;
+        use cityloom_util_draw_model::diagram::render::layer_markup;
+        use cityloom_util_text_model::catalogue::kind_index;
         let i18n = en();
         let mut tapered = 0;
         for v in [joined(true, 0), joined(true, 1), joined_from_last(true, 0), joined_from_last(true, 1)] {

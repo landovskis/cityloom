@@ -2,8 +2,8 @@
 //! metres: linearly over the box, scaled to its size on the ground.
 
 use crate::city::store::CityStore;
-use crate::shared::area::Bounds;
 use cityloom_streetsmodel::Frame;
+use cityloom_util_place_model::area::Bounds;
 
 /// Where a layout lies on the earth.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -55,7 +55,7 @@ pub fn for_store(store: &CityStore, origin_m: Option<[f64; 2]>) -> Option<Projec
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::area::Area;
+    use cityloom_util_place_model::area::Area;
 
     fn plateau() -> Bounds {
         Area::new("Plateau", 45.5261, -73.5978).bounds()
@@ -96,7 +96,7 @@ mod tests {
     #[test]
     fn a_city_lies_on_the_earth_once_its_roads_are_kept_and_its_layout_says_where() {
         use crate::city::store::CityStore;
-        let (ports, ..) = crate::shared::ports::test_ports();
+        let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
         let area = Area::new("Testville", 45.5, -73.6);
         let store = CityStore::for_area(ports.storage.clone(), area.clone());
         assert_eq!(for_store(&store, Some([0.0, 0.0])), None, "no roads kept: nowhere");

@@ -12,8 +12,8 @@ use crate::city::projection::Projection;
 use crate::map::model::transit::Line;
 use crate::map::vm::{Design, stretches, style};
 use crate::restriction::model::{LonLat, Restriction};
-use crate::shared::catalogue::Side;
 use crate::street::model::{CalmingKind, ZEBRA_MM};
+use cityloom_util_text_model::catalogue::Side;
 
 /// How a place stands: needing attention beats having been changed.
 fn status(ok: bool, edited: bool) -> &'static str {
@@ -903,7 +903,7 @@ mod tests {
     use crate::city::projection::Projection;
     use crate::map::model::transit::{Band, Line};
     use crate::restriction::model::{Restriction, Rule};
-    use crate::shared::area::Area;
+    use cityloom_util_place_model::area::Area;
 
     /// One street that bends: east for 80 m, then north-east to a point 100 m east and 50 m north.
     fn bent_road() -> Network {
@@ -1026,7 +1026,7 @@ mod tests {
         let class =
             |v: &crate::city::model::CityView| parse(&places(v, &p, &BTreeSet::new()))["features"][0]["properties"]["class"].as_str().unwrap().to_string();
         assert_eq!(class(&v), "local");
-        v.edges[0].class = crate::shared::catalogue::StreetClass::Pedestrian;
+        v.edges[0].class = cityloom_util_text_model::catalogue::StreetClass::Pedestrian;
         assert_eq!(class(&v), "pedestrian");
     }
 

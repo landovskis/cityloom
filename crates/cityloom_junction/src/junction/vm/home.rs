@@ -4,9 +4,9 @@
 use std::collections::BTreeMap;
 
 use crate::junction::model::{Junction, State};
-use crate::shared::claims::Choice;
-use crate::shared::scenarios::{ScenarioFailure, ScenarioStore};
 use crate::sync::model::Id;
+use cityloom_util_design_model::claims::Choice;
+use cityloom_util_design_model::scenario_terms::{ScenarioFailure, ScenarioStore};
 
 /// The place of a city a junction page edits.
 pub trait JunctionHome: ScenarioStore {

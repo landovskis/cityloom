@@ -1,4 +1,4 @@
-//! The junction's drawing being built: shapes of the shared diagram (`shared::diagram`), in plan millimetres and heights,
+//! The junction's drawing being built: shapes of the shared diagram (`cityloom_util_draw_model::diagram`), in plan millimetres and heights,
 //! gathered by what kind of thing they are, then made a `Diagram` of layers. Nothing here writes markup: the renderer
 //! does, through the oblique frame (`IsoFrame` as a `Projection`).
 //!
@@ -13,9 +13,9 @@
 //! - `Outline` (the diagram's own): the outline of what is selected.
 
 use super::{IsoFrame, P, default_material, target_growth_px, view_point};
-use crate::shared::diagram::{Diagram, Layer, LayerKind, Pt, Section, Shape};
-use crate::shared::iso::format::f1;
-use crate::shared::iso::paint::{Paint, Pattern, Style, class, quads};
+use cityloom_util_draw_model::diagram::{Diagram, Layer, LayerKind, Pt, Section, Shape};
+use cityloom_util_draw_model::iso::format::f1;
+use cityloom_util_draw_model::iso::paint::{Paint, Pattern, Style, class, quads};
 
 /// How wide a zebra stripe is, and the gap between two, as the plan drew them.
 const ZEBRA_MM: f64 = 600.0;

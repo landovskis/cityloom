@@ -2,9 +2,9 @@ use std::rc::Rc;
 
 use super::store::{PLACEHOLDER_NAME, VERSION};
 use super::*;
-use crate::shared::ports::{MemoryStorage, Storage, test_ports};
-use crate::shared::project_id::valid;
 use crate::sync::model::{Id, Kind, Loaded, load, mark};
+use cityloom_util_ports_model::ports::{MemoryStorage, Storage, test_ports};
+use cityloom_util_ports_model::project_id::valid;
 
 fn store() -> (ProjectStore, Rc<MemoryStorage>) {
     let (ports, _, storage) = test_ports();
@@ -22,8 +22,8 @@ fn create_trims_keeps_and_gives_the_default_area() {
     storage.set_now(1_000);
     let p = s.create("  Plateau  ").unwrap();
     assert_eq!(p.name, "Plateau");
-    assert_eq!(p.area, crate::shared::area::default_area().to_query());
-    assert_eq!(p.created_at, crate::sync::model::stamp(1_000));
+    assert_eq!(p.area, cityloom_util_place_model::area::default_area().to_query());
+    assert_eq!(p.created_at, cityloom_util_text_model::time::stamp(1_000));
     assert!(valid(&p.id));
     assert_eq!(s.get(&p.id), Some(p.clone()));
     assert_eq!(s.list(), vec![p]);
@@ -31,13 +31,13 @@ fn create_trims_keeps_and_gives_the_default_area() {
 
 #[test]
 fn a_project_is_made_in_the_metropolitan_area_chosen_and_keeps_where_its_map_opens() {
-    use crate::shared::area::{MONTREAL, metro, metro_of};
+    use cityloom_util_place_model::area::{MONTREAL, metro, metro_of};
     let (s, _) = store();
     let montreal = metro(MONTREAL).unwrap();
     let p = s.create_in("Plateau", &montreal.start(), montreal.province).unwrap();
     // The record keeps an area query, as every build reads it: the place in the metropolitan area its map opens on.
     assert_eq!(p.area, montreal.start().to_query());
-    let area = crate::shared::area::Area::from_query(&p.area).unwrap();
+    let area = cityloom_util_place_model::area::Area::from_query(&p.area).unwrap();
     assert_eq!(metro_of(&area), Some(montreal));
     assert_eq!(s.get(&p.id).unwrap().area, p.area);
 }
@@ -100,7 +100,7 @@ fn delete_removes_the_record_and_its_scoped_keys_and_no_other_projects() {
     let a = s.create("A").unwrap();
     let b = s.create("B").unwrap();
     for p in [&a, &b] {
-        for key in crate::shared::scoped::SCOPED_KEYS {
+        for key in cityloom_util_ports_model::scoped::SCOPED_KEYS {
             storage.remember(&format!("{key}@{}", p.id), "{\"x\":1}");
         }
     }
@@ -108,7 +108,7 @@ fn delete_removes_the_record_and_its_scoped_keys_and_no_other_projects() {
     assert!(s.open(&a.id));
     assert!(s.delete(&a.id, &crate::project::model::FakeDocument));
     assert_eq!(s.list(), vec![b.clone()]);
-    for key in crate::shared::scoped::SCOPED_KEYS {
+    for key in cityloom_util_ports_model::scoped::SCOPED_KEYS {
         assert!(storage.recall(&format!("{key}@{}", a.id)).is_none_or(|v| v.is_empty()), "{key}");
         assert_eq!(storage.recall(&format!("{key}@{}", b.id)).as_deref(), Some("{\"x\":1}"));
     }
@@ -153,8 +153,8 @@ fn last_changed_is_the_newest_entry_of_the_project() {
     mark(&*storage, Kind::Rule, &format!("{}:r-abc", a.id), false);
     storage.set_now(9_000);
     mark(&*storage, Kind::Street, &format!("{}:w7~n8", b.id), false);
-    assert_eq!(last_changed(&*storage, &a), crate::sync::model::stamp(3_000));
-    assert_eq!(last_changed(&*storage, &b), crate::sync::model::stamp(9_000));
+    assert_eq!(last_changed(&*storage, &a), cityloom_util_text_model::time::stamp(3_000));
+    assert_eq!(last_changed(&*storage, &b), cityloom_util_text_model::time::stamp(9_000));
 }
 
 #[test]
@@ -217,8 +217,8 @@ fn a_first_project_key_that_names_another_project_is_not_its_record_and_deleting
     let root: Rc<dyn Storage> = storage.clone();
     assert_eq!(store::records(&root, "first", &crate::project::model::FakeDocument), [(Kind::Street, "w9".to_string())]);
     // the first project is a project like another: deleting it marks its own records only
-    let area = crate::shared::area::default_area().to_query();
-    assert!(s.put_raw(Project { id: "first".into(), name: "First".into(), area, created_at: crate::sync::model::stamp(0), placeholder: false }));
+    let area = cityloom_util_place_model::area::default_area().to_query();
+    assert!(s.put_raw(Project { id: "first".into(), name: "First".into(), area, created_at: cityloom_util_text_model::time::stamp(0), placeholder: false }));
     assert!(s.delete("first", &crate::project::model::FakeDocument));
     assert!(entry_of(&storage, &Id::new(Kind::Street, "w9")).is_some_and(|e| e.deleted));
     assert_eq!(entry_of(&storage, &Id::new(Kind::Street, &stray)), None, "{stray} is project {}'s", p.id);
@@ -253,10 +253,10 @@ fn last_changed_of_the_first_project_counts_bare_keys_and_not_other_projects() {
     storage.set_now(1_000);
     let p1 = s.create("A").unwrap();
     let first = Project {
-        id: crate::shared::project_id::FIRST.into(),
+        id: cityloom_util_ports_model::project_id::FIRST.into(),
         name: "F".into(),
         area: p1.area.clone(),
-        created_at: crate::sync::model::stamp(0),
+        created_at: cityloom_util_text_model::time::stamp(0),
         placeholder: false,
     };
     assert_eq!(last_changed(&*storage, &first), first.created_at, "the p1 project record is not the first project's");
@@ -264,7 +264,7 @@ fn last_changed_of_the_first_project_counts_bare_keys_and_not_other_projects() {
     mark(&*storage, Kind::Street, "w1~n2~n3", false);
     storage.set_now(4_000);
     mark(&*storage, Kind::Street, &format!("{}:w1~n2~n3", p1.id), false);
-    assert_eq!(last_changed(&*storage, &first), crate::sync::model::stamp(2_000));
+    assert_eq!(last_changed(&*storage, &first), cityloom_util_text_model::time::stamp(2_000));
 }
 
 #[test]
@@ -276,7 +276,7 @@ fn last_changed_counts_the_projects_own_record() {
     mark(&*storage, Kind::Street, &format!("{}:w1", a.id), false);
     storage.set_now(7_000);
     s.rename(&a.id, "B").unwrap();
-    assert_eq!(last_changed(&*storage, &a), crate::sync::model::stamp(7_000));
+    assert_eq!(last_changed(&*storage, &a), cityloom_util_text_model::time::stamp(7_000));
 }
 
 // ---- the streets of a deleted project's area ----
@@ -289,8 +289,8 @@ mod freed_streets {
     use crate::city::store::CityStore;
     use crate::project::model::Project;
     use crate::project::{ProjectStore, copies};
-    use crate::shared::area::Area;
-    use crate::shared::ports::{MemoryStorage, Storage, TestPorts, test_ports_full};
+    use cityloom_util_place_model::area::Area;
+    use cityloom_util_ports_model::ports::{MemoryStorage, Storage, TestPorts, test_ports_full};
 
     const DATE: &str = "2026-04-23";
 
@@ -409,11 +409,11 @@ mod migration {
     use super::super::migrate_legacy;
     use super::*;
     use crate::city::store::CityStore;
-    use crate::shared::area::{Area, default_area};
-    use crate::shared::ports::Ports;
-    use crate::shared::project_id::FIRST;
-    use crate::shared::scoped::SCOPED_KEYS;
-    use crate::sync::model::stamp;
+    use cityloom_util_place_model::area::{Area, default_area};
+    use cityloom_util_ports_model::ports::Ports;
+    use cityloom_util_ports_model::project_id::FIRST;
+    use cityloom_util_ports_model::scoped::SCOPED_KEYS;
+    use cityloom_util_text_model::time::stamp;
 
     const NAME: &str = "My first project";
 
@@ -653,7 +653,7 @@ mod migration {
         for pulled_first in [false, true] {
             let (ports, storage) = world();
             let s = ProjectStore::new(ports.storage.clone());
-            let scoped: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(ports.storage.clone(), FIRST));
+            let scoped: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(ports.storage.clone(), FIRST));
             if pulled_first {
                 assert!(s.ensure(FIRST));
                 storage.remember("cityloom-edits@first", &edits_doc(&[("pulled", "pulled")]));
@@ -680,7 +680,7 @@ mod migration {
         let (ports, storage) = world();
         let s = ProjectStore::new(ports.storage.clone());
         assert!(s.ensure(FIRST));
-        let scoped: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(ports.storage.clone(), FIRST));
+        let scoped: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(ports.storage.clone(), FIRST));
         let pulled = crate::restriction::store::RestrictionStore::new(scoped.clone());
         let legacy = crate::restriction::store::RestrictionStore::new(ports.storage.clone());
         for id in ["r-shared", "r-settled", "r-pulled"] {
@@ -711,7 +711,7 @@ mod migration {
         assert!(migrate_legacy(&ports.storage, NAME));
         assert_eq!(storage.recall("cityloom-area@first"), Some(default_area().to_query()), "the key is not written over");
         assert_eq!(s.get(FIRST).unwrap().area, montreal_elsewhere(), "the record, which the pages open, names the legacy area");
-        let scoped = crate::shared::scoped::ScopedStorage::new(ports.storage.clone(), FIRST);
+        let scoped = cityloom_util_ports_model::scoped::ScopedStorage::new(ports.storage.clone(), FIRST);
         assert_eq!(crate::project::context::area_of(&scoped).map(|a| a.to_query()), Some(montreal_elsewhere()));
     }
 
@@ -898,9 +898,10 @@ mod migration {
 mod context {
     use crate::project::context::{MISSING_HREF, Resolved, enter, leave_when_removed, open_page, resolve};
     use crate::project::{LAST_KEY, Project, ProjectStore};
-    use crate::shared::ports::{Storage, TestPorts, test_ports_full};
     use crate::sync::hub;
-    use crate::sync::model::{Change, Id, Kind, Origin, stamp};
+    use crate::sync::model::{Change, Id, Kind, Origin};
+    use cityloom_util_ports_model::ports::{Storage, TestPorts, test_ports_full};
+    use cityloom_util_text_model::time::stamp;
 
     /// A browser with the projects `first` and `p1`.
     fn two_projects() -> TestPorts {
@@ -909,7 +910,7 @@ mod context {
         let first = Project {
             id: "first".into(),
             name: "First".into(),
-            area: crate::shared::area::default_area().to_query(),
+            area: cityloom_util_place_model::area::default_area().to_query(),
             created_at: stamp(0),
             placeholder: false,
         };
@@ -1026,15 +1027,16 @@ mod context {
         let after: Vec<(String, Option<String>)> = t.storage.keys().into_iter().map(|k| (k.clone(), t.storage.recall(&k))).collect();
         assert_eq!(after, before, "nothing written, nothing marked");
         assert!(t.navigator.take().is_empty() && t.navigator.take_replaced().is_empty());
-        assert_eq!(crate::shared::project_id::link_for("map.html", &*page.storage), "map.html?project=p1&view=1");
+        assert_eq!(cityloom_util_ports_model::project_id::link_for("map.html", &*page.storage), "map.html?project=p1&view=1");
     }
 
     #[test]
     fn a_page_opened_to_view_its_project_still_keeps_a_place_s_roads_and_the_goal_but_no_design() {
         use crate::city::store::CityStore;
         use crate::project::context::peek;
-        use crate::shared::area::default_area;
-        use crate::shared::goals::{Goal, GoalChoice};
+        use cityloom_util_design::goals::GoalChoice;
+        use cityloom_util_design_model::goal_terms::Goal;
+        use cityloom_util_place_model::area::default_area;
         let t = two_projects();
         *t.page.path.borrow_mut() = "/map.html?project=p1&view=1".into();
         let look = peek(t.ports.clone()).expect("p1 is here");
@@ -1046,11 +1048,11 @@ mod context {
         assert_eq!(city.checksum().as_deref(), Some("sum"));
         GoalChoice::new(look.storage.clone()).set(Some(Goal::Buses));
         assert_eq!(GoalChoice::new(t.ports.storage.clone()).get_untracked(), Some(Goal::Buses), "the goal is the person's");
-        let design = |storage: &crate::shared::ports::MemoryStorage| -> Vec<(String, Option<String>)> {
+        let design = |storage: &cityloom_util_ports_model::ports::MemoryStorage| -> Vec<(String, Option<String>)> {
             let mut keys: Vec<String> = storage
                 .keys()
                 .into_iter()
-                .filter(|k| !k.starts_with("cityloom-network") && !k.starts_with("cityloom-checksum") && k != crate::shared::goals::GOAL_KEY)
+                .filter(|k| !k.starts_with("cityloom-network") && !k.starts_with("cityloom-checksum") && k != cityloom_util_design::goals::GOAL_KEY)
                 .collect();
             keys.sort();
             keys.into_iter().map(|k| (k.clone(), storage.recall(&k))).collect()
@@ -1065,7 +1067,7 @@ mod context {
 
     #[test]
     fn the_design_keys_a_page_only_to_read_refuses_name_the_projects_list() {
-        use crate::shared::scoped::DESIGN_KEYS;
+        use cityloom_util_ports_model::scoped::DESIGN_KEYS;
         assert!(DESIGN_KEYS.contains(&crate::project::store::PROJECTS_KEY) && DESIGN_KEYS.contains(&crate::project::store::DAMAGED_KEY));
         assert!(DESIGN_KEYS.contains(&crate::project::copies::COPIES_KEY));
     }
@@ -1079,7 +1081,7 @@ mod context {
             &t.ports.storage,
             "tok",
             "Shared",
-            &crate::shared::area::default_area().to_query(),
+            &cityloom_util_place_model::area::default_area().to_query(),
             &[(crate::city::edits::EDITS_KEY, "{\"version\":5}")],
         )
         .unwrap();
@@ -1094,7 +1096,7 @@ mod context {
                 assert!(!crate::sync::model::mark(&*ports.storage, Kind::Street, "w1", false));
             }
         }
-        assert_eq!(crate::project::context::area_of(&*open_page(t.ports.clone()).unwrap().storage), Some(crate::shared::area::default_area()));
+        assert_eq!(crate::project::context::area_of(&*open_page(t.ports.clone()).unwrap().storage), Some(cityloom_util_place_model::area::default_area()));
         assert_eq!(ProjectStore::new(t.ports.storage.clone()).last_opened(), None, "a copy is not remembered as the person's project opened last");
         *t.page.path.borrow_mut() = "/map.html?project=p1".into();
         assert!(!open_page(t.ports.clone()).unwrap().storage.read_only(), "the person's own projects are written as ever");
@@ -1107,7 +1109,7 @@ mod context {
         const RECORD: &str = "current";
         let t = two_projects();
         let doc = "{\"version\":1,\"title\":\"Rachel\",\"later\":true}";
-        let area = crate::shared::area::default_area().to_query();
+        let area = cityloom_util_place_model::area::default_area().to_query();
         let copy = crate::project::copies::keep(&t.ports.storage, "tok", "Shared", &area, &[(PRESENTATION_KEY, doc)]).unwrap();
         let out = std::rc::Rc::new(std::cell::RefCell::new(None));
         let answer = out.clone();
@@ -1133,7 +1135,7 @@ mod context {
     fn a_page_is_read_only_where_its_address_says_so_or_its_project_is_a_copy() {
         use crate::project::context::read_only;
         let t = two_projects();
-        let id = crate::project::copies::keep(&t.ports.storage, "tok", "Shared", &crate::shared::area::default_area().to_query(), &[]).unwrap();
+        let id = crate::project::copies::keep(&t.ports.storage, "tok", "Shared", &cityloom_util_place_model::area::default_area().to_query(), &[]).unwrap();
         let root = &*t.ports.storage;
         assert!(read_only(root, Some(&id), "project=s1") && read_only(root, Some(&id), ""));
         assert!(read_only(root, Some("p1"), "project=p1&view=1") && read_only(root, None, "view=1"));
@@ -1145,7 +1147,7 @@ mod context {
     #[test]
     fn only_the_pages_lookup_knows_a_copy_and_the_list_s_own_calls_do_not() {
         let t = two_projects();
-        let id = crate::project::copies::keep(&t.ports.storage, "tok", "Shared", &crate::shared::area::default_area().to_query(), &[]).unwrap();
+        let id = crate::project::copies::keep(&t.ports.storage, "tok", "Shared", &cityloom_util_place_model::area::default_area().to_query(), &[]).unwrap();
         let store = ProjectStore::new(t.ports.storage.clone());
         assert!(crate::project::store::find(&*t.ports.storage, &id).is_none() && store.get(&id).is_none());
         assert_eq!(crate::project::context::find(&*t.ports.storage, &id).map(|p| p.name).as_deref(), Some("Shared"));
@@ -1203,7 +1205,7 @@ mod context {
     fn a_replaced_record_that_takes_the_project_away_sends_the_page_away_and_shuts_its_storage() {
         hub::reset();
         let t = two_projects();
-        let scoped = std::rc::Rc::new(crate::shared::scoped::ScopedStorage::new(t.ports.storage.clone(), "first"));
+        let scoped = std::rc::Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(t.ports.storage.clone(), "first"));
         leave_when_removed(&t.ports, &scoped);
         assert!(scoped.remember("cityloom-edits", "x"), "open while the project is listed");
         assert!(ProjectStore::new(t.ports.storage.clone()).remove_raw("first"));
@@ -1226,11 +1228,11 @@ pub(crate) mod page {
     use crate::project::view::ProjectsView;
     use crate::project::vm::{Focus, ProjectsVm, Row};
     use crate::project::{LAST_KEY, PROJECTS_KEY, ProjectStore, RESOURCES};
-    use crate::shared::i18n::{Args, Locale};
-    use crate::shared::ports::{Storage, TestPorts, test_ports_full};
-    use crate::shared::testing::html;
-    use crate::shared::testing::parity_problems;
-    use crate::sync::model::stamp;
+    use cityloom_util_ports_model::ports::{Storage, TestPorts, test_ports_full};
+    use cityloom_util_text_model::i18n::{Args, Locale};
+    use cityloom_util_text_model::time::stamp;
+    use cityloom_util_text_model::word_testing::parity_problems;
+    use cityloom_util_view::testing::html;
 
     /// 2026-11-12, 15:00 UTC.
     const NOV_12: u64 = 1_794_495_600_000;
@@ -1239,7 +1241,7 @@ pub(crate) mod page {
     const LEGACY_EDITS: &str = r#"{"version":5,"streets":{},"junctions":{}}"#;
 
     fn page_in(locale: Locale, t: &TestPorts) -> Rc<ProjectsVm> {
-        ProjectsVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale))
+        ProjectsVm::new(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(locale))
     }
 
     fn page() -> (Rc<ProjectsVm>, TestPorts) {
@@ -1330,7 +1332,7 @@ pub(crate) mod page {
     // ---- choosing the place ------------------------------------------------------------------
 
     use crate::place::gazetteer::PLACES_URL;
-    use crate::shared::ports::{AreaFailure, FakeFetcher};
+    use cityloom_util_ports_model::ports::{AreaFailure, FakeFetcher};
 
     /// The date of `LIST`'s data.
     pub(crate) const DATE: &str = "2026-04-23";
@@ -1542,7 +1544,7 @@ pub(crate) mod page {
         let h = home();
         let id = h.make("Study", "rimou");
         assert_eq!(kept(&h, &id).area, format!("area=48.4489,-68.5240&name=Rimouski&data={DATE}"));
-        let scoped = crate::shared::scoped::ScopedStorage::new(h.t.ports.storage.clone(), &id);
+        let scoped = cityloom_util_ports_model::scoped::ScopedStorage::new(h.t.ports.storage.clone(), &id);
         assert_eq!(read(&scoped), Read::Kept(Kept::Shipped("qc-mtq".to_string())));
         assert_eq!(h.vm.rows()[0].area_label, "Rimouski");
     }
@@ -1555,7 +1557,7 @@ pub(crate) mod page {
         let list = format!(r#"{{"data":"{DATE}","places":[{{"name":"Truro","kind":"town","lat":45.3647,"lon":-63.2800,"province":"NS"}}]}}"#);
         assert!(h.fetcher.answer(Ok(list.into_bytes())));
         let id = h.make("Study", "truro");
-        let scoped = crate::shared::scoped::ScopedStorage::new(h.t.ports.storage.clone(), &id);
+        let scoped = cityloom_util_ports_model::scoped::ScopedStorage::new(h.t.ports.storage.clone(), &id);
         assert_eq!(read(&scoped), Read::Legacy);
     }
 
@@ -1564,7 +1566,7 @@ pub(crate) mod page {
         let h = home();
         for (text, metro) in [("montr", "montreal"), ("toron", "toronto"), ("vanc", "vancouver")] {
             let id = h.make(metro, text);
-            assert_eq!(kept(&h, &id).area, crate::shared::area::metro(metro).unwrap().start().to_query());
+            assert_eq!(kept(&h, &id).area, cityloom_util_place_model::area::metro(metro).unwrap().start().to_query());
         }
         let id = h.make("Chambly study", "chambly");
         assert_eq!(kept(&h, &id).area, "area=45.4500,-73.2870&name=Chambly", "a listed place of a pre-built city has no date");
@@ -1685,7 +1687,7 @@ pub(crate) mod page {
         /// Ends them before `end` returns.
         at_once: std::cell::Cell<bool>,
         progress: std::cell::RefCell<Option<Box<dyn Fn(crate::project::model::Ending)>>>,
-        asked: std::cell::RefCell<Vec<(String, Box<dyn FnOnce(Result<(), crate::shared::said::Said>)>)>>,
+        asked: std::cell::RefCell<Vec<(String, Box<dyn FnOnce(Result<(), cityloom_util_text_model::said::Said>)>)>>,
     }
 
     impl crate::project::model::ProjectLinks for Links {
@@ -1695,7 +1697,7 @@ pub(crate) mod page {
         fn listed(&self, _: &str) -> usize {
             self.live.get() + self.expired_here.get()
         }
-        fn end(&self, id: &str, progress: Box<dyn Fn(crate::project::model::Ending)>, done: Box<dyn FnOnce(Result<(), crate::shared::said::Said>)>) {
+        fn end(&self, id: &str, progress: Box<dyn Fn(crate::project::model::Ending)>, done: Box<dyn FnOnce(Result<(), cityloom_util_text_model::said::Said>)>) {
             if self.at_once.get() {
                 return done(Ok(()));
             }
@@ -1709,7 +1711,7 @@ pub(crate) mod page {
             (self.progress.borrow().as_ref().expect("ending"))(step);
         }
 
-        fn answer(&self, answer: Result<(), crate::shared::said::Said>) {
+        fn answer(&self, answer: Result<(), cityloom_util_text_model::said::Said>) {
             let (_, done) = self.asked.borrow_mut().remove(0);
             done(answer);
         }
@@ -1720,7 +1722,12 @@ pub(crate) mod page {
         let links = Rc::new(Links::default());
         links.live.set(live);
         (
-            ProjectsVm::new_with(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), links.clone(), crate::project::model::FakeDocument::handed()),
+            ProjectsVm::new_with(
+                t.ports.clone(),
+                cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+                links.clone(),
+                crate::project::model::FakeDocument::handed(),
+            ),
             t,
             links,
         )
@@ -1772,7 +1779,7 @@ pub(crate) mod page {
         vm.ask_delete(&id);
         vm.confirm_delete();
         t.announcer.take();
-        links.answer(Err(crate::shared::said::Said::new("share-error-network")));
+        links.answer(Err(cityloom_util_text_model::said::Said::new("share-error-network")));
         assert_eq!(names(&vm), ["Plateau"], "kept, links and all");
         assert_eq!(vm.deleting().map(|r| r.id), Some(id.clone()), "the question stays, to try again or cancel");
         let words = "Plateau was not deleted: its share links could not be deleted first. The server could not be reached. Check your connection and try again. You can delete it anyway: its share links then keep working, and count toward your account's limit of links that still work, until they expire.";
@@ -1784,7 +1791,7 @@ pub(crate) mod page {
         assert_eq!(vm.delete_error(), None, "the reason goes while it tries again");
         vm.cancel_delete();
         assert!(vm.deleting().is_some());
-        links.answer(Err(crate::shared::said::Said::new("share-error-network")));
+        links.answer(Err(cityloom_util_text_model::said::Said::new("share-error-network")));
         vm.cancel_delete();
         assert_eq!((vm.deleting(), vm.delete_error()), (None, None));
     }
@@ -1804,11 +1811,11 @@ pub(crate) mod page {
             let out = markup(vm.clone());
             assert!(!out.contains(r#"id="project-delete-anyway""#), "{out}");
             vm.confirm_delete();
-            links.answer(Err(crate::shared::said::Said::new(reason)));
+            links.answer(Err(cityloom_util_text_model::said::Said::new(reason)));
             assert!(vm.can_delete_anyway());
             assert!(vm.delete_error().unwrap().ends_with("You can delete it anyway: its share links then keep working, and count toward your account's limit of links that still work, until they expire."));
             let out = markup(vm.clone());
-            let anyway = crate::shared::testing::button_tag(&out, "project-delete-anyway");
+            let anyway = cityloom_util_text_model::word_testing::button_tag(&out, "project-delete-anyway");
             assert!(anyway.contains(r#"class="btn btn--danger""#), "{anyway}");
             assert!(out.contains("Delete anyway"), "{out}");
             t.announcer.take();
@@ -1838,7 +1845,7 @@ pub(crate) mod page {
         vm.ask_delete(&verdun);
         vm.cancel_delete();
         assert_eq!(vm.deleting().map(|r| r.id), Some(plateau.clone()), "the question stays on its project");
-        links.answer(Err(crate::shared::said::Said::new("share-error-network")));
+        links.answer(Err(cityloom_util_text_model::said::Said::new("share-error-network")));
         assert!(vm.delete_error().is_some());
         vm.start_rename(&verdun);
         assert_eq!(vm.renaming().as_deref(), Some(verdun.as_str()), "once it is over, renaming is back");
@@ -1855,7 +1862,7 @@ pub(crate) mod page {
         links.live.set(1);
         // The count is the page's (a signal the view tracks), counted when asked and again when the deleting stops.
         assert!(vm.delete_question().unwrap().contains("Its 2 share links"), "kept while they are deleted");
-        links.answer(Err(crate::shared::said::Said::new("share-error-network")));
+        links.answer(Err(cityloom_util_text_model::said::Said::new("share-error-network")));
         let question = vm.delete_question().unwrap();
         assert!(question.contains("Its share link made on this device stops"), "{question}");
     }
@@ -1878,7 +1885,7 @@ pub(crate) mod page {
         links.step(Ending::Going);
         assert!(vm.ending_status().unwrap().starts_with("Deleting its share links on the server…"));
         assert!(vm.delete_question().unwrap().contains("Its share link made on this device stops"));
-        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
+        let fr = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
         assert!(fr.tr_now("project-delete-waiting", &Args::new()).starts_with("Le serveur a demandé d’attendre un instant"));
     }
 
@@ -1897,7 +1904,7 @@ pub(crate) mod page {
         assert!(status.starts_with(words), "{status}");
         links.answer(Ok(()));
         assert_eq!(vm.ending_status(), None);
-        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
+        let fr = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
         assert!(fr.tr_now("project-delete-ending", &Args::new()).starts_with("Suppression de ses liens de partage sur le serveur…"));
     }
 
@@ -1922,7 +1929,7 @@ pub(crate) mod page {
         let out = markup(vm.clone());
         for id in &ids {
             for what in ["rename", "delete"] {
-                let button = crate::shared::testing::button_tag(&out, &format!("project-{what}-{id}"));
+                let button = cityloom_util_text_model::word_testing::button_tag(&out, &format!("project-{what}-{id}"));
                 assert!(button.contains(r#"aria-disabled="false""#), "{button}");
             }
         }
@@ -1931,7 +1938,7 @@ pub(crate) mod page {
         let out = markup(vm.clone());
         for id in &ids {
             for what in ["rename", "delete"] {
-                let button = crate::shared::testing::button_tag(&out, &format!("project-{what}-{id}"));
+                let button = cityloom_util_text_model::word_testing::button_tag(&out, &format!("project-{what}-{id}"));
                 assert!(button.contains(r#"aria-disabled="true""#) && !button.contains(" disabled"), "{button}");
             }
         }
@@ -1946,7 +1953,7 @@ pub(crate) mod page {
         vm.confirm_delete();
         let out = markup(vm);
         for id in ["project-delete-safe", "project-delete-yes"] {
-            let button = crate::shared::testing::button_tag(&out, id);
+            let button = cityloom_util_text_model::word_testing::button_tag(&out, id);
             assert!(button.contains(r#"aria-disabled="true""#) && !button.contains(" disabled"), "{button}");
         }
     }
@@ -2005,7 +2012,7 @@ pub(crate) mod page {
     fn moving_the_work_from_before_projects_opens_the_first_project_once_and_says_so() {
         use crate::project::migrate::move_legacy_work;
         let t = test_ports_full();
-        let en = crate::shared::testing::i18n_for(Locale::En);
+        let en = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
         assert!(!move_legacy_work(&t.ports.storage, &en), "nothing to move");
         t.storage.remember(EDITS_KEY, LEGACY_EDITS);
         assert!(move_legacy_work(&t.ports.storage, &en));
@@ -2019,13 +2026,13 @@ pub(crate) mod page {
         other.ensure("first");
         t.storage.remember(LAST_KEY, "first");
         t.storage.remember(EDITS_KEY, LEGACY_EDITS);
-        assert!(move_legacy_work(&t.ports.storage, &crate::shared::testing::i18n_for(Locale::FrCa)));
+        assert!(move_legacy_work(&t.ports.storage, &cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa)));
         assert_eq!(other.get("first").unwrap().name, "Premier projet");
     }
 
     #[test]
     fn a_change_is_dated_in_the_page_s_language_and_an_unknown_one_is_not() {
-        let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
+        let (en, fr) = (cityloom_util_text_model::word_testing::i18n_for(Locale::En), cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
         assert_eq!(changed_text(&en, &stamp(NOV_12)), "Changed November 12, 2026");
         assert_eq!(changed_text(&fr, &stamp(NOV_12)), "Modifié le 12 novembre 2026");
         assert_eq!(changed_text(&en, &stamp(MAR_1)), "Changed March 1, 2026");
@@ -2099,7 +2106,7 @@ pub(crate) mod page {
 
     #[test]
     fn a_row_names_its_project_s_place_and_the_city_for_its_starting_place() {
-        use crate::shared::area::{Area, default_area};
+        use cityloom_util_place_model::area::{Area, default_area};
         for (locale, montreal) in [(Locale::En, "Montréal"), (Locale::FrCa, "Montréal")] {
             let t = test_ports_full();
             let store = ProjectStore::new(t.ports.storage.clone());
@@ -2127,7 +2134,7 @@ pub(crate) mod page {
     fn the_first_project_moved_from_before_projects_is_named_by_its_place() {
         let t = test_ports_full();
         t.storage.remember(EDITS_KEY, LEGACY_EDITS);
-        t.storage.remember("cityloom-area", &crate::shared::area::Area::new("Verdun", 45.4586, -73.5719).to_query());
+        t.storage.remember("cityloom-area", &cityloom_util_place_model::area::Area::new("Verdun", 45.4586, -73.5719).to_query());
         let vm = page_in(Locale::En, &t);
         assert_eq!(vm.rows().into_iter().map(|r| (r.id, r.area_label)).collect::<Vec<_>>(), [("first".to_string(), "Verdun".to_string())]);
     }
@@ -2190,7 +2197,7 @@ pub(crate) mod page {
             let button = format!(r#"id="project-{what}-{id}""#);
             match offered {
                 Some((offered, words)) if offered == what => {
-                    let tag = crate::shared::testing::button_tag(row, &format!("project-{what}-{id}"));
+                    let tag = cityloom_util_text_model::word_testing::button_tag(row, &format!("project-{what}-{id}"));
                     assert!(tag.contains(r#"type="button""#), "{tag}");
                     assert!(tag.contains(&format!(r#"aria-labelledby="project-{what}-{id} project-name-{id}""#)), "{tag}");
                     let after = &row[row.find(&tag).unwrap() + tag.len()..];
@@ -2330,8 +2337,8 @@ pub(crate) mod page {
             let first = crate::project::Project {
                 id: "first".into(),
                 name: "First".into(),
-                area: crate::shared::area::default_area().to_query(),
-                created_at: crate::sync::model::stamp(0),
+                area: cityloom_util_place_model::area::default_area().to_query(),
+                created_at: cityloom_util_text_model::time::stamp(0),
                 placeholder: false,
             };
             assert!(ProjectStore::new(t.ports.storage.clone()).put_raw(first));
@@ -2390,7 +2397,7 @@ pub(crate) mod page {
     #[test]
     fn every_data_i18n_key_in_index_html_exists_in_both_languages_and_its_english_is_the_message() {
         use crate::shell::view::i18n_keys;
-        let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
+        let (en, fr) = (cityloom_util_text_model::word_testing::i18n_for(Locale::En), cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
         let keys = i18n_keys(INDEX_HTML);
         assert!(keys.len() >= 12, "the page should have been converted: {}", keys.len());
         for (key, fallback) in keys {
@@ -2412,21 +2419,21 @@ pub(crate) mod page {
     #[test]
     fn the_window_title_of_the_home_page_is_its_message_in_english_and_says_projects_in_french() {
         // mount_list sets the title in the language of the page; the markup's own is the English message.
-        let en = crate::shared::testing::i18n_for(Locale::En);
+        let en = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
         assert!(INDEX_HTML.contains(&format!("<title>{}</title>", en.tr_now("project-page-title", &Args::new()))));
         assert!(!INDEX_HTML.contains("<title data-i18n"), "the shell does not write the title");
         assert_eq!(en.tr_now("project-page-title", &Args::new()), "CityLoom projects");
-        assert_eq!(crate::shared::testing::i18n_for(Locale::FrCa).tr_now("project-page-title", &Args::new()), "Projets CityLoom");
+        assert_eq!(cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa).tr_now("project-page-title", &Args::new()), "Projets CityLoom");
     }
 }
 
 #[test]
 fn deleting_a_project_tombstones_its_standards_record() {
     use crate::standards::per_project::{Kept, keep};
-    let root: std::rc::Rc<dyn crate::shared::ports::Storage> = std::rc::Rc::new(crate::shared::ports::MemoryStorage::default());
+    let root: std::rc::Rc<dyn cityloom_util_ports_model::ports::Storage> = std::rc::Rc::new(cityloom_util_ports_model::ports::MemoryStorage::default());
     let store = crate::project::store::ProjectStore::new(root.clone());
     let p = store.create("Plateau").unwrap();
-    keep(&crate::shared::scoped::ScopedStorage::new(root.clone(), &p.id), &Kept::Builtin).unwrap();
+    keep(&cityloom_util_ports_model::scoped::ScopedStorage::new(root.clone(), &p.id), &Kept::Builtin).unwrap();
     assert!(
         crate::project::store::records(&root, &p.id, &crate::project::model::FakeDocument)
             .contains(&(crate::sync::model::Kind::Standards, "current".to_string()))
@@ -2444,10 +2451,10 @@ mod profile_at_creation {
 
     use crate::project::copies;
     use crate::project::store::ProjectStore;
-    use crate::shared::area::{MONTREAL, metro};
-    use crate::shared::ports::{MemoryPhotos, MemoryStorage, PhotoStore, Storage};
-    use crate::shared::scoped::ScopedStorage;
     use crate::standards::per_project::{Kept, Read, document, read};
+    use cityloom_util_place_model::area::{MONTREAL, metro};
+    use cityloom_util_ports_model::ports::{MemoryPhotos, MemoryStorage, PhotoStore, Storage};
+    use cityloom_util_ports_model::scoped::ScopedStorage;
 
     fn root() -> Rc<dyn Storage> {
         Rc::new(MemoryStorage::default())
@@ -2517,11 +2524,11 @@ mod profile_at_creation {
 #[test]
 fn editing_a_copy_keeps_its_photos() {
     const PRESENTATION_KEY: &str = "cityloom-presentation";
-    use crate::shared::ports::{Photo, PhotoStore};
-    let t = crate::shared::ports::test_ports_full();
+    use cityloom_util_ports_model::ports::{Photo, PhotoStore};
+    let t = cityloom_util_ports_model::ports::test_ports_full();
     let doc = serde_json::json!({"version": 1, "title": "Rachel", "later": true,
         "steps": [{"place": "w1", "photos": ["p-1", "p-gone", "p-2"]}]});
-    let area = crate::shared::area::default_area().to_query();
+    let area = cityloom_util_place_model::area::default_area().to_query();
     let copy = crate::project::copies::keep(&t.ports.storage, "tok", "Shared", &area, &[(PRESENTATION_KEY, &doc.to_string())]).unwrap();
     let photo = |id: &str| Photo { id: id.into(), alt: "A crossing".into(), mime: "image/jpeg".into(), bytes: vec![1, 2, 3] };
     for id in ["p-1", "p-2"] {
@@ -2560,10 +2567,10 @@ fn editing_a_copy_keeps_its_photos() {
 /// A photo store that never answers: the tab closed before it did.
 struct NeverPhotos;
 
-impl crate::shared::ports::PhotoStore for NeverPhotos {
-    fn put(&self, _: &str, _: crate::shared::ports::Photo, _: Box<dyn FnOnce(Result<(), crate::shared::ports::PhotoError>)>) {}
-    fn get(&self, _: &str, _: Box<dyn FnOnce(Option<crate::shared::ports::Photo>)>) {}
-    fn get_many(&self, _: Vec<String>, _: Box<dyn FnOnce(Vec<(String, crate::shared::ports::Photo)>)>) {}
+impl cityloom_util_ports_model::ports::PhotoStore for NeverPhotos {
+    fn put(&self, _: &str, _: cityloom_util_ports_model::ports::Photo, _: Box<dyn FnOnce(Result<(), cityloom_util_ports_model::ports::PhotoError>)>) {}
+    fn get(&self, _: &str, _: Box<dyn FnOnce(Option<cityloom_util_ports_model::ports::Photo>)>) {}
+    fn get_many(&self, _: Vec<String>, _: Box<dyn FnOnce(Vec<(String, cityloom_util_ports_model::ports::Photo)>)>) {}
     fn remove(&self, _: &str, _: Box<dyn FnOnce(bool)>) {}
     fn keys(&self, _: &str, _: Box<dyn FnOnce(Vec<String>)>) {}
 }
@@ -2573,11 +2580,11 @@ impl crate::shared::ports::PhotoStore for NeverPhotos {
 fn a_fork_interrupted_while_its_photos_are_copied_is_a_whole_project() {
     const PRESENTATION_KEY: &str = "cityloom-presentation";
     const RECORD: &str = "current";
-    let t = crate::shared::ports::test_ports_full();
+    let t = cityloom_util_ports_model::ports::test_ports_full();
     let doc = serde_json::json!({"version": 1, "title": "Rachel", "later": true, "steps": [{"place": "w1", "photos": ["p-1"]}]});
-    let area = crate::shared::area::default_area().to_query();
+    let area = cityloom_util_place_model::area::default_area().to_query();
     let copy = crate::project::copies::keep(&t.ports.storage, "tok", "Shared", &area, &[(PRESENTATION_KEY, &doc.to_string())]).unwrap();
-    let silent: std::rc::Rc<dyn crate::shared::ports::PhotoStore> = std::rc::Rc::new(NeverPhotos);
+    let silent: std::rc::Rc<dyn cityloom_util_ports_model::ports::PhotoStore> = std::rc::Rc::new(NeverPhotos);
     crate::project::copies::fork(
         &t.ports.storage,
         &silent,
@@ -2599,8 +2606,8 @@ mod dated_area {
     use std::rc::Rc;
 
     use super::super::ProjectStore;
-    use crate::shared::area::Area;
-    use crate::shared::ports::{MemoryStorage, Storage};
+    use cityloom_util_place_model::area::Area;
+    use cityloom_util_ports_model::ports::{MemoryStorage, Storage};
 
     const DATED: &str = "area=48.4489,-68.5240&name=Rimouski&data=2026-04-23";
 
@@ -2624,7 +2631,7 @@ mod dated_area {
         pulled.id = "p7".into();
         assert!(store.put_raw(pulled));
         assert_eq!(store.get("p7").unwrap().area, DATED);
-        let page = crate::shared::scoped::ScopedStorage::new(root, "p7");
+        let page = cityloom_util_ports_model::scoped::ScopedStorage::new(root, "p7");
         assert_eq!(
             crate::city::store::CityStore::current_area(&page, crate::project::context::area_of(&page)),
             Area::new("Rimouski", 48.4489, -68.524).dated("2026-04-23")

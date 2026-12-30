@@ -2,11 +2,11 @@
 //! height), a ramp at each end sloping from the roadway to it, and on a crossing the bars of a zebra. The element is one
 //! group, `iso-table`, with its name for a title and no uid: the strip below the drawing is where it is chosen.
 
-use crate::shared::catalogue::{KINDS, is_roadway};
-use crate::shared::diagram::{Face, Pt, Shape};
-use crate::shared::i18n::{Args, I18n};
 use crate::street::model::CalmingKindExt;
 use crate::street::model::{CalmingKind, SegView};
+use cityloom_util_draw_model::diagram::{Face, Pt, Shape};
+use cityloom_util_text_model::catalogue::{KINDS, is_roadway};
+use cityloom_util_text_model::i18n::{Args, I18n};
 
 use super::surface::top;
 use crate::street::draw::iso::calming::{Laid, Table, ZEBRA_MM};

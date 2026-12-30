@@ -3,13 +3,13 @@
 
 use serde_json::Value;
 
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::said::{Said, say};
-use crate::shared::units::Units;
 use crate::standards::per_project::ProfileTag;
 use crate::sync::model::Kind;
 use crate::timeline::model::{Milestone, Refused, Summary};
 use crate::timeline::work::{Aspect, How};
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::{Said, say};
+use cityloom_util_text_model::units::Units;
 
 /// "Made under Québec (MTQ)": the profile a milestone was made under (tracked).
 pub fn made_under_text(i18n: &I18n, tag: &ProfileTag) -> String {

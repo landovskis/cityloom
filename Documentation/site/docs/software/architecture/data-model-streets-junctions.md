@@ -8,8 +8,7 @@ slug: /architecture/data-model-streets-junctions
 
 This page draws the data CityLoom works on: the street network the importer makes, and the street and the junction as
 the editors keep them, with their scenarios. A path of the editor's files that starts with a slice's folder
-(`street/…`) is in that slice's crate, `crates/cityloom_<slice>/src/<slice>/`, and `shared/…` in
-`crates/cityloom_shared/src/shared/`, as on the [overview](./index.md); the paths of the network's are under
+(`street/…`) is in that slice's crate, `crates/cityloom_<slice>/src/<slice>/`, and utility modules in `crates/util/`, as on the [overview](./index.md); the paths of the network's are under
 `crates/streets/cityloom_streetsmodel/src/`.
 
 ## Where the types live
@@ -564,7 +563,7 @@ erDiagram
   `Street` in a street record, a `State` in a junction record. A place keeps at most `MAX_SCENARIOS` (8); names are
   trimmed, at most `MAX_NAME_CHARS` (60) characters, and unique ignoring case. `scenarios` is absent when there are
   none.
-- `Choice` (`shared/claims.rs`): the headline claims the advocate chose for a design, in their order, each a claim's
+- `Choice` (`crates/util/cityloom_util_design_model/src/claims.rs`): the headline claims the advocate chose for a design, in their order, each a claim's
   key (its kind, and for a junction the arm it is about) and a note of at most 140 characters. The baseline's is the
   record's `claims`, a scenario's its own `claims`; duplicating a scenario copies it, a new scenario has none. `claims`
   is absent where no choice was made. A claim that no longer holds stays in the choice, hidden until it holds again. A
@@ -579,7 +578,7 @@ Which design a page shows is chosen per page load and not kept; the map and the 
 street, or the nodes of a junction, with the version each had when the data was read, when that is known. Unlike the
 network's `OsmRef`, a `SourceRef` does not say whether it is a way or a node: the place does. `refs`
 (`street/from_road.rs`) makes them from a road's or a junction's `Provenance`. The editor calls `SourceRef` `OsmRef`
-(`shared/provenance.rs`).
+(`crates/util/cityloom_util_place_model/src/provenance.rs`).
 
 A place's key, which its record is kept under, is built from these ids (`city/keys.rs`):
 

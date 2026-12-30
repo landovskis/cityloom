@@ -10,7 +10,7 @@ use std::rc::Rc;
 use design_system_cityloom::{TabCount, TabItem};
 use leptos::prelude::*;
 
-use crate::shared::i18n::{Args, I18n};
+use cityloom_util_text_model::i18n::{Args, I18n};
 
 pub use cityloom_ui::tray::{Tray, TrayPage};
 
@@ -63,7 +63,7 @@ pub fn checks_page(words: Words, heading: AnyView, atlas: &'static str, failing:
     )
 }
 
-/// Headline numbers: the slot the page mounts its claims panel in (`shared::claims_view::ClaimsPanel`, which heads
+/// Headline numbers: the slot the page mounts its claims panel in (`cityloom_util_design::claims_view::ClaimsPanel`, which heads
 /// itself).
 pub fn claims_page(words: Words) -> TrayPage {
     let tab = TabItem::new("t-claims", signal(words, "ui-tab-claims"));

@@ -1,11 +1,12 @@
 //! Why stops, traffic calming and green cannot be added to the street as it is, for the add menu to say beside the
 //! group it greys.
 
+use super::Editor;
 use super::calming::CalmingStripView;
 use super::curb::CurbRefusal;
 use super::green::GreenRowView;
 use super::stop::StopsView;
-use super::{Editor, Said};
+use cityloom_util_text_model::said::Said;
 
 /// Why the things that are not pieces cannot be added to the street as it is; `None` where they can.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
@@ -35,8 +36,8 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::{Side, StreetClass, kind_index};
     use crate::street::model::{Piece, Street, StreetExt, Use, ZoneEnd, ZoneFrame};
+    use cityloom_util_text_model::catalogue::{Side, StreetClass, kind_index};
 
     fn street_of(ids: &[(&str, i32)]) -> Street {
         let pieces: Vec<Piece> =
@@ -70,12 +71,12 @@ mod tests {
         assert_eq!(u.calming, Some(Said::new("add-calming-no-anchor")));
         let calming = u.calming.unwrap();
         assert_eq!(
-            crate::shared::testing::en(&calming),
+            cityloom_util_text_model::word_testing::en(&calming),
             "Both ends of this street are cut by the edge of the map, so traffic calming cannot be placed along it.",
             "it names every kind it greys, not raised tables alone"
         );
         assert_eq!(
-            crate::shared::testing::fr(&calming),
+            cityloom_util_text_model::word_testing::fr(&calming),
             "Les deux extrémités de cette rue sont coupées par le bord de la carte\u{a0}: on ne peut pas y placer d’éléments d’apaisement de la circulation."
         );
         assert_eq!(u.green, Some(Said::new("green-refused-no-anchor")), "no anchor wins over any other cause");

@@ -1,5 +1,5 @@
 load("@rules_rust_wasm_bindgen//:defs.bzl", "rust_wasm_bindgen")
-load("//bazel:crate.bzl", "cityloom_library", "cityloom_unit_test")
+load("//bazel:crate.bzl", "UTIL_SOURCES", "cityloom_library", "cityloom_unit_test")
 load("//:version.bzl", "VERSION")
 
 # The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
@@ -43,7 +43,14 @@ cityloom_library(
         "//crates/cityloom_map:lib",
         "//crates/reporting/cityloom_reporting:lib",
         "//crates/streets/cityloom_streetsmodel:lib",
-        "//crates/cityloom_shared:lib",
+        "//crates/util/cityloom_util_browser:lib",
+        "//crates/util/cityloom_util_design:lib",
+        "//crates/util/cityloom_util_design_model:lib",
+        "//crates/util/cityloom_util_draw_model:lib",
+        "//crates/util/cityloom_util_place_model:lib",
+        "//crates/util/cityloom_util_ports_model:lib",
+        "//crates/util/cityloom_util_text_model:lib",
+        "//crates/util/cityloom_util_view:lib",
         "//crates/cityloom_plugin:lib",
         "//crates/editor/plugins/page:lib",
         "//crates/editor/plugins/map:lib",
@@ -86,7 +93,7 @@ cityloom_unit_test(
     ],
     # The guards walk src/ as it is, and some tests list web/ or read cities/: all found through CARGO_MANIFEST_DIR.
     # guard_sources.rs looks at every crate of crates/: a new one is listed here, or its check does not see it.
-    data = glob(["src/**"]) + [
+    data = glob(["src/**"]) + UTIL_SOURCES + [
         ":guard_inputs",
         "//bazel:slices.bzl",
         "//:cities",
@@ -140,10 +147,6 @@ cityloom_unit_test(
         "//crates/reporting/formats/pdf:guard_inputs",
         "//crates/cityloom_api:guard_inputs",
         "//crates/cityloom_worker:guard_inputs",
-        "//crates/cityloom_shared:guard_inputs",
-        "//crates/cityloom_shared:sources",
-        "//crates/cityloom_shared_model:sources",
-        "//crates/cityloom_shared_model:guard_inputs",
         "//crates/cityloom_shell:guard_inputs",
         "//crates/cityloom_shell:sources",
         "//crates/standards/cityloom_standards:guard_inputs",
@@ -159,7 +162,14 @@ cityloom_unit_test(
         "//crates/streets/cityloom_street_model:sources",
         "//crates/streets/cityloom_street_model:guard_inputs",
         "//crates/util/storage:guard_inputs",
-        "//crates/util/storage:sources",
+        "//crates/util/cityloom_util_browser:guard_inputs",
+        "//crates/util/cityloom_util_design:guard_inputs",
+        "//crates/util/cityloom_util_design_model:guard_inputs",
+        "//crates/util/cityloom_util_draw_model:guard_inputs",
+        "//crates/util/cityloom_util_place_model:guard_inputs",
+        "//crates/util/cityloom_util_ports_model:guard_inputs",
+        "//crates/util/cityloom_util_text_model:guard_inputs",
+        "//crates/util/cityloom_util_view:guard_inputs",
         "//crates/cityloom_ui:guard_inputs",
         "//crates/cityloom_plugin:guard_inputs",
         "//crates/editor/plugins/page:guard_inputs",
@@ -194,7 +204,14 @@ cityloom_unit_test(
         "//crates/cityloom_account:lib": "//crates/cityloom_account:testing",
         "//crates/cityloom_map:lib": "//crates/cityloom_map:testing",
         "//crates/reporting/cityloom_reporting:lib": "//crates/reporting/cityloom_reporting:testing",
-        "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",
+        "//crates/util/cityloom_util_browser:lib": "//crates/util/cityloom_util_browser:testing",
+        "//crates/util/cityloom_util_design:lib": "//crates/util/cityloom_util_design:testing",
+        "//crates/util/cityloom_util_design_model:lib": "//crates/util/cityloom_util_design_model:testing",
+        "//crates/util/cityloom_util_draw_model:lib": "//crates/util/cityloom_util_draw_model:testing",
+        "//crates/util/cityloom_util_place_model:lib": "//crates/util/cityloom_util_place_model:testing",
+        "//crates/util/cityloom_util_ports_model:lib": "//crates/util/cityloom_util_ports_model:testing",
+        "//crates/util/cityloom_util_text_model:lib": "//crates/util/cityloom_util_text_model:testing",
+        "//crates/util/cityloom_util_view:lib": "//crates/util/cityloom_util_view:testing",
         "//crates/cityloom_shell:lib": "//crates/cityloom_shell:testing",
         "//crates/standards/cityloom_standards:lib": "//crates/standards/cityloom_standards:testing",
         "//crates/standards/cityloom_standard_qc_mtq:lib": "//crates/standards/cityloom_standard_qc_mtq:testing",

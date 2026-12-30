@@ -10,7 +10,9 @@ cityloom_library(
     crate_name = "cityloom_standards_model",
     crates = _CRATES,
     deps = [
-        "//crates/cityloom_shared_model:lib",
+        "//crates/util/cityloom_util_design_model:lib",
+        "//crates/util/cityloom_util_ports_model:lib",
+        "//crates/util/cityloom_util_text_model:lib",
         "//crates/util/storage:model",
     ],
 )
@@ -21,7 +23,9 @@ cityloom_library_variant(
     hub = "crates_server",
     crates = _CRATES,
     deps = [
-        "//crates/cityloom_shared_model:server",
+        "//crates/util/cityloom_util_design_model:server",
+        "//crates/util/cityloom_util_ports_model:server",
+        "//crates/util/cityloom_util_text_model:server",
         "//crates/util/storage:model_server",
     ],
 )
@@ -34,7 +38,9 @@ cityloom_library_variant(
     hub = "crates",
     crates = _CRATES,
     deps = [
-        "//crates/cityloom_shared_model:testing",
+        "//crates/util/cityloom_util_design_model:testing",
+        "//crates/util/cityloom_util_ports_model:testing",
+        "//crates/util/cityloom_util_text_model:testing",
         "//crates/util/storage:model_testing",
     ],
 )
@@ -48,11 +54,13 @@ filegroup(
 
 cityloom_unit_test(
     name = "unit",
-    # `shared::testing` reads the words of every editor crate, found through CARGO_MANIFEST_DIR.
+    # `cityloom_util_text_model::word_testing` reads the words of every editor crate, found through CARGO_MANIFEST_DIR.
     data = glob(["src/**"]) + EDITOR_GUARD_INPUTS,
     lib = ":lib",
     replaced = {
-        "//crates/cityloom_shared_model:lib": "//crates/cityloom_shared_model:testing",
+        "//crates/util/cityloom_util_design_model:lib": "//crates/util/cityloom_util_design_model:testing",
+        "//crates/util/cityloom_util_ports_model:lib": "//crates/util/cityloom_util_ports_model:testing",
+        "//crates/util/cityloom_util_text_model:lib": "//crates/util/cityloom_util_text_model:testing",
         "//crates/util/storage:model": "//crates/util/storage:model_testing",
     },
 )

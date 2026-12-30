@@ -8,16 +8,16 @@ use cityloom_ui::Section;
 use design_system_cityloom::DataTable;
 use leptos::prelude::*;
 
-use crate::shared::ends::EndView;
-use crate::shared::i18n::Args;
-use crate::shared::said;
-use crate::shared::time::day_text;
-use crate::shared::units::Units;
 use crate::street::model::{StopMatch, Subject, TransitRoute, TransitTravel};
 use crate::street::view::panel_path::CURRENT_ID;
 use crate::street::vm::StreetVm;
 use crate::street::vm::transit::{TimetableStop, TransitSection};
 use crate::street::vm::watch::SheetWatch;
+use cityloom_util_place_model::ends::EndView;
+use cityloom_util_text_model::i18n::Args;
+use cityloom_util_text_model::said;
+use cityloom_util_text_model::time::day_text;
+use cityloom_util_text_model::units::Units;
 
 /// The periods of the figures, in their order (`cityloom_transitmodel::Period::ALL`).
 const PERIODS: [&str; 6] =
@@ -195,7 +195,7 @@ fn stop_item(w: SheetWatch, i: usize, s: &TimetableStop, of_feeds: bool) -> impl
                 on:click=move |_| {
                     // The stop added is the chosen one, so the panel shows its level: the focus goes to the path's step.
                     if w.add_transit_stop(&id, forward) {
-                        crate::shared::focus::after_press(CURRENT_ID);
+                        cityloom_util_view::focus::after_press(CURRENT_ID);
                     }
                 }
             >

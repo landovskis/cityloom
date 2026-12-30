@@ -170,13 +170,13 @@ pub(crate) mod fake {
 mod tests {
     use super::fake::{stop, stops};
     use super::*;
-    use crate::shared::catalogue::Side;
-    use crate::shared::i18n::Locale;
-    use crate::shared::ports::{RecordingAnnouncer, Storage, test_ports_with_time};
-    use crate::shared::scoped::ScopedStorage;
     use crate::street::model::{Editor, StopKind, Street, StreetExt, ZoneEnd, ZoneFrame};
     use crate::street::vm::areas::NoAreas;
     use crate::street::vm::level::Level;
+    use cityloom_util_ports_model::ports::{RecordingAnnouncer, Storage, test_ports_with_time};
+    use cityloom_util_ports_model::scoped::ScopedStorage;
+    use cityloom_util_text_model::catalogue::Side;
+    use cityloom_util_text_model::i18n::Locale;
 
     const LENGTH: i32 = 60_000;
 
@@ -194,7 +194,7 @@ mod tests {
             ports.storage = Rc::new(ScopedStorage::new(root, "p1").only_to_read()) as Rc<dyn Storage>;
         }
         let editor = Editor::from_street(&street, &street, 0).with_frame(frame);
-        Rig { vm: StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), editor, None, Rc::new(NoAreas)), said }
+        Rig { vm: StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), editor, None, Rc::new(NoAreas)), said }
     }
 
     fn rig(length_mm: i32, from_end: ZoneEnd) -> Rig {
@@ -342,7 +342,7 @@ mod tests {
             uids.into_iter().all(|uid| e.set_direction(uid, Some(0)))
         });
         assert!(r.vm.apply(|e| {
-            let uid = e.add(crate::shared::catalogue::kind_index("bus").unwrap(), 0);
+            let uid = e.add(cityloom_util_text_model::catalogue::kind_index("bus").unwrap(), 0);
             e.set_direction(uid, None);
             uid != 0
         }));
@@ -378,7 +378,7 @@ mod tests {
         drawn.add_stop(Side::Right, 0, 8_000, StopKind::Curb).unwrap();
         let (ports, _, _, _) = test_ports_with_time();
         let editor = Editor::from_street(&street, &drawn.snapshot(), 0).with_frame(Some(ZoneFrame { length_mm: LENGTH, from_end: ZoneEnd::First }));
-        let vm = StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), editor, None, Rc::new(NoAreas));
+        let vm = StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), editor, None, Rc::new(NoAreas));
         vm.set_transit(stops(vec![stop("s", true, 30_000)]));
         let section = vm.transit_section().unwrap();
         assert_eq!((section.stops[0].status, section.stops[0].add, section.blocked), (None, None, Some(CurbRefusal::Elsewhere)));

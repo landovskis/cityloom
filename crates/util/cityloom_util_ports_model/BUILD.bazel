@@ -1,0 +1,34 @@
+load("//bazel:crate.bzl", "cityloom_library", "cityloom_library_variant", "cityloom_unit_test")
+
+_CRATES = ["serde", "serde_json"]
+
+cityloom_library(
+    crate_name = "cityloom_util_ports_model",
+    crates = _CRATES,
+)
+
+cityloom_library_variant(
+    name = "server",
+    crate_name = "cityloom_util_ports_model",
+    hub = "crates_server",
+    crates = _CRATES,
+)
+
+cityloom_library_variant(
+    name = "testing",
+    crate_features = ["testing"],
+    crate_name = "cityloom_util_ports_model",
+    hub = "crates",
+    crates = _CRATES,
+)
+
+filegroup(
+    name = "sources",
+    srcs = glob(["src/**"]),
+    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
+)
+
+cityloom_unit_test(
+    name = "unit",
+    lib = ":lib",
+)

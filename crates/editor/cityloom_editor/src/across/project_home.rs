@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use crate::project::vm::ProjectsVm;
-use crate::shared::i18n::Locale;
-use crate::shared::ports::test_ports_full;
+use cityloom_util_ports_model::ports::test_ports_full;
+use cityloom_util_text_model::i18n::Locale;
 
 /// Makes the project `name` in Montréal, the first of the places offered before anything is typed.
 fn create(vm: &ProjectsVm, name: &str) -> bool {
@@ -27,10 +27,10 @@ fn a_link_expired_by_this_device_s_clock_is_still_sent_before_the_project_goes()
     let t = test_ports_full();
     t.storage.set_now(1_800_000_000_000); // 2027-01-15T08:00:00Z
     let links = Rc::new(crate::share::links::ProjectShares::new(t.ports.clone()));
-    let vm = ProjectsVm::new_with(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), links, crate::presentation_document());
+    let vm = ProjectsVm::new_with(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), links, crate::presentation_document());
     create(&vm, "Plateau");
     let id = id_of(&vm, "Plateau");
-    let store = crate::share::store::ShareStore::new(Rc::new(crate::shared::scoped::ScopedStorage::new(t.ports.storage.clone(), &id)));
+    let store = crate::share::store::ShareStore::new(Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(t.ports.storage.clone(), &id)));
     store.add(crate::share::store::Made {
         token: "late".into(),
         created_at: "2026-10-17T08:00:00.000Z".into(),
@@ -40,9 +40,9 @@ fn a_link_expired_by_this_device_s_clock_is_still_sent_before_the_project_goes()
     vm.ask_delete(&id);
     assert_eq!(vm.delete_question().as_deref(), Some("Delete Plateau and everything in it? This cannot be undone."), "none still works by this clock");
     assert!(!vm.confirm_delete());
-    assert_eq!(t.share.calls(), [crate::shared::ports::ShareCall::Delete("late".into())], "sent all the same");
+    assert_eq!(t.share.calls(), [cityloom_util_ports_model::ports::ShareCall::Delete("late".into())], "sent all the same");
     assert_eq!(names(&vm), ["Plateau"]);
-    assert!(t.share.answer(crate::shared::ports::ShareReply::Deleted(Ok(()))));
+    assert!(t.share.answer(cityloom_util_ports_model::ports::ShareReply::Deleted(Ok(()))));
     assert_eq!(names(&vm), Vec::<String>::new());
 }
 

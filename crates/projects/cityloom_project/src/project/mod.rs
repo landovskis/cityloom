@@ -37,8 +37,8 @@ use leptos::prelude::*;
 use wasm_bindgen::prelude::*;
 
 use crate::city::store::CHECKSUM_KEY;
-use crate::shared::i18n::{I18n, Resources};
-use crate::shared::ports::Ports;
+use cityloom_util_ports_model::ports::Ports;
+use cityloom_util_text_model::i18n::{I18n, Resources};
 
 pub use getting::GETTING_KEY;
 pub use migrate::migrate_legacy;

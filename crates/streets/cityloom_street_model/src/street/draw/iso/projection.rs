@@ -252,8 +252,8 @@ pub const MIN_STANDING_PX: f64 = 3.0;
 /// millimetres: near the near end, where the street is widest on the screen, so that the symbol reads.
 pub const ARROW_AT_MM: f64 = 6_000.0;
 
-impl crate::shared::diagram::Projection for Projection {
-    fn at(&self, p: crate::shared::diagram::Pt) -> (f64, f64) {
+impl cityloom_util_draw_model::diagram::Projection for Projection {
+    fn at(&self, p: cityloom_util_draw_model::diagram::Pt) -> (f64, f64) {
         Projection::at(self, p.x, p.y, p.z)
     }
 
@@ -520,7 +520,7 @@ mod tests {
 
     #[test]
     fn the_diagram_writes_points_as_the_street_does() {
-        use crate::shared::diagram::{Diagram, Layer, LayerKind, Pt, Shape, render::render};
+        use cityloom_util_draw_model::diagram::{Diagram, Layer, LayerKind, Pt, Shape, render::render};
         let corners = [(1234.0, 0.0, 0.0), (5678.0, 150.0, 7_000.0), (333.0, 2_000.0, 40_000.0)];
         let p = Projection::fit(1050.0, 18_000);
         let pts = corners.iter().map(|&(x, y, z)| Pt::new(x, y, z)).collect();

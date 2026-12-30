@@ -4,7 +4,7 @@
 use crate::city::model::CityView;
 use crate::city::projection::Projection;
 use crate::map::vm::{Design, overlay, style};
-use crate::shared::ports::{CityDrawn, CityMaps, MapData, Mapper};
+use cityloom_util_ports_model::ports::{CityDrawn, CityMaps, MapData, Mapper};
 
 pub struct MapPlan;
 

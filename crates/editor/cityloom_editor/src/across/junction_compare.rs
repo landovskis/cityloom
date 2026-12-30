@@ -3,20 +3,20 @@
 use crate::junction::model::read_model::JView;
 use crate::junction::vm::compare::JunctionCompareVm;
 use crate::junction::vm::home::JunctionHome;
-use crate::shared::compare::{CompareHost, DiffGroup, Pick, Summary};
-use crate::shared::ports::Ports;
-use crate::shared::said::Said;
-use crate::shared::units::Units;
+use cityloom_util_design::compare::{CompareHost, DiffGroup, Pick, Summary};
+use cityloom_util_ports_model::ports::Ports;
+use cityloom_util_text_model::said::Said;
+use cityloom_util_text_model::units::Units;
 use std::rc::Rc;
 
 use crate::city::binding::CityBinding;
 use crate::city::store::CityStore;
 use crate::junction::model::{Junction, PRIORITY, SIGNAL};
-use crate::shared::i18n::Locale;
-use crate::shared::ports::{FakePage, MemoryStorage, Page, RecordingAnnouncer, Storage, test_ports_with_time};
-use crate::shared::said::say_now;
-use crate::shared::scenarios::{Action, ScenarioStore};
-use crate::shared::scoped::ScopedStorage;
+use cityloom_util_design_model::scenario_terms::{Action, ScenarioStore};
+use cityloom_util_ports_model::ports::{FakePage, MemoryStorage, Page, RecordingAnnouncer, Storage, test_ports_with_time};
+use cityloom_util_ports_model::scoped::ScopedStorage;
+use cityloom_util_text_model::i18n::Locale;
+use cityloom_util_text_model::said::say_now;
 
 struct Rig {
     vm: Option<Rc<JunctionCompareVm>>,
@@ -58,7 +58,7 @@ fn rig(scenarios: usize, query: &str) -> Rig {
     *page.path.borrow_mut() = format!("/compare.html?junction={node}{query}");
     ports.storage = own.clone();
     let binding = CityBinding::junction(CityStore::sample(own), node);
-    let vm = JunctionCompareVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(binding.clone()));
+    let vm = JunctionCompareVm::new(ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(binding.clone()));
     Rig { vm, binding, page, said, storage, ports }
 }
 
@@ -79,7 +79,7 @@ fn rig_with(edit: impl Fn(&mut Junction) -> bool) -> Rig {
     *page.path.borrow_mut() = format!("/compare.html?junction={node}");
     ports.storage = own.clone();
     let binding = CityBinding::junction(CityStore::sample(own), node);
-    let vm = JunctionCompareVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(binding.clone()));
+    let vm = JunctionCompareVm::new(ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(binding.clone()));
     Rig { vm, binding, page, said, storage, ports }
 }
 
@@ -170,7 +170,7 @@ fn choosing_rewrites_the_address_and_says_the_headline() {
 fn opening_and_choosing_write_nothing() {
     let r = rig(2, "");
     let before = stored(&r.storage);
-    let again = JunctionCompareVm::new(r.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(r.binding.clone())).unwrap();
+    let again = JunctionCompareVm::new(r.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(r.binding.clone())).unwrap();
     let ids: Vec<u32> = r.binding.scenarios().iter().map(|(id, _)| *id).collect();
     again.choose(Pick::A, Some(ids[1]));
     again.choose(Pick::B, None);
@@ -192,7 +192,7 @@ fn a_street_is_not_a_junction() {
     let store = CityStore::sample(ports.storage.clone());
     let edge = store.open().view(0).edges[0].uid;
     let binding = CityBinding::street(store, edge);
-    assert!(JunctionCompareVm::new(ports, crate::shared::testing::i18n_for(Locale::En), Rc::new(binding)).is_none());
+    assert!(JunctionCompareVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(binding)).is_none());
 }
 
 #[test]
@@ -214,8 +214,8 @@ fn a_raised_table_is_named_among_the_other_differences() {
     let summary = r.vm().summary();
     assert_eq!(summary.also, [Said::new("cmp-other-raised")], "{summary:?}");
     assert!(no_lines(&summary), "{summary:?}");
-    assert_eq!(say_now(&crate::shared::testing::i18n_for(Locale::En), Units::default(), &summary.also[0]), "the raised table");
-    assert_eq!(say_now(&crate::shared::testing::i18n_for(Locale::FrCa), Units::default(), &summary.also[0]), "le carrefour surélevé");
+    assert_eq!(say_now(&cityloom_util_text_model::word_testing::i18n_for(Locale::En), Units::default(), &summary.also[0]), "the raised table");
+    assert_eq!(say_now(&cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa), Units::default(), &summary.also[0]), "le carrefour surélevé");
 }
 
 #[test]
@@ -228,6 +228,6 @@ fn a_changed_corner_is_named_among_the_other_differences() {
     let summary = r.vm().summary();
     assert_eq!(summary.also, [Said::new("cmp-other-corners")], "{summary:?}");
     assert!(no_lines(&summary), "{summary:?}");
-    assert_eq!(say_now(&crate::shared::testing::i18n_for(Locale::En), Units::default(), &summary.also[0]), "corners");
-    assert_eq!(say_now(&crate::shared::testing::i18n_for(Locale::FrCa), Units::default(), &summary.also[0]), "les coins");
+    assert_eq!(say_now(&cityloom_util_text_model::word_testing::i18n_for(Locale::En), Units::default(), &summary.also[0]), "corners");
+    assert_eq!(say_now(&cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa), Units::default(), &summary.also[0]), "les coins");
 }

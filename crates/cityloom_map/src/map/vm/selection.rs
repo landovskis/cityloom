@@ -6,8 +6,8 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::ports::Ports;
+use cityloom_util_ports_model::ports::Ports;
+use cityloom_util_text_model::i18n::{Args, I18n};
 
 pub struct SelectionVm {
     ports: Ports,
@@ -84,12 +84,12 @@ impl SelectionVm {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::i18n::Locale;
-    use crate::shared::ports::test_ports;
+    use cityloom_util_ports_model::ports::test_ports;
+    use cityloom_util_text_model::i18n::Locale;
 
-    fn selection(locale: Locale) -> (Rc<SelectionVm>, Rc<crate::shared::ports::RecordingAnnouncer>) {
+    fn selection(locale: Locale) -> (Rc<SelectionVm>, Rc<cityloom_util_ports_model::ports::RecordingAnnouncer>) {
         let (ports, said, _) = test_ports();
-        (SelectionVm::new(ports, crate::shared::testing::i18n_for(locale)), said)
+        (SelectionVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(locale)), said)
     }
 
     #[test]

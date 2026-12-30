@@ -6,13 +6,13 @@ use leptos::prelude::*;
 
 use super::eye::EyeLevel;
 use super::plan::plan_pair;
-use crate::shared::compare::CompareHost;
-use crate::shared::compare_view::{CompareFrame, columns_changed};
-use crate::shared::i18n::Args;
-use crate::shared::said::say;
 use crate::street::draw::iso::{IsoSvg, iso_label, iso_pair};
 use crate::street::vm::compare::StreetCompareVm;
 use crate::street::vm::text::plan_label;
+use cityloom_util_design::compare::CompareHost;
+use cityloom_util_design::compare_view::{CompareFrame, columns_changed};
+use cityloom_util_text_model::i18n::Args;
+use cityloom_util_text_model::said::say;
 
 /// The width both drawings are laid out for; the page's styles scale them to the column (`width: 100%`).
 const DRAWN_WIDTH: f64 = 560.0;

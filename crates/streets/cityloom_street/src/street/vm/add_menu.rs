@@ -3,12 +3,12 @@
 //! menu opens on, which items cannot be added to the street as it is and why, and the search through every topic.
 //! Pure: it reads the street's view; the view-model adds and announces.
 
-use crate::shared::catalogue::{KINDS, group_key, kind_index, kind_key};
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::said::Said;
-use crate::shared::search::fold;
 use crate::street::model::{CalmingKind, CalmingKindExt, GreenKind, GreenKindExt, StopKind, StopKindExt, View};
 use crate::street::vm::level::Level;
+use cityloom_util_text_model::catalogue::{KINDS, group_key, kind_index, kind_key};
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::Said;
+use cityloom_util_text_model::search::fold;
 
 /// A topic of the menu: what a person looks for, not how the street keeps it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,7 +28,7 @@ impl Topic {
     pub const ALL: [Topic; 8] =
         [Topic::Walking, Topic::Greenery, Topic::Cycling, Topic::Transit, Topic::Roadway, Topic::Calming, Topic::Furniture, Topic::Utilities];
 
-    /// Its id, one of `shared::catalogue::GROUP_IDS`.
+    /// Its id, one of `cityloom_util_text_model::catalogue::GROUP_IDS`.
     pub fn id(self) -> &'static str {
         match self {
             Topic::Walking => "walking",
@@ -239,11 +239,11 @@ pub fn search(v: &View, i18n: &I18n, query: &str) -> Vec<Entry> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::i18n::Locale;
     use crate::street::model::Editor;
+    use cityloom_util_text_model::i18n::Locale;
 
     fn en(key: &str) -> String {
-        crate::shared::testing::i18n_for(Locale::En).tr_now(key, &Args::new())
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En).tr_now(key, &Args::new())
     }
 
     #[test]
@@ -281,7 +281,7 @@ mod tests {
         assert_eq!(names(Topic::Calming), ["Raised table", "Raised crossing", "Chicane", "Modal filter"]);
         assert_eq!(names(Topic::Furniture), ["Bench", "Café terrace"]);
         assert_eq!(names(Topic::Utilities), ["Utility pole", "Street lamp"]);
-        assert_eq!(Topic::ALL.map(Topic::id), crate::shared::catalogue::GROUP_IDS);
+        assert_eq!(Topic::ALL.map(Topic::id), cityloom_util_text_model::catalogue::GROUP_IDS);
         assert_eq!(Topic::ALL.map(|t| en(&t.name_key()))[5], "Traffic calming");
     }
 

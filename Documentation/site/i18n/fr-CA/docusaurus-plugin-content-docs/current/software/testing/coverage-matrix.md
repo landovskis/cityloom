@@ -141,25 +141,25 @@ nombres ci-dessus.
 
 Les nombres d’une tranche comprennent ses sous-dossiers.
 
-| Tranche                                      | Couverture de lignes (%) | Lignes à couvrir | Lignes non couvertes |
-| -------------------------------------------- | -----------------------: | ---------------: | -------------------: |
-| `account`                                    |                     94,5 |              763 |                   42 |
-| `archive`                                    |                     93,8 |              464 |                   29 |
-| `city`                                       |                     99,3 |            6 246 |                   45 |
-| `junction`                                   |                     96,7 |           21 473 |                  717 |
-| `map`                                        |                     96,6 |            8 348 |                  287 |
-| `place`                                      |                    100,0 |              606 |                    0 |
-| `project`                                    |                     92,7 |            1 206 |                   88 |
-| `restriction`                                |                     97,9 |            1 119 |                   24 |
-| `share`                                      |                     93,6 |              629 |                   40 |
-| `shared` (le noyau partagé, pas une tranche) |                     95,0 |            5 791 |                  287 |
-| `shell`                                      |                     79,3 |            1 731 |                  358 |
-| `standards`                                  |                     87,8 |            1 152 |                  141 |
-| `street`                                     |                     94,8 |           26 494 |                1 365 |
-| `sync`                                       |                     96,9 |            1 554 |                   48 |
-| `timeline`                                   |                     91,4 |            1 133 |                   98 |
-| Les fichiers à la racine de `src/`           |                        – |              325 |                  120 |
-| **`cityloom_editor`**                        |                 **95,3** |       **79 034** |            **3 689** |
+| Tranche                            | Couverture de lignes (%) | Lignes à couvrir | Lignes non couvertes |
+| ---------------------------------- | -----------------------: | ---------------: | -------------------: |
+| `account`                          |                     94,5 |              763 |                   42 |
+| `archive`                          |                     93,8 |              464 |                   29 |
+| `city`                             |                     99,3 |            6 246 |                   45 |
+| `junction`                         |                     96,7 |           21 473 |                  717 |
+| `map`                              |                     96,6 |            8 348 |                  287 |
+| `place`                            |                    100,0 |              606 |                    0 |
+| `project`                          |                     92,7 |            1 206 |                   88 |
+| `restriction`                      |                     97,9 |            1 119 |                   24 |
+| `share`                            |                     93,6 |              629 |                   40 |
+| Caisses utilitaires                |                     95,0 |            5 791 |                  287 |
+| `shell`                            |                     79,3 |            1 731 |                  358 |
+| `standards`                        |                     87,8 |            1 152 |                  141 |
+| `street`                           |                     94,8 |           26 494 |                1 365 |
+| `sync`                             |                     96,9 |            1 554 |                   48 |
+| `timeline`                         |                     91,4 |            1 133 |                   98 |
+| Les fichiers à la racine de `src/` |                        – |              325 |                  120 |
+| **`cityloom_editor`**              |                 **95,3** |       **79 034** |            **3 689** |
 
 Les fichiers à la racine de `src/` sont ce que les dossiers laissent des lignes de la caisse. C’est surtout `lib.rs` :
 180 lignes à couvrir, dont 119 non couvertes, soit une couverture de lignes de 33,9 %.

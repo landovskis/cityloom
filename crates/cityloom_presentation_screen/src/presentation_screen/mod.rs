@@ -44,8 +44,8 @@ use leptos::prelude::*;
 use leptos::web_sys;
 use wasm_bindgen::prelude::*;
 
-use crate::shared::i18n::Resources;
-use crate::shared::platform::{BrowserMapper, MapCanvas};
+use cityloom_util_browser::platform::{BrowserMapper, MapCanvas};
+use cityloom_util_text_model::i18n::Resources;
 
 /// What the present page and the offline line say, in both languages.
 pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };

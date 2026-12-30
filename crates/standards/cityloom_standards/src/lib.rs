@@ -3,6 +3,4 @@
 
 #![recursion_limit = "1024"]
 
-use cityloom_shared::shared;
-
 pub mod standards;

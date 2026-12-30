@@ -7,8 +7,8 @@ use std::rc::Rc;
 use serde_json::Value;
 
 use crate::restriction::model::{LonLat, Restriction, Rule, number_of};
-use crate::shared::ports::Storage;
 use crate::sync::model::{Kind, mark};
+use cityloom_util_ports_model::ports::Storage;
 
 /// The shape of the document. Raised when the shape changes.
 pub const VERSION: u32 = 1;
@@ -366,7 +366,7 @@ mod tests {
     use std::rc::Rc;
 
     use super::*;
-    use crate::shared::ports::{MemoryStorage, test_ports};
+    use cityloom_util_ports_model::ports::{MemoryStorage, test_ports};
 
     const RING: [LonLat; 3] = [[-73.60, 45.52], [-73.59, 45.52], [-73.59, 45.53]];
 

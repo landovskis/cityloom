@@ -11,7 +11,7 @@ pub use cityloom_restriction_model::restriction::{RESOURCES, model, records, sto
 
 #[cfg(test)]
 mod tests {
-    use crate::shared::testing::parity_problems;
+    use cityloom_util_text_model::word_testing::parity_problems;
 
     #[test]
     fn the_restriction_ftl_files_have_the_same_messages_and_variables() {

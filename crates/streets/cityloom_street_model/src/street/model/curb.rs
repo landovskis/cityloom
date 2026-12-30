@@ -8,8 +8,9 @@
 use super::{Instance, Use};
 use serde::Serialize;
 
-use super::{Arg, Check, Content, Editor, SNAP_MM, Said, Segment, ZoneEnd, ZoneFrame, snap, widest_walkway_mm};
-use crate::shared::catalogue::{KINDS, Side};
+use super::{Check, Content, Editor, SNAP_MM, Segment, ZoneEnd, ZoneFrame, snap, widest_walkway_mm};
+use cityloom_util_text_model::catalogue::{KINDS, Side};
+use cityloom_util_text_model::said::{Arg, Said};
 
 use crate::standards::model as standards;
 pub use crate::standards::model::CROSSING_CLEARANCE_MM;
@@ -678,9 +679,9 @@ fn judge_platform_bike(beside: Vec<&Segment>, fail: &mut impl FnMut(usize, Said)
 mod tests {
     use super::super::Piece;
     use super::*;
-    use crate::shared::catalogue::kind_index;
     use crate::street::model::Street;
     use crate::street::model::StreetExt;
+    use cityloom_util_text_model::catalogue::kind_index;
 
     const LEN: i32 = 60_000;
 
@@ -702,7 +703,7 @@ mod tests {
 
     fn street_of(ids: &[(&str, i32)]) -> Street {
         let pieces: Vec<Piece> = ids.iter().map(|(id, w)| piece(id, *w)).collect();
-        Street::imported(crate::shared::catalogue::StreetClass::Local, Side::Right, &pieces)
+        Street::imported(cityloom_util_text_model::catalogue::StreetClass::Local, Side::Right, &pieces)
     }
 
     #[test]
@@ -931,7 +932,7 @@ mod tests {
         for u in [Use::Parking, Use::Loading, Use::Tree, Use::Planting, Use::RainGarden, Use::Patio, Use::BikeParking, Use::Platform] {
             assert!(kind_index(u.kind_id()).is_some(), "{u:?}");
             if let Some(m) = u.material() {
-                assert!(crate::shared::catalogue::MATERIALS.iter().any(|x| x.id == m), "{m}");
+                assert!(cityloom_util_text_model::catalogue::MATERIALS.iter().any(|x| x.id == m), "{m}");
             }
         }
         assert_eq!((Use::Tree.kind_id(), Use::Tree.material()), ("planting", Some("trees")));
@@ -1106,15 +1107,15 @@ mod tests {
 
     #[test]
     fn the_failing_row_names_the_first_instance_in_both_languages() {
-        use crate::shared::i18n::Locale;
-        use crate::shared::units::Units;
+        use cityloom_util_text_model::i18n::Locale;
+        use cityloom_util_text_model::units::Units;
         let mut e = editor();
         e.add_curb(Side::Left, 5_000, 5_500, Use::Parking).unwrap();
         e.add_curb(Side::Right, 42_000, 4_000, Use::Loading).unwrap();
         let c = check(&e, "curb-length");
         assert!(!c.ok);
-        let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
-        let say = |i18n, said: &Said| crate::shared::said::say_now(i18n, Units::Metres, said);
+        let (en, fr) = (cityloom_util_text_model::word_testing::i18n_for(Locale::En), cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
+        let say = |i18n, said: &Said| cityloom_util_text_model::said::say_now(i18n, Units::Metres, said);
         assert_eq!(say(&en, c.zone.as_ref().unwrap()), "Loading at 42.0 m, right");
         assert_eq!(say(&fr, c.zone.as_ref().unwrap()), "Zone de chargement à 42,0\u{a0}m, à droite");
         assert_eq!(say(&en, &c.detail), "Loading is 4.0 m long, under the 9.0 m it needs.");

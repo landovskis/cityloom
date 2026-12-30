@@ -24,13 +24,13 @@ pub use hit::{TARGET_PX, hit, plan_mm};
 pub use scale::MIN_PX_PER_M;
 pub use scale::{mm_per_px, x_px};
 
-use crate::shared::catalogue::{KINDS, MATERIALS, Side, is_roadway};
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::iso::format::{esc, f1};
-use crate::shared::said::say;
-use crate::shared::units::Units;
 use crate::street::model::{PlanObject, PlanRun, PlanThing, PlanView, ZoneEnd};
 use crate::street::vm::row::{CalmingRow, CurbRow, StopRow, cell_id};
+use cityloom_util_draw_model::iso::format::{esc, f1};
+use cityloom_util_text_model::catalogue::{KINDS, MATERIALS, Side, is_roadway};
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::say;
+use cityloom_util_text_model::units::Units;
 
 /// The height of the lane beside the bands on each side, where what stands on that side is drawn: a target high.
 const LANE_H: f64 = 24.0;
@@ -315,17 +315,17 @@ mod tests {
     use std::rc::Rc;
 
     use super::*;
-    use crate::shared::catalogue::kind_index;
-    use crate::shared::i18n::{Args, Locale};
-    use crate::shared::said::{Arg, Said, say};
     use crate::street::model::{PlanBand, PlanBoundary, PlanObject, PlanRun, PlanThing, ZoneEnd};
+    use cityloom_util_text_model::catalogue::kind_index;
+    use cityloom_util_text_model::i18n::{Args, Locale};
+    use cityloom_util_text_model::said::{Arg, Said, say};
 
     const LEN: i32 = 60_000;
     /// Drawn 600 px wide, a 60 m street is 100 mm to the pixel.
     const WIDTH: f64 = 600.0;
 
     fn en() -> Rc<I18n> {
-        crate::shared::testing::i18n_for(Locale::En)
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En)
     }
 
     fn band(uid: u32, kind: &str, material: &str, width_mm: i32) -> PlanBand {

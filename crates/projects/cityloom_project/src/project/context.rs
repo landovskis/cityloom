@@ -6,11 +6,11 @@ use std::rc::Rc;
 
 use crate::project::model::Project;
 use crate::project::store::ProjectStore;
-use crate::shared::area::Area;
-use crate::shared::ports::{Ports, Storage};
-use crate::shared::scoped::ScopedStorage;
 use crate::sync::hub;
 use crate::sync::model::{Change, Kind};
+use cityloom_util_place_model::area::Area;
+use cityloom_util_ports_model::ports::{Ports, Storage};
+use cityloom_util_ports_model::scoped::ScopedStorage;
 
 /// Where a page goes when its project is not here: the list, which says that project is no longer here.
 pub const MISSING_HREF: &str = "index.html?missing=1";
@@ -35,7 +35,7 @@ pub fn find(storage: &dyn Storage, id: &str) -> Option<Project> {
 /// not listed is `Missing`: the page does not open another project in its place. Takes the root storage.
 pub fn resolve(storage: &Rc<dyn Storage>, search: &str) -> Resolved {
     let store = ProjectStore::new(storage.clone());
-    let id = match crate::shared::project_id::named_project(search) {
+    let id = match cityloom_util_ports_model::project_id::named_project(search) {
         Some(id) => find(&**storage, id).map(|p| p.id),
         None => store.last_opened(),
     };
@@ -62,7 +62,7 @@ fn page_storage(storage: &Rc<dyn Storage>, id: &str, search: &str) -> Rc<ScopedS
 /// the address says: it is no one's work on this device. The one question the page's storage (`page_storage`) and the
 /// shell's top bar ask. Takes any storage.
 pub fn read_only(storage: &dyn Storage, id: Option<&str>, search: &str) -> bool {
-    crate::shared::project_id::viewing(search) || id.is_some_and(|id| crate::project::copies::is_copy(storage, id))
+    cityloom_util_ports_model::project_id::viewing(search) || id.is_some_and(|id| crate::project::copies::is_copy(storage, id))
 }
 
 /// `enter`, keeping the project's storage so that it can be shut.

@@ -13,10 +13,11 @@ use serde::Serialize;
 
 use super::CalmingKind as Kind;
 use super::stop_end::stop_gap_mm;
-use super::{Arg, Check, Content, Editor, SNAP_MM, Said, ZoneEnd, ZoneFrame, snap};
-use crate::shared::catalogue::{KINDS, Side, is_roadway};
+use super::{Check, Content, Editor, SNAP_MM, ZoneEnd, ZoneFrame, snap};
 use crate::standards::model::{Field, figure_kmh, figure_mm};
 use cityloom_streetsmodel::street::{max_kmh, speed_in};
+use cityloom_util_text_model::catalogue::{KINDS, Side, is_roadway};
+use cityloom_util_text_model::said::{Arg, Said};
 
 pub use crate::standards::model::{
     CALMING_JUNCTION_CLEAR_MM, CALMING_STOP_CLEAR_MM, CHICANE_BUILDOUT_MM, CHICANE_GAP_MM, MAX_CHICANE_SPEED_KMH, MAX_TABLE_SPEED_KMH, MIN_FILTER_MM,
@@ -138,7 +139,7 @@ impl CalmingRefusal {
         };
         let said = Said::new(key);
         match self {
-            CalmingRefusal::TooShort { min_mm } => said.with("min", super::Arg::Length(min_mm)),
+            CalmingRefusal::TooShort { min_mm } => said.with("min", cityloom_util_text_model::said::Arg::Length(min_mm)),
             _ => said,
         }
     }
@@ -760,7 +761,7 @@ mod tests {
         assert_eq!(CalmingRefusal::TimeWindows.said().key, "calming-refused-time-windows");
         let short = CalmingRefusal::TooShort { min_mm: MIN_TABLE_MM }.said();
         assert_eq!(short.key, "calming-refused-too-short");
-        assert_eq!(short, Said::new("calming-refused-too-short").with("min", super::super::Arg::Length(MIN_TABLE_MM)));
+        assert_eq!(short, Said::new("calming-refused-too-short").with("min", cityloom_util_text_model::said::Arg::Length(MIN_TABLE_MM)));
     }
 
     #[test]
@@ -773,7 +774,7 @@ mod tests {
     }
 
     use super::super::ZoneEnd;
-    use crate::shared::catalogue::StreetClass;
+    use cityloom_util_text_model::catalogue::StreetClass;
 
     const LEN: i32 = 60_000;
 
@@ -859,7 +860,7 @@ mod tests {
             StreetClass::Local,
             Side::Right,
             &[crate::street::model::Piece {
-                kind: crate::shared::catalogue::kind_index("sidewalk").unwrap(),
+                kind: cityloom_util_text_model::catalogue::kind_index("sidewalk").unwrap(),
                 width_mm: 6_000,
                 direction: None,
                 variants: Vec::new(),
@@ -872,7 +873,7 @@ mod tests {
         let mut e = editor();
         e.split_zone(Some(30_000)).unwrap();
         e.select_zone(1);
-        let roadway: Vec<u32> = e.current().iter().filter(|g| crate::shared::catalogue::is_roadway(g.kind)).map(|g| g.uid).collect();
+        let roadway: Vec<u32> = e.current().iter().filter(|g| cityloom_util_text_model::catalogue::is_roadway(g.kind)).map(|g| g.uid).collect();
         for uid in roadway {
             e.remove(uid);
         }
@@ -881,7 +882,7 @@ mod tests {
 
         // A roadway that changes with the clock.
         let mut e = editor();
-        let parking = e.current().iter().find(|g| g.kind == crate::shared::catalogue::kind_index("parking").unwrap()).unwrap().uid;
+        let parking = e.current().iter().find(|g| g.kind == cityloom_util_text_model::catalogue::kind_index("parking").unwrap()).unwrap().uid;
         assert!(e.add_variant(parking));
         assert_eq!(e.add_calming(Kind::Table, 10_000, 7_000), Err(CalmingRefusal::TimeWindows));
         assert_eq!(CalmingRefusal::TimeWindows.said().key, "calming-refused-time-windows");
@@ -1040,7 +1041,7 @@ mod tests {
     fn a_roadway_that_changes_with_the_clock_refuses_a_move_and_a_resize() {
         let mut e = editor();
         e.add_calming(Kind::Table, 10_000, 7_000).unwrap();
-        let parking = e.current().iter().find(|g| g.kind == crate::shared::catalogue::kind_index("parking").unwrap()).unwrap().uid;
+        let parking = e.current().iter().find(|g| g.kind == cityloom_util_text_model::catalogue::kind_index("parking").unwrap()).unwrap().uid;
         assert!(e.add_variant(parking));
         assert_eq!(e.move_calming(0, 20_000), Err(CalmingRefusal::TimeWindows));
         assert_eq!(e.set_calming_length(0, 8_000), Err(CalmingRefusal::TimeWindows));
@@ -1274,7 +1275,7 @@ mod tests {
         e.select_zone(1);
         assert!(check(&e, "calming-length").ok);
         // The second zone loses its roadway; the table reaches into it.
-        let roadway: Vec<u32> = e.view().segments.iter().filter(|s| crate::shared::catalogue::is_roadway(s.kind)).map(|s| s.uid).collect();
+        let roadway: Vec<u32> = e.view().segments.iter().filter(|s| cityloom_util_text_model::catalogue::is_roadway(s.kind)).map(|s| s.uid).collect();
         for uid in roadway {
             assert!(e.remove(uid));
         }
@@ -1289,7 +1290,7 @@ mod tests {
         let mut e = with_table(5_000, 10_000);
         e.split_zone(Some(30_000)).unwrap();
         e.select_zone(1);
-        for uid in e.view().segments.iter().filter(|s| crate::shared::catalogue::is_roadway(s.kind)).map(|s| s.uid).collect::<Vec<_>>() {
+        for uid in e.view().segments.iter().filter(|s| cityloom_util_text_model::catalogue::is_roadway(s.kind)).map(|s| s.uid).collect::<Vec<_>>() {
             e.remove(uid);
         }
         assert!(check(&e, "calming-length").ok);
@@ -1324,30 +1325,30 @@ mod tests {
 
     #[test]
     fn the_wording_is_in_both_languages() {
-        use crate::shared::i18n::Locale;
-        use crate::shared::units::Units;
+        use cityloom_util_text_model::i18n::Locale;
+        use cityloom_util_text_model::units::Units;
         let mut e = with_table(20_000, 7_000).with_ends([reach(true, 17_000), EndInfo::default()]);
         e.add_stop(Side::Right, 27_000, 9_000, StopKind::Curb).unwrap();
         let checks = e.view().checks;
         for locale in [Locale::En, Locale::FrCa] {
-            let i18n = crate::shared::testing::i18n_for(locale);
+            let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
             for c in checks.iter().filter(|c| c.id.starts_with("calming-")) {
                 let units = Units::default();
                 for said in [&c.label, &c.detail] {
-                    let text = crate::shared::said::say_now(&i18n, units, said);
+                    let text = cityloom_util_text_model::said::say_now(&i18n, units, said);
                     assert!(!text.is_empty() && !text.contains("calming"), "{}: {text}", c.id);
                 }
                 let label = crate::street::model::check_label(c);
-                let text = crate::shared::said::say_now(&i18n, units, &label);
+                let text = cityloom_util_text_model::said::say_now(&i18n, units, &label);
                 assert!(!text.contains("calming-"), "{text}");
             }
         }
-        let en = crate::shared::testing::i18n_for(Locale::En);
-        let fr = crate::shared::testing::i18n_for(Locale::FrCa);
+        let en = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
+        let fr = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
         let stop = check(&e, "calming-stop");
         let junction = check(&e, "calming-junction");
         assert!(!stop.ok && !junction.ok);
-        let say = |i: &std::rc::Rc<crate::shared::i18n::I18n>, s: &Said| crate::shared::said::say_now(i, Units::default(), s);
+        let say = |i: &std::rc::Rc<cityloom_util_text_model::i18n::I18n>, s: &Said| cityloom_util_text_model::said::say_now(i, Units::default(), s);
         assert_eq!(say(&en, &crate::street::model::check_label(&stop)), "Raised elements clear of transit stops: raised table at 20.0 m");
         assert!(say(&fr, &crate::street::model::check_label(&stop)).starts_with("Éléments surélevés dégagés des arrêts"));
         assert!(say(&en, &junction.detail).contains("pedestrian crossing"));
@@ -1356,9 +1357,9 @@ mod tests {
 
     #[test]
     fn an_unnamed_stop_of_every_kind_reads_right_in_both_languages() {
-        use crate::shared::i18n::Locale;
-        use crate::shared::units::Units;
-        let say = |locale, s: &Said| crate::shared::said::say_now(&crate::shared::testing::i18n_for(locale), Units::default(), s);
+        use cityloom_util_text_model::i18n::Locale;
+        use cityloom_util_text_model::units::Units;
+        let say = |locale, s: &Said| cityloom_util_text_model::said::say_now(&cityloom_util_text_model::word_testing::i18n_for(locale), Units::default(), s);
         let mut got = Vec::new();
         for kind in StopKind::ALL {
             // Overlapping: the table 20 000 to 27 000, the stop from 22 000. Near: the stop from 31 900.
@@ -1509,7 +1510,7 @@ mod tests {
         let has_lane = sample.view().segments.iter().any(|g| matches!(KINDS[g.kind].id, "bus" | "bike"));
         assert_eq!(lane_ok.ok, !has_lane);
         let piece = |id: &str, w: i32| crate::street::model::Piece {
-            kind: crate::shared::catalogue::kind_index(id).unwrap(),
+            kind: cityloom_util_text_model::catalogue::kind_index(id).unwrap(),
             width_mm: w,
             direction: None,
             variants: vec![],
@@ -1547,7 +1548,7 @@ mod tests {
     // ---- modal filters ----
 
     fn piece(id: &str, w: i32) -> crate::street::model::Piece {
-        crate::street::model::Piece { kind: crate::shared::catalogue::kind_index(id).unwrap(), width_mm: w, direction: None, variants: vec![] }
+        crate::street::model::Piece { kind: cityloom_util_text_model::catalogue::kind_index(id).unwrap(), width_mm: w, direction: None, variants: vec![] }
     }
 
     fn filter_on(pieces: Vec<crate::street::model::Piece>, speed: Speed) -> Editor {

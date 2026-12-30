@@ -2,16 +2,16 @@
 
 use crate::junction::model::Junction;
 use crate::junction::vm::JunctionVm;
-use crate::shared::ports::Ports;
+use cityloom_util_ports_model::ports::Ports;
 use std::rc::Rc;
 
 use crate::city::binding::CityBinding;
 use crate::city::store::CityStore;
 use crate::junction::model::signal::Pattern;
 use crate::junction::model::{SIGNAL, Target};
-use crate::shared::i18n::Locale;
-use crate::shared::ports::{ManualScheduler, MemoryStorage, RecordingAnnouncer, Storage, test_ports_with_time};
-use crate::shared::scoped::ScopedStorage;
+use cityloom_util_ports_model::ports::{ManualScheduler, MemoryStorage, RecordingAnnouncer, Storage, test_ports_with_time};
+use cityloom_util_ports_model::scoped::ScopedStorage;
+use cityloom_util_text_model::i18n::Locale;
 
 struct Rig {
     vm: Rc<JunctionVm>,
@@ -43,7 +43,7 @@ fn rig_in(locale: Locale) -> Rig {
     let store = CityStore::sample(view.clone());
     let junction = store.open().junction_editor(node, 0).unwrap();
     let binding = CityBinding::junction(store, node);
-    let vm = JunctionVm::new(Ports { storage: view, ..ports }, crate::shared::testing::i18n_for(locale), junction, Some(Rc::new(binding)));
+    let vm = JunctionVm::new(Ports { storage: view, ..ports }, cityloom_util_text_model::word_testing::i18n_for(locale), junction, Some(Rc::new(binding)));
     Rig { vm, said, time, storage }
 }
 
@@ -61,7 +61,7 @@ fn a_region_is_not_taken_and_nothing_is_said() {
     let r = rig();
     assert!(r.vm.region_is_design(), "the drive side is the design's");
     let (junction, region) = (r.vm.read(|j| j.snapshot()), r.vm.region_id());
-    let left = crate::shared::catalogue::REGIONS.iter().position(|g| g.id == "united-kingdom").unwrap();
+    let left = cityloom_util_text_model::catalogue::REGIONS.iter().position(|g| g.id == "united-kingdom").unwrap();
     assert_ne!(region, "united-kingdom");
     assert!(!r.vm.apply_region(left));
     assert_eq!((r.vm.read(|j| j.snapshot()), r.vm.region_id()), (junction, region));
@@ -72,7 +72,7 @@ fn a_region_is_not_taken_and_nothing_is_said() {
 fn the_junction_says_it_is_read_only_and_one_opened_to_edit_is_not() {
     assert!(rig().vm.read_only());
     let (ports, ..) = test_ports_with_time();
-    assert!(!JunctionVm::new(ports, crate::shared::testing::i18n_for(Locale::En), Junction::new(0), None).read_only());
+    assert!(!JunctionVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), Junction::new(0), None).read_only());
 }
 
 #[test]

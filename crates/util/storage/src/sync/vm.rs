@@ -9,12 +9,12 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::ports::{Me, Ports, WorkAsk, WorkError, WorkPushed, WorkPut, WorkRecord, WorkStatus};
-use crate::shared::project_id::wire_key;
 use crate::sync::model::{self, Change, Decision, Entry, Id, Kind, Origin, Report, SyncDoc};
 use crate::sync::source::Sources;
 use crate::sync::{hub, local, text};
+use cityloom_util_ports_model::ports::{Me, Ports, WorkAsk, WorkError, WorkPushed, WorkPut, WorkRecord, WorkStatus};
+use cityloom_util_ports_model::project_id::wire_key;
+use cityloom_util_text_model::i18n::{Args, I18n};
 
 /// After the last write, before a run.
 const DEBOUNCE_MS: u32 = 250;
@@ -345,7 +345,7 @@ impl SyncVm {
         }
         self.rename_rules(doc);
         let all_usable = Kind::ALL.iter().all(|kind| local::usable(&self.sources, storage, *kind));
-        model::claim_unmarked(doc, &local::ids(&self.sources, storage), &model::stamp(storage.now_ms()), all_usable);
+        model::claim_unmarked(doc, &local::ids(&self.sources, storage), &cityloom_util_text_model::time::stamp(storage.now_ms()), all_usable);
     }
 
     /// Gives the `r<n>` rules random ids (once: later there are none). A rule that had been sent under its old id is
@@ -357,7 +357,10 @@ impl SyncVm {
             let id = Id::new(Kind::Rule, &wire_key(&project, &old));
             let seen = doc.entry(&id).map_or(0, |e| e.rev);
             if seen > 0 {
-                doc.records.insert(id.name(), Entry { edited_at: model::stamp(storage.now_ms()), pending: true, deleted: true, rev: seen, blocked: false });
+                doc.records.insert(
+                    id.name(),
+                    Entry { edited_at: cityloom_util_text_model::time::stamp(storage.now_ms()), pending: true, deleted: true, rev: seen, blocked: false },
+                );
             } else {
                 doc.forget(&id);
             }
@@ -478,7 +481,7 @@ impl SyncVm {
 /// holds and `first` does not (`local::legacy_hold`, read once, and only while a move is unfinished): read from
 /// `first` it has no body and would go up as a removal. Its entry stays pending in the stored document, so it goes once
 /// the move has taken it.
-fn hold_legacy(sendable: &mut SyncDoc, sources: &Sources, storage: &Rc<dyn crate::shared::ports::Storage>) {
+fn hold_legacy(sendable: &mut SyncDoc, sources: &Sources, storage: &Rc<dyn cityloom_util_ports_model::ports::Storage>) {
     let Some(hold) = local::legacy_hold(sources, storage) else { return };
     for (name, entry) in sendable.records.iter_mut().filter(|(_, e)| e.pending) {
         if Id::from_name(name).is_some_and(|id| hold.holds(&id)) {
@@ -630,7 +633,8 @@ impl Run {
         if !stamped && !local::remove(&self.vm.sources, storage, &id) {
             return Applied::Failed;
         }
-        let entry = Entry { edited_at: model::stamp(storage.now_ms()), pending: true, deleted: !stamped, rev: remote.rev, blocked: false };
+        let entry =
+            Entry { edited_at: cityloom_util_text_model::time::stamp(storage.now_ms()), pending: true, deleted: !stamped, rev: remote.rev, blocked: false };
         doc.records.insert(id.name(), entry);
         Applied::Done
     }
@@ -804,7 +808,7 @@ impl Run {
             return;
         }
         if has && local::named(&self.vm.sources, storage, &id.key) {
-            let entry = Entry { edited_at: model::stamp(storage.now_ms()), pending: true, deleted: false, rev, blocked: false };
+            let entry = Entry { edited_at: cityloom_util_text_model::time::stamp(storage.now_ms()), pending: true, deleted: false, rev, blocked: false };
             doc.records.insert(id.name(), entry);
             // It may be too late for this run's push.
             self.vm.touch();

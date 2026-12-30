@@ -1,13 +1,14 @@
 //! The street page drawn over a real project, city and areas, as the composition root puts it together.
 
-use crate::shared::i18n::Locale;
-use crate::shared::testing::{button_tag, count, html};
-use crate::shared::units::Units;
 use crate::street::model::Editor;
 use crate::street::view::{self, notes, page};
 use crate::street::vm::StreetVm;
 use crate::street::vm::areas::NoAreas;
 use crate::street::vm::watch::SheetWatch;
+use cityloom_util_text_model::i18n::Locale;
+use cityloom_util_text_model::units::Units;
+use cityloom_util_text_model::word_testing::{button_tag, count};
+use cityloom_util_view::testing::html;
 use leptos::prelude::*;
 use std::rc::Rc;
 
@@ -16,23 +17,23 @@ fn street_html<V: IntoView + 'static>(f: impl FnOnce() -> V) -> String {
 }
 
 /// A browser holding Bendville's roads in project `p1`, whose record names Bendville, with the page at `path`.
-fn bendville_in_p1(path: &str) -> crate::shared::ports::TestPorts {
-    let t = crate::shared::ports::test_ports_full();
+fn bendville_in_p1(path: &str) -> cityloom_util_ports_model::ports::TestPorts {
+    let t = cityloom_util_ports_model::ports::test_ports_full();
     let projects = crate::project::ProjectStore::new(t.ports.storage.clone());
     let p = projects.create("Bendville").unwrap();
     assert_eq!(p.id, "p1");
     // A project from before CLM-113, checked by the built-in figures: Québec's would refuse the narrowing below.
     t.storage.forget("cityloom-project-standards@p1");
     assert!(projects.put_raw(crate::project::model::Project { area: crate::restriction::fixtures::bendville().to_query(), ..p }));
-    crate::restriction::fixtures::bent_store(crate::shared::scoped::in_project(t.ports.clone(), "p1").storage);
+    crate::restriction::fixtures::bent_store(cityloom_util_ports_model::scoped::in_project(t.ports.clone(), "p1").storage);
     *t.page.path.borrow_mut() = path.into();
     t
 }
 
 /// Keeps a car-free area round the middle of Bendville's street among `p1`'s restrictions, and gives `p1`'s storage.
-fn car_free_old_town_in_p1(t: &crate::shared::ports::TestPorts) -> Rc<dyn crate::shared::ports::Storage> {
+fn car_free_old_town_in_p1(t: &cityloom_util_ports_model::ports::TestPorts) -> Rc<dyn cityloom_util_ports_model::ports::Storage> {
     use crate::restriction::fixtures::{bent_midpoint, bent_store, square};
-    let own = crate::shared::scoped::in_project(t.ports.clone(), "p1").storage;
+    let own = cityloom_util_ports_model::scoped::in_project(t.ports.clone(), "p1").storage;
     let (_, mid) = bent_midpoint(&bent_store(own.clone()));
     crate::restriction::store::RestrictionStore::new(own.clone()).add("Old town", crate::restriction::model::Rule::CarFree, square(mid, 0.0005)).unwrap();
     own
@@ -53,9 +54,9 @@ fn a_street_opened_in_a_project_is_checked_against_the_areas_it_lies_in() {
 #[test]
 fn a_street_s_compared_designs_are_checked_against_the_areas_it_lies_in() {
     use crate::restriction::model::Finding;
-    use crate::shared::compare::CompareHost;
-    use crate::shared::said::{Arg, Said};
-    use crate::shared::scenarios::{Action, ScenarioStore};
+    use cityloom_util_design::compare::CompareHost;
+    use cityloom_util_design_model::scenario_terms::{Action, ScenarioStore};
+    use cityloom_util_text_model::said::{Arg, Said};
     crate::sync::hub::reset();
     let t = bendville_in_p1("/compare.html?street=1&project=p1");
     let own = car_free_old_town_in_p1(&t);
@@ -67,10 +68,10 @@ fn a_street_s_compared_designs_are_checked_against_the_areas_it_lies_in() {
     // The scenario keeps to the rule the baseline breaks: its sidewalks and nothing with a motor.
     let id = binding.act(Action::Create("Car-free".into())).unwrap().unwrap();
     let mut editor = binding.street_editor(Some(id)).unwrap();
-    assert!(editor.make_pedestrian(crate::shared::catalogue::kind_index("sidewalk").unwrap()));
+    assert!(editor.make_pedestrian(cityloom_util_text_model::catalogue::kind_index("sidewalk").unwrap()));
     binding.keep_street_in(editor.snapshot(), Some(id)).unwrap();
     let ports = crate::project::context::peek(t.ports.clone()).expect("p1 is here");
-    let vm = crate::compare_street_vm(ports, crate::shared::testing::i18n_for(Locale::En), 1).expect("Bendville's street, compared");
+    let vm = crate::compare_street_vm(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), 1).expect("Bendville's street, compared");
     let label = Finding::of(&area, &editor.snapshot()).label();
     let passes = Said::new("cmp-only-passes").with("check", Arg::Said(Box::new(label)));
     let summary = vm.summary();
@@ -80,7 +81,7 @@ fn a_street_s_compared_designs_are_checked_against_the_areas_it_lies_in() {
 
 #[test]
 fn a_street_opened_in_a_project_keeps_its_edits_in_that_project_only() {
-    use crate::shared::ports::Storage;
+    use cityloom_util_ports_model::ports::Storage;
     crate::sync::hub::reset();
     let t = bendville_in_p1("/street.html?street=1&project=p1");
     let sheet = crate::open_street_in(t.ports.clone(), 1).expect("Bendville's street, in p1");
@@ -98,8 +99,8 @@ fn a_street_opened_in_a_project_keeps_its_edits_in_that_project_only() {
 
 #[test]
 fn once_a_sync_removes_the_street_s_project_its_last_edit_is_neither_kept_nor_marked() {
-    use crate::shared::ports::Storage;
     use crate::sync::model::{Change, Id, Kind, Loaded, Origin, load};
+    use cityloom_util_ports_model::ports::Storage;
     crate::sync::hub::reset();
     let t = bendville_in_p1("/street.html?street=1&project=p1");
     let sheet = crate::open_street_in(t.ports.clone(), 1).expect("Bendville's street, in p1");
@@ -121,7 +122,7 @@ fn once_a_sync_removes_the_street_s_project_its_last_edit_is_neither_kept_nor_ma
 
 #[test]
 fn a_street_page_for_a_project_that_is_not_here_opens_nothing_and_goes_to_the_list() {
-    use crate::shared::ports::Storage;
+    use cityloom_util_ports_model::ports::Storage;
     crate::sync::hub::reset();
     let t = bendville_in_p1("/street.html?street=1&project=gone");
     assert!(crate::open_street_in(t.ports.clone(), 1).is_none());
@@ -142,10 +143,16 @@ fn a_street_page_for_no_street_of_the_city_goes_to_the_map_of_its_project() {
 
 /// A street of project `p1` on a page that shows the project read-only.
 fn read_only_street() -> Rc<StreetVm> {
-    use crate::shared::ports::Storage;
-    let (ports, ..) = crate::shared::ports::test_ports();
-    let storage: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
-    StreetVm::new(crate::shared::ports::Ports { storage, ..ports }, crate::shared::testing::i18n_for(Locale::En), Editor::new(0), None, Rc::new(NoAreas))
+    use cityloom_util_ports_model::ports::Storage;
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
+    let storage: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
+    StreetVm::new(
+        cityloom_util_ports_model::ports::Ports { storage, ..ports },
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+        Editor::new(0),
+        None,
+        Rc::new(NoAreas),
+    )
 }
 
 /// The opening tag of the first element whose markup holds `needle`.
@@ -170,7 +177,7 @@ fn checks_tab(vm: &Rc<StreetVm>) -> String {
 
 fn bendville_street(areas: &[(&str, crate::restriction::model::Rule)], locale: Locale) -> Rc<StreetVm> {
     use crate::restriction::fixtures::{bent_midpoint, bent_store, square};
-    let (ports, _, storage) = crate::shared::ports::test_ports();
+    let (ports, _, storage) = cityloom_util_ports_model::ports::test_ports();
     let store = bent_store(storage.clone());
     let (_, mid) = bent_midpoint(&store);
     for (name, rule) in areas {
@@ -179,7 +186,7 @@ fn bendville_street(areas: &[(&str, crate::restriction::model::Rule)], locale: L
     let street = store.open().street_editor(1, 0).unwrap();
     let binding = crate::city::binding::CityBinding::street(store, 1);
     let areas = Rc::new(crate::restriction::on_street::HeldAreas::holding(&ports, &binding.store, 1));
-    StreetVm::new(ports, crate::shared::testing::i18n_for(locale), street, Some(std::rc::Rc::new(binding)), areas)
+    StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(locale), street, Some(std::rc::Rc::new(binding)), areas)
 }
 
 #[test]
@@ -235,12 +242,12 @@ fn a_street_over_the_limit_of_an_area_fails_its_row() {
 
 /// A street of the sample city, bound to it, so that it keeps scenarios.
 fn city_street() -> Rc<StreetVm> {
-    let (ports, ..) = crate::shared::ports::test_ports();
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
     let store = crate::city::store::CityStore::sample(ports.storage.clone());
     let edge = store.open().view(0).edges[0].uid;
     let street = store.open().street_editor(edge, 0).unwrap();
     let binding = crate::city::binding::CityBinding::street(store, edge);
-    StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding)), Rc::new(NoAreas))
+    StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding)), Rc::new(NoAreas))
 }
 
 fn scenarios_drawn(s: &Rc<StreetVm>) -> String {
@@ -250,7 +257,7 @@ fn scenarios_drawn(s: &Rc<StreetVm>) -> String {
 
 #[test]
 fn the_scenarios_are_a_labelled_menu_with_the_baseline_first_and_the_actions_under_a_disclosure() {
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
     let owner = Owner::new();
     owner.set();
     let s = city_street();
@@ -277,7 +284,7 @@ fn the_scenarios_are_a_labelled_menu_with_the_baseline_first_and_the_actions_und
 
 #[test]
 fn in_a_scenario_the_section_says_where_edits_go_and_a_delete_asks_to_be_confirmed() {
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
     let owner = Owner::new();
     owner.set();
     let s = city_street();
@@ -297,7 +304,7 @@ fn in_a_scenario_the_section_says_where_edits_go_and_a_delete_asks_to_be_confirm
 
 #[test]
 fn a_refused_name_is_said_under_the_field_it_describes_in_the_language_of_the_page() {
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
     let owner = Owner::new();
     owner.set();
     let s = city_street();
@@ -312,18 +319,18 @@ fn a_refused_name_is_said_under_the_field_it_describes_in_the_language_of_the_pa
 
 #[test]
 fn shown_read_only_the_scenarios_menu_is_offered_and_the_name_and_actions_are_locked() {
-    use crate::shared::ports::Storage;
+    use cityloom_util_ports_model::ports::Storage;
     let owner = Owner::new();
     owner.set();
-    let (ports, ..) = crate::shared::ports::test_ports();
-    let storage: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
+    let storage: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
     let store = crate::city::store::CityStore::sample(storage.clone());
     let edge = store.open().view(0).edges[0].uid;
     let street = store.open().street_editor(edge, 0).unwrap();
     let binding = crate::city::binding::CityBinding::street(store, edge);
     let s = StreetVm::new(
-        crate::shared::ports::Ports { storage, ..ports },
-        crate::shared::testing::i18n_for(Locale::En),
+        cityloom_util_ports_model::ports::Ports { storage, ..ports },
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
         street,
         Some(std::rc::Rc::new(binding)),
         Rc::new(NoAreas),
@@ -339,16 +346,16 @@ fn shown_read_only_the_scenarios_menu_is_offered_and_the_name_and_actions_are_lo
 }
 
 /// A street of the sample city kept in `storage`, bound to it, so that it keeps scenarios.
-fn street_kept_in(storage: Rc<dyn crate::shared::ports::Storage>) -> (Rc<StreetVm>, u32) {
-    let (ports, ..) = crate::shared::ports::test_ports();
+fn street_kept_in(storage: Rc<dyn cityloom_util_ports_model::ports::Storage>) -> (Rc<StreetVm>, u32) {
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
     let store = crate::city::store::CityStore::sample(storage.clone());
     let edge = store.open().view(0).edges[0].uid;
     let street = store.open().street_editor(edge, 0).unwrap();
     let binding = crate::city::binding::CityBinding::street(store, edge);
     (
         StreetVm::new(
-            crate::shared::ports::Ports { storage, ..ports },
-            crate::shared::testing::i18n_for(Locale::En),
+            cityloom_util_ports_model::ports::Ports { storage, ..ports },
+            cityloom_util_text_model::word_testing::i18n_for(Locale::En),
             street,
             Some(std::rc::Rc::new(binding)),
             Rc::new(NoAreas),
@@ -357,15 +364,15 @@ fn street_kept_in(storage: Rc<dyn crate::shared::ports::Storage>) -> (Rc<StreetV
     )
 }
 
-fn project_storage(read_only: bool) -> Rc<dyn crate::shared::ports::Storage> {
-    let (ports, ..) = crate::shared::ports::test_ports();
-    let scoped = crate::shared::scoped::ScopedStorage::new(ports.storage.clone(), "p1");
+fn project_storage(read_only: bool) -> Rc<dyn cityloom_util_ports_model::ports::Storage> {
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
+    let scoped = cityloom_util_ports_model::scoped::ScopedStorage::new(ports.storage.clone(), "p1");
     Rc::new(if read_only { scoped.only_to_read() } else { scoped })
 }
 
 #[test]
 fn the_compare_link_appears_with_the_first_scenario_names_the_design_shown_and_goes_with_the_last() {
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
     let owner = Owner::new();
     owner.set();
     let (s, edge) = street_kept_in(project_storage(false));
@@ -385,14 +392,15 @@ fn the_compare_link_appears_with_the_first_scenario_names_the_design_shown_and_g
 
 #[test]
 fn shown_read_only_the_compare_link_keeps_the_page_read_only_and_stays_outside_the_lock() {
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
     let owner = Owner::new();
     owner.set();
     // the scenario is made where the project can be edited, then the same records are opened read-only
-    let (ports, ..) = crate::shared::ports::test_ports();
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
     let base = ports.storage.clone();
-    let editable: Rc<dyn crate::shared::ports::Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(base.clone(), "p1"));
-    let read_only: Rc<dyn crate::shared::ports::Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(base, "p1").only_to_read());
+    let editable: Rc<dyn cityloom_util_ports_model::ports::Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(base.clone(), "p1"));
+    let read_only: Rc<dyn cityloom_util_ports_model::ports::Storage> =
+        Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(base, "p1").only_to_read());
     let (s, _) = street_kept_in(editable);
     assert!(s.create_scenario("Wider"));
     let (s, edge) = street_kept_in(read_only);
@@ -407,11 +415,11 @@ fn shown_read_only_the_compare_link_keeps_the_page_read_only_and_stays_outside_t
 #[test]
 fn compare_draws_a_plan_and_an_iso_for_each_design_and_the_summary() {
     use crate::street::vm::compare::StreetCompareVm;
-    let (ports, ..) = crate::shared::ports::test_ports();
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
     let store = crate::city::store::CityStore::sample(ports.storage.clone());
     let edge = store.open().view(0).edges[0].uid;
     let binding = crate::city::binding::CityBinding::street(store, edge);
-    let vm = StreetCompareVm::new(ports, crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(binding), Rc::new(NoAreas)).unwrap();
+    let vm = StreetCompareVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), std::rc::Rc::new(binding), Rc::new(NoAreas)).unwrap();
     let h = html(move || view! { <view::compare::StreetCompare vm=vm/> }.into_any());
     assert_eq!(count(&h, "class=\"compare-plan\""), 2, "{h}");
     assert_eq!(count(&h, "class=\"compare-iso\""), 2, "{h}");
@@ -450,7 +458,7 @@ fn a_street_of_the_city_is_seen_before_and_after_from_one_place_with_words_for_e
     let s = city_street();
     let kinds = |e: &Editor| e.view().segments.len();
     let before = s.read(kinds);
-    s.apply(|e| e.add(crate::shared::catalogue::kind_index("bike").unwrap(), 2) > 0);
+    s.apply(|e| e.add(cityloom_util_text_model::catalogue::kind_index("bike").unwrap(), 2) > 0);
     let walks = s.eye_designs();
     assert_eq!(walks.iter().map(|w| w.runs[0].segments.len()).collect::<Vec<_>>(), [before, before + 1]);
     let h = eye_html(&s);
@@ -470,7 +478,7 @@ fn a_street_of_the_city_is_seen_before_and_after_from_one_place_with_words_for_e
 fn sourced_street(locale: Locale, tags: Option<&[(&str, &str)]>, edit: impl FnOnce(&mut crate::street::model::Street)) -> (Rc<StreetVm>, u32) {
     use cityloom_streetsmodel::street::{PieceSource, ReadWay, RoadSide};
     use cityloom_streetsmodel::{Network, SourceWay};
-    let (ports, ..) = crate::shared::ports::test_ports();
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
     let store = crate::city::store::CityStore::sample(ports.storage.clone());
     let edge = store.open().view(0).edges[0].uid;
     let mut street = store.open().street_editor(edge, 0).unwrap().snapshot();
@@ -498,7 +506,7 @@ fn sourced_street(locale: Locale, tags: Option<&[(&str, &str)]>, edit: impl FnOn
     (
         StreetVm::new(
             ports,
-            crate::shared::testing::i18n_for(locale),
+            cityloom_util_text_model::word_testing::i18n_for(locale),
             Editor::from_street(&street, &street, 0),
             Some(std::rc::Rc::new(binding)),
             Rc::new(NoAreas),

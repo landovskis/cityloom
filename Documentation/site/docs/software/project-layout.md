@@ -56,7 +56,7 @@ The files at the top level:
 
 ## The crates
 
-There are 33 crates, all in `crates/`. Some are grouped in folders of their own: the city's in `crates/city/`, the cycling data's in `crates/cycling/`, the editor's in `crates/editor/`,
+The crates are in `crates/`. Some are grouped in folders of their own: the city's in `crates/city/`, the cycling data's in `crates/cycling/`, the editor's in `crates/editor/`,
 the projects' and the timeline's in `crates/projects/`, the report's in `crates/reporting/` (the PDF writer,
 `cityloom_report_pdf`, in `crates/reporting/formats/pdf/`), the design standards' in `crates/standards/`, the streets' in
 `crates/streets/`, the sync's in `crates/util/storage/` and the transit data's in `crates/transit/`. Those that run in the browser are built to WebAssembly.
@@ -64,8 +64,15 @@ the projects' and the timeline's in `crates/projects/`, the report's in `crates/
 | Crate                           | Runs in                   | What it is                                                                                                                                                                                                                                                                 |
 | ------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `cityloom_editor`               | The browser               | The editor's composition root: it puts the features together into the WebAssembly module every page loads, and holds the guards. `version.bzl` holds the product's version, which the batch that merges a change to the app raises.                                        |
-| `cityloom_<slice>`              | The browser               | 17 crates, one per feature of the editor: its logic and views (see [The editor's crates and folders](#the-editors-crates-and-folders)).                                                                                                                                    |
-| `cityloom_shared`               | The browser               | The kernel every feature's crate uses.                                                                                                                                                                                                                                     |
+| `cityloom_<slice>`              | The browser               | One crate per feature of the editor: its logic and views (see [The editor's crates and folders](#the-editors-crates-and-folders)).                                                                                                                                         |
+| `cityloom_util_ports_model`     | The browser and server    | Service contracts, storage, project identifiers and test fakes.                                                                                                                                                                                                            |
+| `cityloom_util_text_model`      | The browser and server    | Catalogue, translations, units and dates.                                                                                                                                                                                                                                  |
+| `cityloom_util_place_model`     | The browser and server    | Areas, tile indexes and street provenance.                                                                                                                                                                                                                                 |
+| `cityloom_util_draw_model`      | The browser and server    | Diagrams, SVG, report figures and contrast checks.                                                                                                                                                                                                                         |
+| `cityloom_util_design_model`    | The browser and server    | Scenarios, goals, claims, transit facts and rule sources.                                                                                                                                                                                                                  |
+| `cityloom_util_browser`         | The browser               | Browser adapters, offline storage and live announcements.                                                                                                                                                                                                                  |
+| `cityloom_util_view`            | The browser               | Reactive state, input binding, focus and controls.                                                                                                                                                                                                                         |
+| `cityloom_util_design`          | The browser               | Shared panels for scenarios, comparisons, goals and claims.                                                                                                                                                                                                                |
 | `cityloom_i18n`                 | The browser               | The translation engine: the locale, messages looked up in English and Canadian French, and their typesetting. No words.                                                                                                                                                    |
 | `cityloom_plugin`               | The browser               | What a plugin of the editor is: its id, category, words. It depends on no other crate.                                                                                                                                                                                     |
 | `cityloom_page_plugin`          | The browser               | The contract of a page plugin: its page’s file.                                                                                                                                                                                                                            |
@@ -87,7 +94,7 @@ the projects' and the timeline's in `crates/projects/`, the report's in `crates/
 ## The editor's crates and folders
 
 The editor has one crate per feature (a slice), `cityloom_<slice>`, whose code is in the folder of the slice,
-`crates/cityloom_<slice>/src/<slice>/` (in its group's folder, if it has one); `sync/` is in `crates/util/storage/src/sync/`, `shared/` is in `cityloom_shared`, and `across/` in `cityloom_editor`.
+`crates/cityloom_<slice>/src/<slice>/` (in its group's folder, if it has one); `sync/` is in `crates/util/storage/src/sync/`, utility modules are in `crates/util/`, and `across/` in `cityloom_editor`.
 [Architecture](architecture/index.md#crates) says which may depend on which.
 
 | Folder          | What it holds                                                                                                                   |
@@ -110,7 +117,7 @@ The editor has one crate per feature (a slice), `cityloom_<slice>`, whose code i
 | `archive/`      | The design archive: export and import of a person's work as one file.                                                           |
 | `share/`        | Sharing a project by a link.                                                                                                    |
 | `across/`       | Tests only: those of a lower slice that need a later one, or what `cityloom_editor`'s `lib.rs` puts together.                   |
-| `shared/`       | The kernel: catalogue, units, ports, translations, test helpers. It depends on no slice.                                        |
+| `crates/util/`  | Shared utilities for catalogue, units, ports, translations, test helpers. They depend on no slice.                              |
 
 Inside an editing slice, `model.rs` holds the rules, `vm.rs` the view-model, `text.rs` the words for a screen reader,
 `tests.rs` the tests and `i18n/en.ftl` and `i18n/fr.ftl` the messages; the views sit beside them. In the three largest

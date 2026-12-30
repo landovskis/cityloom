@@ -35,14 +35,15 @@ use crate::map::vm::camera::{Camera, World};
 use crate::map::vm::selection::SelectionVm;
 use crate::restriction::draw::Draw;
 use crate::restriction::model::Restriction;
-use crate::shared::catalogue::kind_key;
-use crate::shared::core::{Core, Presents};
-use crate::shared::i18n::{Args, I18n, Locale};
-use crate::shared::ports::{MapEvent, Ports};
-use crate::shared::project_id::link_in;
-use crate::shared::said::{self, Arg, Said};
-use crate::shared::units::Units;
 use crate::street::model::{CalmingKind, CalmingKindExt, MapCalming};
+use cityloom_util_ports_model::ports::{MapEvent, Ports};
+use cityloom_util_ports_model::presents::Presents;
+use cityloom_util_ports_model::project_id::link_in;
+use cityloom_util_text_model::catalogue::kind_key;
+use cityloom_util_text_model::i18n::{Args, I18n, Locale};
+use cityloom_util_text_model::said::{self, Arg, Said};
+use cityloom_util_text_model::units::Units;
+use cityloom_util_view::core::Core;
 
 /// How far a zoom button, or a key, zooms at once.
 const ZOOM_STEP: f64 = 1.4;
@@ -192,7 +193,7 @@ pub fn junction_label(n: &NodeView, i18n: &I18n, units: Units) -> String {
     label(i18n, units, what, (n.ok, &n.failing, n.edited), "map-opens-junction")
 }
 
-/// Which design of the streets the map draws in plan from `style::PIECES_MIN_ZOOM`, and its text says: the street as
+/// Which design of the streets the map draws in plan from `cityloom_util_ports_model::ports::PIECES_MIN_ZOOM`, and its text says: the street as
 /// imported from OpenStreetMap (the report's Before) or as it is now. Chosen for the page alone: nothing is stored.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Design {
@@ -301,11 +302,11 @@ pub fn junction_href(uid: u32, project: Option<&str>, read_only: bool) -> String
 
 /// An announcer that keeps the last thing said through it.
 struct LastSaid {
-    inner: Rc<dyn crate::shared::ports::Announcer>,
+    inner: Rc<dyn cityloom_util_ports_model::ports::Announcer>,
     last: RefCell<Option<String>>,
 }
 
-impl crate::shared::ports::Announcer for LastSaid {
+impl cityloom_util_ports_model::ports::Announcer for LastSaid {
     fn say(&self, text: &str) {
         *self.last.borrow_mut() = Some(text.to_string());
         self.inner.say(text);
@@ -520,7 +521,7 @@ pub struct MapVm {
     /// The area restrictions: the area rules' level of the details, and what the map shows of them.
     areas: Rc<AreasVm>,
     /// The planning goal chosen (#72): it marks network checks and offers a change to review, and changes nothing.
-    goal: crate::shared::goals::GoalChoice,
+    goal: cityloom_util_design::goals::GoalChoice,
     /// The goals and checks the page offers, and its title: set once, before the page is mounted.
     tools: RefCell<Tools>,
     /// The streets selected on the map, and in the Selected streets panel.
@@ -589,7 +590,7 @@ impl MapVm {
             me: me.clone(),
             core,
             store,
-            goal: crate::shared::goals::GoalChoice::new(ports.storage.clone()),
+            goal: cityloom_util_design::goals::GoalChoice::new(ports.storage.clone()),
             tools: RefCell::new(Tools::all()),
             layer: transit::Layer::new(ports.storage.clone()),
             ports,
@@ -1337,7 +1338,7 @@ impl MapVm {
                     self.zoom.set(Some(zoom));
                 }
                 // Before is in force only while its switch is there to say so and take it back
-                if zoom < f64::from(style::PIECES_MIN_ZOOM) {
+                if zoom < f64::from(cityloom_util_ports_model::ports::PIECES_MIN_ZOOM) {
                     self.choose_design(Design::After);
                 }
             }
@@ -1610,7 +1611,7 @@ impl MapVm {
     /// Whether the page offers the choice of design: only from the zoom where the streets are drawn as their pieces.
     /// Farther out the design goes back to After. Watched.
     pub fn offers_design(&self) -> bool {
-        self.zoom.get().is_some_and(|z| z >= f64::from(style::PIECES_MIN_ZOOM))
+        self.zoom.get().is_some_and(|z| z >= f64::from(cityloom_util_ports_model::ports::PIECES_MIN_ZOOM))
     }
 
     /// The roads around the place, as `[lon, lat]` lines, to be drawn under the places as context: kept for the page's
@@ -1705,14 +1706,14 @@ impl MapVm {
     }
 
     /// The goal the page shows: the one kept, if the page offers it. Watched.
-    pub fn shown_goal(&self) -> Option<crate::shared::goals::Goal> {
+    pub fn shown_goal(&self) -> Option<cityloom_util_design_model::goal_terms::Goal> {
         self.goal.get().filter(|g| self.tools.borrow().goals.contains(g))
     }
 
     // ---- the selected streets ----
 
     /// The planning goal chosen.
-    pub fn goal(&self) -> &crate::shared::goals::GoalChoice {
+    pub fn goal(&self) -> &cityloom_util_design::goals::GoalChoice {
         &self.goal
     }
 
@@ -2190,7 +2191,7 @@ impl crate::shell::Target for MapVm {
     }
 
     fn region_id(&self) -> String {
-        crate::shared::catalogue::REGIONS[self.region()].id.to_string()
+        cityloom_util_text_model::catalogue::REGIONS[self.region()].id.to_string()
     }
 }
 
@@ -2203,14 +2204,15 @@ mod tests {
     use crate::restriction::fixtures::{bent_midpoint, square};
     use crate::restriction::model::{Conflict, Rule};
     use crate::restriction::store::RestrictionStore;
-    use crate::shared::area::Area;
-    use crate::shared::goals::{GOAL_KEY, Goal};
-    use crate::shared::i18n::Locale;
-    use crate::shared::ports::{FakeMapper, MapCall, MapEvent, MemoryStorage, Ports, RecordingAnnouncer, RecordingNavigator, Storage, test_ports};
-    use crate::shared::said::say_now;
     use cityloom_streetsmodel::{
         Control, Direction, Edge, Junction, Lane, LaneKind, Network, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone,
     };
+    use cityloom_util_design::goals::GOAL_KEY;
+    use cityloom_util_design_model::goal_terms::Goal;
+    use cityloom_util_place_model::area::Area;
+    use cityloom_util_ports_model::ports::{FakeMapper, MapCall, MapEvent, MemoryStorage, Ports, RecordingAnnouncer, RecordingNavigator, Storage, test_ports};
+    use cityloom_util_text_model::i18n::Locale;
+    use cityloom_util_text_model::said::say_now;
 
     fn vm() -> (Rc<MapVm>, Rc<RecordingAnnouncer>, Rc<MemoryStorage>) {
         vm_in(Locale::En)
@@ -2218,7 +2220,7 @@ mod tests {
 
     fn vm_in(locale: Locale) -> (Rc<MapVm>, Rc<RecordingAnnouncer>, Rc<MemoryStorage>) {
         let (ports, said, storage) = test_ports();
-        (MapVm::on_sample(ports, crate::shared::testing::i18n_for(locale)), said, storage)
+        (MapVm::on_sample(ports, cityloom_util_text_model::word_testing::i18n_for(locale)), said, storage)
     }
 
     /// What the page shows of a place's name or small print, in its language now.
@@ -2692,7 +2694,7 @@ mod tests {
     fn set_sidewalks(storage: &Rc<MemoryStorage>, street: u32, on: bool) {
         let store = CityStore::sample(storage.clone());
         let mut e = store.open().street_editor(street, 0).unwrap();
-        let sidewalk = crate::shared::catalogue::kind_index("sidewalk").unwrap();
+        let sidewalk = cityloom_util_text_model::catalogue::kind_index("sidewalk").unwrap();
         if on {
             e.add(sidewalk, 0);
         } else {
@@ -2720,7 +2722,7 @@ mod tests {
         // street 5 made a pedestrian street of planting, then one 4 m sidewalk: room for the built-in 3 m lane
         let store = CityStore::sample(storage.clone());
         let mut e = store.open().street_editor(5, 0).unwrap();
-        let kind = |id| crate::shared::catalogue::kind_index(id).unwrap();
+        let kind = |id| cityloom_util_text_model::catalogue::kind_index(id).unwrap();
         assert!(e.make_pedestrian(kind("planting")));
         for u in e.view().segments.iter().filter(|s| s.kind == kind("sidewalk")).map(|s| s.uid).collect::<Vec<_>>() {
             assert!(e.remove(u));
@@ -2771,8 +2773,8 @@ mod tests {
         let (ports, _, storage) = test_ports();
         keep_profile(&storage, "Opened", 4_000);
         crate::standards::model::set_active(None);
-        let vm = MapVm::on_sample(ports, crate::shared::testing::i18n_for(Locale::En));
-        assert_eq!(crate::standards::model::active_name(), Some(crate::shared::said::Arg::Text("Opened".into())));
+        let vm = MapVm::on_sample(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En));
+        assert_eq!(crate::standards::model::active_name(), Some(cityloom_util_text_model::said::Arg::Text("Opened".into())));
         assert_eq!(vm.standard_in_force(), "The checks use the standard \"Opened\".");
     }
 
@@ -2948,7 +2950,7 @@ mod tests {
     #[test]
     fn a_city_with_no_places_has_no_network_checks_only_its_lead() {
         let (ports, ..) = test_ports();
-        let vm = MapVm::new(ports, crate::shared::testing::i18n_for(Locale::En)); // the default area, whose roads are not kept: no places
+        let vm = MapVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En)); // the default area, whose roads are not kept: no places
         assert!(vm.network_rules().is_empty());
         assert_eq!(vm.network_lead(), "There is no network to check.");
     }
@@ -2974,8 +2976,8 @@ mod tests {
     #[test]
     fn the_region_is_read_from_storage_and_can_be_changed() {
         let (ports, ..) = test_ports();
-        ports.storage.remember(crate::city::store::REGION_KEY, "united-kingdom");
-        let vm = MapVm::on_sample(ports, crate::shared::testing::i18n_for(Locale::En));
+        ports.storage.remember(cityloom_util_ports_model::keys::REGION_KEY, "united-kingdom");
+        let vm = MapVm::on_sample(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En));
         assert_eq!(vm.region(), 3);
         vm.set_region(0);
         assert_eq!(vm.region(), 0);
@@ -3058,7 +3060,7 @@ mod tests {
         assert!(CityStore::choose(&*storage, &area));
         let (mapper, navigator) = (Rc::new(FakeMapper::default()), Rc::new(RecordingNavigator::default()));
         let ports = Ports { mapper: mapper.clone(), navigator: navigator.clone(), ..ports };
-        let vm = MapVm::new(ports, crate::shared::testing::i18n_for(Locale::En));
+        let vm = MapVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En));
         vm.attach();
         mapper.take(); // the scale's units, said when it attached
         (vm, mapper, navigator, said, storage)
@@ -3174,8 +3176,8 @@ mod tests {
         let (ports, ..) = test_ports();
         let navigator = Rc::new(RecordingNavigator::default());
         let mapper = Rc::new(FakeMapper::default());
-        let ports = crate::shared::scoped::in_project(Ports { navigator: navigator.clone(), mapper: mapper.clone(), ..ports }, "p1");
-        let vm = MapVm::on_sample(ports, crate::shared::testing::i18n_for(Locale::En));
+        let ports = cityloom_util_ports_model::scoped::in_project(Ports { navigator: navigator.clone(), mapper: mapper.clone(), ..ports }, "p1");
+        let vm = MapVm::on_sample(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En));
         let (streets, junctions) = (vm.street_rows(), vm.junction_rows());
         assert!(!streets.is_empty() && !junctions.is_empty());
         for row in streets.iter().chain(&junctions) {
@@ -3268,7 +3270,7 @@ mod tests {
     fn roadless_map_vm() -> (Rc<MapVm>, Rc<FakeMapper>, Rc<MemoryStorage>) {
         let (ports, _, storage) = test_ports();
         let mapper = Rc::new(FakeMapper::default());
-        let vm = MapVm::new(Ports { mapper: mapper.clone(), ..ports }, crate::shared::testing::i18n_for(Locale::En));
+        let vm = MapVm::new(Ports { mapper: mapper.clone(), ..ports }, cityloom_util_text_model::word_testing::i18n_for(Locale::En));
         vm.attach();
         mapper.take();
         (vm, mapper, storage)
@@ -3281,7 +3283,7 @@ mod tests {
         owner.set();
         assert_eq!(vm.canvas_state(), CanvasState::Unavailable(NO_ROADS));
         assert!(!vm.loading(), "no streets will come: the loader goes");
-        assert_eq!(vm.title(), crate::shared::area::default_area().name, "the area that could not be loaded");
+        assert_eq!(vm.title(), cityloom_util_place_model::area::default_area().name, "the area that could not be loaded");
         assert!(vm.junction_rows().is_empty() && vm.street_rows().is_empty());
         assert_eq!((vm.places(), vm.changes()), (0, 0));
         assert_eq!(vm.counts(), "0 junctions, 0 streets");
@@ -3346,7 +3348,7 @@ mod tests {
         nudge_street(&storage, 1, -100); // under the keys of no area
         vm.reload();
         assert_eq!((vm.places(), vm.changes()), (0, 0));
-        assert_eq!(vm.title(), crate::shared::area::default_area().name);
+        assert_eq!(vm.title(), cityloom_util_place_model::area::default_area().name);
     }
 
     #[test]
@@ -3666,7 +3668,7 @@ mod tests {
 
     fn sample_vm() -> (Rc<MapVm>, Rc<RecordingAnnouncer>) {
         let (ports, said, _) = test_ports();
-        (MapVm::on_sample(ports, crate::shared::testing::i18n_for(Locale::En)), said)
+        (MapVm::on_sample(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En)), said)
     }
 
     /// A street of the sample city that takes the Greenway; the freeway (23) takes no template.
@@ -4207,18 +4209,18 @@ mod tests {
         let (vm, mapper, navigator, said, _) = area_vm_over(|store| {
             let city = store.open();
             let mut street = city.street_editor(1, 0).unwrap().snapshot();
-            let parking = crate::shared::catalogue::kind_index("parking").unwrap();
+            let parking = cityloom_util_text_model::catalogue::kind_index("parking").unwrap();
             street.segments.last_mut().unwrap().kind = parking;
             let shape = city.street_shape(1).unwrap();
             street.length_mm = Some(shape.windows(2).map(|w| ((w[1][0] - w[0][0]) as f64).hypot((w[1][1] - w[0][1]) as f64)).sum::<f64>().round() as i32);
             street.curb = vec![crate::street::model::Instance {
-                side: crate::shared::catalogue::Side::Right,
+                side: cityloom_util_text_model::catalogue::Side::Right,
                 from_mm: 10_000,
                 length_mm: 6_000,
                 use_: crate::street::model::Use::Parking,
             }];
             street.stops = vec![crate::street::model::Stop {
-                side: crate::shared::catalogue::Side::Right,
+                side: cityloom_util_text_model::catalogue::Side::Right,
                 from_mm: 30_000,
                 length_mm: 12_000,
                 kind: crate::street::model::StopKind::Bulb,
@@ -4317,7 +4319,7 @@ mod tests {
     }
 
     fn two_layouts(store: &CityStore) {
-        let kind = |id| crate::shared::catalogue::kind_index(id).unwrap();
+        let kind = |id| cityloom_util_text_model::catalogue::kind_index(id).unwrap();
         let city = store.open();
         let mut street = city.street_editor(1, 0).unwrap().snapshot();
         street.segments[1].kind = kind("parking");
@@ -4344,7 +4346,7 @@ mod tests {
         assert_eq!(mapper.pieces_sent(), 1, "nothing changed");
         let before = mapper.pieces().1;
         let mut street = vm.store.open().street_editor(1, 0).unwrap().snapshot();
-        street.segments[0].kind = crate::shared::catalogue::kind_index("bus").unwrap();
+        street.segments[0].kind = cityloom_util_text_model::catalogue::kind_index("bus").unwrap();
         assert!(vm.store.write_street(1, street));
         vm.reload();
         vm.sync_places();
@@ -4676,14 +4678,14 @@ mod tests {
         let (vm, ..) = area_vm_over(|store| {
             let city = store.open();
             let mut street = city.street_editor(1, 0).unwrap().snapshot();
-            let parking = crate::shared::catalogue::kind_index("parking").unwrap();
+            let parking = cityloom_util_text_model::catalogue::kind_index("parking").unwrap();
             street.segments.last_mut().unwrap().kind = parking;
             let shape = city.street_shape(1).unwrap();
             let length = shape.windows(2).map(|w| ((w[1][0] - w[0][0]) as f64).hypot((w[1][1] - w[0][1]) as f64)).sum::<f64>().round() as i32;
             street.length_mm = Some(length);
             street.curb = (0..uses as i32)
                 .map(|i| crate::street::model::Instance {
-                    side: crate::shared::catalogue::Side::Right,
+                    side: cityloom_util_text_model::catalogue::Side::Right,
                     from_mm: 10_000 + i * 8_000,
                     length_mm: 6_000,
                     use_: crate::street::model::Use::Parking,
@@ -4691,7 +4693,7 @@ mod tests {
                 .collect();
             street.stops = (0..stops as i32)
                 .map(|i| crate::street::model::Stop {
-                    side: crate::shared::catalogue::Side::Right,
+                    side: cityloom_util_text_model::catalogue::Side::Right,
                     from_mm: 30_000 + i * 15_000,
                     length_mm: 12_000,
                     kind: crate::street::model::StopKind::Bulb,
@@ -4874,9 +4876,9 @@ mod tests {
 #[cfg(test)]
 mod read_only_tests {
     use super::*;
-    use crate::shared::i18n::Locale;
-    use crate::shared::ports::{FakeMapper, MapEvent, MemoryStorage, RecordingAnnouncer, RecordingNavigator, Storage, test_ports};
-    use crate::shared::scoped::ScopedStorage;
+    use cityloom_util_ports_model::ports::{FakeMapper, MapEvent, MemoryStorage, RecordingAnnouncer, RecordingNavigator, Storage, test_ports};
+    use cityloom_util_ports_model::scoped::ScopedStorage;
+    use cityloom_util_text_model::i18n::Locale;
 
     fn stored(storage: &MemoryStorage) -> Vec<(String, Option<String>)> {
         let mut keys = storage.keys();
@@ -4897,8 +4899,10 @@ mod read_only_tests {
         let (ports, said, storage) = test_ports();
         let (navigator, mapper) = (Rc::new(RecordingNavigator::default()), Rc::new(FakeMapper::default()));
         let view: Rc<dyn Storage> = Rc::new(ScopedStorage::new(storage.clone(), "p1").only_to_read());
-        let vm =
-            MapVm::on_sample(Ports { storage: view, navigator: navigator.clone(), mapper: mapper.clone(), ..ports }, crate::shared::testing::i18n_for(locale));
+        let vm = MapVm::on_sample(
+            Ports { storage: view, navigator: navigator.clone(), mapper: mapper.clone(), ..ports },
+            cityloom_util_text_model::word_testing::i18n_for(locale),
+        );
         Rig { vm, said, storage, navigator, mapper }
     }
 
@@ -4914,14 +4918,14 @@ mod read_only_tests {
     fn the_map_says_it_is_read_only_and_one_opened_to_edit_is_not() {
         assert!(rig_in(Locale::En).vm.read_only());
         let (ports, ..) = test_ports();
-        assert!(!MapVm::on_sample(ports, crate::shared::testing::i18n_for(Locale::En)).read_only());
+        assert!(!MapVm::on_sample(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En)).read_only());
     }
 
     #[test]
     fn a_read_only_map_sends_and_lists_the_same_pieces() {
         let r = rig_in(Locale::En);
         let (ports, ..) = test_ports();
-        let editing = MapVm::on_sample(ports, crate::shared::testing::i18n_for(Locale::En));
+        let editing = MapVm::on_sample(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En));
         for vm in [&r.vm, &editing] {
             vm.pick(Some("s-1"));
         }
@@ -4966,7 +4970,7 @@ mod read_only_tests {
         r.vm.reload();
         let (ports, _, storage) = test_ports();
         assert_eq!(calm(storage), uid);
-        let editing = MapVm::on_sample(ports, crate::shared::testing::i18n_for(Locale::En));
+        let editing = MapVm::on_sample(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En));
         for vm in [&r.vm, &editing] {
             vm.pick(Some(&format!("s-{uid}")));
         }

@@ -2,17 +2,18 @@
 
 use crate::city::binding::CityBinding;
 use crate::city::store::CityStore;
-use crate::shared::catalogue::kind_index;
-use crate::shared::claims::{ClaimKey, ClaimKind, ClaimsHost};
-use crate::shared::claims_page::SETTLE_MS;
-use crate::shared::i18n::Locale;
-use crate::shared::place_facts::{FakeTransit, FeedDate, PlaceRoute, StreetPlaceFacts, TransitCopy};
-use crate::shared::ports::{ManualScheduler, MemoryStorage, Ports, RecordingAnnouncer, Storage, test_ports, test_ports_with_time};
-use crate::shared::scenarios::ScenarioHost;
-use crate::shared::scoped::ScopedStorage;
 use crate::street::vm::StreetVm;
 use crate::street::vm::areas::NoAreas;
 use crate::street::vm::home::StreetHome;
+use cityloom_util_design::claims_page::ClaimsHost;
+use cityloom_util_design::claims_page::SETTLE_MS;
+use cityloom_util_design::scenarios::ScenarioHost;
+use cityloom_util_design_model::claims::{ClaimKey, ClaimKind};
+use cityloom_util_design_model::place_facts::{FakeTransit, FeedDate, PlaceRoute, StreetPlaceFacts, TransitCopy};
+use cityloom_util_ports_model::ports::{ManualScheduler, MemoryStorage, Ports, RecordingAnnouncer, Storage, test_ports, test_ports_with_time};
+use cityloom_util_ports_model::scoped::ScopedStorage;
+use cityloom_util_text_model::catalogue::kind_index;
+use cityloom_util_text_model::i18n::Locale;
 use std::rc::Rc;
 
 struct Rig {
@@ -29,7 +30,13 @@ fn open(storage: Rc<MemoryStorage>, ports: Ports, said: Rc<RecordingAnnouncer>, 
     let street = store.open().street_editor(edge, 0).unwrap();
     let binding = CityBinding::street(store, edge);
     Rig {
-        vm: StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding.clone())), std::rc::Rc::new(NoAreas)),
+        vm: StreetVm::new(
+            ports,
+            cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+            street,
+            Some(std::rc::Rc::new(binding.clone())),
+            std::rc::Rc::new(NoAreas),
+        ),
         said,
         time,
         storage,
@@ -80,7 +87,7 @@ fn an_unedited_street_offers_nothing() {
 #[test]
 fn the_claims_read_the_design_at_noon_whatever_time_the_page_shows() {
     let r = rig();
-    let travel = r.vm.view_now().segments.iter().find(|s| crate::shared::catalogue::KINDS[s.kind].id == "travel").unwrap().uid;
+    let travel = r.vm.view_now().segments.iter().find(|s| cityloom_util_text_model::catalogue::KINDS[s.kind].id == "travel").unwrap().uid;
     assert!(r.vm.apply(|e| e.add_variant(travel)), "a bus lane in the morning rush");
     r.vm.quiet(|e| e.set_time(8 * 60));
     assert_eq!(r.vm.view_now().time_min, 8 * 60);
@@ -191,7 +198,7 @@ fn read_only_refuses_and_writes_nothing() {
     let binding = CityBinding::street(store, edge);
     let vm = StreetVm::new(
         Ports { storage, ..ports },
-        crate::shared::testing::i18n_for(Locale::En),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
         street,
         Some(std::rc::Rc::new(binding.clone())),
         std::rc::Rc::new(NoAreas),
@@ -232,7 +239,7 @@ fn words_too_long_are_refused_and_said() {
     widen(&r);
     assert!(!r.vm.set_note(key(ClaimKind::Speed), &"a".repeat(141)));
     let refusal = r.vm.note_refused(key(ClaimKind::Speed)).expect("the field says why");
-    assert_eq!(crate::shared::said::say_now(&r.vm.i18n, r.vm.units_now(), &refusal), "Your own words can be at most 140 characters long.");
+    assert_eq!(cityloom_util_text_model::said::say_now(&r.vm.i18n, r.vm.units_now(), &refusal), "Your own words can be at most 140 characters long.");
     assert!(r.said.take().is_empty(), "said by the field's own live error, not twice");
     assert_eq!(r.vm.note_refused(key(ClaimKind::Walking)), None, "of that claim alone");
     assert_eq!(r.binding.claims(None), None, "nothing written");
@@ -270,7 +277,7 @@ fn a_run_of_edits_is_said_once_it_settles() {
     widen(&r);
     assert!(r.vm.set_note(key(ClaimKind::Speed), "Slower"));
     // both steps taken back before the claims are said: one sentence, counted, a full delay after the last
-    let delay = crate::shared::claims_page::SETTLE_MS;
+    let delay = cityloom_util_design::claims_page::SETTLE_MS;
     assert!(r.vm.undo());
     r.time.advance(delay / 2);
     assert!(r.vm.undo());
@@ -302,7 +309,7 @@ fn a_choice_not_kept_is_said_and_not_shown() {
     assert!(r.binding.store.change_street_scenarios(edge, |s, _| s.delete(id)).is_ok());
     r.said.take();
     assert!(!r.vm.drop_claim(key(ClaimKind::Walking)));
-    assert_eq!(r.said.take(), [r.vm.i18n().tr_now("not-kept", &crate::shared::i18n::Args::new())]);
+    assert_eq!(r.said.take(), [r.vm.i18n().tr_now("not-kept", &cityloom_util_text_model::i18n::Args::new())]);
     assert_eq!(chosen(&r.vm), [ClaimKind::Speed, ClaimKind::Walking, ClaimKind::Driving], "the page shows what is kept");
 }
 
@@ -314,7 +321,7 @@ fn open_with(ports: Ports, transit: &FakeTransit) -> Rc<StreetVm> {
     let edge = store.open().view(0).edges[0].uid;
     let street = store.open().street_editor(edge, 0).unwrap();
     let binding = CityBinding::street(store, edge);
-    let i18n = crate::shared::testing::i18n_for(Locale::En);
+    let i18n = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
     StreetVm::with_transit(ports, i18n, street, Some(Rc::new(binding)), Rc::new(NoAreas), Rc::new(transit.clone()))
 }
 
@@ -384,7 +391,7 @@ fn a_street_whose_facts_arrive_late_shows_the_claims_as_chosen_and_says_nothing(
     let vm = open_with(ports, &FakeTransit::holding(Some(buses("v1", "2026-09-01", "24"))));
     add_bus_lane(&vm);
     vm.flush();
-    let mut choice = crate::shared::claims::Choice::from_shown(&vm.shown());
+    let mut choice = cityloom_util_design_model::claims::Choice::from_shown(&vm.shown());
     assert_eq!(choice.chosen[0].key, key(ClaimKind::BusLane));
     choice.chosen[0].note = "School side".into();
     let store = CityStore::sample(storage.clone());

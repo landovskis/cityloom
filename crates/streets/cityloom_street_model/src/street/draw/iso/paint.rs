@@ -11,25 +11,25 @@ pub(super) fn symbol_fits(p: &Projection, w: f64, at: f64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::diagram::render::layer_markup;
     use crate::street::draw::iso::markings::markings;
     use crate::street::draw::iso::projection::{ARROW_AT_MM, STRETCH_MM, points};
     use crate::street::draw::iso::symbols::shapes;
     use crate::street::draw::iso::taper::Draw;
     use crate::street::model::SegView;
+    use cityloom_util_draw_model::diagram::render::layer_markup;
 
     /// The markings layer as markup.
     fn layer(p: &Projection, segs: &[SegView]) -> String {
         layer_markup(&crate::street::draw::iso::scene::markings(p, segs, None::<&Draw>), p)
     }
 
-    use crate::shared::catalogue::{KINDS, kind_index};
     use crate::street::draw::iso::markings::Symbol;
     use crate::street::draw::iso::projection::drawn_mm;
     use crate::street::draw::iso::solids::{Solid, blocks};
     use crate::street::draw::iso::testing::{apart, count, furnished, hull};
     use crate::street::model::Editor;
     use crate::street::model::View;
+    use cityloom_util_text_model::catalogue::{KINDS, kind_index};
 
     fn fit(v: &View, width: f64) -> Projection {
         Projection::fit(width, v.row_mm.max(v.total_mm))

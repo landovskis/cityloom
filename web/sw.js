@@ -1,12 +1,12 @@
 // The offline worker (CLM-127): answers from the offline copies when the network fails. The pages write those copies
-// (shared/offline.rs, in the WebAssembly module); this only matches, as mapcanvas.js only draws. It is served
+// (crates/util/cityloom_util_browser/src/offline.rs, in the WebAssembly module); this only matches, as mapcanvas.js only draws. It is served
 // unversioned at the site's root, so that the pages of every build register it there and its scope is the whole site.
 //
 // One cache per build, `cityloom-<build>`. A cache is complete once it holds the record of when its keep completed.
 // A first keep that the browser kills leaves a partial cache with no record: it may still answer matches, and the next
 // complete keep removes it. Paths under /v/ are unique to a build, so versions of the code cannot mix.
 
-// What a copy may hold (shared/offline.rs has the same, and a test holds them equal). Every other address, the
+// What a copy may hold (crates/util/cityloom_util_browser/src/offline.rs has the same, and a test holds them equal). Every other address, the
 // server's API and the other pages with it, is never answered by this worker.
 const KEPT_FILES = new Set(["present.html", "boot.js"]);
 const KEPT_FOLDERS = ["v/", "data/", "glyphs/"];

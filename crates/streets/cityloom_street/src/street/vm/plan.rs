@@ -5,13 +5,13 @@
 
 use leptos::prelude::*;
 
-use crate::shared::catalogue::Side;
-use crate::shared::said::{Said, say, say_now};
 use crate::street::model::StripCell;
 use crate::street::model::{Editor, MIN_ZONE_MM, Pick, PickRefusal, PlanThing, ZoneEnd, snap};
 use crate::street::vm::keys::PlanKey;
 use crate::street::vm::row::{CurbRow, Row, StopRow};
 use crate::street::vm::{StreetVm, text};
+use cityloom_util_text_model::catalogue::Side;
+use cityloom_util_text_model::said::{Said, say, say_now};
 
 /// A press becomes a drag only after it has moved this far.
 const DRAG_START_PX: f64 = 4.0;
@@ -472,7 +472,7 @@ impl StreetVm {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::Side;
+    use cityloom_util_text_model::catalogue::Side;
 
     #[test]
     fn a_press_is_a_drag_only_after_a_few_pixels() {
@@ -516,14 +516,14 @@ mod pick_tests {
     use std::rc::Rc;
 
     use super::*;
-    use crate::shared::catalogue::{REGIONS, StreetClass};
-    use crate::shared::i18n::Locale;
-    use crate::shared::ports::{RecordingAnnouncer, test_ports_with_time};
     use crate::street::model::{Calming, Instance, Piece, PlanThing, Street, StreetExt, ZoneEnd, ZoneFrame, zoned};
     use crate::street::model::{CalmingKind, CalmingKindExt, Green, GreenKind, Stop, StopKind, TreeSize, Use};
     use crate::street::vm::add_menu::Item;
     use crate::street::vm::areas::NoAreas;
     use crate::street::vm::level::Level;
+    use cityloom_util_ports_model::ports::{RecordingAnnouncer, test_ports_with_time};
+    use cityloom_util_text_model::catalogue::{REGIONS, StreetClass};
+    use cityloom_util_text_model::i18n::Locale;
 
     const LEN: i32 = 60_000;
 
@@ -540,7 +540,7 @@ mod pick_tests {
         let region = REGIONS.iter().position(|r| r.drive_side == Side::Right).unwrap();
         let (ports, said, _, _) = test_ports_with_time();
         let editor = Editor::from_street(street, street, region).with_frame(Some(ZoneFrame { length_mm: LEN, from_end }));
-        Rig { vm: StreetVm::new(ports, crate::shared::testing::i18n_for(locale), editor, None, std::rc::Rc::new(NoAreas)), said }
+        Rig { vm: StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(locale), editor, None, std::rc::Rc::new(NoAreas)), said }
     }
 
     fn sample() -> Street {
@@ -638,8 +638,12 @@ mod pick_tests {
 
     /// Right-hand traffic: sidewalk, a bus lane each way against the curbs, sidewalk; so each side has a stops row.
     fn bus_street() -> Street {
-        let piece =
-            |id: &str, width_mm, direction| Piece { kind: crate::shared::catalogue::kind_index(id).unwrap(), width_mm, direction, variants: Vec::new() };
+        let piece = |id: &str, width_mm, direction| Piece {
+            kind: cityloom_util_text_model::catalogue::kind_index(id).unwrap(),
+            width_mm,
+            direction,
+            variants: Vec::new(),
+        };
         Street::imported(
             StreetClass::Local,
             Side::Right,
@@ -839,8 +843,12 @@ mod pick_tests {
 
     /// A street with a parking lane on each side, so a curbside row on each.
     fn parking_both_sides() -> Street {
-        let piece =
-            |id: &str, width_mm, direction| Piece { kind: crate::shared::catalogue::kind_index(id).unwrap(), width_mm, direction, variants: Vec::new() };
+        let piece = |id: &str, width_mm, direction| Piece {
+            kind: cityloom_util_text_model::catalogue::kind_index(id).unwrap(),
+            width_mm,
+            direction,
+            variants: Vec::new(),
+        };
         Street::imported(
             StreetClass::Local,
             Side::Right,

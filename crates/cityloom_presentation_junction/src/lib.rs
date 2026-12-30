@@ -4,6 +4,5 @@
 use cityloom_city::city;
 use cityloom_junction::junction;
 use cityloom_presentation::presentation;
-use cityloom_shared::shared;
 
 pub mod presentation_junction;

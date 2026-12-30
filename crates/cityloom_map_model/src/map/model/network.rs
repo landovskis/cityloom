@@ -8,10 +8,10 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::city::model::{EndRead, NetworkRead, NodeRead, StopRead, StreetRead};
-use crate::shared::i18n::Args;
-use crate::shared::said::{Arg, Said};
-use crate::shared::sources::{Confidence, citation};
 use crate::standards::model::{Field, access_lane_mm, figure_count, figure_mm, set_apart};
+use cityloom_util_design_model::sources::{Confidence, citation};
+use cityloom_util_text_model::i18n::Args;
+use cityloom_util_text_model::said::{Arg, Said};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Check {
@@ -854,7 +854,7 @@ pub fn stop_line(stop: &LineStop, tr: &dyn Fn(&str, &Args) -> String, say: &dyn 
 mod tests {
     #[test]
     fn every_network_check_has_its_own_registry_id_that_no_street_check_uses_and_is_a_placeholder_for_now() {
-        use crate::shared::sources::{Confidence, citation};
+        use cityloom_util_design_model::sources::{Confidence, citation};
         let ids: Vec<_> = Check::ALL.iter().map(|c| c.rule()).collect();
         assert!(ids.iter().enumerate().all(|(i, a)| ids[..i].iter().all(|b| a != b)), "{ids:?}");
         assert!(ids.iter().all(|id| id.starts_with("net-") && citation(id).confidence == Confidence::Placeholder));

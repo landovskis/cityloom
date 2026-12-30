@@ -6,11 +6,6 @@ use crate::restriction::fixtures::{bent_midpoint, bent_store, square};
 use crate::restriction::model::Rule;
 use crate::restriction::on_street::HeldAreas;
 use crate::restriction::store::RestrictionStore;
-use crate::shared::catalogue::Side;
-use crate::shared::i18n::Locale;
-use crate::shared::ports::Ports;
-use crate::shared::ports::{ManualScheduler, MemoryStorage, RecordingAnnouncer, test_ports_with_time};
-use crate::shared::scenarios::ScenarioStore;
 use crate::street::model::Editor;
 use crate::street::model::StreetExt;
 use crate::street::model::{Street, ZoneEnd, ZoneFrame, zoned};
@@ -21,6 +16,11 @@ use crate::street::vm::impact::Impact;
 use crate::street::vm::level::Level;
 use crate::street::vm::text;
 use crate::sync::model::{Change, Origin};
+use cityloom_util_design_model::scenario_terms::ScenarioStore;
+use cityloom_util_ports_model::ports::Ports;
+use cityloom_util_ports_model::ports::{ManualScheduler, MemoryStorage, RecordingAnnouncer, test_ports_with_time};
+use cityloom_util_text_model::catalogue::Side;
+use cityloom_util_text_model::i18n::Locale;
 use std::rc::Rc;
 
 struct Rig {
@@ -32,7 +32,12 @@ struct Rig {
 
 fn rig(sample: usize) -> Rig {
     let (ports, said, storage, time) = test_ports_with_time();
-    Rig { vm: StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), Editor::new(sample), None, std::rc::Rc::new(NoAreas)), said, time, storage }
+    Rig {
+        vm: StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), Editor::new(sample), None, std::rc::Rc::new(NoAreas)),
+        said,
+        time,
+        storage,
+    }
 }
 
 fn city_rig() -> (Rig, CityBinding) {
@@ -43,7 +48,13 @@ fn city_rig() -> (Rig, CityBinding) {
     let binding = CityBinding::street(store, edge);
     (
         Rig {
-            vm: StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding.clone())), std::rc::Rc::new(NoAreas)),
+            vm: StreetVm::new(
+                ports,
+                cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+                street,
+                Some(std::rc::Rc::new(binding.clone())),
+                std::rc::Rc::new(NoAreas),
+            ),
             said,
             time,
             storage,
@@ -68,7 +79,7 @@ fn last_said(r: &Rig) -> String {
 
 #[test]
 fn two_named_scenarios_are_made_and_switching_between_them_and_the_baseline_loses_nothing() {
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
     let (r, binding) = city_rig();
     assert!(r.vm.scenarios_offered());
     assert_eq!(r.vm.scenario_state().active_now(), None, "the page opens on the baseline");
@@ -98,7 +109,7 @@ fn two_named_scenarios_are_made_and_switching_between_them_and_the_baseline_lose
 
 #[test]
 fn an_edit_in_a_scenario_changes_only_it_and_can_be_undone_and_redone() {
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
     let (r, binding) = city_rig();
     let uid = first(&r.vm);
     assert!(r.vm.apply(|e| e.nudge_width(uid, -100)), "an edit of the baseline");
@@ -119,7 +130,7 @@ fn an_edit_in_a_scenario_changes_only_it_and_can_be_undone_and_redone() {
 
 #[test]
 fn right_after_a_switch_undo_has_nothing_to_undo_and_start_over_touches_only_the_design_shown() {
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
     let (r, binding) = city_rig();
     let uid = first(&r.vm);
     assert!(r.vm.apply(|e| e.nudge_width(uid, -100)), "an edit of the baseline");
@@ -134,7 +145,7 @@ fn right_after_a_switch_undo_has_nothing_to_undo_and_start_over_touches_only_the
     let (ports, _, _, _) = test_ports_with_time();
     let again = StreetVm::new(
         ports,
-        crate::shared::testing::i18n_for(Locale::En),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
         binding.street_editor(None).unwrap(),
         Some(std::rc::Rc::new(binding.clone())),
         std::rc::Rc::new(NoAreas),
@@ -190,7 +201,13 @@ fn sourced_rig(tag: &str) -> (Rig, CityBinding, u32) {
     assert!(store.keep_network(&Network { ways: vec![way], ..Network::default() }));
     let binding = CityBinding::street(store, edge);
     let editor = Editor::from_street(&street, &street, 0);
-    let vm = StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), editor, Some(std::rc::Rc::new(binding.clone())), std::rc::Rc::new(NoAreas));
+    let vm = StreetVm::new(
+        ports,
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+        editor,
+        Some(std::rc::Rc::new(binding.clone())),
+        std::rc::Rc::new(NoAreas),
+    );
     let uid = street.segments[0].uid;
     (Rig { vm, said, time, storage }, binding, uid)
 }
@@ -223,7 +240,8 @@ fn a_piece_of_another_stretch_shows_that_stretch_s_source() {
     street = crate::street::model::zoned(street, &[0, 50_000], 100_000);
     street.zones[1].segments = Some(own);
     let editor = Editor::from_street(&street, &street, 0);
-    let vm = StreetVm::new(r.vm.ports.clone(), crate::shared::testing::i18n_for(Locale::En), editor, r.vm.home.clone(), std::rc::Rc::new(NoAreas));
+    let vm =
+        StreetVm::new(r.vm.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), editor, r.vm.home.clone(), std::rc::Rc::new(NoAreas));
     let way_of = |vm: &StreetVm| match vm.osm_source(uid) {
         Some(OsmSource::AsRead(read) | OsmSource::Edited { read, .. }) => read.ways[0].id,
         other => panic!("{other:?}"),
@@ -258,7 +276,7 @@ fn binding_edge(binding: &CityBinding) -> u32 {
 
 #[test]
 fn a_scenario_is_duplicated_renamed_and_deleted_once_the_delete_is_confirmed() {
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
     let (r, binding) = city_rig();
     assert!(!r.vm.duplicate_scenario("Copy") && !r.vm.rename_scenario("Copy") && !r.vm.delete_scenario(), "the baseline is none of these");
     assert!(r.vm.create_scenario("Wider bike lane"));
@@ -285,7 +303,7 @@ fn a_scenario_is_duplicated_renamed_and_deleted_once_the_delete_is_confirmed() {
 
 #[test]
 fn each_refusal_is_announced_and_kept_for_the_name_field_in_the_language_of_the_page() {
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
     let (r, _) = city_rig();
     assert!(r.vm.create_scenario("Wider bike lane"));
     r.said.take();
@@ -311,9 +329,9 @@ fn each_refusal_is_announced_and_kept_for_the_name_field_in_the_language_of_the_
 
 #[test]
 fn a_sync_reloads_the_scenario_shown_and_falls_back_to_the_baseline_when_it_is_gone() {
-    use crate::shared::scenarios::Action;
-    use crate::shared::scenarios::ScenarioHost;
     use crate::sync::hub;
+    use cityloom_util_design::scenarios::ScenarioHost;
+    use cityloom_util_design_model::scenario_terms::Action;
     hub::reset();
     let (r, binding) = city_rig();
     r.vm.watch_sync();
@@ -345,8 +363,8 @@ fn a_sync_reloads_the_scenario_shown_and_falls_back_to_the_baseline_when_it_is_g
 
 #[test]
 fn an_edit_of_a_scenario_deleted_elsewhere_shows_the_baseline_says_so_and_leaves_the_storage_warning_for_real_failures() {
-    use crate::shared::scenarios::Action;
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
+    use cityloom_util_design_model::scenario_terms::Action;
     let (r, binding) = city_rig();
     let baseline = width(&r);
     assert!(r.vm.create_scenario("Wider bike lane"));
@@ -373,8 +391,8 @@ const GONE_EDIT: &str = "That scenario is no longer here: it was deleted elsewhe
 
 #[test]
 fn an_action_whose_flush_finds_the_scenario_gone_stops_there_with_the_baseline_shown() {
-    use crate::shared::scenarios::Action;
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
+    use cityloom_util_design_model::scenario_terms::Action;
     let actions: [(&str, fn(&StreetVm) -> bool); 5] = [
         ("switch", |vm| vm.switch_scenario(None)),
         ("create", |vm| vm.create_scenario("Parking kept")),
@@ -403,8 +421,8 @@ fn an_action_whose_flush_finds_the_scenario_gone_stops_there_with_the_baseline_s
 
 #[test]
 fn a_scenario_deleted_elsewhere_while_only_a_piece_was_chosen_in_it_says_no_change_was_lost() {
-    use crate::shared::scenarios::Action;
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
+    use cityloom_util_design_model::scenario_terms::Action;
     let (r, binding) = city_rig();
     assert!(r.vm.create_scenario("Wider bike lane"));
     let id = r.vm.scenario_state().active_now().unwrap();
@@ -420,8 +438,8 @@ fn a_scenario_deleted_elsewhere_while_only_a_piece_was_chosen_in_it_says_no_chan
 
 #[test]
 fn the_baseline_shown_for_a_scenario_deleted_elsewhere_keeps_the_piece_chosen() {
-    use crate::shared::scenarios::Action;
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
+    use cityloom_util_design_model::scenario_terms::Action;
     let (r, binding) = city_rig();
     assert!(r.vm.create_scenario("Wider bike lane"));
     let id = r.vm.scenario_state().active_now().unwrap();
@@ -437,9 +455,9 @@ fn the_baseline_shown_for_a_scenario_deleted_elsewhere_keeps_the_piece_chosen() 
 
 #[test]
 fn shown_read_only_the_scenarios_can_be_looked_at_and_no_action_on_them_is_taken() {
-    use crate::shared::ports::{Storage, test_ports};
-    use crate::shared::scenarios::ScenarioHost;
-    use crate::shared::scoped::ScopedStorage;
+    use cityloom_util_design::scenarios::ScenarioHost;
+    use cityloom_util_ports_model::ports::{Storage, test_ports};
+    use cityloom_util_ports_model::scoped::ScopedStorage;
     let (ports, said, root) = test_ports();
     // a scenario made on a page that could edit, then the project opened read-only
     let writable: Rc<dyn Storage> = Rc::new(ScopedStorage::new(root.clone(), "p1"));
@@ -451,7 +469,7 @@ fn shown_read_only_the_scenarios_can_be_looked_at_and_no_action_on_them_is_taken
     let binding = CityBinding::street(store, edge);
     let vm = StreetVm::new(
         Ports { storage, ..ports },
-        crate::shared::testing::i18n_for(Locale::En),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
         street,
         Some(std::rc::Rc::new(binding.clone())),
         std::rc::Rc::new(NoAreas),
@@ -645,7 +663,7 @@ fn the_summary_is_for_the_edit_made_here_and_a_sync_reload_clears_it() {
 #[test]
 fn a_street_inside_an_area_is_summarized_against_the_area_s_rule_too() {
     use crate::restriction::model::Rule;
-    use crate::shared::catalogue::kind_index;
+    use cityloom_util_text_model::catalogue::kind_index;
     let r = bendville_rig(&[("Car zone", Rule::CarFree, 0.0)]);
     assert!(r.vm.apply(|e| e.make_pedestrian(kind_index("sidewalk").unwrap())));
     r.time.advance(600);
@@ -657,7 +675,7 @@ fn a_street_inside_an_area_is_summarized_against_the_area_s_rule_too() {
 
 #[test]
 fn a_sandbox_keeps_nothing_in_storage() {
-    use crate::shared::ports::Storage;
+    use cityloom_util_ports_model::ports::Storage;
     let r = rig(0);
     let uid = first(&r.vm);
     r.vm.edit(|e| e.nudge_width(uid, 100));
@@ -696,7 +714,13 @@ fn a_city_that_cannot_be_written_is_said_once_and_the_page_goes_on() {
     r.time.advance(300);
     r.vm.edit(|e| e.nudge_width(uid, 100));
     r.time.advance(300);
-    assert_eq!(r.said.take(), vec![crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En).tr_now("not-kept", &crate::shared::i18n::Args::new())]);
+    assert_eq!(
+        r.said.take(),
+        vec![
+            cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En)
+                .tr_now("not-kept", &cityloom_util_text_model::i18n::Args::new())
+        ]
+    );
     assert_eq!(r.vm.view_now().revisions.len(), 2);
 }
 
@@ -715,12 +739,15 @@ fn a_city_that_cannot_be_written_is_said_in_the_language_of_the_page() {
 
 #[test]
 fn a_scenario_the_browser_cannot_keep_is_said_and_not_made() {
-    use crate::shared::scenarios::ScenarioHost;
+    use cityloom_util_design::scenarios::ScenarioHost;
     let (r, _) = city_rig();
     r.storage.blocked(true);
     r.said.take();
     assert!(!r.vm.create_scenario("Wider bike lane"));
-    assert_eq!(r.said.take(), vec![crate::shared::testing::i18n_for(Locale::En).tr_now("not-kept", &crate::shared::i18n::Args::new())]);
+    assert_eq!(
+        r.said.take(),
+        vec![cityloom_util_text_model::word_testing::i18n_for(Locale::En).tr_now("not-kept", &cityloom_util_text_model::i18n::Args::new())]
+    );
     assert!(r.vm.scenario_state().items().is_empty(), "no scenario is listed");
     assert_eq!(r.vm.scenario_state().active_now(), None, "the baseline is still shown");
 }
@@ -736,7 +763,12 @@ fn bendville_rig(areas: &[(&str, Rule, f64)]) -> Rig {
     let street = store.open().street_editor(1, 0).unwrap();
     let binding = CityBinding::street(store, 1);
     let areas = Rc::new(HeldAreas::holding(&ports, &binding.store, 1));
-    Rig { vm: StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding)), areas), said, time, storage }
+    Rig {
+        vm: StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding)), areas),
+        said,
+        time,
+        storage,
+    }
 }
 
 #[test]
@@ -745,10 +777,10 @@ fn a_street_inside_an_area_is_checked_against_its_rule_and_follows_the_edits() {
     let checks = r.vm.area_checks();
     assert_eq!(checks.len(), 1, "only the area that holds the street's midpoint");
     assert!(!checks[0].ok);
-    assert_eq!(crate::shared::testing::en(&checks[0].label), "Area rule: Car zone");
+    assert_eq!(cityloom_util_text_model::word_testing::en(&checks[0].label), "Area rule: Car zone");
     let uid = first(&r.vm);
     assert!(r.vm.apply(|e| e.remove(uid)));
-    assert_eq!(crate::shared::testing::en(&r.vm.area_checks()[0].detail[1]), "It has a driving lane.");
+    assert_eq!(cityloom_util_text_model::word_testing::en(&r.vm.area_checks()[0].detail[1]), "It has a driving lane.");
 }
 
 #[test]
@@ -769,7 +801,11 @@ fn a_city_with_a_network_but_a_layout_that_lies_nowhere_has_no_area_check_even_u
     let street = store.open().street_editor(edge, 0).unwrap();
     let binding = CityBinding::street(store, edge);
     let areas = Rc::new(HeldAreas::holding(&ports, &binding.store, edge));
-    assert!(StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding)), areas).area_checks().is_empty());
+    assert!(
+        StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding)), areas)
+            .area_checks()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -779,7 +815,7 @@ fn only_selecting_a_piece_of_a_place_never_edited_marks_nothing_for_the_sync() {
     r.vm.select(Some(uid));
     r.vm.flush();
     r.time.advance(1_000);
-    assert_eq!(crate::shared::ports::Storage::recall(&*r.storage, crate::sync::model::SYNC_KEY), None, "looking is not editing");
+    assert_eq!(cityloom_util_ports_model::ports::Storage::recall(&*r.storage, crate::sync::model::SYNC_KEY), None, "looking is not editing");
 }
 
 const LENGTH: i32 = 40_000;
@@ -793,7 +829,7 @@ fn zoned_rig(street: Street, starts: &[i32]) -> Rig {
     let street = zoned(street, starts, LENGTH);
     let (ports, said, storage, time) = test_ports_with_time();
     let editor = Editor::from_street(&street, &street, 0).with_frame(frame());
-    Rig { vm: StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), editor, None, std::rc::Rc::new(NoAreas)), said, time, storage }
+    Rig { vm: StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), editor, None, std::rc::Rc::new(NoAreas)), said, time, storage }
 }
 
 fn sample_rig(starts: &[i32]) -> Rig {
@@ -807,7 +843,13 @@ fn a_refused_split_says_why_in_the_page_language_and_changes_nothing() {
     let edge = store.open().view(0).edges[0].uid;
     let street = store.open().street_editor(edge, 0).unwrap().with_frame(None);
     let binding = CityBinding::street(store, edge);
-    let vm = StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding.clone())), std::rc::Rc::new(NoAreas));
+    let vm = StreetVm::new(
+        ports,
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+        street,
+        Some(std::rc::Rc::new(binding.clone())),
+        std::rc::Rc::new(NoAreas),
+    );
     assert!(!vm.split_zone(None));
     assert_eq!(said.take(), ["Both ends of this street are cut by the edge of the map, so it can only be changed along its whole length."]);
     assert!(vm.view_now().revisions.is_empty());
@@ -816,7 +858,7 @@ fn a_refused_split_says_why_in_the_page_language_and_changes_nothing() {
     assert_eq!(said.take(), ["Les deux extrémités de cette rue sont coupées par le bord de la carte\u{a0}: on ne peut la modifier que sur toute sa longueur."]);
     time.advance(1_000);
     assert_eq!(binding.store.open().view(0).edited, 0, "nothing was kept");
-    assert_eq!(crate::shared::ports::Storage::recall(&*storage, crate::sync::model::SYNC_KEY), None);
+    assert_eq!(cityloom_util_ports_model::ports::Storage::recall(&*storage, crate::sync::model::SYNC_KEY), None);
     // a stretch too short carries the minimum in the page's units
     let r = sample_rig(&[]);
     assert!(!r.vm.split_zone(Some(2_000)));

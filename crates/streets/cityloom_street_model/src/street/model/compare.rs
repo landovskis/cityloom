@@ -6,8 +6,8 @@
 
 use super::matching::rising;
 use super::{Segment, Street};
-use crate::shared::catalogue::{DIRECTIONS, DirectionRule, KINDS};
-use crate::shared::said::{Arg, Said};
+use cityloom_util_text_model::catalogue::{DIRECTIONS, DirectionRule, KINDS};
+use cityloom_util_text_model::said::{Arg, Said};
 use std::collections::BTreeSet;
 
 /// How many driving lanes (the pieces that must run one way) of the base section run in one direction, in each of two
@@ -30,7 +30,7 @@ impl LaneCount {
     }
 }
 
-/// The message that names a direction of travel, as `shared::catalogue::direction_key` builds it.
+/// The message that names a direction of travel, as `cityloom_util_text_model::catalogue::direction_key` builds it.
 fn direction_message(direction: usize) -> &'static str {
     match DIRECTIONS[direction].id {
         "away" => "direction-away",
@@ -271,10 +271,10 @@ pub fn others(a: &Street, b: &Street) -> Vec<Other> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::{Side, kind_index};
-    use crate::shared::testing::en;
     use crate::street::model::{Green, GreenKind, Speed, Stop, StopKind, StreetExt, TreeSize, Zone};
     use crate::street::model::{Instance, Use};
+    use cityloom_util_text_model::catalogue::{Side, kind_index};
+    use cityloom_util_text_model::word_testing::en;
 
     fn sample() -> Street {
         Street::sample(0, Side::Right)
@@ -669,7 +669,7 @@ mod tests {
         let mut b = renumbered(&a);
         let sidewalk = b.segments.iter_mut().find(|p| p.kind == kind("sidewalk")).unwrap();
         let curb = sidewalk.curb.expect("a sidewalk has a curb");
-        sidewalk.curb = Some((curb + 1) % crate::shared::catalogue::CURBS.len());
+        sidewalk.curb = Some((curb + 1) % cityloom_util_text_model::catalogue::CURBS.len());
         assert_eq!(others(&a, &b), vec![Other::PieceDetails]);
     }
 

@@ -5,8 +5,8 @@
 //! The taper fills the whole run. In the 2.5D that is whatever the transition's true length (schematic; the label gives
 //! the length); in the eye-level view the run is as long as the transition.
 
-use crate::shared::catalogue::is_roadway;
 use crate::street::model::{Change, SegView};
+use cityloom_util_text_model::catalogue::is_roadway;
 
 use super::projection::Reach;
 
@@ -106,8 +106,8 @@ impl Draw {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::kind_index;
     use crate::street::model::Taper;
+    use cityloom_util_text_model::catalogue::kind_index;
 
     fn change(id: &str, before: Option<(i32, i32)>, after: Option<(i32, i32)>) -> Change {
         Change { kind: kind_index(id).unwrap(), before, after }

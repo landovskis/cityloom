@@ -5,7 +5,7 @@ use std::fmt::Write;
 
 use cityloom_report::{Figure, Item, Rgb};
 
-use crate::shared::flat::text_width;
+use cityloom_util_draw_model::flat::text_width;
 
 /// `figure`'s shapes, without its words, as an `<svg>` element that a screen reader reads as the one image `label`.
 pub fn svg(figure: &Figure, label: &str) -> String {

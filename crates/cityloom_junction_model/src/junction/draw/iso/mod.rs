@@ -1,4 +1,4 @@
-//! The junction in 2.5D, from the model's view, as a diagram (`shared::diagram`): `build.rs` makes its shapes, `scene.rs`
+//! The junction in 2.5D, from the model's view, as a diagram (`cityloom_util_draw_model::diagram`): `build.rs` makes its shapes, `scene.rs`
 //! gathers them into layers, and the shared renderer writes them through the oblique frame (`IsoFrame`, a `Projection`).
 //! A plan point is rotated by a fixed angle, its depth squashed, and its height lifted up the screen; there is one
 //! viewpoint, so what stands is painted far to near with no depth buffer.
@@ -18,13 +18,13 @@ use crate::junction::draw::text::arms_text;
 use crate::junction::model::Target;
 use crate::junction::model::geometry::{sample_arc, sample_quad};
 use crate::junction::model::read_model::JView;
-use crate::shared::catalogue::{KINDS, MATERIALS};
-use crate::shared::diagram::render::render;
-use crate::shared::diagram::{Projection, Pt};
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::iso::ground::{patterns, patterns_laid};
-use crate::shared::iso::shading::shade_filters;
-use crate::shared::units::Units;
+use cityloom_util_draw_model::diagram::render::render;
+use cityloom_util_draw_model::diagram::{Projection, Pt};
+use cityloom_util_draw_model::iso::ground::{patterns, patterns_laid};
+use cityloom_util_draw_model::iso::shading::shade_filters;
+use cityloom_util_text_model::catalogue::{KINDS, MATERIALS};
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::units::Units;
 
 type P = (f64, f64);
 
@@ -151,7 +151,7 @@ impl Projection for IsoFrame {
 
 /// The diagram and frame of a drawing `width` wide in a window `window_height` high, for a flat figure
 /// (`junction::draw::figure`).
-pub(crate) fn build_diagram(v: &JView, i18n: &I18n, width: f64, window_height: f64, units: Units) -> (IsoFrame, crate::shared::diagram::Diagram) {
+pub(crate) fn build_diagram(v: &JView, i18n: &I18n, width: f64, window_height: f64, units: Units) -> (IsoFrame, cityloom_util_draw_model::diagram::Diagram) {
     build::build(v, i18n, Frame::fit(width, window_height), units)
 }
 
@@ -324,14 +324,14 @@ pub fn selected_by(role: &str, uid: u32, lane: usize) -> Target {
 mod tests {
     use super::scene::{NAME_CHAR_PX, Scene, lift_to};
     use super::*;
-    use crate::shared::diagram::render::path_d;
-    use crate::shared::iso::format::f1;
+    use cityloom_util_draw_model::diagram::render::path_d;
+    use cityloom_util_draw_model::iso::format::f1;
     use serde_json::json;
 
     use crate::junction::model::*;
 
     fn render(v: &JView) -> IsoSvg {
-        iso_svg(v, &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), 1000.0, 1000.0, Units::Metres)
+        iso_svg(v, &cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En), 1000.0, 1000.0, Units::Metres)
     }
 
     fn svg(j: &Junction) -> IsoSvg {
@@ -340,7 +340,7 @@ mod tests {
 
     #[test]
     fn a_junction_drawn_in_a_frame_is_drawn_to_that_frame_and_the_window_formula_gives_the_frame_it_gave_before() {
-        let (j, en) = (Junction::new(0), crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En));
+        let (j, en) = (Junction::new(0), cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En));
         let short = Frame::in_room(1000.0, 250.0, 800.0);
         let s = iso_svg_framed(&j.view(), &en, short, Units::Metres);
         assert_eq!((s.frame.width, s.frame.height), (1000.0, 250.0));
@@ -402,7 +402,10 @@ mod tests {
     #[test]
     fn the_2_5d_picture_names_the_turbo_layout_and_size() {
         let j = turbo(0);
-        let (en, fr) = (crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa));
+        let (en, fr) = (
+            cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+            cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::FrCa),
+        );
         assert_eq!(iso_label(&j.view(), &en), "2.5D view of the junction. 4 streets. Basic turbo roundabout, mini size.");
         assert_eq!(iso_label(&j.view(), &fr), "Vue en 2,5D de la jonction. 4 rues. Giratoire turbo de base, taille mini.");
     }
@@ -481,9 +484,14 @@ mod tests {
 
     #[test]
     fn the_picture_is_a_diagram_of_layers_bottom_to_top_with_what_stands_far_to_near() {
-        use crate::shared::diagram::{LayerKind, Shape};
+        use cityloom_util_draw_model::diagram::{LayerKind, Shape};
         let v = Junction::new(0).view();
-        let (_, d) = build::build(&v, &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), Frame::fit(1000.0, 800.0), Units::Metres);
+        let (_, d) = build::build(
+            &v,
+            &cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+            Frame::fit(1000.0, 800.0),
+            Units::Metres,
+        );
         assert_eq!(d.ground.kind, LayerKind::Ground);
         assert_eq!(d.sections.len(), 1);
         let kinds: Vec<LayerKind> = d.sections[0].layers.iter().map(|l| l.kind).collect();
@@ -509,7 +517,7 @@ mod tests {
     /// The scene as the markup of its diagram.
     fn finished(d: Scene) -> String {
         let f = d.f;
-        crate::shared::diagram::render::render(&d.into_diagram(String::new()), &f)
+        cityloom_util_draw_model::diagram::render::render(&d.into_diagram(String::new()), &f)
     }
 
     /// The path data of a polygon `h` above the ground in a frame, as the picture writes it.
@@ -821,7 +829,7 @@ mod tests {
         assert_eq!(count(&m, "filter=\"url(#iso-shade-side)\""), count(&m, "class=\"iso-side "));
         assert_eq!(count(&m, "filter=\"url(#iso-shade-ramp)\""), count(&m, "class=\"iso-ramp "));
         assert!(count(&m, "class=\"iso-side ") > 0 && count(&m, "class=\"iso-ramp ") > 0);
-        let css = crate::shared::contrast::editor_css();
+        let css = cityloom_util_draw_model::contrast::editor_css();
         assert!(!css.contains("brightness(0.9)") && !css.contains("brightness(0.78)"));
     }
 
@@ -851,7 +859,7 @@ mod tests {
             let got = names(&s.markup);
             assert_eq!(got.len(), v.arms.len(), "sample {sample}");
             for a in &v.arms {
-                let name = crate::shared::testing::en(&a.street);
+                let name = cityloom_util_text_model::word_testing::en(&a.street);
                 assert!(got.iter().any(|g| g.3 == name), "sample {sample}: {name}");
             }
             let first_name = s.markup.find("class=\"iso-name").unwrap();
@@ -869,7 +877,7 @@ mod tests {
         let far = |p: (f64, f64)| ((p.0 - centre.0).powi(2) + (p.1 - centre.1).powi(2)).sqrt();
         let got = names(&s.markup);
         for a in &v.arms {
-            let name = crate::shared::testing::en(&a.street);
+            let name = cityloom_util_text_model::word_testing::en(&a.street);
             let (x, y, _, _) = got.iter().find(|g| g.3 == name).unwrap();
             assert!(far((*x, *y)) > far(s.frame.at(a.end, 0.0)), "{name}");
         }
@@ -879,7 +887,7 @@ mod tests {
     fn a_name_is_drawn_whole_inside_the_drawing_on_a_wide_and_a_narrow_screen() {
         for (width, sample) in [(1000.0, 0), (1000.0, 1), (1000.0, 2), (1000.0, 3), (360.0, 0), (360.0, 3)] {
             let v = Junction::new(sample).view();
-            let s = iso_svg(&v, &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), width, 800.0, Units::Metres);
+            let s = iso_svg(&v, &cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En), width, 800.0, Units::Metres);
             for (x, y, anchor, text) in names(&s.markup) {
                 let w = text.chars().count() as f64 * NAME_CHAR_PX;
                 let (lo, hi) = match anchor.as_str() {
@@ -1017,7 +1025,9 @@ mod tests {
     fn on_a_narrow_drawing_the_places_to_press_that_are_thinner_than_a_finger_say_how_much_to_grow() {
         let growing = |width: f64| {
             let j = Junction::new(0);
-            let m = iso_svg(&j.view(), &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), width, 800.0, Units::Metres).markup;
+            let m =
+                iso_svg(&j.view(), &cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En), width, 800.0, Units::Metres)
+                    .markup;
             let tags: Vec<&str> = m.split("<path class=\"lane-hit\"").skip(1).map(|t| &t[..t.find('>').unwrap()]).collect();
             (tags.len(), tags.iter().filter(|t| t.contains("stroke-width=")).count())
         };
@@ -1175,7 +1185,7 @@ mod tests {
 
     #[test]
     fn every_kind_of_piece_has_a_height() {
-        for k in crate::shared::catalogue::KINDS.iter() {
+        for k in cityloom_util_text_model::catalogue::KINDS.iter() {
             let h = height_of(k.id);
             assert!((0.0..=TALLEST_MM).contains(&h), "{}", k.id);
         }
@@ -1186,7 +1196,14 @@ mod tests {
     }
 
     fn pair(a: &Junction, b: &Junction, width: f64) -> (IsoSvg, IsoSvg) {
-        iso_pair(&a.view(), &b.view(), &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), width, 1000.0, Units::Metres)
+        iso_pair(
+            &a.view(),
+            &b.view(),
+            &cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+            width,
+            1000.0,
+            Units::Metres,
+        )
     }
 
     #[test]

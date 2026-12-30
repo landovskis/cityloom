@@ -4,8 +4,8 @@ use std::rc::Rc;
 
 use crate::project::model::Document;
 use crate::project::{context, copies};
-use crate::shared::ports::{PhotoStore, Storage};
 use crate::shell::ports::{Forked, OpenProject, Overtaken, Unforked};
+use cityloom_util_ports_model::ports::{PhotoStore, Storage};
 
 pub struct ShellProjects(Rc<dyn Storage>, Document);
 

@@ -5,16 +5,16 @@ use std::rc::Rc;
 
 use serde_json::{Value, json};
 
-use crate::shared::i18n::{Args, Locale};
-use crate::shared::ports::{MemoryStorage, WorkPut, WorkStatus};
 use crate::sync::model::{self, Id, Kind};
 use crate::sync::testing::{Row, ServerSim, T0};
 use crate::sync::vm::Status;
 use crate::sync::{RESOURCES, text};
+use cityloom_util_ports_model::ports::{MemoryStorage, WorkPut, WorkStatus};
+use cityloom_util_text_model::i18n::{Args, Locale};
 
 #[test]
 fn the_ftl_files_have_the_same_messages_and_variables() {
-    assert_eq!(crate::shared::testing::parity_problems(RESOURCES.en, RESOURCES.fr), Vec::<String>::new());
+    assert_eq!(cityloom_util_text_model::word_testing::parity_problems(RESOURCES.en, RESOURCES.fr), Vec::<String>::new());
 }
 
 #[test]
@@ -22,7 +22,7 @@ fn the_server_stand_in_decides_as_the_shared_truth_table_says() {
     // The file the server's own unit test reads (src/store/work.rs): the stand-in cannot drift from the rule.
     let cases: Vec<Value> = serde_json::from_str(include_str!("../../tests/data/accept_rules.json")).unwrap();
     assert!(cases.len() >= 7, "the table is not empty");
-    let secs = |v: &Value| model::stamp(T0 + v.as_i64().unwrap() as u64 * 1000);
+    let secs = |v: &Value| cityloom_util_text_model::time::stamp(T0 + v.as_i64().unwrap() as u64 * 1000);
     for case in cases {
         let name = case["name"].as_str().unwrap();
         let server = ServerSim::new();
@@ -52,12 +52,12 @@ fn the_server_stand_in_decides_as_the_shared_truth_table_says() {
 
 #[test]
 fn the_status_and_the_announcements_are_said_in_both_languages() {
-    let en = crate::shared::testing::i18n_for(Locale::En);
-    let fr = crate::shared::testing::i18n_for(Locale::FrCa);
+    let en = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
+    let fr = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
     assert_eq!(text::status_text(&en, Status::Off), None);
     assert_eq!(text::status_text(&en, Status::Synced).as_deref(), Some("Synced"));
     assert_eq!(text::status_text(&fr, Status::NotSynced).as_deref(), Some("Pas encore synchronisé"));
-    let merged = |i: &crate::shared::i18n::I18n, sent, received| i.tr_now("sync-merged", &Args::new().num("sent", sent).num("received", received));
+    let merged = |i: &cityloom_util_text_model::i18n::I18n, sent, received| i.tr_now("sync-merged", &Args::new().num("sent", sent).num("received", received));
     assert_eq!(merged(&en, 1, 0), "Your work was merged with your account: 1 place sent, 0 places received.");
     assert_eq!(merged(&en, 3, 2), "Your work was merged with your account: 3 places sent, 2 places received.");
     assert_eq!(merged(&fr, 0, 1), "Votre travail a été fusionné avec votre compte\u{a0}: 0 lieu envoyé, 1 lieu reçu.");
@@ -66,7 +66,7 @@ fn the_status_and_the_announcements_are_said_in_both_languages() {
 
 #[test]
 fn the_numbers_and_units_of_the_french_messages_do_not_break_across_lines() {
-    let fr = crate::shared::testing::i18n_for(Locale::FrCa);
+    let fr = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
     assert_eq!(
         fr.tr_now("sync-too-large-bytes", &Args::new()),
         "Le serveur conserve au plus 16\u{a0}Mo de travail par compte; le reste demeure sur cet appareil seulement."
@@ -78,7 +78,7 @@ fn the_numbers_and_units_of_the_french_messages_do_not_break_across_lines() {
 #[test]
 fn a_mark_through_a_project_scoped_storage_carries_the_project_in_its_key() {
     let inner = Rc::new(MemoryStorage::default());
-    let scoped = crate::shared::scoped::ScopedStorage::new(inner.clone(), "p1");
+    let scoped = cityloom_util_ports_model::scoped::ScopedStorage::new(inner.clone(), "p1");
     assert!(model::mark(&scoped, Kind::Street, "w1", false));
     let doc = model::open(&scoped).unwrap();
     assert!(doc.entry(&Id::new(Kind::Street, "p1:w1")).is_some());
@@ -94,10 +94,10 @@ fn a_mark_through_a_project_scoped_storage_carries_the_project_in_its_key() {
 #[test]
 fn a_mark_whose_wire_key_would_name_another_project_is_not_kept() {
     let inner = Rc::new(MemoryStorage::default());
-    let first = crate::shared::scoped::ScopedStorage::new(inner.clone(), "first");
+    let first = cityloom_util_ports_model::scoped::ScopedStorage::new(inner.clone(), "first");
     assert!(!model::mark(&first, Kind::Street, "p-abc:w1", false), "it would travel as project p-abc's w1");
     assert!(model::open(&first).unwrap().records.is_empty());
-    let other = crate::shared::scoped::ScopedStorage::new(inner.clone(), "p1");
+    let other = cityloom_util_ports_model::scoped::ScopedStorage::new(inner.clone(), "p1");
     assert!(model::mark(&other, Kind::Street, "p-abc:w1", false), "p1:p-abc:w1 comes back as p1's");
 }
 
@@ -105,7 +105,7 @@ fn a_mark_whose_wire_key_would_name_another_project_is_not_kept() {
 fn a_mark_whose_wire_key_the_server_would_refuse_is_not_kept() {
     // Review Focus 1: a record the server answers 400 for would stop every batch it is in.
     let inner = Rc::new(MemoryStorage::default());
-    let scoped = crate::shared::scoped::ScopedStorage::new(inner.clone(), "p-0123456789ab");
+    let scoped = cityloom_util_ports_model::scoped::ScopedStorage::new(inner.clone(), "p-0123456789ab");
     let long = format!("w{}", "1".repeat(189));
     assert!(!model::mark(&scoped, Kind::Street, &long, false), "p-0123456789ab:{long} is 205 characters");
     assert!(model::open(&scoped).unwrap().records.is_empty());
@@ -127,7 +127,7 @@ fn a_new_document_needs_no_catch_up() {
 #[test]
 fn a_removal_waits_only_for_a_server_and_can_be_taken_back_until_sent() {
     let id = Id::new(Kind::Photo, "p-1");
-    let entry = |pending, deleted, rev| model::Entry { edited_at: model::stamp(T0), pending, deleted, rev, blocked: false };
+    let entry = |pending, deleted, rev| model::Entry { edited_at: cityloom_util_text_model::time::stamp(T0), pending, deleted, rev, blocked: false };
     let mut doc = model::SyncDoc::new();
     doc.records.insert(id.name(), entry(true, true, 3));
     assert!(!doc.removal_waits(&id), "nothing is synced");

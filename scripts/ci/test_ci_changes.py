@@ -78,10 +78,10 @@ class ChangedCrates(unittest.TestCase):
 
     def test_a_model_crate_brings_the_slice_split_from_it(self) -> None:
         # the slice's crate holds the tests of the model's words and view-models
-        files = ["crates/streets/cityloom_street_model/src/street/i18n/en.ftl", "crates/cityloom_shared_model/src/lib.rs"]
+        files = ["crates/streets/cityloom_street_model/src/street/i18n/en.ftl", "crates/util/cityloom_util_design_model/src/lib.rs"]
         self.assertEqual(
             ci_changes.changed_crates(RULES, files),
-            ["cityloom_shared", "cityloom_shared_model", "streets/cityloom_street", "streets/cityloom_street_model"],
+            ["streets/cityloom_street", "streets/cityloom_street_model", "util/cityloom_util_design", "util/cityloom_util_design_model"],
         )
 
     def test_a_crate_whose_name_only_ends_in_model_brings_no_other(self) -> None:

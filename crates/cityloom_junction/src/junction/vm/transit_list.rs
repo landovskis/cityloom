@@ -62,10 +62,10 @@ mod tests {
     use super::*;
     use crate::junction::model::transit::Mode;
     use crate::junction::model::{Junction, junction_biked};
-    use crate::shared::i18n::Locale;
-    use crate::shared::ports::{RecordingAnnouncer, Storage, test_ports_with_time};
-    use crate::shared::said::{Arg, Said};
     use crate::street::model::StreetExt;
+    use cityloom_util_ports_model::ports::{RecordingAnnouncer, Storage, test_ports_with_time};
+    use cityloom_util_text_model::i18n::Locale;
+    use cityloom_util_text_model::said::{Arg, Said};
 
     /// The buses an hour of each street, by its number in the city.
     struct Arriving(BTreeMap<u32, f64>);
@@ -90,17 +90,17 @@ mod tests {
         assert!(sample.set_bus_lane(n, true));
         let mut state = sample.current().clone();
         for a in &mut state.arms {
-            a.section.get_or_insert_with(|| crate::street::model::Street::sample(0, crate::shared::catalogue::Side::Right));
+            a.section.get_or_insert_with(|| crate::street::model::Street::sample(0, cityloom_util_text_model::catalogue::Side::Right));
             a.edge = 100 + a.uid;
         }
         let name = Said::new("city-name").with("name", Arg::Text("Test".into()));
         let junction = Junction::from_city(name, &state, &state, 0).expect("draws");
         let (mut ports, said, _, _) = test_ports_with_time();
         if read_only {
-            let storage: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
+            let storage: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
             ports.storage = storage;
         }
-        (JunctionVm::new(ports, crate::shared::testing::i18n_for(Locale::En), junction, None), said, n)
+        (JunctionVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), junction, None), said, n)
     }
 
     fn give(vm: &JunctionVm, arm: u32, buses: f64) {

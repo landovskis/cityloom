@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::junction::model::geometry::gap;
 use crate::junction::model::{Arm, LEFT, Profile, RIGHT, THROUGH};
-use crate::shared::catalogue::StreetClass;
+use cityloom_util_text_model::catalogue::StreetClass;
 
 /// The most an arm may be off its template direction before the edit is refused (the least that is reported, by the
 /// `turbo-square` check, is `standards::model::Field::TurboSkew`). UNVERIFIED placeholder. `jn-refusal-turbo-skewed`
@@ -375,8 +375,8 @@ mod tests {
     use crate::street::model::StreetExt;
 
     use crate::junction::model::Junction;
-    use crate::shared::catalogue::{Side, kind_index};
     use crate::street::model::{Piece, Street};
+    use cityloom_util_text_model::catalogue::{Side, kind_index};
 
     #[test]
     fn a_ring_lane_is_always_one_the_ring_has() {

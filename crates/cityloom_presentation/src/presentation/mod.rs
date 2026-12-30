@@ -36,8 +36,8 @@ use leptos::prelude::*;
 use wasm_bindgen::prelude::*;
 
 use crate::city::store::CityStore;
-use crate::shared::i18n::{I18n, Resources};
-use crate::shared::ports::Ports;
+use cityloom_util_ports_model::ports::Ports;
+use cityloom_util_text_model::i18n::{I18n, Resources};
 
 /// What the presentation says, in both languages.
 pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };

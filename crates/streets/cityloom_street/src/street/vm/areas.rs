@@ -1,8 +1,8 @@
 //! What the street page asks of the areas its street lies in: how a design stands against each. A higher slice
 //! implements it (`restriction::on_street::HeldAreas`); `lib.rs`, the composition root, gives it to the view-models.
 
-use crate::shared::said::Said;
 use crate::street::model::Street;
+use cityloom_util_text_model::said::Said;
 
 /// How a street stands against one area it is inside: a row of the Checks tab.
 #[derive(Clone, Debug, PartialEq)]

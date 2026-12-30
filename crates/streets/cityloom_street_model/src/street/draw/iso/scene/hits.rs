@@ -2,10 +2,10 @@
 //! whole drawing, so that a press lands on the piece whatever stands over it and a far, narrow piece is no harder to
 //! hit than its stroke is wide.
 
-use crate::shared::catalogue::{KINDS, kind_key};
-use crate::shared::diagram::{Layer, LayerKind, Shape};
-use crate::shared::i18n::{Args, I18n};
 use crate::street::model::SegView;
+use cityloom_util_draw_model::diagram::{Layer, LayerKind, Shape};
+use cityloom_util_text_model::catalogue::{KINDS, kind_key};
+use cityloom_util_text_model::i18n::{Args, I18n};
 
 use crate::street::draw::iso::projection::Projection;
 use crate::street::draw::iso::scene::outline::silhouette;

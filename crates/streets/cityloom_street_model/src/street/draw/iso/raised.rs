@@ -1,11 +1,11 @@
 //! What stands above the roadway: the heights of the pieces and of their curbs, and the slabs and curb blocks drawn
 //! with their front and side faces.
 
-use crate::shared::catalogue::KINDS;
-use crate::shared::iso::ground::{fine_patterns, fine_patterns_laid};
-use crate::shared::iso::shading::shade_filters;
 use crate::street::model::SegView;
 use crate::street::model::pieces::{curb_edges, curb_width_mm};
+use cityloom_util_draw_model::iso::ground::{fine_patterns, fine_patterns_laid};
+use cityloom_util_draw_model::iso::shading::shade_filters;
+use cityloom_util_text_model::catalogue::KINDS;
 
 use super::order::Bx;
 use super::projection::{Projection, Reach};
@@ -160,11 +160,11 @@ mod tests {
     fn any() -> Projection {
         Projection::fit(1050.0, 12_000)
     }
-    use crate::shared::catalogue::{KINDS, kind_index};
-    use crate::shared::diagram::render::layer_markup;
     use crate::street::draw::iso::projection::{Projection, Reach, points, r};
     use crate::street::draw::iso::testing::{furnished, one_way_bikes};
     use crate::street::model::Editor;
+    use cityloom_util_draw_model::diagram::render::layer_markup;
+    use cityloom_util_text_model::catalogue::{KINDS, kind_index};
 
     #[test]
     fn the_map_raises_the_pieces_this_drawing_lays_flat() {
@@ -248,8 +248,8 @@ mod tests {
         // The match in curb_height_mm ends in a wildcard: a curb added to the catalogue must be added here too,
         // so that its height is a decision and not the wildcard's.
         let decided = [("granite", 150), ("concrete", 150), ("asphalt", 150), ("planted", 150), ("kassel", 180), ("bikefriendly", 60), ("island", 200)];
-        assert_eq!(decided.len(), crate::shared::catalogue::CURBS.len());
-        for c in &crate::shared::catalogue::CURBS {
+        assert_eq!(decided.len(), cityloom_util_text_model::catalogue::CURBS.len());
+        for c in &cityloom_util_text_model::catalogue::CURBS {
             let (_, h) = decided.iter().find(|(id, _)| *id == c.id).unwrap_or_else(|| panic!("{} has no decided height", c.id));
             assert_eq!(curb_height_mm(c.id), *h, "{}", c.id);
         }

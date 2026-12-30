@@ -3,12 +3,13 @@ use std::rc::Rc;
 use serde_json::json;
 
 use super::model::*;
-use super::photos::*;
+use super::photos::photo_id;
 use super::store::{DAMAGED_KEY, PRESENTATION_KEY, PresentationStore, RECORD};
-use crate::shared::i18n::Locale;
-use crate::shared::ports::{MemoryStorage, Photo, PhotoError, Storage, test_ports, test_ports_full};
-use crate::shared::scoped::ScopedStorage;
 use crate::sync::model::{Id, Kind, open};
+use cityloom_util_ports_model::photo_plan::{ATTEMPTS, MAX_PHOTO_BYTES, encode_plan, fits, scaled};
+use cityloom_util_ports_model::ports::{MemoryStorage, Photo, PhotoError, Storage, test_ports, test_ports_full};
+use cityloom_util_ports_model::scoped::ScopedStorage;
+use cityloom_util_text_model::i18n::Locale;
 
 fn with_places(places: &[&str]) -> Presentation {
     let mut p = Presentation::default();
@@ -126,14 +127,14 @@ fn serde_round_trips_and_keeps_unknown_fields_out_of_the_model() {
         ]
     });
     let p: Presentation = serde_json::from_value(doc.clone()).unwrap();
-    assert_eq!(p.language, crate::shared::i18n::Locale::FrCa);
+    assert_eq!(p.language, cityloom_util_text_model::i18n::Locale::FrCa);
     assert_eq!(p.steps[0].photos, ["p3f9a"]);
     let mut back = serde_json::to_value(&p).unwrap();
     // `version` belongs to the store's envelope, not the model.
     back.as_object_mut().unwrap().insert("version".into(), json!(1));
     assert_eq!(back, doc);
     let extra: Presentation = serde_json::from_value(json!({ "language": "en", "future": 1, "steps": [] })).unwrap();
-    assert_eq!(extra.language, crate::shared::i18n::Locale::En);
+    assert_eq!(extra.language, cityloom_util_text_model::i18n::Locale::En);
 }
 
 #[test]
@@ -396,7 +397,7 @@ fn a_damaged_document_that_cannot_be_copied_aside_is_not_written_over() {
 
 #[test]
 fn both_languages_have_the_same_messages() {
-    assert_eq!(crate::shared::testing::parity_problems(super::RESOURCES.en, super::RESOURCES.fr), Vec::<String>::new());
+    assert_eq!(cityloom_util_text_model::word_testing::parity_problems(super::RESOURCES.en, super::RESOURCES.fr), Vec::<String>::new());
 }
 
 // ---- the panel ------------------------------------------------------------------------------
@@ -434,7 +435,7 @@ fn attempts_are_08_then_06_then_1200_at_06() {
 fn photo_ids_are_p_and_12_hex() {
     assert_eq!(photo_id("0123456789abcdef0123456789abcdef").as_deref(), Some("p-0123456789ab"));
     assert_eq!(photo_id("0123456789a"), None);
-    let id = photo_id(&crate::shared::random::hex128()).unwrap();
+    let id = photo_id(&cityloom_util_browser::random::hex128()).unwrap();
     assert!(id.len() == 14 && id.starts_with("p-") && id[2..].bytes().all(|c| c.is_ascii_hexdigit()), "{id}");
 }
 

@@ -8,9 +8,9 @@
 
 use std::cell::Cell;
 
-use crate::shared::catalogue::StreetClass;
-use crate::shared::sources::Verification;
 use crate::standards::model::{Field, Standards, WidthRange};
+use cityloom_util_design_model::sources::Verification;
+use cityloom_util_text_model::catalogue::StreetClass;
 
 /// The widths a shipped profile sets for a kind of piece, with the record of the narrowest's check.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,7 +46,7 @@ pub struct Shipped {
     pub id: &'static str,
     /// The message that names it.
     pub name: &'static str,
-    /// The provinces (postal abbreviations, `shared::area::Metro::province`) where a new project starts on it.
+    /// The provinces (postal abbreviations, `cityloom_util_place_model::area::Metro::province`) where a new project starts on it.
     pub provinces: &'static [&'static str],
     pub widths: &'static [ShippedWidth],
     pub targets: &'static [ShippedTarget],
@@ -107,8 +107,8 @@ pub fn shipped(id: &str) -> Option<&'static Shipped> {
 #[cfg(any(test, feature = "testing"))]
 pub mod testing {
     use super::{Shipped, ShippedWidth};
-    use crate::shared::sources::checked_on;
     use crate::standards::model::WidthRange;
+    use cityloom_util_design_model::sources::checked_on;
 
     pub const QUEBEC_MTQ: &str = "qc-mtq";
 

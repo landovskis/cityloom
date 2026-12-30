@@ -3,12 +3,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::shared::catalogue::KINDS;
-use crate::shared::provenance::osm_url;
-use crate::shared::said::{Arg, Said};
 use crate::street::model::{Segment, Street, Variant};
 use cityloom_streetsmodel::SourceWay;
 use cityloom_streetsmodel::street::{PieceSource, ReadWay, Rewrite, deciding, rewrites};
+use cityloom_util_place_model::provenance::osm_url;
+use cityloom_util_text_model::catalogue::KINDS;
+use cityloom_util_text_model::said::{Arg, Said};
 
 /// Where a piece came from, as the section says it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -143,10 +143,10 @@ fn read_of(source: &PieceSource, ways: &[SourceWay]) -> Read {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::{REGIONS, Side, kind_index};
     use crate::street::model::{Editor, Speed, StreetExt, Variant, Zone};
     use cityloom_streetsmodel::street::{ReadLane, RoadSide};
     use cityloom_streetsmodel::{Direction, LaneKind, WayRef};
+    use cityloom_util_text_model::catalogue::{REGIONS, Side, kind_index};
 
     fn tags(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
         pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()

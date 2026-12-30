@@ -1,6 +1,6 @@
 //! The share links made on this device for one project, so their maker can copy them again and delete them:
 //! `cityloom-shares` (`{"version":1,"shares":[{token, created_at, expires_at}]}`, oldest first), one of a project's
-//! own keys (`shared::scoped::SCOPED_KEYS`, so `cityloom-shares@<project>`, blanked with the project). Takes a
+//! own keys (`cityloom_util_ports_model::scoped::SCOPED_KEYS`, so `cityloom-shares@<project>`, blanked with the project). Takes a
 //! project's storage. Never synced: the server keeps no token, so a link made on one device is listed on that one.
 
 use std::rc::Rc;
@@ -8,7 +8,7 @@ use std::rc::Rc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::shared::ports::Storage;
+use cityloom_util_ports_model::ports::Storage;
 
 pub const SHARES_KEY: &str = "cityloom-shares";
 pub const VERSION: u32 = 1;
@@ -55,7 +55,7 @@ impl ShareStore {
 
     /// The stamp before which an expired link is no longer worth keeping or asking about (`CLOCK_SKEW_MS`).
     fn stale_before(&self) -> String {
-        crate::sync::model::stamp(self.storage.now_ms().saturating_sub(CLOCK_SKEW_MS))
+        cityloom_util_text_model::time::stamp(self.storage.now_ms().saturating_sub(CLOCK_SKEW_MS))
     }
 
     /// The links worth asking the server about: all but those expired more than `CLOCK_SKEW_MS` ago.
@@ -85,7 +85,7 @@ impl ShareStore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::ports::MemoryStorage;
+    use cityloom_util_ports_model::ports::MemoryStorage;
 
     fn made(token: &str) -> Made {
         Made { token: token.into(), created_at: "2027-01-15T08:00:00.000Z".into(), expires_at: "2027-04-15T08:00:00.000Z".into(), presentation: false }

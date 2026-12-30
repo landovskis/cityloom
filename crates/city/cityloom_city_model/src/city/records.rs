@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 
 use crate::city::edits::{self, Document, Draft, EDITS_KEY, JUNCTIONS, STREETS};
 use crate::city::store::AREA_KEY;
-use crate::shared::area::Area;
 use crate::sync::source::{RecordSource, Shared};
+use cityloom_util_place_model::area::Area;
 
 fn edits_draft(scoped: &Shared) -> Option<Draft> {
     match edits::draft(scoped.recall(EDITS_KEY).as_deref()) {

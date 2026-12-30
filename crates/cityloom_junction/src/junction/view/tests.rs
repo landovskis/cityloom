@@ -13,12 +13,18 @@ use crate::junction::model::{at_lane, end_stop, end_use, junction_with_a_beyond,
 use crate::junction::view::{drawing, inspector, notes, notes_tray, page, turns};
 use crate::junction::vm::JunctionVm;
 use crate::junction::vm::transit_list::JunctionTransitSource;
-use crate::shared::testing::{button_tag, count, html};
-use crate::shared::units::Units;
 use crate::street::model::StreetExt;
+use cityloom_util_text_model::units::Units;
+use cityloom_util_text_model::word_testing::{button_tag, count};
+use cityloom_util_view::testing::html;
 
 fn shared(sample: usize) -> Rc<JunctionVm> {
-    JunctionVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), Junction::new(sample), None)
+    JunctionVm::new(
+        cityloom_util_browser::platform::browser_ports(),
+        cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+        Junction::new(sample),
+        None,
+    )
 }
 
 fn arm(shared: &JunctionVm, bearing: i32) -> u32 {
@@ -29,16 +35,16 @@ fn arm(shared: &JunctionVm, bearing: i32) -> u32 {
 
 #[test]
 fn the_junction_ftl_files_have_the_same_messages_and_variables() {
-    use crate::shared::testing::parity_problems;
+    use cityloom_util_text_model::word_testing::parity_problems;
     assert_eq!(parity_problems(crate::junction::RESOURCES.en, crate::junction::RESOURCES.fr), Vec::<String>::new());
 }
 
 #[test]
 fn the_checks_and_the_history_of_a_junction_speak_french_with_no_english_left() {
-    use crate::shared::i18n::Locale;
-    use crate::shared::said::say_now;
-    let fr = crate::shared::testing::i18n_for(Locale::FrCa);
-    let say = |s: &crate::shared::said::Said| say_now(&fr, Units::Metres, s);
+    use cityloom_util_text_model::i18n::Locale;
+    use cityloom_util_text_model::said::say_now;
+    let fr = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
+    let say = |s: &cityloom_util_text_model::said::Said| say_now(&fr, Units::Metres, s);
     // A junction that fails every check it can, with a history of each kind of edit.
     let mut j = Junction::new(3); // five ways: too many streets for a signal
     let (n, e) = (j.current().arms[0].uid, j.current().arms[1].uid);
@@ -89,8 +95,13 @@ fn the_checks_and_the_history_of_a_junction_speak_french_with_no_english_left() 
 
 #[test]
 fn the_turn_table_speaks_french() {
-    use crate::shared::i18n::Locale;
-    let s = JunctionVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(Locale::FrCa), Junction::new(0), None);
+    use cityloom_util_text_model::i18n::Locale;
+    let s = JunctionVm::new(
+        cityloom_util_browser::platform::browser_ports(),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa),
+        Junction::new(0),
+        None,
+    );
     let e = arm(&s, 90);
     s.edit(|j| j.set_rule(e, RULE_DEAD_END));
     let h = html(|| view! { <turns::Turns vm=s.clone()/> }.into_any());
@@ -429,12 +440,12 @@ fn the_keys_step_what_the_old_grips_dragged_and_the_inspector_follows() {
 
 #[test]
 fn a_selected_street_offers_a_control_for_each_junction_measure_of_the_atlas() {
-    use crate::shared::i18n::{Args, Locale};
+    use cityloom_util_text_model::i18n::{Args, Locale};
     let s = shared(0);
     let e = arm(&s, 90);
     s.edit(|j| j.select(Target::Arm(e)));
     let h = panel(&s);
-    let en = crate::shared::testing::i18n_for(Locale::En);
+    let en = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
     let coded: Vec<(&str, &str)> = APPROACHES
         .iter()
         .chain(&STOPS)
@@ -558,7 +569,7 @@ fn a_street_folds_its_transit_priority_and_position_and_says_on_each_what_is_set
 fn a_signal_fold_s_line_follows_a_switch_of_language() {
     use crate::junction::view::signal_folds::{SignalFold, set_line, warnings_line};
     use crate::junction::vm::watch::Watch;
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let owner = Owner::new();
     owner.set();
     let s = shared(0);
@@ -594,7 +605,7 @@ fn the_signal_plan_folds_each_option_and_says_what_is_set_and_its_warnings() {
     let folds: Vec<&str> = h.split("<details").skip(1).map(|d| &d[..d.find('>').unwrap()]).filter(|d| d.contains("jn-fold-")).collect();
     assert_eq!(folds.len(), on.len(), "{folds:?}");
     assert!(folds.iter().all(|d| !d.contains(" open")), "closed at first: {folds:?}");
-    let en = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En);
+    let en = cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En);
     let inside_of = |f: SignalFold| match f {
         SignalFold::Plans => "signal-plans",
         SignalFold::Calls => "signal-calls",
@@ -606,7 +617,7 @@ fn the_signal_plan_folds_each_option_and_says_what_is_set_and_its_warnings() {
     for f in on.iter() {
         let inside = inside_of(*f);
         let line = summary(&h, f.id());
-        assert!(line.contains(&en.tr_now(f.heading(), &crate::shared::i18n::Args::new())), "{line}");
+        assert!(line.contains(&en.tr_now(f.heading(), &cityloom_util_text_model::i18n::Args::new())), "{line}");
         assert!(line.contains(&set_line(*f, &v, &en)), "{line}");
         assert!(!line.contains("jn-fold-warn"), "no warning: {line}");
         // the section is inside its fold, as it was
@@ -632,7 +643,7 @@ fn the_signal_plan_folds_each_option_and_says_what_is_set_and_its_warnings() {
 #[test]
 fn the_signal_plan_s_folds_are_named_by_a_heading_in_their_summary() {
     use crate::junction::view::signal_folds::{SignalFold, set_line, shown};
-    let en = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En);
+    let en = cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En);
     // the heading that names each fold, and that its section is labelled by
     let heading_id = |f: SignalFold| match f {
         SignalFold::Plans => "i-h-plans",
@@ -646,8 +657,8 @@ fn the_signal_plan_s_folds_are_named_by_a_heading_in_their_summary() {
     plain.show_plan();
     // sample 0 has no bike lane and no transit: the bikes' fold is checked on the four-way whose streets have bike lanes,
     // and the priority's on the same with a bus lane on a street, since neither other junction draws it
-    let biked = biked_in(crate::shared::i18n::Locale::En);
-    let (transit, _) = transit_in(crate::shared::i18n::Locale::En);
+    let biked = biked_in(cityloom_util_text_model::i18n::Locale::En);
+    let (transit, _) = transit_in(cityloom_util_text_model::i18n::Locale::En);
     let mut checked = Vec::new();
     for s in [plain, biked, transit] {
         let h = panel(&s).replace('\u{a0}', " ");
@@ -655,7 +666,7 @@ fn the_signal_plan_s_folds_are_named_by_a_heading_in_their_summary() {
         for f in SignalFold::ALL.into_iter().filter(|f| shown(*f, &v)) {
             assert_eq!(f.heading_id(), heading_id(f), "{f:?}");
             let id = heading_id(f);
-            let name = en.tr_now(f.heading(), &crate::shared::i18n::Args::new());
+            let name = en.tr_now(f.heading(), &cityloom_util_text_model::i18n::Args::new());
             let rest = fold_of(&h, f.id());
             let tag = &rest[..rest.find('>').unwrap()];
             assert!(tag.starts_with(&format!(r#"id="{}""#, f.id())), "{tag}");
@@ -781,7 +792,12 @@ fn the_totals_count_every_call_and_mark_the_ones_not_served() {
     for &u in &uids {
         assert!(j.set_timing(u, TimingField::Green, 5));
     }
-    let s = JunctionVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), j, None);
+    let s = JunctionVm::new(
+        cityloom_util_browser::platform::browser_ports(),
+        cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+        j,
+        None,
+    );
     let e = arm(&s, 90);
     assert!(s.set_on_call(e, true));
     s.show_plan();
@@ -807,8 +823,8 @@ fn the_totals_count_every_call_and_mark_the_ones_not_served() {
 /// A signal whose streets are all walkways but the north one: one street of traffic, so the signal is suspended, with
 /// the north street's crossing kept on call.
 pub(crate) fn suspended_with_a_call() -> (Junction, State) {
-    use crate::shared::catalogue::{Side, StreetClass};
     use crate::street::model::Street;
+    use cityloom_util_text_model::catalogue::{Side, StreetClass};
     let walkway = Street::imported(StreetClass::Pedestrian, Side::Right, &[]);
     let mut state = Junction::new(0).current().clone();
     for a in &mut state.arms {
@@ -824,14 +840,14 @@ pub(crate) fn suspended_with_a_call() -> (Junction, State) {
 
 #[test]
 fn a_suspended_signal_says_which_crossings_stay_on_call_in_both_languages() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     for (locale, words) in [
         (Locale::En, "1 crossing stays on call for when the signal runs again."),
         (Locale::FrCa, "1 passage reste sur appel pour quand les feux fonctionneront de nouveau."),
     ] {
         let (j, _) = suspended_with_a_call();
         assert_eq!(j.view().calls_kept, 1);
-        let s = JunctionVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(locale), j, None);
+        let s = JunctionVm::new(cityloom_util_browser::platform::browser_ports(), cityloom_util_text_model::word_testing::i18n_for(locale), j, None);
         let h = panel(&s);
         assert!(h.contains(r#"id="calls-kept""#) && h.contains(words), "{h}");
     }
@@ -842,7 +858,7 @@ fn a_suspended_signal_says_which_crossings_stay_on_call_in_both_languages() {
 
 #[test]
 fn a_junction_that_opened_without_its_calls_says_so_until_it_is_edited_in_both_languages() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     for (locale, words) in [
         (Locale::En, "1 crossing was taken off call as the junction opened: it is not run by a signal."),
         (Locale::FrCa, "1 passage n’est plus sur appel depuis l’ouverture de l’intersection\u{a0}: elle n’est pas réglée par des feux."),
@@ -851,7 +867,7 @@ fn a_junction_that_opened_without_its_calls_says_so_until_it_is_edited_in_both_l
         kept.control = PRIORITY;
         kept.arms[0].calls = Some(12);
         let j = Junction::from_city(crate::street::model::named_said("J"), &kept, &kept, 0).unwrap();
-        let s = JunctionVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(locale), j, None);
+        let s = JunctionVm::new(cityloom_util_browser::platform::browser_ports(), cityloom_util_text_model::word_testing::i18n_for(locale), j, None);
         let h = panel(&s);
         assert!(h.contains(r#"id="calls-dropped""#) && h.contains(words), "{h}");
         let uid = arm(&s, 90);
@@ -864,7 +880,7 @@ fn a_junction_that_opened_without_its_calls_says_so_until_it_is_edited_in_both_l
 #[test]
 fn a_plan_cut_to_the_phases_an_edit_can_make_says_so_on_the_plan_in_both_languages() {
     use crate::junction::model::signal::{self, SignalPlan};
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     for (locale, words) in [
         (Locale::En, "2 phases beyond the 10 a plan can hold were left out as the junction opened."),
         (Locale::FrCa, "2 phases au-delà des 10 qu’un plan peut avoir ont été laissées de côté à l’ouverture de l’intersection."),
@@ -874,7 +890,7 @@ fn a_plan_cut_to_the_phases_an_edit_can_make_says_so_on_the_plan_in_both_languag
         let phase = signal::plan(&today, 0).unwrap().to_stored().phases[0].clone();
         now.signal_plan = Some(SignalPlan { phases: vec![phase; 12] });
         let j = Junction::from_city(crate::street::model::named_said("J"), &today, &now, 0).unwrap();
-        let s = JunctionVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(locale), j, None);
+        let s = JunctionVm::new(cityloom_util_browser::platform::browser_ports(), cityloom_util_text_model::word_testing::i18n_for(locale), j, None);
         s.show_plan();
         let h = panel(&s);
         assert!(h.contains(r#"id="signal-phases-cut""#) && h.contains(words), "{h}");
@@ -962,13 +978,18 @@ fn a_crossing_on_call_chooses_its_detection_and_the_plan_shows_what_a_cancellati
 #[test]
 fn a_junction_shown_read_only_shows_a_crossing_s_detection_and_offers_it_disabled() {
     use crate::junction::model::calls::Detection;
-    use crate::shared::ports::Storage;
+    use cityloom_util_ports_model::ports::Storage;
     let mut j = Junction::new(0);
     let e = j.current().arms.iter().find(|a| a.bearing == 90).unwrap().uid;
     assert!(j.set_on_call(e, true) && j.set_detection(e, Detection::Passive));
-    let (ports, ..) = crate::shared::ports::test_ports();
-    let storage: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
-    let s = JunctionVm::new(crate::shared::ports::Ports { storage, ..ports }, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), j, None);
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
+    let storage: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
+    let s = JunctionVm::new(
+        cityloom_util_ports_model::ports::Ports { storage, ..ports },
+        cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+        j,
+        None,
+    );
     s.show_plan();
     let h = panel(&s);
     let calls = &h[h.find(r#"id="signal-calls""#).unwrap()..];
@@ -982,7 +1003,7 @@ fn a_junction_shown_read_only_shows_a_crossing_s_detection_and_offers_it_disable
 
 #[test]
 fn the_pedestrian_calls_speak_french() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let s = shared_in(0, Locale::FrCa);
     let e = arm(&s, 90);
     assert!(s.set_on_call(e, true));
@@ -1164,7 +1185,7 @@ fn a_lane_of_a_turbo_says_the_layout_sets_where_it_goes() {
 
 #[test]
 fn the_panel_of_a_turbo_roundabout_speaks_french() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let s = shared_in(0, Locale::FrCa);
     s.edit(|j| j.set_control(ROUNDABOUT));
     panel_speaks_french(&s, &["Disposition du giratoire", "Une seule voie", ">De base<", ">En œuf<", ">En genou<", ">En spirale<"]);
@@ -1199,11 +1220,11 @@ fn a_junction_offers_a_raised_table_until_it_is_a_roundabout() {
 
 #[test]
 fn the_raised_table_switch_is_worded_in_french_too() {
-    let i18n = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa);
+    let i18n = cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::FrCa);
     for key in ["jn-insp-raised", "jn-insp-raised-option"] {
-        assert!(i18n.has_message(key, crate::shared::i18n::Locale::FrCa), "{key}");
+        assert!(i18n.has_message(key, cityloom_util_text_model::i18n::Locale::FrCa), "{key}");
     }
-    assert_eq!(i18n.tr_now("jn-insp-raised", &crate::shared::i18n::Args::new()), "Carrefour surélevé");
+    assert_eq!(i18n.tr_now("jn-insp-raised", &cityloom_util_text_model::i18n::Args::new()), "Carrefour surélevé");
 }
 
 #[test]
@@ -1222,7 +1243,12 @@ fn a_corner_between_streets_with_bike_lanes_offers_a_protected_corner_and_others
     use crate::junction::model::junction_of;
     let biked = junction_of(&[("sidewalk", 2000), ("bike", 1500), ("travel", 3200), ("travel", 3200), ("bike", 1500), ("sidewalk", 2000)]);
     let uid = biked.current().arms[0].uid;
-    let s = JunctionVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), biked, None);
+    let s = JunctionVm::new(
+        cityloom_util_browser::platform::browser_ports(),
+        cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+        biked,
+        None,
+    );
     s.edit(|j| j.select(Target::Corner(uid)));
     let h = panel(&s);
     assert!(h.contains("Protected corner") && h.contains("Bike track round a corner island"));
@@ -1241,7 +1267,12 @@ fn a_street_with_a_bike_lane_offers_a_bike_box_and_one_without_says_why_it_canno
     use crate::junction::model::junction_of;
     let biked = junction_of(&[("sidewalk", 2000), ("bike", 1500), ("travel", 3200), ("travel", 3200), ("bike", 1500), ("sidewalk", 2000)]);
     let uid = biked.current().arms[0].uid;
-    let s = JunctionVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), biked, None);
+    let s = JunctionVm::new(
+        cityloom_util_browser::platform::browser_ports(),
+        cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+        biked,
+        None,
+    );
     s.edit(|j| j.select(Target::Arm(uid)));
     let h = panel(&s);
     assert!(h.contains("Bike box") && h.contains("Waiting box for cyclists ahead of the cars"));
@@ -1261,7 +1292,12 @@ fn a_roundabout_says_it_has_no_bike_box() {
     let mut biked = junction_of(&[("sidewalk", 2000), ("bike", 1500), ("travel", 3200), ("travel", 3200), ("bike", 1500), ("sidewalk", 2000)]);
     assert!(biked.set_control(ROUNDABOUT));
     let uid = biked.current().arms[0].uid;
-    let s = JunctionVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), biked, None);
+    let s = JunctionVm::new(
+        cityloom_util_browser::platform::browser_ports(),
+        cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+        biked,
+        None,
+    );
     s.edit(|j| j.select(Target::Arm(uid)));
     assert!(panel(&s).contains("Bike box (not at a roundabout)") && !panel(&s).contains("Waiting box for cyclists"));
 }
@@ -1319,9 +1355,19 @@ fn a_city_junction_s_streets_link_to_the_street_editor_and_cannot_be_removed() {
     for a in &mut state.arms {
         a.edge = a.uid + 10;
     }
-    let j = Junction::from_city(crate::shared::said::Said::new("city-name").with("name", crate::shared::said::Arg::Text("Test".into())), &state, &state, 0)
-        .unwrap();
-    let s = JunctionVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), j, None);
+    let j = Junction::from_city(
+        cityloom_util_text_model::said::Said::new("city-name").with("name", cityloom_util_text_model::said::Arg::Text("Test".into())),
+        &state,
+        &state,
+        0,
+    )
+    .unwrap();
+    let s = JunctionVm::new(
+        cityloom_util_browser::platform::browser_ports(),
+        cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+        j,
+        None,
+    );
     let e = arm(&s, 90);
     s.edit(|j| j.select(Target::Arm(e)));
     let h = panel(&s);
@@ -1330,9 +1376,9 @@ fn a_city_junction_s_streets_link_to_the_street_editor_and_cannot_be_removed() {
 }
 
 /// A signalled junction of the city whose east street (90°) only leaves it: one lane, going out, between two sidewalks.
-fn one_way_out_in(locale: crate::shared::i18n::Locale) -> Rc<JunctionVm> {
-    use crate::shared::catalogue::{Side, StreetClass, kind_index};
+fn one_way_out_in(locale: cityloom_util_text_model::i18n::Locale) -> Rc<JunctionVm> {
     use crate::street::model::{Piece, Street};
+    use cityloom_util_text_model::catalogue::{Side, StreetClass, kind_index};
     let pieces: Vec<Piece> = [("sidewalk", 2000), ("travel", 3200), ("sidewalk", 2000)]
         .iter()
         .map(|&(id, width_mm)| Piece { kind: kind_index(id).unwrap(), width_mm, direction: (id == "travel").then_some(0), variants: Vec::new() })
@@ -1345,7 +1391,7 @@ fn one_way_out_in(locale: crate::shared::i18n::Locale) -> Rc<JunctionVm> {
         }
     }
     let j = Junction::from_city(crate::street::model::named_said("Test"), &state, &state, 0).expect("it draws");
-    JunctionVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(locale), j, None)
+    JunctionVm::new(cityloom_util_browser::platform::browser_ports(), cityloom_util_text_model::word_testing::i18n_for(locale), j, None)
 }
 
 /// `h` from the heading with id `heading` to the end of its section.
@@ -1356,7 +1402,7 @@ fn section_from<'a>(h: &'a str, heading: &str) -> &'a str {
 
 #[test]
 fn a_street_nothing_enters_from_has_a_signal_section_that_says_it_has_no_green_of_its_own_in_both_languages() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     for (locale, heading, words) in [
         (Locale::En, "Signal timing", "Nothing enters from this street, so it has no green of its own."),
         (Locale::FrCa, "Réglage des feux", "Rien n\u{2019}entre par cette rue\u{a0}: elle n\u{2019}a pas de vert à elle."),
@@ -1381,7 +1427,7 @@ fn a_street_nothing_enters_from_has_a_signal_section_that_says_it_has_no_green_o
 
 #[test]
 fn a_street_that_only_leaves_says_no_lanes_come_in_and_lists_none_in_both_languages() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     for (locale, heading, words) in [
         (Locale::En, "Lanes coming in", "One way out. No lanes come in."),
         (Locale::FrCa, "Voies entrantes", "Sens unique sortant. Aucune voie n\u{2019}entre."),
@@ -1454,7 +1500,7 @@ fn the_panel_s_lengths_follow_the_units() {
 
 use crate::junction::vm::keys::{Action, Step};
 use crate::junction::vm::watch::Watch;
-use crate::shared::live;
+use cityloom_util_browser::live;
 
 fn watch(sample: usize) -> (Rc<JunctionVm>, Watch) {
     let s = shared(sample);
@@ -1564,10 +1610,15 @@ fn linked_shared() -> Rc<JunctionVm> {
         a.edge = a.uid + 10;
     }
     JunctionVm::new(
-        crate::shared::platform::browser_ports(),
-        crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En),
-        Junction::from_city(crate::shared::said::Said::new("city-name").with("name", crate::shared::said::Arg::Text("Junction 4".into())), &state, &state, 0)
-            .unwrap(),
+        cityloom_util_browser::platform::browser_ports(),
+        cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+        Junction::from_city(
+            cityloom_util_text_model::said::Said::new("city-name").with("name", cityloom_util_text_model::said::Arg::Text("Junction 4".into())),
+            &state,
+            &state,
+            0,
+        )
+        .unwrap(),
         None,
     )
 }
@@ -1592,12 +1643,17 @@ fn in_a_project_the_junction_s_links_open_the_map_and_streets_of_that_project() 
     for a in &mut state.arms {
         a.edge = a.uid + 10;
     }
-    let (ports, ..) = crate::shared::ports::test_ports();
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
     let s = JunctionVm::new(
-        crate::shared::scoped::in_project(ports, "p1"),
-        crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En),
-        Junction::from_city(crate::shared::said::Said::new("city-name").with("name", crate::shared::said::Arg::Text("Junction 4".into())), &state, &state, 0)
-            .unwrap(),
+        cityloom_util_ports_model::scoped::in_project(ports, "p1"),
+        cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+        Junction::from_city(
+            cityloom_util_text_model::said::Said::new("city-name").with("name", cityloom_util_text_model::said::Arg::Text("Junction 4".into())),
+            &state,
+            &state,
+            0,
+        )
+        .unwrap(),
         None,
     );
     let h = html(|| view! { <page::Header vm=s.clone()/> }.into_any());
@@ -1606,8 +1662,8 @@ fn in_a_project_the_junction_s_links_open_the_map_and_streets_of_that_project() 
     s.edit(|j| j.select(Target::Arm(e)));
     let h = panel(&s);
     assert!(h.contains("href=\"street.html?street=") && h.contains("&amp;project=p1\""), "{h}");
-    let i18n = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En);
-    let h = html(|| view! { <page::Stuck i18n=i18n.clone() map=crate::shared::project_id::link("map.html", Some("p1"))/> }.into_any());
+    let i18n = cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En);
+    let h = html(|| view! { <page::Stuck i18n=i18n.clone() map=cityloom_util_ports_model::project_id::link("map.html", Some("p1"))/> }.into_any());
     assert!(h.contains("href=\"map.html?project=p1\""), "{h}");
 }
 
@@ -1622,25 +1678,30 @@ fn the_title_block_gives_the_name_the_streets_and_the_changes_made() {
     );
 }
 
-fn osm_junction_shared(locale: crate::shared::i18n::Locale) -> Rc<JunctionVm> {
-    use crate::shared::provenance::OsmRef;
+fn osm_junction_shared(locale: cityloom_util_text_model::i18n::Locale) -> Rc<JunctionVm> {
+    use cityloom_util_place_model::provenance::OsmRef;
     let mut state = Junction::new(0).current().clone();
     for a in &mut state.arms {
         a.edge = a.uid + 10;
     }
     state.source = vec![OsmRef { id: 29796354, version: Some(5) }, OsmRef { id: 9, version: None }];
     JunctionVm::new(
-        crate::shared::platform::browser_ports(),
-        crate::shared::testing::i18n_for(locale),
-        Junction::from_city(crate::shared::said::Said::new("city-name").with("name", crate::shared::said::Arg::Text("Junction 4".into())), &state, &state, 0)
-            .unwrap(),
+        cityloom_util_browser::platform::browser_ports(),
+        cityloom_util_text_model::word_testing::i18n_for(locale),
+        Junction::from_city(
+            cityloom_util_text_model::said::Said::new("city-name").with("name", cityloom_util_text_model::said::Arg::Text("Junction 4".into())),
+            &state,
+            &state,
+            0,
+        )
+        .unwrap(),
         None,
     )
 }
 
 #[test]
 fn the_title_block_ends_with_whether_the_junction_was_changed_and_the_osm_nodes_it_came_from() {
-    let s = osm_junction_shared(crate::shared::i18n::Locale::En);
+    let s = osm_junction_shared(cityloom_util_text_model::i18n::Locale::En);
     let h = html(|| view! { <page::TitleBlock vm=s.clone()/> }.into_any());
     assert!(h.contains("href=\"https://www.openstreetmap.org/node/29796354\"") && h.contains(">node 29796354 v5<"), "{h}");
     assert!(h.contains(">node 9<") && h.contains("id=\"tb-state\">As imported<"), "{h}");
@@ -1662,7 +1723,7 @@ fn a_junction_with_no_source_has_no_source_in_its_title_block() {
 
 #[test]
 fn the_title_block_s_source_follows_the_language_switch() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let owner = Owner::new();
     owner.set();
     let s = osm_junction_shared(Locale::En);
@@ -1717,11 +1778,11 @@ fn read_only_junction(sample: usize) -> Rc<JunctionVm> {
 }
 
 fn read_only_of(j: Junction) -> Rc<JunctionVm> {
-    use crate::shared::ports::Storage;
-    let (ports, ..) = crate::shared::ports::test_ports();
-    let storage: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
-    let ports = crate::shared::ports::Ports { storage, ..ports };
-    JunctionVm::new(ports, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), j, None)
+    use cityloom_util_ports_model::ports::Storage;
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
+    let storage: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
+    let ports = cityloom_util_ports_model::ports::Ports { storage, ..ports };
+    JunctionVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En), j, None)
 }
 
 #[test]
@@ -1766,7 +1827,7 @@ fn the_key_lists_the_pieces_in_the_plan() {
 
 #[test]
 fn the_drawing_is_a_labelled_group_holding_the_2_5d_picture_of_the_junction() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let s = shared(0);
     let h = html(|| view! { <drawing::Drawing vm=s.clone()/> }.into_any());
     assert!(h.contains("id=\"wrap\"") && h.contains("tabindex=\"0\"") && h.contains("aria-label=\"Junction editor\""));
@@ -1783,8 +1844,8 @@ fn the_drawing_is_a_labelled_group_holding_the_2_5d_picture_of_the_junction() {
 #[test]
 fn the_label_of_the_drawing_describes_the_junction_as_the_plan_s_did() {
     use crate::junction::draw::iso::iso_label;
-    use crate::shared::i18n::Locale;
-    let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
+    use cityloom_util_text_model::i18n::Locale;
+    let (en, fr) = (cityloom_util_text_model::word_testing::i18n_for(Locale::En), cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
     let mut j = Junction::new(0);
     assert_eq!(iso_label(&j.view(), &en), "2.5D view of the junction. 4 streets.");
     assert_eq!(iso_label(&Junction::new(1).view(), &en), "2.5D view of the junction. 3 streets.");
@@ -1813,9 +1874,9 @@ fn the_drawing_follows_the_units_and_the_selection() {
 fn the_old_choice_of_the_plan_is_ignored_and_the_junction_is_always_drawn_in_2_5d() {
     // An earlier build kept "plan" or "iso" under this key; nothing reads it now.
     for kept in ["plan", "iso", "sideways", ""] {
-        let ports = crate::shared::platform::browser_ports();
+        let ports = cityloom_util_browser::platform::browser_ports();
         ports.storage.remember("cityloom-junction-view", kept);
-        let s = JunctionVm::new(ports, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), Junction::new(0), None);
+        let s = JunctionVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En), Junction::new(0), None);
         let h = html(|| view! { <drawing::Drawing vm=s.clone()/> }.into_any());
         assert!(h.contains("class=\"iso iso-junction\"") && !h.contains("class=\"plan\""), "kept {kept:?}");
     }
@@ -1832,20 +1893,20 @@ fn the_page_has_no_toggle_between_views_and_no_key_for_one() {
 
 // ---- the page in French ---------------------------------------------------------------
 
-fn shared_in(sample: usize, locale: crate::shared::i18n::Locale) -> Rc<JunctionVm> {
-    JunctionVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(locale), Junction::new(sample), None)
+fn shared_in(sample: usize, locale: cityloom_util_text_model::i18n::Locale) -> Rc<JunctionVm> {
+    JunctionVm::new(cityloom_util_browser::platform::browser_ports(), cityloom_util_text_model::word_testing::i18n_for(locale), Junction::new(sample), None)
 }
 
-fn linked_in(locale: crate::shared::i18n::Locale) -> Rc<JunctionVm> {
+fn linked_in(locale: cityloom_util_text_model::i18n::Locale) -> Rc<JunctionVm> {
     let mut state = Junction::new(0).current().clone();
     for a in &mut state.arms {
         a.edge = a.uid + 10;
     }
-    state.source = vec![crate::shared::provenance::OsmRef { id: 9, version: None }];
-    let name = crate::shared::said::Said::new("city-name").with("name", crate::shared::said::Arg::Text("Jonction 4".into()));
+    state.source = vec![cityloom_util_place_model::provenance::OsmRef { id: 9, version: None }];
+    let name = cityloom_util_text_model::said::Said::new("city-name").with("name", cityloom_util_text_model::said::Arg::Text("Jonction 4".into()));
     JunctionVm::new(
-        crate::shared::platform::browser_ports(),
-        crate::shared::testing::i18n_for(locale),
+        cityloom_util_browser::platform::browser_ports(),
+        cityloom_util_text_model::word_testing::i18n_for(locale),
         Junction::from_city(name, &state, &state, 0).unwrap(),
         None,
     )
@@ -1866,7 +1927,7 @@ const ENGLISH: &[&str] = &["Junction in 2.5D", "Does it work", "Your changes", "
 
 #[test]
 fn the_page_around_the_plan_speaks_french() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let s = linked_in(Locale::FrCa);
     let h = html(|| view! { <page::Header vm=s.clone()/> }.into_any());
     speaks_french(&h, &[ENGLISH, &["City map"]].concat(), &["Carte de la ville", "Jonction en 2,5D", ">4 rues<", ">Jonction 4</h1>"]);
@@ -1884,7 +1945,7 @@ fn the_page_around_the_plan_speaks_french() {
 
 #[test]
 fn the_notes_speak_french() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let s = shared_in(0, Locale::FrCa);
     let (n, e) = (arm(&s, 0), arm(&s, 90));
     s.edit(|j| j.set_bus_lane(e, true));
@@ -1909,7 +1970,7 @@ fn the_notes_speak_french() {
 
 #[test]
 fn the_drawing_speaks_french() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let s = shared_in(0, Locale::FrCa);
     let (n, e) = (arm(&s, 0), arm(&s, 90));
     s.edit(|j| j.set_offset(e, 500));
@@ -1931,10 +1992,10 @@ fn the_drawing_speaks_french() {
 fn a_switch_of_language_draws_the_picture_its_label_and_the_status_again() {
     use crate::junction::draw::iso::{iso_label, iso_svg};
     use crate::junction::vm::text::{arms_text, fit_text};
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let owner = Owner::new();
     owner.set();
-    let i18n = crate::shared::testing::i18n_for(Locale::En);
+    let i18n = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
     // What the views' closures do: they word the junction from the shared words, so they track them.
     let shared = StoredValue::new_local((i18n.clone(), Junction::new(0).view()));
     let markup = Memo::new(move |_| shared.with_value(|(i18n, v)| iso_svg(v, i18n, 1000.0, 1000.0, Units::Metres).markup));
@@ -1949,7 +2010,7 @@ fn a_switch_of_language_draws_the_picture_its_label_and_the_status_again() {
 
 #[test]
 fn the_junction_page_asks_for_no_message_that_is_missing_in_french() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let s = linked_in(Locale::FrCa);
     let n = arm(&s, 0);
     s.edit(|j| j.set_corner(n, 7_000));
@@ -2041,14 +2102,14 @@ fn panel_speaks_french(s: &Rc<JunctionVm>, french: &[&str]) {
 
 #[test]
 fn the_panel_with_nothing_selected_speaks_french() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let s = shared_in(0, Locale::FrCa);
     panel_speaks_french(&s, &["Sélectionnez une rue, un coin ou un passage pour piétons à modifier.", "Signalisation de la jonction", "Feux de circulation"]);
 }
 
 #[test]
 fn the_panel_of_a_roundabout_speaks_french() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let s = shared_in(0, Locale::FrCa);
     s.edit(|j| j.set_control(ROUNDABOUT));
     panel_speaks_french(
@@ -2090,7 +2151,7 @@ fn the_panel_of_a_roundabout_speaks_french() {
 
 #[test]
 fn the_panel_of_a_corner_speaks_french() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let s = shared_in(0, Locale::FrCa);
     let n = arm(&s, 0);
     s.edit(|j| j.select(Target::Corner(n)));
@@ -2111,7 +2172,7 @@ fn the_panel_of_a_corner_speaks_french() {
 
 #[test]
 fn the_panel_of_a_crossing_speaks_french() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let s = shared_in(0, Locale::FrCa);
     let (n, e) = (arm(&s, 0), arm(&s, 90));
     s.edit(|j| j.select(Target::Crossing(e)));
@@ -2141,7 +2202,7 @@ fn the_panel_of_a_crossing_speaks_french() {
 
 #[test]
 fn the_panel_of_a_street_speaks_french() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let s = shared_in(0, Locale::FrCa);
     let e = arm(&s, 90);
     s.edit(|j| j.select(Target::Arm(e)));
@@ -2180,7 +2241,7 @@ fn the_panel_of_a_street_speaks_french() {
 
 #[test]
 fn the_panel_of_a_street_that_cannot_be_removed_says_why_in_french() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let s = shared_in(0, Locale::FrCa);
     let w = arm(&s, 270);
     s.edit(|j| j.remove_arm(w));
@@ -2191,7 +2252,7 @@ fn the_panel_of_a_street_that_cannot_be_removed_says_why_in_french() {
 
 #[test]
 fn the_panel_of_a_city_street_speaks_french() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let s = linked_in(Locale::FrCa);
     let e = arm(&s, 90);
     s.edit(|j| j.select(Target::Arm(e)));
@@ -2200,7 +2261,7 @@ fn the_panel_of_a_city_street_speaks_french() {
 
 #[test]
 fn the_panel_of_a_lane_speaks_french() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let s = shared_in(0, Locale::FrCa);
     let n = arm(&s, 0);
     s.edit(|j| j.select(Target::Lane(n, 1)));
@@ -2221,7 +2282,7 @@ fn the_panel_of_a_lane_speaks_french() {
 
 /// The first sample junction with an arm that `pick` chooses, made in French, and that arm.
 fn sample_with(pick: impl Fn(&crate::junction::model::read_model::ArmView) -> bool) -> (Rc<JunctionVm>, u32) {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     for sample in 0..JUNCTION_SAMPLES.len() {
         let s = shared_in(sample, Locale::FrCa);
         if let Some(a) = s.view_now().arms.iter().find(|a| pick(a)) {
@@ -2243,8 +2304,8 @@ fn the_panel_of_a_narrow_road_speaks_french() {
 fn a_one_way_street_s_words_speak_french() {
     // No sample junction has a one-way street, so the words are checked as the panel asks for them.
     use crate::junction::view::inspector::goes_text;
-    use crate::shared::i18n::{Args, Locale};
-    let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
+    use cityloom_util_text_model::i18n::{Args, Locale};
+    let (en, fr) = (cityloom_util_text_model::word_testing::i18n_for(Locale::En), cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
     assert_eq!(goes_text(&en, LEFT, "X".into(), false), "Left to X (one way in)");
     assert_eq!(goes_text(&fr, LEFT, "X".into(), false), "À gauche vers X (sens unique vers la jonction)");
     assert_eq!(goes_text(&fr, RIGHT, "X".into(), true), "À droite vers X");
@@ -2254,8 +2315,8 @@ fn a_one_way_street_s_words_speak_french() {
 #[test]
 fn a_crossing_too_far_for_one_go_says_so_in_french() {
     use crate::junction::view::inspector::crossing_range;
-    use crate::shared::i18n::Locale;
-    let fr = crate::shared::testing::i18n_for(Locale::FrCa);
+    use cityloom_util_text_model::i18n::Locale;
+    let fr = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
     let mut c = Junction::new(0).view().arms.into_iter().find(|a| a.bearing == 90).unwrap().crossing.unwrap();
     c.too_far = true;
     assert_eq!(crossing_range(&c, &fr, Units::Metres), "11,4\u{a0}m à traverser. Trop long à traverser d’un seul coup.");
@@ -2263,12 +2324,12 @@ fn a_crossing_too_far_for_one_go_says_so_in_french() {
 
 #[test]
 fn the_panel_s_plurals_are_singular_at_zero_and_one_in_french() {
-    use crate::shared::i18n::{Args, Locale};
-    let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
-    let stages = |i: &crate::shared::i18n::I18n, n: i64| i.tr_now("jn-insp-crossing-stages", &Args::new().num("n", n).str("length", "9"));
+    use cityloom_util_text_model::i18n::{Args, Locale};
+    let (en, fr) = (cityloom_util_text_model::word_testing::i18n_for(Locale::En), cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
+    let stages = |i: &cityloom_util_text_model::i18n::I18n, n: i64| i.tr_now("jn-insp-crossing-stages", &Args::new().num("n", n).str("length", "9"));
     assert_eq!([0, 1, 2].map(|n| stages(&en, n)), ["0 stages of 9", "1 stage of 9", "2 stages of 9"]);
     assert_eq!([0, 1, 2].map(|n| stages(&fr, n)), ["0 traversée de 9", "1 traversée de 9", "2 traversées de 9"]);
-    let arms = |i: &crate::shared::i18n::I18n, n: i64| i.tr_now("jn-insp-min-arms", &Args::new().num("n", n));
+    let arms = |i: &cityloom_util_text_model::i18n::I18n, n: i64| i.tr_now("jn-insp-min-arms", &Args::new().num("n", n));
     assert_eq!(
         [0, 1, 2].map(|n| arms(&en, n)),
         ["A junction needs at least 0 streets.", "A junction needs at least 1 street.", "A junction needs at least 2 streets."]
@@ -2291,14 +2352,14 @@ fn the_panel_s_steppers_follow_the_units() {
 
 // ---- a junction that cannot be drawn ---------------------------------------------------------
 
-fn junction_four() -> crate::shared::said::Said {
-    crate::shared::said::Said::new("city-junction-number").with("n", crate::shared::said::Arg::Num(4))
+fn junction_four() -> cityloom_util_text_model::said::Said {
+    cityloom_util_text_model::said::Said::new("city-junction-number").with("n", cityloom_util_text_model::said::Arg::Num(4))
 }
 
 #[test]
 fn a_junction_that_cannot_be_drawn_says_so_in_english() {
-    use crate::shared::i18n::Locale;
-    let i18n = crate::shared::testing::i18n_for(Locale::En);
+    use cityloom_util_text_model::i18n::Locale;
+    let i18n = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
     let h = html(|| view! { <page::StuckHeader i18n=i18n.clone() name=junction_four()/><page::Stuck i18n=i18n.clone() map="map.html"/> }.into_any());
     for want in [
         "<h1 id=\"street-name\">Junction 4</h1>",
@@ -2314,8 +2375,8 @@ fn a_junction_that_cannot_be_drawn_says_so_in_english() {
 
 #[test]
 fn a_junction_that_cannot_be_drawn_says_so_in_french() {
-    use crate::shared::i18n::Locale;
-    let i18n = crate::shared::testing::i18n_for(Locale::FrCa);
+    use cityloom_util_text_model::i18n::Locale;
+    let i18n = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
     let h = html(|| view! { <page::StuckHeader i18n=i18n.clone() name=junction_four()/><page::Stuck i18n=i18n.clone() map="map.html"/> }.into_any());
     speaks_french(
         &h,
@@ -2328,10 +2389,10 @@ fn a_junction_that_cannot_be_drawn_says_so_in_french() {
 #[test]
 fn a_junction_that_cannot_be_drawn_follows_a_switch_of_language() {
     use crate::junction::view::page::stuck_words;
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let owner = Owner::new();
     owner.set();
-    let i18n = crate::shared::testing::i18n_for(Locale::En);
+    let i18n = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
     let held = StoredValue::new_local(i18n.clone());
     let words = Memo::new(move |_| held.with_value(|i| stuck_words(i, &junction_four())));
     assert_eq!(words.get().0, "Junction 4 · CityLoom");
@@ -2345,9 +2406,9 @@ const INTERSECTION_HTML: &str = include_str!("../../../../../web/intersection.ht
 
 #[test]
 fn every_data_i18n_key_in_intersection_html_exists_in_both_languages() {
-    use crate::shared::i18n::{Args, Locale};
     use crate::shell::view::i18n_keys;
-    let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
+    use cityloom_util_text_model::i18n::{Args, Locale};
+    let (en, fr) = (cityloom_util_text_model::word_testing::i18n_for(Locale::En), cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
     let keys = i18n_keys(INTERSECTION_HTML);
     // The notes' words are the tray's (`junction::view::notes_tray`), not the page's.
     assert!(keys.len() > 24, "the page should have been converted: {}", keys.len());
@@ -2361,8 +2422,8 @@ fn every_data_i18n_key_in_intersection_html_exists_in_both_languages() {
 
 #[test]
 fn the_english_text_in_intersection_html_is_the_english_message() {
-    use crate::shared::i18n::{Args, Locale};
-    let en = crate::shared::testing::i18n_for(Locale::En);
+    use cityloom_util_text_model::i18n::{Args, Locale};
+    let en = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
     for (key, fallback) in crate::shell::view::i18n_keys(INTERSECTION_HTML) {
         assert_eq!(fallback, en.tr_now(&key, &Args::new()), "{key}");
     }
@@ -2457,11 +2518,12 @@ fn a_typed_length_outside_what_fits_is_refused_by_the_model() {
     let (s, w) = watch(0);
     roundabout_with_cycle_track(&s);
     let before = cycle_width_mm(&s);
-    crate::shared::live::take_said();
+    cityloom_util_browser::live::take_said();
     assert!(inspector::commit_cycle(w, "9,5"));
     assert_eq!(cycle_width_mm(&s), before);
-    let refusal = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En).tr_now("jn-refusal-does-not-fit", &crate::shared::i18n::Args::new());
-    assert_eq!(crate::shared::live::take_said(), [refusal], "the refusal is announced");
+    let refusal = cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En)
+        .tr_now("jn-refusal-does-not-fit", &cityloom_util_text_model::i18n::Args::new());
+    assert_eq!(cityloom_util_browser::live::take_said(), [refusal], "the refusal is announced");
     // What the field is made to hold again is the model's value.
     assert!(panel(&s).contains(&format!("value=\"{}\"", Units::Metres.fixed(before.unwrap(), 1))));
 }
@@ -2505,7 +2567,7 @@ fn the_arrow_keys_step_a_number_field() {
 
 #[test]
 fn every_number_field_is_text_that_asks_for_a_decimal_keyboard() {
-    let s = shared_in(0, crate::shared::i18n::Locale::FrCa);
+    let s = shared_in(0, cityloom_util_text_model::i18n::Locale::FrCa);
     roundabout_with_cycle_track(&s);
     let ring = panel(&s);
     s.select(Target::Arm(arm(&s, 0)));
@@ -2522,7 +2584,7 @@ fn every_number_field_is_text_that_asks_for_a_decimal_keyboard() {
 
 #[test]
 fn a_length_is_held_with_the_decimal_mark_of_the_language() {
-    let s = shared_in(0, crate::shared::i18n::Locale::FrCa);
+    let s = shared_in(0, cityloom_util_text_model::i18n::Locale::FrCa);
     roundabout_with_cycle_track(&s);
     s.edit(|j| j.set_cycle(Some(2_500)));
     assert!(panel(&s).contains("value=\"2,5\""));
@@ -2534,9 +2596,9 @@ fn a_length_is_held_with_the_decimal_mark_of_the_language() {
 
 #[test]
 fn the_pedestrian_arm_messages_exist_in_both_languages() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     for locale in Locale::ALL {
-        let i18n = crate::shared::testing::i18n_for(locale);
+        let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
         for id in [
             "jn-refusal-crossing-pedestrian",
             "jn-refusal-measure-pedestrian",
@@ -2551,8 +2613,8 @@ fn the_pedestrian_arm_messages_exist_in_both_languages() {
 
 fn walkway_shared(bearings: &[i32]) -> Rc<JunctionVm> {
     JunctionVm::new(
-        crate::shared::platform::browser_ports(),
-        crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En),
+        cityloom_util_browser::platform::browser_ports(),
+        cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
         junction_with_walkways(bearings, &[("sidewalk", 4000), ("terrace", 2000), ("sidewalk", 4000)]),
         None,
     )
@@ -2671,19 +2733,29 @@ fn the_arm_panel_says_what_else_runs_in_the_phase() {
     use crate::junction::model::junction_of;
     let biked = junction_of(&[("sidewalk", 2000), ("bike", 1500), ("travel", 3200), ("travel", 3200), ("bike", 1500), ("sidewalk", 2000)]);
     let n = biked.current().arms.iter().find(|a| a.bearing == 0).unwrap().uid;
-    let b = JunctionVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), biked, None);
+    let b = JunctionVm::new(
+        cityloom_util_browser::platform::browser_ports(),
+        cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+        biked,
+        None,
+    );
     b.edit(|j| j.select(Target::Arm(n)));
     assert!(plain_panel(&b).contains("Also rides: bikes from"), "the street across rides with it");
 }
 
 #[test]
 fn the_timing_panels_are_not_there_off_a_signal_and_speak_french() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let plain = shared(1);
     let a = plain.read(|j| j.current().arms[0].uid);
     plain.edit(|j| j.select(Target::Arm(a)));
     assert!(!plain_panel(&plain).contains("Signal timing"));
-    let s = JunctionVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(Locale::FrCa), Junction::new(0), None);
+    let s = JunctionVm::new(
+        cityloom_util_browser::platform::browser_ports(),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa),
+        Junction::new(0),
+        None,
+    );
     let h = plan_plain(&s);
     assert!(h.contains("Réglage des feux") && h.contains("Cycle : 120 s"), "{h}");
     assert_eq!(s.i18n().missing(), Vec::<String>::new());
@@ -2705,7 +2777,7 @@ fn phase_cards(h: &str) -> Vec<String> {
 
 #[test]
 fn an_edit_that_makes_movements_meet_is_allowed_and_warned_about_once_in_both_languages() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     for (locale, warning, several, none, several_first) in [
         (
             Locale::En,
@@ -2842,7 +2914,7 @@ fn each_phase_has_a_people_walking_checklist_of_native_checkboxes_named_by_stree
 
 #[test]
 fn the_names_of_the_boxes_and_the_scramble_note_are_in_french_too() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let s = shared_in(0, Locale::FrCa);
     let g = movement_group(&plan_plain(&s), 0, "walks");
     assert!(g.contains("aria-label=\"Les piétons traversent ") && !g.contains("aria-label=\"Phase 1"), "{g}");
@@ -2855,8 +2927,8 @@ fn the_names_of_the_boxes_and_the_scramble_note_are_in_french_too() {
 fn the_bikes_checklist_is_there_where_a_street_has_a_bike_lane_and_the_drawing_follows_a_switch() {
     use crate::junction::model::junction_of;
     let s = JunctionVm::new(
-        crate::shared::platform::browser_ports(),
-        crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En),
+        cityloom_util_browser::platform::browser_ports(),
+        cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
         junction_of(&[("sidewalk", 2000), ("bike", 1500), ("travel", 3200), ("travel", 3200), ("bike", 1500), ("sidewalk", 2000)]),
         None,
     );
@@ -2913,7 +2985,7 @@ fn a_phase_that_matches_no_pattern_shows_custom_checked_and_not_selectable() {
 
 #[test]
 fn choosing_a_pattern_is_announced_in_english_and_in_french_and_choosing_the_same_one_is_silent() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let s = shared(0);
     live::take_said();
     assert!(s.choose_pattern(0, Pattern::ThroughOnly));
@@ -2958,7 +3030,7 @@ fn choosing_a_pattern_is_announced_in_english_and_in_french_and_choosing_the_sam
 
 #[test]
 fn switching_a_crossing_in_a_phase_is_announced_in_both_languages_and_says_when_the_phase_is_now_custom() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     for (locale, on, lost, back) in [
         (Locale::En, "now walk across", "Phase 1 no longer follows a ready-made pattern.", "no longer walk across"),
         (Locale::FrCa, "traversent maintenant", "La phase 1 ne suit plus un modèle prêt à l’emploi.", "ne traversent plus"),
@@ -2994,7 +3066,7 @@ fn switching_a_bike_movement_or_a_crossing_that_cannot_be_is_refused_aloud_and_c
 
 #[test]
 fn an_edit_that_makes_a_phase_stop_following_its_pattern_says_so_in_both_languages() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     for (locale, sentence, tail) in [
         (Locale::En, "Phases 2 and 4 no longer follow a ready-made pattern.", "no longer follow"),
         (Locale::FrCa, "Les phases 2 et 4 ne suivent plus un modèle prêt à l’emploi.", "ne suivent plus"),
@@ -3094,8 +3166,13 @@ fn with_two_phases_for_one_street_only_the_first_is_current() {
 
 #[test]
 fn the_drawings_speak_french_with_no_english_left() {
-    use crate::shared::i18n::Locale;
-    let s = JunctionVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(Locale::FrCa), Junction::new(0), None);
+    use cityloom_util_text_model::i18n::Locale;
+    let s = JunctionVm::new(
+        cityloom_util_browser::platform::browser_ports(),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa),
+        Junction::new(0),
+        None,
+    );
     let h = plan_plain(&s);
     let cards = phase_cards(&h);
     assert_eq!(cards.len(), 4);
@@ -3125,9 +3202,9 @@ fn a_typed_time_is_read_with_a_comma_and_a_bad_one_changes_nothing() {
 #[test]
 fn a_suspended_turbo_is_not_named_or_offered_and_is_back_with_the_traffic() {
     use crate::junction::draw::iso::iso_label;
-    use crate::shared::i18n::Locale;
-    let en = crate::shared::testing::i18n_for(Locale::En);
-    let s = JunctionVm::new(crate::shared::platform::browser_ports(), en.clone(), suspended_turbo(), None);
+    use cityloom_util_text_model::i18n::Locale;
+    let en = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
+    let s = JunctionVm::new(cityloom_util_browser::platform::browser_ports(), en.clone(), suspended_turbo(), None);
     assert!(!iso_label(&s.read(|j| j.view()), &en).contains("turbo"));
     let h = panel(&s);
     for gone in ["i-h-turbo-size", "i-h-turbo-main", "i-h-turbo-layout"] {
@@ -3216,7 +3293,7 @@ fn a_lane_hit_area_ends_where_its_lane_ends() {
 fn a_pedestrian_arm_and_a_turbo_arm_draw_as_before() {
     use crate::street::model::Beyond;
     // a turbo ignores every beyond
-    let named = crate::shared::said::Said::new("city-name").with("name", crate::shared::said::Arg::Text("Test".into()));
+    let named = cityloom_util_text_model::said::Said::new("city-name").with("name", cityloom_util_text_model::said::Arg::Text("Test".into()));
     let mut turbo = Junction::new(0);
     assert!(turbo.set_control(ROUNDABOUT) && turbo.set_turbo(Some(0)));
     let mut with = turbo.current().clone();
@@ -3224,7 +3301,7 @@ fn a_pedestrian_arm_and_a_turbo_arm_draw_as_before() {
         a.beyond = Some(Beyond {
             boundary_mm: 20_000,
             next: a.section.clone().unwrap().segments,
-            zone: crate::shared::said::Said::new("zone-unnamed-mid"),
+            zone: cityloom_util_text_model::said::Said::new("zone-unnamed-mid"),
             taper: None,
         });
     }
@@ -3240,7 +3317,7 @@ fn a_pedestrian_arm_and_a_turbo_arm_draw_as_before() {
         a.beyond = Some(Beyond {
             boundary_mm: 20_000,
             next: a.section.clone().unwrap().segments,
-            zone: crate::shared::said::Said::new("zone-unnamed-mid"),
+            zone: cityloom_util_text_model::said::Said::new("zone-unnamed-mid"),
             taper: None,
         });
     }
@@ -3266,8 +3343,8 @@ fn approach(j: &Junction) -> crate::junction::model::read_model::Check {
     j.view().checks.into_iter().find(|c| c.id == "approach").expect("the approach check")
 }
 
-fn said_en(s: &crate::shared::said::Said) -> String {
-    crate::shared::said::say_now(&crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), Units::Metres, s)
+fn said_en(s: &cityloom_util_text_model::said::Said) -> String {
+    cityloom_util_text_model::said::say_now(&cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En), Units::Metres, s)
 }
 
 #[test]
@@ -3374,11 +3451,11 @@ fn a_beyond_ignored_for_a_turbo_or_a_pedestrian_arm_cannot_fail() {
         a.beyond = Some(Beyond {
             boundary_mm: 2_000,
             next: a.section.clone().unwrap().segments,
-            zone: crate::shared::said::Said::new("zone-unnamed-mid"),
+            zone: cityloom_util_text_model::said::Said::new("zone-unnamed-mid"),
             taper: None,
         });
     };
-    let named = crate::shared::said::Said::new("city-name").with("name", crate::shared::said::Arg::Text("Test".into()));
+    let named = cityloom_util_text_model::said::Said::new("city-name").with("name", cityloom_util_text_model::said::Arg::Text("Test".into()));
     let mut turbo = Junction::new(0);
     assert!(turbo.set_control(ROUNDABOUT) && turbo.set_turbo(Some(0)));
     let mut state = turbo.current().clone();
@@ -3392,7 +3469,7 @@ fn a_beyond_ignored_for_a_turbo_or_a_pedestrian_arm_cannot_fail() {
 
 #[test]
 fn phases_that_stop_following_their_pattern_are_said_once_in_both_languages() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     for (locale, two, three, one) in [
         (
             Locale::En,
@@ -3454,8 +3531,8 @@ fn a_turn_of_a_street_that_changes_what_a_phase_is_says_so() {
 
 #[test]
 fn a_change_of_region_that_changes_what_a_phase_is_says_so() {
-    use crate::shared::catalogue::{REGIONS, Side};
     use crate::shell::Target;
+    use cityloom_util_text_model::catalogue::{REGIONS, Side};
     let left = REGIONS.iter().position(|r| r.drive_side == Side::Left).unwrap();
     let s = all_phases_as(Pattern::ProtectedLeftThenThrough);
     assert!(s.apply_region(left));
@@ -3550,7 +3627,7 @@ fn a_turbo_and_a_pedestrian_arm_draw_no_stops() {
     let walk = junction_with_walkways(&[90], &[("sidewalk", 3000), ("terrace", 2000), ("sidewalk", 3000)]);
     let mut state = walk.current().clone();
     state.arms.iter_mut().filter(|a| a.is_pedestrian()).for_each(|a| a.stops = vec![end_stop(20_000, 32_000, 0, 0)]);
-    let named = crate::shared::said::Said::new("city-name").with("name", crate::shared::said::Arg::Text("Test".into()));
+    let named = cityloom_util_text_model::said::Said::new("city-name").with("name", cityloom_util_text_model::said::Arg::Text("Test".into()));
     let v = Junction::from_city(named, &state, &state, 0).expect("draws").view();
     assert!(v.arms.iter().any(|a| a.pedestrian));
     assert!(v.arms.iter().all(|a| a.stops.is_empty()), "nothing enters a pedestrian arm");
@@ -3634,7 +3711,11 @@ fn a_stop_inside_the_mouth_fails_and_says_it_reaches_into_the_junction() {
     assert!(!c.ok);
     let text = said_en(&c.detail);
     assert!(text.contains("reaches into the junction") && !text.contains('-') && !text.contains('\u{2212}'), "{text}");
-    let french = crate::shared::said::say_now(&crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa), Units::Metres, &c.detail);
+    let french = cityloom_util_text_model::said::say_now(
+        &cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::FrCa),
+        Units::Metres,
+        &c.detail,
+    );
     assert!(french.contains("empiète sur l’intersection") && !french.contains('-'), "{french}");
 }
 
@@ -3688,7 +3769,7 @@ fn a_near_side_stop_in_a_through_and_right_lane_fails_stop_lane() {
 
 #[test]
 fn with_traffic_on_the_left_the_curb_side_turn_is_left() {
-    use crate::shared::catalogue::{REGIONS, Side};
+    use cityloom_util_text_model::catalogue::{REGIONS, Side};
     let left = REGIONS.iter().position(|r| r.drive_side == Side::Left).unwrap();
     let (j, _) = stopped(left, &lanes(2), |p| {
         let mut s = at_lane(p, 0, 25_000, true);
@@ -3726,7 +3807,7 @@ fn a_stop_on_a_bus_piece_is_only_checked_for_clearance() {
     let bus = |near| {
         move |p: &Profile| {
             let mut s = at_lane(p, 0, near, true);
-            s.lane = p.pieces.iter().position(|x| crate::shared::catalogue::KINDS[x.kind].id == "bus");
+            s.lane = p.pieces.iter().position(|x| cityloom_util_text_model::catalogue::KINDS[x.kind].id == "bus");
             s
         }
     };
@@ -3753,7 +3834,7 @@ fn a_turbo_or_pedestrian_arm_cannot_fail() {
     let walk = junction_with_walkways(&[90], &[("sidewalk", 3000), ("terrace", 2000), ("sidewalk", 3000)]);
     let mut state = walk.current().clone();
     state.arms.iter_mut().filter(|a| a.is_pedestrian()).for_each(|a| a.stops = vec![end_stop(500, 9_000, 0, 0)]);
-    let named = crate::shared::said::Said::new("city-name").with("name", crate::shared::said::Arg::Text("Test".into()));
+    let named = cityloom_util_text_model::said::Said::new("city-name").with("name", cityloom_util_text_model::said::Arg::Text("Test".into()));
     let j = Junction::from_city(named, &state, &state, 0).expect("draws");
     assert!(check_of(&j, "stop-clear").ok && check_of(&j, "stop-lane").ok);
 }
@@ -3799,7 +3880,7 @@ fn no_stops_two_passing_checks() {
 
 #[test]
 fn a_stop_measure_and_a_street_stop_on_one_side_are_said_in_transit() {
-    let twice = |side: crate::shared::catalogue::Side| {
+    let twice = |side: cityloom_util_text_model::catalogue::Side| {
         let (mut j, _) = junction_with_stops(
             |_| {},
             |lane, walk| {
@@ -3812,16 +3893,21 @@ fn a_stop_measure_and_a_street_stop_on_one_side_are_said_in_transit() {
         assert!(j.set_stop(uid, STOP_PLATFORM));
         said_of(&j, "transit")
     };
-    let both = twice(crate::shared::catalogue::Side::Left);
+    let both = twice(cityloom_util_text_model::catalogue::Side::Left);
     assert!(both.contains("already has a stop here"), "{both}");
     assert!(both.contains("keep the signal-protected on-street platform or the street\u{2019}s stop"), "the measure mid-sentence, in lower case: {both}");
-    assert!(!twice(crate::shared::catalogue::Side::Right).contains("already has a stop here"), "the other kerb");
+    assert!(!twice(cityloom_util_text_model::catalogue::Side::Right).contains("already has a stop here"), "the other kerb");
 }
 
 #[test]
 fn the_stop_findings_are_said_in_french_with_the_oqlf_spacing() {
-    let fr =
-        |s: &crate::shared::said::Said| crate::shared::said::say_now(&crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa), Units::Metres, s);
+    let fr = |s: &cityloom_util_text_model::said::Said| {
+        cityloom_util_text_model::said::say_now(
+            &cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::FrCa),
+            Units::Metres,
+            s,
+        )
+    };
     let (probe, _) = stopped(0, &lanes(3), |p| at_lane(p, 2, 30_000, true));
     let reach = north_reach(&probe);
     let (j, _) = stopped(0, &lanes(3), |p| at_lane(p, 2, reach + 3_000, true));
@@ -3834,8 +3920,8 @@ fn the_stop_findings_are_said_in_french_with_the_oqlf_spacing() {
 
 #[test]
 fn a_turn_only_lane_on_an_arm_with_no_through_movement_does_not_fail() {
-    use crate::shared::catalogue::{REGIONS, StreetClass, kind_index};
     use crate::street::model::Piece;
+    use cityloom_util_text_model::catalogue::{REGIONS, StreetClass, kind_index};
     let mut state = Junction::new(1).current().clone();
     let i = (0..state.arms.len()).find(|&i| classes_of(&state.arms, i) & THROUGH == 0).expect("the stem of a T has no through movement");
     let pieces: Vec<Piece> =
@@ -3843,7 +3929,7 @@ fn a_turn_only_lane_on_an_arm_with_no_through_movement_does_not_fail() {
     let arm = &mut state.arms[i];
     arm.section = Some(crate::street::model::Street::imported(StreetClass::Local, REGIONS[0].drive_side, &pieces));
     arm.stops = vec![at_lane(&arm.profile(0), 2, 25_000, true)];
-    let named = crate::shared::said::Said::new("city-name").with("name", crate::shared::said::Arg::Text("Test".into()));
+    let named = cityloom_util_text_model::said::Said::new("city-name").with("name", cityloom_util_text_model::said::Arg::Text("Test".into()));
     let j = Junction::from_city(named, &state, &state, 0).expect("draws");
     let v = j.view();
     let a = &v.arms[i];
@@ -3854,8 +3940,8 @@ fn a_turn_only_lane_on_an_arm_with_no_through_movement_does_not_fail() {
 
 #[test]
 fn a_stops_side_is_said_as_seen_from_the_centre_and_the_double_stop_problem_reads_in_french() {
-    use crate::shared::i18n::{Args, Locale};
-    let say = |locale, key| crate::shared::testing::i18n_for(locale).tr_now(key, &Args::new());
+    use cityloom_util_text_model::i18n::{Args, Locale};
+    let say = |locale, key| cityloom_util_text_model::word_testing::i18n_for(locale).tr_now(key, &Args::new());
     assert_eq!(say(Locale::En, "jn-side-left"), "on the left as seen from the centre");
     assert_eq!(say(Locale::En, "jn-side-right"), "on the right as seen from the centre");
     assert_eq!(say(Locale::FrCa, "jn-side-left"), "à gauche vu du centre");
@@ -3863,7 +3949,7 @@ fn a_stops_side_is_said_as_seen_from_the_centre_and_the_double_stop_problem_read
     let (mut j, _) = junction_with_stops(|_| {}, |lane, walk| vec![end_stop(25_000, 33_000, lane, walk)]);
     let uid = j.current().arms.iter().find(|a| a.bearing == 0).unwrap().uid;
     assert!(j.set_stop(uid, STOP_PLATFORM));
-    let text = crate::shared::testing::fr(&check_of(&j, "transit").detail);
+    let text = cityloom_util_text_model::word_testing::fr(&check_of(&j, "transit").detail);
     assert!(text.contains("gardez soit la mesure (quai sur rue protégé par des feux), soit l\u{2019}arrêt de la rue"), "{text}");
 }
 
@@ -3966,7 +4052,12 @@ fn a_check_the_profile_sets_says_so_in_its_source_note_and_the_others_do_not() {
     let reach = north_reach(&probe);
     let _profile = eight_metres_clear();
     let (j, _) = junction_with_uses(|p| vec![end_use(reach + 6_000, Use::Parking, p)]);
-    let s = JunctionVm::new(crate::shared::ports::test_ports().0, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), j, None);
+    let s = JunctionVm::new(
+        cityloom_util_ports_model::ports::test_ports().0,
+        cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+        j,
+        None,
+    );
     let h = html(|| view! { <notes::Checks vm=s.clone()/> }.into_any());
     let item = |label: &str| {
         let at = h.find(label).unwrap_or_else(|| panic!("{label} in {h}"));
@@ -4024,7 +4115,7 @@ fn a_pedestrian_arm_draws_and_judges_no_uses() {
     use crate::street::model::Use;
     let mut state = Junction::new(0).current().clone();
     state.arms.iter_mut().filter(|a| a.is_pedestrian()).for_each(|a| a.curb_near = vec![end_use(500, Use::Parking, 0)]);
-    let named = crate::shared::said::Said::new("city-name").with("name", crate::shared::said::Arg::Text("Test".into()));
+    let named = cityloom_util_text_model::said::Said::new("city-name").with("name", cityloom_util_text_model::said::Arg::Text("Test".into()));
     let v = Junction::from_city(named, &state, &state, 0).unwrap().view();
     assert!(v.arms.iter().all(|a| a.curb_uses.is_empty() || !a.pedestrian));
 }
@@ -4035,9 +4126,12 @@ fn the_selected_arm_names_its_curbside_uses() {
     let (mut j, uid) = junction_with_uses(|p| vec![end_use(25_000, Use::Patio, p)]);
     j.select(Target::Arm(uid));
     let v = j.view();
-    let text =
-        crate::junction::vm::text::selection_text(&v, &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), crate::shared::units::Units::Metres)
-            .unwrap();
+    let text = crate::junction::vm::text::selection_text(
+        &v,
+        &cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+        cityloom_util_text_model::units::Units::Metres,
+    )
+    .unwrap();
     assert!(text.contains("Patio") && text.contains("25.0 m from the centre"), "{text}");
 }
 
@@ -4047,10 +4141,10 @@ fn a_curbside_rain_garden_on_an_arm_brings_its_pattern_and_no_other_drawing_does
     let draw = |j: &Junction| {
         crate::junction::draw::iso::iso_svg(
             &j.view(),
-            &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En),
+            &cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
             1000.0,
             1000.0,
-            crate::shared::units::Units::Metres,
+            cityloom_util_text_model::units::Units::Metres,
         )
         .markup
     };
@@ -4078,7 +4172,7 @@ fn the_junction_figure_has_polygons_inside_its_box() {
     use cityloom_report::Item;
     let f = crate::junction::draw::figure::figure(
         &Junction::new(0).view(),
-        &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En),
+        &cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
         Units::Metres,
         252.0,
         200.0,
@@ -4089,7 +4183,13 @@ fn the_junction_figure_has_polygons_inside_its_box() {
     let mut j = Junction::new(0);
     let a = j.view().arms[0].uid;
     j.select(Target::Lane(a, 0));
-    let f = crate::junction::draw::figure::figure(&j.view(), &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), Units::Metres, 252.0, 200.0);
+    let f = crate::junction::draw::figure::figure(
+        &j.view(),
+        &cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+        Units::Metres,
+        252.0,
+        200.0,
+    );
     let grey = cityloom_report::Rgb(0x9a, 0xa4, 0xb0);
     assert!(f.items.len() > 20);
     assert!(f.items.iter().all(|i| !matches!(i, Item::Poly { fill, .. } if *fill == grey)), "a grey polygon");
@@ -4099,41 +4199,52 @@ fn the_junction_figure_has_polygons_inside_its_box() {
 #[test]
 fn a_pedestrian_arm_junction_draws() {
     let walk = junction_with_walkways(&[90], &[("sidewalk", 3000), ("terrace", 2000), ("sidewalk", 3000)]);
-    let f =
-        crate::junction::draw::figure::figure(&walk.view(), &crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), Units::Metres, 252.0, 200.0);
+    let f = crate::junction::draw::figure::figure(
+        &walk.view(),
+        &cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+        Units::Metres,
+        252.0,
+        200.0,
+    );
     assert!(!f.items.is_empty() && figure_in_box(&f, 252.0, 200.0));
 }
 
 #[test]
 fn the_junction_alt_text_names_what_is_drawn() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let v = Junction::new(0).view();
     let (en, fr) = (
-        crate::junction::draw::figure::alt(&v, &crate::shared::testing::i18n_for(Locale::En)),
-        crate::junction::draw::figure::alt(&v, &crate::shared::testing::i18n_for(Locale::FrCa)),
+        crate::junction::draw::figure::alt(&v, &cityloom_util_text_model::word_testing::i18n_for(Locale::En)),
+        crate::junction::draw::figure::alt(&v, &cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa)),
     );
     assert!(!en.is_empty() && en != fr, "{en} / {fr}");
 }
 
 #[test]
 fn the_junction_figure_keeps_street_names_only_each_on_a_white_label() {
-    use crate::shared::i18n::Locale;
     use cityloom_report::Item;
-    let f = crate::junction::draw::figure::figure(&Junction::new(0).view(), &crate::shared::testing::i18n_for(Locale::FrCa), Units::Metres, 246.0, 190.0);
+    use cityloom_util_text_model::i18n::Locale;
+    let f = crate::junction::draw::figure::figure(
+        &Junction::new(0).view(),
+        &cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa),
+        Units::Metres,
+        246.0,
+        190.0,
+    );
     let words: Vec<&String> = f.items.iter().filter_map(|i| if let Item::Text { text, .. } = i { Some(text) } else { None }).collect();
     assert!(!words.is_empty() && words.iter().all(|w| w.starts_with("Sample")), "{words:?}");
-    let labels = f.items.iter().filter(|i| matches!(i, Item::Poly { fill, .. } if *fill == crate::shared::flat::LABEL_BACKGROUND)).count();
+    let labels = f.items.iter().filter(|i| matches!(i, Item::Poly { fill, .. } if *fill == cityloom_util_draw_model::flat::LABEL_BACKGROUND)).count();
     assert_eq!(labels, words.len());
 }
 
 #[test]
 fn the_junction_figure_is_fitted_to_what_is_drawn_and_its_words_are_whole_and_apart() {
-    use crate::shared::i18n::Locale;
     use cityloom_report::Item;
+    use cityloom_util_text_model::i18n::Locale;
     let (bw, bh) = (246.0_f32, 190.0_f32);
     let j = Junction::new(0);
     for locale in [Locale::En, Locale::FrCa] {
-        let f = crate::junction::draw::figure::figure(&j.view(), &crate::shared::testing::i18n_for(locale), Units::Metres, bw, bh);
+        let f = crate::junction::draw::figure::figure(&j.view(), &cityloom_util_text_model::word_testing::i18n_for(locale), Units::Metres, bw, bh);
         // It uses the box: the larger dimension, relative to the box's, is at least 60%.
         assert!((f.width / bw).max(f.height / bh) >= 0.6, "{} x {}", f.width, f.height);
         assert!(f.width <= bw + 0.01 && f.height <= bh + 0.01, "{} x {}", f.width, f.height);
@@ -4188,7 +4299,7 @@ fn the_checks_tab_puts_the_checks_first_and_the_goal_and_its_measures_in_a_colum
 
 #[test]
 fn choosing_a_goal_marks_the_checks_that_bear_on_it_and_leaves_the_junction_as_it_was() {
-    use crate::shared::goals::Goal;
+    use cityloom_util_design_model::goal_terms::Goal;
     let s = shared(0);
     let before = serde_json::to_string(&*s.view_now()).unwrap();
     s.goal().set(Some(Goal::SchoolRoute));
@@ -4230,7 +4341,7 @@ fn a_junction_with_no_crossing_says_there_is_nothing_to_look_across() {
     assert!(h.contains("This junction has no crossing to look across.") && !h.contains("eye-picture"), "{h}");
     // The menus are hidden, which the class's own `display` would otherwise undo.
     assert!(h.contains("hidden class=\"eye-controls\""), "{h}");
-    assert!(crate::shared::contrast::editor_css().contains(".eye-controls[hidden] {\n  display: none;"));
+    assert!(cityloom_util_draw_model::contrast::editor_css().contains(".eye-controls[hidden] {\n  display: none;"));
 }
 
 // ---- vehicle actuation (CLM-12) ---------------------------------------------------------------------------------------
@@ -4324,7 +4435,8 @@ fn the_plan_offers_each_street_with_a_phase_recall_or_actuated_and_shows_the_pla
     let (p, a) = (act_v.phases[0], act_v.approaches[0]);
     let phases = &act[act.find(r#"id="actuation-phases""#).unwrap()..];
     let row = &phases[phases.find("<tbody>").unwrap()..phases.find("</tbody>").unwrap()];
-    let name = crate::shared::said::say_now(s.i18n(), crate::shared::units::Units::Metres, &v.signal.as_ref().unwrap().phases[p.phase].name);
+    let name =
+        cityloom_util_text_model::said::say_now(s.i18n(), cityloom_util_text_model::units::Units::Metres, &v.signal.as_ref().unwrap().phases[p.phase].name);
     assert!(row.contains(&format!(r#"<th scope="row">{name}</th>"#)), "the phase by its name: {row}");
     let cells: Vec<&str> = row.split("<td").skip(1).map(|t| &t[t.find('>').unwrap() + 1..t.find("</td>").unwrap()]).collect();
     let by = format!("{} s", p.extended_s);
@@ -4336,7 +4448,7 @@ fn the_plan_offers_each_street_with_a_phase_recall_or_actuated_and_shows_the_pla
 
 #[test]
 fn an_approach_that_served_no_vehicle_says_so_to_a_screen_reader_in_both_wait_cells_in_both_languages() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     for (locale, said) in [(Locale::En, "no vehicle served"), (Locale::FrCa, "aucun véhicule servi")] {
         let s = shared_in(0, locale);
         let n = arm(&s, 0);
@@ -4383,13 +4495,18 @@ fn a_street_without_a_phase_of_its_own_says_why_it_cannot_be_actuated_and_one_le
 
 #[test]
 fn a_junction_shown_read_only_shows_its_actuation_and_offers_it_disabled() {
-    use crate::shared::ports::Storage;
+    use cityloom_util_ports_model::ports::Storage;
     let mut j = Junction::new(0);
     let n = j.current().arms.iter().find(|a| a.bearing == 0).unwrap().uid;
     assert!(j.set_actuated(n, true));
-    let (ports, ..) = crate::shared::ports::test_ports();
-    let storage: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
-    let s = JunctionVm::new(crate::shared::ports::Ports { storage, ..ports }, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), j, None);
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
+    let storage: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
+    let s = JunctionVm::new(
+        cityloom_util_ports_model::ports::Ports { storage, ..ports },
+        cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+        j,
+        None,
+    );
     s.show_plan();
     let h = panel(&s);
     let act = actuation_of(&h);
@@ -4404,7 +4521,7 @@ fn a_junction_shown_read_only_shows_its_actuation_and_offers_it_disabled() {
 
 #[test]
 fn vehicle_actuation_speaks_french() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let s = shared_in(0, Locale::FrCa);
     let n = arm(&s, 0);
     assert!(s.set_actuated(n, true));
@@ -4436,8 +4553,8 @@ fn vehicle_actuation_speaks_french() {
 // ---- bicycle detection (CLM-13) ----------------------------------------------------------------------------------------
 
 /// The four-way whose streets have bike lanes (`junction_biked`), in `locale`, its plan shown.
-fn biked_in(locale: crate::shared::i18n::Locale) -> Rc<JunctionVm> {
-    let s = JunctionVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(locale), junction_biked(), None);
+fn biked_in(locale: cityloom_util_text_model::i18n::Locale) -> Rc<JunctionVm> {
+    let s = JunctionVm::new(cityloom_util_browser::platform::browser_ports(), cityloom_util_text_model::word_testing::i18n_for(locale), junction_biked(), None);
     s.show_plan();
     s
 }
@@ -4449,7 +4566,7 @@ fn bikes_of(h: &str) -> &str {
 
 #[test]
 fn the_plan_offers_each_bike_movement_it_runs_recall_or_on_detection_named_by_its_streets() {
-    let s = biked_in(crate::shared::i18n::Locale::En);
+    let s = biked_in(cityloom_util_text_model::i18n::Locale::En);
     let h = panel(&s);
     let bikes = bikes_of(&h);
     assert!(fold_of(&h, "jn-fold-bikes").contains("Bicycle detection"), "{h}");
@@ -4458,7 +4575,7 @@ fn the_plan_offers_each_bike_movement_it_runs_recall_or_on_detection_named_by_it
     let v = s.view_now();
     let movements = v.signal.as_ref().unwrap().bicycles.movements.clone();
     assert_eq!(movements.len(), 4, "every street's bikes are run by some phase");
-    let say = |said: &crate::shared::said::Said| crate::shared::said::say_now(s.i18n(), Units::Metres, said);
+    let say = |said: &cityloom_util_text_model::said::Said| cityloom_util_text_model::said::say_now(s.i18n(), Units::Metres, said);
     for m in &movements {
         let u = m.uid;
         let name = format!("Bikes from {} to {}", say(&m.label), say(m.to.as_ref().unwrap()));
@@ -4516,7 +4633,7 @@ fn the_plan_offers_each_bike_movement_it_runs_recall_or_on_detection_named_by_it
 
 #[test]
 fn a_bike_movement_no_phase_runs_says_why_it_cannot_be_on_detection_and_one_left_on_detection_is_a_finding() {
-    let s = biked_in(crate::shared::i18n::Locale::En);
+    let s = biked_in(cityloom_util_text_model::i18n::Locale::En);
     let (n, e) = (arm(&s, 0), arm(&s, 90));
     assert!(s.set_bike_detection(e, true));
     let only = crate::junction::model::signal::SignalPlan {
@@ -4531,7 +4648,7 @@ fn a_bike_movement_no_phase_runs_says_why_it_cannot_be_on_detection_and_one_left
     let bikes = bikes_of(&h);
     assert!(bikes.contains(r#"id="bikes-findings""#) && bikes.contains("are on detection, but no phase runs them"), "{bikes}");
     // North actuated with a 10 s maximum, its bikes on detection needing 11 s: a finding, its green held all the same.
-    let a = biked_in(crate::shared::i18n::Locale::En);
+    let a = biked_in(cityloom_util_text_model::i18n::Locale::En);
     assert!(a.set_actuated(n, true) && a.set_actuation(n, crate::junction::model::actuation::Field::MaxGreen, 10));
     assert!(a.set_bike_detection(n, true));
     let ha = panel(&a);
@@ -4549,13 +4666,18 @@ fn a_bike_movement_no_phase_runs_says_why_it_cannot_be_on_detection_and_one_left
 
 #[test]
 fn a_junction_shown_read_only_shows_its_bike_detection_and_offers_it_disabled() {
-    use crate::shared::ports::Storage;
+    use cityloom_util_ports_model::ports::Storage;
     let mut j = junction_biked();
     let n = j.current().arms.iter().find(|a| a.bearing == 0).unwrap().uid;
     assert!(j.set_bike_detection(n, true));
-    let (ports, ..) = crate::shared::ports::test_ports();
-    let storage: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
-    let s = JunctionVm::new(crate::shared::ports::Ports { storage, ..ports }, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), j, None);
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
+    let storage: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
+    let s = JunctionVm::new(
+        cityloom_util_ports_model::ports::Ports { storage, ..ports },
+        cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+        j,
+        None,
+    );
     s.show_plan();
     let h = panel(&s);
     let bikes = bikes_of(&h);
@@ -4570,7 +4692,7 @@ fn a_junction_shown_read_only_shows_its_bike_detection_and_offers_it_disabled() 
 
 #[test]
 fn bicycle_detection_speaks_french() {
-    let s = biked_in(crate::shared::i18n::Locale::FrCa);
+    let s = biked_in(cityloom_util_text_model::i18n::Locale::FrCa);
     let n = arm(&s, 0);
     assert!(s.set_bike_detection(n, true));
     let h = panel(&s);
@@ -4600,11 +4722,11 @@ fn bicycle_detection_speaks_french() {
 
 /// The four-way whose streets have bike lanes (`junction_biked`) with a bus lane on its north street, in `locale`, its
 /// plan shown, and that street.
-fn transit_in(locale: crate::shared::i18n::Locale) -> (Rc<JunctionVm>, u32) {
+fn transit_in(locale: cityloom_util_text_model::i18n::Locale) -> (Rc<JunctionVm>, u32) {
     let mut j = junction_biked();
     let n = j.current().arms.iter().find(|a| a.bearing == 0).unwrap().uid;
     assert!(j.set_bus_lane(n, true));
-    let s = JunctionVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(locale), j, None);
+    let s = JunctionVm::new(cityloom_util_browser::platform::browser_ports(), cityloom_util_text_model::word_testing::i18n_for(locale), j, None);
     s.show_plan();
     (s, n)
 }
@@ -4617,7 +4739,7 @@ fn transit_of(h: &str) -> &str {
 #[test]
 fn the_plan_offers_each_street_with_transit_no_priority_an_early_green_an_extension_or_both() {
     use crate::junction::model::transit::Mode;
-    let (s, n) = transit_in(crate::shared::i18n::Locale::En);
+    let (s, n) = transit_in(cityloom_util_text_model::i18n::Locale::En);
     let h = panel(&s);
     let t = transit_of(&h);
     assert!(fold_of(&h, "jn-fold-priority").contains("Transit signal priority"), "{h}");
@@ -4625,7 +4747,7 @@ fn the_plan_offers_each_street_with_transit_no_priority_an_early_green_an_extens
     assert!(t.contains("An early green brings the street's green forward by at most 10 s, and an extension holds it by at most 10 s"), "{t}");
     let streets = s.view_now().signal.as_ref().unwrap().transit.streets.clone();
     assert_eq!(streets.iter().map(|s| s.uid).collect::<Vec<_>>(), vec![n], "only north has transit");
-    let name = crate::shared::said::say_now(s.i18n(), Units::Metres, &streets[0].label);
+    let name = cityloom_util_text_model::said::say_now(s.i18n(), Units::Metres, &streets[0].label);
     assert!(t.contains(&format!(r#"role="group" aria-label="Buses on {name}""#)), "{t}");
     let tag = tag_of(t, &format!("transit-mode-{n}"));
     for attr in [r#"role="radiogroup""#, &format!(r#"aria-labelledby="transit-mode-h-{n}""#), &format!(r#"aria-describedby="transit-status-{n}""#)] {
@@ -4703,7 +4825,7 @@ fn the_plan_offers_each_street_with_transit_no_priority_an_early_green_an_extens
 #[test]
 fn a_street_with_transit_but_no_phase_says_why_and_one_kept_with_priority_without_transit_is_a_finding() {
     use crate::junction::model::transit::Mode;
-    let (s, n) = transit_in(crate::shared::i18n::Locale::En);
+    let (s, n) = transit_in(cityloom_util_text_model::i18n::Locale::En);
     let so = arm(&s, 180);
     assert!(s.set_transit_priority(n, Some(Mode::EarlyGreen)));
     // A bus lane on south too, and a plan of one phase, south's own: north has none.
@@ -4739,13 +4861,18 @@ fn a_street_with_transit_but_no_phase_says_why_and_one_kept_with_priority_withou
 #[test]
 fn a_junction_shown_read_only_shows_its_transit_priority_and_offers_it_disabled() {
     use crate::junction::model::transit::Mode;
-    use crate::shared::ports::Storage;
+    use cityloom_util_ports_model::ports::Storage;
     let mut j = junction_biked();
     let n = j.current().arms.iter().find(|a| a.bearing == 0).unwrap().uid;
     assert!(j.set_bus_lane(n, true) && j.set_transit_priority(n, Some(Mode::Extension)));
-    let (ports, ..) = crate::shared::ports::test_ports();
-    let storage: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
-    let s = JunctionVm::new(crate::shared::ports::Ports { storage, ..ports }, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), j, None);
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
+    let storage: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
+    let s = JunctionVm::new(
+        cityloom_util_ports_model::ports::Ports { storage, ..ports },
+        cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+        j,
+        None,
+    );
     s.show_plan();
     let h = panel(&s);
     let t = transit_of(&h);
@@ -4761,7 +4888,7 @@ fn a_junction_shown_read_only_shows_its_transit_priority_and_offers_it_disabled(
 #[test]
 fn transit_signal_priority_speaks_french() {
     use crate::junction::model::transit::Mode;
-    let (s, n) = transit_in(crate::shared::i18n::Locale::FrCa);
+    let (s, n) = transit_in(cityloom_util_text_model::i18n::Locale::FrCa);
     assert!(s.set_transit_priority(n, Some(Mode::EarlyGreen)));
     let h = panel(&s);
     let t = transit_of(&h);
@@ -4789,10 +4916,10 @@ fn transit_signal_priority_speaks_french() {
 
 /// The four-way whose streets have bike lanes (`junction_biked`, a phase for each street) in `locale`, its plan shown,
 /// and its north street.
-fn preempt_in(locale: crate::shared::i18n::Locale) -> (Rc<JunctionVm>, u32) {
+fn preempt_in(locale: cityloom_util_text_model::i18n::Locale) -> (Rc<JunctionVm>, u32) {
     let j = junction_biked();
     let n = j.current().arms.iter().find(|a| a.bearing == 0).unwrap().uid;
-    let s = JunctionVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(locale), j, None);
+    let s = JunctionVm::new(cityloom_util_browser::platform::browser_ports(), cityloom_util_text_model::word_testing::i18n_for(locale), j, None);
     s.show_plan();
     (s, n)
 }
@@ -4809,7 +4936,7 @@ fn heads_of(h: &str) -> Vec<String> {
 
 #[test]
 fn the_plan_offers_each_street_with_a_phase_pre_emption_off_or_on_with_its_trigger_priority_and_safe_entry() {
-    let (s, n) = preempt_in(crate::shared::i18n::Locale::En);
+    let (s, n) = preempt_in(cityloom_util_text_model::i18n::Locale::En);
     let h = panel(&s);
     assert!(h.find(r#"id="signal-transit""#).is_none_or(|t| t < h.find(r#"id="signal-preemption""#).unwrap()), "after transit priority");
     let p = preempt_of(&h);
@@ -4820,7 +4947,7 @@ fn the_plan_offers_each_street_with_a_phase_pre_emption_off_or_on_with_its_trigg
     let streets = s.view_now().signal.as_ref().unwrap().preemption.streets.clone();
     assert_eq!(streets.len(), 4, "every street has a phase of its own");
     let street = streets.iter().find(|x| x.uid == n).unwrap().clone();
-    let name = crate::shared::said::say_now(s.i18n(), Units::Metres, &street.label);
+    let name = cityloom_util_text_model::said::say_now(s.i18n(), Units::Metres, &street.label);
     assert!(p.contains(&format!(r#"role="group" aria-label="Emergency vehicles on {name}""#)), "{p}");
     let tag = tag_of(p, &format!("preempt-mode-{n}"));
     for attr in [r#"role="radiogroup""#, &format!(r#"aria-labelledby="preempt-mode-h-{n}""#), &format!(r#"aria-describedby="preempt-status-{n}""#)] {
@@ -4875,7 +5002,7 @@ fn the_plan_offers_each_street_with_a_phase_pre_emption_off_or_on_with_its_trigg
 
 #[test]
 fn a_street_left_with_pre_emption_but_no_phase_says_why_and_is_a_finding() {
-    let (s, n) = preempt_in(crate::shared::i18n::Locale::En);
+    let (s, n) = preempt_in(cityloom_util_text_model::i18n::Locale::En);
     let so = arm(&s, 180);
     assert!(s.set_preemption(n, true));
     // A plan of one phase, south's own: north has none.
@@ -4899,13 +5026,18 @@ fn a_street_left_with_pre_emption_but_no_phase_says_why_and_is_a_finding() {
 
 #[test]
 fn a_junction_shown_read_only_shows_its_pre_emption_and_offers_it_disabled() {
-    use crate::shared::ports::Storage;
+    use cityloom_util_ports_model::ports::Storage;
     let mut j = junction_biked();
     let n = j.current().arms.iter().find(|a| a.bearing == 0).unwrap().uid;
     assert!(j.set_preemption(n, true));
-    let (ports, ..) = crate::shared::ports::test_ports();
-    let storage: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
-    let s = JunctionVm::new(crate::shared::ports::Ports { storage, ..ports }, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), j, None);
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
+    let storage: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
+    let s = JunctionVm::new(
+        cityloom_util_ports_model::ports::Ports { storage, ..ports },
+        cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+        j,
+        None,
+    );
     s.show_plan();
     let h = panel(&s);
     let p = preempt_of(&h);
@@ -4920,7 +5052,7 @@ fn a_junction_shown_read_only_shows_its_pre_emption_and_offers_it_disabled() {
 
 #[test]
 fn emergency_vehicle_pre_emption_speaks_french() {
-    let (s, n) = preempt_in(crate::shared::i18n::Locale::FrCa);
+    let (s, n) = preempt_in(cityloom_util_text_model::i18n::Locale::FrCa);
     assert!(s.set_preemption(n, true));
     let h = panel(&s);
     let p = preempt_of(&h);
@@ -4955,7 +5087,7 @@ fn radio_button(h: &str, id: &str) -> (bool, bool, String) {
 
 #[test]
 fn the_signal_options_are_radio_buttons_with_one_tab_stop_on_the_chosen_one() {
-    let (s, n) = transit_in(crate::shared::i18n::Locale::En);
+    let (s, n) = transit_in(cityloom_util_text_model::i18n::Locale::En);
     let e = arm(&s, 90);
     assert!(s.set_on_call(e, true));
     let h = panel(&s);
@@ -4979,7 +5111,7 @@ fn the_signal_options_are_radio_buttons_with_one_tab_stop_on_the_chosen_one() {
 
 #[test]
 fn a_signal_option_chosen_takes_the_check_and_the_tab_stop() {
-    let (s, n) = transit_in(crate::shared::i18n::Locale::En);
+    let (s, n) = transit_in(cityloom_util_text_model::i18n::Locale::En);
     assert!(s.set_actuated(n, true));
     let h = panel(&s);
     assert_eq!(radio_button(&h, &format!("act-mode-{n}-actuated")), (true, true, "0".to_string()));
@@ -5069,12 +5201,17 @@ fn plans_and_periods_show_in_the_list_the_schedule_and_the_choices_and_the_plan_
 
 #[test]
 fn a_junction_shown_read_only_lets_a_plan_be_shown_and_asked_about_and_offers_the_rest_disabled() {
-    use crate::shared::ports::Storage;
+    use cityloom_util_ports_model::ports::Storage;
     let mut j = Junction::new(0);
     assert!(j.add_plan("Night"));
-    let (ports, ..) = crate::shared::ports::test_ports();
-    let storage: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
-    let s = JunctionVm::new(crate::shared::ports::Ports { storage, ..ports }, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), j, None);
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports();
+    let storage: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(ports.storage.clone(), "p1").only_to_read());
+    let s = JunctionVm::new(
+        cityloom_util_ports_model::ports::Ports { storage, ..ports },
+        cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+        j,
+        None,
+    );
     s.show_plan();
     let h = panel(&s);
     let p = plans_of(&h);
@@ -5090,7 +5227,12 @@ fn a_junction_shown_read_only_lets_a_plan_be_shown_and_asked_about_and_offers_th
 #[test]
 fn the_time_of_day_plans_speak_french() {
     let j = Junction::new(0);
-    let s = JunctionVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa), j, None);
+    let s = JunctionVm::new(
+        cityloom_util_browser::platform::browser_ports(),
+        cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::FrCa),
+        j,
+        None,
+    );
     s.show_plan();
     let h = panel(&s);
     let p = plans_of(&h);
@@ -5146,8 +5288,13 @@ fn every_slot_mount_page_fills_in_the_notes_is_inside_the_tray() {
 
 #[test]
 fn the_junction_notes_speak_french() {
-    use crate::shared::i18n::Locale;
-    let s = JunctionVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(Locale::FrCa), Junction::new(0), None);
+    use cityloom_util_text_model::i18n::Locale;
+    let s = JunctionVm::new(
+        cityloom_util_browser::platform::browser_ports(),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa),
+        Junction::new(0),
+        None,
+    );
     let h = html(|| view! { <notes_tray::JunctionNotes vm=s.clone() chosen=crate::shell::tray::chosen_tab()/> }.into_any());
     for words in [">Rues<", ">Vérifications<", ">Virages permis<", "Chiffres et limites d’exemple pour l’instant, pas de vraies mesures."] {
         assert!(h.contains(words), "no {words}: {h}");
@@ -5159,8 +5306,8 @@ fn the_junction_notes_speak_french() {
 
 /// The four-way sample as a city's junction, each arm on a street of its own.
 fn city_junction() -> Junction {
-    use crate::shared::catalogue::Side;
-    use crate::shared::said::{Arg, Said};
+    use cityloom_util_text_model::catalogue::Side;
+    use cityloom_util_text_model::said::{Arg, Said};
     let street = crate::street::model::Street::sample(0, Side::Right);
     let mut state = Junction::new(0).current().clone();
     for a in &mut state.arms {
@@ -5171,8 +5318,8 @@ fn city_junction() -> Junction {
     Junction::from_city(name, &state, &state, 0).expect("draws")
 }
 
-fn of_city(locale: crate::shared::i18n::Locale) -> Rc<JunctionVm> {
-    JunctionVm::new(crate::shared::platform::browser_ports(), crate::shared::testing::i18n_for(locale), city_junction(), None)
+fn of_city(locale: cityloom_util_text_model::i18n::Locale) -> Rc<JunctionVm> {
+    JunctionVm::new(cityloom_util_browser::platform::browser_ports(), cityloom_util_text_model::word_testing::i18n_for(locale), city_junction(), None)
 }
 
 /// Facts a test sets.
@@ -5209,13 +5356,13 @@ fn north_east(s: &JunctionVm) -> (u32, u32) {
 
 #[test]
 fn no_bus_routes_are_drawn_before_facts() {
-    let s = of_city(crate::shared::i18n::Locale::En);
+    let s = of_city(cityloom_util_text_model::i18n::Locale::En);
     assert!(!panel(&s).contains("i-h-timetable"));
 }
 
 #[test]
 fn the_junction_and_each_street_table_their_bus_routes_in_both_languages() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     for (locale, words) in [
         (Locale::En, ["Bus routes", "Buses per hour arriving by Sample Street 1 (north)", "Left, to Sample Street 1 (east)", "8.5", "STM, data fetched"]),
         (
@@ -5249,7 +5396,7 @@ fn the_junction_and_each_street_table_their_bus_routes_in_both_languages() {
 
 #[test]
 fn an_area_with_no_timetable_says_so_and_openstreetmap_s_routes_have_no_figure() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let mapped = TransitPassage { agency: String::new(), fetched: None, turn: None, buses_per_hour: None, ..passage("747", None, None, 0.0) };
     for (locale, words) in [
         (Locale::En, ["No timetable is available for this area.", "Routes mapped in OpenStreetMap", "Frequency unknown"]),
@@ -5267,7 +5414,7 @@ fn an_area_with_no_timetable_says_so_and_openstreetmap_s_routes_have_no_figure()
 
 #[test]
 fn a_feed_route_with_no_figures_says_frequency_unknown() {
-    let s = of_city(crate::shared::i18n::Locale::En);
+    let s = of_city(cityloom_util_text_model::i18n::Locale::En);
     let (north, _) = north_east(&s);
     let unknown = TransitPassage { buses_per_hour: None, ..passage("24", Some(north), None, 0.0) };
     s.set_transit(Rc::new(Timetable(true, vec![unknown])));
@@ -5277,7 +5424,7 @@ fn a_feed_route_with_no_figures_says_frequency_unknown() {
 
 #[test]
 fn what_is_not_known_of_a_route_s_way_is_said_of_the_turn_and_of_the_street_in_both_languages() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     for (locale, street, turn) in [
         (Locale::En, "Left, street left by not known", "Turn not known, to Sample Street 1 (east)"),
         (Locale::FrCa, "À gauche, rue de sortie inconnue", "Virage inconnu, vers Sample Street 1 (est)"),
@@ -5321,7 +5468,7 @@ impl JunctionTransitSource for Arriving {
 #[test]
 fn the_buses_field_says_whether_it_is_the_timetable_s_figure_in_both_languages() {
     use crate::junction::model::transit::Mode;
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     for (locale, same, differs, held, held_differs, button) in [
         (
             Locale::En,

@@ -7,12 +7,12 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::shared::catalogue::{KINDS, kind_key};
-use crate::shared::i18n::Args;
 use crate::street::vm::StreetVm;
 use crate::street::vm::keys::piece_target;
 use crate::street::vm::text::piece_text;
 use crate::street::vm::watch::SheetWatch;
+use cityloom_util_text_model::catalogue::{KINDS, kind_key};
+use cityloom_util_text_model::i18n::Args;
 
 /// The id of the cell of the piece `uid`.
 pub fn cell_id(uid: u32) -> String {

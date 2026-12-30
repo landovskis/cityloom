@@ -10,8 +10,8 @@ use cityloom_report::ReportData;
 use leptos::prelude::*;
 
 use crate::map::model::report_input::ReportInput;
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::ports::Ports;
+use cityloom_util_ports_model::ports::Ports;
+use cityloom_util_text_model::i18n::{Args, I18n};
 
 /// Lends what the report is made from, as it stands when asked, to the function given.
 pub type Inputs = Box<dyn Fn(&mut dyn FnMut(&ReportInput))>;

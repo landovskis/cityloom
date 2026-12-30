@@ -12,22 +12,22 @@ use crate::presentation::store::PresentationStore;
 use crate::project::ProjectStore;
 use crate::restriction::model::Rule;
 use crate::restriction::store::RestrictionStore;
-use crate::shared::i18n::Locale;
-use crate::shared::ports::{
-    FakeWorkSync, ManualScheduler, Me, MemoryPhotos, MemoryStorage, Photo, PhotoError, PhotoStore, Ports, RecordingAnnouncer, Storage, WorkAsk, WorkCall,
-    WorkError, WorkPage, WorkPushed, WorkRecord, WorkReply, WorkResult, WorkStatus, test_ports_with_time,
-};
 use crate::sync::model::{self, Change, Id, Kind, Origin, Report};
 use crate::sync::testing::{Device, ServerSim, T0, ada, page};
 use crate::sync::vm::{Status, SyncVm};
 use crate::sync::{hub, local};
+use cityloom_util_ports_model::ports::{
+    FakeWorkSync, ManualScheduler, Me, MemoryPhotos, MemoryStorage, Photo, PhotoError, PhotoStore, Ports, RecordingAnnouncer, Storage, WorkAsk, WorkCall,
+    WorkError, WorkPage, WorkPushed, WorkRecord, WorkReply, WorkResult, WorkStatus, test_ports_with_time,
+};
+use cityloom_util_text_model::i18n::Locale;
 
 /// Where the first project keeps its edits: the sync reads every project's records from its own documents.
 const FIRST_EDITS: &str = "cityloom-edits@first";
 
 /// The first project's view of a device's storage, where its stores keep its places.
 fn first(storage: &Rc<dyn Storage>) -> Rc<dyn Storage> {
-    Rc::new(crate::shared::scoped::ScopedStorage::new(storage.clone(), crate::shared::project_id::FIRST))
+    Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(storage.clone(), cityloom_util_ports_model::project_id::FIRST))
 }
 
 /// The sync carries every project: given a project's storage it would prefix that project's wire keys a second time,
@@ -36,14 +36,18 @@ fn first(storage: &Rc<dyn Storage>) -> Rc<dyn Storage> {
 #[should_panic(expected = "the sync is given the root storage, not a project's")]
 fn the_sync_refuses_a_project_s_storage() {
     let (ports, ..) = test_ports_with_time();
-    SyncVm::new(crate::shared::scoped::in_project(ports, "p1"), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    SyncVm::new(
+        cityloom_util_ports_model::scoped::in_project(ports, "p1"),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+        std::rc::Rc::new(crate::record_sources()),
+    );
 }
 
 pub(crate) fn device(server: &Rc<ServerSim>, now: u64) -> Device {
     let (mut ports, announcer, storage, scheduler) = test_ports_with_time();
     storage.set_now(now);
     ports.work = server.clone();
-    let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     Device { ports, storage, scheduler, announcer, vm }
 }
 
@@ -111,7 +115,7 @@ fn a_local_record_never_marked_counts_as_edited_when_storage_is_turned_on() {
     d.vm.known(&ada());
     let row = server.row("street", key).unwrap();
     assert_eq!(row.body, Some(stamped(json!({"old": true}))), "edited at the moment storage was turned on, so later than the server's");
-    assert_eq!(row.edited_at, model::stamp(T0 + 10_000));
+    assert_eq!(row.edited_at, cityloom_util_text_model::time::stamp(T0 + 10_000));
 }
 
 #[test]
@@ -172,7 +176,7 @@ fn a_second_account_on_the_same_browser_starts_at_revision_zero_and_sends_no_del
     let calls_before = ada_server.calls.borrow().len();
     let bobs = SyncVm::new(
         Ports { work: bob_server.clone(), ..d.ports.clone() },
-        crate::shared::testing::i18n_for(Locale::En),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
         std::rc::Rc::new(crate::record_sources()),
     );
     bobs.known(&Me { id: "bob".into(), ..ada() });
@@ -349,7 +353,7 @@ fn leaving_the_page_pushes_what_waits_with_keepalive_and_pulls_nothing() {
     let work = Rc::new(FakeWorkSync::default());
     ports.work = work.clone();
     storage.set_now(T0);
-    let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     vm.known(&ada());
     assert_eq!(work.calls(), [WorkCall::Pull(WorkAsk::first(0))]);
     assert!(work.answer(WorkReply::Page(Ok(page(0)))));
@@ -381,7 +385,7 @@ fn a_413_is_retried_one_record_at_a_time_and_the_refused_record_is_blocked_and_s
         s.segments[1].width_mm += 100;
         assert!(store.write_street(edge, s));
     }
-    let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     vm.known(&ada());
     assert!(work.answer(WorkReply::Page(Ok(page(0)))));
     let sent = |work: &FakeWorkSync| match work.calls().as_slice() {
@@ -426,7 +430,7 @@ fn two_waiting_places() -> (Rc<FakeWorkSync>, Rc<RecordingAnnouncer>, Rc<MemoryS
         s.segments[1].width_mm += 100;
         assert!(store.write_street(edge, s));
     }
-    let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     vm.known(&ada());
     assert!(work.answer(WorkReply::Page(Ok(page(0)))));
     (work, announcer, storage, scheduler, vm, ports)
@@ -639,7 +643,7 @@ fn a_language_chosen_before_any_pull_does_not_remove_the_presentation_made_elsew
     for (page, choices) in cases {
         hub::reset();
         let server = ServerSim::new();
-        server.seed("presentation", "current", theirs.clone(), &crate::sync::model::stamp(T0));
+        server.seed("presentation", "current", theirs.clone(), &cityloom_util_text_model::time::stamp(T0));
         let laptop = device(&server, T0 + 5_000);
         let mine = PresentationStore::new(first(&laptop.ports.storage));
         // later than the other device's work
@@ -663,7 +667,7 @@ fn a_language_chosen_before_any_pull_does_not_remove_the_presentation_made_elsew
 fn a_photo_this_build_cannot_read_is_left_alone_and_the_rest_still_syncs() {
     hub::reset();
     let server = ServerSim::new();
-    server.seed("photo", "ph-abc", json!({"jpeg": "AA=="}), &crate::sync::model::stamp(T0));
+    server.seed("photo", "ph-abc", json!({"jpeg": "AA=="}), &cityloom_util_text_model::time::stamp(T0));
     let laptop = device(&server, T0 + 1_000);
     let key = edit_street(&laptop, 1, 100);
     laptop.vm.known(&ada());
@@ -685,7 +689,7 @@ fn a_presentation_this_build_cannot_read_is_left_alone_on_both_sides() {
     for (body, have_mine) in unreadable.iter().flat_map(|body| [(body, false), (body, true)]) {
         hub::reset();
         let server = ServerSim::new();
-        server.seed("presentation", "current", body.clone(), &crate::sync::model::stamp(T0 + 5_000));
+        server.seed("presentation", "current", body.clone(), &cityloom_util_text_model::time::stamp(T0 + 5_000));
         let laptop = device(&server, T0 + 1_000);
         let mine = PresentationStore::new(first(&laptop.ports.storage));
         if have_mine {
@@ -739,7 +743,7 @@ fn signed_out_from_the_server_on_a_pull_stops_syncing_and_keeps_the_work_waiting
         store.open().street_record(1).unwrap().0
     };
     let key = widen(100);
-    let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     vm.known(&ada());
     // the session ended meanwhile: the server says nobody is signed in
     assert!(work.answer(WorkReply::Page(Err(WorkError::SignedOut))));
@@ -800,10 +804,10 @@ fn a_sync_document_from_a_newer_cityloom_pauses_the_sync_leaves_it_alone_and_is_
 
 #[test]
 fn stopping_releases_a_request_queued_behind_a_run_that_is_going() {
-    use crate::shared::ports::test_ports_full;
+    use cityloom_util_ports_model::ports::test_ports_full;
     hub::reset();
     let t = test_ports_full();
-    let vm = SyncVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     vm.known(&ada()); // a run starts and waits for the server
     let told = Rc::new(Cell::new(false));
     let c = told.clone();
@@ -840,7 +844,7 @@ fn a_record_the_server_superseded_is_published_so_an_open_editor_reloads_and_is_
         kind: "street".into(),
         key: batch[0].key.clone(),
         rev: 5,
-        edited_at: model::stamp(T0 + 60_000),
+        edited_at: cityloom_util_text_model::time::stamp(T0 + 60_000),
         deleted: false,
         body: Some(stamped(json!({"theirs": true}))),
         error: None,
@@ -885,7 +889,7 @@ fn a_batch_413_does_not_send_the_rest_of_the_backlog_one_record_per_call() {
         s.segments[1].width_mm += 100;
         assert!(store.write_street(edge, s));
     }
-    let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     vm.known(&ada());
     assert!(work.answer(WorkReply::Page(Ok(page(0)))));
     assert!(work.answer(WorkReply::Pushed(Err(WorkError::TooLarge("batch".into())))));
@@ -909,7 +913,7 @@ fn enabling_during_a_run_waits_for_the_run_it_triggers() {
     let work = Rc::new(FakeWorkSync::default());
     ports.work = work.clone();
     storage.set_now(T0);
-    let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     vm.known(&ada()); // a run is going: its pull is not answered yet
     let reports = Rc::new(RefCell::new(Vec::new()));
     let r = reports.clone();
@@ -953,7 +957,7 @@ fn a_device_that_saw_storage_go_off_keeps_its_edit_times_so_it_cannot_overwrite_
     phone.vm.known(&ada());
     assert_eq!(width(&phone, 1), edited, "the laptop's later edit reached the phone");
     assert_eq!(width(&laptop, 1), edited, "and the phone's older copy did not overwrite it on the server");
-    assert_eq!(server.row("street", &key).unwrap().edited_at, model::stamp(T0 + 300_000));
+    assert_eq!(server.row("street", &key).unwrap().edited_at, cityloom_util_text_model::time::stamp(T0 + 300_000));
 }
 
 #[test]
@@ -978,7 +982,7 @@ fn a_damaged_sync_document_is_copied_aside_once_and_its_records_are_claimed_so_t
     assert_eq!(phone.storage.recall(model::DAMAGED_KEY).as_deref(), Some("{damaged"), "copied aside");
     assert_eq!(width(&phone, 1), theirs, "the server's later copy won over the phone's stale one");
     assert!(server.live().contains(&format!("street/{own}")), "what only the phone had went up");
-    assert!(server.row("street", &key).unwrap().edited_at > model::stamp(T0 + 100_000));
+    assert!(server.row("street", &key).unwrap().edited_at > cityloom_util_text_model::time::stamp(T0 + 100_000));
 }
 
 #[test]
@@ -1049,7 +1053,7 @@ fn a_tab_that_still_believes_in_the_previous_account_does_not_sync_under_the_new
     let bob = Me { id: "bob".into(), display_name: "Bob".into(), store_on_server: Some(true), identities: vec![] };
     tab2.vm.known(&bob);
     // tab 1 was open as Ada and is shown again
-    let tab1 = SyncVm::new(tab2.ports.clone(), crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    let tab1 = SyncVm::new(tab2.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     let asked = Rc::new(Cell::new(0));
     let a = asked.clone();
     tab1.on_account_changed(Box::new(move || a.set(a.get() + 1)));
@@ -1067,7 +1071,7 @@ fn a_tab_that_still_believes_in_the_previous_account_does_not_sync_under_the_new
 
 /// The project `project`'s own view of the device's storage, as its pages will have it.
 fn in_project(d: &Device, project: &str) -> Rc<dyn Storage> {
-    Rc::new(crate::shared::scoped::ScopedStorage::new(d.ports.storage.clone(), project))
+    Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(d.ports.storage.clone(), project))
 }
 
 /// As `edit_street`, in `project`.
@@ -1114,8 +1118,8 @@ fn two_projects_records_go_up_and_come_down_on_another_device_each_in_its_projec
 #[should_panic(expected = "root storage")]
 fn the_sync_refuses_a_projects_storage() {
     let (mut ports, _, storage, _) = test_ports_with_time();
-    ports.storage = Rc::new(crate::shared::scoped::ScopedStorage::new(storage, "p1"));
-    SyncVm::new(ports, crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    ports.storage = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(storage, "p1"));
+    SyncVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
 }
 
 #[test]
@@ -1247,7 +1251,7 @@ fn pulling() -> (Rc<FakeWorkSync>, Rc<MemoryStorage>, Rc<SyncVm>) {
     let work = Rc::new(FakeWorkSync::default());
     ports.work = work.clone();
     storage.set_now(T0);
-    let vm = SyncVm::new(ports, crate::shared::testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     (work, storage, vm)
 }
 
@@ -1267,7 +1271,7 @@ fn a_pulled_stale_record_is_not_kept_and_is_answered_with_its_removal() {
     assert!(!storage.recall(FIRST_EDITS).unwrap().contains("w1~n1~n2"), "neither the pulled record nor the local copy is kept");
     let entry = model::open(&*storage).unwrap().entry(&street_id("w1~n1~n2")).cloned().unwrap();
     assert!(entry.pending && entry.deleted && !entry.blocked);
-    assert_eq!((entry.rev, entry.edited_at), (4, model::stamp(T0)), "on top of the server's revision, edited now");
+    assert_eq!((entry.rev, entry.edited_at), (4, cityloom_util_text_model::time::stamp(T0)), "on top of the server's revision, edited now");
     match work.calls().as_slice() {
         [WorkCall::Push { batch, .. }] => {
             assert_eq!(batch.len(), 1);
@@ -1322,7 +1326,7 @@ fn a_pulled_stale_record_does_not_remove_a_stamped_copy_which_is_sent_over_it_wa
         assert_eq!(local::read(&crate::record_sources(), &root, &street_id("w1~n1~n2")), Some(mine.clone()), "pending {pending}: the copy is kept");
         let entry = model::open(&*storage).unwrap().entry(&street_id("w1~n1~n2")).cloned().unwrap();
         assert!(entry.pending && !entry.deleted, "pending {pending}");
-        assert_eq!((entry.rev, entry.edited_at), (4, model::stamp(T0)), "pending {pending}: on top of the stale revision, edited now");
+        assert_eq!((entry.rev, entry.edited_at), (4, cityloom_util_text_model::time::stamp(T0)), "pending {pending}: on top of the stale revision, edited now");
         assert_eq!(the_push(&work), ("w1~n1~n2".to_string(), false, 4, Some(mine)), "pending {pending}");
     }
 }
@@ -1483,7 +1487,7 @@ fn key_of(kind: Kind, project: &str) -> &str {
 
 fn id_of(kind: Kind, project: &str) -> Id {
     let key = key_of(kind, project);
-    if kind == Kind::Project { Id::new(kind, key) } else { Id::new(kind, &crate::shared::project_id::wire_key(project, key)) }
+    if kind == Kind::Project { Id::new(kind, key) } else { Id::new(kind, &cityloom_util_ports_model::project_id::wire_key(project, key)) }
 }
 
 fn body_of(kind: Kind) -> Value {
@@ -1667,7 +1671,7 @@ fn a_stale_edit_is_neither_listed_nor_written() {
         let stored = r#"{"junctions":{"n7":{"import":10,"nodes":[7]}},"streets":{"w1~n1~n2":{"ways":[1]},"w2":{"import":11}},"version":17}"#;
         memory.remember(&edits_key, stored);
         let (street, junction) = (id_of(Kind::Street, project), id_of(Kind::Junction, project));
-        let fresh = Id::new(Kind::Street, &crate::shared::project_id::wire_key(project, "w2"));
+        let fresh = Id::new(Kind::Street, &cityloom_util_ports_model::project_id::wire_key(project, "w2"));
         listed.insert(0, fresh.clone());
         assert_eq!(local::ids(&crate::record_sources(), &s), listed, "{project}");
         assert_eq!((local::read(&crate::record_sources(), &s, &street), local::read(&crate::record_sources(), &s, &junction)), (None, None), "{project}");
@@ -1684,7 +1688,7 @@ fn a_stale_edit_is_neither_listed_nor_written() {
     // the answer yes also lets a project the list lacks be added
     let (s, memory) = browser();
     assert!(local::write(&crate::record_sources(), &s, &Id::new(Kind::Street, "p9:w1"), &json!({"import": 10})));
-    let area = crate::shared::area::default_area().to_query();
+    let area = cityloom_util_place_model::area::default_area().to_query();
     let list = format!(r#"{{"projects":[{{"area":"{area}","created_at":"{STAMP}","id":"p9","name":"Project","placeholder":true}}],"version":1}}"#);
     assert_eq!(all_kept(&memory), BTreeMap::from([("cityloom-projects".to_string(), list)]));
 }
@@ -1801,7 +1805,7 @@ fn what_is_not_a_record_is_refused_and_what_is_not_there_is_removed_already() {
 
 #[test]
 fn a_record_of_a_project_the_list_lacks_adds_a_placeholder_except_a_profile() {
-    let area = crate::shared::area::default_area().to_query();
+    let area = cityloom_util_place_model::area::default_area().to_query();
     let placeholder =
         |id: &str| format!(r#"{{"projects":[{{"area":"{area}","created_at":"{STAMP}","id":"{id}","name":"Project","placeholder":true}}],"version":1}}"#);
     // the first project is one the list may lack, like any other
@@ -1840,7 +1844,7 @@ fn numbered_rules_are_renamed_in_every_readable_project_and_one_already_sent_is_
     let projects = ProjectStore::new(root.clone());
     let (one, two) = (projects.create("One").unwrap().id, projects.create("Two").unwrap().id);
     assert_eq!((one.as_str(), two.as_str()), ("p1", "p2"));
-    let in_project = |id: &str| -> Rc<dyn Storage> { Rc::new(crate::shared::scoped::ScopedStorage::new(root.clone(), id)) };
+    let in_project = |id: &str| -> Rc<dyn Storage> { Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(root.clone(), id)) };
     for project in ["first", "p1"] {
         assert_eq!(RestrictionStore::new(in_project(project)).add("Zone", Rule::CarFree, RING.to_vec()).unwrap().id, "r1");
     }
@@ -1869,7 +1873,7 @@ fn numbered_rules_are_renamed_in_every_readable_project_and_one_already_sent_is_
         .filter(|(name, _)| name.starts_with("rule/"))
         .map(|(name, e)| (name.clone(), e.pending, e.deleted, e.rev, e.edited_at.clone()))
         .collect();
-    let now = model::stamp(T0 + 1_000);
+    let now = cityloom_util_text_model::time::stamp(T0 + 1_000);
     let mut expected = vec![
         (format!("rule/{first_new}"), true, false, 0, now.clone()),
         (format!("rule/p1:{one_new}"), true, false, 0, now.clone()),
@@ -1898,7 +1902,7 @@ fn device_with(server: &Rc<ServerSim>, now: u64, photos: Rc<dyn PhotoStore>) -> 
     storage.set_now(now);
     ports.work = server.clone();
     ports.photos = photos;
-    let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
     Device { ports, storage, scheduler, announcer, vm }
 }
 
@@ -2058,7 +2062,7 @@ fn a_photo_the_person_removed_goes_up_as_a_removal_whatever_the_store_says() {
 fn a_pulled_photo_is_kept_in_the_photo_store() {
     hub::reset();
     let server = ServerSim::new();
-    let at = model::stamp(T0);
+    let at = cityloom_util_text_model::time::stamp(T0);
     server.seed("photo", "p-1", shot_body("p-1"), &at);
     server.seed("photo", "p1:p-2", shot_body("p-2"), &at);
     let (d, photos) = photo_device(&server, T0 + 1_000);
@@ -2103,7 +2107,7 @@ fn a_photo_refused_as_too_large_is_blocked_alone() {
         ports.photos = photos.clone();
         storage.set_now(T0);
         add_shot(&ports.storage, &*photos, "first", "p-1");
-        let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
+        let vm = SyncVm::new(ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
         vm.known(&ada());
         assert!(work.answer(WorkReply::Page(Ok(page(0)))));
         let kinds = |work: &FakeWorkSync| match work.calls().as_slice() {
@@ -2140,7 +2144,7 @@ fn the_keepalive_push_carries_no_photo() {
     ports.photos = photos.clone();
     storage.set_now(T0);
     add_shot(&ports.storage, &*photos, "first", "p-1");
-    let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
     vm.known(&ada());
     assert!(work.answer(WorkReply::Page(Ok(page(0)))));
     // the first push is still unanswered, so both are listed
@@ -2203,7 +2207,7 @@ fn a_photo_record_this_build_cannot_read_is_not_kept() {
     for body in unreadable {
         hub::reset();
         let server = ServerSim::new();
-        server.seed("photo", "p-1", body.clone(), &model::stamp(T0));
+        server.seed("photo", "p-1", body.clone(), &cityloom_util_text_model::time::stamp(T0));
         let (d, photos) = photo_device(&server, T0 + 1_000);
         d.vm.known(&ada());
         assert_eq!(held(&*photos, "first:p-1"), None, "{body}");
@@ -2215,7 +2219,7 @@ fn a_photo_record_this_build_cannot_read_is_not_kept() {
 fn a_pulled_photo_the_store_refuses_is_brought_again_by_the_next_page() {
     hub::reset();
     let server = ServerSim::new();
-    let at = model::stamp(T0);
+    let at = cityloom_util_text_model::time::stamp(T0);
     server.seed("photo", "p-1", shot_body("p-1"), &at);
     server.seed("street", "w2~n1~n2", stamped(json!({"theirs": true})), &at);
     let (d, photos) = photo_device(&server, T0 + 1_000);
@@ -2224,7 +2228,7 @@ fn a_pulled_photo_the_store_refuses_is_brought_again_by_the_next_page() {
     assert!(record_of(&d, &street_id("w2~n1~n2")).is_some(), "the other kinds arrive");
     assert_eq!((photo_entry(&d.storage, "p-1"), model::open(&*d.storage).unwrap().rev), (None, 0));
     photos.set_full(false);
-    SyncVm::new(d.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources())).known(&ada());
+    SyncVm::new(d.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(crate::record_sources())).known(&ada());
     assert_eq!(held(&*photos, "first:p-1"), Some(shot("p-1")));
     assert_eq!(model::open(&*d.storage).unwrap().rev, 2);
 }
@@ -2233,7 +2237,7 @@ fn a_pulled_photo_the_store_refuses_is_brought_again_by_the_next_page() {
 fn the_revision_moves_past_a_photo_only_once_the_store_has_it() {
     hub::reset();
     let server = ServerSim::new();
-    server.seed("photo", "p-1", shot_body("p-1"), &model::stamp(T0));
+    server.seed("photo", "p-1", shot_body("p-1"), &cityloom_util_text_model::time::stamp(T0));
     let late = Rc::new(LateStore::default());
     let d = device_with(&server, T0 + 1_000, late.clone());
     late.refusing.set(true);
@@ -2244,7 +2248,7 @@ fn the_revision_moves_past_a_photo_only_once_the_store_has_it() {
     assert_eq!((photo_entry(&d.storage, "p-1"), rev()), (None, 0), "it failed");
     late.refusing.set(false);
     // the next page open tries again
-    let next = SyncVm::new(d.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
+    let next = SyncVm::new(d.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
     next.known(&ada());
     assert_eq!(rev(), 0);
     late.answer();
@@ -2259,7 +2263,7 @@ fn the_revision_moves_past_a_photo_only_once_the_store_has_it() {
 fn a_photo_above_a_record_this_build_cannot_keep_is_pulled_again_but_written_once() {
     hub::reset();
     let server = ServerSim::new();
-    let at = model::stamp(T0);
+    let at = cityloom_util_text_model::time::stamp(T0);
     server.seed("presentation", "current", json!({"version": 2}), &at);
     server.seed("photo", "p-1", shot_body("p-1"), &at);
     let (d, photos) = photo_device(&server, T0 + 1_000);
@@ -2280,7 +2284,7 @@ fn a_photo_claimed_before_it_arrived_takes_the_servers_copy() {
     phone.vm.known(&ada());
     assert!(photo_entry(&phone.storage, "p-1").is_some_and(|e| e.pending), "claimed: a step names it");
     // made elsewhere before this device first saw the step, and sent only now
-    server.seed("photo", "p-1", shot_body("p-1"), &model::stamp(T0));
+    server.seed("photo", "p-1", shot_body("p-1"), &cityloom_util_text_model::time::stamp(T0));
     phone.vm.refresh();
     assert_eq!(held(&*theirs, "first:p-1"), Some(shot("p-1")));
     assert!(photo_entry(&phone.storage, "p-1").is_some_and(|e| !e.pending && !e.deleted));
@@ -2298,7 +2302,7 @@ fn a_photo_the_server_supersedes_with_a_removal_goes_from_the_store_and_one_that
         storage.set_now(T0);
         photos.put("first:p-1", shot("p-1"), Box::new(|_| {}));
         model::mark(&*first(&ports.storage), Kind::Photo, "p-1", false);
-        let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
+        let vm = SyncVm::new(ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
         vm.known(&ada());
         assert!(work.answer(WorkReply::Page(Ok(page(0)))));
         work.calls();
@@ -2309,7 +2313,7 @@ fn a_photo_the_server_supersedes_with_a_removal_goes_from_the_store_and_one_that
             kind: "photo".into(),
             key: "p-1".into(),
             rev: 4,
-            edited_at: model::stamp(T0 + 9_000),
+            edited_at: cityloom_util_text_model::time::stamp(T0 + 9_000),
             deleted: removed,
             body: (!removed).then(|| shot_body("p-1")),
             error: None,
@@ -2349,7 +2353,7 @@ fn deleting_a_project_takes_its_photos_from_the_store_here_and_on_another_device
         found.take()
     };
     laptop.storage.set_now(T0 + 3_000);
-    let projects = crate::project::vm::ProjectsVm::new(laptop.ports.clone(), crate::shared::testing::i18n_for(Locale::En));
+    let projects = crate::project::vm::ProjectsVm::new(laptop.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En));
     projects.ask_delete("p1");
     assert!(projects.confirm_delete());
     assert_eq!(keys(&mine), ["p10:p-other"]);
@@ -2364,7 +2368,7 @@ fn deleting_a_project_takes_its_photos_from_the_store_here_and_on_another_device
 fn late_pull() -> (Rc<ServerSim>, Rc<LateStore>, Device) {
     hub::reset();
     let server = ServerSim::new();
-    server.seed("photo", "p-1", shot_body("p-1"), &model::stamp(T0));
+    server.seed("photo", "p-1", shot_body("p-1"), &cityloom_util_text_model::time::stamp(T0));
     let late = Rc::new(LateStore::default());
     let d = device_with(&server, T0 + 1_000, late.clone());
     d.vm.known(&ada());
@@ -2400,7 +2404,7 @@ fn a_late_answer_is_dropped_once_the_document_is_of_another_account_or_copy() {
 fn a_photo_lost_in_a_full_pull_brings_the_revision_back_to_the_start() {
     hub::reset();
     let server = ServerSim::new();
-    server.seed("photo", "p-1", shot_body("p-1"), &model::stamp(T0));
+    server.seed("photo", "p-1", shot_body("p-1"), &cityloom_util_text_model::time::stamp(T0));
     let (d, photos) = photo_device(&server, T0 + 1_000);
     d.vm.known(&ada());
     // a tombstone was purged past this device, which pulls everything again; the photo must be written again
@@ -2412,7 +2416,7 @@ fn a_photo_lost_in_a_full_pull_brings_the_revision_back_to_the_start() {
     d.vm.refresh();
     assert_eq!(model::open(&*d.storage).unwrap().rev, 0, "not left at the old revision, above the photo");
     photos.set_full(false);
-    SyncVm::new(d.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources())).known(&ada());
+    SyncVm::new(d.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(crate::record_sources())).known(&ada());
     assert_eq!(model::open(&*d.storage).unwrap().rev, server.rev.get());
 }
 
@@ -2424,7 +2428,7 @@ fn a_removal_and_a_live_photo_compete_by_time() {
     let (d, photos) = photo_device(&server, T0 + 10_000);
     add_shot(&d.ports.storage, &*photos, "first", "p-1");
     remove_shot_step(&d.ports.storage);
-    server.seed("photo", "p-1", shot_body("p-1"), &model::stamp(T0));
+    server.seed("photo", "p-1", shot_body("p-1"), &cityloom_util_text_model::time::stamp(T0));
     d.vm.known(&ada());
     assert!(server.row("photo", "p-1").is_some_and(|r| r.deleted));
 
@@ -2433,7 +2437,7 @@ fn a_removal_and_a_live_photo_compete_by_time() {
     let server = ServerSim::new();
     let (d, photos) = photo_device(&server, T0 + 1_000);
     d.vm.known(&ada());
-    server.seed("photo", "p-1", shot_body("p-1"), &model::stamp(T0 + 20_000));
+    server.seed("photo", "p-1", shot_body("p-1"), &cityloom_util_text_model::time::stamp(T0 + 20_000));
     if let Some(row) = server.rows.borrow_mut().get_mut(&("photo".to_string(), "p-1".to_string())) {
         (row.deleted, row.body) = (true, None);
     }
@@ -2449,7 +2453,7 @@ fn a_removal_and_a_live_photo_compete_by_time() {
 fn a_photo_the_server_cannot_open_is_left_alone() {
     hub::reset();
     let server = ServerSim::new();
-    server.seed_corrupt("photo", "p-1", &model::stamp(T0));
+    server.seed_corrupt("photo", "p-1", &cityloom_util_text_model::time::stamp(T0));
     let (d, photos) = photo_device(&server, T0 + 1_000);
     d.vm.known(&ada());
     assert_eq!(held(&*photos, "first:p-1"), None);
@@ -2483,14 +2487,14 @@ fn a_photo_removed_and_sent_while_the_store_was_taking_it_is_not_brought_back_by
 
 /// A device that opens the share `text` and makes the copy its own: the new project's photos are all it was given.
 fn open_and_fork(d: &Device, text: String) {
-    use crate::shared::ports::{FakePage, FakeShare, ShareReply};
+    use cityloom_util_ports_model::ports::{FakePage, FakeShare, ShareReply};
     let token = "A".repeat(43);
     let (share, page) = (Rc::new(FakeShare::default()), Rc::new(FakePage::default()));
     *page.fragment.borrow_mut() = Some(token);
     let mut ports = d.ports.clone();
     ports.share = share.clone();
     ports.page = page;
-    let open = crate::share::vm::OpenVm::new(ports, crate::shared::testing::i18n_for(Locale::En), crate::presentation_document());
+    let open = crate::share::vm::OpenVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), crate::presentation_document());
     open.start();
     assert!(share.answer(ShareReply::Opened(Ok(text))));
     assert_eq!(open.message(), "Opening the shared design…");
@@ -2520,9 +2524,10 @@ fn a_share_with_more_photos_than_fit_edited_as_a_copy_reaches_synced() {
     let (d, _) = photo_device(&server, T0);
     let maker: Rc<dyn Storage> = Rc::new(MemoryStorage::default());
     maker.remember(crate::presentation::store::PRESENTATION_KEY, &five_photo_presentation().to_string());
-    let all: Vec<(String, Photo)> =
-        (1..=5).map(|n| (format!("p-{n}"), Photo { bytes: vec![1; crate::shared::photo_plan::MAX_PHOTO_BYTES], ..shot(&format!("p-{n}")) })).collect();
-    let area = crate::shared::area::default_area().to_query();
+    let all: Vec<(String, Photo)> = (1..=5)
+        .map(|n| (format!("p-{n}"), Photo { bytes: vec![1; cityloom_util_ports_model::photo_plan::MAX_PHOTO_BYTES], ..shot(&format!("p-{n}")) }))
+        .collect();
+    let area = cityloom_util_place_model::area::default_area().to_query();
     let composed = crate::share::model::compose(&maker, "Plateau", &area, "1", "x", &all, &crate::PresentationDocument).unwrap();
     assert_eq!(composed.photos_left_out, 3);
     open_and_fork(&d, composed.text);
@@ -2542,7 +2547,7 @@ fn an_archive_that_lacks_a_photo_reaches_synced() {
     // The pages give the archive the project's storage, here the first one's.
     let mut ports = d.ports.clone();
     ports.storage = first(&d.ports.storage);
-    crate::archive::vm::ArchiveVm::new(ports, crate::shared::testing::i18n_for(Locale::En), "9.9.9", crate::presentation_document())
+    crate::archive::vm::ArchiveVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), "9.9.9", crate::presentation_document())
         .import_text(&archive.to_string());
     d.vm.known(&ada());
     assert_eq!(pending_names(&d.storage), Vec::<String>::new());
@@ -2554,7 +2559,7 @@ fn an_archive_that_lacks_a_photo_reaches_synced() {
 /// to just before a record this build cannot keep, whether that record is above the photo or below it.
 #[test]
 fn a_late_photo_answer_moves_the_revision_only_to_just_before_a_skipped_record() {
-    let at = model::stamp(T0);
+    let at = cityloom_util_text_model::time::stamp(T0);
     for (skipped_first, from_a_cursor, fails) in
         [(false, false, false), (true, false, false), (false, true, false), (true, true, false), (false, false, true), (true, false, true), (false, true, true)]
     {
@@ -2651,7 +2656,7 @@ fn a_removal_of_a_photo_not_yet_sent_goes_up_after_all_where_the_presentation_th
     stands["title"] = json!("Rachel");
     phone.storage.set_now(T0 + 1_000);
     remove_shot_step(&phone.ports.storage);
-    server.seed("presentation", "current", stands, &model::stamp(T0 + 2_000));
+    server.seed("presentation", "current", stands, &cityloom_util_text_model::time::stamp(T0 + 2_000));
     theirs.set_unavailable(false);
     phone.vm.refresh();
     assert!(server.row("photo", "p-1").is_some_and(|r| !r.deleted));
@@ -2668,7 +2673,7 @@ fn a_removal_is_not_sent_where_the_answer_to_the_presentation_supersedes_it() {
     ports.photos = photos.clone();
     storage.set_now(T0);
     add_shot(&ports.storage, &*photos, "first", "p-1");
-    let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
     vm.known(&ada());
     let naming = PresentationStore::new(first(&ports.storage)).raw().unwrap();
     assert!(work.answer(WorkReply::Page(Ok(page(0)))));
@@ -2685,7 +2690,7 @@ fn a_removal_is_not_sent_where_the_answer_to_the_presentation_supersedes_it() {
         kind: "presentation".into(),
         key: "current".into(),
         rev: 3,
-        edited_at: model::stamp(T0 + 9_000),
+        edited_at: cityloom_util_text_model::time::stamp(T0 + 9_000),
         deleted: false,
         body: Some(naming),
         error: None,
@@ -2722,7 +2727,7 @@ fn the_bytes_of_a_removed_photo_go_once_the_server_has_the_removal() {
 fn a_photo_the_store_cannot_take_is_asked_for_again_by_the_next_page_and_not_by_every_run() {
     hub::reset();
     let server = ServerSim::new();
-    let at = model::stamp(T0);
+    let at = cityloom_util_text_model::time::stamp(T0);
     server.seed("photo", "p-1", shot_body("p-1"), &at);
     server.seed("street", "w2~n1~n2", stamped(json!({"theirs": true})), &at);
     let (d, photos) = photo_device(&server, T0 + 1_000);
@@ -2736,7 +2741,7 @@ fn a_photo_the_store_cannot_take_is_asked_for_again_by_the_next_page_and_not_by_
     }
     assert_eq!(model::open(&*d.storage).unwrap().rev, 0, "the saved revision still waits for the photo");
     photos.set_full(false);
-    SyncVm::new(d.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources())).known(&ada());
+    SyncVm::new(d.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(crate::record_sources())).known(&ada());
     assert_eq!(last(), "pull 0", "the next page asks for everything again");
     assert_eq!(held(&*photos, "first:p-1"), Some(shot("p-1")));
     assert_eq!(model::open(&*d.storage).unwrap().rev, above);
@@ -2774,7 +2779,7 @@ fn a_presentation_takes_back_only_its_own_project_s_removals_of_photos_it_names(
 fn a_pulled_photo_at_the_description_s_limit_is_kept_and_one_under_an_unusable_id_is_not() {
     hub::reset();
     let server = ServerSim::new();
-    let at = model::stamp(T0);
+    let at = cityloom_util_text_model::time::stamp(T0);
     let longest = json!({"id": "p-1", "alt": "é".repeat(150), "mime": "image/jpeg", "data": SHOT64});
     server.seed("photo", "p-1", longest, &at);
     server.seed("photo", "p1:p.2", shot_body("p.2"), &at);
@@ -2879,10 +2884,10 @@ fn a_removal_taken_back_without_the_bytes_pulls_the_photo_again() {
     phone.storage.set_now(T0 + 3_000);
     remove_shot_step(&phone.ports.storage);
     theirs.remove("first:p-1", Box::new(|_| {}));
-    server.seed("presentation", "current", stands, &model::stamp(T0 + 4_000));
+    server.seed("presentation", "current", stands, &cityloom_util_text_model::time::stamp(T0 + 4_000));
     phone.vm.refresh();
     assert!(server.row("photo", "p-1").is_some_and(|r| !r.deleted), "the removal is never sent");
-    let next = SyncVm::new(phone.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
+    let next = SyncVm::new(phone.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
     next.known(&ada());
     assert_eq!(held(&*theirs, "first:p-1"), Some(shot("p-1")));
     assert!(photo_entry(&phone.storage, "p-1").is_some_and(|e| !e.pending && !e.deleted && e.rev > 0));
@@ -2904,7 +2909,7 @@ fn a_removal_awaiting_the_store(bytes: bool) -> (Rc<ServerSim>, Device, Rc<LateS
     if !bytes {
         late.kept.remove("first:p-1", Box::new(|_| {}));
     }
-    server.seed("presentation", "current", stands, &model::stamp(T0 + 4_000));
+    server.seed("presentation", "current", stands, &cityloom_util_text_model::time::stamp(T0 + 4_000));
     late.late_get.set(true);
     phone.vm.refresh();
     assert!(server.row("photo", "p-1").is_some_and(|r| !r.deleted), "nothing is sent while the store is asked");
@@ -2913,7 +2918,7 @@ fn a_removal_awaiting_the_store(bytes: bool) -> (Rc<ServerSim>, Device, Rc<LateS
 
 /// The next page of `d`, its store answering whatever is asked.
 fn next_page(d: &Device, late: &LateStore) -> Rc<SyncVm> {
-    let next = SyncVm::new(d.ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
+    let next = SyncVm::new(d.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
     next.known(&ada());
     late.answer();
     next
@@ -2985,7 +2990,7 @@ fn a_superseding_presentation_without_the_bytes_forgets_the_removal_and_pulls_ev
     ports.photos = photos.clone();
     storage.set_now(T0);
     add_shot(&ports.storage, &*photos, "first", "p-1");
-    let vm = SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
+    let vm = SyncVm::new(ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(crate::record_sources()));
     vm.known(&ada());
     let naming = PresentationStore::new(first(&ports.storage)).raw().unwrap();
     assert!(work.answer(WorkReply::Page(Ok(page(0)))));
@@ -3002,7 +3007,7 @@ fn a_superseding_presentation_without_the_bytes_forgets_the_removal_and_pulls_ev
         kind: "presentation".into(),
         key: "current".into(),
         rev: 3,
-        edited_at: model::stamp(T0 + 9_000),
+        edited_at: cityloom_util_text_model::time::stamp(T0 + 9_000),
         deleted: false,
         body: Some(naming),
         error: None,
@@ -3012,7 +3017,7 @@ fn a_superseding_presentation_without_the_bytes_forgets_the_removal_and_pulls_ev
     assert!(work.answer(WorkReply::Pushed(Ok(WorkPushed { rev: 3, results: vec![lost] }))));
     assert!(work.calls().is_empty(), "the removal is not sent");
     assert_eq!((photo_entry(&storage, "p-1"), model::open(&*storage).unwrap().rev), (None, 0));
-    SyncVm::new(ports.clone(), crate::shared::testing::i18n_for(Locale::En), Rc::new(crate::record_sources())).known(&ada());
+    SyncVm::new(ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), Rc::new(crate::record_sources())).known(&ada());
     assert!(matches!(&work.calls()[..], [WorkCall::Pull(ask)] if ask.since == 0 && ask.start == 0), "everything is pulled");
 }
 
@@ -3030,7 +3035,7 @@ fn a_photo_never_sent_and_gone_is_forgotten_without_pulling_everything() {
     remove_shot_step(&phone.ports.storage);
     theirs.set_unavailable(false);
     theirs.remove("first:p-1", Box::new(|_| {}));
-    server.seed("presentation", "current", stands, &model::stamp(T0 + 2_000));
+    server.seed("presentation", "current", stands, &cityloom_util_text_model::time::stamp(T0 + 2_000));
     phone.vm.refresh();
     assert_eq!(photo_entry(&phone.storage, "p-1"), None);
     assert!(model::open(&*phone.storage).unwrap().rev > 0, "the server never had it: there is nothing to pull back");

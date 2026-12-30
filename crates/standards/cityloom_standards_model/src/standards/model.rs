@@ -13,9 +13,9 @@ use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::shared::catalogue::{KINDS, StreetClass, kind_index};
-use crate::shared::said::{Arg, Said};
-use crate::shared::sources;
+use cityloom_util_design_model::sources;
+use cityloom_util_text_model::catalogue::{KINDS, StreetClass, kind_index};
+use cityloom_util_text_model::said::{Arg, Said};
 
 /// How near a pedestrian crossing parking or loading may stand, in millimetres. The Code de la sécurité routière of
 /// Québec forbids stopping within 5 m of a crosswalk; the article is UNVERIFIED.
@@ -353,7 +353,7 @@ impl Field {
         self.builtin().map(|b| ((b + 1) / 2, b * 2))
     }
 
-    /// The figure's id in the table of the figures the rules read (`shared::sources::FIGURES`).
+    /// The figure's id in the table of the figures the rules read (`cityloom_util_design_model::sources::FIGURES`).
     pub fn figure_id(self) -> &'static str {
         let key = self.key();
         key.strip_prefix("standards-field-").unwrap_or(key)
@@ -1322,10 +1322,14 @@ mod tests {
         let _guard = activate_for_test("City of X", Standards::default());
         assert_eq!(super::in_force(), Said::new("standards-active-profile").with("name", Arg::Text("City of X".into())));
         for (locale, text) in [
-            (crate::shared::i18n::Locale::En, "The checks use the standard \"City of X\"."),
-            (crate::shared::i18n::Locale::FrCa, "Les vérifications utilisent la norme « City of X »."),
+            (cityloom_util_text_model::i18n::Locale::En, "The checks use the standard \"City of X\"."),
+            (cityloom_util_text_model::i18n::Locale::FrCa, "Les vérifications utilisent la norme « City of X »."),
         ] {
-            let said = crate::shared::said::say_now(&crate::shared::testing::i18n_for(locale), crate::shared::units::Units::Metres, &super::in_force());
+            let said = cityloom_util_text_model::said::say_now(
+                &cityloom_util_text_model::word_testing::i18n_for(locale),
+                cityloom_util_text_model::units::Units::Metres,
+                &super::in_force(),
+            );
             assert_eq!(said.replace(['\u{a0}', '\u{202f}'], " "), text);
         }
     }
@@ -1579,7 +1583,7 @@ mod tests {
 
     #[test]
     fn a_junction_figure_s_refusal_and_note_say_it_in_its_unit_in_both_languages() {
-        use crate::shared::testing::{en, fr};
+        use cityloom_util_text_model::word_testing::{en, fr};
         let plain = |said: &str| said.replace('\u{a0}', " ");
         let refused = |field: Field| {
             let mut s = Standards::default();
@@ -1637,7 +1641,7 @@ mod tests {
 
     #[test]
     fn a_network_figure_s_refusal_says_it_in_its_unit_in_both_languages() {
-        use crate::shared::testing::{en, fr};
+        use cityloom_util_text_model::word_testing::{en, fr};
         let refused = |field: Field| {
             let mut s = Standards::default();
             assert!(s.set_figure(field, 1_000_000));

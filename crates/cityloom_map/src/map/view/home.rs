@@ -11,9 +11,9 @@ use leptos::web_sys::Element;
 
 use crate::map::view::svg::map_svg;
 use crate::map::vm::MapVm;
-use crate::shared::bind::Bound;
-use crate::shared::i18n::Args;
-use crate::shared::tick::Tick;
+use cityloom_util_text_model::i18n::Args;
+use cityloom_util_view::bind::Bound;
+use cityloom_util_view::tick::Tick;
 
 /// The whole city, drawn as on the map but only to look at: nothing in it can be
 /// pressed or reached by the keyboard.

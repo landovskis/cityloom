@@ -7,15 +7,15 @@ use std::rc::Rc;
 use design_system_cityloom::{Choice, ChoiceSwitch};
 use leptos::prelude::*;
 
-use crate::shared::catalogue::Side;
-use crate::shared::eye_view::{EyeDialog, EyePicture, pictures};
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::units::Units;
 use crate::street::draw::iso::eye_svg;
 use crate::street::model::Walk;
 use crate::street::vm::StreetVm;
 use crate::street::vm::eye::{STEP_MM, eye_point, farthest_mm, picture_label, picture_words};
 use crate::street::vm::watch::SheetWatch;
+use cityloom_util_design::eye_view::{EyeDialog, EyePicture, pictures};
+use cityloom_util_text_model::catalogue::Side;
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::units::Units;
 
 /// The pictures of `designs`, each a caption and its street, for a person `along_mm` along them on `side`.
 pub fn seen(designs: &[(String, Rc<Walk>)], along_mm: i32, side: Side, i18n: &I18n, units: Units) -> Vec<EyePicture> {

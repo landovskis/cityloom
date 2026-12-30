@@ -6,9 +6,9 @@ use std::rc::Rc;
 use cityloom_transitmodel::UnitFacts;
 use serde::{Deserialize, Serialize};
 
-use crate::shared::area::Area;
-pub use crate::shared::keys::TRANSIT_KEY;
-use crate::shared::ports::Storage;
+use cityloom_util_place_model::area::Area;
+use cityloom_util_ports_model::keys::TRANSIT_KEY;
+use cityloom_util_ports_model::ports::Storage;
 
 /// The facts of an area, with the stamp the server knows them by.
 #[derive(Serialize, Deserialize)]

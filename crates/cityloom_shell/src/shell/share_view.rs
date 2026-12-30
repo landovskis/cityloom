@@ -5,8 +5,8 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::shared::i18n::{Args, I18n};
 use crate::shell::ports::ShareItem;
+use cityloom_util_text_model::i18n::{Args, I18n};
 
 /// Whether a `#share-slot` asks for the output plugin's item: its `data-share` says `output`. Anything else, or
 /// nothing, is the editors' menu.

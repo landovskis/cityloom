@@ -1,5 +1,5 @@
 //! The profile one project is checked against (CLM-113): one document per project, `cityloom-project-standards`
-//! (`<key>@<project>`, one of `shared::scoped::SCOPED_KEYS`), synced as its own record (`Kind::Standards`, key
+//! (`<key>@<project>`, one of `cityloom_util_ports_model::scoped::SCOPED_KEYS`), synced as its own record (`Kind::Standards`, key
 //! `current`). It holds the built-in figures, a profile that comes with CityLoom by its id, or a copy of one of the
 //! person's own profiles (its name and figures), so the project opens with the same figures on any device. No document
 //! is a project from before this (legacy): it follows the browser's choice (`store::StandardsStore::active_id`).
@@ -9,13 +9,13 @@ use serde_json::{Value, json};
 
 use std::rc::Rc;
 
-use crate::shared::ports::Storage;
-use crate::shared::said::Arg;
-use crate::shared::scoped::ScopedStorage;
 use crate::standards::model::{Active, Refusal, Standards, clean_name};
 pub use crate::standards::shipped::for_province;
 use crate::standards::shipped::shipped;
 use crate::sync::model::{Kind, STANDARDS_RECORD, mark};
+use cityloom_util_ports_model::ports::Storage;
+use cityloom_util_ports_model::scoped::ScopedStorage;
+use cityloom_util_text_model::said::Arg;
 
 /// Where a project's document is kept (under the project, as every key of `SCOPED_KEYS`).
 pub const KEY: &str = "cityloom-project-standards";
@@ -286,10 +286,10 @@ mod tests {
     use std::rc::Rc;
 
     use super::*;
-    use crate::shared::ports::MemoryStorage;
-    use crate::shared::scoped::{SCOPED_KEYS, ScopedStorage};
     use crate::standards::model::{Field, MAX_NAME};
     use crate::sync::model::{Loaded as SyncLoaded, load as load_sync};
+    use cityloom_util_ports_model::ports::MemoryStorage;
+    use cityloom_util_ports_model::scoped::{SCOPED_KEYS, ScopedStorage};
 
     fn own(uid: &str, access: i32) -> Kept {
         let mut standards = Standards::default();

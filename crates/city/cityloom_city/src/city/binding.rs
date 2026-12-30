@@ -3,13 +3,13 @@
 use crate::city::store::CityStore;
 use crate::junction::JunctionHome;
 use crate::junction::model::{Junction, State};
-use crate::shared::claims::Choice;
-use crate::shared::project_id::wire_key;
-use crate::shared::scenarios::{Action, ScenarioFailure, ScenarioStore};
 use crate::street::StreetHome;
 use crate::street::model::Street;
 use crate::sync::model::{Id, Kind};
 use cityloom_streetsmodel::SourceWay;
+use cityloom_util_design_model::claims::Choice;
+use cityloom_util_design_model::scenario_terms::{Action, ScenarioFailure, ScenarioStore};
+use cityloom_util_ports_model::project_id::wire_key;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Place {
@@ -235,7 +235,7 @@ impl JunctionHome for CityBinding {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::ports::test_ports;
+    use cityloom_util_ports_model::ports::test_ports;
 
     fn binding(place: impl Fn(&crate::city::model::CityView) -> Place) -> CityBinding {
         let (ports, ..) = test_ports();
@@ -259,7 +259,7 @@ mod tests {
 
     #[test]
     fn a_binding_reads_and_keeps_the_claims_of_its_street_or_junction() {
-        use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
+        use cityloom_util_design_model::claims::{Choice, Chosen, ClaimKey, ClaimKind};
         let choice = |kind| Choice { chosen: vec![Chosen { key: ClaimKey::of(kind), note: String::new() }], transit: None };
         let street = binding(|v| Place::Street(v.edges[0].uid));
         assert!(!street.keep_claims(None, Some(choice(ClaimKind::Walking))), "an unedited street offers no claim to keep");
@@ -281,13 +281,14 @@ mod tests {
     #[test]
     fn in_another_project_than_the_first_a_binding_names_its_place_by_its_wire_key() {
         let (ports, _, root) = test_ports();
-        let storage: std::rc::Rc<dyn crate::shared::ports::Storage> = std::rc::Rc::new(crate::shared::scoped::ScopedStorage::new(root.clone(), "p1"));
+        let storage: std::rc::Rc<dyn cityloom_util_ports_model::ports::Storage> =
+            std::rc::Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(root.clone(), "p1"));
         let store = CityStore::sample(storage);
         let edge = store.open().view(0).edges[0].uid;
         let bare = store.open().street_record(edge).unwrap().0;
         let b = CityBinding::street(store, edge);
         assert_eq!(b.record(), Some(Id { kind: Kind::Street, key: format!("p1:{bare}") }));
-        let first = CityBinding::street(CityStore::sample(crate::shared::scoped::in_project(ports, "first").storage), edge);
+        let first = CityBinding::street(CityStore::sample(cityloom_util_ports_model::scoped::in_project(ports, "first").storage), edge);
         assert_eq!(first.record(), Some(Id { kind: Kind::Street, key: bare }), "the first project's keys are bare");
     }
 
@@ -330,7 +331,10 @@ mod tests {
             let a = b.act(Action::Create("Wider bike lane".into())).unwrap().unwrap();
             let p = b.act(Action::Create("Parking kept".into())).unwrap().unwrap();
             assert_eq!(b.scenarios(), [(a, "Wider bike lane".to_string()), (p, "Parking kept".to_string())]);
-            assert_eq!(b.act(Action::Create("parking KEPT".into())), Err(ScenarioFailure::Refused(crate::shared::scenarios::Refusal::NameTaken)));
+            assert_eq!(
+                b.act(Action::Create("parking KEPT".into())),
+                Err(ScenarioFailure::Refused(cityloom_util_design_model::scenario_terms::Refusal::NameTaken))
+            );
             if street {
                 let mut e = b.street_editor(Some(a)).unwrap();
                 let u = e.view().segments[0].uid;

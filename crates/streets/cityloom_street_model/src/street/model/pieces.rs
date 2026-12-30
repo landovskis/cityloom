@@ -1,8 +1,8 @@
 //! What the inspector, the 2.5D and the importer share about drawing a piece: which pieces a curb stands beside, how
 //! wide a curb is, and the arrow that says which way traffic goes.
 
-use crate::shared::catalogue::KINDS;
 use crate::street::model::SegView;
+use cityloom_util_text_model::catalogue::KINDS;
 
 /// The kinds a curb is drawn beside: road pieces.
 pub const ROAD: [&str; 4] = ["travel", "bus", "parking", "loading"];
@@ -68,7 +68,7 @@ mod tests {
     /// The edges that carry the curb of the first bike lane, or else the first sidewalk, of a street of these kinds, left
     /// to right, when it has the curb `curb`.
     fn edges_of(ids: &[&str], curb: Option<&str>) -> Vec<bool> {
-        use crate::shared::catalogue::{CURBS, kind_index};
+        use cityloom_util_text_model::catalogue::{CURBS, kind_index};
         let mut v = Editor::new(0).view();
         let any = v.segments[0].clone();
         v.segments = ids.iter().map(|id| SegView { kind: kind_index(id).unwrap(), curb: None, ..any.clone() }).collect();
@@ -99,7 +99,7 @@ mod tests {
 
     #[test]
     fn a_curb_is_on_the_edges_that_face_a_road_piece_and_an_island_on_one_only() {
-        use crate::shared::catalogue::kind_index;
+        use cityloom_util_text_model::catalogue::kind_index;
         let mut e = Editor::new(0);
         let v = e.view();
         // The left sidewalk faces parking on its right, the right one on its left; a driving lane has no curb.
@@ -110,7 +110,7 @@ mod tests {
         // A bike lane between parking and a driving lane has its curb on both edges, a boarding island on one.
         let u = e.add(kind_index("bike").unwrap(), 2);
         assert_eq!(curb_edges(&e.view().segments, 2), vec![false, true]);
-        let island = crate::shared::catalogue::CURBS.iter().position(|c| c.id == "island").unwrap();
+        let island = cityloom_util_text_model::catalogue::CURBS.iter().position(|c| c.id == "island").unwrap();
         assert!(e.set_curb(u, Some(island)));
         // The island stands on the driving lane's side (the right), not the parking's.
         assert_eq!(curb_edges(&e.view().segments, 2), vec![true]);

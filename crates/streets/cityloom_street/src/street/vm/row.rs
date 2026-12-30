@@ -2,9 +2,9 @@
 //! what they share: a strip of cells per side, one chosen cell, a drag of the thing in it. The view-model, the watch and
 //! the strip component are written once against `Row`; each row says only what differs.
 
-use crate::shared::catalogue::Side;
 use crate::street::model::{CurbCell, CurbRefusal, Editor, StopCell, StripCell, StripView, Subject, View};
 use crate::street::vm::level::Level;
+use cityloom_util_text_model::catalogue::Side;
 
 pub trait Row: 'static {
     type Cell: StripCell + 'static;

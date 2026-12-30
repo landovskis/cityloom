@@ -9,12 +9,12 @@ use crate::junction::model::read_model::JView;
 use crate::junction::vm::JunctionVm;
 use crate::junction::vm::text::{arms_text, fit_text};
 use crate::junction::vm::watch::Watch;
-use crate::shared::catalogue::{KINDS, kind_key};
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::provenance::Sources;
-use crate::shared::said::{Said, say};
-use crate::shared::tick::Tick;
-use crate::shared::units::Units;
+use cityloom_util_design::provenance_view::Sources;
+use cityloom_util_text_model::catalogue::{KINDS, kind_key};
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::{Said, say};
+use cityloom_util_text_model::units::Units;
+use cityloom_util_view::tick::Tick;
 
 /// The kinds of piece that appear in the plan, in the order the catalogue lists them.
 pub fn key_kinds(v: &JView) -> Vec<usize> {
@@ -102,18 +102,18 @@ pub fn Fit(vm: Rc<JunctionVm>) -> impl IntoView {
     }
 }
 
-/// The junction's headline claims, chosen, ordered and worded by the advocate (`shared::claims_view`).
+/// The junction's headline claims, chosen, ordered and worded by the advocate (`cityloom_util_design::claims_view`).
 #[component]
 pub fn Claims(vm: Rc<JunctionVm>) -> impl IntoView {
-    let host: Rc<dyn crate::shared::claims::ClaimsHost> = vm;
-    view! { <crate::shared::claims_view::ClaimsPanel host=host/> }
+    let host: Rc<dyn cityloom_util_design::claims_page::ClaimsHost> = vm;
+    view! { <cityloom_util_design::claims_view::ClaimsPanel host=host/> }
 }
 
-/// The place's scenarios: which design is shown, and the actions on them (`shared::scenarios_view`).
+/// The place's scenarios: which design is shown, and the actions on them (`cityloom_util_design::scenarios_view`).
 #[component]
 pub fn Scenarios(vm: Rc<JunctionVm>) -> impl IntoView {
-    let host: Rc<dyn crate::shared::scenarios::ScenarioHost> = vm;
-    view! { <crate::shared::scenarios_view::ScenarioPanel host=host/> }
+    let host: Rc<dyn cityloom_util_design::scenarios::ScenarioHost> = vm;
+    view! { <cityloom_util_design::scenarios_view::ScenarioPanel host=host/> }
 }
 
 #[component]

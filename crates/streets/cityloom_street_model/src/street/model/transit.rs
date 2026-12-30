@@ -2,9 +2,9 @@
 //! whether the street already has each of those stops. Derived, never saved. Pure, no wording.
 
 use super::{CurbRefusal, Editor, SNAP_MM, Stop, ZoneEnd, ZoneFrame, snap};
-use crate::shared::catalogue::{KINDS, REGIONS, Side, is_motor};
 use crate::standards::model::stop_min_mm;
 use cityloom_transitmodel::STREET_STOP_M;
+use cityloom_util_text_model::catalogue::{KINDS, REGIONS, Side, is_motor};
 
 /// One route that runs the street. `forward` runs from the street's first end to its last, `backward` the other way.
 #[derive(Clone, Debug, PartialEq)]

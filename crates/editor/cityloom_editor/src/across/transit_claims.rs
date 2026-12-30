@@ -11,14 +11,15 @@ use leptos::prelude::{GetUntracked, Memo, Owner};
 
 use crate::city::store::CityStore;
 use crate::junction::model::transit::Mode;
-use crate::shared::area::Area;
-use crate::shared::catalogue::{Side, kind_index};
-use crate::shared::claims::{Claim, ClaimKey, ClaimKind, ClaimsHost};
-use crate::shared::place_facts::{ArmRoute, FeedDate, PlaceRoute, PlaceStop, PlaceTransit, TransitCopy};
-use crate::shared::ports::{FakeFetcher, TestPorts, test_ports_full};
 use crate::street::model::StopKind;
 use crate::transit::PlaceOnCity;
 use crate::{open_junction_with_store, open_street_with_store, sync};
+use cityloom_util_design::claims_page::ClaimsHost;
+use cityloom_util_design_model::claims::{Claim, ClaimKey, ClaimKind};
+use cityloom_util_design_model::place_facts::{ArmRoute, FeedDate, PlaceRoute, PlaceStop, PlaceTransit, TransitCopy};
+use cityloom_util_place_model::area::Area;
+use cityloom_util_ports_model::ports::{FakeFetcher, TestPorts, test_ports_full};
+use cityloom_util_text_model::catalogue::{Side, kind_index};
 
 fn area() -> Area {
     Area::new("Testville", 45.52, -73.58)
@@ -163,7 +164,7 @@ fn world(path: &str) -> (TestPorts, Rc<FakeFetcher>) {
     let p = projects.create("Testville").unwrap();
     assert_eq!(p.id, "p1");
     assert!(projects.put_raw(crate::project::model::Project { area: area().to_query(), ..p }));
-    let own = crate::shared::scoped::in_project(t.ports.clone(), "p1").storage;
+    let own = cityloom_util_ports_model::scoped::in_project(t.ports.clone(), "p1").storage;
     assert!(CityStore::for_area(own, area()).keep_network_from(&network(), Some(&cityloom_streetsmodel::with_importer("testville"))));
     *t.page.path.borrow_mut() = path.into();
     (t, fetcher)
@@ -171,7 +172,7 @@ fn world(path: &str) -> (TestPorts, Rc<FakeFetcher>) {
 
 /// The tile index comes, then the server's answer to the ask.
 fn answer(t: &TestPorts, fetcher: &FakeFetcher, body: serde_json::Value) {
-    fetcher.answer(Ok(crate::shared::tiles::testing::covering(area().lat, area().lon, None, "A road").0));
+    fetcher.answer(Ok(cityloom_util_place_model::tiles::testing::covering(area().lat, area().lon, None, "A road").0));
     assert!(t.transit.answer(Ok(body.to_string().into_bytes())), "asked");
 }
 
@@ -259,7 +260,7 @@ fn current(place: fn(&CityStore, u32) -> PlaceOnCity, uid: u32, facts: &UnitFact
     let ports = crate::project::context::peek(t.ports.clone()).expect("p1");
     let store = CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage));
     let transit = place(&store, uid);
-    crate::transit_facts(ports, crate::i18n_for(crate::shared::i18n::Locale::En), area(), transit.taker());
+    crate::transit_facts(ports, crate::i18n_for(cityloom_util_text_model::i18n::Locale::En), area(), transit.taker());
     assert_eq!(transit.current(), None, "nothing is known yet");
     answer(&t, &fetcher, given(facts));
     transit.current()
@@ -319,7 +320,7 @@ fn facts_that_arrive_late_reach_what_tracks_them() {
         let taker = transit.taker();
         let routes = Memo::new(move |_| transit.current().and_then(|c| c.street).map(|s| s.routes.len()));
         assert_eq!(routes.get_untracked(), None);
-        crate::transit_facts(ports, crate::i18n_for(crate::shared::i18n::Locale::En), area(), taker);
+        crate::transit_facts(ports, crate::i18n_for(cityloom_util_text_model::i18n::Locale::En), area(), taker);
         assert_eq!(routes.get_untracked(), None, "made, with no answer yet");
         answer(&t, &fetcher, given(&facts(EASTWARD)));
         assert_eq!(routes.get_untracked(), Some(1));
@@ -343,14 +344,14 @@ fn facts_kept_from_an_earlier_visit_do_not_replace_a_newer_copy() {
         newer
     };
     // the device's cache is older than the design's copy
-    let cache = t.ports.storage.keys().into_iter().find(|k| k.starts_with(crate::transit::TRANSIT_KEY)).expect("facts kept");
+    let cache = t.ports.storage.keys().into_iter().find(|k| k.starts_with(cityloom_util_ports_model::keys::TRANSIT_KEY)).expect("facts kept");
     let kept = t.ports.storage.recall(&cache).expect("kept").replace("\"v2\"", "\"v1\"").replace("2026-12-01", "2026-09-01");
     assert!(t.ports.storage.remember(&cache, &kept));
     assert_eq!(newer.sources[0].version, "v2");
 
     let (sheet, _) = open_street_with_store(t.ports.clone(), 1).expect("street 1");
     let vm = sheet.view_model();
-    fetcher.answer(Ok(crate::shared::tiles::testing::covering(area().lat, area().lon, None, "A road").0));
+    fetcher.answer(Ok(cityloom_util_place_model::tiles::testing::covering(area().lat, area().lon, None, "A road").0));
     let check = |when: &str| {
         assert_eq!(vm.replaced(), None, "{when}");
         assert!(!vm.update_figures(), "{when}");
@@ -358,7 +359,7 @@ fn facts_kept_from_an_earlier_visit_do_not_replace_a_newer_copy() {
         assert!(source.contains("2026-12-01"), "{when}: {source}");
     };
     check("pending");
-    assert!(t.transit.answer(Err(crate::shared::ports::NoAnswer)), "asked");
+    assert!(t.transit.answer(Err(cityloom_util_ports_model::ports::NoAnswer)), "asked");
     check("failed");
 
     // once the server has answered with another, later schedule, the notice says so

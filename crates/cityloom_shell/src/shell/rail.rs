@@ -6,7 +6,7 @@ use std::rc::Rc;
 use cityloom_plugin::Category;
 use leptos::prelude::*;
 
-use crate::shared::i18n::{Args, I18n};
+use cityloom_util_text_model::i18n::{Args, I18n};
 
 /// A category and the file in web/ that its link opens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

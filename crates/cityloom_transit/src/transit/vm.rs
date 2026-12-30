@@ -11,13 +11,14 @@ use cityloom_transitmodel::FACTS_VERSION;
 use cityloom_transitmodel::UnitFacts;
 
 use crate::city::store::CityStore;
-use crate::shared::area::{Area, Bounds, HALF_M, default_metro, metro_of};
-use crate::shared::core::{Core, Presents};
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::ports::{NoAnswer, Ports, TransitApi};
-use crate::shared::time::stamp;
 use crate::transit::model::{AreaTransit, JunctionTransit, StreetTransit, cut, join};
 use crate::transit::store::{Kept, TransitStore};
+use cityloom_util_place_model::area::{Area, Bounds, HALF_M, default_metro, metro_of};
+use cityloom_util_ports_model::ports::{NoAnswer, Ports, TransitApi};
+use cityloom_util_ports_model::presents::Presents;
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::time::stamp;
+use cityloom_util_view::core::Core;
 
 /// The most tiles the server takes in one request. The box asked for is at most 1.8 km across and a tile's core about
 /// 2 km, so it reaches four at most.
@@ -106,7 +107,7 @@ impl Inner {
         let mut body = match &self.area.data {
             Some(data) => serde_json::json!({ "lat": self.area.lat, "lon": self.area.lon, "data": data }),
             None if self.tiles.is_empty() => return None,
-            // the city whose tiles the area's roads are read from (`shared::area::tiles_of`)
+            // the city whose tiles the area's roads are read from (`cityloom_util_place_model::area::tiles_of`)
             None => serde_json::json!({ "area": metro_of(&self.area).unwrap_or_else(default_metro).id, "tiles": self.tiles }),
         };
         // only what this format kept whole is offered as held

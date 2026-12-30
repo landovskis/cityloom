@@ -2,7 +2,7 @@
 //! safely. `model` holds the format and the rules with no I/O, `vm` the Export and Import commands, `view` the Account
 //! page's section, `text` the words of what was found.
 
-use crate::shared::i18n::Resources;
+use cityloom_util_text_model::i18n::Resources;
 
 pub mod model;
 #[cfg(test)]

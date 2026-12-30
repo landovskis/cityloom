@@ -7,8 +7,8 @@ use serde_json::Value;
 
 use crate::presentation::model::read_photo;
 use crate::presentation::store::{PresentationStore, RECORD};
-use crate::shared::ports::Photo;
 use crate::sync::source::{PhotoRecords, RecordSource, Shared};
+use cityloom_util_ports_model::ports::Photo;
 
 pub struct PresentationRecords;
 

@@ -70,7 +70,8 @@ mod tests {
         assert_eq!(back, s.zones);
     }
 
-    use crate::street::model::{Editor, Said, ZoneEnd, ZoneFrame};
+    use crate::street::model::{Editor, ZoneEnd, ZoneFrame};
+    use cityloom_util_text_model::said::Said;
 
     const LEN: i32 = 60_000;
 
@@ -96,7 +97,9 @@ mod tests {
         let stretch = crate::street::model::stretch_between(30_000, LEN);
         assert_eq!(
             e.view().revisions.last().unwrap().label,
-            Said::new("rev-stretch-speed").with("stretch", crate::street::model::Arg::Said(Box::new(stretch))).with("kmh", crate::street::model::Arg::Num(30))
+            Said::new("rev-stretch-speed")
+                .with("stretch", cityloom_util_text_model::said::Arg::Said(Box::new(stretch)))
+                .with("kmh", cityloom_util_text_model::said::Arg::Num(30))
         );
         e.select_zone(0);
         assert_eq!((e.view().speed_kmh, e.view().speed_follows), (Some(50), true));

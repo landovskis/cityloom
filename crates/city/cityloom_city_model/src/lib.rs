@@ -4,7 +4,6 @@
 #![recursion_limit = "1024"]
 
 use cityloom_junction_model::junction;
-use cityloom_shared_model::shared;
 use cityloom_standards_model::standards;
 use cityloom_storage_model::sync;
 use cityloom_street_model::street;

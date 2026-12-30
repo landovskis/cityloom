@@ -22,8 +22,8 @@ workspace, and `just` lists the supported development commands.
 | --- | --- |
 | Trace a page from startup | Start with the script in `web/`. The editor wires slices together in `crates/editor/cityloom_editor/src/lib.rs`. Street and junction pages open there and mount in each slice’s `mod.rs`. |
 | Change a feature | Look for `cityloom_<slice>/src/<slice>/` under `crates/`. Some crates are grouped by domain, such as `crates/streets/` and `crates/projects/`. Check the matching `_model` crate for pure logic. |
-| Change shared controls or navigation | See `crates/cityloom_ui/` for reusable controls, `crates/cityloom_shell/` for page chrome and `crates/cityloom_shared/` for common helpers. |
-| Change a browser port | See `crates/cityloom_shared_model/src/shared/ports.rs` for contracts and `crates/cityloom_shared/src/shared/platform.rs` for browser implementations. |
+| Change shared controls or navigation | See `crates/cityloom_ui/` for reusable controls, `crates/cityloom_shell/` for page chrome and `crates/util/` for common helpers. |
+| Change a browser port | See `crates/util/cityloom_util_ports_model/src/ports.rs` for contracts and `crates/util/cityloom_util_browser/src/platform.rs` for browser implementations. |
 | Change street data | In `crates/streets/`, the importer lives in `cityloom_streetmodel_builder`, the road and street types in `cityloom_streetsmodel`, and editing rules in `cityloom_street_model`. |
 | Change server behaviour | Start in `crates/cityloom_api/` for HTTP, `crates/cityloom_worker/` for jobs and `crates/util/storage/` for shared persistence. |
 | Change browser tests | Read [the Playwright notes](tests/e2e/CLAUDE.md). Specs live in `tests/e2e/tests/`. |

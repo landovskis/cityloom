@@ -25,7 +25,7 @@ doing something twice gives the street back is not enough: a step left out passe
 ## View-model tests
 
 A view-model reaches the browser only through the ports, so its tests run natively against fakes of them, in
-`shared/ports.rs`:
+`crates/util/cityloom_util_ports_model/src/ports.rs`:
 
 - `test_ports()` gives a set of ports with a `RecordingAnnouncer` (what a screen reader was told) and a
   `MemoryStorage`, which the test can read.
@@ -39,7 +39,7 @@ others. The sync is tested the same way against a server in memory: `ServerSim` 
 
 ## Component tests
 
-A component test renders a view to HTML on the host, with `shared::testing::html` (`shared/testing.rs`), and reads the
+A component test renders a view to HTML on the host, with `cityloom_util_view::testing::html` (`crates/util/cityloom_util_view/src/testing.rs`), and reads the
 markup. They are in each slice's `tests.rs`: `account`, `archive`, `junction/view`, `map/view`, `presentation`,
 `project`, `share`, `shell`, `standards`, `street/view`, `sync` and `timeline`.
 
@@ -144,19 +144,19 @@ The guards are tests about the code itself. They run with the host tests.
   list, and on a dead entry of `ALLOWED_LITERALS` or `NOT_MESSAGE_IDS`.
 - **`layer_guard.rs`** checks layers, browser access, crate roots and version reads. Each layer exception
   must cover a violation and give a reason.
-- **`figures_guard.rs`** fails when a figure recorded as verified against its document (`shared::sources::FIGURES`) has
+- **`figures_guard.rs`** fails when a figure recorded as verified against its document (`cityloom_util_design_model::sources::FIGURES`) has
   another value in CityLoom, and on a figure of the table that no slice gives a value for.
 - **`layout_guard.rs`** keeps the files of `street/`, `junction/` and `map/` in `model/`, `vm/` and `view/`: their
   roots hold only `mod.rs`, `CLAUDE.md` and `i18n/`. It also lets `editor/cityloom_editor/src/` hold no folder but `across/`.
 - **`ui_guard.rs`** fails when a slice draws its own radio group, stepper or headed section of the details instead of
   `cityloom_ui`'s, or its own question, tabs or scrolling table instead of the design system's.
-- **`atlas_contract.rs`** holds the Atlas table (`shared::atlas::MEASURES`) as a contract: every measure it lists is
+- **`atlas_contract.rs`** holds the Atlas table (`cityloom_util_text_model::atlas::MEASURES`) as a contract: every measure it lists is
   built, nothing else is, and every measure is named in both languages.
-- **`shared/contrast.rs`** measures the colour tokens of the CSS against WCAG 1.4.3 (text) and 1.4.11 (the rest).
+- **`crates/util/cityloom_util_draw_model/src/contrast.rs`** measures the colour tokens of the CSS against WCAG 1.4.3 (text) and 1.4.11 (the rest).
 - **`no_plaintext.rs`** (in the server's tests) reads every column of `users`, `identities`, `sessions`, `work` and
   `shares` as raw bytes and finds nothing the person signed in with.
 
-The first six are `#[cfg(test)]` modules of `cityloom_editor`; `contrast.rs` is in `cityloom_shared`.
+The first six are `#[cfg(test)]` modules of `cityloom_editor`; `contrast.rs` is in `cityloom_util_draw_model`.
 
 Bazel checks dependencies between editor crates during analysis. `bazel/slices.bzl` generates each
 library's visibility from `DEPENDS` and the slice and plugin rules. The `testing` libraries are

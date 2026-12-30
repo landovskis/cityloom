@@ -7,10 +7,10 @@ use leptos::prelude::*;
 use crate::presentation::format::Format;
 use crate::presentation_screen::offline_view::OfflineControl;
 use crate::presentation_screen::offline_vm::OfflineVm;
-use crate::shared::area::Area;
-use crate::shared::i18n::I18n;
-use crate::shared::ports::{Ports, Storage};
-use crate::shared::project_id::link_for;
+use cityloom_util_place_model::area::Area;
+use cityloom_util_ports_model::ports::{Ports, Storage};
+use cityloom_util_ports_model::project_id::link_for;
+use cityloom_util_text_model::i18n::I18n;
 
 pub struct ScreenFormat {
     offline: Rc<OfflineVm>,

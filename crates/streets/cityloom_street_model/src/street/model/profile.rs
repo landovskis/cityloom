@@ -2,9 +2,10 @@
 //! check's threshold came from, and the check a profile adds, the speed target of the street's class. With no profile
 //! in force nothing here adds anything, and the checks are the built-in ones.
 
-use super::{Arg, Check, Editor, Said, StreetClass};
-use crate::shared::catalogue::class_key;
+use super::{Check, Editor, StreetClass};
 use crate::standards::model::{self as standards, Field, Standards};
+use cityloom_util_text_model::catalogue::class_key;
+use cityloom_util_text_model::said::{Arg, Said};
 
 /// The figures a check's thresholds are, for the checks a profile can change; none for any other check.
 fn fields_of(id: &str) -> &'static [Field] {
@@ -93,9 +94,9 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::super::{Editor, Speed, Street};
-    use crate::shared::catalogue::{KINDS, Side, StreetClass, kind_index};
     use crate::standards::model::{self as standards, Field, Standards, WidthRange, activate_for_test};
     use crate::street::model::StreetExt;
+    use cityloom_util_text_model::catalogue::{KINDS, Side, StreetClass, kind_index};
 
     fn editor() -> Editor {
         Editor::new(0)
@@ -117,11 +118,11 @@ mod tests {
         let e = editor();
         let access = check(&e, "access");
         assert!(access.ok, "the sample street has 3.3 m lanes");
-        assert_eq!(access.detail.args, vec![("amount", crate::shared::said::Arg::Length(3000))]);
+        assert_eq!(access.detail.args, vec![("amount", cityloom_util_text_model::said::Arg::Length(3000))]);
         let _p = activate_for_test("City of X", Standards { access_lane_mm: 3500, ..Standards::default() });
         let access = check(&e, "access");
         assert!(!access.ok, "3.3 m lanes are under the profile's 3.5 m");
-        assert_eq!(access.detail.args, vec![("amount", crate::shared::said::Arg::Length(3500))]);
+        assert_eq!(access.detail.args, vec![("amount", cityloom_util_text_model::said::Arg::Length(3500))]);
         assert_eq!(access.standard, standards::note(Field::AccessLane));
         let note = access.standard.unwrap();
         assert_eq!(note.key, "standards-note-length");
@@ -226,7 +227,8 @@ mod tests {
 
     // ---- every check with no profile, and the checks that read the new figures (CLM-109) ----
 
-    use super::super::{Arg, CalmingKind, Check, EndInfo, Green, GreenKind, Piece, Said, StopKind, TreeSize, ZoneEnd, ZoneFrame, zoned};
+    use super::super::{CalmingKind, Check, EndInfo, Green, GreenKind, Piece, StopKind, TreeSize, ZoneEnd, ZoneFrame, zoned};
+    use cityloom_util_text_model::said::{Arg, Said};
 
     const LEN: i32 = 60_000;
 
@@ -471,11 +473,11 @@ mod tests {
 
     #[test]
     fn the_figures_a_profile_can_set_are_in_the_table_and_named_by_the_rules_that_read_them() {
-        use crate::shared::sources::{FIGURES, figures_of};
+        use cityloom_util_design_model::sources::{FIGURES, figures_of};
         for f in Field::FORM.into_iter().chain([Field::TargetSpeed]) {
             assert!(FIGURES.iter().any(|g| g.id == f.figure_id() && g.label == f.key()), "{f:?}");
         }
-        for (rule, _) in crate::shared::sources::cited() {
+        for (rule, _) in cityloom_util_design_model::sources::cited() {
             for f in super::fields_of(rule) {
                 assert!(figures_of(rule).contains(&f.figure_id()), "{rule} reads {f:?}, which its entry leaves out");
             }

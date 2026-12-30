@@ -3,14 +3,14 @@
 //! and cutting a batch. The stores mark through `mark` (they hold only a `Storage`), so this file depends on nothing
 //! but `shared`.
 
-pub use crate::shared::time::stamp;
+use cityloom_util_text_model::time::stamp;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::shared::ports::{Storage, WorkPut, WorkRecord};
-use crate::shared::project_id::{round_trips, wire_key};
+use cityloom_util_ports_model::ports::{Storage, WorkPut, WorkRecord};
+use cityloom_util_ports_model::project_id::{round_trips, wire_key};
 
 /// Where the sync state is kept.
 pub const SYNC_KEY: &str = "cityloom-sync";
@@ -485,12 +485,12 @@ mod tests {
     use std::rc::Rc;
 
     use super::*;
-    use crate::shared::ports::{MemoryStorage, test_ports};
+    use cityloom_util_ports_model::ports::{MemoryStorage, test_ports};
     use serde_json::json;
 
     #[test]
     fn the_design_keys_a_page_only_to_read_refuses_name_the_sync_document() {
-        use crate::shared::scoped::DESIGN_KEYS;
+        use cityloom_util_ports_model::scoped::DESIGN_KEYS;
         assert!(DESIGN_KEYS.contains(&SYNC_KEY) && DESIGN_KEYS.contains(&DAMAGED_KEY));
     }
 

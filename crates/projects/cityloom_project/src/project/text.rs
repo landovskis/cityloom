@@ -2,14 +2,14 @@
 
 use crate::place::gazetteer::Found;
 use crate::project::model::Refused;
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::said::say;
-use crate::shared::units::Units;
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::say;
+use cityloom_util_text_model::units::Units;
 
 /// The year, month and day of a sync stamp (`2026-11-12T15:00:00.000Z`, UTC); None for one that is not a time, or
 /// for the epoch, which the first project's record is made at and which says only that the time is not known.
 fn date_of(stamp: &str) -> Option<(String, i64, i64)> {
-    if stamp == crate::sync::model::stamp(0) {
+    if stamp == cityloom_util_text_model::time::stamp(0) {
         return None;
     }
     let date = stamp.get(..10)?;

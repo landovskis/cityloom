@@ -9,9 +9,9 @@ use crate::map::model::network::stop_line;
 use crate::map::model::network::{Check, NetworkFinding, NetworkReport, Place, RouteCoverage, RouteStops, Severity};
 use crate::map::model::report_input::AreaStreet;
 use crate::restriction::model::Restriction;
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::said::say_now;
-use crate::shared::units::Units;
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::say_now;
+use cityloom_util_text_model::units::Units;
 
 /// The most findings listed for one check; the rest are counted.
 pub const MAX_ROWS: usize = 10;
@@ -251,16 +251,16 @@ mod tests {
     use super::*;
     use crate::map::model::network::{Check, NetworkFinding, NetworkReport, Place, PlaceKind, RouteCoverage, RouteStops, Severity, StopTally};
     use crate::restriction::model::{Conflict, Restriction, Rule};
-    use crate::shared::i18n::Locale;
-    use crate::shared::said::Said;
-    use crate::shared::units::Units;
+    use cityloom_util_text_model::i18n::Locale;
+    use cityloom_util_text_model::said::Said;
+    use cityloom_util_text_model::units::Units;
 
     fn en() -> std::rc::Rc<I18n> {
-        crate::shared::testing::i18n_for(Locale::En)
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En)
     }
 
     fn fr() -> std::rc::Rc<I18n> {
-        crate::shared::testing::i18n_for(Locale::FrCa)
+        cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa)
     }
 
     fn place(uid: u32) -> Place {

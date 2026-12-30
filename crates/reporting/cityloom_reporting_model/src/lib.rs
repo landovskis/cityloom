@@ -7,7 +7,6 @@ use cityloom_city_model::city;
 use cityloom_junction_model::junction;
 use cityloom_map_model::map;
 use cityloom_restriction_model::restriction;
-use cityloom_shared_model::shared;
 use cityloom_standards_model::standards;
 use cityloom_street_model::street;
 

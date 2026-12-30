@@ -1,6 +1,6 @@
 //! The words of sharing that are made from data: when a link stops working.
 
-use crate::shared::i18n::{Args, I18n};
+use cityloom_util_text_model::i18n::{Args, I18n};
 
 /// The day of a sync stamp (`2027-04-15T08:00:00.000Z`, UTC): year, month, day. None for what is not one.
 fn day(stamp: &str) -> Option<(String, i64, i64)> {

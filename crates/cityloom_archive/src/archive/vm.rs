@@ -10,10 +10,10 @@ use leptos::prelude::*;
 use crate::archive::model::{self, Archive, Choice, Status};
 use crate::archive::text::{Differences, Outcome, differences_detail, differences_summary, outcome_text, outcome_text_now};
 use crate::project::model::Document;
-use crate::shared::i18n::I18n;
-use crate::shared::ports::{Photo, Ports, put_photos, remove_photo_keys};
-use crate::shared::project_id::{FIRST, photo_key, split_photo_key};
 use crate::sync::model::{Kind, mark_all, removal_waits};
+use cityloom_util_ports_model::ports::{Photo, Ports, put_photos, remove_photo_keys};
+use cityloom_util_ports_model::project_id::{FIRST, photo_key, split_photo_key};
+use cityloom_util_text_model::i18n::I18n;
 
 /// Where focus is asked to go, so that the view can move it once the change is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,7 +124,7 @@ impl ArchiveVm {
     /// tracked.
     pub fn profile_text(&self) -> Option<String> {
         let d = self.waiting.get().filter(|d| d.differ > 0)?;
-        d.profile.map(|said| crate::shared::said::say(&self.i18n, crate::shared::units::Units::default(), &said))
+        d.profile.map(|said| cityloom_util_text_model::said::say(&self.i18n, cityloom_util_text_model::units::Units::default(), &said))
     }
 
     /// The key of the photo `id` of the page's project.
@@ -251,7 +251,7 @@ impl ArchiveVm {
         if differences.differ > 0
             && let Some(profile) = &differences.profile
         {
-            said = format!("{said} {}", crate::shared::said::say_now(&self.i18n, crate::shared::units::Units::default(), profile));
+            said = format!("{said} {}", cityloom_util_text_model::said::say_now(&self.i18n, cityloom_util_text_model::units::Units::default(), profile));
         }
         self.ports.announcer.say(&said);
         self.waiting.set(Some(differences));

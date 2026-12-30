@@ -2,8 +2,8 @@
 //! in the app is a place in a city, with the streets and name the network gives it.
 
 use super::{ALL_WAY_STOP, Arm, Junction, Lane, PRIORITY, ROUNDABOUT, SIGNAL, State, Target, normalize, plans, today};
-use crate::shared::catalogue::Side;
 use crate::street::model::{Street, StreetExt, named_said};
+use cityloom_util_text_model::catalogue::Side;
 
 pub struct SampleArm {
     pub street: usize,
@@ -117,8 +117,8 @@ impl Junction {
 
 /// A four-way, in a city, whose every arm reads a street of these pieces, left to right: (kind id, width in mm).
 pub fn junction_of(pieces: &[(&str, i32)]) -> Junction {
-    use crate::shared::catalogue::{Side, StreetClass, kind_index};
     use crate::street::model::Piece;
+    use cityloom_util_text_model::catalogue::{Side, StreetClass, kind_index};
     let pieces: Vec<Piece> = pieces
         .iter()
         .map(|&(id, width_mm)| Piece { kind: kind_index(id).unwrap(), width_mm, direction: (id == "travel").then_some(1), variants: Vec::new() })
@@ -154,8 +154,8 @@ pub fn junction_biked() -> Junction {
 /// and a sidewalk, each lane 3.5 m (`junction_of` makes every travel lane come in, so a four-way of it has no movement).
 /// `region` is an index into `REGIONS`; a left-hand one gets left-hand pieces, so a turbo can stand on it.
 pub fn junction_two_way(enter: usize, leave: usize, region: usize) -> Junction {
-    use crate::shared::catalogue::{REGIONS, StreetClass, kind_index};
     use crate::street::model::Piece;
+    use cityloom_util_text_model::catalogue::{REGIONS, StreetClass, kind_index};
     let piece = |id: &str, width_mm, direction| Piece { kind: kind_index(id).unwrap(), width_mm, direction, variants: Vec::new() };
     let mut pieces = vec![piece("sidewalk", 3_000, None)];
     pieces.extend((0..leave).map(|_| piece("travel", 3_500, Some(0))));
@@ -173,8 +173,8 @@ pub fn junction_two_way(enter: usize, leave: usize, region: usize) -> Junction {
 /// A four-way, in a city, whose arms facing `bearings` (0, 90, 180 or 270) read a pedestrian street of these
 /// pieces, left to right: (kind id, width in mm). The other arms read the first sample street.
 pub fn junction_with_walkways(bearings: &[i32], pieces: &[(&str, i32)]) -> Junction {
-    use crate::shared::catalogue::{Side, StreetClass, kind_index};
     use crate::street::model::Piece;
+    use cityloom_util_text_model::catalogue::{Side, StreetClass, kind_index};
     let pieces: Vec<Piece> =
         pieces.iter().map(|&(id, width_mm)| Piece { kind: kind_index(id).unwrap(), width_mm, direction: None, variants: Vec::new() }).collect();
     let walkway = Street::imported(StreetClass::Pedestrian, Side::Right, &pieces);
@@ -190,7 +190,7 @@ pub fn junction_with_walkways(bearings: &[i32], pieces: &[(&str, i32)]) -> Junct
 /// A basic turbo roundabout, in a city, whose east, south and west streets are walkways: one street carries traffic, so
 /// the control is suspended and the turbo with it.
 pub fn suspended_turbo() -> Junction {
-    use crate::shared::catalogue::{Side, StreetClass};
+    use cityloom_util_text_model::catalogue::{Side, StreetClass};
     let mut j = Junction::new(0);
     assert!(j.set_control(ROUNDABOUT) && j.set_turbo(Some(0)));
     let mut state = j.snapshot();
@@ -221,12 +221,12 @@ pub fn junction_with_a_beyond(configure: impl Fn(&mut State), tweak: impl Fn(&mu
     let mut next = arm.section.clone().unwrap().segments;
     // the piece the lane was: the same place in the zone across is planting
     let at = prof.pieces.iter().position(|p| p.x_mm == lane.x_mm).unwrap();
-    let planting = crate::shared::catalogue::kind_index("planting").unwrap();
+    let planting = cityloom_util_text_model::catalogue::kind_index("planting").unwrap();
     next[at].kind = planting;
     let mut beyond = Beyond {
         boundary_mm: 20_000,
         next,
-        zone: crate::shared::said::Said::new("zone-unnamed-mid").with("n", crate::shared::said::Arg::Num(2)),
+        zone: cityloom_util_text_model::said::Said::new("zone-unnamed-mid").with("n", cityloom_util_text_model::said::Arg::Num(2)),
         taper: Some(BeyondTaper {
             from_mm: 20_000,
             to_mm: 30_000,
@@ -239,7 +239,7 @@ pub fn junction_with_a_beyond(configure: impl Fn(&mut State), tweak: impl Fn(&mu
     tweak(&mut beyond);
     arm.beyond = Some(beyond);
     let uid = arm.uid;
-    let named = crate::shared::said::Said::new("city-name").with("name", crate::shared::said::Arg::Text("Test".into()));
+    let named = cityloom_util_text_model::said::Said::new("city-name").with("name", cityloom_util_text_model::said::Arg::Text("Test".into()));
     (Junction::from_city(named, &state, &state, 0).expect("draws"), uid)
 }
 
@@ -250,17 +250,17 @@ pub fn junction_with_stops(configure: impl Fn(&mut State), make: impl Fn(usize, 
     configure(&mut state);
     let arm = state.arms.iter_mut().find(|a| a.bearing == 0).unwrap();
     let prof = arm.profile(0);
-    let lane = prof.pieces.iter().position(|p| p.direction == Some("toward") && crate::shared::catalogue::KINDS[p.kind].id == "travel").unwrap();
-    let walk = prof.pieces.iter().position(|p| crate::shared::catalogue::KINDS[p.kind].id == "sidewalk").unwrap();
+    let lane = prof.pieces.iter().position(|p| p.direction == Some("toward") && cityloom_util_text_model::catalogue::KINDS[p.kind].id == "travel").unwrap();
+    let walk = prof.pieces.iter().position(|p| cityloom_util_text_model::catalogue::KINDS[p.kind].id == "sidewalk").unwrap();
     arm.stops = make(lane, walk);
     let uid = arm.uid;
-    let named = crate::shared::said::Said::new("city-name").with("name", crate::shared::said::Arg::Text("Test".into()));
+    let named = cityloom_util_text_model::said::Said::new("city-name").with("name", cityloom_util_text_model::said::Arg::Text("Test".into()));
     (Junction::from_city(named, &state, &state, 0).expect("draws"), uid)
 }
 
 pub fn end_stop(near_mm: i32, far_mm: i32, lane: usize, pad: usize) -> crate::street::model::EndStop {
-    use crate::shared::catalogue::Side;
     use crate::street::model::{EndStop, StopKind};
+    use cityloom_util_text_model::catalogue::Side;
     EndStop {
         index: 0,
         side: Side::Left,
@@ -278,8 +278,8 @@ pub fn end_stop(near_mm: i32, far_mm: i32, lane: usize, pad: usize) -> crate::st
 /// A four-way whose every arm reads a street of `pieces` (kind id, width, direction: 1 in, 0 out), in `region`, with
 /// one stop on the north arm: `make` is given that arm's profile and returns it.
 pub fn stopped(region: usize, pieces: &[(&str, i32, Option<usize>)], make: impl Fn(&super::Profile) -> crate::street::model::EndStop) -> (Junction, u32) {
-    use crate::shared::catalogue::{REGIONS, StreetClass, kind_index};
     use crate::street::model::Piece;
+    use cityloom_util_text_model::catalogue::{REGIONS, StreetClass, kind_index};
     let pieces: Vec<Piece> =
         pieces.iter().map(|&(id, width_mm, direction)| Piece { kind: kind_index(id).unwrap(), width_mm, direction, variants: Vec::new() }).collect();
     let street = crate::street::model::Street::imported(StreetClass::Local, REGIONS[region].drive_side, &pieces);
@@ -291,13 +291,13 @@ pub fn stopped(region: usize, pieces: &[(&str, i32, Option<usize>)], make: impl 
     let arm = state.arms.iter_mut().find(|a| a.bearing == 0).unwrap();
     arm.stops = vec![make(&arm.profile(region))];
     let uid = arm.uid;
-    let named = crate::shared::said::Said::new("city-name").with("name", crate::shared::said::Arg::Text("Test".into()));
+    let named = cityloom_util_text_model::said::Said::new("city-name").with("name", cityloom_util_text_model::said::Arg::Text("Test".into()));
     (Junction::from_city(named, &state, &state, region).expect("draws"), uid)
 }
 
 pub fn at_lane(prof: &super::Profile, lane: usize, near_mm: i32, enters: bool) -> crate::street::model::EndStop {
-    use crate::shared::catalogue::Side;
     use crate::street::model::{EndStop, StopKind};
+    use cityloom_util_text_model::catalogue::Side;
     let piece = (0..prof.pieces.len()).find(|&i| super::stops::lane_of(prof, i) == Some(lane)).expect("a lane");
     EndStop {
         index: 0,
@@ -319,13 +319,20 @@ pub fn junction_with_uses(make: impl Fn(usize) -> Vec<crate::street::model::EndU
     let mut state = Junction::new(0).current().clone();
     let arm = state.arms.iter_mut().find(|a| a.bearing == 0).unwrap();
     let prof = arm.profile(0);
-    let piece = prof.pieces.iter().position(|p| crate::shared::catalogue::KINDS[p.kind].id == "parking").unwrap_or(0);
+    let piece = prof.pieces.iter().position(|p| cityloom_util_text_model::catalogue::KINDS[p.kind].id == "parking").unwrap_or(0);
     arm.curb_near = make(piece);
     let uid = arm.uid;
-    let named = crate::shared::said::Said::new("city-name").with("name", crate::shared::said::Arg::Text("Test".into()));
+    let named = cityloom_util_text_model::said::Said::new("city-name").with("name", cityloom_util_text_model::said::Arg::Text("Test".into()));
     (Junction::from_city(named, &state, &state, 0).expect("draws"), uid)
 }
 
 pub fn end_use(near_mm: i32, use_: crate::street::model::Use, piece: usize) -> crate::street::model::EndUse {
-    crate::street::model::EndUse { index: 0, side: crate::shared::catalogue::Side::Right, use_, near_mm, far_mm: near_mm + 6_000, piece: Some(piece) }
+    crate::street::model::EndUse {
+        index: 0,
+        side: cityloom_util_text_model::catalogue::Side::Right,
+        use_,
+        near_mm,
+        far_mm: near_mm + 6_000,
+        piece: Some(piece),
+    }
 }

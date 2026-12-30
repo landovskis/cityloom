@@ -23,7 +23,7 @@ st-your-changes = Vos modifications
 st-transit-heading = Priorité au transport en commun
 st-about-street = À propos de cette rue
 
-# Le catalogue : les genres d’éléments, les modes et les groupes du menu d’ajout (shared/catalogue.rs).
+# Le catalogue : les genres d’éléments, les modes et les groupes du menu d’ajout (crates/util/cityloom_util_text_model/src/catalogue.rs).
 kind-sidewalk = Trottoir
 kind-planting = Bande plantée
 kind-bike = Piste cyclable
@@ -154,7 +154,7 @@ welcome-dismiss = Compris
 view-iso-label = Éditeur de la rue, vue 2,5D
 # La vue du dessin, la coupe ou la rue en 2,5D (street/vm/mod.rs, street/view/page.rs).
 
-# The Transit Priority Atlas measures, by lowercase code (shared/atlas.rs).
+# The Transit Priority Atlas measures, by lowercase code (crates/util/cityloom_util_text_model/src/atlas.rs).
 atlas-a1-name = Rues de transport en commun
 atlas-a2-name = Voies de transport en commun
 atlas-a3-name = Rues de transport en commun et d’accès direct
@@ -194,7 +194,7 @@ atlas-w-f-note = L’Atlas la présente comme étant en développement, et un pr
 problem-narrow-lane = Une voie d’autobus mesure { $width }{ "\u00A0" }mm de large, alors qu’une voie de transport en commun en exige { $min }{ "\u00A0" }mm
 problem-no-platform = Les voies centrales ont besoin d’un terre-plein ou d’un quai à côté pour les arrêts
 
-# Les matériaux, les bordures et les sens du catalogue (shared/catalogue.rs).
+# Les matériaux, les bordures et les sens du catalogue (crates/util/cityloom_util_text_model/src/catalogue.rs).
 material-asphalt = Asphalte
 material-concrete = Béton
 material-permeable = Revêtement perméable
@@ -247,7 +247,7 @@ inspector-curb = Bordure
 inspector-curb-note = Le rebord surélevé, s’il y en a un.
 inspector-curb-none = Aucune (au ras du sol)
 
-# Les sigles des éléments, là où le nom ne tient pas (shared/catalogue.rs).
+# Les sigles des éléments, là où le nom ne tient pas (crates/util/cityloom_util_text_model/src/catalogue.rs).
 
 # Le dessin de la coupe (street/draw/iso/mod.rs).
 svg-too-wide = { $length } de trop
@@ -753,7 +753,7 @@ st-calming-first-left = Gauche
 st-calming-first-right = Droite
 st-calming-remove = Retirer un élément surélevé
 
-# Les sources d’une règle (shared/sources.rs, #78), sous une vérification des pages de la rue et de l’intersection et dans le rapport.
+# Les sources d’une règle (crates/util/cityloom_util_design_model/src/sources.rs, #78), sous une vérification des pages de la rue et de l’intersection et dans le rapport.
 src-summary = Source : { $status }
 src-confidence-placeholder = provisoire, sans source
 src-confidence-unchecked = citée, chiffres non vérifiés
@@ -784,7 +784,7 @@ src-applies-atlas = Mesures de priorité au transport en commun : la boîte de d
 src-atlas-junction-label = Priorité au transport en commun aux intersections
 src-applies-atlas-junction = Mesures de priorité au transport en commun à une intersection : les codes et les noms des mesures que peut avoir une approche (voies de dépassement, portes pour autobus et autres) viennent de la boîte à outils de l’Atlas. Ce que chacune fait ici est un paramètre provisoire de CityLoom, et non les indications de l’Atlas.
 
-# Objectifs de conception guidés (shared/goals.rs, shared/goals_view.rs).
+# Objectifs de conception guidés (crates/util/cityloom_util_design/src/goals.rs, crates/util/cityloom_util_design/src/goals_view.rs).
 goal-heading = Objectifs guidés
 goal-legend = Objectif d’aménagement
 goal-none = Aucun objectif

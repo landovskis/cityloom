@@ -7,8 +7,8 @@ use std::rc::Rc;
 
 use serde_json::Value;
 
-use crate::shared::ports::{Photo, PhotoStore, Storage};
 use crate::sync::model::{Id, Kind};
+use cityloom_util_ports_model::ports::{Photo, PhotoStore, Storage};
 
 /// The root storage, or one project's view of it.
 pub type Shared = Rc<dyn Storage>;

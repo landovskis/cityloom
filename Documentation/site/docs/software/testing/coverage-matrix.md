@@ -136,25 +136,25 @@ analysis was then the one of 23 November 2026 at 07:25:52 UTC, of revision `0d9c
 
 A slice's figures take in its subfolders.
 
-| Slice                                     | Line coverage (%) | Lines to cover | Uncovered lines |
-| ----------------------------------------- | ----------------: | -------------: | --------------: |
-| `account`                                 |              94.5 |            763 |              42 |
-| `archive`                                 |              93.8 |            464 |              29 |
-| `city`                                    |              99.3 |          6,246 |              45 |
-| `junction`                                |              96.7 |         21,473 |             717 |
-| `map`                                     |              96.6 |          8,348 |             287 |
-| `place`                                   |             100.0 |            606 |               0 |
-| `project`                                 |              92.7 |          1,206 |              88 |
-| `restriction`                             |              97.9 |          1,119 |              24 |
-| `share`                                   |              93.6 |            629 |              40 |
-| `shared` (the shared kernel, not a slice) |              95.0 |          5,791 |             287 |
-| `shell`                                   |              79.3 |          1,731 |             358 |
-| `standards`                               |              87.8 |          1,152 |             141 |
-| `street`                                  |              94.8 |         26,494 |           1,365 |
-| `sync`                                    |              96.9 |          1,554 |              48 |
-| `timeline`                                |              91.4 |          1,133 |              98 |
-| The files at the root of `src/`           |                 – |            325 |             120 |
-| **`cityloom_editor`**                     |          **95.3** |     **79,034** |       **3,689** |
+| Slice                           | Line coverage (%) | Lines to cover | Uncovered lines |
+| ------------------------------- | ----------------: | -------------: | --------------: |
+| `account`                       |              94.5 |            763 |              42 |
+| `archive`                       |              93.8 |            464 |              29 |
+| `city`                          |              99.3 |          6,246 |              45 |
+| `junction`                      |              96.7 |         21,473 |             717 |
+| `map`                           |              96.6 |          8,348 |             287 |
+| `place`                         |             100.0 |            606 |               0 |
+| `project`                       |              92.7 |          1,206 |              88 |
+| `restriction`                   |              97.9 |          1,119 |              24 |
+| `share`                         |              93.6 |            629 |              40 |
+| Utility crates                  |              95.0 |          5,791 |             287 |
+| `shell`                         |              79.3 |          1,731 |             358 |
+| `standards`                     |              87.8 |          1,152 |             141 |
+| `street`                        |              94.8 |         26,494 |           1,365 |
+| `sync`                          |              96.9 |          1,554 |              48 |
+| `timeline`                      |              91.4 |          1,133 |              98 |
+| The files at the root of `src/` |                 – |            325 |             120 |
+| **`cityloom_editor`**           |          **95.3** |     **79,034** |       **3,689** |
 
 The files at the root of `src/` are what the folders leave of the crate's lines. They are mostly `lib.rs`: 180 lines
 to cover, 119 of them uncovered, a line coverage of 33.9 %.

@@ -4,10 +4,11 @@ use std::rc::Rc;
 use super::model::{self, ACCESS_LANE_MM, Field, Refusal};
 use super::view::Profiles;
 use super::vm::{Form, StandardsVm};
-use crate::shared::i18n::Locale;
-use crate::shared::ports::{MemoryStorage, RecordingAnnouncer, test_ports};
-use crate::shared::testing::{count, html};
-use crate::shared::units::Units;
+use cityloom_util_ports_model::ports::{MemoryStorage, RecordingAnnouncer, test_ports};
+use cityloom_util_text_model::i18n::Locale;
+use cityloom_util_text_model::units::Units;
+use cityloom_util_text_model::word_testing::count;
+use cityloom_util_view::testing::html;
 
 struct T {
     vm: Rc<StandardsVm>,
@@ -21,7 +22,12 @@ fn setup() -> T {
     let (ports, said, storage) = test_ports();
     let changes = Rc::new(Cell::new(0));
     let seen = changes.clone();
-    let vm = StandardsVm::new(ports, crate::shared::testing::i18n_for(Locale::En), Rc::new(|| Units::Metres), Rc::new(move || seen.set(seen.get() + 1)));
+    let vm = StandardsVm::new(
+        ports,
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+        Rc::new(|| Units::Metres),
+        Rc::new(move || seen.set(seen.get() + 1)),
+    );
     T { vm, said, storage, changes, _restore: model::activate_for_test("", model::Standards::default()) }
 }
 
@@ -72,7 +78,7 @@ fn choosing_a_profile_puts_it_in_force_and_names_it_where_the_page_asks() {
     assert!(t.vm.select(Some(&id)));
     assert_eq!(t.vm.in_force().as_deref(), Some(id.as_str()));
     assert_eq!(t.vm.in_force_text(), "The checks use the standard \"City of X\".");
-    assert_eq!(model::active_name(), Some(crate::shared::said::Arg::Text("City of X".into())));
+    assert_eq!(model::active_name(), Some(cityloom_util_text_model::said::Arg::Text("City of X".into())));
     assert!(t.vm.select(None));
     assert_eq!(model::active_name(), None);
     assert_eq!(t.vm.in_force_text(), "The checks use the built-in standards.");
@@ -132,7 +138,7 @@ fn a_looser_figure_is_kept_and_the_form_warns_of_it() {
     assert!(t.vm.save(&id, &f));
     let warnings = t.vm.form().unwrap().warnings;
     assert_eq!(warnings.len(), 1);
-    assert_eq!(crate::shared::testing::en(&warnings[0]), "Emergency access lane width: 2.5 m is looser than the built-in 3.0 m.");
+    assert_eq!(cityloom_util_text_model::word_testing::en(&warnings[0]), "Emergency access lane width: 2.5 m is looser than the built-in 3.0 m.");
 }
 
 #[test]
@@ -143,7 +149,7 @@ fn widths_are_set_validated_and_reset_for_a_kind() {
     assert!(t.vm.set_widths(&id, "travel", "2.8", "3.6"));
     let widths = t.vm.form().unwrap().widths;
     assert_eq!(widths.len(), 1);
-    assert_eq!(crate::shared::testing::en(&widths[0].said), format!("Driving lane: 2.8 m to 3.6 m (built-in {})", builtin_travel()));
+    assert_eq!(cityloom_util_text_model::word_testing::en(&widths[0].said), format!("Driving lane: 2.8 m to 3.6 m (built-in {})", builtin_travel()));
     assert!(!t.vm.set_widths(&id, "travel", "3.6", "2.8"));
     assert_eq!(t.vm.error().as_deref(), Some("The narrowest width of a driving lane must not be over its widest."));
     assert!(!t.vm.set_widths(&id, "travel", "x", "2.8"));
@@ -152,7 +158,7 @@ fn widths_are_set_validated_and_reset_for_a_kind() {
 }
 
 fn builtin_travel() -> String {
-    let k = &crate::shared::catalogue::KINDS[crate::shared::catalogue::kind_index("travel").unwrap()];
+    let k = &cityloom_util_text_model::catalogue::KINDS[cityloom_util_text_model::catalogue::kind_index("travel").unwrap()];
     format!("{:.1} m to {:.1} m", k.min_mm as f64 / 1000.0, k.max_mm as f64 / 1000.0)
 }
 
@@ -214,7 +220,7 @@ fn closing_the_export_hides_its_text_and_keeps_the_profiles() {
 
 #[test]
 fn a_width_range_wider_than_the_built_in_one_at_either_end_warns_of_it() {
-    let k = &crate::shared::catalogue::KINDS[crate::shared::catalogue::kind_index("travel").unwrap()];
+    let k = &cityloom_util_text_model::catalogue::KINDS[cityloom_util_text_model::catalogue::kind_index("travel").unwrap()];
     let m = |mm: i32| format!("{:.1}", f64::from(mm) / 1000.0);
     let t = setup();
     assert!(t.vm.create("X"));
@@ -232,7 +238,7 @@ fn a_width_range_wider_than_the_built_in_one_at_either_end_warns_of_it() {
         let w = warnings();
         assert_eq!(w.len(), 1, "{lo} to {hi}");
         assert_eq!(
-            crate::shared::testing::en(&w[0]),
+            cityloom_util_text_model::word_testing::en(&w[0]),
             format!("Piece widths of a driving lane: {} m to {} m is wider than the built-in {}.", m(lo), m(hi), builtin_travel())
         );
     }
@@ -330,7 +336,7 @@ fn the_standard_in_force_is_one_row_and_the_profiles_are_kept_behind_manage_prof
 
 #[test]
 fn the_refusals_have_reasons_in_both_languages() {
-    use crate::shared::said::Said;
+    use cityloom_util_text_model::said::Said;
     let refusals = [
         Refusal::NameEmpty,
         Refusal::NameTooLong { max: 60 },
@@ -355,11 +361,11 @@ fn the_refusals_have_reasons_in_both_languages() {
     for r in refusals {
         let said: Said = r.said();
         for locale in Locale::ALL {
-            let i18n = crate::shared::testing::i18n_for(locale);
+            let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
             assert!(i18n.has_message(said.key, locale), "{} in {}", said.key, locale.tag());
         }
-        assert!(!crate::shared::testing::en(&said).is_empty());
-        assert!(!crate::shared::testing::fr(&said).contains("{"), "{:?}", said);
+        assert!(!cityloom_util_text_model::word_testing::en(&said).is_empty());
+        assert!(!cityloom_util_text_model::word_testing::fr(&said).contains("{"), "{:?}", said);
     }
 }
 
@@ -491,7 +497,7 @@ fn an_exported_profile_is_shown_to_copy_and_to_download() {
 
 #[test]
 fn english_and_french_hold_the_same_messages() {
-    assert_eq!(crate::shared::testing::parity_problems(super::RESOURCES.en, super::RESOURCES.fr), Vec::<String>::new());
+    assert_eq!(cityloom_util_text_model::word_testing::parity_problems(super::RESOURCES.en, super::RESOURCES.fr), Vec::<String>::new());
 }
 
 // ---- the figures of the street checks, grouped as the checks are (CLM-109) ----
@@ -504,7 +510,8 @@ fn setup_in(locale: Locale, units: Units) -> T {
     let (ports, said, storage) = test_ports();
     let changes = Rc::new(Cell::new(0));
     let seen = changes.clone();
-    let vm = StandardsVm::new(ports, crate::shared::testing::i18n_for(locale), Rc::new(move || units), Rc::new(move || seen.set(seen.get() + 1)));
+    let vm =
+        StandardsVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(locale), Rc::new(move || units), Rc::new(move || seen.set(seen.get() + 1)));
     T { vm, said, storage, changes, _restore: model::activate_for_test("", model::Standards::default()) }
 }
 
@@ -642,7 +649,7 @@ fn the_edit_form_has_one_group_per_family_of_checks() {
             assert_eq!(groups.iter().map(|g| count(g, &id)).collect::<Vec<_>>(), (0..8).map(|j| usize::from(j == k)).collect::<Vec<_>>(), "{slug}");
         }
     }
-    for class in crate::shared::catalogue::StreetClass::ALL {
+    for class in cityloom_util_text_model::catalogue::StreetClass::ALL {
         assert!(groups[0].contains(&format!("id=\"standards-target-{}\"", class.id())), "the targets are in the Street group: {}", groups[0]);
     }
     let ramp = field_words(&h, "ramp");
@@ -782,7 +789,7 @@ fn a_profile_that_comes_with_cityloom_is_listed_apart_and_chosen_as_an_own_one()
     assert_eq!(t.vm.in_force().as_deref(), Some(QUEBEC_MTQ));
     assert_eq!(t.vm.in_force_text(), "The checks use the standard \"Québec (MTQ)\".");
     assert_eq!(t.said.take(), vec!["The checks now use the standard \"Québec (MTQ)\".".to_string()]);
-    assert_eq!(model::kind_bounds(crate::shared::catalogue::kind_index("parking").unwrap()).0, 2500);
+    assert_eq!(model::kind_bounds(cityloom_util_text_model::catalogue::kind_index("parking").unwrap()).0, 2500);
     assert_eq!(t.changes.get(), 1);
 }
 
@@ -829,13 +836,13 @@ fn the_section_lists_the_shipped_profiles_with_copy_only_and_offers_them_in_the_
 
 #[test]
 fn under_a_shipped_profile_a_widths_note_names_where_its_narrowest_was_checked() {
-    use crate::shared::catalogue::kind_index;
+    use cityloom_util_text_model::catalogue::kind_index;
     let t = setup();
     assert!(t.vm.select(Some(super::shipped::testing::QUEBEC_MTQ)));
     let note = |locale, kind: &str| {
-        let i18n = crate::shared::testing::i18n_for(locale);
+        let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
         let said = model::note_width(kind_index(kind).unwrap()).unwrap();
-        let text = crate::shared::said::say_now(&i18n, Units::Metres, &said);
+        let text = cityloom_util_text_model::said::say_now(&i18n, Units::Metres, &said);
         assert!(i18n.missing().is_empty(), "{:?}", i18n.missing());
         text
     };
@@ -882,12 +889,12 @@ fn a_copy_asks_once_for_the_focus_to_go_to_its_form() {
 mod per_project_in_force {
     use std::rc::Rc;
 
-    use crate::shared::ports::{MemoryStorage, Storage};
-    use crate::shared::said::Arg;
-    use crate::shared::scoped::ScopedStorage;
     use crate::standards::model::{self, Standards};
     use crate::standards::per_project::{KEY, Kept, OwnCopy, keep};
     use crate::standards::store::{StandardsStore, activate};
+    use cityloom_util_ports_model::ports::{MemoryStorage, Storage};
+    use cityloom_util_ports_model::scoped::ScopedStorage;
+    use cityloom_util_text_model::said::Arg;
 
     fn own(uid: &str, access: i32) -> Kept {
         let mut standards = Standards::default();
@@ -969,14 +976,14 @@ mod per_project_in_force {
 mod project_choice {
     use std::rc::Rc;
 
-    use crate::shared::i18n::Locale;
-    use crate::shared::ports::{MemoryStorage, RecordingAnnouncer, Storage, test_ports};
-    use crate::shared::scoped::ScopedStorage;
-    use crate::shared::units::Units;
     use crate::standards::model::{self, Standards};
     use crate::standards::per_project::{Kept, OwnCopy, Read, keep, read};
     use crate::standards::store::StandardsStore;
     use crate::standards::vm::StandardsVm;
+    use cityloom_util_ports_model::ports::{MemoryStorage, RecordingAnnouncer, Storage, test_ports};
+    use cityloom_util_ports_model::scoped::ScopedStorage;
+    use cityloom_util_text_model::i18n::Locale;
+    use cityloom_util_text_model::units::Units;
 
     struct P {
         vm: Rc<StandardsVm>,
@@ -989,7 +996,14 @@ mod project_choice {
         let scoped = ScopedStorage::new(root.clone(), id);
         ports.storage = Rc::new(if read_only { scoped.only_to_read() } else { scoped });
         let owned: Rc<dyn Fn(&str) -> bool> = Rc::new(|p: &str| !p.starts_with("s-"));
-        let vm = StandardsVm::new_in(ports, root.clone(), owned, crate::shared::testing::i18n_for(Locale::En), Rc::new(|| Units::Metres), Rc::new(|| {}));
+        let vm = StandardsVm::new_in(
+            ports,
+            root.clone(),
+            owned,
+            cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+            Rc::new(|| Units::Metres),
+            Rc::new(|| {}),
+        );
         P { vm, said }
     }
 
@@ -1023,7 +1037,7 @@ mod project_choice {
         assert_eq!(in_project(&root, "p2"), Read::Legacy, "another project is left as it was");
         assert_eq!(StandardsStore::new(root.clone()).active_id(), None, "the browser's choice is left as it was");
         assert_eq!(p1.vm.in_force().as_deref(), Some("qc-mtq"));
-        assert_eq!(model::active_name(), Some(crate::shared::said::Arg::Msg("standards-profile-qc-mtq")));
+        assert_eq!(model::active_name(), Some(cityloom_util_text_model::said::Arg::Msg("standards-profile-qc-mtq")));
         assert!(p1.said.take().last().is_some_and(|s| s.contains("Québec")));
     }
 
@@ -1068,7 +1082,7 @@ mod project_choice {
         form.name = "Ours".into();
         assert!(p1.vm.save("s1", &form));
         assert_eq!(own_of(&root, "p2").name, "Ours", "a rename reaches it too");
-        assert_eq!(model::kind_bounds(crate::shared::catalogue::kind_index("travel").unwrap()).0, 3200, "and the page's figures follow");
+        assert_eq!(model::kind_bounds(cityloom_util_text_model::catalogue::kind_index("travel").unwrap()).0, 3200, "and the page's figures follow");
     }
 
     #[test]
@@ -1092,12 +1106,12 @@ mod project_choice {
     fn an_edit_reaches_the_first_projects_copy() {
         let _r = model::activate_for_test("", Standards::default());
         let root = root();
-        let first = open(&root, crate::shared::project_id::FIRST, false);
+        let first = open(&root, cityloom_util_ports_model::project_id::FIRST, false);
         assert!(first.vm.create("Mine"));
         assert!(first.vm.select(Some("s1")));
         assert!(root.recall(&format!("{}@first", crate::standards::per_project::KEY)).is_some());
         assert!(first.vm.clear_widths("s1", "travel") && first.vm.set_widths("s1", "travel", "3.2", "4.0"));
-        assert_eq!(own_of(&root, crate::shared::project_id::FIRST).standards.kind_widths.get("travel").map(|r| r.min_mm), Some(3200));
+        assert_eq!(own_of(&root, cityloom_util_ports_model::project_id::FIRST).standards.kind_widths.get("travel").map(|r| r.min_mm), Some(3200));
     }
 
     #[test]
@@ -1135,7 +1149,7 @@ mod project_choice {
         assert!(p3.vm.create("Theirs"), "a name the kept copy will not take");
         assert_eq!(p3.vm.foreign().as_deref(), Some("Theirs"));
         assert_eq!(p3.vm.in_force(), None);
-        assert_eq!(model::active_name(), Some(crate::shared::said::Arg::Text("Theirs".into())), "the project's copy is in force all the same");
+        assert_eq!(model::active_name(), Some(cityloom_util_text_model::said::Arg::Text("Theirs".into())), "the project's copy is in force all the same");
         assert!(p3.vm.keep_foreign());
         let store = StandardsStore::new(root.clone());
         let kept = store.list().into_iter().find(|p| p.name == "Theirs (copy)").expect("added to the profiles");
@@ -1171,7 +1185,7 @@ mod project_choice {
         assert!(p1.vm.select(Some("s1")));
         assert!(p1.vm.remove("s1"));
         assert_eq!(own_of(&root, "p1").name, "Mine");
-        assert_eq!(model::active_name(), Some(crate::shared::said::Arg::Text("Mine".into())), "still in force");
+        assert_eq!(model::active_name(), Some(cityloom_util_text_model::said::Arg::Text("Mine".into())), "still in force");
         assert_eq!(p1.vm.foreign().as_deref(), Some("Mine"), "offered to keep again");
     }
 

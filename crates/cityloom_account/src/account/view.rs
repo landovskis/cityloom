@@ -8,7 +8,7 @@ use leptos::prelude::*;
 
 use crate::account::text::identity_text;
 use crate::account::vm::{AccountVm, State};
-use crate::shared::i18n::Args;
+use cityloom_util_text_model::i18n::Args;
 
 type Vm = StoredValue<Rc<AccountVm>, LocalStorage>;
 

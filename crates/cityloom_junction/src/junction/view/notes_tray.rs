@@ -9,8 +9,8 @@ use design_system_cityloom::TabItem;
 use leptos::prelude::*;
 
 use crate::junction::vm::JunctionVm;
-use crate::shared::i18n::I18n;
 use crate::shell::tray::{TrayPage, Words, changes_page, checks_page, claims_page, tr};
+use cityloom_util_text_model::i18n::I18n;
 
 #[component]
 pub fn JunctionNotes(vm: Rc<JunctionVm>, chosen: RwSignal<String>) -> impl IntoView {

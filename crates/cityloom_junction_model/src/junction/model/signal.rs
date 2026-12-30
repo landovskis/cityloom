@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::junction::model::{Arm, LEFT, MAX_ARMS, RIGHT, SIGNAL, State, THROUGH, Timing, turn_class};
-use crate::shared::catalogue::{REGIONS, Side};
+use cityloom_util_text_model::catalogue::{REGIONS, Side};
 
 /// One vehicle movement a phase serves: the traffic entering from arm `from`, going to arm `to`. It is the movement,
 /// not a lane, that a phase serves: a lane's number changes when the street's lanes are made again.
@@ -707,7 +707,7 @@ mod tests {
 
     #[test]
     fn driving_on_the_left_the_protected_turn_is_the_one_across_oncoming_traffic_which_is_the_right_turn() {
-        use crate::shared::catalogue::{REGIONS, Side};
+        use cityloom_util_text_model::catalogue::{REGIONS, Side};
         let left = REGIONS.iter().position(|r| r.drive_side == Side::Left).expect("a region that drives on the left");
         let s = north_every_way();
         let (n, e, so, w) = (at(&s, 0), at(&s, 90), at(&s, 180), at(&s, 270));

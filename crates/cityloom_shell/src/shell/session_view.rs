@@ -5,8 +5,8 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::shared::i18n::Args;
 use crate::shell::session::{Session, SessionVm};
+use cityloom_util_text_model::i18n::Args;
 
 #[component]
 pub fn SessionMenu(vm: Rc<SessionVm>) -> impl IntoView {

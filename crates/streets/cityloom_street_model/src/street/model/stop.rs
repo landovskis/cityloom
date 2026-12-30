@@ -10,8 +10,9 @@ use serde::Serialize;
 
 use super::curb::{CurbRefusal, Failure, SideView, StripCell, StripView, check_rows, curbside, selected_cell, side_word, strip_cells, toward_edge};
 use super::stop_end::stop_gap_mm;
-use super::{Arg, Check, Content, Editor, SNAP_MM, Said, Segment, ZoneEnd, ZoneFrame, snap, widest_walkway_mm};
-use crate::shared::catalogue::{KINDS, REGIONS, Side, is_motor};
+use super::{Check, Content, Editor, SNAP_MM, Segment, ZoneEnd, ZoneFrame, snap, widest_walkway_mm};
+use cityloom_util_text_model::catalogue::{KINDS, REGIONS, Side, is_motor};
+use cityloom_util_text_model::said::{Arg, Said};
 
 /// The message that names a kind of stop.
 pub trait StopKindExt {
@@ -902,14 +903,14 @@ mod tests {
 
     // ---- the bus's lane and the checks ----
 
-    use crate::shared::catalogue::kind_index;
     use crate::street::model::{Check, Piece};
+    use cityloom_util_text_model::catalogue::kind_index;
 
     /// A street from `(kind, width, direction)` pieces, first piece first.
     fn layout(pieces: &[(&str, i32, Option<usize>)]) -> Street {
         let pieces: Vec<Piece> =
             pieces.iter().map(|&(id, width_mm, direction)| Piece { kind: kind_index(id).unwrap(), width_mm, direction, variants: Vec::new() }).collect();
-        Street::imported(crate::shared::catalogue::StreetClass::Local, Side::Right, &pieces)
+        Street::imported(cityloom_util_text_model::catalogue::StreetClass::Local, Side::Right, &pieces)
     }
 
     fn region(side: Side) -> usize {

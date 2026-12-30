@@ -5,9 +5,9 @@
 //! bands, the empty lane of that side.
 
 use super::{Along, BANDS_H, HANDLE_OVER, LANE_H, across_of, stack};
-use crate::shared::catalogue::Side;
 use crate::street::model::PlanView;
 use crate::street::vm::plan::PlanPress;
+use cityloom_util_text_model::catalogue::Side;
 
 /// The smallest a target is, each way, in pixels.
 pub const TARGET_PX: f64 = 24.0;
@@ -87,9 +87,9 @@ fn within(x: f64, y: f64, (left, right): (f64, f64), (top, bottom): (f64, f64)) 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::{MATERIALS, kind_index};
-    use crate::shared::said::Said;
     use crate::street::model::{PlanBand, PlanBoundary, PlanObject, PlanRun, PlanThing, ZoneEnd};
+    use cityloom_util_text_model::catalogue::{MATERIALS, kind_index};
+    use cityloom_util_text_model::said::Said;
 
     const LEN: i32 = 60_000;
     /// Drawn 600 px wide, a 60 m street is 100 mm to the pixel.

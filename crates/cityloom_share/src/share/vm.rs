@@ -10,17 +10,17 @@ use leptos::prelude::*;
 
 use crate::project::copies;
 use crate::project::model::Document;
-use crate::shared::ports::{Photo, PhotoStore, Storage, put_photos, remove_photo_keys};
-use crate::shared::project_id::{FIRST, photo_key, split_photo_key};
+use cityloom_util_ports_model::ports::{Photo, PhotoStore, Storage, put_photos, remove_photo_keys};
+use cityloom_util_ports_model::project_id::{FIRST, photo_key, split_photo_key};
 
 use crate::share::model::{self, ShareError, valid_token};
 use crate::share::store::{Made, ShareStore};
 use crate::share::text::{date_text, expiry_text};
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::ports::Ports;
-use crate::shared::said::{say, say_now};
-use crate::shared::units::Units;
-use crate::sync::model::stamp;
+use cityloom_util_ports_model::ports::Ports;
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::{say, say_now};
+use cityloom_util_text_model::time::stamp;
+use cityloom_util_text_model::units::Units;
 
 /// What the page is opened in, which this slice does not look up itself (the composition root does).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -140,7 +140,7 @@ impl ShareVm {
 
     /// The address of the project's map, which the page leads back to: read-only where this page is.
     pub fn back_href(&self) -> String {
-        crate::shared::project_id::link_for("map.html", &*self.ports.storage)
+        cityloom_util_ports_model::project_id::link_for("map.html", &*self.ports.storage)
     }
 
     /// Asks the server who is signed in, once; the answer arrives later. Only a server that says nobody is makes the
@@ -151,7 +151,7 @@ impl ShareVm {
             if let Some(vm) = me.upgrade() {
                 vm.account.set(match answer {
                     Ok(_) => Account::SignedIn,
-                    Err(crate::shared::ports::AccountError::SignedOut) => Account::SignedOut,
+                    Err(cityloom_util_ports_model::ports::AccountError::SignedOut) => Account::SignedOut,
                     Err(_) => Account::Unchecked,
                 });
             }
@@ -309,7 +309,7 @@ impl ShareVm {
                         vm.ask_focus(Focus::Link(made.token));
                     }
                     Err(failure) => {
-                        if failure == crate::shared::ports::ShareFailure::SignedOut {
+                        if failure == cityloom_util_ports_model::ports::ShareFailure::SignedOut {
                             vm.account.set(Account::SignedOut);
                         }
                         vm.done(Outcome::Failed(failure.into()));
@@ -382,7 +382,7 @@ impl ShareVm {
             Box::new(move |answer| {
                 let Some(vm) = me.upgrade() else { return };
                 vm.busy.set(false);
-                use crate::shared::ports::ShareFailure as F;
+                use cityloom_util_ports_model::ports::ShareFailure as F;
                 match answer {
                     Ok(()) | Err(F::NotFound | F::Expired | F::Deleted) => {
                         vm.store.remove(&token_kept);
@@ -529,7 +529,7 @@ impl OpenVm {
                 Err(_) => me.fail(ShareError::Storage),
                 Ok(_) => {
                     let page = if presents { "present.html" } else { "map.html" };
-                    let href = format!("{page}?project={copy}&{}", crate::shared::project_id::VIEW);
+                    let href = format!("{page}?project={copy}&{}", cityloom_util_ports_model::project_id::VIEW);
                     if lost == 0 {
                         return me.ports.navigator.replace(&href);
                     }

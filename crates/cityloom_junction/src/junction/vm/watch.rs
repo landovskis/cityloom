@@ -9,9 +9,9 @@ use crate::junction::model::transit_facts::TransitList;
 use crate::junction::model::{Junction, Target};
 use crate::junction::vm::JunctionVm;
 use crate::junction::vm::keys::{Action, Step};
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::said::{Said, say};
-use crate::shared::units::Units;
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::{Said, say};
+use cityloom_util_text_model::units::Units;
 
 /// What a component reads of the junction view-model and tells it. The view-model
 /// is kept where only this thread can reach it, so the handle is `Copy` and any
@@ -52,11 +52,11 @@ impl Watch {
     }
 
     /// The planning goal chosen.
-    pub fn goal(&self) -> crate::shared::goals::GoalChoice {
+    pub fn goal(&self) -> cityloom_util_design::goals::GoalChoice {
         self.vm.with_value(|v| v.goal().clone())
     }
 
-    pub fn passes(&self) -> crate::shared::check_fold::PassFold {
+    pub fn passes(&self) -> cityloom_util_view::check_fold::PassFold {
         self.vm.with_value(|v| v.passes().clone())
     }
 

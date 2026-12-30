@@ -6,16 +6,16 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::shared::catalogue::{KINDS, kind_key};
-use crate::shared::ends::EndView;
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::provenance::Sources;
-use crate::shared::said::{self, hhmm};
-use crate::shared::tick::Tick;
 use crate::street::model::SegView;
 use crate::street::vm::StreetVm;
 use crate::street::vm::text::{status_text, stretch_label};
 use crate::street::vm::watch::SheetWatch;
+use cityloom_util_design::provenance_view::Sources;
+use cityloom_util_place_model::ends::EndView;
+use cityloom_util_text_model::catalogue::{KINDS, kind_key};
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::{self, hhmm};
+use cityloom_util_view::tick::Tick;
 
 // ---- what the page is made of --------------------------------------------------------
 
@@ -130,11 +130,11 @@ pub fn StreetSummary(vm: Rc<StreetVm>) -> impl IntoView {
         let i18n = w.i18n();
         let locale = i18n.locale();
         let class = match v.class {
-            crate::shared::catalogue::StreetClass::Motorway => "motorway",
-            crate::shared::catalogue::StreetClass::Arterial => "arterial",
-            crate::shared::catalogue::StreetClass::Collector => "collector",
-            crate::shared::catalogue::StreetClass::Local => "local",
-            crate::shared::catalogue::StreetClass::Pedestrian => "pedestrian",
+            cityloom_util_text_model::catalogue::StreetClass::Motorway => "motorway",
+            cityloom_util_text_model::catalogue::StreetClass::Arterial => "arterial",
+            cityloom_util_text_model::catalogue::StreetClass::Collector => "collector",
+            cityloom_util_text_model::catalogue::StreetClass::Local => "local",
+            cityloom_util_text_model::catalogue::StreetClass::Pedestrian => "pedestrian",
         };
         let length = v.zones.length_mm;
         let args = Args::new().str("class", class).str("width", units.length_fine_in(v.row_mm, locale)).str("length", units.length_in(length, locale));
@@ -270,18 +270,18 @@ pub fn Fit(vm: Rc<StreetVm>) -> impl IntoView {
     }
 }
 
-/// The place's scenarios: which design is shown, and the actions on them (`shared::scenarios_view`).
+/// The place's scenarios: which design is shown, and the actions on them (`cityloom_util_design::scenarios_view`).
 #[component]
 pub fn Scenarios(vm: Rc<StreetVm>) -> impl IntoView {
-    let host: Rc<dyn crate::shared::scenarios::ScenarioHost> = vm;
-    view! { <crate::shared::scenarios_view::ScenarioPanel host=host/> }
+    let host: Rc<dyn cityloom_util_design::scenarios::ScenarioHost> = vm;
+    view! { <cityloom_util_design::scenarios_view::ScenarioPanel host=host/> }
 }
 
-/// The street's headline claims, chosen, ordered and worded by the advocate (`shared::claims_view`).
+/// The street's headline claims, chosen, ordered and worded by the advocate (`cityloom_util_design::claims_view`).
 #[component]
 pub fn Claims(vm: Rc<StreetVm>) -> impl IntoView {
-    let host: Rc<dyn crate::shared::claims::ClaimsHost> = vm;
-    view! { <crate::shared::claims_view::ClaimsPanel host=host/> }
+    let host: Rc<dyn cityloom_util_design::claims_page::ClaimsHost> = vm;
+    view! { <cityloom_util_design::claims_view::ClaimsPanel host=host/> }
 }
 
 #[component]
@@ -476,7 +476,7 @@ pub fn TimeNote(vm: Rc<StreetVm>) -> impl IntoView {
 /// in the settings menu brings it back and keeps it until it is dismissed.
 #[component]
 pub fn Welcome(vm: Rc<StreetVm>) -> impl IntoView {
-    use crate::shared::store::remember;
+    use cityloom_util_browser::store::remember;
 
     // Only the browser watches the street, for the first change.
     #[cfg_attr(not(target_arch = "wasm32"), allow(unused_variables))]
@@ -608,9 +608,9 @@ mod tests {
         let mut s = timed();
         s.variants[0].from_min = 420;
         s.variants[0].to_min = 600;
-        let i18n = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En);
+        let i18n = cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En);
         let note = clock_note(&s, &i18n);
-        let base = i18n.tr_now(&crate::shared::catalogue::kind_key(KINDS[s.base_kind].id), &crate::shared::i18n::Args::new());
+        let base = i18n.tr_now(&cityloom_util_text_model::catalogue::kind_key(KINDS[s.base_kind].id), &cityloom_util_text_model::i18n::Args::new());
         assert!(note.starts_with(&base) && note.contains(" except "), "{note}");
         assert!(note.contains("07:00\u{2013}10:00"), "{note}");
         s.variants[0].days = Some("Mo-Fr".into());

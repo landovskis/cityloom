@@ -4,9 +4,9 @@
 
 use super::street_note;
 use super::{City, drawn_stretches, node_uid, path_mm, zone_breaks};
-use crate::shared::catalogue::{KINDS, REGIONS, StreetClass};
-use crate::shared::said::Said;
 use crate::street::model::{Editor, Segment, Street, ZoneEnd, walkway_access};
+use cityloom_util_text_model::catalogue::{KINDS, REGIONS, StreetClass};
+use cityloom_util_text_model::said::Said;
 
 /// Something said of each way along a street: forward is from its first end to its last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -233,7 +233,7 @@ mod tests {
     fn a_street_made_pedestrian_reads_as_one_with_no_lanes_and_its_arm_has_no_crossing() {
         let mut city = City::new();
         let mut e = city.street_editor(10, 0).unwrap();
-        assert!(e.make_pedestrian(crate::shared::catalogue::kind_index("sidewalk").unwrap()));
+        assert!(e.make_pedestrian(cityloom_util_text_model::catalogue::kind_index("sidewalk").unwrap()));
         assert!(city.keep_street(10, e.snapshot()));
         let read = city.network_read(0);
         let s = read.streets.iter().find(|s| s.uid == 10).unwrap();
@@ -243,7 +243,7 @@ mod tests {
 
     /// Street 10 of the sample with its travel pieces that run `direction` made transit lanes.
     fn with_bus_lane(city: &mut City, direction: usize) -> u32 {
-        let kind = |id| crate::shared::catalogue::kind_index(id).unwrap();
+        let kind = |id| cityloom_util_text_model::catalogue::kind_index(id).unwrap();
         let mut street = city.street_editor(10, 0).unwrap().snapshot();
         let piece = street.segments.iter_mut().find(|p| p.kind == kind("travel") && p.direction == Some(direction)).unwrap();
         piece.kind = kind("bus");
@@ -266,8 +266,14 @@ mod tests {
     fn a_two_way_transit_lane_serves_both_directions() {
         let mut city = City::new();
         let uid = with_bus_lane(&mut city, 1);
-        city.streets.get_mut(&uid).unwrap().segments.iter_mut().find(|p| p.kind == crate::shared::catalogue::kind_index("bus").unwrap()).unwrap().direction =
-            None;
+        city.streets
+            .get_mut(&uid)
+            .unwrap()
+            .segments
+            .iter_mut()
+            .find(|p| p.kind == cityloom_util_text_model::catalogue::kind_index("bus").unwrap())
+            .unwrap()
+            .direction = None;
         let read = city.network_read(0);
         let s = read.streets.iter().find(|s| s.uid == uid).unwrap();
         assert_eq!(s.bus_mm, BusWays { forward: s.length_mm, backward: s.length_mm });
@@ -282,7 +288,7 @@ mod tests {
         let mut street = city.street_editor(uid, 0).unwrap().snapshot();
         for p in &mut street.segments {
             if KINDS[p.kind].id == "bus" {
-                p.kind = crate::shared::catalogue::kind_index("travel").unwrap();
+                p.kind = cityloom_util_text_model::catalogue::kind_index("travel").unwrap();
             }
         }
         assert!(city.keep_street(uid, street));
@@ -294,7 +300,7 @@ mod tests {
     #[test]
     fn a_lane_in_one_zone_counts_that_zone_s_length_and_only_its_end() {
         let mut city = City::new();
-        let kind = |id| crate::shared::catalogue::kind_index(id).unwrap();
+        let kind = |id| cityloom_util_text_model::catalogue::kind_index(id).unwrap();
         let mut editor = city.street_editor(2, 0).unwrap();
         let frame = city.layout.zone_frame(1).unwrap();
         assert!(editor.split_zone(Some(frame.length_mm / 2)).is_ok());
@@ -316,7 +322,7 @@ mod tests {
     fn a_stop_reads_the_way_it_serves_its_range_from_the_first_node_and_what_the_street_says_of_it() {
         let mut city = City::new();
         let mut editor = city.street_editor(2, 0).unwrap();
-        let side = crate::shared::catalogue::REGIONS[0].drive_side;
+        let side = cityloom_util_text_model::catalogue::REGIONS[0].drive_side;
         editor.add_stop(side, 20_000, 12_000, crate::street::model::StopKind::Curb).unwrap();
         let review = editor.stop_reviews().remove(0);
         assert!(city.keep_street(2, editor.snapshot()));
@@ -333,8 +339,12 @@ mod tests {
     #[test]
     fn an_imported_stop_stays_in_the_before_and_a_stop_on_the_other_side_serves_backward() {
         let mut city = City::new();
-        let near = crate::shared::catalogue::REGIONS[0].drive_side;
-        let far = if near == crate::shared::catalogue::Side::Right { crate::shared::catalogue::Side::Left } else { crate::shared::catalogue::Side::Right };
+        let near = cityloom_util_text_model::catalogue::REGIONS[0].drive_side;
+        let far = if near == cityloom_util_text_model::catalogue::Side::Right {
+            cityloom_util_text_model::catalogue::Side::Left
+        } else {
+            cityloom_util_text_model::catalogue::Side::Right
+        };
         let mut editor = city.street_editor(2, 0).unwrap();
         editor.add_stop_named(far, 20_000, 12_000, crate::street::model::StopKind::Curb, false, Some("Far")).unwrap();
         let street = editor.snapshot();
@@ -353,7 +363,7 @@ mod tests {
     fn zones_measured_from_the_far_end_put_a_stop_as_far_from_the_first_node() {
         let city = City::new();
         let mut editor = city.street_editor(2, 0).unwrap();
-        editor.add_stop(crate::shared::catalogue::REGIONS[0].drive_side, 20_000, 12_000, crate::street::model::StopKind::Curb).unwrap();
+        editor.add_stop(cityloom_util_text_model::catalogue::REGIONS[0].drive_side, 20_000, 12_000, crate::street::model::StopKind::Curb).unwrap();
         let from_a = stop_reads(&editor, ZoneEnd::First, 100_000, 0);
         let from_b = stop_reads(&editor, ZoneEnd::Last, 100_000, 0);
         assert_eq!((from_a[0].from_mm, from_a[0].to_mm), (20_000, 32_000));
@@ -363,8 +373,8 @@ mod tests {
     #[test]
     fn a_stop_drawn_for_a_road_of_another_length_is_not_placed_and_one_with_no_boarding_area_says_so() {
         let mut city = City::new();
-        let kind = |id| crate::shared::catalogue::kind_index(id).unwrap();
-        let near = crate::shared::catalogue::REGIONS[0].drive_side;
+        let kind = |id| cityloom_util_text_model::catalogue::kind_index(id).unwrap();
+        let near = cityloom_util_text_model::catalogue::REGIONS[0].drive_side;
         let mut editor = city.street_editor(2, 0).unwrap();
         editor.add_stop(near, 20_000, 12_000, crate::street::model::StopKind::Curb).unwrap();
         let street = editor.snapshot();

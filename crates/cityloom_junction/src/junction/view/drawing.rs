@@ -15,7 +15,7 @@ use crate::junction::model::Target;
 use crate::junction::vm::JunctionVm;
 use crate::junction::vm::keys;
 use crate::junction::vm::watch::Watch;
-use crate::shared::i18n::Args;
+use cityloom_util_text_model::i18n::Args;
 
 /// What a press on a shape selects, from the attributes it carries (`data-role`, `data-uid`, `data-lane`, written by
 /// `iso::hit_attrs`). A number that is missing or is not one is 0.
@@ -25,13 +25,13 @@ pub fn pressed(attribute: impl Fn(&str) -> Option<String>) -> Target {
 }
 
 /// The frame the drawing is laid out in now (`Frame::in_room`): as wide as its group, and as tall as the room its
-/// column under the title leaves it (`shared::column_room`): the scroller's height less what else the drawing's card
+/// column under the title leaves it (`cityloom_util_view::column_room`): the scroller's height less what else the drawing's card
 /// holds around the picture (the part buttons, the plan key, its padding). The card does not grow to fill the column
 /// (`web/editor.css`, `.tray-page .plan-drawing`), so this holds no slack and the same room gives the same drawing,
 /// whatever came before. Where that column does not scroll (a phone: the page scrolls), the window's height decides.
 #[cfg(target_arch = "wasm32")]
 fn frame_of(wrap: &Element, column: Option<&Element>, card: Option<&Element>) -> Frame {
-    use crate::shared::column_room::{height, room_in_column};
+    use cityloom_util_view::column_room::{height, room_in_column};
     let picture = wrap.query_selector("svg").ok().flatten().map_or_else(|| height(wrap), |svg| svg.get_bounding_client_rect().height());
     let room = room_in_column(column, card, picture);
     let window = leptos::web_sys::window().and_then(|w| w.inner_height().ok()).and_then(|h| h.as_f64()).unwrap_or(800.0);
@@ -52,7 +52,7 @@ pub fn Drawing(vm: Rc<JunctionVm>) -> impl IntoView {
             }
         });
         // Control or Command with Z or Y undoes and redoes, wherever the keyboard is.
-        use crate::shared::shortcut::{Shortcut, shortcut};
+        use cityloom_util_view::shortcut::{Shortcut, shortcut};
         window_event_listener(leptos::ev::keydown, move |e: KeyboardEvent| {
             if !(e.meta_key() || e.ctrl_key()) || typing(&e) {
                 return;

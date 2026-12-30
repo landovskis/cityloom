@@ -16,14 +16,16 @@ pub mod transit_claims;
 
 use serde::Serialize;
 
-use crate::shared::catalogue::{CURBS, DIRECTIONS, DirectionRule, KINDS, MATERIALS, Mode, PEDESTRIAN_KINDS, REGIONS, Side, StreetClass, class_key, kind_index};
-use crate::shared::provenance::OsmRef;
 pub use cityloom_streetsmodel::street::{
     Calming, CalmingKind, Green, GreenKind, Instance, Piece, Segment, Speed, Stop, StopKind, Street, TreeSize, Use, Variant, Window, Zone, ZoneEnd, ZoneFrame,
 };
 use cityloom_streetsmodel::street::{SLOT_MIN, settle_zones, settled_class, sort_green, speed_in, total, valid_window, window_mask};
+use cityloom_util_place_model::provenance::OsmRef;
+use cityloom_util_text_model::catalogue::{
+    CURBS, DIRECTIONS, DirectionRule, KINDS, MATERIALS, Mode, PEDESTRIAN_KINDS, REGIONS, Side, StreetClass, class_key, kind_index,
+};
 
-pub use crate::shared::said::{Arg, Said};
+use cityloom_util_text_model::said::{Arg, Said};
 
 #[cfg(any(test, feature = "testing"))]
 mod fixtures;
@@ -1879,7 +1881,7 @@ pub struct Check {
     /// Which standard the threshold came from, when a standards profile is in force and the check reads a figure it
     /// can set: the profile's name, the figure used and the built-in one. `None` for the built-in standard.
     pub standard: Option<Said>,
-    /// The ids (`shared::sources::FIGURES`) of the figures the check reads that the standards profile in force sets to a
+    /// The ids (`cityloom_util_design_model::sources::FIGURES`) of the figures the check reads that the standards profile in force sets to a
     /// value other than the built-in one; empty with no profile.
     pub profile_figures: Vec<&'static str>,
 }
@@ -1964,7 +1966,7 @@ pub struct View {
     pub source: Vec<OsmRef>,
 }
 
-impl crate::shared::presents::Presents for Editor {
+impl cityloom_util_ports_model::presents::Presents for Editor {
     type View = View;
     fn present(&self) -> View {
         self.view()
@@ -2001,11 +2003,15 @@ pub fn check_label(check: &Check) -> Said {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::DEFAULT_CURB;
+    use cityloom_util_text_model::catalogue::DEFAULT_CURB;
 
     /// What a message of the model says in English, as the page shows it.
     fn says(said: &Said) -> String {
-        crate::shared::said::say_now(&crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), crate::shared::units::Units::Metres, said)
+        cityloom_util_text_model::said::say_now(
+            &cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En),
+            cityloom_util_text_model::units::Units::Metres,
+            said,
+        )
     }
 
     #[test]
@@ -2068,7 +2074,7 @@ mod tests {
 
     #[test]
     fn a_street_keeps_the_osm_ways_it_came_from_through_the_editor_and_says_when_it_was_changed() {
-        use crate::shared::provenance::OsmRef;
+        use cityloom_util_place_model::provenance::OsmRef;
         let travel = kind("travel");
         let mut street = Street::imported(StreetClass::Local, Side::Right, &[Piece { kind: travel, width_mm: 3200, direction: Some(0), variants: Vec::new() }]);
         street.source = vec![OsmRef { id: 4687530, version: Some(49) }, OsmRef { id: 7, version: None }];
@@ -2203,7 +2209,7 @@ mod tests {
         assert_eq!(k.mode, Mode::Neutral);
         assert!(k.min_mm <= k.default_mm && k.default_mm <= k.max_mm);
         assert!(k.materials.iter().all(|&m| ["concrete", "asphalt"].contains(&MATERIALS[m].id)));
-        assert!(!crate::shared::catalogue::is_motor(buffer) && !crate::shared::catalogue::is_roadway(buffer));
+        assert!(!cityloom_util_text_model::catalogue::is_motor(buffer) && !cityloom_util_text_model::catalogue::is_roadway(buffer));
         assert!(!PEDESTRIAN_KINDS.contains(&"buffer"));
     }
 
@@ -2268,11 +2274,11 @@ mod tests {
 
     #[test]
     fn an_unnamed_pedestrian_street_is_titled_by_its_class_in_each_language() {
-        use crate::shared::i18n::Locale;
-        use crate::shared::said::say_now;
-        use crate::shared::units::Units;
+        use cityloom_util_text_model::i18n::Locale;
+        use cityloom_util_text_model::said::say_now;
+        use cityloom_util_text_model::units::Units;
         let s = street_of(StreetClass::Local, &["sidewalk", "sidewalk"]);
-        let say = |locale| say_now(&crate::shared::testing::i18n_for(locale), Units::Metres, &s.title());
+        let say = |locale| say_now(&cityloom_util_text_model::word_testing::i18n_for(locale), Units::Metres, &s.title());
         assert_eq!((say(Locale::En), say(Locale::FrCa)), ("Unnamed pedestrian street".to_string(), "Rue piétonne sans nom".to_string()));
     }
 
@@ -2453,10 +2459,10 @@ mod tests {
 
     #[test]
     fn a_street_is_titled_by_its_name_or_else_by_its_class_in_each_language() {
-        use crate::shared::i18n::Locale;
-        use crate::shared::said::say_now;
-        use crate::shared::units::Units;
-        let say = |locale, s: &Street| say_now(&crate::shared::testing::i18n_for(locale), Units::Metres, &s.title());
+        use cityloom_util_text_model::i18n::Locale;
+        use cityloom_util_text_model::said::say_now;
+        use cityloom_util_text_model::units::Units;
+        let say = |locale, s: &Street| say_now(&cityloom_util_text_model::word_testing::i18n_for(locale), Units::Metres, &s.title());
         let local = Street::imported(StreetClass::Local, Side::Right, &[travel_lane()]);
         assert_eq!((say(Locale::En, &local), say(Locale::FrCa, &local)), ("Unnamed local street".into(), "Rue locale sans nom".into()));
         let motorway = Street::imported(StreetClass::Motorway, Side::Right, &[travel_lane()]);
@@ -3406,7 +3412,7 @@ mod tests {
     #[test]
     fn make_pedestrian_acts_on_the_selected_zone_and_the_street_stays_local_until_the_last_zone_with_a_motor_piece_loses_it() {
         let mut e = zoned_editor();
-        let sidewalk = crate::shared::catalogue::kind_index("sidewalk").unwrap();
+        let sidewalk = cityloom_util_text_model::catalogue::kind_index("sidewalk").unwrap();
         let base = e.snapshot().segments;
         assert_eq!(e.view().class, StreetClass::Local);
         assert!(e.view().has_motor);
@@ -3454,7 +3460,7 @@ mod tests {
     #[test]
     fn the_class_change_is_reported_only_when_the_street_class_changes() {
         let mut e = zoned_editor();
-        let sidewalk = crate::shared::catalogue::kind_index("sidewalk").unwrap();
+        let sidewalk = cityloom_util_text_model::catalogue::kind_index("sidewalk").unwrap();
         // Zones 0 and 1, alike once both are pedestrian, join: the last zone is then the second.
         for (zone, last) in [(0, false), (1, false), (1, true)] {
             assert!(e.select_zone(zone));
@@ -3869,7 +3875,7 @@ mod tests {
     /// Every key the model can say is a message in both languages. A new constructor in the model must use these literal forms, or this test does not see its key. The model builds a `Said` only with `Said::new("…")`, and puts a word in another's place only with `Arg::Msg("…")`, so its source lists them all.
     #[test]
     fn every_message_the_model_says_exists_in_english_and_in_french() {
-        use crate::shared::i18n::{Args, Locale};
+        use cityloom_util_text_model::i18n::{Args, Locale};
         let source = include_str!("mod.rs");
         let source = &source[..source.find("#[cfg(test)]\nmod tests").unwrap()];
         let mut keys = Vec::new();
@@ -3882,7 +3888,7 @@ mod tests {
         keys.dedup();
         assert!(keys.len() >= 20, "{keys:?}");
         for locale in Locale::ALL {
-            let i18n = crate::shared::testing::i18n_for(locale);
+            let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
             // Every argument any of them takes, so that a message is found whatever it is about.
             let args = [
                 "kind",

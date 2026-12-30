@@ -834,7 +834,7 @@ mod tests {
         assert_eq!(j.arm(e).unwrap().calls, None, "no signal, no calls: nothing is left on call where no section shows it");
         let label = &j.current().label;
         assert_eq!(label.key, "jn-rev-calls-lost", "the revision says the calls went: {label:?}");
-        assert!(matches!(&label.args[0].1, crate::shared::said::Arg::Said(inner) if inner.key.starts_with("jn-rev-control")));
+        assert!(matches!(&label.args[0].1, cityloom_util_text_model::said::Arg::Said(inner) if inner.key.starts_with("jn-rev-control")));
         // A document saved with calls on a junction that is not a signal opens without them.
         let mut kept = Junction::new(0).current().clone();
         kept.control = PRIORITY;
@@ -855,8 +855,8 @@ mod tests {
         let opened = Junction::from_city(crate::street::model::named_said("J"), &kept, &changed, 0).unwrap();
         let label = &opened.current().label;
         assert_eq!(label.key, "jn-rev-calls-lost", "{label:?}");
-        assert_eq!(label.args[1], ("n", crate::shared::said::Arg::Num(1)));
-        assert!(matches!(&label.args[0].1, crate::shared::said::Arg::Said(inner) if inner.key == crate::junction::model::earlier().key));
+        assert_eq!(label.args[1], ("n", cityloom_util_text_model::said::Arg::Num(1)));
+        assert!(matches!(&label.args[0].1, cityloom_util_text_model::said::Arg::Said(inner) if inner.key == crate::junction::model::earlier().key));
         // A signal keeps its calls, and opens as it did.
         let mut signal = Junction::new(0).current().clone();
         signal.arms[0].calls = Some(12);

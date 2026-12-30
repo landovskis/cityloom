@@ -2,10 +2,10 @@
 //! the street), and the path to it. Pure: it reads the street's view and says nothing in words of its own; the
 //! view-model words the path.
 
-use crate::shared::catalogue::KINDS;
-use crate::shared::said::{Arg, Said};
 use crate::street::model::{CalmingKindExt, GreenKindExt, StopKindExt};
 use crate::street::model::{StripCell, View};
+use cityloom_util_text_model::catalogue::KINDS;
+use cityloom_util_text_model::said::{Arg, Said};
 
 /// A level of the details panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

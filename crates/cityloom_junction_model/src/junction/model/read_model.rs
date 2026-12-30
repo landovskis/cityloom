@@ -27,11 +27,11 @@ use crate::junction::model::stops::{self, StopView};
 use crate::junction::model::turbo::{self, BLOCKS, Edge, LAYOUTS, Turbo, layouts_for, main_candidates, ring_lane};
 use crate::junction::model::turbo_ring::{follow, mouth_on};
 use crate::junction::model::turbo_spiral::{Axes, Mouth, RingLane, RingShape, Walk, ring_outline, ring_shape, spiral_walk};
-use crate::shared::catalogue::{KINDS, REGIONS, Side, is_roadway};
-use crate::shared::provenance::OsmRef;
-use crate::shared::said::{Arg, Said};
 use crate::standards::model::{Field, ISLAND_MM, crossing_clearance_mm, figure_count, figure_deg, figure_kmh, figure_mm, figure_mm_s, figure_s, set_apart};
 use crate::street::model::{Beyond, stop_gap_mm};
+use cityloom_util_place_model::provenance::OsmRef;
+use cityloom_util_text_model::catalogue::{KINDS, REGIONS, Side, is_roadway};
+use cityloom_util_text_model::said::{Arg, Said};
 
 /// One rule of the junction and whether it holds, said as data.
 #[derive(Serialize)]
@@ -3237,8 +3237,8 @@ mod tests {
     use super::*;
 
     use crate::junction::model::{JUNCTION_SAMPLES, MIN_SETBACK_MM, junction_of, junction_two_way};
-    use crate::shared::testing::{en, fr};
     use crate::street::model::StreetExt;
+    use cityloom_util_text_model::word_testing::{en, fr};
 
     /// A junction check the report cites (one with a sources entry) is marked from the entry's figures there and from
     /// `check_fields` on the page: the two lists must agree, or the page and the report would say different things.
@@ -3246,7 +3246,7 @@ mod tests {
     /// through `set_apart` is `view::tests::a_check_the_profile_sets_says_so_in_its_source_note_and_the_others_do_not`.
     #[test]
     fn a_cited_junction_check_reads_from_the_profile_the_figures_its_sources_entry_names() {
-        use crate::shared::sources::{Confidence, citation, figures_of};
+        use cityloom_util_design_model::sources::{Confidence, citation, figures_of};
         let settable: Vec<&str> = Field::FORM.iter().map(|f| f.figure_id()).collect();
         let checks = Junction::new(0).view().checks;
         let cited: Vec<_> = checks.iter().filter(|c| citation(c.id).confidence != Confidence::Placeholder).collect();
@@ -3319,8 +3319,8 @@ mod tests {
         assert!(walk.pedestrian && !walk.enters && !walk.leaves && walk.lanes.is_empty());
         assert_eq!(v.arms.iter().filter(|a| a.pedestrian).count(), 1);
         assert_eq!(v.traffic_arms, 3);
-        let i18n = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En);
-        let iso = crate::junction::draw::iso::iso_svg(&v, &i18n, 640.0, 640.0, crate::shared::units::Units::Metres);
+        let i18n = cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En);
+        let iso = crate::junction::draw::iso::iso_svg(&v, &i18n, 640.0, 640.0, cityloom_util_text_model::units::Units::Metres);
         assert!(iso.markup.contains("iso-"));
         assert!(iso.markup.matches("data-role=\"arm\"").count() >= 4, "every street can be pressed");
     }
@@ -3396,8 +3396,8 @@ mod tests {
     #[test]
     fn a_five_arm_signal_with_one_walkway_passes_the_signal_check() {
         use crate::junction::model::SIGNAL;
-        use crate::shared::catalogue::{Side, StreetClass, kind_index};
         use crate::street::model::{Piece, Street};
+        use cityloom_util_text_model::catalogue::{Side, StreetClass, kind_index};
         let pieces: Vec<Piece> =
             WALKWAY.iter().map(|&(id, width_mm)| Piece { kind: kind_index(id).unwrap(), width_mm, direction: None, variants: Vec::new() }).collect();
         let walkway = Street::imported(StreetClass::Pedestrian, Side::Right, &pieces);
@@ -3445,8 +3445,8 @@ mod tests {
             v.arms.iter().find(|a| !a.pedestrian).unwrap().lanes.iter().all(|l| !l.bad),
             "a lane with nowhere to go is not a lane that points at a banned turn"
         );
-        let i18n = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En);
-        let units = crate::shared::units::Units::Metres;
+        let i18n = cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En);
+        let units = cityloom_util_text_model::units::Units::Metres;
         assert!(!crate::junction::draw::iso::iso_svg(&v, &i18n, 640.0, 640.0, units).markup.is_empty());
     }
 
@@ -3456,8 +3456,8 @@ mod tests {
         let v = junction_with_walkways(&[0, 90, 180, 270], &WALKWAY).view();
         assert_eq!((v.traffic_arms, v.arms.iter().filter(|a| a.pedestrian).count()), (0, 4));
         assert_eq!(v.control, "uncontrolled");
-        let i18n = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En);
-        let units = crate::shared::units::Units::Metres;
+        let i18n = cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En);
+        let units = cityloom_util_text_model::units::Units::Metres;
         assert!(!crate::junction::draw::iso::iso_svg(&v, &i18n, 640.0, 640.0, units).markup.is_empty());
     }
 
@@ -3477,8 +3477,8 @@ mod tests {
 
     #[test]
     fn one_arm_with_a_sidewalk_is_enough_for_its_corners() {
-        use crate::shared::catalogue::{StreetClass, kind_index};
         use crate::street::model::{Piece, Street};
+        use cityloom_util_text_model::catalogue::{StreetClass, kind_index};
         let piece = |id: &str, width_mm| Piece { kind: kind_index(id).unwrap(), width_mm, direction: (id == "travel").then_some(1), variants: Vec::new() };
         let walked = Street::imported(
             StreetClass::Local,
@@ -3804,8 +3804,8 @@ mod tests {
 
     #[test]
     fn the_track_follows_the_curb_on_a_five_way_s_obtuse_and_acute_corners_too() {
-        use crate::shared::catalogue::{Side, StreetClass, kind_index};
         use crate::street::model::{Piece, Street};
+        use cityloom_util_text_model::catalogue::{Side, StreetClass, kind_index};
         let pieces: Vec<Piece> = BIKED
             .iter()
             .map(|&(id, w)| Piece { kind: kind_index(id).unwrap(), width_mm: w, direction: (id == "travel").then_some(1), variants: Vec::new() })
@@ -4932,7 +4932,7 @@ mod tests {
 
     #[test]
     fn a_crossing_switched_off_in_every_phase_fails_the_time_to_cross_check_and_names_its_street() {
-        use crate::shared::testing::en;
+        use cityloom_util_text_model::word_testing::en;
         let mut j = Junction::new(0);
         let n = j.current().arms.iter().find(|a| a.bearing == 0).unwrap().uid;
         let v = j.view();
@@ -5009,7 +5009,7 @@ mod tests {
 
     #[test]
     fn each_phase_carries_its_moves_walks_rides_and_a_summary_by_compass_point() {
-        use crate::shared::testing::en;
+        use cityloom_util_text_model::word_testing::en;
         let j = Junction::new(0);
         let v = j.view();
         let s = v.signal.as_ref().unwrap();
@@ -5027,7 +5027,7 @@ mod tests {
 
     #[test]
     fn each_phase_says_its_pattern_and_the_patterns_that_fit_and_the_summary_and_drawing_follow_a_choice() {
-        use crate::shared::testing::en;
+        use cityloom_util_text_model::word_testing::en;
         let mut j = Junction::new(0);
         let v = j.view();
         let p = &v.signal.as_ref().unwrap().phases[0];
@@ -5086,7 +5086,7 @@ mod tests {
     #[test]
     fn a_phase_with_bikes_says_so() {
         use crate::junction::model::junction_of;
-        use crate::shared::testing::en;
+        use cityloom_util_text_model::word_testing::en;
         let j = junction_of(&[("sidewalk", 2000), ("bike", 1500), ("travel", 3200), ("travel", 3200), ("bike", 1500), ("sidewalk", 2000)]);
         let v = j.view();
         let p = &v.signal.as_ref().unwrap().phases[0];
@@ -5096,7 +5096,7 @@ mod tests {
 
     #[test]
     fn suggested_goes_with_an_edit_and_comes_back_with_the_restore() {
-        use crate::shared::testing::en;
+        use cityloom_util_text_model::word_testing::en;
         let mut j = Junction::new(0);
         assert!(j.view().signal.unwrap().suggested);
         assert!(j.remove_phase(0));
@@ -5271,8 +5271,8 @@ mod tests {
 
     #[test]
     fn arms_that_cars_do_not_enter_are_not_widened_and_the_layout_still_draws() {
-        use crate::shared::catalogue::{Side, StreetClass, kind_index};
         use crate::street::model::{Piece, Street};
+        use cityloom_util_text_model::catalogue::{Side, StreetClass, kind_index};
         let out: Vec<Piece> = [("sidewalk", 2000), ("travel", 3200), ("sidewalk", 2000)]
             .iter()
             .map(|&(id, width_mm)| Piece { kind: kind_index(id).unwrap(), width_mm, direction: (id == "travel").then_some(0), variants: Vec::new() })
@@ -5298,8 +5298,8 @@ mod tests {
 
     #[test]
     fn a_turbo_on_a_junction_with_at_most_one_street_of_traffic_has_no_ring() {
-        use crate::shared::catalogue::{Side, StreetClass};
         use crate::street::model::Street;
+        use cityloom_util_text_model::catalogue::{Side, StreetClass};
         let mut s = turbo_state(0, 0);
         for a in s.arms.iter_mut().skip(1) {
             a.section = Some(Street::imported(StreetClass::Pedestrian, Side::Right, &[]));

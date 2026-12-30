@@ -7,9 +7,9 @@
 //! (`ShownCalming::drawn`), and a ramp that crosses the stretch's edge is cut there at the height it has reached.
 //! A transition's taper is not followed: the table lies across the pieces as the section has them.
 
-use crate::shared::catalogue::Side;
-use crate::shared::catalogue::is_motor;
 use crate::street::model::{CHICANE_HEIGHT_MM, CHICANE_WIDTH_MM, CalmingKind, FILTER_HEIGHT_MM, SegView, ShownCalming, TABLE_HEIGHT_MM};
+use cityloom_util_text_model::catalogue::Side;
+use cityloom_util_text_model::catalogue::is_motor;
 
 use super::order::Bx;
 use super::projection::{Projection, Reach};
@@ -261,12 +261,12 @@ mod tests {
 #[cfg(test)]
 mod drawing {
     use super::*;
-    use crate::shared::catalogue::Side;
-    use crate::shared::units::Units;
     use crate::street::draw::iso::iso_label;
     use crate::street::draw::iso::testing::{drawn, en};
     use crate::street::model::StreetExt;
     use crate::street::model::{Editor, Street, ZoneEnd, ZoneFrame};
+    use cityloom_util_text_model::catalogue::Side;
+    use cityloom_util_text_model::units::Units;
 
     fn editor(kind: CalmingKind, from_mm: i32, length_mm: i32) -> Editor {
         let s = Street::sample(0, Side::Right);
@@ -417,8 +417,8 @@ mod drawing {
 
     #[test]
     fn a_filter_stands_across_the_motor_pieces_only() {
-        use crate::shared::catalogue::{StreetClass, is_motor, is_roadway, kind_index};
         use crate::street::model::Piece;
+        use cityloom_util_text_model::catalogue::{StreetClass, is_motor, is_roadway, kind_index};
         let piece = |id: &str, w: i32| Piece { kind: kind_index(id).unwrap(), width_mm: w, direction: None, variants: vec![] };
         let pieces = [piece("sidewalk", 2_000), piece("bike", 1_800), piece("travel", 3_500), piece("travel", 3_500), piece("sidewalk", 2_000)];
         let s = Street::imported(StreetClass::Local, Side::Right, &pieces);

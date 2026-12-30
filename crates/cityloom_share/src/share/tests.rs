@@ -7,12 +7,12 @@ use super::vm::{Account, Context, Focus, OpenVm, Opening, ShareVm};
 use crate::city::edits::EDITS_KEY;
 const PRESENTATION_KEY: &str = "cityloom-presentation";
 use crate::restriction::store::RESTRICTIONS_KEY;
-use crate::shared::area::default_area;
-use crate::shared::i18n::Locale;
-use crate::shared::ports::{
+use cityloom_util_place_model::area::default_area;
+use cityloom_util_ports_model::ports::{
     FAKE_ORIGIN, MemoryStorage, Photo, PhotoError, PhotoStore, ShareCall, ShareFailure, ShareMade, ShareReply, Storage, TestPorts, test_ports_full,
 };
-use crate::shared::testing::{en, fr};
+use cityloom_util_text_model::i18n::Locale;
+use cityloom_util_text_model::word_testing::{en, fr};
 
 const TOKEN: &str = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde";
 
@@ -245,7 +245,7 @@ fn the_server_s_refusals_become_the_slice_s_errors() {
 
 #[test]
 fn the_messages_are_the_same_in_both_languages() {
-    let problems = crate::shared::testing::parity_problems(include_str!("i18n/en.ftl"), include_str!("i18n/fr.ftl"));
+    let problems = cityloom_util_text_model::word_testing::parity_problems(include_str!("i18n/en.ftl"), include_str!("i18n/fr.ftl"));
     assert!(problems.is_empty(), "{problems:?}");
 }
 
@@ -255,7 +255,7 @@ fn opening(locale: Locale, hash: &str) -> (Rc<OpenVm>, TestPorts) {
     let t = test_ports_full();
     *t.page.fragment.borrow_mut() = Some(hash.to_string());
     t.storage.set_now(1_800_000_000_000);
-    (OpenVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale), crate::project::model::FakeDocument::handed()), t)
+    (OpenVm::new(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(locale), crate::project::model::FakeDocument::handed()), t)
 }
 
 fn everything(storage: &MemoryStorage) -> Vec<(String, Option<String>)> {
@@ -277,9 +277,9 @@ fn a_link_opens_its_design_as_a_copy_and_goes_to_its_map_read_only() {
     let project = crate::project::context::find(&*t.storage, "s1").unwrap();
     assert_eq!((project.name.as_str(), project.area), ("Plateau", default_area().to_query()));
     assert!(crate::project::ProjectStore::new(t.ports.storage.clone()).list().is_empty(), "not one of the person's projects");
-    assert_eq!(t.storage.recall(crate::sync::model::SYNC_KEY), None, "nothing marked for the sync");
+    assert_eq!(t.storage.recall(cityloom_storage::sync::model::SYNC_KEY), None, "nothing marked for the sync");
     // The same link again replaces its copy.
-    let again = OpenVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), crate::project::model::FakeDocument::handed());
+    let again = OpenVm::new(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), crate::project::model::FakeDocument::handed());
     again.start();
     assert!(t.share.answer(ShareReply::Opened(Ok(share_text()))));
     assert_eq!(t.navigator.take_replaced(), ["map.html?project=s1&view=1"]);
@@ -358,14 +358,14 @@ fn sharing(locale: Locale) -> (Rc<ShareVm>, TestPorts) {
     t.storage.remember(RESTRICTIONS_KEY, &rules().to_string());
     t.storage.set_now(1_800_000_000_000); // 2027-01-15T08:00:00Z
     let context = Context { project_name: "Plateau".into(), project_area: default_area().to_query(), app_version: "0.97.0".into() };
-    (ShareVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale), context, crate::project::model::FakeDocument::handed()), t)
+    (ShareVm::new(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(locale), context, crate::project::model::FakeDocument::handed()), t)
 }
 
 fn signed_in(vm: &Rc<ShareVm>, t: &TestPorts, yes: bool) {
     vm.load_account();
-    let me = crate::shared::ports::Me { id: "u1".into(), display_name: "Ada".into(), store_on_server: None, identities: vec![] };
-    let answer = if yes { Ok(me) } else { Err(crate::shared::ports::AccountError::SignedOut) };
-    assert!(t.account.answer(crate::shared::ports::AccountReply::Me(answer)));
+    let me = cityloom_util_ports_model::ports::Me { id: "u1".into(), display_name: "Ada".into(), store_on_server: None, identities: vec![] };
+    let answer = if yes { Ok(me) } else { Err(cityloom_util_ports_model::ports::AccountError::SignedOut) };
+    assert!(t.account.answer(cityloom_util_ports_model::ports::AccountReply::Me(answer)));
 }
 
 #[test]
@@ -387,10 +387,10 @@ fn signed_out_a_link_is_not_made_and_the_page_says_why() {
 /// network) lets a link be asked for, and the server's answer to that is said.
 #[test]
 fn a_server_that_cannot_say_who_is_signed_in_does_not_make_the_page_say_signed_out() {
-    for failure in [crate::shared::ports::AccountError::Unavailable, crate::shared::ports::AccountError::Refused] {
+    for failure in [cityloom_util_ports_model::ports::AccountError::Unavailable, cityloom_util_ports_model::ports::AccountError::Refused] {
         let (vm, t) = sharing(Locale::En);
         vm.load_account();
-        assert!(t.account.answer(crate::shared::ports::AccountReply::Me(Err(failure))));
+        assert!(t.account.answer(cityloom_util_ports_model::ports::AccountReply::Me(Err(failure))));
         assert_eq!(vm.account(), Account::Unchecked, "{failure:?}");
         assert_eq!(vm.blocked(), None, "{failure:?}");
         vm.create();
@@ -425,7 +425,7 @@ fn signed_in_a_link_is_made_of_the_project_kept_here_said_and_focused() {
     // A later page of the project lists it, from this device's storage.
     let again = ShareVm::new(
         t.ports.clone(),
-        crate::shared::testing::i18n_for(Locale::FrCa),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa),
         Context { project_name: "P".into(), project_area: String::new(), app_version: String::new() },
         crate::project::model::FakeDocument::handed(),
     );
@@ -617,10 +617,10 @@ fn the_server_s_refusals_of_a_new_link_are_said_and_nothing_is_kept() {
 #[test]
 fn a_design_shown_read_only_is_not_shared_from_its_page() {
     let t = test_ports_full();
-    let storage: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(t.ports.storage.clone(), "p1").only_to_read());
-    let ports = crate::shared::ports::Ports { storage, ..t.ports.clone() };
+    let storage: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(t.ports.storage.clone(), "p1").only_to_read());
+    let ports = cityloom_util_ports_model::ports::Ports { storage, ..t.ports.clone() };
     let context = Context { project_name: "P".into(), project_area: default_area().to_query(), app_version: "v".into() };
-    let vm = ShareVm::new(ports, crate::shared::testing::i18n_for(Locale::En), context, crate::project::model::FakeDocument::handed());
+    let vm = ShareVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), context, crate::project::model::FakeDocument::handed());
     signed_in(&vm, &t, true);
     assert_eq!(vm.blocked().as_deref(), Some("This design is open read-only: it cannot be shared from here."));
     vm.create();
@@ -643,7 +643,7 @@ fn a_project_whose_work_cannot_be_read_is_not_sent() {
 fn project_links() -> (TestPorts, super::links::ProjectShares) {
     let t = test_ports_full();
     t.storage.set_now(1_800_000_000_000); // 2027-01-15T08:00:00Z
-    let store = super::store::ShareStore::new(Rc::new(crate::shared::scoped::ScopedStorage::new(t.ports.storage.clone(), "p1")));
+    let store = super::store::ShareStore::new(Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(t.ports.storage.clone(), "p1")));
     // "stale" expired well past any clock's error, "old" an hour ago by this device's clock.
     for (token, expires_at) in
         [("stale", "2026-12-01T00:00:00.000Z"), ("old", "2027-01-15T07:00:00.000Z"), ("one", "2027-04-15T08:00:00.000Z"), ("two", "2027-04-16T08:00:00.000Z")]
@@ -660,7 +660,7 @@ fn project_links() -> (TestPorts, super::links::ProjectShares) {
 }
 
 fn kept_links(t: &TestPorts) -> Vec<String> {
-    super::store::ShareStore::new(Rc::new(crate::shared::scoped::ScopedStorage::new(t.ports.storage.clone(), "p1")))
+    super::store::ShareStore::new(Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(t.ports.storage.clone(), "p1")))
         .list()
         .into_iter()
         .map(|m| m.token)
@@ -712,7 +712,7 @@ fn a_link_that_could_not_be_deleted_stops_the_rest_and_says_why() {
         assert!(t.share.calls().is_empty());
         assert_eq!(kept_links(&t), ["two"], "{failure:?}: those deleted are forgotten, the other kept");
     }
-    assert!(fr(&crate::shared::said::Said::new("share-error-end-signed-out")).starts_with("Connectez-vous avec le compte qui les a créés"));
+    assert!(fr(&cityloom_util_text_model::said::Said::new("share-error-end-signed-out")).starts_with("Connectez-vous avec le compte qui les a créés"));
 }
 
 /// The server answers a burst of requests from one address with 429 (its rate limit): a project with many links has
@@ -775,7 +775,7 @@ fn each_step_of_ending_a_project_s_links_is_told() {
 mod page {
     use super::*;
     use crate::share::view::{OpenView, ShareView};
-    use crate::shared::testing::html;
+    use cityloom_util_view::testing::html;
     use leptos::prelude::*;
 
     #[test]
@@ -815,9 +815,9 @@ mod page {
         let row = out.split(r#"class="record""#).nth(1).expect("the row");
         assert!(row.contains(r#"role="group""#) && row.contains(r#"aria-labelledby="sharing-delete-question""#), "{row}");
         assert!(row.contains("Anyone who has it will no longer be able to open the design."), "{row}");
-        let safe = crate::shared::testing::button_tag(&out, "sharing-delete-safe");
+        let safe = cityloom_util_text_model::word_testing::button_tag(&out, "sharing-delete-safe");
         assert!(safe.contains(r#"class="btn btn--outline""#), "{safe}");
-        let yes = crate::shared::testing::button_tag(&out, "sharing-delete-yes");
+        let yes = cityloom_util_text_model::word_testing::button_tag(&out, "sharing-delete-yes");
         assert!(yes.contains(r#"class="btn btn--danger""#), "{yes}");
         assert!(out.contains("Cancel") && out.contains("Delete the link"), "{out}");
     }
@@ -849,13 +849,13 @@ mod page {
         t.share.answer(ShareReply::Made(Ok(ShareMade { token: TOKEN.into(), expires_at: "2027-04-15T08:00:00.000Z".into() })));
         let shown = vm.clone();
         let out = html(move || view! { <ShareView vm=shown/> }.into_any());
-        assert!(crate::shared::testing::button_tag(&out, "sharing-create").contains(r#"aria-disabled="false""#));
+        assert!(cityloom_util_text_model::word_testing::button_tag(&out, "sharing-create").contains(r#"aria-disabled="false""#));
         vm.ask_delete(TOKEN);
         vm.confirm_delete();
         let shown = vm.clone();
         let out = html(move || view! { <ShareView vm=shown/> }.into_any());
         for id in ["sharing-create".to_string(), format!("sharing-delete-{TOKEN}")] {
-            let button = crate::shared::testing::button_tag(&out, &id);
+            let button = cityloom_util_text_model::word_testing::button_tag(&out, &id);
             assert!(button.contains(r#"aria-disabled="true""#) && !button.contains(" disabled"), "{button}");
         }
     }
@@ -869,11 +869,11 @@ mod page {
         vm.ask_delete(TOKEN);
         let shown = vm.clone();
         let out = html(move || view! { <ShareView vm=shown/> }.into_any());
-        assert!(crate::shared::testing::button_tag(&out, "sharing-delete-yes").contains(r#"aria-disabled="false""#));
+        assert!(cityloom_util_text_model::word_testing::button_tag(&out, "sharing-delete-yes").contains(r#"aria-disabled="false""#));
         vm.create();
         let shown = vm.clone();
         let out = html(move || view! { <ShareView vm=shown/> }.into_any());
-        let yes = crate::shared::testing::button_tag(&out, "sharing-delete-yes");
+        let yes = cityloom_util_text_model::word_testing::button_tag(&out, "sharing-delete-yes");
         assert!(yes.contains(r#"aria-disabled="true""#) && !yes.contains(" disabled"), "{yes}");
     }
 
@@ -883,7 +883,7 @@ mod page {
         signed_in(&vm, &t, false);
         let shown = vm.clone();
         let out = html(move || view! { <ShareView vm=shown/> }.into_any());
-        let button = crate::shared::testing::button_tag(&out, "sharing-create");
+        let button = cityloom_util_text_model::word_testing::button_tag(&out, "sharing-create");
         assert!(button.contains(r#"aria-disabled="true""#) && !button.contains(" disabled"), "it waits and keeps focus: {button}");
         assert!(out.contains("Connectez-vous pour partager ce projet"), "{out}");
     }
@@ -916,7 +916,7 @@ mod page {
         let notice = &out[..out.find("id=\"sharing-open-copy\"").unwrap_or_else(|| panic!("{out}"))];
         assert!(notice.contains("id=\"sharing-open-lost\"") && notice.contains("notice--warning") && notice.contains("notice__body"), "{out}");
         assert!(out.contains("aria-describedby=\"sharing-open-lost\""), "the link says why the page stayed: {out}");
-        crate::sync::hub::reset();
+        cityloom_storage::sync::hub::reset();
     }
 }
 
@@ -929,10 +929,10 @@ mod profile {
 
     use super::{project_storage, share_text, with};
     use crate::share::model::{ShareError, compose, parse_and_validate};
-    use crate::shared::area::default_area;
-    use crate::shared::ports::{MemoryStorage, Storage};
     use crate::standards::model::{self, Standards};
     use crate::standards::per_project::{KEY, Kept, OwnCopy, keep};
+    use cityloom_util_place_model::area::default_area;
+    use cityloom_util_ports_model::ports::{MemoryStorage, Storage};
 
     fn shared_with(kept: &Kept) -> String {
         let (_, storage) = project_storage();
@@ -1010,8 +1010,8 @@ mod profile {
         let docs = shared.documents(&crate::project::model::FakeDocument);
         let docs: Vec<(&str, &str)> = docs.iter().map(|(k, v)| (*k, v.as_str())).collect();
         let id = crate::project::copies::keep(&root, super::TOKEN, &shared.name, &shared.area, &docs).unwrap();
-        crate::standards::store::activate(Rc::new(crate::shared::scoped::ScopedStorage::new(root, &id)));
-        assert_eq!(model::active_name(), Some(crate::shared::said::Arg::Msg("standards-profile-qc-mtq")));
+        crate::standards::store::activate(Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(root, &id)));
+        assert_eq!(model::active_name(), Some(cityloom_util_text_model::said::Arg::Msg("standards-profile-qc-mtq")));
     }
 }
 
@@ -1221,7 +1221,7 @@ fn the_presentation_link_is_a_labelled_field_and_a_copy_button_beside_the_design
         t.storage.remember(PRESENTATION_KEY, &presentation().to_string());
         signed_in(&vm, &t, true);
         make(&vm, &t, TOKEN);
-        let out = crate::shared::testing::html(move || view! { <crate::share::view::ShareView vm=vm/> }.into_any());
+        let out = cityloom_util_view::testing::html(move || view! { <crate::share::view::ShareView vm=vm/> }.into_any());
         let id = format!("sharing-present-{TOKEN}");
         assert!(out.contains(&format!(r#"for="{id}""#)) && out.contains(&format!(r#"id="{id}""#)), "{out}");
         assert!(out.contains(&format!("{FAKE_ORIGIN}/share.html?present=1#{TOKEN}")), "{out}");
@@ -1294,7 +1294,7 @@ fn held(t: &TestPorts, prefix: &str) -> Vec<String> {
 
 fn opened(t: &TestPorts, token: &str, text: String) -> Rc<OpenVm> {
     *t.page.fragment.borrow_mut() = Some(token.to_string());
-    let vm = OpenVm::new(t.ports.clone(), crate::shared::testing::i18n_for(Locale::En), crate::project::model::FakeDocument::handed());
+    let vm = OpenVm::new(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En), crate::project::model::FakeDocument::handed());
     vm.start();
     assert!(t.share.answer(ShareReply::Opened(Ok(text))));
     vm
@@ -1389,7 +1389,7 @@ fn a_replaced_copy_does_not_keep_the_old_picture_of_one_it_could_not_put() {
 /// A photo store that lists its keys only when the test says.
 #[derive(Default)]
 struct LateKeys {
-    kept: std::rc::Rc<crate::shared::ports::MemoryPhotos>,
+    kept: std::rc::Rc<cityloom_util_ports_model::ports::MemoryPhotos>,
     waiting: std::cell::RefCell<Vec<Box<dyn FnOnce()>>>,
 }
 
@@ -1420,7 +1420,7 @@ fn a_copy_listed_while_the_sweep_waits_keeps_its_photos() {
     let mut ports = t.ports.clone();
     ports.photos = store.clone();
     *t.page.fragment.borrow_mut() = Some(TOKEN.to_string());
-    let vm = OpenVm::new(ports, crate::shared::testing::i18n_for(Locale::En), crate::project::model::FakeDocument::handed());
+    let vm = OpenVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), crate::project::model::FakeDocument::handed());
     vm.start();
     assert!(t.share.answer(ShareReply::Opened(Ok(pictured_share(&five(10)[3..]).text))));
     let storage: Rc<dyn Storage> = t.storage.clone();
@@ -1470,7 +1470,7 @@ fn a_share_counts_the_profile_against_the_limit_and_drops_only_photos() {
     let t = test_ports_full();
     opened(&t, TOKEN, with_profile.text);
     let root: Rc<dyn Storage> = t.storage.clone();
-    let read = |id: &str| per_project::read(&crate::shared::scoped::ScopedStorage::new(root.clone(), id));
+    let read = |id: &str| per_project::read(&cityloom_util_ports_model::scoped::ScopedStorage::new(root.clone(), id));
     assert_eq!(read("s1"), Read::Kept(profile.clone()), "the opened copy");
     assert_eq!(held(&t, ""), ["s1:p-1"]);
 

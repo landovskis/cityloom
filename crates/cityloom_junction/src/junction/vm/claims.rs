@@ -1,4 +1,4 @@
-//! The junction page's headline claims (CLM-121): `JunctionVm` as a `shared::claims_page::ClaimsPage`, so the claims
+//! The junction page's headline claims (CLM-121): `JunctionVm` as a `cityloom_util_design::claims_page::ClaimsPage`, so the claims
 //! panel's host, as the street's (`street::vm::claims`). The claims are the design shown against the junction as
 //! imported (`junction::model::claims`); the choice is kept beside the design through the junction's home, never in
 //! the junction's history.
@@ -6,12 +6,12 @@
 use std::rc::{Rc, Weak};
 
 use crate::junction::vm::JunctionVm;
-use crate::shared::claims::{Choice, Claim};
-use crate::shared::claims_page::{self, ClaimsPage, ClaimsState};
-use crate::shared::i18n::I18n;
-use crate::shared::place_facts::TransitCopy;
-use crate::shared::ports::Scheduler;
-use crate::shared::units::Units;
+use cityloom_util_design::claims_page::{self, ClaimsPage, ClaimsState};
+use cityloom_util_design_model::claims::{Choice, Claim};
+use cityloom_util_design_model::place_facts::TransitCopy;
+use cityloom_util_ports_model::ports::Scheduler;
+use cityloom_util_text_model::i18n::I18n;
+use cityloom_util_text_model::units::Units;
 
 impl JunctionVm {
     /// Reads the choice of design `scenario` (None: the baseline) as the city keeps it: when the page opens, shows
@@ -103,15 +103,16 @@ mod tests {
     use crate::junction::model::Junction;
 
     use crate::junction::vm::JunctionVm;
-    use crate::shared::claims::{ClaimKey, ClaimKind, ClaimsHost};
-    use crate::shared::claims_page::SETTLE_MS;
-    use crate::shared::i18n::Locale;
-    use crate::shared::ports::test_ports_with_time;
+    use cityloom_util_design::claims_page::ClaimsHost;
+    use cityloom_util_design::claims_page::SETTLE_MS;
+    use cityloom_util_design_model::claims::{ClaimKey, ClaimKind};
+    use cityloom_util_ports_model::ports::test_ports_with_time;
+    use cityloom_util_text_model::i18n::Locale;
 
     #[test]
     fn a_junction_of_no_city_offers_nothing() {
         let (ports, said, _, time) = test_ports_with_time();
-        let vm = JunctionVm::new(ports, crate::shared::testing::i18n_for(Locale::En), Junction::new(0), None);
+        let vm = JunctionVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), Junction::new(0), None);
         let uids: Vec<u32> = vm.read(|j| j.current().arms.iter().map(|a| a.uid).collect());
         assert!(vm.apply(|j| j.set_corner(uids[0], 3_000)));
         assert_eq!(vm.shown(), Default::default(), "no Before, no claim");

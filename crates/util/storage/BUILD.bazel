@@ -10,6 +10,11 @@ load(
 # The sync model has its own library so the editor and the record sources share one hub.
 _MODEL_CRATES = ["base64", "serde", "serde_json"]
 
+_MODEL_DEPS = [
+    "//crates/util/cityloom_util_ports_model",
+    "//crates/util/cityloom_util_text_model",
+]
+
 _MODEL_SRC = [
     "src/model.rs",
     "src/sync/hub.rs",
@@ -24,7 +29,7 @@ cityloom_library_variant(
     crate_root = "src/model.rs",
     hub = "crates",
     crates = _MODEL_CRATES,
-    deps = ["//crates/cityloom_shared_model:lib"],
+    deps = [dep + ":lib" for dep in _MODEL_DEPS],
     srcs = _MODEL_SRC,
 )
 
@@ -34,7 +39,7 @@ cityloom_library_variant(
     crate_root = "src/model.rs",
     hub = "crates_web",
     crates = _MODEL_CRATES,
-    deps = ["//crates/cityloom_shared_model:web"],
+    deps = [dep + ":web" for dep in _MODEL_DEPS],
     srcs = _MODEL_SRC,
 )
 
@@ -44,7 +49,7 @@ cityloom_library_variant(
     crate_root = "src/model.rs",
     hub = "crates_server",
     crates = _MODEL_CRATES,
-    deps = ["//crates/cityloom_shared_model:server"],
+    deps = [dep + ":server" for dep in _MODEL_DEPS],
     srcs = _MODEL_SRC,
 )
 
@@ -55,7 +60,7 @@ cityloom_library_variant(
     crate_root = "src/model.rs",
     hub = "crates",
     crates = _MODEL_CRATES,
-    deps = ["//crates/cityloom_shared_model:testing"],
+    deps = [dep + ":testing" for dep in _MODEL_DEPS],
     srcs = _MODEL_SRC,
 )
 
@@ -64,7 +69,8 @@ cityloom_unit_test(
     srcs = _MODEL_SRC,
     lib = ":model",
     replaced = {
-        "//crates/cityloom_shared_model:lib": "//crates/cityloom_shared_model:testing",
+        "//crates/util/cityloom_util_ports_model:lib": "//crates/util/cityloom_util_ports_model:testing",
+        "//crates/util/cityloom_util_text_model:lib": "//crates/util/cityloom_util_text_model:testing",
     },
 )
 
@@ -83,7 +89,8 @@ cityloom_library(
     crates = _SYNC_CRATES,
     srcs = _CLIENT_SRC,
     deps = [
-        "//crates/cityloom_shared:lib",
+        "//crates/util/cityloom_util_ports_model:lib",
+        "//crates/util/cityloom_util_text_model:lib",
         ":model",
     ],
 )
@@ -97,7 +104,8 @@ cityloom_library_variant(
     crates = _SYNC_CRATES,
     srcs = _CLIENT_SRC + ["src/sync/testing.rs"],
     deps = [
-        "//crates/cityloom_shared:testing",
+        "//crates/util/cityloom_util_ports_model:testing",
+        "//crates/util/cityloom_util_text_model:testing",
         ":model_testing",
     ],
 )
@@ -113,11 +121,12 @@ cityloom_unit_test(
     name = "unit",
     srcs = _CLIENT_SRC + ["src/sync/testing.rs", "src/sync/tests.rs"],
     compile_data = [":accept_rules"],
-    # `shared::testing` reads the words of every editor crate, found through CARGO_MANIFEST_DIR.
-    data = [":sources", "//crates/cityloom_shared:sources"] + EDITOR_GUARD_INPUTS,
+    # `cityloom_util_text_model::word_testing` reads the words of every editor crate, found through CARGO_MANIFEST_DIR.
+    data = [":sources"] + EDITOR_GUARD_INPUTS,
     lib = ":lib",
     replaced = {
-        "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",
+        "//crates/util/cityloom_util_ports_model:lib": "//crates/util/cityloom_util_ports_model:testing",
+        "//crates/util/cityloom_util_text_model:lib": "//crates/util/cityloom_util_text_model:testing",
         ":model": ":model_testing",
     },
 )

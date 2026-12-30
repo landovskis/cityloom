@@ -5,9 +5,9 @@
 
 use crate::city::model::City;
 use crate::city::store::CityStore;
-use crate::shared::catalogue::{PEDESTRIAN_KINDS, kind_index};
-use crate::shared::said::{Arg, Said};
 use crate::street::model::{Editor, Street, Template};
+use cityloom_util_text_model::catalogue::{PEDESTRIAN_KINDS, kind_index};
+use cityloom_util_text_model::said::{Arg, Said};
 
 /// What can be done to several streets: a template of the Transform dialog, or making them pedestrian.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -242,7 +242,7 @@ pub fn undo(store: &CityStore, undo: &Undo) -> Undone {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::ports::MemoryStorage;
+    use cityloom_util_ports_model::ports::MemoryStorage;
     use std::rc::Rc;
 
     fn store() -> CityStore {

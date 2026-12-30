@@ -9,12 +9,12 @@ use cityloom_ui::Section;
 use leptos::prelude::*;
 use leptos::web_sys::HtmlInputElement;
 
-use crate::shared::catalogue::Side;
-use crate::shared::i18n::Args;
 use crate::street::view::curb_tools::typed_length;
 use crate::street::view::focus_later;
 use crate::street::vm::StreetVm;
 use crate::street::vm::watch::SheetWatch;
+use cityloom_util_text_model::catalogue::Side;
+use cityloom_util_text_model::i18n::Args;
 
 /// The cell of the stops rows that is chosen: its side and whether it is a stop (else a gap).
 struct Chosen {

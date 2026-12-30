@@ -12,10 +12,10 @@ use crate::junction::model::read_model::JView;
 use crate::junction::vm::JunctionVm;
 use crate::junction::vm::eye::{Chosen, chosen, corner_name, picture_label, picture_words, street_name};
 use crate::junction::vm::watch::Watch;
-use crate::shared::eye_view::{EyeDialog, EyePicture, pictures};
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::iso::person::{HEIGHT, WIDTH};
-use crate::shared::units::Units;
+use cityloom_util_design::eye_view::{EyeDialog, EyePicture, pictures};
+use cityloom_util_draw_model::iso::person::{HEIGHT, WIDTH};
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::units::Units;
 
 /// The pictures of `designs`, each a caption and its junction, for a person who stands and looks as `at` says.
 pub fn seen(designs: &[(String, Rc<JView>)], at: Chosen, i18n: &I18n, units: Units) -> Vec<EyePicture> {

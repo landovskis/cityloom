@@ -6,15 +6,15 @@ use std::rc::Rc;
 use cityloom_city_model::city::store::CityStore;
 use cityloom_report::{Block, ReportData};
 use cityloom_reporting_model::reporting::from_documents::{BuildError, Documents, build};
-use cityloom_shared_model::shared::area::Area;
-use cityloom_shared_model::shared::i18n::Locale;
-use cityloom_shared_model::shared::ports::{MemoryStorage, Storage};
-use cityloom_shared_model::shared::units::Units;
 use cityloom_standards_model::standards::model::Standards;
 use cityloom_standards_model::standards::per_project::{self, Kept, OwnCopy};
 use cityloom_streetsmodel::{
     Control, Direction, Edge, Junction, Lane, LaneKind, Network, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone, with_importer,
 };
+use cityloom_util_place_model::area::Area;
+use cityloom_util_ports_model::ports::{MemoryStorage, Storage};
+use cityloom_util_text_model::i18n::Locale;
+use cityloom_util_text_model::units::Units;
 
 fn bendville() -> Area {
     Area::new("Bendville", 45.5, -73.6)

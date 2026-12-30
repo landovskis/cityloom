@@ -3,14 +3,14 @@
 
 use cityloom_report::Figure;
 
-use crate::shared::diagram::Diagram;
-#[cfg(any(test, feature = "testing"))]
-use crate::shared::flat::flatten;
-use crate::shared::flat::flatten_pair;
-use crate::shared::i18n::I18n;
-use crate::shared::units::Units;
 use crate::street::draw::iso::{Projection, diagram_and_projection, iso_label};
 use crate::street::model::View;
+use cityloom_util_draw_model::diagram::Diagram;
+#[cfg(any(test, feature = "testing"))]
+use cityloom_util_draw_model::flat::flatten;
+use cityloom_util_draw_model::flat::flatten_pair;
+use cityloom_util_text_model::i18n::I18n;
+use cityloom_util_text_model::units::Units;
 
 /// The drawing's own width in points, before `flatten` scales it to the box.
 const POINT_WIDTH: f64 = 252.0;

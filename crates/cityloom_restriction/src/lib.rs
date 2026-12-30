@@ -3,7 +3,6 @@
 #![recursion_limit = "1024"]
 
 use cityloom_city::city;
-use cityloom_shared::shared;
 use cityloom_street::street;
 
 pub mod restriction;

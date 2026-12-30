@@ -15,15 +15,15 @@ La cible est WCAG 2.2 AA.
 - `tests/e2e/tests/a11y.spec.ts` exécute axe (`@axe-core/playwright`) avec les étiquettes `wcag2a`, `wcag2aa`, `wcag21a`,
   `wcag21aa` et `wcag22aa`. `compare.spec.ts` exécute aussi axe.
 - `tests/e2e/tests/junction-a11y.spec.ts` mesure les cibles de la jonction à 1440, 1050, 600 et 280 px de large.
-- `shared/contrast.rs` mesure les jetons de couleur du CSS (voir [Les gardes](levels.md#les-gardes)).
+- `crates/util/cityloom_util_draw_model/src/contrast.rs` mesure les jetons de couleur du CSS (voir [Les gardes](levels.md#les-gardes)).
 
 ## Traduction
 
 - Le test de parité de chaque tranche vérifie que ses deux fichiers `.ftl` ont les mêmes messages avec les mêmes
-  variables (`shared::testing::parity_problems`) : `account`, `archive`, `city`, `junction`, `map`, `place`,
+  variables (`cityloom_util_view::testing::parity_problems`) : `account`, `archive`, `city`, `junction`, `map`, `place`,
   `presentation`, `project`, `restriction`, `share`, `shell`, `standards`, `street`, `sync` et `timeline`.
 - `i18n_guard` trouve la formulation restée dans le code (voir [Les gardes](levels.md#les-gardes)).
-- `shared::i18n::typography` applique au fr-CA les espacements de l’OQLF, et est testée à côté.
+- `cityloom_util_text_model::i18n::typography` applique au fr-CA les espacements de l’OQLF, et est testée à côté.
 - `tests/e2e/tests/language.spec.ts` fait passer une page au fr-CA depuis le menu du compte.
 
 ## Sécurité

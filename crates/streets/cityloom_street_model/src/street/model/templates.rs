@@ -8,9 +8,10 @@
 
 use serde::Serialize;
 
-use super::{Arg, Said, Segment};
-use crate::shared::catalogue::{KINDS, Side, StreetClass, kind_index};
+use super::Segment;
 use crate::street::model::measures::{Dir, Spec, lay_out, sp};
+use cityloom_util_text_model::catalogue::{KINDS, Side, StreetClass, kind_index};
+use cityloom_util_text_model::said::{Arg, Said};
 
 /// The templates, in the order the Transform dialog lists them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
@@ -151,9 +152,9 @@ pub struct TemplateView {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::{DirectionRule, is_roadway};
     use crate::street::model::StreetExt;
     use crate::street::model::{Editor, SAMPLES, Street, TemplateReport};
+    use cityloom_util_text_model::catalogue::{DirectionRule, is_roadway};
 
     fn arranged(t: Template, row_mm: i32, side: Side) -> Vec<Segment> {
         t.arrange(StreetClass::Local, row_mm, side, &mut 1).unwrap_or_else(|r| panic!("{t:?} at {row_mm}: {r:?}"))

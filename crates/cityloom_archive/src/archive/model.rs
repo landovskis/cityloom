@@ -54,12 +54,12 @@ use crate::city::edits::{self, Document, Draft, EDITS_KEY, JUNCTIONS, NEWEST, ST
 use crate::city::store::{CHECKSUM_KEY, CityStore};
 use crate::project::model::TravellingDocument;
 use crate::restriction::store::{self as rules, RESTRICTIONS_KEY, RestrictionStore, Restrictions};
-use crate::shared::ports::{Photo, Storage};
-use crate::shared::project_id::{FIRST, round_trips};
-use crate::shared::said::{Arg, Said};
 use crate::standards::per_project::{self, Kept, Read};
 use crate::sync::model::{Kind, mark, valid_key};
 use cityloom_streetsmodel::IMPORTER_VERSION;
+use cityloom_util_ports_model::ports::{Photo, Storage};
+use cityloom_util_ports_model::project_id::{FIRST, round_trips};
+use cityloom_util_text_model::said::{Arg, Said};
 
 /// The `kind` field of every archive.
 pub const MAGIC: &str = "cityloom-design";

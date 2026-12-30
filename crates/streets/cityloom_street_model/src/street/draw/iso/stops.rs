@@ -2,9 +2,9 @@
 //! use (`curbside::overs`); what stands on a stop (the shelter, the sign) is placed from the whole stop, so it stays
 //! where it is as the stretch moves, and is drawn whole or not at all within the reach.
 
-use crate::shared::catalogue::KINDS;
-use crate::shared::diagram::Shape;
 use crate::street::model::{SegView, ShownStop, View};
+use cityloom_util_draw_model::diagram::Shape;
+use cityloom_util_text_model::catalogue::KINDS;
 
 use super::order::Bx;
 use super::projection::{Projection, Reach, STRETCH_MM};
@@ -92,13 +92,13 @@ pub(super) fn signs(segs: &[SegView], stops: &[ShownStop], p: &Projection) -> Ve
 
 #[cfg(test)]
 mod tests {
-    use crate::shared::catalogue::{KINDS, REGIONS, Side, kind_index};
-    use crate::shared::units::Units;
     use crate::street::draw::iso::projection::points;
     use crate::street::draw::iso::testing::{count, drawn, en};
     use crate::street::draw::iso::{Projection, drawn_mm, iso_label, iso_svg};
     use crate::street::model::StreetExt;
     use crate::street::model::{Editor, Piece, StopKind, Street, ZoneEnd, ZoneFrame};
+    use cityloom_util_text_model::catalogue::{KINDS, REGIONS, Side, kind_index};
+    use cityloom_util_text_model::units::Units;
 
     type Layout = [(&'static str, i32, Option<usize>)];
 
@@ -120,7 +120,7 @@ mod tests {
     fn editor(pieces: &Layout, from_end: ZoneEnd) -> Editor {
         let pieces: Vec<Piece> =
             pieces.iter().map(|&(id, width_mm, direction)| Piece { kind: kind_index(id).unwrap(), width_mm, direction, variants: Vec::new() }).collect();
-        let s = Street::imported(crate::shared::catalogue::StreetClass::Local, Side::Right, &pieces);
+        let s = Street::imported(cityloom_util_text_model::catalogue::StreetClass::Local, Side::Right, &pieces);
         let region = REGIONS.iter().position(|r| r.drive_side == Side::Right).unwrap();
         Editor::from_street(&s, &s, region).with_frame(Some(ZoneFrame { length_mm: 60_000, from_end }))
     }
@@ -451,7 +451,7 @@ mod tests {
         assert!(iso_label(&e.view(), &en(), Units::Metres).ends_with(" One transit stop is shown (curb extension)."));
         e.add_stop(Side::Right, 24_000, 12_000, StopKind::Bulb).unwrap();
         assert!(iso_label(&e.view(), &en(), Units::Metres).ends_with(" 2 transit stops are shown (curb extension)."));
-        let fr = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa);
+        let fr = cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::FrCa);
         assert!(iso_label(&e.view(), &fr, Units::Metres).ends_with(" 2 arrêts d’autobus sont montrés (avancée de trottoir)."));
         e.remove_stop(1).unwrap();
         assert!(iso_label(&e.view(), &fr, Units::Metres).ends_with(" Un arrêt d’autobus est montré (avancée de trottoir)."));

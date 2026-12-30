@@ -23,7 +23,7 @@ st-your-changes = Your changes
 st-transit-heading = Transit priority
 st-about-street = About this street
 
-# The catalogue: kinds of piece, modes and the groups of the add menu (shared/catalogue.rs).
+# The catalogue: kinds of piece, modes and the groups of the add menu (crates/util/cityloom_util_text_model/src/catalogue.rs).
 kind-sidewalk = Sidewalk
 kind-planting = Planting strip
 kind-bike = Bike lane
@@ -154,7 +154,7 @@ welcome-dismiss = Got it
 view-iso-label = Street editor, 2.5D view
 # The view of the drawing, the section or the street in 2.5D (street/vm/mod.rs, street/view/page.rs).
 
-# The Transit Priority Atlas measures, by lowercase code (shared/atlas.rs).
+# The Transit Priority Atlas measures, by lowercase code (crates/util/cityloom_util_text_model/src/atlas.rs).
 atlas-a1-name = Transit Streets
 atlas-a2-name = Transit Ways
 atlas-a3-name = Transit and Direct Access Streets
@@ -194,7 +194,7 @@ atlas-w-f-note = The Atlas lists it as in development, and a price needs a city 
 problem-narrow-lane = A bus lane is { $width } mm wide, and a transit lane wants { $min } mm
 problem-no-platform = Center-running lanes need a median or platform beside them for stops
 
-# The materials, curbs and directions of the catalogue (shared/catalogue.rs).
+# The materials, curbs and directions of the catalogue (crates/util/cityloom_util_text_model/src/catalogue.rs).
 material-asphalt = Asphalt
 material-concrete = Concrete
 material-permeable = Permeable paving
@@ -247,7 +247,7 @@ inspector-curb = Curb
 inspector-curb-note = The raised edge, if it has one.
 inspector-curb-none = None (flush)
 
-# The marks of the kinds, shown where a name does not fit (shared/catalogue.rs).
+# The marks of the kinds, shown where a name does not fit (crates/util/cityloom_util_text_model/src/catalogue.rs).
 
 # The drawing of the section (street/draw/iso/mod.rs).
 svg-too-wide = { $length } too wide
@@ -753,7 +753,7 @@ st-calming-first-left = Left
 st-calming-first-right = Right
 st-calming-remove = Remove raised element
 
-# The sources behind a rule (shared/sources.rs, #78), shown under a check on the street and the junction pages and in the report.
+# The sources behind a rule (crates/util/cityloom_util_design_model/src/sources.rs, #78), shown under a check on the street and the junction pages and in the report.
 src-summary = Source: { $status }
 src-confidence-placeholder = placeholder, no source
 src-confidence-unchecked = named, figures not checked
@@ -784,7 +784,7 @@ src-applies-atlas = Transit priority measures: the Transform dialog takes the co
 src-atlas-junction-label = Transit priority at junctions
 src-applies-atlas-junction = Transit priority measures at a junction: the codes and names of the measures an approach can have (queue-jump lanes, bus gates and the like) come from the Atlas toolbox. What each one does here is CityLoom's own placeholder, not the Atlas's guidance.
 
-# Guided design goals (shared/goals.rs, shared/goals_view.rs).
+# Guided design goals (crates/util/cityloom_util_design/src/goals.rs, crates/util/cityloom_util_design/src/goals_view.rs).
 goal-heading = Guided goals
 goal-legend = Planning goal
 goal-none = No goal

@@ -12,9 +12,9 @@ mod view;
 #[cfg(target_arch = "wasm32")]
 use std::rc::Rc;
 
-use crate::shared::i18n::{I18n, Resources};
-use crate::shared::said::Said;
-use crate::shared::units::Units;
+use cityloom_util_text_model::i18n::{I18n, Resources};
+use cityloom_util_text_model::said::Said;
+use cityloom_util_text_model::units::Units;
 
 /// What the slice says, in both languages.
 pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
@@ -22,7 +22,7 @@ pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr
 /// A place's message in words, for a command: nothing is watched. Nothing a place says has a length in it, so the
 /// units do not matter.
 pub fn say_now(i18n: &I18n, said: &Said) -> String {
-    crate::shared::said::say_now(i18n, Units::Metres, said)
+    cityloom_util_text_model::said::say_now(i18n, Units::Metres, said)
 }
 
 /// What a load went wrong with, in words; the empty string when it went well.
@@ -87,7 +87,7 @@ mod tests {
 
     #[test]
     fn the_place_ftl_files_have_the_same_messages_and_variables() {
-        use crate::shared::testing::parity_problems;
+        use cityloom_util_text_model::word_testing::parity_problems;
         assert_eq!(parity_problems(RESOURCES.en, RESOURCES.fr), Vec::<String>::new());
     }
 
@@ -116,15 +116,15 @@ mod tests {
 
     #[test]
     fn a_load_failure_is_worded_in_the_language_the_page_starts_in() {
-        use crate::shared::i18n::{Locale, detect};
-        use crate::shared::ports::test_ports_with_page;
+        use cityloom_util_ports_model::ports::test_ports_with_page;
+        use cityloom_util_text_model::i18n::{Locale, detect};
         let (ports, page, _) = test_ports_with_page();
         *page.languages.borrow_mut() = vec!["fr-CA".into()];
         let failure = || Err(Said::new("place-roads-not-kept"));
-        let words = |locale| problem_in_words(&crate::shared::testing::i18n_for(locale), failure());
+        let words = |locale| problem_in_words(&cityloom_util_text_model::word_testing::i18n_for(locale), failure());
         assert_eq!(detect(&ports), Locale::FrCa);
         assert_eq!(words(detect(&ports)), "Les rues n’ont pas pu être conservées\u{a0}: le stockage est bloqué ou plein");
         assert_eq!(words(Locale::En), "The roads could not be kept: storage is blocked or full");
-        assert_eq!(problem_in_words(&crate::shared::testing::i18n_for(detect(&ports)), Ok(())), "");
+        assert_eq!(problem_in_words(&cityloom_util_text_model::word_testing::i18n_for(detect(&ports)), Ok(())), "");
     }
 }

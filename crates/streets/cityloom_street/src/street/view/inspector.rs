@@ -10,14 +10,14 @@ use leptos::prelude::*;
 use leptos::wasm_bindgen::JsCast;
 use leptos::web_sys::HtmlSelectElement;
 
-use crate::shared::catalogue::{CURBS, DIRECTIONS, DirectionRule, KINDS, MATERIALS, curb_key, direction_key, kind_key, material_key};
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::said::hhmm;
-use crate::shared::units::{Units, parse_number};
 use crate::street::model::{SegView, View};
 use crate::street::view::page::to_min;
 use crate::street::vm::StreetVm;
 use crate::street::vm::watch::SheetWatch;
+use cityloom_util_text_model::catalogue::{CURBS, DIRECTIONS, DirectionRule, KINDS, MATERIALS, curb_key, direction_key, kind_key, material_key};
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::hhmm;
+use cityloom_util_text_model::units::{Units, parse_number};
 
 /// The kinds a piece may take at other times, with the one it is: the choices
 /// in a list, in catalogue order.
@@ -37,7 +37,7 @@ pub fn width_range(s: &SegView, i18n: &I18n, units: Units) -> String {
 
 /// Which standard the range of widths comes from, when a standards profile in force sets it for this kind of piece.
 pub fn width_standard(s: &SegView, i18n: &I18n, units: Units) -> Option<String> {
-    crate::standards::model::note_width(s.kind).map(|said| crate::shared::said::say(i18n, units, &said))
+    crate::standards::model::note_width(s.kind).map(|said| cityloom_util_text_model::said::say(i18n, units, &said))
 }
 
 /// Where the piece is, and how wide, under its name.
@@ -463,11 +463,11 @@ pub fn StreetInspector(vm: Rc<StreetVm>) -> impl IntoView {
 #[cfg(test)]
 mod pure_tests {
     use super::*;
-    use crate::shared::i18n::Locale;
     use crate::street::model::Editor;
+    use cityloom_util_text_model::i18n::Locale;
 
     fn en() -> Rc<I18n> {
-        crate::shared::testing::i18n_for(Locale::En)
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En)
     }
 
     #[test]
@@ -481,7 +481,7 @@ mod pure_tests {
     fn the_allowed_width_is_written_to_a_hundredth_in_the_units_shown() {
         let v = Editor::new(0).view();
         let s = &v.segments[0];
-        let i18n = crate::shared::testing::i18n_for(Locale::En);
+        let i18n = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
         let said = |min: String, max: String, unit: &str| i18n.tr_now("inspector-allowed", &Args::new().str("min", min).str("max", max).str("unit", unit));
         assert_eq!(width_range(s, &i18n, Units::Metres), said(format!("{:.2}", s.min_mm as f64 / 1000.0), format!("{:.2}", s.max_mm as f64 / 1000.0), "m"));
         assert_eq!(width_range(s, &i18n, Units::Metres), format!("Allowed {:.2} to {:.2} m", s.min_mm as f64 / 1000.0, s.max_mm as f64 / 1000.0));

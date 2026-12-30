@@ -8,8 +8,8 @@ pub use cityloom_city_model::city::{RESOURCES, edits, ids, import, keys, model, 
 
 #[cfg(test)]
 mod tests {
-    use crate::shared::i18n::{Args, Locale};
-    use crate::shared::testing::parity_problems;
+    use cityloom_util_text_model::i18n::{Args, Locale};
+    use cityloom_util_text_model::word_testing::parity_problems;
 
     #[test]
     fn the_city_ftl_files_have_the_same_messages_and_variables() {
@@ -18,7 +18,7 @@ mod tests {
 
     #[test]
     fn the_english_names_are_the_ones_the_model_builds_today() {
-        let i = crate::shared::testing::i18n_for(Locale::En);
+        let i = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
         let say = |key: &str, args: Args| i.tr_now(key, &args);
         assert_eq!(say("city-junction-number", Args::new().num("n", 4)), "Junction 4");
         assert_eq!(say("city-junction-of-one", Args::new().str("a", "Main Street")), "Main Street junction");
@@ -40,7 +40,7 @@ mod tests {
 
     #[test]
     fn the_french_edge_name_reads_with_each_sentence_form() {
-        let i = crate::shared::testing::i18n_for(Locale::FrCa);
+        let i = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
         let street = || Args::new().str("street", "Main");
         let end = i.tr_now("city-the-end-of", &street());
         let connection = i.tr_now("city-a-connection-on", &street());
@@ -55,7 +55,7 @@ mod tests {
 
     #[test]
     fn the_french_unnamed_street_agrees_with_rue() {
-        let i = crate::shared::testing::i18n_for(Locale::FrCa);
+        let i = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
         let say = |class: &str| i.tr_now("city-unnamed", &Args::new().str("class", i.tr_now(class, &Args::new())));
         assert_eq!(say("class-local"), "Rue locale sans nom");
         assert_eq!(say("class-collector"), "Rue collectrice sans nom");
@@ -64,7 +64,7 @@ mod tests {
 
     #[test]
     fn the_french_plural_treats_one_as_singular() {
-        let i = crate::shared::testing::i18n_for(Locale::FrCa);
+        let i = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
         let many = |n| i.tr_now("city-junction-of-many", &Args::new().str("a", "A").str("b", "B").num("rest", n));
         assert!(many(1).ends_with("1 autre"), "{}", many(1));
         assert!(many(3).ends_with("3 autres"), "{}", many(3));

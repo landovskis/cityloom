@@ -24,16 +24,6 @@ use std::rc::{Rc, Weak};
 
 use leptos::prelude::*;
 
-use crate::shared::catalogue::Side;
-use crate::shared::catalogue::{KINDS, StreetClass};
-use crate::shared::core::Core;
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::keeper::Keeper;
-use crate::shared::place_facts::{NoTransit, PlaceTransit};
-use crate::shared::ports::Ports;
-use crate::shared::said::{Said, say_now};
-use crate::shared::scenarios::{ScenarioHost, ScenarioPage, ScenarioState, ScenarioStore, scenario_actions};
-use crate::shared::units::Units;
 use crate::street::model::CalmingKindExt;
 use crate::street::model::{
     CalmingKind, CalmingRefusal, CurbRefusal, Editor, GreenForm, GreenRefusal, Pick, Segment, StopKind, Street, StripCell, Subject, Template, TreeSize, Use,
@@ -48,6 +38,17 @@ use crate::street::vm::osm_source::{OsmSource, osm_source};
 use crate::street::vm::row::{CurbRow, Row, StopRow};
 use crate::sync::model::{Change, Origin};
 use cityloom_streetsmodel::SourceWay;
+use cityloom_util_design::scenarios::{ScenarioHost, ScenarioPage, ScenarioState, scenario_actions};
+use cityloom_util_design_model::place_facts::{NoTransit, PlaceTransit};
+use cityloom_util_design_model::scenario_terms::ScenarioStore;
+use cityloom_util_ports_model::keeper::Keeper;
+use cityloom_util_ports_model::ports::Ports;
+use cityloom_util_text_model::catalogue::Side;
+use cityloom_util_text_model::catalogue::{KINDS, StreetClass};
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::{Said, say_now};
+use cityloom_util_text_model::units::Units;
+use cityloom_util_view::core::Core;
 
 /// A step of the details panel's path: the level it shows, worded, and whether it is the level shown.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -112,9 +113,9 @@ pub struct StreetVm {
     extend_from: Cell<Option<i32>>,
     /// Whether the keyboard point has moved on its own since the stretch was last picked: its words are then where it is.
     point_alone: ArcRwSignal<bool>,
-    goal: crate::shared::goals::GoalChoice,
+    goal: cityloom_util_design::goals::GoalChoice,
     /// Whether the Checks tab shows its passing checks.
-    passes: crate::shared::check_fold::PassFold,
+    passes: cityloom_util_view::check_fold::PassFold,
     /// What the last change did to the street, as shown.
     impact: ArcRwSignal<Option<Impact>>,
     /// What the last change did, waiting for the edits to settle, and the timer that shows it.
@@ -134,8 +135,8 @@ pub struct StreetVm {
     today: Option<(View, Street)>,
     /// The same street to look at from the sidewalk, which follows the time of day the page shows (`eye`).
     today_editor: Option<Editor>,
-    /// The headline claims chosen for the design shown, as the city keeps them (`shared::claims_page`).
-    claims: crate::shared::claims_page::ClaimsState,
+    /// The headline claims chosen for the design shown, as the city keeps them (`cityloom_util_design::claims_page`).
+    claims: cityloom_util_design::claims_page::ClaimsState,
     me: Weak<StreetVm>,
 }
 
@@ -173,7 +174,7 @@ impl StreetVm {
         if let Some(h) = &home {
             scenarios.list(h.scenarios());
         }
-        let goal = crate::shared::goals::GoalChoice::new(ports.storage.clone());
+        let goal = cityloom_util_design::goals::GoalChoice::new(ports.storage.clone());
         let today_editor = home.as_ref().and_then(|h| h.street_editor_today());
         let today = today_editor.as_ref().map(|e| (e.view(), e.snapshot()));
         let vm = Rc::new_cyclic(|me: &std::rc::Weak<StreetVm>| {
@@ -238,9 +239,9 @@ impl StreetVm {
         self.ports.storage.project()
     }
 
-    /// `href` to another page of the street's project (`shared::project_id::link_for`): read-only where this one is.
+    /// `href` to another page of the street's project (`cityloom_util_ports_model::project_id::link_for`): read-only where this one is.
     pub fn link(&self, href: &str) -> String {
-        crate::shared::project_id::link_for(href, &*self.ports.storage)
+        cityloom_util_ports_model::project_id::link_for(href, &*self.ports.storage)
     }
 
     /// Whether the street is shown read-only (`Storage::read_only`): every edit is refused and said, and nothing is
@@ -397,12 +398,12 @@ impl StreetVm {
     }
 
     /// The planning goal chosen (#72): it marks checks and lists measures, and changes nothing in the street.
-    pub fn goal(&self) -> &crate::shared::goals::GoalChoice {
+    pub fn goal(&self) -> &cityloom_util_design::goals::GoalChoice {
         &self.goal
     }
 
     /// Whether the Checks tab shows its passing checks (folded at first, not remembered).
-    pub fn passes(&self) -> &crate::shared::check_fold::PassFold {
+    pub fn passes(&self) -> &cityloom_util_view::check_fold::PassFold {
         &self.passes
     }
 
@@ -423,7 +424,7 @@ impl StreetVm {
         steps
             .into_iter()
             .enumerate()
-            .map(|(i, (level, said))| Crumb { level, label: crate::shared::said::say(&self.i18n, units, &said), current: i == last })
+            .map(|(i, (level, said))| Crumb { level, label: cityloom_util_text_model::said::say(&self.i18n, units, &said), current: i == last })
             .collect()
     }
 
@@ -1783,10 +1784,10 @@ impl crate::shell::Target for StreetVm {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::i18n::Locale;
-    use crate::shared::ports::{ManualScheduler, RecordingAnnouncer, test_ports_with_time};
     use crate::street::model::StreetExt;
     use crate::street::vm::areas::NoAreas;
+    use cityloom_util_ports_model::ports::{ManualScheduler, RecordingAnnouncer, test_ports_with_time};
+    use cityloom_util_text_model::i18n::Locale;
 
     struct Rig {
         vm: Rc<StreetVm>,
@@ -1796,13 +1797,23 @@ mod tests {
 
     fn rig(sample: usize) -> Rig {
         let (ports, said, _, time) = test_ports_with_time();
-        Rig { vm: StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), Editor::new(sample), None, std::rc::Rc::new(NoAreas)), said, time }
+        Rig {
+            vm: StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), Editor::new(sample), None, std::rc::Rc::new(NoAreas)),
+            said,
+            time,
+        }
     }
 
     fn rig_on(street: crate::street::model::Street) -> Rig {
         let (ports, said, _, time) = test_ports_with_time();
         Rig {
-            vm: StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), Editor::from_street(&street, &street, 0), None, std::rc::Rc::new(NoAreas)),
+            vm: StreetVm::new(
+                ports,
+                cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+                Editor::from_street(&street, &street, 0),
+                None,
+                std::rc::Rc::new(NoAreas),
+            ),
             said,
             time,
         }
@@ -1810,7 +1821,7 @@ mod tests {
 
     #[test]
     fn making_the_street_pedestrian_is_announced_with_what_it_became_and_undo_with_what_it_is_again() {
-        use crate::shared::catalogue::kind_index;
+        use cityloom_util_text_model::catalogue::kind_index;
         let r = rig(0);
         let sidewalk = kind_index("sidewalk").unwrap();
         assert!(r.vm.apply(|e| e.make_pedestrian(sidewalk)));
@@ -1839,8 +1850,8 @@ mod tests {
 
     #[test]
     fn taking_out_the_last_lane_and_giving_one_back_are_announced_in_the_language_of_the_page() {
-        use crate::shared::catalogue::{Side, StreetClass, kind_index};
         use crate::street::model::{Piece, Street};
+        use cityloom_util_text_model::catalogue::{Side, StreetClass, kind_index};
         let piece = |id: &str| Piece { kind: kind_index(id).unwrap(), width_mm: 3000, direction: None, variants: Vec::new() };
         let r = rig_on(Street::imported(StreetClass::Local, Side::Right, &[piece("sidewalk"), piece("travel")]).named("Rue Rachel"));
         let lane = r.vm.view_now().segments[1].uid;
@@ -1862,7 +1873,7 @@ mod tests {
 
     #[test]
     fn a_street_outside_the_city_offers_no_scenarios() {
-        use crate::shared::scenarios::ScenarioHost;
+        use cityloom_util_design::scenarios::ScenarioHost;
         let r = rig(0);
         assert!(!r.vm.scenarios_offered());
         assert!(!r.vm.create_scenario("Wider bike lane") && !r.vm.switch_scenario(None));
@@ -1997,14 +2008,14 @@ mod tests {
 
     #[test]
     fn a_measure_and_make_pedestrian_are_one_change_each() {
-        use crate::shared::catalogue::kind_index;
+        use cityloom_util_text_model::catalogue::kind_index;
         let r = rig(0);
         let sidewalk = kind_index("sidewalk").unwrap();
         assert!(r.vm.apply(|e| e.make_pedestrian(sidewalk)));
         r.time.advance(600);
         let impact = r.vm.impact_now().unwrap();
         assert_eq!(says(&r, &impact)[0], "Made pedestrian");
-        assert!(impact.class.is_some() && impact.uses.iter().any(|u| u.mode == crate::shared::catalogue::Mode::Vehicle && u.after_mm == 0));
+        assert!(impact.class.is_some() && impact.uses.iter().any(|u| u.mode == cityloom_util_text_model::catalogue::Mode::Vehicle && u.after_mm == 0));
         let r = rig(1);
         let code = r.vm.transform_choices().transit[0].1[0];
         assert!(r.vm.apply_measure(code));
@@ -2138,7 +2149,7 @@ mod tests {
     #[test]
     fn what_is_announced_after_an_edit_and_a_refusal_is_said_in_the_language_of_the_page() {
         let (ports, said, _storage, _time) = test_ports_with_time();
-        let i18n = crate::shared::testing::i18n_for(Locale::En);
+        let i18n = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
         let vm = StreetVm::new(ports, i18n.clone(), Editor::new(1), None, std::rc::Rc::new(NoAreas));
         i18n.set(Locale::FrCa);
         let uid = first(&vm);
@@ -2174,8 +2185,8 @@ mod tests {
 
     // ---- zones ----
 
-    use crate::shared::catalogue::{Side, StreetClass, kind_index};
     use crate::street::model::{Piece, Street, ZoneEnd, ZoneFrame, zoned};
+    use cityloom_util_text_model::catalogue::{Side, StreetClass, kind_index};
 
     const LENGTH: i32 = 40_000;
 
@@ -2188,7 +2199,7 @@ mod tests {
         let street = zoned(street, starts, LENGTH);
         let (ports, said, _, time) = test_ports_with_time();
         let editor = Editor::from_street(&street, &street, 0).with_frame(frame());
-        Rig { vm: StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), editor, None, std::rc::Rc::new(NoAreas)), said, time }
+        Rig { vm: StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), editor, None, std::rc::Rc::new(NoAreas)), said, time }
     }
 
     fn sample_rig(starts: &[i32]) -> Rig {
@@ -2198,7 +2209,13 @@ mod tests {
     #[test]
     fn splitting_announces_the_edit_and_selects_the_new_section() {
         let (ports, said, _, _) = test_ports_with_time();
-        let vm = StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), Editor::new(0).with_frame(frame()), None, std::rc::Rc::new(NoAreas));
+        let vm = StreetVm::new(
+            ports,
+            cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+            Editor::new(0).with_frame(frame()),
+            None,
+            std::rc::Rc::new(NoAreas),
+        );
         assert!(vm.split_zone(None));
         assert_eq!(said.take(), ["Step 1. Every metre of the street is used."]);
         let v = vm.view_now();
@@ -2364,11 +2381,11 @@ mod tests {
 #[cfg(test)]
 mod home_tests {
     use super::*;
-    use crate::shared::i18n::Locale;
-    use crate::shared::ports::{Storage, test_ports};
-    use crate::shared::scenarios::{Action, ScenarioFailure};
-    use crate::shared::scoped::ScopedStorage;
     use crate::street::vm::areas::NoAreas;
+    use cityloom_util_design_model::scenario_terms::{Action, ScenarioFailure};
+    use cityloom_util_ports_model::ports::{Storage, test_ports};
+    use cityloom_util_ports_model::scoped::ScopedStorage;
+    use cityloom_util_text_model::i18n::Locale;
 
     /// A home in memory: it holds the streets given to it to keep, and nothing else.
     #[derive(Default)]
@@ -2403,10 +2420,10 @@ mod home_tests {
             self.kept.borrow_mut().push(street);
             Ok(())
         }
-        fn claims(&self, _: Option<u32>) -> Option<crate::shared::claims::Choice> {
+        fn claims(&self, _: Option<u32>) -> Option<cityloom_util_design_model::claims::Choice> {
             None
         }
-        fn keep_claims(&self, _: Option<u32>, _: Option<crate::shared::claims::Choice>) -> bool {
+        fn keep_claims(&self, _: Option<u32>, _: Option<cityloom_util_design_model::claims::Choice>) -> bool {
             false
         }
         fn source_ways(&self) -> Vec<SourceWay> {
@@ -2426,7 +2443,13 @@ mod home_tests {
                 ports.storage = storage;
             }
             let home = Rc::new(FakeHome::default());
-            let vm = StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), Editor::new(0), Some(home.clone()), std::rc::Rc::new(NoAreas));
+            let vm = StreetVm::new(
+                ports,
+                cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+                Editor::new(0),
+                Some(home.clone()),
+                std::rc::Rc::new(NoAreas),
+            );
             let uid = vm.view_now().segments[0].uid;
             assert_eq!(vm.apply(|e| e.nudge_width(uid, 100)), !read_only);
             vm.flush();
@@ -2439,12 +2462,12 @@ mod home_tests {
 #[cfg(test)]
 mod curb_tests {
     use super::*;
-    use crate::shared::catalogue::Side;
-    use crate::shared::i18n::Locale;
-    use crate::shared::ports::{RecordingAnnouncer, test_ports_with_time};
     use crate::street::model::StreetExt;
     use crate::street::model::{Street, Use, ZoneEnd, ZoneFrame};
     use crate::street::vm::areas::NoAreas;
+    use cityloom_util_ports_model::ports::{RecordingAnnouncer, test_ports_with_time};
+    use cityloom_util_text_model::catalogue::Side;
+    use cityloom_util_text_model::i18n::Locale;
 
     const LENGTH: i32 = 60_000;
 
@@ -2458,7 +2481,7 @@ mod curb_tests {
         let street = Street::sample(0, Side::Right);
         let (ports, said, _, _) = test_ports_with_time();
         let editor = Editor::from_street(&street, &street, 0).with_frame(Some(ZoneFrame { length_mm: LENGTH, from_end: ZoneEnd::First }));
-        Rig { vm: StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), editor, None, std::rc::Rc::new(NoAreas)), said }
+        Rig { vm: StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), editor, None, std::rc::Rc::new(NoAreas)), said }
     }
 
     fn side(r: &Rig, s: Side) -> Vec<(Option<usize>, i32, i32)> {
@@ -2486,7 +2509,7 @@ mod curb_tests {
         let (ports, _, _, _) = test_ports_with_time();
         let vm = StreetVm::new(
             ports,
-            crate::shared::testing::i18n_for(Locale::En),
+            cityloom_util_text_model::word_testing::i18n_for(Locale::En),
             Editor::from_street(&street, &street, 0).with_frame(None),
             None,
             std::rc::Rc::new(NoAreas),
@@ -2691,12 +2714,12 @@ mod curb_tests {
 #[cfg(test)]
 mod stop_tests {
     use super::*;
-    use crate::shared::catalogue::{REGIONS, StreetClass, kind_index};
-    use crate::shared::i18n::Locale;
-    use crate::shared::ports::{RecordingAnnouncer, test_ports_with_time};
     use crate::street::model::StreetExt;
     use crate::street::model::{Piece, Street, Use, ZoneEnd, ZoneFrame};
     use crate::street::vm::areas::NoAreas;
+    use cityloom_util_ports_model::ports::{RecordingAnnouncer, test_ports_with_time};
+    use cityloom_util_text_model::catalogue::{REGIONS, StreetClass, kind_index};
+    use cityloom_util_text_model::i18n::Locale;
 
     const LENGTH: i32 = 60_000;
 
@@ -2721,7 +2744,7 @@ mod stop_tests {
         let region = REGIONS.iter().position(|r| r.drive_side == Side::Right).unwrap();
         let (ports, said, _, _) = test_ports_with_time();
         let editor = Editor::from_street(street, street, region).with_frame(frame_mm.map(|length_mm| ZoneFrame { length_mm, from_end: ZoneEnd::First }));
-        Rig { vm: StreetVm::new(ports, crate::shared::testing::i18n_for(locale), editor, None, std::rc::Rc::new(NoAreas)), said }
+        Rig { vm: StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(locale), editor, None, std::rc::Rc::new(NoAreas)), said }
     }
 
     fn rig(pieces: &[(&str, i32, Option<usize>)]) -> Rig {
@@ -3092,7 +3115,7 @@ mod stop_tests {
     fn the_stops_refusals_use_the_stops_words_in_both_languages() {
         use crate::street::model::Subject;
         let words = |locale: Locale, subject: Subject| {
-            let i18n = crate::shared::testing::i18n_for(locale);
+            let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
             [CurbRefusal::NoAnchor, CurbRefusal::Elsewhere, CurbRefusal::Overlap, CurbRefusal::TooLong, CurbRefusal::TimeWindows, CurbRefusal::Dragging]
                 .map(|r| say_now(&i18n, Units::Metres, &r.said_for(subject)).replace('\u{a0}', " "))
         };
@@ -3150,13 +3173,13 @@ mod stop_tests {
 #[cfg(test)]
 mod calming_tests {
     use super::*;
-    use crate::shared::catalogue::Side;
-    use crate::shared::i18n::Locale;
-    use crate::shared::ports::{RecordingAnnouncer, test_ports_with_time};
     use crate::street::model::CalmingKindExt;
     use crate::street::model::StreetExt;
     use crate::street::model::{Street, ZoneEnd, ZoneFrame};
     use crate::street::vm::areas::NoAreas;
+    use cityloom_util_ports_model::ports::{RecordingAnnouncer, test_ports_with_time};
+    use cityloom_util_text_model::catalogue::Side;
+    use cityloom_util_text_model::i18n::Locale;
 
     const LENGTH: i32 = 60_000;
 
@@ -3169,7 +3192,7 @@ mod calming_tests {
         let street = Street::sample(0, Side::Right);
         let (ports, said, _, _) = test_ports_with_time();
         let editor = Editor::from_street(&street, &street, 0).with_frame(Some(ZoneFrame { length_mm: LENGTH, from_end: ZoneEnd::First }));
-        Rig { vm: StreetVm::new(ports, crate::shared::testing::i18n_for(locale), editor, None, std::rc::Rc::new(NoAreas)), said }
+        Rig { vm: StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(locale), editor, None, std::rc::Rc::new(NoAreas)), said }
     }
 
     fn rig() -> Rig {
@@ -3194,7 +3217,13 @@ mod calming_tests {
         assert_eq!(cells(&rig()), [(None, 0, LENGTH)]);
         let street = Street::sample(0, Side::Right);
         let (ports, _, _, _) = test_ports_with_time();
-        let vm = StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), Editor::from_street(&street, &street, 0), None, std::rc::Rc::new(NoAreas));
+        let vm = StreetVm::new(
+            ports,
+            cityloom_util_text_model::word_testing::i18n_for(Locale::En),
+            Editor::from_street(&street, &street, 0),
+            None,
+            std::rc::Rc::new(NoAreas),
+        );
         assert!(vm.view_now().calming_strip.cells.is_empty());
     }
 
@@ -3418,12 +3447,12 @@ mod calming_tests {
 #[cfg(test)]
 mod green_tests {
     use super::*;
-    use crate::shared::catalogue::{REGIONS, StreetClass, kind_index};
-    use crate::shared::i18n::Locale;
-    use crate::shared::ports::{RecordingAnnouncer, test_ports_with_time};
     use crate::street::model::StreetExt;
     use crate::street::model::{GreenForm, GreenKind, Piece, Street, TreeSize, ZoneEnd, ZoneFrame};
     use crate::street::vm::areas::NoAreas;
+    use cityloom_util_ports_model::ports::{RecordingAnnouncer, test_ports_with_time};
+    use cityloom_util_text_model::catalogue::{REGIONS, StreetClass, kind_index};
+    use cityloom_util_text_model::i18n::Locale;
 
     const LENGTH: i32 = 60_000;
 
@@ -3442,7 +3471,7 @@ mod green_tests {
         let region = REGIONS.iter().position(|r| r.drive_side == Side::Right).unwrap();
         let (ports, said, _, _) = test_ports_with_time();
         let editor = Editor::from_street(&street, &street, region).with_frame(length_mm.map(|length_mm| ZoneFrame { length_mm, from_end: ZoneEnd::First }));
-        Rig { vm: StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), editor, None, std::rc::Rc::new(NoAreas)), said }
+        Rig { vm: StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), editor, None, std::rc::Rc::new(NoAreas)), said }
     }
 
     fn rig() -> Rig {
@@ -3651,8 +3680,8 @@ mod green_tests {
     #[test]
     fn hosts_at_lists_only_off_roadway_pieces() {
         let r = rig();
-        let said = |h: &[(usize, crate::shared::said::Said)]| -> Vec<(usize, String)> {
-            h.iter().map(|(i, s)| (*i, say_now(&crate::shared::testing::i18n_for(Locale::En), Units::Metres, s))).collect()
+        let said = |h: &[(usize, cityloom_util_text_model::said::Said)]| -> Vec<(usize, String)> {
+            h.iter().map(|(i, s)| (*i, say_now(&cityloom_util_text_model::word_testing::i18n_for(Locale::En), Units::Metres, s))).collect()
         };
         assert_eq!(said(&r.vm.hosts_at(10_000)), [(0, "Sidewalk, 3.0 m".to_string()), (3, "Sidewalk, 3.0 m".to_string())]);
         assert!(r.vm.hosts_at(LENGTH + 1).is_empty(), "past the end there is no section");
@@ -3815,20 +3844,20 @@ mod green_tests {
 mod level_tests {
     //! The details panel shows one level at a time, the one the person reached last, under a path to it.
     use super::*;
-    use crate::shared::catalogue::kind_index;
-    use crate::shared::i18n::Locale;
-    use crate::shared::ports::test_ports_with_time;
     use crate::street::model::StreetExt;
     use crate::street::model::{CalmingKind, GreenForm, GreenKind, StopKind, Street, Use, ZoneEnd, ZoneFrame};
     use crate::street::vm::areas::NoAreas;
     use crate::street::vm::level::Level;
+    use cityloom_util_ports_model::ports::test_ports_with_time;
+    use cityloom_util_text_model::catalogue::kind_index;
+    use cityloom_util_text_model::i18n::Locale;
 
     /// The sample street (parking on both sides), 60 m long and anchored, so its strips can hold things.
     fn vm_in(locale: Locale) -> Rc<StreetVm> {
         let street = Street::sample(0, Side::Right);
         let (ports, _, _, _) = test_ports_with_time();
         let editor = Editor::from_street(&street, &street, 0).with_frame(Some(ZoneFrame { length_mm: 60_000, from_end: ZoneEnd::First }));
-        StreetVm::new(ports, crate::shared::testing::i18n_for(locale), editor, None, std::rc::Rc::new(NoAreas))
+        StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(locale), editor, None, std::rc::Rc::new(NoAreas))
     }
 
     fn vm() -> Rc<StreetVm> {
@@ -3951,7 +3980,7 @@ mod level_tests {
                 let street = Street::sample(sample, Side::Right);
                 let (ports, _, _, _) = test_ports_with_time();
                 let editor = Editor::from_street(&street, &street, 0).with_frame(Some(ZoneFrame { length_mm: 60_000, from_end: ZoneEnd::First }));
-                let vm = StreetVm::new(ports, crate::shared::testing::i18n_for(Locale::En), editor, None, std::rc::Rc::new(NoAreas));
+                let vm = StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), editor, None, std::rc::Rc::new(NoAreas));
                 vm.select_stop(side, 0);
                 vm.select_curb(side, 0);
                 vm.select_calming(0);
@@ -3976,7 +4005,7 @@ mod level_tests {
     fn undo_that_brings_a_strip_back_does_not_show_its_stretch() {
         let vm = vm();
         vm.select_curb(Side::Right, 0);
-        let parking = vm.view_now().segments.iter().rev().find(|s| crate::shared::catalogue::KINDS[s.kind].id == "parking").unwrap().uid;
+        let parking = vm.view_now().segments.iter().rev().find(|s| cityloom_util_text_model::catalogue::KINDS[s.kind].id == "parking").unwrap().uid;
         vm.select(Some(parking));
         assert!(vm.apply(|e| e.remove(parking)));
         assert!(vm.undo());
@@ -3998,12 +4027,12 @@ mod add_menu_tests {
     //! The Add a piece menu: the topic it opens on, which items are greyed and why, the search, and what choosing an
     //! item adds.
     use super::*;
-    use crate::shared::catalogue::{KINDS, REGIONS, StreetClass, kind_index};
-    use crate::shared::i18n::Locale;
-    use crate::shared::ports::{RecordingAnnouncer, test_ports_with_time};
     use crate::street::model::{CalmingKindExt, GreenKind, Piece, Street, StreetExt, ZoneEnd, ZoneFrame};
     use crate::street::vm::add_menu::{Entry, Item, Topic, insert_index};
     use crate::street::vm::areas::NoAreas;
+    use cityloom_util_ports_model::ports::{RecordingAnnouncer, test_ports_with_time};
+    use cityloom_util_text_model::catalogue::{KINDS, REGIONS, StreetClass, kind_index};
+    use cityloom_util_text_model::i18n::Locale;
 
     struct Rig {
         vm: Rc<StreetVm>,
@@ -4014,7 +4043,7 @@ mod add_menu_tests {
         let region = REGIONS.iter().position(|r| r.drive_side == Side::Right).unwrap();
         let (ports, said, _, _) = test_ports_with_time();
         let editor = Editor::from_street(street, street, region).with_frame(Some(ZoneFrame { length_mm: 60_000, from_end: ZoneEnd::First }));
-        Rig { vm: StreetVm::new(ports, crate::shared::testing::i18n_for(locale), editor, None, std::rc::Rc::new(NoAreas)), said }
+        Rig { vm: StreetVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(locale), editor, None, std::rc::Rc::new(NoAreas)), said }
     }
 
     /// The sample street (parking on both sides), 60 m long and anchored, so its strips can hold things.

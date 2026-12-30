@@ -9,14 +9,14 @@ use leptos::prelude::*;
 use leptos::wasm_bindgen::JsCast;
 use leptos::web_sys::HtmlElement;
 
-use crate::shared::catalogue::Side;
-use crate::shared::i18n::Args;
 use crate::street::model::{SNAP_MM, StripCell, snap};
 use crate::street::vm::keys::{ZoneAction, on_strip};
 use crate::street::vm::plan::is_boundary_drag;
 use crate::street::vm::row::{CurbRow, Row, StopRow, cell_id, strip_id};
 use crate::street::vm::text::cell_text;
 use crate::street::vm::watch::SheetWatch;
+use cityloom_util_text_model::catalogue::Side;
+use cityloom_util_text_model::i18n::Args;
 
 /// No cell is narrower than this share of its row, so a short thing on a long street is still a target.
 const MIN_SHARE: f64 = 0.06;
@@ -122,7 +122,7 @@ fn strip_cell<R: Row>(w: SheetWatch, side: Side, i: usize, on_down: impl Fn(lept
             .iter()
             .find(|s| s.side == side)
             .and_then(|s| s.cells.get(i))
-            .map(|c| crate::shared::said::say(&i18n, units, c.label()))
+            .map(|c| cityloom_util_text_model::said::say(&i18n, units, c.label()))
             .unwrap_or_default()
     };
     let id = cell_id::<R>(side, i);
@@ -317,8 +317,8 @@ pub fn CurbStrips(vm: Rc<crate::street::vm::StreetVm>) -> impl IntoView {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::said::Said;
     use crate::street::model::CurbCell;
+    use cityloom_util_text_model::said::Said;
 
     fn cell(instance: Option<usize>, from_mm: i32, to_mm: i32) -> CurbCell {
         CurbCell { instance, from_mm, to_mm, use_: None, label: Said::new("curb-gap"), ok: true }

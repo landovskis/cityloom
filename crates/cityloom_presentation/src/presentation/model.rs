@@ -7,10 +7,10 @@ use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::shared::i18n::Locale;
-use crate::shared::photo_plan::MAX_PHOTO_BYTES;
-use crate::shared::ports::Photo;
-use crate::shared::said::Said;
+use cityloom_util_ports_model::photo_plan::MAX_PHOTO_BYTES;
+use cityloom_util_ports_model::ports::Photo;
+use cityloom_util_text_model::i18n::Locale;
+use cityloom_util_text_model::said::Said;
 
 /// The longest a presentation's title, its presenter or a step's title may be, in characters.
 pub const MAX_TITLE_CHARS: usize = 80;
@@ -93,7 +93,7 @@ impl Refused {
 mod language {
     use serde::{Deserialize, Deserializer, Serializer};
 
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
 
     pub fn serialize<S: Serializer>(locale: &Locale, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(match locale {

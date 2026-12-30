@@ -1,4 +1,4 @@
-# Why a place's roads could not be had (place/loader.rs, shared/tiles.rs).
+# Why a place's roads could not be had (place/loader.rs, crates/util/cityloom_util_place_model/src/tiles.rs).
 # `e` is the underlying error, as the browser or a library words it (not translated). `area` is the place's name.
 place-fetch-failed = The roads of { $area } could not be fetched ({ $e })
 place-no-streets = OpenStreetMap has no streets around { $area }
@@ -17,7 +17,7 @@ place-area-unavailable = The streets cannot be fetched right now. Try again late
 place-area-offline = CityLoom could not be reached. Check your connection and try again.
 # While they are got (place/view.rs).
 place-roads-loading = Loading the streets…
-# The name of a metropolitan area of the catalogue (shared/area.rs), as the list of projects shows it.
+# The name of a metropolitan area of the catalogue (crates/util/cityloom_util_place_model/src/area.rs), as the list of projects shows it.
 place-metro-montreal = Montréal
 place-metro-toronto = Toronto
 place-metro-vancouver = Vancouver

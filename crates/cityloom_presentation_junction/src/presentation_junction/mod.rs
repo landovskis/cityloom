@@ -6,8 +6,8 @@ use crate::city::model::City;
 use crate::junction::figure;
 use crate::junction::model::claims::claims as offers;
 use crate::presentation::step::{At, FIGURE_H, FIGURE_W, Figures, Picture, StepKind};
-use crate::shared::claims::{Choice, Claim};
-use crate::shared::units::Units;
+use cityloom_util_design_model::claims::{Choice, Claim};
+use cityloom_util_text_model::units::Units;
 
 /// It says nothing of its own: a junction's figures are said by the junction's words.
 pub struct PresentationJunctionPlugin;

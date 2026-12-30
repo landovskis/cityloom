@@ -9,13 +9,13 @@ use leptos::ev::{KeyboardEvent, PointerEvent};
 use leptos::prelude::*;
 
 use super::{TARGET_PX, hit, plan_layout, plan_mm, plan_svg};
-use crate::shared::i18n::Args;
-use crate::shared::said::say;
 use crate::street::vm::StreetVm;
 use crate::street::vm::keys::on_plan;
 use crate::street::vm::plan::{PlanGesture, PlanPress};
 use crate::street::vm::text::{picked_said, plan_label, stretch_label};
 use crate::street::vm::watch::SheetWatch;
+use cityloom_util_text_model::i18n::Args;
+use cityloom_util_text_model::said::say;
 
 /// The keys the point answers to beyond a slider's own (`keys::on_plan`), as `aria-keyshortcuts` names them.
 const SHORTCUTS: &str = "Shift+ArrowLeft Shift+ArrowRight Shift+PageUp Shift+PageDown Shift+Home Shift+End Enter Escape Alt+ArrowLeft Alt+ArrowRight Shift+Alt+ArrowLeft Shift+Alt+ArrowRight";

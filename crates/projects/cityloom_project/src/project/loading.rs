@@ -5,9 +5,9 @@ use std::rc::Rc;
 
 use crate::city::store::CityStore;
 use crate::place::loader::{Loader, Next, Problem};
+use cityloom_util_ports_model::ports::Ports;
 #[cfg(target_arch = "wasm32")]
-use crate::shared::i18n::I18n;
-use crate::shared::ports::Ports;
+use cityloom_util_text_model::i18n::I18n;
 
 /// Gets the roads of the area of the page whose ports these are (`Loader::load`), and keeps why they could not be had
 /// (`place::set_why_no_roads`). A project whose data is gone is noted (`project::getting`), so that the home page,
@@ -65,15 +65,15 @@ mod tests {
     use crate::project::model::Project;
     use crate::project::store::ProjectStore;
     use crate::project::tests::page::{DATE, Home, home, home_over};
-    use crate::shared::i18n::Locale;
-    use crate::shared::ports::{AreaFailure, AreaStreets, Storage, test_ports_full};
-    use crate::shared::said::say_now;
-    use crate::shared::units::Units;
+    use cityloom_util_ports_model::ports::{AreaFailure, AreaStreets, Storage, test_ports_full};
+    use cityloom_util_text_model::i18n::Locale;
+    use cityloom_util_text_model::said::say_now;
+    use cityloom_util_text_model::units::Units;
 
     /// A project that came from another device (never made here), whose map page is opened: what that page's load
     /// gives.
     fn map_page_of(h: &Home, id: &str, answer: Result<AreaStreets, AreaFailure>) -> Result<(), Problem> {
-        let ports = crate::shared::scoped::in_project(h.t.ports.clone(), id);
+        let ports = cityloom_util_ports_model::scoped::in_project(h.t.ports.clone(), id);
         let result = Rc::new(RefCell::new(None));
         let told = result.clone();
         load_for_page(ports, move |r| *told.borrow_mut() = Some(r));
@@ -88,7 +88,7 @@ mod tests {
             id: "p9".into(),
             name: "Elsewhere".into(),
             area: rimouski_area().to_query(),
-            created_at: crate::sync::model::stamp(0),
+            created_at: cityloom_util_text_model::time::stamp(0),
             placeholder: false,
         };
         assert!(ProjectStore::new(t.ports.storage.clone()).put_raw(pulled));
@@ -132,7 +132,7 @@ mod tests {
             (Locale::En, "The streets of Rimouski as they were when this project was made are no longer available."),
             (Locale::FrCa, "Les rues de Rimouski telles qu’elles étaient à la création de ce projet ne sont plus disponibles."),
         ] {
-            let words = say_now(&crate::shared::testing::i18n_for(locale), Units::Metres, &problem.said);
+            let words = say_now(&cityloom_util_text_model::word_testing::i18n_for(locale), Units::Metres, &problem.said);
             assert_eq!(words.replace(['\u{2068}', '\u{2069}'], ""), said);
         }
         assert_eq!(crate::place::why_no_roads(), Some(problem.said), "the map says the same");

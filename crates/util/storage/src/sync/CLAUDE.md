@@ -26,7 +26,7 @@ A stale street or junction record (`city::edits::is_stale`) is not listed or rea
 - A pulled record of a project the list lacks adds a placeholder (`ProjectStore::ensure`: name `PLACEHOLDER_NAME`, default area, `created_at` now, `placeholder: true`) so its places are reachable. A placeholder is never sent (`ids` skips it, `read` gives none), so it cannot replace the project's name elsewhere; the project's record replaces it, a rename makes it the person's. Removing a record of an unlisted project writes nothing.
 - A copy of a shared design (`project::copies`, #221) is no project of the person's: `ProjectStore::list` does not hold it, so `projects`, `ids` and `read` never name it or its records, and nothing marks it.
 - `ProjectStore::delete` marks deleted the project record and every record of the project (its documents' and those the sync document knows), in one `mark_all`.
-- `mark` refuses a key whose wire key the server would refuse (a 190-character key under a 14-character project id), or one whose wire key would name another project (`p-abc:w1` in `first`, `shared::project_id::round_trips`): the edit stays on the device.
+- `mark` refuses a key whose wire key the server would refuse (a 190-character key under a 14-character project id), or one whose wire key would name another project (`p-abc:w1` in `first`, `cityloom_util_ports_model::project_id::round_trips`): the edit stays on the device.
 - Numbered rules are renamed per project, the old id going as `<project>:r<n>`.
 - Removing a pulled `project` record removes that project's places, the device's waiting edits there too (the project was deleted elsewhere).
 
@@ -65,7 +65,7 @@ A stale street or junction record (`city::edits::is_stale`) is not listed or rea
 
 ## Marking
 
-- `CityStore::write_street`/`write_junction`/`choose`, `RestrictionStore::{add, update, remove, restore}` and `ProjectStore::{create, rename, delete}` call `sync::model::mark` (depends only on `shared`) with `Storage::now_ms`, signed in or not, only when the stored JSON changed (the keeper also writes on a selection); a place moved off is marked deleted.
+- `CityStore::write_street`/`write_junction`/`choose`, `RestrictionStore::{add, update, remove, restore}` and `ProjectStore::{create, rename, delete}` call `sync::model::mark` (depends only on the utility crates) with `Storage::now_ms`, signed in or not, only when the stored JSON changed (the keeper also writes on a selection); a place moved off is marked deleted.
 - The sync's own writes (`RestrictionStore::{put_raw, remove_raw, rename_numbered}`, `edits::Draft::{put_raw, remove_raw}`, `ProjectStore::{put_raw, ensure, remove_raw}`) never mark.
 - Latest `edited_at` wins per place; a pulled record replaces the local one unless the local waits with a later time.
 

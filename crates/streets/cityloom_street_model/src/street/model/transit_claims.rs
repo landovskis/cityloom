@@ -3,11 +3,12 @@
 
 use cityloom_streetsmodel::street::window_mask;
 
-use crate::shared::catalogue::kind_index;
-use crate::shared::claims::{self, Claim, ClaimKey, ClaimKind, judged, listed, source_line};
-use crate::shared::place_facts::{Period, PlaceRoute, PlaceStop, StreetPlaceFacts};
 use crate::street::model::stop::stop_stands;
-use crate::street::model::{Arg, SLOT_MIN, Said, Segment, Stop, StopKind, Street, ZoneEnd};
+use crate::street::model::{SLOT_MIN, Segment, Stop, StopKind, Street, ZoneEnd};
+use cityloom_util_design_model::claims::{self, Claim, ClaimKey, ClaimKind, judged, listed, source_line};
+use cityloom_util_design_model::place_facts::{Period, PlaceRoute, PlaceStop, StreetPlaceFacts};
+use cityloom_util_text_model::catalogue::kind_index;
+use cityloom_util_text_model::said::{Arg, Said};
 
 /// The quarter hours of each day of the week, Monday first, as bits.
 type Week = [u128; 7];
@@ -412,11 +413,11 @@ fn times_said(mask: u128) -> Option<Said> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::{KINDS, Side};
-    use crate::shared::place_facts::{FeedDate, PlaceStop};
-    use crate::shared::testing::{en, fr};
     use crate::street::model::claims::claims;
     use crate::street::model::{Editor, Speed, Stop, StopKind, StreetExt, Variant, ZoneEnd, zoned};
+    use cityloom_util_design_model::place_facts::{FeedDate, PlaceStop};
+    use cityloom_util_text_model::catalogue::{KINDS, Side};
+    use cityloom_util_text_model::word_testing::{en, fr};
 
     const PEAK: usize = 0;
     const MIDDAY: usize = 1;

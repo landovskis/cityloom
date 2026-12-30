@@ -7,11 +7,11 @@ use std::fmt::Write;
 
 use crate::city::model::{CityView, EdgeView, NodeView};
 use crate::map::vm::{Design, junction_label, street_label};
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::iso::format::esc;
-use crate::shared::said::say;
-use crate::shared::symbols::HATCH;
-use crate::shared::units::Units;
+use cityloom_util_draw_model::iso::format::esc;
+use cityloom_util_draw_model::symbols::HATCH;
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::say;
+use cityloom_util_text_model::units::Units;
 
 /// Pieces beside the roadway, not part of it.
 const OFF_ROAD: [&str; 10] = ["sidewalk", "planting", "bikerack", "bikeshare", "pole", "busshelter", "busstation", "bench", "terrace", "streetlamp"];
@@ -266,7 +266,7 @@ mod tests {
 
     /// The drawing in English; the French one is drawn in `map::view::tests` (`the_hero_speaks_french_with_no_english_left`).
     fn en() -> std::rc::Rc<I18n> {
-        crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En)
+        cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En)
     }
 
     /// The stroke widths, in metres, of the lines of one class.

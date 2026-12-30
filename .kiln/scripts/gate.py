@@ -157,7 +157,7 @@ GUARDED = TEST_FILES + (
     # The guards.
     "crates/editor/cityloom_editor/src/*_guard.rs",
     "crates/editor/cityloom_editor/src/guard_sources.rs",
-    "crates/cityloom_shared/src/shared/contrast.rs",
+    "crates/util/cityloom_util_draw_model/src/contrast.rs",
 )
 # The guarded files the red commit may add to, and only add to (Kiln's import rules judge what it adds).
 RED_ADDITIONS = (

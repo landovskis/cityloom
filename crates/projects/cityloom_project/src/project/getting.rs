@@ -16,11 +16,11 @@ pub use crate::place::loader::Next;
 use crate::place::loader::{self, Loader, Problem};
 use crate::project::model::{Project, Refused};
 use crate::project::store::{self, ProjectStore};
-use crate::shared::area::Area;
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::ports::{Ports, Storage};
-use crate::shared::said::{Said, say, say_now};
-use crate::shared::units::Units;
+use cityloom_util_place_model::area::Area;
+use cityloom_util_ports_model::ports::{Ports, Storage};
+use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::{Said, say, say_now};
+use cityloom_util_text_model::units::Units;
 
 /// The ids of the projects whose streets this device still waits for, a JSON array, in the root storage. Never synced.
 pub const GETTING_KEY: &str = "cityloom-getting";
@@ -238,9 +238,9 @@ pub(super) mod tests {
     use crate::project::PROJECTS_KEY;
     use crate::project::tests::page::{DATE, Home, home, home_over};
     use crate::project::vm::Focus;
-    use crate::shared::i18n::Locale;
-    use crate::shared::ports::{AreaFailure, AreaStreets, MemoryStorage, TestPorts, test_ports_full};
-    use crate::shared::tiles::testing::tile;
+    use cityloom_util_place_model::tiles::testing::tile;
+    use cityloom_util_ports_model::ports::{AreaFailure, AreaStreets, MemoryStorage, TestPorts, test_ports_full};
+    use cityloom_util_text_model::i18n::Locale;
 
     pub(in crate::project) const NEWER: &str = "2026-10-01";
     pub(in crate::project) const GONE: &str = "The map data was updated before this project's streets were fetched.";
@@ -587,7 +587,7 @@ pub(super) mod tests {
         assert_eq!(h.t.storage.recall(PROJECTS_KEY).as_deref(), Some(kept));
         assert_eq!(h.t.storage.recall(GETTING_KEY), None);
 
-        let ports = crate::shared::scoped::in_project(h.t.ports.clone(), "p2");
+        let ports = cityloom_util_ports_model::scoped::in_project(h.t.ports.clone(), "p2");
         assert_eq!(CityStore::current_area(&*ports.storage, crate::project::context::area_of(&*ports.storage)).key(), "45.4586,-73.5719");
         crate::project::loading::load_for_page(ports, |_| ());
         assert_eq!(h.fetcher.asked(), [("data/metro/index.json".to_string(), None)]);

@@ -1,6 +1,6 @@
 //! The words of a row of the page.
 use crate::account::vm::IdentityRow;
-use crate::shared::i18n::{Args, I18n};
+use cityloom_util_text_model::i18n::{Args, I18n};
 
 pub fn identity_text(i18n: &I18n, row: &IdentityRow) -> String {
     match &row.label {

@@ -2,7 +2,7 @@
 //! batching, and the view-model that runs a sync when a page opens, after a write, when the tab shows again, when the
 //! network comes back and when the page is left.
 
-use crate::shared::i18n::Resources;
+use cityloom_util_text_model::i18n::Resources;
 
 pub use cityloom_storage_model::sync::{hub, local, model, source};
 #[cfg(any(test, feature = "testing"))]

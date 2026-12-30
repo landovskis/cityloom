@@ -9,7 +9,6 @@ use leptos::prelude::*;
 use leptos::wasm_bindgen::JsCast;
 use leptos::web_sys::HtmlElement;
 
-use crate::shared::i18n::Args;
 use crate::street::model::StripCell;
 use crate::street::view::curb_strip::{DragSpan, basis_by_length, drag_span, dragged_from_mm};
 use crate::street::vm::keys::{ZoneAction, on_strip};
@@ -17,6 +16,7 @@ use crate::street::vm::plan::is_boundary_drag;
 use crate::street::vm::row::CalmingRow;
 use crate::street::vm::text::calming_text;
 use crate::street::vm::watch::SheetWatch;
+use cityloom_util_text_model::i18n::Args;
 
 /// A press on an element, held until it ends.
 #[derive(Clone, Copy)]
@@ -30,7 +30,7 @@ fn cell(w: SheetWatch, i: usize, on_down: impl Fn(leptos::ev::PointerEvent, usiz
     let state = move || w.view().calming_strip.cells.get(i).map(|c| (c.element.is_some(), c.ok));
     let name = move || {
         let (i18n, units) = (w.i18n(), w.units());
-        w.view().calming_strip.cells.get(i).map(|c| crate::shared::said::say(&i18n, units, c.label())).unwrap_or_default()
+        w.view().calming_strip.cells.get(i).map(|c| cityloom_util_text_model::said::say(&i18n, units, c.label())).unwrap_or_default()
     };
     view! {
         <div

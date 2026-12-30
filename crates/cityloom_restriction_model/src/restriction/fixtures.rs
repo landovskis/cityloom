@@ -10,8 +10,8 @@ use cityloom_streetsmodel::{
 use crate::city::projection::{self, Projection};
 use crate::city::store::CityStore;
 use crate::restriction::model::{LonLat, midpoint};
-use crate::shared::area::Area;
-use crate::shared::ports::Storage;
+use cityloom_util_place_model::area::Area;
+use cityloom_util_ports_model::ports::Storage;
 
 /// One street of two driving lanes that bends: east for 80 m, then north-east to 100 m east and 50 m north.
 pub fn bent_network() -> Network {

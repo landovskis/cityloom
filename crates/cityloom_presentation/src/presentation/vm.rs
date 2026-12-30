@@ -15,14 +15,14 @@ use crate::presentation::model::{MAX_ALT_CHARS, MAX_PHOTOS_PER_STEP, Presentatio
 use crate::presentation::photos::photo_id;
 use crate::presentation::store::{PresentationStore, RECORD};
 use crate::presentation::text::{gone_name, language_code, unread_name};
-use crate::shared::i18n::{Args, I18n, Locale};
-use crate::shared::ports::{Photo, PhotoError, Ports};
-use crate::shared::project_id::photo_key;
-use crate::shared::project_id::{FIRST, wire_key};
-use crate::shared::said::{self, Said};
-use crate::shared::units::Units;
 use crate::sync::hub;
 use crate::sync::model::{Change, Id, Kind, Loaded, Origin, SyncDoc, load, mark, removal_waits};
+use cityloom_util_ports_model::ports::{Photo, PhotoError, Ports};
+use cityloom_util_ports_model::project_id::photo_key;
+use cityloom_util_ports_model::project_id::{FIRST, wire_key};
+use cityloom_util_text_model::i18n::{Args, I18n, Locale};
+use cityloom_util_text_model::said::{self, Said};
+use cityloom_util_text_model::units::Units;
 
 /// A picture chosen for a step, which waits for its description.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -13,12 +13,12 @@ use crate::project::model::Document as Travelling;
 use crate::project::model::Project;
 use crate::project::store::{self, ProjectStore};
 use crate::restriction::store::RestrictionStore;
-use crate::shared::area::Area;
-use crate::shared::ports::PhotoStore;
-use crate::shared::project_id::{FIRST, split_key, valid};
-use crate::shared::scoped::ScopedStorage;
 use crate::sync::model::{Id, Kind};
 use crate::sync::source::{Holds, ProjectSet, Shared};
+use cityloom_util_place_model::area::Area;
+use cityloom_util_ports_model::ports::PhotoStore;
+use cityloom_util_ports_model::project_id::{FIRST, split_key, valid};
+use cityloom_util_ports_model::scoped::ScopedStorage;
 
 pub struct ProjectRecords(pub Travelling);
 

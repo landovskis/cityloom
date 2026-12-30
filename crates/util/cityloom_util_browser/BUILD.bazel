@@ -1,0 +1,33 @@
+load("//bazel:crate.bzl", "cityloom_library", "cityloom_library_variant", "cityloom_unit_test")
+
+_CRATES = ["js-sys", "leptos", "serde_json", "wasm-bindgen", "wasm-bindgen-futures", "web-sys"]
+
+cityloom_library(
+    crate_name = "cityloom_util_browser",
+    crates = _CRATES,
+    deps = ["//crates/util/cityloom_util_ports_model:lib"],
+)
+
+cityloom_library_variant(
+    name = "testing",
+    crate_features = ["testing"],
+    crate_name = "cityloom_util_browser",
+    hub = "crates",
+    crates = _CRATES,
+    deps = ["//crates/util/cityloom_util_ports_model:testing"],
+)
+
+filegroup(
+    name = "sources",
+    srcs = glob(["src/**"]),
+    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
+)
+
+cityloom_unit_test(
+    name = "unit",
+    compile_data = ["//:web_pages"],
+    lib = ":lib",
+    replaced = {
+        "//crates/util/cityloom_util_ports_model:lib": "//crates/util/cityloom_util_ports_model:testing",
+    },
+)

@@ -8,9 +8,7 @@ slug: /architecture
 
 Cette page est la vue d’ensemble de l’assemblage du code de CityLoom. La section Architecture de la barre latérale
 contiendra d’autres pages à côté d’elle. Un chemin qui commence par le dossier d’une tranche (`street/…`) est dans la
-caisse de cette tranche, `crates/cityloom_<tranche>/src/<tranche>/`; `sync/…` est dans `crates/util/storage/src/sync/`; `shared/…` est dans
-`crates/cityloom_shared/src/shared/`; `lib.rs`, les gardes et `across/` sont dans `crates/editor/cityloom_editor/src/`, sauf
-`shared/contrast.rs`, qui est dans `cityloom_shared_model`. Quand une tranche a une caisse de modèle (voir
+caisse de cette tranche, `crates/cityloom_<tranche>/src/<tranche>/`; `sync/…` est dans `crates/util/storage/src/sync/`; les modules utilitaires sont dans `crates/util/`; `lib.rs`, les gardes et `across/` sont dans `crates/editor/cityloom_editor/src/`. Quand une tranche a une caisse de modèle (voir
 [Caisses de modèle](#caisses-de-modèle)), ses dossiers `model/`, `draw/` et `i18n/` sont dans
 `crates/cityloom_<tranche>_model/src/<tranche>/`.
 
@@ -21,39 +19,39 @@ Les [diagrammes C4](c4.md) dessinent l’ensemble du système : son contexte, s
 Le code est organisé par fonctionnalité, une caisse par tranche, et non par couche (voir [Caisses](#caisses)). Le nouveau
 code va dans la tranche qui possède la fonctionnalité.
 
-| Tranche                  | Contenu                                                                                                                                                                                                                                                                                                                                                                                |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `account/`               | La page Compte : connexions associées, lieu de conservation du travail, suppression du compte.                                                                                                                                                                                                                                                                                         |
-| `archive/`               | L’archive de conception : exportation et importation des modifications, des règles de zone et de la présentation d’un projet, photos comprises, dans un seul fichier.                                                                                                                                                                                                                  |
-| `city/`                  | La ville : sa disposition, son stockage, sa projection sur la Terre, le document des modifications et l’importation d’un réseau.                                                                                                                                                                                                                                                       |
-| `junction/`              | L’éditeur de jonction, avec sa géométrie, son dessin en 2,5D, ses arrêts et ses feux, et sa moitié de la page de comparaison.                                                                                                                                                                                                                                                          |
-| `map/`                   | La carte de la ville dessinée par MapLibre, le panneau Règles de zone, les vérifications du réseau, les données du rapport de revue de conception et la ville de la page À propos.                                                                                                                                                                                                     |
-| `place/`                 | L’origine d’une ville : les lieux où un projet peut être créé et leur recherche, l’index des tuiles, ainsi que l’obtention et le découpage des routes du lieu sur lequel s’ouvre un projet, des tuiles ou du serveur.                                                                                                                                                                  |
-| `presentation/`          | Le mode présentation : la présentation du projet (ses mots, ses lieux et ses photos), son stockage et son panneau sur la carte.                                                                                                                                                                                                                                                        |
-| `presentation_street/`   | Un module d’extension de la présentation : ce que montre l’étape d’une rue.                                                                                                                                                                                                                                                                                                            |
-| `presentation_junction/` | Un module d’extension de la présentation : ce que montre l’étape d’une jonction.                                                                                                                                                                                                                                                                                                       |
-| `presentation_screen/`   | Un module d’extension de la présentation : le plein écran de `present.html` et son usage hors ligne.                                                                                                                                                                                                                                                                                   |
-| `reporting/`             | Le module d’extension des rapports : le rapport d’examen de l’aménagement d’une carte.                                                                                                                                                                                                                                                                                                 |
-| `project/`               | Les projets : la liste de la page d’accueil, le projet dans lequel une page est ouverte (`context.rs`), les copies des aménagements partagés (`copies.rs`), le déplacement du travail d’avant les projets (`migrate.rs`) et l’obtention des routes d’une page avant qu’elle ouvre la ville (`loading.rs`).                                                                             |
-| `restriction/`           | Les règles déclarées sur une zone de la carte.                                                                                                                                                                                                                                                                                                                                         |
-| `share/`                 | Le partage d’un projet par un lien : le format de partage, la page de partage (créer les liens d’un projet, en ouvrir un) et ses appels au serveur.                                                                                                                                                                                                                                    |
-| `shared/`                | Le noyau : catalogue, unités, ports, la zone d’une ville et les régions métropolitaines (`area.rs`), traductions, `Said`, le cadre de la page de comparaison (`compare.rs`, `compare_view.rs`), les scénarios d’un lieu (`scenarios.rs`), le stockage d’un projet (`scoped.rs`) et les commandes désactivées d’une page en lecture seule (`locked.rs`). Il ne dépend d’aucune tranche. |
-| `across/`                | Des tests seulement : ceux d’une tranche basse qui ont besoin d’une tranche plus haute ou de ce que `lib.rs` assemble.                                                                                                                                                                                                                                                                 |
-| `shell/`                 | Ce que partagent toutes les pages : le menu des réglages, les panneaux des détails et des notes, le changement de langue, le menu Se connecter (`session.rs`), le menu Partager de l’en-tête (`share.rs`) et la transformation de la copie d’un aménagement partagé en projet de la personne.                                                                                          |
-| `standards/`             | Les profils de normes : des seuils locaux que les vérifications des pages de rue, de jonction et de carte, et le rapport, lisent à la place des seuils de base.                                                                                                                                                                                                                        |
-| `standard_qc_mtq/`       | Un module d’extension de norme : la norme de conception du Québec (MTQ).                                                                                                                                                                                                                                                                                                               |
-| `standard_qc_mtl/`       | Un module d’extension de norme : la norme de conception de Montréal.                                                                                                                                                                                                                                                                                                                   |
-| `street/`                | L’éditeur de rue, et sa moitié de la page de comparaison.                                                                                                                                                                                                                                                                                                                              |
-| `sync/`                  | Conserve le travail d’une personne connectée sur le serveur, quand elle l’a choisi, et le fusionne entre ses appareils.                                                                                                                                                                                                                                                                |
-| `timeline/`              | Les jalons d’un projet et leur page, `timeline.html`.                                                                                                                                                                                                                                                                                                                                  |
-| `transit/`               | Les autobus de la zone d’un projet : les données calculées pour chaque rue et jonction (lignes, fréquences, temps de parcours, arrêts), rattachées aux routes de la zone. Ainsi que le module d’extension du transport collectif : la déclaration de sa page de carte, `transit.html`, et ses textes.                                                                                  |
-| `cycling/`               | Le module d’extension du vélo : la déclaration de sa page de carte, `cycling.html`, et ses textes.                                                                                                                                                                                                                                                                                     |
+| Tranche                  | Contenu                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `account/`               | La page Compte : connexions associées, lieu de conservation du travail, suppression du compte.                                                                                                                                                                                                                                                                                                                  |
+| `archive/`               | L’archive de conception : exportation et importation des modifications, des règles de zone et de la présentation d’un projet, photos comprises, dans un seul fichier.                                                                                                                                                                                                                                           |
+| `city/`                  | La ville : sa disposition, son stockage, sa projection sur la Terre, le document des modifications et l’importation d’un réseau.                                                                                                                                                                                                                                                                                |
+| `junction/`              | L’éditeur de jonction, avec sa géométrie, son dessin en 2,5D, ses arrêts et ses feux, et sa moitié de la page de comparaison.                                                                                                                                                                                                                                                                                   |
+| `map/`                   | La carte de la ville dessinée par MapLibre, le panneau Règles de zone, les vérifications du réseau, les données du rapport de revue de conception et la ville de la page À propos.                                                                                                                                                                                                                              |
+| `place/`                 | L’origine d’une ville : les lieux où un projet peut être créé et leur recherche, l’index des tuiles, ainsi que l’obtention et le découpage des routes du lieu sur lequel s’ouvre un projet, des tuiles ou du serveur.                                                                                                                                                                                           |
+| `presentation/`          | Le mode présentation : la présentation du projet (ses mots, ses lieux et ses photos), son stockage et son panneau sur la carte.                                                                                                                                                                                                                                                                                 |
+| `presentation_street/`   | Un module d’extension de la présentation : ce que montre l’étape d’une rue.                                                                                                                                                                                                                                                                                                                                     |
+| `presentation_junction/` | Un module d’extension de la présentation : ce que montre l’étape d’une jonction.                                                                                                                                                                                                                                                                                                                                |
+| `presentation_screen/`   | Un module d’extension de la présentation : le plein écran de `present.html` et son usage hors ligne.                                                                                                                                                                                                                                                                                                            |
+| `reporting/`             | Le module d’extension des rapports : le rapport d’examen de l’aménagement d’une carte.                                                                                                                                                                                                                                                                                                                          |
+| `project/`               | Les projets : la liste de la page d’accueil, le projet dans lequel une page est ouverte (`context.rs`), les copies des aménagements partagés (`copies.rs`), le déplacement du travail d’avant les projets (`migrate.rs`) et l’obtention des routes d’une page avant qu’elle ouvre la ville (`loading.rs`).                                                                                                      |
+| `restriction/`           | Les règles déclarées sur une zone de la carte.                                                                                                                                                                                                                                                                                                                                                                  |
+| `share/`                 | Le partage d’un projet par un lien : le format de partage, la page de partage (créer les liens d’un projet, en ouvrir un) et ses appels au serveur.                                                                                                                                                                                                                                                             |
+| `crates/util/`           | Les utilitaires pour le catalogue, les unités, les ports, la zone d’une ville et les régions métropolitaines (`area.rs`), traductions, `Said`, le cadre de la page de comparaison (`compare.rs`, `compare_view.rs`), les scénarios d’un lieu (`scenarios.rs`), le stockage d’un projet (`scoped.rs`) et les commandes désactivées d’une page en lecture seule (`locked.rs`). Ils ne dépendent d’aucune tranche. |
+| `across/`                | Des tests seulement : ceux d’une tranche basse qui ont besoin d’une tranche plus haute ou de ce que `lib.rs` assemble.                                                                                                                                                                                                                                                                                          |
+| `shell/`                 | Ce que partagent toutes les pages : le menu des réglages, les panneaux des détails et des notes, le changement de langue, le menu Se connecter (`session.rs`), le menu Partager de l’en-tête (`share.rs`) et la transformation de la copie d’un aménagement partagé en projet de la personne.                                                                                                                   |
+| `standards/`             | Les profils de normes : des seuils locaux que les vérifications des pages de rue, de jonction et de carte, et le rapport, lisent à la place des seuils de base.                                                                                                                                                                                                                                                 |
+| `standard_qc_mtq/`       | Un module d’extension de norme : la norme de conception du Québec (MTQ).                                                                                                                                                                                                                                                                                                                                        |
+| `standard_qc_mtl/`       | Un module d’extension de norme : la norme de conception de Montréal.                                                                                                                                                                                                                                                                                                                                            |
+| `street/`                | L’éditeur de rue, et sa moitié de la page de comparaison.                                                                                                                                                                                                                                                                                                                                                       |
+| `sync/`                  | Conserve le travail d’une personne connectée sur le serveur, quand elle l’a choisi, et le fusionne entre ses appareils.                                                                                                                                                                                                                                                                                         |
+| `timeline/`              | Les jalons d’un projet et leur page, `timeline.html`.                                                                                                                                                                                                                                                                                                                                                           |
+| `transit/`               | Les autobus de la zone d’un projet : les données calculées pour chaque rue et jonction (lignes, fréquences, temps de parcours, arrêts), rattachées aux routes de la zone. Ainsi que le module d’extension du transport collectif : la déclaration de sa page de carte, `transit.html`, et ses textes.                                                                                                           |
+| `cycling/`               | Le module d’extension du vélo : la déclaration de sa page de carte, `cycling.html`, et ses textes.                                                                                                                                                                                                                                                                                                              |
 
 Une tranche peut utiliser le `model` d’une autre tranche, les modules ouverts à toute tranche (`city::store`,
 `city::projection`, `city::edits`, `restriction::store` et
-`sync::hub`) et `shared`. Gardez privés les modèles de vue, les vues et les textes. Exposez les interfaces
+`sync::hub`) et les caisses utilitaires. Gardez privés les modèles de vue, les vues et les textes. Exposez les interfaces
 dont les autres tranches ont besoin.
-`shared` n’utilise aucune tranche. `lib.rs` est la racine de composition : il peut utiliser toute tranche, et une page
+Les caisses utilitaires n’utilisent aucune tranche. `lib.rs` est la racine de composition : il peut utiliser toute tranche, et une page
 faite de plusieurs tranches y est assemblée (voir [Pages et points d’entrée](#pages-et-points-dentrée)).
 
 Pour ajouter une dépendance, inscrivez la tranche qui fournit la bibliothèque sous celle qui l’utilise
@@ -62,7 +60,7 @@ qui l’utilise. La tranche qui fournit la bibliothèque doit précéder l’aut
 règles des modules d’extension. Si une tranche a besoin d’une fonction d’une tranche plus haute, définissez
 un port dans la tranche inférieure et fournissez son implémentation à la racine de composition.
 
-Par exemple, `sync::model` n’utilise aucune autre tranche, seulement `shared` et le
+Par exemple, `sync::model` n’utilise aucune autre tranche, seulement les caisses utilitaires et le
 `hub` de sa propre tranche; les magasins et les éditeurs l’utilisent (`Id`, `Kind`, `Change`, `Origin`, `Report`,
 `mark`). La synchronisation elle-même n’utilise aucune
 tranche : elle lit et écrit chaque sorte d’enregistrement par un port (`sync::source`), que la tranche qui garde ces
@@ -72,7 +70,7 @@ enregistrements implémente dans son `records.rs`; `lib.rs` réunit les sources.
 ## Caisses
 
 Chaque tranche est une caisse, `cityloom_<tranche>`, dont le code est dans `crates/cityloom_<tranche>/src/<tranche>/`.
-`cityloom_shared`, le noyau, est sous toutes les autres. `cityloom_editor`, la racine de composition, est au-dessus de
+Les caisses utilitaires de `crates/util/` sont accessibles à chaque tranche. `cityloom_editor`, la racine de composition, est au-dessus de
 toutes : elle seule construit le module WebAssembly de l’éditeur, et elle contient `lib.rs`, les gardes, les tests de
 `across/` et la version du produit. `EDITOR_CRATES`, dans `bazel/slices.bzl`, nomme ces caisses.
 
@@ -97,7 +95,7 @@ test. Seuls les tests et les autres bibliothèques `testing` peuvent en dépendr
 ce qui est livré. [Tester la caisse d’une tranche](../testing/index.md#tester-la-caisse-dune-tranche) dit où se trouvent ces tests.
 
 Les dépendances entre les caisses des tranches, nommées ici sans `cityloom_` (une flèche se lit « dépend de »). Celle qui
-découle d’autres dépendances n’est pas tracée, et chacune peut aussi dépendre de `shared` :
+découle d’autres dépendances n’est pas tracée, et chacune peut aussi dépendre des caisses utilitaires :
 
 ```mermaid
 flowchart LR
@@ -131,10 +129,10 @@ flowchart LR
 Le serveur construit le rapport de revue de conception : ce que le rapport lit se compile donc sans navigateur. Une
 tranche dont il a besoin est divisée en deux : `cityloom_<tranche>_model` contient son modèle, ses textes et ses
 fonctions de dessin pures, et `cityloom_<tranche>` son modèle de vue et ses vues, qui réexporte les modules de la caisse
-de modèle sous les mêmes chemins. `cityloom_shared`, `standards`, `street`, `junction`, `city`, `restriction`,
+de modèle sous les mêmes chemins. `standards`, `street`, `junction`, `city`, `restriction`,
 `map` et `reporting` en ont une. Une caisse de modèle ne nomme ni Leptos, ni `web_sys`, ni aucune autre crate du
 navigateur (`bazel/slices.bzl` refuse la dépendance) et ne dépend de la caisse de vues d’aucune tranche. Son dossier
-`draw/` contient les fonctions de dessin : elles utilisent le modèle et `shared`, et le modèle ne les utilise pas.
+`draw/` contient les fonctions de dessin : elles utilisent le modèle et les caisses utilitaires, et le modèle ne les utilise pas.
 `cityloom_reporting_model` construit un rapport à partir des documents qu’un navigateur garde
 (`reporting/from_documents.rs`); un test le tient égal au rapport que donne la carte.
 
@@ -256,7 +254,7 @@ déplace le travail d’avant les projets dans le premier projet : la page d’
 
 Une page d’un projet s’ouvre dans celui-ci (`project::context::open_page`) : le projet que son adresse nomme avec
 `?project=<id>`, sinon celui ouvert en dernier. S’il n’y en a aucun, la page va à `index.html?missing=1`. Les liens
-vers les pages d’un projet portent `project=<id>` (`shared::project_id::link`).
+vers les pages d’un projet portent `project=<id>` (`cityloom_util_ports_model::project_id::link`).
 
 Un projet s’ouvre en lecture seule quand son adresse contient `&view=1`, ou quand c’est la copie d’un aménagement
 partagé (`project::context::read_only`). Le stockage de la page refuse alors toute écriture de l’aménagement
@@ -267,7 +265,7 @@ La page de comparaison, `compare.html?street=<edge>` ou `compare.html?junction=<
 panneau des scénarios d’une rue ou d’une jonction. Elle montre côte à côte deux conceptions du lieu (la référence ou un
 scénario), avec ce qui diffère dans la seconde. Elle est en lecture seule : `mount_compare` ne fait que consulter le
 projet (`project::context::peek`) et n’écrit rien. La tranche de la rue ou de la jonction dessine sa moitié
-(`mount_compare_street`, `mount_compare_junction`) dans le cadre de `shared/compare_view.rs`.
+(`mount_compare_street`, `mount_compare_junction`) dans le cadre de `crates/util/cityloom_util_design/src/compare_view.rs`.
 
 La page de partage, `share.html?project=<id>`, crée les liens de partage d’un projet : la tranche `share/` compose un
 instantané du projet et l’envoie à `/api/share` sur le serveur. Un lien, `share.html#<token>`, ouvre un aménagement
@@ -278,7 +276,7 @@ indique ce qui est conservé, pour qui et pendant combien de temps.
 
 ## Ports
 
-Un modèle de vue n’atteint le navigateur que par des ports. Ce sont les champs de `Ports`, dans `shared/ports.rs` :
+Un modèle de vue n’atteint le navigateur que par des ports. Ce sont les champs de `Ports`, dans `crates/util/cityloom_util_ports_model/src/ports.rs` :
 
 - `Navigator` : ouvre une autre page du site.
 - `PdfWriter` : écrit la revue de conception en PDF.
@@ -294,8 +292,8 @@ Un modèle de vue n’atteint le navigateur que par des ports. Ce sont les champ
 - `ArchiveFiles` : une archive de conception remise sous forme de fichier, et un fichier choisi.
 - `ShareApi` : les aménagements partagés du serveur (`/api/share`).
 
-`shared/ports.rs` contient aussi leurs doublures, et `test_ports()` et `test_ports_with_time()` en donnent un ensemble :
-c’est ainsi que les modèles de vue sont testés en natif, sans navigateur. `shared/platform.rs` en est le côté
+`crates/util/cityloom_util_ports_model/src/ports.rs` contient aussi leurs doublures, et `test_ports()` et `test_ports_with_time()` en donnent un ensemble :
+c’est ainsi que les modèles de vue sont testés en natif, sans navigateur. `crates/util/cityloom_util_browser/src/platform.rs` en est le côté
 navigateur : `browser_ports()` et `browser_ports_in(project)`, dont le stockage est celui du projet.
 
 ## Traduction
@@ -336,7 +334,7 @@ flowchart LR
   subgraph browser [Dans le navigateur]
     editor[cityloom_editor]
     slices["les 17 caisses des tranches"]
-    shared[cityloom_shared]
+    shared[crates/util]
     plugin[cityloom_plugin]
     registry[cityloom_registry]
     pageplugin[cityloom_page_plugin]

@@ -7,8 +7,9 @@ use super::joint::{SHOWN_MM, from_host};
 use super::zones::stretch_between;
 use std::rc::Rc;
 
-use super::{CalmingKindExt, Change, Editor, GreenKindExt, Said, SegView, ShownCalming, ShownGreen, ShownInstance, ShownStop, StopKindExt, UseExt, title_of};
-use crate::shared::catalogue::{KINDS, Side, is_roadway};
+use super::{CalmingKindExt, Change, Editor, GreenKindExt, SegView, ShownCalming, ShownGreen, ShownInstance, ShownStop, StopKindExt, UseExt, title_of};
+use cityloom_util_text_model::catalogue::{KINDS, Side, is_roadway};
+use cityloom_util_text_model::said::Said;
 
 /// A street along its whole length.
 #[derive(Clone)]

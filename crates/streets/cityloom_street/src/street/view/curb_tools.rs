@@ -8,14 +8,14 @@ use leptos::prelude::*;
 use leptos::wasm_bindgen::JsCast;
 use leptos::web_sys::{HtmlInputElement, HtmlSelectElement};
 
-use crate::shared::catalogue::Side;
-use crate::shared::i18n::Args;
-use crate::shared::units::parse_length_mm;
 use crate::street::model::Use;
 use crate::street::model::UseExt;
 use crate::street::view::focus_later;
 use crate::street::vm::StreetVm;
 use crate::street::vm::watch::SheetWatch;
+use cityloom_util_text_model::catalogue::Side;
+use cityloom_util_text_model::i18n::Args;
+use cityloom_util_text_model::units::parse_length_mm;
 
 /// The use the select shows as a value, and reads back.
 fn use_value(u: Use) -> String {

@@ -8,8 +8,8 @@ use serde::Serialize;
 use super::CalmingKind as Kind;
 use super::Editor;
 use super::curb_shown::Stretch;
-use crate::shared::catalogue::Side;
 use crate::standards::model::{Field, figure_mm};
+use cityloom_util_text_model::catalogue::Side;
 
 /// One raised element as the 2.5D shows it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -80,9 +80,9 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::Side;
     use crate::street::model::StreetExt;
     use crate::street::model::{Street, ZoneEnd, ZoneFrame};
+    use cityloom_util_text_model::catalogue::Side;
 
     const LEN: i32 = 60_000;
 

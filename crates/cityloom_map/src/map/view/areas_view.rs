@@ -14,8 +14,8 @@ use crate::map::model::report_input::AreaStreet;
 use crate::map::vm::MapVm;
 use crate::restriction::draw::Draw;
 use crate::restriction::model::{DEFAULT_SPEED, Rule, SPEEDS};
-use crate::shared::bind::Bound;
-use crate::shared::locked::locked;
+use cityloom_util_view::bind::Bound;
+use cityloom_util_view::locked::locked;
 
 type Vm = Bound<MapVm>;
 
@@ -76,7 +76,7 @@ pub fn Areas(vm: Rc<MapVm>) -> impl IntoView {
         use leptos::wasm_bindgen::JsCast;
         use leptos::web_sys::{Element, KeyboardEvent};
 
-        use crate::shared::shortcut::{Shortcut, shortcut};
+        use cityloom_util_view::shortcut::{Shortcut, shortcut};
         // Ctrl or Cmd with Z brings back the area deleted last, outside a field (which has its own undo).
         let handle = window_event_listener(leptos::ev::keydown, move |e: KeyboardEvent| {
             let in_a_field =
@@ -274,7 +274,7 @@ fn rule_picker(vm: Vm, id: Option<String>) -> impl IntoView {
         }>{options}</select>
         {move || {
             let rule = current.get();
-            vm.with(|v| crate::shared::sources_view::source_note(rule.source_rule(), &v.areas().rule_choice(rule.id()), v.i18n(), v.units()))
+            vm.with(|v| cityloom_util_design::sources_view::source_note(rule.source_rule(), &v.areas().rule_choice(rule.id()), v.i18n(), v.units()))
         }}
         {move || is_limit.get().then(|| view! {
             <label for="area-speed">{word(vm, "restriction-speed-label")}</label>

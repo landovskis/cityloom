@@ -10,7 +10,6 @@ mod vm;
 mod tests;
 
 pub use on_place::PlaceOnCity;
-pub use store::TRANSIT_KEY;
 pub use vm::TransitVm;
 
 use cityloom_map_plugin::{MapPlugin, MapTools};

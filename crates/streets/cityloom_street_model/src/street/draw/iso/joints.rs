@@ -13,8 +13,8 @@
 //! them and shrinks toward the vanishing point, are drawn as far as that gap lasts (`along_reach`). A running bond's
 //! ticks (the short joints between the units of a course) are drawn only for the courses that are not thinned.
 
-use crate::shared::diagram::{JointRun, Pt};
-use crate::shared::iso::ground::Joints;
+use cityloom_util_draw_model::diagram::{JointRun, Pt};
+use cityloom_util_draw_model::iso::ground::Joints;
 
 use super::projection::{EYE_BACK_MM, Projection, STRETCH_MM};
 
@@ -140,9 +140,9 @@ impl Top<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::diagram::render::joints_d;
-    use crate::shared::iso::ground::joints;
     use crate::street::draw::iso::projection::{Reach, band_edges};
+    use cityloom_util_draw_model::diagram::render::joints_d;
+    use cityloom_util_draw_model::iso::ground::joints;
 
     /// The path data of a top's joints, as the renderer writes it.
     fn path(p: &Projection, j: &Joints, x0: f64, x1: f64, h: f64) -> String {
@@ -176,7 +176,7 @@ mod tests {
 
     #[test]
     fn the_renderer_writes_a_tops_joints_as_the_street_does() {
-        use crate::shared::diagram::{Diagram, Layer, LayerKind, render::render};
+        use cityloom_util_draw_model::diagram::{Diagram, Layer, LayerKind, render::render};
         let (p, h) = sidewalk();
         for m in ["concrete", "brick", "permeable", "trees"] {
             let j = joints(m).unwrap();
@@ -184,7 +184,10 @@ mod tests {
             let joint_runs = runs.clone();
             let d = Diagram {
                 defs: String::new(),
-                ground: Layer { kind: LayerKind::Ground, shapes: vec![crate::shared::diagram::Shape::Joints { runs, class: format!("joints j-{m}") }] },
+                ground: Layer {
+                    kind: LayerKind::Ground,
+                    shapes: vec![cityloom_util_draw_model::diagram::Shape::Joints { runs, class: format!("joints j-{m}") }],
+                },
                 sections: vec![],
                 outline: Layer { kind: LayerKind::Outline, shapes: vec![] },
                 hits: Layer { kind: LayerKind::Hit, shapes: vec![] },

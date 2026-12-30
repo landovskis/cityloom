@@ -3,7 +3,6 @@
 
 use cityloom_city::city;
 use cityloom_presentation::presentation;
-use cityloom_shared::shared;
 use cityloom_street::street;
 
 pub mod presentation_street;

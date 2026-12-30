@@ -5,7 +5,6 @@
 use cityloom_city::city;
 use cityloom_place::place;
 use cityloom_restriction::restriction;
-use cityloom_shared::shared;
 use cityloom_shell::shell;
 use cityloom_standards::standards;
 use cityloom_storage::sync;

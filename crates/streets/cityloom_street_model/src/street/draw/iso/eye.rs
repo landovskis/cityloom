@@ -7,12 +7,12 @@
 //! person, the picture reaches further to that side (as a shift lens's does), which keeps every line across the street
 //! level.
 
-use crate::shared::catalogue::Side;
-use crate::shared::diagram::render::render;
-use crate::shared::diagram::{Diagram, Layer, LayerKind, Pt, Shape};
-use crate::shared::i18n::I18n;
-use crate::shared::iso::person::{EYE_MM, FOCAL_PX, HEIGHT, HORIZON, VANISH, WIDTH};
 use crate::street::model::{EyePoint, SEEN_MM, ShownGreen, ShownInstance, ShownStop, Walk, WalkRun};
+use cityloom_util_draw_model::diagram::render::render;
+use cityloom_util_draw_model::diagram::{Diagram, Layer, LayerKind, Pt, Shape};
+use cityloom_util_draw_model::iso::person::{EYE_MM, FOCAL_PX, HEIGHT, HORIZON, VANISH, WIDTH};
+use cityloom_util_text_model::catalogue::Side;
+use cityloom_util_text_model::i18n::I18n;
 
 use super::projection::{EYE_BACK_MM, Eye, Projection, Reach};
 use super::{IsoSvg, Run, Standing, defs, has_ramps, section, taper};
@@ -73,7 +73,7 @@ fn around(p: &Projection) -> Vec<Shape> {
 }
 
 /// The part `reach` of one run of the street, with what stands in it.
-fn part(p: &Projection, i18n: &I18n, run: &WalkRun, reach: Reach) -> crate::shared::diagram::Section {
+fn part(p: &Projection, i18n: &I18n, run: &WalkRun, reach: Reach) -> cityloom_util_draw_model::diagram::Section {
     let base = Projection { run: Some(Reach { near: run.along.0, far: run.along.1 }), ..*p };
     let uses: Vec<ShownInstance> = run.curb.iter().filter_map(|u| cut(u.along, reach).map(|along| ShownInstance { along, ..*u })).collect();
     let stops: Vec<ShownStop> = run.stops.iter().filter_map(|s| cut(s.along, reach).map(|along| ShownStop { along, ..s.clone() })).collect();
@@ -85,10 +85,10 @@ fn part(p: &Projection, i18n: &I18n, run: &WalkRun, reach: Reach) -> crate::shar
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::kind_index;
     use crate::street::draw::iso::iso_svg;
     use crate::street::draw::iso::testing::{count, en};
     use crate::street::model::{CalmingKind, Editor, Green, GreenKind, StopKind, Street, StreetExt, TreeSize, TreeSizeExt, Use, ZoneEnd, ZoneFrame};
+    use cityloom_util_text_model::catalogue::kind_index;
 
     const LEN: i32 = 180_000;
 
@@ -233,7 +233,8 @@ mod tests {
         let d = diagram(&w, &en(), &p);
         assert_eq!(d.sections.len(), w.runs.len());
         // The nearest point of each section's first top, down the picture: each lower than the one before it.
-        let near: Vec<f64> = d.sections.iter().map(|s| ys(&crate::shared::diagram::render::layer_markup(&s.layers[0], &p), "iso-top")[0][0]).collect();
+        let near: Vec<f64> =
+            d.sections.iter().map(|s| ys(&cityloom_util_draw_model::diagram::render::layer_markup(&s.layers[0], &p), "iso-top")[0][0]).collect();
         assert!(near.windows(2).all(|w| w[0] < w[1]), "{near:?}");
     }
 
@@ -294,12 +295,12 @@ mod tests {
         // The curb beside the bus's lane, so that the stop stands on the sidewalk the tree is on.
         let pieces = [("sidewalk", 3_000, None), ("travel", 3_300, Some(1)), ("travel", 3_300, Some(0)), ("sidewalk", 3_000, None)]
             .map(|(id, width_mm, direction)| Piece { kind: kind_index(id).unwrap(), width_mm, direction, variants: Vec::new() });
-        let s = Street::imported(crate::shared::catalogue::StreetClass::Local, Side::Right, &pieces);
+        let s = Street::imported(cityloom_util_text_model::catalogue::StreetClass::Local, Side::Right, &pieces);
         let mut e = Editor::from_street(&s, &s, 0).with_frame(Some(ZoneFrame { length_mm: LEN, from_end: ZoneEnd::First }));
         e.add_stop(Side::Right, 60_000, 12_000, StopKind::Curb).unwrap();
         let side = |e: &Editor| EyePoint::on(&[std::rc::Rc::new(e.walk())], 30_000.0, Side::Right);
         let at = |m: &str, what: &str| m.find(what).unwrap_or_else(|| panic!("{what}"));
-        let sidewalk = e.view().segments.iter().rposition(|s| crate::shared::catalogue::KINDS[s.kind].id == "sidewalk").unwrap();
+        let sidewalk = e.view().segments.iter().rposition(|s| cityloom_util_text_model::catalogue::KINDS[s.kind].id == "sidewalk").unwrap();
         let s = &e.view().segments[sidewalk];
         let centre = s.x_mm + s.width_mm / 2;
         e.add_green(Green {
@@ -320,7 +321,7 @@ mod tests {
         use crate::street::model::Piece;
         let pieces = [("sidewalk", 3_000, None), ("travel", 3_300, Some(1)), ("travel", 3_300, Some(0)), ("bike", 1_800, Some(0)), ("sidewalk", 3_000, None)]
             .map(|(id, width_mm, direction)| Piece { kind: kind_index(id).unwrap(), width_mm, direction, variants: Vec::new() });
-        let s = Street::imported(crate::shared::catalogue::StreetClass::Local, Side::Right, &pieces);
+        let s = Street::imported(cityloom_util_text_model::catalogue::StreetClass::Local, Side::Right, &pieces);
         let mut e = Editor::from_street(&s, &s, 0).with_frame(Some(ZoneFrame { length_mm: LEN, from_end: ZoneEnd::First }));
         let posts = |e: &Editor| {
             let m = seen(&e.walk(), 30_000.0, Side::Right);

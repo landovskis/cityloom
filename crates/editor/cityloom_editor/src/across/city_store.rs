@@ -5,8 +5,8 @@ use std::rc::Rc;
 use cityloom_streetsmodel::Network;
 
 use crate::city::store::{AREA_KEY, CityStore};
-use crate::shared::area::{Area, default_area};
-use crate::shared::ports::{MemoryStorage, Storage, test_ports};
+use cityloom_util_place_model::area::{Area, default_area};
+use cityloom_util_ports_model::ports::{MemoryStorage, Storage, test_ports};
 
 /// Keeps `network` as the tiles of this build's importer make it (a checksum with its `+i<N>`), so a record
 /// written over it is fresh.
@@ -22,7 +22,7 @@ fn listed(area: &str, placeholder: bool) -> (Rc<MemoryStorage>, Rc<dyn Storage>)
     let (_, _, root) = test_ports();
     let project = Project { id: "p1".into(), name: "Here".into(), area: area.into(), created_at: "2027-01-15T08:00:00.000Z".into(), placeholder };
     assert!(root.remember(PROJECTS_KEY, &serde_json::json!({"version": 1, "projects": [project]}).to_string()));
-    let scoped: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(root.clone(), "p1"));
+    let scoped: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(root.clone(), "p1"));
     (root, scoped)
 }
 
@@ -83,7 +83,7 @@ fn a_project_whose_record_is_a_placeholder_unreadable_or_gone_opens_its_area_key
     }
     // a project that is not listed (deleted since)
     let (_, _, root) = test_ports();
-    let scoped: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(root, "gone"));
+    let scoped: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(root, "gone"));
     assert_eq!(CityStore::current_area(&*scoped, crate::project::context::area_of(&*scoped)), default_area());
 }
 

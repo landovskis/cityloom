@@ -1,12 +1,12 @@
 //! The shell's words and the markup that carries them.
 
-use crate::shared::i18n::{Args, Locale};
-use crate::shared::ports::PhotoStore;
-use crate::shared::testing::parity_problems;
 use crate::shell::ports::{Export, Forked, OpenProject, ShareItem, ShellPorts, Stale, Unforked};
 use crate::shell::view::i18n_keys;
 use crate::shell::vm::{Panels, ShellVm};
 use crate::shell::{Bare, RESOURCES};
+use cityloom_util_ports_model::ports::PhotoStore;
+use cityloom_util_text_model::i18n::{Args, Locale};
+use cityloom_util_text_model::word_testing::parity_problems;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -19,8 +19,8 @@ fn i18n_keys_reads_the_text_and_the_attributes_of_a_tag() {
 #[test]
 fn every_data_i18n_key_in_street_html_exists_in_both_languages() {
     let html = include_str!("../../../../web/street.html");
-    let i = crate::shared::testing::i18n_for(Locale::En);
-    let f = crate::shared::testing::i18n_for(Locale::FrCa);
+    let i = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
+    let f = cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa);
     let keys = i18n_keys(html);
     // The notes' words are the tray's (`street::view::notes_tray`), not the page's.
     assert!(keys.len() > 30, "the page should have been converted: {}", keys.len());
@@ -35,7 +35,7 @@ fn every_data_i18n_key_in_street_html_exists_in_both_languages() {
 #[test]
 fn the_english_text_in_street_html_is_the_english_message() {
     let html = include_str!("../../../../web/street.html");
-    let i = crate::shared::testing::i18n_for(Locale::En);
+    let i = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
     for (key, fallback) in i18n_keys(html) {
         assert_eq!(fallback, i.tr_now(&key, &Args::new()), "{key}");
     }
@@ -66,8 +66,8 @@ fn the_region_list_is_made_of_the_options_it_is_given() {
 
 #[test]
 fn the_version_label_says_the_version_it_is_given_in_both_languages() {
-    assert_eq!(crate::shell::view::version_label(&crate::shared::testing::i18n_for(Locale::En), "9.9.9"), "Version 9.9.9");
-    assert_eq!(crate::shell::view::version_label(&crate::shared::testing::i18n_for(Locale::FrCa), "9.9.9"), "Version 9.9.9");
+    assert_eq!(crate::shell::view::version_label(&cityloom_util_text_model::word_testing::i18n_for(Locale::En), "9.9.9"), "Version 9.9.9");
+    assert_eq!(crate::shell::view::version_label(&cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa), "9.9.9"), "Version 9.9.9");
 }
 
 #[test]
@@ -94,12 +94,12 @@ fn every_app_page_shows_the_version_in_its_footer() {
 
 #[test]
 fn the_share_menu_is_a_button_and_a_hidden_menu_holding_print_and_export_in_the_language_of_the_page() {
-    use crate::shared::testing::html;
     use crate::shell::share_view::ShareMenu;
+    use cityloom_util_view::testing::html;
     use leptos::prelude::*;
 
     for (locale, print, export) in [(Locale::En, "Print this sheet", "Export design"), (Locale::FrCa, "Imprimer cette fiche", "Exporter la conception")] {
-        let i18n = crate::shared::testing::i18n_for(locale);
+        let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
         let page = html(move || view! { <ShareMenu i18n=i18n item=None/> }.into_any());
         assert!(page.contains(r#"id="share-btn""#) && page.contains(r#"aria-controls="share-menu""#), "{page}");
         assert!(page.contains(r#"id="share-btn-label""#) && page.contains(r#"id="share-heading""#), "{page}");
@@ -114,12 +114,12 @@ fn the_share_menu_is_a_button_and_a_hidden_menu_holding_print_and_export_in_the_
 
 #[test]
 fn the_report_share_menu_has_the_download_item_and_no_print_item() {
-    use crate::shared::testing::html;
     use crate::shell::share_view::ShareMenu;
+    use cityloom_util_view::testing::html;
     use leptos::prelude::*;
 
     for (locale, said) in [(Locale::En, "Download report (PDF)"), (Locale::FrCa, "Télécharger le rapport (PDF)")] {
-        let i18n = crate::shared::testing::i18n_for(locale);
+        let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
         let page = html(move || view! { <ShareMenu i18n=i18n item=Some(REPORT)/> }.into_any());
         assert!(page.contains(r#"id="share-btn""#) && page.contains(r#"id="share-menu""#), "{page}");
         assert!(!page.contains(r#"id="print""#), "no Print item: {page}");
@@ -130,11 +130,11 @@ fn the_report_share_menu_has_the_download_item_and_no_print_item() {
 
 #[test]
 fn the_editors_share_menu_is_unchanged() {
-    use crate::shared::testing::html;
     use crate::shell::share_view::ShareMenu;
+    use cityloom_util_view::testing::html;
     use leptos::prelude::*;
 
-    let i18n = crate::shared::testing::i18n_for(Locale::En);
+    let i18n = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
     let page = html(move || view! { <ShareMenu i18n=i18n item=None/> }.into_any());
     assert!(page.contains(r#"id="print""#) && !page.contains(r#"id="report""#), "{page}");
     // The items are Print and Export design (#74), after the heading; the report variant swaps only Print.
@@ -168,15 +168,15 @@ fn every_app_page_has_one_slot_for_the_sign_in_menu() {
 
 #[test]
 fn the_sign_in_menu_is_drawn_for_each_state_in_each_language() {
-    use crate::shared::ports::{AccountError, AccountReply, LinkedIdentity, Me, ProviderInfo, test_ports_full};
-    use crate::shared::testing::html;
     use crate::shell::session::SessionVm;
     use crate::shell::session_view::SessionMenu;
+    use cityloom_util_ports_model::ports::{AccountError, AccountReply, LinkedIdentity, Me, ProviderInfo, test_ports_full};
+    use cityloom_util_view::testing::html;
     use leptos::prelude::*;
 
     let render = |locale: Locale, reply: Vec<AccountReply>| {
         let t = test_ports_full();
-        let vm = SessionVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale));
+        let vm = SessionVm::new(t.ports.clone(), cityloom_util_text_model::word_testing::i18n_for(locale));
         vm.start();
         for r in reply {
             t.account.answer(r);
@@ -226,16 +226,17 @@ fn the_sign_in_menu_is_drawn_for_each_state_in_each_language() {
 
 #[test]
 fn the_rail_links_each_category_by_name_and_marks_the_current_one_in_each_language() {
-    use crate::shared::testing::{count, html};
     use crate::shell::{CategoryRail, RailItem};
     use cityloom_plugin::Category;
+    use cityloom_util_text_model::word_testing::count;
+    use cityloom_util_view::testing::html;
     use leptos::prelude::*;
 
     let files = ["map.html", "transit.html", "cycling.html"];
     for (locale, label, names) in
         [(Locale::En, "Categories", ["Streets", "Transit", "Cycling"]), (Locale::FrCa, "Catégories", ["Rues", "Transport collectif", "Vélo"])]
     {
-        let i18n = crate::shared::testing::i18n_for(locale);
+        let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
         let items: Vec<RailItem> =
             [Category::Streets, Category::Transit, Category::Cycling].into_iter().zip(files).map(|(category, file)| RailItem { category, file }).collect();
         let page = html(move || view! { <CategoryRail items=items current=Category::Transit i18n=i18n/> }.into_any());
@@ -269,12 +270,12 @@ fn the_editors_open_with_a_skip_link_to_the_drawing_that_shows_on_focus() {
             "{page}: the first thing in the body"
         );
     }
-    let css = crate::shared::contrast::app_css();
+    let css = cityloom_util_draw_model::contrast::app_css();
     assert!(
         css.contains(".skip-link {\n  position: fixed;") && css.contains(".skip-link:focus {\n  transform: none;\n}"),
         "off screen, then on screen when focused"
     );
-    let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
+    let (en, fr) = (cityloom_util_text_model::word_testing::i18n_for(Locale::En), cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
     assert_eq!(en.tr_now("ui-skip-drawing", &Args::new()), "Skip to the drawing");
     assert_eq!(fr.tr_now("ui-skip-drawing", &Args::new()), "Passer au dessin");
 }
@@ -330,7 +331,7 @@ fn every_page_that_loads_the_module_has_its_start_failure_in_both_languages() {
         for (lang, locale) in [("en", Locale::En), ("fr-CA", Locale::FrCa)] {
             let part = &block[block.find(&format!(r#"<div lang="{lang}" hidden>"#)).unwrap_or_else(|| panic!("{name}.html has no {lang} block"))..];
             let part = &part[..part.find("</div>").unwrap()];
-            let i18n = crate::shared::testing::i18n_for(locale);
+            let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
             // `data-boot` is read as `data-i18n` is, but the shell does not fill it in: each block keeps its own language.
             let texts = i18n_keys(&part.replace("data-boot=", "data-i18n="));
             for (key, shown) in &texts {
@@ -397,8 +398,8 @@ fn every_page_s_bar_links_the_projects_and_about_and_never_a_map() {
         assert_eq!(nav.matches("aria-current").count(), usize::from(current.is_some()), "{name}.html: {nav}");
         assert!(!bar.contains("map.html"), "{name}.html: no way to a map from the bar");
     }
-    let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
-    let words = |i18n: &crate::shared::i18n::I18n| ["ui-nav", "ui-nav-projects", "ui-nav-about"].map(|k| i18n.tr_now(k, &Args::new()));
+    let (en, fr) = (cityloom_util_text_model::word_testing::i18n_for(Locale::En), cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
+    let words = |i18n: &cityloom_util_text_model::i18n::I18n| ["ui-nav", "ui-nav-projects", "ui-nav-about"].map(|k| i18n.tr_now(k, &Args::new()));
     assert_eq!(words(&en), ["Pages", "Projects", "About"]);
     assert_eq!(words(&fr), ["Pages", "Projets", "À propos"]);
 }
@@ -421,7 +422,7 @@ fn the_comparison_page_has_its_skip_link_slot_live_region_and_words_in_both_lang
     assert!(at("app.css") < at("editor.css") && at("editor.css") < at("compare.css"), "app, then the drawing's, then the page's own");
     assert!(html.contains(r#"src="v/{{build}}/compare.js""#));
     assert!(html.contains(r#"<svg id="defs""#), "the hatches the drawings are filled with are defined in the page");
-    let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
+    let (en, fr) = (cityloom_util_text_model::word_testing::i18n_for(Locale::En), cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa));
     for (key, shown) in i18n_keys(html) {
         let (e, f) = (en.tr_now(&key, &Args::new()), fr.tr_now(&key, &Args::new()));
         assert!(e != key && f != key, "{key} is a message in both languages");
@@ -454,10 +455,10 @@ fn tray_html(locale: Locale) -> String {
     use cityloom_ui::tray::Tray;
     use design_system_cityloom::{StatusTone, TabItem};
     use leptos::prelude::*;
-    let i18n = crate::shared::testing::i18n_for(locale);
-    crate::shared::testing::html(move || {
+    let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
+    cityloom_util_view::testing::html(move || {
         let w = StoredValue::new_local(i18n.clone());
-        let tr = move |key: &'static str| Signal::derive(move || w.with_value(|i| i.tr(key, &crate::shared::i18n::Args::new())));
+        let tr = move |key: &'static str| Signal::derive(move || w.with_value(|i| i.tr(key, &cityloom_util_text_model::i18n::Args::new())));
         let pages = vec![
             TrayPage::new(TabItem::new("t-one", tr("ui-tab-checks")).with_count("2", "2 fail", StatusTone::Warning), view! { <p>"one"</p> }),
             TrayPage::new(TabItem::new("t-two", tr("ui-tab-changes")), view! { <p>"two"</p> }),
@@ -510,17 +511,17 @@ fn the_tray_is_the_notes_with_a_handle_of_status_tabs_and_toggle_over_a_body_of_
         has_all(&tag_of(&h, slot), &["display: contents"]);
     }
     assert!(handle.contains(r#"aria-label="Notes sections""#), "{handle}");
-    let one = crate::shared::testing::button_tag(&h, "t-one");
+    let one = cityloom_util_text_model::word_testing::button_tag(&h, "t-one");
     has_all(&one, &[r#"role="tab""#, r#"class="tab-list__tab""#, r#"aria-controls="t-one-panel""#, r#"aria-selected="true""#]);
     assert!(one.contains(r#"tabindex="0""#), "the chosen tab is in the tab order: {one}");
-    let two = crate::shared::testing::button_tag(&h, "t-two");
+    let two = cityloom_util_text_model::word_testing::button_tag(&h, "t-two");
     has_all(&two, &[r#"aria-controls="t-two-panel""#, r#"aria-selected="false""#, r#"tabindex="-1""#]);
     let count = &h[h.find("<span>Checks</span>").expect(&h)..h.find("<span>Changes</span>").expect(&h)];
     assert!(count.contains("tab-list__count") && count.contains(">2</span>") && count.contains("2 fail"), "a count after the label: {count}");
     assert!(h.contains("<span>Changes</span>"), "{h}");
     assert_eq!(h.matches("tab-list__count").count(), 1, "a count only where the tab has one");
     has_all(
-        &crate::shared::testing::button_tag(&h, "notes-toggle"),
+        &cityloom_util_text_model::word_testing::button_tag(&h, "notes-toggle"),
         &[
             r#"class="tray-toggle""#,
             r#"aria-controls="notes-body""#,
@@ -680,12 +681,12 @@ pub(super) fn no_features() -> ShellPorts {
 
 fn vm_with(project: FakeProject, asked: Rc<Asked>) -> Rc<ShellVm> {
     crate::sync::hub::reset();
-    let (ports, ..) = crate::shared::ports::test_ports_with_page();
+    let (ports, ..) = cityloom_util_ports_model::ports::test_ports_with_page();
     let target = Rc::new(Bare::in_project(Some("p1".into())));
     ShellVm::new_with(
         fakes(project, asked),
         ports,
-        crate::shared::testing::i18n_for(Locale::En),
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En),
         target,
         Panels { details_word: "details-details", tabs: vec![], notes_default_open: true },
         false,
@@ -714,7 +715,7 @@ fn a_fork_offers_the_page_of_the_project_made() {
 
 #[test]
 fn each_refusal_of_a_fork_has_its_message() {
-    let en = |key| crate::shared::testing::i18n_for(Locale::En).tr_now(key, &Args::new());
+    let en = |key| cityloom_util_text_model::word_testing::i18n_for(Locale::En).tr_now(key, &Args::new());
     for (refused, key) in [(Unforked::Gone, "shell-fork-gone"), (Unforked::NotKept, "shell-fork-failed"), (Unforked::Newer, "shell-fork-newer")] {
         let vm = vm_over(FakeProject::refusing(refused));
         vm.fork();

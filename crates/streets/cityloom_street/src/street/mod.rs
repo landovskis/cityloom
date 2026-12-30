@@ -29,11 +29,11 @@ use leptos::prelude::*;
 use leptos::web_sys::HtmlElement;
 use wasm_bindgen::prelude::*;
 
-use crate::shared::locked::locked;
 use crate::shell::ShellPorts;
 use cityloom_map_plugin::{MapPlugin, MapTools};
 use cityloom_page_plugin::PagePlugin;
 use cityloom_plugin::{Category, Plugin, PluginKind, Words};
+use cityloom_util_view::locked::locked;
 
 /// The street editor, as the composition root lists it.
 pub struct StreetPlugin;
@@ -126,7 +126,7 @@ impl Sheet {
 
     /// The whole drawable state as JSON.
     pub fn view(&self) -> String {
-        crate::shared::json(&*self.0.view_now())
+        cityloom_util_view::json::serialize(&*self.0.view_now())
     }
 }
 
@@ -200,9 +200,9 @@ pub fn mount_street_page(sheet: &Sheet, edge: Option<u32>) {
 /// of `vm`, side by side and read-only. Gives the view-model, for the shell to tell it the units chosen; none where the
 /// page has no slot, and nothing is mounted. The caller (`lib.rs::mount_compare`) runs
 /// `any_spawner::Executor::init_wasm_bindgen()` first, as every `mount_*` must.
-pub fn mount_compare_street(vm: Rc<vm::compare::StreetCompareVm>) -> Option<Rc<dyn crate::shared::compare::CompareHost>> {
+pub fn mount_compare_street(vm: Rc<vm::compare::StreetCompareVm>) -> Option<Rc<dyn cityloom_util_design::compare::CompareHost>> {
     let slot = leptos::prelude::document().get_element_by_id("compare-slot")?;
-    let host: Rc<dyn crate::shared::compare::CompareHost> = vm.clone();
+    let host: Rc<dyn cityloom_util_design::compare::CompareHost> = vm.clone();
     let slot: HtmlElement = slot.unchecked_into();
     leptos::mount::mount_to(slot, move || view! { <view::compare::StreetCompare vm=vm/> }).forget();
     Some(host)

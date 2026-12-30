@@ -87,10 +87,10 @@ mod tests {
     use super::KEPT_FOR_MS;
     use crate::map::model::corridor::{self, Op, Outcome};
     use crate::map::vm::{MapVm, Stage};
-    use crate::shared::i18n::Locale;
-    use crate::shared::ports::{MemoryStorage, Ports, Storage, test_ports_with_page};
-    use crate::shared::scoped::ScopedStorage;
     use crate::street::model::Template;
+    use cityloom_util_ports_model::ports::{MemoryStorage, Ports, Storage, test_ports_with_page};
+    use cityloom_util_ports_model::scoped::ScopedStorage;
+    use cityloom_util_text_model::i18n::Locale;
 
     /// Two streets of the sample city that take the greenway.
     fn streets(vm: &MapVm) -> [u32; 2] {
@@ -102,7 +102,7 @@ mod tests {
     /// A page of the sample city at `path`, over the ports of one tab.
     fn page(ports: &Ports, path: &str) -> Rc<MapVm> {
         ports.page.replace_path(path);
-        let vm = MapVm::on_sample(ports.clone(), crate::shared::testing::i18n_for(Locale::En));
+        let vm = MapVm::on_sample(ports.clone(), cityloom_util_text_model::word_testing::i18n_for(Locale::En));
         vm.take_over();
         vm
     }

@@ -14,7 +14,7 @@ use crate::guard_sources;
 /// one is, and a test fails on a file of these slices that is in neither list, so a new file is scanned from
 /// the day it is added.
 const LEFT_OUT: &[(&str, &str)] = &[
-    ("shared/keys.rs", "storage keys more than one slice uses; it holds no wording (its keys are kebab-case, but not messages)"),
+    ("keys.rs", "storage keys more than one slice uses; it holds no wording (its keys are kebab-case, but not messages)"),
     ("city/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
     ("restriction/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
     ("map/vm/style.rs", "MapLibre style JSON (layer ids, paint property names): data for the map library, not text"),
@@ -50,7 +50,7 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("city/model/fixtures.rs", "test-only"),
     ("restriction/fixtures.rs", "test-only"),
     (
-        "shared/atlas.rs",
+        "atlas.rs",
         "the Atlas's English names and notes are source data; what a person reads goes through `name_key` / `note_key`, and a test holds the English .ftl names and notes equal to them",
     ),
 ];
@@ -150,7 +150,7 @@ const MIGRATED: &[&str] = &[
     "street/model/walk.rs",
     "street/vm/eye.rs",
     "street/view/eye.rs",
-    "shared/eye_view.rs",
+    "eye_view.rs",
     "street/view/page.rs",
     "street/view/add_menu.rs",
     "street/view/transform.rs",
@@ -169,20 +169,20 @@ const MIGRATED: &[&str] = &[
     "street/model/measures.rs",
     "street/view/inspector.rs",
     "street/model/mod.rs",
-    "shared/said.rs",
-    "shared/time.rs",
-    "shared/sources_view.rs",
-    "shared/goals.rs",
-    "shared/goal_terms.rs",
-    "shared/goals_view.rs",
-    "shared/claims.rs",
-    "shared/claims_page.rs",
-    "shared/claims_view.rs",
-    "shared/scenarios.rs",
-    "shared/scenario_terms.rs",
-    "shared/scenarios_view.rs",
-    "shared/compare.rs",
-    "shared/compare_view.rs",
+    "said.rs",
+    "time.rs",
+    "sources_view.rs",
+    "goals.rs",
+    "goal_terms.rs",
+    "goals_view.rs",
+    "claims.rs",
+    "claims_page.rs",
+    "claims_view.rs",
+    "scenarios.rs",
+    "scenario_terms.rs",
+    "scenarios_view.rs",
+    "compare.rs",
+    "compare_view.rs",
     "street/vm/mod.rs",
     "street/vm/keys.rs",
     "street/view/calming_strip.rs",
@@ -209,10 +209,10 @@ const MIGRATED: &[&str] = &[
     "street/mod.rs",
     "street/vm/home.rs",
     "street/vm/areas.rs",
-    "shared/ends.rs",
-    "shared/iso/format.rs",
-    "shared/iso/shading.rs",
-    "shared/iso/paint.rs",
+    "ends.rs",
+    "iso/format.rs",
+    "iso/shading.rs",
+    "iso/paint.rs",
     "street/draw/iso/mod.rs",
     "street/draw/iso/green.rs",
     "street/draw/iso/markings.rs",
@@ -268,10 +268,10 @@ const MIGRATED: &[&str] = &[
     "map/view/home.rs",
     "map/view/svg.rs",
     "place/mod.rs",
-    "shared/area.rs",
+    "area.rs",
     "place/gazetteer.rs",
     "place/loader.rs",
-    "shared/tiles.rs",
+    "tiles.rs",
     "place/view.rs",
     "junction/model/mod.rs",
     "junction/model/read_model.rs",
@@ -702,13 +702,19 @@ const NOT_MESSAGE_IDS: &[(&str, &str)] = &[
     ("report-slot", "the id of the element of a map page the report draws its notice into, not a message"),
     ("access-lane", "the end of the id of a standards profile field's input, not a message"),
     ("crossing-clearance", "the end of the id of a standards profile field's input, not a message"),
-    ("mtl-ilot", "the id of a document in `shared::sources`, not a message"),
-    ("mtl-voie-cyclable", "the id of a document in `shared::sources`, not a message"),
-    ("mtl-voies", "the id of a document in `shared::sources`, not a message"),
+    ("mtl-ilot", "the id of a document in `cityloom_util_design_model::sources`, not a message"),
+    ("mtl-voie-cyclable", "the id of a document in `cityloom_util_design_model::sources`, not a message"),
+    ("mtl-voies", "the id of a document in `cityloom_util_design_model::sources`, not a message"),
     ("qc-mtl", "the id of the Montréal profile that comes with CityLoom, kept as the profile in force; not a message"),
     ("qc-mtq", "the id of the Québec profile that comes with CityLoom, kept as the profile in force; not a message"),
-    ("mtq-t1-c5", "the id in shared::sources::SOURCES of Tome I, chapter 5, which the Québec profile's widths were checked against; not a message"),
-    ("mtq-t1-c15", "the id in shared::sources::SOURCES of Tome I, chapter 15, which the Québec profile's bike lane was checked against; not a message"),
+    (
+        "mtq-t1-c5",
+        "the id in cityloom_util_design_model::sources::SOURCES of Tome I, chapter 5, which the Québec profile's widths were checked against; not a message",
+    ),
+    (
+        "mtq-t1-c15",
+        "the id in cityloom_util_design_model::sources::SOURCES of Tome I, chapter 15, which the Québec profile's bike lane was checked against; not a message",
+    ),
     ("door-buffer", "the end of the id of a standards profile field's input, not a message"),
     ("patio-walk", "the end of the id of a standards profile field's input, not a message"),
     ("stop-min", "the end of the id of a standards profile field's input, not a message"),
@@ -758,8 +764,8 @@ const NOT_MESSAGE_IDS: &[(&str, &str)] = &[
     ("early-green", "the end of the id of a street's early-green transit priority radio, not a message (junction/view/inspector.rs)"),
     ("scenario-slot", "the id of the element a place's scenarios are drawn into (web/street.html, web/intersection.html)"),
     ("claims-slot", "the id of the element in the tray's Headline numbers tab a place's claims are drawn into (shell::tray::claims_page)"),
-    ("compare-a", "the id of the menu of the design on side A of the comparison page (shared/compare_view.rs)"),
-    ("compare-b", "the id of the menu of the design on side B of the comparison page (shared/compare_view.rs)"),
+    ("compare-a", "the id of the menu of the design on side A of the comparison page (compare_view.rs)"),
+    ("compare-b", "the id of the menu of the design on side B of the comparison page (compare_view.rs)"),
     ("projects-heading", "the id of the list of projects' heading, where focus goes"),
     ("project-name", "the id of the create form's name field, where focus goes"),
     ("project-rename-field", "the id of the rename form's name field, where focus goes"),
@@ -1083,7 +1089,7 @@ const NOT_MESSAGE_IDS: &[(&str, &str)] = &[
     ("plan-taper", "a CSS class of the street's plan (street/view/plan/mod.rs)"),
     ("plan-thing-mark", "a CSS class of the street's plan (street/view/plan/mod.rs)"),
     ("plan-thing", "a CSS class of the street's plan (street/view/plan/mod.rs)"),
-    ("claims-h", "the id of the claims heading, which takes the focus after an update (shared/claims_view.rs)"),
+    ("claims-h", "the id of the claims heading, which takes the focus after an update (claims_view.rs)"),
 ];
 
 /// The message-id-shaped literals in `src` as `(line, literal)`.
@@ -1101,13 +1107,13 @@ fn message_ids(src: &str) -> Vec<(usize, String)> {
 }
 
 /// The ids in `src` that are not a message in `locale`.
-fn unknown_ids(src: &str, i18n: &crate::shared::i18n::I18n, locale: crate::shared::i18n::Locale) -> Vec<(usize, String)> {
+fn unknown_ids(src: &str, i18n: &cityloom_util_text_model::i18n::I18n, locale: cityloom_util_text_model::i18n::Locale) -> Vec<(usize, String)> {
     message_ids(src).into_iter().filter(|(_, id)| !i18n.has_message(id, locale)).collect()
 }
 
 #[test]
 fn every_message_id_used_in_a_migrated_file_exists_in_both_languages() {
-    use crate::shared::i18n::Locale;
+    use cityloom_util_text_model::i18n::Locale;
     let mut found = Vec::new();
     // The scan must be seeing the keys (a scan that finds none passes for nothing).
     let migrated = migrated();
@@ -1295,15 +1301,15 @@ mod tests {
 
     #[test]
     fn it_reports_a_mistyped_key_in_a_call_a_table_and_a_const() {
-        use crate::shared::i18n::{Locale, Resources};
+        use cityloom_util_text_model::i18n::{Locale, Resources};
         const R: Resources = Resources { en: "measure-refused = No.\nbadge-fail = Fail\n", fr: "measure-refused = Non.\nbadge-fail = Echec\n" };
-        let i18n = crate::shared::i18n::I18n::new(Locale::En, &[R]);
+        let i18n = cityloom_util_text_model::i18n::I18n::new(Locale::En, &[R]);
         let src = "const KEYS: [&str; 2] = [\"badge-fail\", \"badge-fial\"];\nfn f(i: &I18n) { i.tr(\"measure-refused\", &a); i.tr(\"measure-refuse\", &a); say(w, \"measure-refsed\"); }";
         let bad: Vec<String> = unknown_ids(src, &i18n, Locale::En).into_iter().map(|(_, id)| id).collect();
         assert_eq!(bad, vec!["badge-fial", "measure-refuse", "measure-refsed"]);
         // A key missing from one language only is reported for that language.
         const ONLY_EN: Resources = Resources { en: "a-b = A\n", fr: "" };
-        let i18n = crate::shared::i18n::I18n::new(Locale::FrCa, &[ONLY_EN]);
+        let i18n = cityloom_util_text_model::i18n::I18n::new(Locale::FrCa, &[ONLY_EN]);
         assert_eq!(unknown_ids("let k = \"a-b\";", &i18n, Locale::FrCa).len(), 1);
         assert_eq!(unknown_ids("let k = \"a-b\";", &i18n, Locale::En).len(), 0);
     }

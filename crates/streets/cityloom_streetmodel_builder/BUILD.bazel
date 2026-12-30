@@ -72,7 +72,8 @@ cityloom_binary(
 _EDITOR = [
     "//crates/city/cityloom_city:testing",
     "//crates/cityloom_junction:testing",
-    "//crates/cityloom_shared:testing",
+    "//crates/util/cityloom_util_place_model:testing",
+    "//crates/util/cityloom_util_ports_model:testing",
 ]
 
 # `just importer-snapshot` and `just importer-check`; its tests are `network_parity` below.

@@ -8,11 +8,12 @@ use crate::across::sync_vm::device;
 use crate::city::store::CityStore;
 use crate::project::migrate_legacy;
 use crate::project::store::ProjectStore;
-use crate::shared::area::{Area, default_area};
-use crate::shared::ports::{MemoryStorage, Storage};
-use crate::shared::project_id::FIRST;
-use crate::sync::model::{Id, Kind, Loaded, load, mark, stamp};
+use crate::sync::model::{Id, Kind, Loaded, load, mark};
 use crate::sync::testing::{ServerSim, T0, ada};
+use cityloom_util_place_model::area::{Area, default_area};
+use cityloom_util_ports_model::ports::{MemoryStorage, Storage};
+use cityloom_util_ports_model::project_id::FIRST;
+use cityloom_util_text_model::time::stamp;
 
 const NAME: &str = "My first project";
 
@@ -198,7 +199,7 @@ fn a_real_first_project_pulled_before_the_migration_still_takes_the_legacy_work(
 }
 
 fn first_width(d: &crate::sync::testing::Device) -> i32 {
-    let scoped: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(d.ports.storage.clone(), FIRST));
+    let scoped: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(d.ports.storage.clone(), FIRST));
     CityStore::sample(scoped).open().street_editor(1, 0).unwrap().snapshot().segments[0].width_mm
 }
 
@@ -224,7 +225,7 @@ fn a_newer_edit_made_elsewhere_stands_on_both_devices_after_the_migration() {
     assert!(crate::sync::model::save(&*phone.storage, &doc));
     // the laptop edits the street later and sends it
     laptop.storage.set_now(T0 + 150_000);
-    let scoped: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(laptop.ports.storage.clone(), FIRST));
+    let scoped: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(laptop.ports.storage.clone(), FIRST));
     let store = CityStore::sample(scoped);
     let mut s = store.open().street_editor(1, 0).unwrap().snapshot();
     s.segments[0].width_mm -= 100;
@@ -280,7 +281,7 @@ fn two_devices_that_migrate_apart_end_with_one_first_project_and_no_duplicate_pl
     }
     // the later edit won on both
     let w = |d: &crate::sync::testing::Device| {
-        let scoped: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(d.ports.storage.clone(), FIRST));
+        let scoped: Rc<dyn Storage> = Rc::new(cityloom_util_ports_model::scoped::ScopedStorage::new(d.ports.storage.clone(), FIRST));
         CityStore::sample(scoped).open().street_editor(1, 0).unwrap().snapshot().segments[0].width_mm
     };
     assert_eq!(w(&laptop), w(&phone));

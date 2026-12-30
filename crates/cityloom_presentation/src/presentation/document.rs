@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::presentation::{model, store};
 use crate::project::model::TravellingDocument;
-use crate::shared::ports::{Photo, Storage};
+use cityloom_util_ports_model::ports::{Photo, Storage};
 
 /// Handed to `project`, `archive`, `share` and `account` by `cityloom_editor`'s `lib.rs`.
 pub struct PresentationDocument;

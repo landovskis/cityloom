@@ -7,8 +7,8 @@ use serde_json::Value;
 
 use crate::junction::model::geometry::{poly, strip};
 use crate::junction::model::read_model::ArmLayout;
-use crate::shared::catalogue::{KINDS, Side, kind_index};
 use crate::street::model::{EndUse, Use};
+use cityloom_util_text_model::catalogue::{KINDS, Side, kind_index};
 
 /// One curbside use on an arm, as the plan and the 2.5D draw it and the check reads it.
 #[derive(Debug, Serialize)]
@@ -37,8 +37,8 @@ pub struct CurbUseView {
 pub fn look(u: Use) -> Option<(usize, &'static str)> {
     let kind = kind_index(u.kind_id())?;
     let material = match u.material() {
-        Some(id) => crate::shared::catalogue::MATERIALS.iter().find(|m| m.id == id)?.id,
-        None => crate::shared::catalogue::MATERIALS[*KINDS[kind].materials.first()?].id,
+        Some(id) => cityloom_util_text_model::catalogue::MATERIALS.iter().find(|m| m.id == id)?.id,
+        None => cityloom_util_text_model::catalogue::MATERIALS[*KINDS[kind].materials.first()?].id,
     };
     Some((kind, material))
 }
@@ -65,7 +65,7 @@ pub fn keeps_clear(u: Use) -> bool {
 mod tests {
     use super::*;
     use crate::junction::model::{Piece, Profile, unlabelled};
-    use crate::shared::catalogue::kind_index;
+    use cityloom_util_text_model::catalogue::kind_index;
 
     const MOUTH: f64 = 4_000.0;
     const LEN: f64 = 36_000.0;
@@ -140,7 +140,7 @@ mod tests {
     fn a_use_takes_its_kinds_first_material_unless_it_has_its_own() {
         let (k, m) = look(Use::Patio).unwrap();
         assert_eq!(KINDS[k].id, "terrace");
-        assert_eq!(m, crate::shared::catalogue::MATERIALS[KINDS[k].materials[0]].id);
+        assert_eq!(m, cityloom_util_text_model::catalogue::MATERIALS[KINDS[k].materials[0]].id);
         assert_eq!(look(Use::RainGarden).unwrap().1, "rain_garden", "drawn as the street draws it");
     }
 

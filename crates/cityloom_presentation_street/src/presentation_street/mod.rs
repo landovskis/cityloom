@@ -9,19 +9,19 @@ use seen::Seen;
 
 use crate::city::model::City;
 use crate::presentation::step::{At, FIGURE_H, FIGURE_W, Figures, Picture, StepKind};
-use crate::shared::claims::{Choice, Claim};
-use crate::shared::i18n::Args;
-use crate::shared::said;
-use crate::shared::units::Units;
 use crate::street::drawing;
 use crate::street::model::claims::claims as offers;
 use crate::street::model::{Editor, View};
+use cityloom_util_design_model::claims::{Choice, Claim};
+use cityloom_util_text_model::i18n::Args;
+use cityloom_util_text_model::said;
+use cityloom_util_text_model::units::Units;
 
 /// Private in the shipped build: a test above this slice makes a `Seen` of its own.
 mod seen {
-    use crate::shared::catalogue::{KINDS, Side};
-    use crate::shared::said::{Arg, Said};
     use crate::street::model::{CalmingKind, CalmingKindExt, Editor};
+    use cityloom_util_text_model::catalogue::{KINDS, Side};
+    use cityloom_util_text_model::said::{Arg, Said};
 
     /// What a street's map draws, as far as words tell two designs apart: each stretch's pieces in order and the raised
     /// elements along the street.

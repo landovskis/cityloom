@@ -18,7 +18,14 @@ cityloom_library(
     deps = [
         "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/reporting/cityloom_report:lib",
-        "//crates/cityloom_shared:lib",
+        "//crates/util/cityloom_util_browser:lib",
+        "//crates/util/cityloom_util_design:lib",
+        "//crates/util/cityloom_util_design_model:lib",
+        "//crates/util/cityloom_util_draw_model:lib",
+        "//crates/util/cityloom_util_place_model:lib",
+        "//crates/util/cityloom_util_ports_model:lib",
+        "//crates/util/cityloom_util_text_model:lib",
+        "//crates/util/cityloom_util_view:lib",
         "//crates/cityloom_plugin:lib",
         "//crates/editor/plugins/page:lib",
         "//crates/editor/plugins/map:lib",
@@ -40,7 +47,14 @@ cityloom_library_variant(
     deps = [
         "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/reporting/cityloom_report:lib",
-        "//crates/cityloom_shared:testing",
+        "//crates/util/cityloom_util_browser:testing",
+        "//crates/util/cityloom_util_design:testing",
+        "//crates/util/cityloom_util_design_model:testing",
+        "//crates/util/cityloom_util_draw_model:testing",
+        "//crates/util/cityloom_util_place_model:testing",
+        "//crates/util/cityloom_util_ports_model:testing",
+        "//crates/util/cityloom_util_text_model:testing",
+        "//crates/util/cityloom_util_view:testing",
         "//crates/cityloom_plugin:lib",
         "//crates/editor/plugins/page:lib",
         "//crates/editor/plugins/map:lib",
@@ -62,16 +76,22 @@ filegroup(
 cityloom_unit_test(
     name = "unit",
     compile_data = ["//:web_pages"],
-    # The street page's tests read web/street.html, and `shared::testing` reads the words of every editor crate: both
+    # The street page's tests read web/street.html, and `cityloom_util_text_model::word_testing` reads the words of every editor crate: both
     # found through CARGO_MANIFEST_DIR.
     data = glob(["src/**"]) + EDITOR_GUARD_INPUTS + [
         "//:web_pages",
-        "//crates/cityloom_shared:sources",
     ],
     lib = ":lib",
     dev_crates = _DEV_CRATES,
     replaced = {
-        "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",
+        "//crates/util/cityloom_util_browser:lib": "//crates/util/cityloom_util_browser:testing",
+        "//crates/util/cityloom_util_design:lib": "//crates/util/cityloom_util_design:testing",
+        "//crates/util/cityloom_util_design_model:lib": "//crates/util/cityloom_util_design_model:testing",
+        "//crates/util/cityloom_util_draw_model:lib": "//crates/util/cityloom_util_draw_model:testing",
+        "//crates/util/cityloom_util_place_model:lib": "//crates/util/cityloom_util_place_model:testing",
+        "//crates/util/cityloom_util_ports_model:lib": "//crates/util/cityloom_util_ports_model:testing",
+        "//crates/util/cityloom_util_text_model:lib": "//crates/util/cityloom_util_text_model:testing",
+        "//crates/util/cityloom_util_view:lib": "//crates/util/cityloom_util_view:testing",
         "//crates/cityloom_shell:lib": "//crates/cityloom_shell:testing",
         "//crates/standards/cityloom_standards:lib": "//crates/standards/cityloom_standards:testing",
         "//crates/util/storage:lib": "//crates/util/storage:testing",

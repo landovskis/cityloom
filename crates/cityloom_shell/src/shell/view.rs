@@ -9,12 +9,12 @@ use leptos::prelude::*;
 use leptos::web_sys::{Element, Event, EventTarget, HtmlElement, HtmlSelectElement, KeyboardEvent, MediaQueryList, MouseEvent};
 use wasm_bindgen::prelude::*;
 
-use crate::shared::i18n::{Args, I18n, Locale};
-use crate::shared::units::Units;
 use crate::shell::ports::ShellPorts;
 use crate::shell::session_view::SessionMenu;
 use crate::shell::share_view::{ShareMenu, share_has_output};
 use crate::shell::vm::{NotesAtStart, Panels, RegionOption, ShellVm, Target, Theme};
+use cityloom_util_text_model::i18n::{Args, I18n, Locale};
+use cityloom_util_text_model::units::Units;
 
 fn listen<E: JsCast + 'static>(target: &EventTarget, event: &str, mut f: impl FnMut(E) + 'static) {
     let cb = Closure::<dyn FnMut(Event)>::new(move |e: Event| f(e.unchecked_into()));
@@ -132,7 +132,7 @@ fn bind(ports: ShellPorts, i18n: Rc<I18n>, target: Rc<dyn Target>, details_word:
     let roomy = leptos::prelude::window().match_media("(min-width: 1360px)").ok().flatten().is_none_or(|m| m.matches());
     let vm = ShellVm::new_with(
         ports,
-        crate::shared::platform::browser_ports(),
+        cityloom_util_browser::platform::browser_ports(),
         i18n,
         target,
         Panels { details_word, tabs, notes_default_open: notes.open(roomy) },

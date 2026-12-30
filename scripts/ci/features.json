@@ -24,7 +24,7 @@
         "crates/streets/cityloom_street/src/street/vm/osm_source.rs",
         "crates/streets/cityloom_street/src/street/view/osm_source.rs",
         "crates/streets/cityloom_street/src/street/view/page.rs",
-        "crates/cityloom_shared_model/src/shared/catalogue.rs",
+        "crates/util/cityloom_util_text_model/src/catalogue.rs",
         "crates/streets/cityloom_streetsmodel/src/catalogue.rs",
         "crates/streets/cityloom_streetsmodel/src/street/*.rs",
         "crates/cityloom_ui/src/keys.rs",
@@ -43,7 +43,7 @@
       "code": [
         "crates/streets/cityloom_street_model/src/street/draw/iso/**/*.rs",
         "crates/streets/cityloom_street_model/src/street/draw/figure.rs",
-        "crates/cityloom_shared_model/src/shared/iso/*.rs"
+        "crates/util/cityloom_util_draw_model/src/iso/*.rs"
       ],
       "specs": ["street-iso"]
     },
@@ -141,7 +141,7 @@
         "crates/streets/cityloom_street_model/src/street/model/profile.rs",
         "crates/streets/cityloom_street_model/src/street/model/unavailable.rs",
         "crates/streets/cityloom_street/src/street/vm/impact.rs",
-        "crates/cityloom_shared/src/shared/check_fold.rs"
+        "crates/util/cityloom_util_view/src/check_fold.rs"
       ],
       "specs": ["impact", "street"]
     },
@@ -280,8 +280,8 @@
       "owner": "crates/city/cityloom_city/src/city",
       "code": [
         "crates/city/cityloom_city_model/src/city/scenario.rs",
-        "crates/cityloom_shared/src/shared/scenarios.rs",
-        "crates/cityloom_shared/src/shared/scenarios_view.rs"
+        "crates/util/cityloom_util_design/src/scenarios.rs",
+        "crates/util/cityloom_util_design/src/scenarios_view.rs"
       ],
       "specs": ["scenarios"]
     },
@@ -290,16 +290,16 @@
       "en": "A street or a junction offers headline claims, Before against After, which the advocate chooses, orders and words for each design",
       "fr-CA": "Une rue ou une jonction offre des chiffres clés, avant et après, que la personne qui défend le projet choisit, ordonne et formule pour chaque aménagement",
       "pages": ["street.html", "intersection.html"],
-      "owner": "crates/cityloom_shared/src/shared",
+      "owner": "crates/util/cityloom_util_design_model/src",
       "code": [
-        "crates/cityloom_shared_model/src/shared/claims.rs",
-        "crates/cityloom_shared/src/shared/claims_view.rs",
+        "crates/util/cityloom_util_design_model/src/claims.rs",
+        "crates/util/cityloom_util_design/src/claims_view.rs",
         "crates/streets/cityloom_street_model/src/street/model/claims.rs",
         "crates/streets/cityloom_street/src/street/vm/claims.rs",
         "crates/cityloom_junction_model/src/junction/model/claims.rs",
         "crates/cityloom_junction/src/junction/vm/claims.rs",
-        "crates/cityloom_shared/src/shared/claims_page.rs",
-        "crates/cityloom_shared_model/src/shared/place_facts.rs",
+        "crates/util/cityloom_util_design/src/claims_page.rs",
+        "crates/util/cityloom_util_design_model/src/place_facts.rs",
         "crates/editor/cityloom_editor/src/across/street_claims.rs",
         "crates/editor/cityloom_editor/src/across/junction_claims.rs",
         "crates/editor/cityloom_editor/src/across/transit_claims.rs"
@@ -313,8 +313,8 @@
       "pages": ["street.html", "intersection.html", "compare.html"],
       "owner": "crates/streets/cityloom_street/src/street",
       "code": [
-        "crates/cityloom_shared/src/shared/eye_view.rs",
-        "crates/cityloom_shared_model/src/shared/iso/person.rs",
+        "crates/util/cityloom_util_design/src/eye_view.rs",
+        "crates/util/cityloom_util_draw_model/src/iso/person.rs",
         "crates/cityloom_junction/src/junction/*/eye.rs",
         "crates/cityloom_junction_model/src/junction/draw/iso/eye.rs",
         "crates/streets/cityloom_street_model/src/street/model/walk.rs",
@@ -329,10 +329,10 @@
       "en": "Two designs of one street or junction are compared side by side, with what differs in the second",
       "fr-CA": "Deux aménagements d’une même rue ou jonction se comparent côte à côte, avec ce qui diffère dans le second",
       "pages": ["compare.html"],
-      "owner": "crates/cityloom_shared/src/shared",
+      "owner": "crates/util/cityloom_util_design/src",
       "code": [
-        "crates/cityloom_shared/src/shared/compare.rs",
-        "crates/cityloom_shared/src/shared/compare_view.rs",
+        "crates/util/cityloom_util_design/src/compare.rs",
+        "crates/util/cityloom_util_design/src/compare_view.rs",
         "crates/streets/cityloom_street/src/street/*/compare.rs",
         "crates/cityloom_junction/src/junction/*/compare.rs",
         "crates/editor/cityloom_editor/src/across/street_compare.rs",
@@ -376,7 +376,7 @@
         "crates/cityloom_map/src/map/view/details.rs",
         "crates/city/cityloom_city_model/src/city/ids.rs",
         "crates/editor/cityloom_editor/src/lib.rs",
-        "crates/cityloom_shared_model/src/shared/keys.rs",
+        "crates/util/cityloom_util_ports_model/src/keys.rs",
         "web/mapcanvas.js"
       ],
       "specs": ["map"]
@@ -387,7 +387,7 @@
       "fr-CA": "Les lieux de la carte se trouvent par leur nom dans la boîte de recherche",
       "pages": ["map.html", "transit.html", "cycling.html"],
       "owner": "crates/cityloom_map/src/map",
-      "code": ["crates/cityloom_shared_model/src/shared/search.rs"],
+      "code": ["crates/util/cityloom_util_text_model/src/search.rs"],
       "specs": ["search"]
     },
     {
@@ -397,8 +397,8 @@
       "pages": ["map.html", "transit.html", "street.html", "intersection.html"],
       "owner": "crates/cityloom_map/src/map",
       "code": [
-        "crates/cityloom_shared/src/shared/goals.rs",
-        "crates/cityloom_shared/src/shared/goals_view.rs",
+        "crates/util/cityloom_util_design/src/goals.rs",
+        "crates/util/cityloom_util_design/src/goals_view.rs",
         "crates/cityloom_map/src/map/view/goal_view.rs"
       ],
       "specs": ["map"]
@@ -455,8 +455,8 @@
       "code": [
         "crates/cityloom_place/src/place/*.rs",
         "crates/projects/cityloom_project/src/project/loading.rs",
-        "crates/cityloom_shared_model/src/shared/area.rs",
-        "crates/cityloom_shared_model/src/shared/tiles.rs",
+        "crates/util/cityloom_util_place_model/src/area.rs",
+        "crates/util/cityloom_util_place_model/src/tiles.rs",
         "crates/streets/cityloom_street_model/src/street/model/map.rs",
         "crates/city/cityloom_city_model/src/city/import.rs",
         "crates/city/cityloom_city_model/src/city/projection.rs",
@@ -521,8 +521,8 @@
         "crates/city/cityloom_city_model/src/city/store.rs",
         "crates/editor/cityloom_editor/src/across/city_store.rs",
         "crates/city/cityloom_city/src/city/binding.rs",
-        "crates/cityloom_shared/src/shared/store.rs",
-        "crates/cityloom_shared_model/src/shared/scoped.rs"
+        "crates/util/cityloom_util_browser/src/store.rs",
+        "crates/util/cityloom_util_ports_model/src/scoped.rs"
       ],
       "specs": ["edits", "world"]
     },
@@ -631,7 +631,7 @@
       "code": [
         "crates/projects/cityloom_project/src/project/*.rs",
         "crates/editor/cityloom_editor/src/across/project_*.rs",
-        "crates/cityloom_shared_model/src/shared/project_id.rs",
+        "crates/util/cityloom_util_ports_model/src/project_id.rs",
         "crates/cityloom_ui/src/combobox.rs"
       ],
       "specs": ["home", "projects"]
@@ -683,9 +683,9 @@
       "en": "A design opened read-only can be looked at and chosen in, and no control changes it",
       "fr-CA": "Un aménagement ouvert en lecture seule se consulte et on peut y choisir des éléments, mais aucune commande ne le modifie",
       "pages": ["street.html", "intersection.html", "map.html"],
-      "owner": "crates/cityloom_shared/src/shared",
+      "owner": "crates/util/cityloom_util_view/src",
       "code": [
-        "crates/cityloom_shared/src/shared/locked.rs",
+        "crates/util/cityloom_util_view/src/locked.rs",
         "crates/projects/cityloom_project/src/project/context.rs",
         "crates/editor/cityloom_editor/src/across/street_read_only.rs",
         "crates/editor/cityloom_editor/src/across/junction_read_only.rs"
@@ -729,7 +729,7 @@
         "crates/editor/cityloom_editor/src/across/sync_*.rs",
         "crates/cityloom_*/src/*/records.rs",
         "crates/city/cityloom_city_model/src/city/records.rs",
-        "crates/cityloom_shared_model/src/shared/time.rs",
+        "crates/util/cityloom_util_text_model/src/time.rs",
         "crates/util/storage/src/store/work.rs",
         "crates/util/storage/src/store/db/work.rs"
       ],
@@ -744,8 +744,8 @@
       "code": [
         "crates/cityloom_shell/src/shell/*.rs",
         "crates/editor/cityloom_editor/src/across/shell_*.rs",
-        "crates/cityloom_shared_model/src/shared/units.rs",
-        "crates/cityloom_shared_model/src/shared/shortcut.rs"
+        "crates/util/cityloom_util_text_model/src/units.rs",
+        "crates/util/cityloom_util_view/src/shortcut.rs"
       ],
       "specs": ["shell", "editors", "footer"]
     },
@@ -754,11 +754,11 @@
       "en": "Every app page can be read in English or in Canadian French, and the choice is kept",
       "fr-CA": "Chaque page de l’application se lit en anglais ou en français canadien, et le choix est conservé",
       "pages": ["index.html", "about.html", "map.html", "transit.html", "cycling.html", "street.html", "intersection.html", "account.html", "timeline.html", "share.html", "compare.html", "present.html"],
-      "owner": "crates/cityloom_shared/src/shared",
+      "owner": "crates/util/cityloom_util_text_model/src",
       "code": [
         "crates/editor/cityloom_editor/src/guard_sources.rs",
         "crates/editor/cityloom_editor/src/i18n_guard.rs",
-        "crates/cityloom_shared_model/src/shared/i18n.rs",
+        "crates/util/cityloom_util_text_model/src/i18n.rs",
         "crates/cityloom_i18n/src/lib.rs",
         "crates/cityloom_i18n/src/parity.rs",
         "crates/cityloom_plugin/src/lib.rs",
@@ -766,7 +766,7 @@
         "crates/editor/plugins/map/src/lib.rs",
         "crates/editor/registry/BUILD.bazel",
         "bazel/registry.bzl",
-        "crates/cityloom_shared_model/src/shared/said.rs",
+        "crates/util/cityloom_util_text_model/src/said.rs",
         "crates/cityloom_shell/src/shell/i18n/*.ftl"
       ],
       "specs": ["language"]
@@ -776,9 +776,9 @@
       "en": "Every page is usable by keyboard and screen reader, at any zoom and width, and its colours meet WCAG 2.2 AA",
       "fr-CA": "Chaque page s’utilise au clavier et avec un lecteur d’écran, à tout zoom et toute largeur, et ses couleurs respectent les WCAG 2.2 AA",
       "pages": ["index.html", "about.html", "map.html", "transit.html", "cycling.html", "street.html", "intersection.html", "account.html", "timeline.html", "share.html", "compare.html", "present.html"],
-      "owner": "crates/cityloom_shared/src/shared",
+      "owner": "crates/util/cityloom_util_draw_model/src",
       "code": [
-        "crates/cityloom_shared_model/src/shared/contrast.rs",
+        "crates/util/cityloom_util_draw_model/src/contrast.rs",
         "crates/editor/cityloom_editor/src/ui_guard.rs",
         "web/app.css",
         "web/editor.css",

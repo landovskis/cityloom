@@ -25,10 +25,10 @@ pub mod turbo;
 pub mod turbo_ring;
 pub mod turbo_spiral;
 
-use crate::shared::catalogue::{KINDS, REGIONS, Side, StreetClass, is_roadway};
-use crate::shared::provenance::OsmRef;
-use crate::shared::said::{Arg, Said};
 use crate::street::model::StreetExt;
+use cityloom_util_place_model::provenance::OsmRef;
+use cityloom_util_text_model::catalogue::{KINDS, REGIONS, Side, StreetClass, is_roadway};
+use cityloom_util_text_model::said::{Arg, Said};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
@@ -2859,7 +2859,7 @@ pub fn valid(s: &State, region: usize) -> bool {
     crate::junction::model::read_model::layout(s, region).is_some()
 }
 
-impl crate::shared::presents::Presents for Junction {
+impl cityloom_util_ports_model::presents::Presents for Junction {
     type View = read_model::JView;
     fn present(&self) -> read_model::JView {
         self.view()
@@ -2869,9 +2869,9 @@ impl crate::shared::presents::Presents for Junction {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::i18n::Locale;
-    use crate::shared::testing::{en, fr};
     use crate::street::model::SAMPLES;
+    use cityloom_util_text_model::i18n::Locale;
+    use cityloom_util_text_model::word_testing::{en, fr};
 
     #[test]
     fn the_history_is_the_states_and_not_what_is_chosen() {
@@ -2890,8 +2890,8 @@ mod tests {
 
     #[test]
     fn a_buffer_is_not_part_of_the_carriageway_the_profile_reads() {
-        use crate::shared::catalogue::{Side, StreetClass, kind_index};
         use crate::street::model::Piece;
+        use cityloom_util_text_model::catalogue::{Side, StreetClass, kind_index};
         let piece = |id: &str, width_mm| Piece { kind: kind_index(id).unwrap(), width_mm, direction: None, variants: Vec::new() };
         let street =
             Street::imported(StreetClass::Local, Side::Right, &[piece("sidewalk", 2000), piece("buffer", 600), piece("travel", 3300), piece("sidewalk", 2000)]);
@@ -2912,8 +2912,8 @@ mod tests {
 
     #[test]
     fn a_junction_with_at_most_one_street_carrying_traffic_is_run_as_uncontrolled_and_keeps_its_control() {
-        use crate::shared::catalogue::{Side, StreetClass, kind_index};
         use crate::street::model::Piece;
+        use cityloom_util_text_model::catalogue::{Side, StreetClass, kind_index};
         let mut s = Junction::new(0).current().clone();
         assert_eq!(s.control, SIGNAL);
         assert_eq!(in_force(&s).control, SIGNAL, "four streets carry traffic");
@@ -3040,8 +3040,8 @@ mod tests {
     }
 
     fn one_way_out() -> Street {
-        use crate::shared::catalogue::{Side, StreetClass, kind_index};
         use crate::street::model::Piece;
+        use cityloom_util_text_model::catalogue::{Side, StreetClass, kind_index};
         let pieces: Vec<Piece> = [("sidewalk", 2000), ("travel", 3200), ("sidewalk", 2000)]
             .iter()
             .map(|&(id, width_mm)| Piece { kind: kind_index(id).unwrap(), width_mm, direction: (id == "travel").then_some(0), variants: Vec::new() })
@@ -3778,8 +3778,8 @@ mod tests {
 
     /// A street of these pieces left to right whose travel lanes run `travel_dir` (1 toward the junction, 0 away).
     fn street_of(pieces: &[(&str, i32)], travel_dir: usize) -> Street {
-        use crate::shared::catalogue::{Side, StreetClass, kind_index};
         use crate::street::model::Piece;
+        use cityloom_util_text_model::catalogue::{Side, StreetClass, kind_index};
         let pieces: Vec<Piece> = pieces
             .iter()
             .map(|&(id, width_mm)| Piece { kind: kind_index(id).unwrap(), width_mm, direction: (id == "travel").then_some(travel_dir), variants: Vec::new() })
@@ -4266,10 +4266,10 @@ mod tests {
     #[test]
     fn every_refusal_has_a_message_in_both_languages() {
         for locale in Locale::ALL {
-            let i18n = crate::shared::testing::i18n_for(locale);
+            let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
             for r in Refusal::ALL {
                 assert!(i18n.has_message(r.key(), locale), "{r:?} in {}", locale.tag());
-                assert!(i18n.tr_now(r.key(), &crate::shared::i18n::Args::new()).ends_with('.'), "{r:?} in {}", locale.tag());
+                assert!(i18n.tr_now(r.key(), &cityloom_util_text_model::i18n::Args::new()).ends_with('.'), "{r:?} in {}", locale.tag());
             }
         }
         assert_eq!(en(&Said::new(Refusal::DoesNotFit.key())), "That change does not fit.");
@@ -4278,7 +4278,7 @@ mod tests {
     #[test]
     fn every_control_and_compass_point_has_a_message_in_both_languages() {
         for locale in Locale::ALL {
-            let i18n = crate::shared::testing::i18n_for(locale);
+            let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
             for i in 0..CONTROLS.len() {
                 assert!(i18n.has_message(control_key(i), locale), "{} in {}", control_key(i), locale.tag());
             }
@@ -5267,7 +5267,7 @@ mod tests {
 
     /// `s` (a saved state, without streets) on the first sample street, where the arms facing `walk` read a walkway.
     fn on_streets(s: &State, walk: &[i32]) -> State {
-        use crate::shared::catalogue::{Side, StreetClass};
+        use cityloom_util_text_model::catalogue::{Side, StreetClass};
         let walkway = Street::imported(StreetClass::Pedestrian, Side::Right, &[]);
         let mut s = s.clone();
         for a in &mut s.arms {

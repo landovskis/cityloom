@@ -5,9 +5,9 @@ use crate::city::projection;
 use crate::city::store::CityStore;
 use crate::restriction::model::{Finding, Restriction};
 use crate::restriction::store::RestrictionStore;
-use crate::shared::ports::Ports;
 use crate::street::model::Street;
 use crate::street::{AreaCheck, StreetAreas};
+use cityloom_util_ports_model::ports::Ports;
 
 /// The areas whose outline holds one street.
 pub struct HeldAreas(Vec<Restriction>);
@@ -39,7 +39,7 @@ mod tests {
     use super::*;
     use crate::restriction::fixtures::{bent_midpoint, bent_store, square};
     use crate::restriction::model::Rule;
-    use crate::shared::ports::test_ports;
+    use cityloom_util_ports_model::ports::test_ports;
 
     #[test]
     fn an_area_holding_the_street_is_checked_with_the_finding_s_words_and_one_elsewhere_is_not() {

@@ -10,13 +10,13 @@ use serde_json::{Value, json};
 
 use super::RESOURCES;
 use super::model::Provider;
-use super::store::TRANSIT_KEY;
 use super::vm::TransitVm;
 use crate::city::store::CityStore;
-use crate::shared::area::Area;
-use crate::shared::i18n::Locale;
-use crate::shared::ports::{NoAnswer, Storage, TestPorts, TransitAnswer, TransitApi, test_ports_full};
-use crate::shared::testing::{i18n_for, parity_problems};
+use cityloom_util_place_model::area::Area;
+use cityloom_util_ports_model::keys::TRANSIT_KEY;
+use cityloom_util_ports_model::ports::{NoAnswer, Storage, TestPorts, TransitAnswer, TransitApi, test_ports_full};
+use cityloom_util_text_model::i18n::Locale;
+use cityloom_util_text_model::word_testing::{i18n_for, parity_problems};
 
 const NONE: &str = "No timetable is available.";
 
@@ -199,7 +199,7 @@ fn facts_kept_by_a_build_of_another_format_are_shown_but_asked_for_in_full() {
 #[test]
 fn the_tiles_asked_are_the_names_each_once_and_four_at_most() {
     let t = test_ports_full();
-    let toronto = crate::shared::area::metro("toronto").unwrap().start();
+    let toronto = cityloom_util_place_model::area::metro("toronto").unwrap().start();
     let tiles = ["data/metro-toronto/1_1.json", "1_2", "data/metro-toronto/1_1.json", "2_1", "2_2", "3_3"].map(str::to_owned).to_vec();
     TransitVm::new(t.ports.clone(), toronto, tiles, i18n_for(Locale::En)).refresh();
     assert_eq!(asked(&t), json!({ "area": "toronto", "tiles": ["1_1", "1_2", "2_1", "2_2"] }));

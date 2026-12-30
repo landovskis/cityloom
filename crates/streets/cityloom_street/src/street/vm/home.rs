@@ -1,12 +1,12 @@
 //! What the street page asks of the city the street is in: its designs, keeping them, their claims and their sources.
 //! The city implements it (`city::binding::CityBinding`); `lib.rs`, the composition root, gives it to the view-models.
 
-use crate::shared::claims::Choice;
-use crate::shared::ends::EndView;
-use crate::shared::scenarios::{ScenarioFailure, ScenarioStore};
 use crate::street::model::{Editor, Street};
 use crate::sync::model::Id;
 use cityloom_streetsmodel::SourceWay;
+use cityloom_util_design_model::claims::Choice;
+use cityloom_util_design_model::scenario_terms::{ScenarioFailure, ScenarioStore};
+use cityloom_util_place_model::ends::EndView;
 
 /// The place of a city a street page edits.
 pub trait StreetHome: ScenarioStore {

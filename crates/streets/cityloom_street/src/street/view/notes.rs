@@ -4,9 +4,9 @@
 //! Every word is a message (`src/street/i18n`). The views ask with `tr`, which
 //! is watched, so they are drawn again when the language is switched.
 
-use crate::shared::i18n::{Args, I18n, Locale};
-use crate::shared::units::{Units, group_thousands};
 use crate::street::vm::text::say;
+use cityloom_util_text_model::i18n::{Args, I18n, Locale};
+use cityloom_util_text_model::units::{Units, group_thousands};
 
 /// Which way a change goes, as the class of the cell that shows it.
 pub fn change_class(delta: i32) -> &'static str {
@@ -46,12 +46,12 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::shared::catalogue::{Mode, mode_key};
 use crate::street::vm::StreetVm;
 use crate::street::vm::impact::{Impact, Verdict};
 use crate::street::vm::watch::SheetWatch;
+use cityloom_util_text_model::catalogue::{Mode, mode_key};
 
-fn mode_class(mode: crate::shared::catalogue::Mode) -> String {
+fn mode_class(mode: cityloom_util_text_model::catalogue::Mode) -> String {
     serde_json::to_value(mode).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
 }
 
@@ -252,7 +252,7 @@ pub fn impact_details(i18n: &I18n, units: Units, impact: &Impact, level: SubHead
         }
     });
     let class = impact.class.as_ref().map(|c| view! { <p class="impact-class">{say(i18n, units, c)}</p> });
-    let checks = |key: &'static str, ok: bool, list: &[crate::shared::said::Said]| {
+    let checks = |key: &'static str, ok: bool, list: &[cityloom_util_text_model::said::Said]| {
         (!list.is_empty()).then(|| {
             let items =
                 list.iter().map(|s| view! { <li class=if ok { "ok" } else { "bad" }>{icon(ok)}<div><b>{say(i18n, units, s)}</b></div></li> }).collect_view();
@@ -328,7 +328,7 @@ pub fn Checks(vm: Rc<StreetVm>) -> impl IntoView {
                         <b>{say(&i18n, units, &crate::street::vm::text::check_label(c))}<span class="sr-only">{plain(&i18n, if c.ok { "check-passes" } else { "check-fails" })}</span>{marked.then(|| view! { <span class="goal-mark">{plain(&i18n, "goal-check-mark")}</span> })}</b>
                         <span>{say(&i18n, units, &c.detail)}</span>
                         {c.standard.as_ref().map(|s| view! { <span class="check-standard">{say(&i18n, units, s)}</span> })}
-                        {crate::shared::sources_view::source_note_under(c.id, &c.profile_figures, &say(&i18n, units, &crate::street::vm::text::check_label(c)), &i18n, units)}
+                        {cityloom_util_design::sources_view::source_note_under(c.id, &c.profile_figures, &say(&i18n, units, &crate::street::vm::text::check_label(c)), &i18n, units)}
                     </div>
                 </li>
             }
@@ -364,7 +364,7 @@ pub fn PassingChecks(vm: Rc<StreetVm>) -> impl IntoView {
         let areas = w.area_checks();
         let all = checks.len() + areas.len();
         let passing = checks.iter().filter(|c| c.ok).count() + areas.iter().filter(|f| f.ok).count();
-        crate::shared::check_fold::passing_toggle(w.passes(), passing, all, &w.i18n())
+        cityloom_util_view::check_fold::passing_toggle(w.passes(), passing, all, &w.i18n())
     }
 }
 
@@ -373,8 +373,8 @@ pub fn PassingChecks(vm: Rc<StreetVm>) -> impl IntoView {
 pub fn GoalGuide(vm: Rc<StreetVm>) -> impl IntoView {
     let w = SheetWatch::new(vm);
     view! {
-        {move || crate::shared::goals_view::goal_picker(w.vm_goal(), &crate::shared::goals::Goal::ALL, &w.i18n())}
-        {move || crate::shared::goals_view::goal_guidance(w.vm_goal().get(), crate::shared::goals::Place::Street, &w.i18n(), None)}
+        {move || cityloom_util_design::goals_view::goal_picker(w.vm_goal(), &cityloom_util_design_model::goal_terms::Goal::ALL, &w.i18n())}
+        {move || cityloom_util_design::goals_view::goal_guidance(w.vm_goal().get(), cityloom_util_design_model::goal_terms::Place::Street, &w.i18n(), None)}
     }
 }
 
@@ -384,7 +384,7 @@ pub fn AtlasSource(vm: Rc<StreetVm>) -> impl IntoView {
     let w = SheetWatch::new(vm);
     move || {
         let (units, i18n) = (w.units(), w.i18n());
-        crate::shared::sources_view::source_note("atlas-measure", &plain(&i18n, "st-transit-heading"), &i18n, units)
+        cityloom_util_design::sources_view::source_note("atlas-measure", &plain(&i18n, "st-transit-heading"), &i18n, units)
     }
 }
 
@@ -456,16 +456,16 @@ pub fn Revisions(vm: Rc<StreetVm>) -> impl IntoView {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::{KINDS, REGIONS, Side};
     use crate::street::model::{Check, Editor, View};
     use crate::street::vm::text::say_now;
+    use cityloom_util_text_model::catalogue::{KINDS, REGIONS, Side};
 
     fn en() -> Rc<I18n> {
-        crate::shared::testing::i18n_for(Locale::En)
+        cityloom_util_text_model::word_testing::i18n_for(Locale::En)
     }
 
     fn fr() -> Rc<I18n> {
-        crate::shared::testing::i18n_for(Locale::FrCa)
+        cityloom_util_text_model::word_testing::i18n_for(Locale::FrCa)
     }
 
     #[test]

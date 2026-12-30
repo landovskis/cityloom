@@ -8,9 +8,10 @@ use std::ops::Range;
 
 use super::matching::{counterpart, match_pieces};
 use super::zones::MIN_ZONE_MM;
-use super::{Arg, Content, Editor, Said, Segment, Speed, Zone, ZoneEnd, ZoneFrame, snap};
-use crate::shared::catalogue::KINDS;
+use super::{Content, Editor, Segment, Speed, Zone, ZoneEnd, ZoneFrame, snap};
 use cityloom_streetsmodel::street::{same_pieces, speed_in};
+use cityloom_util_text_model::catalogue::KINDS;
+use cityloom_util_text_model::said::{Arg, Said};
 
 /// What the edits act on: the whole street, or a stretch of it (anchored millimetres, `from_mm < to_mm`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -504,8 +505,8 @@ impl Content {
 mod tests {
     use super::super::fixtures::zoned;
     use super::*;
-    use crate::shared::catalogue::{Side, kind_index};
     use crate::street::model::{Segment, Speed, Street, StreetExt, ZoneFrame, ZoneRefusal};
+    use cityloom_util_text_model::catalogue::{Side, kind_index};
 
     const LEN: i32 = 60_000;
 

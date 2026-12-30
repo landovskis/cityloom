@@ -13,8 +13,8 @@ use crate::presentation_screen::figure_svg::{Label, labels, svg};
 use crate::presentation_screen::keys::Go;
 use crate::presentation_screen::offline_view::OfflineControl;
 use crate::presentation_screen::present::{Drawing, Figures, Picture, PresentVm, Told};
-use crate::shared::platform::{object_url, revoke_object_url};
-use crate::shared::ports::Photo;
+use cityloom_util_browser::platform::{object_url, revoke_object_url};
+use cityloom_util_ports_model::ports::Photo;
 
 type Vm = StoredValue<Rc<PresentVm>, LocalStorage>;
 
