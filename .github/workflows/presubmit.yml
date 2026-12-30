@@ -251,7 +251,7 @@ jobs:
         run: scripts/check-version.sh --pull-request "origin/$BASE_REF"
 
   # The tests and checks of Kiln's gate and merge scripts (.kiln/scripts; .kiln/pyproject.toml). Run for every pull
-  # request: the tests read the station prompts too (.kiln/agents, documentation by scripts/ci/spec-map.json).
+  # request.
   kiln:
     name: Kiln scripts
     runs-on: ubuntu-26.04
