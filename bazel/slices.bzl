@@ -109,6 +109,7 @@ GROUPED_CRATES = {
 
 # The crates whose folder is not named for them, by their package.
 RENAMED_FOLDERS = {
+    "crates/editor/plugins/page": "cityloom_page_plugin",
     "crates/reporting/formats/pdf": "cityloom_report_pdf",
 }
 

@@ -1164,6 +1164,11 @@ const PLUGINS: &[&dyn Plugin] = &[
     &standard_qc_mtl::PLUGIN,
 ];
 
+/// The page plugins among `PLUGINS`. Only the tests read it: no shipped code asks for a plugin's file.
+#[cfg(test)]
+pub(crate) const PAGES: &[&dyn cityloom_page_plugin::PagePlugin] =
+    &[&street::PLUGIN, &junction::PLUGIN, &transit::PLUGIN, &cycling::PLUGIN, &presentation_screen::PLUGIN];
+
 /// The registry of `PLUGINS`.
 fn plugins() -> PluginRegistry<'static> {
     PluginRegistry::new(PLUGINS)

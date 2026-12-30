@@ -15,6 +15,7 @@ cityloom_library(
     deps = [
         "//crates/cityloom_city:lib",
         "//crates/cityloom_plugin:lib",
+        "//crates/editor/plugins/page:lib",
         "//crates/cityloom_presentation:lib",
         "//crates/reporting/cityloom_report:lib",
         "//crates/cityloom_shared:lib",
@@ -33,6 +34,7 @@ cityloom_library_variant(
     deps = [
         "//crates/cityloom_city:testing",
         "//crates/cityloom_plugin:lib",
+        "//crates/editor/plugins/page:lib",
         "//crates/cityloom_presentation:testing",
         "//crates/reporting/cityloom_report:lib",
         "//crates/cityloom_shared:testing",

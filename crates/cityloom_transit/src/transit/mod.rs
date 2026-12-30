@@ -13,6 +13,7 @@ pub use on_place::PlaceOnCity;
 pub use store::TRANSIT_KEY;
 pub use vm::TransitVm;
 
+use cityloom_page_plugin::PagePlugin;
 use cityloom_plugin::{Category, MapTools, Page, Plugin, PluginKind, Words};
 
 /// What the slice says, in both languages.
@@ -42,5 +43,11 @@ impl Plugin for TransitPlugin {
             file: "transit.html",
             map: Some(MapTools { goals: &["buses"], checks: &["transit", "routes", "route-stops"], title: "transit-page-title" }),
         })
+    }
+}
+
+impl PagePlugin for TransitPlugin {
+    fn file(&self) -> &'static str {
+        "transit.html"
     }
 }

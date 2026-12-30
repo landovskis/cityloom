@@ -8,7 +8,7 @@ use crate::map::model::tools::Tools;
 use crate::shared::goals::Goal;
 use crate::shared::i18n::{Args, Locale};
 use crate::shell::RailItem;
-use crate::{StandIn, map_page, plugins};
+use crate::{PAGES, StandIn, map_page, plugins};
 
 const MAP: &str = include_str!("../../../../../web/map.html");
 const TRANSIT: &str = include_str!("../../../../../web/transit.html");
@@ -77,10 +77,40 @@ fn every_goal_and_check_a_plugin_s_page_takes_is_one_the_map_has() {
 /// A page left out of `PROJECT_PAGES` would be linked without its project.
 #[test]
 fn every_plugin_s_page_opens_inside_a_project() {
-    for plugin in plugins().iter() {
-        let Some(page) = plugin.page() else { continue };
-        assert!(crate::shared::project_id::PROJECT_PAGES.contains(&page.file), "{}: {}", plugin.id(), page.file);
+    for plugin in PAGES {
+        assert!(crate::shared::project_id::PROJECT_PAGES.contains(&plugin.file()), "{}: {}", plugin.id(), plugin.file());
     }
+}
+
+/// The types that implement `name` in the editor's sources, but for the tests' stand-ins.
+fn implementations(name: &str) -> Vec<String> {
+    let opening = format!("impl {name} for ");
+    crate::guard_sources::sources()
+        .values()
+        .flat_map(|text| text.lines())
+        .filter_map(|line| line.strip_prefix(&opening))
+        .filter_map(|rest| rest.split_whitespace().next())
+        .filter(|held| !held.starts_with("StandIn"))
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn every_page_plugin_is_listed_with_its_file() {
+    let held: Vec<_> = PAGES.iter().map(|p| (p.id(), p.file())).collect();
+    assert_eq!(
+        held,
+        [
+            ("street", "street.html"),
+            ("junction", "intersection.html"),
+            ("transit", "transit.html"),
+            ("cycling", "cycling.html"),
+            ("presentation_screen", "present.html"),
+        ]
+    );
+    assert_eq!(implementations("PagePlugin").len(), PAGES.len());
+    let ids: Vec<_> = plugins().iter().map(|p| p.id()).collect();
+    assert!(PAGES.iter().all(|p| ids.contains(&p.id())));
 }
 
 /// `page` without the section headed `heading`, its lines and all.

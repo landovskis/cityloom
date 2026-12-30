@@ -3,7 +3,10 @@ load("//bazel:crate.bzl", "cityloom_library", "cityloom_unit_test")
 cityloom_library(
     crate_name = "cityloom_cycling",
     crates = [],
-    deps = ["//crates/cityloom_plugin:lib"],
+    deps = [
+        "//crates/cityloom_plugin:lib",
+        "//crates/editor/plugins/page:lib",
+    ],
 )
 
 # What the editor's guards walk.
