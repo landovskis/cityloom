@@ -1,0 +1,7 @@
+94fc5b61101154224829885b689b1af396a04ea9
+Temporary BUILD.bazel in an unlisted package
+filegroup(name = "forbidden", srcs = ["//crates/streets/cityloom_street:lib"])
+$ bazel build --nobuild //visibility_probe_lmOX1kB4:forbidden
+ERROR: visibility_probe_lmOX1kB4/BUILD.bazel:1:10: in filegroup rule //visibility_probe_lmOX1kB4:forbidden: Visibility error:
+target '//crates/streets/cityloom_street:lib' is not visible from
+target '//visibility_probe_lmOX1kB4:forbidden'
