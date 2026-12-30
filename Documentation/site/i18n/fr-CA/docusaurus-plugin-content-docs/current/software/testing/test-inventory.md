@@ -891,14 +891,14 @@ Le travail d’une personne connectée est conservé sur le serveur et fusionné
 - Tests Rust : 113 (modèle 50, composant 54, serveur 9)
 - Tests Playwright : 13 (niveau d’intégration)
 
-| Fichier de test ou spécification                    | Palier               | Tests |
-| --------------------------------------------------- | -------------------- | ----: |
+| Fichier de test ou spécification        | Palier               | Tests |
+| --------------------------------------- | -------------------- | ----: |
 | `crates/util/storage/src/sync/hub.rs`   | Modèle               |     4 |
 | `crates/util/storage/src/sync/local.rs` | Modèle               |    24 |
 | `crates/util/storage/src/sync/model.rs` | Modèle               |    22 |
-| `crates/util/storage/src/sync/tests.rs`       | Composant            |    54 |
-| `crates/cityloom_server/src/work.rs`                | Serveur              |     9 |
-| `tests/e2e/tests/sync.spec.ts`                      | Niveau d’intégration |    13 |
+| `crates/util/storage/src/sync/tests.rs` | Composant            |    54 |
+| `crates/cityloom_server/src/work.rs`    | Serveur              |     9 |
+| `tests/e2e/tests/sync.spec.ts`          | Niveau d’intégration |    13 |
 
 ### `shell.settings`
 
@@ -1078,8 +1078,8 @@ comptés.
 | `crates/cityloom_api/src/config.rs`                                   | Serveur               |             1 |
 | `crates/cityloom_api/tests/area_api.rs`                               | Serveur               |             1 |
 | `crates/cityloom_api/tests/transit_api.rs`                            | Serveur               |            12 |
-| `crates/util/storage/tests/transit_facts_db.rs`                     | Serveur               |             3 |
-| `crates/util/storage/tests/transit_schedule_db.rs`                  | Serveur               |             5 |
+| `crates/util/storage/tests/transit_facts_db.rs`                       | Serveur               |             3 |
+| `crates/util/storage/tests/transit_schedule_db.rs`                    | Serveur               |             5 |
 | `crates/cityloom_worker/src/lib.rs`                                   | Serveur               |             2 |
 | `crates/cityloom_worker/src/tiles.rs`                                 | Serveur               |             7 |
 | `crates/cityloom_worker/tests/facts.rs`                               | Serveur               |            22 |

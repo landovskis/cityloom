@@ -124,18 +124,18 @@ nombres ci-dessus.
 
 ### Par caisse
 
-| Caisse                         | Couverture de lignes (%) | Lignes à couvrir | Lignes non couvertes |
-| ------------------------------ | -----------------------: | ---------------: | -------------------: |
-| `cityloom_editor`              |                     95,3 |           79 034 |                3 689 |
-| `cityloom_model`               |                     99,2 |            1 851 |                   15 |
-| `cityloom_streetmodel_builder` |                     97,6 |            3 147 |                   77 |
-| `cityloom_api`                 |               non mesuré |       non mesuré |           non mesuré |
-| `crates/util/storage/src/store/`               |               non mesuré |       non mesuré |           non mesuré |
-| `cityloom_worker`              |               non mesuré |       non mesuré |           non mesuré |
-| `cityloom_report`              |               non mesuré |       non mesuré |           non mesuré |
-| `cityloom_report_pdf`          |               non mesuré |       non mesuré |           non mesuré |
-| `web/` (pas une caisse)        |                      0,0 |              365 |                  365 |
-| **Total du projet**            |                 **95,1** |       **84 397** |            **4 146** |
+| Caisse                           | Couverture de lignes (%) | Lignes à couvrir | Lignes non couvertes |
+| -------------------------------- | -----------------------: | ---------------: | -------------------: |
+| `cityloom_editor`                |                     95,3 |           79 034 |                3 689 |
+| `cityloom_model`                 |                     99,2 |            1 851 |                   15 |
+| `cityloom_streetmodel_builder`   |                     97,6 |            3 147 |                   77 |
+| `cityloom_api`                   |               non mesuré |       non mesuré |           non mesuré |
+| `crates/util/storage/src/store/` |               non mesuré |       non mesuré |           non mesuré |
+| `cityloom_worker`                |               non mesuré |       non mesuré |           non mesuré |
+| `cityloom_report`                |               non mesuré |       non mesuré |           non mesuré |
+| `cityloom_report_pdf`            |               non mesuré |       non mesuré |           non mesuré |
+| `web/` (pas une caisse)          |                      0,0 |              365 |                  365 |
+| **Total du projet**              |                 **95,1** |       **84 397** |            **4 146** |
 
 ### Par tranche de l’éditeur
 

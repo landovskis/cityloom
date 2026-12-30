@@ -119,18 +119,18 @@ analysis was then the one of 23 November 2026 at 07:25:52 UTC, of revision `0d9c
 
 ### By crate
 
-| Crate                          | Line coverage (%) | Lines to cover | Uncovered lines |
-| ------------------------------ | ----------------: | -------------: | --------------: |
-| `cityloom_editor`              |              95.3 |         79,034 |           3,689 |
-| `cityloom_model`               |              99.2 |          1,851 |              15 |
-| `cityloom_streetmodel_builder` |              97.6 |          3,147 |              77 |
-| `cityloom_api`                 |      not measured |   not measured |    not measured |
-| `crates/util/storage/src/store/`               |      not measured |   not measured |    not measured |
-| `cityloom_worker`              |      not measured |   not measured |    not measured |
-| `cityloom_report`              |      not measured |   not measured |    not measured |
-| `cityloom_report_pdf`          |      not measured |   not measured |    not measured |
-| `web/` (not a crate)           |               0.0 |            365 |             365 |
-| **The whole project**          |          **95.1** |     **84,397** |       **4,146** |
+| Crate                            | Line coverage (%) | Lines to cover | Uncovered lines |
+| -------------------------------- | ----------------: | -------------: | --------------: |
+| `cityloom_editor`                |              95.3 |         79,034 |           3,689 |
+| `cityloom_model`                 |              99.2 |          1,851 |              15 |
+| `cityloom_streetmodel_builder`   |              97.6 |          3,147 |              77 |
+| `cityloom_api`                   |      not measured |   not measured |    not measured |
+| `crates/util/storage/src/store/` |      not measured |   not measured |    not measured |
+| `cityloom_worker`                |      not measured |   not measured |    not measured |
+| `cityloom_report`                |      not measured |   not measured |    not measured |
+| `cityloom_report_pdf`            |      not measured |   not measured |    not measured |
+| `web/` (not a crate)             |               0.0 |            365 |             365 |
+| **The whole project**            |          **95.1** |     **84,397** |       **4,146** |
 
 ### By slice of the editor
 

@@ -882,14 +882,14 @@ A signed-in person's work is kept on the server and merged between devices, also
 - Rust tests: 113 (model 50, component 54, server 9)
 - Playwright tests: 13 (integration tier)
 
-| Test file or spec                                   | Level            | Tests |
-| --------------------------------------------------- | ---------------- | ----: |
+| Test file or spec                       | Level            | Tests |
+| --------------------------------------- | ---------------- | ----: |
 | `crates/util/storage/src/sync/hub.rs`   | Model            |     4 |
 | `crates/util/storage/src/sync/local.rs` | Model            |    24 |
 | `crates/util/storage/src/sync/model.rs` | Model            |    22 |
-| `crates/util/storage/src/sync/tests.rs`       | Component        |    54 |
-| `crates/cityloom_server/src/work.rs`                | Server           |     9 |
-| `tests/e2e/tests/sync.spec.ts`                      | Integration tier |    13 |
+| `crates/util/storage/src/sync/tests.rs` | Component        |    54 |
+| `crates/cityloom_server/src/work.rs`    | Server           |     9 |
+| `tests/e2e/tests/sync.spec.ts`          | Integration tier |    13 |
 
 ### `shell.settings`
 
@@ -1066,8 +1066,8 @@ The tests of the transit facts (CLM-139), by file. They are not in the counts ab
 | `crates/cityloom_api/src/config.rs`                                   | Server    |           1 |
 | `crates/cityloom_api/tests/area_api.rs`                               | Server    |           1 |
 | `crates/cityloom_api/tests/transit_api.rs`                            | Server    |          12 |
-| `crates/util/storage/tests/transit_facts_db.rs`                     | Server    |           3 |
-| `crates/util/storage/tests/transit_schedule_db.rs`                  | Server    |           5 |
+| `crates/util/storage/tests/transit_facts_db.rs`                       | Server    |           3 |
+| `crates/util/storage/tests/transit_schedule_db.rs`                    | Server    |           5 |
 | `crates/cityloom_worker/src/lib.rs`                                   | Server    |           2 |
 | `crates/cityloom_worker/src/tiles.rs`                                 | Server    |           7 |
 | `crates/cityloom_worker/tests/facts.rs`                               | Server    |          22 |
