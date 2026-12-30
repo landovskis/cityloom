@@ -33,14 +33,30 @@ fn word(w: SheetWatch, key: &str) -> String {
 /// The street's two ends, the first first, where the page has them.
 type Ends = StoredValue<Vec<EndView>, LocalStorage>;
 
-/// `toward`, naming the end a bus going `forward` heads for, else `plain` (forward, backward).
+/// `toward`, naming the end a bus going `forward` heads for, with the point of the compass where both ends read the
+/// same; else `plain` (forward, backward), where the page has no ends or they are one place (a loop).
 fn way(w: SheetWatch, ends: Ends, forward: bool, toward: &str, plain: [&str; 2]) -> String {
-    ends.with_value(|ends| match ends.as_slice() {
-        [first, last] => {
-            let end = if forward { last } else { first };
-            w.i18n().tr(toward, &Args::new().str("place", said::say(&w.i18n(), w.units(), &end.name)))
+    ends.with_value(|ends| {
+        let place = match ends.as_slice() {
+            [first, last] => {
+                let name = |end: &EndView| said::say(&w.i18n(), w.units(), &end.name);
+                let (here, other) = if forward { (last, first) } else { (first, last) };
+                let place = name(here);
+                if place != name(other) {
+                    Some(place)
+                } else {
+                    here.heading.as_ref().map(|heading| {
+                        let args = Args::new().str("place", place).str("heading", said::say(&w.i18n(), w.units(), heading));
+                        w.i18n().tr("st-transit-place-heading", &args)
+                    })
+                }
+            }
+            _ => None,
+        };
+        match place {
+            Some(place) => w.i18n().tr(toward, &Args::new().str("place", place)),
+            None => word(w, plain[usize::from(!forward)]),
         }
-        _ => word(w, plain[usize::from(!forward)]),
     })
 }
 
@@ -101,6 +117,16 @@ fn duration(w: SheetWatch, seconds: Option<u32>) -> String {
     w.i18n().tr(if seconds < 60 { "st-transit-duration-seconds" } else { "st-transit-duration" }, &args)
 }
 
+/// A feed by the agency (none where not named) and the day it was fetched.
+fn source_line(w: SheetWatch, agency: &str, fetched: &str) -> String {
+    let date = day_text(&w.i18n(), fetched).unwrap_or_else(|| fetched.to_string());
+    if agency.is_empty() {
+        w.i18n().tr("st-transit-source-date", &Args::new().str("date", date))
+    } else {
+        w.i18n().tr("st-transit-source", &Args::new().str("agency", agency.to_string()).str("date", date))
+    }
+}
+
 fn travel_times(w: SheetWatch, all: &[TransitTravel], ends: Ends) -> Option<impl IntoView + use<>> {
     if all.is_empty() {
         return None;
@@ -109,18 +135,16 @@ fn travel_times(w: SheetWatch, all: &[TransitTravel], ends: Ends) -> Option<impl
         .into_iter()
         .flat_map(|forward| all.iter().filter(move |t| t.forward == forward))
         .map(|t| {
-            // Two feeds may time the same way: each row then says the day its own was fetched.
-            let day = (all.iter().filter(|o| o.forward == t.forward).count() > 1).then(|| t.fetched.clone());
+            // Two feeds may time the same way: each row then says whose it is, and of which day.
+            let shared = all.iter().filter(|o| o.forward == t.forward).count() > 1;
+            let source = shared.then(|| {
+                let (agency, fetched) = (t.agency.clone(), t.fetched.clone());
+                view! { <span class="transit-agency">{move || source_line(w, &agency, &fetched)}</span> }
+            });
             let forward = t.forward;
-            let head = move || {
-                let toward = way(w, ends, forward, "st-transit-way", ["st-transit-way-forward", "st-transit-way-backward"]);
-                match day.as_deref().and_then(|d| day_text(&w.i18n(), d)) {
-                    Some(day) => format!("{toward} ({day})"),
-                    None => toward,
-                }
-            };
+            let head = move || way(w, ends, forward, "st-transit-way", ["st-transit-way-forward", "st-transit-way-backward"]);
             let cells = t.seconds.map(|s| view! { <td class="data-table__num">{move || duration(w, s)}</td> });
-            view! { <tr><th scope="row">{head}</th>{cells}</tr> }
+            view! { <tr><th scope="row">{head} {source}</th>{cells}</tr> }
         })
         .collect();
     let caption = Signal::derive(move || word(w, "st-transit-travel"));
@@ -133,8 +157,13 @@ fn travel_times(w: SheetWatch, all: &[TransitTravel], ends: Ends) -> Option<impl
     })
 }
 
-/// A stop of the timetable: its name and routes, whether the street has it, and the Add where one is offered.
-fn stop_item(w: SheetWatch, i: usize, s: &TimetableStop) -> impl IntoView + use<> {
+/// A stop of the timetable: its name and routes, its feed where the section has more than one (`of_feeds`), whether
+/// the street has it, and the Add where one is offered.
+fn stop_item(w: SheetWatch, i: usize, s: &TimetableStop, of_feeds: bool) -> impl IntoView + use<> {
+    let source = of_feeds.then(|| {
+        let (agency, fetched) = (s.stop.agency.clone(), s.stop.fetched.clone());
+        view! { <span class="transit-serving">{move || source_line(w, &agency, &fetched)}</span> }
+    });
     let name = s.stop.name.clone();
     let served = s.stop.routes.join(", ");
     let count = s.stop.routes.len() as i64;
@@ -180,16 +209,17 @@ fn stop_item(w: SheetWatch, i: usize, s: &TimetableStop) -> impl IntoView + use<
         <li>
             <span class="transit-stop-name">{name.clone()}</span>
             {serving}
+            {source}
             {status}
             {add}
         </li>
     }
 }
 
-fn stop_lists(w: SheetWatch, all: &[TimetableStop], ends: Ends) -> impl IntoView + use<> {
+fn stop_lists(w: SheetWatch, all: &[TimetableStop], ends: Ends, of_feeds: bool) -> impl IntoView + use<> {
     WAYS.into_iter()
         .filter_map(|forward| {
-            let items: Vec<_> = all.iter().enumerate().filter(|(_, s)| s.stop.forward == forward).map(|(i, s)| stop_item(w, i, s)).collect();
+            let items: Vec<_> = all.iter().enumerate().filter(|(_, s)| s.stop.forward == forward).map(|(i, s)| stop_item(w, i, s, of_feeds)).collect();
             if items.is_empty() {
                 return None;
             }
@@ -207,13 +237,7 @@ fn feed_lines(w: SheetWatch, feeds: Vec<(Option<String>, String)>) -> impl IntoV
     feeds
         .into_iter()
         .map(|(agency, fetched)| {
-            let line = move || {
-                let date = day_text(&w.i18n(), &fetched).unwrap_or_else(|| fetched.clone());
-                match &agency {
-                    Some(agency) => w.i18n().tr("st-transit-source", &Args::new().str("agency", agency.clone()).str("date", date)),
-                    None => w.i18n().tr("st-transit-source-date", &Args::new().str("date", date)),
-                }
-            };
+            let line = move || source_line(w, agency.as_deref().unwrap_or_default(), &fetched);
             view! { <p class="hint">{line}</p> }
         })
         .collect_view()
@@ -227,7 +251,7 @@ fn section(w: SheetWatch, facts: TransitSection, ends: Ends) -> impl IntoView + 
     let content = view! {
         {routes(w, &all, ends)}
         {travel_times(w, &travel, ends)}
-        {stop_lists(w, &stops, ends)}
+        {stop_lists(w, &stops, ends, feeds.len() > 1)}
         {blocked}
         {feed_lines(w, feeds)}
     };

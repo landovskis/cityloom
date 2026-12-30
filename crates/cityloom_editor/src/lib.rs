@@ -650,8 +650,7 @@ impl street::StreetTransitSource for TransitOnStreet {
         let Some((road, found)) = found else {
             return Some(street::model::TransitStreet { routes: Vec::new(), travel: Vec::new(), stops: Vec::new() });
         };
-        let travel =
-            found.travel.iter().map(|t| street::model::TransitTravel { forward: t.forward, seconds: t.seconds, fetched: t.source.date.clone() }).collect();
+        let travel = found.travel.iter().map(|t| travel_of(t, &found.routes)).collect();
         Some(street::model::TransitStreet { routes: listed_routes(&found), travel, stops: self.stops(road, &found) })
     }
 }
@@ -671,11 +670,13 @@ impl TransitOnStreet {
                 // a route's id is its feed's own
                 let of_feed = || found.routes.iter().filter(|r| r.source.as_ref().is_some_and(|source| source.feed == stop.source.feed));
                 let serving: Vec<_> = stop.routes.iter().filter_map(|id| of_feed().find(|r| r.id == *id)).collect();
-                let agency = serving.first().copied().or_else(|| of_feed().next()).map(|r| r.agency.clone()).unwrap_or_default();
+                // none where no route serves it: another route of the feed may be another agency's
+                let agency = serving.first().map(|r| r.agency.clone()).unwrap_or_default();
                 let mut named = std::collections::BTreeSet::new();
                 let routes = serving.iter().map(|r| number(r)).filter(|n| named.insert(*n)).map(str::to_owned).collect();
                 Some(street::model::TransitStop {
-                    id: stop.id.clone(),
+                    // a stop's id is its feed's own
+                    id: format!("{}:{}", stop.source.feed, stop.id),
                     name: stop.name.clone(),
                     forward: stop.forward,
                     from_a_mm: self.city.along_street_mm(self.edge, x_m, y_m)?,
@@ -686,6 +687,17 @@ impl TransitOnStreet {
             })
             .collect()
     }
+}
+
+/// A travel time as the street page lists it, under the agencies of its feed's routes here.
+fn travel_of(travel: &transit::model::Travel, routes: &[transit::model::StreetRoute]) -> street::model::TransitTravel {
+    let mut agencies: Vec<&str> = Vec::new();
+    for route in routes.iter().filter(|r| r.source.as_ref().is_some_and(|source| source.feed == travel.source.feed)) {
+        if !route.agency.is_empty() && !agencies.contains(&route.agency.as_str()) {
+            agencies.push(&route.agency);
+        }
+    }
+    street::model::TransitTravel { forward: travel.forward, seconds: travel.seconds, agency: agencies.join(", "), fetched: travel.source.date.clone() }
 }
 
 /// What riders know a route by: its number, or its name where it has none.
@@ -1608,6 +1620,38 @@ mod tests {
         assert_eq!((route.id.as_str(), route.fetched.as_deref(), route.buses_per_hour), ("7", None, None));
     }
 
+    // Two feeds may give their stops the same ids, and be fetched the same day.
+    #[test]
+    fn the_street_page_keeps_apart_the_stops_and_agencies_of_two_feeds() {
+        sync::hub::reset();
+        let mut page = StreetPage::open();
+        let route = |source: u32, agency: &str| serde_json::json!({ "source": source, "id": "r", "short_name": "24", "long_name": "", "agency": agency, "forward": [[18, 0, 0, 0, 0, 0]] });
+        let travel = |source: u32| serde_json::json!({ "source": source, "forward": true, "season": 0, "seconds": [60, null, null, null, null, null] });
+        let stop = |source: u32, id: &str, east_m: f64, name: &str| {
+            let mut stop = page.stop(id, true, east_m, -8.0);
+            (stop["source"], stop["name"], stop["routes"]) = (source.into(), name.into(), serde_json::json!(["r"]));
+            stop
+        };
+        let mut unserved = stop(0, "alone", 80.0, "Alone");
+        unserved["routes"] = serde_json::json!([]);
+        let stops = [stop(0, "s", 70.0, "Theirs"), stop(1, "s", 20.0, "Ours"), unserved];
+        let street = serde_json::json!({ "routes": [route(0, "STM"), route(1, "RTL")], "travel": [travel(0), travel(1)], "stops": stops });
+        page.answer(serde_json::json!([feed("f-stm", "2026-02-20"), feed("f-rtl", "2026-02-20")]), street);
+
+        let section = page.sheet.vm().transit_section().expect("the facts are in");
+        assert_eq!(section.travel.iter().map(|t| t.agency.as_str()).collect::<Vec<_>>(), ["STM", "RTL"]);
+        let listed: Vec<_> = section.stops.iter().map(|s| (s.stop.id.as_str(), s.stop.agency.as_str())).collect();
+        // a stop no route serves names no agency: none is known to be its own
+        assert_eq!(listed, [("f-stm:s", "STM"), ("f-rtl:s", "RTL"), ("f-stm:alone", "")]);
+        assert_eq!(section.feeds.len(), 2, "{:?}", section.feeds);
+
+        assert!(page.sheet.vm().add_transit_stop("f-rtl:s", true));
+        let section = page.sheet.vm().transit_section().expect("still");
+        let matched: Vec<_> = section.stops.iter().map(|s| s.status == Some(street::model::StopMatch::Matched)).collect();
+        assert_eq!(matched, [false, true, false], "the stop pressed, not the other feed's");
+        sync::hub::reset();
+    }
+
     // OpenStreetMap commonly maps a relation for each direction or variant of a route.
     #[test]
     fn openstreetmap_relations_that_would_read_the_same_are_one_route() {
@@ -1720,10 +1764,10 @@ mod tests {
         assert_eq!((route.forward, route.backward, route.fetched.as_deref()), (true, false, Some("2026-02-20")));
         assert_eq!(route.buses_per_hour.expect("a timetable").0[0], 6.0);
         let travel = &section.travel[0];
-        assert_eq!((travel.forward, travel.seconds[0], travel.fetched.as_str()), (true, Some(60), "2026-02-20"));
+        assert_eq!((travel.forward, travel.seconds[0], travel.agency.as_str(), travel.fetched.as_str()), (true, Some(60), "STM", "2026-02-20"));
 
         let stops: Vec<_> = section.stops.iter().map(|s| &s.stop).collect();
-        assert_eq!(stops.iter().map(|s| (s.id.as_str(), s.forward)).collect::<Vec<_>>(), [("half", true), ("near", false), ("past", true)]);
+        assert_eq!(stops.iter().map(|s| (s.id.as_str(), s.forward)).collect::<Vec<_>>(), [("f-stm:half", true), ("f-stm:near", false), ("f-stm:past", true)]);
         // measured from the street's first end, which is the road's
         assert!((stops[0].from_a_mm - 50_000).abs() <= 1_000, "{}", stops[0].from_a_mm);
         assert!((stops[1].from_a_mm - 20_000).abs() <= 1_000, "{}", stops[1].from_a_mm);

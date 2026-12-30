@@ -176,6 +176,26 @@ fn a_dated_area_is_asked_by_position_and_date() {
     assert_eq!(asked(&t), json!({ "lat": 48.4489, "lon": -68.524, "data": "2026-04-23", "have": "s1" }));
 }
 
+// A tab still on an older build drops the fields it does not know and keeps the rest under the server's new stamp.
+#[test]
+fn facts_kept_by_a_build_of_another_format_are_shown_but_asked_for_in_full() {
+    let area = area();
+    for version in [None, Some(cityloom_transitmodel::FACTS_VERSION - 1)] {
+        let t = kept(&area);
+        let mut stored: Value = serde_json::from_str(&t.storage.recall(&key(&area)).unwrap()).unwrap();
+        assert_eq!(stored["version"], cityloom_transitmodel::FACTS_VERSION);
+        match version {
+            Some(version) => stored["version"] = version.into(),
+            None => drop(stored.as_object_mut().unwrap().remove("version")),
+        }
+        assert!(t.storage.remember(&key(&area), &stored.to_string()));
+        let vm = page(&t, &area);
+        assert!(vm.known(), "still shown");
+        vm.refresh();
+        assert_eq!(asked(&t), json!({ "area": "montreal", "tiles": ["12_9"] }));
+    }
+}
+
 #[test]
 fn the_tiles_asked_are_the_names_each_once_and_four_at_most() {
     let t = test_ports_full();

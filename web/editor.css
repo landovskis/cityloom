@@ -3810,9 +3810,30 @@ svg pattern circle {
   font-weight: 600;
 }
 /* The street's transit (CLM-143): tables of routes and travel times, then the timetable's stops. */
-.transit-agency {
+.transit-agency,
+.transit-way {
   display: block;
   font-weight: 400;
+}
+/* The first period's figure shows without scrolling the table (the junction's and the street's): the row's heading
+   and the periods' headings wrap, what is said in place of the figures stays beside the heading, and the caption
+   wraps within the box rather than within the table. */
+.transit-tables .data-table,
+.transit-facts .data-table {
+  container-type: inline-size;
+}
+/* The junction's row heading also holds the turn and the street left by. */
+.transit-tables .data-table th[scope="row"] {
+  min-width: 11em;
+}
+:is(.transit-tables, .transit-facts) .data-table thead th {
+  white-space: normal;
+}
+:is(.transit-tables, .transit-facts) .data-table td[colspan] {
+  text-align: start;
+}
+:is(.transit-tables, .transit-facts) .data-table caption {
+  width: 100cqi;
 }
 .transit-h {
   margin: 12px 0 4px;

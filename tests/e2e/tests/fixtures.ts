@@ -245,6 +245,28 @@ export const EDITOR_TRANSIT_ANSWER = {
   },
 };
 
+/** Checks that each of the transit tables shows its first figure, and its caption, without scrolling sideways: inside
+ *  the table's scrolling box, and clear of the row headings, which stay at its left edge. */
+export async function expectFirstFiguresInView(tables: Locator) {
+  await expect(tables.first()).toBeVisible();
+  for (const table of await tables.all()) {
+    const found = await table.evaluate((box) => {
+      box.scrollLeft = 0;
+      const left = box.getBoundingClientRect().left + box.clientLeft;
+      const right = left + box.clientWidth;
+      const figure = box.querySelector("tbody td")!.getBoundingClientRect();
+      const heading = box.querySelector("tbody th")!.getBoundingClientRect();
+      const caption = box.querySelector("caption")!.getBoundingClientRect();
+      return {
+        figure: figure.left >= heading.right - 0.5 && figure.right <= right + 0.5,
+        caption: caption.left >= left - 0.5 && caption.right <= right + 0.5,
+        widths: { box: right - left, heading: heading.width, figure: figure.width, caption: caption.width },
+      };
+    });
+    expect(found, JSON.stringify(found.widths)).toMatchObject({ figure: true, caption: true });
+  }
+}
+
 /** The project every test works in: the first project, as moving the work from before projects makes it (id
  *  `first`, the default area, created at the epoch). The map and the editors open inside a project; with none named
  *  in the address they open the one opened last, which `prepareContext` makes this one. */

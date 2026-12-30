@@ -2,7 +2,7 @@
 //! whether the street already has each of those stops. Derived, never saved. Pure, no wording.
 
 use super::{CurbRefusal, Editor, SNAP_MM, Stop, ZoneEnd, ZoneFrame, snap};
-use crate::shared::catalogue::{REGIONS, Side, is_motor};
+use crate::shared::catalogue::{KINDS, REGIONS, Side, is_motor};
 use crate::standards::model::stop_min_mm;
 use cityloom_transitmodel::STREET_STOP_M;
 
@@ -27,6 +27,8 @@ pub struct TransitRoute {
 pub struct TransitTravel {
     pub forward: bool,
     pub seconds: [Option<u32>; 6],
+    /// The agencies of the feed's routes here; empty where none is named.
+    pub agency: String,
     pub fetched: String,
 }
 
@@ -110,11 +112,17 @@ impl Editor {
         Some(match_stop(&self.states[self.cursor].content.stops, frame, stop, REGIONS[self.region].drive_side, one_way))
     }
 
-    /// Whether every motor lane with a direction goes the same way where `at_mm` (from the anchored end) lies.
+    /// Whether every motor lane with a direction goes the same way where `at_mm` (from the anchored end) lies, with no
+    /// driving or bus lane that goes both ways there.
     fn one_way_at(&self, at_mm: i32, frame: ZoneFrame) -> bool {
         let from = at_mm.min(frame.length_mm - 1).max(0);
         let sections = self.states[self.cursor].content.sections_over(from, from + 1, frame.length_mm);
-        let mut ways = sections.into_iter().flatten().filter(|p| is_motor(p.kind)).filter_map(|p| p.direction);
+        let motor: Vec<_> = sections.into_iter().flatten().filter(|p| is_motor(p.kind)).collect();
+        // parking, loading and a shoulder have no way to go
+        if motor.iter().any(|p| p.direction.is_none() && matches!(KINDS[p.kind].id, "travel" | "bus")) {
+            return false;
+        }
+        let mut ways = motor.iter().filter_map(|p| p.direction);
         let first = ways.next();
         first.is_some() && ways.all(|way| Some(way) == first)
     }

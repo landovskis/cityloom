@@ -1031,6 +1031,7 @@ st-transit-travel = Durée prévue du trajet sur cette rue
 st-transit-travel-note = Quand cette rue n’est qu’un tronçon d’une rue plus longue dans l’horaire, la durée vaut pour toute cette rue plus longue.
 st-transit-direction = Direction
 st-transit-way = Vers { $place }
+st-transit-place-heading = { $place } ({ $heading })
 st-transit-way-forward = Vers l’autre extrémité
 st-transit-way-backward = Vers le début
 st-transit-duration = { $min } min { $s } s

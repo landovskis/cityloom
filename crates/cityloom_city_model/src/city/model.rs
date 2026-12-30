@@ -579,9 +579,16 @@ impl Layout {
 
     /// The two ends of street `edge`, first the one the street editor looks from.
     pub(super) fn end_views(&self, edge: usize) -> Vec<EndView> {
-        [self.edges[edge].a, self.edges[edge].b]
+        let (a, b) = (self.edges[edge].a, self.edges[edge].b);
+        [(a, b), (b, a)]
             .into_iter()
-            .map(|n| EndView { uid: node_uid(n), name: self.end_name_beside(n, edge), title: self.end_name(n), junction: self.nodes[n].junction })
+            .map(|(n, other)| EndView {
+                uid: node_uid(n),
+                name: self.end_name_beside(n, edge),
+                title: self.end_name(n),
+                junction: self.nodes[n].junction,
+                heading: (a != b).then(|| junction::compass(self.bearing(other, n))),
+            })
             .collect()
     }
 
@@ -3052,6 +3059,18 @@ mod tests {
         let ends = layout.end_views(0);
         assert_eq!((en(&ends[1].name), en(&ends[1].title)), ("Avenue Z junction".to_string(), "Avenue Y and Avenue Z".to_string()));
         assert_eq!(ends[1].title, layout.node_name(1));
+    }
+
+    #[test]
+    fn an_end_says_which_way_one_heading_to_it_travels_and_a_loop_s_does_not() {
+        let mut layout = named(&[(0, "Avenue Y")]);
+        let (a, b) = (layout.edges[0].a, layout.edges[0].b);
+        (layout.nodes[a].x_mm, layout.nodes[a].y_mm) = (0, 0);
+        (layout.nodes[b].x_mm, layout.nodes[b].y_mm) = (100_000, 100_000);
+        let headings = |layout: &Layout| layout.end_views(0).iter().map(|end| end.heading.as_ref().map(en)).collect::<Vec<_>>();
+        assert_eq!(headings(&layout), [Some("north-west".to_string()), Some("south-east".to_string())]);
+        layout.edges[0].b = a;
+        assert_eq!(headings(&layout), [None, None]);
     }
 
     #[test]

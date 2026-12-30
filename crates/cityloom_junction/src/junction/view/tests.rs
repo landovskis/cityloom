@@ -5217,18 +5217,13 @@ fn no_bus_routes_are_drawn_before_facts() {
 fn the_junction_and_each_street_table_their_bus_routes_in_both_languages() {
     use crate::shared::i18n::Locale;
     for (locale, words) in [
-        (
-            Locale::En,
-            ["Bus routes", "Buses per hour arriving by Sample Street 1 (north)", "Leaves by", "Sample Street 1 (east)", "Left", "8.5", "STM, data fetched"],
-        ),
+        (Locale::En, ["Bus routes", "Buses per hour arriving by Sample Street 1 (north)", "Left, to Sample Street 1 (east)", "8.5", "STM, data fetched"]),
         (
             Locale::FrCa,
             [
                 "Lignes d’autobus",
                 "Autobus par heure arrivant par Sample Street 1 (nord)",
-                "Repart par",
-                "Sample Street 1 (est)",
-                "À gauche",
+                "À gauche, vers Sample Street 1 (est)",
                 "8,5",
                 "STM, données obtenues le",
             ],
@@ -5242,6 +5237,8 @@ fn the_junction_and_each_street_table_their_bus_routes_in_both_languages() {
             assert!(h.contains(word), "{word} in {h}");
         }
         assert_eq!(count(&h, "data-table__num"), 12, "{h}");
+        // the route's own heading and the six periods: the turn and the street left by are in the row's heading
+        assert_eq!(count(&h, "scope=\"col\""), 14, "{h}");
         s.select(Target::Arm(arm(&s, 90)));
         let h = panel(&s);
         assert_eq!(count(&h, "data-table__num"), 6, "the east street's own: {h}");
@@ -5275,7 +5272,24 @@ fn a_feed_route_with_no_figures_says_frequency_unknown() {
     let unknown = TransitPassage { buses_per_hour: None, ..passage("24", Some(north), None, 0.0) };
     s.set_transit(Rc::new(Timetable(true, vec![unknown])));
     let h = panel(&s);
-    assert!(h.contains("Frequency unknown") && h.contains("Not known") && !h.contains("data-table__num"), "{h}");
+    assert!(h.contains("Frequency unknown") && h.contains("Left, street left by not known") && !h.contains("data-table__num"), "{h}");
+}
+
+#[test]
+fn what_is_not_known_of_a_route_s_way_is_said_of_the_turn_and_of_the_street_in_both_languages() {
+    use crate::shared::i18n::Locale;
+    for (locale, street, turn) in [
+        (Locale::En, "Left, street left by not known", "Turn not known, to Sample Street 1 (east)"),
+        (Locale::FrCa, "À gauche, rue de sortie inconnue", "Virage inconnu, vers Sample Street 1 (est)"),
+    ] {
+        let s = of_city(locale);
+        let (north, east) = north_east(&s);
+        let no_turn = TransitPassage { turn: None, ..passage("80", Some(north), Some(east), 1.0) };
+        s.set_transit(Rc::new(Timetable(true, vec![passage("24", Some(north), None, 1.0), no_turn])));
+        let h = panel(&s);
+        assert!(h.contains(street) && h.contains(turn), "{h}");
+        assert_eq!(s.i18n.missing(), Vec::<String>::new());
+    }
 }
 
 #[test]

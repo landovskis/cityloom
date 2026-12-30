@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import {
   addFromMenu,
   EDITOR_TRANSIT_ANSWER,
+  expectFirstFiguresInView,
   expect,
   live,
   mapReady,
@@ -1111,6 +1112,13 @@ test.describe("the street's transit (CLM-143)", () => {
     await expect(add).toBeVisible();
     await expect(page.locator("#undo")).toBeDisabled();
   });
+
+  for (const width of [1440, 375]) {
+    test(`shows the weekday morning figures without scrolling the tables, ${width} px wide`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await expectFirstFiguresInView(page.locator(".transit-facts .data-table"));
+    });
+  }
 
   for (const scheme of ["light", "dark"] as const) {
     test(`its transit section has no axe violations in ${scheme}`, async ({ page }) => {

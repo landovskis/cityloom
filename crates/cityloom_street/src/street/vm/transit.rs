@@ -108,18 +108,19 @@ impl StreetVm {
 /// Each feed named once, those with an agency first; a day only a travel time names has none.
 fn feeds(routes: &[TransitRoute], travel: &[TransitTravel], stops: &[TransitStop]) -> Vec<(Option<String>, String)> {
     let mut feeds: Vec<(Option<String>, String)> = Vec::new();
-    let named = routes
-        .iter()
-        .filter_map(|r| Some((Some(r.agency.clone()).filter(|a| !a.is_empty()), r.fetched.clone()?)))
-        .chain(stops.iter().map(|s| (Some(s.agency.clone()).filter(|a| !a.is_empty()), s.fetched.clone())));
-    for feed in named {
+    let named = |agency: &str| Some(agency.to_string()).filter(|a| !a.is_empty());
+    for feed in routes.iter().filter_map(|r| Some((named(&r.agency), r.fetched.clone()?))) {
         if !feeds.contains(&feed) {
             feeds.push(feed);
         }
     }
-    for t in travel {
-        if !feeds.iter().any(|f| f.1 == t.fetched) {
-            feeds.push((None, t.fetched.clone()));
+    // A stop or travel time that no route's line names: its own, with no agency only where its day is not listed yet.
+    let others = stops.iter().map(|s| (&s.agency, &s.fetched)).chain(travel.iter().map(|t| (&t.agency, &t.fetched)));
+    for (agency, fetched) in others {
+        let feed = (named(agency), fetched.clone());
+        let listed = if agency.is_empty() { feeds.iter().any(|f| f.1 == *fetched) } else { feeds.contains(&feed) };
+        if !listed {
+            feeds.push(feed);
         }
     }
     feeds
@@ -332,6 +333,24 @@ mod tests {
         assert_eq!(statuses(&r), [Some(StopMatch::Matched)]);
     }
 
+    // A two-way busway has no direction: beside one-way lanes, the street still runs both ways.
+    #[test]
+    fn a_two_way_busway_beside_one_way_lanes_leaves_the_street_two_way() {
+        let r = rig(LENGTH, ZoneEnd::First);
+        r.vm.apply(|e| {
+            let uids: Vec<u32> = e.snapshot().segments.iter().filter(|s| s.direction == Some(1)).map(|s| s.uid).collect();
+            uids.into_iter().all(|uid| e.set_direction(uid, Some(0)))
+        });
+        assert!(r.vm.apply(|e| {
+            let uid = e.add(crate::shared::catalogue::kind_index("bus").unwrap(), 0);
+            e.set_direction(uid, None);
+            uid != 0
+        }));
+        assert!(r.vm.edit(|e| e.add_stop(Side::Left, 26_000, 8_000, StopKind::Curb).is_ok()));
+        r.vm.set_transit(stops(vec![stop("s", true, 30_000)]));
+        assert_eq!(statuses(&r), [Some(StopMatch::Missing { side: Side::Right, at_mm: 30_000 })]);
+    }
+
     #[test]
     fn a_stop_beyond_the_street_is_not_added() {
         let r = rig(LENGTH, ZoneEnd::First);
@@ -383,9 +402,14 @@ mod tests {
     fn each_feed_is_listed_once_with_its_agency() {
         let r = rig(LENGTH, ZoneEnd::First);
         let source = stops(vec![stop("s", true, 30_000), stop("t", false, 30_000)]);
-        source.street.borrow_mut().as_mut().unwrap().travel.push(TransitTravel { forward: true, seconds: [None; 6], fetched: "2026-11-01".into() });
+        source.street.borrow_mut().as_mut().unwrap().travel.push(TransitTravel {
+            forward: true,
+            seconds: [None; 6],
+            agency: "RTL".into(),
+            fetched: "2026-11-01".into(),
+        });
         r.vm.set_transit(source);
         let feeds = r.vm.transit_section().unwrap().feeds;
-        assert_eq!(feeds, [(Some("STM".to_string()), "2026-12-01".to_string()), (None, "2026-11-01".to_string())]);
+        assert_eq!(feeds, [(Some("STM".to_string()), "2026-12-01".to_string()), (Some("RTL".to_string()), "2026-11-01".to_string())]);
     }
 }

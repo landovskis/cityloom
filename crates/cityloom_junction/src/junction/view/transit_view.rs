@@ -46,16 +46,19 @@ fn per_hour(w: Watch, buses: f64) -> String {
 fn row(w: Watch, r: PassageRow) -> impl IntoView + use<> {
     let PassageRow { reference, agency, turn, leaves, buses_per_hour } = r;
     let agency = (!agency.is_empty()).then(|| view! { <span class="transit-agency">{agency}</span> });
-    let leaves = move || leaves.as_ref().map_or_else(|| w.tr("jn-routes-not-known"), |l| arm_name(w, l));
+    // The turn and the street left by are under the route, so the first figure shows without scrolling.
+    let way = move || {
+        let street =
+            leaves.as_ref().map_or_else(|| w.tr("jn-routes-leaves-not-known"), |l| w.i18n().tr("jn-routes-to", &Args::new().str("street", arm_name(w, l))));
+        w.i18n().tr("jn-routes-way", &Args::new().str("turn", w.tr(turn_key(turn))).str("street", street))
+    };
     let cells = match buses_per_hour {
         Some(figures) => figures.map(|b| view! { <td class="data-table__num">{move || per_hour(w, b)}</td> }).collect_view().into_any(),
         None => view! { <td colspan="6">{move || w.tr("jn-routes-unknown")}</td> }.into_any(),
     };
     view! {
         <tr>
-            <th scope="row">{move || number(w, &reference)} {agency}</th>
-            <td>{move || w.tr(turn_key(turn))}</td>
-            <td>{leaves}</td>
+            <th scope="row">{move || number(w, &reference)} {agency} <span class="transit-way">{way}</span></th>
             {cells}
         </tr>
     }
@@ -74,8 +77,6 @@ fn group(w: Watch, g: ArmGroup) -> impl IntoView {
             <thead>
                 <tr>
                     <th scope="col">{move || w.tr("jn-routes-route")}</th>
-                    <th scope="col">{move || w.tr("jn-routes-turn")}</th>
-                    <th scope="col">{move || w.tr("jn-routes-leaves")}</th>
                     {PERIODS.map(|key| view! { <th scope="col">{move || w.tr(key)}</th> })}
                 </tr>
             </thead>
@@ -104,7 +105,7 @@ fn section(w: Watch, list: TransitList, one_street: bool) -> impl IntoView {
         {(!timetable).then(|| hint("jn-routes-no-timetable"))}
         {empty.then(|| hint(if one_street { "jn-routes-none-arm" } else { "jn-routes-none" }))}
         {(!empty).then(|| hint("jn-routes-today"))}
-        {groups.into_iter().map(|g| group(w, g)).collect_view()}
+        <div class="transit-tables">{groups.into_iter().map(|g| group(w, g)).collect_view()}</div>
         {openstreetmap(w, mapped)}
         {unplaced_elsewhere.then(|| hint("jn-routes-unplaced"))}
         {feeds

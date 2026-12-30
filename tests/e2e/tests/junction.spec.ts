@@ -3,6 +3,7 @@ import {
   addFromMenu,
   chooseCell,
   EDITOR_TRANSIT_ANSWER,
+  expectFirstFiguresInView,
   expect,
   live,
   openJunction,
@@ -2590,11 +2591,18 @@ test.describe("the junction's transit (CLM-143)", () => {
     await expect(table).toBeVisible();
     for (const turn of ["Straight on", "Right"]) {
       const row = table.getByRole("row", { name: new RegExp(`^24 .*${turn}`) });
-      // turn, street left by, then the six periods
-      await expect(row.getByRole("cell").nth(2)).toHaveText("20.0");
+      // the turn and the street left by are under the route; the cells are the six periods
+      await expect(row.getByRole("cell").first()).toHaveText("20.0");
     }
     await expect(page.locator("#inspector")).toContainText("Test Transit, data fetched");
   });
+
+  for (const width of [1440, 375]) {
+    test(`shows the weekday morning figure without scrolling the table, ${width} px wide`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await expectFirstFiguresInView(page.locator(".transit-tables .data-table"));
+    });
+  }
 
   for (const scheme of ["light", "dark"] as const) {
     test(`its bus routes have no axe violations in ${scheme}`, async ({ page }) => {
