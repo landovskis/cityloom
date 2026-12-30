@@ -30,11 +30,31 @@ use wasm_bindgen::prelude::*;
 
 use crate::shared::locked::locked;
 use crate::shell::ShellPorts;
-use cityloom_plugin::{Category, Page, Plugin, PluginKind};
+use cityloom_plugin::{Category, Page, Plugin, PluginKind, Words};
 
 /// The street editor, as the composition root lists it.
-pub const PLUGIN: Plugin =
-    Plugin { id: "street", kind: PluginKind::Travel(Category::Streets), words: RESOURCES, page: Some(Page { file: "street.html", map: None }) };
+pub struct StreetPlugin;
+
+/// The one `StreetPlugin`.
+pub const PLUGIN: StreetPlugin = StreetPlugin;
+
+impl Plugin for StreetPlugin {
+    fn id(&self) -> &'static str {
+        "street"
+    }
+
+    fn kind(&self) -> PluginKind {
+        PluginKind::Travel(Category::Streets)
+    }
+
+    fn words(&self) -> Words {
+        RESOURCES
+    }
+
+    fn page(&self) -> Option<Page> {
+        Some(Page { file: "street.html", map: None })
+    }
+}
 
 /// One street being edited. The page drives it through the components the
 /// module mounts; the script only starts it up and hands it what the shell

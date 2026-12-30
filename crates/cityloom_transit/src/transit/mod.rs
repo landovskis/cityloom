@@ -19,12 +19,28 @@ use cityloom_plugin::{Category, MapTools, Page, Plugin, PluginKind, Words};
 pub const RESOURCES: Words = Words { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
 
 /// The transit plugin, as the composition root lists it.
-pub const PLUGIN: Plugin = Plugin {
-    id: "transit",
-    kind: PluginKind::Travel(Category::Transit),
-    words: RESOURCES,
-    page: Some(Page {
-        file: "transit.html",
-        map: Some(MapTools { goals: &["buses"], checks: &["transit", "routes", "route-stops"], title: "transit-page-title" }),
-    }),
-};
+pub struct TransitPlugin;
+
+/// The one `TransitPlugin`.
+pub const PLUGIN: TransitPlugin = TransitPlugin;
+
+impl Plugin for TransitPlugin {
+    fn id(&self) -> &'static str {
+        "transit"
+    }
+
+    fn kind(&self) -> PluginKind {
+        PluginKind::Travel(Category::Transit)
+    }
+
+    fn words(&self) -> Words {
+        RESOURCES
+    }
+
+    fn page(&self) -> Option<Page> {
+        Some(Page {
+            file: "transit.html",
+            map: Some(MapTools { goals: &["buses"], checks: &["transit", "routes", "route-stops"], title: "transit-page-title" }),
+        })
+    }
+}

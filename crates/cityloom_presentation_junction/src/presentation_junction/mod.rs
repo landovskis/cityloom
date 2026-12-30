@@ -1,6 +1,6 @@
 //! A junction's step: its two 2.5D figures.
 
-use cityloom_plugin::{Plugin, PluginKind, Words};
+use cityloom_plugin::{Plugin, PluginKind};
 
 use crate::city::model::City;
 use crate::junction::figure;
@@ -10,7 +10,20 @@ use crate::shared::claims::{Choice, Claim};
 use crate::shared::units::Units;
 
 /// It says nothing of its own: a junction's figures are said by the junction's words.
-pub const PLUGIN: Plugin = Plugin { id: "presentation_junction", kind: PluginKind::Extension("presentation"), words: Words::NONE, page: None };
+pub struct PresentationJunctionPlugin;
+
+/// The one `PresentationJunctionPlugin`.
+pub const PLUGIN: PresentationJunctionPlugin = PresentationJunctionPlugin;
+
+impl Plugin for PresentationJunctionPlugin {
+    fn id(&self) -> &'static str {
+        "presentation_junction"
+    }
+
+    fn kind(&self) -> PluginKind {
+        PluginKind::Extension("presentation")
+    }
+}
 
 pub struct JunctionStep;
 
