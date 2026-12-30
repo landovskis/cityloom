@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:partial.bzl", "partial")
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
-load(":slices.bzl", "CORE_STILL_USES", "DEPENDS", "EDITOR_CRATES", "ORDER", "PLUGINS", "crate_visibility", "plugin_allows", "target_faults")
+load(":slices.bzl", "CORE_STILL_USES", "DEPENDS", "EDITOR_CRATES", "ORDER", "PLUGINS", "PLUGIN_PLACES", "REGISTRY", "crate_visibility", "plugin_allows", "target_faults", "unreplaced_plugins")
 
 def _lib(slice, target = "lib"):
     return "//crates/cityloom_{}:{}".format(slice, target)
@@ -30,6 +30,35 @@ def _visibility_impl(ctx):
         asserts.false(env, "//crates/cityloom_transit:__pkg__" in views)
         asserts.equals(env, target == "testing", importer in crate_visibility("cityloom_city", target))
     return unittest.end(env)
+
+def _registry_impl(ctx):
+    env = unittest.begin(ctx)
+    editor = "//crates/editor/cityloom_editor:__pkg__"
+    registry = "//crates/editor/registry:__pkg__"
+    for target in ["lib", "web", "testing"]:
+        asserts.equals(env, [editor], crate_visibility(REGISTRY, target))
+        for name in PLUGINS.keys() + ["standards"]:
+            asserts.true(env, registry in crate_visibility("cityloom_" + name, target), name)
+        asserts.false(env, registry in crate_visibility("cityloom_city", target))
+    return unittest.end(env)
+
+_registry_test = unittest.make(_registry_impl)
+
+def _twice_impl(ctx):
+    env = unittest.begin(ctx)
+    registry = {"//crates/editor/registry:lib": "//crates/editor/registry:testing"}
+    deps = ["//crates/editor/registry:lib", _lib("cycling"), _lib("city")]
+    fault = ["cityloom_cycling: the test takes the registry's `testing` library, so it replaces this plugin's `lib` too, or links it twice"]
+    asserts.equals(env, fault, unreplaced_plugins(deps, registry))
+    asserts.equals(env, [], unreplaced_plugins(deps, registry | {_lib("cycling"): _lib("cycling", "testing")}))
+    asserts.equals(env, [], unreplaced_plugins(deps, {}))
+    for name, places in PLUGIN_PLACES.items():
+        asserts.true(env, name in PLUGINS, "PLUGIN_PLACES: {} is no plugin".format(name))
+        for place in places:
+            asserts.true(env, place in ["map", "standard"], "PLUGIN_PLACES: {}: no place {}".format(name, place))
+    return unittest.end(env)
+
+_twice_test = unittest.make(_twice_impl)
 
 def _plugins_impl(ctx):
     env = unittest.begin(ctx)
@@ -184,6 +213,8 @@ def slices_test_suite(name):
             for test in [
                 _visibility_test,
                 _plugins_test,
+                _registry_test,
+                _twice_test,
                 _model_test,
                 _named_test,
                 _testing_test,

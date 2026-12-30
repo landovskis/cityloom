@@ -221,7 +221,7 @@ pub(crate) mod tests {
     #[test]
     fn the_crate_rules_give_each_plugin_the_kind_it_declares() {
         let declared: BTreeMap<String, String> = crate::plugins().iter().map(|p| (p.id().to_string(), p.kind().listed())).collect();
-        assert_eq!(starlark_dict(&slices_bzl(), "PLUGINS"), declared, "PLUGINS of bazel/slices.bzl against that of lib.rs");
+        assert_eq!(starlark_dict(&slices_bzl(), "PLUGINS"), declared, "PLUGINS of bazel/slices.bzl against what the registry's plugins declare");
     }
 
     #[test]
