@@ -1,18 +1,5 @@
-//! What each slice may use of another, and each layer inside a slice: the dependency rule and the layers of the root
-//! `CLAUDE.md`, held by tests.
-//!
-//! `ALLOWED` is the rule. A use of another slice by production code that no entry allows fails, and so does an entry
-//! nothing uses, so the table says neither less nor more than the code does. `shared` uses no slice, whatever the table
-//! says; `lib.rs`, the composition root, may use any; a folder of `src/` that is neither in `SLICES` nor `shared` fails.
-//! All of it holds for every editor crate (`guard_sources`), a slice split between two being one slice: a path that
-//! starts with an editor crate's name, a leading `::` or not, reads as if it started with `crate`, the crate's own name
-//! included, and so does that name after `crate`, where a re-export of the whole crate would put it. So a crate or slice
-//! given another name (`use cityloom_records as r;`) is held as `use crate as r;` is, and a `pub use` of another crate's
-//! item is a use of it by the file that holds it; a composition root's are its own business, as all its paths are.
-//!
-//! `ORDER` ranks the slices, lowest first, as the crates they are to become, which cannot use one above them; `shared`
-//! is below all. A composition root, of whichever crate, is above all, so no folder may use what it holds. No slice uses a
-//! higher one, whatever `ALLOWED` says.
+//! Check layers within a slice, crate roots and product version use.
+//! Bazel target visibility controls dependencies between crates.
 //!
 //! The layer rules: in the slices of `layout_guard::LAYERED`, the model uses neither the view-model nor the view of its
 //! slice, its renderers (`draw/`) use neither either, the model does not use the renderers, and the view-model does not use
@@ -37,7 +24,6 @@
 //! Its limits:
 //! - It reads names, not resolved items: an item one slice re-exports counts as that slice's. A root's `pub use` of a
 //!   slice's item under a name of the root's own counts as that name, whichever crate the slice is in.
-//! - `ALLOWED` lets a root module that is not a slice, or a function of the root, pass as a target; `ORDER` does not.
 //! - It does not see a path in a string (`#[serde(with = "..")]`), or what a macro builds.
 //! - Only exactly `cfg(test)` is test code: what is under `cfg(any(.., test))` is production.
 //! - After the first braces of an item, a statement or a list's element under `#[cfg(test)]`, the rest of it (an `else`,
@@ -74,7 +60,7 @@ const EDITOR_ROOT: &str = "cityloom_editor/lib.rs";
 const SHARED: &str = "shared";
 
 /// The slices: every folder of `src/` but `shared`.
-const SLICES: &[&str] = &[
+pub(crate) const SLICES: &[&str] = &[
     "account",
     "archive",
     "city",
@@ -100,35 +86,7 @@ const SLICES: &[&str] = &[
     "transit",
 ];
 
-/// The slices, lowest first: each is to be a crate that uses only those before it, and `shared`. `bazel/slices.bzl` holds
-/// their crates to it, with its own copy of this list, which `guard_sources` holds equal.
-pub(crate) const ORDER: &[&str] = &[
-    "sync",
-    "standards",
-    "standard_qc_mtq",
-    "standard_qc_mtl",
-    "shell",
-    "street",
-    "junction",
-    "cycling",
-    "city",
-    "restriction",
-    "timeline",
-    "place",
-    "transit",
-    "project",
-    "archive",
-    "share",
-    "account",
-    "map",
-    "presentation",
-    "presentation_junction",
-    "presentation_screen",
-    "presentation_street",
-    "reporting",
-];
-
-/// Any slice of `SLICES`, as an entry's `by` or as the first component of its `uses`.
+/// Match every slice in an exception's `by` field.
 const ANY: &str = "*";
 
 /// Leptos, which a model may not name. A crate whose name goes on after a `_` is of its family.
@@ -145,157 +103,19 @@ const MODEL: &str = "model";
 const DRAW: &str = "draw";
 const VIEW_MODEL: &str = "view-model";
 
-/// What some code may use of another slice, or a layer against its rules.
+/// An exception to a layer rule.
 struct Entry {
     /// Who: a slice's folder, a file (`map/vm/report.rs`), or `ANY` slice.
     by: &'static [&'static str],
-    /// What: module paths from the slice, each covering what is under it; `*::model` is any slice's model.
+    /// What: path prefixes matched one component at a time.
     uses: &'static [&'static str],
     why: &'static str,
 }
 
-const ALLOWED: &[Entry] = &[
-    Entry { by: &[ANY], uses: &["*::model"], why: "A slice may use another slice's model." },
-    Entry {
-        by: &[ANY],
-        uses: &["city::store", "city::projection", "city::edits"],
-        why: "Any slice may use the city's documents, the projection and the edits.",
-    },
-    Entry {
-        by: &["city/binding.rs"],
-        uses: &["street::StreetHome", "junction::JunctionHome"],
-        why: "The city's binding is the street and junction pages' home: it implements the ports their view-models reach their city through.",
-    },
-    Entry { by: &[ANY], uses: &["restriction::store"], why: "Any slice may use the kept restrictions." },
-    Entry {
-        by: &["restriction/on_street.rs"],
-        uses: &["street::AreaCheck", "street::StreetAreas"],
-        why: "The areas a street lies in are the street page's checks: it implements the port the street's view-models judge a design through.",
-    },
-    Entry { by: &[ANY], uses: &["sync::hub"], why: "A slice reaches the sync only through its hub and its model." },
-    Entry {
-        by: &["map"],
-        uses: &["standards::store"],
-        why: "The map page activates and reads the standards profile that is kept, so it agrees with the street and junction pages, which the composition root opens, on a design's figures.",
-    },
-    Entry {
-        by: &["project", "share", "archive", "timeline"],
-        uses: &["standards::per_project"],
-        why: "A project's standards profile is one of its records (CLM-113): the project lists and tombstones it with the project's other records, a share link and a design archive carry it with the design, and a milestone records which one it was made under.",
-    },
-    Entry { by: &["share"], uses: &["project::copies"], why: "Opening a share link makes the copy of a shared design." },
-    Entry { by: &["shell"], uses: &["sync::SyncVm"], why: "The shell builds the sync's view-model." },
-    Entry {
-        by: &["map", "archive"],
-        uses: &["project::context"],
-        why: "These ask which project a page is opened in, and the area that project's record names, which they give the city's store.",
-    },
-    Entry { by: &["account/mod.rs"], uses: &["archive::ArchiveVm"], why: "The account page mounts the archive panel." },
-    Entry { by: &["account/mod.rs"], uses: &["archive::ArchiveView"], why: "The account page mounts the archive panel." },
-    Entry {
-        by: &["street/view/notes_tray.rs", "junction/view/notes_tray.rs"],
-        uses: &["shell::tray"],
-        why: "The notes trays of the street and junction pages use the shell's helper functions (checks_page, changes_page, tr) but not Tray itself, which is now in cityloom_ui.",
-    },
-    Entry { by: &["map/mod.rs", "account/mod.rs"], uses: &["shell::mount", "shell::NotesAtStart"], why: "These pages mount the shell around themselves." },
-    Entry {
-        by: &["street/mod.rs", "junction/mod.rs"],
-        uses: &["shell::mount_with_notes", "shell::NotesAtStart"],
-        why: "The two pages with a notes' tray hand which of its tabs is shown to the tray and to the shell, which remembers it.",
-    },
-    Entry {
-        by: &["street/vm/mod.rs", "junction/vm/mod.rs", "map/vm/mod.rs"],
-        uses: &["shell::Target"],
-        why: "A page's view-model is the target of the shell's commands.",
-    },
-    Entry {
-        by: &["account/mod.rs", "map/mod.rs", "street/mod.rs", "junction/mod.rs"],
-        uses: &["shell::ShellPorts"],
-        why: "A page keeps what its shell is handed, which the composition root makes, until the shell is mounted.",
-    },
-    Entry { by: &["project/in_shell.rs"], uses: &["shell::ports"], why: "The projects are what the shell asks about the page's own: they implement its port." },
-    Entry { by: &["archive/vm.rs"], uses: &["shell::ports::Export"], why: "The archive is what the shell's Share menu exports with." },
-    Entry { by: &["account/mod.rs"], uses: &["shell::Bare"], why: "The account page gives the shell no target." },
-    Entry {
-        by: &["map/vm/mod.rs", "map/vm/areas.rs", "map/view/mod.rs", "map/view/areas_view.rs"],
-        uses: &["restriction::draw"],
-        why: "The map draws an area's outline with the restriction slice's pure state machine.",
-    },
-    Entry {
-        by: &["map/mod.rs"],
-        uses: &["place::loader::Loader", "place::why_no_roads"],
-        why: "The map page asks the place slice's loader for the roads around its place: those kept with its roads, else fetched once from the tiles and kept; the loader is the only code that reads the tile index and tiles. A map with no roads shows why the page's load could not have them, which the place slice alone knows.",
-    },
-    Entry {
-        by: &["map/view/mod.rs"],
-        uses: &["place::end_loading", "place::reword_loading"],
-        why: "The map page's loader is the place slice's, kept up since the roads were got: the map takes it down once it has drawn the streets, and words it again on a switch of language meanwhile.",
-    },
-    Entry {
-        by: &["reporting"],
-        uses: &["street::draw::figure", "junction::draw::figure"],
-        why: "The report draws the figures of the streets and the junctions.",
-    },
-    Entry {
-        by: &["reporting/from_documents.rs"],
-        uses: &[
-            "standards::store",
-            "standards::per_project",
-            "city::RESOURCES",
-            "junction::RESOURCES",
-            "map::RESOURCES",
-            "restriction::RESOURCES",
-            "standards::RESOURCES",
-            "street::RESOURCES",
-        ],
-        why: "A report built from stored documents has no page to hand it the profile in force or the words, and checks the profile can be read.",
-    },
-    Entry {
-        by: &["project/vm.rs", "project/text.rs"],
-        uses: &["place::gazetteer"],
-        why: "A new project's place is chosen from the places the place slice finds.",
-    },
-    Entry {
-        by: &["project/getting.rs"],
-        uses: &["place::loader"],
-        why: "The home page gets a new project's streets through the loader, the only code that asks for them.",
-    },
-    Entry {
-        by: &["project/loading.rs"],
-        uses: &["place::loader", "place::set_why_no_roads", "place::show_loading", "place::hold_loading", "place::problem_in_words"],
-        why: "The pages get their project's roads before they open the city: through the place slice's loader, showing and wording it as that slice does, and telling it why there are none, for the map to show.",
-    },
-    Entry { by: &["project/store.rs"], uses: &["timeline::store"], why: "A project's milestones are among its records, which deleting the project blanks." },
-    Entry {
-        by: &["city/records.rs", "restriction/records.rs", "timeline/records.rs", "presentation/records.rs", "standards/records.rs", "project/records.rs"],
-        uses: &["sync::source"],
-        why: "Each slice that keeps records gives the sync their source: it implements the sync's port.",
-    },
-    Entry { by: &["shell/ports.rs"], uses: &["sync::source::Sources"], why: "The shell is handed the sources its sync reads through." },
-    Entry {
-        by: &["account/mod.rs"],
-        uses: &["project::model"],
-        why: "The account page is handed what travels with a design, for the archive panel it mounts.",
-    },
-    Entry {
-        by: &["standard_qc_mtl", "standard_qc_mtq"],
-        uses: &["standards::model", "standards::shipped"],
-        why: "A standard plugin is a profile the standards slice lists, of that slice's figures.",
-    },
-    Entry { by: &["presentation_junction"], uses: &["junction::figure"], why: "A junction step shows the report's 2.5D figure." },
-    Entry { by: &["presentation_street"], uses: &["street::drawing"], why: "A street step shows the report's 2.5D figures where the browser can draw no map." },
-    Entry { by: &["presentation_junction", "presentation_street"], uses: &["presentation::step"], why: "A step plugin implements the presentation's port." },
-    Entry {
-        by: &["presentation_screen"],
-        uses: &["presentation::format", "presentation::step", "presentation::store", "presentation::talk"],
-        why: "Full screen implements the presentation's port and delivers its talk.",
-    },
-];
-
 /// The breaks of a layer's rules that are let pass, if any.
 const EXCEPTIONS: &[Entry] = &[];
 
-/// A use of another slice. Their order is by file, then line, then path.
+/// A path in production code. Their order is by file, then line, then path.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Use {
     file: String,
@@ -332,39 +152,12 @@ struct Reading {
     /// From the crate's root or the library.
     path: Vec<String>,
     kind: Kind,
-    /// Whether it opens what it names to other names: an alias, or `self` in a group.
-    opens: bool,
 }
 
 impl Reading {
     fn used(&self, path: String) -> Use {
         Use { file: self.file.clone(), line: self.line, path }
     }
-}
-
-/// Every use of another slice by production code, sorted, each once.
-fn uses(sources: &Sources) -> Vec<Use> {
-    sorted(readings(sources).iter().filter_map(use_of_another))
-}
-
-/// The uses of what ranks above their file: a slice later in `ORDER`, or what the composition root holds, which ranks
-/// above them all. A file in no ranked folder, as `shared`'s are, is below every slice.
-fn upward(sources: &Sources) -> Vec<Use> {
-    let rank = |slice: &str| ORDER.iter().position(|ranked| *ranked == slice);
-    let mut found = sorted(readings(sources).iter().filter_map(|reading| use_of_another(reading).or_else(|| use_of_root(reading))));
-    found.retain(|u| {
-        let used = u.path.split("::").next().and_then(rank).unwrap_or(ORDER.len());
-        folder(&u.file).and_then(rank).is_none_or(|own| used > own)
-    });
-    found
-}
-
-/// The use `reading` is, if it is from a folder of `src/` of what is in neither a slice nor `shared`, so in the
-/// composition root: an item, an import or a module of its own.
-fn use_of_root(reading: &Reading) -> Option<Use> {
-    folder(&reading.file)?;
-    let first = reading.path.first().filter(|_| matches!(reading.kind, Kind::Crate | Kind::Visibility))?;
-    (first != SHARED && !SLICES.contains(&first.as_str())).then(|| reading.used(reading.path.join("::")))
 }
 
 /// Every path production code holds.
@@ -398,21 +191,6 @@ fn sorted<T: Ord>(found: impl Iterator<Item = T>) -> Vec<T> {
     found.sort();
     found.dedup();
     found
-}
-
-/// The use `reading` is, if it is of another slice, or of the crate's root itself when it opens it to other names. The
-/// composition roots' are their own business.
-fn use_of_another(reading: &Reading) -> Option<Use> {
-    if is_root(&reading.file) || !matches!(reading.kind, Kind::Crate | Kind::Visibility) {
-        return None;
-    }
-    let path = match reading.path.as_slice() {
-        [] if reading.opens => "crate".to_string(),
-        [star] if star == "*" => "crate::*".to_string(),
-        [slice, ..] if SLICES.contains(&slice.as_str()) && folder(&reading.file) != Some(slice) => reading.path.join("::"),
-        _ => return None,
-    };
-    Some(reading.used(path))
 }
 
 /// The break `reading` is, if its file is in a layer whose rules do not allow it.
@@ -485,13 +263,13 @@ impl Reader<'_, '_> {
         }
         if starts_path(t, i) || self.starts_crate(t, i) {
             let kind = if i >= 1 && is_word(&t[i - 1], "in") { Kind::Visibility } else { Kind::Crate };
-            return self.path(t, i, module, kind, false);
+            return self.path(t, i, module, kind);
         }
         if starts_library(t, i) {
-            return self.path(t, i, &[], Kind::Library, false);
+            return self.path(t, i, &[], Kind::Library);
         }
         if is_bare_call(t, i) {
-            self.keep(t[i].span().start().line, &[t[i].to_string()], Kind::Call, false);
+            self.keep(t[i].span().start().line, &[t[i].to_string()], Kind::Call);
         }
         if let TokenTree::Group(group) = &t[i] {
             self.walk(group.stream(), module);
@@ -539,15 +317,14 @@ impl Reader<'_, '_> {
         self.is_editor_crate(name) && !follows_dot(t, i) && (is_separator(t, i + 1) || t.get(i + 1).is_some_and(|next| is_word(next, "as")))
     }
 
-    /// Finds what the path of `kind` at `t[i]` names, from `from` (a group's names are `grouped`), and gives where the path
+    /// Finds what the path of `kind` at `t[i]` names, from `from`, and gives where the path
     /// ends.
-    fn path(&mut self, t: &[TokenTree], mut i: usize, from: &[String], kind: Kind, grouped: bool) -> usize {
+    fn path(&mut self, t: &[TokenTree], mut i: usize, from: &[String], kind: Kind) -> usize {
         let mut at = from.to_vec();
         while let Some(part) = t.get(i) {
-            let mut opens = false;
             match part {
                 TokenTree::Ident(name) if name == "crate" || self.is_editor_crate(name) => at.clear(),
-                TokenTree::Ident(name) if name == "self" => opens = grouped,
+                TokenTree::Ident(name) if name == "self" => {}
                 TokenTree::Ident(name) if name == "super" => {
                     at.pop();
                 }
@@ -564,8 +341,7 @@ impl Reader<'_, '_> {
                 i += 2;
                 continue;
             }
-            opens |= t.get(i).is_some_and(|next| is_word(next, "as"));
-            self.keep(part.span().start().line, &at, kind, opens);
+            self.keep(part.span().start().line, &at, kind);
             return i;
         }
         i
@@ -576,14 +352,14 @@ impl Reader<'_, '_> {
         let t: Vec<TokenTree> = group.stream().into_iter().collect();
         let mut i = 0;
         while i < t.len() {
-            i = self.path(&t, i, from, kind, true);
+            i = self.path(&t, i, from, kind);
             // An alias changes nothing in what is used.
             i += t[i..].iter().take_while(|x| !is_punct(x, ',')).count() + 1;
         }
     }
 
-    fn keep(&mut self, line: usize, path: &[String], kind: Kind, opens: bool) {
-        self.found.push(Reading { file: self.file.to_string(), line, path: path.to_vec(), kind, opens });
+    fn keep(&mut self, line: usize, path: &[String], kind: Kind) {
+        self.found.push(Reading { file: self.file.to_string(), line, path: path.to_vec(), kind });
     }
 }
 
@@ -758,31 +534,6 @@ fn layer(file: &str) -> Option<&'static str> {
 /// Whether an entry's `by` names `file`.
 fn names(by: &str, file: &str) -> bool {
     by == file || folder(file).is_some_and(|folder| by == folder || by == ANY && SLICES.contains(&folder))
-}
-
-/// Whether an entry's `pattern` covers `path`, component by component. Nothing covers the crate's root.
-fn covers(pattern: &str, path: &str) -> bool {
-    let mut path = path.split("::");
-    let mut pattern = pattern.split("::");
-    let same_slice = path.next().is_some_and(|slice| SLICES.contains(&slice) && pattern.next().is_some_and(|p| p == ANY || p == slice));
-    same_slice && pattern.all(|p| path.next() == Some(p))
-}
-
-/// What is wrong with each use that `allowed` does not let its file make, in the order of `uses`.
-fn refused(uses: &[Use], allowed: &[Entry]) -> Vec<String> {
-    let may = |u: &Use| allowed.iter().any(|e| e.by.iter().any(|by| names(by, &u.file)) && e.uses.iter().any(|pattern| covers(pattern, &u.path)));
-    uses.iter()
-        .filter(|u| folder(&u.file) == Some(SHARED) || !may(u))
-        .map(|u| format!("src/{}:{}: uses {}, which ALLOWED does not let it use", u.file, u.line, u.path))
-        .collect()
-}
-
-/// Each pair of who and what in `allowed` that no use matches, in the table's order.
-fn dead(uses: &[Use], allowed: &[Entry]) -> Vec<String> {
-    pairs(allowed)
-        .filter(|(by, pattern)| !uses.iter().any(|u| names(by, &u.file) && covers(pattern, &u.path)))
-        .map(|(by, pattern)| format!("ALLOWED: nothing in {by} uses {pattern}"))
-        .collect()
 }
 
 /// Each pair of who and what in `entries`, in the table's order.
@@ -986,23 +737,8 @@ mod tests {
             ("junction/mod.rs", "fn f() { crate::reporting::vm::open(); }\n"),
             ("junction/model/mod.rs", "fn f() { crate::map::model::open(); }\n"),
         ]);
-        let used: Vec<String> = upward(&sources).into_iter().map(|u| u.path).collect();
-        assert_eq!(used, ["reporting::vm::open", "map::model::open"]);
-    }
-
-    /// The line and path of each use in `junction/mod.rs` holding `code`.
-    fn found(code: &str) -> Vec<(usize, String)> {
-        uses(&tree(&[("lib.rs", "mod junction;"), ("junction/mod.rs", code)]))
-            .into_iter()
-            .map(|u| {
-                assert_eq!(u.file, "junction/mod.rs");
-                (u.line, u.path)
-            })
-            .collect()
-    }
-
-    fn at(expected: &[(usize, &str)]) -> Vec<(usize, String)> {
-        expected.iter().map(|(line, path)| (*line, path.to_string())).collect()
+        let (files, _) = read_all(&sources);
+        assert!(files.contains("junction/mod.rs") && files.contains("junction/model/mod.rs"));
     }
 
     fn used(file: &str, line: usize, path: &str) -> Use {
@@ -1013,246 +749,10 @@ mod tests {
         used(file, 1, path)
     }
 
-    /// Holds that `allowed` refuses each of `no` with its own message, and lets each of `yes` pass.
-    fn holds(allowed: &[Entry], no: &[(&str, &str)], yes: &[(&str, &str)]) {
-        for (file, path) in no {
-            let message = format!("src/{file}:1: uses {path}, which ALLOWED does not let it use");
-            assert_eq!(refused(&[one(file, path)], allowed), [message]);
-        }
-        for (file, path) in yes {
-            assert_eq!(refused(&[one(file, path)], allowed), Vec::<String>::new(), "{file} may use {path}");
-        }
-    }
-
-    #[test]
-    fn the_present_view_model_is_one_file_of_one_slice() {
-        assert_eq!(layer("presentation_screen/present.rs"), Some(VIEW_MODEL));
-        assert_eq!(layer("street/present.rs"), None, "a file of that name elsewhere is no view-model for it");
-    }
-
-    #[test]
-    fn a_plain_use_of_another_slice_is_found() {
-        let code = "use crate::street::vm::StreetVm;\nuse crate::junction::vm::JunctionVm;\nuse crate::shared::units::Units;\nuse crate::json;\n";
-        assert_eq!(found(code), at(&[(1, "street::vm::StreetVm")]));
-    }
-
-    #[test]
-    fn every_name_of_a_grouped_and_nested_use_is_found_on_its_line() {
-        let code = "use crate::{\n    city::edits,\n    street::{model::Street, vm::{StreetVm, keys}},\n    shared::units::Units,\n};\n";
-        assert_eq!(found(code), at(&[(2, "city::edits"), (3, "street::model::Street"), (3, "street::vm::StreetVm"), (3, "street::vm::keys")]));
-    }
-
-    #[test]
-    fn self_in_a_group_is_the_module_itself() {
-        let code = "use crate::city::edits::{self, Draft};\nuse crate::street::{self};\nuse crate::junction::vm::{self};\n";
-        assert_eq!(found(code), at(&[(1, "city::edits"), (1, "city::edits::Draft"), (2, "street")]));
-    }
-
-    #[test]
-    fn an_alias_does_not_hide_a_use() {
-        let code = "use crate::street::vm::StreetVm as Vm;\nuse crate::city as town;\nuse crate::sync::model::{self as sync, Kind as K};\nuse crate as root;\nuse crate::{self as top};\n";
-        let expected = [(1, "street::vm::StreetVm"), (2, "city"), (3, "sync::model"), (3, "sync::model::Kind"), (4, "crate"), (5, "crate")];
-        assert_eq!(found(code), at(&expected));
-    }
-
-    #[test]
-    fn a_glob_is_a_use_of_what_it_opens() {
-        let code = "use crate::street::vm::*;\nuse crate::city::{store::*, edits};\nuse crate::*;\nuse crate::junction::vm::*;\n";
-        assert_eq!(found(code), at(&[(1, "street::vm::*"), (2, "city::edits"), (2, "city::store::*"), (3, "crate::*")]));
-    }
-
-    #[test]
-    fn a_path_written_in_place_is_found() {
-        let code = "fn f(vm: &crate::street::vm::StreetVm) -> u32 {\n    let n = crate::city::store::open::<u32>(1);\n    vec![crate::sync::hub::flush()];\n    <crate::street::model::Street as Default>::default().n + n\n}\n";
-        let expected = [(1, "street::vm::StreetVm"), (2, "city::store::open"), (3, "sync::hub::flush"), (4, "street::model::Street")];
-        assert_eq!(found(code), at(&expected));
-    }
-
-    #[test]
-    fn a_path_inside_view_is_found() {
-        let code = "fn f() -> impl IntoView {\n    view! {\n        <section class=\"x\">\n            <crate::street::view::Panel vm=vm on:click=move |_| crate::sync::hub::flush()/>\n            {move || crate::city::store::name()}\n        </section>\n    }\n}\n";
-        assert_eq!(found(code), at(&[(4, "street::view::Panel"), (4, "sync::hub::flush"), (5, "city::store::name")]));
-    }
-
-    #[test]
-    fn a_super_path_is_found_only_when_it_leaves_the_slice() {
-        let leaving = tree(&[
-            ("lib.rs", "mod junction;"),
-            ("junction/mod.rs", "mod vm;\nuse super::street::vm::StreetVm;\n"),
-            (
-                "junction/vm/mod.rs",
-                "mod keys;\nuse super::super::city::store::CityStore;\nuse self::super::super::city::keys;\nmod inner {\n    use super::super::super::street::view;\n}\n",
-            ),
-            ("junction/vm/keys.rs", "use super::{super::super::street::model::Street, JunctionVm};\nuse super::super::super::*;\n"),
-        ]);
-        let expected = [
-            used("junction/mod.rs", 2, "street::vm::StreetVm"),
-            used("junction/vm/keys.rs", 1, "street::model::Street"),
-            used("junction/vm/keys.rs", 2, "crate::*"),
-            used("junction/vm/mod.rs", 2, "city::store::CityStore"),
-            used("junction/vm/mod.rs", 3, "city::keys"),
-            used("junction/vm/mod.rs", 5, "street::view"),
-        ];
-        assert_eq!(uses(&leaving), expected);
-
-        let staying = tree(&[
-            ("lib.rs", "mod junction;"),
-            ("junction/mod.rs", "mod model;\nmod vm;\n"),
-            ("junction/model.rs", ""),
-            (
-                "junction/vm/mod.rs",
-                "mod keys;\nuse super::model::Junction;\nuse self::keys::Key;\npub(super) fn f() {}\npub(in super::super) fn g() {}\npub(in crate::junction) fn h(&self) { self.go(); super::model::rules(); crate::json(&1); crate::i18n_browser(); }\nmod inner {\n    use super::*;\n}\n",
-            ),
-            ("junction/vm/keys.rs", "use super::super::model::{self, Junction};\nuse super::super::*;\n"),
-        ]);
-        assert_eq!(uses(&staying), []);
-    }
-
-    #[test]
-    fn a_pub_use_of_another_slice_is_found() {
-        let code = "pub use crate::street::vm::StreetVm;\npub(crate) use crate::city::{store, edits::Draft};\n";
-        assert_eq!(found(code), at(&[(1, "street::vm::StreetVm"), (2, "city::edits::Draft"), (2, "city::store")]));
-    }
-
-    #[test]
-    fn comments_and_strings_do_not_count() {
-        let code = "//! crate::street::vm::StreetVm\n/// See [`crate::street::vm`].\nfn f() {\n    // crate::street::vm::open();\n    /* crate::street::vm::open() */\n    let a = \"crate::street::vm\";\n    let b = r#\"crate::street::view\"#;\n    crate::city::store::open();\n}\n";
-        assert_eq!(found(code), at(&[(8, "city::store::open")]));
-    }
-
-    #[test]
-    fn what_is_under_cfg_test_does_not_count_and_only_that() {
-        let items = "#[cfg(test)]\nuse crate::street::vm::{StreetVm, keys};\n#[cfg(test)]\nfn sample() { crate::street::vm::open(); }\n#[cfg(test)]\nthread_local! { static N: u32 = crate::street::vm::n(); }\nfn f() {\n    #[cfg(test)]\n    crate::street::vm::open();\n    crate::city::store::open();\n}\n#[cfg(test)]\npub(crate) mod fixtures {\n    mod deep {\n        use crate::street::vm::StreetVm;\n    }\n}\nuse crate::sync::hub;\n";
-        assert_eq!(found(items), at(&[(10, "city::store::open"), (18, "sync::hub")]));
-
-        let fields = "struct Store {\n    #[cfg(test)]\n    seen: Vec<crate::street::vm::StreetVm>,\n    #[cfg(test)]\n    pub(crate) pairs: Map<u32, crate::street::vm::Key>,\n    city: crate::city::store::CityStore,\n}\nfn new() -> Store {\n    Store {\n        #[cfg(test)]\n        seen: crate::street::vm::none(),\n        city: crate::city::store::open(),\n    }\n}\n";
-        assert_eq!(found(fields), at(&[(6, "city::store::CityStore"), (12, "city::store::open")]));
-
-        let production = "#[cfg(any(target_arch = \"wasm32\", test))]\nfn f() { crate::street::vm::open(); }\n#[cfg(not(test))]\nfn g() { crate::street::view::draw(); }\n#[cfg(target_arch = \"wasm32\")]\nuse crate::street::vm::keys;\n";
-        assert_eq!(found(production), at(&[(2, "street::vm::open"), (4, "street::view::draw"), (6, "street::vm::keys")]));
-    }
-
-    #[test]
-    fn what_is_under_cfg_test_in_a_list_ends_at_its_own_comma() {
-        let shorthand = "fn new() -> S {\n    S {\n        #[cfg(test)]\n        seen,\n        city: crate::city::store::open(),\n    }\n}\n";
-        let arm = "fn f(k: Kind) -> u32 {\n    match k {\n        #[cfg(test)]\n        Kind::Seen => crate::street::vm::open(),\n        Kind::Kept => crate::city::store::open(),\n    }\n}\n";
-        let variant = "enum Kind {\n    #[cfg(test)]\n    Seen(crate::street::vm::Key),\n    Kept(crate::city::store::Key),\n}\n";
-        let tuple = "struct S(\n    #[cfg(test)]\n    crate::street::vm::Key,\n    crate::city::store::Key,\n);\n";
-        let call = "fn f() {\n    g(\n        #[cfg(test)]\n        crate::street::vm::open(),\n        crate::city::store::open(),\n    );\n}\n";
-        let in_macro = "fn f() {\n    g![\n        #[cfg(test)]\n        crate::street::vm::open(),\n        crate::city::store::open(),\n    ];\n}\n";
-        let comparison = "fn new() -> S {\n    S {\n        #[cfg(test)]\n        n: a < b,\n        city: crate::street::vm::open(),\n    }\n}\n";
-        let shift = "fn new() -> S {\n    S {\n        #[cfg(test)]\n        n: 1 << 2,\n        city: crate::street::vm::open(),\n    }\n}\n";
-        let samples = [
-            ("a shorthand field", shorthand, (5, "city::store::open")),
-            ("a match arm", arm, (5, "city::store::open")),
-            ("an enum variant", variant, (4, "city::store::Key")),
-            ("a field of a tuple struct", tuple, (4, "city::store::Key")),
-            ("a call's argument", call, (5, "city::store::open")),
-            ("a macro's argument", in_macro, (5, "city::store::open")),
-            ("a field whose value holds a comparison", comparison, (5, "street::vm::open")),
-            ("a field whose value holds a shift", shift, (5, "street::vm::open")),
-        ];
-        let mut wrong = Vec::new();
-        for (name, code, expected) in samples {
-            let (found, expected) = (found(code), at(&[expected]));
-            if found != expected {
-                wrong.push(format!("{name}: found {found:?}, not {expected:?}"));
-            }
-        }
-        assert!(wrong.is_empty(), "{} of {} samples:\n{}", wrong.len(), samples.len(), wrong.join("\n"));
-    }
-
-    #[test]
-    fn a_qualified_path_in_generic_arguments_does_not_end_what_is_under_cfg_test() {
-        let field = "struct S {\n    #[cfg(test)]\n    seen: Map<<X as Tr>::Out, crate::street::vm::Key>,\n    city: crate::city::store::Key,\n}\n";
-        let tuple = "struct S(\n    #[cfg(test)]\n    Map<<X as Tr>::Out, crate::street::vm::Key>,\n    crate::city::store::Key,\n);\n";
-        let first = "struct S {\n    #[cfg(test)]\n    seen: Map<Vec<<X as Tr>::Out>, crate::street::vm::Key>,\n    city: crate::city::store::Key,\n}\n";
-        let samples = [
-            ("a field", field, (4, "city::store::Key")),
-            ("a field of a tuple struct", tuple, (4, "city::store::Key")),
-            ("a field whose first argument holds it", first, (4, "city::store::Key")),
-        ];
-        let mut wrong = Vec::new();
-        for (name, code, expected) in samples {
-            let (found, expected) = (found(code), at(&[expected]));
-            if found != expected {
-                wrong.push(format!("{name}: found {found:?}, not {expected:?}"));
-            }
-        }
-        assert!(wrong.is_empty(), "{} of {} samples:\n{}", wrong.len(), samples.len(), wrong.join("\n"));
-    }
-
-    #[test]
-    fn a_file_is_test_code_by_its_declaration_not_its_name() {
-        let declared_for_tests = tree(&[
-            ("lib.rs", "mod junction;"),
-            ("junction/mod.rs", "pub mod model;\n#[cfg(test)]\npub(in crate::junction) mod tests;\n"),
-            ("junction/tests.rs", "use crate::street::vm::StreetVm;"),
-            ("junction/model/mod.rs", "#[cfg(test)]\npub(crate) mod fixtures;\nuse crate::city::store::CityStore;\n"),
-            ("junction/model/fixtures.rs", "mod deep;\nuse crate::street::vm::StreetVm;"),
-            ("junction/model/fixtures/deep.rs", "use crate::street::vm::StreetVm;"),
-        ]);
-        assert_eq!(uses(&declared_for_tests), [used("junction/model/mod.rs", 3, "city::store::CityStore")]);
-
-        let named_for_tests = tree(&[
-            ("lib.rs", "mod junction;"),
-            ("junction/mod.rs", "mod fixtures;\nmod tests;\n"),
-            ("junction/fixtures.rs", "use crate::street::vm::StreetVm;"),
-            ("junction/tests.rs", "use crate::street::vm::StreetVm;"),
-        ]);
-        let expected = [used("junction/fixtures.rs", 1, "street::vm::StreetVm"), used("junction/tests.rs", 1, "street::vm::StreetVm")];
-        assert_eq!(uses(&named_for_tests), expected);
-    }
-
-    #[test]
-    fn the_composition_root_may_use_any_slice_and_shared_none() {
-        let root = tree(&[
-            ("lib.rs", "mod junction;\nmod street;\nfn f() { street::vm::open(); crate::city::store::open(); shell::mount(); }\nuse shell::Bare;\n"),
-            ("junction/mod.rs", "use crate::street::vm::StreetVm;"),
-            ("street/mod.rs", ""),
-        ]);
-        assert_eq!(uses(&root), [used("junction/mod.rs", 1, "street::vm::StreetVm")]);
-
-        let shared = tree(&[("lib.rs", "mod shared;"), ("shared/mod.rs", "use crate::city::store::CityStore;")]);
-        let all = [Entry { by: &["*", "shared", "shared/mod.rs"], uses: &["city::store"], why: "A sample." }];
-        assert_eq!(refused(&uses(&shared), &all), ["src/shared/mod.rs:1: uses city::store::CityStore, which ALLOWED does not let it use"]);
-    }
-
-    #[test]
-    fn every_crate_is_read_from_its_own_root() {
-        let two = tree(&[
-            ("cityloom_domain/lib.rs", "pub mod street {\n    pub mod model;\n}\nfn f() { crate::street::model::open(); }\n"),
-            ("street/model/mod.rs", "use crate::street::vm::StreetVm;\nuse crate::junction::vm::JunctionVm;\n"),
-            ("cityloom_editor/lib.rs", "mod junction;\nfn f() { crate::junction::vm::open(); }\n"),
-            ("junction/mod.rs", "use crate::street::vm::StreetVm;"),
-        ]);
-        let expected = [used("junction/mod.rs", 1, "street::vm::StreetVm"), used("street/model/mod.rs", 2, "junction::vm::JunctionVm")];
-        assert_eq!(uses(&two), expected);
-        assert_eq!(broken(&two), [model_breaks("street/model/mod.rs", "street::vm::StreetVm")]);
-    }
-
-    #[test]
-    fn an_upward_use_across_crates_is_found() {
-        let two = two_crates(&[
-            ("cityloom_records/lib.rs", "pub mod city;\npub mod sync;\npub fn json() {}\n"),
-            ("sync/mod.rs", "use cityloom_editor::junction::model::Junction;\nfn f() { cityloom_editor::say(); }\n"),
-            ("street/mod.rs", "use cityloom_records::json;\nuse cityloom_records::sync::model::Kind;\n"),
-        ]);
-        let expected = [used("street/mod.rs", 1, "json"), used("sync/mod.rs", 1, "junction::model::Junction"), used("sync/mod.rs", 2, "say")];
-        assert_eq!(upward(&two), expected);
-    }
-
-    #[test]
-    fn a_crate_s_re_export_is_not_a_use() {
-        let two = tree(&[("cityloom_editor/lib.rs", "pub use cityloom_sync::sync;\n"), ("cityloom_sync/lib.rs", "pub mod sync;\n"), ("sync/mod.rs", "")]);
-        assert_eq!(uses(&two), []);
-        assert_eq!(upward(&two), []);
-    }
-
     #[test]
     fn a_message_names_the_real_path_of_its_file() {
-        let messages = ["src/shared/units.rs:3: uses x".to_string(), "src/none/such.rs:1: uses y".to_string(), "ALLOWED: nothing".to_string()];
-        assert_eq!(located(&messages), "crates/cityloom_shared_model/src/shared/units.rs:3: uses x\nsrc/none/such.rs:1: uses y\nALLOWED: nothing");
+        let messages = ["src/shared/units.rs:3: uses x".to_string(), "src/none/such.rs:1: uses y".to_string(), "EXCEPTIONS: nothing".to_string()];
+        assert_eq!(located(&messages), "crates/cityloom_shared_model/src/shared/units.rs:3: uses x\nsrc/none/such.rs:1: uses y\nEXCEPTIONS: nothing");
     }
 
     #[test]
@@ -1279,48 +779,6 @@ mod tests {
     }
 
     #[test]
-    fn another_editor_crates_name_reads_as_crate_and_the_table_holds() {
-        let code = "use cityloom_records::city::store::CityStore;\nuse cityloom_records::sync::vm::SyncVm;\n";
-        let two = two_crates(&[("street/mod.rs", code)]);
-        assert_eq!(uses(&two), [used("street/mod.rs", 1, "city::store::CityStore"), used("street/mod.rs", 2, "sync::vm::SyncVm")]);
-        assert_eq!(refused(&uses(&two), ALLOWED), ["src/street/mod.rs:2: uses sync::vm::SyncVm, which ALLOWED does not let it use"]);
-    }
-
-    #[test]
-    fn another_editor_crates_name_is_read_wherever_it_stands() {
-        let samples: &[(&str, &[&str])] = &[
-            ("use cityloom_records::sync::vm::SyncVm;", &["sync::vm::SyncVm"]),
-            ("use ::cityloom_records::sync::vm::SyncVm;", &["sync::vm::SyncVm"]),
-            ("fn f(v: &cityloom_records::sync::vm::SyncVm) {}", &["sync::vm::SyncVm"]),
-            ("fn f() { let n = ::cityloom_records::sync::vm::open::<u32>(); }", &["sync::vm::open"]),
-            ("fn f() { view! { <cityloom_records::sync::view::Panel/> } }", &["sync::view::Panel"]),
-            ("use cityloom_records::{sync::{self, vm::SyncVm}, city::store};", &["city::store", "sync", "sync::vm::SyncVm"]),
-            ("use {cityloom_records::sync::vm, std::rc::Rc};", &["sync::vm"]),
-            ("pub use cityloom_records::sync::vm::SyncVm;", &["sync::vm::SyncVm"]),
-            ("pub(crate) use cityloom_records::sync::*;", &["sync::*"]),
-            ("use cityloom_records::*;", &["crate::*"]),
-            ("use cityloom_records as records;", &["crate"]),
-            ("extern crate cityloom_records as records;", &["crate"]),
-            ("use cityloom_records::{self as records};", &["crate"]),
-            ("use cityloom_records::sync as s;", &["sync"]),
-            ("use cityloom_editor::junction::vm::JunctionVm;", &["junction::vm::JunctionVm"]),
-            // Not an editor crate's name: another crate of the workspace, a field, a comment, a string, test code.
-            ("use cityloom_ui::tray::Tray;", &[]),
-            ("fn f(a: &A) { a.cityloom_records.sync(); }", &[]),
-            ("// cityloom_records::sync::vm\nfn f() { \"cityloom_records::sync::vm\"; }", &[]),
-            ("#[cfg(test)]\nuse cityloom_records::sync::vm::SyncVm;", &[]),
-        ];
-        let mut wrong = Vec::new();
-        for (code, expected) in samples {
-            let found: Vec<String> = uses(&two_crates(&[("street/mod.rs", code)])).into_iter().map(|u| u.path).collect();
-            if found != *expected {
-                wrong.push(format!("{code}: found {found:?}, not {expected:?}"));
-            }
-        }
-        assert!(wrong.is_empty(), "{} of {} samples:\n{}", wrong.len(), samples.len(), wrong.join("\n"));
-    }
-
-    #[test]
     fn a_model_that_names_another_crates_view_model_breaks_a_rule() {
         let two = two_crates(&[
             ("street/mod.rs", "mod model;"),
@@ -1332,75 +790,8 @@ mod tests {
     }
 
     #[test]
-    fn re_exporting_what_a_lower_crate_holds_neither_breaks_a_rule_nor_opens_a_way_round_one() {
-        let two = two_crates(&[
-            ("cityloom_editor/lib.rs", "pub use cityloom_shared::shared;\nmod junction;\nmod street;\n"),
-            ("cityloom_shared/lib.rs", "pub mod shared;\n"),
-            ("shared/mod.rs", ""),
-            ("street/mod.rs", "pub use cityloom_domain::street::model;\nuse crate::shared::units::Units;\nuse crate::street::model::Street;\n"),
-            ("cityloom_domain/lib.rs", "pub mod street {\n    pub mod model;\n}\n"),
-            ("street/model/mod.rs", ""),
-            ("junction/mod.rs", "pub use cityloom_records::sync::vm;\nuse crate::street::model::Street;\n"),
-        ]);
-        assert_eq!(uses(&two), [used("junction/mod.rs", 1, "sync::vm"), used("junction/mod.rs", 2, "street::model::Street")]);
-        assert_eq!(broken(&two), []);
-        assert_eq!(refused(&uses(&two), ALLOWED), ["src/junction/mod.rs:1: uses sync::vm, which ALLOWED does not let it use"]);
-    }
-
-    #[test]
-    fn a_use_not_allowed_is_refused_with_its_file_line_and_path() {
-        let allowed = [
-            Entry { by: &["*"], uses: &["*::model", "city::store"], why: "A sample." },
-            Entry { by: &["street/view/notes_tray.rs"], uses: &["shell::tray"], why: "A sample." },
-            Entry { by: &["share"], uses: &["project::copies"], why: "A sample." },
-        ];
-        let junction = tree(&[
-            ("lib.rs", "mod junction;"),
-            ("junction/mod.rs", "mod vm;"),
-            ("junction/vm.rs", "\nuse crate::street::vm::StreetVm;\nuse crate::street::model::Street;\n"),
-        ]);
-        assert_eq!(refused(&uses(&junction), &allowed), ["src/junction/vm.rs:2: uses street::vm::StreetVm, which ALLOWED does not let it use"]);
-
-        holds(
-            &allowed,
-            &[
-                ("junction/vm.rs", "city::stores::x"),
-                ("junction/vm.rs", "street"),
-                ("junction/vm.rs", "street::*"),
-                ("street/view/notes.rs", "shell::tray::Tray"),
-                ("shell/vm.rs", "project::copies::keep"),
-                ("shell/vm.rs", "project::context::read_only"),
-                ("glue.rs", "city::store::CityStore"),
-            ],
-            &[
-                ("junction/vm.rs", "city::store"),
-                ("junction/vm.rs", "city::store::*"),
-                ("street/view/notes_tray.rs", "shell::tray::Tray"),
-                ("share/vm.rs", "project::copies::keep"),
-            ],
-        );
-    }
-
-    #[test]
-    fn an_entry_nothing_uses_is_dead() {
-        let allowed = [
-            Entry { by: &["street", "map/vm/mod.rs"], uses: &["city::store", "city::keys"], why: "A sample." },
-            Entry { by: &["*"], uses: &["*::model", "place::area"], why: "A sample." },
-        ];
-        let uses = [
-            one("street/vm/mod.rs", "city::store::CityStore"),
-            one("map/vm/mod.rs", "city::keys"),
-            one("map/view/mod.rs", "city::store::CityStore"),
-            one("junction/mod.rs", "street::model"),
-        ];
-        let expected =
-            ["ALLOWED: nothing in street uses city::keys", "ALLOWED: nothing in map/vm/mod.rs uses city::store", "ALLOWED: nothing in * uses place::area"];
-        assert_eq!(dead(&uses, &allowed), expected);
-    }
-
-    #[test]
     fn a_folder_that_is_no_known_slice_is_unknown() {
-        let src = std::env::temp_dir().join(format!("cityloom-dependency-guard-{}", std::process::id()));
+        let src = std::env::temp_dir().join(format!("cityloom-layer-guard-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&src);
         for folder in ["junction", "street", "shared", "bikeshare", ".cache"] {
             std::fs::create_dir_all(src.join(folder)).unwrap();
@@ -1418,7 +809,7 @@ mod tests {
     }
 
     #[test]
-    fn production_code_uses_only_what_the_table_allows() {
+    fn every_source_folder_is_known() {
         let unknown: Vec<String> = guard_sources::CRATES
             .iter()
             .flat_map(|krate| {
@@ -1427,55 +818,6 @@ mod tests {
             })
             .collect();
         assert!(unknown.is_empty(), "folders of src/ that are neither in SLICES nor {SHARED}:\n{}", unknown.join("\n"));
-        let uses = uses(&guard_sources::sources());
-        let refused = refused(&uses, ALLOWED);
-        assert!(refused.is_empty(), "{}", located(&refused));
-        let dead = dead(&uses, ALLOWED);
-        assert!(dead.is_empty(), "{}", dead.join("\n"));
-        for entry in ALLOWED {
-            assert!(!entry.why.trim().is_empty(), "no reason for what {:?} may use: {:?}", entry.by, entry.uses);
-        }
-    }
-
-    #[test]
-    fn the_table_holds_the_dependency_rule() {
-        holds(
-            ALLOWED,
-            &[
-                ("junction/vm/mod.rs", "street::vm::StreetVm"),
-                ("junction/mod.rs", "street"),
-                ("street/mod.rs", "crate::*"),
-                ("street/view/notes.rs", "shell::tray::Tray"),
-                ("share/vm.rs", "restriction::draw::Draw"),
-                ("shared/units.rs", "city::edits::Draft"),
-                ("junction/view/page.rs", "shell::mount"),
-                ("map/vm/mod.rs", "street::drawing"),
-                ("share/vm.rs", "project::context::open_page"),
-                ("shell/vm.rs", "project::context::open_page"),
-                ("city/binding.rs", "project::context::area_of"),
-                ("city/store.rs", "project::context::area_of"),
-                ("account/vm.rs", "standards::store::activate"),
-                ("junction/mod.rs", "standards::store::activate"),
-                ("shell/vm.rs", "project::copies::keep"),
-                ("shell/vm.rs", "project::context::read_only"),
-                ("account/mod.rs", "project::migrate::move_legacy_work"),
-                ("account/vm.rs", "sync::SyncVm"),
-                ("street/model/mod.rs", "city::scenario::Action"),
-                ("sync/local.rs", "project::store::ProjectStore"),
-                ("presentation/mod.rs", "project::context::area_of"),
-                ("place/mod.rs", "project::context::peek"),
-            ],
-            &[
-                ("map/vm/mod.rs", "standards::store::activate"),
-                ("timeline/work.rs", "city::edits::Draft"),
-                ("share/model.rs", "archive::model::read_edits"),
-                ("junction/model/mod.rs", "street::model::Street"),
-                ("street/view/notes_tray.rs", "shell::tray::Tray"),
-                ("reporting/report.rs", "street::draw::figure"),
-                ("project/in_shell.rs", "shell::ports::OpenProject"),
-                ("city/records.rs", "sync::source::RecordSource"),
-            ],
-        );
     }
 
     /// A sample's lines, each with the paths that break a rule on it. `SLICE` and `LAYER` stand for a slice and a layer.
@@ -1735,15 +1077,6 @@ mod tests {
                 breaks_as("SLICE/LAYER/rules.rs", BELOW, slice, layer);
             }
         }
-    }
-
-    #[test]
-    fn the_report_may_draw_other_slices_figures_but_not_use_their_views() {
-        holds(
-            ALLOWED,
-            &[("reporting/report.rs", "map::view::details"), ("reporting/report.rs", "map::vm::MapVm")],
-            &[("reporting/report.rs", "street::draw::figure"), ("reporting/report.rs", "junction::draw::figure")],
-        );
     }
 
     #[test]
@@ -2020,53 +1353,6 @@ mod tests {
             "EXCEPTIONS: no reason for what [\"map\", \"street\"] may use: [\"js_sys\"]",
         ];
         assert_eq!(faulty(&breaks, &unsound), expected);
-    }
-
-    #[test]
-    fn the_order_names_every_slice_once() {
-        let mut order = ORDER.to_vec();
-        order.sort_unstable();
-        assert_eq!(order, SLICES);
-    }
-
-    #[test]
-    fn an_upward_use_is_found() {
-        let sources = Sources::from([
-            ("lib.rs".into(), "mod sync; mod city;".into()),
-            ("sync/mod.rs".into(), "use crate::city::store::CityStore;".into()),
-            ("city/mod.rs".into(), "use crate::sync::model::Kind;".into()),
-        ]);
-        let found: Vec<_> = upward(&sources).into_iter().map(|u| (u.file, u.path)).collect();
-        assert_eq!(found, [("sync/mod.rs".to_string(), "city::store::CityStore".to_string())]);
-    }
-
-    #[test]
-    fn what_shared_uses_of_a_slice_is_upward_and_what_a_slice_uses_of_shared_is_not() {
-        let sources = tree(&[
-            ("lib.rs", "mod shared; mod sync; fn f() { crate::map::open(); }"),
-            ("shared/mod.rs", "use crate::sync::model::Kind;"),
-            ("sync/mod.rs", "use crate::shared::units::Units;"),
-        ]);
-        assert_eq!(upward(&sources), [used("shared/mod.rs", 1, "sync::model::Kind")]);
-    }
-
-    #[test]
-    fn what_the_composition_root_holds_is_above_every_slice_and_shared() {
-        let sources = tree(&[
-            ("lib.rs", "mod shared; mod map; mod sync; pub fn json() {} fn f() { crate::json(); }"),
-            ("shared/mod.rs", "use super::json;\nuse crate::shared::units::Units;\n"),
-            ("map/mod.rs", "#[cfg(target_arch = \"wasm32\")]\nfn f() { let i = crate::i18n_browser(&p); }\n#[cfg(test)]\nfn g() { crate::i18n_for(l); }\n"),
-            ("sync/mod.rs", "use crate::{i18n_for, shared::units::Units};\nfn f() { super::json(); }\n"),
-        ]);
-        let expected =
-            [used("map/mod.rs", 2, "i18n_browser"), used("shared/mod.rs", 1, "json"), used("sync/mod.rs", 1, "i18n_for"), used("sync/mod.rs", 2, "json")];
-        assert_eq!(upward(&sources), expected);
-        assert_eq!(uses(&sources), []);
-    }
-
-    #[test]
-    fn no_slice_uses_a_higher_one() {
-        assert_eq!(upward(&guard_sources::sources()), []);
     }
 
     #[test]

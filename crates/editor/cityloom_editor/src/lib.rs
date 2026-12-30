@@ -1266,7 +1266,7 @@ impl cityloom_map_plugin::MapPlugin for StandInMap {
 }
 
 #[cfg(test)]
-mod dependency_guard;
+mod layer_guard;
 
 #[cfg(test)]
 mod figures_guard;

@@ -120,8 +120,7 @@ slices, `street/`, `junction/` and `map/`, each layer has a folder of its own: `
 
 - `lib.rs`: the entry points the pages call (`mount_*`) and the registry of every slice's messages.
 - `guard_sources.rs`: what the guards read, the files of every editor crate.
-- `dependency_guard.rs`: a test that fails when a slice uses another slice in a way its `ALLOWED` table does not allow,
-  or when a layer uses what its rules forbid.
+- `layer_guard.rs` checks layers within each slice, browser access, crate roots and version reads.
 - `figures_guard.rs`: a test that fails when a figure verified against its document has another value in CityLoom.
 - `i18n_guard.rs`: a test that fails when a translated file holds wording of its own instead of a message.
 - `layout_guard.rs`: a test that fails when a file is left at the root of `street/`, `junction/` or `map/` instead of in
