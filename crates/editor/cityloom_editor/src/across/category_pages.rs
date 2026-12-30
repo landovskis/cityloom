@@ -80,17 +80,29 @@ fn every_plugin_s_page_opens_inside_a_project() {
     }
 }
 
-/// The types that implement `name` in the editor's sources, but for the tests' stand-ins.
-fn implementations(name: &str) -> Vec<String> {
-    let opening = format!("impl {name} for ");
-    crate::guard_sources::sources()
-        .values()
-        .flat_map(|text| text.lines())
-        .filter_map(|line| line.strip_prefix(&opening))
-        .filter_map(|rest| rest.split_whitespace().next())
+/// The types that `texts` implement `name` for, but for the tests' stand-ins.
+fn implementers<'a>(name: &str, texts: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    texts
+        .into_iter()
+        .flat_map(str::lines)
+        .filter_map(|line| line.strip_prefix("impl ")?.split_once(" for "))
+        .filter(|(held, _)| held.rsplit("::").next() == Some(name))
+        .filter_map(|(_, rest)| rest.split_whitespace().next())
         .filter(|held| !held.starts_with("StandIn"))
         .map(str::to_string)
         .collect()
+}
+
+/// `implementers` in the editor's sources.
+fn implementations(name: &str) -> Vec<String> {
+    implementers(name, crate::guard_sources::sources().values().map(String::as_str))
+}
+
+#[test]
+fn an_implementation_is_found_however_the_trait_is_named() {
+    let text =
+        "impl PagePlugin for APlugin {\nimpl cityloom_page_plugin::PagePlugin for BPlugin {\nimpl MapPlugin for CPlugin {\nimpl PagePlugin for StandInMap {\n";
+    assert_eq!(implementers("PagePlugin", [text]), ["APlugin", "BPlugin"]);
 }
 
 #[test]
