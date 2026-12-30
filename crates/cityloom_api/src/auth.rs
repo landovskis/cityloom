@@ -11,7 +11,7 @@ use serde::Deserialize;
 use crate::app::{Account, json_error};
 use crate::flow::{self, FlowState};
 use crate::{providers, session};
-use cityloom_store::accounts::{self, Outcome};
+use cityloom_storage::accounts::{self, Outcome};
 
 #[derive(Deserialize)]
 pub struct StartQuery {

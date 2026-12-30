@@ -12,9 +12,9 @@ use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use cityloom_store::clock::Clock;
-use cityloom_store::db::PgJobs;
-use cityloom_store::facts::{AreaUnit, FactsRepo, KeptFacts, area_key};
+use cityloom_storage::clock::Clock;
+use cityloom_storage::db::PgJobs;
+use cityloom_storage::facts::{AreaUnit, FactsRepo, KeptFacts, area_key};
 use cityloom_streetmodel_builder::metro_index::short_checksum;
 use cityloom_streetsmodel::{Frame, with_importer};
 use cityloom_transitmodel::facts::FACTS_VERSION;

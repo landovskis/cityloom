@@ -70,7 +70,7 @@ filegroup(
         "//crates/standards/cityloom_standard_qc_mtq:__pkg__",
         "//crates/standards/cityloom_standard_qc_mtl:__pkg__",
         "//crates/streets/cityloom_street:__pkg__",
-        "//crates/sync/cityloom_sync:__pkg__",
+        "//crates/util/storage:__pkg__",
     ],
 )
 

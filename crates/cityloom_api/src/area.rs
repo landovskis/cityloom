@@ -1,5 +1,5 @@
 //! The streets of a place, made when first asked for and kept for good: `Areas` makes them from a `Source`, and remakes
-//! them from their kept roads once the importer is newer. They are kept in `cityloom_store`'s `AreaRepo`.
+//! them from their kept roads once the importer is newer. They are kept in `cityloom_storage`'s `AreaRepo`.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Display;
@@ -21,8 +21,8 @@ use time::macros::format_description;
 use tokio::sync::{Semaphore, watch};
 use tokio::time::{Instant, timeout_at};
 
-use cityloom_store::area::{AreaRepo, Kept};
-use cityloom_store::clock::Clock;
+use cityloom_storage::area::{AreaRepo, Kept};
+use cityloom_storage::clock::Clock;
 
 /// Why there is no answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]

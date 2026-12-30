@@ -8,7 +8,7 @@ slug: /architecture
 
 Cette page est la vue d’ensemble de l’assemblage du code de CityLoom. La section Architecture de la barre latérale
 contiendra d’autres pages à côté d’elle. Un chemin qui commence par le dossier d’une tranche (`street/…`) est dans la
-caisse de cette tranche, `crates/cityloom_<tranche>/src/<tranche>/`; `shared/…` est dans
+caisse de cette tranche, `crates/cityloom_<tranche>/src/<tranche>/`; `sync/…` est dans `crates/util/storage/src/sync/`; `shared/…` est dans
 `crates/cityloom_shared/src/shared/`; `lib.rs`, les gardes et `across/` sont dans `crates/editor/cityloom_editor/src/`, sauf
 `shared/contrast.rs`, qui est dans `cityloom_shared_model`. Quand une tranche a une caisse de modèle (voir
 [Caisses de modèle](#caisses-de-modèle)), ses dossiers `model/`, `draw/` et `i18n/` sont dans
@@ -131,12 +131,14 @@ flowchart LR
 Le serveur construit le rapport de revue de conception : ce que le rapport lit se compile donc sans navigateur. Une
 tranche dont il a besoin est divisée en deux : `cityloom_<tranche>_model` contient son modèle, ses textes et ses
 fonctions de dessin pures, et `cityloom_<tranche>` son modèle de vue et ses vues, qui réexporte les modules de la caisse
-de modèle sous les mêmes chemins. `cityloom_shared`, `sync`, `standards`, `street`, `junction`, `city`, `restriction`,
+de modèle sous les mêmes chemins. `cityloom_shared`, `standards`, `street`, `junction`, `city`, `restriction`,
 `map` et `reporting` en ont une. Une caisse de modèle ne nomme ni Leptos, ni `web_sys`, ni aucune autre crate du
 navigateur (`bazel/slices.bzl` refuse la dépendance) et ne dépend de la caisse de vues d’aucune tranche. Son dossier
 `draw/` contient les fonctions de dessin : elles utilisent le modèle et `shared`, et le modèle ne les utilise pas.
 `cityloom_reporting_model` construit un rapport à partir des documents qu’un navigateur garde
 (`reporting/from_documents.rs`); un test le tient égal au rapport que donne la carte.
+
+Dans `crates/util/storage/`, la cible `model` fournit `cityloom_storage_model` et la cible `web` réexporte ses modules de synchronisation dans `cityloom_storage::sync`. Les cibles `store` et `server` compilent le stockage Postgres pour le serveur et le travailleur.
 
 ### Modules d’extension
 
@@ -317,7 +319,7 @@ seule fois toute la région métropolitaine et découpe le réseau (`cityloom_st
 télécharge et dans lesquelles il découpe un lieu. Les rues d’une autre ville sont importées par le serveur à la première
 demande, avec le même importateur. L’importateur a son propre lecteur de fichiers et ses propres règles pour les voies et
 pour la rencontre des rues. Il est derrière la fonctionnalité `import` de `cityloom_streetmodel_builder`, que le serveur
-utilise, et n’atteint jamais le navigateur. Le serveur, `cityloom_api`, et le travailleur, `cityloom_worker`, ne sont pas construits en WebAssembly; ce qu’ils partagent, la base de données, ses migrations, le chiffrement et les règles sur ce qui est conservé, est dans `cityloom_store`.
+utilise, et n’atteint jamais le navigateur. Le serveur, `cityloom_api`, et le travailleur, `cityloom_worker`, ne sont pas construits en WebAssembly; ce qu’ils partagent, la base de données, ses migrations, le chiffrement et les règles sur ce qui est conservé, est dans `cityloom_storage`.
 Les données cyclables ont deux caisses à elles, dans `crates/cycling/` : `cityloom_cyclemodel` et `cityloom_cyclemodel_builder`, toutes deux vides pour
 l’instant.
 Les données de transport en commun ont deux caisses à elles, dans `crates/transit/` : `cityloom_transitmodel` (les flux
@@ -348,7 +350,7 @@ flowchart LR
   builder[cityloom_streetmodel_builder]
   server[cityloom_api]
   worker[cityloom_worker]
-  store[cityloom_store]
+  store[cityloom_storage]
   transit[cityloom_transitmodel]
   fetcher[cityloom_transitmodel_builder]
   cycle[cityloom_cyclemodel]

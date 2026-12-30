@@ -7,8 +7,8 @@ slug: /architecture/data-model-server
 # Data model: the server's database
 
 This page describes the Postgres schema that the server (`cityloom_api`) and the worker (`cityloom_worker`) share, as
-migrations `0001` to `0012` leave it (`crates/cityloom_store/migrations/`). Both run them at start-up, one at a time
-under a database lock. The paths below are relative to `crates/cityloom_store/` unless they name another crate. Where
+migrations `0001` to `0012` leave it (`crates/util/storage/migrations/`). Both run them at start-up, one at a time
+under a database lock. The paths below are relative to `crates/util/storage/` unless they name another crate. Where
 they and the database run is on [How CityLoom runs](./runtime.md); what the browser keeps is on
 [Data model: projects](./data-model-projects.md).
 
@@ -101,7 +101,7 @@ erDiagram
   }
 ```
 
-Every person has at least one identity. `PgRepo::create_user` (`src/db.rs`) inserts the user and the first identity in
+Every person has at least one identity. `PgRepo::create_user` (`src/store/db.rs`) inserts the user and the first identity in
 one transaction, and `remove_identity` refuses to remove the last one (`Removal::Last`).
 
 The checks:
@@ -165,11 +165,11 @@ The server's keys come from its environment (`.env.example`). This page names th
 - `OLD_LOOKUP_KEY` is read only by `cityloom_api rehash`, when the lookup key changes.
 
 A sealed value is AES-256-GCM, stored as one version byte (`1`), a 12-byte nonce, the ciphertext and a 16-byte tag
-(`src/crypto.rs`). Its associated data is `<table>.<column>.<row id>`, so a value opens only in the place it was sealed
+(`src/store/crypto.rs`). Its associated data is `<table>.<column>.<row id>`, so a value opens only in the place it was sealed
 for: another row, column or table refuses it. The data key's own associated data is `users.wrapped_key.<user id>`.
 
 `cityloom_api rewrap` seals the data keys again under the current master key, and `cityloom_api rehash`
-recomputes the identity lookups under a new `LOOKUP_KEY` (`src/db/rotate.rs`). The order of the steps is in
+recomputes the identity lookups under a new `LOOKUP_KEY` (`src/store/db/rotate.rs`). The order of the steps is in
 [Getting started](../getting-started.md).
 
 ## How each column is stored
@@ -332,7 +332,7 @@ are described on [Data model: projects](./data-model-projects.md#every-key-the-b
 - `key` is the wire key. For `street`, `junction`, `rule`, `area`, `milestone`, `presentation`, `photo` and `standards`, a record of the first project, whose
   id is `first`, keeps its bare key, and a record of any other project has `<project>:<key>`
   (`crates/cityloom_shared_model/src/shared/project_id.rs`). A `project` record's key is the project's id itself, for every
-  project. A key is 1 to 200 characters of letters, digits and `~_.:-` (`src/work.rs`, `valid_key`).
+  project. A key is 1 to 200 characters of letters, digits and `~_.:-` (`src/store/work.rs`, `valid_key`).
 - `rev` is the account's revision when the row last changed. `users.work_rev` is the counter: each record a push
   accepts takes the next revision.
 - `edited_at` is when the device made the edit. A time later than the server's clock is stored as the server's time.
@@ -349,7 +349,7 @@ body is at most 1 MiB (`MAX_RECORD_BYTES`), and a push carries at most 100 recor
 
 ## Areas
 
-An `areas` row keeps the streets of a place for good (`src/area.rs`, `src/db/area.rs`), so that a project keeps the
+An `areas` row keeps the streets of a place for good (`src/store/area.rs`, `src/store/db/area.rs`), so that a project keeps the
 streets it was made from when the data is refreshed. A row is one position in the data of one date, and the first
 one kept for them stays: after that, only `tile` and `importer` change, and only for a newer importer. No row says who
 asked for it.
@@ -362,7 +362,7 @@ pass). The fetching is `cityloom_transitmodel_builder`, and what is kept is desc
 `crates/transit/`. For each of the feeds of `cityloom_transitmodel`'s `transit_feeds.json` it makes one call to Transitland's REST API for the latest version,
 and downloads the file from the agency's own address only when that version's `sha1` is not already kept. A feed that
 fails keeps the version before it and is logged, and the others go on. After each pass, the versions fetched more than
-24 months ago are dropped (`src/db/transit.rs`, `purge`), except the newest one of each feed. Without the key, the
+24 months ago are dropped (`src/store/db/transit.rs`, `purge`), except the newest one of each feed. Without the key, the
 worker logs that transit data is off.
 
 ### Loading the schedule
@@ -429,8 +429,8 @@ erDiagram
 
 ## Transit facts
 
-A row of `transit_facts` keeps what the transit schedules say of the streets and junctions of one unit (`src/facts.rs`,
-`src/db/facts.rs`): a metro's tile, or an area of `areas`, whose `area` is `at:<lat_e4>,<lon_e4>` and whose `tile` is the
+A row of `transit_facts` keeps what the transit schedules say of the streets and junctions of one unit (`src/store/facts.rs`,
+`src/store/db/facts.rs`): a metro's tile, or an area of `areas`, whose `area` is `at:<lat_e4>,<lon_e4>` and whose `tile` is the
 date of its data. How the facts are computed, served and joined is on [Transit facts](./transit-facts.md). Keeping a unit's facts again replaces them. It is made from public data only and refers to no other
 table, so a feed's purge leaves it.
 
@@ -444,7 +444,7 @@ row; an area always has one.
 A share link carries a token: 32 random bytes in base64url. The server never stores the token and never logs it. A
 `shares` row keeps:
 
-- `lookup`, the hash of the token the row is found by (`src/share.rs`, `Token::lookup`);
+- `lookup`, the hash of the token the row is found by (`src/store/share.rs`, `Token::lookup`);
 - `body`, the snapshot as the browser sent it, sealed under a key made from the token (`Token::body_key`, an
   HMAC-SHA256 keyed with the token). Without the link, the database and the server's keys together open nothing;
 - the account that made it, when it was made, when it expires, and whether it was deleted.
@@ -454,7 +454,7 @@ is still live drops its body and sets `deleted`. Deleting one that has expired d
 Either way the row stays as a marker, so the link says that the share expired or was deleted, not that there never was
 one.
 
-A purge runs once the migrations have run, and then once a day (the worker's `jobs::spawn_share_purge`; `src/db/share.rs`, `purge`). It
+A purge runs once the migrations have run, and then once a day (the worker's `jobs::spawn_share_purge`; `src/store/db/share.rs`, `purge`). It
 drops the body of every expired share and deletes every marker 365 days past its expiry (`MARKER_DAYS`). A read of an
 expired share drops its body at once.
 
@@ -464,7 +464,7 @@ while the account's row is locked, over indexes that the markers do not grow.
 
 ## Deleting an account and turning storage off
 
-**Deleting an account** deletes its `users` row (`src/db.rs`, `delete_user`). The foreign keys remove the rest at
+**Deleting an account** deletes its `users` row (`src/store/db.rs`, `delete_user`). The foreign keys remove the rest at
 once: every row of `identities`, `sessions`, `work` and `shares` of the account, the markers of its shares included. A
 link to one of its shares then answers `404 not-found`, as a link that never was. The `areas`, `transit_feed_versions`, `transit_facts` and
 transit schedule rows stay: they are no account's.
@@ -472,7 +472,7 @@ transit schedule rows stay: they are no account's.
 **Turning storage off** (`set_storage`, in one transaction) records the choice, deletes every `work` row of the account
 and sets `work_rev` and `work_floor` back to 0. The account, its identities, its sessions and its shares stay. Turning
 storage on again gives the account a new `work_epoch`; choosing it while it is already on changes nothing.
-`DELETE /api/work` (`src/db/work.rs`, `clear`) also deletes every `work` row and sets the counters back to 0, with a new
+`DELETE /api/work` (`src/store/db/work.rs`, `clear`) also deletes every `work` row and sets the counters back to 0, with a new
 `work_epoch`; the app never calls it.
 
 **Backups.** The rows deleted stay in the server's backups until those backups expire, according to Railway's retention

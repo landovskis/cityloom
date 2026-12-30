@@ -35,7 +35,6 @@ _DEV_CRATES = [
 ]
 
 _DEPS = [
-    "//crates/cityloom_store",
     "//crates/streets/cityloom_streetmodel_builder",
     "//crates/streets/cityloom_streetsmodel",
     "//crates/transit/cityloom_transitmodel",
@@ -46,7 +45,7 @@ cityloom_library(
     crate_name = "cityloom_worker",
     crates = _CRATES,
     proc_macro_crates = _PROC_MACRO_CRATES,
-    deps = [dep + ":lib" for dep in _DEPS],
+    deps = ["//crates/util/storage:store"] + [dep + ":lib" for dep in _DEPS],
     web = False,
 )
 
@@ -57,7 +56,7 @@ cityloom_library_variant(
     hub = "crates_server",
     crates = _CRATES,
     proc_macro_crates = _PROC_MACRO_CRATES,
-    deps = [dep + ":server" for dep in _DEPS],
+    deps = ["//crates/util/storage:server"] + [dep + ":server" for dep in _DEPS],
 )
 
 cityloom_binary(
@@ -68,7 +67,7 @@ cityloom_binary(
     proc_macro_crates = _PROC_MACRO_CRATES,
     deps = [
         ":lib",
-        "//crates/cityloom_store:lib",
+        "//crates/util/storage:store",
     ],
 )
 
@@ -80,7 +79,7 @@ cityloom_binary(
     proc_macro_crates = _PROC_MACRO_CRATES,
     deps = [
         ":server",
-        "//crates/cityloom_store:server",
+        "//crates/util/storage:server",
     ],
 )
 

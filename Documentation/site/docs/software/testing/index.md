@@ -52,7 +52,7 @@ flowchart LR
 
 `just test` runs `just test-host` and then `just test-wasm`. `just e2e` runs the three tiers, over one build. `just check`
 runs no tests, only the format check and Clippy. `just test-host` always needs `DATABASE_URL`, whichever crates it tests; `bazel test //crates/<crate>/...` runs one
-crate's tests without it, for every crate but `cityloom_api`, `cityloom_store` and `cityloom_worker`, whose database tests need it.
+crate's tests without it, for every crate but `cityloom_api`, `util/storage` and `cityloom_worker`, whose database tests need it.
 
 | Level                                                      | What it proves                                                                                                                                             | Where it lives                                                                                                                                                            | How to run                                                                                                | What it needs                       |
 | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------- |
@@ -200,7 +200,7 @@ of the gap's issue.
   merge. No test fills the browser's storage quota, has it evict a cache or uses a private window. Every other spec runs
   with service workers blocked, except the sign-in and sync test of `account-server.spec.ts`.
 - SonarCloud measures coverage from the host tests only: not the wasm-only code, not the browser tests, and not
-  `cityloom_api`, `cityloom_store`, `cityloom_worker`, `cityloom_report` or `cityloom_report_pdf`, which `sonar-project.properties` leaves out. Its
+  `cityloom_api`, `crates/util/storage/src/store/`, `cityloom_worker`, `cityloom_report` or `cityloom_report_pdf`, which `sonar-project.properties` leaves out. Its
   figures are in [Line coverage](coverage-matrix.md#line-coverage). It is measured on `main` only and does not block a merge.
 - `CI` is the only check required on `main`: neither SonarCloud nor the Documentation check is.
 - The E2E tier's archive is one Plateau tile. No test runs on the real Montréal data, which only the deploy makes.

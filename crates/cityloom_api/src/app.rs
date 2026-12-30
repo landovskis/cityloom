@@ -21,8 +21,8 @@ use crate::config::{Config, RateLimit};
 use crate::fake_provider;
 use crate::providers::{HttpClient, Providers};
 use crate::{api, auth, session, static_files};
-use cityloom_store::accounts::Repo;
-use cityloom_store::clock::Clock;
+use cityloom_storage::accounts::Repo;
+use cityloom_storage::clock::Clock;
 
 /// How often the rate limiter forgets the addresses that have been quiet long enough to have their full allowance back.
 const LIMITER_CLEANUP: std::time::Duration = std::time::Duration::from_secs(60);
@@ -34,8 +34,8 @@ pub const TRANSIT_QUEUE: std::time::Duration = std::time::Duration::from_secs(5)
 
 pub struct Account {
     pub repo: Arc<dyn Repo>,
-    pub work: Arc<dyn cityloom_store::work::WorkRepo>,
-    pub shares: Arc<dyn cityloom_store::share::ShareRepo>,
+    pub work: Arc<dyn cityloom_storage::work::WorkRepo>,
+    pub shares: Arc<dyn cityloom_storage::share::ShareRepo>,
     pub http: Arc<dyn HttpClient>,
     pub clock: Arc<dyn Clock>,
     pub providers: Providers,
@@ -52,7 +52,7 @@ pub struct Account {
     /// `/api/area`'s own limit: it needs no account and may cost an import.
     pub area_rate: RateLimit,
     /// The transit facts the worker computes (`/api/transit`).
-    pub facts: Arc<dyn cityloom_store::facts::FactsRepo>,
+    pub facts: Arc<dyn cityloom_storage::facts::FactsRepo>,
     /// `/api/transit`'s own limit: it needs no account.
     pub transit_rate: RateLimit,
     /// The turns `/api/transit` builds answers in, `TRANSIT_AT_ONCE` of them: each may unpack tens of megabytes.

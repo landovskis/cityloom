@@ -8,7 +8,7 @@ slug: /test-inventory
 This page counts CityLoom's tests by level, by crate and tier, and by feature, and says which tests belong to no
 feature. The levels themselves are described in [Levels of tests](levels.md). The counts are those of commit `0d9cb8b9`
 (version 0.113.0). At that commit the server was one crate, `cityloom_server`; it has since been split into
-`cityloom_api`, `cityloom_store` and `cityloom_worker`. No script makes these counts or checks them, so they stay those of that commit until
+`cityloom_api`, `util/storage` and `cityloom_worker`. No script makes these counts or checks them, so they stay those of that commit until
 the tests are counted again.
 
 There are 5,159 tests: 4,552 Rust tests and 607 Playwright tests. They are the tests these commands list:
@@ -882,14 +882,14 @@ A signed-in person's work is kept on the server and merged between devices, also
 - Rust tests: 113 (model 50, component 54, server 9)
 - Playwright tests: 13 (integration tier)
 
-| Test file or spec                                   | Level            | Tests |
-| --------------------------------------------------- | ---------------- | ----: |
-| `crates/sync/cityloom_sync_model/src/sync/hub.rs`   | Model            |     4 |
-| `crates/sync/cityloom_sync_model/src/sync/local.rs` | Model            |    24 |
-| `crates/sync/cityloom_sync_model/src/sync/model.rs` | Model            |    22 |
-| `crates/sync/cityloom_sync/src/sync/tests.rs`       | Component        |    54 |
-| `crates/cityloom_server/src/work.rs`                | Server           |     9 |
-| `tests/e2e/tests/sync.spec.ts`                      | Integration tier |    13 |
+| Test file or spec                       | Level            | Tests |
+| --------------------------------------- | ---------------- | ----: |
+| `crates/util/storage/src/sync/hub.rs`   | Model            |     4 |
+| `crates/util/storage/src/sync/local.rs` | Model            |    24 |
+| `crates/util/storage/src/sync/model.rs` | Model            |    22 |
+| `crates/util/storage/src/sync/tests.rs` | Component        |    54 |
+| `crates/cityloom_server/src/work.rs`    | Server           |     9 |
+| `tests/e2e/tests/sync.spec.ts`          | Integration tier |    13 |
 
 ### `shell.settings`
 
@@ -1066,8 +1066,8 @@ The tests of the transit facts (CLM-139), by file. They are not in the counts ab
 | `crates/cityloom_api/src/config.rs`                                   | Server    |           1 |
 | `crates/cityloom_api/tests/area_api.rs`                               | Server    |           1 |
 | `crates/cityloom_api/tests/transit_api.rs`                            | Server    |          12 |
-| `crates/cityloom_store/tests/transit_facts_db.rs`                     | Server    |           3 |
-| `crates/cityloom_store/tests/transit_schedule_db.rs`                  | Server    |           5 |
+| `crates/util/storage/tests/transit_facts_db.rs`                       | Server    |           3 |
+| `crates/util/storage/tests/transit_schedule_db.rs`                    | Server    |           5 |
 | `crates/cityloom_worker/src/lib.rs`                                   | Server    |           2 |
 | `crates/cityloom_worker/src/tiles.rs`                                 | Server    |           7 |
 | `crates/cityloom_worker/tests/facts.rs`                               | Server    |          22 |

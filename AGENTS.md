@@ -25,7 +25,7 @@ workspace, and `just` lists the supported development commands.
 | Change shared controls or navigation | See `crates/cityloom_ui/` for reusable controls, `crates/cityloom_shell/` for page chrome and `crates/cityloom_shared/` for common helpers. |
 | Change a browser port | See `crates/cityloom_shared_model/src/shared/ports.rs` for contracts and `crates/cityloom_shared/src/shared/platform.rs` for browser implementations. |
 | Change street data | In `crates/streets/`, the importer lives in `cityloom_streetmodel_builder`, the road and street types in `cityloom_streetsmodel`, and editing rules in `cityloom_street_model`. |
-| Change server behaviour | Start in `crates/cityloom_api/` for HTTP, `crates/cityloom_worker/` for jobs and `crates/cityloom_store/` for shared persistence. |
+| Change server behaviour | Start in `crates/cityloom_api/` for HTTP, `crates/cityloom_worker/` for jobs and `crates/util/storage/` for shared persistence. |
 | Change browser tests | Read [the Playwright notes](tests/e2e/CLAUDE.md). Specs live in `tests/e2e/tests/`. |
 
 ## Keep the boundaries intact

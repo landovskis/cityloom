@@ -7,9 +7,9 @@ slug: /architecture/data-model-server
 # Modèle de données : la base de données du serveur
 
 Cette page décrit le schéma Postgres que partagent le serveur (`cityloom_api`) et le travailleur (`cityloom_worker`),
-tel que le laissent les migrations `0001` à `0012` (`crates/cityloom_store/migrations/`). Les deux les exécutent au
+tel que le laissent les migrations `0001` à `0012` (`crates/util/storage/migrations/`). Les deux les exécutent au
 démarrage, un à la fois grâce à un verrou de la base de données. Les chemins ci-dessous sont relatifs à
-`crates/cityloom_store/`, sauf s’ils nomment une autre caisse. L’endroit où ils fonctionnent avec la base de données est
+`crates/util/storage/`, sauf s’ils nomment une autre caisse. L’endroit où ils fonctionnent avec la base de données est
 décrit dans [Fonctionnement de CityLoom](./runtime.md); ce que garde le navigateur, dans
 [Modèle de données : projets](./data-model-projects.md).
 
@@ -102,7 +102,7 @@ erDiagram
   }
 ```
 
-Chaque personne a au moins une identité. `PgRepo::create_user` (`src/db.rs`) insère l’utilisateur et sa première
+Chaque personne a au moins une identité. `PgRepo::create_user` (`src/store/db.rs`) insère l’utilisateur et sa première
 identité dans une seule transaction, et `remove_identity` refuse de retirer la dernière (`Removal::Last`).
 
 Les contraintes de vérification :
@@ -169,13 +169,13 @@ Les clés du serveur viennent de son environnement (`.env.example`). Cette page 
 - `OLD_LOOKUP_KEY` n’est lue que par `cityloom_api rehash`, quand la clé de recherche change.
 
 Une valeur scellée est chiffrée en AES-256-GCM et conservée comme un octet de version (`1`), un nonce de 12 octets, le
-texte chiffré et une étiquette de 16 octets (`src/crypto.rs`). Ses données associées sont `<table>.<column>.<row id>`,
+texte chiffré et une étiquette de 16 octets (`src/store/crypto.rs`). Ses données associées sont `<table>.<column>.<row id>`,
 de sorte qu’une valeur ne s’ouvre qu’à l’endroit pour lequel elle a été scellée : une autre ligne, une autre colonne ou
 une autre table la refuse. Les données associées de la clé de données elle-même sont `users.wrapped_key.<user id>`.
 
 `cityloom_api rewrap` scelle de nouveau les clés de données sous la clé maîtresse en vigueur, et
 `cityloom_api rehash` recalcule les empreintes de recherche des identités sous une nouvelle `LOOKUP_KEY`
-(`src/db/rotate.rs`). L’ordre des étapes est dans [Démarrage](../getting-started.md).
+(`src/store/db/rotate.rs`). L’ordre des étapes est dans [Démarrage](../getting-started.md).
 
 ## Comment chaque colonne est conservée
 
@@ -339,7 +339,7 @@ navigateur; un enregistrement `project` est l’entrée du projet dans `cityloom
   premier projet, dont l’identifiant est `first`, garde sa clé nue, et un enregistrement de tout autre projet a
   `<project>:<key>` (`crates/cityloom_shared_model/src/shared/project_id.rs`). La clé d’un enregistrement `project` est
   l’identifiant même du projet, pour tout projet. Une clé compte de 1 à 200 caractères parmi les lettres, les chiffres
-  et `~_.:-` (`src/work.rs`, `valid_key`).
+  et `~_.:-` (`src/store/work.rs`, `valid_key`).
 - `rev` est la révision du compte quand la ligne a changé pour la dernière fois. `users.work_rev` est le compteur :
   chaque enregistrement qu’un envoi accepte prend la révision suivante.
 - `edited_at` est le moment où l’appareil a fait la modification. Une heure plus tardive que l’horloge du serveur est
@@ -360,7 +360,7 @@ Le contenu d’un enregistrement fait au plus 1 Mio (`MAX_RECORD_BYTES`), et un 
 
 ## Les lieux
 
-Une ligne de `areas` garde pour de bon les rues d’un lieu (`src/area.rs`, `src/db/area.rs`), de sorte qu’un projet
+Une ligne de `areas` garde pour de bon les rues d’un lieu (`src/store/area.rs`, `src/store/db/area.rs`), de sorte qu’un projet
 garde les rues à partir desquelles il a été fait quand les données sont actualisées. Une ligne correspond à une
 position dans les données d’une date, et la première conservée pour elles reste : ensuite, seuls `tile` et `importer`
 changent, et seulement pour une version plus récente de l’importateur. Aucune ligne ne dit qui a demandé le lieu.
@@ -375,7 +375,7 @@ décrit par `cityloom_transitmodel`, toutes deux dans `crates/transit/`. Pour ch
 Transitland pour obtenir la dernière version, et ne télécharge le fichier à l’adresse même de l’agence que si le `sha1`
 de cette version n’est pas déjà conservé. Un flux qui échoue garde la version précédente et l’échec est journalisé; les
 autres continuent. Après chaque passage, les versions récupérées il y a plus de 24 mois sont supprimées
-(`src/db/transit.rs`, `purge`), sauf la plus récente de chaque flux. Sans la clé, le travailleur journalise que
+(`src/store/db/transit.rs`, `purge`), sauf la plus récente de chaque flux. Sans la clé, le travailleur journalise que
 les données de transport en commun sont désactivées.
 
 ### Le chargement de l’horaire
@@ -449,7 +449,7 @@ erDiagram
 ## Les renseignements sur le transport en commun
 
 Une ligne de `transit_facts` conserve ce que les horaires de transport en commun disent des rues et des jonctions d’une
-unité (`src/facts.rs`, `src/db/facts.rs`) : la tuile d’une métropole, ou un lieu de `areas`, dont `area` est
+unité (`src/store/facts.rs`, `src/store/db/facts.rs`) : la tuile d’une métropole, ou un lieu de `areas`, dont `area` est
 `at:<lat_e4>,<lon_e4>` et dont `tile` est la date des données. Leur calcul, leur transmission et leur rattachement sont décrits sous
 [Les renseignements sur le transport en commun](./transit-facts.md). Conserver de nouveau les renseignements d’une unité les
 remplace. Ils ne sont tirés que de données publiques et ne renvoient à aucune autre table : la purge d’un flux les
@@ -465,7 +465,7 @@ horaires et les trajets d’autobus d’OpenStreetMap ne disent rien n’a pas d
 Un lien de partage porte un jeton : 32 octets aléatoires en base64url. Le serveur ne conserve jamais le jeton et ne le
 journalise jamais. Une ligne de `shares` garde :
 
-- `lookup`, l’empreinte du jeton par laquelle la ligne est retrouvée (`src/share.rs`, `Token::lookup`);
+- `lookup`, l’empreinte du jeton par laquelle la ligne est retrouvée (`src/store/share.rs`, `Token::lookup`);
 - `body`, l’instantané tel que le navigateur l’a envoyé, scellé sous une clé tirée du jeton (`Token::body_key`, un
   HMAC-SHA256 dont la clé est le jeton). Sans le lien, la base de données et les clés du serveur ensemble n’ouvrent
   rien;
@@ -476,7 +476,7 @@ supprime. Supprimer un partage encore actif retire son contenu et met `deleted` 
 retire son contenu et le laisse expiré. Dans les deux cas, la ligne reste comme marqueur, de sorte que le lien dit que
 le partage a expiré ou a été supprimé, et non qu’il n’a jamais existé.
 
-Une purge s’exécute une fois les migrations faites, puis une fois par jour (`jobs::spawn_share_purge` du travailleur; `src/db/share.rs`,
+Une purge s’exécute une fois les migrations faites, puis une fois par jour (`jobs::spawn_share_purge` du travailleur; `src/store/db/share.rs`,
 `purge`). Elle retire le contenu de chaque partage expiré et supprime chaque marqueur 365 jours après son expiration
 (`MARKER_DAYS`). La lecture d’un partage expiré retire son contenu aussitôt.
 
@@ -486,7 +486,7 @@ comptés pendant que la ligne du compte est verrouillée, sur des index que les 
 
 ## Supprimer un compte et désactiver le stockage
 
-**Supprimer un compte** supprime sa ligne de `users` (`src/db.rs`, `delete_user`). Les clés étrangères retirent le
+**Supprimer un compte** supprime sa ligne de `users` (`src/store/db.rs`, `delete_user`). Les clés étrangères retirent le
 reste aussitôt : chaque ligne de `identities`, `sessions`, `work` et `shares` du compte, les marqueurs de ses partages
 compris. Un lien vers l’un de ses partages répond alors `404 not-found`, comme un lien qui n’a jamais existé. Les
 lignes de `areas`, de `transit_feed_versions`, de `transit_facts` et des tables de l’horaire restent : elles ne sont à aucun compte.
@@ -494,7 +494,7 @@ lignes de `areas`, de `transit_feed_versions`, de `transit_facts` et des tables 
 **Désactiver le stockage sur le serveur** (`set_storage`, dans une seule transaction) enregistre le choix, supprime
 chaque ligne de `work` du compte et remet `work_rev` et `work_floor` à 0. Le compte, ses identités, ses sessions et ses
 partages restent. Activer de nouveau le stockage donne au compte une nouvelle `work_epoch`; le choisir quand il est déjà
-activé ne change rien. `DELETE /api/work` (`src/db/work.rs`, `clear`) supprime aussi chaque ligne de `work` et remet les
+activé ne change rien. `DELETE /api/work` (`src/store/db/work.rs`, `clear`) supprime aussi chaque ligne de `work` et remet les
 compteurs à 0, avec une nouvelle `work_epoch`; l’application ne l’appelle jamais.
 
 **Sauvegardes.** Les lignes supprimées restent dans les sauvegardes du serveur jusqu’à ce que ces sauvegardes expirent,

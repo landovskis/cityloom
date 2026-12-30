@@ -12,8 +12,7 @@ pub const CRATES: &[&str] = &[
     "cityloom_editor",
     "cityloom_shared",
     "cityloom_shared_model",
-    "cityloom_sync",
-    "cityloom_sync_model",
+    "cityloom_storage",
     "cityloom_standards",
     "cityloom_standards_model",
     "cityloom_standard_qc_mtq",
@@ -57,6 +56,9 @@ pub fn crates_dir() -> PathBuf {
 /// The folder of the crate `krate` under `dir`: `dir/krate`, or that of a group of crates (`crates/standards/`).
 pub(crate) fn crate_dir(dir: &Path, krate: &str) -> PathBuf {
     let direct = dir.join(krate);
+    if krate == "cityloom_storage" {
+        return dir.join("util/storage");
+    }
     if direct.is_dir() {
         return direct;
     }
@@ -79,7 +81,11 @@ pub(crate) fn read(dir: &Path, crates: &[&str]) -> Sources {
         let mut files = Sources::new();
         add(&src, "", &mut files);
         for (path, text) in files {
-            let key = if path == "lib.rs" { format!("{krate}/lib.rs") } else { path };
+            let key = match (krate, path.as_str()) {
+                ("cityloom_storage", "model.rs") => "cityloom_storage_model/lib.rs".to_string(),
+                (_, "lib.rs") => format!("{krate}/lib.rs"),
+                _ => path,
+            };
             if let Some(other) = held_by.insert(key.clone(), krate) {
                 panic!("src/{key} is in both {other} and {krate}: the guards know a file by this path alone");
             }
@@ -112,6 +118,7 @@ pub fn path(key: &str) -> String {
 /// `path`, of `crates` under `dir`.
 pub(crate) fn path_in(dir: &Path, crates: &[&str], key: &str) -> String {
     let (krate, rest) = match key.split_once('/') {
+        Some(("cityloom_storage_model", "lib.rs")) => (Some("cityloom_storage"), "model.rs"),
         Some((krate, rest)) if crates.contains(&krate) => (Some(krate), rest),
         _ => (crates.iter().copied().find(|krate| crate_dir(dir, krate).join("src").join(key).exists()), key),
     };
@@ -247,7 +254,8 @@ pub(crate) mod tests {
         let mut unmarked: Vec<String> = crates_under(dir)
             .into_iter()
             .filter(|(name, krate)| {
-                !editors.contains(&name.as_str()) && (is_the_editor_s_name(name) || entries(&krate.join("src")).any(|slice| slice.join("i18n").is_dir()))
+                !editors.iter().any(|editor| crate_dir(dir, editor) == *krate)
+                    && (is_the_editor_s_name(name) || entries(&krate.join("src")).any(|slice| slice.join("i18n").is_dir()))
             })
             .map(|(name, _)| name)
             .collect();

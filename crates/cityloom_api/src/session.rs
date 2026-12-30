@@ -5,8 +5,8 @@ use sha2::{Digest, Sha256};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use cityloom_store::accounts::{Repo, RepoError};
-use cityloom_store::crypto::random_bytes;
+use cityloom_storage::accounts::{Repo, RepoError};
+use cityloom_storage::crypto::random_bytes;
 
 pub const COOKIE: &str = "__Host-cityloom-session";
 pub const LIFETIME: Duration = Duration::days(30);
@@ -75,8 +75,8 @@ pub async fn end(repo: &dyn Repo, token: &str) -> Result<(), RepoError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cityloom_store::accounts::{IdentityInput, MemoryRepo};
-    use cityloom_store::crypto::LookupKey;
+    use cityloom_storage::accounts::{IdentityInput, MemoryRepo};
+    use cityloom_storage::crypto::LookupKey;
     use std::sync::Arc;
 
     async fn repo_with_user() -> (Arc<MemoryRepo>, Uuid) {

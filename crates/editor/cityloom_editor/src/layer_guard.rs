@@ -718,7 +718,7 @@ mod tests {
     /// A model crate declares its slice inline, so that its files do not take the paths of the slice's own crate.
     #[test]
     fn a_model_crate_s_root_may_declare_its_modules_inline() {
-        let root = "pub mod street {\n    pub mod model;\n    pub use cityloom_sync_model::sync;\n}\n";
+        let root = "pub mod street {\n    pub mod model;\n    pub use cityloom_storage_model::sync;\n}\n";
         assert_eq!(root_faults(&tree(&[("cityloom_street_model/lib.rs", root)])), Vec::<String>::new());
         let logic = "pub mod street {\n    pub fn open() {}\n}\n";
         let found = root_faults(&tree(&[("cityloom_street_model/lib.rs", logic)]));
@@ -814,7 +814,10 @@ mod tests {
             .iter()
             .flat_map(|krate| {
                 let src = guard_sources::crate_dir(&guard_sources::crates_dir(), krate).join("src");
-                unknown_folders(&src).into_iter().map(move |folder| format!("crates/{krate}/src/{folder}/"))
+                unknown_folders(&src)
+                    .into_iter()
+                    .filter(|folder| *krate != "cityloom_storage" || folder != "store")
+                    .map(move |folder| format!("crates/{krate}/src/{folder}/"))
             })
             .collect();
         assert!(unknown.is_empty(), "folders of src/ that are neither in SLICES nor {SHARED}:\n{}", unknown.join("\n"));
@@ -1413,8 +1416,8 @@ mod tests {
             "include!(\"more.rs\");",
             "thread_local! { static A: u8 = 0; }",
             "mod inline { fn f() {} }",
-            "pub extern crate cityloom_sync as sync;",
-            "extern crate cityloom_sync;",
+            "pub extern crate cityloom_storage as sync;",
+            "extern crate cityloom_storage;",
             "#[cfg(test)]\nmod tests {}",
             "#[wasm_bindgen]\npub fn f() {}",
             "pub(crate) const A: u8 = 0;",
@@ -1430,7 +1433,7 @@ mod tests {
         let root = "fn a() {}\nconst B: S = S { x: 0 };\nstruct C;\nuse x::{y, z};\nextern crate w as v;\nmod d {}\nmod e;\nfn f() {}\n";
         let expected = [1, 2, 3, 5, 6, 8].map(|line| format!("src/cityloom_shared/lib.rs:{line}"));
         assert_eq!(root_lines(&[("cityloom_shared/lib.rs", root)]), expected);
-        let nested = "mod inner {\n    pub extern crate cityloom_sync as sync;\n}\n";
+        let nested = "mod inner {\n    pub extern crate cityloom_storage as sync;\n}\n";
         assert_eq!(root_lines(&[("cityloom_editor/lib.rs", nested)]), ["src/cityloom_editor/lib.rs:2"]);
     }
 
@@ -1438,10 +1441,10 @@ mod tests {
     fn no_root_gives_a_crate_another_name() {
         let logic = "fn f() {}\nextern crate std;\npub extern crate core;\n";
         assert_eq!(root_lines(&[("cityloom_editor/lib.rs", logic)]), Vec::<String>::new());
-        let renamed = "mod junction;\npub extern crate cityloom_sync as sync;\n#[cfg(test)]\npub(crate) extern crate cityloom_city as city;\n";
+        let renamed = "mod junction;\npub extern crate cityloom_storage as sync;\n#[cfg(test)]\npub(crate) extern crate cityloom_city as city;\n";
         let expected = ["src/cityloom_editor/lib.rs:2", "src/cityloom_editor/lib.rs:4"];
         assert_eq!(root_lines(&[("cityloom_editor/lib.rs", renamed)]), expected);
-        let private = "mod junction;\nextern crate cityloom_sync as sync;\nfn f() {\n    extern crate std as s;\n}\n";
+        let private = "mod junction;\nextern crate cityloom_storage as sync;\nfn f() {\n    extern crate std as s;\n}\n";
         let expected = ["src/cityloom_editor/lib.rs:2", "src/cityloom_editor/lib.rs:4"];
         assert_eq!(root_lines(&[("cityloom_editor/lib.rs", private)]), expected);
         // Only a root's: a slice's `extern crate` is read as a use.

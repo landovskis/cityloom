@@ -8,7 +8,7 @@ slug: /architecture
 
 This page is the overview of how CityLoom's code fits together. The Architecture section of the sidebar will hold more
 pages beside it. A path that starts with a slice's folder (`street/…`) is in that slice's crate,
-`crates/cityloom_<slice>/src/<slice>/`; `shared/…` is in `crates/cityloom_shared/src/shared/`; `lib.rs`, the guards
+`crates/cityloom_<slice>/src/<slice>/`; `sync/…` is in `crates/util/storage/src/sync/`; `shared/…` is in `crates/cityloom_shared/src/shared/`; `lib.rs`, the guards
 and `across/` are in `crates/editor/cityloom_editor/src/`, except `shared/contrast.rs`, which is in `cityloom_shared_model`. Where a slice has a model crate (see [Model crates](#model-crates)),
 its `model/`, `draw/` and `i18n/` are in `crates/cityloom_<slice>_model/src/<slice>/`.
 
@@ -126,12 +126,14 @@ flowchart LR
 
 The server builds the design review report, so what the report reads compiles without a browser. A slice it needs is
 split in two: `cityloom_<slice>_model` holds its model, its words and its pure renderers, and `cityloom_<slice>` its
-view-model and views, re-exporting the model crate's modules under the same paths. `cityloom_shared`, `sync`,
+view-model and views, re-exporting the model crate's modules under the same paths. `cityloom_shared`,
 `standards`, `street`, `junction`, `city`, `restriction`, `map` and `reporting` have one. A model crate names no Leptos,
 no `web_sys` and no other browser crate (`bazel/slices.bzl` refuses the dependency), and depends on no slice's view
 crate. Its `draw/` folder holds renderers: they use the model and `shared`, and the model does not use them.
 `cityloom_reporting_model` builds a report from the documents a browser keeps (`reporting/from_documents.rs`); a test
 holds it to the report the map gives.
+
+In `crates/util/storage/`, the `model` target supplies `cityloom_storage_model` and the `web` target re-exports its sync modules under `cityloom_storage::sync`. The `store` and `server` targets build the Postgres store for the API and worker.
 
 ### Plugins
 
@@ -300,7 +302,7 @@ metropolitan area once and cuts the network (`cityloom_streetsmodel`) into JSON 
 out of. A town's streets are imported by the server when first asked for, with the same importer. The importer has its
 own reader and its own rules for lanes and for how streets meet. It is behind the `import` feature of
 `cityloom_streetmodel_builder`, which the server uses, and never reaches the browser. The server, `cityloom_api`, and the worker, `cityloom_worker`, are not built to WebAssembly; what they share, the
-database, its migrations, the encryption and the rules over what is kept, is `cityloom_store`.
+database, its migrations, the encryption and the rules over what is kept, is `cityloom_storage`.
 The cycling data has two crates of its own, in `crates/cycling/`: `cityloom_cyclemodel` and `cityloom_cyclemodel_builder`, both empty so far.
 The transit data has two crates of its own, in `crates/transit/`: `cityloom_transitmodel` (the feeds and their versions
 as they are kept, the transit network read from a feed, and the bus routes OpenStreetMap maps) and `cityloom_transitmodel_builder` (which fetches the feeds
@@ -329,7 +331,7 @@ flowchart LR
   builder[cityloom_streetmodel_builder]
   server[cityloom_api]
   worker[cityloom_worker]
-  store[cityloom_store]
+  store[cityloom_storage]
   transit[cityloom_transitmodel]
   fetcher[cityloom_transitmodel_builder]
   cycle[cityloom_cyclemodel]

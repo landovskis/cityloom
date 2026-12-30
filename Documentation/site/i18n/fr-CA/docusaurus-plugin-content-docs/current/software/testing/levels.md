@@ -64,7 +64,7 @@ Les tests du serveur sont répartis dans trois caisses :
 
 - `crates/cityloom_api/tests/` : `api`, `area_api`, `areas`, `auth_flow`, `data_mount`, `providers`, `rotate`,
   `share_api`, `static_files`, `transit_api`, `unavailable` et `work_api`, avec leurs outils dans `tests/support/mod.rs`.
-- `crates/cityloom_store/tests/`, la base de données : `area_db`, `db`, `no_plaintext`, `share_db`, `transit_db`,
+- `crates/util/storage/tests/`, la base de données : `area_db`, `db`, `no_plaintext`, `share_db`, `transit_db`,
   `transit_facts_db` et `work_db`.
 - `crates/cityloom_worker/tests/`, les tâches de fond : `jobs_db` (les purges contre une base de données), `transit`
   (le moment de la récupération hebdomadaire) et `facts` (les renseignements sur le transport en commun calculés, contre

@@ -135,7 +135,7 @@ s’exécutent directement sur l’exécuteur (runner).
 
 `.github/workflows/sonar.yml` s’exécute sur `main`, après la fusion, mais pas pour un changement qui ne
 touche que la documentation. Il ne s’exécute pas pour les demandes de fusion. Il
-exécute `just sonar-reports` : la couverture des tests sur l’hôte (sans `cityloom_api`, `cityloom_store` et `cityloom_worker`) et les constats de Clippy
+exécute `just sonar-reports` : la couverture des tests sur l’hôte (sans `cityloom_api`, `crates/util/storage/src/store/` et `cityloom_worker`) et les constats de Clippy
 limités à des avertissements. Il ne refuse pas les avertissements.
 
 ## CodeQL

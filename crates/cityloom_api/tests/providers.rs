@@ -8,7 +8,7 @@ use axum::http::{Request, header};
 use cityloom_api::fake_provider::{self, FakeLogin, LOGIN_COOKIE};
 use cityloom_api::flow::FlowState;
 use cityloom_api::providers::*;
-use cityloom_store::clock::FixedClock;
+use cityloom_storage::clock::FixedClock;
 use http_body_util::BodyExt;
 use support::*;
 use tower::ServiceExt;

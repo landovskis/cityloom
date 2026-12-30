@@ -38,8 +38,7 @@ EDITOR_CRATES = [
     "cityloom_editor",
     "cityloom_shared",
     "cityloom_shared_model",
-    "cityloom_sync",
-    "cityloom_sync_model",
+    "cityloom_storage",
     "cityloom_standards",
     "cityloom_standards_model",
     "cityloom_standard_qc_mtq",
@@ -74,8 +73,6 @@ EDITOR_CRATES = [
 # The editor's crates that are in a folder of crates/ of their own, by that folder; the others are directly in crates/.
 GROUPED_CRATES = {
     "cityloom_editor": "editor",
-    "cityloom_sync": "sync",
-    "cityloom_sync_model": "sync",
     "cityloom_street": "streets",
     "cityloom_street_model": "streets",
     "cityloom_city": "city",
@@ -92,6 +89,7 @@ GROUPED_CRATES = {
 
 # The crates whose folder is not named for them, by their package.
 RENAMED_FOLDERS = {
+    "crates/util/storage": "cityloom_storage",
     "crates/editor/plugins/map": "cityloom_map_plugin",
     "crates/editor/plugins/page": "cityloom_page_plugin",
     "crates/editor/registry": "cityloom_registry",
@@ -272,6 +270,14 @@ _BROWSER = [
 
 # The targets of a crate of crates/ that another may depend on.
 _LIBRARIES = ["lib", "web", "server", "testing"]
+_STORAGE = "//crates/util/storage"
+_STORAGE_TARGETS = {
+    "model": "lib",
+    "model_web": "web",
+    "model_server": "server",
+    "model_testing": "testing",
+    "store": "lib",
+}
 
 # The hubs of what is shipped, each with the name of the targets built from it.
 _SHIPPED = {
@@ -288,6 +294,8 @@ def _library_target(label):
     package, _, target = path[2:].partition(":")
     if not package.startswith("crates/"):
         return None
+    if package == _STORAGE[2:]:
+        return _STORAGE_TARGETS.get(target, target)
     return target or package.split("/")[-1]
 
 def unreplaced_plugins(deps, replaced):
@@ -308,6 +316,8 @@ def unreplaced_plugins(deps, replaced):
 
 def editor_package(crate):
     """The absolute Bazel package of an editor crate."""
+    if crate == "cityloom_storage":
+        return _STORAGE
     group = GROUPED_CRATES.get(crate)
     return "//crates/" + (group + "/" if group else "") + crate
 
@@ -330,6 +340,7 @@ def _visibility():
     editor = editor_package("cityloom_editor") + ":__pkg__"
     grants = {crate: [editor] for crate in EDITOR_CRATES}
     grants["cityloom_editor"] = ["//visibility:private"]
+    grants["cityloom_storage_model"] = [editor]
     for consumer, providers in DEPENDS.items():
         for provider, why in providers.items():
             edge = "DEPENDS: {} on {}".format(consumer, provider)
@@ -350,7 +361,7 @@ def _visibility():
         if consumer != "shared":
             providers = providers + ["shared"]
         for provider in providers:
-            base = "cityloom_" + provider
+            base = "cityloom_storage" if provider == "sync" else "cityloom_" + provider
             if not model:
                 grants[base].append(package)
             if base + "_model" in grants:
@@ -370,6 +381,11 @@ _VISIBILITY = _visibility()
 
 def crate_visibility(crate, target):
     """Exact consumers of an editor library. Other crates keep their existing public API."""
+    if crate == "cityloom_storage":
+        if target in ["store", "server"]:
+            return ["//crates/cityloom_api:__pkg__", "//crates/cityloom_worker:__pkg__"]
+        if target.startswith("model"):
+            return _VISIBILITY["cityloom_storage_model"]
     if crate not in _VISIBILITY:
         return ["//visibility:public"]
     packages = _VISIBILITY[crate]
@@ -397,12 +413,15 @@ def target_faults(name, crate, crate_name, hub, crate_features, deps, crates = [
     if type(deps) != "list":
         return ["{}: cannot read its deps, which are not a list".format(at)]
     faults = []
+    if crate == "cityloom_storage" and name in _STORAGE_TARGETS and name != "store":
+        crate = "cityloom_storage_model"
     if crate_name != crate:
         faults.append("{}: its crate_name is {}, not its folder's name".format(crate, crate_name))
     shipped = _SHIPPED.get(hub)
-    if name in _SHIPPED.values() and shipped != name:
+    variant = _STORAGE_TARGETS.get(name, name) if crate in ["cityloom_storage", "cityloom_storage_model"] else name
+    if variant in _SHIPPED.values() and shipped != variant:
         faults.append("{}: is built with the hub {}, not crates_{}".format(at, hub, name))
-    if name != "testing" and "testing" in crate_features:
+    if variant != "testing" and "testing" in crate_features:
         faults.append("{}: turns on its testing feature, which only the `testing` library may".format(at))
     if shipped and "ssr" in crate_features:
         faults.append("{}: turns on its ssr feature".format(at))
@@ -410,6 +429,8 @@ def target_faults(name, crate, crate_name, hub, crate_features, deps, crates = [
         faults += ["{}: depends on {}, and a model crate names no browser crate".format(at, on) for on in crates if on in _BROWSER]
     for label in deps:
         target = _library_target(label)
+        if crate == "cityloom_storage" and label.startswith(":"):
+            target = _STORAGE_TARGETS.get(target, target)
         if shipped and label.startswith("@") and not target:
             faults.append("{}: depends on {}: third-party crates are named in `crates`, from its own hub".format(at, label))
         elif target not in _LIBRARIES:

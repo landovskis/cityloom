@@ -1,0 +1,203 @@
+load(
+    "//bazel:crate.bzl",
+    "EDITOR_GUARD_INPUTS",
+    "cityloom_integration_tests",
+    "cityloom_library",
+    "cityloom_library_variant",
+    "cityloom_unit_test",
+)
+
+# The sync model has its own library so the editor and the record sources share one hub.
+_MODEL_CRATES = ["base64", "serde", "serde_json"]
+
+_MODEL_SRC = [
+    "src/model.rs",
+    "src/sync/hub.rs",
+    "src/sync/local.rs",
+    "src/sync/model.rs",
+    "src/sync/source.rs",
+]
+
+cityloom_library_variant(
+    name = "model",
+    crate_name = "cityloom_storage_model",
+    crate_root = "src/model.rs",
+    hub = "crates",
+    crates = _MODEL_CRATES,
+    deps = ["//crates/cityloom_shared_model:lib"],
+    srcs = _MODEL_SRC,
+)
+
+cityloom_library_variant(
+    name = "model_web",
+    crate_name = "cityloom_storage_model",
+    crate_root = "src/model.rs",
+    hub = "crates_web",
+    crates = _MODEL_CRATES,
+    deps = ["//crates/cityloom_shared_model:web"],
+    srcs = _MODEL_SRC,
+)
+
+cityloom_library_variant(
+    name = "model_server",
+    crate_name = "cityloom_storage_model",
+    crate_root = "src/model.rs",
+    hub = "crates_server",
+    crates = _MODEL_CRATES,
+    deps = ["//crates/cityloom_shared_model:server"],
+    srcs = _MODEL_SRC,
+)
+
+cityloom_library_variant(
+    name = "model_testing",
+    crate_features = ["testing"],
+    crate_name = "cityloom_storage_model",
+    crate_root = "src/model.rs",
+    hub = "crates",
+    crates = _MODEL_CRATES,
+    deps = ["//crates/cityloom_shared_model:testing"],
+    srcs = _MODEL_SRC,
+)
+
+cityloom_unit_test(
+    name = "model_unit",
+    srcs = _MODEL_SRC,
+    lib = ":model",
+    replaced = {
+        "//crates/cityloom_shared_model:lib": "//crates/cityloom_shared_model:testing",
+    },
+)
+
+# The editor adds the sync view-model and its messages.
+_CLIENT_SRC = ["src/lib.rs", "src/sync/mod.rs", "src/sync/text.rs", "src/sync/vm.rs"]
+
+_SYNC_CRATES = [
+    "base64",
+    "leptos",
+    "serde",
+    "serde_json",
+]
+
+cityloom_library(
+    crate_name = "cityloom_storage",
+    crates = _SYNC_CRATES,
+    srcs = _CLIENT_SRC,
+    deps = [
+        "//crates/cityloom_shared:lib",
+        ":model",
+    ],
+)
+
+# `lib` with the `testing` feature, for the tests of the crates that use it.
+cityloom_library_variant(
+    name = "testing",
+    crate_features = ["testing"],
+    crate_name = "cityloom_storage",
+    hub = "crates",
+    crates = _SYNC_CRATES,
+    srcs = _CLIENT_SRC + ["src/sync/testing.rs"],
+    deps = [
+        "//crates/cityloom_shared:testing",
+        ":model_testing",
+    ],
+)
+
+# What the editor's guards walk.
+filegroup(
+    name = "sources",
+    srcs = glob(["src/sync/**"]) + ["src/lib.rs", "src/model.rs"],
+    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
+)
+
+cityloom_unit_test(
+    name = "unit",
+    srcs = _CLIENT_SRC + ["src/sync/testing.rs", "src/sync/tests.rs"],
+    compile_data = [":accept_rules"],
+    # `shared::testing` reads the words of every editor crate, found through CARGO_MANIFEST_DIR.
+    data = [":sources", "//crates/cityloom_shared:sources"] + EDITOR_GUARD_INPUTS,
+    lib = ":lib",
+    replaced = {
+        "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",
+        ":model": ":model_testing",
+    },
+)
+
+# The API and worker use the Postgres store. Only these targets take the migrations.
+_CRATES = [
+    "aes-gcm",
+    "base64",
+    "getrandom",
+    "hex",
+    "hmac",
+    "serde",
+    "serde_json",
+    "sha2",
+    "sqlx",
+    "thiserror",
+    "time",
+    "tokio",
+    "tracing",
+    "uuid",
+    "zeroize",
+]
+_PROC_MACRO_CRATES = ["async-trait"]
+
+# What `sqlx::migrate!` reads while the library compiles.
+_MIGRATIONS = glob(["migrations/**"])
+
+_DEPS = [
+    "//crates/streets/cityloom_streetmodel_builder",
+    "//crates/transit/cityloom_transitmodel",
+    "//crates/transit/cityloom_transitmodel_builder",
+]
+
+# For tests and what is built with the API's test provider.
+cityloom_library_variant(
+    name = "store",
+    hub = "crates",
+    compile_data = _MIGRATIONS,
+    crate_name = "cityloom_storage",
+    crate_root = "src/store/lib.rs",
+    srcs = glob(["src/store/**/*.rs"]),
+    crates = _CRATES,
+    proc_macro_crates = _PROC_MACRO_CRATES,
+    deps = [dep + ":lib" for dep in _DEPS],
+)
+
+# What the deployed programs are built from.
+cityloom_library_variant(
+    name = "server",
+    compile_data = _MIGRATIONS,
+    crate_name = "cityloom_storage",
+    crate_root = "src/store/lib.rs",
+    srcs = glob(["src/store/**/*.rs"]),
+    hub = "crates_server",
+    crates = _CRATES,
+    proc_macro_crates = _PROC_MACRO_CRATES,
+    deps = [dep + ":server" for dep in _DEPS],
+)
+
+# The cases of what a saved project may be, which the editor's tests hold its own side to.
+filegroup(
+    name = "accept_rules",
+    srcs = ["tests/data/accept_rules.json"],
+    visibility = [
+        "//crates/editor/cityloom_editor:__pkg__",
+    ],
+)
+
+cityloom_unit_test(
+    name = "store_unit",
+    srcs = glob(["src/store/**/*.rs"]),
+    compile_data = ["tests/data/accept_rules.json"],
+    lib = ":store",
+)
+
+# These make databases in the Postgres that DATABASE_URL names (`just db` starts one and prints it), and fail without it.
+cityloom_integration_tests(
+    dev_crates = ["tracing-subscriber"],
+    env_inherit = ["DATABASE_URL"],
+    lib = ":store",
+    # One database test binary at a time: each takes 20 connections or more of Postgres's 100.
+    tags = ["resources:postgres:1"],
+)

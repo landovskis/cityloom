@@ -54,7 +54,7 @@ cityloom_library(
     crates = _CRATES + ["jsonwebtoken"],
     proc_macro_crates = _PROC_MACRO_CRATES,
     deps = [
-        "//crates/cityloom_store:lib",
+        "//crates/util/storage:store",
         "//crates/streets/cityloom_streetmodel_builder:lib",
         "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/transit/cityloom_transitmodel:lib",
@@ -71,7 +71,7 @@ cityloom_library_variant(
     crates = _CRATES,
     proc_macro_crates = _PROC_MACRO_CRATES,
     deps = [
-        "//crates/cityloom_store:server",
+        "//crates/util/storage:server",
         "//crates/streets/cityloom_streetmodel_builder:server",
         "//crates/streets/cityloom_streetsmodel:server",
         "//crates/transit/cityloom_transitmodel:server",

@@ -6,6 +6,6 @@ use cityloom_archive::archive;
 use cityloom_project::project;
 use cityloom_shared::shared;
 use cityloom_shell::shell;
-use cityloom_sync::sync;
+use cityloom_storage::sync;
 
 pub mod account;

@@ -8,7 +8,7 @@ use std::time::Duration;
 use axum::body::Body;
 use axum::http::{StatusCode, header};
 use cityloom_api::config::RateLimit;
-use cityloom_store::facts::{FactsRepo, KeptFacts, area_key};
+use cityloom_storage::facts::{FactsRepo, KeptFacts, area_key};
 use cityloom_transitmodel::facts::{JunctionFacts, Passage, RouteFacts, Source, StopFacts, StreetFacts, TravelTime, TurnKind, UnitFacts};
 use flate2::read::GzDecoder;
 use serde_json::{Value, json};
@@ -98,7 +98,7 @@ fn refused(r: &Reply, status: StatusCode, code: &str) {
     assert_eq!(r.headers[header::CACHE_CONTROL], "no-store");
 }
 
-#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
+#[sqlx::test(migrator = "cityloom_storage::db::MIGRATOR")]
 async fn no_facts_says_not_available(pool: PgPool) {
     let app = TestApp::new(pool);
     for body in [tiles(&["1_2"]), tiles(&["1_2", "1_3"]), json!({ "lat": 48.4489, "lon": -68.524, "data": "2026-01-05", "have": "s" })] {
@@ -106,7 +106,7 @@ async fn no_facts_says_not_available(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
+#[sqlx::test(migrator = "cityloom_storage::db::MIGRATOR")]
 async fn facts_are_given_with_their_stamp(pool: PgPool) {
     let app = TestApp::new(pool);
     let kept = facts(&["f-a"], 0, 7);
@@ -114,7 +114,7 @@ async fn facts_are_given_with_their_stamp(pool: PgPool) {
     answered(&ask(&app, &tiles(&["1_2"])).await, json!({ "stamp": "stamp-1", "facts": kept }));
 }
 
-#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
+#[sqlx::test(migrator = "cityloom_storage::db::MIGRATOR")]
 async fn the_same_stamp_is_unchanged(pool: PgPool) {
     let app = TestApp::new(pool);
     let kept = facts(&["f-a"], 0, 7);
@@ -126,7 +126,7 @@ async fn the_same_stamp_is_unchanged(pool: PgPool) {
     answered(&ask(&app, &body).await, json!({ "stamp": "stamp-1", "facts": kept }));
 }
 
-#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
+#[sqlx::test(migrator = "cityloom_storage::db::MIGRATOR")]
 async fn two_tiles_share_their_sources(pool: PgPool) {
     let app = TestApp::new(pool);
     keep(&app, "montreal", "1_2", "s1", &facts(&["f-a", "f-b"], 1, 7)).await;
@@ -150,7 +150,7 @@ async fn two_tiles_share_their_sources(pool: PgPool) {
     answered(&ask(&app, &again).await, json!({ "unchanged": true }));
 }
 
-#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
+#[sqlx::test(migrator = "cityloom_storage::db::MIGRATOR")]
 async fn an_area_is_asked_by_position_and_date(pool: PgPool) {
     let app = TestApp::new(pool);
     let kept = facts(&["f-a"], 0, 7);
@@ -164,7 +164,7 @@ async fn an_area_is_asked_by_position_and_date(pool: PgPool) {
     answered(&ask(&app, &body).await, json!({ "available": false }));
 }
 
-#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
+#[sqlx::test(migrator = "cityloom_storage::db::MIGRATOR")]
 async fn a_bad_body_is_refused(pool: PgPool) {
     let app = TestApp::new(pool);
     let mut anyone = app.browser();
@@ -201,7 +201,7 @@ async fn a_bad_body_is_refused(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
+#[sqlx::test(migrator = "cityloom_storage::db::MIGRATOR")]
 async fn facts_that_cannot_be_read_are_unavailable(pool: PgPool) {
     let sink = capture_logs();
     let app = TestApp::new(pool);
@@ -227,7 +227,7 @@ async fn facts_that_cannot_be_read_are_unavailable(pool: PgPool) {
     assert!(why.iter().all(|line| line.contains("WARN")), "{logs}");
 }
 
-#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
+#[sqlx::test(migrator = "cityloom_storage::db::MIGRATOR")]
 async fn an_answer_that_gets_no_turn_is_unavailable(pool: PgPool) {
     let turns = Arc::new(Semaphore::new(1));
     let app = TestApp::with_transit_turns(pool, turns.clone(), Duration::from_millis(20));
@@ -249,7 +249,7 @@ async fn an_answer_that_gets_no_turn_is_unavailable(pool: PgPool) {
     assert_eq!(turns.available_permits(), 1);
 }
 
-#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
+#[sqlx::test(migrator = "cityloom_storage::db::MIGRATOR")]
 async fn a_request_waits_for_its_turn(pool: PgPool) {
     let turns = Arc::new(Semaphore::new(1));
     let app = TestApp::with_transit_turns(pool, turns.clone(), Duration::from_secs(30));
@@ -264,7 +264,7 @@ async fn a_request_waits_for_its_turn(pool: PgPool) {
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
 }
 
-#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
+#[sqlx::test(migrator = "cityloom_storage::db::MIGRATOR")]
 async fn an_answer_is_compressed_for_who_accepts_it(pool: PgPool) {
     let app = TestApp::new(pool);
     keep(&app, "montreal", "1_2", "stamp-1", &facts(&["f-a"], 0, 7)).await;
@@ -288,7 +288,7 @@ async fn an_answer_is_compressed_for_who_accepts_it(pool: PgPool) {
     assert_eq!(unzipped, plain.bytes);
 }
 
-#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
+#[sqlx::test(migrator = "cityloom_storage::db::MIGRATOR")]
 async fn the_limit_answers_too_many(pool: PgPool) {
     let app = TestApp::with_transit_rate(pool, RateLimit { period_secs: 3600, burst: 2 });
     let mut anyone = app.browser();
@@ -305,7 +305,7 @@ async fn the_limit_answers_too_many(pool: PgPool) {
 }
 
 /// Answered, unchanged, not available, refused and failed: none logs the position or who asked.
-#[sqlx::test(migrator = "cityloom_store::db::MIGRATOR")]
+#[sqlx::test(migrator = "cityloom_storage::db::MIGRATOR")]
 async fn no_position_is_logged(pool: PgPool) {
     let sink = capture_logs();
     let app = TestApp::new(pool);

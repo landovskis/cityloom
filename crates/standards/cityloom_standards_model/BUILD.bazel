@@ -11,7 +11,7 @@ cityloom_library(
     crates = _CRATES,
     deps = [
         "//crates/cityloom_shared_model:lib",
-        "//crates/sync/cityloom_sync_model:lib",
+        "//crates/util/storage:model",
     ],
 )
 
@@ -22,7 +22,7 @@ cityloom_library_variant(
     crates = _CRATES,
     deps = [
         "//crates/cityloom_shared_model:server",
-        "//crates/sync/cityloom_sync_model:server",
+        "//crates/util/storage:model_server",
     ],
 )
 
@@ -35,7 +35,7 @@ cityloom_library_variant(
     crates = _CRATES,
     deps = [
         "//crates/cityloom_shared_model:testing",
-        "//crates/sync/cityloom_sync_model:testing",
+        "//crates/util/storage:model_testing",
     ],
 )
 
@@ -53,6 +53,6 @@ cityloom_unit_test(
     lib = ":lib",
     replaced = {
         "//crates/cityloom_shared_model:lib": "//crates/cityloom_shared_model:testing",
-        "//crates/sync/cityloom_sync_model:lib": "//crates/sync/cityloom_sync_model:testing",
+        "//crates/util/storage:model": "//crates/util/storage:model_testing",
     },
 )

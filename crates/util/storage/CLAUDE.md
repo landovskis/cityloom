@@ -1,4 +1,6 @@
-# `cityloom_store`
+# Storage (`crates/util/storage`)
+
+The editor uses the sync model and view-model in `src/sync/`. See [the sync notes](src/sync/CLAUDE.md). The server targets use `src/store/lib.rs` and the modules below, relative to `src/store/`.
 
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 

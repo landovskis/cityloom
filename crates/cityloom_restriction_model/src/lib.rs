@@ -5,8 +5,8 @@
 
 use cityloom_city_model::city;
 use cityloom_shared_model::shared;
+use cityloom_storage_model::sync;
 use cityloom_street_model::street;
-use cityloom_sync_model::sync;
 
 pub mod restriction {
     #[cfg(any(test, feature = "testing"))]
