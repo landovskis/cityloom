@@ -136,16 +136,17 @@ holds it to the report the map gives.
 ### Plugins
 
 A plugin is a feature the core is not to know by name. Each implements the `Plugin` trait (from `cityloom_plugin`: its
-id, kind and words), and `cityloom_editor` lists them, at build time: the editor stays one
-WebAssembly module. It reads them through a `PluginRegistry`, which holds them in order and refuses a second plugin of
+id, kind and words). The build lists them: `bazel/registry.bzl` writes the crate `cityloom_registry` from `PLUGINS` and
+`PLUGIN_PLACES` of `bazel/slices.bzl`, so a new plugin needs no list in `cityloom_editor`, and the editor stays one
+WebAssembly module. The editor reads them through a `PluginRegistry`, which holds them in order and refuses a second plugin of
 an id.
 
 Each plugin type has its contract in a library of its own, in `crates/editor/plugins/`. A page plugin
 (`PagePlugin`, from `cityloom_page_plugin`) has a page: a file in `web/`. A map plugin (`MapPlugin`, from
 `cityloom_map_plugin`) has a map page, and names the goals and network checks it takes, the message of its window title
 and whether the page has "Does it work?". The two are independent: the street plugin is both, with its page
-`street.html` and its map `map.html`. `cityloom_editor` lists the implementers of each beside its plugins: the map pages
-read the map plugins, and only the tests read the page plugins.
+`street.html` and its map `map.html`. The registry lists the map plugins, which the map pages read;
+`cityloom_editor` lists the page plugins, which only the tests read.
 
 There are four kinds:
 
@@ -316,6 +317,7 @@ flowchart LR
     slices["the slices' 17 crates"]
     shared[cityloom_shared]
     plugin[cityloom_plugin]
+    registry[cityloom_registry]
     pageplugin[cityloom_page_plugin]
     mapplugin[cityloom_map_plugin]
     i18n[cityloom_i18n]
@@ -348,6 +350,9 @@ flowchart LR
   editor --> pageplugin
   slices --> mapplugin
   slices --> pageplugin
+  editor --> registry
+  registry --> slices
+  registry --> mapplugin
   mapplugin --> plugin
   pageplugin --> plugin
   shared --> model

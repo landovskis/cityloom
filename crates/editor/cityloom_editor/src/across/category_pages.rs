@@ -9,7 +9,9 @@ use crate::map::model::tools::Tools;
 use crate::shared::goals::Goal;
 use crate::shared::i18n::{Args, Locale};
 use crate::shell::RailItem;
-use crate::{MAPS, PAGES, StandInMap, map_page, plugins};
+use cityloom_registry::MAPS;
+
+use crate::{PAGES, StandInMap, map_page, plugins};
 
 const MAP: &str = include_str!("../../../../../web/map.html");
 const TRANSIT: &str = include_str!("../../../../../web/transit.html");
@@ -219,5 +221,14 @@ fn an_output_plugin_with_a_map_page_is_not_on_the_rail_and_takes_no_tools() {
         assert_eq!(category, Category::Streets, "{path}");
         assert_eq!(tools, plain, "{path}");
         assert_eq!(files(&rail), files(&plain_rail), "{path}");
+    }
+}
+
+/// A list kept here would be an edit of the editor for every new plugin.
+#[test]
+fn the_editor_keeps_no_list_of_its_own() {
+    let src = include_str!("../lib.rs");
+    for list in ["const PLUGINS", "const MAPS", "const STANDARDS"] {
+        assert!(!src.contains(list), "{list}");
     }
 }

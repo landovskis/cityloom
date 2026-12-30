@@ -92,8 +92,12 @@ GROUPED_CRATES = {
 RENAMED_FOLDERS = {
     "crates/editor/plugins/map": "cityloom_map_plugin",
     "crates/editor/plugins/page": "cityloom_page_plugin",
+    "crates/editor/registry": "cityloom_registry",
     "crates/reporting/formats/pdf": "cityloom_report_pdf",
 }
+
+# The generated crate that lists the plugins (registry.bzl). It depends on each of them, and only cityloom_editor on it.
+REGISTRY = "cityloom_registry"
 
 def crate_of_package(package):
     """The name of the crate of crates/ in `package`: its folder's, but for those of RENAMED_FOLDERS."""
@@ -219,19 +223,29 @@ DEPENDS = {
 }
 
 # The plugins, by slice names, each with its kind, one to a line: guard_sources.rs holds them to what the code
-# declares.
+# declares. Their order is the order the registry lists them in.
 PLUGINS = {
-    "cycling": "cycling",
+    "street": "streets",
     "junction": "streets",
+    "transit": "transit",
+    "cycling": "cycling",
+    "reporting": "output",
     "presentation": "output",
+    "presentation_street": "extension:presentation",
     "presentation_junction": "extension:presentation",
     "presentation_screen": "extension:presentation",
-    "presentation_street": "extension:presentation",
-    "reporting": "output",
-    "standard_qc_mtl": "standard",
     "standard_qc_mtq": "standard",
-    "street": "streets",
-    "transit": "transit",
+    "standard_qc_mtl": "standard",
+}
+
+# What each plugin provides beyond its words: "map", a map page of its own tools (`PLUGIN` is a `MapPlugin`), or
+# "standard", a design standard's figures (`STANDARD`). registry.bzl writes a list of each.
+PLUGIN_PLACES = {
+    "street": ["map"],
+    "transit": ["map"],
+    "cycling": ["map"],
+    "standard_qc_mtq": ["standard"],
+    "standard_qc_mtl": ["standard"],
 }
 
 # The core slices that still depend on a plugin, each with those it uses. It only shrinks: no pair is added, and the
@@ -273,6 +287,22 @@ def _library_target(label):
     if not package.startswith("crates/"):
         return None
     return target or package.split("/")[-1]
+
+def unreplaced_plugins(deps, replaced):
+    """The faults of a test that takes the registry's `testing` library, which holds every plugin's: a plugin that the
+    test keeps as `lib` among `deps` is then linked twice. `replaced` is the test's, label to label."""
+    if "//crates/editor/registry:testing" not in replaced.values():
+        return []
+    fault = "{}: the test takes the registry's `testing` library, so it replaces this plugin's `lib` too, or links it twice"
+    found = []
+    for dep in deps:
+        label = str(dep).lstrip("@")
+        if label in replaced or not label.startswith("//crates/") or _library_target(label) != "lib":
+            continue
+        crate = crate_of_package(label[2:].partition(":")[0])
+        if crate.removeprefix("cityloom_") in PLUGINS:
+            found.append(fault.format(crate))
+    return found
 
 def editor_package(crate):
     """The absolute Bazel package of an editor crate."""
@@ -325,6 +355,12 @@ def _visibility():
                 grants[base + "_model"].append(package)
         if crate + "_model" in grants:
             grants[crate + "_model"].append(package)
+
+    # The registry, and it alone beside the slices, takes every plugin and the standards' figures.
+    registry = "//crates/editor/registry:__pkg__"
+    for name in PLUGINS.keys() + ["standards"]:
+        grants["cityloom_" + name].append(registry)
+    grants[REGISTRY] = [editor]
 
     return grants
 

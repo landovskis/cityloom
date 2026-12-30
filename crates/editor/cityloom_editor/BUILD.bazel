@@ -53,6 +53,7 @@ cityloom_library(
         "//crates/standards/cityloom_standard_qc_mtl:lib",
         "//crates/streets/cityloom_street:lib",
         "//crates/sync/cityloom_sync:lib",
+        "//crates/editor/registry:lib",
     ],
     web_cdylib = True,
 )
@@ -166,6 +167,7 @@ cityloom_unit_test(
         "//crates/cityloom_plugin:guard_inputs",
         "//crates/editor/plugins/page:guard_inputs",
         "//crates/editor/plugins/map:guard_inputs",
+        "//crates/editor/registry:guard_inputs",
         "//crates/cityloom_i18n:guard_inputs",
         "//crates/streets/cityloom_streetmodel_builder:guard_inputs",
         "//crates/cycling/cityloom_cyclemodel:guard_inputs",
@@ -177,7 +179,9 @@ cityloom_unit_test(
     deps = ["//crates/transit/cityloom_transitmodel:lib"],
     dev_crates = _DEV_CRATES,
     replaced = {
+        "//crates/editor/registry:lib": "//crates/editor/registry:testing",
         "//crates/cityloom_junction:lib": "//crates/cityloom_junction:testing",
+        "//crates/cityloom_cycling:lib": "//crates/cityloom_cycling:testing",
         "//crates/cityloom_city:lib": "//crates/cityloom_city:testing",
         "//crates/cityloom_restriction:lib": "//crates/cityloom_restriction:testing",
         "//crates/cityloom_presentation:lib": "//crates/cityloom_presentation:testing",
