@@ -66,7 +66,7 @@ mod tests {
     fn named(names: &[(usize, &str)]) -> Layout {
         let mut layout = Layout::sample();
         for &(e, name) in names {
-            layout.edges[e].name = Some(name.to_string());
+            layout.0.edges[e].name = Some(name.to_string());
         }
         layout
     }

@@ -3,7 +3,7 @@
 
 use cityloom_streetsmodel::{Network, NodeId, RoadId};
 
-use super::import::laid_out;
+use crate::street::model::map::laid_out;
 
 /// The network's ids of the city's places, the place of uid n at index n - 1.
 #[derive(Clone, Debug, PartialEq, Eq)]

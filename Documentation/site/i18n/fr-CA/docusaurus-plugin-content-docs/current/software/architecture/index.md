@@ -392,8 +392,8 @@ flowchart LR
   worker --> fetcher
 ```
 
-`city/import.rs` transforme un réseau en disposition de la ville : les routes deviennent des rues, et la rencontre de
-trois à cinq branches que l’éditeur de jonction sait dessiner devient une jonction.
+La carte des rues (`street/model/map.rs`) transforme le réseau en rues et en connexions. La ville fournit les règles
+de jonction dans `city/import.rs`. Une rencontre de trois à cinq branches devient une jonction si l’éditeur peut la dessiner.
 
 ## Comptes et serveur
 

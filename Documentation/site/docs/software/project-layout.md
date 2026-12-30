@@ -56,7 +56,7 @@ The files at the top level:
 
 ## The crates
 
-There are 33 crates, all in `crates/`. Some are grouped in folders of their own: the cycling data's in `crates/cycling/`, the editor's in `crates/editor/`,
+There are 33 crates, all in `crates/`. Some are grouped in folders of their own: the city's in `crates/city/`, the cycling data's in `crates/cycling/`, the editor's in `crates/editor/`,
 the projects' and the timeline's in `crates/projects/`, the report's in `crates/reporting/` (the PDF writer,
 `cityloom_report_pdf`, in `crates/reporting/formats/pdf/`), the design standards' in `crates/standards/`, the streets' in
 `crates/streets/`, the sync's in `crates/sync/` and the transit data's in `crates/transit/`. Those that run in the browser are built to WebAssembly.

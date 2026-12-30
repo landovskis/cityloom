@@ -373,8 +373,8 @@ flowchart LR
   worker --> fetcher
 ```
 
-`city/import.rs` turns a network into the city's layout: roads become streets, and a meeting of three to five arms that
-the junction editor can draw becomes a junction.
+The streets map (`street/model/map.rs`) turns the network into streets and connections. The city supplies the junction
+rules in `city/import.rs`. A meeting of three to five arms becomes a junction if the editor can draw it.
 
 ## Accounts and the server
 

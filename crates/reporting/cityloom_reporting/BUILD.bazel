@@ -64,7 +64,7 @@ cityloom_unit_test(
     # The dev-dependencies of crates/ that are not replaced above.
     deps = [
         "//crates/reporting/formats/pdf:lib",
-        "//crates/cityloom_city:testing",
+        "//crates/city/cityloom_city:testing",
         "//crates/cityloom_junction:testing",
         "//crates/cityloom_restriction:testing",
         "//crates/standards/cityloom_standards:testing",
