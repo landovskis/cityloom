@@ -132,7 +132,7 @@ pub(crate) fn slice_dirs_in(dir: &Path, crates: &[&str], slice: &str) -> Vec<Pat
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::dependency_guard::ORDER;
+    use crate::layer_guard::SLICES;
 
     /// Each crate under `dir`, the workspace's `crates/`: its folder's name and its folder. A crate is a folder with a
     /// `BUILD.bazel`; one without groups crates (`crates/streets/`).
@@ -200,8 +200,10 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_crate_rules_rank_the_slices_as_the_guards_do() {
-        assert_eq!(ORDER, starlark_list(&slices_bzl(), "ORDER"), "ORDER of dependency_guard.rs against that of bazel/slices.bzl");
+    fn the_layer_guard_knows_every_slice() {
+        let mut slices = starlark_list(&slices_bzl(), "ORDER");
+        slices.sort();
+        assert_eq!(SLICES, slices);
     }
 
     #[test]
@@ -233,7 +235,7 @@ pub(crate) mod tests {
     fn is_the_editor_s_name(name: &str) -> bool {
         name.replace('-', "_").strip_prefix("cityloom_").is_some_and(|name| {
             let slice = name.strip_suffix("_model").unwrap_or(name);
-            slice == "shared" || ORDER.contains(&slice)
+            slice == "shared" || SLICES.contains(&slice)
         })
     }
 

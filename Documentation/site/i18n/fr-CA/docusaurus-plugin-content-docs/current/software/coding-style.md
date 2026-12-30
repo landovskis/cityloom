@@ -108,8 +108,8 @@ porte sur le code hors des tests.
 ### Modèle
 
 - Un modèle (`model.rs`, `model/`) ne nomme ni Leptos, ni le navigateur (`web_sys`, `js_sys`, `gloo`, `wasm_bindgen`),
-  et ne contient aucun signal. Exemple : `street/model/pick.rs` (`Pick`); `dependency_guard.rs`
-  (`a_model_that_names_leptos_or_the_browser_breaks_a_rule`). **Garde** (`dependency_guard.rs`) pour nommer Leptos et
+  et ne contient aucun signal. Exemple : `street/model/pick.rs` (`Pick`); `layer_guard.rs`
+  (`a_model_that_names_leptos_or_the_browser_breaks_a_rule`). **Garde** (`layer_guard.rs`) pour nommer Leptos et
   les crates du navigateur, **Revue** pour un signal tenu par un autre type.
 - Les modèles de la rue et de la jonction ne nomment aucun port ni aucun magasin : ils ne lisent et ne conservent donc
   rien hors de la mémoire de la page. Parmi les autres modèles, `archive/model.rs`, `share/model.rs` et
@@ -121,8 +121,7 @@ porte sur le code hors des tests.
   **Garde** (`i18n_guard.rs`) contre un littéral qui ressemble à des mots dans les fichiers de sa liste `MIGRATED`,
   **Revue** pour le reste.
 - Un modèle n’utilise le modèle de vue, la vue ni le `text.rs` d’aucune tranche. Exemple : `map/model/corridor.rs`
-  (`plan`), qui utilise d’autres modèles. **Garde** (`dependency_guard.rs`) pour ceux d’une autre tranche, et pour ceux
-  de sa propre tranche dans `street/`, `junction/` et `map/`, **Revue** pour le reste.
+  (`plan`), qui utilise d’autres modèles. **Garde** (`layer_guard.rs`) dans `street/`, `junction/` et `map/`, **Revue** ailleurs.
 
 ### Modèle de vue
 
@@ -139,11 +138,10 @@ porte sur le code hors des tests.
   mots. Exemple : `project/vm.rs` (`Row`, que donne `rows`). **Revue**
 - Les fichiers des modèles de vue (`vm.rs`, `vm/`) ne nomment ni `web_sys`, ni `js_sys`, ni `gloo`, ni `wasm_bindgen`,
   ni `document()` et `window()` de Leptos : le navigateur est derrière les ports (voir
-  [Ports](architecture/index.md#ports)). Exemple : `project/vm.rs` (`ProjectsVm`); `dependency_guard.rs`
-  (`a_view_model_that_names_the_browser_breaks_a_rule`). **Garde** (`dependency_guard.rs`)
+  [Ports](architecture/index.md#ports)). Exemple : `project/vm.rs` (`ProjectsVm`); `layer_guard.rs`
+  (`a_view_model_that_names_the_browser_breaks_a_rule`). **Garde** (`layer_guard.rs`)
 - Un modèle de vue n’utilise aucune vue. Exemple : `project/vm.rs` (`ProjectsVm`). **Garde**
-  (`dependency_guard.rs`) dans `street/`, `junction/` et `map/` et pour les vues d’une autre tranche, **Revue** pour le
-  reste.
+  (`layer_guard.rs`) dans `street/`, `junction/` et `map/`, **Revue** ailleurs.
 - Un modèle de vue qui prend les ports est testé en natif contre leurs doublures, par `test_ports()`,
   `test_ports_with_time()` ou une autre fonction de `shared/ports.rs` (voir [Tests des modèles de
   vue](testing/levels.md#tests-des-modèles-de-vue)). Exemple : `standards/tests.rs` (`setup`). **Revue**

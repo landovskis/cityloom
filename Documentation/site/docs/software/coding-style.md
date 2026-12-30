@@ -103,8 +103,8 @@ rule here that says what a layer does not use is about the code outside tests.
 ### Model
 
 - A model (`model.rs`, `model/`) names neither Leptos nor the browser (`web_sys`, `js_sys`, `gloo`, `wasm_bindgen`),
-  and holds no signal. Example: `street/model/pick.rs` (`Pick`); `dependency_guard.rs`
-  (`a_model_that_names_leptos_or_the_browser_breaks_a_rule`). **Guard** (`dependency_guard.rs`) for naming Leptos and
+  and holds no signal. Example: `street/model/pick.rs` (`Pick`); `layer_guard.rs`
+  (`a_model_that_names_leptos_or_the_browser_breaks_a_rule`). **Guard** (`layer_guard.rs`) for naming Leptos and
   the browser's crates, **Review** for a signal held through another type.
 - The models of the street and the junction name no port and no store, so they read and keep nothing outside the
   page's memory. Of the other models, `archive/model.rs`, `share/model.rs` and `sync/model.rs` take the `Storage`
@@ -115,8 +115,7 @@ rule here that says what a layer does not use is about the code outside tests.
   **Guard** (`i18n_guard.rs`) against a literal that looks like words in the files of its `MIGRATED` list, **Review**
   for the rest.
 - A model uses no view-model, view or `text.rs` of any slice. Example: `map/model/corridor.rs` (`plan`), which uses
-  other models. **Guard** (`dependency_guard.rs`) for another slice's, and for its own slice's in `street/`,
-  `junction/` and `map/`, **Review** for the rest.
+  other models. **Guard** (`layer_guard.rs`) within `street/`, `junction/` and `map/`, **Review** elsewhere.
 
 ### View-model
 
@@ -132,10 +131,10 @@ rule here that says what a layer does not use is about the code outside tests.
   `project/vm.rs` (`Row`, which `rows` gives). **Review**
 - The files of the view-models (`vm.rs`, `vm/`) name no `web_sys`, `js_sys`, `gloo` or `wasm_bindgen`, nor Leptos's
   `document()` and `window()`: the browser is behind the ports (see [Ports](architecture/index.md#ports)). Example:
-  `project/vm.rs` (`ProjectsVm`); `dependency_guard.rs` (`a_view_model_that_names_the_browser_breaks_a_rule`).
-  **Guard** (`dependency_guard.rs`)
-- A view-model uses no view. Example: `project/vm.rs` (`ProjectsVm`). **Guard** (`dependency_guard.rs`) in
-  `street/`, `junction/` and `map/` and for another slice's views, **Review** for the rest.
+  `project/vm.rs` (`ProjectsVm`); `layer_guard.rs` (`a_view_model_that_names_the_browser_breaks_a_rule`).
+  **Guard** (`layer_guard.rs`)
+- A view-model uses no view. Example: `project/vm.rs` (`ProjectsVm`). **Guard** (`layer_guard.rs`) in
+  `street/`, `junction/` and `map/`, **Review** elsewhere.
 - A view-model that takes the ports is tested natively against their fakes, through `test_ports()`,
   `test_ports_with_time()` or another helper of `shared/ports.rs` (see [View-model
   tests](testing/levels.md#view-model-tests)). Example: `standards/tests.rs` (`setup`). **Review**

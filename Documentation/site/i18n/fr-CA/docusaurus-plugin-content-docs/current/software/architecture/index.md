@@ -51,29 +51,18 @@ code va dans la tranche qui possède la fonctionnalité.
 
 Une tranche peut utiliser le `model` d’une autre tranche, les modules ouverts à toute tranche (`city::store`,
 `city::projection`, `city::edits`, `restriction::store` et
-`sync::hub`) et `shared`. Elle n’utilise jamais le modèle de vue, les vues ni les textes d’une autre tranche, ni ses
-autres modules, sauf là où [`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/cityloom_editor/src/dependency_guard.rs) le permet (voir [Les gardes](../testing/levels.md#les-gardes)).
+`sync::hub`) et `shared`. Gardez privés les modèles de vue, les vues et les textes. Exposez les interfaces
+dont les autres tranches ont besoin.
 `shared` n’utilise aucune tranche. `lib.rs` est la racine de composition : il peut utiliser toute tranche, et une page
 faite de plusieurs tranches y est assemblée (voir [Pages et points d’entrée](#pages-et-points-dentrée)).
 
-Pour permettre une nouvelle dépendance, ajoutez une entrée au tableau `ALLOWED` de la garde. Une entrée a un `by`, un
-`uses` et un `why` :
+Pour ajouter une dépendance, inscrivez la tranche qui fournit la bibliothèque sous celle qui l’utilise
+dans `DEPENDS` de `bazel/slices.bzl`. Donnez la raison et ajoutez la cible au `BUILD.bazel` de la tranche
+qui l’utilise. La tranche qui fournit la bibliothèque doit précéder l’autre dans `ORDER` et respecter les
+règles des modules d’extension. Si une tranche a besoin d’une fonction d’une tranche plus haute, définissez
+un port dans la tranche inférieure et fournissez son implémentation à la racine de composition.
 
-- `by` : qui peut l’utiliser, le dossier d’une tranche, un fichier (`reporting/report.rs`) ou `*`, toute tranche;
-- `uses` : des chemins de modules d’une autre tranche, chacun couvrant ce qui se trouve sous lui (`*::model` est le
-  modèle de toute tranche);
-- `why` : la raison.
-
-La garde échoue sur une utilisation d’une autre tranche qu’aucune entrée ne permet, sur une entrée que rien n’utilise,
-sur une entrée dont la raison est vide, et sur un dossier du `src/` d’une caisse de l’éditeur qui n’est pas dans sa
-liste `SLICES` : une nouvelle tranche va dans `SLICES`. Le code des tests en est exempté : un élément sous
-`#[cfg(test)]`, et un fichier dont la déclaration `mod` s’y trouve.
-
-La garde lit des noms, et non des éléments résolus : un élément qu’une tranche réexporte compte comme un élément de
-cette tranche. Les tranches ont
-aussi un ordre, et aucune n’en utilise une qui vient plus loin, si bien que deux tranches ne s’utilisent jamais l’une
-l’autre (le `CLAUDE.md` à la racine donne l’ordre). Son commentaire d’en-tête énumère toutes ses limites. Elle ne
-tient pas non plus deux habitudes plus étroites. `sync::model` n’utilise aucune autre tranche, seulement `shared` et le
+Par exemple, `sync::model` n’utilise aucune autre tranche, seulement `shared` et le
 `hub` de sa propre tranche; les magasins et les éditeurs l’utilisent (`Id`, `Kind`, `Change`, `Origin`, `Report`,
 `mark`). La synchronisation elle-même n’utilise aucune
 tranche : elle lit et écrit chaque sorte d’enregistrement par un port (`sync::source`), que la tranche qui garde ces
@@ -95,11 +84,12 @@ Trois choses tiennent les frontières :
 
 - Le compilateur refuse un cycle entre caisses et l’usage de ce qu’une autre caisse garde privé. Les modules `vm` et
   `view` d’une tranche sont privés à sa caisse; ce dont d’autres caisses ont besoin est réexporté par son nom.
-- [`bazel/slices.bzl`](https://github.com/alandovskis/cityloom/blob/main/bazel/slices.bzl) refuse une dépendance
-  entre les caisses de deux tranches que sa table `DEPENDS` n’énumère pas, chacune avec sa raison, ou qui va à
-  l’encontre de l’ordre. Le paquet d’une telle caisse ne se charge pas.
-- [`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/cityloom_editor/src/dependency_guard.rs)
-  tient ce qu’une tranche peut utiliser d’une tranche dont elle dépend, ainsi que les couches dans une tranche.
+- [`bazel/slices.bzl`](https://github.com/alandovskis/cityloom/blob/main/bazel/slices.bzl) traduit
+  `DEPENDS` en règles de visibilité des cibles. Bazel refuse une dépendance interdite à l’analyse,
+  même pour un test. Parmi les bibliothèques de l’éditeur, une caisse de modèle ne peut utiliser que des modèles.
+- [`layer_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/cityloom_editor/src/layer_guard.rs)
+  vérifie les couches dans chaque tranche. La visibilité de Bazel s’applique aux paquets. La visibilité
+  de Rust et la revue de code déterminent les éléments utilisables dans une bibliothèque accessible.
 
 Un test d’une caisse plus haute peut avoir besoin de ce qu’une tranche garde privé. Chaque tranche a donc une
 bibliothèque `testing`, construite avec la fonctionnalité `testing`, qui rend visibles son `vm`, sa `view` et ses aides de
@@ -209,7 +199,7 @@ un lecteur d’écran (`text.rs`), les machines à états du clavier (`keys.rs`)
 est construit pour la carte. `view/` contient les vues Leptos, le dessin SVG et les tests des composants
 (`view/tests.rs`).
 
-[`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/cityloom_editor/src/dependency_guard.rs) tient aussi les couches. Dans `street/`, `junction/` et `map/`, le modèle n’utilise ni le
+[`layer_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/cityloom_editor/src/layer_guard.rs) tient aussi les couches. Dans `street/`, `junction/` et `map/`, le modèle n’utilise ni le
 modèle de vue ni les vues de sa tranche, le modèle de vue n’utilise pas les vues, et aucun des deux ne prend la tranche
 entière. Dans toute tranche, le modèle (`model.rs`, `model/`) ne nomme ni Leptos ni les crates du navigateur
 (`web_sys`, `js_sys`, `gloo`, `wasm_bindgen` et leurs familles). Le modèle de vue (`vm.rs`, `vm/`) ne nomme ni les
