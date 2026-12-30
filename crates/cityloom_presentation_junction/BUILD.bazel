@@ -35,5 +35,5 @@ cityloom_library_variant(
 filegroup(
     name = "sources",
     srcs = glob(["src/**"]),
-    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
+    visibility = ["//crates/editor/cityloom_editor:__pkg__", "//crates/editor/guards:__pkg__"],
 )

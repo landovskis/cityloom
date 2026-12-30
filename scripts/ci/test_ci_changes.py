@@ -53,7 +53,7 @@ class Selections(unittest.TestCase):
 
     def test_the_editor_s_guards_are_not_deploy_inputs(self) -> None:
         for name in ["ui_guard.rs", "guard_sources.rs"]:
-            self.assertFalse(ci_changes.served(f"crates/editor/cityloom_editor/src/{name}"), name)
+            self.assertFalse(ci_changes.served(f"crates/editor/guards/src/{name}"), name)
         self.assertTrue(ci_changes.served("crates/editor/cityloom_editor/src/lib.rs"))
 
     def test_the_browser_tests_are_not_deploy_inputs(self) -> None:

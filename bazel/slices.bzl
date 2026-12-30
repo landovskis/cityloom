@@ -93,6 +93,7 @@ RENAMED_FOLDERS = {
     "crates/editor/plugins/map": "cityloom_map_plugin",
     "crates/editor/plugins/page": "cityloom_page_plugin",
     "crates/editor/registry": "cityloom_registry",
+    "crates/editor/guards": "cityloom_guards",
     "crates/reporting/formats/pdf": "cityloom_report_pdf",
 }
 
@@ -222,8 +223,8 @@ DEPENDS = {
     },
 }
 
-# The plugins, by slice names, each with its kind, one to a line: guard_sources.rs holds them to what the code
-# declares. Their order is the order the registry lists them in.
+# The plugins, by slice names, each with its kind, one to a line: the editor's tests hold them to what the
+# code declares. Their order is the order the registry lists them in.
 PLUGINS = {
     "street": "streets",
     "junction": "streets",
@@ -371,6 +372,9 @@ def crate_visibility(crate, target):
     if crate not in _VISIBILITY:
         return ["//visibility:public"]
     packages = _VISIBILITY[crate]
+    # The guards' tests word what they check with these.
+    if target == "testing" and crate in ["cityloom_junction_model", "cityloom_shared_model", "cityloom_standards_model", "cityloom_street_model"]:
+        return packages + ["//crates/editor/guards:__pkg__"]
     # The importer parity example and tests are testonly consumers.
     if target == "testing" and crate in ["cityloom_city", "cityloom_junction", "cityloom_shared"]:
         return packages + ["//crates/streets/cityloom_streetmodel_builder:__pkg__"]

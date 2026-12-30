@@ -68,7 +68,7 @@ construites en WebAssembly.
 
 | Caisse                          | S’exécute dans                             | Contenu                                                                                                                                                                                                                                                                                                   |
 | ------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cityloom_editor`               | Le navigateur                              | La racine de composition de l’éditeur : elle assemble les fonctionnalités dans le module WebAssembly que charge chaque page, et contient les gardes. `version.bzl` contient la version du produit, qu’augmente le lot qui fusionne un changement à l’application.                                         |
+| `cityloom_editor`               | Le navigateur                              | La racine de composition de l’éditeur : elle assemble les fonctionnalités dans le module WebAssembly que charge chaque page. `version.bzl` contient la version du produit, qu’augmente le lot qui fusionne un changement à l’application.                                                                 |
 | `cityloom_<tranche>`            | Le navigateur                              | 17 caisses, une par fonctionnalité de l’éditeur : sa logique et ses vues (voir [Les caisses et les dossiers de l’éditeur](#les-caisses-et-les-dossiers-de-léditeur)).                                                                                                                                     |
 | `cityloom_shared`               | Le navigateur                              | Le noyau qu’utilise la caisse de chaque fonctionnalité.                                                                                                                                                                                                                                                   |
 | `cityloom_i18n`                 | Le navigateur                              | Le moteur de traduction : la langue, la recherche des messages en anglais et en français canadien, et leur composition typographique. Aucun texte.                                                                                                                                                        |
@@ -76,6 +76,7 @@ construites en WebAssembly.
 | `cityloom_page_plugin`          | Le navigateur                              | Le contrat d’un module d’extension de page : le fichier de sa page.                                                                                                                                                                                                                                       |
 | `cityloom_map_plugin`           | Le navigateur                              | Le contrat d’un module d’extension de carte : le fichier de sa page de carte, ses objectifs, ses vérifications du réseau le titre de sa fenêtre et la présence de « Est-ce que ça fonctionne? ».                                                                                                          |
 | `cityloom_registry`             | Le navigateur                              | La liste des modules d’extension et de ce que chacun fournit, écrite par la compilation d’après `bazel/slices.bzl` ; aucune source propre (`crates/editor/registry/`).                                                                                                                                    |
+| `cityloom_guards`               | Les tests seulement                        | Les gardes : les règles sur le code lui-même (`crates/editor/guards/`).                                                                                                                                                                                                                                   |
 | `cityloom_ui`                   | Le navigateur                              | Les commandes que partagent les pages de l’éditeur : le groupe de boutons radio, les boutons plus et moins et leur champ numérique, et la section des détails. Elle ne contient aucun texte et n’utilise aucune autre caisse du dépôt.                                                                    |
 | `cityloom_streetsmodel`         | Le navigateur, le constructeur, le serveur | Le réseau de rues simple que produit `cityloom_streetmodel_builder` et que lit l’éditeur (serde seulement).                                                                                                                                                                                               |
 | `cityloom_report`               | Le navigateur                              | Le rapport d’examen de la conception sous forme de données simples (serde seulement). L’éditeur le remplit et le remet au générateur de PDF.                                                                                                                                                              |
@@ -125,6 +126,11 @@ dans `view/tests.rs`); seuls `mod.rs`, `i18n/` et `CLAUDE.md` restent à la raci
 `crates/editor/cityloom_editor/src/` contient :
 
 - `lib.rs` : les points d’entrée qu’appellent les pages (`mount_*`) et le registre des messages de toutes les tranches.
+- `atlas_contract.rs` : un test qui garde accordés ce qui est construit et la liste des mesures du tableau Atlas.
+
+Les gardes, des tests sur le code de ces caisses, forment une caisse à part, `cityloom_guards`, dont
+`crates/editor/guards/src/` contient :
+
 - `guard_sources.rs` : ce que lisent les gardes, les fichiers de toutes les caisses de l’éditeur.
 - `layer_guard.rs` vérifie les couches de chaque tranche, l’accès au navigateur, les racines des caisses et la lecture de la version.
 - `figures_guard.rs` : un test qui échoue quand un chiffre vérifié auprès de son document a une autre valeur dans CityLoom.
@@ -134,7 +140,6 @@ dans `view/tests.rs`); seuls `mod.rs`, `i18n/` et `CLAUDE.md` restent à la raci
 - `ui_guard.rs` : un test qui échoue quand une tranche dessine elle-même un groupe de boutons radio, des boutons plus et
   moins ou une section des détails avec son titre au lieu d’utiliser ceux de `cityloom_ui`, ou une question, des
   onglets ou un tableau à défilement au lieu d’utiliser ceux du système de design.
-- `atlas_contract.rs` : un test qui garde accordés ce qui est construit et la liste des mesures du tableau Atlas.
 
 ## `web/`
 

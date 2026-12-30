@@ -1,5 +1,5 @@
 load("@rules_rust_wasm_bindgen//:defs.bzl", "rust_wasm_bindgen")
-load("//bazel:crate.bzl", "cityloom_library", "cityloom_unit_test")
+load("//bazel:crate.bzl", "EDITOR_GUARD_INPUTS", "cityloom_library", "cityloom_unit_test")
 load("//:version.bzl", "VERSION")
 
 # The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
@@ -74,6 +74,13 @@ rust_wasm_bindgen(
     wasm_file = ":web",
 )
 
+# What the guards walk.
+filegroup(
+    name = "sources",
+    srcs = glob(["src/**"]),
+    visibility = ["//crates/editor/guards:__pkg__"],
+)
+
 cityloom_unit_test(
     name = "unit",
     compile_data = [
@@ -84,40 +91,18 @@ cityloom_unit_test(
         # `across/project_home.rs` reads the project slice's sources.
         "//crates/projects/cityloom_project:sources",
     ],
-    # The guards walk src/ as it is, and some tests list web/ or read cities/: all found through CARGO_MANIFEST_DIR.
-    # guard_sources.rs looks at every crate of crates/: a new one is listed here, or its check does not see it.
-    data = glob(["src/**"]) + [
-        ":guard_inputs",
-        "//bazel:slices.bzl",
+    # Tests of `across/` and `lib.rs` list web/ or read cities/, and two read the sources of the plugins: all found
+    # through CARGO_MANIFEST_DIR.
+    data = glob(["src/**"]) + EDITOR_GUARD_INPUTS + [
         "//:cities",
         "//:web_pages",
-        "//crates/cityloom_junction:guard_inputs",
-        "//crates/cityloom_cycling:guard_inputs",
-        "//crates/cityloom_city:guard_inputs",
-        "//crates/cityloom_restriction:guard_inputs",
-        "//crates/cityloom_presentation:guard_inputs",
-        "//crates/cityloom_presentation_junction:guard_inputs",
-        "//crates/cityloom_presentation_screen:guard_inputs",
-        "//crates/cityloom_presentation_street:guard_inputs",
-        "//crates/projects/cityloom_timeline:guard_inputs",
-        "//crates/cityloom_place:guard_inputs",
-        "//crates/cityloom_transit:guard_inputs",
-        "//crates/projects/cityloom_project:guard_inputs",
-        "//crates/cityloom_archive:guard_inputs",
-        "//crates/cityloom_share:guard_inputs",
-        "//crates/cityloom_account:guard_inputs",
-        "//crates/cityloom_map:guard_inputs",
-        "//crates/reporting/cityloom_reporting:guard_inputs",
         "//crates/cityloom_junction:sources",
         "//crates/cityloom_junction_model:sources",
-        "//crates/cityloom_junction_model:guard_inputs",
         "//crates/cityloom_cycling:sources",
         "//crates/cityloom_city:sources",
         "//crates/cityloom_city_model:sources",
-        "//crates/cityloom_city_model:guard_inputs",
         "//crates/cityloom_restriction:sources",
         "//crates/cityloom_restriction_model:sources",
-        "//crates/cityloom_restriction_model:guard_inputs",
         "//crates/cityloom_presentation:sources",
         "//crates/cityloom_presentation_junction:sources",
         "//crates/cityloom_presentation_screen:sources",
@@ -131,49 +116,19 @@ cityloom_unit_test(
         "//crates/cityloom_account:sources",
         "//crates/cityloom_map:sources",
         "//crates/cityloom_map_model:sources",
-        "//crates/cityloom_map_model:guard_inputs",
         "//crates/reporting/cityloom_reporting:sources",
         "//crates/reporting/cityloom_reporting_model:sources",
-        "//crates/reporting/cityloom_reporting_model:guard_inputs",
-        "//crates/streets/cityloom_streetsmodel:guard_inputs",
-        "//crates/reporting/cityloom_report:guard_inputs",
-        "//crates/reporting/formats/pdf:guard_inputs",
-        "//crates/cityloom_api:guard_inputs",
-        "//crates/cityloom_store:guard_inputs",
-        "//crates/cityloom_worker:guard_inputs",
-        "//crates/cityloom_shared:guard_inputs",
         "//crates/cityloom_shared:sources",
         "//crates/cityloom_shared_model:sources",
-        "//crates/cityloom_shared_model:guard_inputs",
-        "//crates/cityloom_shell:guard_inputs",
         "//crates/cityloom_shell:sources",
-        "//crates/standards/cityloom_standards:guard_inputs",
-        "//crates/standards/cityloom_standard_qc_mtq:guard_inputs",
-        "//crates/standards/cityloom_standard_qc_mtl:guard_inputs",
         "//crates/standards/cityloom_standards:sources",
         "//crates/standards/cityloom_standard_qc_mtq:sources",
         "//crates/standards/cityloom_standard_qc_mtl:sources",
         "//crates/standards/cityloom_standards_model:sources",
-        "//crates/standards/cityloom_standards_model:guard_inputs",
-        "//crates/streets/cityloom_street:guard_inputs",
         "//crates/streets/cityloom_street:sources",
         "//crates/streets/cityloom_street_model:sources",
-        "//crates/streets/cityloom_street_model:guard_inputs",
-        "//crates/sync/cityloom_sync:guard_inputs",
         "//crates/sync/cityloom_sync:sources",
         "//crates/sync/cityloom_sync_model:sources",
-        "//crates/sync/cityloom_sync_model:guard_inputs",
-        "//crates/cityloom_ui:guard_inputs",
-        "//crates/cityloom_plugin:guard_inputs",
-        "//crates/editor/plugins/page:guard_inputs",
-        "//crates/editor/plugins/map:guard_inputs",
-        "//crates/editor/registry:guard_inputs",
-        "//crates/cityloom_i18n:guard_inputs",
-        "//crates/streets/cityloom_streetmodel_builder:guard_inputs",
-        "//crates/cycling/cityloom_cyclemodel:guard_inputs",
-        "//crates/cycling/cityloom_cyclemodel_builder:guard_inputs",
-        "//crates/transit/cityloom_transitmodel:guard_inputs",
-        "//crates/transit/cityloom_transitmodel_builder:guard_inputs",
     ],
     lib = ":lib",
     deps = ["//crates/transit/cityloom_transitmodel:lib"],

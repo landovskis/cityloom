@@ -17,7 +17,7 @@ tests de chaque fonctionnalité entre les paliers, dans la [matrice de couvertur
 dans [Paliers de tests](levels.md) et dans [Attributs de qualité](quality-attributes.md), les chemins des fichiers de
 l’éditeur sont donnés par tranche. Un chemin qui commence par le dossier d’une tranche (`street/…`) est dans la caisse
 de cette tranche, `crates/cityloom_<tranche>/src/<tranche>/`; `shared/…` est dans `crates/cityloom_shared/src/shared/`;
-`lib.rs`, les gardes et `across/` sont dans `crates/editor/cityloom_editor/src/`, sauf `shared/contrast.rs`, qui est dans
+`lib.rs` et `across/` sont dans `crates/editor/cityloom_editor/src/`, les gardes dans `crates/editor/guards/src/`, sauf `shared/contrast.rs`, qui est dans
 `cityloom_shared_model`.
 
 ## Les paliers en un coup d’œil
@@ -81,11 +81,11 @@ Une caisse ne peut pas utiliser une tranche plus haute dans [l’ordre](../archi
 unitaire ne peut pas utiliser une caisse qui dépend de la caisse testée : le test recompile les sources de celle-ci,
 et l’autre caisse en apporterait donc une seconde copie. Un test d’une tranche basse qui a besoin d’une tranche plus
 haute, ou de ce que `lib.rs` assemble, est donc dans `crates/editor/cityloom_editor/src/across/`, et
-`bazel test //crates/editor/cityloom_editor/...` l’exécute, avec les gardes. Il atteint les modules privés `vm` et `view` d’une
+`bazel test //crates/editor/cityloom_editor/...` l’exécute (les gardes sont `//crates/editor/guards:unit`). Il atteint les modules privés `vm` et `view` d’une
 tranche par la bibliothèque `testing` de celle-ci, dont seuls les tests et les autres bibliothèques `testing` peuvent
 dépendre. La prévérification ne teste que les caisses qu’un changement touche
 ([Quand les tests s’exécutent](when-tests-run.md)) : un changement à une seule tranche n’exécute donc les tests de
-`cityloom_editor` qu’après la fusion.
+`cityloom_editor` et ceux des gardes qu’après la fusion.
 
 ## Où va un nouveau test
 

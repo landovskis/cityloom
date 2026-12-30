@@ -19,7 +19,7 @@ slices_test_suite(name = "all")
 # The editor's guards hold their lists to these (guard_sources.rs).
 exports_files(
     ["slices.bzl"],
-    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
+    visibility = ["//crates/editor/guards:__pkg__"],
 )
 
 # wasm-bindgen as MODULE.bazel fetches it, for each host that builds. MODULE.bazel registers these.

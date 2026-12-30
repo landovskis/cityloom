@@ -754,8 +754,8 @@
       "pages": ["index.html", "about.html", "map.html", "transit.html", "cycling.html", "street.html", "intersection.html", "account.html", "timeline.html", "share.html", "compare.html", "present.html"],
       "owner": "crates/cityloom_shared/src/shared",
       "code": [
-        "crates/editor/cityloom_editor/src/guard_sources.rs",
-        "crates/editor/cityloom_editor/src/i18n_guard.rs",
+        "crates/editor/guards/src/guard_sources.rs",
+        "crates/editor/guards/src/i18n_guard.rs",
         "crates/cityloom_shared_model/src/shared/i18n.rs",
         "crates/cityloom_i18n/src/lib.rs",
         "crates/cityloom_i18n/src/parity.rs",
@@ -777,7 +777,7 @@
       "owner": "crates/cityloom_shared/src/shared",
       "code": [
         "crates/cityloom_shared_model/src/shared/contrast.rs",
-        "crates/editor/cityloom_editor/src/ui_guard.rs",
+        "crates/editor/guards/src/ui_guard.rs",
         "web/app.css",
         "web/editor.css",
         "web/design-system/**"

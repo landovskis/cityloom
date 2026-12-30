@@ -1114,7 +1114,7 @@ fn every_message_id_used_in_a_migrated_file_exists_in_both_languages() {
     let seen: usize = migrated.iter().map(|(_, src)| message_ids(src).len()).sum();
     assert!(seen > 450, "only {seen} message ids seen in the migrated files");
     for locale in [Locale::En, Locale::FrCa] {
-        let i18n = crate::i18n_for(locale);
+        let i18n = crate::shared::word_testing::i18n_for(locale);
         for (file, src) in &migrated {
             let path = guard_sources::path(file);
             found.extend(unknown_ids(src, &i18n, locale).into_iter().map(|(line, id)| format!("{path}:{line}: {id:?} is not a message in {}", locale.tag())));

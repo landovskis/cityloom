@@ -8,8 +8,8 @@ slug: /architecture
 
 This page is the overview of how CityLoom's code fits together. The Architecture section of the sidebar will hold more
 pages beside it. A path that starts with a slice's folder (`street/…`) is in that slice's crate,
-`crates/cityloom_<slice>/src/<slice>/`; `shared/…` is in `crates/cityloom_shared/src/shared/`; `lib.rs`, the guards
-and `across/` are in `crates/editor/cityloom_editor/src/`, except `shared/contrast.rs`, which is in `cityloom_shared_model`. Where a slice has a model crate (see [Model crates](#model-crates)),
+`crates/cityloom_<slice>/src/<slice>/`; `shared/…` is in `crates/cityloom_shared/src/shared/`; `lib.rs` and
+`across/` are in `crates/editor/cityloom_editor/src/`, the guards in `crates/editor/guards/src/`, except `shared/contrast.rs`, which is in `cityloom_shared_model`. Where a slice has a model crate (see [Model crates](#model-crates)),
 its `model/`, `draw/` and `i18n/` are in `crates/cityloom_<slice>_model/src/<slice>/`.
 
 [C4 diagrams](c4.md) draw the whole system: its context, containers, components and deployment.
@@ -70,7 +70,7 @@ implements in its `records.rs`; `lib.rs` puts the sources together. The street, 
 
 Each slice is a crate, `cityloom_<slice>`, whose code is in `crates/cityloom_<slice>/src/<slice>/`. `cityloom_shared`, the
 kernel, is under all of them. `cityloom_editor`, the composition root, is over all of them: it is the only one that
-builds the editor's WebAssembly module, and it holds `lib.rs`, the guards, the tests of `across/` and the product's
+builds the editor's WebAssembly module, and it holds `lib.rs`, the tests of `across/` and the product's
 version. `EDITOR_CRATES` in `bazel/slices.bzl` names these crates.
 
 The slices are in an order, and a crate depends only on those before it: `sync`, `standards`, `standard_qc_mtq`, `standard_qc_mtl`, `shell`, `street`,
@@ -84,7 +84,7 @@ Three things hold the boundaries:
 - [`bazel/slices.bzl`](https://github.com/alandovskis/cityloom/blob/main/bazel/slices.bzl) turns
   `DEPENDS` into target visibility. Bazel rejects an unauthorized consumer during analysis, including
   a test in that package. A model package gets access only to other models among the editor libraries.
-- [`layer_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/cityloom_editor/src/layer_guard.rs)
+- [`layer_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/guards/src/layer_guard.rs)
   checks the layers within a slice. Bazel visibility applies to packages, so Rust privacy and review
   govern which items a consumer may use inside a visible library.
 
@@ -189,7 +189,7 @@ In the street and junction slices, `vm/` also holds the words for a screen reade
 report and what is built for the map. `view/` holds the Leptos views, the SVG drawing and the component tests
 (`view/tests.rs`).
 
-[`layer_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/cityloom_editor/src/layer_guard.rs) also holds the layers. In `street/`, `junction/` and `map/`, the model uses neither the
+[`layer_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/guards/src/layer_guard.rs) also holds the layers. In `street/`, `junction/` and `map/`, the model uses neither the
 view-model nor the views of its slice, the view-model does not use the views, and neither takes the slice whole. In
 every slice, the model (`model.rs`, `model/`) names neither Leptos nor the browser's crates (`web_sys`, `js_sys`,
 `gloo`, `wasm_bindgen` and their families). The view-model (`vm.rs`, `vm/`) names neither the browser's crates, even

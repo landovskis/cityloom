@@ -105,14 +105,14 @@ def cityloom_library_variant(
         version: The CARGO_PKG_VERSION its code is compiled with: the editor's alone has one, the product's.
         srcs: Its sources, where they are not the package's own: a generated crate's.
     """
-    # What the editor's guards read of every crate of crates/ (editor/cityloom_editor/src/guard_sources.rs): its
+    # What the editor's guards read of every crate of crates/ (editor/guards/src/guard_sources.rs): its
     # BUILD.bazel, which makes it a crate, and whether it has words of its own.
     if name == "lib":
         native.filegroup(
             name = "guard_inputs",
             srcs = ["BUILD.bazel"] + native.glob(["src/*/i18n/**"], allow_empty = True),
             # The tests of every editor crate read the words too.
-            visibility = [package + ":__pkg__" for package in _EDITOR_PACKAGES],
+            visibility = [package + ":__pkg__" for package in _EDITOR_PACKAGES + ["//crates/editor/guards"]],
         )
 
     # A file of _TESTING_FEATURE may match a pattern of _TEST_ONLY (a fixtures.rs): it is added back.

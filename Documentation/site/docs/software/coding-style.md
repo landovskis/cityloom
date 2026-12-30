@@ -18,7 +18,7 @@ How the code is organised (slices, layers, ports) is in [Architecture](architect
 [Testing](testing/index.md). The French terms and the spacing are in
 [`Documentation/glossary-fr-ca.md`](https://github.com/alandovskis/cityloom/blob/main/Documentation/glossary-fr-ca.md). A path that starts
 with a slice's folder (`street/…`) is in that slice's crate, `crates/cityloom_<slice>/src/<slice>/`; `shared/…` is in
-`crates/cityloom_shared/src/shared/`; `lib.rs`, the guards and `across/` are in `crates/editor/cityloom_editor/src/`, except
+`crates/cityloom_shared/src/shared/`; `lib.rs` and `across/` are in `crates/editor/cityloom_editor/src/`, the guards in `crates/editor/guards/src/`, except
 `shared/contrast.rs`, which is in `cityloom_shared_model`.
 
 ## What tools decide

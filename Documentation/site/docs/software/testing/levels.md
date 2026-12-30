@@ -156,7 +156,7 @@ The guards are tests about the code itself. They run with the host tests.
 - **`no_plaintext.rs`** (in the server's tests) reads every column of `users`, `identities`, `sessions`, `work` and
   `shares` as raw bytes and finds nothing the person signed in with.
 
-The first six are `#[cfg(test)]` modules of `cityloom_editor`; `contrast.rs` is in `cityloom_shared`.
+The first six are `#[cfg(test)]` modules of `cityloom_guards` (`crates/editor/guards/`); `contrast.rs` is in `cityloom_shared`.
 
 Bazel checks dependencies between editor crates during analysis. `bazel/slices.bzl` generates each
 library's visibility from `DEPENDS` and the slice and plugin rules. The `testing` libraries are

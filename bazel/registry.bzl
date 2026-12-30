@@ -30,6 +30,9 @@ def _text():
     return "\n".join([
         "//! The editor's plugins and what each provides. Written by bazel/registry.bzl from bazel/slices.bzl.\n",
         _list("PLUGINS", "dyn cityloom_plugin::Plugin", PLUGINS.keys(), "PLUGIN"),
+        "/// Each plugin's id and the kind `PLUGINS` of slices.bzl gives it.\npub const KINDS: &[(&str, &str)] = &[\n{}];\n".format(
+            "".join(["    (\"{}\", \"{}\"),\n".format(name, kind) for name, kind in PLUGINS.items()]),
+        ),
         _list("MAPS", "dyn cityloom_map_plugin::MapPlugin", maps, "PLUGIN"),
         _list("STANDARDS", "cityloom_standards::standards::shipped::Shipped", standards, "STANDARD"),
     ])

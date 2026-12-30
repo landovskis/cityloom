@@ -1246,24 +1246,6 @@ impl cityloom_map_plugin::MapPlugin for StandInMap {
 }
 
 #[cfg(test)]
-mod layer_guard;
-
-#[cfg(test)]
-mod figures_guard;
-
-#[cfg(test)]
-mod guard_sources;
-
-#[cfg(test)]
-mod i18n_guard;
-
-#[cfg(test)]
-mod layout_guard;
-
-#[cfg(test)]
-mod ui_guard;
-
-#[cfg(test)]
 mod atlas_contract;
 
 #[cfg(test)]
@@ -1327,6 +1309,13 @@ mod tests {
         let ids: Vec<_> = cityloom_registry::STANDARDS.iter().map(|s| s.id).collect();
         assert_eq!(ids, ["qc-mtq", "qc-mtl"]);
         assert_eq!(cityloom_registry::STANDARDS[0], &standards::shipped::testing::QUEBEC, "standards::shipped::testing");
+    }
+
+    #[test]
+    fn the_crate_rules_give_each_plugin_the_kind_it_declares() {
+        let declared: Vec<_> = plugins().iter().map(|p| (p.id(), p.kind().listed())).collect();
+        let listed: Vec<_> = cityloom_registry::KINDS.iter().map(|&(id, kind)| (id, kind.to_string())).collect();
+        assert_eq!(listed, declared, "PLUGINS of bazel/slices.bzl against what the registry's plugins declare");
     }
 
     /// The registry refuses a second plugin of an id, so making it is the check.

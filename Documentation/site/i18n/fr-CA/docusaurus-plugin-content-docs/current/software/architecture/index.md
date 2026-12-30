@@ -9,7 +9,7 @@ slug: /architecture
 Cette page est la vue d’ensemble de l’assemblage du code de CityLoom. La section Architecture de la barre latérale
 contiendra d’autres pages à côté d’elle. Un chemin qui commence par le dossier d’une tranche (`street/…`) est dans la
 caisse de cette tranche, `crates/cityloom_<tranche>/src/<tranche>/`; `shared/…` est dans
-`crates/cityloom_shared/src/shared/`; `lib.rs`, les gardes et `across/` sont dans `crates/editor/cityloom_editor/src/`, sauf
+`crates/cityloom_shared/src/shared/`; `lib.rs` et `across/` sont dans `crates/editor/cityloom_editor/src/`, les gardes dans `crates/editor/guards/src/`, sauf
 `shared/contrast.rs`, qui est dans `cityloom_shared_model`. Quand une tranche a une caisse de modèle (voir
 [Caisses de modèle](#caisses-de-modèle)), ses dossiers `model/`, `draw/` et `i18n/` sont dans
 `crates/cityloom_<tranche>_model/src/<tranche>/`.
@@ -73,7 +73,7 @@ enregistrements implémente dans son `records.rs`; `lib.rs` réunit les sources.
 
 Chaque tranche est une caisse, `cityloom_<tranche>`, dont le code est dans `crates/cityloom_<tranche>/src/<tranche>/`.
 `cityloom_shared`, le noyau, est sous toutes les autres. `cityloom_editor`, la racine de composition, est au-dessus de
-toutes : elle seule construit le module WebAssembly de l’éditeur, et elle contient `lib.rs`, les gardes, les tests de
+toutes : elle seule construit le module WebAssembly de l’éditeur, et elle contient `lib.rs`, les tests de
 `across/` et la version du produit. `EDITOR_CRATES`, dans `bazel/slices.bzl`, nomme ces caisses.
 
 Les tranches ont un ordre, et une caisse ne dépend que de celles qui la précèdent : `sync`, `standards`, `standard_qc_mtq`, `standard_qc_mtl`, `shell`,
@@ -87,7 +87,7 @@ Trois choses tiennent les frontières :
 - [`bazel/slices.bzl`](https://github.com/alandovskis/cityloom/blob/main/bazel/slices.bzl) traduit
   `DEPENDS` en règles de visibilité des cibles. Bazel refuse une dépendance interdite à l’analyse,
   même pour un test. Parmi les bibliothèques de l’éditeur, une caisse de modèle ne peut utiliser que des modèles.
-- [`layer_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/cityloom_editor/src/layer_guard.rs)
+- [`layer_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/guards/src/layer_guard.rs)
   vérifie les couches dans chaque tranche. La visibilité de Bazel s’applique aux paquets. La visibilité
   de Rust et la revue de code déterminent les éléments utilisables dans une bibliothèque accessible.
 
@@ -201,7 +201,7 @@ un lecteur d’écran (`text.rs`), les machines à états du clavier (`keys.rs`)
 est construit pour la carte. `view/` contient les vues Leptos, le dessin SVG et les tests des composants
 (`view/tests.rs`).
 
-[`layer_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/cityloom_editor/src/layer_guard.rs) tient aussi les couches. Dans `street/`, `junction/` et `map/`, le modèle n’utilise ni le
+[`layer_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/guards/src/layer_guard.rs) tient aussi les couches. Dans `street/`, `junction/` et `map/`, le modèle n’utilise ni le
 modèle de vue ni les vues de sa tranche, le modèle de vue n’utilise pas les vues, et aucun des deux ne prend la tranche
 entière. Dans toute tranche, le modèle (`model.rs`, `model/`) ne nomme ni Leptos ni les crates du navigateur
 (`web_sys`, `js_sys`, `gloo`, `wasm_bindgen` et leurs familles). Le modèle de vue (`vm.rs`, `vm/`) ne nomme ni les

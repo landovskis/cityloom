@@ -63,7 +63,7 @@ the projects' and the timeline's in `crates/projects/`, the report's in `crates/
 
 | Crate                           | Runs in                   | What it is                                                                                                                                                                                                                                                                 |
 | ------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cityloom_editor`               | The browser               | The editor's composition root: it puts the features together into the WebAssembly module every page loads, and holds the guards. `version.bzl` holds the product's version, which the batch that merges a change to the app raises.                                        |
+| `cityloom_editor`               | The browser               | The editor's composition root: it puts the features together into the WebAssembly module every page loads. `version.bzl` holds the product's version, which the batch that merges a change to the app raises.                                                              |
 | `cityloom_<slice>`              | The browser               | 17 crates, one per feature of the editor: its logic and views (see [The editor's crates and folders](#the-editors-crates-and-folders)).                                                                                                                                    |
 | `cityloom_shared`               | The browser               | The kernel every feature's crate uses.                                                                                                                                                                                                                                     |
 | `cityloom_i18n`                 | The browser               | The translation engine: the locale, messages looked up in English and Canadian French, and their typesetting. No words.                                                                                                                                                    |
@@ -71,6 +71,7 @@ the projects' and the timeline's in `crates/projects/`, the report's in `crates/
 | `cityloom_page_plugin`          | The browser               | The contract of a page plugin: its page’s file.                                                                                                                                                                                                                            |
 | `cityloom_map_plugin`           | The browser               | The contract of a map plugin: its map page’s file, goals, network checks, window title and whether it has “Does it work?”.                                                                                                                                                 |
 | `cityloom_registry`             | The browser               | The list of the plugins and what each provides, written by the build from `bazel/slices.bzl`; no sources of its own (`crates/editor/registry/`).                                                                                                                           |
+| `cityloom_guards`               | Tests only                | The guards: the rules about the code itself (`crates/editor/guards/`).                                                                                                                                                                                                     |
 | `cityloom_ui`                   | The browser               | The controls the editor's pages share: the radio group, the stepper and its number field, and the section of the details. It holds no wording and uses no other crate of the repository.                                                                                   |
 | `cityloom_streetsmodel`         | Browser, builder, server  | The plain street network that `cityloom_streetmodel_builder` produces and the editor reads (serde only).                                                                                                                                                                   |
 | `cityloom_report`               | The browser               | The design-review report as plain data (serde only). The editor fills it and hands it to the PDF writer.                                                                                                                                                                   |
@@ -120,6 +121,11 @@ slices, `street/`, `junction/` and `map/`, each layer has a folder of its own: `
 `crates/editor/cityloom_editor/src/` holds:
 
 - `lib.rs`: the entry points the pages call (`mount_*`) and the registry of every slice's messages.
+- `atlas_contract.rs`: a test that keeps what is built and the Atlas table's list of measures in step.
+
+The guards, tests about the code of these crates, are a crate of their own, `cityloom_guards`, whose
+`crates/editor/guards/src/` holds:
+
 - `guard_sources.rs`: what the guards read, the files of every editor crate.
 - `layer_guard.rs` checks layers within each slice, browser access, crate roots and version reads.
 - `figures_guard.rs`: a test that fails when a figure verified against its document has another value in CityLoom.
@@ -128,7 +134,6 @@ slices, `street/`, `junction/` and `map/`, each layer has a folder of its own: `
   one of its layers, or when `editor/cityloom_editor/src/` holds a folder other than `across/`.
 - `ui_guard.rs`: a test that fails when a slice draws its own radio group, stepper or headed section of the details
   instead of `cityloom_ui`'s, or its own question, tabs or scrolling table instead of the design system's.
-- `atlas_contract.rs`: a test that keeps what is built and the Atlas table's list of measures in step.
 
 ## `web/`
 

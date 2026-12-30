@@ -177,7 +177,7 @@ Les gardes sont des tests sur le code lui-même. Ils s’exécutent avec les tes
 - **`no_plaintext.rs`** (dans les tests du serveur) lit chaque colonne de `users`, `identities`, `sessions`, `work` et
   `shares` en octets bruts et n’y trouve rien de ce avec quoi la personne s’est connectée.
 
-Les six premiers sont des modules `#[cfg(test)]` de `cityloom_editor`; `contrast.rs` est dans `cityloom_shared`.
+Les six premiers sont des modules `#[cfg(test)]` de `cityloom_guards` (`crates/editor/guards/`); `contrast.rs` est dans `cityloom_shared`.
 
 Bazel vérifie les dépendances entre les caisses de l’éditeur à l’analyse. `bazel/slices.bzl` définit la
 visibilité de chaque bibliothèque à partir de `DEPENDS` et des règles des tranches et des modules d’extension.

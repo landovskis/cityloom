@@ -40,6 +40,12 @@ def _registry_impl(ctx):
         for name in PLUGINS.keys() + ["standards"]:
             asserts.true(env, registry in crate_visibility("cityloom_" + name, target), name)
         asserts.false(env, registry in crate_visibility("cityloom_city", target))
+
+        # The guards take the model crates their tests word things with, and only their `testing` libraries.
+        guards = "//crates/editor/guards:__pkg__"
+        for name in ["junction", "shared", "standards", "street"]:
+            asserts.equals(env, target == "testing", guards in crate_visibility("cityloom_{}_model".format(name), target), name)
+        asserts.false(env, guards in crate_visibility("cityloom_city_model", target))
     return unittest.end(env)
 
 _registry_test = unittest.make(_registry_impl)

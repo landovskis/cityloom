@@ -16,7 +16,7 @@ the [Test inventory](test-inventory.md), and how the tests of each feature sprea
 [Coverage matrix](coverage-matrix.md). On this page, in [Levels of tests](levels.md) and in
 [Quality attributes](quality-attributes.md), the paths of the editor's files are given by slice. A path that starts with
 a slice's folder (`street/…`) is in that slice's crate, `crates/cityloom_<slice>/src/<slice>/`; `shared/…` is in
-`crates/cityloom_shared/src/shared/`; `lib.rs`, the guards and `across/` are in `crates/editor/cityloom_editor/src/`, except
+`crates/cityloom_shared/src/shared/`; `lib.rs` and `across/` are in `crates/editor/cityloom_editor/src/`, the guards in `crates/editor/guards/src/`, except
 `shared/contrast.rs`, which is in `cityloom_shared_model`.
 
 ## The levels at a glance
@@ -77,10 +77,10 @@ whole crate with `just test-host cityloom_street`, which needs `DATABASE_URL`.
 A crate cannot use a slice above it in [the order](../architecture/index.md#crates), and a unit test cannot use a crate
 that depends on the crate under test: the test compiles that crate's sources afresh, so the other crate would bring a
 second copy of it. So a test of a lower slice that needs a later one, or what `lib.rs` puts together, is in
-`crates/editor/cityloom_editor/src/across/`, and `bazel test //crates/editor/cityloom_editor/...` runs it, with the guards. It reaches
+`crates/editor/cityloom_editor/src/across/`, and `bazel test //crates/editor/cityloom_editor/...` runs it (the guards are `//crates/editor/guards:unit`). It reaches
 a slice's private `vm` and `view` through the slice's `testing` library, which only tests and other `testing` libraries
 may depend on. Presubmit tests only the crates a change touches ([When tests run](when-tests-run.md)), so a change
-to a slice alone runs `cityloom_editor`'s tests only after the merge.
+to a slice alone runs the tests of `cityloom_editor` and of the guards only after the merge.
 
 ## Where a new test goes
 

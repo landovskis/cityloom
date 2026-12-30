@@ -49,7 +49,7 @@ filegroup(
     name = "sources",
     srcs = glob(["src/**"]),
     visibility = [
-        "//crates/editor/cityloom_editor:__pkg__",
+        "//crates/editor/cityloom_editor:__pkg__", "//crates/editor/guards:__pkg__",
         "//crates/cityloom_junction:__pkg__",
         "//crates/cityloom_city:__pkg__",
         "//crates/cityloom_restriction:__pkg__",

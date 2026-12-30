@@ -118,9 +118,24 @@ fn implementers<'a>(name: &str, texts: impl IntoIterator<Item = &'a str>) -> Vec
         .collect()
 }
 
-/// `implementers` in the editor's sources.
+/// `implementers` in the sources of the editor crates that the test is given (BUILD.bazel's `data`).
 fn implementations(name: &str) -> Vec<String> {
-    implementers(name, crate::guard_sources::sources().values().map(String::as_str))
+    let mut texts = Vec::new();
+    rust_files(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."), &mut texts);
+    implementers(name, texts.iter().map(String::as_str))
+}
+
+/// Adds the text of every `.rs` file under `dir`.
+fn rust_files(dir: &std::path::Path, out: &mut Vec<String>) {
+    for entry in std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
+        let path = entry.unwrap().path();
+        // Through links: Bazel's runfiles are links to the files.
+        if path.is_dir() {
+            rust_files(&path, out);
+        } else if path.extension().is_some_and(|extension| extension == "rs") {
+            out.push(std::fs::read_to_string(path).unwrap());
+        }
+    }
 }
 
 #[test]

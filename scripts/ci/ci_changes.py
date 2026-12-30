@@ -110,8 +110,7 @@ CARVED_OUT = (
     "crates/reporting/formats/*/tests/**",
     "crates/transit/*/tests/**",
     # The editor's guards and what they read, test-only as they are.
-    "crates/editor/cityloom_editor/src/*_guard.rs",
-    "crates/editor/cityloom_editor/src/guard_sources.rs",
+    "crates/editor/guards/src/**",
     "**/*.md",
     "deploy/temporal/**",  # the Temporal server's image, deployed by hand (`just deploy-temporal`)
 )

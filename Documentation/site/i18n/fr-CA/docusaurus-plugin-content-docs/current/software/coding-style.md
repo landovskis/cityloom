@@ -18,8 +18,8 @@ L’organisation du code (tranches, couches, ports) est décrite dans [Architect
 il est testé est décrite dans [Tests](testing/index.md). Les termes français et les espacements sont dans
 [`Documentation/glossary-fr-ca.md`](https://github.com/alandovskis/cityloom/blob/main/Documentation/glossary-fr-ca.md). Un chemin qui
 commence par le dossier d’une tranche (`street/…`) est dans la caisse de cette tranche,
-`crates/cityloom_<tranche>/src/<tranche>/`; `shared/…` est dans `crates/cityloom_shared/src/shared/`; `lib.rs`, les
-gardes et `across/` sont dans `crates/editor/cityloom_editor/src/`, sauf `shared/contrast.rs`, qui est dans `cityloom_shared_model`.
+`crates/cityloom_<tranche>/src/<tranche>/`; `shared/…` est dans `crates/cityloom_shared/src/shared/`; `lib.rs` et
+`across/` sont dans `crates/editor/cityloom_editor/src/`, les gardes dans `crates/editor/guards/src/`, sauf `shared/contrast.rs`, qui est dans `cityloom_shared_model`.
 
 ## Ce que les outils décident
 
