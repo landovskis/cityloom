@@ -1346,6 +1346,16 @@ mod tests {
         assert_eq!(STANDARDS[0], &standards::shipped::testing::QUEBEC, "standards::shipped::testing");
     }
 
+    /// `bazel/slices.bzl` says which plugins there are and what each provides, and the registry is written from it.
+    #[test]
+    fn the_registry_lists_what_the_crate_rules_do() {
+        use cityloom_registry as registry;
+        let ids = |held: &[&dyn Plugin]| held.iter().map(|p| p.id()).collect::<Vec<_>>();
+        assert_eq!(ids(registry::PLUGINS), ids(PLUGINS));
+        assert_eq!(registry::MAPS.iter().map(|p| p.id()).collect::<Vec<_>>(), ["street", "transit", "cycling"]);
+        assert_eq!(registry::STANDARDS, STANDARDS);
+    }
+
     /// The registry refuses a second plugin of an id, so making it is the check.
     #[test]
     fn no_two_plugins_share_an_id() {

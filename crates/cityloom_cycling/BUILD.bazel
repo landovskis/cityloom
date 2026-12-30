@@ -1,8 +1,20 @@
-load("//bazel:crate.bzl", "cityloom_library", "cityloom_unit_test")
+load("//bazel:crate.bzl", "cityloom_library", "cityloom_library_variant", "cityloom_unit_test")
 
 cityloom_library(
     crate_name = "cityloom_cycling",
     crates = [],
+    deps = [
+        "//crates/cityloom_plugin:lib",
+        "//crates/editor/plugins/map:lib",
+    ],
+)
+
+# `lib` with the `testing` feature, which the plugin registry's takes of every plugin.
+cityloom_library_variant(
+    name = "testing",
+    crate_features = ["testing"],
+    crate_name = "cityloom_cycling",
+    hub = "crates",
     deps = [
         "//crates/cityloom_plugin:lib",
         "//crates/editor/plugins/map:lib",

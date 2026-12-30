@@ -238,6 +238,16 @@ PLUGINS = {
     "standard_qc_mtl": "standard",
 }
 
+# What each plugin provides beyond its words: "map", a map page of its own tools (`PLUGIN` is a `MapPlugin`), or
+# "standard", a design standard's figures (`STANDARD`). registry.bzl writes a list of each.
+PLUGIN_PLACES = {
+    "street": ["map"],
+    "transit": ["map"],
+    "cycling": ["map"],
+    "standard_qc_mtq": ["standard"],
+    "standard_qc_mtl": ["standard"],
+}
+
 # The core slices that still depend on a plugin, each with those it uses. It only shrinks: no pair is added, and the
 # work that takes the streets out of the core empties it.
 CORE_STILL_USES = {

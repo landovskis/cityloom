@@ -87,7 +87,8 @@ def cityloom_library_variant(
         crate_features = [],
         compile_data = [],
         cdylib = False,
-        version = None):
+        version = None,
+        srcs = None):
     """One target of a crate of crates/, without its tests: its `server` or `testing` library. cityloom_library
     declares `lib` and `web`.
 
@@ -102,6 +103,7 @@ def cityloom_library_variant(
         compile_data: What it reads at compile time from outside its src/.
         cdylib: Whether it is linked into a module of its own, as wasm-bindgen reads it, which no crate can depend on.
         version: The CARGO_PKG_VERSION its code is compiled with: the editor's alone has one, the product's.
+        srcs: Its sources, where they are not the package's own: a generated crate's.
     """
     # What the editor's guards read of every crate of crates/ (editor/cityloom_editor/src/guard_sources.rs): its
     # BUILD.bazel, which makes it a crate, and whether it has words of its own.
@@ -114,9 +116,10 @@ def cityloom_library_variant(
         )
 
     # A file of _TESTING_FEATURE may match a pattern of _TEST_ONLY (a fixtures.rs): it is added back.
-    srcs = native.glob(["src/**/*.rs"], exclude = _TEST_ONLY + _TESTING_FEATURE)
-    if "testing" in crate_features:
-        srcs = srcs + native.glob(_TESTING_FEATURE, allow_empty = True)
+    if srcs == None:
+        srcs = native.glob(["src/**/*.rs"], exclude = _TEST_ONLY + _TESTING_FEATURE)
+        if "testing" in crate_features:
+            srcs = srcs + native.glob(_TESTING_FEATURE, allow_empty = True)
     rule = rust_shared_library if cdylib else rust_library
     rule(
         srcs = srcs,
@@ -143,7 +146,8 @@ def cityloom_library(
         version = None,
         web = True,
         web_crates = None,
-        web_cdylib = False):
+        web_cdylib = False,
+        srcs = None):
     """A crate of crates/, without its tests: `lib`, built for any platform, and `web`, built for wasm32 only.
 
     Args:
@@ -157,8 +161,10 @@ def cityloom_library(
         web: Whether it has a `web` target. The server's crates have none.
         web_crates: The third-party crates of `web`, where they are not `crates`.
         web_cdylib: Whether `web` is linked into a module of its own, as wasm-bindgen reads it.
+        srcs: Its sources, where they are not the package's own: a generated crate's.
     """
     shared = {
+        "srcs": srcs,
         "crate_name": crate_name,
         "proc_macro_crates": proc_macro_crates,
         "crate_features": crate_features,

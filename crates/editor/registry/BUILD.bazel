@@ -1,0 +1,4 @@
+load("//bazel:registry.bzl", "cityloom_registry")
+
+# No sources of its own: bazel/registry.bzl writes its lib.rs from bazel/slices.bzl.
+cityloom_registry()
