@@ -92,8 +92,12 @@ GROUPED_CRATES = {
 RENAMED_FOLDERS = {
     "crates/editor/plugins/map": "cityloom_map_plugin",
     "crates/editor/plugins/page": "cityloom_page_plugin",
+    "crates/editor/registry": "cityloom_registry",
     "crates/reporting/formats/pdf": "cityloom_report_pdf",
 }
+
+# The generated crate that lists the plugins (registry.bzl). It depends on each of them, and only cityloom_editor on it.
+REGISTRY = "cityloom_registry"
 
 def crate_of_package(package):
     """The name of the crate of crates/ in `package`: its folder's, but for those of RENAMED_FOLDERS."""
@@ -219,19 +223,19 @@ DEPENDS = {
 }
 
 # The plugins, by slice names, each with its kind, one to a line: guard_sources.rs holds them to what the code
-# declares.
+# declares. Their order is the order the registry lists them in.
 PLUGINS = {
-    "cycling": "cycling",
+    "street": "streets",
     "junction": "streets",
+    "transit": "transit",
+    "cycling": "cycling",
+    "reporting": "output",
     "presentation": "output",
+    "presentation_street": "extension:presentation",
     "presentation_junction": "extension:presentation",
     "presentation_screen": "extension:presentation",
-    "presentation_street": "extension:presentation",
-    "reporting": "output",
-    "standard_qc_mtl": "standard",
     "standard_qc_mtq": "standard",
-    "street": "streets",
-    "transit": "transit",
+    "standard_qc_mtl": "standard",
 }
 
 # The core slices that still depend on a plugin, each with those it uses. It only shrinks: no pair is added, and the
@@ -325,6 +329,12 @@ def _visibility():
                 grants[base + "_model"].append(package)
         if crate + "_model" in grants:
             grants[crate + "_model"].append(package)
+
+    # The registry, and it alone beside the slices, takes every plugin and the standards' figures.
+    registry = "//crates/editor/registry:__pkg__"
+    for name in PLUGINS.keys() + ["standards"]:
+        grants["cityloom_" + name].append(registry)
+    grants[REGISTRY] = [editor]
 
     return grants
 
