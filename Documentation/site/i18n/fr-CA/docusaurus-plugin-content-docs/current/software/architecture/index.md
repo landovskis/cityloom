@@ -157,8 +157,9 @@ Un module d’extension est une fonctionnalité que le noyau n’a pas à conna�
 
 Chaque type de module d’extension a son contrat dans sa propre bibliothèque, dans `crates/editor/plugins/`. Un module
 d’extension de page (`PagePlugin`, de `cityloom_page_plugin`) a une page : un fichier de `web/`. Un module d’extension de
-carte (`MapPlugin`, de `cityloom_map_plugin`) est un module d’extension de page dont la page est une page de carte, et il
-nomme les objectifs et les vérifications du réseau qu’il prend, ainsi que le message du titre de sa fenêtre.
+carte (`MapPlugin`, de `cityloom_map_plugin`) a une page de carte, et il nomme les objectifs et les vérifications du
+réseau qu’il prend, le message du titre de sa fenêtre et la présence de la section « Est-ce que ça fonctionne? ». Les
+deux sont indépendants : le module de la rue est les deux, avec sa page `street.html` et sa carte `map.html`.
 `cityloom_editor` énumère ceux qui mettent en œuvre chaque contrat à côté de ses modules d’extension : les pages de carte
 lisent les modules de carte, et seuls les tests lisent les modules de page.
 
@@ -375,7 +376,7 @@ flowchart LR
   editor --> pageplugin
   slices --> mapplugin
   slices --> pageplugin
-  mapplugin --> pageplugin
+  mapplugin --> plugin
   pageplugin --> plugin
   shared --> model
   shared --> report

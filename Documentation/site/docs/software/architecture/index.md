@@ -148,9 +148,10 @@ an id.
 
 Each plugin type has its contract in a library of its own, in `crates/editor/plugins/`. A page plugin
 (`PagePlugin`, from `cityloom_page_plugin`) has a page: a file in `web/`. A map plugin (`MapPlugin`, from
-`cityloom_map_plugin`) is a page plugin whose page is a map page, and names the goals and network checks it takes and the
-message of its window title. `cityloom_editor` lists the implementers of each beside its plugins: the map pages read the
-map plugins, and only the tests read the page plugins.
+`cityloom_map_plugin`) has a map page, and names the goals and network checks it takes, the message of its window title
+and whether the page has "Does it work?". The two are independent: the street plugin is both, with its page
+`street.html` and its map `map.html`. `cityloom_editor` lists the implementers of each beside its plugins: the map pages
+read the map plugins, and only the tests read the page plugins.
 
 There are four kinds:
 
@@ -353,7 +354,7 @@ flowchart LR
   editor --> pageplugin
   slices --> mapplugin
   slices --> pageplugin
-  mapplugin --> pageplugin
+  mapplugin --> plugin
   pageplugin --> plugin
   shared --> model
   shared --> report

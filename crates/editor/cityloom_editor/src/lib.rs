@@ -390,30 +390,26 @@ fn mount_rail(items: Vec<shell::RailItem>, current: Category, i18n: std::rc::Rc<
     .forget();
 }
 
-/// What the map page at `path` shows, and the rail on it: a map plugin's file shows what that plugin takes, and any
-/// other the map's own, which is what no plugin takes.
+/// What the map page at `path` shows, and the rail on it: a travel plugin's map file shows what that plugin lists, and any
+/// other path the streets map.
 pub(crate) fn map_page(path: &str, maps: &[&dyn MapPlugin]) -> (Category, map::model::tools::Tools, Vec<shell::RailItem>) {
     use map::model::tools::Tools;
+    let travel = |category| maps.iter().find(|p| p.kind() == PluginKind::Travel(category));
+    let streets = travel(Category::Streets).expect("a streets map plugin");
     let rail = [Category::Streets, Category::Transit, Category::Cycling]
-        .map(|category| {
-            let own = maps.iter().find(|p| p.kind() == PluginKind::Travel(category));
-            shell::RailItem { category, file: own.map_or("map.html", |p| p.file()) }
-        })
+        .map(|category| shell::RailItem { category, file: travel(category).unwrap_or(streets).map_file() })
         .to_vec();
     let file = path.split(['?', '#']).next().and_then(|path| path.rsplit('/').next()).unwrap_or_default();
-    let travel = || {
-        maps.iter().filter_map(|p| match p.kind() {
+    let (category, plugin) = maps
+        .iter()
+        .filter(|p| p.map_file() == file)
+        .find_map(|p| match p.kind() {
             PluginKind::Travel(category) => Some((category, p)),
             _ => None,
         })
-    };
-    if let Some((category, plugin)) = travel().find(|(_, p)| p.file() == file) {
-        let map = plugin.tools();
-        return (category, Tools::only(map.goals, map.checks, map.title), rail);
-    }
-    let goals: Vec<&str> = travel().flat_map(|(_, p)| p.tools().goals).copied().collect();
-    let checks: Vec<&str> = travel().flat_map(|(_, p)| p.tools().checks).copied().collect();
-    (Category::Streets, Tools::without(&goals, &checks), rail)
+        .unwrap_or((Category::Streets, streets));
+    let map = plugin.tools();
+    (category, Tools { verdicts: map.verdicts, ..Tools::only(map.goals, map.checks, map.title) }, rail)
 }
 
 /// Draws the Account page and loads the account (`account::draw_page`). It is in no project.
@@ -1169,11 +1165,10 @@ const PLUGINS: &[&dyn Plugin] = &[
 
 /// The page plugins among `PLUGINS`. Only the tests read it: no shipped code asks for a plugin's file.
 #[cfg(test)]
-pub(crate) const PAGES: &[&dyn cityloom_page_plugin::PagePlugin] =
-    &[&street::PLUGIN, &junction::PLUGIN, &transit::PLUGIN, &cycling::PLUGIN, &presentation_screen::PLUGIN];
+pub(crate) const PAGES: &[&dyn cityloom_page_plugin::PagePlugin] = &[&street::PLUGIN, &junction::PLUGIN, &presentation_screen::PLUGIN];
 
 /// The map plugins among `PLUGINS`, which the map pages take their tools and rail from.
-const MAPS: &[&dyn MapPlugin] = &[&transit::PLUGIN, &cycling::PLUGIN];
+const MAPS: &[&dyn MapPlugin] = &[&street::PLUGIN, &transit::PLUGIN, &cycling::PLUGIN];
 
 /// The registry of `PLUGINS`.
 fn plugins() -> PluginRegistry<'static> {
@@ -1260,14 +1255,11 @@ impl Plugin for StandInMap {
 }
 
 #[cfg(test)]
-impl cityloom_page_plugin::PagePlugin for StandInMap {
-    fn file(&self) -> &'static str {
+impl cityloom_map_plugin::MapPlugin for StandInMap {
+    fn map_file(&self) -> &'static str {
         self.file
     }
-}
 
-#[cfg(test)]
-impl cityloom_map_plugin::MapPlugin for StandInMap {
     fn tools(&self) -> cityloom_map_plugin::MapTools {
         self.tools
     }

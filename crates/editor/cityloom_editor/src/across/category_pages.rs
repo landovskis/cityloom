@@ -20,7 +20,7 @@ fn files(rail: &[RailItem]) -> Vec<(Category, &'static str)> {
 }
 
 #[test]
-fn the_map_shows_what_no_plugin_s_page_takes_with_the_verdicts() {
+fn the_map_shows_the_streets_plugin_s_tools_with_the_verdicts() {
     let (category, tools, _) = map_page("/map.html?project=p1", MAPS);
     assert_eq!(category, Category::Streets);
     assert_eq!(tools.goals, [Goal::ThroughTraffic, Goal::SchoolRoute]);
@@ -49,13 +49,35 @@ fn the_rail_leads_to_each_category_s_page_on_every_map_page() {
 }
 
 #[test]
-fn another_plugin_s_page_takes_its_tools_off_the_map_and_its_category_s_place_on_the_rail() {
-    let tools = MapTools { goals: &[], checks: &["walking"], title: "stand-in-title" };
+fn another_plugin_s_page_takes_its_category_s_place_on_the_rail_and_leaves_the_streets_map_as_it_is() {
+    let tools = MapTools { goals: &[], checks: &["walking"], title: "stand-in-title", verdicts: false };
     let stand_in = StandInMap { id: "stand-in", kind: PluginKind::Travel(Category::Cycling), file: "stand-in.html", tools };
     let with_stand_in: Vec<&dyn MapPlugin> = MAPS.iter().map(|&map| if map.id() == "cycling" { &stand_in } else { map }).collect();
-    let (_, tools, rail) = map_page("/map.html", &with_stand_in);
-    assert_eq!(tools.checks, [Check::Cycling, Check::Access, Check::Crossings, Check::Lanes]);
+    let (_, streets, rail) = map_page("/map.html", &with_stand_in);
+    assert_eq!(streets, map_page("/map.html", MAPS).1);
     assert_eq!(files(&rail)[2], (Category::Cycling, "stand-in.html"));
+    let (category, shown, _) = map_page("/stand-in.html", &with_stand_in);
+    assert_eq!((category, shown), (Category::Cycling, Tools::only(&[], &["walking"], "stand-in-title")));
+}
+
+#[test]
+fn a_path_that_is_no_plugin_s_map_shows_the_streets_map() {
+    let streets = map_page("/map.html", MAPS).1;
+    for path in ["/", "/elsewhere.html"] {
+        let (category, tools, _) = map_page(path, MAPS);
+        assert_eq!((category, tools), (Category::Streets, streets.clone()), "{path}");
+    }
+}
+
+/// Nothing lands on a map page unless its plugin lists it, so what is left out is shown nowhere.
+#[test]
+fn every_goal_and_check_of_the_map_is_listed_by_a_map_plugin() {
+    for goal in Goal::ALL {
+        assert!(MAPS.iter().any(|p| p.tools().goals.contains(&goal.id())), "goal {}", goal.id());
+    }
+    for check in Check::ALL {
+        assert!(MAPS.iter().any(|p| p.tools().checks.contains(&check.id())), "check {}", check.id());
+    }
 }
 
 /// `Tools::only` leaves out an id it does not know, so a misspelled one would leave a page without its tool.
@@ -75,8 +97,9 @@ fn every_goal_and_check_a_plugin_s_page_takes_is_one_the_map_has() {
 /// A page left out of `PROJECT_PAGES` would be linked without its project.
 #[test]
 fn every_plugin_s_page_opens_inside_a_project() {
-    for plugin in PAGES {
-        assert!(crate::shared::project_id::PROJECT_PAGES.contains(&plugin.file()), "{}: {}", plugin.id(), plugin.file());
+    let pages = PAGES.iter().map(|p| (p.id(), p.file()));
+    for (id, file) in pages.chain(MAPS.iter().map(|p| (p.id(), p.map_file()))) {
+        assert!(crate::shared::project_id::PROJECT_PAGES.contains(&file), "{id}: {file}");
     }
 }
 
@@ -108,16 +131,7 @@ fn an_implementation_is_found_however_the_trait_is_named() {
 #[test]
 fn every_page_plugin_is_listed_with_its_file() {
     let held: Vec<_> = PAGES.iter().map(|p| (p.id(), p.file())).collect();
-    assert_eq!(
-        held,
-        [
-            ("street", "street.html"),
-            ("junction", "intersection.html"),
-            ("transit", "transit.html"),
-            ("cycling", "cycling.html"),
-            ("presentation_screen", "present.html"),
-        ]
-    );
+    assert_eq!(held, [("street", "street.html"), ("junction", "intersection.html"), ("presentation_screen", "present.html"),]);
     assert_eq!(implementations("PagePlugin").len(), PAGES.len());
     let ids: Vec<_> = plugins().iter().map(|p| p.id()).collect();
     assert!(PAGES.iter().all(|p| ids.contains(&p.id())));
@@ -125,12 +139,15 @@ fn every_page_plugin_is_listed_with_its_file() {
 
 #[test]
 fn every_map_plugin_is_listed_with_its_tools() {
-    let held: Vec<_> = MAPS.iter().map(|p| (p.id(), p.tools())).collect();
-    let transit = MapTools { goals: &["buses"], checks: &["transit", "routes", "route-stops"], title: "transit-page-title" };
-    let cycling = MapTools { goals: &[], checks: &["cycling"], title: "cycling-page-title" };
-    assert_eq!(held, [("transit", transit), ("cycling", cycling)]);
+    let held: Vec<_> = MAPS.iter().map(|p| (p.id(), p.map_file(), p.tools())).collect();
+    let street =
+        MapTools { goals: &["through-traffic", "school-route"], checks: &["access", "crossings", "lanes", "walking"], title: "map-page-title", verdicts: true };
+    let transit = MapTools { goals: &["buses"], checks: &["transit", "routes", "route-stops"], title: "transit-page-title", verdicts: false };
+    let cycling = MapTools { goals: &[], checks: &["cycling"], title: "cycling-page-title", verdicts: false };
+    assert_eq!(held, [("street", "map.html", street), ("transit", "transit.html", transit), ("cycling", "cycling.html", cycling)]);
     assert_eq!(implementations("MapPlugin").len(), MAPS.len());
-    assert!(MAPS.iter().all(|map| PAGES.iter().any(|page| page.id() == map.id())));
+    let ids: Vec<_> = plugins().iter().map(|p| p.id()).collect();
+    assert!(MAPS.iter().all(|p| ids.contains(&p.id())));
 }
 
 /// `page` without the section headed `heading`, its lines and all.
@@ -192,7 +209,7 @@ fn the_rail_is_in_the_page_before_the_map_is_drawn() {
 
 #[test]
 fn an_output_plugin_with_a_map_page_is_not_on_the_rail_and_takes_no_tools() {
-    let tools = MapTools { goals: &["buses"], checks: &["walking"], title: "stand-in-title" };
+    let tools = MapTools { goals: &["buses"], checks: &["walking"], title: "stand-in-title", verdicts: false };
     let stand_in = StandInMap { id: "stand-in", kind: PluginKind::Output, file: "stand-in.html", tools };
     let mut with_stand_in = MAPS.to_vec();
     with_stand_in.push(&stand_in);

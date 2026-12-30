@@ -47,3 +47,18 @@ No new WebAssembly module, no change to what any page shows or loads, no contrac
 ## Left to the builder
 
 Method names, the order of commits, and how the listing test finds the implementations.
+
+## Amendment: the streets map (approved)
+
+This replaces the tables above where they differ. The streets map, `map.html`, is declared by the street plugin instead
+of being what no other plugin takes. Street keeps `street.html` as its page.
+
+| Approach | Trade-off |
+|---|---|
+| **Street declares it** (chosen by the owner) | A map plugin names its own map file, so it need not be a page plugin. |
+| A separate streets-map plugin | Traits unchanged, but streets would have two entries where each feature has one plugin. |
+
+- `MapPlugin: Plugin` gives `map_file()` and `tools()`. `MapTools` also says whether the page has "Does it work?".
+- Map plugins: street (`map.html`), transit, cycling. Page plugins: street, junction, presentation_screen.
+- Each map page shows what its plugin lists. A test fails on a goal or check that no map plugin lists.
+- No change to what any page shows.

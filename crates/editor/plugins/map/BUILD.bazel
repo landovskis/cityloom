@@ -2,8 +2,5 @@ load("//bazel:crate.bzl", "cityloom_library")
 
 cityloom_library(
     crate_name = "cityloom_map_plugin",
-    deps = [
-        "//crates/cityloom_plugin:lib",
-        "//crates/editor/plugins/page:lib",
-    ],
+    deps = ["//crates/cityloom_plugin:lib"],
 )

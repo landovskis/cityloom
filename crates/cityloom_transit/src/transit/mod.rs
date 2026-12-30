@@ -14,7 +14,6 @@ pub use store::TRANSIT_KEY;
 pub use vm::TransitVm;
 
 use cityloom_map_plugin::{MapPlugin, MapTools};
-use cityloom_page_plugin::PagePlugin;
 use cityloom_plugin::{Category, Plugin, PluginKind, Words};
 
 /// What the slice says, in both languages.
@@ -40,14 +39,12 @@ impl Plugin for TransitPlugin {
     }
 }
 
-impl PagePlugin for TransitPlugin {
-    fn file(&self) -> &'static str {
+impl MapPlugin for TransitPlugin {
+    fn map_file(&self) -> &'static str {
         "transit.html"
     }
-}
 
-impl MapPlugin for TransitPlugin {
     fn tools(&self) -> MapTools {
-        MapTools { goals: &["buses"], checks: &["transit", "routes", "route-stops"], title: "transit-page-title" }
+        MapTools { goals: &["buses"], checks: &["transit", "routes", "route-stops"], title: "transit-page-title", verdicts: false }
     }
 }
