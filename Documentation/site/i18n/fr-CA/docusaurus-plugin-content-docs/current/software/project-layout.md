@@ -59,8 +59,11 @@ Les fichiers du premier niveau :
 
 ## Les caisses
 
-Il y a 33 caisses, toutes dans `crates/`, les deux des données cyclables dans `crates/cycling/`, les
-deux des données de rues dans `crates/streets/` et les deux des données de transport en commun dans `crates/transit/`. Celles qui s’exécutent dans le navigateur sont
+Il y a 33 caisses, toutes dans `crates/`. Certaines sont regroupées dans des dossiers : celles des données cyclables dans
+`crates/cycling/`, celles de l’éditeur dans `crates/editor/`, celles des projets et du calendrier dans `crates/projects/`, celles du rapport dans `crates/reporting/`
+(le générateur de PDF, `cityloom_report_pdf`, dans `crates/reporting/formats/pdf/`), celles des normes de conception dans
+`crates/standards/`, celles des rues dans `crates/streets/`, celles de la synchronisation dans `crates/sync/` et celles des
+données de transport en commun dans `crates/transit/`. Celles qui s’exécutent dans le navigateur sont
 construites en WebAssembly.
 
 | Caisse                          | S’exécute dans                             | Contenu                                                                                                                                                                                                                                                                                                   |
@@ -116,7 +119,7 @@ lecteur d’écran, `tests.rs` les tests, et `i18n/en.ftl` et `i18n/fr.ftl` les 
 trois plus grandes tranches, `street/`, `junction/` et `map/`, chaque couche a son propre dossier, `model/`, `vm/` et
 `view/` (avec `model/mod.rs`, `vm/mod.rs` et `view/mod.rs` à la place de `model.rs`, `vm.rs` et `view.rs`, et les tests
 dans `view/tests.rs`); seuls `mod.rs`, `i18n/` et `CLAUDE.md` restent à la racine de la tranche. Outre `across/`,
-`crates/cityloom_editor/src/` contient :
+`crates/editor/cityloom_editor/src/` contient :
 
 - `lib.rs` : les points d’entrée qu’appellent les pages (`mount_*`) et le registre des messages de toutes les tranches.
 - `guard_sources.rs` : ce que lisent les gardes, les fichiers de toutes les caisses de l’éditeur.
@@ -125,7 +128,7 @@ dans `view/tests.rs`); seuls `mod.rs`, `i18n/` et `CLAUDE.md` restent à la raci
 - `figures_guard.rs` : un test qui échoue quand un chiffre vérifié auprès de son document a une autre valeur dans CityLoom.
 - `i18n_guard.rs` : un test qui échoue quand un fichier traduit contient ses propres mots au lieu d’un message.
 - `layout_guard.rs` : un test qui échoue quand un fichier est laissé à la racine de `street/`, `junction/` ou `map/` au
-  lieu d’être dans l’une de ses couches, ou quand `cityloom_editor/src/` contient un dossier autre que `across/`.
+  lieu d’être dans l’une de ses couches, ou quand `editor/cityloom_editor/src/` contient un dossier autre que `across/`.
 - `ui_guard.rs` : un test qui échoue quand une tranche dessine elle-même un groupe de boutons radio, des boutons plus et
   moins ou une section des détails avec son titre au lieu d’utiliser ceux de `cityloom_ui`, ou une question, des
   onglets ou un tableau à défilement au lieu d’utiliser ceux du système de design.

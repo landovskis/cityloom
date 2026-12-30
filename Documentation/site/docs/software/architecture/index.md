@@ -9,7 +9,7 @@ slug: /architecture
 This page is the overview of how CityLoom's code fits together. The Architecture section of the sidebar will hold more
 pages beside it. A path that starts with a slice's folder (`street/…`) is in that slice's crate,
 `crates/cityloom_<slice>/src/<slice>/`; `shared/…` is in `crates/cityloom_shared/src/shared/`; `lib.rs`, the guards
-and `across/` are in `crates/cityloom_editor/src/`, except `shared/contrast.rs`, which is in `cityloom_shared_model`. Where a slice has a model crate (see [Model crates](#model-crates)),
+and `across/` are in `crates/editor/cityloom_editor/src/`, except `shared/contrast.rs`, which is in `cityloom_shared_model`. Where a slice has a model crate (see [Model crates](#model-crates)),
 its `model/`, `draw/` and `i18n/` are in `crates/cityloom_<slice>_model/src/<slice>/`.
 
 [C4 diagrams](c4.md) draw the whole system: its context, containers, components and deployment.
@@ -50,7 +50,7 @@ that owns the feature.
 A slice may use another slice's `model`, the modules open to every slice (`city::store`,
 `city::projection`, `city::edits`, `restriction::store` and `sync::hub`) and
 `shared`. It never uses another slice's view-model, views or text, nor its other modules, except where
-[`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/cityloom_editor/src/dependency_guard.rs) allows it (see [The guards](../testing/levels.md#the-guards)). `shared` uses no slice.
+[`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/cityloom_editor/src/dependency_guard.rs) allows it (see [The guards](../testing/levels.md#the-guards)). `shared` uses no slice.
 `lib.rs` is the composition root: it may use any slice, and a page made of several slices is put together there (see
 [Pages and entry points](#pages-and-entry-points)).
 
@@ -91,7 +91,7 @@ Three things hold the boundaries:
 - [`bazel/slices.bzl`](https://github.com/alandovskis/cityloom/blob/main/bazel/slices.bzl) refuses a dependency
   between two slices' crates that its `DEPENDS` table does not list, each with its reason, or that goes against the
   order. The package of such a crate does not load.
-- [`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/cityloom_editor/src/dependency_guard.rs)
+- [`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/cityloom_editor/src/dependency_guard.rs)
   holds what a slice may use of one it depends on, and the layers inside a slice.
 
 A test of a crate above may need what a slice keeps private. Each slice therefore has a `testing` library, built with
@@ -188,7 +188,7 @@ In the street and junction slices, `vm/` also holds the words for a screen reade
 report and what is built for the map. `view/` holds the Leptos views, the SVG drawing and the component tests
 (`view/tests.rs`).
 
-[`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/cityloom_editor/src/dependency_guard.rs) also holds the layers. In `street/`, `junction/` and `map/`, the model uses neither the
+[`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/cityloom_editor/src/dependency_guard.rs) also holds the layers. In `street/`, `junction/` and `map/`, the model uses neither the
 view-model nor the views of its slice, the view-model does not use the views, and neither takes the slice whole. In
 every slice, the model (`model.rs`, `model/`) names neither Leptos nor the browser's crates (`web_sys`, `js_sys`,
 `gloo`, `wasm_bindgen` and their families). The view-model (`vm.rs`, `vm/`) names neither the browser's crates, even

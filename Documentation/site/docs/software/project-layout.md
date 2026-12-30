@@ -56,8 +56,10 @@ The files at the top level:
 
 ## The crates
 
-There are 33 crates, all in `crates/`, the cycling data's two in `crates/cycling/`, the street data's two in
-`crates/streets/` and the transit data's two in `crates/transit/`. Those that run in the browser are built to WebAssembly.
+There are 33 crates, all in `crates/`. Some are grouped in folders of their own: the cycling data's in `crates/cycling/`, the editor's in `crates/editor/`,
+the projects' and the timeline's in `crates/projects/`, the report's in `crates/reporting/` (the PDF writer,
+`cityloom_report_pdf`, in `crates/reporting/formats/pdf/`), the design standards' in `crates/standards/`, the streets' in
+`crates/streets/`, the sync's in `crates/sync/` and the transit data's in `crates/transit/`. Those that run in the browser are built to WebAssembly.
 
 | Crate                           | Runs in                   | What it is                                                                                                                                                                                                                                                                 |
 | ------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -82,7 +84,7 @@ There are 33 crates, all in `crates/`, the cycling data's two in `crates/cycling
 ## The editor's crates and folders
 
 The editor has one crate per feature (a slice), `cityloom_<slice>`, whose code is in the folder of the slice,
-`crates/cityloom_<slice>/src/<slice>/`; `shared/` is in `cityloom_shared`, and `across/` in `cityloom_editor`.
+`crates/cityloom_<slice>/src/<slice>/` (in its group's folder, if it has one); `shared/` is in `cityloom_shared`, and `across/` in `cityloom_editor`.
 [Architecture](architecture/index.md#crates) says which may depend on which.
 
 | Folder          | What it holds                                                                                                                   |
@@ -112,7 +114,7 @@ Inside an editing slice, `model.rs` holds the rules, `vm.rs` the view-model, `te
 slices, `street/`, `junction/` and `map/`, each layer has a folder of its own: `model/`, `vm/` and `view/` (with
 `model/mod.rs`, `vm/mod.rs` and `view/mod.rs` in place of `model.rs`, `vm.rs` and `view.rs`, and the tests in
 `view/tests.rs`); only `mod.rs`, `i18n/` and `CLAUDE.md` stay at the slice's root. Besides `across/`,
-`crates/cityloom_editor/src/` holds:
+`crates/editor/cityloom_editor/src/` holds:
 
 - `lib.rs`: the entry points the pages call (`mount_*`) and the registry of every slice's messages.
 - `guard_sources.rs`: what the guards read, the files of every editor crate.
@@ -121,7 +123,7 @@ slices, `street/`, `junction/` and `map/`, each layer has a folder of its own: `
 - `figures_guard.rs`: a test that fails when a figure verified against its document has another value in CityLoom.
 - `i18n_guard.rs`: a test that fails when a translated file holds wording of its own instead of a message.
 - `layout_guard.rs`: a test that fails when a file is left at the root of `street/`, `junction/` or `map/` instead of in
-  one of its layers, or when `cityloom_editor/src/` holds a folder other than `across/`.
+  one of its layers, or when `editor/cityloom_editor/src/` holds a folder other than `across/`.
 - `ui_guard.rs`: a test that fails when a slice draws its own radio group, stepper or headed section of the details
   instead of `cityloom_ui`'s, or its own question, tabs or scrolling table instead of the design system's.
 - `atlas_contract.rs`: a test that keeps what is built and the Atlas table's list of measures in step.

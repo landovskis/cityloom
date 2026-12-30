@@ -45,7 +45,7 @@ cityloom_library(
 filegroup(
     name = "sources",
     srcs = glob(["src/**"]),
-    visibility = ["//crates/cityloom_editor:__pkg__"],
+    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
 )
 
 cityloom_unit_test(

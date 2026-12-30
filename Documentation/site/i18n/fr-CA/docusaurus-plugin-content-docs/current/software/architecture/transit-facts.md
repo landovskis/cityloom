@@ -117,7 +117,7 @@ dans le corps de la requête et n’est jamais journalisée.
 
 ## Comment la page les rattache
 
-La page de la carte fait sa demande une fois ses routes prêtes (`cityloom_editor/src/lib.rs`, `transit_notice`). Pour
+La page de la carte fait sa demande une fois ses routes prêtes (`editor/cityloom_editor/src/lib.rs`, `transit_notice`). Pour
 une zone sans date, elle demande toutes les tuiles situées à 500 m ou moins de la zone, soit la marge des tuiles : une
 route appartient à la tuile qui contient son milieu, qui, pour une route entrant dans la zone, peut se trouver au-delà de
 la limite d’une tuile. La
@@ -139,7 +139,7 @@ quand rien n’est conservé et que le serveur n’a pas de renseignements ou n�
 
 La couche **Transport en commun** de la carte (`cityloom_map/src/map/vm/transit.rs`) dessine les rues selon le nombre
 d’autobus par heure. La carte n’utilise pas la tranche du transport en commun : elle déclare un port, `MapTransit`, que
-`cityloom_editor/src/lib.rs` réalise à partir de `TransitVm`. Les renseignements lui sont remis après coup, et la couche
+`editor/cityloom_editor/src/lib.rs` réalise à partir de `TransitVm`. Les renseignements lui sont remis après coup, et la couche
 apparaît à leur arrivée. Elle est la même sur les trois pages de carte, Rues (`map.html`), Transport collectif
 (`transit.html`) et Vélo (`cycling.html`) : la case et la plage passent de l’une à l’autre.
 

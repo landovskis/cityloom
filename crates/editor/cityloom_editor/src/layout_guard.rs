@@ -77,7 +77,7 @@ fn folders(src: &Path) -> Vec<String> {
 /// the tests of `across/`.
 #[test]
 fn the_composition_root_holds_no_folder_but_across() {
-    let src = guard_sources::crates_dir().join("cityloom_editor/src");
+    let src = guard_sources::crates_dir().join("editor/cityloom_editor/src");
     assert_eq!(folders(&src), ["across"], "a slice goes in its own crate, crates/cityloom_<slice>");
 }
 

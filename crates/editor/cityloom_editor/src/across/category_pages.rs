@@ -10,9 +10,9 @@ use crate::shared::i18n::{Args, Locale};
 use crate::shell::RailItem;
 use crate::{StandIn, map_page, plugins};
 
-const MAP: &str = include_str!("../../../../web/map.html");
-const TRANSIT: &str = include_str!("../../../../web/transit.html");
-const CYCLING: &str = include_str!("../../../../web/cycling.html");
+const MAP: &str = include_str!("../../../../../web/map.html");
+const TRANSIT: &str = include_str!("../../../../../web/transit.html");
+const CYCLING: &str = include_str!("../../../../../web/cycling.html");
 
 fn files(rail: &[RailItem]) -> Vec<(Category, &'static str)> {
     rail.iter().map(|item| (item.category, item.file)).collect()

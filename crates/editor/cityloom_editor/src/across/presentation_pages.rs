@@ -1757,7 +1757,7 @@ fn the_step_title_is_a_heading_and_the_counter_shows() {
     // a focus that would be lost goes to the stage, which has no name: the live region alone says the title
     let stage = tag_of(&page, "present-stage");
     assert!(stage.contains("tabindex=\"-1\"") && !stage.contains("aria-label"), "{stage}");
-    let css = include_str!("../../../../web/present.css");
+    let css = include_str!("../../../../../web/present.css");
     assert!(css.contains("#present-stage:focus {\n  outline: none;\n}"));
     assert!(page.contains(&vm.heading()) && page.contains("2 / 5"), "{page}");
 }

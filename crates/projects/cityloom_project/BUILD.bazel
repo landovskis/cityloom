@@ -24,8 +24,8 @@ cityloom_library(
         "//crates/cityloom_shared:lib",
         "//crates/cityloom_shell:lib",
         "//crates/standards/cityloom_standards:lib",
-        "//crates/cityloom_sync:lib",
-        "//crates/cityloom_timeline:lib",
+        "//crates/sync/cityloom_sync:lib",
+        "//crates/projects/cityloom_timeline:lib",
         "//crates/cityloom_ui:lib",
     ],
 )
@@ -42,8 +42,8 @@ cityloom_library(
         "//crates/cityloom_shared:web",
         "//crates/cityloom_shell:web",
         "//crates/standards/cityloom_standards:web",
-        "//crates/cityloom_sync:web",
-        "//crates/cityloom_timeline:web",
+        "//crates/sync/cityloom_sync:web",
+        "//crates/projects/cityloom_timeline:web",
         "//crates/cityloom_ui:web",
     ],
 )
@@ -62,8 +62,8 @@ cityloom_library(
         "//crates/cityloom_shared:testing",
         "//crates/cityloom_shell:testing",
         "//crates/standards/cityloom_standards:testing",
-        "//crates/cityloom_sync:testing",
-        "//crates/cityloom_timeline:testing",
+        "//crates/sync/cityloom_sync:testing",
+        "//crates/projects/cityloom_timeline:testing",
         "//crates/cityloom_ui:lib",
     ],
 )
@@ -72,7 +72,7 @@ cityloom_library(
 filegroup(
     name = "sources",
     srcs = glob(["src/**"]),
-    visibility = ["//crates/cityloom_editor:__pkg__"],
+    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
 )
 
 cityloom_unit_test(
@@ -93,8 +93,8 @@ cityloom_unit_test(
         "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",
         "//crates/cityloom_shell:lib": "//crates/cityloom_shell:testing",
         "//crates/standards/cityloom_standards:lib": "//crates/standards/cityloom_standards:testing",
-        "//crates/cityloom_sync:lib": "//crates/cityloom_sync:testing",
-        "//crates/cityloom_timeline:lib": "//crates/cityloom_timeline:testing",
+        "//crates/sync/cityloom_sync:lib": "//crates/sync/cityloom_sync:testing",
+        "//crates/projects/cityloom_timeline:lib": "//crates/projects/cityloom_timeline:testing",
     },
     deps = [
         "//crates/streets/cityloom_streetsmodel:lib",

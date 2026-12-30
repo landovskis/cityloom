@@ -16,9 +16,9 @@ cityloom_library(
     deps = [
         "//crates/cityloom_map:lib",
         "//crates/cityloom_plugin:lib",
-        "//crates/cityloom_report:lib",
+        "//crates/reporting/cityloom_report:lib",
         "//crates/cityloom_shared:lib",
-        "//crates/cityloom_reporting_model:lib",
+        "//crates/reporting/cityloom_reporting_model:lib",
     ],
 )
 
@@ -30,9 +30,9 @@ cityloom_library(
     deps = [
         "//crates/cityloom_map:web",
         "//crates/cityloom_plugin:web",
-        "//crates/cityloom_report:web",
+        "//crates/reporting/cityloom_report:web",
         "//crates/cityloom_shared:web",
-        "//crates/cityloom_reporting_model:web",
+        "//crates/reporting/cityloom_reporting_model:web",
     ],
 )
 
@@ -46,9 +46,9 @@ cityloom_library(
     deps = [
         "//crates/cityloom_map:testing",
         "//crates/cityloom_plugin:lib",
-        "//crates/cityloom_report:lib",
+        "//crates/reporting/cityloom_report:lib",
         "//crates/cityloom_shared:testing",
-        "//crates/cityloom_reporting_model:testing",
+        "//crates/reporting/cityloom_reporting_model:testing",
     ],
 )
 
@@ -56,7 +56,7 @@ cityloom_library(
 filegroup(
     name = "sources",
     srcs = glob(["src/**"]),
-    visibility = ["//crates/cityloom_editor:__pkg__"],
+    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
 )
 
 cityloom_unit_test(
@@ -75,16 +75,16 @@ cityloom_unit_test(
     replaced = {
         "//crates/cityloom_map:lib": "//crates/cityloom_map:testing",
         "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",
-        "//crates/cityloom_reporting_model:lib": "//crates/cityloom_reporting_model:testing",
+        "//crates/reporting/cityloom_reporting_model:lib": "//crates/reporting/cityloom_reporting_model:testing",
     },
     # The dev-dependencies of crates/ that are not replaced above.
     deps = [
-        "//crates/cityloom_report_pdf:lib",
+        "//crates/reporting/formats/pdf:lib",
         "//crates/cityloom_city:testing",
         "//crates/cityloom_junction:testing",
         "//crates/cityloom_restriction:testing",
         "//crates/standards/cityloom_standards:testing",
-        "//crates/cityloom_street:testing",
+        "//crates/streets/cityloom_street:testing",
     ],
     size = "medium",
 )

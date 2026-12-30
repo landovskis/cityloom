@@ -14,7 +14,7 @@ cityloom_library(
     deps = [
         "//crates/cityloom_city:lib",
         "//crates/cityloom_shared:lib",
-        "//crates/cityloom_street:lib",
+        "//crates/streets/cityloom_street:lib",
         "//crates/cityloom_restriction_model:lib",
     ],
 )
@@ -27,7 +27,7 @@ cityloom_library(
     deps = [
         "//crates/cityloom_city:web",
         "//crates/cityloom_shared:web",
-        "//crates/cityloom_street:web",
+        "//crates/streets/cityloom_street:web",
         "//crates/cityloom_restriction_model:web",
     ],
 )
@@ -43,7 +43,7 @@ cityloom_library(
         "//crates/cityloom_city:testing",
         "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/cityloom_shared:testing",
-        "//crates/cityloom_street:testing",
+        "//crates/streets/cityloom_street:testing",
         "//crates/cityloom_restriction_model:testing",
     ],
 )
@@ -52,7 +52,7 @@ cityloom_library(
 filegroup(
     name = "sources",
     srcs = glob(["src/**"]),
-    visibility = ["//crates/cityloom_editor:__pkg__"],
+    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
 )
 
 cityloom_unit_test(
@@ -63,7 +63,7 @@ cityloom_unit_test(
     replaced = {
         "//crates/cityloom_city:lib": "//crates/cityloom_city:testing",
         "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",
-        "//crates/cityloom_street:lib": "//crates/cityloom_street:testing",
+        "//crates/streets/cityloom_street:lib": "//crates/streets/cityloom_street:testing",
         "//crates/cityloom_restriction_model:lib": "//crates/cityloom_restriction_model:testing",
     },
     deps = ["//crates/streets/cityloom_streetsmodel:lib"],

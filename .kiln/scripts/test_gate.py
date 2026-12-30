@@ -143,7 +143,7 @@ def scope(repo: Repo, files: dict[str, str | None]) -> list[str]:
 
 
 def test_accept_scope_allows_a_features_own_files(repo: Repo) -> None:
-    assert scope(repo, {"crates/cityloom_editor/src/view.rs": "fn a() {}\n", "web/a.css": "a {}\n"}) == []
+    assert scope(repo, {"crates/editor/cityloom_editor/src/view.rs": "fn a() {}\n", "web/a.css": "a {}\n"}) == []
 
 
 @pytest.mark.parametrize(

@@ -61,8 +61,8 @@ filegroup(
     name = "accept_rules",
     srcs = ["tests/data/accept_rules.json"],
     visibility = [
-        "//crates/cityloom_editor:__pkg__",
-        "//crates/cityloom_sync:__pkg__",
+        "//crates/editor/cityloom_editor:__pkg__",
+        "//crates/sync/cityloom_sync:__pkg__",
     ],
 )
 

@@ -13,7 +13,7 @@ cityloom_library(
     crates = _CRATES,
     deps = [
         "//crates/cityloom_shared_model:lib",
-        "//crates/cityloom_sync_model:lib",
+        "//crates/sync/cityloom_sync_model:lib",
     ],
 )
 
@@ -24,7 +24,7 @@ cityloom_library(
     crates = _CRATES,
     deps = [
         "//crates/cityloom_shared_model:web",
-        "//crates/cityloom_sync_model:web",
+        "//crates/sync/cityloom_sync_model:web",
     ],
 )
 
@@ -35,7 +35,7 @@ cityloom_library(
     crates = _CRATES,
     deps = [
         "//crates/cityloom_shared_model:server",
-        "//crates/cityloom_sync_model:server",
+        "//crates/sync/cityloom_sync_model:server",
     ],
 )
 
@@ -48,7 +48,7 @@ cityloom_library(
     crates = _CRATES,
     deps = [
         "//crates/cityloom_shared_model:testing",
-        "//crates/cityloom_sync_model:testing",
+        "//crates/sync/cityloom_sync_model:testing",
     ],
 )
 
@@ -56,7 +56,7 @@ cityloom_library(
 filegroup(
     name = "sources",
     srcs = glob(["src/**"]),
-    visibility = ["//crates/cityloom_editor:__pkg__"],
+    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
 )
 
 cityloom_unit_test(
@@ -66,6 +66,6 @@ cityloom_unit_test(
     lib = ":lib",
     replaced = {
         "//crates/cityloom_shared_model:lib": "//crates/cityloom_shared_model:testing",
-        "//crates/cityloom_sync_model:lib": "//crates/cityloom_sync_model:testing",
+        "//crates/sync/cityloom_sync_model:lib": "//crates/sync/cityloom_sync_model:testing",
     },
 )

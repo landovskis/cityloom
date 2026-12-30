@@ -104,7 +104,7 @@ facts unpacked for one answer. It builds two answers at a time; a request that w
 
 ## How the page joins them
 
-The map page asks once its roads are ready (`cityloom_editor/src/lib.rs`, `transit_notice`). For an area with no
+The map page asks once its roads are ready (`editor/cityloom_editor/src/lib.rs`, `transit_notice`). For an area with no
 date it asks for every tile within 500 m of the area's box, the tiles' own margin: a road belongs to the tile holding its
 midpoint, which for a road entering the area may be past a tile seam. The transit slice
 (`cityloom_transit/src/transit/`) cuts the answer to the area plus 100 m, keeps it in the browser under
@@ -122,7 +122,7 @@ the server has no facts or did not answer.
 ## How the map shows them
 
 The map's **Transit** layer (`cityloom_map/src/map/vm/transit.rs`) draws the streets by buses per hour. The map does not
-use the transit slice: it declares a port, `MapTransit`, that `cityloom_editor/src/lib.rs` implements over `TransitVm`.
+use the transit slice: it declares a port, `MapTransit`, that `editor/cityloom_editor/src/lib.rs` implements over `TransitVm`.
 The facts are handed over late, and the layer appears when they come. It is the same on the three map pages, Streets
 (`map.html`), Transit (`transit.html`) and Cycling (`cycling.html`): the switch and the period go from one to another.
 

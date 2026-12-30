@@ -196,7 +196,7 @@ fn in_french_the_group_is_named_for_the_2_5d() {
 
 #[test]
 fn the_page_s_drawing_heading_is_worded_and_the_shell_translates_it() {
-    let page = include_str!("../../../../../web/street.html");
+    let page = include_str!("../../../../../../web/street.html");
     assert!(page.contains(r#"<h2 id="h-drawing" class="sr-only" data-i18n="st-street-2-5d">Street in 2.5D</h2>"#));
     let french = street_in(Locale::FrCa);
     assert_eq!(french.i18n().tr_now("st-street-2-5d", &Args::new()), "Rue en 2,5D");
@@ -923,7 +923,7 @@ fn nothing_selected_the_street_level_says_how_to_begin_and_the_inspector_is_empt
     let s = street_shared(0);
     let h = street_html(|| view! { <inspector::StreetInspector vm=s.clone()/> });
     assert!(!h.contains("<p"), "the inspector shows only at the piece level, with a piece: {h}");
-    let page = include_str!("../../../../../web/street.html");
+    let page = include_str!("../../../../../../web/street.html");
     let street = &page[page.find("id=\"p-street\"").unwrap()..page.find("id=\"p-piece\"").unwrap()];
     assert!(street.contains("data-i18n=\"st-path-hint\""), "the hint is the Street level's");
 }
@@ -1849,7 +1849,7 @@ fn the_transform_dialog_speaks_french() {
 
 #[test]
 fn the_left_panel_holds_the_inspector_and_no_transit_table() {
-    let page = include_str!("../../../../../web/street.html");
+    let page = include_str!("../../../../../../web/street.html");
     assert!(page.contains("id=\"inspector\""));
     assert!(!page.contains("transit-priority") && !page.contains("h-transit"), "the Transform dialog is where the measures are arranged");
 }
@@ -1998,7 +1998,7 @@ fn the_plan_follows_the_language() {
 
 #[test]
 fn the_rows_sit_under_the_plan_in_a_plan_rows_wrapper() {
-    let page = include_str!("../../../../../web/street.html");
+    let page = include_str!("../../../../../../web/street.html");
     let zones = page.find("<div id=\"zones-slot\"").expect("the plan's slot");
     let rows = page.find("<div class=\"plan-rows\">").expect("the rows' wrapper");
     assert!(zones < rows, "under the plan");
@@ -2101,7 +2101,7 @@ fn a_piece_whose_width_varies_along_the_pick_says_so_under_its_width() {
 #[test]
 fn the_details_panel_has_no_zone_level_markup() {
     use crate::street::vm::level::Level;
-    let page = include_str!("../../../../../web/street.html");
+    let page = include_str!("../../../../../../web/street.html");
     for gone in [r#"id="p-zone""#, "zone-entry", "zone-tools-slot", "st-row-zones"] {
         assert!(!page.contains(gone), "{gone} is still in the page");
     }
@@ -2114,7 +2114,7 @@ fn the_details_panel_has_no_zone_level_markup() {
 
 #[test]
 fn the_street_level_is_rows_with_the_tip_at_its_foot() {
-    let page = include_str!("../../../../../web/street.html");
+    let page = include_str!("../../../../../../web/street.html");
     let level = &page[page.find(r#"id="p-street""#).unwrap()..page.find(r#"id="p-piece""#).unwrap()];
     let at = |s: &str| level.find(s).unwrap_or_else(|| panic!("{s}: {level}"));
     assert!(at("street-head-slot") < at("speed-slot") && at("speed-slot") < at("standards-slot"), "{level}");
@@ -3109,7 +3109,7 @@ fn the_checks_tab_puts_the_checks_first_and_the_goal_and_its_measures_in_a_colum
 
 #[test]
 fn the_street_page_leaves_a_slot_for_its_notes_and_writes_none_of_the_tray_itself() {
-    let page = include_str!("../../../../../web/street.html");
+    let page = include_str!("../../../../../../web/street.html");
     assert!(page.contains(r#"<div id="notes-slot" style="display: contents"></div>"#));
     for gone in ["tray-handle", "notes-toggle", "notes-body", r#"id="t-space""#, r#"id="impact""#] {
         assert!(!page.contains(gone), "{gone} is drawn by the tray, not written in the page");

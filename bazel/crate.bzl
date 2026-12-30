@@ -1,7 +1,7 @@
 """How a crate of crates/ is built by Bazel."""
 
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_shared_library", "rust_test")
-load(":slices.bzl", "EDITOR_CRATES", "GROUPED_CRATES", "editor_faults", "target_faults")
+load(":slices.bzl", "EDITOR_CRATES", "GROUPED_CRATES", "crate_of_package", "editor_faults", "target_faults")
 
 # A third-party crate that the code names otherwise than its package does: its name in the hubs (package_alias in
 # third_party/crates.MODULE.bazel) is the name it is used under.
@@ -51,8 +51,8 @@ def _aliases(hub, crates):
     return {"@{}//:{}".format(hub, crate): crate for crate in crates if crate in _RENAMED}
 
 def _package_crate():
-    """The folder's name of the package's crate."""
-    return native.package_name().split("/")[-1]
+    """The name of the package's crate."""
+    return crate_of_package(native.package_name())
 
 def _check(faults):
     """Fails the package's loading on a break of the rules of slices.bzl."""
@@ -106,7 +106,7 @@ def cityloom_library(
         cdylib: Whether it is linked into a module of its own, as wasm-bindgen reads it, which no crate can depend on.
         version: The CARGO_PKG_VERSION its code is compiled with: the editor's alone has one, the product's.
     """
-    # What the editor's guards read of every crate of crates/ (cityloom_editor/src/guard_sources.rs): its
+    # What the editor's guards read of every crate of crates/ (editor/cityloom_editor/src/guard_sources.rs): its
     # BUILD.bazel, which makes it a crate, and whether it has words of its own.
     if name == "lib":
         native.filegroup(

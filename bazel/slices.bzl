@@ -92,11 +92,29 @@ EDITOR_CRATES = [
 
 # The editor's crates that are in a folder of crates/ of their own, by that folder; the others are directly in crates/.
 GROUPED_CRATES = {
+    "cityloom_editor": "editor",
+    "cityloom_sync": "sync",
+    "cityloom_sync_model": "sync",
+    "cityloom_street": "streets",
+    "cityloom_street_model": "streets",
+    "cityloom_timeline": "projects",
+    "cityloom_project": "projects",
+    "cityloom_reporting": "reporting",
+    "cityloom_reporting_model": "reporting",
     "cityloom_standards": "standards",
     "cityloom_standards_model": "standards",
     "cityloom_standard_qc_mtq": "standards",
     "cityloom_standard_qc_mtl": "standards",
 }
+
+# The crates whose folder is not named for them, by their package.
+RENAMED_FOLDERS = {
+    "crates/reporting/formats/pdf": "cityloom_report_pdf",
+}
+
+def crate_of_package(package):
+    """The name of the crate of crates/ in `package`: its folder's, but for those of RENAMED_FOLDERS."""
+    return RENAMED_FOLDERS.get(package, package.split("/")[-1])
 
 # The dependencies between the slices' crates, by slice names: the crate's, then each it may use, with why.
 DEPENDS = {
@@ -271,8 +289,7 @@ def _parsed(label, own):
     package, _, target = path[2:].partition(":")
     if not package.startswith("crates/"):
         return None
-    crate = package.split("/")[-1]
-    return (crate, target or crate)
+    return (crate_of_package(package), target or package.split("/")[-1])
 
 def _crates_of(labels, own):
     """The crates of crates/ that `labels` are in, each once, in their order."""

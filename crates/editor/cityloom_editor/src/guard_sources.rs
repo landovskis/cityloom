@@ -51,7 +51,7 @@ pub type Sources = BTreeMap<String, String>;
 
 /// `crates/`.
 pub fn crates_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 /// The folder of the crate `krate` under `dir`: `dir/krate`, or that of a group of crates (`crates/standards/`).

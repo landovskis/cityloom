@@ -24,7 +24,7 @@ from typing import Callable, List, Mapping, NamedTuple, Optional, Tuple
 
 from ci import glob
 
-_EDITOR = "crates/cityloom_editor"
+_EDITOR = "crates/editor/cityloom_editor"
 
 # Where a feature's own files are, each folder with the types of file it admits: those of source, messages, markup,
 # styles, images, fonts, test data and documentation git tracks there, and no type that only configures a tool. A path
@@ -33,7 +33,9 @@ _EDITOR = "crates/cityloom_editor"
 # own rule.
 ALLOWED = (
     ("crates/*/src/**", ("rs", "ftl", "md")),
+    ("crates/*/*/src/**", ("rs", "ftl", "md")),
     ("crates/*/tests/**", ("rs", "json", "osm")),
+    ("crates/*/*/tests/**", ("rs", "json", "osm")),
     ("web/**", ("html", "css", "js", "svg", "png", "ttf", "pbf", "txt")),
     ("tests/e2e/tests/**", ("ts",)),
     ("tests/e2e/fixtures/**", ("osm", "pbf")),
@@ -54,6 +56,7 @@ PROTECTED = (
     (".github/**", "the repository's automation and CI"),
     ("scripts/**", "the scripts that check and ship the product"),
     ("crates/*/src/**/*_guard.rs", "a guard"),
+    ("crates/*/*/src/**/*_guard.rs", "a guard"),
     (f"{_EDITOR}/src/guard_sources.rs", "a guard"),
     ("crates/cityloom_shared/src/shared/contrast.rs", "a guard"),
     ("**/BUILD.bazel", "what Bazel builds and tests"),
@@ -94,13 +97,13 @@ RISKY = (
     ("crates/cityloom_store/**", _STORED),
     ("**/store.rs", _STORED),
     ("**/store/**", _STORED),
-    ("crates/cityloom_project/src/project/migrate.rs", _STORED),
-    ("crates/cityloom_project/src/project/migrate/**", _STORED),
+    ("crates/projects/cityloom_project/src/project/migrate.rs", _STORED),
+    ("crates/projects/cityloom_project/src/project/migrate/**", _STORED),
     ("crates/cityloom_api/**", f"the server ({_ACCOUNTS})"),
     ("crates/cityloom_worker/**", f"the worker ({_ACCOUNTS})"),
     ("crates/cityloom_account/**", _ACCOUNTS),
     ("crates/cityloom_share/**", _ACCOUNTS),
-    ("crates/cityloom_sync/**", _ACCOUNTS),
+    ("crates/sync/cityloom_sync/**", _ACCOUNTS),
     # Tests that need more than one slice: what holds the sync, the accounts, sharing and the stored data to their
     # behaviour.
     (f"{_EDITOR}/src/across/city_store.rs", _STORED),
@@ -128,10 +131,11 @@ RISKY = (
     ("crates/cityloom_shell/src/shell/session.rs", _ACCOUNTS),
     ("crates/cityloom_shell/src/shell/session_view.rs", _ACCOUNTS),
     ("crates/cityloom_shell/src/shell/share_view.rs", _ACCOUNTS),
-    ("crates/cityloom_project/src/project/copies.rs", _ACCOUNTS),
-    ("crates/cityloom_project/src/project/context.rs", _ACCOUNTS),
+    ("crates/projects/cityloom_project/src/project/copies.rs", _ACCOUNTS),
+    ("crates/projects/cityloom_project/src/project/context.rs", _ACCOUNTS),
     ("crates/cityloom_presentation/src/presentation/offline.rs", _STORED),
     ("crates/*/src/*/records.rs", _ACCOUNTS),
+    ("crates/*/*/src/*/records.rs", _ACCOUNTS),
     # The street model builder and the crates it is built from: their code runs in the deploy job.
     ("crates/streets/cityloom_streetmodel_builder/**", _DEPLOYMENT),
     ("crates/streets/cityloom_streetsmodel/**", _DEPLOYMENT),

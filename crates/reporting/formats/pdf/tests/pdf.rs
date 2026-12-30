@@ -4,8 +4,8 @@ use cityloom_report::{Block, Captioned, Figure, Item, ReportData, Rgb};
 use cityloom_report_pdf::write_pdf;
 use lopdf::{Document, Object};
 
-const REGULAR: &[u8] = include_bytes!("../../../web/fonts/NotoSans-Regular.ttf");
-const BOLD: &[u8] = include_bytes!("../../../web/fonts/NotoSans-Bold.ttf");
+const REGULAR: &[u8] = include_bytes!("../../../../../web/fonts/NotoSans-Regular.ttf");
+const BOLD: &[u8] = include_bytes!("../../../../../web/fonts/NotoSans-Bold.ttf");
 
 fn heading(text: &str) -> Block {
     Block::Heading { level: 1, text: text.to_string() }

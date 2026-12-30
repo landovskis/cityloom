@@ -16,7 +16,7 @@ cityloom_library(
     hub = "crates",
     crates = _CRATES,
     deps = [
-        "//crates/cityloom_report:lib",
+        "//crates/reporting/cityloom_report:lib",
     ],
 )
 
@@ -27,7 +27,7 @@ cityloom_library(
     hub = "crates_web",
     crates = _CRATES,
     deps = [
-        "//crates/cityloom_report:web",
+        "//crates/reporting/cityloom_report:web",
     ],
 )
 

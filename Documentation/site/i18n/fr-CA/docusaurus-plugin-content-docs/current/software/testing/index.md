@@ -17,7 +17,7 @@ tests de chaque fonctionnalité entre les paliers, dans la [matrice de couvertur
 dans [Paliers de tests](levels.md) et dans [Attributs de qualité](quality-attributes.md), les chemins des fichiers de
 l’éditeur sont donnés par tranche. Un chemin qui commence par le dossier d’une tranche (`street/…`) est dans la caisse
 de cette tranche, `crates/cityloom_<tranche>/src/<tranche>/`; `shared/…` est dans `crates/cityloom_shared/src/shared/`;
-`lib.rs`, les gardes et `across/` sont dans `crates/cityloom_editor/src/`, sauf `shared/contrast.rs`, qui est dans
+`lib.rs`, les gardes et `across/` sont dans `crates/editor/cityloom_editor/src/`, sauf `shared/contrast.rs`, qui est dans
 `cityloom_shared_model`.
 
 ## Les paliers en un coup d’œil
@@ -64,7 +64,7 @@ tests de base de données l’exigent.
 | Vérification de la construction wasm32                    | Le code que seule la construction pour le navigateur compile compile toujours                                                                                                   | L’éditeur, le générateur de PDF du rapport et les modèles cyclable et de transport collectif                                                                                   | `just test-wasm`                                                                                          | La cible `wasm32-unknown-unknown`          |
 | Tests du serveur                                          | Les routes du serveur, sa base de données et son scellement                                                                                                                     | `crates/cityloom_{api,store,worker}/tests/`                                                                                                                                    | `just test-host`                                                                                          | `DATABASE_URL`                             |
 | `cityloom_streetmodel_builder` et `cityloom_streetsmodel` | L’importateur, les tuiles, l’archive et les commandes de la chaîne                                                                                                              | `crates/streets/cityloom_streetmodel_builder/tests/`, `crates/streets/cityloom_streetsmodel/src/`                                                                              | `bazel test //crates/streets/cityloom_streetmodel_builder/... //crates/streets/cityloom_streetsmodel/...` | Rien                                       |
-| Tests du rapport et du PDF                                | La revue de conception et le PDF écrit à partir d’elle                                                                                                                          | `crates/cityloom_report/src/lib.rs`, `crates/cityloom_report_pdf/tests/pdf.rs`                                                                                                 | `bazel test //crates/cityloom_report/... //crates/cityloom_report_pdf/...`                                | Rien                                       |
+| Tests du rapport et du PDF                                | La revue de conception et le PDF écrit à partir d’elle                                                                                                                          | `crates/reporting/cityloom_report/src/lib.rs`, `crates/reporting/formats/pdf/tests/pdf.rs`                                                                                     | `bazel test //crates/reporting/cityloom_report/... //crates/reporting/formats/pdf/...`                    | Rien                                       |
 | Tests dans le navigateur, niveau de l’interface           | Une page dans un vrai navigateur, le réseau simulé                                                                                                                              | `tests/e2e/tests/`, `tests/e2e/tiers.json` (`ui`)                                                                                                                              | `just e2e-ui`                                                                                             | Le wasm et le serveur construits, Chromium |
 | Tests dans le navigateur, niveau d’intégration            | Les pages contre le vrai serveur et une base de données                                                                                                                         | `tests/e2e/tests/`, `tests/e2e/tiers.json` (`integration`)                                                                                                                     | `just e2e-integration`                                                                                    | La même chose, et `DATABASE_URL`           |
 | Tests dans le navigateur, niveau de bout en bout          | Le chemin de l’archive empaquetée jusqu’à la page, et la livraison par le vrai serveur                                                                                          | `tests/e2e/tests/`, `tests/e2e/tiers.json` (`e2e`, `archive_also`)                                                                                                             | `just e2e-archive`                                                                                        | La même chose, et l’archive empaquetée     |
@@ -73,15 +73,15 @@ tests de base de données l’exigent.
 ## Tester la caisse d’une tranche
 
 Chaque tranche est une caisse, `cityloom_<tranche>`, dont les tests s’exécutent seuls :
-`bazel test //crates/cityloom_street/...`, ou un seul module de ses tests unitaires avec
-`bazel test //crates/cityloom_street:unit --test_arg=street::vm`. Avant un commit, exécutez toute la caisse avec
+`bazel test //crates/streets/cityloom_street/...`, ou un seul module de ses tests unitaires avec
+`bazel test //crates/streets/cityloom_street:unit --test_arg=street::vm`. Avant un commit, exécutez toute la caisse avec
 `just test-host cityloom_street`, qui a besoin de `DATABASE_URL`.
 
 Une caisse ne peut pas utiliser une tranche plus haute dans [l’ordre](../architecture/index.md#caisses), et un test
 unitaire ne peut pas utiliser une caisse qui dépend de la caisse testée : le test recompile les sources de celle-ci,
 et l’autre caisse en apporterait donc une seconde copie. Un test d’une tranche basse qui a besoin d’une tranche plus
-haute, ou de ce que `lib.rs` assemble, est donc dans `crates/cityloom_editor/src/across/`, et
-`bazel test //crates/cityloom_editor/...` l’exécute, avec les gardes. Il atteint les modules privés `vm` et `view` d’une
+haute, ou de ce que `lib.rs` assemble, est donc dans `crates/editor/cityloom_editor/src/across/`, et
+`bazel test //crates/editor/cityloom_editor/...` l’exécute, avec les gardes. Il atteint les modules privés `vm` et `view` d’une
 tranche par la bibliothèque `testing` de celle-ci, dont seuls les tests et les autres bibliothèques `testing` peuvent
 dépendre. La prévérification ne teste que les caisses qu’un changement touche
 ([Quand les tests s’exécutent](when-tests-run.md)) : un changement à une seule tranche n’exécute donc les tests de

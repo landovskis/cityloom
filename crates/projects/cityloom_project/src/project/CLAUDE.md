@@ -1,4 +1,4 @@
-# Project slice (`cityloom_project/src/project/`)
+# Project slice (`projects/cityloom_project/src/project/`)
 
 A crate of its own, `cityloom_project`, which `cityloom_editor` re-exports (`crate::project::…` there). `getting`, `store`, `text`, `view` and `vm` are private outside tests: what the root and the later slices use is `context`, `copies`, `in_shell`, `loading`, `migrate`, `model`, `records` and what `mod.rs` re-exports (`ProjectStore`, `mount_list`). Its `testing` feature, a dev-dependency only, opens the private modules. The tests that need a later slice or what the composition root puts together are the editor's, in `src/across/project_*.rs`; `lib.rs` below is the editor's too.
 

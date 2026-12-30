@@ -2369,8 +2369,8 @@ pub(crate) mod page {
         assert!(out.contains(r#"aria-label="Renommer Plateau""#));
     }
 
-    const INDEX_HTML: &str = include_str!("../../../../web/index.html");
-    const HOME_JS: &str = include_str!("../../../../web/home.js");
+    const INDEX_HTML: &str = include_str!("../../../../../web/index.html");
+    const HOME_JS: &str = include_str!("../../../../../web/home.js");
 
     #[test]
     fn the_home_page_s_first_stop_is_a_skip_link_to_the_list_and_the_list_is_all_it_holds() {

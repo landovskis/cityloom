@@ -9,7 +9,7 @@ slug: /architecture
 Cette page est la vue d’ensemble de l’assemblage du code de CityLoom. La section Architecture de la barre latérale
 contiendra d’autres pages à côté d’elle. Un chemin qui commence par le dossier d’une tranche (`street/…`) est dans la
 caisse de cette tranche, `crates/cityloom_<tranche>/src/<tranche>/`; `shared/…` est dans
-`crates/cityloom_shared/src/shared/`; `lib.rs`, les gardes et `across/` sont dans `crates/cityloom_editor/src/`, sauf
+`crates/cityloom_shared/src/shared/`; `lib.rs`, les gardes et `across/` sont dans `crates/editor/cityloom_editor/src/`, sauf
 `shared/contrast.rs`, qui est dans `cityloom_shared_model`. Quand une tranche a une caisse de modèle (voir
 [Caisses de modèle](#caisses-de-modèle)), ses dossiers `model/`, `draw/` et `i18n/` sont dans
 `crates/cityloom_<tranche>_model/src/<tranche>/`.
@@ -52,7 +52,7 @@ code va dans la tranche qui possède la fonctionnalité.
 Une tranche peut utiliser le `model` d’une autre tranche, les modules ouverts à toute tranche (`city::store`,
 `city::projection`, `city::edits`, `restriction::store` et
 `sync::hub`) et `shared`. Elle n’utilise jamais le modèle de vue, les vues ni les textes d’une autre tranche, ni ses
-autres modules, sauf là où [`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/cityloom_editor/src/dependency_guard.rs) le permet (voir [Les gardes](../testing/levels.md#les-gardes)).
+autres modules, sauf là où [`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/cityloom_editor/src/dependency_guard.rs) le permet (voir [Les gardes](../testing/levels.md#les-gardes)).
 `shared` n’utilise aucune tranche. `lib.rs` est la racine de composition : il peut utiliser toute tranche, et une page
 faite de plusieurs tranches y est assemblée (voir [Pages et points d’entrée](#pages-et-points-dentrée)).
 
@@ -98,7 +98,7 @@ Trois choses tiennent les frontières :
 - [`bazel/slices.bzl`](https://github.com/alandovskis/cityloom/blob/main/bazel/slices.bzl) refuse une dépendance
   entre les caisses de deux tranches que sa table `DEPENDS` n’énumère pas, chacune avec sa raison, ou qui va à
   l’encontre de l’ordre. Le paquet d’une telle caisse ne se charge pas.
-- [`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/cityloom_editor/src/dependency_guard.rs)
+- [`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/cityloom_editor/src/dependency_guard.rs)
   tient ce qu’une tranche peut utiliser d’une tranche dont elle dépend, ainsi que les couches dans une tranche.
 
 Un test d’une caisse plus haute peut avoir besoin de ce qu’une tranche garde privé. Chaque tranche a donc une
@@ -203,7 +203,7 @@ un lecteur d’écran (`text.rs`), les machines à états du clavier (`keys.rs`)
 est construit pour la carte. `view/` contient les vues Leptos, le dessin SVG et les tests des composants
 (`view/tests.rs`).
 
-[`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/cityloom_editor/src/dependency_guard.rs) tient aussi les couches. Dans `street/`, `junction/` et `map/`, le modèle n’utilise ni le
+[`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/editor/cityloom_editor/src/dependency_guard.rs) tient aussi les couches. Dans `street/`, `junction/` et `map/`, le modèle n’utilise ni le
 modèle de vue ni les vues de sa tranche, le modèle de vue n’utilise pas les vues, et aucun des deux ne prend la tranche
 entière. Dans toute tranche, le modèle (`model.rs`, `model/`) ne nomme ni Leptos ni les crates du navigateur
 (`web_sys`, `js_sys`, `gloo`, `wasm_bindgen` et leurs familles). Le modèle de vue (`vm.rs`, `vm/`) ne nomme ni les

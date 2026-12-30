@@ -20,7 +20,7 @@ cityloom_library(
         "//crates/cityloom_restriction:lib",
         "//crates/cityloom_shared:lib",
         "//crates/standards/cityloom_standards:lib",
-        "//crates/cityloom_sync:lib",
+        "//crates/sync/cityloom_sync:lib",
     ],
 )
 
@@ -34,7 +34,7 @@ cityloom_library(
         "//crates/cityloom_restriction:web",
         "//crates/cityloom_shared:web",
         "//crates/standards/cityloom_standards:web",
-        "//crates/cityloom_sync:web",
+        "//crates/sync/cityloom_sync:web",
     ],
 )
 
@@ -50,7 +50,7 @@ cityloom_library(
         "//crates/cityloom_restriction:testing",
         "//crates/cityloom_shared:testing",
         "//crates/standards/cityloom_standards:testing",
-        "//crates/cityloom_sync:testing",
+        "//crates/sync/cityloom_sync:testing",
     ],
 )
 
@@ -58,7 +58,7 @@ cityloom_library(
 filegroup(
     name = "sources",
     srcs = glob(["src/**"]),
-    visibility = ["//crates/cityloom_editor:__pkg__"],
+    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
 )
 
 cityloom_unit_test(
@@ -73,6 +73,6 @@ cityloom_unit_test(
         "//crates/cityloom_restriction:lib": "//crates/cityloom_restriction:testing",
         "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",
         "//crates/standards/cityloom_standards:lib": "//crates/standards/cityloom_standards:testing",
-        "//crates/cityloom_sync:lib": "//crates/cityloom_sync:testing",
+        "//crates/sync/cityloom_sync:lib": "//crates/sync/cityloom_sync:testing",
     },
 )

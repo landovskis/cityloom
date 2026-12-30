@@ -18,11 +18,11 @@ cityloom_library(
     deps = [
         "//crates/cityloom_archive:lib",
         "//crates/cityloom_city:lib",
-        "//crates/cityloom_project:lib",
+        "//crates/projects/cityloom_project:lib",
         "//crates/cityloom_restriction:lib",
         "//crates/cityloom_shared:lib",
         "//crates/standards/cityloom_standards:lib",
-        "//crates/cityloom_sync:lib",
+        "//crates/sync/cityloom_sync:lib",
     ],
 )
 
@@ -34,11 +34,11 @@ cityloom_library(
     deps = [
         "//crates/cityloom_archive:web",
         "//crates/cityloom_city:web",
-        "//crates/cityloom_project:web",
+        "//crates/projects/cityloom_project:web",
         "//crates/cityloom_restriction:web",
         "//crates/cityloom_shared:web",
         "//crates/standards/cityloom_standards:web",
-        "//crates/cityloom_sync:web",
+        "//crates/sync/cityloom_sync:web",
     ],
 )
 
@@ -52,11 +52,11 @@ cityloom_library(
     deps = [
         "//crates/cityloom_archive:testing",
         "//crates/cityloom_city:testing",
-        "//crates/cityloom_project:testing",
+        "//crates/projects/cityloom_project:testing",
         "//crates/cityloom_restriction:testing",
         "//crates/cityloom_shared:testing",
         "//crates/standards/cityloom_standards:testing",
-        "//crates/cityloom_sync:testing",
+        "//crates/sync/cityloom_sync:testing",
     ],
 )
 
@@ -64,7 +64,7 @@ cityloom_library(
 filegroup(
     name = "sources",
     srcs = glob(["src/**"]),
-    visibility = ["//crates/cityloom_editor:__pkg__"],
+    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
 )
 
 cityloom_unit_test(
@@ -81,10 +81,10 @@ cityloom_unit_test(
     replaced = {
         "//crates/cityloom_archive:lib": "//crates/cityloom_archive:testing",
         "//crates/cityloom_city:lib": "//crates/cityloom_city:testing",
-        "//crates/cityloom_project:lib": "//crates/cityloom_project:testing",
+        "//crates/projects/cityloom_project:lib": "//crates/projects/cityloom_project:testing",
         "//crates/cityloom_restriction:lib": "//crates/cityloom_restriction:testing",
         "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",
         "//crates/standards/cityloom_standards:lib": "//crates/standards/cityloom_standards:testing",
-        "//crates/cityloom_sync:lib": "//crates/cityloom_sync:testing",
+        "//crates/sync/cityloom_sync:lib": "//crates/sync/cityloom_sync:testing",
     },
 )
