@@ -9,9 +9,9 @@ use crate::map::model::tools::Tools;
 use crate::shared::goals::Goal;
 use crate::shared::i18n::{Args, Locale};
 use crate::shell::RailItem;
-use cityloom_registry::MAPS;
+use cityloom_registry::{MAPS, PAGES};
 
-use crate::{PAGES, StandInMap, map_page, plugins};
+use crate::{StandInMap, map_page, plugins};
 
 const MAP: &str = include_str!("../../../../../web/map.html");
 const TRANSIT: &str = include_str!("../../../../../web/transit.html");
@@ -105,51 +105,10 @@ fn every_plugin_s_page_opens_inside_a_project() {
     }
 }
 
-/// The types that `texts` implement `name` for, but for the tests' stand-ins.
-fn implementers<'a>(name: &str, texts: impl IntoIterator<Item = &'a str>) -> Vec<String> {
-    texts
-        .into_iter()
-        .flat_map(str::lines)
-        .filter_map(|line| line.strip_prefix("impl ")?.split_once(" for "))
-        .filter(|(held, _)| held.rsplit("::").next() == Some(name))
-        .filter_map(|(_, rest)| rest.split_whitespace().next())
-        .filter(|held| !held.starts_with("StandIn"))
-        .map(str::to_string)
-        .collect()
-}
-
-/// `implementers` in the sources of the editor crates that the test is given (BUILD.bazel's `data`).
-fn implementations(name: &str) -> Vec<String> {
-    let mut texts = Vec::new();
-    rust_files(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."), &mut texts);
-    implementers(name, texts.iter().map(String::as_str))
-}
-
-/// Adds the text of every `.rs` file under `dir`.
-fn rust_files(dir: &std::path::Path, out: &mut Vec<String>) {
-    for entry in std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
-        let path = entry.unwrap().path();
-        // Through links: Bazel's runfiles are links to the files.
-        if path.is_dir() {
-            rust_files(&path, out);
-        } else if path.extension().is_some_and(|extension| extension == "rs") {
-            out.push(std::fs::read_to_string(path).unwrap());
-        }
-    }
-}
-
-#[test]
-fn an_implementation_is_found_however_the_trait_is_named() {
-    let text =
-        "impl PagePlugin for APlugin {\nimpl cityloom_page_plugin::PagePlugin for BPlugin {\nimpl MapPlugin for CPlugin {\nimpl PagePlugin for StandInMap {\n";
-    assert_eq!(implementers("PagePlugin", [text]), ["APlugin", "BPlugin"]);
-}
-
 #[test]
 fn every_page_plugin_is_listed_with_its_file() {
     let held: Vec<_> = PAGES.iter().map(|p| (p.id(), p.file())).collect();
     assert_eq!(held, [("street", "street.html"), ("junction", "intersection.html"), ("presentation_screen", "present.html"),]);
-    assert_eq!(implementations("PagePlugin").len(), PAGES.len());
     let ids: Vec<_> = plugins().iter().map(|p| p.id()).collect();
     assert!(PAGES.iter().all(|p| ids.contains(&p.id())));
 }
@@ -162,7 +121,6 @@ fn every_map_plugin_is_listed_with_its_tools() {
     let transit = MapTools { goals: &["buses"], checks: &["transit", "routes", "route-stops"], title: "transit-page-title", verdicts: false };
     let cycling = MapTools { goals: &[], checks: &["cycling"], title: "cycling-page-title", verdicts: false };
     assert_eq!(held, [("street", "map.html", street), ("transit", "transit.html", transit), ("cycling", "cycling.html", cycling)]);
-    assert_eq!(implementations("MapPlugin").len(), MAPS.len());
     let ids: Vec<_> = plugins().iter().map(|p| p.id()).collect();
     assert!(MAPS.iter().all(|p| ids.contains(&p.id())));
 }

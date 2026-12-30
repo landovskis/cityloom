@@ -168,7 +168,7 @@ pub(crate) mod tests {
     }
 
     /// `bazel/slices.bzl`, the rules of which crate may depend on which.
-    fn slices_bzl() -> String {
+    pub(crate) fn slices_bzl() -> String {
         let path = crates_dir().join("../bazel/slices.bzl");
         std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
     }

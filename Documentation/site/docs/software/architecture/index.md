@@ -137,7 +137,8 @@ holds it to the report the map gives.
 
 A plugin is a feature the core is not to know by name. Each implements the `Plugin` trait (from `cityloom_plugin`: its
 id, kind and words). The build lists them: `bazel/registry.bzl` writes the crate `cityloom_registry` from `PLUGINS` and
-`PLUGIN_PLACES` of `bazel/slices.bzl`, so a new plugin needs no list in `cityloom_editor`, and the editor stays one
+`PLUGIN_PLACES` of `bazel/slices.bzl`, so a new plugin needs no list in `cityloom_editor` (one with a page or a map page is listed for it in `PLUGIN_PLACES`, or a guard
+fails), and the editor stays one
 WebAssembly module. The editor reads them through a `PluginRegistry`, which holds them in order and refuses a second plugin of
 an id.
 

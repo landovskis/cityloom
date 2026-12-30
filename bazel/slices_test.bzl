@@ -61,7 +61,10 @@ def _twice_impl(ctx):
     for name, places in PLUGIN_PLACES.items():
         asserts.true(env, name in PLUGINS, "PLUGIN_PLACES: {} is no plugin".format(name))
         for place in places:
-            asserts.true(env, place in ["map", "standard"], "PLUGIN_PLACES: {}: no place {}".format(name, place))
+            asserts.true(env, place in ["map", "page", "standard"], "PLUGIN_PLACES: {}: no place {}".format(name, place))
+    for name, kind in PLUGINS.items():
+        if kind == "standard":
+            asserts.true(env, "standard" in PLUGIN_PLACES.get(name, []), "PLUGIN_PLACES: the standard {} is left out".format(name))
     return unittest.end(env)
 
 _twice_test = unittest.make(_twice_impl)

@@ -26,6 +26,7 @@ def _list(name, item_type, names, const):
 
 def _text():
     maps = [n for n in PLUGINS if "map" in PLUGIN_PLACES.get(n, [])]
+    pages = [n for n in PLUGINS if "page" in PLUGIN_PLACES.get(n, [])]
     standards = [n for n in PLUGINS if "standard" in PLUGIN_PLACES.get(n, [])]
     return "\n".join([
         "//! The editor's plugins and what each provides. Written by bazel/registry.bzl from bazel/slices.bzl.\n",
@@ -33,6 +34,7 @@ def _text():
         "/// Each plugin's id and the kind `PLUGINS` of slices.bzl gives it.\npub const KINDS: &[(&str, &str)] = &[\n{}];\n".format(
             "".join(["    (\"{}\", \"{}\"),\n".format(name, kind) for name, kind in PLUGINS.items()]),
         ),
+        _list("PAGES", "dyn cityloom_page_plugin::PagePlugin", pages, "PLUGIN"),
         _list("MAPS", "dyn cityloom_map_plugin::MapPlugin", maps, "PLUGIN"),
         _list("STANDARDS", "cityloom_standards::standards::shipped::Shipped", standards, "STANDARD"),
     ])
@@ -40,7 +42,7 @@ def _text():
 def cityloom_registry():
     """The `lib`, `web` and `testing` libraries of `cityloom_registry`, over every plugin's."""
     _source(name = "source", text = _text())
-    contracts = ["//crates/cityloom_plugin:lib", "//crates/editor/plugins/map:lib"]
+    contracts = ["//crates/cityloom_plugin:lib", "//crates/editor/plugins/map:lib", "//crates/editor/plugins/page:lib"]
     cityloom_library(
         crate_name = "cityloom_registry",
         srcs = [":source"],

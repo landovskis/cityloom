@@ -1146,10 +1146,6 @@ impl presentation_screen::present::PlanMap for Plan {
     }
 }
 
-/// The page plugins among the registry's. Only the tests read it: no shipped code asks for a plugin's file.
-#[cfg(test)]
-pub(crate) const PAGES: &[&dyn cityloom_page_plugin::PagePlugin] = &[&street::PLUGIN, &junction::PLUGIN, &presentation_screen::PLUGIN];
-
 /// The registry of the plugins the editor is built with: those of `PLUGINS` in `bazel/slices.bzl`.
 fn plugins() -> PluginRegistry<'static> {
     PluginRegistry::new(cityloom_registry::PLUGINS)

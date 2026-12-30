@@ -239,12 +239,15 @@ PLUGINS = {
     "standard_qc_mtl": "standard",
 }
 
-# What each plugin provides beyond its words: "map", a map page of its own tools (`PLUGIN` is a `MapPlugin`), or
-# "standard", a design standard's figures (`STANDARD`). registry.bzl writes a list of each.
+# What each plugin provides beyond its words: "page", a page of its own (`PLUGIN` is a `PagePlugin`), "map", a map page
+# of its own tools (a `MapPlugin`), or "standard", a design standard's figures (`STANDARD`). registry.bzl writes a list
+# of each; editor/guards/src/plugin_guard.rs fails on a page or map plugin that is left out.
 PLUGIN_PLACES = {
-    "street": ["map"],
+    "street": ["map", "page"],
+    "junction": ["page"],
     "transit": ["map"],
     "cycling": ["map"],
+    "presentation_screen": ["page"],
     "standard_qc_mtq": ["standard"],
     "standard_qc_mtl": ["standard"],
 }
