@@ -1,0 +1,17 @@
+Commit 729c8d797b4239495bc719c00169ebad20072477
+python3 -m unittest discover -s scripts/ci -p test_*.py -v
+test_a_model_crate_brings_the_slice_split_from_it (test_ci_changes.ChangedCrates) ... ok
+Ran 47 tests in 0.844s
+OK
+Bazel slice rules in just test-host:
+//bazel:all_test_0                                              (cached) PASSED in 1.0s
+//bazel:all_test_1                                              (cached) PASSED in 0.7s
+//bazel:all_test_10                                             (cached) PASSED in 0.5s
+//bazel:all_test_2                                              (cached) PASSED in 0.6s
+//bazel:all_test_3                                              (cached) PASSED in 0.6s
+//bazel:all_test_4                                              (cached) PASSED in 0.9s
+//bazel:all_test_5                                              (cached) PASSED in 0.9s
+//bazel:all_test_6                                              (cached) PASSED in 0.8s
+//bazel:all_test_7                                              (cached) PASSED in 0.6s
+//bazel:all_test_8                                              (cached) PASSED in 0.8s
+//bazel:all_test_9                                              (cached) PASSED in 0.4s

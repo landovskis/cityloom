@@ -1,0 +1,12 @@
+Commit 729c8d797b4239495bc719c00169ebad20072477
+just test-host --jobs=6 --test_output=errors
+//crates/util/cityloom_util_browser:unit                        (cached) PASSED in 0.3s
+//crates/util/cityloom_util_design:unit                         (cached) PASSED in 7.1s
+//crates/util/cityloom_util_design_model:unit                   (cached) PASSED in 3.1s
+//crates/util/cityloom_util_draw_model:unit                     (cached) PASSED in 0.3s
+//crates/util/cityloom_util_place_model:unit                    (cached) PASSED in 0.4s
+//crates/util/cityloom_util_ports_model:unit                    (cached) PASSED in 0.3s
+//crates/util/cityloom_util_text_model:unit                     (cached) PASSED in 0.6s
+//crates/util/cityloom_util_view:unit                           (cached) PASSED in 0.3s
+//crates/editor/cityloom_editor:unit                                     PASSED in 18.2s
+Executed 1 out of 103 tests: 103 tests pass.

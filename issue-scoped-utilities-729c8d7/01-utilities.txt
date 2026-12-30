@@ -1,0 +1,14 @@
+Commit 729c8d797b4239495bc719c00169ebad20072477
+Checked the tracked Rust sources and BUILD.bazel files.
+Utility packages:
+crates/util/cityloom_util_browser/BUILD.bazel
+crates/util/cityloom_util_design/BUILD.bazel
+crates/util/cityloom_util_design_model/BUILD.bazel
+crates/util/cityloom_util_draw_model/BUILD.bazel
+crates/util/cityloom_util_place_model/BUILD.bazel
+crates/util/cityloom_util_ports_model/BUILD.bazel
+crates/util/cityloom_util_text_model/BUILD.bazel
+crates/util/cityloom_util_view/BUILD.bazel
+Old shared packages: 0
+References to cityloom_shared, crate::shared:: or pub use cityloom_util_ in Rust code: 0
+The layer guard uses synthetic Rust snippets and is excluded from the import scan.
