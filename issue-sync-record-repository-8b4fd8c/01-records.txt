@@ -1,0 +1,37 @@
+CityLoom 8b4fd8ca1aed36a86b18e3c223d740d325d02ebd
+Local edits and project scope
+Selected Rust test output from just test
+
+//crates/city/cityloom_city_model:unit
+test city::store::tests::writing_what_is_stored_already_is_not_an_edit_so_a_selection_does_not_mark_again ... ok
+test city::store::tests::a_junction_written_marks_it_and_the_record_it_took_over_under_another_key_is_marked_deleted ... ok
+test city::store::tests::choosing_an_area_marks_the_one_record_of_the_area ... ok
+test city::store::tests::discarding_removes_every_stale_record_marks_each_deleted_and_keeps_the_stamped_ones ... ok
+
+//crates/cityloom_restriction_model:unit
+test restriction::store::tests::adding_changing_removing_and_restoring_a_rule_each_mark_it ... ok
+test restriction::store::tests::the_raw_operations_keep_a_newer_builds_fields_and_do_not_mark ... ok
+
+//crates/projects/cityloom_project:unit
+test project::tests::creating_marks_the_project_record_pending ... ok
+test project::tests::delete_removes_the_record_and_its_scoped_keys_and_no_other_projects ... ok
+
+//crates/projects/cityloom_timeline:unit
+test timeline::store::tests::a_deleted_milestone_is_gone_marked_removed_and_its_id_is_not_issued_again ... ok
+
+//crates/standards/cityloom_standards_model:unit
+test standards::per_project::tests::keep_marks_the_record_once ... ok
+
+//crates/cityloom_presentation:unit
+test presentation::tests::a_presentation_and_its_photo_references_are_queued_together ... ok
+test presentation::tests::a_language_chosen_before_any_content_is_kept_here_and_marks_nothing ... ok
+
+//crates/editor/cityloom_editor:unit
+test across::sync_local::each_kind_is_listed_read_written_and_removed_without_marking ... ok
+test across::sync_local::rules_and_the_area_go_by_project_too ... ok
+test across::sync_vm::while_offline_changes_stay_marked_and_go_when_the_network_returns ... ok
+test across::sync_vm::a_presentation_reaches_the_other_device_and_clearing_it_removes_it_there ... ok
+
+//crates/util/storage:unit
+test sync::tests::a_mixed_edit_queues_the_valid_changes_together_and_reports_only_the_refused_key ... ok
+test sync::tests::a_mark_whose_wire_key_would_name_another_project_is_not_kept ... ok
