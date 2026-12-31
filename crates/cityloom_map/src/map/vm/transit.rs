@@ -6,8 +6,8 @@ use std::rc::Rc;
 use leptos::prelude::*;
 use serde_json::{Value, json};
 
-use crate::map::model::network::{Place, PlaceKind};
 use crate::map::vm::{Hot, MapVm, NetworkPlace, parse_hot, style};
+use cityloom_map_plugin::network::{Place, PlaceKind};
 use cityloom_transitmodel::map::{Band, Line, MapRoute, MapStreet, buses, line};
 use cityloom_util_ports_model::keys::MAP_TRANSIT_KEY;
 use cityloom_util_ports_model::ports::Storage;

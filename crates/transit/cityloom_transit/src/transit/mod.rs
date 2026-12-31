@@ -12,7 +12,6 @@ mod tests;
 pub use on_place::PlaceOnCity;
 pub use vm::TransitVm;
 
-use cityloom_map_plugin::{MapPlugin, MapTools};
 use cityloom_plugin::{Category, Plugin, PluginKind, Words};
 
 /// What the slice says, in both languages.
@@ -35,15 +34,5 @@ impl Plugin for TransitPlugin {
 
     fn words(&self) -> Words {
         RESOURCES
-    }
-}
-
-impl MapPlugin for TransitPlugin {
-    fn map_file(&self) -> &'static str {
-        "transit.html"
-    }
-
-    fn tools(&self) -> MapTools {
-        MapTools { goals: &["buses"], checks: &["transit", "routes", "route-stops"], title: "transit-page-title", verdicts: false }
     }
 }

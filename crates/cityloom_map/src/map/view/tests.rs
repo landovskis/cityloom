@@ -1251,7 +1251,7 @@ mod goals {
 
     #[test]
     fn every_network_check_a_goal_names_is_one_of_the_maps_and_every_change_is_one_the_panel_offers() {
-        let rules: Vec<_> = crate::map::model::network::Check::ALL.iter().map(|c| c.id()).collect();
+        let rules: Vec<_> = cityloom_map_plugin::network::Check::ALL.iter().map(|c| c.id()).collect();
         for g in Goal::ALL {
             for r in g.networks() {
                 assert!(rules.contains(r), "{r} of {} is not a network check", g.id());

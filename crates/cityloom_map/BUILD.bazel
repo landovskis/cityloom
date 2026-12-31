@@ -34,6 +34,7 @@ cityloom_library(
         "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/transit/cityloom_transitmodel:lib",
         "//crates/cityloom_ui:lib",
+        "//crates/editor/plugins/map:lib",
         "//crates/cityloom_map_model:lib",
     ],
 )
@@ -65,6 +66,7 @@ cityloom_library_variant(
         "//crates/streets/cityloom_streetsmodel:lib",
         "//crates/transit/cityloom_transitmodel:lib",
         "//crates/cityloom_ui:lib",
+        "//crates/editor/plugins/map:testing",
         "//crates/cityloom_map_model:testing",
     ],
 )
@@ -88,6 +90,7 @@ cityloom_unit_test(
     ],
     lib = ":lib",
     replaced = {
+        "//crates/editor/plugins/map:lib": "//crates/editor/plugins/map:testing",
         "//crates/city/cityloom_city:lib": "//crates/city/cityloom_city:testing",
         "//crates/cityloom_junction:lib": "//crates/cityloom_junction:testing",
         "//crates/cityloom_place:lib": "//crates/cityloom_place:testing",

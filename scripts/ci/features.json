@@ -412,6 +412,10 @@
       "owner": "crates/cityloom_map/src/map",
       "code": [
         "crates/cityloom_map_model/src/map/model/network.rs",
+        "crates/editor/plugins/map/src/*.rs",
+        "crates/streets/cityloom_street_map/src/*.rs",
+        "crates/transit/cityloom_transit_map/src/*.rs",
+        "crates/cycling/cityloom_cycling_map/src/*.rs",
         "crates/transit/cityloom_transitmodel/src/routes.rs",
         "crates/cityloom_map_model/src/map/model/tools.rs",
         "crates/cityloom_map_model/src/map/model/corridor.rs",
@@ -830,8 +834,9 @@
       "en": "The transit page shows the city map with the buses goal and the transit check",
       "fr-CA": "La page du transport collectif présente la carte de la ville avec l’objectif des autobus et la vérification du transport collectif",
       "pages": ["transit.html"],
-      "owner": "crates/transit/cityloom_transit/src/transit",
+      "owner": "crates/transit/cityloom_transit_map",
       "code": [
+        "crates/transit/cityloom_transit_map/src/transit_map.rs",
         "crates/transit/cityloom_transit/src/transit/mod.rs",
         "crates/editor/cityloom_editor/src/across/category_pages.rs",
         "web/transit.html"
@@ -843,8 +848,9 @@
       "en": "The cycling page shows the city map with the cycling check",
       "fr-CA": "La page du vélo présente la carte de la ville avec la vérification cyclable",
       "pages": ["cycling.html"],
-      "owner": "crates/cycling/cityloom_cycling/src/cycling",
+      "owner": "crates/cycling/cityloom_cycling_map",
       "code": [
+        "crates/cycling/cityloom_cycling_map/src/cycling_map.rs",
         "crates/cycling/cityloom_cycling/src/cycling/mod.rs",
         "crates/editor/cityloom_editor/src/across/category_pages.rs",
         "web/cycling.html"

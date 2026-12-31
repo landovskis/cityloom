@@ -149,10 +149,11 @@ module WebAssembly. L’éditeur les lit au moyen d’un
 
 Chaque type de module d’extension a son contrat dans sa propre bibliothèque, dans `crates/editor/plugins/`. Un module
 d’extension de page (`PagePlugin`, de `cityloom_page_plugin`) a une page : un fichier de `web/`. Un module d’extension de
-carte (`MapPlugin`, de `cityloom_map_plugin`) a une page de carte, et il nomme les objectifs et les vérifications du
-réseau qu’il prend, le message du titre de sa fenêtre et la présence de la section « Est-ce que ça fonctionne? ». Les
-deux sont indépendants : le module de la rue est les deux, avec sa page `street.html` et sa carte `map.html`.
-Le registre énumère les modules de carte, que les pages de carte lisent;
+carte (`MapPlugin`, de `cityloom_map_plugin`) déclare une page, ses objectifs, ses vérifications, son titre et la présence
+de la section « Est-ce que ça fonctionne? ». Il exécute ses vérifications sur l’index commun du réseau. Le registre associe
+chaque module de déplacement à son module de carte. La page des rues (`map.html`) utilise `cityloom_street_map`, celle du
+transport collectif `cityloom_transit_map` et celle du vélo `cityloom_cycling_map`. La carte et le rapport du serveur exécutent
+les trois séries de vérifications dans le même ordre. Chaque page affiche les vérifications de son module.
 `cityloom_editor` énumère les modules de page, que seuls les tests lisent.
 
 Il y a quatre sortes de modules :

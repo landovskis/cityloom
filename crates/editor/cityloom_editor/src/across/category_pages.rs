@@ -1,13 +1,13 @@
 //! The map pages: Streets, Transit and Cycling. What each shows and where the rail leads (`map_page`), and that their
 //! files in web/ do not drift apart.
 
-use cityloom_map_plugin::{MapPlugin, MapTools};
+use cityloom_map_plugin::MapTools;
 use cityloom_plugin::{Category, PluginKind};
 
-use crate::map::model::network::Check;
 use crate::map::model::tools::Tools;
 use crate::shell::RailItem;
-use cityloom_registry::MAPS;
+use cityloom_map_plugin::network::Check;
+use cityloom_registry::{MAPS, RegisteredMap};
 use cityloom_util_design_model::goal_terms::Goal;
 use cityloom_util_text_model::i18n::{Args, Locale};
 
@@ -54,7 +54,9 @@ fn the_rail_leads_to_each_category_s_page_on_every_map_page() {
 fn another_plugin_s_page_takes_its_category_s_place_on_the_rail_and_leaves_the_streets_map_as_it_is() {
     let tools = MapTools { goals: &[], checks: &["walking"], title: "stand-in-title", verdicts: false };
     let stand_in = StandInMap { id: "stand-in", kind: PluginKind::Travel(Category::Cycling), file: "stand-in.html", tools };
-    let with_stand_in: Vec<&dyn MapPlugin> = MAPS.iter().map(|&map| if map.id() == "cycling" { &stand_in } else { map }).collect();
+    let mut with_stand_in = MAPS.to_vec();
+    let cycling = with_stand_in.iter_mut().find(|entry| entry.owner.id() == "cycling").unwrap();
+    *cycling = RegisteredMap { owner: &stand_in, map: &stand_in };
     let (_, streets, rail) = map_page("/map.html", &with_stand_in);
     assert_eq!(streets, map_page("/map.html", MAPS).1);
     assert_eq!(files(&rail)[2], (Category::Cycling, "stand-in.html"));
@@ -75,10 +77,10 @@ fn a_path_that_is_no_plugin_s_map_shows_the_streets_map() {
 #[test]
 fn every_goal_and_check_of_the_map_is_listed_by_a_map_plugin() {
     for goal in Goal::ALL {
-        assert!(MAPS.iter().any(|p| p.tools().goals.contains(&goal.id())), "goal {}", goal.id());
+        assert!(MAPS.iter().any(|p| p.map.tools().goals.contains(&goal.id())), "goal {}", goal.id());
     }
     for check in Check::ALL {
-        assert!(MAPS.iter().any(|p| p.tools().checks.contains(&check.id())), "check {}", check.id());
+        assert_eq!(MAPS.iter().filter(|p| p.map.tools().checks.contains(&check.id())).count(), 1, "check {}", check.id());
     }
 }
 
@@ -86,12 +88,12 @@ fn every_goal_and_check_of_the_map_is_listed_by_a_map_plugin() {
 #[test]
 fn every_goal_and_check_a_plugin_s_page_takes_is_one_the_map_has() {
     for plugin in MAPS {
-        let map = plugin.tools();
+        let map = plugin.map.tools();
         for goal in map.goals {
-            assert!(Goal::from_id(goal).is_some(), "{}: no goal {goal}", plugin.id());
+            assert!(Goal::from_id(goal).is_some(), "{}: no goal {goal}", plugin.owner.id());
         }
         for check in map.checks {
-            assert!(Check::ALL.iter().any(|c| c.id() == *check), "{}: no check {check}", plugin.id());
+            assert!(Check::ALL.iter().any(|c| c.id() == *check), "{}: no check {check}", plugin.owner.id());
         }
     }
 }
@@ -100,7 +102,7 @@ fn every_goal_and_check_a_plugin_s_page_takes_is_one_the_map_has() {
 #[test]
 fn every_plugin_s_page_opens_inside_a_project() {
     let pages = PAGES.iter().map(|p| (p.id(), p.file()));
-    for (id, file) in pages.chain(MAPS.iter().map(|p| (p.id(), p.map_file()))) {
+    for (id, file) in pages.chain(MAPS.iter().map(|p| (p.owner.id(), p.map.map_file()))) {
         assert!(cityloom_util_ports_model::project_id::PROJECT_PAGES.contains(&file), "{id}: {file}");
     }
 }
@@ -141,7 +143,7 @@ fn every_page_plugin_is_listed_with_its_file() {
 
 #[test]
 fn every_map_plugin_is_listed_with_its_tools() {
-    let held: Vec<_> = MAPS.iter().map(|p| (p.id(), p.map_file(), p.tools())).collect();
+    let held: Vec<_> = MAPS.iter().map(|p| (p.owner.id(), p.map.map_file(), p.map.tools())).collect();
     let street =
         MapTools { goals: &["through-traffic", "school-route"], checks: &["access", "crossings", "lanes", "walking"], title: "map-page-title", verdicts: true };
     let transit = MapTools { goals: &["buses"], checks: &["transit", "routes", "route-stops"], title: "transit-page-title", verdicts: false };
@@ -149,7 +151,7 @@ fn every_map_plugin_is_listed_with_its_tools() {
     assert_eq!(held, [("street", "map.html", street), ("transit", "transit.html", transit), ("cycling", "cycling.html", cycling)]);
     assert_eq!(implementations("MapPlugin").len(), MAPS.len());
     let ids: Vec<_> = plugins().iter().map(|p| p.id()).collect();
-    assert!(MAPS.iter().all(|p| ids.contains(&p.id())));
+    assert!(MAPS.iter().all(|p| ids.contains(&p.owner.id())));
 }
 
 /// `page` without the section headed `heading`, its lines and all.
@@ -171,13 +173,14 @@ fn retitled(page: &str, key: &str, title: &str) -> String {
 #[test]
 fn the_category_pages_are_the_map_page_less_the_sections_they_lack() {
     let english = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
-    let renamed = |page: &str, plugin: &dyn MapPlugin| {
-        let key = plugin.tools().title;
+    let renamed = |page: &str, id: &str| {
+        let plugin = MAPS.iter().find(|entry| entry.owner.id() == id).unwrap();
+        let key = plugin.map.tools().title;
         retitled(page, key, &english.tr_now(key, &Args::new()))
     };
-    let transit = renamed(&without_section(MAP, "h-checks"), &crate::transit::PLUGIN);
+    let transit = renamed(&without_section(MAP, "h-checks"), "transit");
     assert_eq!(TRANSIT, transit);
-    let cycling = renamed(&without_section(&without_section(MAP, "h-checks"), "h-goal"), &crate::cycling::PLUGIN);
+    let cycling = renamed(&without_section(&without_section(MAP, "h-checks"), "h-goal"), "cycling");
     assert_eq!(CYCLING, cycling);
 }
 
@@ -214,7 +217,7 @@ fn an_output_plugin_with_a_map_page_is_not_on_the_rail_and_takes_no_tools() {
     let tools = MapTools { goals: &["buses"], checks: &["walking"], title: "stand-in-title", verdicts: false };
     let stand_in = StandInMap { id: "stand-in", kind: PluginKind::Output, file: "stand-in.html", tools };
     let mut with_stand_in = MAPS.to_vec();
-    with_stand_in.push(&stand_in);
+    with_stand_in.push(RegisteredMap { owner: &stand_in, map: &stand_in });
     let (_, plain, plain_rail) = map_page("/map.html", MAPS);
     for path in ["/map.html", "/stand-in.html"] {
         let (category, tools, rail) = map_page(path, &with_stand_in);

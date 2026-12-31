@@ -1,6 +1,34 @@
-load("//bazel:crate.bzl", "cityloom_library")
+load("//bazel:crate.bzl", "cityloom_library", "cityloom_library_variant")
+
+_DEPS = [
+    "//crates/city/cityloom_city_model:lib",
+    "//crates/standards/cityloom_standards_model:lib",
+    "//crates/transit/cityloom_transitmodel:lib",
+    "//crates/util/cityloom_util_text_model:lib",
+]
 
 cityloom_library(
     crate_name = "cityloom_map_plugin",
-    deps = ["//crates/cityloom_plugin:lib"],
+    deps = _DEPS,
+)
+
+cityloom_library_variant(
+    name = "server",
+    crate_name = "cityloom_map_plugin",
+    hub = "crates_server",
+    deps = [dep.replace(":lib", ":server") for dep in _DEPS],
+)
+
+cityloom_library_variant(
+    name = "testing",
+    crate_features = ["testing"],
+    crate_name = "cityloom_map_plugin",
+    hub = "crates",
+    deps = [dep if dep == "//crates/transit/cityloom_transitmodel:lib" else dep.replace(":lib", ":testing") for dep in _DEPS],
+)
+
+filegroup(
+    name = "network",
+    srcs = ["src/network.rs"],
+    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
 )

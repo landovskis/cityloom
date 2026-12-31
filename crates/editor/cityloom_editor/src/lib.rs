@@ -30,10 +30,10 @@ pub use cityloom_standards::standards;
 pub use cityloom_storage::sync;
 pub use cityloom_street::street;
 
-use cityloom_map_plugin::MapPlugin;
 #[cfg(test)]
 use cityloom_plugin::Plugin;
 use cityloom_plugin::{Category, PluginKind, PluginRegistry};
+use cityloom_registry::RegisteredMap;
 use cityloom_util_draw_model::symbols;
 use cityloom_util_text_model::atlas;
 use cityloom_util_view::json::serialize as json;
@@ -411,23 +411,23 @@ fn mount_rail(items: Vec<shell::RailItem>, current: Category, i18n: std::rc::Rc<
 
 /// What the map page at `path` shows, and the rail on it: a travel plugin's map file shows what that plugin lists, and any
 /// other path the streets map.
-pub(crate) fn map_page(path: &str, maps: &[&dyn MapPlugin]) -> (Category, map::model::tools::Tools, Vec<shell::RailItem>) {
+pub(crate) fn map_page(path: &str, maps: &[RegisteredMap<'_>]) -> (Category, map::model::tools::Tools, Vec<shell::RailItem>) {
     use map::model::tools::Tools;
-    let travel = |category| maps.iter().find(|p| p.kind() == PluginKind::Travel(category));
+    let travel = |category| maps.iter().find(|p| p.owner.kind() == PluginKind::Travel(category));
     let streets = travel(Category::Streets).expect("a streets map plugin");
     let rail = [Category::Streets, Category::Transit, Category::Cycling]
-        .map(|category| shell::RailItem { category, file: travel(category).unwrap_or(streets).map_file() })
+        .map(|category| shell::RailItem { category, file: travel(category).unwrap_or(streets).map.map_file() })
         .to_vec();
     let file = path.split(['?', '#']).next().and_then(|path| path.rsplit('/').next()).unwrap_or_default();
     let (category, plugin) = maps
         .iter()
-        .filter(|p| p.map_file() == file)
-        .find_map(|p| match p.kind() {
+        .filter(|p| p.map.map_file() == file)
+        .find_map(|p| match p.owner.kind() {
             PluginKind::Travel(category) => Some((category, p)),
             _ => None,
         })
         .unwrap_or((Category::Streets, streets));
-    let map = plugin.tools();
+    let map = plugin.map.tools();
     (category, Tools { verdicts: map.verdicts, ..Tools::only(map.goals, map.checks, map.title) }, rail)
 }
 
@@ -1267,6 +1267,14 @@ impl cityloom_map_plugin::MapPlugin for StandInMap {
 
     fn tools(&self) -> cityloom_map_plugin::MapTools {
         self.tools
+    }
+
+    fn check(
+        &self,
+        _ctx: &cityloom_map_plugin::network::Ctx,
+        _routes: &[cityloom_transitmodel::routes::RouteRead],
+        _report: &mut cityloom_map_plugin::network::NetworkReport,
+    ) {
     }
 }
 
