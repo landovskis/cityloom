@@ -349,6 +349,7 @@
       "code": [
         "crates/cityloom_map/src/map/mod.rs",
         "crates/cityloom_map_model/src/map/model/editable.rs",
+        "crates/streets/cityloom_street_model/src/street/model/geometry.rs",
         "crates/cityloom_map/src/map/vm/mod.rs",
         "crates/cityloom_map/src/map/vm/camera.rs",
         "crates/cityloom_map/src/map/vm/selection.rs",

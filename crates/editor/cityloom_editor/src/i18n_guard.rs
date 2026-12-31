@@ -155,6 +155,7 @@ const MIGRATED: &[&str] = &[
     "street/view/add_menu.rs",
     "street/view/transform.rs",
     "street/model/compare.rs",
+    "street/model/geometry.rs",
     "junction/model/compare.rs",
     "junction/vm/compare.rs",
     "junction/vm/claims.rs",

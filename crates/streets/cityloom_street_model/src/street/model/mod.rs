@@ -8,6 +8,7 @@
 
 pub mod claims;
 pub mod compare;
+pub mod geometry;
 pub mod map;
 pub mod measures;
 pub mod pieces;
