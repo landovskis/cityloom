@@ -326,8 +326,8 @@ impl SyncVm {
         // would otherwise restamp the store under the new account's cookie.
         let switching = doc.user.as_deref() != Some(user.as_str());
         if !switching {
-            self.prepare(&mut doc, &user);
-            model::save(&*storage, &doc);
+            let claimed = self.prepare(&mut doc, &user);
+            self.save_prepared(&doc, &claimed);
         }
         // A document an older build wrote may have stepped over records of a kind that build did not know: everything
         // is pulled once, as after a purged tombstone (pending work stays: a full pull drops only synced ghosts).
@@ -368,14 +368,33 @@ impl SyncVm {
 
     /// Readies the document for `user`: another account starts over, the `r<n>` rules get their ids, and the records of
     /// the stores that were never marked are claimed.
-    fn prepare(&self, doc: &mut SyncDoc, user: &str) {
+    fn prepare(&self, doc: &mut SyncDoc, user: &str) -> Vec<MarkId> {
         let storage = &self.ports.storage;
         if doc.user.as_deref() != Some(user) {
             doc.switch_user(user);
         }
         self.rename_rules(doc);
         let all_usable = Kind::ALL.iter().all(|kind| local::usable(&self.sources, storage, *kind));
-        model::claim_unmarked(doc, &local::ids(&self.sources, storage), &cityloom_util_text_model::time::stamp(storage.now_ms()), all_usable);
+        let local = local::ids(&self.sources, storage);
+        let unqueued = self.unqueued.borrow();
+        let recovered = if unqueued.is_empty() {
+            Vec::new()
+        } else {
+            local.iter().filter(|id| doc.entry(id).is_none()).map(|id| MarkId::Wire(id.clone())).filter(|mark| unqueued.contains(mark)).collect()
+        };
+        model::claim_unmarked(doc, &local, &cityloom_util_text_model::time::stamp(storage.now_ms()), all_usable);
+        recovered
+    }
+
+    /// Only the new marks from this scan can clear a failed mark. An older push can still be in flight
+    /// when another edit of that record fails to queue.
+    fn save_prepared(&self, doc: &SyncDoc, recovered: &[MarkId]) {
+        if model::save(&*self.ports.storage, doc) {
+            let mut unqueued = self.unqueued.borrow_mut();
+            for mark in recovered {
+                unqueued.remove(mark);
+            }
+        }
     }
 
     /// Gives the `r<n>` rules random ids (once: later there are none). A rule that had been sent under its old id is
@@ -930,9 +949,7 @@ impl Run {
             self.paused.set(true);
             return self.finish(false);
         };
-        if self.switching.replace(false) {
-            self.vm.prepare(&mut doc, &self.user);
-        }
+        let recovered = if self.switching.replace(false) { self.vm.prepare(&mut doc, &self.user) } else { Vec::new() };
         let mut pulled = self.pulled.take();
         // Photos last: what is asked of a photo's removal is what the presentation says once the whole pull is applied,
         // and one edited after the removal has a later revision than its tombstone.
@@ -955,7 +972,7 @@ impl Run {
             self.take_answers(&mut doc);
             self.advance(&mut doc);
             self.holding.set(false);
-            model::save(&*storage, &doc);
+            self.vm.save_prepared(&doc, &recovered);
             hub::publish(&self.changes.borrow());
             return self.finish(false);
         }
@@ -971,7 +988,7 @@ impl Run {
         self.take_answers(&mut doc);
         self.advance(&mut doc);
         self.holding.set(false);
-        model::save(&*storage, &doc);
+        self.vm.save_prepared(&doc, &recovered);
         hub::publish(&self.changes.borrow());
         self.push();
     }
@@ -1113,14 +1130,7 @@ impl Run {
         }
         self.take_answers(&mut doc);
         self.holding.set(false);
-        if model::save(&*storage, &doc) {
-            // A full scan can recover a new record whose first mark failed. Only clear it once the server has
-            // answered this push and the acknowledgement is saved. Other records can still be missing marks.
-            self.vm.unqueued.borrow_mut().retain(|mark| {
-                let MarkId::Wire(id) = mark else { return true };
-                !sent.iter().any(|put| put.kind == id.kind.as_str() && put.key == id.key && doc.entry(id).is_some_and(|entry| !entry.pending))
-            });
-        }
+        model::save(&*storage, &doc);
         // What the server's later edits changed here: open editors reload and say the person's change lost.
         hub::publish(&self.changes.borrow()[before..]);
     }

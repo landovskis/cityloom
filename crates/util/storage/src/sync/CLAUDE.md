@@ -67,7 +67,7 @@ A stale street or junction record (`city::edits::is_stale`) is not listed or rea
 ## Marking
 
 - The stores use `sync::repository` after saving local changes. A selection that leaves the design unchanged keeps the original timestamp. Moving a place to another key queues the old key for removal with the replacement.
-- A refused mark leaves the local edit in place. The editor or the sync view-model reports it. The page tracks the affected records until a later save queues them or the server acknowledges a recovered record and the browser keeps the acknowledgement.
+- A refused mark leaves the local edit in place. The editor or the sync view-model reports it. The page tracks the affected records until a later save queues them or the browser saves a mark for a newly discovered record. A reply to an earlier push cannot clear a later failure.
 - The sync's own writes (`RestrictionStore::{put_raw, remove_raw, rename_numbered}`, `edits::Draft::{put_raw, remove_raw}`, `ProjectStore::{put_raw, ensure, remove_raw}`) never mark.
 - Latest `edited_at` wins per place; a pulled record replaces the local one unless the local waits with a later time.
 

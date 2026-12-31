@@ -498,6 +498,31 @@ fn two_waiting_places() -> (Rc<FakeWorkSync>, Rc<RecordingAnnouncer>, Rc<MemoryS
 }
 
 #[test]
+fn an_older_push_cannot_clear_a_failed_edit_made_while_it_was_in_flight() {
+    let (work, _, storage, _, vm, ports) = two_waiting_places();
+    let calls = work.calls();
+    let [WorkCall::Push { batch: sent, .. }] = calls.as_slice() else { panic!("expected a push") };
+    let store = CityStore::sample(first(&ports.storage));
+    let mut street = store.open().street_editor(1, 0).unwrap().snapshot();
+    let key = store.open().street_record(1).unwrap().0;
+    let first_body = sent.iter().find(|put| put.key == key).unwrap().body.clone();
+    storage.tick(1_000);
+    storage.refuse(model::SYNC_KEY);
+    street.segments[0].width_mm -= 100;
+    street.segments[1].width_mm += 100;
+    assert!(store.write_street(1, street));
+    storage.refuse_nothing();
+    let results = sent
+        .iter()
+        .enumerate()
+        .map(|(i, put)| WorkResult { kind: put.kind.clone(), key: put.key.clone(), status: WorkStatus::Accepted, rev: i as i64 + 1, record: None })
+        .collect();
+    assert!(work.answer(WorkReply::Pushed(Ok(WorkPushed { rev: 2, results }))));
+    assert_ne!(local::read(&crate::record_sources(), &ports.storage, &street_id(&key)), first_body);
+    assert_eq!(vm.status(), Status::NotSynced);
+}
+
+#[test]
 fn a_batch_refused_over_a_record_limit_goes_one_at_a_time_and_the_refused_one_is_blocked_and_said_once() {
     let (work, announcer, storage, ..) = two_waiting_places();
     assert!(work.answer(WorkReply::Pushed(Err(WorkError::TooLarge("batch".into())))));
