@@ -32,8 +32,8 @@ Loaded when working in this folder; the root `CLAUDE.md` has the project-wide ru
 
 ## Server and account specs
 
-- Run against `cityloom_api --features test-provider`: `playwright.config.ts` starts the server that `CITYLOOM_E2E_SERVER` names (`//crates/cityloom_api:cityloom_api`, in the target's `data`), with fixed test keys, `FAKE_PROVIDER=1` and the caller's `DATABASE_URL`.
-- The server is given its own tests' list of places (`CITYLOOM_PLACES`, `cityloom_api/tests/data/places`: the Plateau, with no `city`, and Westmount, which names a city), and `serveWorld` answers `data/places.json` with an empty list over it; a test of the real list and `/api/area` (`sync.spec.ts`) unroutes that.
+- Run against `cityloom_api --features test-provider`: `playwright.config.ts` starts the server that `CITYLOOM_E2E_SERVER` names (`//crates/server/cityloom_api:cityloom_api`, in the target's `data`), with fixed test keys, `FAKE_PROVIDER=1` and the caller's `DATABASE_URL`.
+- The server is given its own tests' list of places (`CITYLOOM_PLACES`, `server/cityloom_api/tests/data/places`: the Plateau, with no `city`, and Westmount, which names a city), and `serveWorld` answers `data/places.json` with an empty list over it; a test of the real list and `/api/area` (`sync.spec.ts`) unroutes that.
 - `fixtures.ts` ignores console errors for `/api/me` and `/api/providers` (401/404/503 normal signed out) and lets `/api/work` ones through. A spec that fails `/api/me/*` on purpose annotates `failing-account-api`.
 - `serveWorld` answers `/api/transit` (the map's ask for timetables) with `{ "available": false }` in every tier, over the server or the archive; a spec that needs the real answer calls `page.unroute("**/api/transit")` before it opens the map, and a spec's own `page.route` wins over the stub (`TRANSIT_ANSWER`: a timetable with one route on one street).
 - `account-server.spec.ts`: fake-provider sign-in, unique `sub` per test, needs `DATABASE_URL`. `account.spec.ts`: stubbed answers, no database.

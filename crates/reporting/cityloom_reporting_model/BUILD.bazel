@@ -19,11 +19,11 @@ cityloom_library(
         "//crates/util/cityloom_util_text_model:lib",
         "//crates/standards/cityloom_standards_model:lib",
         "//crates/streets/cityloom_street_model:lib",
-        "//crates/cityloom_junction_model:lib",
+        "//crates/streets/cityloom_junction_model:lib",
         "//crates/city/cityloom_city_model:lib",
-        "//crates/cityloom_restriction_model:lib",
+        "//crates/restrictions/cityloom_restriction_model:lib",
         "//crates/editor/plugins/map:lib",
-        "//crates/cityloom_map_model:lib",
+        "//crates/map/cityloom_map_model:lib",
     ],
 )
 
@@ -42,11 +42,11 @@ cityloom_library_variant(
         "//crates/util/cityloom_util_text_model:server",
         "//crates/standards/cityloom_standards_model:server",
         "//crates/streets/cityloom_street_model:server",
-        "//crates/cityloom_junction_model:server",
+        "//crates/streets/cityloom_junction_model:server",
         "//crates/city/cityloom_city_model:server",
-        "//crates/cityloom_restriction_model:server",
+        "//crates/restrictions/cityloom_restriction_model:server",
         "//crates/editor/plugins/map:server",
-        "//crates/cityloom_map_model:server",
+        "//crates/map/cityloom_map_model:server",
     ],
 )
 
@@ -67,11 +67,11 @@ cityloom_library_variant(
         "//crates/util/cityloom_util_text_model:testing",
         "//crates/standards/cityloom_standards_model:testing",
         "//crates/streets/cityloom_street_model:testing",
-        "//crates/cityloom_junction_model:testing",
+        "//crates/streets/cityloom_junction_model:testing",
         "//crates/city/cityloom_city_model:testing",
-        "//crates/cityloom_restriction_model:testing",
+        "//crates/restrictions/cityloom_restriction_model:testing",
         "//crates/editor/plugins/map:testing",
-        "//crates/cityloom_map_model:testing",
+        "//crates/map/cityloom_map_model:testing",
     ],
 )
 
@@ -95,10 +95,10 @@ cityloom_unit_test(
         "//crates/util/cityloom_util_text_model:lib": "//crates/util/cityloom_util_text_model:testing",
         "//crates/standards/cityloom_standards_model:lib": "//crates/standards/cityloom_standards_model:testing",
         "//crates/streets/cityloom_street_model:lib": "//crates/streets/cityloom_street_model:testing",
-        "//crates/cityloom_junction_model:lib": "//crates/cityloom_junction_model:testing",
+        "//crates/streets/cityloom_junction_model:lib": "//crates/streets/cityloom_junction_model:testing",
         "//crates/city/cityloom_city_model:lib": "//crates/city/cityloom_city_model:testing",
-        "//crates/cityloom_restriction_model:lib": "//crates/cityloom_restriction_model:testing",
-        "//crates/cityloom_map_model:lib": "//crates/cityloom_map_model:testing",
+        "//crates/restrictions/cityloom_restriction_model:lib": "//crates/restrictions/cityloom_restriction_model:testing",
+        "//crates/map/cityloom_map_model:lib": "//crates/map/cityloom_map_model:testing",
     },
     size = "medium",
 )

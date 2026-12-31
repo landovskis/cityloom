@@ -104,6 +104,7 @@ CARVED_OUT = (
     "tests/**",  # the browser tests, their BUILD.bazel included: `//:site` takes nothing from them
     "**/tests.rs",
     "crates/*/tests/**",
+    "crates/server/*/tests/**",
     "crates/cycling/*/tests/**",
     "crates/streets/*/tests/**",
     "crates/reporting/*/tests/**",
@@ -283,7 +284,7 @@ def changed_crates(rules: dict, files: list[str]) -> list[str] | None:
         return None
     # The category plugins and their contract share the network tests in the map model.
     if "editor/plugins/map" in folders or any(f.endswith("_map") and "/" in f for f in folders):
-        folders.add("cityloom_map_model")
+        folders.add("map/cityloom_map_model")
     split = {f.removesuffix("_model") for f in folders if f.endswith("_model")}
     return sorted(folders | {f for f in split if (ROOT / "crates" / f / "BUILD.bazel").is_file()})
 

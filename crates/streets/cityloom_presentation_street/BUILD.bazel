@@ -1,0 +1,41 @@
+load("//bazel:crate.bzl", "cityloom_library", "cityloom_library_variant")
+
+# The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
+_CRATES = []
+
+cityloom_library(
+    crate_name = "cityloom_presentation_street",
+    crates = _CRATES,
+    deps = [
+        "//crates/city/cityloom_city:lib",
+        "//crates/cityloom_plugin:lib",
+        "//crates/presentation/cityloom_presentation:lib",
+        "//crates/util/cityloom_util_design_model:lib",
+        "//crates/util/cityloom_util_text_model:lib",
+        "//crates/streets/cityloom_street:lib",
+    ],
+)
+
+# `lib` with the `testing` feature, for the tests of the crates that use it.
+cityloom_library_variant(
+    name = "testing",
+    crate_features = ["testing"],
+    crate_name = "cityloom_presentation_street",
+    hub = "crates",
+    crates = _CRATES,
+    deps = [
+        "//crates/city/cityloom_city:testing",
+        "//crates/cityloom_plugin:lib",
+        "//crates/presentation/cityloom_presentation:testing",
+        "//crates/util/cityloom_util_design_model:testing",
+        "//crates/util/cityloom_util_text_model:testing",
+        "//crates/streets/cityloom_street:testing",
+    ],
+)
+
+# What the editor's guards walk.
+filegroup(
+    name = "sources",
+    srcs = glob(["src/**"]),
+    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
+)

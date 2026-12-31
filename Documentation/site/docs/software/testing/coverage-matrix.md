@@ -28,7 +28,7 @@ feature's tests at that level.
   - `pages.credits` is 0 at every level. `tests/e2e/tests/home.spec.ts` and `tests/e2e/tests/about.spec.ts`, which belong to other
     features, open `/credits.html`.
   - The Server cells of `projects.share`, `account.sync` and `account.sign-in` leave out `share_api.rs`, `work_api.rs`
-    and `auth_flow.rs` of `crates/cityloom_api/tests/`, which are unmapped.
+    and `auth_flow.rs` of `crates/server/cityloom_api/tests/`, which are unmapped.
 
 | Feature                                                                    |     Model | View-model | Component |  Guard | Server | `cityloom_streetmodel_builder` and `cityloom_model` | Report and PDF |   UI tier | Integration tier | E2E tier |     Total |
 | -------------------------------------------------------------------------- | --------: | ---------: | --------: | -----: | -----: | --------------------------------------------------: | -------------: | --------: | ---------------: | -------: | --------: |

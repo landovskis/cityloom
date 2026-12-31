@@ -8,7 +8,7 @@ slug: /architecture/data-model-streets-junctions
 
 Cette page dessine les données sur lesquelles travaille CityLoom : le réseau routier que fait l’importateur, ainsi que la
 rue et la jonction telles que les éditeurs les conservent, avec leurs scénarios. Un chemin de l’éditeur qui commence
-par le dossier d’une tranche (`street/…`) est dans la caisse de cette tranche, `crates/cityloom_<tranche>/src/<tranche>/`,
+par le dossier d’une tranche (`street/…`) est dans la caisse de cette tranche, `crates/…/cityloom_<tranche>/src/<tranche>/`,
 et les modules utilitaires dans `crates/util/`, comme dans la [vue d’ensemble](./index.md); ceux du réseau sont
 sous
 `crates/streets/cityloom_streetsmodel/src/`.

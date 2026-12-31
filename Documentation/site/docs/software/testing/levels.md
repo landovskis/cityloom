@@ -14,7 +14,7 @@ test goes and the root of the editor's paths are in the [overview](index.md).
 Each model file keeps its tests beside the code, in a `#[cfg(test)] mod tests`: for example the files of
 `street/model/`, and `crates/streets/cityloom_streetsmodel/src/cut.rs`, `graph.rs`, `osm.rs`, `importer.rs` and `corridor.rs`. A
 model holds no Leptos and no wording. An edit returns `bool`, and a refusal carries a reason, so a test calls the rule
-and reads what it returns. `bazel test //crates/cityloom_shell:unit --test_arg=shell::vm` runs one module; a full test name also works.
+and reads what it returns. `bazel test //crates/editor/cityloom_shell:unit --test_arg=shell::vm` runs one module; a full test name also works.
 
 `crates/streets/cityloom_streetsmodel/src/street/rules.rs` states rules that hold for every street, such as "a piece nobody edited is
 still as read however its street is turned", and tries each on 256 streets made at random with `proptest`. The streets
@@ -43,7 +43,7 @@ A component test renders a view to HTML on the host, with `cityloom_util_view::t
 markup. They are in each slice's `tests.rs`: `account`, `archive`, `junction/view`, `map/view`, `presentation`,
 `project`, `share`, `shell`, `standards`, `street/view`, `sync` and `timeline`.
 
-The shared controls' component tests are inline, in `crates/cityloom_ui/src/`: the `mod tests` of `radio.rs`,
+The shared controls' component tests are inline, in `crates/editor/cityloom_ui/src/`: the `mod tests` of `radio.rs`,
 `stepper.rs` and `section.rs`, with that crate's own `testing::html` (`testing.rs`).
 `just test-host cityloom_ui` runs them.
 
@@ -57,10 +57,10 @@ test: it type-checks the code under `cfg(target_arch = "wasm32")`, which the hos
 
 The server's tests are in three crates:
 
-- `crates/cityloom_api/tests/`: `api`, `area_api`, `areas`, `auth_flow`, `data_mount`, `providers`, `rotate`,
+- `crates/server/cityloom_api/tests/`: `api`, `area_api`, `areas`, `auth_flow`, `data_mount`, `providers`, `rotate`,
   `share_api`, `static_files`, `transit_api`, `unavailable` and `work_api`, with their helpers in `tests/support/mod.rs`.
 - `crates/util/storage/tests/`, the database: `area_db`, `db`, `no_plaintext`, `share_db`, `transit_db`, `transit_facts_db` and `work_db`.
-- `crates/cityloom_worker/tests/`, the background jobs: `jobs_db` (the purges against a database), `transit` (when
+- `crates/server/cityloom_worker/tests/`, the background jobs: `jobs_db` (the purges against a database), `transit` (when
   the weekly refresh runs) and `facts` (which transit facts are computed, against a fake site and store).
 
 - A test that needs the database is a `#[sqlx::test]`. It gets a fresh database on the Postgres that `DATABASE_URL`

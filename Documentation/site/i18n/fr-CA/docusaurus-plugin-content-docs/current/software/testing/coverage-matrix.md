@@ -30,7 +30,7 @@ est le nombre de tests de la fonctionnalité à ce palier.
   - `pages.credits` est à 0 à chaque palier. `tests/e2e/tests/home.spec.ts` et `tests/e2e/tests/about.spec.ts`, qui appartiennent
     à d’autres fonctionnalités, ouvrent `/credits.html`.
   - Les cases Serveur de `projects.share`, `account.sync` et `account.sign-in` laissent de côté `share_api.rs`,
-    `work_api.rs` et `auth_flow.rs` de `crates/cityloom_api/tests/`, qui ne sont pas associés.
+    `work_api.rs` et `auth_flow.rs` de `crates/server/cityloom_api/tests/`, qui ne sont pas associés.
 
 | Fonctionnalité                                                             |    Modèle | Modèle de vue | Composant |  Garde | Serveur | `cityloom_streetmodel_builder` et `cityloom_model` | Rapport et PDF | Niveau de l’interface | Niveau d’intégration | Niveau de bout en bout |     Total |
 | -------------------------------------------------------------------------- | --------: | ------------: | --------: | -----: | ------: | -------------------------------------------------: | -------------: | --------------------: | -------------------: | ---------------------: | --------: |

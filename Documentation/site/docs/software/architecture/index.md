@@ -8,9 +8,9 @@ slug: /architecture
 
 This page is the overview of how CityLoom's code fits together. The Architecture section of the sidebar will hold more
 pages beside it. A path that starts with a slice's folder (`street/…`) is in that slice's crate,
-`crates/cityloom_<slice>/src/<slice>/`; `sync/…` is in `crates/util/storage/src/sync/`; utility modules are in `crates/util/`; `lib.rs`, the guards
+`crates/…/cityloom_<slice>/src/<slice>/`; `sync/…` is in `crates/util/storage/src/sync/`; utility modules are in `crates/util/`; `lib.rs`, the guards
 and `across/` are in `crates/editor/cityloom_editor/src/`. Where a slice has a model crate (see [Model crates](#model-crates)),
-its `model/`, `draw/` and `i18n/` are in `crates/cityloom_<slice>_model/src/<slice>/`.
+its `model/`, `draw/` and `i18n/` are in `crates/…/cityloom_<slice>_model/src/<slice>/`.
 
 [C4 diagrams](c4.md) draw the whole system: its context, containers, components and deployment.
 
@@ -68,7 +68,7 @@ implements in its `records.rs`; `lib.rs` puts the sources together. The street, 
 
 ## Crates
 
-Each slice is a crate, `cityloom_<slice>`, whose code is in `crates/cityloom_<slice>/src/<slice>/`. Each slice imports the utility crates it needs from `crates/util/`. `cityloom_editor`, the composition root, is over all of them: it is the only one that
+Each slice is a crate, `cityloom_<slice>`, whose code is in `crates/…/cityloom_<slice>/src/<slice>/`. Each slice imports the utility crates it needs from `crates/util/`. `cityloom_editor`, the composition root, is over all of them: it is the only one that
 builds the editor's WebAssembly module, and it holds `lib.rs`, the guards, the tests of `across/` and the product's
 version. `EDITOR_CRATES` in `bazel/slices.bzl` names these crates.
 

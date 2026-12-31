@@ -39,8 +39,8 @@ def browser_test(name, tier, size, data = [], env = {}, env_inherit = [], tags =
             "//:version_for_e2e",
             "//bazel:chromium_headless_shell",
             "//bazel:chromium_headless_shell_files",
-            "//crates/cityloom_api:cityloom_api",
-            "//crates/cityloom_api:places_folder",
+            "//crates/server/cityloom_api:cityloom_api",
+            "//crates/server/cityloom_api:places_folder",
             "//crates/streets/cityloom_streetsmodel:version_for_e2e",
         ] + native.glob(
             [
@@ -51,7 +51,7 @@ def browser_test(name, tier, size, data = [], env = {}, env_inherit = [], tags =
         ) + data,
         env = dict({
             "CITYLOOM_E2E_SITE": "$(rootpath //:site)",
-            "CITYLOOM_E2E_SERVER": "$(rootpath //crates/cityloom_api:cityloom_api)",
+            "CITYLOOM_E2E_SERVER": "$(rootpath //crates/server/cityloom_api:cityloom_api)",
             "CITYLOOM_E2E_CHROMIUM": "$(rootpath //bazel:chromium_headless_shell)",
         }, **env),
         env_inherit = ["CI"] + env_inherit,

@@ -15,7 +15,7 @@ chaque palier, l’endroit où va un nouveau test et la racine des chemins de l�
 Chaque fichier du modèle garde ses tests à côté du code, dans un `#[cfg(test)] mod tests` : par exemple les fichiers
 de `street/model/`, et `crates/streets/cityloom_streetsmodel/src/cut.rs`, `graph.rs`, `osm.rs`, `importer.rs` et `corridor.rs`. Un
 modèle ne contient ni Leptos ni formulation. Une modification renvoie un `bool`, et un refus porte une raison : un test
-appelle donc la règle et lit ce qu’elle renvoie. `bazel test //crates/cityloom_shell:unit --test_arg=shell::vm` exécute un seul module; le nom complet d’un
+appelle donc la règle et lit ce qu’elle renvoie. `bazel test //crates/editor/cityloom_shell:unit --test_arg=shell::vm` exécute un seul module; le nom complet d’un
 test fonctionne aussi.
 
 `crates/streets/cityloom_streetsmodel/src/street/rules.rs` énonce des règles vraies pour toute rue, comme « un élément que personne n’a
@@ -47,7 +47,7 @@ Un test de composant rend une vue en HTML sur l’hôte, avec `cityloom_util_vie
 balisage. Ils se trouvent dans le `tests.rs` de chaque tranche : `account`, `archive`, `junction/view`, `map/view`,
 `presentation`, `project`, `share`, `shell`, `standards`, `street/view`, `sync` et `timeline`.
 
-Les tests de composant des commandes partagées sont dans le code, dans `crates/cityloom_ui/src/` : les `mod tests` de
+Les tests de composant des commandes partagées sont dans le code, dans `crates/editor/cityloom_ui/src/` : les `mod tests` de
 `radio.rs`, de `stepper.rs` et de `section.rs`, avec la fonction `testing::html` propre à cette caisse
 (`testing.rs`). `just test-host cityloom_ui` les exécute.
 
@@ -62,11 +62,11 @@ les tests sur l’hôte ne compilent pas.
 
 Les tests du serveur sont répartis dans trois caisses :
 
-- `crates/cityloom_api/tests/` : `api`, `area_api`, `areas`, `auth_flow`, `data_mount`, `providers`, `rotate`,
+- `crates/server/cityloom_api/tests/` : `api`, `area_api`, `areas`, `auth_flow`, `data_mount`, `providers`, `rotate`,
   `share_api`, `static_files`, `transit_api`, `unavailable` et `work_api`, avec leurs outils dans `tests/support/mod.rs`.
 - `crates/util/storage/tests/`, la base de données : `area_db`, `db`, `no_plaintext`, `share_db`, `transit_db`,
   `transit_facts_db` et `work_db`.
-- `crates/cityloom_worker/tests/`, les tâches de fond : `jobs_db` (les purges contre une base de données), `transit`
+- `crates/server/cityloom_worker/tests/`, les tâches de fond : `jobs_db` (les purges contre une base de données), `transit`
   (le moment de la récupération hebdomadaire) et `facts` (les renseignements sur le transport en commun calculés, contre
   un faux site et un faux entrepôt).
 

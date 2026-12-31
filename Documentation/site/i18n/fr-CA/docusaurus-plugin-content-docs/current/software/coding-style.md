@@ -18,7 +18,7 @@ L’organisation du code (tranches, couches, ports) est décrite dans [Architect
 il est testé est décrite dans [Tests](testing/index.md). Les termes français et les espacements sont dans
 [`Documentation/glossary-fr-ca.md`](https://github.com/alandovskis/cityloom/blob/main/Documentation/glossary-fr-ca.md). Un chemin qui
 commence par le dossier d’une tranche (`street/…`) est dans la caisse de cette tranche,
-`crates/cityloom_<tranche>/src/<tranche>/`; `sync/…` est dans `crates/util/storage/src/sync/`; les modules utilitaires sont dans `crates/util/`; `lib.rs`, les
+`crates/…/cityloom_<tranche>/src/<tranche>/`; `sync/…` est dans `crates/util/storage/src/sync/`; les modules utilitaires sont dans `crates/util/`; `lib.rs`, les
 gardes et `across/` sont dans `crates/editor/cityloom_editor/src/`.
 
 ## Ce que les outils décident
@@ -77,7 +77,7 @@ s’exécute que pour [SonarCloud](testing/when-tests-run.md#sonarcloud), ses co
 ### Possession et état partagé
 
 - L’éditeur partage presque chaque valeur avec `Rc`; le serveur et `cityloom_streetmodel_builder` partagent les leurs avec `Arc`.
-  Exemples : `street/vm/watch.rs` (`SheetWatch`), `crates/cityloom_api/src/app.rs` (`Account`). **Revue**
+  Exemples : `street/vm/watch.rs` (`SheetWatch`), `crates/server/cityloom_api/src/app.rs` (`Account`). **Revue**
 - Une valeur qui n’est pas `Send`, gardée dans un `StoredValue`, y est mise avec `new_local`. Exemple :
   `street/vm/watch.rs` (`SheetWatch::new`). **Outil** (le compilateur)
 - Un composant Leptos garde le plus souvent son modèle de vue dans une poignée `Copy` sur un `Rc`. Exemples :

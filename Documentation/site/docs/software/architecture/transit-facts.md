@@ -35,7 +35,7 @@ flowchart LR
 
 ## Units
 
-Facts are computed one unit at a time (`cityloom_worker/src/facts.rs`):
+Facts are computed one unit at a time (`server/cityloom_worker/src/facts.rs`):
 
 - a **tile** of one of the metro areas `montreal`, `quebec`, `sherbrooke`, `trois-rivieres`, `saguenay`,
   `drummondville`, `ottawa-gatineau`, `toronto` and `vancouver` (`CITIES`), fetched from the site. It owns the streets whose midpoint, and the junctions whose
@@ -94,7 +94,7 @@ the computation alone takes effect only once `FACTS_VERSION` is raised.
 
 ## How they are served
 
-`POST /api/transit` (`cityloom_api/src/api/transit.rs`) answers anyone. The body names either a metro area and one to
+`POST /api/transit` (`server/cityloom_api/src/api/transit.rs`) answers anyone. The body names either a metro area and one to
 four of its tiles, `{"area", "tiles"}`, or a kept area by position and data date, `{"lat", "lon", "data"}`. Either may
 carry `have`, the stamp of what the asker holds. The answer is one of:
 
@@ -127,7 +127,7 @@ the server has no facts or did not answer.
 
 ## How the map shows them
 
-The map's **Transit** layer (`cityloom_map/src/map/vm/transit.rs`) draws the streets by buses per hour. The map does not
+The map's **Transit** layer (`map/cityloom_map/src/map/vm/transit.rs`) draws the streets by buses per hour. The map does not
 use the transit slice: it declares a port, `MapTransit`, that `editor/cityloom_editor/src/lib.rs` implements over `TransitVm`.
 The facts are handed over late, and the layer appears when they come. It is the same on the three map pages, Streets
 (`map.html`), Transit (`transit.html`) and Cycling (`cycling.html`): the switch and the period go from one to another.

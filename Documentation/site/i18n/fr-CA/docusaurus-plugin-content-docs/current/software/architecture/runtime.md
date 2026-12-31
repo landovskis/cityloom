@@ -9,7 +9,7 @@ slug: /architecture/runtime
 Cette page suit CityLoom pendant qu’il fonctionne : comment le réseau de rues est préparé à partir d’OpenStreetMap, ce
 qui est déployé, et ce qui se passe quand une page s’ouvre, quand une personne modifie une rue et quand un aménagement
 est partagé. L’organisation du code est décrite dans la [vue d’ensemble](./index.md). Un chemin qui commence par le
-dossier d’une tranche (`street/…`) est dans la caisse de cette tranche, `crates/cityloom_<tranche>/src/<tranche>/`;
+dossier d’une tranche (`street/…`) est dans la caisse de cette tranche, `crates/…/cityloom_<tranche>/src/<tranche>/`;
 les modules utilitaires sont dans `crates/util/`; `lib.rs`, les gardes et `across/` sont dans
 `crates/editor/cityloom_editor/src/`.
 

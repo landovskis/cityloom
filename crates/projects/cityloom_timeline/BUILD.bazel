@@ -15,7 +15,7 @@ cityloom_library(
     crates = _CRATES,
     deps = [
         "//crates/city/cityloom_city:lib",
-        "//crates/cityloom_restriction:lib",
+        "//crates/restrictions/cityloom_restriction:lib",
         "//crates/util/cityloom_util_ports_model:lib",
         "//crates/util/cityloom_util_text_model:lib",
         "//crates/util/cityloom_util_view:lib",
@@ -33,7 +33,7 @@ cityloom_library_variant(
     crates = _CRATES,
     deps = [
         "//crates/city/cityloom_city:testing",
-        "//crates/cityloom_restriction:testing",
+        "//crates/restrictions/cityloom_restriction:testing",
         "//crates/util/cityloom_util_ports_model:testing",
         "//crates/util/cityloom_util_text_model:testing",
         "//crates/util/cityloom_util_view:testing",
@@ -57,7 +57,7 @@ cityloom_unit_test(
     lib = ":lib",
     replaced = {
         "//crates/city/cityloom_city:lib": "//crates/city/cityloom_city:testing",
-        "//crates/cityloom_restriction:lib": "//crates/cityloom_restriction:testing",
+        "//crates/restrictions/cityloom_restriction:lib": "//crates/restrictions/cityloom_restriction:testing",
         "//crates/util/cityloom_util_ports_model:lib": "//crates/util/cityloom_util_ports_model:testing",
         "//crates/util/cityloom_util_text_model:lib": "//crates/util/cityloom_util_text_model:testing",
         "//crates/util/cityloom_util_view:lib": "//crates/util/cityloom_util_view:testing",

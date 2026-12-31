@@ -11,8 +11,8 @@ def _visibility_impl(ctx):
     env = unittest.begin(ctx)
     editor = "//crates/editor/cityloom_editor:__pkg__"
     street = "//crates/streets/cityloom_street:__pkg__"
-    junction = "//crates/cityloom_junction:__pkg__"
-    model = "//crates/cityloom_junction_model:__pkg__"
+    junction = "//crates/streets/cityloom_junction:__pkg__"
+    model = "//crates/streets/cityloom_junction_model:__pkg__"
     importer = "//crates/streets/cityloom_streetmodel_builder:__pkg__"
     for target in ["lib", "web", "testing"]:
         asserts.equals(env, ["//visibility:private"], crate_visibility("cityloom_editor", target))
@@ -25,9 +25,9 @@ def _visibility_impl(ctx):
         asserts.false(env, "//crates/util/cityloom_util_browser:__pkg__" in models)
         asserts.false(env, "//crates/util/cityloom_util_ports_model:__pkg__" in browser)
         asserts.equals(env, target == "testing", importer in ports)
-        asserts.equals(env, target == "testing", "//crates/cityloom_share:__pkg__" in crate_visibility("cityloom_storage", target))
+        asserts.equals(env, target == "testing", "//crates/projects/cityloom_share:__pkg__" in crate_visibility("cityloom_storage", target))
         asserts.false(env, model in crate_visibility("cityloom_storage", target))
-        asserts.false(env, "//crates/cityloom_api:__pkg__" in crate_visibility("cityloom_storage", target))
+        asserts.false(env, "//crates/server/cityloom_api:__pkg__" in crate_visibility("cityloom_storage", target))
         asserts.false(env, "//crates/city/cityloom_city:__pkg__" in crate_visibility("cityloom_shell", target))
         asserts.true(env, editor in views and junction in views)
         asserts.true(env, street in models and model in models and junction in models)
@@ -36,10 +36,10 @@ def _visibility_impl(ctx):
         asserts.false(env, editor_package("cityloom_transit") + ":__pkg__" in views)
         asserts.equals(env, target == "testing", importer in crate_visibility("cityloom_city", target))
     for target in ["store", "server"]:
-        asserts.equals(env, ["//crates/cityloom_api:__pkg__", "//crates/cityloom_worker:__pkg__"], crate_visibility("cityloom_storage", target))
+        asserts.equals(env, ["//crates/server/cityloom_api:__pkg__", "//crates/server/cityloom_worker:__pkg__"], crate_visibility("cityloom_storage", target))
     for target in ["model", "model_web", "model_server", "model_testing"]:
         asserts.true(env, "//crates/city/cityloom_city_model:__pkg__" in crate_visibility("cityloom_storage", target))
-        asserts.false(env, "//crates/cityloom_api:__pkg__" in crate_visibility("cityloom_storage", target))
+        asserts.false(env, "//crates/server/cityloom_api:__pkg__" in crate_visibility("cityloom_storage", target))
     return unittest.end(env)
 
 def _registry_impl(ctx):
