@@ -429,7 +429,12 @@ présentation et ses photos, leur zone choisie et leurs jalons. Chaque appareil 
 copie de travail : les éditeurs fonctionnent hors ligne et rattrapent leur retard au retour du réseau. Chaque lieu est
 un enregistrement dont la révision vient du compteur du compte; un appareil demande ce qui dépasse la dernière révision
 qu’il a vue et envoie ce qu’il a modifié. Quand deux appareils ont modifié le même lieu, la modification la plus
-récente l’emporte sur les deux, et l’appareil dont la modification a perdu le dit. Le contenu des enregistrements est
+récente l’emporte sur les deux, et l’appareil dont la modification a perdu le dit. Une rue ou une jonction n’y perd
+rien : le serveur rend une modification faite sans avoir vu la sienne, et l’appareil fusionne les deux
+(`city/merge.rs`). Ce qu’un seul des deux a modifié est pris de lui, et quand les deux ont modifié le même aménagement,
+la version qui a perdu est conservée comme scénario du lieu. Deux onglets d’un même navigateur font de même : une page
+enregistre par rapport à l’aménagement qu’elle a ouvert (`CityStore::write_street_over`) et montre ce qu’un autre onglet
+enregistre. Le contenu des enregistrements est
 chiffré comme tout ce que le serveur conserve, lié à son genre, à sa clé et à son compte; les clés des lieux
 (identifiants OpenStreetMap), les identifiants de règles, de projets et de photos et l’heure des modifications ne le sont pas, parce que le
 serveur les compare et les trie. Cesser le stockage supprime la copie sur le serveur et garde celle du navigateur;

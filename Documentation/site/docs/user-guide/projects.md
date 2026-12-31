@@ -126,6 +126,10 @@ work: each device you sign in on receives every project, each with its own edits
 or deleted on one device is created, renamed or deleted on the others the next time they sync. When you choose server
 storage, the message after the merge counts places (streets, junctions, area rules), not the projects themselves.
 
+If a street or a junction is changed on two devices, or in two tabs, before either has the other's change, the later
+change stands and the other version is kept under **Scenarios** as "Replaced version". A message says so. Compare the
+two, then delete the one you do not need.
+
 Work an older CityLoom stored on the server belongs to the first project.
 
 ## The design archive

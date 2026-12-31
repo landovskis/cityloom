@@ -560,7 +560,8 @@ erDiagram
   `edge` stored as 0. `arm_streets` gives, for each arm uid, the street at that arm as an `ArmStreet`: its key where it
   has one, its ways and the way it leaves the junction, so the arm finds its street again when the street's key changes.
 - `Scenario`: an `id` unique among its place's scenarios (one more than the highest), a name, and the `design`: a
-  `Street` in a street record, a `State` in a junction record. A place keeps at most `MAX_SCENARIOS` (8); names are
+  `Street` in a street record, a `State` in a junction record. A person makes at most `MAX_SCENARIOS` (8) for a place; a version another
+  change replaced is kept as one more (`Scenarios::keep_replaced`). Names are
   trimmed, at most `MAX_NAME_CHARS` (60) characters, and unique ignoring case. `scenarios` is absent when there are
   none.
 - `Choice` (`crates/util/cityloom_util_design_model/src/claims.rs`): the headline claims the advocate chose for a design, in their order, each a claim's
