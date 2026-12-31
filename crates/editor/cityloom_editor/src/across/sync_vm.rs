@@ -220,7 +220,7 @@ fn the_later_edit_wins_per_place_and_the_device_whose_change_lost_is_told() {
     laptop.vm.sync();
     phone.vm.sync();
     assert_eq!(width(&phone, 1), width(&laptop, 1), "both keep the later edit");
-    assert_eq!(*told.borrow(), [Origin::OursKept("Replaced version".into())], "the phone's own change lost, and it is told where it is kept");
+    assert_eq!(*told.borrow(), [Origin::OursKept(vec!["Replaced version".into()])], "the phone's own change lost, and it is told where it is kept");
 }
 
 #[test]
@@ -1132,6 +1132,19 @@ fn a_superseded_record_that_cannot_be_applied_is_not_sent_again_in_the_same_run(
     assert!(server.row("street", &key).unwrap().corrupt, "the server's record was not overwritten");
     assert_eq!(d.vm.status(), Status::NotSynced, "the place still waits");
     assert!(model::open(&*d.storage).unwrap().has_pending(&|_| true), "and stays marked");
+}
+
+#[test]
+fn a_later_edit_of_a_street_replaces_a_record_the_server_cannot_open() {
+    hub::reset();
+    let server = ServerSim::new();
+    let d = device(&server, T0);
+    let key = edit_street(&d, 1, 100); // marked at T0
+    server.seed_corrupt("street", &key, "2027-01-15T07:00:00.000Z");
+    d.vm.known(&ada());
+    let row = server.row("street", &key).unwrap();
+    assert!(!row.corrupt && row.body == record_of(&d, &street_id(&key)), "the edit took its place");
+    assert_eq!(d.vm.status(), Status::Synced);
 }
 
 #[test]
@@ -3358,5 +3371,195 @@ fn a_scenario_added_before_signing_in_does_not_take_the_place_of_an_edit_made_el
     laptop.vm.sync();
     for d in [&laptop, &phone] {
         assert_eq!((width(d, 1), scenario_widths(d, 1)), (edited, vec![("Parking kept".to_string(), imported)]));
+    }
+}
+
+#[test]
+fn an_edit_after_one_whose_answer_was_lost_does_not_clash_with_it() {
+    let server = ServerSim::new();
+    hub::reset();
+    let d = device(&server, T0 + 100_000);
+    server.lose_answers.set(true);
+    edit_street(&d, 1, 100);
+    d.vm.known(&ada());
+    assert_eq!((server.live().len(), d.vm.status()), (1, Status::NotSynced), "kept by the server, which this device was never told");
+    server.lose_answers.set(false);
+    d.storage.set_now(T0 + 120_000);
+    edit_street(&d, 1, 140);
+    let last = width(&d, 1);
+    d.vm.sync();
+    assert_eq!((width(&d, 1), scenario_widths(&d, 1)), (last, vec![]));
+    assert_eq!(d.vm.status(), Status::Synced);
+}
+
+#[test]
+fn edits_sent_as_pages_close_do_not_clash_with_each_other() {
+    let server = ServerSim::new();
+    let (laptop, _) = two_devices(&server);
+    for (at, by) in [(120_000, 140), (130_000, 60)] {
+        laptop.storage.set_now(T0 + at);
+        edit_street(&laptop, 1, by);
+        laptop.vm.leave();
+    }
+    laptop.storage.set_now(T0 + 140_000);
+    edit_street(&laptop, 1, 50);
+    let last = width(&laptop, 1);
+    laptop.vm.sync();
+    assert_eq!((width(&laptop, 1), scenario_widths(&laptop, 1)), (last, vec![]));
+}
+
+#[test]
+fn an_edit_made_elsewhere_over_one_whose_answer_was_lost_still_clashes_with_a_later_one() {
+    let server = ServerSim::new();
+    let (laptop, phone) = two_devices(&server);
+    laptop.storage.set_now(T0 + 120_000);
+    edit_street(&laptop, 1, 140);
+    laptop.vm.leave();
+    phone.vm.sync();
+    phone.storage.set_now(T0 + 130_000);
+    edit_street(&phone, 1, 60);
+    phone.vm.sync();
+    let phones = width(&phone, 1);
+    laptop.storage.set_now(T0 + 140_000);
+    edit_street(&laptop, 1, 50);
+    let last = width(&laptop, 1);
+    laptop.vm.sync();
+    assert_eq!((width(&laptop, 1), scenario_widths(&laptop, 1)), (last, vec![("Replaced version".to_string(), phones)]));
+}
+
+#[test]
+fn a_synced_edit_outlives_an_older_copy_sent_to_a_server_that_was_turned_off_and_on() {
+    let server = ServerSim::new();
+    let (laptop, phone) = two_devices(&server);
+    let old = width(&phone, 1);
+    laptop.storage.set_now(T0 + 120_000);
+    edit_street(&laptop, 1, 140);
+    laptop.vm.sync();
+    let edited = width(&laptop, 1);
+    server.cycle();
+    // the phone never had the edit, and is the first to fill the new copy
+    phone.vm.sync();
+    assert_eq!(server.live().len(), 1);
+    laptop.vm.sync();
+    phone.vm.sync();
+    for d in [&laptop, &phone] {
+        assert_eq!((width(d, 1), scenario_widths(d, 1)), (edited, vec![("Replaced version".to_string(), old)]));
+    }
+}
+
+#[test]
+fn two_scenarios_made_apart_under_one_number_stay_two_where_one_was_sent_as_a_page_closed() {
+    let server = ServerSim::new();
+    let (laptop, phone) = two_devices(&server);
+    for (d, name, at) in [(&phone, "Narrow", T0 + 120_000), (&laptop, "Wide", T0 + 130_000)] {
+        d.storage.set_now(at);
+        let store = CityStore::sample(first(&d.ports.storage));
+        assert!(store.change_street_scenarios(1, |s, baseline| s.create(name, baseline.clone())).is_ok());
+        d.vm.leave();
+    }
+    laptop.vm.sync();
+    phone.vm.sync();
+    for d in [&laptop, &phone] {
+        let names: Vec<String> = scenario_widths(d, 1).into_iter().map(|(name, _)| name).collect();
+        assert_eq!(names, ["Narrow", "Wide"]);
+    }
+}
+
+#[test]
+fn a_change_undone_elsewhere_is_not_overwritten_by_the_device_that_was_never_told_its_own_was_taken() {
+    let server = ServerSim::new();
+    let (laptop, phone) = two_devices(&server);
+    let old = width(&laptop, 1);
+    laptop.storage.set_now(T0 + 120_000);
+    edit_street(&laptop, 1, 140);
+    let edited = width(&laptop, 1);
+    laptop.vm.leave();
+    phone.vm.sync();
+    phone.storage.set_now(T0 + 130_000);
+    edit_street(&phone, 1, -140);
+    assert_eq!(width(&phone, 1), old);
+    phone.vm.sync();
+    laptop.vm.sync();
+    phone.vm.sync();
+    for d in [&laptop, &phone] {
+        assert_eq!((width(d, 1), scenario_widths(d, 1)), (old, vec![("Replaced version".to_string(), edited)]));
+    }
+}
+
+#[test]
+fn a_scenario_restored_elsewhere_outlives_a_deletion_whose_answer_was_lost() {
+    let server = ServerSim::new();
+    let (laptop, phone) = two_devices(&server);
+    let store = |d: &Device| CityStore::sample(first(&d.ports.storage));
+    laptop.storage.set_now(T0 + 120_000);
+    assert!(store(&laptop).change_street_scenarios(1, |s, baseline| s.create("S", baseline.clone())).is_ok());
+    laptop.vm.sync();
+    laptop.storage.set_now(T0 + 130_000);
+    assert!(store(&laptop).change_street_scenarios(1, |s, _| s.delete(1)).is_ok());
+    laptop.vm.leave();
+    phone.vm.sync();
+    assert_eq!(scenario_widths(&phone, 1), []);
+    phone.storage.set_now(T0 + 140_000);
+    assert!(store(&phone).change_street_scenarios(1, |s, baseline| s.create("S", baseline.clone())).is_ok());
+    phone.vm.sync();
+    laptop.vm.sync();
+    phone.vm.sync();
+    for d in [&laptop, &phone] {
+        assert_eq!(scenario_widths(d, 1).len(), 1);
+    }
+}
+
+#[test]
+fn a_change_undone_elsewhere_is_not_taken_for_a_version_sent_that_never_arrived() {
+    let server = ServerSim::new();
+    let (laptop, phone) = two_devices(&server);
+    let old = width(&laptop, 1);
+    // sent with the design as it was, and never arrived
+    laptop.storage.set_now(T0 + 120_000);
+    assert!(CityStore::sample(first(&laptop.ports.storage)).change_street_scenarios(1, |s, baseline| s.create("S", baseline.clone())).is_ok());
+    server.down.set(true);
+    laptop.vm.leave();
+    server.down.set(false);
+    laptop.storage.set_now(T0 + 130_000);
+    edit_street(&laptop, 1, 140);
+    let edited = width(&laptop, 1);
+    laptop.vm.leave();
+    phone.vm.sync();
+    phone.storage.set_now(T0 + 140_000);
+    edit_street(&phone, 1, -140);
+    phone.vm.sync();
+    laptop.vm.sync();
+    phone.vm.sync();
+    for d in [&laptop, &phone] {
+        assert_eq!((width(d, 1), scenario_widths(d, 1)), (old, vec![("S".to_string(), old), ("Replaced version".to_string(), edited)]));
+    }
+}
+
+#[test]
+fn a_design_restored_elsewhere_is_not_overwritten_by_the_device_whose_removal_was_not_answered_for() {
+    let server = ServerSim::new();
+    let (laptop, phone) = two_devices(&server);
+    laptop.storage.set_now(T0 + 120_000);
+    let key = edit_street(&laptop, 1, 140);
+    let edited = width(&laptop, 1);
+    laptop.vm.sync();
+    laptop.storage.set_now(T0 + 130_000);
+    // as restoring a milestone from before the edit does
+    assert!(local::remove(&crate::record_sources(), &laptop.ports.storage, &street_id(&key)));
+    assert!(model::mark(&*first(&laptop.ports.storage), Kind::Street, &key, true));
+    laptop.vm.leave();
+    phone.vm.sync();
+    let imported = width(&phone, 1);
+    assert_ne!(imported, edited);
+    phone.storage.set_now(T0 + 140_000);
+    edit_street(&phone, 1, imported - edited);
+    phone.vm.sync();
+    laptop.storage.set_now(T0 + 150_000);
+    edit_street(&laptop, 1, 20);
+    let later = width(&laptop, 1);
+    laptop.vm.sync();
+    phone.vm.sync();
+    for d in [&laptop, &phone] {
+        assert_eq!((width(d, 1), scenario_widths(d, 1)), (later, vec![("Replaced version".to_string(), edited)]));
     }
 }

@@ -27,8 +27,8 @@ pub struct Versions<'a> {
 /// Two versions made one.
 pub struct MergedRecord {
     pub body: Value,
-    /// Where both changed one design: the name the version that lost is kept under in `body`.
-    pub copy: Option<String>,
+    /// For each design both changed, the name the version that lost is kept under in `body`.
+    pub copies: Vec<String>,
 }
 
 /// The records of one kind, as one project keeps them: `scoped` is that project's storage, `key` the record's key in it

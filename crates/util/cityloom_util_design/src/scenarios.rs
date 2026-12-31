@@ -27,6 +27,8 @@ pub struct ScenarioState {
     refusal: ArcRwSignal<Option<Said>>,
     /// A delete of the scenario shown waits for the person to confirm it.
     asking_delete: ArcRwSignal<bool>,
+    /// The scenario the last write kept another version as, until `take_kept` reads it.
+    kept: ArcRwSignal<Option<String>>,
 }
 
 impl Default for ScenarioState {
@@ -36,6 +38,7 @@ impl Default for ScenarioState {
             items: ArcRwSignal::new(Vec::new()),
             refusal: ArcRwSignal::new(None),
             asking_delete: ArcRwSignal::new(false),
+            kept: ArcRwSignal::new(None),
         }
     }
 }
@@ -63,6 +66,15 @@ impl ScenarioState {
     /// The scenario called `name`, for a command.
     pub fn id_now(&self, name: &str) -> Option<u32> {
         self.items.with_untracked(|items| items.iter().find(|i| i.name == name).map(|i| i.id))
+    }
+
+    fn note_kept(&self, name: &str) {
+        self.kept.set(Some(name.to_string()));
+    }
+
+    /// The scenario a write kept another version of the design as, since this was last asked.
+    pub fn take_kept(&self) -> Option<String> {
+        self.kept.try_update_untracked(Option::take).flatten()
     }
 
     pub fn refusal(&self) -> Option<Said> {
@@ -194,7 +206,8 @@ pub mod scenario_actions {
             }
             Ok(Kept::Both(name)) => {
                 refresh(page);
-                page.tell(&News::OtherKept(name).said());
+                page.scenario_state().note_kept(&name);
+                page.tell(&News::OtherKept(vec![name]).said());
                 true
             }
             Err(ScenarioFailure::NotKept) => false,

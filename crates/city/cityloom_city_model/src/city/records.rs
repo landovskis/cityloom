@@ -61,12 +61,14 @@ fn same_arms(a: &JunctionRecord, b: &JunctionRecord) -> bool {
 
 fn merge_streets(v: &Versions, say: Say) -> Option<MergedRecord> {
     let (ours, theirs): (StreetRecord, StreetRecord) = (record(v.ours)?, record(v.theirs)?);
-    let (d, copy) = merge(v.base, &street_designs(&ours), &street_designs(&theirs), v.ours_later, say);
+    let (d, copies) = merge(v.base, &street_designs(&ours), &street_designs(&theirs), v.ours_later, say);
     let later = if v.ours_later { &ours } else { &theirs };
-    let made = StreetRecord { street: d.baseline, claims: d.claims, scenarios: d.scenarios, ..later.clone() };
+    // the older stamp: a design drawn before the junctions' points moved is still to follow them (`City::apply_streets`)
+    let import = ours.import.min(theirs.import);
+    let made = StreetRecord { street: d.baseline, claims: d.claims, scenarios: d.scenarios, import, ..later.clone() };
     // which version the place's own facts come from is no change of a design
-    let made = if street_designs(&made) == street_designs(&theirs) { theirs.clone() } else { made };
-    Some(MergedRecord { body: body_of(&made, (&ours, v.ours), (&theirs, v.theirs))?, copy })
+    let made = [&theirs, &ours].into_iter().find(|r| street_designs(r) == street_designs(&made)).cloned().unwrap_or(made);
+    Some(MergedRecord { body: body_of(&made, (&ours, v.ours), (&theirs, v.theirs))?, copies })
 }
 
 /// None where the two number the junction's streets otherwise (made from different roads): no design of one stands in the
@@ -76,12 +78,12 @@ fn merge_junctions(v: &Versions, say: Say) -> Option<MergedRecord> {
     if !same_arms(&ours, &theirs) {
         return None;
     }
-    let (d, copy) = merge(v.base, &junction_designs(&ours), &junction_designs(&theirs), v.ours_later, say);
+    let (d, copies) = merge(v.base, &junction_designs(&ours), &junction_designs(&theirs), v.ours_later, say);
     let later = if v.ours_later { &ours } else { &theirs };
     // never an older stamp than either had, as `CityStore::put_junction`
     let made = JunctionRecord { state: d.baseline, claims: d.claims, scenarios: d.scenarios, import: ours.import.max(theirs.import), ..later.clone() };
     let made = if junction_designs(&made) == junction_designs(&theirs) { theirs.clone() } else { made };
-    Some(MergedRecord { body: body_of(&made, (&ours, v.ours), (&theirs, v.theirs))?, copy })
+    Some(MergedRecord { body: body_of(&made, (&ours, v.ours), (&theirs, v.theirs))?, copies })
 }
 
 /// The parts of a record of `section` that can change apart from the others.
@@ -230,7 +232,7 @@ mod tests {
         let undone = street(100, |s| s.next_uid += 3);
         let theirs = street(200, |_| {});
         let m = merged(&base, &undone, &theirs);
-        assert_eq!((m.body, m.copy), (theirs, None), "only the number the next piece would take differs");
+        assert_eq!((m.body, m.copies), (theirs, vec![]), "only the number the next piece would take differs");
     }
 
     #[test]
@@ -240,5 +242,39 @@ mod tests {
         theirs["from_a_newer_build"] = json!(true);
         assert_eq!(merged(&base, &ours, &theirs).body, ours);
         assert_eq!(merged(&base, &base, &theirs).body, theirs);
+    }
+
+    #[test]
+    fn a_design_drawn_on_older_roads_keeps_their_stamp_in_a_merge() {
+        let stamped = |mm: i32, import: u32| {
+            let mut r = street(mm, |_| {});
+            r["import"] = json!(import);
+            r
+        };
+        let (base, ours, theirs) = (stamped(100, 17), stamped(200, 18), stamped(300, 17));
+        assert_eq!(merged(&base, &ours, &theirs).body["import"], json!(17), "it holds both designs");
+        assert_eq!(merged(&base, &ours, &base).body, ours, "only ours: as it was written");
+    }
+
+    #[test]
+    fn junctions_that_number_their_streets_otherwise_are_not_merged() {
+        let store = CityStore::sample(Rc::new(MemoryStorage::default()));
+        let node = store.open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
+        let record = |mm: i32| {
+            let mut editor = store.open().junction_editor(node, 0).unwrap();
+            let arm = editor.snapshot().arms[0].uid;
+            assert!(editor.set_corner(arm, mm));
+            assert!(store.write_junction(node, editor.snapshot()));
+            serde_json::to_value(store.open().junction_record(node).unwrap().1).unwrap()
+        };
+        let (ours, mut theirs) = (record(5_000), record(6_000));
+        let merge = |theirs: &Value| EditRecords::junctions().merge(&Versions { base: None, ours: &ours, theirs, ours_later: true }, &say);
+        assert!(merge(&theirs).is_some());
+        let arms = theirs["arm_streets"].as_object_mut().unwrap();
+        let uids: Vec<String> = arms.keys().cloned().collect();
+        let (one, other) = (arms[&uids[0]].clone(), arms[&uids[1]].clone());
+        arms.insert(uids[0].clone(), other);
+        arms.insert(uids[1].clone(), one);
+        assert!(merge(&theirs).is_none());
     }
 }

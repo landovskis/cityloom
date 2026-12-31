@@ -91,12 +91,13 @@ impl Merge<'_> {
         let owned = |(design, claims): (&T, &Option<Choice>)| (design.clone(), claims.clone());
         let design = self.pick(&part(id, "design"), &ours.0.bare(), &theirs.0.bare());
         let claims = self.pick(&part(id, "claims"), ours.1, theirs.1);
-        if design == Pick::Clash || claims == Pick::Clash {
+        if design == Pick::Clash {
             let (stands, lost) = if self.ours_later { (ours, theirs) } else { (theirs, ours) };
             return (owned(stands), Some(owned(lost)));
         }
         let from = |pick| if self.is_ours(pick) { ours } else { theirs };
-        ((from(design).0.clone(), from(claims).1.clone()), None)
+        let lost = (claims == Pick::Clash).then(|| owned(if self.ours_later { theirs } else { ours }));
+        ((from(design).0.clone(), from(claims).1.clone()), lost)
     }
 
     /// Whether `s`, which the other version does not have, was deleted there: the version both started from had it, and
@@ -107,15 +108,16 @@ impl Merge<'_> {
     }
 
     /// Whether two scenarios of one number are one scenario: the version both started from had it, or they have one name.
+    /// Its name says so and not its design, which two made apart from one baseline share.
     fn is_one<T>(&self, ours: &Scenario<T>, theirs: &Scenario<T>) -> bool {
-        self.base.is_some_and(|base| base.contains_key(&part(Some(ours.id), "design"))) || ours.name.to_lowercase() == theirs.name.to_lowercase()
+        self.base.is_some_and(|base| base.contains_key(&part(Some(ours.id), "name"))) || ours.name.to_lowercase() == theirs.name.to_lowercase()
     }
 }
 
-/// `ours` and `theirs` made one, and the name of the scenario that keeps the last replaced version, where one had to be
+/// `ours` and `theirs` made one, and the name of the scenario that keeps each replaced version, where one had to be
 /// kept. `base`: the parts of the version both started from; unknown, whatever differs is taken as changed on both
 /// sides. `ours_later`: which one stands then. `say` words the name of a replaced version.
-pub fn merge<T: Design>(base: Option<&Parts>, ours: &Designs<T>, theirs: &Designs<T>, ours_later: bool, say: Say) -> (Designs<T>, Option<String>) {
+pub fn merge<T: Design>(base: Option<&Parts>, ours: &Designs<T>, theirs: &Designs<T>, ours_later: bool, say: Say) -> (Designs<T>, Vec<String>) {
     let merge = Merge { base, ours_later };
     let mut lost: Vec<(Option<String>, (T, Option<Choice>))> = Vec::new();
     let ((baseline, claims), replaced) = merge.design(None, (&ours.baseline, &ours.claims), (&theirs.baseline, &theirs.claims));
@@ -143,16 +145,21 @@ pub fn merge<T: Design>(base: Option<&Parts>, ours: &Designs<T>, theirs: &Design
     added.extend(ours.scenarios.iter().filter(|o| theirs.scenarios.get(o.id).is_none() && !merge.deleted(o)));
     let mut scenarios = Scenarios::default();
     kept.into_iter().chain(added.into_iter().cloned()).for_each(|s| scenarios.take(s, say));
-    let mut copy = None;
+    let mut copies = Vec::new();
     for (of, (design, claims)) in lost {
-        copy = Some(scenarios.keep_replaced(of.as_deref(), design, claims, say));
+        let name = scenarios.keep_replaced(of.as_deref(), design, claims, say);
+        // one version may have been the design of several
+        if !copies.contains(&name) {
+            copies.push(name);
+        }
     }
-    (Designs { baseline, claims, scenarios }, copy)
+    (Designs { baseline, claims, scenarios }, copies)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cityloom_util_design_model::claims::{Chosen, ClaimKey, ClaimKind};
     use cityloom_util_text_model::said::{Arg, Said};
 
     impl Design for i32 {}
@@ -175,7 +182,7 @@ mod tests {
     }
 
     /// Merges both ways round, which must come to the same designs, and gives it with ours the later.
-    fn merged(base: Option<&Designs<i32>>, ours: &Designs<i32>, theirs: &Designs<i32>) -> (Designs<i32>, Option<String>) {
+    fn merged(base: Option<&Designs<i32>>, ours: &Designs<i32>, theirs: &Designs<i32>) -> (Designs<i32>, Vec<String>) {
         let base = base.map(parts);
         let (a, copy) = merge(base.as_ref(), ours, theirs, true, &say);
         let (b, _) = merge(base.as_ref(), theirs, ours, false, &say);
@@ -192,33 +199,33 @@ mod tests {
     fn what_only_one_side_changed_is_taken_from_it() {
         let base = place(1, &[("A", 10), ("B", 20)]);
         let (d, copy) = merged(Some(&base), &place(2, &[("A", 10), ("B", 21)]), &place(1, &[("A", 11), ("B", 20)]));
-        assert_eq!((seen(&d), copy), ((2, vec![(1, "A", 11), (2, "B", 21)]), None));
+        assert_eq!((seen(&d), copy), ((2, vec![(1, "A", 11), (2, "B", 21)]), vec![]));
     }
 
     #[test]
     fn a_design_both_changed_keeps_the_later_and_the_other_as_a_scenario() {
         let base = place(1, &[("A", 10)]);
         let (d, copy) = merged(Some(&base), &place(2, &[("A", 12)]), &place(3, &[("A", 13)]));
-        assert_eq!((seen(&d), copy.as_deref()), ((2, vec![(1, "A", 12), (2, "old", 3), (3, "A (old)", 13)]), Some("A (old)")));
+        assert_eq!((seen(&d), copy), ((2, vec![(1, "A", 12), (2, "old", 3), (3, "A (old)", 13)]), vec!["old".to_string(), "A (old)".to_string()]));
     }
 
     #[test]
     fn one_change_made_on_both_sides_is_no_clash() {
         let same = place(2, &[("A", 12)]);
-        assert_eq!(merged(Some(&place(1, &[("A", 10)])), &same, &same), (same.clone(), None));
-        assert_eq!(merged(None, &same, &same), (same.clone(), None));
+        assert_eq!(merged(Some(&place(1, &[("A", 10)])), &same, &same), (same.clone(), vec![]));
+        assert_eq!(merged(None, &same, &same), (same.clone(), vec![]));
     }
 
     #[test]
     fn where_the_start_is_not_known_nothing_that_differs_is_dropped() {
         let (d, copy) = merged(None, &place(2, &[("A", 10)]), &place(3, &[]));
-        assert_eq!((seen(&d), copy.as_deref()), ((2, vec![(1, "A", 10), (2, "old", 3)]), Some("old")));
+        assert_eq!((seen(&d), copy), ((2, vec![(1, "A", 10), (2, "old", 3)]), vec!["old".to_string()]));
     }
 
     #[test]
     fn scenarios_made_apart_under_one_number_are_both_kept() {
         let (d, copy) = merge(Some(&parts(&place(1, &[]))), &place(1, &[("Ours", 5)]), &place(1, &[("Theirs", 6)]), true, &say);
-        assert_eq!((seen(&d), copy), ((1, vec![(1, "Theirs", 6), (2, "Ours", 5)]), None));
+        assert_eq!((seen(&d), copy), ((1, vec![(1, "Theirs", 6), (2, "Ours", 5)]), vec![]));
     }
 
     #[test]
@@ -239,7 +246,7 @@ mod tests {
         let mut renamed = base.clone();
         renamed.scenarios.rename(1, "Z").unwrap();
         let (d, copy) = merged(Some(&base), &renamed, &place(1, &[("A", 11)]));
-        assert_eq!((seen(&d), copy), ((1, vec![(1, "Z", 11)]), None));
+        assert_eq!((seen(&d), copy), ((1, vec![(1, "Z", 11)]), vec![]));
     }
 
     #[test]
@@ -257,7 +264,28 @@ mod tests {
         let base = place(1, &[]);
         let ours = Designs { claims: Some(Choice::default()), ..base.clone() };
         let (d, copy) = merge(Some(&parts(&base)), &ours, &place(2, &[]), false, &say);
-        assert_eq!((d.baseline, d.claims.is_some(), copy), (2, true, None));
+        assert_eq!((d.baseline, d.claims.is_some(), copy), (2, true, vec![]));
+    }
+
+    #[test]
+    fn claims_changed_on_both_sides_leave_the_design_only_one_changed() {
+        let base = place(1, &[]);
+        let ours = Designs { claims: Some(Choice::default()), ..base.clone() };
+        let note = Chosen { key: ClaimKey::of(ClaimKind::Walking), note: "Theirs".into() };
+        let theirs = Designs { claims: Some(Choice { chosen: vec![note], transit: None }), ..place(2, &[]) };
+        let (d, _) = merge(Some(&parts(&base)), &ours, &theirs, true, &say);
+        assert_eq!((d.baseline, &d.claims), (2, &ours.claims), "their design, and the later choice");
+        assert_eq!(
+            d.scenarios.iter().map(|s| (s.design, s.claims.clone())).collect::<Vec<_>>(),
+            [(2, theirs.claims)],
+            "the other choice is kept with its design"
+        );
+    }
+
+    #[test]
+    fn one_version_replaced_in_two_designs_is_named_once() {
+        let (_, copies) = merge(None, &place(5, &[("A", 5)]), &place(6, &[("A", 7)]), false, &say);
+        assert_eq!(copies, ["old"]);
     }
 
     /// The marks are kept: a change to how one is made would have every design read as changed.

@@ -64,6 +64,13 @@ scenario-gone-edit = Ce scénario n’existe plus : il a été supprimé ailleur
 scenario-updated = Mis à jour avec une modification faite ailleurs.
 scenario-other-kept = Ce lieu a aussi été modifié ailleurs. L’autre version est conservée dans les scénarios sous le nom « { $name } ».
 scenario-ours-kept = Une modification plus récente faite ailleurs a remplacé la vôtre. Votre version est conservée dans les scénarios sous le nom « { $name } ».
+scenario-others-kept = Ce lieu a aussi été modifié ailleurs. Les autres versions sont conservées dans les scénarios : { $names }.
+scenario-ours-kept-several = Des modifications plus récentes faites ailleurs ont remplacé les vôtres. Vos versions sont conservées dans les scénarios : { $names }.
+scenario-replaced-kept =
+    { $n ->
+        [one] Ce lieu a aussi été modifié ailleurs. La version remplacée est conservée dans les scénarios : { $names }.
+       *[other] Ce lieu a aussi été modifié ailleurs. Les versions remplacées sont conservées dans les scénarios : { $names }.
+    }
 scenario-replaced-name =
     { $n ->
         [1] Version remplacée

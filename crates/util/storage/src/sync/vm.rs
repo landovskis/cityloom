@@ -229,7 +229,6 @@ impl SyncVm {
     pub fn disable(&self) {
         self.stop();
         if let Some(mut doc) = model::open(&*self.ports.storage) {
-            doc.forget_server_bases();
             doc.restart();
             doc.user = None;
             model::save(&*self.ports.storage, &doc);
@@ -268,6 +267,7 @@ impl SyncVm {
         let Some(doc) = model::open(&*self.ports.storage) else { return };
         let batch = repository::next_batch(&self.sources, &self.ports.storage, doc, None);
         if !batch.is_empty() {
+            repository::sending(&self.sources, &*self.ports.storage, &batch);
             self.ports.work.push(batch, true, Box::new(|_| {}));
         }
     }
@@ -1049,6 +1049,7 @@ impl Run {
             // The account is full: what waits stays marked on this device.
             return self.finish(false);
         }
+        repository::sending(&self.vm.sources, &*storage, &batch);
         let sent = batch.clone();
         let run = self.clone();
         self.vm.ports.work.push(

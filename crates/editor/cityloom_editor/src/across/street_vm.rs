@@ -1110,7 +1110,7 @@ fn a_version_a_sync_kept_as_a_scenario_is_said_by_its_name() {
     let (r, binding) = city_rig();
     r.vm.watch_sync();
     r.said.take();
-    hub::publish(&[Change { id: binding.record().unwrap(), origin: Origin::OursKept("Replaced version".into()) }]);
+    hub::publish(&[Change { id: binding.record().unwrap(), origin: Origin::OursKept(vec!["Replaced version".into()]) }]);
     assert_eq!(r.said.take(), ["A later change made elsewhere replaced yours. Your version is kept under Scenarios as “Replaced version”."]);
 }
 
@@ -1130,4 +1130,79 @@ fn a_scenario_given_another_number_by_a_merge_stays_the_one_shown() {
     assert_ne!(mine, shown);
     r.vm.changed_elsewhere();
     assert_eq!(r.vm.scenario_state().active_now(), Some(mine), "not {theirs}");
+}
+
+#[test]
+fn an_edit_goes_to_the_scenario_shown_even_where_another_tab_gave_it_another_number_since() {
+    use cityloom_util_design::scenarios::ScenarioHost;
+    let (r, binding) = city_rig();
+    let before = width(&r);
+    assert!(r.vm.create_scenario("Mine"));
+    let shown = r.vm.scenario_state().active_now().unwrap();
+    let uid = first(&r.vm);
+    assert!(r.vm.apply(|e| e.nudge_width(uid, 100)));
+    CityStore::sample(r.storage.clone())
+        .change_street_scenarios(binding.edge().unwrap(), |s, baseline| {
+            s.delete(shown)?;
+            s.create("Theirs", baseline.clone())?;
+            s.create("Mine", baseline.clone())
+        })
+        .unwrap();
+    r.vm.flush();
+    assert_eq!(kept_scenarios(&binding), [("Theirs".to_string(), before), ("Mine".to_string(), before + 100)]);
+}
+
+#[test]
+fn an_edit_written_over_a_merge_is_not_said_to_have_lost_to_it() {
+    use crate::sync::hub;
+    use crate::sync::model::{Change, Origin};
+    use cityloom_util_design::scenarios::ScenarioHost;
+    hub::reset();
+    let (a, binding) = city_rig();
+    let b = second_tab(&a, &binding);
+    let before = width(&a);
+    let uid = first(&a.vm);
+    b.vm.watch_sync();
+    // what a merge left: another version as the design, and this page's earlier one beside it
+    assert!(a.vm.create_scenario("Replaced version"));
+    assert!(a.vm.switch_scenario(None));
+    assert!(a.vm.apply(|e| e.nudge_width(uid, 100)));
+    a.vm.flush();
+    assert!(b.vm.apply(|e| e.nudge_width(uid, 200)));
+    b.said.take();
+    // as the merge publishes it once it has written, with the edit still waiting in the page
+    hub::publish(&[Change { id: binding.record().unwrap(), origin: Origin::OursKept(vec!["Replaced version".into()]) }]);
+    assert_eq!((width(&b), kept_width(&binding, None)), (before + 200, before + 200), "the edit stands");
+    assert_eq!(
+        b.said.take().last().map(String::as_str),
+        Some("This place was also changed elsewhere. The versions replaced are kept under Scenarios: Replaced version, Replaced version 2.")
+    );
+}
+
+#[test]
+fn an_edit_written_over_the_imported_street_a_merge_left_is_not_said_to_have_lost_either() {
+    use crate::sync::hub;
+    use crate::sync::model::{Change, Origin};
+    use cityloom_util_design::scenarios::ScenarioHost;
+    hub::reset();
+    let (a, binding) = city_rig();
+    let before = width(&a);
+    let uid = first(&a.vm);
+    assert!(a.vm.apply(|e| e.nudge_width(uid, 100)));
+    a.vm.flush();
+    let b = second_tab(&a, &binding);
+    b.vm.watch_sync();
+    // what a merge left: the street as imported, and this page's version beside it
+    assert!(a.vm.create_scenario("Replaced version"));
+    assert!(a.vm.switch_scenario(None));
+    assert!(a.vm.apply(|e| e.nudge_width(uid, -100)));
+    a.vm.flush();
+    assert!(b.vm.apply(|e| e.nudge_width(uid, 200)));
+    b.said.take();
+    hub::publish(&[Change { id: binding.record().unwrap(), origin: Origin::OursKept(vec!["Replaced version".into()]) }]);
+    assert_eq!((width(&b), kept_width(&binding, None)), (before + 300, before + 300), "the edit stands");
+    assert_eq!(
+        b.said.take().last().map(String::as_str),
+        Some("This place was also changed elsewhere. The version replaced is kept under Scenarios: Replaced version.")
+    );
 }

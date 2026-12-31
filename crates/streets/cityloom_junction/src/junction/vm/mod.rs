@@ -632,9 +632,23 @@ impl JunctionVm {
         }
         // before the flush, which writes to the scenario shown
         scenario_actions::follow(self);
+        self.scenarios.take_kept();
+        let waits = !crate::junction::model::same_design(&self.kept_design.borrow(), &self.core.read(|j| j.snapshot()));
         // As the street's: a later edit still waiting in the keeper is written first and wins.
         self.flush();
-        scenario_actions::refresh(self);
+        // An edit written over what the news is of stands, whichever version did before it.
+        let over = match news {
+            Some(Origin::OursKept(names) | Origin::OtherKept(names)) if waits => {
+                let mut names = names.clone();
+                names.extend(self.scenarios.take_kept().filter(|name| !names.contains(name)));
+                Some(names)
+            }
+            _ => None,
+        };
+        let said = || match &over {
+            Some(names) => text::scenario_text(&News::Kept(names.clone()).said(), &self.i18n, self.units_now()),
+            None => self.elsewhere_said(news),
+        };
         // the choice of claims travels with the record, and may have changed alone
         self.reload_claims(self.scenarios.active_now());
         // The scenario shown, as the city now keeps it; the baseline where it is gone (deleted elsewhere).
@@ -649,7 +663,7 @@ impl JunctionVm {
         if self.core.read(|j| j.drawn_as(&fresh)) {
             // The state as drawn, the arms' street sections too (a snapshot leaves them out: they are the streets').
             if matches!(news, Some(Origin::OursKept(_) | Origin::OtherKept(_))) {
-                self.ports.announcer.say(&self.elsewhere_said(news));
+                self.ports.announcer.say(&said());
             }
             return;
         }
@@ -661,7 +675,7 @@ impl JunctionVm {
         self.core.edit(|j| *j = fresh);
         // The change's sentence, then what it did to the calls, as an edit's announcement says it: crossings it took off
         // call (the junction is not a signal), a finding that arose, crossings kept on call as the signal is suspended.
-        let synced = self.elsewhere_said(news);
+        let synced = said();
         // Until its first edit the record still holds the calls, so each sync opens the junction without them again:
         // said only when this one took more off than were off before it.
         let dropped = self.view_now().calls_dropped;
@@ -692,6 +706,10 @@ impl JunctionVm {
     /// Writes the junction as it now is back to its place in the city.
     fn keep_now(&self) -> bool {
         let Some(home) = &self.home else { return true };
+        if self.scenarios.active_now().is_some() {
+            // another tab may have given the scenario shown another number, and its own to another
+            scenario_actions::follow(self);
+        }
         let state = self.core.read(|j| j.snapshot());
         // the same design, whatever step it is labelled as
         let changed = !crate::junction::model::same_design(&self.kept_design.borrow(), &state);

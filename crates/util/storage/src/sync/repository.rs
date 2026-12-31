@@ -4,7 +4,7 @@ use cityloom_util_ports_model::ports::{Storage, WorkPut, WorkRecord};
 use cityloom_util_text_model::said::Said;
 use serde_json::Value;
 
-use crate::sync::model::{self, Decision, Id, Kind, Marked, Origin, Parts, SyncDoc};
+use crate::sync::model::{self, Decision, Id, Kind, Marked, Origin, Parts, Sent, SyncDoc};
 use crate::sync::source::{MergedRecord, Shared, Sources, Versions};
 use crate::sync::{hub, local};
 
@@ -91,6 +91,26 @@ pub fn next_batch(sources: &Sources, storage: &Shared, mut sendable: SyncDoc, ph
     model::next_batch(&sendable, &body_of, &usable, photos.is_none())
 }
 
+/// Notes the versions of `batch`, about to be sent (`SyncDoc::sent`).
+pub fn sending(sources: &Sources, storage: &dyn Storage, batch: &[WorkPut]) {
+    let Some(mut doc) = model::open(storage) else { return };
+    let mut noted = false;
+    for put in batch {
+        let Some(kind) = Kind::parse(&put.kind) else { continue };
+        let id = Id::new(kind, &put.key);
+        let parts = match &put.body {
+            Some(body) => sources.of(kind).and_then(|source| source.parts(body)),
+            // a removal has none, so that nothing is known of what is there after it
+            None => doc.bases.contains_key(&id.name()).then(Parts::new),
+        };
+        let Some(parts) = parts else { continue };
+        noted |= doc.note_sent(&id, Sent { edited_at: put.edited_at.clone(), parts });
+    }
+    if noted {
+        model::save(storage, &doc);
+    }
+}
+
 /// The server took `put` as its record `rev`: it is what later changes, here and elsewhere, are made from.
 pub fn accepted(sources: &Sources, doc: &mut SyncDoc, put: &WorkPut, rev: i64) {
     model::accepted(doc, put, rev);
@@ -129,11 +149,11 @@ pub fn merge(sources: &Sources, storage: &Shared, doc: &mut SyncDoc, id: &Id, re
             model::merged(doc, id, remote.rev, &remote.edited_at);
         }
         doc.set_base(id, base);
-        return Some(match merged.copy {
-            Some(name) if ours_later => Outcome::Changed(Origin::OtherKept(name)),
-            Some(name) => Outcome::Changed(Origin::OursKept(name)),
-            None if changed => Outcome::Changed(Origin::Remote),
-            None => Outcome::Unchanged,
+        return Some(match (merged.copies.is_empty(), changed) {
+            (false, _) if ours_later => Outcome::Changed(Origin::OtherKept(merged.copies)),
+            (false, _) => Outcome::Changed(Origin::OursKept(merged.copies)),
+            (true, true) => Outcome::Changed(Origin::Remote),
+            (true, false) => Outcome::Unchanged,
         });
     }
     let outcome = match model::decide(doc.entry(id), remote, here.as_ref()) {
@@ -182,7 +202,12 @@ fn both<'a>(
     doc.entry(id).filter(|e| e.pending && !e.deleted)?;
     let (ours, theirs) = (here?, theirs?);
     // a record of the revision this device last saw is itself what the copy here was made from
-    let seen = doc.entry(id).filter(|e| e.rev == remote.rev).and_then(|_| sources.of(id.kind)?.parts(theirs));
-    let versions = Versions { base: seen.as_ref().or(doc.bases.get(&id.name())), ours, theirs, ours_later: later(doc, id, remote) };
+    let seen = sources.of(id.kind)?.parts(theirs)?;
+    let base = if doc.entry(id).is_some_and(|e| e.rev == remote.rev) {
+        Some(seen)
+    } else {
+        doc.base_with(id, &Sent { edited_at: remote.edited_at.clone(), parts: seen })
+    };
+    let versions = Versions { base: base.as_ref(), ours, theirs, ours_later: later(doc, id, remote) };
     Some((sources.of(id.kind)?.merge(&versions, say)?, ours))
 }

@@ -253,7 +253,6 @@ pub fn open_junction_in(ports: cityloom_util_ports_model::ports::Ports, node: u3
     open_junction_with_store(ports, node).map(|(editor, _)| editor)
 }
 
-/// `open_junction_in`, giving also the store the editor's junction reads and writes (tests read its area).
 /// What a page does when another tab writes a key of the browser's storage (None: all of it was cleared): once its writes
 /// to the designs of the page's project pause, `changed`. A tab writes many at once (a corridor on the map), and each
 /// `changed` reads the city.
@@ -284,6 +283,7 @@ fn watch_other_tabs(ports: &cityloom_util_ports_model::ports::Ports, changed: im
     drop(heard);
 }
 
+/// `open_junction_in`, giving also the store the editor's junction reads and writes (tests read its area).
 fn open_junction_with_store(ports: cityloom_util_ports_model::ports::Ports, node: u32) -> Option<(junction::Editor, city::store::CityStore)> {
     let root = ports.clone();
     let ports = project::context::open_page(ports)?;

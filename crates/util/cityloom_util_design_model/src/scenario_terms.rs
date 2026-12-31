@@ -64,15 +64,23 @@ pub enum News {
     },
     /// The design shown was changed elsewhere; nothing was changed here, so the page shows that.
     Updated,
-    /// The place was changed elsewhere too: this page's version stands, the other is kept as the scenario named so.
-    OtherKept(String),
-    /// A later change made elsewhere stands: this page's version is kept as the scenario named so.
-    OursKept(String),
+    /// The place was changed elsewhere too: this page's version stands, the others are kept as the scenarios
+    /// named so.
+    OtherKept(Vec<String>),
+    /// A later change made elsewhere stands: this page's versions are kept as the scenarios named so.
+    OursKept(Vec<String>),
+    /// The place was changed elsewhere too, and here since: the versions replaced, either side's, are kept as the
+    /// scenarios named so.
+    Kept(Vec<String>),
 }
 
 impl News {
     pub fn said(&self) -> Said {
         let text = |s: &String| Arg::Text(s.clone());
+        let kept = |one: &'static str, several: &'static str, names: &[String]| match names {
+            [name] => Said::new(one).with("name", text(name)),
+            names => Said::new(several).with("names", Arg::Text(names.join(", "))),
+        };
         match self {
             News::Created(name) => Said::new("scenario-created").with("name", text(name)),
             News::Duplicated { from, name } => Said::new("scenario-duplicated").with("from", text(from)).with("name", text(name)),
@@ -84,8 +92,9 @@ impl News {
             News::Gone { edit_lost: false } => Said::new("scenario-gone"),
             News::Gone { edit_lost: true } => Said::new("scenario-gone-edit"),
             News::Updated => Said::new("scenario-updated"),
-            News::OtherKept(name) => Said::new("scenario-other-kept").with("name", text(name)),
-            News::OursKept(name) => Said::new("scenario-ours-kept").with("name", text(name)),
+            News::OtherKept(names) => kept("scenario-other-kept", "scenario-others-kept", names),
+            News::Kept(names) => Said::new("scenario-replaced-kept").with("n", Arg::Num(names.len() as i64)).with("names", Arg::Text(names.join(", "))),
+            News::OursKept(names) => kept("scenario-ours-kept", "scenario-ours-kept-several", names),
         }
     }
 }

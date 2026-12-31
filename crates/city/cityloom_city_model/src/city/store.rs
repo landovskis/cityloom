@@ -2065,4 +2065,25 @@ mod tests {
         let state = store.open().junction_editor(node, 0).unwrap().snapshot();
         assert_eq!(store.write_junction_over(node, Some(7), &state, state.clone(), &say), Err(ScenarioFailure::Refused(Refusal::Missing)));
     }
+
+    #[test]
+    fn a_junction_eased_to_a_street_changed_since_is_not_taken_for_one_changed_elsewhere() {
+        let (store, _) = store();
+        let node = store.open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
+        let mut editor = store.open().junction_editor(node, 0).unwrap();
+        let (arm, edge) = (editor.snapshot().arms[0].uid, editor.snapshot().arms[0].edge);
+        assert!(editor.set_corner(arm, 5_000));
+        assert!(store.write_junction(node, editor.snapshot()));
+        let mut street = store.open().street_editor(edge, 0).unwrap();
+        assert!(street.make_pedestrian(cityloom_util_text_model::catalogue::kind_index("sidewalk").unwrap()));
+        assert!(store.write_street(edge, street.snapshot()));
+        let mut page = store.open().junction_editor(node, 0).unwrap();
+        let opened = page.snapshot();
+        let kept = store.open().junction_record(node).unwrap().1.state;
+        assert!(!store.open().same_junction_design(node, &kept, &opened), "the junction opens as another than the one kept");
+        let other = page.snapshot().arms[1].clone();
+        assert!(page.set_corner(other.uid, other.corner_mm + 500) || page.set_corner(other.uid, other.corner_mm - 500));
+        assert_eq!(store.write_junction_over(node, None, &opened, page.snapshot(), &say), Ok(Kept::Written));
+        assert!(store.open().junction_scenarios(node).is_none_or(Scenarios::is_empty));
+    }
 }

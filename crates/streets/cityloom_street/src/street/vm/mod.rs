@@ -1551,10 +1551,24 @@ impl StreetVm {
         }
         // before the flush, which writes to the scenario shown
         scenario_actions::follow(self);
+        self.scenarios.take_kept();
+        let waits = self.core.read(|e| e.snapshot()) != *self.kept_design.borrow();
         // What the person made in the last moments is later than anything pulled: it is written (and marked, to be
         // sent on the next run) before the editor is compared with the city.
         self.flush();
-        scenario_actions::refresh(self);
+        // An edit written over what the news is of stands, whichever version did before it.
+        let over = match news {
+            Some(Origin::OursKept(names) | Origin::OtherKept(names)) if waits => {
+                let mut names = names.clone();
+                names.extend(self.scenarios.take_kept().filter(|name| !names.contains(name)));
+                Some(names)
+            }
+            _ => None,
+        };
+        let said = || match &over {
+            Some(names) => text::scenario_text(&News::Kept(names.clone()).said(), &self.i18n, self.units_now()),
+            None => self.elsewhere_said(news),
+        };
         // the choice of claims travels with the record, and may have changed alone
         self.reload_claims(self.scenarios.active_now());
         // The scenario shown, as the city now keeps it; the baseline where it is gone (deleted elsewhere).
@@ -1568,13 +1582,13 @@ impl StreetVm {
         };
         if fresh.snapshot() == self.core.read(|e| e.snapshot()) {
             if matches!(news, Some(Origin::OursKept(_) | Origin::OtherKept(_))) {
-                self.ports.announcer.say(&self.elsewhere_said(news));
+                self.ports.announcer.say(&said());
             }
             return;
         }
         let pick = self.core.read(|e| e.pick());
         self.replace_street(fresh, true);
-        self.ports.announcer.say(&self.with_pick_note(self.elsewhere_said(news), pick));
+        self.ports.announcer.say(&self.with_pick_note(said(), pick));
     }
 
     /// The page's place where it keeps scenarios.
@@ -1615,6 +1629,10 @@ impl StreetVm {
     /// Writes the street as it now is back to its place in the city.
     fn keep_now(&self) -> bool {
         let Some(home) = &self.home else { return true };
+        if self.scenarios.active_now().is_some() {
+            // another tab may have given the scenario shown another number, and its own to another
+            scenario_actions::follow(self);
+        }
         let street = self.core.read(|e| e.snapshot());
         let changed = *self.kept_design.borrow() != street;
         let say = |said: &Said| text::scenario_text(said, &self.i18n, self.units_now());
