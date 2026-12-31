@@ -349,6 +349,7 @@
       "code": [
         "crates/cityloom_map/src/map/mod.rs",
         "crates/cityloom_map_model/src/map/model/editable.rs",
+        "crates/streets/cityloom_street_model/src/street/model/geometry.rs",
         "crates/cityloom_map/src/map/vm/mod.rs",
         "crates/cityloom_map/src/map/vm/camera.rs",
         "crates/cityloom_map/src/map/vm/selection.rs",
@@ -369,7 +370,7 @@
       "pages": ["map.html", "transit.html", "cycling.html"],
       "owner": "crates/cityloom_map/src/map",
       "code": [
-        "crates/cityloom_map_model/src/map/model/transit.rs",
+        "crates/transit/cityloom_transitmodel/src/map.rs",
         "crates/cityloom_map/src/map/vm/transit.rs",
         "crates/cityloom_map/src/map/vm/overlay.rs",
         "crates/cityloom_map/src/map/vm/style.rs",
@@ -411,6 +412,11 @@
       "owner": "crates/cityloom_map/src/map",
       "code": [
         "crates/cityloom_map_model/src/map/model/network.rs",
+        "crates/editor/plugins/map/src/*.rs",
+        "crates/streets/cityloom_street_map/src/*.rs",
+        "crates/transit/cityloom_transit_map/src/*.rs",
+        "crates/cycling/cityloom_cycling_map/src/*.rs",
+        "crates/transit/cityloom_transitmodel/src/routes.rs",
         "crates/cityloom_map_model/src/map/model/tools.rs",
         "crates/cityloom_map_model/src/map/model/corridor.rs",
         "crates/cityloom_map/src/map/view/network_view.rs",
@@ -505,8 +511,8 @@
       "en": "An area's streets and junctions are given the bus routes, frequencies, travel times and stops that use them",
       "fr-CA": "Les rues et les jonctions d’une zone reçoivent les lignes d’autobus, les fréquences, les temps de parcours et les arrêts qui les concernent",
       "pages": ["map.html", "street.html", "intersection.html"],
-      "owner": "crates/cityloom_transit/src/transit",
-      "code": ["crates/cityloom_transit/src/transit/*.rs", "crates/cityloom_transit/src/transit/model/*.rs"],
+      "owner": "crates/transit/cityloom_transit/src/transit",
+      "code": ["crates/transit/cityloom_transit/src/transit/*.rs", "crates/transit/cityloom_transit/src/transit/model/*.rs"],
       "specs": ["map", "street", "junction"]
     },
     {
@@ -759,8 +765,8 @@
         "crates/editor/cityloom_editor/src/guard_sources.rs",
         "crates/editor/cityloom_editor/src/i18n_guard.rs",
         "crates/util/cityloom_util_text_model/src/i18n.rs",
-        "crates/cityloom_i18n/src/lib.rs",
-        "crates/cityloom_i18n/src/parity.rs",
+        "crates/util/cityloom_i18n/src/lib.rs",
+        "crates/util/cityloom_i18n/src/parity.rs",
         "crates/cityloom_plugin/src/lib.rs",
         "crates/editor/plugins/page/src/lib.rs",
         "crates/editor/plugins/map/src/lib.rs",
@@ -828,9 +834,10 @@
       "en": "The transit page shows the city map with the buses goal and the transit check",
       "fr-CA": "La page du transport collectif présente la carte de la ville avec l’objectif des autobus et la vérification du transport collectif",
       "pages": ["transit.html"],
-      "owner": "crates/cityloom_transit/src/transit",
+      "owner": "crates/transit/cityloom_transit_map",
       "code": [
-        "crates/cityloom_transit/src/transit/mod.rs",
+        "crates/transit/cityloom_transit_map/src/transit_map.rs",
+        "crates/transit/cityloom_transit/src/transit/mod.rs",
         "crates/editor/cityloom_editor/src/across/category_pages.rs",
         "web/transit.html"
       ],
@@ -841,9 +848,10 @@
       "en": "The cycling page shows the city map with the cycling check",
       "fr-CA": "La page du vélo présente la carte de la ville avec la vérification cyclable",
       "pages": ["cycling.html"],
-      "owner": "crates/cityloom_cycling/src/cycling",
+      "owner": "crates/cycling/cityloom_cycling_map",
       "code": [
-        "crates/cityloom_cycling/src/cycling/mod.rs",
+        "crates/cycling/cityloom_cycling_map/src/cycling_map.rs",
+        "crates/cycling/cityloom_cycling/src/cycling/mod.rs",
         "crates/editor/cityloom_editor/src/across/category_pages.rs",
         "web/cycling.html"
       ],

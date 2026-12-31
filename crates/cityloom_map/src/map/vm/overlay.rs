@@ -9,10 +9,11 @@ use serde_json::{Value, json};
 
 use crate::city::model::{CityView, EdgeView, NodeView};
 use crate::city::projection::Projection;
-use crate::map::model::transit::Line;
 use crate::map::vm::{Design, stretches, style};
 use crate::restriction::model::{LonLat, Restriction};
+use crate::street::model::geometry::{across_line, offset_point, offset_ring, stretch};
 use crate::street::model::{CalmingKind, ZEBRA_MM};
+use cityloom_transitmodel::map::Line;
 use cityloom_util_text_model::catalogue::Side;
 
 /// How a place stands: needing attention beats having been changed.
@@ -425,49 +426,6 @@ pub fn meetings(v: &CityView) -> Vec<(String, Vec<String>)> {
 /// How far a zone tick reaches past each edge of the street, in millimetres.
 pub const TICK_OVERHANG_MM: i32 = 2_000;
 
-/// The point `d_mm` along a polyline, in layout millimetres, and the unit tangent of the segment it lies on. `None`
-/// at the start or at or past the end, or on a segment of no length.
-fn point_at(shape: &[[i32; 2]], d_mm: f64) -> Option<([f64; 2], [f64; 2])> {
-    if d_mm <= 0.0 {
-        return None;
-    }
-    let mut left = d_mm;
-    for w in shape.windows(2) {
-        let (dx, dy) = ((w[1][0] - w[0][0]) as f64, (w[1][1] - w[0][1]) as f64);
-        let len = dx.hypot(dy);
-        if left < len {
-            let t = [dx / len, dy / len];
-            return Some(([w[0][0] as f64 + t[0] * left, w[0][1] as f64 + t[1] * left], t));
-        }
-        left -= len;
-    }
-    None
-}
-
-/// The part of a polyline between `from_mm` and `to_mm` along it, in layout millimetres: the point at each end and the
-/// polyline's own vertices between. Empty when it has no length or the span is empty.
-fn stretch(shape: &[[i32; 2]], from_mm: f64, to_mm: f64) -> Vec<[f64; 2]> {
-    let mut points: Vec<[f64; 2]> = Vec::new();
-    let mut start = 0.0;
-    for w in shape.windows(2) {
-        let (dx, dy) = ((w[1][0] - w[0][0]) as f64, (w[1][1] - w[0][1]) as f64);
-        let len = dx.hypot(dy);
-        let end = start + len;
-        if len > 0.0 && end > from_mm && start < to_mm {
-            let at = |d: f64| {
-                let k = (d - start) / len;
-                [w[0][0] as f64 + dx * k, w[0][1] as f64 + dy * k]
-            };
-            if points.is_empty() {
-                points.push(at(from_mm.max(start)));
-            }
-            points.push(at(to_mm.min(end)));
-        }
-        start = end;
-    }
-    points
-}
-
 /// What marks each of a street's zone boundaries, as GeoJSON. A boundary with a transition (its number in
 /// `zone_bands_mm`) is a band: a line along the centreline over the transition, `band: true`. Any other boundary is a
 /// short bar across the street, centred on the centreline, along the normal, `TICK_OVERHANG_MM` past each edge. Each
@@ -481,80 +439,27 @@ pub fn zone_ticks(v: &CityView, p: &Projection) -> String {
             if let Some(&(_, from, to)) = e.zone_bands_mm.iter().find(|b| b.0 == i + 1) {
                 let line = stretch(&e.shape_mm, from as f64, to as f64);
                 if line.len() >= 2 {
-                    let coordinates: Vec<[f64; 2]> = line.iter().map(|q| position(p, q[0].round() as i32, q[1].round() as i32)).collect();
                     features.push(json!({
                         "type": "Feature",
                         "properties": { "street": street, "n": i + 1, "band": true },
-                        "geometry": { "type": "LineString", "coordinates": coordinates },
+                        "geometry": { "type": "LineString", "coordinates": projected_points(p, &line) },
                     }));
                     continue;
                 }
             }
-            let Some(([x, y], [tx, ty])) = point_at(&e.shape_mm, d as f64) else { continue };
-            let end = |side: f64| position(p, (x - ty * half * side).round() as i32, (y + tx * half * side).round() as i32);
+            let Some(tick) = across_line(&e.shape_mm, d as f64, half, -half) else { continue };
             features.push(json!({
                 "type": "Feature",
                 "properties": { "street": street, "n": i + 1 },
-                "geometry": { "type": "LineString", "coordinates": [end(1.0), end(-1.0)] },
+                "geometry": { "type": "LineString", "coordinates": projected_points(p, &tick) },
             }));
         }
     }
     json!({ "type": "FeatureCollection", "features": features }).to_string()
 }
 
-/// The offset of each vertex of `line` from itself, `across_mm` to the right of the direction of travel, in layout
-/// millimetres. A vertex between two segments moves along the normalised sum of their right normals, scaled by
-/// `1 / cos(half the turn)` to keep the offset line `across_mm` from both, but by no more than 2, so a sharp turn
-/// does not throw a spike.
-fn offset_line(line: &[[f64; 2]], across_mm: f64) -> Vec<[f64; 2]> {
-    let normal = |a: [f64; 2], b: [f64; 2]| {
-        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-        let len = dx.hypot(dy);
-        [-dy / len, dx / len]
-    };
-    line.iter()
-        .enumerate()
-        .map(|(i, &q)| {
-            let before = (i > 0).then(|| normal(line[i - 1], q));
-            let after = line.get(i + 1).map(|&next| normal(q, next));
-            let (n, scale) = match (before, after) {
-                (Some(a), Some(b)) => {
-                    let sum = [a[0] + b[0], a[1] + b[1]];
-                    let len = sum[0].hypot(sum[1]);
-                    if len < 1e-9 {
-                        (a, 1.0)
-                    } else {
-                        let m = [sum[0] / len, sum[1] / len];
-                        (m, (1.0 / (m[0] * a[0] + m[1] * a[1])).min(2.0))
-                    }
-                }
-                (Some(n), None) | (None, Some(n)) => (n, 1.0),
-                (None, None) => ([0.0, 0.0], 1.0),
-            };
-            [q[0] + n[0] * across_mm * scale, q[1] + n[1] * across_mm * scale]
-        })
-        .collect()
-}
-
-/// The ring of the strip beside a polyline, between `from_mm` and `to_mm` along it (as `stretch` measures) and
-/// `lo_mm` to `hi_mm` across it (positive to the right looking along the shape), in layout millimetres. Closed, and
-/// wound anticlockwise on the map (clockwise in layout millimetres, where y runs south). Empty when the span has no
-/// length.
-fn offset_ring(shape: &[[i32; 2]], from_mm: f64, to_mm: f64, lo_mm: f64, hi_mm: f64) -> Vec<[f64; 2]> {
-    let line = stretch(shape, from_mm, to_mm);
-    if line.len() < 2 {
-        return Vec::new();
-    }
-    let (lo, hi) = (offset_line(&line, lo_mm), offset_line(&line, hi_mm));
-    let mut ring: Vec<[f64; 2]> = vec![lo[0]];
-    ring.extend(hi.iter().copied());
-    ring.extend(lo.iter().rev().take(lo.len() - 1).copied());
-    ring.push(lo[0]);
-    ring
-}
-
-fn ring_coordinates(p: &Projection, ring: &[[f64; 2]]) -> Vec<[f64; 2]> {
-    ring.iter().map(|q| position(p, q[0].round() as i32, q[1].round() as i32)).collect()
+fn projected_points(p: &Projection, points: &[[f64; 2]]) -> Vec<[f64; 2]> {
+    points.iter().map(|q| position(p, q[0].round() as i32, q[1].round() as i32)).collect()
 }
 
 fn side_id(side: Side) -> &'static str {
@@ -577,7 +482,7 @@ pub fn curbside(v: &CityView, p: &Projection) -> String {
             features.push(json!({
                 "type": "Feature",
                 "properties": { "hot": format!("s-{}", e.uid), "use": u.use_, "side": side_id(u.side) },
-                "geometry": { "type": "Polygon", "coordinates": [ring_coordinates(p, &ring)] },
+                "geometry": { "type": "Polygon", "coordinates": [projected_points(p, &ring)] },
             }));
         }
     }
@@ -640,13 +545,6 @@ pub fn pieces(v: &CityView, p: &Projection, design: Design) -> String {
     json!({ "type": "FeatureCollection", "features": features }).to_string()
 }
 
-/// A line straight across a street `along_mm` from its node `a`, from `lo_mm` to `hi_mm` right of its axis, in layout
-/// millimetres; empty where the street has no direction there.
-fn across_line(shape: &[[i32; 2]], along_mm: f64, lo_mm: f64, hi_mm: f64) -> Vec<[f64; 2]> {
-    let Some((at, t)) = point_at(shape, along_mm) else { return Vec::new() };
-    [lo_mm, hi_mm].into_iter().map(|d| [at[0] - t[1] * d, at[1] + t[0] * d]).collect()
-}
-
 /// The most zebra bars a raised crossing is given on the map: as many as an 80 m roadway takes, more than any road.
 const MAX_ZEBRA_BARS: i32 = 100;
 
@@ -673,8 +571,11 @@ impl CalmingPart<'_> {
 
     /// A line across the element `along` the street, where that is inside this stretch.
     fn line(&self, along: i32) -> Option<Value> {
-        let points = across_line(&self.e.shape_mm, along as f64, self.lo, self.hi);
-        (along > self.from && along < self.to && !points.is_empty()).then(|| json!({ "type": "LineString", "coordinates": self.coordinates(&points) }))
+        if along <= self.from || along >= self.to {
+            return None;
+        }
+        let points = across_line(&self.e.shape_mm, along as f64, self.lo, self.hi)?;
+        Some(json!({ "type": "LineString", "coordinates": self.coordinates(&points) }))
     }
 
     /// The slab of element `c` and its marks, each with the name of its part.
@@ -752,7 +653,7 @@ pub fn stops(v: &CityView, p: &Projection) -> String {
         for s in &e.stops_mm {
             let ring = offset_ring(&e.shape_mm, s.from_mm as f64, s.to_mm as f64, s.lo_mm as f64, s.hi_mm as f64);
             let outer = if s.side == Side::Right { s.hi_mm } else { s.lo_mm } as f64;
-            let Some(([x, y], [tx, ty])) = point_at(&e.shape_mm, (s.from_mm as f64 + s.to_mm as f64) / 2.0) else { continue };
+            let Some([x, y]) = offset_point(&e.shape_mm, (s.from_mm as f64 + s.to_mm as f64) / 2.0, outer) else { continue };
             if ring.is_empty() {
                 continue;
             }
@@ -760,7 +661,7 @@ pub fn stops(v: &CityView, p: &Projection) -> String {
             features.push(json!({
                 "type": "Feature",
                 "properties": platform.clone(),
-                "geometry": { "type": "Polygon", "coordinates": [ring_coordinates(p, &ring)] },
+                "geometry": { "type": "Polygon", "coordinates": [projected_points(p, &ring)] },
             }));
             platform["part"] = json!("dot");
             let mut properties = platform;
@@ -770,7 +671,7 @@ pub fn stops(v: &CityView, p: &Projection) -> String {
             features.push(json!({
                 "type": "Feature",
                 "properties": properties,
-                "geometry": { "type": "Point", "coordinates": position(p, (x - ty * outer).round() as i32, (y + tx * outer).round() as i32) },
+                "geometry": { "type": "Point", "coordinates": position(p, x.round() as i32, y.round() as i32) },
             }));
         }
     }
@@ -901,8 +802,8 @@ mod tests {
     use super::*;
     use crate::city::model::{City, PieceStretch, PieceView};
     use crate::city::projection::Projection;
-    use crate::map::model::transit::{Band, Line};
     use crate::restriction::model::{Restriction, Rule};
+    use cityloom_transitmodel::map::{Band, Line};
     use cityloom_util_place_model::area::Area;
 
     /// One street that bends: east for 80 m, then north-east to a point 100 m east and 50 m north.
@@ -1816,17 +1717,6 @@ mod tests {
     }
 
     #[test]
-    fn a_point_along_a_polyline_has_the_tangent_of_its_segment() {
-        let shape = [[0, 0], [10_000, 0], [10_000, 10_000]];
-        assert_eq!(point_at(&shape, 15_000.0), Some(([10_000.0, 5_000.0], [0.0, 1.0])));
-        assert_eq!(point_at(&shape, 4_000.0), Some(([4_000.0, 0.0], [1.0, 0.0])));
-        assert_eq!(point_at(&shape, 0.0), None);
-        assert_eq!(point_at(&shape, 20_000.0), None);
-        assert_eq!(point_at(&shape, 25_000.0), None);
-        assert_eq!(point_at(&[[0, 0], [0, 0]], 1.0), None);
-    }
-
-    #[test]
     fn a_boundary_is_a_tick_across_the_street_two_metres_past_each_edge() {
         let mut v = City::from_network(&straight_road(), "Bendville").view(0);
         let p = projection(&v);
@@ -2136,27 +2026,6 @@ mod tests {
     }
 
     #[test]
-    fn a_bend_does_not_spike() {
-        let shape = [[0, 0], [20_000, 0], [20_000, 20_000]];
-        let ring = offset_ring(&shape, 10_000.0, 30_000.0, 3_500.0, 6_000.0);
-        let near = |q: [f64; 2]| {
-            shape
-                .windows(2)
-                .map(|w| {
-                    let (ax, ay, bx, by) = (w[0][0] as f64, w[0][1] as f64, w[1][0] as f64, w[1][1] as f64);
-                    let t = (((q[0] - ax) * (bx - ax) + (q[1] - ay) * (by - ay)) / ((bx - ax).powi(2) + (by - ay).powi(2))).clamp(0.0, 1.0);
-                    (q[0] - (ax + t * (bx - ax))).hypot(q[1] - (ay + t * (by - ay)))
-                })
-                .fold(f64::INFINITY, f64::min)
-        };
-        assert!(ring.iter().all(|&q| near(q) <= 2.0 * 6_000.0 + 1e-6), "a vertex spikes: {ring:?}");
-        assert_eq!(ring.first(), ring.last(), "closed");
-        // layout y is south; the ring is wound anticlockwise on the map (y north), so clockwise in layout millimetres
-        let layout_area: f64 = ring.windows(2).map(|w| w[0][0] * w[1][1] - w[1][0] * w[0][1]).sum::<f64>() / 2.0;
-        assert!(layout_area < 0.0, "{layout_area}");
-    }
-
-    #[test]
     fn a_use_ring_is_wound_anticlockwise_on_the_map() {
         let mut v = City::from_network(&bent_road(), "Bendville").view(0);
         let p = projection(&v);
@@ -2213,21 +2082,6 @@ mod tests {
         v.edges[0].curb_mm = vec![a_use(Side::Right, 10_000, 16_000, 3_500, 6_000)];
         v.edges[0].stops_mm = vec![a_stop(None)];
         assert_eq!(places(&v, &p, &BTreeSet::new()), before);
-    }
-
-    #[test]
-    fn a_sharp_bend_is_held_at_twice_the_offset() {
-        // a turn of about 166 degrees: 1 / cos(half the turn) is far above the cap of 2
-        let line = [[0.0, 0.0], [20_000.0, 0.0], [0.0, 5_000.0]];
-        let out = offset_line(&line, 3_000.0);
-        let d = (out[1][0] - line[1][0]).hypot(out[1][1] - line[1][1]);
-        assert!((d - 6_000.0).abs() < 1e-6, "{d}");
-    }
-
-    #[test]
-    fn a_line_that_doubles_back_offsets_by_the_first_segments_normal() {
-        let out = offset_line(&[[0.0, 0.0], [1_000.0, 0.0], [0.0, 0.0]], 3_000.0);
-        assert_eq!(out[1], [1_000.0, 3_000.0], "the first segment's right normal, at scale 1");
     }
 
     #[test]

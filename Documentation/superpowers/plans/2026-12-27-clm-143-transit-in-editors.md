@@ -64,7 +64,7 @@ pub struct Passage { /* as now, plus, all #[serde(default)] */ pub from_forward:
 
 ### Task 3: Join frequencies to junction routes
 
-**Files:** Modify `crates/cityloom_transit/src/transit/model.rs`; test `model/tests.rs`
+**Files:** Modify `crates/transit/cityloom_transit/src/transit/model.rs`; test `model/tests.rs`
 
 **Interfaces — Produces:** `JunctionRoute.buses_per_hour: Option<[f64; 6]>` (replace `Eq` derives with `PartialEq`).
 

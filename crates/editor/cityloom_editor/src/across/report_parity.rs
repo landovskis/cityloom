@@ -4,14 +4,14 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use crate::map::MapTransit;
-use crate::map::model::network::{RouteRead, RouteRun};
-use crate::map::model::transit::MapStreet;
 use crate::map::vm::MapVm;
 use crate::reporting::ReportVm;
 use crate::restriction::fixtures::{bendville, bent_midpoint, bent_store, square};
 use crate::restriction::model::Rule;
 use crate::restriction::store::RestrictionStore;
 use crate::standards::per_project::{self, Kept, OwnCopy};
+use cityloom_transitmodel::map::MapStreet;
+use cityloom_transitmodel::routes::{RouteRead, RouteRun};
 use cityloom_util_ports_model::ports::{MemoryStorage, Ports, Storage, test_ports};
 use cityloom_util_text_model::i18n::Locale;
 use cityloom_util_text_model::units::Units;

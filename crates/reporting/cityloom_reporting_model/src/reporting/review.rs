@@ -2,13 +2,13 @@
 //! appendix. Pure: each takes what the checks found and words it in the interface language. A page may run past one
 //! sheet; the writer continues it on the next.
 
-use crate::map::model::network::StopTally;
+use cityloom_map_plugin::network::StopTally;
 use cityloom_report::Block;
 
 use crate::map::model::network::stop_line;
-use crate::map::model::network::{Check, NetworkFinding, NetworkReport, Place, RouteCoverage, RouteStops, Severity};
 use crate::map::model::report_input::AreaStreet;
 use crate::restriction::model::Restriction;
+use cityloom_map_plugin::network::{Check, NetworkFinding, NetworkReport, Place, RouteCoverage, RouteStops, Severity};
 use cityloom_util_text_model::i18n::{Args, I18n};
 use cityloom_util_text_model::said::say_now;
 use cityloom_util_text_model::units::Units;
@@ -249,8 +249,8 @@ pub fn appendix(i18n: &I18n) -> Vec<Block> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::map::model::network::{Check, NetworkFinding, NetworkReport, Place, PlaceKind, RouteCoverage, RouteStops, Severity, StopTally};
     use crate::restriction::model::{Conflict, Restriction, Rule};
+    use cityloom_map_plugin::network::{Check, NetworkFinding, NetworkReport, Place, PlaceKind, RouteCoverage, RouteStops, Severity, StopTally};
     use cityloom_util_text_model::i18n::Locale;
     use cityloom_util_text_model::said::Said;
     use cityloom_util_text_model::units::Units;
@@ -289,7 +289,7 @@ mod tests {
 
     #[test]
     fn a_route_with_no_cityloom_stop_as_imported_has_no_before_for_its_shelters_and_boarding_areas() {
-        use crate::map::model::network::RouteStops;
+        use cityloom_map_plugin::network::RouteStops;
         let route = RouteStops {
             name: "12".into(),
             agency: "STM".into(),
@@ -303,7 +303,7 @@ mod tests {
 
     #[test]
     fn a_route_whose_cityloom_stops_are_all_gone_has_no_after_and_one_with_no_stop_before_lacked_nothing() {
-        use crate::map::model::network::RouteStops;
+        use cityloom_map_plugin::network::RouteStops;
         let route = |before, after| RouteStops { name: "12".into(), agency: "STM".into(), before, after, stops: Vec::new() };
         let gone = route(StopTally { stops: 1, no_shelter: 1, ..StopTally::default() }, StopTally { stops: 1, unmatched: 1, ..StopTally::default() });
         let added = route(StopTally::default(), StopTally { stops: 1, ..StopTally::default() });
@@ -400,7 +400,7 @@ mod tests {
 
     #[test]
     fn the_report_lists_each_route_s_stops_in_order_with_the_stop_each_is_matched_to() {
-        use crate::map::model::network::LineStop;
+        use cityloom_map_plugin::network::LineStop;
         let stop = |name: &str, cityloom: Option<&str>| LineStop {
             street: 1,
             name: name.into(),
@@ -422,7 +422,7 @@ mod tests {
 
     #[test]
     fn the_stop_lists_stop_at_the_table_s_routes_and_skip_one_with_no_stop() {
-        use crate::map::model::network::LineStop;
+        use cityloom_map_plugin::network::LineStop;
         let stop = LineStop { street: 1, name: "Laurier".into(), cityloom: None, shelter: None, short: None, narrow: None, no_area: None };
         let line = |stops| RouteStops { name: "12".into(), agency: String::new(), stops, before: StopTally::default(), after: StopTally::default() };
         let mut route_stops = vec![line(Vec::new())];

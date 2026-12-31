@@ -537,9 +537,9 @@ fn the_whole_report_of_the_sample_city_is_written_in_both_languages() {
 
 #[test]
 fn review_pages_full_of_findings_are_written_whole_in_both_languages() {
-    use crate::map::model::network::{Check, NetworkFinding, NetworkReport, Place, PlaceKind, Severity};
     use crate::map::model::report_input::AreaStreet;
     use crate::restriction::model::{Conflict, Restriction};
+    use cityloom_map_plugin::network::{Check, NetworkFinding, NetworkReport, Place, PlaceKind, Severity};
     use cityloom_util_text_model::said::Said;
     for (locale, tag) in [(Locale::En, "en"), (Locale::FrCa, "fr-CA")] {
         let i18n = cityloom_util_text_model::word_testing::i18n_for(locale);
@@ -558,7 +558,7 @@ fn review_pages_full_of_findings_are_written_whole_in_both_languages() {
                 .collect(),
             unreadable: 7,
             routes: (0..crate::reporting::review::MAX_ROUTE_ROWS + 3)
-                .map(|n| crate::map::model::network::RouteCoverage {
+                .map(|n| cityloom_map_plugin::network::RouteCoverage {
                     name: n.to_string(),
                     agency: "Société de transport de Montréal".into(),
                     length_mm: 12_000_000,

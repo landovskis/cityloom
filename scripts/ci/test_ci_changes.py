@@ -66,6 +66,20 @@ class Selections(unittest.TestCase):
 
 
 class ChangedCrates(unittest.TestCase):
+    def test_map_plugin_changes_run_the_network_and_page_tests(self) -> None:
+        for folder in [
+            "streets/cityloom_street_map",
+            "cycling/cityloom_cycling_map",
+            "transit/cityloom_transit_map",
+            "editor/plugins/map",
+        ]:
+            with self.subTest(folder=folder):
+                files = [f"crates/{folder}/src/lib.rs"]
+                self.assertEqual(
+                    ci_changes.changed_crates(RULES, files),
+                    ["cityloom_map", "cityloom_map_model", folder],
+                )
+
     def test_only_the_crates_whose_files_changed_are_named(self) -> None:
         files = [
             "crates/streets/cityloom_street/src/street/mod.rs",

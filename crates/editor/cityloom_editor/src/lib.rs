@@ -30,10 +30,10 @@ pub use cityloom_standards::standards;
 pub use cityloom_storage::sync;
 pub use cityloom_street::street;
 
-use cityloom_map_plugin::MapPlugin;
 #[cfg(test)]
 use cityloom_plugin::Plugin;
 use cityloom_plugin::{Category, PluginKind, PluginRegistry};
+use cityloom_registry::RegisteredMap;
 use cityloom_util_draw_model::symbols;
 use cityloom_util_text_model::atlas;
 use cityloom_util_view::json::serialize as json;
@@ -411,23 +411,23 @@ fn mount_rail(items: Vec<shell::RailItem>, current: Category, i18n: std::rc::Rc<
 
 /// What the map page at `path` shows, and the rail on it: a travel plugin's map file shows what that plugin lists, and any
 /// other path the streets map.
-pub(crate) fn map_page(path: &str, maps: &[&dyn MapPlugin]) -> (Category, map::model::tools::Tools, Vec<shell::RailItem>) {
+pub(crate) fn map_page(path: &str, maps: &[RegisteredMap<'_>]) -> (Category, map::model::tools::Tools, Vec<shell::RailItem>) {
     use map::model::tools::Tools;
-    let travel = |category| maps.iter().find(|p| p.kind() == PluginKind::Travel(category));
+    let travel = |category| maps.iter().find(|p| p.owner.kind() == PluginKind::Travel(category));
     let streets = travel(Category::Streets).expect("a streets map plugin");
     let rail = [Category::Streets, Category::Transit, Category::Cycling]
-        .map(|category| shell::RailItem { category, file: travel(category).unwrap_or(streets).map_file() })
+        .map(|category| shell::RailItem { category, file: travel(category).unwrap_or(streets).map.map_file() })
         .to_vec();
     let file = path.split(['?', '#']).next().and_then(|path| path.rsplit('/').next()).unwrap_or_default();
     let (category, plugin) = maps
         .iter()
-        .filter(|p| p.map_file() == file)
-        .find_map(|p| match p.kind() {
+        .filter(|p| p.map.map_file() == file)
+        .find_map(|p| match p.owner.kind() {
             PluginKind::Travel(category) => Some((category, p)),
             _ => None,
         })
         .unwrap_or((Category::Streets, streets));
-    let map = plugin.tools();
+    let map = plugin.map.tools();
     (category, Tools { verdicts: map.verdicts, ..Tools::only(map.goals, map.checks, map.title) }, rail)
 }
 
@@ -504,7 +504,7 @@ struct TransitOnMap {
     routes: std::cell::RefCell<Option<(u32, Routes)>>,
 }
 
-type Routes = std::rc::Rc<Vec<map::model::network::RouteRead>>;
+type Routes = std::rc::Rc<Vec<cityloom_transitmodel::routes::RouteRead>>;
 
 impl map::MapTransit for TransitOnMap {
     fn notice(&self) -> Option<String> {
@@ -515,13 +515,13 @@ impl map::MapTransit for TransitOnMap {
         self.facts.timetable()
     }
 
-    fn street(&self, uid: u32) -> Option<map::model::transit::MapStreet> {
+    fn street(&self, uid: u32) -> Option<cityloom_transitmodel::map::MapStreet> {
         let street = self.facts.street(self.ids.road(uid)?)?;
         let openstreetmap = street.provider == transit::model::Provider::OpenStreetMap;
         let mut routes: Vec<_> = street
             .routes
             .into_iter()
-            .map(|route| map::model::transit::MapRoute {
+            .map(|route| cityloom_transitmodel::map::MapRoute {
                 id: route.id,
                 reference: if route.reference.is_empty() { route.name } else { route.reference },
                 agency: route.agency,
@@ -535,7 +535,7 @@ impl map::MapTransit for TransitOnMap {
             let mut listed = std::collections::BTreeSet::new();
             routes.retain(|route| listed.insert((route.reference.clone(), route.agency.clone())));
         }
-        Some(map::model::transit::MapStreet { routes, openstreetmap })
+        Some(cityloom_transitmodel::map::MapStreet { routes, openstreetmap })
     }
 
     fn routes(&self) -> Routes {
@@ -546,7 +546,7 @@ impl map::MapTransit for TransitOnMap {
             return routes.clone();
         }
         let (street, junction) = (|road| self.facts.street(road).map(road_transit), |node| passages(self.facts.junction(node)));
-        let routes = std::rc::Rc::new(map::model::transit_routes::routes(&self.network, &self.frame, &self.streets, street, junction));
+        let routes = std::rc::Rc::new(cityloom_transitmodel::routes::routes(&self.network, &self.frame, &self.streets, street, junction));
         *self.routes.borrow_mut() = Some((revision, routes.clone()));
         routes
     }
@@ -752,8 +752,8 @@ fn listed_routes(found: &transit::model::StreetTransit) -> Vec<street::model::Tr
 }
 
 /// What the route checks read of one road's facts.
-fn road_transit(street: transit::model::StreetTransit) -> map::model::transit_routes::RoadTransit {
-    use map::model::transit_routes::{RoadRoute, RoadStop, RoadTransit};
+fn road_transit(street: transit::model::StreetTransit) -> cityloom_transitmodel::routes::RoadTransit {
+    use cityloom_transitmodel::routes::{RoadRoute, RoadStop, RoadTransit};
     RoadTransit {
         routes: street
             .routes
@@ -777,11 +777,11 @@ fn road_transit(street: transit::model::StreetTransit) -> map::model::transit_ro
 }
 
 /// The ways the facts say routes take through a junction.
-fn passages(junction: Option<transit::model::JunctionTransit>) -> Vec<map::model::transit_routes::Passage> {
+fn passages(junction: Option<transit::model::JunctionTransit>) -> Vec<cityloom_transitmodel::routes::Passage> {
     junction
         .into_iter()
         .flat_map(|j| j.routes)
-        .map(|r| map::model::transit_routes::Passage { feed: r.source.map(|s| s.feed), id: r.id, from: r.from, to: r.to })
+        .map(|r| cityloom_transitmodel::routes::Passage { feed: r.source.map(|s| s.feed), id: r.id, from: r.from, to: r.to })
         .collect()
 }
 
@@ -1267,6 +1267,14 @@ impl cityloom_map_plugin::MapPlugin for StandInMap {
 
     fn tools(&self) -> cityloom_map_plugin::MapTools {
         self.tools
+    }
+
+    fn check(
+        &self,
+        _ctx: &cityloom_map_plugin::network::Ctx,
+        _routes: &[cityloom_transitmodel::routes::RouteRead],
+        _report: &mut cityloom_map_plugin::network::NetworkReport,
+    ) {
     }
 }
 

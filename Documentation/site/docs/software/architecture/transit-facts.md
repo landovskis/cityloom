@@ -110,7 +110,7 @@ facts unpacked for one answer. It builds two answers at a time; a request that w
 The map, street and junction pages ask once their roads are ready (`editor/cityloom_editor/src/lib.rs`, `transit_facts`).
 For an area with no date they ask for every tile within 500 m of the area's box, the tiles' own margin: a road belongs to the tile holding its
 midpoint, which for a road entering the area may be past a tile seam. The transit slice
-(`cityloom_transit/src/transit/`) cuts the answer to the area plus 100 m, keeps it in the browser under
+(`transit/cityloom_transit/src/transit/`) cuts the answer to the area plus 100 m, keeps it in the browser under
 `cityloom-transit:<area key>` and shows the kept facts first on the next visit. It keeps the `FACTS_VERSION` of its
 build with them, and offers their stamp as held only when that is its own: a tab still on an older build drops the
 fields it does not know.
@@ -137,7 +137,7 @@ The facts are handed over late, and the layer appears when they come. It is the 
   [`cityloom-map-transit`](./data-model-projects.md), for every project, and work on a read-only map. Without a
   timetable both are disabled, and the line **No timetable is available** says why, even where OpenStreetMap has routes.
 - **Figure.** A street's figure is the sum of all its routes, both directions, in the period chosen. The bands are under
-  5, 5 to under 10, 10 to under 20, and 20 and over (`map/model/transit.rs`). A street with a timetable and no bus in the
+  5, 5 to under 10, 10 to under 20, and 20 and over (`transit/cityloom_transitmodel/src/map.rs`). A street with a timetable and no bus in the
   period is not drawn.
 - **Drawing.** A band is a line along each side of the street, outside it, so it leaves clear the colour, highlight and
   selection of its own street, not always those of the streets near it ([Known limits](#known-limits)). The more buses, the wider the line and the further its colour from the ground. Routes that only

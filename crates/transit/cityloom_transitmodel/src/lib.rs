@@ -7,6 +7,8 @@ use time::{Date, OffsetDateTime};
 
 pub mod bus;
 pub mod facts;
+pub mod map;
+pub mod routes;
 pub mod schedule;
 pub use bus::{BusRoute, BusRoutes, BusUse, TransitTile};
 pub use facts::{

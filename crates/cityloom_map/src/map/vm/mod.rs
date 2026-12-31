@@ -22,12 +22,9 @@ use crate::city::projection::Projection;
 use crate::city::store::CityStore;
 use crate::map::model::corridor::{self, Op, Outcome, Plan, Report};
 use crate::map::model::editable;
-use crate::map::model::network::{
-    self, Check, NetworkFinding, NetworkReport, Place, PlaceKind, RouteCoverage, RouteRead, RouteStops, Severity, StopTally, stop_line,
-};
+use crate::map::model::network::{self, stop_line};
 use crate::map::model::report_input::{AreaStreet, ReportInput, area_streets};
 use crate::map::model::tools::Tools;
-use crate::map::model::transit::MapStreet;
 use crate::map::vm::areas::AreasVm;
 #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
 use crate::map::vm::camera::Insets;
@@ -36,6 +33,9 @@ use crate::map::vm::selection::SelectionVm;
 use crate::restriction::draw::Draw;
 use crate::restriction::model::Restriction;
 use crate::street::model::{CalmingKind, CalmingKindExt, MapCalming};
+use cityloom_map_plugin::network::{Check, NetworkFinding, NetworkReport, Place, PlaceKind, RouteCoverage, RouteStops, Severity, StopTally};
+use cityloom_transitmodel::map::MapStreet;
+use cityloom_transitmodel::routes::RouteRead;
 use cityloom_util_ports_model::ports::{MapEvent, Ports};
 use cityloom_util_ports_model::presents::Presents;
 use cityloom_util_ports_model::project_id::link_in;
@@ -2591,7 +2591,7 @@ mod tests {
         vm.network_rules().into_iter().find(|r| r.id == id).unwrap()
     }
 
-    use crate::map::model::network::{RouteRun, RouteStop};
+    use cityloom_transitmodel::routes::{RouteRun, RouteStop};
 
     /// Transit facts that are these routes.
     struct Routes(Vec<RouteRead>);
@@ -2834,7 +2834,7 @@ mod tests {
     #[test]
     fn a_check_lists_the_first_findings_and_counts_the_rest_and_a_finding_links_the_first_places() {
         let (vm, ..) = vm();
-        let place = |uid: u32| network::Place { kind: PlaceKind::Street, uid, name: Said::new("map-note-street") };
+        let place = |uid: u32| Place { kind: PlaceKind::Street, uid, name: Said::new("map-note-street") };
         let finding = |n: u32| NetworkFinding {
             rule: Check::Cycling,
             severity: Severity::Problem,
