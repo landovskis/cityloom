@@ -1,0 +1,18 @@
+CityLoom 7ec9bb9a794d6fad74d66ab48604c95cecce19a6
+Refused marks, recovery and delayed replies
+Selected Rust test output from just test
+
+//crates/cityloom_map:unit
+test map::vm::areas::tests::a_refused_sync_mark_reports_a_local_save_and_keeps_the_area_selected ... ok
+
+//crates/cityloom_restriction_model:unit
+test restriction::store::tests::a_refused_mark_is_distinct_from_a_refused_edit_or_an_unchanged_rule ... ok
+
+//crates/cityloom_archive:unit
+test archive::tests::a_failed_sync_mark_is_reported_after_photo_cleanup_finishes ... ok
+
+//crates/editor/cityloom_editor:unit
+test across::sync_vm::a_failed_sync_mark_keeps_the_street_and_reports_the_local_save_only_on_its_device ... ok
+test across::sync_vm::a_rejected_first_project_key_does_not_alias_another_projects_mark ... ok
+test across::sync_vm::a_refresh_recovers_a_new_street_and_a_renamed_rule_after_failed_marks ... ok
+test across::sync_vm::an_older_push_cannot_clear_a_failed_edit_made_while_it_was_in_flight ... ok

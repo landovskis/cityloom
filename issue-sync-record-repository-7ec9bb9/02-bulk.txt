@@ -1,0 +1,18 @@
+CityLoom 7ec9bb9a794d6fad74d66ab48604c95cecce19a6
+Imports, restores and copies
+Selected Rust test output from just test
+
+//crates/projects/cityloom_timeline:unit
+test timeline::work::tests::restoring_marks_places_put_back_as_written_and_places_taken_away_as_removed ... ok
+test timeline::work::tests::a_restore_that_fails_half_way_leaves_no_document_it_made_and_no_mark_for_the_backup_it_dropped ... ok
+
+//crates/cityloom_archive:unit
+test archive::tests::an_import_with_a_different_profile_and_photos_asks_and_applies_both ... ok
+test archive::tests::a_refused_profile_write_takes_back_the_put_photos_and_deletes_no_replaced_one ... ok
+test archive::tests::a_replacing_import_deletes_the_photos_it_replaced ... ok
+
+//crates/editor/cityloom_editor:unit
+test across::presentation_travels::deleting_a_project_marks_its_presentation_and_photos ... ok
+test across::presentation_travels::a_fork_names_the_photos_it_received ... ok
+test across::presentation_travels::an_archive_made_before_reads_the_same ... ok
+test across::presentation_travels::a_share_made_before_opens_the_same ... ok
