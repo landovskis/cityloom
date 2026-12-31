@@ -80,19 +80,19 @@ fn the_page_takes_the_presentation_s_language_else_the_person_s() {
 
 #[test]
 fn the_present_page_s_markup() {
-    let html = include_str!("../../../../web/present.html");
+    let html = include_str!("../../../../../web/present.html");
     assert!(html.contains(r#"<html lang="en" data-brand="cityloom" data-theme="light">"#), "light whatever the app's theme");
     assert!(html.contains(r#"<main id="stage" class="present"></main>"#));
     assert!(html.contains(r#"<output id="live" class="sr-only" aria-live="polite"></output>"#));
     assert!(!html.contains("site-header") && !html.contains("site-foot") && !html.contains("cityloom-theme"));
     assert!(html.contains("vendor/maplibre-gl.css") && html.contains(r#"src="v/{{build}}/present.js""#));
-    let script = include_str!("../../../../web/present.js");
+    let script = include_str!("../../../../../web/present.js");
     assert_eq!(count(script, "{ interactive: false }"), 1, "both canvases are still");
 }
 
 #[test]
 fn the_present_stylesheet_sizes_type_by_the_stage_and_animates_nothing() {
-    let css = include_str!("../../../../web/present.css");
+    let css = include_str!("../../../../../web/present.css");
     assert!(css.contains("width: min(100vw, 177.78vh);") && css.contains("--stage-h: min(56.25vw, 100vh);"));
     for share in ["0.055", "0.036", "0.026"] {
         assert!(css.contains(&format!("font-size: calc(var(--stage-h) * {share});")), "{share}");
@@ -107,7 +107,7 @@ fn the_present_stylesheet_sizes_type_by_the_stage_and_animates_nothing() {
 
 #[test]
 fn the_map_adapter_keeps_a_still_canvas_still_and_attributed() {
-    let js = include_str!("../../../../web/mapcanvas.js");
+    let js = include_str!("../../../../../web/mapcanvas.js");
     assert!(js.contains("export async function createMapCanvas(container, { interactive = true } = {})"));
     assert!(js.contains("      interactive,\n") && js.contains("compact: interactive,") && js.contains("duration: interactive ? ms(300) : 0"));
     assert!(js.contains("OpenStreetMap contributors"));
@@ -172,15 +172,15 @@ fn imported(scripts: Vec<String>, read: impl Fn(&str) -> String) -> std::collect
 /// - every MapLibre file `//:site` puts under `vendor/` (`_MAPLIBRE` of `bazel/site.bzl`): MapLibre finds its worker beside itself, which
 ///   no source of ours names. (`vendor/` and `pkg/` are built, so their own contents are not read here.)
 fn present_page_references() -> std::collections::BTreeSet<String> {
-    let web = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
+    let web = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../web");
     let read = |file: &str| std::fs::read_to_string(web.join(file)).unwrap_or_else(|e| panic!("{file}: {e}"));
-    let page = quoted(include_str!("../../../../web/present.html"), "v/{{build}}/", '"').map(String::from).collect();
+    let page = quoted(include_str!("../../../../../web/present.html"), "v/{{build}}/", '"').map(String::from).collect();
     let mut found = imported(page, read);
     for sheet in PRESENT_ASSETS.iter().filter(|asset| asset.ends_with(".css") && !asset.starts_with("vendor/")) {
         let folder = sheet.rsplit_once('/').map(|(folder, _)| format!("{folder}/")).unwrap_or_default();
         found.extend(quoted(&read(sheet), "url('./", '\'').map(|name| format!("{folder}{name}")));
     }
-    let rule = include_str!("../../../../bazel/site.bzl");
+    let rule = include_str!("../../../../../bazel/site.bzl");
     let names = rule.lines().find_map(|line| line.strip_prefix("_MAPLIBRE = [")).expect("bazel/site.bzl lists MapLibre's files");
     found.extend(names.split('"').skip(1).step_by(2).map(|name| format!("vendor/{name}")));
     found
@@ -255,10 +255,10 @@ fn a_kept_address_is_compared_as_a_path_of_the_site() {
 fn the_pages_with_the_offline_worker_name_their_build() {
     let meta = r#"<meta name="cityloom-build" content="{{build}}">"#;
     for (name, page) in [
-        ("present", include_str!("../../../../web/present.html")),
-        ("map", include_str!("../../../../web/map.html")),
-        ("transit", include_str!("../../../../web/transit.html")),
-        ("cycling", include_str!("../../../../web/cycling.html")),
+        ("present", include_str!("../../../../../web/present.html")),
+        ("map", include_str!("../../../../../web/map.html")),
+        ("transit", include_str!("../../../../../web/transit.html")),
+        ("cycling", include_str!("../../../../../web/cycling.html")),
     ] {
         assert!(page.contains(meta), "{name}");
     }

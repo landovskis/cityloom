@@ -1,4 +1,4 @@
-# Presentation slice (`cityloom_presentation/src/presentation/`)
+# Presentation slice (`presentation/cityloom_presentation/src/presentation/`)
 
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 

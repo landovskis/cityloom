@@ -1,4 +1,4 @@
-# Full screen (`cityloom_presentation_screen/src/presentation_screen/`)
+# Full screen (`presentation/cityloom_presentation_screen/src/presentation_screen/`)
 
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 

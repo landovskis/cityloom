@@ -135,7 +135,7 @@ RISKY = (
     ("crates/cityloom_shell/src/shell/share_view.rs", _ACCOUNTS),
     ("crates/projects/cityloom_project/src/project/copies.rs", _ACCOUNTS),
     ("crates/projects/cityloom_project/src/project/context.rs", _ACCOUNTS),
-    ("crates/cityloom_presentation/src/presentation/offline.rs", _STORED),
+    ("crates/presentation/cityloom_presentation/src/presentation/offline.rs", _STORED),
     ("crates/*/src/*/records.rs", _ACCOUNTS),
     ("crates/*/*/src/*/records.rs", _ACCOUNTS),
     # The street model builder and the crates it is built from: their code runs in the deploy job.

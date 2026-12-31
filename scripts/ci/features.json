@@ -680,8 +680,8 @@
       "en": "Presentation mode",
       "fr-CA": "Mode présentation",
       "pages": ["map.html", "present.html"],
-      "owner": "crates/cityloom_presentation/src/presentation",
-      "code": ["crates/cityloom_presentation/src/presentation/*.rs", "crates/cityloom_presentation_screen/src/presentation_screen/*.rs", "crates/cityloom_presentation_street/src/presentation_street/*.rs", "crates/cityloom_presentation_junction/src/presentation_junction/*.rs", "crates/editor/cityloom_editor/src/across/presentation_pages.rs", "web/present.js", "web/present.css", "web/sw.js"],
+      "owner": "crates/presentation/cityloom_presentation/src/presentation",
+      "code": ["crates/presentation/cityloom_presentation/src/presentation/*.rs", "crates/presentation/cityloom_presentation_screen/src/presentation_screen/*.rs", "crates/cityloom_presentation_street/src/presentation_street/*.rs", "crates/cityloom_presentation_junction/src/presentation_junction/*.rs", "crates/editor/cityloom_editor/src/across/presentation_pages.rs", "web/present.js", "web/present.css", "web/sw.js"],
       "specs": ["offline", "present", "presentation"]
     },
     {
