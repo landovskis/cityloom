@@ -2,10 +2,10 @@
 
 load("@bazel_skylib//lib:partial.bzl", "partial")
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
-load(":slices.bzl", "CORE_STILL_USES", "DEPENDS", "EDITOR_CRATES", "ORDER", "PLUGINS", "PLUGIN_PLACES", "REGISTRY", "crate_visibility", "plugin_allows", "target_faults", "unreplaced_plugins")
+load(":slices.bzl", "CORE_STILL_USES", "DEPENDS", "EDITOR_CRATES", "ORDER", "PLUGINS", "PLUGIN_PLACES", "REGISTRY", "crate_visibility", "editor_package", "plugin_allows", "target_faults", "unreplaced_plugins")
 
 def _lib(slice, target = "lib"):
-    return "//crates/cityloom_{}:{}".format(slice, target)
+    return editor_package("cityloom_" + slice) + ":" + target
 
 def _visibility_impl(ctx):
     env = unittest.begin(ctx)

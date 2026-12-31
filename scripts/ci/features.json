@@ -841,9 +841,9 @@
       "en": "The cycling page shows the city map with the cycling check",
       "fr-CA": "La page du vélo présente la carte de la ville avec la vérification cyclable",
       "pages": ["cycling.html"],
-      "owner": "crates/cityloom_cycling/src/cycling",
+      "owner": "crates/cycling/cityloom_cycling/src/cycling",
       "code": [
-        "crates/cityloom_cycling/src/cycling/mod.rs",
+        "crates/cycling/cityloom_cycling/src/cycling/mod.rs",
         "crates/editor/cityloom_editor/src/across/category_pages.rs",
         "web/cycling.html"
       ],
