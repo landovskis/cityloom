@@ -58,14 +58,14 @@
 ### Task 2: The translation engine and the report data build for the server
 
 **Files:**
-- Modify: `crates/cityloom_i18n/{BUILD.bazel,src/lib.rs}`, `crates/cityloom_report/BUILD.bazel`, `crates/cityloom_plugin/BUILD.bazel`, `third_party/crates.MODULE.bazel` and its locks
+- Modify: `crates/util/cityloom_i18n/{BUILD.bazel,src/lib.rs}`, `crates/cityloom_report/BUILD.bazel`, `crates/cityloom_plugin/BUILD.bazel`, `third_party/crates.MODULE.bazel` and its locks
 
 **Interfaces:**
 - Produces: `server` targets of `cityloom_i18n`, `cityloom_report`, `cityloom_plugin`. `I18n`'s API is unchanged; its signal comes from `reactive_graph` (same version as the one Leptos resolves, in all three hubs).
 
-- [ ] Step 1: Run `bazel build //crates/cityloom_i18n:server`. Expected: FAIL, no such target.
+- [ ] Step 1: Run `bazel build //crates/util/cityloom_i18n:server`. Expected: FAIL, no such target.
 - [ ] Step 2: Replace `leptos` by `reactive_graph` in `cityloom_i18n` (its locale test included), add the three `server` targets and the crates to the `crates_server` hub, `just repin`.
-- [ ] Step 3: Run the three `server` builds, `just test-host cityloom_i18n`, `just test-wasm`. Expected: PASS. `bazel query 'deps(//crates/cityloom_i18n:server)' | grep -c leptos` prints `0`.
+- [ ] Step 3: Run the three `server` builds, `just test-host cityloom_i18n`, `just test-wasm`. Expected: PASS. `bazel query 'deps(//crates/util/cityloom_i18n:server)' | grep -c leptos` prints `0`.
 - [ ] Step 4: Commit `build: the translation engine without Leptos`.
 
 ### Task 3: `cityloom_shared_model`, the kernel

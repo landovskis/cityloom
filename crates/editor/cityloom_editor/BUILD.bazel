@@ -175,7 +175,7 @@ cityloom_unit_test(
         "//crates/editor/plugins/page:guard_inputs",
         "//crates/editor/plugins/map:guard_inputs",
         "//crates/editor/registry:guard_inputs",
-        "//crates/cityloom_i18n:guard_inputs",
+        "//crates/util/cityloom_i18n:guard_inputs",
         "//crates/streets/cityloom_streetmodel_builder:guard_inputs",
         "//crates/cycling/cityloom_cyclemodel:guard_inputs",
         "//crates/cycling/cityloom_cyclemodel_builder:guard_inputs",
