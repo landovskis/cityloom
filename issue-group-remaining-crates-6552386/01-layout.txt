@@ -1,0 +1,19 @@
+Head 65523862ee6609ca2b3d581b8963b466b339ba94
+crates/editor/cityloom_shell
+crates/editor/cityloom_ui
+crates/map/cityloom_map
+crates/map/cityloom_map_model
+crates/presentation/cityloom_presentation
+crates/presentation/cityloom_presentation_screen
+crates/projects/cityloom_archive
+crates/projects/cityloom_share
+crates/restrictions/cityloom_restriction
+crates/restrictions/cityloom_restriction_model
+crates/server/cityloom_api
+crates/server/cityloom_worker
+crates/streets/cityloom_junction
+crates/streets/cityloom_junction_model
+crates/streets/cityloom_presentation_junction
+crates/streets/cityloom_presentation_street
+16 crate folders, 252 renames. Browser selection matches for every rename.
+Moved Rust sources match main after normalising the fixture paths and one comment.

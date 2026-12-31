@@ -1,0 +1,6 @@
+Head 65523862ee6609ca2b3d581b8963b466b339ba94
+just verify — selected UI checks from the ongoing browser run
+  ✓    7 [ui] › tests/a11y.spec.ts:83:5 › at 375 px nothing in the home page's bar overlaps (512ms)
+  ✓   38 [ui] › tests/about.spec.ts:15:3 › the About page › says what CityLoom is for, under its own heading @smoke (1.3s)
+  ✓   54 [ui] › tests/account.spec.ts:57:1 › a signed-out visitor is offered the providers @smoke (478ms)
+  ✓   66 [ui] › tests/calming.spec.ts:92:3 › raised tables and crossings › a crossing paints a zebra and a table does not (5.7s)
