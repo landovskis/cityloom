@@ -36,7 +36,7 @@ pub struct Saved<T> {
 /// Only a successful document write can queue an edit. An unchanged record keeps its original timestamp.
 pub fn save_edit<T>(storage: &dyn Storage, write: impl FnOnce() -> Option<(Edit, T)>) -> Option<Saved<T>> {
     let (edit, value) = write()?;
-    let mark_failed = !queue_changes(storage, [edit], hub::Mark::RefusedInEditor);
+    let mark_failed = !queue_for_editor(storage, [edit]);
     Some(Saved { value, mark_failed })
 }
 
@@ -44,6 +44,11 @@ pub fn save_edit<T>(storage: &dyn Storage, write: impl FnOnce() -> Option<(Edit,
 /// The page's sync reports a refused mark separately from a refused local write.
 pub fn queue(storage: &dyn Storage, edits: impl IntoIterator<Item = Edit>) {
     queue_changes(storage, edits, hub::Mark::Refused);
+}
+
+/// The editor displays the result itself, including after asynchronous cleanup.
+pub fn queue_for_editor(storage: &dyn Storage, edits: impl IntoIterator<Item = Edit>) -> bool {
+    queue_changes(storage, edits, hub::Mark::RefusedInEditor)
 }
 
 fn queue_changes(storage: &dyn Storage, edits: impl IntoIterator<Item = Edit>, refusal: hub::Mark) -> bool {

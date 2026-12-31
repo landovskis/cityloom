@@ -293,30 +293,37 @@ pub fn mark_all(storage: &dyn Storage, records: &[(Kind, String)], deleted: bool
     mark_changes(storage, records.iter().map(|(kind, key)| (Id::new(*kind, key), deleted))).len() < records.len()
 }
 
+/// A refused local key can look like another project's wire key. Keep the two identities separate.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum MarkId {
+    Wire(Id),
+    Invalid { project: Option<String>, id: Id },
+}
+
 /// Put the changes from one local write in the same sync document. Return the records that could not be queued.
-pub(crate) fn mark_changes(storage: &dyn Storage, changes: impl IntoIterator<Item = (Id, bool)>) -> Vec<Id> {
+pub(crate) fn mark_changes(storage: &dyn Storage, changes: impl IntoIterator<Item = (Id, bool)>) -> Vec<MarkId> {
     let project = storage.project();
     let mut failed = Vec::new();
     let mut valid = Vec::new();
     for (mut id, deleted) in changes {
+        if !valid_key(&id.key) || project.as_deref().is_some_and(|project| !round_trips(project, &id.key)) {
+            failed.push(MarkId::Invalid { project: project.clone(), id });
+            continue;
+        }
         if let Some(project) = &project {
-            if !round_trips(project, &id.key) {
-                failed.push(id);
-                continue;
-            }
             id.key = wire_key(project, &id.key);
         }
         if valid_key(&id.key) {
             valid.push((id, deleted));
         } else {
-            failed.push(id);
+            failed.push(MarkId::Wire(id));
         }
     }
     if valid.is_empty() {
         return failed;
     }
     let Some(mut doc) = open(storage) else {
-        failed.extend(valid.into_iter().map(|(id, _)| id));
+        failed.extend(valid.into_iter().map(|(id, _)| MarkId::Wire(id)));
         return failed;
     };
     let edited_at = stamp(storage.now_ms());
@@ -324,7 +331,7 @@ pub(crate) fn mark_changes(storage: &dyn Storage, changes: impl IntoIterator<Ite
         let rev = doc.entry(id).map_or(0, |e| e.rev);
         doc.records.insert(id.name(), Entry { edited_at: edited_at.clone(), pending: true, deleted: *deleted, rev, blocked: false });
     }
-    let ids: Vec<_> = valid.into_iter().map(|(id, _)| id).collect();
+    let ids: Vec<_> = valid.into_iter().map(|(id, _)| MarkId::Wire(id)).collect();
     if save(storage, &doc) {
         crate::sync::hub::marked(storage.identity(), &ids, crate::sync::hub::Mark::Queued);
     } else {
@@ -351,7 +358,7 @@ pub fn claim_at(storage: &dyn Storage, kind: Kind, key: &str, at: &str) -> bool 
     doc.records.insert(id.name(), Entry { edited_at: at.to_string(), pending: true, deleted: false, rev: 0, blocked: false });
     let kept = save(storage, &doc);
     if kept {
-        crate::sync::hub::marked(storage.identity(), &[id], crate::sync::hub::Mark::Queued);
+        crate::sync::hub::marked(storage.identity(), &[MarkId::Wire(id)], crate::sync::hub::Mark::Queued);
     }
     kept
 }

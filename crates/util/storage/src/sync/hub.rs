@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
-use crate::sync::model::{Change, Id, Report};
+use crate::sync::model::{Change, MarkId, Report};
 
 /// What the hub asks of the page's sync view-model (`sync::vm::SyncVm`), which is above it.
 pub trait Syncs {
@@ -16,7 +16,7 @@ pub trait Syncs {
 
 type Flush = Rc<dyn Fn()>;
 type Applied = Rc<dyn Fn(&[Change])>;
-type Marked = Rc<dyn Fn(&[Id], Mark)>;
+type Marked = Rc<dyn Fn(&[MarkId], Mark)>;
 
 #[derive(Clone, Copy)]
 pub enum Mark {
@@ -85,12 +85,12 @@ pub fn publish(changes: &[Change]) {
 /// The sync view-model's ear for marks made in the storage `Storage::identity` names (every `BrowserStorage` is the
 /// page's one; each fake is a device of its own, so two browsers on one thread, as in the tests, do not hear each
 /// other's marks).
-pub fn on_marked(key: usize, f: impl Fn(&[Id], Mark) + 'static) {
+pub fn on_marked(key: usize, f: impl Fn(&[MarkId], Mark) + 'static) {
     HUB.with(|h| h.borrow_mut().marked.push((key, Rc::new(f))));
 }
 
 /// A local save queued its changes, or the browser could not keep every mark.
-pub fn marked(key: usize, ids: &[Id], outcome: Mark) {
+pub fn marked(key: usize, ids: &[MarkId], outcome: Mark) {
     let all: Vec<_> = HUB.with(|h| h.borrow().marked.iter().filter(|(k, _)| *k == key).map(|(_, f)| f.clone()).collect());
     for f in all {
         f(ids, outcome);
@@ -156,7 +156,7 @@ mod tests {
         assert_eq!(*told.borrow(), [1, 1]);
         publish(&[]);
         assert_eq!(told.borrow().len(), 2, "nothing changed: nobody is told");
-        let ids = [Id::new(Kind::Street, "k")];
+        let ids = [MarkId::Wire(Id::new(Kind::Street, "k"))];
         marked(1, &ids, Mark::Queued); // nobody listens yet
         let marks = Rc::new(Cell::new(0));
         let m = marks.clone();

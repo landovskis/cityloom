@@ -2,11 +2,12 @@
 //! again and changed whole. A field a newer build adds survives a change. Takes the project's storage
 //! (`ScopedStorage`), never the root.
 
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use serde_json::{Map, Value};
 
-use crate::presentation::model::{Presentation, Refused, named_photos};
+use crate::presentation::model::{Presentation, Refused};
 use crate::sync::model::{Id, Kind};
 use crate::sync::repository::{self, Edit};
 use cityloom_util_ports_model::ports::Storage;
@@ -174,10 +175,10 @@ impl PresentationStore {
             return Ok(());
         }
         // A photo can belong to several steps. Only the first reference and the last removal change its record.
-        let old_photos = named_photos(&before);
-        let new_photos = named_photos(&after);
-        let added = new_photos.iter().filter(|id| !old_photos.contains(id)).map(|id| Edit::Put(Id::new(Kind::Photo, id)));
-        let removed = old_photos.iter().filter(|id| !new_photos.contains(id)).map(|id| Edit::Remove(Id::new(Kind::Photo, id)));
+        let old_photos = photo_ids(&before);
+        let new_photos = photo_ids(&after);
+        let added = new_photos.difference(&old_photos).map(|id| Edit::Put(Id::new(Kind::Photo, id)));
+        let removed = old_photos.difference(&new_photos).map(|id| Edit::Remove(Id::new(Kind::Photo, id)));
         repository::queue(&*self.storage, std::iter::once(presentation).chain(added).chain(removed));
         Ok(())
     }
@@ -213,4 +214,8 @@ impl PresentationStore {
             Document::Future | Document::Damaged(_) => false,
         }
     }
+}
+
+fn photo_ids(document: &Value) -> BTreeSet<&str> {
+    document["steps"].as_array().into_iter().flatten().flat_map(|step| step["photos"].as_array().into_iter().flatten()).filter_map(Value::as_str).collect()
 }

@@ -85,7 +85,9 @@ fn a_failed_sync_mark_keeps_the_street_and_reports_the_local_save_only_on_its_de
     let server = ServerSim::new();
     let here = device(&server, T0);
     let other = device(&server, T0);
+    let key = edit_street(&here, 1, 100);
     here.vm.known(&ada());
+    let sent = server.row("street", &key).unwrap().body;
     assert_eq!(here.vm.status(), Status::Synced);
     here.storage.refuse(model::SYNC_KEY);
     let before = width(&here, 1);
@@ -99,10 +101,44 @@ fn a_failed_sync_mark_keeps_the_street_and_reports_the_local_save_only_on_its_de
     here.storage.refuse_nothing();
     edit_street(&here, 2, 100);
     here.vm.sync();
+    assert_eq!(server.row("street", &key).unwrap().body, sent);
     assert_eq!(here.vm.status(), Status::NotSynced, "a different street does not cover the missed mark");
     edit_street(&here, 1, 100);
     here.vm.sync();
+    assert_ne!(server.row("street", &key).unwrap().body, sent);
     assert_eq!(here.vm.status(), Status::Synced, "a later save of the same record queued it");
+}
+
+#[test]
+fn a_rejected_first_project_key_does_not_alias_another_projects_mark() {
+    use crate::sync::repository::{self, Edit};
+    let server = ServerSim::new();
+    let d = device(&server, T0);
+    d.vm.known(&ada());
+    repository::queue(&*first(&d.ports.storage), [Edit::Put(Id::new(Kind::Street, "p1:w1"))]);
+    repository::queue(&*in_project(&d, "p1"), [Edit::Put(Id::new(Kind::Street, "w1"))]);
+    d.vm.refresh();
+    assert_eq!(d.vm.status(), Status::NotSynced);
+}
+
+#[test]
+fn a_refresh_recovers_a_new_street_and_a_renamed_rule_after_failed_marks() {
+    let server = ServerSim::new();
+    let here = device(&server, T0);
+    here.vm.known(&ada());
+    here.storage.refuse(model::SYNC_KEY);
+    let key = edit_street(&here, 1, 100);
+    let rules = RestrictionStore::new(first(&here.ports.storage));
+    let rule = rules.add("Zone", Rule::CarFree, vec![[-73.6, 45.52], [-73.59, 45.52], [-73.59, 45.53]]).unwrap();
+    assert_eq!(rule.id, "r1");
+    here.storage.with_randomness(true);
+    here.storage.refuse_nothing();
+    here.vm.refresh();
+    assert_eq!(server.row("street", &key).unwrap().body, record_of(&here, &street_id(&key)));
+    let renamed = &rules.all()[0].id;
+    assert_ne!(renamed, &rule.id);
+    assert_eq!(server.row("rule", renamed).unwrap().body, rules.raw(renamed));
+    assert_eq!(here.vm.status(), Status::Synced);
 }
 
 #[test]

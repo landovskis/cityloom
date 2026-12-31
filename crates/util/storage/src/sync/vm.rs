@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::sync::model::{self, Change, Decision, Entry, Id, Kind, Origin, Report, SyncDoc};
+use crate::sync::model::{self, Change, Decision, Entry, Id, Kind, MarkId, Origin, Report, SyncDoc};
 use crate::sync::source::Sources;
 use crate::sync::{hub, local, repository, text};
 use cityloom_util_ports_model::ports::{Me, Ports, WorkAsk, WorkError, WorkPushed, WorkPut, WorkRecord, WorkStatus};
@@ -63,7 +63,7 @@ pub struct SyncVm {
     told_large: Cell<bool>,
     told_photo: Cell<bool>,
     /// A later save of the same record can queue it. A successful push of other records cannot confirm it.
-    unqueued: RefCell<BTreeSet<Id>>,
+    unqueued: RefCell<BTreeSet<MarkId>>,
     photos: local::Photos,
     /// Set once the photo store failed to take a pulled photo on this page: the account and the server copy it happened
     /// with, and where this page's later runs pull from. The saved revision stays below the photo, so the next page asks
@@ -157,7 +157,7 @@ impl SyncVm {
         self.status.get()
     }
 
-    fn mark_failed(self: &Rc<Self>, ids: &[Id], outcome: hub::Mark) {
+    fn mark_failed(self: &Rc<Self>, ids: &[MarkId], outcome: hub::Mark) {
         self.unqueued.borrow_mut().extend(ids.iter().cloned());
         if self.user.borrow().is_some() {
             self.status.set(Status::NotSynced);
@@ -383,8 +383,12 @@ impl SyncVm {
     fn rename_rules(&self, doc: &mut SyncDoc) {
         // The root storage: every project's rules are renamed, each in its own document.
         let storage = self.ports.storage.clone();
-        for (project, old, _) in self.sources.projects.rename_rules(&storage) {
+        for (project, old, new) in self.sources.projects.rename_rules(&storage) {
             let id = Id::new(Kind::Rule, &wire_key(&project, &old));
+            let mut unqueued = self.unqueued.borrow_mut();
+            if unqueued.remove(&MarkId::Wire(id.clone())) {
+                unqueued.insert(MarkId::Wire(Id::new(Kind::Rule, &wire_key(&project, &new))));
+            }
             let seen = doc.entry(&id).map_or(0, |e| e.rev);
             if seen > 0 {
                 doc.records.insert(
@@ -1109,7 +1113,14 @@ impl Run {
         }
         self.take_answers(&mut doc);
         self.holding.set(false);
-        model::save(&*storage, &doc);
+        if model::save(&*storage, &doc) {
+            // A full scan can recover a new record whose first mark failed. Only clear it once the server has
+            // answered this push and the acknowledgement is saved. Other records can still be missing marks.
+            self.vm.unqueued.borrow_mut().retain(|mark| {
+                let MarkId::Wire(id) = mark else { return true };
+                !sent.iter().any(|put| put.kind == id.kind.as_str() && put.key == id.key && doc.entry(id).is_some_and(|entry| !entry.pending))
+            });
+        }
         // What the server's later edits changed here: open editors reload and say the person's change lost.
         hub::publish(&self.changes.borrow()[before..]);
     }

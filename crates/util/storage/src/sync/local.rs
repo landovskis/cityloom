@@ -63,7 +63,7 @@ pub fn ids(sources: &Sources, storage: &Shared) -> Vec<Id> {
         let mut stale = BTreeMap::new();
         let records = sources.projects.records(storage, &project).into_iter().filter(|(kind, key)| {
             let keys = stale.entry(*kind).or_insert_with(|| sources.of(*kind).map(|source| source.stale_keys(&own)));
-            !keys.as_ref().is_some_and(|keys| keys.contains(key))
+            valid_key(key) && !keys.as_ref().is_some_and(|keys| keys.contains(key))
         });
         out.extend(records.map(|(kind, key)| Id { kind, key: wire_key(&project, &key) }));
     }

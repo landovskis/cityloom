@@ -318,7 +318,7 @@ impl ArchiveVm {
         changes.extend(put.iter().map(|key| Edit::Put(Id::new(Kind::Photo, split_photo_key(key).1))));
         let replaced: Vec<&str> = before.iter().filter(|id| !after.contains(id)).map(String::as_str).collect();
         changes.extend(replaced.iter().map(|id| Edit::Remove(Id::new(Kind::Photo, id))));
-        repository::queue(&*self.ports.storage, changes);
+        let queued = repository::queue_for_editor(&*self.ports.storage, changes);
         let unchanged = done.added + done.replaced == 0 && done.kept == 0 && !done.profile_replaced && !done.profile_kept;
         let outcome = match (unchanged, put.len(), photos_lost) {
             (true, 0, 0) if archive.stale() > 0 && archive.is_empty() => Outcome::StaleOnly,
@@ -328,7 +328,7 @@ impl ArchiveVm {
         };
         // One whose removal has a server to reach keeps its bytes until it has (`sync::model::removal_waits`).
         let keys = replaced.iter().filter(|id| !removal_waits(&*self.ports.storage, Kind::Photo, id)).map(|id| self.photo_key(id)).collect();
-        self.remove_then_finish(keys, outcome);
+        self.remove_then_finish(keys, if queued { outcome } else { Outcome::Unqueued(Box::new(outcome)) });
     }
 
     /// Ends an import with `outcome` once the photos `keys` are removed; it is busy until then.
