@@ -1,4 +1,4 @@
-# Place slice (`cityloom_place/src/place/`)
+# Place slice (`projects/cityloom_place/src/place/`)
 
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 

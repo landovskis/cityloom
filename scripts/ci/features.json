@@ -458,9 +458,9 @@
       "en": "A project's area is fetched from its tiles, cut out and made into a city of streets and junctions, and made again when its tile changes",
       "fr-CA": "La zone d’un projet est tirée de ses tuiles, découpée et transformée en une ville de rues et de jonctions, puis refaite quand sa tuile change",
       "pages": ["map.html", "street.html", "intersection.html"],
-      "owner": "crates/cityloom_place/src/place",
+      "owner": "crates/projects/cityloom_place/src/place",
       "code": [
-        "crates/cityloom_place/src/place/*.rs",
+        "crates/projects/cityloom_place/src/place/*.rs",
         "crates/projects/cityloom_project/src/project/loading.rs",
         "crates/util/cityloom_util_place_model/src/area.rs",
         "crates/util/cityloom_util_place_model/src/tiles.rs",

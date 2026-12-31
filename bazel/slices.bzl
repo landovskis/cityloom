@@ -109,6 +109,7 @@ GROUPED_CRATES = {
     "cityloom_presentation_screen": "presentation",
     "cityloom_timeline": "projects",
     "cityloom_project": "projects",
+    "cityloom_place": "projects",
     "cityloom_reporting": "reporting",
     "cityloom_reporting_model": "reporting",
     "cityloom_standards": "standards",

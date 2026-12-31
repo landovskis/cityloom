@@ -715,8 +715,8 @@ A project's area is fetched from its tiles, cut out and made into a city of stre
 | `crates/cityloom_city_model/src/city/model/network_read.rs` | Model   |     2 |
 | `crates/cityloom_city_model/src/city/projection.rs`         | Model   |     5 |
 | `crates/util/cityloom_util_place_model/src/area.rs`         | Model   |     9 |
-| `crates/cityloom_place/src/place/loader.rs`                 | Model   |    13 |
-| `crates/cityloom_place/src/place/mod.rs`                    | Model   |     6 |
+| `crates/projects/cityloom_place/src/place/loader.rs`        | Model   |    13 |
+| `crates/projects/cityloom_place/src/place/mod.rs`           | Model   |     6 |
 | `crates/util/cityloom_util_place_model/src/tiles.rs`        | Model   |     7 |
 | `tests/e2e/tests/world.spec.ts`                             | UI tier |     4 |
 

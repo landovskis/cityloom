@@ -60,7 +60,7 @@ Les fichiers du premier niveau :
 ## Les caisses
 
 Les caisses sont dans `crates/`. Certaines sont regroupées dans des dossiers : celles de la ville dans `crates/city/`, celles du module d’extension du vélo et des données cyclables dans
-`crates/cycling/`, celles de l’éditeur, de son interface et de ses contrôles dans `crates/editor/`, celles de la carte dans `crates/map/`, celles de la présentation et de son affichage à l’écran dans `crates/presentation/`, celles des projets, du calendrier, des archives et du partage dans `crates/projects/`, celles du rapport dans `crates/reporting/`
+`crates/cycling/`, celles de l’éditeur, de son interface et de ses contrôles dans `crates/editor/`, celles de la carte dans `crates/map/`, celles de la présentation et de son affichage à l’écran dans `crates/presentation/`, celles des projets, de la recherche de lieux, du calendrier, des archives et du partage dans `crates/projects/`, celles du rapport dans `crates/reporting/`
 (le générateur de PDF, `cityloom_report_pdf`, dans `crates/reporting/formats/pdf/`), celles des restrictions dans `crates/restrictions/`, celles du serveur et du travailleur dans `crates/server/`, celles des normes de conception dans
 `crates/standards/`, celles des rues et des intersections et leurs extensions de présentation dans `crates/streets/`, celles de la synchronisation dans `crates/util/storage/` et celles du
 module d’extension du transport en commun et de ses données dans `crates/transit/`. Celles qui s’exécutent dans le navigateur sont

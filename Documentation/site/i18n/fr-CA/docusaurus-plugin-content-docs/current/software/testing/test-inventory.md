@@ -724,8 +724,8 @@ La zone d’un projet est tirée de ses tuiles, découpée et transformée en un
 | `crates/cityloom_city_model/src/city/model/network_read.rs` | Modèle                |     2 |
 | `crates/cityloom_city_model/src/city/projection.rs`         | Modèle                |     5 |
 | `crates/util/cityloom_util_place_model/src/area.rs`         | Modèle                |     9 |
-| `crates/cityloom_place/src/place/loader.rs`                 | Modèle                |    13 |
-| `crates/cityloom_place/src/place/mod.rs`                    | Modèle                |     6 |
+| `crates/projects/cityloom_place/src/place/loader.rs`        | Modèle                |    13 |
+| `crates/projects/cityloom_place/src/place/mod.rs`           | Modèle                |     6 |
 | `crates/util/cityloom_util_place_model/src/tiles.rs`        | Modèle                |     7 |
 | `tests/e2e/tests/world.spec.ts`                             | Niveau de l’interface |     4 |
 
