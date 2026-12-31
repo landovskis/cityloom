@@ -84,7 +84,7 @@ impl Goal {
         }
     }
 
-    /// The network checks of the map (`map::model::network::Check::id`) the goal bears on.
+    /// The network checks of the map (`cityloom_map_plugin::network::Check::id`) the goal bears on.
     pub fn networks(self) -> &'static [&'static str] {
         match self {
             Goal::ThroughTraffic => &["lanes"],
