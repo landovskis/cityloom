@@ -370,7 +370,7 @@
       "pages": ["map.html", "transit.html", "cycling.html"],
       "owner": "crates/cityloom_map/src/map",
       "code": [
-        "crates/cityloom_map_model/src/map/model/transit.rs",
+        "crates/transit/cityloom_transitmodel/src/map.rs",
         "crates/cityloom_map/src/map/vm/transit.rs",
         "crates/cityloom_map/src/map/vm/overlay.rs",
         "crates/cityloom_map/src/map/vm/style.rs",
@@ -412,6 +412,7 @@
       "owner": "crates/cityloom_map/src/map",
       "code": [
         "crates/cityloom_map_model/src/map/model/network.rs",
+        "crates/transit/cityloom_transitmodel/src/routes.rs",
         "crates/cityloom_map_model/src/map/model/tools.rs",
         "crates/cityloom_map_model/src/map/model/corridor.rs",
         "crates/cityloom_map/src/map/view/network_view.rs",

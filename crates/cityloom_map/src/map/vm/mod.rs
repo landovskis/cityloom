@@ -22,12 +22,9 @@ use crate::city::projection::Projection;
 use crate::city::store::CityStore;
 use crate::map::model::corridor::{self, Op, Outcome, Plan, Report};
 use crate::map::model::editable;
-use crate::map::model::network::{
-    self, Check, NetworkFinding, NetworkReport, Place, PlaceKind, RouteCoverage, RouteRead, RouteStops, Severity, StopTally, stop_line,
-};
+use crate::map::model::network::{self, Check, NetworkFinding, NetworkReport, Place, PlaceKind, RouteCoverage, RouteStops, Severity, StopTally, stop_line};
 use crate::map::model::report_input::{AreaStreet, ReportInput, area_streets};
 use crate::map::model::tools::Tools;
-use crate::map::model::transit::MapStreet;
 use crate::map::vm::areas::AreasVm;
 #[cfg(any(test, feature = "testing", target_arch = "wasm32"))]
 use crate::map::vm::camera::Insets;
@@ -36,6 +33,8 @@ use crate::map::vm::selection::SelectionVm;
 use crate::restriction::draw::Draw;
 use crate::restriction::model::Restriction;
 use crate::street::model::{CalmingKind, CalmingKindExt, MapCalming};
+use cityloom_transitmodel::map::MapStreet;
+use cityloom_transitmodel::routes::RouteRead;
 use cityloom_util_ports_model::ports::{MapEvent, Ports};
 use cityloom_util_ports_model::presents::Presents;
 use cityloom_util_ports_model::project_id::link_in;
@@ -2591,7 +2590,7 @@ mod tests {
         vm.network_rules().into_iter().find(|r| r.id == id).unwrap()
     }
 
-    use crate::map::model::network::{RouteRun, RouteStop};
+    use cityloom_transitmodel::routes::{RouteRun, RouteStop};
 
     /// Transit facts that are these routes.
     struct Routes(Vec<RouteRead>);

@@ -12,6 +12,7 @@ cityloom_library(
     deps = [
         "//crates/reporting/cityloom_report:lib",
         "//crates/streets/cityloom_streetsmodel:lib",
+        "//crates/transit/cityloom_transitmodel:lib",
         "//crates/util/cityloom_util_design_model:lib",
         "//crates/util/cityloom_util_place_model:lib",
         "//crates/util/cityloom_util_ports_model:lib",
@@ -33,6 +34,7 @@ cityloom_library_variant(
     deps = [
         "//crates/reporting/cityloom_report:server",
         "//crates/streets/cityloom_streetsmodel:server",
+        "//crates/transit/cityloom_transitmodel:server",
         "//crates/util/cityloom_util_design_model:server",
         "//crates/util/cityloom_util_place_model:server",
         "//crates/util/cityloom_util_ports_model:server",
@@ -56,6 +58,7 @@ cityloom_library_variant(
     deps = [
         "//crates/reporting/cityloom_report:lib",
         "//crates/streets/cityloom_streetsmodel:lib",
+        "//crates/transit/cityloom_transitmodel:lib",
         "//crates/util/cityloom_util_design_model:testing",
         "//crates/util/cityloom_util_place_model:testing",
         "//crates/util/cityloom_util_ports_model:testing",

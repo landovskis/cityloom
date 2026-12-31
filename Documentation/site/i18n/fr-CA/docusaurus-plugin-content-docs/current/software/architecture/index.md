@@ -321,7 +321,7 @@ utilise, et n’atteint jamais le navigateur. Le serveur, `cityloom_api`, et le 
 Les données cyclables ont deux caisses à elles, dans `crates/cycling/` : `cityloom_cyclemodel` et `cityloom_cyclemodel_builder`, toutes deux vides pour
 l’instant.
 Les données de transport en commun ont deux caisses à elles, dans `crates/transit/` : `cityloom_transitmodel` (les flux
-et leurs versions tels qu’ils sont conservés, le réseau de transport en commun lu d’un flux et les trajets d’autobus que cartographie OpenStreetMap) et
+et leurs versions tels qu’ils sont conservés, le réseau de transport en commun lu d’un flux les trajets d’autobus que cartographie OpenStreetMap, les trajets utilisés pour les vérifications du réseau et les fréquences affichées sur la carte) et
 `cityloom_transitmodel_builder` (qui va chercher les flux et transforme aussi un flux GTFS en ce réseau). Après avoir récupéré les flux, le passage
 hebdomadaire du travailleur charge chaque réseau, son horaire d’autobus, dans
 [les tables de l’horaire de transport en commun](./data-model-server.md#les-flux-de-transport-en-commun).
@@ -359,6 +359,7 @@ flowchart LR
   slices --> shared
   slices --> ui
   slices --> model
+  slices --> transit
   slices --> report
   editor --> plugin
   slices --> plugin
@@ -383,6 +384,7 @@ flowchart LR
   server --> model
   server --> store
   worker --> store
+  transit --> model
   fetcher --> transit
   cyclebuilder --> cycle
   store --> transit

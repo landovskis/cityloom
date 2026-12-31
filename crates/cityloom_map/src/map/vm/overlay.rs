@@ -9,11 +9,11 @@ use serde_json::{Value, json};
 
 use crate::city::model::{CityView, EdgeView, NodeView};
 use crate::city::projection::Projection;
-use crate::map::model::transit::Line;
 use crate::map::vm::{Design, stretches, style};
 use crate::restriction::model::{LonLat, Restriction};
 use crate::street::model::geometry::{across_line, offset_point, offset_ring, stretch};
 use crate::street::model::{CalmingKind, ZEBRA_MM};
+use cityloom_transitmodel::map::Line;
 use cityloom_util_text_model::catalogue::Side;
 
 /// How a place stands: needing attention beats having been changed.
@@ -802,8 +802,8 @@ mod tests {
     use super::*;
     use crate::city::model::{City, PieceStretch, PieceView};
     use crate::city::projection::Projection;
-    use crate::map::model::transit::{Band, Line};
     use crate::restriction::model::{Restriction, Rule};
+    use cityloom_transitmodel::map::{Band, Line};
     use cityloom_util_place_model::area::Area;
 
     /// One street that bends: east for 80 m, then north-east to a point 100 m east and 50 m north.

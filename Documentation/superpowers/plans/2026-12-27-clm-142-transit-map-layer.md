@@ -58,7 +58,7 @@ impl PlaceIds {
 ### Task 2: Bands (map model)
 
 **Files:**
-- Create: `crates/cityloom_map/src/map/model/transit.rs`
+- Create: `crates/transit/cityloom_transitmodel/src/map.rs`
 
 **Interfaces — Produces:**
 ```rust

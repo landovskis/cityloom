@@ -7,15 +7,15 @@ use leptos::prelude::*;
 use serde_json::{Value, json};
 
 use crate::map::model::network::{Place, PlaceKind};
-use crate::map::model::transit::{Band, Line, MapRoute, MapStreet, buses, line};
 use crate::map::vm::{Hot, MapVm, NetworkPlace, parse_hot, style};
+use cityloom_transitmodel::map::{Band, Line, MapRoute, MapStreet, buses, line};
 use cityloom_util_ports_model::keys::MAP_TRANSIT_KEY;
 use cityloom_util_ports_model::ports::Storage;
 use cityloom_util_text_model::i18n::{Args, Locale};
 use cityloom_util_text_model::time::day_text;
 use cityloom_util_text_model::units::Units;
 
-/// How many periods there are (`map::model::transit`): a period is under this.
+/// How many periods there are (`cityloom_transitmodel::map`): a period is under this.
 const PERIODS: u8 = 6;
 
 /// The name of each period, in their order.
@@ -288,9 +288,9 @@ mod tests {
 
     use leptos::prelude::*;
 
-    use crate::map::model::transit::{Band, Line, MapRoute, MapStreet};
     use crate::map::vm::tests::area_vm;
     use crate::map::vm::{MapTransit, MapVm};
+    use cityloom_transitmodel::map::{Band, Line, MapRoute, MapStreet};
     use cityloom_util_ports_model::keys::MAP_TRANSIT_KEY;
     use cityloom_util_ports_model::ports::{FakeMapper, MapEvent, MemoryStorage, Ports, Storage, test_ports};
     use cityloom_util_ports_model::scoped::ScopedStorage;
@@ -307,7 +307,7 @@ mod tests {
             None
         }
 
-        fn routes(&self) -> std::rc::Rc<Vec<crate::map::model::network::RouteRead>> {
+        fn routes(&self) -> std::rc::Rc<Vec<cityloom_transitmodel::routes::RouteRead>> {
             Default::default()
         }
 

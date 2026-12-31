@@ -3,9 +3,9 @@
 
 use serde_json::{Value, json};
 
-use crate::map::model::transit::{Band, Line};
 use crate::map::vm::transit::LINES;
 use crate::street::model::CalmingKind;
+use cityloom_transitmodel::map::{Band, Line};
 
 /// The name of the GeoJSON source the layers draw.
 pub const SOURCE: &str = "places";

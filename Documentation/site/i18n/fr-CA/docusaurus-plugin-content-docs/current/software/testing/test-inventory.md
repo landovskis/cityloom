@@ -1104,7 +1104,7 @@ ci-dessus.
 | ------------------------------------------------------ | --------------------- | ------------: |
 | `crates/cityloom_city_model/src/city/ids.rs`           | Modèle                |             2 |
 | `crates/editor/cityloom_editor/src/lib.rs`             | Modèle                |             4 |
-| `crates/cityloom_map_model/src/map/model/transit.rs`   | Modèle                |             6 |
+| `crates/transit/cityloom_transitmodel/src/map.rs`      | Modèle                |             6 |
 | `crates/cityloom_map/src/map/view/tests.rs`            | Composant             |            11 |
 | `crates/cityloom_map/src/map/vm/overlay.rs`            | Modèle de vue         |             2 |
 | `crates/cityloom_map/src/map/vm/style.rs`              | Modèle de vue         |             4 |

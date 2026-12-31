@@ -158,7 +158,7 @@ apparaît à leur arrivée. Elle est la même sur les trois pages de carte, Rues
   fonctionnent sur une carte en lecture seule. Sans horaire, les deux sont désactivés et la ligne **Aucun horaire n’est
   disponible** dit pourquoi, même là où OpenStreetMap indique des trajets.
 - **Nombre.** Le nombre d’une rue est la somme de toutes ses lignes, dans les deux sens, pendant la plage choisie. Les
-  tranches sont : moins de 5, de 5 à moins de 10, de 10 à moins de 20, 20 et plus (`map/model/transit.rs`). Une rue qui
+  tranches sont : moins de 5, de 5 à moins de 10, de 10 à moins de 20, 20 et plus (`transit/cityloom_transitmodel/src/map.rs`). Une rue qui
   a un horaire, mais aucun autobus pendant la plage, n’est pas dessinée.
 - **Dessin.** Une tranche est un trait le long de chaque côté de la rue, à l’extérieur de celle-ci : il laisse dégagées
   la couleur, la mise en évidence et la sélection de sa propre rue, mais pas toujours celles des rues voisines

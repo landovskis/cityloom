@@ -1091,7 +1091,7 @@ The tests of the map's Transit layer (CLM-142), by file, counted as those of the
 | ------------------------------------------------------ | ---------- | ----------: |
 | `crates/cityloom_city_model/src/city/ids.rs`           | Model      |           2 |
 | `crates/editor/cityloom_editor/src/lib.rs`             | Model      |           4 |
-| `crates/cityloom_map_model/src/map/model/transit.rs`   | Model      |           6 |
+| `crates/transit/cityloom_transitmodel/src/map.rs`      | Model      |           6 |
 | `crates/cityloom_map/src/map/view/tests.rs`            | Component  |          11 |
 | `crates/cityloom_map/src/map/vm/overlay.rs`            | View-model |           2 |
 | `crates/cityloom_map/src/map/vm/style.rs`              | View-model |           4 |

@@ -137,7 +137,7 @@ The facts are handed over late, and the layer appears when they come. It is the 
   [`cityloom-map-transit`](./data-model-projects.md), for every project, and work on a read-only map. Without a
   timetable both are disabled, and the line **No timetable is available** says why, even where OpenStreetMap has routes.
 - **Figure.** A street's figure is the sum of all its routes, both directions, in the period chosen. The bands are under
-  5, 5 to under 10, 10 to under 20, and 20 and over (`map/model/transit.rs`). A street with a timetable and no bus in the
+  5, 5 to under 10, 10 to under 20, and 20 and over (`transit/cityloom_transitmodel/src/map.rs`). A street with a timetable and no bus in the
   period is not drawn.
 - **Drawing.** A band is a line along each side of the street, outside it, so it leaves clear the colour, highlight and
   selection of its own street, not always those of the streets near it ([Known limits](#known-limits)). The more buses, the wider the line and the further its colour from the ground. Routes that only

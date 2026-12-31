@@ -4,8 +4,9 @@ use std::rc::Rc;
 
 use crate::city::model::{City, CityView, street_note};
 use crate::city::projection::Projection;
-use crate::map::model::network::{self, NetworkReport, RouteRead};
+use crate::map::model::network::{self, NetworkReport};
 use crate::restriction::model::{Conflict, Restriction, Rule, conflicts, speed_unknown};
+use cityloom_transitmodel::routes::RouteRead;
 use cityloom_util_text_model::said::Said;
 use cityloom_util_text_model::units::Units;
 

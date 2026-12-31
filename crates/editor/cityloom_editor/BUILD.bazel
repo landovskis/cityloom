@@ -36,6 +36,7 @@ cityloom_library(
         "//crates/projects/cityloom_timeline:lib",
         "//crates/cityloom_place:lib",
         "//crates/transit/cityloom_transit:lib",
+        "//crates/transit/cityloom_transitmodel:lib",
         "//crates/projects/cityloom_project:lib",
         "//crates/cityloom_archive:lib",
         "//crates/cityloom_share:lib",
@@ -183,7 +184,6 @@ cityloom_unit_test(
         "//crates/transit/cityloom_transitmodel_builder:guard_inputs",
     ],
     lib = ":lib",
-    deps = ["//crates/transit/cityloom_transitmodel:lib"],
     dev_crates = _DEV_CRATES,
     replaced = {
         "//crates/editor/registry:lib": "//crates/editor/registry:testing",

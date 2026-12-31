@@ -4,8 +4,8 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::map::model::transit::{Band, Line, MapRoute, MapStreet};
 use crate::map::vm::style;
+use cityloom_transitmodel::map::{Band, Line, MapRoute, MapStreet};
 use cityloom_util_text_model::word_testing::count;
 use cityloom_util_view::testing::html;
 // ---- the city map ---------------------------------------------------------------------------
@@ -970,8 +970,8 @@ impl crate::map::vm::MapTransit for OneRoute {
         None
     }
 
-    fn routes(&self) -> Rc<Vec<crate::map::model::network::RouteRead>> {
-        use crate::map::model::network::{RouteRead, RouteRun, RouteStop};
+    fn routes(&self) -> Rc<Vec<cityloom_transitmodel::routes::RouteRead>> {
+        use cityloom_transitmodel::routes::{RouteRead, RouteRun, RouteStop};
         let stop = RouteStop { street: 10, forward: true, at_mm: 1_000, name: "Main / First".into() };
         Rc::new(vec![RouteRead {
             name: "12".into(),
@@ -1687,7 +1687,7 @@ impl crate::map::vm::MapTransit for Timetable {
         self.none.then(|| self.i18n.tr("transit-none", &Args::new()))
     }
 
-    fn routes(&self) -> std::rc::Rc<Vec<crate::map::model::network::RouteRead>> {
+    fn routes(&self) -> std::rc::Rc<Vec<cityloom_transitmodel::routes::RouteRead>> {
         Default::default()
     }
 
@@ -1748,7 +1748,7 @@ impl crate::map::vm::MapTransit for Buses {
         (!self.timetable).then(|| self.i18n.tr("transit-none", &Args::new()))
     }
 
-    fn routes(&self) -> std::rc::Rc<Vec<crate::map::model::network::RouteRead>> {
+    fn routes(&self) -> std::rc::Rc<Vec<cityloom_transitmodel::routes::RouteRead>> {
         Default::default()
     }
 
@@ -1835,7 +1835,7 @@ impl crate::map::vm::MapTransit for Unanswered {
         None
     }
 
-    fn routes(&self) -> std::rc::Rc<Vec<crate::map::model::network::RouteRead>> {
+    fn routes(&self) -> std::rc::Rc<Vec<cityloom_transitmodel::routes::RouteRead>> {
         Default::default()
     }
 

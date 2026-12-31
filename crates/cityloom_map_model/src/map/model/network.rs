@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::city::model::{EndRead, NetworkRead, NodeRead, StopRead, StreetRead};
 use crate::standards::model::{Field, access_lane_mm, figure_count, figure_mm, set_apart};
+use cityloom_transitmodel::routes::RouteRead;
 use cityloom_util_design_model::sources::{Confidence, citation};
 use cityloom_util_text_model::i18n::Args;
 use cityloom_util_text_model::said::{Arg, Said};
@@ -104,38 +105,6 @@ pub struct NetworkFinding {
     /// Why the rule fails here.
     pub said: Said,
     pub places: Vec<Place>,
-}
-
-/// A street a transit route runs along, one way: forward is from the street's first end to its last.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct RouteRun {
-    pub street: u32,
-    pub forward: bool,
-}
-
-/// A transit route as far as the checks need it: what it is called and where it runs.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RouteRead {
-    /// The number or letters riders know it by.
-    pub name: String,
-    pub agency: String,
-    pub runs: Vec<RouteRun>,
-    /// The turns the route makes, street to street, where they are known: without them a run leads to any run of the
-    /// same read that starts where it ends.
-    pub turns: Vec<(u32, u32)>,
-    /// Where the timetable stops the route; empty where only OpenStreetMap maps it.
-    pub stops: Vec<RouteStop>,
-}
-
-/// A stop the timetable gives a route, placed on a street.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RouteStop {
-    pub street: u32,
-    /// The way along the street the route is served.
-    pub forward: bool,
-    /// How far from the street's first node the feed puts it.
-    pub at_mm: i32,
-    pub name: String,
 }
 
 /// One stop of a route's line, in the order the route passes them.
@@ -863,6 +832,7 @@ mod tests {
     use super::*;
     use crate::city::model::{ArmRead, BusWays, EndRead, NodeRead, StopRead, StreetRead};
     use crate::standards::model::{MAX_BLOCK_MM, MAX_CROSSING_WIDTH_MM, Standards};
+    use cityloom_transitmodel::routes::{RouteRun, RouteStop};
 
     fn end(lanes: usize, bike: bool, bus: bool) -> EndRead {
         EndRead { lanes, bike, bus, bus_ways: BusWays { forward: bus, backward: bus }, sidewalk: true }

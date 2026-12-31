@@ -258,8 +258,6 @@ const MIGRATED: &[&str] = &[
     "reporting/report.rs",
     "reporting/review.rs",
     "map/model/tools.rs",
-    "map/model/transit.rs",
-    "map/model/transit_routes.rs",
     "map/view/network_view.rs",
     "map/view/details.rs",
     "map/view/goal_view.rs",
