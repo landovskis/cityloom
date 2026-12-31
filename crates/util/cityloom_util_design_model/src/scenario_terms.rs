@@ -62,6 +62,12 @@ pub enum News {
     Gone {
         edit_lost: bool,
     },
+    /// The design shown was changed elsewhere; nothing was changed here, so the page shows that.
+    Updated,
+    /// The place was changed elsewhere too: this page's version stands, the other is kept as the scenario named so.
+    OtherKept(String),
+    /// A later change made elsewhere stands: this page's version is kept as the scenario named so.
+    OursKept(String),
 }
 
 impl News {
@@ -77,6 +83,9 @@ impl News {
             News::Showing(Some(name)) => Said::new("scenario-switched").with("name", text(name)),
             News::Gone { edit_lost: false } => Said::new("scenario-gone"),
             News::Gone { edit_lost: true } => Said::new("scenario-gone-edit"),
+            News::Updated => Said::new("scenario-updated"),
+            News::OtherKept(name) => Said::new("scenario-other-kept").with("name", text(name)),
+            News::OursKept(name) => Said::new("scenario-ours-kept").with("name", text(name)),
         }
     }
 }
@@ -101,10 +110,85 @@ pub enum ScenarioFailure {
     NotKept,
 }
 
+/// What a write of the design a page shows came to, given the design the page opened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Kept {
+    /// It is the design kept now.
+    Written,
+    /// Nothing was changed on the page and the design was changed elsewhere: nothing was written, that change stands.
+    Theirs,
+    /// It is the design kept now, and what had been made elsewhere meanwhile is kept as the scenario named so.
+    Both(String),
+}
+
+/// Words a `Said` in the person's language, for a name the app gives and a record keeps (`replaced_name`).
+pub type Say<'a> = &'a dyn Fn(&Said) -> String;
+
+/// The name of the scenario that keeps the replaced version of the design called `of` (None: the baseline): free among
+/// `taken` (ignoring case) and no longer than a person may give.
+pub fn replaced_name(of: Option<&str>, taken: &[&str], say: Say) -> String {
+    let worded = |of: Option<&str>, n: i64| {
+        let said = match of {
+            None => Said::new("scenario-replaced-name"),
+            Some(name) => Said::new("scenario-replaced-name-of").with("name", Arg::Text(name.to_string())),
+        };
+        say(&said.with("n", Arg::Num(n)))
+    };
+    let fitting = |n: i64| {
+        let mut of = of.map(str::to_string);
+        loop {
+            let name = worded(of.as_deref(), n);
+            if name.chars().count() <= MAX_NAME_CHARS || of.as_mut().and_then(String::pop).is_none() {
+                return name;
+            }
+        }
+    };
+    let taken: Vec<String> = taken.iter().map(|t| t.to_lowercase()).collect();
+    let mut n = 1;
+    loop {
+        let name = fitting(n);
+        if !taken.contains(&name.to_lowercase()) {
+            return name;
+        }
+        n += 1;
+    }
+}
+
 /// Where the scenarios of the place a page edits are kept (`city::binding::CityBinding`).
 pub trait ScenarioStore {
     /// The scenarios of the place, by id and name, in the order they were made.
     fn scenarios(&self) -> Vec<(u32, String)>;
     /// Does a scenario action on the place and keeps it. The id of the scenario it made, if it made one.
     fn act(&self, action: Action) -> Result<Option<u32>, ScenarioFailure>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// "of#n", or "replaced#n" for the baseline.
+    fn say(said: &Said) -> String {
+        let arg = |key: &str| {
+            said.args.iter().find(|(k, _)| *k == key).map(|(_, a)| match a {
+                Arg::Text(t) => t.clone(),
+                Arg::Num(n) => n.to_string(),
+                _ => unreachable!(),
+            })
+        };
+        format!("{}#{}", arg("name").unwrap_or_else(|| "replaced".into()), arg("n").unwrap())
+    }
+
+    #[test]
+    fn a_replaced_version_takes_the_first_free_name() {
+        assert_eq!(replaced_name(None, &[], &say), "replaced#1");
+        assert_eq!(replaced_name(None, &["REPLACED#1", "replaced#2"], &say), "replaced#3");
+        assert_eq!(replaced_name(Some("Wider"), &["Wider"], &say), "Wider#1");
+    }
+
+    #[test]
+    fn a_long_name_is_cut_so_that_what_marks_the_copy_stays() {
+        let long = "é".repeat(MAX_NAME_CHARS);
+        let name = replaced_name(Some(&long), &[], &say);
+        assert_eq!((name.chars().count(), name.ends_with("é#1")), (MAX_NAME_CHARS, true));
+    }
 }

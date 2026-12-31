@@ -164,7 +164,7 @@ test("the last edit is sent when the page is left, with nothing else to send it"
   ).toContain(true);
 });
 
-test("when two devices changed the same place the later edit is kept on both and the other device says so", async ({
+test("when two devices changed the same place both show the later edit and keep the other as a scenario, and the device that lost says so", async ({
   page,
   context,
   browser,
@@ -180,10 +180,24 @@ test("when two devices changed the same place the later edit is kept on both and
   await widen(phone.page); // the phone's change comes first ...
   await narrow(page); // ... the laptop's later, and a different one: two equal bodies are no conflict
   await expect.poll(async () => await serverKinds(context)).toEqual(["project", "street"]);
+  const only = (edits: object) => Object.values(edits)[0] as { street: unknown; scenarios?: { design: unknown }[] };
+  const [early, later] = [only(await streetEdits(phone.page)).street, only(await streetEdits(page)).street];
+  expect(early).not.toEqual(later);
   await phone.context.setOffline(false);
   await shown(phone.page);
-  await expect(live(phone.page)).toHaveText("Your change to this place was replaced by a later one.");
-  expect(await streetEdits(phone.page)).toEqual(await streetEdits(page)); // the later edit is kept on both
+  await expect(live(phone.page)).toHaveText(
+    "A later change made elsewhere replaced yours. Your version is kept under Scenarios as “Replaced version”.",
+  );
+  await expect(phone.page.locator("#sync-status")).toHaveText("Synced"); // what it made of the two has gone up
+  await shown(page);
+  for (const device of [phone.page, page]) {
+    await expect(device.locator("#scenario-pick option")).toHaveText([
+      "Baseline (what the map shows)",
+      "Replaced version",
+    ]);
+    const { street, scenarios } = only(await streetEdits(device));
+    expect([street, scenarios?.map((s) => s.design)]).toEqual([later, [early]]);
+  }
   await phone.context.close();
 });
 

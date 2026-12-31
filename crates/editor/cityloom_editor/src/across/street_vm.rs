@@ -992,3 +992,142 @@ fn a_sync_reload_keeps_the_pick_clamped_to_the_city_s_street_and_says_when_it_mo
     let m = |mm: i32| format!("{:.1} m", f64::from(mm) / 1_000.0);
     assert_eq!(r.said.take(), [format!("Updated from another device. From {} to {}, {} long.", m(from + 2_000), m(to), m(to - from - 2_000))]);
 }
+
+/// Another tab on the same street: a page of its own over the same browser storage.
+fn second_tab(r: &Rig, binding: &CityBinding) -> Rig {
+    let (mut ports, said, _, time) = test_ports_with_time();
+    ports.storage = r.storage.clone();
+    let edge = binding.edge().unwrap();
+    let store = CityStore::sample(ports.storage.clone());
+    let street = store.open().street_editor(edge, 0).unwrap();
+    let home = std::rc::Rc::new(CityBinding::street(store, edge));
+    let i18n = cityloom_util_text_model::word_testing::i18n_for(Locale::En);
+    Rig { vm: StreetVm::new(ports, i18n, street, Some(home), std::rc::Rc::new(NoAreas)), said, time, storage: r.storage.clone() }
+}
+
+/// The first piece's width in each scenario kept for the street, by name.
+fn kept_scenarios(binding: &CityBinding) -> Vec<(String, i32)> {
+    binding.scenarios().into_iter().map(|(id, name)| (name, kept_width(binding, Some(id)))).collect()
+}
+
+#[test]
+fn a_street_edited_in_two_tabs_keeps_the_later_edit_and_the_other_as_a_scenario_and_says_so() {
+    let (a, binding) = city_rig();
+    let b = second_tab(&a, &binding);
+    let before = width(&a);
+    let uid = first(&a.vm);
+    assert!(a.vm.apply(|e| e.nudge_width(uid, 100)));
+    a.vm.flush();
+    assert!(b.vm.apply(|e| e.nudge_width(uid, 200)));
+    b.said.take();
+    b.vm.flush();
+    assert_eq!(kept_width(&binding, None), before + 200, "the later edit stands");
+    assert_eq!(kept_scenarios(&binding), [("Replaced version".to_string(), before + 100)], "the other tab's is not lost");
+    assert_eq!(b.said.take(), ["This place was also changed elsewhere. The other version is kept under Scenarios as “Replaced version”."]);
+    // the page goes on editing over what it wrote itself: no more copies
+    assert!(b.vm.apply(|e| e.nudge_width(uid, 100)));
+    b.vm.flush();
+    assert_eq!((kept_width(&binding, None), kept_scenarios(&binding).len()), (before + 300, 1));
+}
+
+#[test]
+fn a_tab_that_changed_nothing_does_not_write_its_older_street_over_another_tabs() {
+    let (a, binding) = city_rig();
+    let b = second_tab(&a, &binding);
+    let before = width(&a);
+    let uid = first(&a.vm);
+    assert!(a.vm.apply(|e| e.nudge_width(uid, 100)));
+    a.vm.flush();
+    // choosing a piece also has the page write
+    b.vm.select(Some(uid));
+    b.vm.flush();
+    assert_eq!(kept_width(&binding, None), before + 100);
+    assert_eq!(width(&b), before + 100, "the page shows what the other tab made");
+    assert_eq!(kept_scenarios(&binding), []);
+}
+
+#[test]
+fn the_same_scenario_edited_in_two_tabs_keeps_both_versions_and_leaves_the_baseline() {
+    use cityloom_util_design::scenarios::ScenarioHost;
+    let (a, binding) = city_rig();
+    let before = width(&a);
+    assert!(a.vm.create_scenario("Wider"));
+    let id = a.vm.scenario_state().active_now();
+    let b = second_tab(&a, &binding);
+    assert!(b.vm.switch_scenario(id));
+    let uid = first(&a.vm);
+    assert!(a.vm.apply(|e| e.nudge_width(uid, 100)));
+    a.vm.flush();
+    assert!(b.vm.apply(|e| e.nudge_width(uid, 200)));
+    b.vm.flush();
+    assert_eq!(kept_scenarios(&binding), [("Wider".to_string(), before + 200), ("Wider (replaced)".to_string(), before + 100)]);
+    assert_eq!(kept_width(&binding, None), before);
+}
+
+#[test]
+fn a_page_shows_what_another_tab_kept_once_its_writes_pause_and_says_so() {
+    let (a, binding) = city_rig();
+    let b = second_tab(&a, &binding);
+    let (ports, _, _, time) = test_ports_with_time();
+    let vm = b.vm.clone();
+    let heard = crate::other_tab_wrote(&ports, move || vm.changed_elsewhere());
+    let uid = first(&a.vm);
+    assert!(a.vm.apply(|e| e.nudge_width(uid, 100)));
+    a.vm.flush();
+    b.said.take();
+    heard(Some("cityloom-lang"));
+    time.advance(1_000);
+    assert_ne!(width(&b), width(&a), "another key is no design");
+    heard(Some("cityloom-edits"));
+    heard(Some("cityloom-edits"));
+    time.advance(1_000);
+    assert_eq!(width(&b), width(&a));
+    assert_eq!(b.said.take(), ["Updated with a change made elsewhere."], "said once");
+    assert!(kept_scenarios(&binding).is_empty());
+}
+
+#[test]
+fn an_edit_waiting_when_another_tab_writes_is_kept_with_the_other_beside_it() {
+    let (a, binding) = city_rig();
+    let b = second_tab(&a, &binding);
+    let uid = first(&a.vm);
+    assert!(a.vm.apply(|e| e.nudge_width(uid, 100)));
+    a.vm.flush();
+    assert!(b.vm.apply(|e| e.nudge_width(uid, 200)));
+    let (as_, bs) = (width(&a), width(&b));
+    b.vm.changed_elsewhere();
+    assert_eq!(width(&b), bs);
+    a.said.take();
+    a.vm.changed_elsewhere();
+    assert_eq!((width(&a), kept_scenarios(&binding)), (bs, vec![("Replaced version".to_string(), as_)]));
+}
+
+#[test]
+fn a_version_a_sync_kept_as_a_scenario_is_said_by_its_name() {
+    use crate::sync::hub;
+    use crate::sync::model::{Change, Origin};
+    hub::reset();
+    let (r, binding) = city_rig();
+    r.vm.watch_sync();
+    r.said.take();
+    hub::publish(&[Change { id: binding.record().unwrap(), origin: Origin::OursKept("Replaced version".into()) }]);
+    assert_eq!(r.said.take(), ["A later change made elsewhere replaced yours. Your version is kept under Scenarios as “Replaced version”."]);
+}
+
+#[test]
+fn a_scenario_given_another_number_by_a_merge_stays_the_one_shown() {
+    use cityloom_util_design::scenarios::ScenarioHost;
+    let (r, binding) = city_rig();
+    assert!(r.vm.create_scenario("Mine"));
+    let shown = r.vm.scenario_state().active_now().unwrap();
+    let store = CityStore::sample(r.storage.clone());
+    let (theirs, mine) = store
+        .change_street_scenarios(binding.edge().unwrap(), |s, baseline| {
+            s.delete(shown)?;
+            Ok((s.create("Theirs", baseline.clone())?, s.create("Mine", baseline.clone())?))
+        })
+        .unwrap();
+    assert_ne!(mine, shown);
+    r.vm.changed_elsewhere();
+    assert_eq!(r.vm.scenario_state().active_now(), Some(mine), "not {theirs}");
+}

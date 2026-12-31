@@ -135,6 +135,9 @@ pub struct Entry {
     pub blocked: bool,
 }
 
+/// A mark of each part of a record, by the part's name (`source::RecordSource::parts`).
+pub type Parts = BTreeMap<String, String>;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SyncDoc {
     pub version: u32,
@@ -147,6 +150,11 @@ pub struct SyncDoc {
     pub rev: i64,
     /// By `Id::name`.
     pub records: BTreeMap<String, Entry>,
+    /// By `Id::name`, the parts of the server's record this device last had (at its entry's `rev`), or of the place as
+    /// imported where its first record was made here and none was had, for the kinds that are merged: what tells which device changed what. None for a record that is not known so, which a merge takes as
+    /// changed on both. A build from before this drops them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub bases: BTreeMap<String, Parts>,
     /// Set where this document replaced a damaged one: the records of the stores that have no entry were synced before
     /// and their times are lost, so they count as edited then (`stamp(0)`) and not now. The server's copy wins over
     /// them, and they go up only where the server has nothing. Cleared once every store has been usable and claimed.
@@ -166,7 +174,7 @@ impl Default for SyncDoc {
 
 impl SyncDoc {
     pub fn new() -> SyncDoc {
-        SyncDoc { version: VERSION, user: None, epoch: None, rev: 0, records: BTreeMap::new(), unmarked_at: None, kinds: KINDS }
+        SyncDoc { version: VERSION, user: None, epoch: None, rev: 0, records: BTreeMap::new(), bases: BTreeMap::new(), unmarked_at: None, kinds: KINDS }
     }
 
     /// The document that replaces a damaged one: empty, and its unmarked records count as edited long ago.
@@ -186,6 +194,7 @@ impl SyncDoc {
         self.epoch = None;
         self.rev = 0;
         self.records.retain(|_, e| e.pending);
+        self.forget_server_bases();
         for e in self.records.values_mut() {
             e.rev = 0;
             e.blocked = false;
@@ -205,8 +214,24 @@ impl SyncDoc {
         }
     }
 
+    /// Drops the parts of the records a server had: another account's are not made from them. Those of a place no server
+    /// had yet, as it was imported, stay. To be called while the entries still hold their revisions.
+    pub fn forget_server_bases(&mut self) {
+        let records = &self.records;
+        self.bases.retain(|name, _| records.get(name).is_some_and(|e| e.rev == 0));
+    }
+
     pub fn forget(&mut self, id: &Id) {
         self.records.remove(&id.name());
+        self.bases.remove(&id.name());
+    }
+
+    /// Notes the parts of the server's record this device now has, or that they are not known.
+    pub fn set_base(&mut self, id: &Id, parts: Option<Parts>) {
+        match parts {
+            Some(parts) => self.bases.insert(id.name(), parts),
+            None => self.bases.remove(&id.name()),
+        };
     }
 
     /// Whether the removal of `id` still has to reach a server: what a removal leaves behind (a photo's bytes) is kept
@@ -285,12 +310,12 @@ pub fn valid_key(key: &str) -> bool {
 /// Through a project's storage the key is the project's own and the record travels under its wire key; a wire key the
 /// server would refuse is not marked (the edit stays on this device).
 pub fn mark(storage: &dyn Storage, kind: Kind, key: &str, deleted: bool) -> bool {
-    mark_changes(storage, [(Id::new(kind, key), deleted)]).is_empty()
+    mark_changes(storage, [Marked { id: Id::new(kind, key), deleted, from: None }]).is_empty()
 }
 
 /// `mark` for several records with one read and one write of the document. True if any could be queued.
 pub fn mark_all(storage: &dyn Storage, records: &[(Kind, String)], deleted: bool) -> bool {
-    mark_changes(storage, records.iter().map(|(kind, key)| (Id::new(*kind, key), deleted))).len() < records.len()
+    mark_changes(storage, records.iter().map(|(kind, key)| Marked { id: Id::new(*kind, key), deleted, from: None })).len() < records.len()
 }
 
 /// A refused local key can look like another project's wire key. Keep the two identities separate.
@@ -300,12 +325,20 @@ pub enum MarkId {
     Invalid { project: Option<String>, id: Id },
 }
 
+/// One record a store wrote or removed.
+pub(crate) struct Marked {
+    pub id: Id,
+    pub deleted: bool,
+    /// The parts of what the record was made from, where it is the place's first here.
+    pub from: Option<Parts>,
+}
+
 /// Put the changes from one local write in the same sync document. Return the records that could not be queued.
-pub(crate) fn mark_changes(storage: &dyn Storage, changes: impl IntoIterator<Item = (Id, bool)>) -> Vec<MarkId> {
+pub(crate) fn mark_changes(storage: &dyn Storage, changes: impl IntoIterator<Item = Marked>) -> Vec<MarkId> {
     let project = storage.project();
     let mut failed = Vec::new();
     let mut valid = Vec::new();
-    for (mut id, deleted) in changes {
+    for Marked { mut id, deleted, from } in changes {
         if !valid_key(&id.key) || project.as_deref().is_some_and(|project| !round_trips(project, &id.key)) {
             failed.push(MarkId::Invalid { project: project.clone(), id });
             continue;
@@ -314,7 +347,7 @@ pub(crate) fn mark_changes(storage: &dyn Storage, changes: impl IntoIterator<Ite
             id.key = wire_key(project, &id.key);
         }
         if valid_key(&id.key) {
-            valid.push((id, deleted));
+            valid.push((id, deleted, from));
         } else {
             failed.push(MarkId::Wire(id));
         }
@@ -323,15 +356,18 @@ pub(crate) fn mark_changes(storage: &dyn Storage, changes: impl IntoIterator<Ite
         return failed;
     }
     let Some(mut doc) = open(storage) else {
-        failed.extend(valid.into_iter().map(|(id, _)| MarkId::Wire(id)));
+        failed.extend(valid.into_iter().map(|(id, ..)| MarkId::Wire(id)));
         return failed;
     };
     let edited_at = stamp(storage.now_ms());
-    for (id, deleted) in &valid {
+    for (id, deleted, from) in &valid {
         let rev = doc.entry(id).map_or(0, |e| e.rev);
         doc.records.insert(id.name(), Entry { edited_at: edited_at.clone(), pending: true, deleted: *deleted, rev, blocked: false });
+        if let Some(from) = from {
+            doc.bases.entry(id.name()).or_insert_with(|| from.clone());
+        }
     }
-    let ids: Vec<_> = valid.into_iter().map(|(id, _)| MarkId::Wire(id)).collect();
+    let ids: Vec<_> = valid.into_iter().map(|(id, ..)| MarkId::Wire(id)).collect();
     if save(storage, &doc) {
         crate::sync::hub::marked(storage.identity(), &ids, crate::sync::hub::Mark::Queued);
     } else {
@@ -415,6 +451,16 @@ pub fn kept_local(doc: &mut SyncDoc, id: &Id, rev: i64) {
     }
 }
 
+/// This device's copy, made one with the server's record of revision `rev`, edited `at`, waits to replace it there.
+pub fn merged(doc: &mut SyncDoc, id: &Id, rev: i64, at: &str) {
+    if let Some(e) = doc.records.get_mut(&id.name()) {
+        e.rev = rev;
+        if e.edited_at.as_str() < at {
+            e.edited_at = at.to_string();
+        }
+    }
+}
+
 /// The server took `put` as its record `rev`: the place stops waiting, unless it was edited again since `put` was cut.
 pub fn accepted(doc: &mut SyncDoc, put: &WorkPut, rev: i64) {
     let Some(id) = Kind::parse(&put.kind).map(|kind| Id::new(kind, &put.key)) else { return };
@@ -494,11 +540,15 @@ pub struct Report {
 }
 
 /// Where a record changed on this device, for whoever shows the person: the server's record replaced the copy
-/// (`Remote`), or the person's own waiting change lost to a later one (`Replaced`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// (`Remote`), or the person's own waiting change lost to a later one (`Replaced`). Where both had changed one design and
+/// the record keeps the two (`source::RecordSource::merge`), which of them is the scenario named: the person's own
+/// (`OursKept`) or the server's (`OtherKept`).
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Origin {
     Remote,
     Replaced,
+    OursKept(String),
+    OtherKept(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use crate::junction::model::{Junction, State};
 use crate::sync::model::Id;
 use cityloom_util_design_model::claims::Choice;
-use cityloom_util_design_model::scenario_terms::{ScenarioFailure, ScenarioStore};
+use cityloom_util_design_model::scenario_terms::{Kept, Say, ScenarioFailure, ScenarioStore};
 
 /// The place of a city a junction page edits.
 pub trait JunctionHome: ScenarioStore {
@@ -22,8 +22,10 @@ pub trait JunctionHome: ScenarioStore {
     fn junction_editor_today(&self) -> Option<Junction>;
     /// Keeps the junction as the baseline. Says whether it was kept.
     fn keep_junction(&self, state: State) -> bool;
-    /// Keeps the junction as scenario `scenario`'s design (`None`: the baseline). Why it was not kept.
-    fn keep_junction_in(&self, state: State, scenario: Option<u32>) -> Result<(), ScenarioFailure>;
+    /// Keeps the junction as scenario `scenario`'s design (`None`: the baseline), which the page opened, or last kept, as
+    /// `base`: a change made elsewhere since is not lost (`Kept`). `say` words the name of a scenario it is kept as. Why
+    /// it was not kept.
+    fn keep_junction_over(&self, base: &State, state: State, scenario: Option<u32>, say: Say) -> Result<Kept, ScenarioFailure>;
     /// The claims chosen for the baseline or a scenario, as kept now; none where none were chosen.
     fn claims(&self, scenario: Option<u32>) -> Option<Choice>;
     /// Keeps the claims chosen for the baseline or a scenario. Says whether they were kept.

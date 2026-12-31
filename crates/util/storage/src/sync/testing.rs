@@ -151,7 +151,9 @@ impl ServerSim {
                 Some(now) if put.edited_at > *now => now.clone(),
                 _ => put.edited_at.clone(),
             };
-            let accept = existing.as_ref().is_none_or(|row| row.rev == put.base_rev || at > row.edited_at);
+            let accept = existing
+                .as_ref()
+                .is_none_or(|row| row.rev == put.base_rev || (at > row.edited_at && (put.deleted || !matches!(put.kind.as_str(), "street" | "junction"))));
             if accept {
                 self.rev.set(self.rev.get() + 1);
                 let row = Row { rev: self.rev.get(), edited_at: at, deleted: put.deleted, body: put.body.clone(), corrupt: false };

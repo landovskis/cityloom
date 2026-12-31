@@ -162,13 +162,55 @@ test.describe("a street's scenarios", () => {
     expect(slot!.x).toBeGreaterThan(title!.x + title!.width - 1);
   });
 
-  test("an edit of a scenario another tab deleted shows the baseline, says so, and leaves the baseline alone", async ({
+  test("a street edited in two tabs shows the later edit in both and keeps the other as a scenario", async ({
+    page,
+    context,
+  }) => {
+    const href = await openStreet(page);
+    const other = await context.newPage();
+    await other.goto("/" + href);
+    const shown = (p: Page) => p.locator("#inspector input").first();
+    const imported = await firstPieceWidth(page);
+    await firstPieceWidth(other);
+    // a change here is shown there, with nothing kept twice: that tab had changed nothing
+    await shown(page).press("ArrowUp");
+    await expect(shown(page)).not.toHaveValue(imported);
+    const first = await shown(page).inputValue();
+    await expect(shown(other)).toHaveValue(first);
+    await expect(live(other)).toHaveText(/^Updated with a change made elsewhere\./);
+    await expect(pick(other).locator("option")).toHaveCount(1);
+    // both changed before either could hear of the other's: another tab's write is put in place of this one's own
+    await shown(page).press("ArrowUp");
+    await expect.poll(async () => (await edits(page)) !== null).toBe(true);
+    await expect(shown(other)).not.toHaveValue(first);
+    await other.evaluate(() => {
+      const key = "cityloom-edits@first";
+      const doc = JSON.parse(localStorage.getItem(key)!);
+      const street = (Object.values(doc.streets)[0] as { street: { segments: { width_mm: number }[] } }).street;
+      street.segments[0].width_mm += 100;
+      street.segments[1].width_mm -= 100;
+      localStorage.setItem(key, JSON.stringify(doc)); // this tab is not told of its own write
+    });
+    await shown(other).press("ArrowDown");
+    await expect(live(other)).toHaveText(
+      "This place was also changed elsewhere. The other version is kept under Scenarios as “Replaced version”.",
+    );
+    const later = await shown(other).inputValue();
+    for (const p of [page, other]) {
+      await expect(pick(p).locator("option")).toHaveText(["Baseline (what the map shows)", "Replaced version"]);
+      await expect(shown(p)).toHaveValue(later);
+    }
+  });
+
+  test("a scenario another tab deletes gives way to the baseline, which is left alone, and the page says so", async ({
     page,
     context,
   }) => {
     const href = await openStreet(page);
     await act(page, "scenario-new", "Wider bike lane");
+    await expect(pick(page).locator("option")).toHaveCount(2);
     const baseline = (Object.values((await edits(page)).streets)[0] as { street: unknown }).street;
+    await firstPieceWidth(page);
     // tab B deletes the scenario tab A shows
     const other = await context.newPage();
     await other.goto("/" + href);
@@ -176,16 +218,8 @@ test.describe("a street's scenarios", () => {
     await act(other, "scenario-delete");
     await other.keyboard.press("Enter");
     await expect(live(other)).toHaveText("Scenario “Wider bike lane” deleted. Now showing the baseline.");
-    // tab A goes on editing it, from the width field of a chosen piece
-    await page.locator("#wrap").focus();
-    await page.keyboard.press("Escape");
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("Enter");
-    const width = page.locator("#inspector input").first();
-    await expect(width).toBeFocused();
-    await page.keyboard.press("ArrowUp");
     await expect(live(page)).toHaveText(
-      "That scenario is no longer here: it was deleted elsewhere, so your last change to it was not kept. Now showing the baseline.",
+      "That scenario is no longer here: it was deleted elsewhere. Now showing the baseline.",
     );
     await expect(pick(page)).toHaveValue("");
     await expect(pick(page).locator("option")).toHaveText(["Baseline (what the map shows)"]);

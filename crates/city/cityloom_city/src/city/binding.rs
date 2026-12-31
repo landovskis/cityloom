@@ -8,7 +8,7 @@ use crate::street::model::Street;
 use crate::sync::model::{Id, Kind};
 use cityloom_streetsmodel::SourceWay;
 use cityloom_util_design_model::claims::Choice;
-use cityloom_util_design_model::scenario_terms::{Action, ScenarioFailure, ScenarioStore};
+use cityloom_util_design_model::scenario_terms::{Action, Kept, Say, ScenarioFailure, ScenarioStore};
 use cityloom_util_ports_model::project_id::wire_key;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,9 +79,13 @@ impl CityBinding {
         self.store.open().junction_editor_today(node, self.store.region())
     }
 
+    /// A street written over whatever the city keeps, as another tab or device would. The page itself writes over the
+    /// design it opened (`StreetHome::keep_street_over`).
+    ///
     /// Writes a street as it now is back to the city, as scenario `scenario`'s design (`None`: the baseline, as
     /// `keep_street`). Why it was not kept: `Refused(Missing)` where the scenario is gone (deleted elsewhere), which is
     /// no fault of the storage; `NotKept` otherwise.
+    #[cfg(any(test, feature = "testing"))]
     pub fn keep_street_in(&self, street: Street, scenario: Option<u32>) -> Result<(), ScenarioFailure> {
         let Place::Street(edge) = self.place else { return Err(ScenarioFailure::NotKept) };
         match scenario {
@@ -91,6 +95,7 @@ impl CityBinding {
     }
 
     /// The same for a junction.
+    #[cfg(any(test, feature = "testing"))]
     pub fn keep_junction_in(&self, state: State, scenario: Option<u32>) -> Result<(), ScenarioFailure> {
         let Place::Junction(node) = self.place else { return Err(ScenarioFailure::NotKept) };
         match scenario {
@@ -169,8 +174,9 @@ impl StreetHome for CityBinding {
         CityBinding::keep_street(self, street)
     }
 
-    fn keep_street_in(&self, street: Street, scenario: Option<u32>) -> Result<(), ScenarioFailure> {
-        CityBinding::keep_street_in(self, street, scenario)
+    fn keep_street_over(&self, base: &Street, street: Street, scenario: Option<u32>, say: Say) -> Result<Kept, ScenarioFailure> {
+        let Place::Street(edge) = self.place else { return Err(ScenarioFailure::NotKept) };
+        self.store.write_street_over(edge, scenario, base, street, say)
     }
 
     fn claims(&self, scenario: Option<u32>) -> Option<Choice> {
@@ -215,8 +221,9 @@ impl JunctionHome for CityBinding {
         CityBinding::keep_junction(self, state)
     }
 
-    fn keep_junction_in(&self, state: State, scenario: Option<u32>) -> Result<(), ScenarioFailure> {
-        CityBinding::keep_junction_in(self, state, scenario)
+    fn keep_junction_over(&self, base: &State, state: State, scenario: Option<u32>, say: Say) -> Result<Kept, ScenarioFailure> {
+        let Place::Junction(node) = self.place else { return Err(ScenarioFailure::NotKept) };
+        self.store.write_junction_over(node, scenario, base, state, say)
     }
 
     fn claims(&self, scenario: Option<u32>) -> Option<Choice> {

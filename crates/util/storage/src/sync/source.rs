@@ -7,11 +7,29 @@ use std::rc::Rc;
 
 use serde_json::Value;
 
-use crate::sync::model::{Id, Kind};
+use crate::sync::model::{Id, Kind, Parts};
 use cityloom_util_ports_model::ports::{Photo, PhotoStore, Storage};
+use cityloom_util_text_model::said::Said;
 
 /// The root storage, or one project's view of it.
 pub type Shared = Rc<dyn Storage>;
+
+/// Two versions of one record, changed apart: this device's, which waits to be sent, and the server's.
+pub struct Versions<'a> {
+    /// The parts of the version both were made from (`RecordSource::parts`); none where it is not known.
+    pub base: Option<&'a Parts>,
+    pub ours: &'a Value,
+    pub theirs: &'a Value,
+    /// Whether this device's was made later.
+    pub ours_later: bool,
+}
+
+/// Two versions made one.
+pub struct MergedRecord {
+    pub body: Value,
+    /// Where both changed one design: the name the version that lost is kept under in `body`.
+    pub copy: Option<String>,
+}
 
 /// The records of one kind, as one project keeps them: `scoped` is that project's storage, `key` the record's key in it
 /// (not its wire key).
@@ -32,6 +50,17 @@ pub trait RecordSource {
     fn stale_body(&self, body: &Value) -> bool;
     /// The keys of the records kept that are such ones.
     fn stale_keys(&self, scoped: &Shared) -> BTreeSet<String>;
+    /// A mark of each part of `body` that can be changed apart from the others, by which a later `merge` tells what each
+    /// side changed. None for a kind whose records are not merged.
+    fn parts(&self, _body: &Value) -> Option<Parts> {
+        None
+    }
+    /// Both versions in one record, so that neither device's work is lost; `say` words the name of what is kept twice.
+    /// None where they cannot be merged: the later one then replaces the other. A kind that merges is one of the
+    /// server's (`Kind::merges` there): the server sends such a record back to be merged where it was changed since.
+    fn merge(&self, _versions: &Versions, _say: &dyn Fn(&Said) -> String) -> Option<MergedRecord> {
+        None
+    }
 }
 
 /// Whether an unfinished move still holds a record.

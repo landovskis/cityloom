@@ -571,3 +571,29 @@ fn only_selecting_on_a_place_never_edited_marks_nothing_for_the_sync() {
     r.time.advance(1_000);
     assert_eq!(r.storage.recall(crate::sync::model::SYNC_KEY), None, "looking is not editing");
 }
+
+#[test]
+fn a_junction_edited_in_two_tabs_keeps_the_later_edit_and_the_other_as_a_scenario() {
+    let (a, binding) = city_rig();
+    let (mut ports, said, _, _) = test_ports_with_time();
+    ports.storage = a.storage.clone();
+    let node = binding.node().unwrap();
+    let store = CityStore::sample(ports.storage.clone());
+    let junction = store.open().junction_editor(node, 0).unwrap();
+    let i18n = cityloom_util_text_model::word_testing::i18n_for(cityloom_util_text_model::i18n::Locale::En);
+    let b = JunctionVm::new(ports, i18n, junction, Some(Rc::new(CityBinding::junction(store, node))));
+    let imported = corner(&a);
+    let uid = a.vm.read(|j| j.current().arms[0].uid);
+    assert!(a.vm.apply(|j| j.set_corner(uid, imported + 1_000)));
+    a.vm.flush();
+    assert!(b.apply(|j| j.set_corner(uid, imported + 500)));
+    said.take();
+    b.flush();
+    assert_eq!(kept_corner(&binding, None), imported + 500, "the later edit stands");
+    let kept: Vec<(String, i32)> = binding.scenarios().into_iter().map(|(id, name)| (name, kept_corner(&binding, Some(id)))).collect();
+    assert_eq!(kept, [("Replaced version".to_string(), imported + 1_000)]);
+    assert_eq!(said.take(), ["This place was also changed elsewhere. The other version is kept under Scenarios as “Replaced version”."]);
+    assert!(b.apply(|j| j.set_corner(uid, imported)));
+    b.flush();
+    assert_eq!(binding.scenarios().len(), 1, "it goes on over what it wrote itself");
+}

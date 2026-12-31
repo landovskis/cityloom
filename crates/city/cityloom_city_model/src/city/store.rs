@@ -9,13 +9,14 @@ use cityloom_streetsmodel::{Network, SourceWay};
 
 use crate::city::edits::{self, DAMAGED_KEY, Document, Draft, EDITS_KEY, Edits, JUNCTIONS, JunctionRecord, STREETS, StreetRecord};
 use crate::city::model::{City, Layout};
+use crate::city::records::parts_of;
 use crate::city::scenario::Scenarios;
 use crate::junction::model::State;
 use crate::street::model::Street;
 use crate::sync::model::{AREA_RECORD, Id, Kind};
 use crate::sync::repository::{self, Edit};
 use cityloom_util_design_model::claims::Choice;
-use cityloom_util_design_model::scenario_terms::{Refusal, ScenarioFailure};
+use cityloom_util_design_model::scenario_terms::{Kept, Refusal, Say, ScenarioFailure};
 use cityloom_util_place_model::area::{Area, default_area};
 use cityloom_util_ports_model::ports::Storage;
 
@@ -35,6 +36,22 @@ use cityloom_util_ports_model::keys::REGION_KEY;
 struct KeptContext {
     checksum: Option<String>,
     lines: Vec<Vec<[f64; 2]>>,
+}
+
+/// The design of a record's baseline (`scenario` None) or of a scenario; none where it has no such scenario.
+fn design_of<'a, T: Clone>(baseline: &'a T, scenarios: &'a Scenarios<T>, scenario: Option<u32>) -> Option<&'a T> {
+    match scenario {
+        None => Some(baseline),
+        Some(id) => scenarios.get(id).map(|s| &s.design),
+    }
+}
+
+/// The name (none for the baseline) and the claims of the design `scenario`, the baseline's claims being `claims`.
+fn name_and_claims<T: Clone>(scenarios: &Scenarios<T>, scenario: Option<u32>, claims: &Option<Choice>) -> (Option<String>, Option<Choice>) {
+    match scenario.and_then(|id| scenarios.get(id)) {
+        Some(s) => (Some(s.name.clone()), s.claims.clone()),
+        None => (None, claims.clone()),
+    }
 }
 
 #[derive(Clone)]
@@ -325,6 +342,66 @@ impl CityStore {
         self.change_junction_scenarios_on(&city, node, |scenarios, _| scenarios.set_design(id, design))
     }
 
+    /// Keeps `street` as the design of street `edge`'s baseline (`scenario` None) or of a scenario, for a page that opened
+    /// it as `base`. Where the design kept now is no longer that one (another tab, or a sync, wrote it meanwhile) and
+    /// the page changed it too, both are kept: `street` as the design, the other as a scenario named by `say`. Where the
+    /// page changed nothing, nothing is written. A design put back as it was imported (Start over) needs no scenario.
+    pub fn write_street_over(&self, edge: u32, scenario: Option<u32>, base: &Street, street: Street, say: Say) -> Result<Kept, ScenarioFailure> {
+        let city = self.open();
+        let Some((key, mut record)) = city.street_record(edge) else { return Err(ScenarioFailure::NotKept) };
+        let Some(theirs) = design_of(&record.street, &record.scenarios, scenario).cloned() else {
+            return Err(ScenarioFailure::Refused(Refusal::Missing));
+        };
+        let Some(ours) = city.street_design(edge, street) else { return Err(ScenarioFailure::NotKept) };
+        let same = |a: &Street, b: &Street| city.same_street_design(edge, a, b);
+        let changed_elsewhere = !same(&theirs, base) && !same(&theirs, &ours);
+        if changed_elsewhere && same(&ours, base) {
+            return Ok(Kept::Theirs);
+        }
+        let (of, claims) = name_and_claims(&record.scenarios, scenario, &record.claims);
+        match scenario {
+            None => record.street = ours,
+            Some(id) => record.scenarios.set_design(id, ours).map_err(ScenarioFailure::Refused)?,
+        }
+        let mut kept = Kept::Written;
+        if changed_elsewhere && !city.is_street_today(edge, &theirs) {
+            kept = Kept::Both(record.scenarios.keep_replaced(of.as_deref(), theirs, claims, say));
+        }
+        if self.put_street(&city, edge, key, record) { Ok(kept) } else { Err(ScenarioFailure::NotKept) }
+    }
+
+    /// The same for the junction at `node`.
+    pub fn write_junction_over(&self, node: u32, scenario: Option<u32>, base: &State, state: State, say: Say) -> Result<Kept, ScenarioFailure> {
+        let mut city = self.open();
+        let Some((_, record)) = city.junction_record(node) else { return Err(ScenarioFailure::NotKept) };
+        let Some(theirs) = design_of(&record.state, &record.scenarios, scenario).cloned() else {
+            return Err(ScenarioFailure::Refused(Refusal::Missing));
+        };
+        let same = |a: &State, b: &State| city.same_junction_design(node, a, b);
+        // A junction is eased to the streets it is drawn with, so the page may have opened the design kept as another.
+        let opened = || city.junction_editor_in(node, self.region(), scenario).is_some_and(|j| same(&j.snapshot(), base));
+        let changed_elsewhere = !same(&theirs, &state) && !same(&theirs, base) && !opened();
+        if changed_elsewhere && same(&state, base) {
+            return Ok(Kept::Theirs);
+        }
+        let design = match scenario {
+            // the baseline is kept in the city first: its record names the streets its arms stand on
+            None => city.keep_junction(node, state).then_some(None),
+            Some(_) => city.junction_design(node, state).map(Some),
+        };
+        let Some(design) = design else { return Err(ScenarioFailure::NotKept) };
+        let Some((key, mut record)) = city.junction_record(node) else { return Err(ScenarioFailure::NotKept) };
+        let (of, claims) = name_and_claims(&record.scenarios, scenario, &record.claims);
+        if let (Some(id), Some(design)) = (scenario, design) {
+            record.scenarios.set_design(id, design).map_err(ScenarioFailure::Refused)?;
+        }
+        let mut kept = Kept::Written;
+        if changed_elsewhere && !city.is_junction_today(node, &theirs) {
+            kept = Kept::Both(record.scenarios.keep_replaced(of.as_deref(), theirs, claims, say));
+        }
+        if self.put_junction(&city, node, key, record) { Ok(kept) } else { Err(ScenarioFailure::NotKept) }
+    }
+
     /// Keeps `claims` as those chosen for street `edge`'s baseline (`scenario` None) or one of its scenarios, in its
     /// record, through the same write as a design's (the sync marks it). False, writing nothing, where the street took
     /// no record, has no such scenario or no key of its own, or the document could not be written.
@@ -366,8 +443,12 @@ impl CityStore {
             }
             Err(_) => Draft::new(),
         };
-        let before = draft.get_raw(section, &id.key).cloned().or(unedited);
+        let kept = draft.get_raw(section, &id.key).cloned();
         let replaced = took.filter(|old| draft.get_raw(section, old).is_some());
+        // a place's first record is made from the place as imported, here as on any other device
+        let first = kept.is_none() && replaced.is_none();
+        let from = unedited.as_ref().filter(|_| first).and_then(|r| parts_of(section, r));
+        let before = kept.or(unedited);
         if let Some(old) = &replaced {
             draft.remove_raw(section, old);
         }
@@ -376,7 +457,10 @@ impl CityStore {
         }
         let removal = replaced.map(|key| Edit::Remove(Id { kind: id.kind, key }));
         let changed = draft.get_raw(section, &id.key) != before.as_ref();
-        repository::queue(&*self.storage, changed.then_some(Edit::Put(id)).into_iter().chain(removal));
+        repository::queue(
+            &*self.storage,
+            changed.then_some(from.map_or_else(|| Edit::Put(id.clone()), |parts| Edit::First(id.clone(), parts))).into_iter().chain(removal),
+        );
         true
     }
 
@@ -1905,5 +1989,80 @@ mod tests {
         storage.set_now(1_800_000_000_000);
         assert!(CityStore::choose(&*storage, &Area::new("Kreuzberg", 52.5, 13.4)));
         assert_eq!(marked(&storage, "area/current").map(|e| (e.pending, e.deleted)), Some((true, false)));
+    }
+
+    fn say(said: &cityloom_util_text_model::said::Said) -> String {
+        said.key.to_string()
+    }
+
+    /// Street 1 with its first piece `mm` narrower than imported, and what a page that opened it before opened.
+    fn narrower(store: &CityStore, mm: i32) -> Street {
+        let mut s = store.open().street_editor_today(1, 0).unwrap().snapshot();
+        s.segments[0].width_mm -= mm;
+        s.segments[1].width_mm += mm;
+        s
+    }
+
+    #[test]
+    fn a_write_over_the_design_the_page_opened_is_an_ordinary_write() {
+        let (store, _) = store();
+        let opened = store.open().street_editor(1, 0).unwrap().snapshot();
+        assert_eq!(store.write_street_over(1, None, &opened, narrower(&store, 100), &say), Ok(Kept::Written));
+        // the record holds it otherwise than the page does (its source, its undecided speed): still what the page kept
+        assert_eq!(store.write_street_over(1, None, &narrower(&store, 100), narrower(&store, 200), &say), Ok(Kept::Written));
+        assert!(store.open().street_scenarios(1).is_none_or(Scenarios::is_empty));
+    }
+
+    #[test]
+    fn a_page_that_changed_nothing_leaves_a_design_changed_elsewhere_as_it_is() {
+        let (store, storage) = store();
+        let opened = store.open().street_editor(1, 0).unwrap().snapshot();
+        assert!(store.write_street(1, narrower(&store, 100)));
+        let before = storage.recall(EDITS_KEY);
+        assert_eq!(store.write_street_over(1, None, &opened, opened.clone(), &say), Ok(Kept::Theirs));
+        assert_eq!(storage.recall(EDITS_KEY), before);
+    }
+
+    #[test]
+    fn the_design_replaced_is_kept_even_where_the_place_has_all_the_scenarios_a_person_may_make() {
+        let (store, _) = store();
+        let opened = store.open().street_editor(1, 0).unwrap().snapshot();
+        assert!(store.write_street(1, narrower(&store, 100)));
+        for i in 0..cityloom_util_design_model::scenario_terms::MAX_SCENARIOS {
+            store.change_street_scenarios(1, |s, _| s.create(&format!("S{i}"), narrower(&store, 0))).unwrap();
+        }
+        let kept = store.write_street_over(1, None, &opened, narrower(&store, 200), &say);
+        assert_eq!(kept, Ok(Kept::Both("scenario-replaced-name".into())));
+        assert_eq!(store.open().street_scenarios(1).unwrap().len(), cityloom_util_design_model::scenario_terms::MAX_SCENARIOS + 1);
+    }
+
+    #[test]
+    fn a_street_put_back_as_imported_elsewhere_is_no_design_to_keep() {
+        let (store, _) = store();
+        assert!(store.write_street(1, narrower(&store, 100)));
+        let opened = store.open().street_editor(1, 0).unwrap().snapshot();
+        assert!(store.write_street(1, narrower(&store, 0)));
+        assert_eq!(store.write_street_over(1, None, &opened, narrower(&store, 200), &say), Ok(Kept::Written));
+        assert!(store.open().street_scenarios(1).is_none_or(Scenarios::is_empty));
+    }
+
+    #[test]
+    fn a_street_opened_for_the_other_side_of_the_road_is_not_taken_for_one_changed_elsewhere() {
+        let (store, _) = store();
+        assert!(store.write_street(1, narrower(&store, 100)));
+        for region in 0..cityloom_util_text_model::catalogue::REGIONS.len() {
+            let opened = store.open().street_editor(1, region).unwrap().snapshot();
+            assert_eq!(store.write_street_over(1, None, &opened, opened.clone(), &say), Ok(Kept::Written), "region {region}");
+        }
+    }
+
+    #[test]
+    fn a_design_changed_in_a_scenario_deleted_elsewhere_is_refused_as_missing() {
+        let (store, _) = store();
+        let opened = store.open().street_editor(1, 0).unwrap().snapshot();
+        assert_eq!(store.write_street_over(1, Some(7), &opened, opened.clone(), &say), Err(ScenarioFailure::Refused(Refusal::Missing)));
+        let node = store.open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
+        let state = store.open().junction_editor(node, 0).unwrap().snapshot();
+        assert_eq!(store.write_junction_over(node, Some(7), &state, state.clone(), &say), Err(ScenarioFailure::Refused(Refusal::Missing)));
     }
 }

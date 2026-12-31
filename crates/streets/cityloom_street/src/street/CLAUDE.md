@@ -4,7 +4,7 @@ A crate of its own, `cityloom_street`, which `cityloom_editor` re-exports (`crat
 
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 
-Scenarios (#190): `StreetVm` keeps a `ScenarioState` and is a `ScenarioHost` and `cityloom_util_design::scenarios::ScenarioPage`; its keeper writes to the design shown (`keep_*_in`), its sync reload reads it, and `page::Scenarios` draws `cityloom_util_design::scenarios_view::ScenarioPanel` in `#scenario-slot` (see `city/CLAUDE.md`, Scenarios, and `crates/util/CLAUDE.md`).
+Scenarios (#190): `StreetVm` keeps a `ScenarioState` and is a `ScenarioHost` and `cityloom_util_design::scenarios::ScenarioPage`; its keeper writes to the design shown, over the one it opened (`keep_*_over`), its sync reload reads it, and `page::Scenarios` draws `cityloom_util_design::scenarios_view::ScenarioPanel` in `#scenario-slot` (see `city/CLAUDE.md`, Scenarios, and `crates/util/CLAUDE.md`).
 
 The streets map (`street/model/map.rs`, re-exported as `street::map`) converts a `Network` into streets and their connections. Its `laid_out` also supplies the order for the city's road and node IDs. The city supplies the junction editor's rules and applies the saved designs.
 

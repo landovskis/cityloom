@@ -61,6 +61,19 @@ scenario-full = A place keeps at most { $max } scenarios. Delete one to make ano
 scenario-missing = That scenario is no longer here.
 scenario-gone = That scenario is no longer here: it was deleted elsewhere. Now showing the baseline.
 scenario-gone-edit = That scenario is no longer here: it was deleted elsewhere, so your last change to it was not kept. Now showing the baseline.
+scenario-updated = Updated with a change made elsewhere.
+scenario-other-kept = This place was also changed elsewhere. The other version is kept under Scenarios as “{ $name }”.
+scenario-ours-kept = A later change made elsewhere replaced yours. Your version is kept under Scenarios as “{ $name }”.
+scenario-replaced-name =
+    { $n ->
+        [1] Replaced version
+       *[other] Replaced version { $n }
+    }
+scenario-replaced-name-of =
+    { $n ->
+        [1] { $name } (replaced)
+       *[other] { $name } (replaced { $n })
+    }
 claim-text = { $text }
 claim-list-more = { $first }; { $rest }
 claim-route-agency = { $reference } ({ $agency })

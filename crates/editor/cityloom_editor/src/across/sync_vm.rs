@@ -157,7 +157,12 @@ fn enabling_merges_this_browsers_work_with_the_servers_and_counts_each_way() {
     let report = Rc::new(Cell::new(Report::default()));
     let r = report.clone();
     phone.vm.enable("ada", Box::new(move |x| r.set(x)));
-    assert_eq!((report.get().ok, report.get().sent, report.get().received), (true, 1, 1), "street 2 went up, street 1 came down");
+    assert_eq!(
+        (report.get().ok, report.get().sent, report.get().received),
+        (true, 2, 1),
+        "street 2 went up; street 1 came down, and went up with the phone's version beside it"
+    );
+    assert_eq!(scenario_widths(&phone, 1).len(), 1, "the phone's earlier work on street 1 is not lost");
     assert_eq!(width(&phone, 1), width(&laptop, 1), "the later edit won on the phone");
     assert_eq!(server.live().len(), 2);
     assert!(server.live().contains(&format!("street/{key2}")));
@@ -188,7 +193,7 @@ fn an_edit_on_one_device_reaches_the_other_when_it_opens_and_the_editor_is_told(
     laptop.vm.known(&ada());
     let told = Rc::new(RefCell::new(Vec::new()));
     let t = told.clone();
-    hub::register(|| {}, move |changes: &[Change]| t.borrow_mut().extend(changes.iter().map(|c| (c.id.name(), c.origin))));
+    hub::register(|| {}, move |changes: &[Change]| t.borrow_mut().extend(changes.iter().map(|c| (c.id.name(), c.origin.clone()))));
     let phone = device(&server, T0 + 200_000);
     phone.vm.known(&ada());
     assert_eq!(width(&phone, 1), width(&laptop, 1));
@@ -211,11 +216,11 @@ fn the_later_edit_wins_per_place_and_the_device_whose_change_lost_is_told() {
     edit_street(&laptop, 1, 140);
     let told = Rc::new(RefCell::new(Vec::new()));
     let t = told.clone();
-    hub::register(|| {}, move |changes: &[Change]| t.borrow_mut().extend(changes.iter().map(|c| c.origin)));
+    hub::register(|| {}, move |changes: &[Change]| t.borrow_mut().extend(changes.iter().map(|c| c.origin.clone())));
     laptop.vm.sync();
     phone.vm.sync();
     assert_eq!(width(&phone, 1), width(&laptop, 1), "both keep the later edit");
-    assert_eq!(*told.borrow(), [Origin::Replaced], "the phone's own change lost, and it is told so");
+    assert_eq!(*told.borrow(), [Origin::OursKept("Replaced version".into())], "the phone's own change lost, and it is told where it is kept");
 }
 
 #[test]
@@ -289,7 +294,7 @@ fn a_resync_removes_what_the_server_no_longer_lists_and_keeps_what_waits() {
     let key3 = edit_street(&phone, 3, 100);
     let told = Rc::new(RefCell::new(Vec::new()));
     let t = told.clone();
-    hub::register(|| {}, move |changes: &[Change]| t.borrow_mut().extend(changes.iter().map(|c| (c.id.name(), c.origin))));
+    hub::register(|| {}, move |changes: &[Change]| t.borrow_mut().extend(changes.iter().map(|c| (c.id.name(), c.origin.clone()))));
     let before = server.calls.borrow().len();
     phone.vm.sync();
     assert_eq!(
@@ -622,7 +627,7 @@ fn a_device_that_missed_an_off_and_on_again_merges_keeps_its_own_records_and_rem
     assert_eq!(server.live(), [format!("street/{theirs}")]);
     let told = Rc::new(RefCell::new(Vec::new()));
     let t = told.clone();
-    hub::register(|| {}, move |changes: &[Change]| t.borrow_mut().extend(changes.iter().map(|c| (c.id.name(), c.origin))));
+    hub::register(|| {}, move |changes: &[Change]| t.borrow_mut().extend(changes.iter().map(|c| (c.id.name(), c.origin.clone()))));
     let before = server.calls.borrow().len();
     phone.vm.sync();
     assert_eq!(
@@ -921,7 +926,7 @@ fn a_record_the_server_superseded_is_published_so_an_open_editor_reloads_and_is_
     let (work, _, _, _, _, _) = two_waiting_places();
     let told = Rc::new(RefCell::new(Vec::new()));
     let t = told.clone();
-    hub::register(|| {}, move |changes: &[Change]| t.borrow_mut().extend(changes.iter().map(|c| (c.id.name(), c.origin))));
+    hub::register(|| {}, move |changes: &[Change]| t.borrow_mut().extend(changes.iter().map(|c| (c.id.name(), c.origin.clone()))));
     let batch = match work.calls().as_slice() {
         [WorkCall::Push { batch, .. }] => batch.clone(),
         other => panic!("{other:?}"),
@@ -3161,5 +3166,197 @@ fn a_removal_of_a_photo_the_presentation_here_names_is_never_sent() {
         next_page(&phone, &late);
         assert!(server.row("photo", "p-1").is_some_and(|r| r.deleted), "bytes {bytes}");
         assert_eq!(held(&*late.kept, "first:p-1"), None, "bytes {bytes}");
+    }
+}
+
+/// The first piece's width in each scenario a device keeps for street `edge`, by name.
+fn scenario_widths(d: &Device, edge: u32) -> Vec<(String, i32)> {
+    let city = CityStore::sample(first(&d.ports.storage)).open();
+    let Some(scenarios) = city.street_scenarios(edge) else { return Vec::new() };
+    scenarios.iter().map(|s| (s.name.clone(), s.design.segments[0].width_mm)).collect()
+}
+
+/// Two devices of one account that hold the same edit of street 1, synced.
+fn two_devices(server: &Rc<ServerSim>) -> (Device, Device) {
+    hub::reset();
+    let laptop = device(server, T0 + 100_000);
+    edit_street(&laptop, 1, 100);
+    laptop.vm.known(&ada());
+    let phone = device(server, T0 + 110_000);
+    phone.vm.known(&ada());
+    assert_eq!(width(&phone, 1), width(&laptop, 1));
+    (laptop, phone)
+}
+
+#[test]
+fn an_edit_already_synced_is_kept_as_a_scenario_when_another_device_edited_without_having_seen_it() {
+    let server = ServerSim::new();
+    let (laptop, phone) = two_devices(&server);
+    phone.storage.set_now(T0 + 120_000);
+    edit_street(&phone, 1, 120);
+    phone.vm.sync();
+    let phones = width(&phone, 1);
+    laptop.storage.set_now(T0 + 130_000);
+    edit_street(&laptop, 1, 140);
+    let laptops = width(&laptop, 1);
+    laptop.vm.sync();
+    phone.vm.sync();
+    for d in [&laptop, &phone] {
+        assert_eq!(width(d, 1), laptops, "the later edit stands");
+        assert_eq!(scenario_widths(d, 1), [("Replaced version".to_string(), phones)], "the other is not lost");
+        assert_eq!(d.vm.status(), Status::Synced);
+    }
+}
+
+#[test]
+fn an_edit_waiting_that_loses_to_a_later_one_is_kept_as_a_scenario_on_every_device() {
+    let server = ServerSim::new();
+    let (laptop, phone) = two_devices(&server);
+    phone.storage.set_now(T0 + 120_000);
+    edit_street(&phone, 1, 120);
+    let phones = width(&phone, 1);
+    laptop.storage.set_now(T0 + 130_000);
+    edit_street(&laptop, 1, 140);
+    laptop.vm.sync();
+    phone.vm.sync();
+    laptop.vm.sync();
+    for d in [&laptop, &phone] {
+        assert_eq!(scenario_widths(d, 1), [("Replaced version".to_string(), phones)]);
+        assert_eq!(width(d, 1), width(&laptop, 1));
+    }
+}
+
+#[test]
+fn an_edit_sent_as_the_page_closes_over_one_it_never_saw_loses_neither() {
+    let server = ServerSim::new();
+    let (laptop, phone) = two_devices(&server);
+    phone.storage.set_now(T0 + 120_000);
+    edit_street(&phone, 1, 120);
+    phone.vm.sync();
+    let phones = width(&phone, 1);
+    laptop.storage.set_now(T0 + 130_000);
+    edit_street(&laptop, 1, 140);
+    let laptops = width(&laptop, 1);
+    // no pull before it
+    laptop.vm.leave();
+    laptop.vm.sync();
+    phone.vm.sync();
+    for d in [&laptop, &phone] {
+        assert_eq!((width(d, 1), scenario_widths(d, 1)), (laptops, vec![("Replaced version".to_string(), phones)]));
+    }
+}
+
+#[test]
+fn a_scenario_made_on_one_device_and_a_baseline_edited_on_another_merge_with_no_copy() {
+    let server = ServerSim::new();
+    let (laptop, phone) = two_devices(&server);
+    phone.storage.set_now(T0 + 120_000);
+    let made = CityStore::sample(first(&phone.ports.storage)).change_street_scenarios(1, |s, baseline| s.create("Parking kept", baseline.clone()));
+    assert!(made.is_ok());
+    let before = width(&phone, 1);
+    laptop.storage.set_now(T0 + 130_000);
+    edit_street(&laptop, 1, 140);
+    let laptops = width(&laptop, 1);
+    laptop.vm.sync();
+    phone.vm.sync();
+    laptop.vm.sync();
+    for d in [&laptop, &phone] {
+        assert_eq!((width(d, 1), scenario_widths(d, 1)), (laptops, vec![("Parking kept".to_string(), before)]));
+    }
+}
+
+#[test]
+fn two_scenarios_made_apart_under_one_number_are_both_kept() {
+    let server = ServerSim::new();
+    let (laptop, phone) = two_devices(&server);
+    for (d, name, at) in [(&phone, "On the phone", T0 + 120_000), (&laptop, "On the laptop", T0 + 130_000)] {
+        d.storage.set_now(at);
+        let store = CityStore::sample(first(&d.ports.storage));
+        assert!(store.change_street_scenarios(1, |s, baseline| s.create(name, baseline.clone())).is_ok());
+    }
+    laptop.vm.sync();
+    phone.vm.sync();
+    laptop.vm.sync();
+    for d in [&laptop, &phone] {
+        let names: Vec<String> = scenario_widths(d, 1).into_iter().map(|(name, _)| name).collect();
+        assert_eq!(names, ["On the laptop", "On the phone"]);
+    }
+}
+
+#[test]
+fn a_junction_edited_on_two_devices_apart_keeps_both_versions() {
+    let server = ServerSim::new();
+    hub::reset();
+    let node =
+        CityStore::sample(Rc::new(cityloom_util_ports_model::ports::MemoryStorage::default())).open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
+    let edit = |d: &Device, corner: i32| {
+        let store = CityStore::sample(first(&d.ports.storage));
+        let mut editor = store.open().junction_editor(node, 0).unwrap();
+        let arm = editor.snapshot().arms[0].uid;
+        assert!(editor.set_corner(arm, corner), "the edit changes the junction");
+        assert!(store.write_junction(node, editor.snapshot()));
+    };
+    let laptop = device(&server, T0 + 100_000);
+    edit(&laptop, 5_000);
+    laptop.vm.known(&ada());
+    let phone = device(&server, T0 + 110_000);
+    phone.vm.known(&ada());
+    phone.storage.set_now(T0 + 120_000);
+    edit(&phone, 6_000);
+    phone.vm.sync();
+    laptop.storage.set_now(T0 + 130_000);
+    edit(&laptop, 7_000);
+    laptop.vm.sync();
+    phone.vm.sync();
+    for d in [&laptop, &phone] {
+        let city = CityStore::sample(first(&d.ports.storage)).open();
+        let (_, record) = city.junction_record(node).unwrap();
+        let corner = |s: &crate::junction::model::State| s.arms[0].corner_mm;
+        assert_eq!(corner(&record.state), 7_000);
+        assert_eq!(record.scenarios.iter().map(|s| (s.name.as_str(), corner(&s.design))).collect::<Vec<_>>(), [("Replaced version", 6_000)]);
+    }
+}
+
+#[test]
+fn a_scenario_added_to_a_street_nobody_had_edited_does_not_take_the_place_of_an_edit_made_elsewhere() {
+    let server = ServerSim::new();
+    hub::reset();
+    let laptop = device(&server, T0 + 100_000);
+    laptop.vm.known(&ada());
+    let phone = device(&server, T0 + 100_000);
+    phone.vm.known(&ada());
+    let imported = width(&phone, 1);
+    laptop.storage.set_now(T0 + 120_000);
+    edit_street(&laptop, 1, 140);
+    let edited = width(&laptop, 1);
+    phone.storage.set_now(T0 + 130_000);
+    assert!(CityStore::sample(first(&phone.ports.storage)).change_street_scenarios(1, |s, b| s.create("Parking kept", b.clone())).is_ok());
+    laptop.vm.sync();
+    phone.vm.sync();
+    laptop.vm.sync();
+    for d in [&laptop, &phone] {
+        assert_eq!((width(d, 1), scenario_widths(d, 1)), (edited, vec![("Parking kept".to_string(), imported)]));
+    }
+}
+
+#[test]
+fn a_scenario_added_before_signing_in_does_not_take_the_place_of_an_edit_made_elsewhere() {
+    let server = ServerSim::new();
+    hub::reset();
+    let laptop = device(&server, T0 + 100_000);
+    laptop.vm.known(&ada());
+    let phone = device(&server, T0 + 100_000);
+    let imported = width(&phone, 1);
+    laptop.storage.set_now(T0 + 120_000);
+    edit_street(&laptop, 1, 140);
+    let edited = width(&laptop, 1);
+    phone.storage.set_now(T0 + 130_000);
+    assert!(CityStore::sample(first(&phone.ports.storage)).change_street_scenarios(1, |s, b| s.create("Parking kept", b.clone())).is_ok());
+    laptop.vm.sync();
+    phone.vm.known(&ada());
+    phone.vm.sync();
+    laptop.vm.sync();
+    for d in [&laptop, &phone] {
+        assert_eq!((width(d, 1), scenario_widths(d, 1)), (edited, vec![("Parking kept".to_string(), imported)]));
     }
 }

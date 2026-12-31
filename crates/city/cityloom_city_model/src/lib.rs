@@ -13,6 +13,7 @@ pub mod city {
     pub mod ids;
     pub mod import;
     pub mod keys;
+    pub mod merge;
     pub mod model;
     pub mod projection;
     pub mod records;

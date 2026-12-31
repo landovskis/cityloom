@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use cityloom_util_design_model::claims::Choice;
-use cityloom_util_design_model::scenario_terms::{Action, MAX_NAME_CHARS, MAX_SCENARIOS, Refusal};
+use cityloom_util_design_model::scenario_terms::{Action, MAX_NAME_CHARS, MAX_SCENARIOS, Refusal, Say, replaced_name};
 
 /// One alternative: a name the person chose and the whole design.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -74,6 +74,36 @@ impl<T: Clone> Scenarios<T> {
         let id = self.next_id();
         self.0.push(Scenario { id, name, design, claims: None });
         Ok(id)
+    }
+
+    /// Keeps `design`, a version of the design called `of` (None: the baseline) that another change replaced, with its
+    /// claims, as a scenario of its own; its name. Where a scenario already is that design, that one's. Never refused:
+    /// `MAX_SCENARIOS` holds the scenarios a person makes, and a refusal here would lose the version.
+    pub fn keep_replaced(&mut self, of: Option<&str>, design: T, claims: Option<Choice>, say: Say) -> String
+    where
+        T: PartialEq,
+    {
+        if let Some(same) = self.0.iter().find(|s| s.design == design && s.claims == claims) {
+            return same.name.clone();
+        }
+        let taken: Vec<&str> = self.0.iter().map(|s| s.name.as_str()).collect();
+        let name = replaced_name(of, &taken, say);
+        let id = self.next_id();
+        self.0.push(Scenario { id, name: name.clone(), design, claims });
+        name
+    }
+
+    /// Takes `s`, a scenario of another version of the place: with a number of its own where another has it, and a name
+    /// of its own (`replaced_name`) where another is called so.
+    pub(super) fn take(&mut self, mut s: Scenario<T>, say: Say) {
+        if self.get(s.id).is_some() {
+            s.id = self.next_id();
+        }
+        if self.0.iter().any(|k| k.name.to_lowercase() == s.name.to_lowercase()) {
+            let taken: Vec<&str> = self.0.iter().map(|k| k.name.as_str()).collect();
+            s.name = replaced_name(Some(&s.name), &taken, say);
+        }
+        self.0.push(s);
     }
 
     /// A copy of scenario `id` under `name`; the copy's id.
@@ -180,6 +210,20 @@ mod tests {
         s.delete(2).unwrap();
         assert_eq!(s.delete(2), Err(Refusal::Missing));
         assert_eq!(s.create("Fresh", 5).unwrap(), 2, "ids are one more than the highest kept");
+    }
+
+    #[test]
+    fn a_replaced_version_is_kept_past_the_limit_and_only_once() {
+        let mut s = Scenarios::default();
+        for i in 0..MAX_SCENARIOS {
+            s.create(&format!("S{i}"), i).unwrap();
+        }
+        let say = |said: &cityloom_util_text_model::said::Said| said.key.to_string();
+        assert_eq!(s.keep_replaced(None, 99, None, &say), "scenario-replaced-name");
+        assert_eq!(s.keep_replaced(None, 99, None, &say), "scenario-replaced-name");
+        assert_eq!(s.keep_replaced(None, 3, None, &say), "S3", "a scenario already is that design");
+        assert_eq!(s.len(), MAX_SCENARIOS + 1);
+        assert_eq!(s.create("More", 0), Err(Refusal::Full));
     }
 
     #[test]

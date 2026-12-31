@@ -1,14 +1,18 @@
 //! Coordinates local edits and records pulled from the server. The slice owns the document format.
 
 use cityloom_util_ports_model::ports::{Storage, WorkPut, WorkRecord};
+use cityloom_util_text_model::said::Said;
+use serde_json::Value;
 
-use crate::sync::model::{self, Decision, Id, Kind, SyncDoc};
-use crate::sync::source::{Shared, Sources};
+use crate::sync::model::{self, Decision, Id, Kind, Marked, Origin, Parts, SyncDoc};
+use crate::sync::source::{MergedRecord, Shared, Sources, Versions};
 use crate::sync::{hub, local};
 
 /// A change to one record in a project document. The key is local to the project.
 pub enum Edit {
     Put(Id),
+    /// The first record of a place, with the parts of what it was made from (`RecordSource::parts`).
+    First(Id, Parts),
     Remove(Id),
     Unchanged,
 }
@@ -18,10 +22,11 @@ impl Edit {
         if changed { Self::Put(Id::new(kind, key)) } else { Self::Unchanged }
     }
 
-    fn change(self) -> Option<(Id, bool)> {
+    fn change(self) -> Option<Marked> {
         match self {
-            Self::Put(id) => Some((id, false)),
-            Self::Remove(id) => Some((id, true)),
+            Self::Put(id) => Some(Marked { id, deleted: false, from: None }),
+            Self::First(id, parts) => Some(Marked { id, deleted: false, from: Some(parts) }),
+            Self::Remove(id) => Some(Marked { id, deleted: true, from: None }),
             Self::Unchanged => None,
         }
     }
@@ -86,26 +91,98 @@ pub fn next_batch(sources: &Sources, storage: &Shared, mut sendable: SyncDoc, ph
     model::next_batch(&sendable, &body_of, &usable, photos.is_none())
 }
 
+/// The server took `put` as its record `rev`: it is what later changes, here and elsewhere, are made from.
+pub fn accepted(sources: &Sources, doc: &mut SyncDoc, put: &WorkPut, rev: i64) {
+    model::accepted(doc, put, rev);
+    let Some(kind) = Kind::parse(&put.kind) else { return };
+    let parts = put.body.as_ref().and_then(|body| sources.of(kind)?.parts(body));
+    doc.set_base(&Id::new(kind, &put.key), parts);
+}
+
+/// What a record from the server did to the device's copy.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// Not read (the server could not open it): left as it is.
+    Skipped,
+    /// The device's copy is as it was, or waits to replace the server's.
+    Unchanged,
+    /// The device's copy changed, and how.
+    Changed(Origin),
+}
+
 /// Merge a record from the remote source into the local source. The caller handles photos, stale records and
-/// unusable documents before this point. A refused write leaves the revision alone for the next pull.
-pub fn merge(sources: &Sources, storage: &Shared, doc: &mut SyncDoc, id: &Id, remote: &WorkRecord) -> Option<Decision> {
+/// unusable documents before this point. A refused write leaves the revision alone for the next pull. `say` words what a
+/// merge names (`RecordSource::merge`).
+pub fn merge(sources: &Sources, storage: &Shared, doc: &mut SyncDoc, id: &Id, remote: &WorkRecord, say: &dyn Fn(&Said) -> String) -> Option<Outcome> {
     let here = local::read(sources, storage, id);
-    let decision = model::decide(doc.entry(id), remote, here.as_ref());
-    match decision {
-        Decision::Skip => {}
-        Decision::KeepLocal => model::kept_local(doc, id, remote.rev),
-        Decision::Apply { changed, .. } => {
+    let theirs = remote.body.as_ref().filter(|_| !remote.deleted && remote.error.is_none());
+    let base = theirs.and_then(|body| sources.of(id.kind)?.parts(body));
+    if let Some((merged, ours)) = both(sources, doc, id, remote, here.as_ref(), theirs, say) {
+        let changed = merged.body != *ours;
+        if changed && !local::write(sources, storage, id, &merged.body) {
+            return None;
+        }
+        let ours_later = later(doc, id, remote);
+        if Some(&merged.body) == theirs {
+            model::adopted(doc, id, remote);
+        } else {
+            model::merged(doc, id, remote.rev, &remote.edited_at);
+        }
+        doc.set_base(id, base);
+        return Some(match merged.copy {
+            Some(name) if ours_later => Outcome::Changed(Origin::OtherKept(name)),
+            Some(name) => Outcome::Changed(Origin::OursKept(name)),
+            None if changed => Outcome::Changed(Origin::Remote),
+            None => Outcome::Unchanged,
+        });
+    }
+    let outcome = match model::decide(doc.entry(id), remote, here.as_ref()) {
+        Decision::Skip => return Some(Outcome::Skipped),
+        Decision::KeepLocal => {
+            model::kept_local(doc, id, remote.rev);
+            Outcome::Unchanged
+        }
+        Decision::Apply { changed, replaced } => {
             if changed {
-                let kept = match &remote.body {
-                    Some(body) if !remote.deleted => local::write(sources, storage, id, body),
-                    _ => local::remove(sources, storage, id),
+                let kept = match theirs {
+                    Some(body) => local::write(sources, storage, id, body),
+                    None => local::remove(sources, storage, id),
                 };
                 if !kept {
                     return None;
                 }
             }
             model::adopted(doc, id, remote);
+            match (changed, replaced) {
+                (false, _) => Outcome::Unchanged,
+                (true, false) => Outcome::Changed(Origin::Remote),
+                (true, true) => Outcome::Changed(Origin::Replaced),
+            }
         }
-    }
-    Some(decision)
+    };
+    doc.set_base(id, base);
+    Some(outcome)
+}
+
+/// Whether the device's copy waits with a later time than the server's record.
+fn later(doc: &SyncDoc, id: &Id, remote: &WorkRecord) -> bool {
+    doc.entry(id).is_some_and(|e| e.edited_at > remote.edited_at)
+}
+
+/// The device's copy, which waits to be sent, made one with the server's record, where the kind can be; and that copy.
+fn both<'a>(
+    sources: &Sources,
+    doc: &SyncDoc,
+    id: &Id,
+    remote: &WorkRecord,
+    here: Option<&'a Value>,
+    theirs: Option<&Value>,
+    say: &dyn Fn(&Said) -> String,
+) -> Option<(MergedRecord, &'a Value)> {
+    doc.entry(id).filter(|e| e.pending && !e.deleted)?;
+    let (ours, theirs) = (here?, theirs?);
+    // a record of the revision this device last saw is itself what the copy here was made from
+    let seen = doc.entry(id).filter(|e| e.rev == remote.rev).and_then(|_| sources.of(id.kind)?.parts(theirs));
+    let versions = Versions { base: seen.as_ref().or(doc.bases.get(&id.name())), ours, theirs, ours_later: later(doc, id, remote) };
+    Some((sources.of(id.kind)?.merge(&versions, say)?, ours))
 }
