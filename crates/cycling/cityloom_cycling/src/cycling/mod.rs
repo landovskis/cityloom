@@ -1,6 +1,5 @@
 //! The cycling page: a plugin of the cycling category. It declares its map page, and holds that page's words.
 
-use cityloom_map_plugin::{MapPlugin, MapTools};
 use cityloom_plugin::{Category, Plugin, PluginKind, Words};
 
 /// What the cycling page says, in both languages.
@@ -23,15 +22,5 @@ impl Plugin for CyclingPlugin {
 
     fn words(&self) -> Words {
         RESOURCES
-    }
-}
-
-impl MapPlugin for CyclingPlugin {
-    fn map_file(&self) -> &'static str {
-        "cycling.html"
-    }
-
-    fn tools(&self) -> MapTools {
-        MapTools { goals: &[], checks: &["cycling"], title: "cycling-page-title", verdicts: false }
     }
 }

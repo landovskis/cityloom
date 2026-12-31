@@ -51,10 +51,12 @@ EDITOR_CRATES = [
     "cityloom_standard_qc_mtl",
     "cityloom_shell",
     "cityloom_street",
+    "cityloom_street_map",
     "cityloom_street_model",
     "cityloom_junction",
     "cityloom_junction_model",
     "cityloom_cycling",
+    "cityloom_cycling_map",
     "cityloom_city",
     "cityloom_city_model",
     "cityloom_restriction",
@@ -66,6 +68,7 @@ EDITOR_CRATES = [
     "cityloom_timeline",
     "cityloom_place",
     "cityloom_transit",
+    "cityloom_transit_map",
     "cityloom_project",
     "cityloom_archive",
     "cityloom_share",
@@ -82,7 +85,12 @@ UTIL_CRATES = [crate for crate in EDITOR_CRATES if crate.startswith("cityloom_ut
 GROUPED_CRATES = {
     "cityloom_editor": "editor",
     "cityloom_street": "streets",
+    "cityloom_street_map": "streets",
     "cityloom_street_model": "streets",
+    "cityloom_cycling": "cycling",
+    "cityloom_cycling_map": "cycling",
+    "cityloom_transit": "transit",
+    "cityloom_transit_map": "transit",
     "cityloom_city": "city",
     "cityloom_city_model": "city",
     "cityloom_timeline": "projects",
@@ -244,7 +252,7 @@ PLUGINS = {
     "standard_qc_mtl": "standard",
 }
 
-# What each plugin provides beyond its words: "map", a map page of its own tools (`PLUGIN` is a `MapPlugin`), or
+# What each plugin provides beyond its words: "map", a map page of its own tools (`MAP` in the companion crate is a `MapPlugin`), or
 # "standard", a design standard's figures (`STANDARD`). registry.bzl writes a list of each.
 PLUGIN_PLACES = {
     "street": ["map"],
@@ -253,6 +261,9 @@ PLUGIN_PLACES = {
     "standard_qc_mtq": ["standard"],
     "standard_qc_mtl": ["standard"],
 }
+
+# Map plugins are browser-free companions to travel plugins. Only the registries assemble them.
+MAP_PLUGIN_CRATES = ["cityloom_" + name + "_map" for name, places in PLUGIN_PLACES.items() if "map" in places]
 
 # The core slices that still depend on a plugin, each with those it uses. It only shrinks: no pair is added, and the
 # work that takes the streets out of the core empties it.
@@ -360,10 +371,12 @@ def _visibility():
     for crate in EDITOR_CRATES:
         if crate == "cityloom_editor":
             continue
-        model = crate.endswith("_model")
+        model = crate.endswith("_model") or crate in MAP_PLUGIN_CRATES
         consumer = crate.removeprefix("cityloom_").removesuffix("_model")
         package = editor_package(crate) + ":__pkg__"
         providers = DEPENDS.get(consumer, {}).keys()
+        if crate in MAP_PLUGIN_CRATES:
+            providers = ["city", "standards"]
         for utility in UTIL_CRATES:
             if utility != crate and (not model or utility.endswith("_model")):
                 grants[utility].append(package)
@@ -376,10 +389,16 @@ def _visibility():
         if crate + "_model" in grants:
             grants[crate + "_model"].append(package)
 
-    # The registry, and it alone beside the slices, takes every plugin and the standards' figures.
+    # The registry takes every plugin and the standards' figures.
     registry = "//crates/editor/registry:__pkg__"
     for name in PLUGINS.keys() + ["standards"]:
         grants["cityloom_" + name].append(registry)
+    # Map plugins and the contract use the same browser-free city read and standards as the map.
+    contract = "//crates/editor/plugins/map:__pkg__"
+    for provider in ["cityloom_city_model", "cityloom_standards_model", "cityloom_util_text_model"]:
+        grants[provider].append(contract)
+    for crate in MAP_PLUGIN_CRATES:
+        grants[crate] = [registry, editor_package("cityloom_map_model") + ":__pkg__"]
     grants[REGISTRY] = [editor]
 
     return grants
@@ -393,6 +412,9 @@ def crate_visibility(crate, target):
             return ["//crates/cityloom_api:__pkg__", "//crates/cityloom_worker:__pkg__"]
         if target.startswith("model"):
             return _VISIBILITY["cityloom_storage_model"]
+    if crate == "cityloom_map_plugin":
+        consumers = MAP_PLUGIN_CRATES + ["cityloom_map", "cityloom_map_model", "cityloom_editor", "cityloom_reporting", "cityloom_reporting_model"]
+        return [editor_package(name) + ":__pkg__" for name in consumers] + ["//crates/editor/registry:__pkg__"]
     if crate not in _VISIBILITY:
         return ["//visibility:public"]
     packages = _VISIBILITY[crate]
@@ -434,7 +456,7 @@ def target_faults(name, crate, crate_name, hub, crate_features, deps, crates = [
         faults.append("{}: turns on its testing feature, which only the `testing` library may".format(at))
     if shipped and "ssr" in crate_features:
         faults.append("{}: turns on its ssr feature".format(at))
-    if crate.endswith("_model"):
+    if crate.endswith("_model") or crate in MAP_PLUGIN_CRATES:
         faults += ["{}: depends on {}, and a model crate names no browser crate".format(at, on) for on in crates if on in _BROWSER]
     for label in deps:
         target = _library_target(label)

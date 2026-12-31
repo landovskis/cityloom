@@ -44,8 +44,8 @@ that owns the feature.
 | `street/`                | The street editor, and its half of the comparison page.                                                                                                                                                                                                                                                                                                |
 | `sync/`                  | Keeps a signed-in person's work on the server, when they chose it, and merges it between devices.                                                                                                                                                                                                                                                      |
 | `timeline/`              | A project's milestones and their page, `timeline.html`.                                                                                                                                                                                                                                                                                                |
-| `transit/`               | The buses of a project’s area: the worker’s facts for each street and junction (routes, frequencies, travel times, stops) joined to the area’s own roads. Also the transit plugin: the declaration of its map page, `transit.html`, and its words.                                                                                                     |
-| `cycling/`               | The cycling plugin: the declaration of its map page, `cycling.html`, and its words.                                                                                                                                                                                                                                                                    |
+| `transit/`               | The buses of a project’s area: the worker’s facts for each street and junction (routes, frequencies, travel times, stops) joined to the area’s own roads. Also the transit plugin and the words of `transit.html`.                                                                                                                                     |
+| `cycling/`               | The cycling plugin and the words of `cycling.html`.                                                                                                                                                                                                                                                                                                    |
 
 A slice may use another slice's `model`, the modules open to every slice (`city::store`,
 `city::projection`, `city::edits`, `restriction::store` and `sync::hub`) and
@@ -143,9 +143,10 @@ an id.
 
 Each plugin type has its contract in a library of its own, in `crates/editor/plugins/`. A page plugin
 (`PagePlugin`, from `cityloom_page_plugin`) has a page: a file in `web/`. A map plugin (`MapPlugin`, from
-`cityloom_map_plugin`) has a map page, and names the goals and network checks it takes, the message of its window title
-and whether the page has "Does it work?". The two are independent: the street plugin is both, with its page
-`street.html` and its map `map.html`. The registry lists the map plugins, which the map pages read;
+`cityloom_map_plugin`) declares a page, its goals, checks, title and whether it has "Does it work?". It also runs its
+checks on the shared network index. The registry pairs each travel plugin with its map plugin. The Streets page
+(`map.html`) uses `cityloom_street_map`, Transit uses `cityloom_transit_map` and Cycling uses `cityloom_cycling_map`.
+The map and the server report run all three sets of checks in the same order. Each page displays the checks its plugin lists.
 `cityloom_editor` lists the page plugins, which only the tests read.
 
 There are four kinds:
@@ -303,7 +304,7 @@ own reader and its own rules for lanes and for how streets meet. It is behind th
 database, its migrations, the encryption and the rules over what is kept, is `cityloom_storage`.
 The cycling data has two crates of its own, in `crates/cycling/`: `cityloom_cyclemodel` and `cityloom_cyclemodel_builder`, both empty so far.
 The transit data has two crates of its own, in `crates/transit/`: `cityloom_transitmodel` (the feeds and their versions
-as they are kept, the transit network read from a feed, and the bus routes OpenStreetMap maps) and `cityloom_transitmodel_builder` (which fetches the feeds
+as they are kept, the transit network read from a feed, the bus routes OpenStreetMap maps, the routes used by network checks and the bus frequencies shown on the map) and `cityloom_transitmodel_builder` (which fetches the feeds
 and also transforms a GTFS feed into that network). After fetching the feeds, the worker's weekly run loads each network,
 its bus schedule, into [the transit schedule tables](./data-model-server.md#transit-feeds).
 [Project layout](../project-layout.md#the-crates) lists every crate.
@@ -340,6 +341,7 @@ flowchart LR
   slices --> shared
   slices --> ui
   slices --> model
+  slices --> transit
   slices --> report
   editor --> plugin
   slices --> plugin
@@ -364,6 +366,7 @@ flowchart LR
   server --> model
   server --> store
   worker --> store
+  transit --> model
   fetcher --> transit
   cyclebuilder --> cycle
   store --> transit

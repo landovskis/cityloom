@@ -5,7 +5,6 @@ cityloom_library(
     crates = [],
     deps = [
         "//crates/cityloom_plugin:lib",
-        "//crates/editor/plugins/map:lib",
     ],
 )
 
@@ -17,7 +16,6 @@ cityloom_library_variant(
     hub = "crates",
     deps = [
         "//crates/cityloom_plugin:lib",
-        "//crates/editor/plugins/map:lib",
     ],
 )
 

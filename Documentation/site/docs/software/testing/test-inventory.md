@@ -1075,8 +1075,8 @@ The tests of the transit facts (CLM-139), by file. They are not in the counts ab
 | `crates/cityloom_map/src/map/view/tests.rs`                           | Component |           2 |
 | `crates/util/cityloom_util_browser/src/platform.rs`                   | Model     |           1 |
 | `crates/util/cityloom_util_ports_model/src/ports.rs`                  | Model     |           2 |
-| `crates/cityloom_transit/src/transit/model/tests.rs`                  | Component |          20 |
-| `crates/cityloom_transit/src/transit/tests.rs`                        | Component |          24 |
+| `crates/transit/cityloom_transit/src/transit/model/tests.rs`          | Component |          20 |
+| `crates/transit/cityloom_transit/src/transit/tests.rs`                | Component |          24 |
 | `crates/transit/cityloom_transitmodel/src/facts.rs`                   | Model     |           5 |
 | `crates/transit/cityloom_transitmodel_builder/src/aggregate/tests.rs` | Model     |          31 |
 | `tests/e2e/tests/map.spec.ts`                                         | UI tier   |           1 |
@@ -1087,18 +1087,18 @@ That is 143 Rust tests (server 53, model 44, component 46) and 1 Playwright test
 
 The tests of the map's Transit layer (CLM-142), by file, counted as those of the transit facts above.
 
-| Test file or spec                                    | Level      | Tests added |
-| ---------------------------------------------------- | ---------- | ----------: |
-| `crates/cityloom_city_model/src/city/ids.rs`         | Model      |           2 |
-| `crates/editor/cityloom_editor/src/lib.rs`           | Model      |           4 |
-| `crates/cityloom_map_model/src/map/model/transit.rs` | Model      |           6 |
-| `crates/cityloom_map/src/map/view/tests.rs`          | Component  |          11 |
-| `crates/cityloom_map/src/map/vm/overlay.rs`          | View-model |           2 |
-| `crates/cityloom_map/src/map/vm/style.rs`            | View-model |           4 |
-| `crates/cityloom_map/src/map/vm/transit.rs`          | View-model |          13 |
-| `crates/util/cityloom_util_ports_model/src/ports.rs` | Model      |           1 |
-| `crates/util/cityloom_util_text_model/src/time.rs`   | Model      |           2 |
-| `crates/cityloom_transit/src/transit/tests.rs`       | Component  |           1 |
-| `tests/e2e/tests/map.spec.ts`                        | UI tier    |           8 |
+| Test file or spec                                      | Level      | Tests added |
+| ------------------------------------------------------ | ---------- | ----------: |
+| `crates/cityloom_city_model/src/city/ids.rs`           | Model      |           2 |
+| `crates/editor/cityloom_editor/src/lib.rs`             | Model      |           4 |
+| `crates/transit/cityloom_transitmodel/src/map.rs`      | Model      |           6 |
+| `crates/cityloom_map/src/map/view/tests.rs`            | Component  |          11 |
+| `crates/cityloom_map/src/map/vm/overlay.rs`            | View-model |           2 |
+| `crates/cityloom_map/src/map/vm/style.rs`              | View-model |           4 |
+| `crates/cityloom_map/src/map/vm/transit.rs`            | View-model |          13 |
+| `crates/util/cityloom_util_ports_model/src/ports.rs`   | Model      |           1 |
+| `crates/util/cityloom_util_text_model/src/time.rs`     | Model      |           2 |
+| `crates/transit/cityloom_transit/src/transit/tests.rs` | Component  |           1 |
+| `tests/e2e/tests/map.spec.ts`                          | UI tier    |           8 |
 
 That is 46 Rust tests (model 15, view-model 19, component 12) and 8 Playwright tests.

@@ -1087,8 +1087,8 @@ comptés.
 | `crates/cityloom_map/src/map/view/tests.rs`                           | Composant             |             2 |
 | `crates/util/cityloom_util_browser/src/platform.rs`                   | Modèle                |             1 |
 | `crates/util/cityloom_util_ports_model/src/ports.rs`                  | Modèle                |             2 |
-| `crates/cityloom_transit/src/transit/model/tests.rs`                  | Composant             |            20 |
-| `crates/cityloom_transit/src/transit/tests.rs`                        | Composant             |            24 |
+| `crates/transit/cityloom_transit/src/transit/model/tests.rs`          | Composant             |            20 |
+| `crates/transit/cityloom_transit/src/transit/tests.rs`                | Composant             |            24 |
 | `crates/transit/cityloom_transitmodel/src/facts.rs`                   | Modèle                |             5 |
 | `crates/transit/cityloom_transitmodel_builder/src/aggregate/tests.rs` | Modèle                |            31 |
 | `tests/e2e/tests/map.spec.ts`                                         | Niveau de l’interface |             1 |
@@ -1100,18 +1100,18 @@ Cela fait 143 tests Rust (serveur 53, modèle 44, composant 46) et 1 test Playwr
 Les tests de la couche du transport en commun de la carte (CLM-142), par fichier, comptés comme ceux des renseignements
 ci-dessus.
 
-| Fichier de test ou spécification                     | Palier                | Tests ajoutés |
-| ---------------------------------------------------- | --------------------- | ------------: |
-| `crates/cityloom_city_model/src/city/ids.rs`         | Modèle                |             2 |
-| `crates/editor/cityloom_editor/src/lib.rs`           | Modèle                |             4 |
-| `crates/cityloom_map_model/src/map/model/transit.rs` | Modèle                |             6 |
-| `crates/cityloom_map/src/map/view/tests.rs`          | Composant             |            11 |
-| `crates/cityloom_map/src/map/vm/overlay.rs`          | Modèle de vue         |             2 |
-| `crates/cityloom_map/src/map/vm/style.rs`            | Modèle de vue         |             4 |
-| `crates/cityloom_map/src/map/vm/transit.rs`          | Modèle de vue         |            13 |
-| `crates/util/cityloom_util_ports_model/src/ports.rs` | Modèle                |             1 |
-| `crates/util/cityloom_util_text_model/src/time.rs`   | Modèle                |             2 |
-| `crates/cityloom_transit/src/transit/tests.rs`       | Composant             |             1 |
-| `tests/e2e/tests/map.spec.ts`                        | Niveau de l’interface |             8 |
+| Fichier de test ou spécification                       | Palier                | Tests ajoutés |
+| ------------------------------------------------------ | --------------------- | ------------: |
+| `crates/cityloom_city_model/src/city/ids.rs`           | Modèle                |             2 |
+| `crates/editor/cityloom_editor/src/lib.rs`             | Modèle                |             4 |
+| `crates/transit/cityloom_transitmodel/src/map.rs`      | Modèle                |             6 |
+| `crates/cityloom_map/src/map/view/tests.rs`            | Composant             |            11 |
+| `crates/cityloom_map/src/map/vm/overlay.rs`            | Modèle de vue         |             2 |
+| `crates/cityloom_map/src/map/vm/style.rs`              | Modèle de vue         |             4 |
+| `crates/cityloom_map/src/map/vm/transit.rs`            | Modèle de vue         |            13 |
+| `crates/util/cityloom_util_ports_model/src/ports.rs`   | Modèle                |             1 |
+| `crates/util/cityloom_util_text_model/src/time.rs`     | Modèle                |             2 |
+| `crates/transit/cityloom_transit/src/transit/tests.rs` | Composant             |             1 |
+| `tests/e2e/tests/map.spec.ts`                          | Niveau de l’interface |             8 |
 
 Cela fait 46 tests Rust (modèle 15, modèle de vue 19, composant 12) et 8 tests Playwright.

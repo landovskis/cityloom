@@ -30,7 +30,6 @@ use leptos::web_sys::HtmlElement;
 use wasm_bindgen::prelude::*;
 
 use crate::shell::ShellPorts;
-use cityloom_map_plugin::{MapPlugin, MapTools};
 use cityloom_page_plugin::PagePlugin;
 use cityloom_plugin::{Category, Plugin, PluginKind, Words};
 use cityloom_util_view::locked::locked;
@@ -58,17 +57,6 @@ impl Plugin for StreetPlugin {
 impl PagePlugin for StreetPlugin {
     fn file(&self) -> &'static str {
         "street.html"
-    }
-}
-
-/// The streets map: the city map with the tools that are no other category's.
-impl MapPlugin for StreetPlugin {
-    fn map_file(&self) -> &'static str {
-        "map.html"
-    }
-
-    fn tools(&self) -> MapTools {
-        MapTools { goals: &["through-traffic", "school-route"], checks: &["access", "crossings", "lanes", "walking"], title: "map-page-title", verdicts: true }
     }
 }
 

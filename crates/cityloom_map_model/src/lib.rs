@@ -5,8 +5,11 @@
 
 use cityloom_city_model::city;
 use cityloom_restriction_model::restriction;
+#[cfg(test)]
 use cityloom_standards_model::standards;
 use cityloom_street_model::street;
+
+mod maps;
 
 pub mod map {
     pub mod model;

@@ -1,0 +1,41 @@
+load("//bazel:crate.bzl", "cityloom_library", "cityloom_library_variant", "cityloom_unit_test")
+
+_DEPS = [
+    "//crates/city/cityloom_city_model:lib",
+    "//crates/standards/cityloom_standards_model:lib",
+    "//crates/editor/plugins/map:lib",
+    "//crates/transit/cityloom_transitmodel:lib",
+    "//crates/util/cityloom_util_text_model:lib",
+    "//crates/util/cityloom_util_design_model:lib",
+]
+
+cityloom_library(
+    crate_name = "cityloom_transit_map",
+    deps = _DEPS,
+)
+
+cityloom_library_variant(
+    name = "server",
+    crate_name = "cityloom_transit_map",
+    hub = "crates_server",
+    deps = [dep.replace(":lib", ":server") for dep in _DEPS],
+)
+
+cityloom_library_variant(
+    name = "testing",
+    crate_features = ["testing"],
+    crate_name = "cityloom_transit_map",
+    hub = "crates",
+    deps = [dep if dep == "//crates/transit/cityloom_transitmodel:lib" else dep.replace(":lib", ":testing") for dep in _DEPS],
+)
+
+filegroup(
+    name = "sources",
+    srcs = glob(["src/**"]),
+    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
+)
+
+cityloom_unit_test(
+    name = "unit",
+    lib = ":lib",
+)

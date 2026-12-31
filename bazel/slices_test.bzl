@@ -2,10 +2,10 @@
 
 load("@bazel_skylib//lib:partial.bzl", "partial")
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
-load(":slices.bzl", "CORE_STILL_USES", "DEPENDS", "EDITOR_CRATES", "ORDER", "PLUGINS", "PLUGIN_PLACES", "REGISTRY", "crate_visibility", "plugin_allows", "target_faults", "unreplaced_plugins")
+load(":slices.bzl", "CORE_STILL_USES", "DEPENDS", "EDITOR_CRATES", "MAP_PLUGIN_CRATES", "ORDER", "PLUGINS", "PLUGIN_PLACES", "REGISTRY", "crate_visibility", "editor_package", "plugin_allows", "target_faults", "unreplaced_plugins")
 
 def _lib(slice, target = "lib"):
-    return "//crates/cityloom_{}:{}".format(slice, target)
+    return editor_package("cityloom_" + slice) + ":" + target
 
 def _visibility_impl(ctx):
     env = unittest.begin(ctx)
@@ -33,7 +33,7 @@ def _visibility_impl(ctx):
         asserts.true(env, street in models and model in models and junction in models)
         asserts.false(env, model in views)
         asserts.false(env, street in crate_visibility("cityloom_junction_model", target))
-        asserts.false(env, "//crates/cityloom_transit:__pkg__" in views)
+        asserts.false(env, editor_package("cityloom_transit") + ":__pkg__" in views)
         asserts.equals(env, target == "testing", importer in crate_visibility("cityloom_city", target))
     for target in ["store", "server"]:
         asserts.equals(env, ["//crates/cityloom_api:__pkg__", "//crates/cityloom_worker:__pkg__"], crate_visibility("cityloom_storage", target))
@@ -51,6 +51,9 @@ def _registry_impl(ctx):
         for name in PLUGINS.keys() + ["standards"]:
             asserts.true(env, registry in crate_visibility("cityloom_" + name, target), name)
         asserts.false(env, registry in crate_visibility("cityloom_city", target))
+        for name in MAP_PLUGIN_CRATES:
+            assert_consumers = [registry, editor_package("cityloom_map_model") + ":__pkg__"]
+            asserts.equals(env, assert_consumers, crate_visibility(name, target), name)
     return unittest.end(env)
 
 _registry_test = unittest.make(_registry_impl)
@@ -89,6 +92,8 @@ def _plugins_impl(ctx):
 def _model_impl(ctx):
     env = unittest.begin(ctx)
     # No browser crate.
+    for name in MAP_PLUGIN_CRATES:
+        asserts.true(env, bool(target_faults("lib", name, name, "crates", [], [], crates = ["leptos"])), name)
     asserts.equals(
         env,
         ["cityloom_street_model:lib: depends on leptos, and a model crate names no browser crate"],
@@ -186,7 +191,9 @@ def _depends_impl(ctx):
         asserts.true(env, "cityloom_" + name in EDITOR_CRATES or name == "sync" and "cityloom_storage" in EDITOR_CRATES, name)
     for name in EDITOR_CRATES:
         base = name.removeprefix("cityloom_").removesuffix("_model")
-        asserts.true(env, base in ORDER + ["editor", "storage"] or base.startswith("util_"), name)
+        asserts.true(env, name in MAP_PLUGIN_CRATES or base in ORDER + ["editor", "storage"] or base.startswith("util_"), name)
+    for name in MAP_PLUGIN_CRATES:
+        asserts.true(env, name in EDITOR_CRATES, name)
     for of, ons in DEPENDS.items():
         asserts.true(env, "cityloom_" + of in EDITOR_CRATES, of)
         for on, why in ons.items():

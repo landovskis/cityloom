@@ -149,10 +149,11 @@ module WebAssembly. L’éditeur les lit au moyen d’un
 
 Chaque type de module d’extension a son contrat dans sa propre bibliothèque, dans `crates/editor/plugins/`. Un module
 d’extension de page (`PagePlugin`, de `cityloom_page_plugin`) a une page : un fichier de `web/`. Un module d’extension de
-carte (`MapPlugin`, de `cityloom_map_plugin`) a une page de carte, et il nomme les objectifs et les vérifications du
-réseau qu’il prend, le message du titre de sa fenêtre et la présence de la section « Est-ce que ça fonctionne? ». Les
-deux sont indépendants : le module de la rue est les deux, avec sa page `street.html` et sa carte `map.html`.
-Le registre énumère les modules de carte, que les pages de carte lisent;
+carte (`MapPlugin`, de `cityloom_map_plugin`) déclare une page, ses objectifs, ses vérifications, son titre et la présence
+de la section « Est-ce que ça fonctionne? ». Il exécute ses vérifications sur l’index commun du réseau. Le registre associe
+chaque module de déplacement à son module de carte. La page des rues (`map.html`) utilise `cityloom_street_map`, celle du
+transport collectif `cityloom_transit_map` et celle du vélo `cityloom_cycling_map`. La carte et le rapport du serveur exécutent
+les trois séries de vérifications dans le même ordre. Chaque page affiche les vérifications de son module.
 `cityloom_editor` énumère les modules de page, que seuls les tests lisent.
 
 Il y a quatre sortes de modules :
@@ -321,7 +322,7 @@ utilise, et n’atteint jamais le navigateur. Le serveur, `cityloom_api`, et le 
 Les données cyclables ont deux caisses à elles, dans `crates/cycling/` : `cityloom_cyclemodel` et `cityloom_cyclemodel_builder`, toutes deux vides pour
 l’instant.
 Les données de transport en commun ont deux caisses à elles, dans `crates/transit/` : `cityloom_transitmodel` (les flux
-et leurs versions tels qu’ils sont conservés, le réseau de transport en commun lu d’un flux et les trajets d’autobus que cartographie OpenStreetMap) et
+et leurs versions tels qu’ils sont conservés, le réseau de transport en commun lu d’un flux, les trajets d’autobus que cartographie OpenStreetMap, les trajets utilisés pour les vérifications du réseau et les fréquences affichées sur la carte) et
 `cityloom_transitmodel_builder` (qui va chercher les flux et transforme aussi un flux GTFS en ce réseau). Après avoir récupéré les flux, le passage
 hebdomadaire du travailleur charge chaque réseau, son horaire d’autobus, dans
 [les tables de l’horaire de transport en commun](./data-model-server.md#les-flux-de-transport-en-commun).
@@ -359,6 +360,7 @@ flowchart LR
   slices --> shared
   slices --> ui
   slices --> model
+  slices --> transit
   slices --> report
   editor --> plugin
   slices --> plugin
@@ -383,6 +385,7 @@ flowchart LR
   server --> model
   server --> store
   worker --> store
+  transit --> model
   fetcher --> transit
   cyclebuilder --> cycle
   store --> transit

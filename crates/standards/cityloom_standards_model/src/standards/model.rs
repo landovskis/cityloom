@@ -533,7 +533,7 @@ impl Default for JunctionFigures {
     }
 }
 
-/// The figures of the map's network checks (`map::model::network`). Whatever a profile does not set is the built-in
+/// The figures of the map's network checks (`cityloom_map_plugin::network`). Whatever a profile does not set is the built-in
 /// figure.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]

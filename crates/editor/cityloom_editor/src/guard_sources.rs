@@ -25,10 +25,12 @@ pub const CRATES: &[&str] = &[
     "cityloom_standard_qc_mtl",
     "cityloom_shell",
     "cityloom_street",
+    "cityloom_street_map",
     "cityloom_street_model",
     "cityloom_junction",
     "cityloom_junction_model",
     "cityloom_cycling",
+    "cityloom_cycling_map",
     "cityloom_city",
     "cityloom_city_model",
     "cityloom_restriction",
@@ -40,6 +42,7 @@ pub const CRATES: &[&str] = &[
     "cityloom_timeline",
     "cityloom_place",
     "cityloom_transit",
+    "cityloom_transit_map",
     "cityloom_project",
     "cityloom_archive",
     "cityloom_share",
@@ -74,7 +77,12 @@ pub(crate) fn crate_dir(dir: &Path, krate: &str) -> PathBuf {
 
 /// Every `.rs` file of every editor crate.
 pub fn sources() -> Sources {
-    read(&crates_dir(), CRATES)
+    let dir = crates_dir();
+    let mut sources = read(&dir, CRATES);
+    let contract = dir.join("editor/plugins/map/src/network.rs");
+    let text = std::fs::read_to_string(&contract).unwrap_or_else(|e| panic!("{}: {e}", contract.display()));
+    assert!(sources.insert("network.rs".to_owned(), text).is_none());
+    sources
 }
 
 /// `sources`, of `crates` under `dir`. A crate without a `src/lib.rs`, and a path two of them have, are a panic.
@@ -118,6 +126,9 @@ fn add(dir: &Path, prefix: &str, out: &mut Sources) {
 /// Where the file or folder `key` of `sources` is, from the repository's root, for a person to find it. One that no
 /// editor crate has (a fixture's) is `src/<key>`.
 pub fn path(key: &str) -> String {
+    if key == "network.rs" {
+        return "crates/editor/plugins/map/src/network.rs".to_owned();
+    }
     path_in(&crates_dir(), CRATES, key)
 }
 
@@ -247,7 +258,7 @@ pub(crate) mod tests {
     /// either's model crate, a `-` read as a `_`, as Rust names the crate.
     fn is_the_editor_s_name(name: &str) -> bool {
         name.replace('-', "_").strip_prefix("cityloom_").is_some_and(|name| {
-            let slice = name.strip_suffix("_model").unwrap_or(name);
+            let slice = name.strip_suffix("_model").or_else(|| name.strip_suffix("_map")).unwrap_or(name);
             slice.starts_with("util_") || SLICES.contains(&slice)
         })
     }
@@ -276,6 +287,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_model_crate_is_named_as_the_editor_s() {
+        assert!(is_the_editor_s_name("cityloom_street_map"));
         assert!(is_the_editor_s_name("cityloom_street_model") && is_the_editor_s_name("cityloom_util_ports_model"));
         assert!(!is_the_editor_s_name("cityloom_records_model") && !is_the_editor_s_name("cityloom_transitmodel"));
     }

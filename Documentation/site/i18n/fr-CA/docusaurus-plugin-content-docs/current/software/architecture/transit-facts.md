@@ -127,7 +127,7 @@ Les pages de la carte, de rue et de jonction font leur demande une fois leurs ro
 une zone sans date, elles demandent toutes les tuiles situées à 500 m ou moins de la zone, soit la marge des tuiles : une
 route appartient à la tuile qui contient son milieu, qui, pour une route entrant dans la zone, peut se trouver au-delà de
 la limite d’une tuile. La
-tranche du transport en commun (`cityloom_transit/src/transit/`) découpe la réponse à la zone du lieu élargie de 100 m,
+tranche du transport en commun (`transit/cityloom_transit/src/transit/`) découpe la réponse à la zone du lieu élargie de 100 m,
 la conserve dans le navigateur sous `cityloom-transit:<area key>` et, à la visite suivante, affiche d’abord ce qui est
 conservé. Elle
 conserve avec eux la `FACTS_VERSION` de sa version, et ne déclare détenir leur empreinte (`have`) que si c’est la
@@ -158,7 +158,7 @@ apparaît à leur arrivée. Elle est la même sur les trois pages de carte, Rues
   fonctionnent sur une carte en lecture seule. Sans horaire, les deux sont désactivés et la ligne **Aucun horaire n’est
   disponible** dit pourquoi, même là où OpenStreetMap indique des trajets.
 - **Nombre.** Le nombre d’une rue est la somme de toutes ses lignes, dans les deux sens, pendant la plage choisie. Les
-  tranches sont : moins de 5, de 5 à moins de 10, de 10 à moins de 20, 20 et plus (`map/model/transit.rs`). Une rue qui
+  tranches sont : moins de 5, de 5 à moins de 10, de 10 à moins de 20, 20 et plus (`transit/cityloom_transitmodel/src/map.rs`). Une rue qui
   a un horaire, mais aucun autobus pendant la plage, n’est pas dessinée.
 - **Dessin.** Une tranche est un trait le long de chaque côté de la rue, à l’extérieur de celle-ci : il laisse dégagées
   la couleur, la mise en évidence et la sélection de sa propre rue, mais pas toujours celles des rues voisines

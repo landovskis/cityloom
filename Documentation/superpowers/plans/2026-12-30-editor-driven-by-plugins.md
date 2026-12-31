@@ -72,7 +72,7 @@ _registry_test = unittest.make(_registry_impl)
 
 **Files:**
 - Create: `bazel/registry.bzl`, `crates/editor/registry/BUILD.bazel`
-- Modify: `bazel/crate.bzl` (`srcs` parameter), `bazel/slices.bzl` (`PLUGIN_PLACES`), `crates/cityloom_cycling/BUILD.bazel` (a `testing` variant), `crates/editor/cityloom_editor/BUILD.bazel`, `scripts/ci/features.json`, `scripts/ci/spec-map.json`
+- Modify: `bazel/crate.bzl` (`srcs` parameter), `bazel/slices.bzl` (`PLUGIN_PLACES`), `crates/cycling/cityloom_cycling/BUILD.bazel` (a `testing` variant), `crates/editor/cityloom_editor/BUILD.bazel`, `scripts/ci/features.json`, `scripts/ci/spec-map.json`
 - Test: `crates/editor/cityloom_editor/src/lib.rs` (the `tests` module)
 
 **Interfaces:**

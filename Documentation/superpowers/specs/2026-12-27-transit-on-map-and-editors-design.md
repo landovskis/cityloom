@@ -3,7 +3,7 @@
 Written against CLM-139's branch (`alex/clm-139-transit-data-the-editor-receives-the-transit`, at `8705ba7c`), which
 is not merged and was still changing as this was written (among other things, how the worker judges a turn on a very
 short road). Plan against what merges. Paths under `crates/` are that branch's. Read `website/docs/architecture/transit-facts.md` and
-`crates/cityloom_transit/src/transit/CLAUDE.md` there first. CLM-139 must merge before either issue is built.
+`crates/transit/cityloom_transit/src/transit/CLAUDE.md` there first. CLM-139 must merge before either issue is built.
 
 Where a paragraph says **(call)**, the writer decided it and it has not been confirmed.
 

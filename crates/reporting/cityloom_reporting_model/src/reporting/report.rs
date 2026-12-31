@@ -7,9 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use cityloom_report::{Block, Captioned, ReportData};
 
 use crate::city::model::{City, CityView, street_note};
-use crate::map::model::network::Severity;
 use crate::map::model::report_input::ReportInput;
 use crate::reporting::review as report_review;
+use cityloom_map_plugin::network::Severity;
 use cityloom_util_design_model::claims::{Choice, Claim, listed, shown, with_meets};
 use cityloom_util_design_model::place_facts::{Feed, feeds};
 use cityloom_util_design_model::sources::Note;
