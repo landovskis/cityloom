@@ -1,0 +1,14 @@
+HEAD 035334bace56871df22e0beddd6cc2dbddc976c2
+$ python3 -m unittest discover -s scripts/ci -p test_*.py -v (excerpt)
+test_map_plugin_changes_run_the_network_and_page_tests (test_ci_changes.ChangedCrates) ... ok
+Ran 48 tests in 1.195s
+OK
+Generated plugin lists for the browser and the report:
+bazel-bin/crates/editor/registry/src/lib.rs
+    RegisteredMap { owner: &cityloom_street::street::PLUGIN, map: &cityloom_street_map::street_map::MAP },
+    RegisteredMap { owner: &cityloom_transit::transit::PLUGIN, map: &cityloom_transit_map::transit_map::MAP },
+    RegisteredMap { owner: &cityloom_cycling::cycling::PLUGIN, map: &cityloom_cycling_map::cycling_map::MAP },
+bazel-bin/crates/cityloom_map_model/src/maps.rs
+    &cityloom_street_map::street_map::MAP,
+    &cityloom_transit_map::transit_map::MAP,
+    &cityloom_cycling_map::cycling_map::MAP,

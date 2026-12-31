@@ -1,0 +1,14 @@
+HEAD 035334bace56871df22e0beddd6cc2dbddc976c2
+$ just test (selected output and Bazel test logs)
+INFO: Build completed successfully, 137 total actions
+Executed 3 out of 104 tests: 104 tests pass.
+INFO: Found 4 targets...
+INFO: Build completed successfully, 6 total actions
+test street::model::geometry::tests::offsets_at_a_bend_follow_the_outgoing_segment_in_the_requested_order ... ok
+test street::model::geometry::tests::a_line_that_doubles_back_offsets_by_the_first_segments_normal ... ok
+test routes::tests::a_route_gathers_the_ways_it_runs_and_its_stops_placed_along_their_streets ... ok
+test map::tests::bands_start_at_their_figure ... ok
+test map::model::network::tests::the_complete_report_keeps_rule_order_across_plugins ... ok
+test across::category_pages::every_map_plugin_is_listed_with_its_tools ... ok
+test across::report_parity::the_map_and_the_documents_give_the_same_report ... ok
+test across::category_pages::the_transit_and_cycling_pages_show_their_plugin_s_tools_and_no_verdicts ... ok

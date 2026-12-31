@@ -1,0 +1,11 @@
+HEAD 035334bace56871df22e0beddd6cc2dbddc976c2
+$ git diff --name-status origin/main...HEAD (selected paths)
+R089	crates/cityloom_cycling/BUILD.bazel	crates/cycling/cityloom_cycling/BUILD.bazel
+A	crates/cycling/cityloom_cycling_map/src/cycling_map.rs
+A	crates/streets/cityloom_street_map/src/street_map.rs
+A	crates/streets/cityloom_street_model/src/street/model/geometry.rs
+R096	crates/cityloom_transit/BUILD.bazel	crates/transit/cityloom_transit/BUILD.bazel
+A	crates/transit/cityloom_transit_map/src/transit_map.rs
+R100	crates/cityloom_map_model/src/map/model/transit.rs	crates/transit/cityloom_transitmodel/src/map.rs
+R090	crates/cityloom_map_model/src/map/model/transit_routes.rs	crates/transit/cityloom_transitmodel/src/routes.rs
+R100	crates/cityloom_i18n/BUILD.bazel	crates/util/cityloom_i18n/BUILD.bazel
