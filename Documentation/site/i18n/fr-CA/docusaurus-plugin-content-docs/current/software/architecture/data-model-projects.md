@@ -8,7 +8,7 @@ slug: /architecture/data-model-projects
 
 Cette page dit de quoi un projet est fait dans le navigateur, et ce que contient chaque clé du stockage du navigateur.
 Un chemin qui commence par le dossier d’une tranche (`street/…`) est dans la caisse de cette
-tranche, `crates/cityloom_<tranche>/src/<tranche>/`; les modules utilitaires sont dans `crates/util/`; `lib.rs`,
+tranche, `crates/…/cityloom_<tranche>/src/<tranche>/`; les modules utilitaires sont dans `crates/util/`; `lib.rs`,
 les gardes et `across/` sont dans `crates/editor/cityloom_editor/src/`. L’éditeur n’atteint le stockage du
 navigateur que par le port `Storage` (`crates/util/cityloom_util_ports_model/src/ports.rs`), dont le côté navigateur est le `localStorage` de la page
 (`crates/util/cityloom_util_browser/src/platform.rs`).

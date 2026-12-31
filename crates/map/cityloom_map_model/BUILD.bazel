@@ -1,0 +1,94 @@
+load("//bazel:crate.bzl", "EDITOR_GUARD_INPUTS", "cityloom_library", "cityloom_library_variant", "cityloom_unit_test")
+load("//bazel:registry.bzl", "map_plugins")
+
+_MAPS = map_plugins()
+_SOURCES = glob(["src/**/*.rs"]) + [":maps"]
+
+# The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
+_CRATES = [
+    "serde",
+    "serde_json",
+]
+
+cityloom_library(
+    crate_name = "cityloom_map_model",
+    srcs = _SOURCES,
+    crates = _CRATES,
+    deps = _MAPS + [
+        "//crates/editor/plugins/map:lib",
+        "//crates/transit/cityloom_transitmodel:lib",
+        "//crates/util/cityloom_util_design_model:lib",
+        "//crates/util/cityloom_util_ports_model:lib",
+        "//crates/util/cityloom_util_text_model:lib",
+        "//crates/standards/cityloom_standards_model:lib",
+        "//crates/streets/cityloom_street_model:lib",
+        "//crates/city/cityloom_city_model:lib",
+        "//crates/restrictions/cityloom_restriction_model:lib",
+    ],
+)
+
+cityloom_library_variant(
+    name = "server",
+    crate_name = "cityloom_map_model",
+    srcs = _SOURCES,
+    hub = "crates_server",
+    crates = _CRATES,
+    deps = [dep.replace(":lib", ":server") for dep in _MAPS] + [
+        "//crates/editor/plugins/map:server",
+        "//crates/transit/cityloom_transitmodel:server",
+        "//crates/util/cityloom_util_design_model:server",
+        "//crates/util/cityloom_util_ports_model:server",
+        "//crates/util/cityloom_util_text_model:server",
+        "//crates/standards/cityloom_standards_model:server",
+        "//crates/streets/cityloom_street_model:server",
+        "//crates/city/cityloom_city_model:server",
+        "//crates/restrictions/cityloom_restriction_model:server",
+    ],
+)
+
+# `lib` with the `testing` feature, for the tests of the crates that use it.
+cityloom_library_variant(
+    name = "testing",
+    crate_features = ["testing"],
+    crate_name = "cityloom_map_model",
+    srcs = _SOURCES,
+    hub = "crates",
+    crates = _CRATES,
+    deps = [dep.replace(":lib", ":testing") for dep in _MAPS] + [
+        "//crates/editor/plugins/map:testing",
+        "//crates/transit/cityloom_transitmodel:lib",
+        "//crates/util/cityloom_util_design_model:testing",
+        "//crates/util/cityloom_util_ports_model:testing",
+        "//crates/util/cityloom_util_text_model:testing",
+        "//crates/standards/cityloom_standards_model:testing",
+        "//crates/streets/cityloom_street_model:testing",
+        "//crates/city/cityloom_city_model:testing",
+        "//crates/restrictions/cityloom_restriction_model:testing",
+    ],
+)
+
+# What the editor's guards walk.
+filegroup(
+    name = "sources",
+    srcs = glob(["src/**"]) + [":maps"],
+    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
+)
+
+cityloom_unit_test(
+    name = "unit",
+    srcs = _SOURCES,
+    # `cityloom_util_text_model::word_testing` reads the words of every editor crate, found through CARGO_MANIFEST_DIR.
+    data = glob(["src/**"]) + EDITOR_GUARD_INPUTS,
+    lib = ":lib",
+    replaced = {dep: dep.replace(":lib", ":testing") for dep in _MAPS} | {
+        "//crates/editor/plugins/map:lib": "//crates/editor/plugins/map:testing",
+        "//crates/util/cityloom_util_design_model:lib": "//crates/util/cityloom_util_design_model:testing",
+        "//crates/util/cityloom_util_ports_model:lib": "//crates/util/cityloom_util_ports_model:testing",
+        "//crates/util/cityloom_util_text_model:lib": "//crates/util/cityloom_util_text_model:testing",
+        "//crates/standards/cityloom_standards_model:lib": "//crates/standards/cityloom_standards_model:testing",
+        "//crates/streets/cityloom_street_model:lib": "//crates/streets/cityloom_street_model:testing",
+        "//crates/city/cityloom_city_model:lib": "//crates/city/cityloom_city_model:testing",
+        "//crates/restrictions/cityloom_restriction_model:lib": "//crates/restrictions/cityloom_restriction_model:testing",
+    },
+    size = "medium",
+)

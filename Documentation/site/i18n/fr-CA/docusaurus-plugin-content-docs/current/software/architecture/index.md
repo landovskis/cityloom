@@ -8,9 +8,9 @@ slug: /architecture
 
 Cette page est la vue d’ensemble de l’assemblage du code de CityLoom. La section Architecture de la barre latérale
 contiendra d’autres pages à côté d’elle. Un chemin qui commence par le dossier d’une tranche (`street/…`) est dans la
-caisse de cette tranche, `crates/cityloom_<tranche>/src/<tranche>/`; `sync/…` est dans `crates/util/storage/src/sync/`; les modules utilitaires sont dans `crates/util/`; `lib.rs`, les gardes et `across/` sont dans `crates/editor/cityloom_editor/src/`. Quand une tranche a une caisse de modèle (voir
+caisse de cette tranche, `crates/…/cityloom_<tranche>/src/<tranche>/`; `sync/…` est dans `crates/util/storage/src/sync/`; les modules utilitaires sont dans `crates/util/`; `lib.rs`, les gardes et `across/` sont dans `crates/editor/cityloom_editor/src/`. Quand une tranche a une caisse de modèle (voir
 [Caisses de modèle](#caisses-de-modèle)), ses dossiers `model/`, `draw/` et `i18n/` sont dans
-`crates/cityloom_<tranche>_model/src/<tranche>/`.
+`crates/…/cityloom_<tranche>_model/src/<tranche>/`.
 
 Les [diagrammes C4](c4.md) dessinent l’ensemble du système : son contexte, ses conteneurs, ses composants et son déploiement.
 
@@ -69,7 +69,7 @@ enregistrements implémente dans son `records.rs`; `lib.rs` réunit les sources.
 
 ## Caisses
 
-Chaque tranche est une caisse, `cityloom_<tranche>`, dont le code est dans `crates/cityloom_<tranche>/src/<tranche>/`.
+Chaque tranche est une caisse, `cityloom_<tranche>`, dont le code est dans `crates/…/cityloom_<tranche>/src/<tranche>/`.
 Les caisses utilitaires de `crates/util/` sont accessibles à chaque tranche. `cityloom_editor`, la racine de composition, est au-dessus de
 toutes : elle seule construit le module WebAssembly de l’éditeur, et elle contient `lib.rs`, les gardes, les tests de
 `across/` et la version du produit. `EDITOR_CRATES`, dans `bazel/slices.bzl`, nomme ces caisses.

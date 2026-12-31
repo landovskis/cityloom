@@ -37,8 +37,8 @@ rust-analyzer:
 
 # Build the server as it is deployed (without the test provider) and check that the fake provider is not in it.
 check-no-fake:
-    bazel build --config=release //crates/cityloom_api:cityloom_api_release
-    ./scripts/check-no-fake.sh bazel-bin/crates/cityloom_api/cityloom_api_release
+    bazel build --config=release //crates/server/cityloom_api:cityloom_api_release
+    ./scripts/check-no-fake.sh bazel-bin/crates/server/cityloom_api/cityloom_api_release
 
 # Build the toolchain images locally (cityloom-<rust|js|docs|e2e>:latest), or only the targets given, with landovskis/build's bake file at the commit that .github/workflows/images.yml pins and the versions CI passes (scripts/ci/image_versions.py).
 images *targets:
@@ -155,7 +155,7 @@ sonar-reports:
     # What a run that fails leaves is not the last one's reports.
     rm -f target/sonar/lcov.info target/sonar/clippy.json
     # `erase`, as the tests (scripts/ci/bazel.sh).
-    bazel coverage --config=erase --build_tests_only --test_tag_filters=-resources:postgres:1 -- //crates/... -//crates/cityloom_api/... -//crates/util/storage:store_unit -//crates/cityloom_worker/...
+    bazel coverage --config=erase --build_tests_only --test_tag_filters=-resources:postgres:1 -- //crates/... -//crates/server/cityloom_api/... -//crates/util/storage:store_unit -//crates/server/cityloom_worker/...
     cp "$(bazel info output_path)/_coverage/_coverage_report.dat" target/sonar/lcov.info
     targets=$({{clippy_targets}})
     bazel build --config=clippy --skip_incompatible_explicit_targets --build_event_json_file=target/sonar/clippy-events.json -- $targets
@@ -197,7 +197,7 @@ importer-check *args:
 # It is the server without the test provider, and runs in the workspace (`bazel run` would start it in a folder of
 # Bazel's), so that `web/` and a relative CITYLOOM_AREAS, DATA_ROOT or CITYLOOM_PLACES are read from there.
 serve:
-    bazel run --run_under="cd {{quote(justfile_directory())}} && exec" //crates/cityloom_api:cityloom_api_release
+    bazel run --run_under="cd {{quote(justfile_directory())}} && exec" //crates/server/cityloom_api:cityloom_api_release
 
 # Install the documentation site's packages (once; `just setup` does not).
 setup-docs:

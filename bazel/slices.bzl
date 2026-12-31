@@ -84,9 +84,21 @@ UTIL_CRATES = [crate for crate in EDITOR_CRATES if crate.startswith("cityloom_ut
 # The editor's crates that are in a folder of crates/ of their own, by that folder; the others are directly in crates/.
 GROUPED_CRATES = {
     "cityloom_editor": "editor",
+    "cityloom_shell": "editor",
+    "cityloom_ui": "editor",
+    "cityloom_map": "map",
+    "cityloom_map_model": "map",
+    "cityloom_restriction": "restrictions",
+    "cityloom_restriction_model": "restrictions",
+    "cityloom_archive": "projects",
+    "cityloom_share": "projects",
     "cityloom_street": "streets",
     "cityloom_street_map": "streets",
     "cityloom_street_model": "streets",
+    "cityloom_junction": "streets",
+    "cityloom_junction_model": "streets",
+    "cityloom_presentation_street": "streets",
+    "cityloom_presentation_junction": "streets",
     "cityloom_cycling": "cycling",
     "cityloom_cycling_map": "cycling",
     "cityloom_transit": "transit",
@@ -411,7 +423,7 @@ def crate_visibility(crate, target):
     """Exact consumers of an editor library. Other crates keep their existing public API."""
     if crate == "cityloom_storage":
         if target in ["store", "server"]:
-            return ["//crates/cityloom_api:__pkg__", "//crates/cityloom_worker:__pkg__"]
+            return ["//crates/server/cityloom_api:__pkg__", "//crates/server/cityloom_worker:__pkg__"]
         if target.startswith("model"):
             return _VISIBILITY["cityloom_storage_model"]
     if crate == "cityloom_map_plugin":
@@ -422,7 +434,7 @@ def crate_visibility(crate, target):
     packages = _VISIBILITY[crate]
     # The share tests inspect sync records. The importer parity example and tests use the editor models.
     if target == "testing" and crate == "cityloom_storage":
-        return packages + ["//crates/cityloom_share:__pkg__"]
+        return packages + ["//crates/projects/cityloom_share:__pkg__"]
     if target == "testing" and crate in ["cityloom_city", "cityloom_junction", "cityloom_util_place_model", "cityloom_util_ports_model"]:
         return packages + ["//crates/streets/cityloom_streetmodel_builder:__pkg__"]
     return packages

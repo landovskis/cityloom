@@ -317,7 +317,7 @@ sur elles, et elles ne disent rien de la personne à elles seules.
 ## Enregistrements de travail et documents du navigateur
 
 Une personne qui stocke son travail sur le serveur a une ligne de `work` pour chaque enregistrement qu’envoie le
-navigateur (`crates/cityloom_api/src/api/work.rs`). Le serveur vérifie le genre, la clé et l’heure, et transmet le contenu tel que le
+navigateur (`crates/server/cityloom_api/src/api/work.rs`). Le serveur vérifie le genre, la clé et l’heure, et transmet le contenu tel que le
 navigateur l’a envoyé, scellé. Chaque genre autre que `project` est une partie des documents d’un projet dans le
 navigateur; un enregistrement `project` est l’entrée du projet dans `cityloom-projects`, qu’aucun projet ne contient
 (`crates/projects/cityloom_project/src/project/records.rs`). Les deux sont décrits dans
@@ -368,7 +368,7 @@ changent, et seulement pour une version plus récente de l’importateur. Aucune
 ## Les flux de transport en commun
 
 Avec une `TRANSITLAND_API_KEY`, le travailleur récupère les flux GTFS du Québec chaque lundi à 04 h (America/Toronto), dans
-une tâche qui lui est propre (`crates/cityloom_worker/src/transit.rs`, `transit::spawn_refresh`, lancée une fois les migrations faites; un
+une tâche qui lui est propre (`crates/server/cityloom_worker/src/transit.rs`, `transit::spawn_refresh`, lancée une fois les migrations faites; un
 déploiement ne lance aucun passage). La récupération est dans `cityloom_transitmodel_builder`, et ce qui est conservé est
 décrit par `cityloom_transitmodel`, toutes deux dans `crates/transit/`. Pour chacun des flux du `transit_feeds.json` de
 `cityloom_transitmodel`, il fait un appel à l’API REST de
@@ -455,7 +455,7 @@ unité (`src/store/facts.rs`, `src/store/db/facts.rs`) : la tuile d’une métr
 remplace. Ils ne sont tirés que de données publiques et ne renvoient à aucune autre table : la purge d’un flux les
 laisse.
 
-Le travailleur les écrit (`crates/cityloom_worker/src/facts.rs`) : après chaque passage hebdomadaire sur les flux, les
+Le travailleur les écrit (`crates/server/cityloom_worker/src/facts.rs`) : après chaque passage hebdomadaire sur les flux, les
 tuiles des régions métropolitaines du Québec, lues sur le site, et chaque lieu conservé; puis, toutes les heures, les
 lieux qui n’ont pas encore de ligne. Une unité dont la `stamp` ne changerait pas n’est pas recalculée. Une tuile dont les
 horaires et les trajets d’autobus d’OpenStreetMap ne disent rien n’a pas de ligne; un lieu en a toujours une.

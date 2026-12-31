@@ -71,7 +71,7 @@ cityloom_binary(
 # What the parity example and the tests use of the editor.
 _EDITOR = [
     "//crates/city/cityloom_city:testing",
-    "//crates/cityloom_junction:testing",
+    "//crates/streets/cityloom_junction:testing",
     "//crates/util/cityloom_util_place_model:testing",
     "//crates/util/cityloom_util_ports_model:testing",
 ]

@@ -60,9 +60,9 @@ Les fichiers du premier niveau :
 ## Les caisses
 
 Les caisses sont dans `crates/`. Certaines sont regroupées dans des dossiers : celles de la ville dans `crates/city/`, celles du module d’extension du vélo et des données cyclables dans
-`crates/cycling/`, celles de l’éditeur dans `crates/editor/`, celles de la présentation et de son affichage à l’écran dans `crates/presentation/`, celles des projets et du calendrier dans `crates/projects/`, celles du rapport dans `crates/reporting/`
-(le générateur de PDF, `cityloom_report_pdf`, dans `crates/reporting/formats/pdf/`), celles des normes de conception dans
-`crates/standards/`, celles des rues dans `crates/streets/`, celles de la synchronisation dans `crates/util/storage/` et celles du
+`crates/cycling/`, celles de l’éditeur, de son interface et de ses contrôles dans `crates/editor/`, celles de la carte dans `crates/map/`, celles de la présentation et de son affichage à l’écran dans `crates/presentation/`, celles des projets, du calendrier, des archives et du partage dans `crates/projects/`, celles du rapport dans `crates/reporting/`
+(le générateur de PDF, `cityloom_report_pdf`, dans `crates/reporting/formats/pdf/`), celles des restrictions dans `crates/restrictions/`, celles du serveur et du travailleur dans `crates/server/`, celles des normes de conception dans
+`crates/standards/`, celles des rues et des intersections et leurs extensions de présentation dans `crates/streets/`, celles de la synchronisation dans `crates/util/storage/` et celles du
 module d’extension du transport en commun et de ses données dans `crates/transit/`. Celles qui s’exécutent dans le navigateur sont
 construites en WebAssembly.
 
@@ -102,7 +102,7 @@ construites en WebAssembly.
 ## Les caisses et les dossiers de l’éditeur
 
 L’éditeur compte une caisse par fonctionnalité (une tranche), `cityloom_<tranche>`, dont le code est dans le dossier de la
-tranche, `crates/cityloom_<tranche>/src/<tranche>/`; `sync/` est dans `crates/util/storage/src/sync/`, les modules utilitaires sont dans `crates/util/`, et `across/` dans
+tranche, `crates/…/cityloom_<tranche>/src/<tranche>/`; `sync/` est dans `crates/util/storage/src/sync/`, les modules utilitaires sont dans `crates/util/`, et `across/` dans
 `cityloom_editor`. [Architecture](architecture/index.md#caisses) indique laquelle peut dépendre de laquelle.
 
 | Dossier         | Contenu                                                                                                                                                                   |

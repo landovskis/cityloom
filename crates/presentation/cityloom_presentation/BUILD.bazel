@@ -25,7 +25,7 @@ cityloom_library(
         "//crates/util/cityloom_util_text_model:lib",
         "//crates/util/cityloom_util_view:lib",
         "//crates/util/storage:lib",
-        "//crates/cityloom_ui:lib",
+        "//crates/editor/cityloom_ui:lib",
     ],
 )
 
@@ -47,7 +47,7 @@ cityloom_library_variant(
         "//crates/util/cityloom_util_text_model:testing",
         "//crates/util/cityloom_util_view:testing",
         "//crates/util/storage:testing",
-        "//crates/cityloom_ui:lib",
+        "//crates/editor/cityloom_ui:lib",
     ],
 )
 

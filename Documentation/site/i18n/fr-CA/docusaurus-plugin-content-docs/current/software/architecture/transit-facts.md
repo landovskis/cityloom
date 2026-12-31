@@ -39,7 +39,7 @@ flowchart LR
 
 ## Les unités
 
-Les renseignements sont calculés une unité à la fois (`cityloom_worker/src/facts.rs`) :
+Les renseignements sont calculés une unité à la fois (`server/cityloom_worker/src/facts.rs`) :
 
 - une **tuile** de l’une des régions métropolitaines `montreal`, `quebec`, `sherbrooke`, `trois-rivieres`, `saguenay`,
   `drummondville`, `ottawa-gatineau`, `toronto` et `vancouver` (`CITIES`), lue sur le site. Elle possède les rues dont le milieu, et les
@@ -106,7 +106,7 @@ même n’est pas recalculée; un changement au seul calcul ne prend donc effet 
 
 ## Comment ils sont fournis
 
-`POST /api/transit` (`cityloom_api/src/api/transit.rs`) répond à tous. Le corps de la requête désigne soit une région
+`POST /api/transit` (`server/cityloom_api/src/api/transit.rs`) répond à tous. Le corps de la requête désigne soit une région
 métropolitaine et une à quatre de ses tuiles, `{"area", "tiles"}`, soit un lieu conservé par sa position et la date de
 ses données, `{"lat", "lon", "data"}`. Dans les deux cas, il peut contenir `have`, la `stamp` de ce que le demandeur
 détient. La réponse est l’une des suivantes :
@@ -146,7 +146,7 @@ quand rien n’est conservé et que le serveur n’a pas de renseignements ou n�
 
 ## Comment la carte les montre
 
-La couche **Transport en commun** de la carte (`cityloom_map/src/map/vm/transit.rs`) dessine les rues selon le nombre
+La couche **Transport en commun** de la carte (`map/cityloom_map/src/map/vm/transit.rs`) dessine les rues selon le nombre
 d’autobus par heure. La carte n’utilise pas la tranche du transport en commun : elle déclare un port, `MapTransit`, que
 `editor/cityloom_editor/src/lib.rs` réalise à partir de `TransitVm`. Les renseignements lui sont remis après coup, et la couche
 apparaît à leur arrivée. Elle est la même sur les trois pages de carte, Rues (`map.html`), Transport collectif

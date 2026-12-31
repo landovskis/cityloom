@@ -40,7 +40,7 @@ générateur de PDF en deux modules WebAssembly avec leur JavaScript de `wasm-bi
 les copies compressées que le serveur envoie. Il en copie `pkg` et `vendor` dans `web/` (non versionné). Les tests de
 navigateur s’exécutent sur la même cible.
 
-`just serve` exécute le serveur Rust tel qu’il est déployé (`//crates/cityloom_api:cityloom_api_release`), et non les tâches de fond : `bazel run //crates/cityloom_worker:cityloom_worker`, avec la même `DATABASE_URL`, les exécute. Il sert `web/` et répond aux requêtes de plage. Définissez `E2E_PORT` pour utiliser un autre port. Sans `DATABASE_URL`, les
+`just serve` exécute le serveur Rust tel qu’il est déployé (`//crates/server/cityloom_api:cityloom_api_release`), et non les tâches de fond : `bazel run //crates/server/cityloom_worker:cityloom_worker`, avec la même `DATABASE_URL`, les exécute. Il sert `web/` et répond aux requêtes de plage. Définissez `E2E_PORT` pour utiliser un autre port. Sans `DATABASE_URL`, les
 routes de compte répondent 503 et les pages n’ont pas de session ouverte.
 
 ## Données cartographiques
@@ -283,7 +283,7 @@ session.
    mandataire ajoute votre vraie adresse et que c’est elle, la clé. Une requête venant d’un autre réseau (un téléphone
    en données mobiles) au même moment doit toujours recevoir 303. Si le 429 n’arrive jamais, ou si l’autre réseau est
    limité aussi, le mandataire de Railway n’ajoute pas l’adresse comme le serveur le suppose; arrêtez-vous et examinez
-   `client_address` dans `cityloom_api/src/app.rs`.
+   `client_address` dans `server/cityloom_api/src/app.rs`.
 8. Choisissez « Stocker mon travail sur le serveur » sur la page Compte, modifiez une rue, puis ouvrez le site sur un
    deuxième appareil connecté au même compte : la rue montre la modification quand l’onglet est affiché de nouveau.
 

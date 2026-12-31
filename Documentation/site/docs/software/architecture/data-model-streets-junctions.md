@@ -8,7 +8,7 @@ slug: /architecture/data-model-streets-junctions
 
 This page draws the data CityLoom works on: the street network the importer makes, and the street and the junction as
 the editors keep them, with their scenarios. A path of the editor's files that starts with a slice's folder
-(`street/…`) is in that slice's crate, `crates/cityloom_<slice>/src/<slice>/`, and utility modules in `crates/util/`, as on the [overview](./index.md); the paths of the network's are under
+(`street/…`) is in that slice's crate, `crates/…/cityloom_<slice>/src/<slice>/`, and utility modules in `crates/util/`, as on the [overview](./index.md); the paths of the network's are under
 `crates/streets/cityloom_streetsmodel/src/`.
 
 ## Where the types live

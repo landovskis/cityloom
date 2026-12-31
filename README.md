@@ -5,7 +5,7 @@
 Streetmix at city scale: residents compose and compare whole-city scenarios.
 This repository holds three surfaces: a city map (`map.html`), the street cross-section editor (`street.html`) and the intersection editor (`intersection.html`). The home page lists your projects, each tied to one metropolitan area, and an About page (`about.html`) says what CityLoom is for; every page's top bar links the two, and a map is opened from its project; its streets come from OpenStreetMap (read from network tiles that the importer made) and become a city that the map opens the other two surfaces on, a street or junction at a time. What is edited is kept in browser storage.
 
-- `crates/`: every crate. The editor is one crate per feature (a vertical slice), `crates/cityloom_<slice>/`, its code in `src/<slice>/` with its own model, view-model and views; `crates/util/` for common services, data, drawings and controls; and `cityloom_editor`, the composition root that puts them together and builds the WebAssembly module:
+- `crates/`: every crate. The editor is one crate per feature (a vertical slice), `cityloom_<slice>` under `crates/` or a domain folder, its code in `src/<slice>/` with its own model, view-model and views; `crates/util/` for common services, data and drawings; and `cityloom_editor`, the composition root that puts them together and builds the WebAssembly module:
   - `street/`, `junction/`: the editors. `model/` has the editing rules, `vm/` the view-model (with the words said to a screen reader), `view/` the Leptos views and their tests.
   - `map/`: the city map (view-model, the overlay and its projection onto the map, views). `city/`: the city (made from OpenStreetMap), how it is kept in storage (`store.rs`) and the binding a page writes back through (`binding.rs`). `shell/`: the settings menu, sidebars and notes tabs every page shares.
   - `util/`: shared code: the catalogue and units, the ports a view-model reaches the browser through (`ports.rs`, with test fakes) and their browser side (`platform.rs`), the reactive `core.rs`, the `keeper.rs` that debounces writes, and the helpers views bind with.
@@ -21,7 +21,7 @@ This repository holds three surfaces: a city map (`map.html`), the street cross-
 ```sh
 just setup    # once, and only for `just e2e-debug`: Playwright's full Chromium
 just build    # the WebAssembly modules and MapLibre, into web/pkg and web/vendor
-just serve    # http://127.0.0.1:8137/; the background jobs are bazel run //crates/cityloom_worker:cityloom_worker
+just serve    # http://127.0.0.1:8137/; the background jobs are bazel run //crates/server/cityloom_worker:cityloom_worker
 just db       # a throwaway Postgres in Docker, for the server's tests and the account spec
 just test     # the Rust tests, and a type-check of the wasm-only code
 just e2e      # all three tiers of browser tests; arguments run just those specs, e.g. `just e2e tests/street.spec.ts`

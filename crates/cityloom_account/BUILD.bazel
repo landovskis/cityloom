@@ -13,14 +13,14 @@ cityloom_library(
     crate_name = "cityloom_account",
     crates = _CRATES,
     deps = [
-        "//crates/cityloom_archive:lib",
+        "//crates/projects/cityloom_archive:lib",
         "//crates/projects/cityloom_project:lib",
         "//crates/util/cityloom_util_ports_model:lib",
         "//crates/util/cityloom_util_text_model:lib",
         "//crates/util/cityloom_util_view:lib",
-        "//crates/cityloom_shell:lib",
+        "//crates/editor/cityloom_shell:lib",
         "//crates/util/storage:lib",
-        "//crates/cityloom_ui:lib",
+        "//crates/editor/cityloom_ui:lib",
     ],
 )
 
@@ -32,14 +32,14 @@ cityloom_library_variant(
     hub = "crates",
     crates = _CRATES,
     deps = [
-        "//crates/cityloom_archive:testing",
+        "//crates/projects/cityloom_archive:testing",
         "//crates/projects/cityloom_project:testing",
         "//crates/util/cityloom_util_ports_model:testing",
         "//crates/util/cityloom_util_text_model:testing",
         "//crates/util/cityloom_util_view:testing",
-        "//crates/cityloom_shell:testing",
+        "//crates/editor/cityloom_shell:testing",
         "//crates/util/storage:testing",
-        "//crates/cityloom_ui:lib",
+        "//crates/editor/cityloom_ui:lib",
     ],
 )
 
@@ -62,12 +62,12 @@ cityloom_unit_test(
     lib = ":lib",
     dev_crates = _DEV_CRATES,
     replaced = {
-        "//crates/cityloom_archive:lib": "//crates/cityloom_archive:testing",
+        "//crates/projects/cityloom_archive:lib": "//crates/projects/cityloom_archive:testing",
         "//crates/projects/cityloom_project:lib": "//crates/projects/cityloom_project:testing",
         "//crates/util/cityloom_util_ports_model:lib": "//crates/util/cityloom_util_ports_model:testing",
         "//crates/util/cityloom_util_text_model:lib": "//crates/util/cityloom_util_text_model:testing",
         "//crates/util/cityloom_util_view:lib": "//crates/util/cityloom_util_view:testing",
-        "//crates/cityloom_shell:lib": "//crates/cityloom_shell:testing",
+        "//crates/editor/cityloom_shell:lib": "//crates/editor/cityloom_shell:testing",
         "//crates/util/storage:lib": "//crates/util/storage:testing",
     },
 )

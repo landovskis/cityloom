@@ -27,10 +27,10 @@
         "crates/util/cityloom_util_text_model/src/catalogue.rs",
         "crates/streets/cityloom_streetsmodel/src/catalogue.rs",
         "crates/streets/cityloom_streetsmodel/src/street/*.rs",
-        "crates/cityloom_ui/src/keys.rs",
-        "crates/cityloom_ui/src/radio.rs",
-        "crates/cityloom_ui/src/stepper.rs",
-        "crates/cityloom_ui/src/section.rs"
+        "crates/editor/cityloom_ui/src/keys.rs",
+        "crates/editor/cityloom_ui/src/radio.rs",
+        "crates/editor/cityloom_ui/src/stepper.rs",
+        "crates/editor/cityloom_ui/src/section.rs"
       ],
       "specs": ["street", "editors"]
     },
@@ -172,23 +172,23 @@
       "en": "A junction's arms, lanes, turns, crossings and control are drawn and edited, and every part is reached by keyboard or by a tap",
       "fr-CA": "Les branches, voies, virages, passages pour piétons et la signalisation d’une jonction sont dessinés et modifiés, et chaque partie s’atteint au clavier ou d’une touche",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_junction/src/junction",
+      "owner": "crates/streets/cityloom_junction/src/junction",
       "code": [
-        "crates/cityloom_junction_model/src/junction/model/mod.rs",
-        "crates/cityloom_junction_model/src/junction/model/geometry.rs",
-        "crates/cityloom_junction_model/src/junction/model/control.rs",
-        "crates/cityloom_junction_model/src/junction/model/read_model.rs",
-        "crates/cityloom_junction_model/src/junction/model/beyond.rs",
-        "crates/cityloom_junction_model/src/junction/model/curbside.rs",
-        "crates/cityloom_junction_model/src/junction/model/stops.rs",
-        "crates/cityloom_junction_model/src/junction/model/paths.rs",
-        "crates/cityloom_junction/src/junction/vm/*.rs",
-        "crates/cityloom_junction/src/junction/view/*.rs",
-        "crates/cityloom_junction_model/src/junction/draw/iso/*.rs",
-        "crates/cityloom_ui/src/keys.rs",
-        "crates/cityloom_ui/src/radio.rs",
-        "crates/cityloom_ui/src/stepper.rs",
-        "crates/cityloom_ui/src/section.rs",
+        "crates/streets/cityloom_junction_model/src/junction/model/mod.rs",
+        "crates/streets/cityloom_junction_model/src/junction/model/geometry.rs",
+        "crates/streets/cityloom_junction_model/src/junction/model/control.rs",
+        "crates/streets/cityloom_junction_model/src/junction/model/read_model.rs",
+        "crates/streets/cityloom_junction_model/src/junction/model/beyond.rs",
+        "crates/streets/cityloom_junction_model/src/junction/model/curbside.rs",
+        "crates/streets/cityloom_junction_model/src/junction/model/stops.rs",
+        "crates/streets/cityloom_junction_model/src/junction/model/paths.rs",
+        "crates/streets/cityloom_junction/src/junction/vm/*.rs",
+        "crates/streets/cityloom_junction/src/junction/view/*.rs",
+        "crates/streets/cityloom_junction_model/src/junction/draw/iso/*.rs",
+        "crates/editor/cityloom_ui/src/keys.rs",
+        "crates/editor/cityloom_ui/src/radio.rs",
+        "crates/editor/cityloom_ui/src/stepper.rs",
+        "crates/editor/cityloom_ui/src/section.rs",
         "crates/editor/cityloom_editor/src/across/junction_vm.rs",
         "crates/editor/cityloom_editor/src/across/junction_view.rs",
         "crates/editor/cityloom_editor/src/across/junction_model.rs"
@@ -200,8 +200,8 @@
       "en": "A junction is made a roundabout or a turbo roundabout",
       "fr-CA": "Une jonction devient un carrefour giratoire ou un giratoire turbo",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_junction/src/junction",
-      "code": ["crates/cityloom_junction_model/src/junction/model/turbo*.rs"],
+      "owner": "crates/streets/cityloom_junction/src/junction",
+      "code": ["crates/streets/cityloom_junction_model/src/junction/model/turbo*.rs"],
       "specs": ["junction"]
     },
     {
@@ -209,12 +209,12 @@
       "en": "A signalled junction's phases are chosen from ready-made patterns or set by hand, with their timing",
       "fr-CA": "Les phases d’une jonction à feux se choisissent parmi des modèles tout faits ou se règlent à la main, avec leur minutage",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_junction/src/junction",
+      "owner": "crates/streets/cityloom_junction/src/junction",
       "code": [
-        "crates/cityloom_junction_model/src/junction/model/signal.rs",
-        "crates/cityloom_junction_model/src/junction/draw/phase_svg.rs",
-        "crates/cityloom_junction/src/junction/view/turns.rs",
-        "crates/cityloom_junction/src/junction/view/signal_folds.rs"
+        "crates/streets/cityloom_junction_model/src/junction/model/signal.rs",
+        "crates/streets/cityloom_junction_model/src/junction/draw/phase_svg.rs",
+        "crates/streets/cityloom_junction/src/junction/view/turns.rs",
+        "crates/streets/cityloom_junction/src/junction/view/signal_folds.rs"
       ],
       "specs": ["junction"]
     },
@@ -223,8 +223,8 @@
       "en": "A signal follows time-of-day plans on a weekly schedule",
       "fr-CA": "Des feux suivent des plans selon l’heure, d’après l’horaire de la semaine",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_junction/src/junction",
-      "code": ["crates/cityloom_junction_model/src/junction/model/plans.rs"],
+      "owner": "crates/streets/cityloom_junction/src/junction",
+      "code": ["crates/streets/cityloom_junction_model/src/junction/model/plans.rs"],
       "specs": ["junction", "read-only"]
     },
     {
@@ -232,8 +232,8 @@
       "en": "A signal serves pedestrians on call, by push button or by passive detection",
       "fr-CA": "Des feux servent les piétons sur appel, par bouton-poussoir ou par détection passive",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_junction/src/junction",
-      "code": ["crates/cityloom_junction_model/src/junction/model/calls.rs"],
+      "owner": "crates/streets/cityloom_junction/src/junction",
+      "code": ["crates/streets/cityloom_junction_model/src/junction/model/calls.rs"],
       "specs": ["junction", "read-only"]
     },
     {
@@ -241,8 +241,8 @@
       "en": "A signal's green responds to vehicle demand (actuation)",
       "fr-CA": "Le vert des feux répond à la demande des véhicules (à la demande)",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_junction/src/junction",
-      "code": ["crates/cityloom_junction_model/src/junction/model/actuation.rs"],
+      "owner": "crates/streets/cityloom_junction/src/junction",
+      "code": ["crates/streets/cityloom_junction_model/src/junction/model/actuation.rs"],
       "specs": ["junction", "read-only"]
     },
     {
@@ -250,8 +250,8 @@
       "en": "A signal detects bicycles and gives them their green",
       "fr-CA": "Des feux détectent les vélos et leur donnent leur vert",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_junction/src/junction",
-      "code": ["crates/cityloom_junction_model/src/junction/model/bicycles.rs"],
+      "owner": "crates/streets/cityloom_junction/src/junction",
+      "code": ["crates/streets/cityloom_junction_model/src/junction/model/bicycles.rs"],
       "specs": ["junction", "read-only"]
     },
     {
@@ -259,8 +259,8 @@
       "en": "A signal gives transit priority by early green or green extension",
       "fr-CA": "Des feux donnent la priorité au transport en commun par vert hâtif ou prolongation du vert",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_junction/src/junction",
-      "code": ["crates/cityloom_junction_model/src/junction/model/transit.rs"],
+      "owner": "crates/streets/cityloom_junction/src/junction",
+      "code": ["crates/streets/cityloom_junction_model/src/junction/model/transit.rs"],
       "specs": ["junction", "read-only"]
     },
     {
@@ -268,8 +268,8 @@
       "en": "A junction's signal pre-empts for emergency calls",
       "fr-CA": "Les feux d’une jonction accordent la préemption aux appels d’urgence",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_junction/src/junction",
-      "code": ["crates/cityloom_junction_model/src/junction/model/preemption.rs"],
+      "owner": "crates/streets/cityloom_junction/src/junction",
+      "code": ["crates/streets/cityloom_junction_model/src/junction/model/preemption.rs"],
       "specs": ["junction", "read-only"]
     },
     {
@@ -296,8 +296,8 @@
         "crates/util/cityloom_util_design/src/claims_view.rs",
         "crates/streets/cityloom_street_model/src/street/model/claims.rs",
         "crates/streets/cityloom_street/src/street/vm/claims.rs",
-        "crates/cityloom_junction_model/src/junction/model/claims.rs",
-        "crates/cityloom_junction/src/junction/vm/claims.rs",
+        "crates/streets/cityloom_junction_model/src/junction/model/claims.rs",
+        "crates/streets/cityloom_junction/src/junction/vm/claims.rs",
         "crates/util/cityloom_util_design/src/claims_page.rs",
         "crates/util/cityloom_util_design_model/src/place_facts.rs",
         "crates/editor/cityloom_editor/src/across/street_claims.rs",
@@ -315,8 +315,8 @@
       "code": [
         "crates/util/cityloom_util_design/src/eye_view.rs",
         "crates/util/cityloom_util_draw_model/src/iso/person.rs",
-        "crates/cityloom_junction/src/junction/*/eye.rs",
-        "crates/cityloom_junction_model/src/junction/draw/iso/eye.rs",
+        "crates/streets/cityloom_junction/src/junction/*/eye.rs",
+        "crates/streets/cityloom_junction_model/src/junction/draw/iso/eye.rs",
         "crates/streets/cityloom_street_model/src/street/model/walk.rs",
         "crates/streets/cityloom_street/src/street/vm/eye.rs",
         "crates/streets/cityloom_street/src/street/view/eye.rs",
@@ -334,7 +334,7 @@
         "crates/util/cityloom_util_design/src/compare.rs",
         "crates/util/cityloom_util_design/src/compare_view.rs",
         "crates/streets/cityloom_street/src/street/*/compare.rs",
-        "crates/cityloom_junction/src/junction/*/compare.rs",
+        "crates/streets/cityloom_junction/src/junction/*/compare.rs",
         "crates/editor/cityloom_editor/src/across/street_compare.rs",
         "crates/editor/cityloom_editor/src/across/junction_compare.rs"
       ],
@@ -345,20 +345,20 @@
       "en": "The city map shows the project's area with its streets and junctions, and opens each in its editor",
       "fr-CA": "La carte de la ville montre la zone du projet avec ses rues et ses jonctions, et ouvre chacune dans son éditeur",
       "pages": ["map.html", "transit.html", "cycling.html"],
-      "owner": "crates/cityloom_map/src/map",
+      "owner": "crates/map/cityloom_map/src/map",
       "code": [
-        "crates/cityloom_map/src/map/mod.rs",
-        "crates/cityloom_map_model/src/map/model/editable.rs",
+        "crates/map/cityloom_map/src/map/mod.rs",
+        "crates/map/cityloom_map_model/src/map/model/editable.rs",
         "crates/streets/cityloom_street_model/src/street/model/geometry.rs",
-        "crates/cityloom_map/src/map/vm/mod.rs",
-        "crates/cityloom_map/src/map/vm/camera.rs",
-        "crates/cityloom_map/src/map/vm/selection.rs",
-        "crates/cityloom_map/src/map/vm/overlay.rs",
-        "crates/cityloom_map/src/map/vm/style.rs",
-        "crates/cityloom_map/src/map/view/mod.rs",
-        "crates/cityloom_map/src/map/view/selection_view.rs",
-        "crates/cityloom_map/src/map/view/details.rs",
-        "crates/cityloom_map/src/map/view/tests.rs",
+        "crates/map/cityloom_map/src/map/vm/mod.rs",
+        "crates/map/cityloom_map/src/map/vm/camera.rs",
+        "crates/map/cityloom_map/src/map/vm/selection.rs",
+        "crates/map/cityloom_map/src/map/vm/overlay.rs",
+        "crates/map/cityloom_map/src/map/vm/style.rs",
+        "crates/map/cityloom_map/src/map/view/mod.rs",
+        "crates/map/cityloom_map/src/map/view/selection_view.rs",
+        "crates/map/cityloom_map/src/map/view/details.rs",
+        "crates/map/cityloom_map/src/map/view/tests.rs",
         "web/mapcanvas.js"
       ],
       "specs": ["map", "webgl"]
@@ -368,13 +368,13 @@
       "en": "The map's Transit layer draws the streets by buses per hour in a chosen period, and a street's details list its bus routes",
       "fr-CA": "La couche du transport en commun de la carte dessine les rues selon le nombre d’autobus par heure pendant la plage choisie, et les détails d’une rue énumèrent ses lignes d’autobus",
       "pages": ["map.html", "transit.html", "cycling.html"],
-      "owner": "crates/cityloom_map/src/map",
+      "owner": "crates/map/cityloom_map/src/map",
       "code": [
         "crates/transit/cityloom_transitmodel/src/map.rs",
-        "crates/cityloom_map/src/map/vm/transit.rs",
-        "crates/cityloom_map/src/map/vm/overlay.rs",
-        "crates/cityloom_map/src/map/vm/style.rs",
-        "crates/cityloom_map/src/map/view/details.rs",
+        "crates/map/cityloom_map/src/map/vm/transit.rs",
+        "crates/map/cityloom_map/src/map/vm/overlay.rs",
+        "crates/map/cityloom_map/src/map/vm/style.rs",
+        "crates/map/cityloom_map/src/map/view/details.rs",
         "crates/city/cityloom_city_model/src/city/ids.rs",
         "crates/editor/cityloom_editor/src/lib.rs",
         "crates/util/cityloom_util_ports_model/src/keys.rs",
@@ -387,7 +387,7 @@
       "en": "Places of the map are found by name from the search box",
       "fr-CA": "Les lieux de la carte se trouvent par leur nom dans la boîte de recherche",
       "pages": ["map.html", "transit.html", "cycling.html"],
-      "owner": "crates/cityloom_map/src/map",
+      "owner": "crates/map/cityloom_map/src/map",
       "code": ["crates/util/cityloom_util_text_model/src/search.rs"],
       "specs": ["search"]
     },
@@ -396,11 +396,11 @@
       "en": "A planning goal chosen on the map is followed on the street and junction pages",
       "fr-CA": "Un objectif de planification choisi sur la carte se suit sur les pages de rue et de jonction",
       "pages": ["map.html", "transit.html", "street.html", "intersection.html"],
-      "owner": "crates/cityloom_map/src/map",
+      "owner": "crates/map/cityloom_map/src/map",
       "code": [
         "crates/util/cityloom_util_design/src/goals.rs",
         "crates/util/cityloom_util_design/src/goals_view.rs",
-        "crates/cityloom_map/src/map/view/goal_view.rs"
+        "crates/map/cityloom_map/src/map/view/goal_view.rs"
       ],
       "specs": ["map"]
     },
@@ -409,17 +409,17 @@
       "en": "The network checks find dead ends, missing crossings, broken cycling links and transit corridors across the area, and each bus route's transit lanes and stops",
       "fr-CA": "Les vérifications du réseau repèrent culs-de-sac, passages pour piétons manquants, liens cyclables rompus et axes de transport en commun dans la zone, et les voies réservées et les arrêts de chaque ligne d’autobus",
       "pages": ["map.html", "transit.html", "cycling.html"],
-      "owner": "crates/cityloom_map/src/map",
+      "owner": "crates/map/cityloom_map/src/map",
       "code": [
-        "crates/cityloom_map_model/src/map/model/network.rs",
+        "crates/map/cityloom_map_model/src/map/model/network.rs",
         "crates/editor/plugins/map/src/*.rs",
         "crates/streets/cityloom_street_map/src/*.rs",
         "crates/transit/cityloom_transit_map/src/*.rs",
         "crates/cycling/cityloom_cycling_map/src/*.rs",
         "crates/transit/cityloom_transitmodel/src/routes.rs",
-        "crates/cityloom_map_model/src/map/model/tools.rs",
-        "crates/cityloom_map_model/src/map/model/corridor.rs",
-        "crates/cityloom_map/src/map/view/network_view.rs",
+        "crates/map/cityloom_map_model/src/map/model/tools.rs",
+        "crates/map/cityloom_map_model/src/map/model/corridor.rs",
+        "crates/map/cityloom_map/src/map/view/network_view.rs",
         "crates/streets/cityloom_streetsmodel/src/corridor.rs"
       ],
       "specs": ["network", "transit"]
@@ -429,11 +429,12 @@
       "en": "Rules are declared over an area drawn on the map (car-free, bus and bike only, speed limit, no parking or loading), and streets that break them are flagged",
       "fr-CA": "Des règles se déclarent sur une zone tracée sur la carte (sans voitures, autobus et vélos seulement, limite de vitesse, stationnement et chargement interdits), et les rues qui les enfreignent sont signalées",
       "pages": ["map.html", "transit.html", "cycling.html", "street.html"],
-      "owner": "crates/cityloom_restriction/src/restriction",
+      "owner": "crates/restrictions/cityloom_restriction/src/restriction",
       "code": [
-        "crates/cityloom_restriction/src/restriction/*.rs",
-        "crates/cityloom_map/src/map/vm/areas.rs",
-        "crates/cityloom_map/src/map/view/areas_view.rs"
+        "crates/restrictions/cityloom_restriction/src/restriction/*.rs",
+        "crates/restrictions/cityloom_restriction_model/src/restriction/*.rs",
+        "crates/map/cityloom_map/src/map/vm/areas.rs",
+        "crates/map/cityloom_map/src/map/view/areas_view.rs"
       ],
       "specs": ["restrictions"]
     },
@@ -448,7 +449,7 @@
         "crates/reporting/formats/pdf/src/*.rs",
         "crates/reporting/cityloom_reporting/src/reporting/*.rs",
         "crates/reporting/cityloom_reporting/src/reporting/vm/*.rs",
-        "crates/cityloom_map_model/src/map/model/report_input.rs"
+        "crates/map/cityloom_map_model/src/map/model/report_input.rs"
       ],
       "specs": ["report"]
     },
@@ -496,11 +497,11 @@
       "pages": [
         "intersection.html"
       ],
-      "owner": "crates/cityloom_junction/src/junction",
+      "owner": "crates/streets/cityloom_junction/src/junction",
       "code": [
-        "crates/cityloom_junction_model/src/junction/model/transit_facts.rs",
-        "crates/cityloom_junction/src/junction/vm/transit_list.rs",
-        "crates/cityloom_junction/src/junction/view/transit_view.rs"
+        "crates/streets/cityloom_junction_model/src/junction/model/transit_facts.rs",
+        "crates/streets/cityloom_junction/src/junction/vm/transit_list.rs",
+        "crates/streets/cityloom_junction/src/junction/view/transit_view.rs"
       ],
       "specs": [
         "junction"
@@ -567,14 +568,14 @@
       "en": "The streets of any listed place in a Canadian metropolitan area are made when first asked for, and kept",
       "fr-CA": "Les rues de tout lieu répertorié d’une région métropolitaine du Canada sont créées à la première demande, puis conservées",
       "pages": [],
-      "owner": "crates/cityloom_api",
+      "owner": "crates/server/cityloom_api",
       "code": [
-        "crates/cityloom_api/src/area.rs",
-        "crates/cityloom_api/src/area/**/*.rs",
+        "crates/server/cityloom_api/src/area.rs",
+        "crates/server/cityloom_api/src/area/**/*.rs",
         "crates/util/storage/src/store/area.rs",
         "crates/util/storage/src/store/db/area.rs",
-        "crates/cityloom_api/src/api/area.rs",
-        "crates/cityloom_api/tests/area_api.rs",
+        "crates/server/cityloom_api/src/api/area.rs",
+        "crates/server/cityloom_api/tests/area_api.rs",
         "crates/util/storage/tests/area_db.rs",
         "crates/streets/cityloom_streetmodel_builder/src/places.rs",
         "crates/streets/cityloom_streetmodel_builder/src/region.rs",
@@ -609,20 +610,20 @@
         "crates/transit/cityloom_transitmodel_builder/tests/*.rs",
         "crates/transit/cityloom_transitmodel_builder/tests/support/*.rs",
         "crates/transit/cityloom_transitmodel/transit_feeds.json",
-        "crates/cityloom_worker/src/transit.rs",
-        "crates/cityloom_worker/src/facts.rs",
-        "crates/cityloom_worker/src/tiles.rs",
-        "crates/cityloom_worker/src/lib.rs",
-        "crates/cityloom_worker/src/main.rs",
-        "crates/cityloom_api/src/api/transit.rs",
-        "crates/cityloom_api/tests/transit_api.rs",
+        "crates/server/cityloom_worker/src/transit.rs",
+        "crates/server/cityloom_worker/src/facts.rs",
+        "crates/server/cityloom_worker/src/tiles.rs",
+        "crates/server/cityloom_worker/src/lib.rs",
+        "crates/server/cityloom_worker/src/main.rs",
+        "crates/server/cityloom_api/src/api/transit.rs",
+        "crates/server/cityloom_api/tests/transit_api.rs",
         "crates/util/storage/src/store/db/transit.rs",
         "crates/util/storage/src/store/db/transit/*.rs",
         "crates/util/storage/src/store/db/copy.rs",
         "crates/util/storage/migrations/0010_transit_feeds.sql",
         "crates/util/storage/migrations/0011_transit_schedule.sql",
-        "crates/cityloom_worker/tests/transit.rs",
-        "crates/cityloom_worker/tests/facts.rs",
+        "crates/server/cityloom_worker/tests/transit.rs",
+        "crates/server/cityloom_worker/tests/facts.rs",
         "crates/util/storage/tests/transit_db.rs",
         "crates/util/storage/tests/transit_schedule_db.rs"
       ],
@@ -638,7 +639,7 @@
         "crates/projects/cityloom_project/src/project/*.rs",
         "crates/editor/cityloom_editor/src/across/project_*.rs",
         "crates/util/cityloom_util_ports_model/src/project_id.rs",
-        "crates/cityloom_ui/src/combobox.rs"
+        "crates/editor/cityloom_ui/src/combobox.rs"
       ],
       "specs": ["home", "projects"]
     },
@@ -656,8 +657,8 @@
       "en": "A project's design is exported as one file and imported on another device",
       "fr-CA": "L’aménagement d’un projet s’exporte en un seul fichier et s’importe sur un autre appareil",
       "pages": ["street.html", "account.html"],
-      "owner": "crates/cityloom_archive/src/archive",
-      "code": ["crates/cityloom_archive/src/archive/*.rs"],
+      "owner": "crates/projects/cityloom_archive/src/archive",
+      "code": ["crates/projects/cityloom_archive/src/archive/*.rs"],
       "specs": ["design-archive"]
     },
     {
@@ -665,11 +666,11 @@
       "en": "A project is shared by a link that opens it read-only, and a shared design is copied into one's own projects",
       "fr-CA": "Un projet se partage par un lien qui l’ouvre en lecture seule, et un aménagement partagé se copie dans ses propres projets",
       "pages": ["share.html"],
-      "owner": "crates/cityloom_share/src/share",
+      "owner": "crates/projects/cityloom_share/src/share",
       "code": [
-        "crates/cityloom_share/src/share/*.rs",
+        "crates/projects/cityloom_share/src/share/*.rs",
         "crates/projects/cityloom_project/src/project/copies.rs",
-        "crates/cityloom_worker/src/jobs.rs",
+        "crates/server/cityloom_worker/src/jobs.rs",
         "crates/util/storage/src/store/share.rs",
         "crates/util/storage/src/store/db/share.rs"
       ],
@@ -681,7 +682,7 @@
       "fr-CA": "Mode présentation",
       "pages": ["map.html", "present.html"],
       "owner": "crates/presentation/cityloom_presentation/src/presentation",
-      "code": ["crates/presentation/cityloom_presentation/src/presentation/*.rs", "crates/presentation/cityloom_presentation_screen/src/presentation_screen/*.rs", "crates/cityloom_presentation_street/src/presentation_street/*.rs", "crates/cityloom_presentation_junction/src/presentation_junction/*.rs", "crates/editor/cityloom_editor/src/across/presentation_pages.rs", "web/present.js", "web/present.css", "web/sw.js"],
+      "code": ["crates/presentation/cityloom_presentation/src/presentation/*.rs", "crates/presentation/cityloom_presentation_screen/src/presentation_screen/*.rs", "crates/streets/cityloom_presentation_street/src/presentation_street/*.rs", "crates/streets/cityloom_presentation_junction/src/presentation_junction/*.rs", "crates/editor/cityloom_editor/src/across/presentation_pages.rs", "web/present.js", "web/present.css", "web/sw.js"],
       "specs": ["offline", "present", "presentation"]
     },
     {
@@ -703,24 +704,24 @@
       "en": "A person signs in with a provider, links or unlinks sign-ins, chooses where the work is kept, and deletes the account",
       "fr-CA": "Une personne se connecte par un fournisseur, associe ou dissocie des connexions, choisit où conserver son travail et supprime son compte",
       "pages": ["account.html"],
-      "owner": "crates/cityloom_api",
+      "owner": "crates/server/cityloom_api",
       "code": [
         "crates/cityloom_account/src/account/*.rs",
         "crates/editor/cityloom_editor/src/across/account_vm.rs",
-        "crates/cityloom_shell/src/shell/session*.rs",
+        "crates/editor/cityloom_shell/src/shell/session*.rs",
         "crates/util/storage/src/store/accounts.rs",
-        "crates/cityloom_api/src/auth.rs",
-        "crates/cityloom_api/src/flow.rs",
-        "crates/cityloom_api/src/providers.rs",
-        "crates/cityloom_api/src/providers/**/*.rs",
-        "crates/cityloom_api/src/session.rs",
+        "crates/server/cityloom_api/src/auth.rs",
+        "crates/server/cityloom_api/src/flow.rs",
+        "crates/server/cityloom_api/src/providers.rs",
+        "crates/server/cityloom_api/src/providers/**/*.rs",
+        "crates/server/cityloom_api/src/session.rs",
         "crates/util/storage/src/store/crypto.rs",
         "crates/util/storage/src/store/db.rs",
         "crates/util/storage/src/store/db/jobs.rs",
         "crates/util/storage/src/store/db/rotate.rs",
-        "crates/cityloom_api/tests/auth_flow.rs",
-        "crates/cityloom_ui/src/keys.rs",
-        "crates/cityloom_ui/src/radio.rs"
+        "crates/server/cityloom_api/tests/auth_flow.rs",
+        "crates/editor/cityloom_ui/src/keys.rs",
+        "crates/editor/cityloom_ui/src/radio.rs"
       ],
       "specs": ["account", "account-server"]
     },
@@ -746,9 +747,9 @@
       "en": "Every page has the top bar, the settings menu (theme, units, region, keyboard shortcuts), the details panel and the notes tray",
       "fr-CA": "Chaque page a la barre du haut, le menu des réglages (thème, unités, région, raccourcis clavier), le panneau des détails et le tiroir des notes",
       "pages": ["index.html", "about.html", "map.html", "transit.html", "cycling.html", "street.html", "intersection.html", "account.html", "timeline.html", "share.html", "compare.html"],
-      "owner": "crates/cityloom_shell/src/shell",
+      "owner": "crates/editor/cityloom_shell/src/shell",
       "code": [
-        "crates/cityloom_shell/src/shell/*.rs",
+        "crates/editor/cityloom_shell/src/shell/*.rs",
         "crates/editor/cityloom_editor/src/across/shell_*.rs",
         "crates/util/cityloom_util_text_model/src/units.rs",
         "crates/util/cityloom_util_view/src/shortcut.rs"
@@ -773,7 +774,7 @@
         "crates/editor/registry/BUILD.bazel",
         "bazel/registry.bzl",
         "crates/util/cityloom_util_text_model/src/said.rs",
-        "crates/cityloom_shell/src/shell/i18n/*.ftl"
+        "crates/editor/cityloom_shell/src/shell/i18n/*.ftl"
       ],
       "specs": ["language"]
     },
@@ -797,10 +798,10 @@
       "en": "The About page says what CityLoom is for, over the city of the project opened last",
       "fr-CA": "La page À propos dit à quoi sert CityLoom, sur la ville du dernier projet ouvert",
       "pages": ["about.html"],
-      "owner": "crates/cityloom_map/src/map",
+      "owner": "crates/map/cityloom_map/src/map",
       "code": [
-        "crates/cityloom_map/src/map/view/home.rs",
-        "crates/cityloom_map/src/map/view/svg.rs",
+        "crates/map/cityloom_map/src/map/view/home.rs",
+        "crates/map/cityloom_map/src/map/view/svg.rs",
         "web/about.js"
       ],
       "specs": ["about"]
@@ -810,7 +811,7 @@
       "en": "The Credits page names the data and the software CityLoom is made from",
       "fr-CA": "La page des remerciements nomme les données et les logiciels dont CityLoom est fait",
       "pages": ["credits.html"],
-      "owner": "crates/cityloom_api",
+      "owner": "crates/server/cityloom_api",
       "code": ["web/credits.html"],
       "specs": []
     },
@@ -819,12 +820,12 @@
       "en": "The server delivers the site and the city's data quickly: versioned addresses, compression and byte ranges",
       "fr-CA": "Le serveur livre rapidement le site et les données de la ville : adresses versionnées, compression et plages d’octets",
       "pages": [],
-      "owner": "crates/cityloom_api",
+      "owner": "crates/server/cityloom_api",
       "code": [
-        "crates/cityloom_api/src/static_files.rs",
-        "crates/cityloom_api/src/app.rs",
-        "crates/cityloom_api/src/config.rs",
-        "crates/cityloom_api/src/main.rs",
+        "crates/server/cityloom_api/src/static_files.rs",
+        "crates/server/cityloom_api/src/app.rs",
+        "crates/server/cityloom_api/src/config.rs",
+        "crates/server/cityloom_api/src/main.rs",
         "crates/util/storage/src/store/shutdown.rs"
       ],
       "specs": ["delivery", "serve"]

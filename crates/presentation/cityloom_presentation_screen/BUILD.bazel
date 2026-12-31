@@ -23,7 +23,7 @@ cityloom_library(
         "//crates/util/cityloom_util_place_model:lib",
         "//crates/util/cityloom_util_ports_model:lib",
         "//crates/util/cityloom_util_text_model:lib",
-        "//crates/cityloom_ui:lib",
+        "//crates/editor/cityloom_ui:lib",
     ],
 )
 
@@ -45,7 +45,7 @@ cityloom_library_variant(
         "//crates/util/cityloom_util_place_model:testing",
         "//crates/util/cityloom_util_ports_model:testing",
         "//crates/util/cityloom_util_text_model:testing",
-        "//crates/cityloom_ui:lib",
+        "//crates/editor/cityloom_ui:lib",
     ],
 )
 

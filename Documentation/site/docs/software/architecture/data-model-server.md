@@ -312,7 +312,7 @@ say nothing about the person by themselves.
 ## Work records and browser documents
 
 A person who stores their work on the server has one `work` row for each record the browser sends
-(`crates/cityloom_api/src/api/work.rs`). The server checks the kind, the key and the time, and passes the body through as the browser sent
+(`crates/server/cityloom_api/src/api/work.rs`). The server checks the kind, the key and the time, and passes the body through as the browser sent
 it, sealed. Each kind other than `project` is a part of a project's documents in the browser; a `project` record is
 the project's entry of `cityloom-projects`, which no project holds (`crates/projects/cityloom_project/src/project/records.rs`). Both
 are described on [Data model: projects](./data-model-projects.md#every-key-the-browser-keeps):
@@ -357,7 +357,7 @@ asked for it.
 ## Transit feeds
 
 With a `TRANSITLAND_API_KEY`, the worker fetches Quebec's GTFS feeds every Monday at 04:00 (America/Toronto) from a task
-of its own (`crates/cityloom_worker/src/transit.rs`, `transit::spawn_refresh`, started once the migrations have run; a deploy does not start a
+of its own (`crates/server/cityloom_worker/src/transit.rs`, `transit::spawn_refresh`, started once the migrations have run; a deploy does not start a
 pass). The fetching is `cityloom_transitmodel_builder`, and what is kept is described by `cityloom_transitmodel`, both in
 `crates/transit/`. For each of the feeds of `cityloom_transitmodel`'s `transit_feeds.json` it makes one call to Transitland's REST API for the latest version,
 and downloads the file from the agency's own address only when that version's `sha1` is not already kept. A feed that
@@ -434,7 +434,7 @@ A row of `transit_facts` keeps what the transit schedules say of the streets and
 date of its data. How the facts are computed, served and joined is on [Transit facts](./transit-facts.md). Keeping a unit's facts again replaces them. It is made from public data only and refers to no other
 table, so a feed's purge leaves it.
 
-The worker writes them (`crates/cityloom_worker/src/facts.rs`): after each weekly pass over the feeds, the tiles of
+The worker writes them (`crates/server/cityloom_worker/src/facts.rs`): after each weekly pass over the feeds, the tiles of
 Quebec's metro areas, read from the site, and every kept area; and each hour the areas that have no row yet. A unit whose
 `stamp` would not change is not computed again. A tile the schedules and OpenStreetMap's bus routes say nothing of has no
 row; an area always has one.

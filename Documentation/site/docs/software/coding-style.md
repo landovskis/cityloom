@@ -17,7 +17,7 @@ Each rule ends with what enforces it:
 How the code is organised (slices, layers, ports) is in [Architecture](architecture/index.md). How it is tested is in
 [Testing](testing/index.md). The French terms and the spacing are in
 [`Documentation/glossary-fr-ca.md`](https://github.com/alandovskis/cityloom/blob/main/Documentation/glossary-fr-ca.md). A path that starts
-with a slice's folder (`street/…`) is in that slice's crate, `crates/cityloom_<slice>/src/<slice>/`; `sync/…` is in `crates/util/storage/src/sync/`; utility modules are in `crates/util/`; `lib.rs`, the guards and `across/` are in `crates/editor/cityloom_editor/src/`.
+with a slice's folder (`street/…`) is in that slice's crate, `crates/…/cityloom_<slice>/src/<slice>/`; `sync/…` is in `crates/util/storage/src/sync/`; utility modules are in `crates/util/`; `lib.rs`, the guards and `across/` are in `crates/editor/cityloom_editor/src/`.
 
 ## What tools decide
 
@@ -72,7 +72,7 @@ with a slice's folder (`street/…`) is in that slice's crate, `crates/cityloom_
 ### Ownership and shared state
 
 - The editor shares almost every value with `Rc`; the server and `cityloom_streetmodel_builder` share theirs with `Arc`.
-  Examples: `street/vm/watch.rs` (`SheetWatch`), `crates/cityloom_api/src/app.rs` (`Account`). **Review**
+  Examples: `street/vm/watch.rs` (`SheetWatch`), `crates/server/cityloom_api/src/app.rs` (`Account`). **Review**
 - A value that is not `Send`, kept in a `StoredValue`, is put there with `new_local`. Example: `street/vm/watch.rs`
   (`SheetWatch::new`). **Tool** (the compiler)
 - A Leptos component usually keeps its view-model in a `Copy` handle over an `Rc`. Examples: `junction/vm/watch.rs`

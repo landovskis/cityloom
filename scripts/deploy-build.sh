@@ -31,8 +31,8 @@ done
 api="$stage/api"
 worker="$stage/worker"
 mkdir "$api" "$worker"
-api_target=//crates/cityloom_api:cityloom_api_release
-worker_target=//crates/cityloom_worker:cityloom_worker_release
+api_target=//crates/server/cityloom_api:cityloom_api_release
+worker_target=//crates/server/cityloom_worker:cityloom_worker_release
 bazel build --config=release-server "$api_target" "$worker_target"
 # Not from bazel-bin: that link follows the next build of any configuration, whose program of the same name may be one
 # for this machine, which check-no-fake.sh passes too. cquery names the file in this configuration's own folder. They

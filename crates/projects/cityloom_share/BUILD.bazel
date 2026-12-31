@@ -1,0 +1,78 @@
+load("//bazel:crate.bzl", "EDITOR_GUARD_INPUTS", "cityloom_library", "cityloom_library_variant", "cityloom_unit_test")
+
+# The third-party crates, by their names in the hubs of third_party/crates.MODULE.bazel.
+_CRATES = [
+    "design_system_cityloom",
+    "leptos",
+    "serde",
+    "serde_json",
+    "wasm-bindgen",
+    "web-sys",
+]
+
+cityloom_library(
+    crate_name = "cityloom_share",
+    crates = _CRATES,
+    deps = [
+        "//crates/projects/cityloom_archive:lib",
+        "//crates/city/cityloom_city:lib",
+        "//crates/projects/cityloom_project:lib",
+        "//crates/restrictions/cityloom_restriction:lib",
+        "//crates/util/cityloom_util_place_model:lib",
+        "//crates/util/cityloom_util_ports_model:lib",
+        "//crates/util/cityloom_util_text_model:lib",
+        "//crates/util/cityloom_util_view:lib",
+        "//crates/standards/cityloom_standards:lib",
+    ],
+)
+
+# `lib` with the `testing` feature, for the tests of the crates that use it.
+cityloom_library_variant(
+    name = "testing",
+    crate_features = ["testing"],
+    crate_name = "cityloom_share",
+    hub = "crates",
+    crates = _CRATES,
+    deps = [
+        "//crates/projects/cityloom_archive:testing",
+        "//crates/city/cityloom_city:testing",
+        "//crates/projects/cityloom_project:testing",
+        "//crates/restrictions/cityloom_restriction:testing",
+        "//crates/util/cityloom_util_place_model:testing",
+        "//crates/util/cityloom_util_ports_model:testing",
+        "//crates/util/cityloom_util_text_model:testing",
+        "//crates/util/cityloom_util_view:testing",
+        "//crates/standards/cityloom_standards:testing",
+    ],
+)
+
+# What the editor's guards walk.
+filegroup(
+    name = "sources",
+    srcs = glob(["src/**"]),
+    visibility = ["//crates/editor/cityloom_editor:__pkg__"],
+)
+
+cityloom_unit_test(
+    name = "unit",
+    compile_data = [
+        "//:web_pages",
+    ],
+    # `cityloom_util_text_model::word_testing` reads the words of every editor crate, found through CARGO_MANIFEST_DIR.
+    data = glob(["src/**"]) + EDITOR_GUARD_INPUTS + [
+        "//:web_pages",
+    ],
+    deps = ["//crates/util/storage:testing"],
+    lib = ":lib",
+    replaced = {
+        "//crates/projects/cityloom_archive:lib": "//crates/projects/cityloom_archive:testing",
+        "//crates/city/cityloom_city:lib": "//crates/city/cityloom_city:testing",
+        "//crates/projects/cityloom_project:lib": "//crates/projects/cityloom_project:testing",
+        "//crates/restrictions/cityloom_restriction:lib": "//crates/restrictions/cityloom_restriction:testing",
+        "//crates/util/cityloom_util_place_model:lib": "//crates/util/cityloom_util_place_model:testing",
+        "//crates/util/cityloom_util_ports_model:lib": "//crates/util/cityloom_util_ports_model:testing",
+        "//crates/util/cityloom_util_text_model:lib": "//crates/util/cityloom_util_text_model:testing",
+        "//crates/util/cityloom_util_view:lib": "//crates/util/cityloom_util_view:testing",
+        "//crates/standards/cityloom_standards:lib": "//crates/standards/cityloom_standards:testing",
+    },
+)

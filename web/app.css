@@ -888,7 +888,7 @@ fieldset.choice-switch {
 .dot-conflict {
   background: var(--map-conflict);
 }
-/* The marks the map draws besides the colour (cityloom_map/src/map/vm/style.rs): a light dot in a changed junction, a dark one in
+/* The marks the map draws besides the colour (map/cityloom_map/src/map/vm/style.rs): a light dot in a changed junction, a dark one in
    one that needs attention. */
 .dot-changed,
 .dot-bad {
@@ -2219,7 +2219,7 @@ body.map-page {
   box-shadow: inset 0 0 0 1px var(--warn-line);
 }
 
-/* The map's Transit layer (cityloom_map/src/map/view/details.rs): its controls, legend and list, and a street's
+/* The map's Transit layer (map/cityloom_map/src/map/view/details.rs): its controls, legend and list, and a street's
    routes. */
 .map-transit-controls {
   display: flex;

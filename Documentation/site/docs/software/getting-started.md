@@ -37,7 +37,7 @@ just serve   # http://127.0.0.1:8137/
 WebAssembly modules with their `wasm-bindgen` JavaScript, the map's libraries, and the compressed copies the server
 sends. It copies `pkg` and `vendor` of it into `web/` (not kept in git). The browser tests run over the same target.
 
-`just serve` runs the Rust server as it is deployed (`//crates/cityloom_api:cityloom_api_release`), and not the background jobs: `bazel run //crates/cityloom_worker:cityloom_worker`, given the same `DATABASE_URL`, runs those. It serves `web/` and answers range requests. Set `E2E_PORT` to use another port. Without `DATABASE_URL` the account routes answer 503 and
+`just serve` runs the Rust server as it is deployed (`//crates/server/cityloom_api:cityloom_api_release`), and not the background jobs: `bazel run //crates/server/cityloom_worker:cityloom_worker`, given the same `DATABASE_URL`, runs those. It serves `web/` and answers range requests. Set `E2E_PORT` to use another port. Without `DATABASE_URL` the account routes answer 503 and
 the pages are signed out.
 
 ## Map data
@@ -260,7 +260,7 @@ Run these after registering a provider (see `.env.example` for its variables), w
    (a different made-up leftmost address each time): the last codes must be 429 (burst 20), because the proxy appends
    your real address and that is the key. A request from another network (a phone on mobile data) at the same moment
    must still be answered 303. If the 429 never comes, or the other network is limited too, Railway's proxy does not
-   append the address the way the server assumes; stop and look at `client_address` in `cityloom_api/src/app.rs`.
+   append the address the way the server assumes; stop and look at `client_address` in `server/cityloom_api/src/app.rs`.
 8. Choose “Store my work on the server” on the Account page, edit a street, and open the site on a second device signed
    in to the same account: the street shows the edit after the tab is shown again.
 

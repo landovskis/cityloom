@@ -49,7 +49,7 @@ cityloom_unit_test(
     name = "unit",
     compile_data = [
         "//:web_pages",
-        "//crates/cityloom_api:places_list",
+        "//crates/server/cityloom_api:places_list",
     ],
     # `cityloom_util_text_model::word_testing` reads the words of every editor crate, found through CARGO_MANIFEST_DIR.
     data = glob(["src/**"]) + EDITOR_GUARD_INPUTS + [

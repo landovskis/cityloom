@@ -13,7 +13,7 @@ cityloom_library(
     crates = _CRATES,
     deps = [
         "//crates/editor/plugins/map:lib",
-        "//crates/cityloom_map:lib",
+        "//crates/map/cityloom_map:lib",
         "//crates/cityloom_plugin:lib",
         "//crates/reporting/cityloom_report:lib",
         "//crates/util/cityloom_util_design_model:lib",
@@ -33,7 +33,7 @@ cityloom_library_variant(
     crates = _CRATES,
     deps = [
         "//crates/editor/plugins/map:testing",
-        "//crates/cityloom_map:testing",
+        "//crates/map/cityloom_map:testing",
         "//crates/cityloom_plugin:lib",
         "//crates/reporting/cityloom_report:lib",
         "//crates/util/cityloom_util_design_model:testing",
@@ -65,7 +65,7 @@ cityloom_unit_test(
     dev_crates = _DEV_CRATES,
     replaced = {
         "//crates/editor/plugins/map:lib": "//crates/editor/plugins/map:testing",
-        "//crates/cityloom_map:lib": "//crates/cityloom_map:testing",
+        "//crates/map/cityloom_map:lib": "//crates/map/cityloom_map:testing",
         "//crates/util/cityloom_util_design_model:lib": "//crates/util/cityloom_util_design_model:testing",
         "//crates/util/cityloom_util_ports_model:lib": "//crates/util/cityloom_util_ports_model:testing",
         "//crates/util/cityloom_util_text_model:lib": "//crates/util/cityloom_util_text_model:testing",
@@ -76,8 +76,8 @@ cityloom_unit_test(
     deps = [
         "//crates/reporting/formats/pdf:lib",
         "//crates/city/cityloom_city:testing",
-        "//crates/cityloom_junction:testing",
-        "//crates/cityloom_restriction:testing",
+        "//crates/streets/cityloom_junction:testing",
+        "//crates/restrictions/cityloom_restriction:testing",
         "//crates/standards/cityloom_standards:testing",
         "//crates/streets/cityloom_street:testing",
     ],

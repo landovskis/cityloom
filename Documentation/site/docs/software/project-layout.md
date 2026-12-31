@@ -56,9 +56,9 @@ The files at the top level:
 
 ## The crates
 
-The crates are in `crates/`. Some are grouped in folders of their own: the city's in `crates/city/`, the cycling plugin and its data crates in `crates/cycling/`, the editor's in `crates/editor/`,
-the presentation and its screen in `crates/presentation/`, the projects' and the timeline's in `crates/projects/`, the report's in `crates/reporting/` (the PDF writer,
-`cityloom_report_pdf`, in `crates/reporting/formats/pdf/`), the design standards' in `crates/standards/`, the streets' in
+The crates are in `crates/`. Some are grouped in folders of their own: the city's in `crates/city/`, the cycling plugin and its data crates in `crates/cycling/`, the editor, shell and shared controls in `crates/editor/`, the map crates in `crates/map/`,
+the presentation and its screen in `crates/presentation/`, the projects, timeline, archive and sharing crates in `crates/projects/`, the report's in `crates/reporting/` (the PDF writer,
+`cityloom_report_pdf`, in `crates/reporting/formats/pdf/`), the restriction crates in `crates/restrictions/`, the API and worker in `crates/server/`, the design standards' in `crates/standards/`, the street and junction crates and their presentation extensions in
 `crates/streets/`, the sync's in `crates/util/storage/` and the transit plugin and its data crates in `crates/transit/`. Those that run in the browser are built to WebAssembly.
 
 | Crate                           | Runs in                   | What it is                                                                                                                                                                                                                                                                 |
@@ -97,7 +97,7 @@ the presentation and its screen in `crates/presentation/`, the projects' and the
 ## The editor's crates and folders
 
 The editor has one crate per feature (a slice), `cityloom_<slice>`, whose code is in the folder of the slice,
-`crates/cityloom_<slice>/src/<slice>/` (in its group's folder, if it has one); `sync/` is in `crates/util/storage/src/sync/`, utility modules are in `crates/util/`, and `across/` in `cityloom_editor`.
+`crates/…/cityloom_<slice>/src/<slice>/` (in its group's folder, if it has one); `sync/` is in `crates/util/storage/src/sync/`, utility modules are in `crates/util/`, and `across/` in `cityloom_editor`.
 [Architecture](architecture/index.md#crates) says which may depend on which.
 
 | Folder          | What it holds                                                                                                                   |
