@@ -33,7 +33,7 @@ def _visibility_impl(ctx):
         asserts.true(env, street in models and model in models and junction in models)
         asserts.false(env, model in views)
         asserts.false(env, street in crate_visibility("cityloom_junction_model", target))
-        asserts.false(env, "//crates/cityloom_transit:__pkg__" in views)
+        asserts.false(env, editor_package("cityloom_transit") + ":__pkg__" in views)
         asserts.equals(env, target == "testing", importer in crate_visibility("cityloom_city", target))
     for target in ["store", "server"]:
         asserts.equals(env, ["//crates/cityloom_api:__pkg__", "//crates/cityloom_worker:__pkg__"], crate_visibility("cityloom_storage", target))

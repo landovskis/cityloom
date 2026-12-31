@@ -127,7 +127,7 @@ Les pages de la carte, de rue et de jonction font leur demande une fois leurs ro
 une zone sans date, elles demandent toutes les tuiles situées à 500 m ou moins de la zone, soit la marge des tuiles : une
 route appartient à la tuile qui contient son milieu, qui, pour une route entrant dans la zone, peut se trouver au-delà de
 la limite d’une tuile. La
-tranche du transport en commun (`cityloom_transit/src/transit/`) découpe la réponse à la zone du lieu élargie de 100 m,
+tranche du transport en commun (`transit/cityloom_transit/src/transit/`) découpe la réponse à la zone du lieu élargie de 100 m,
 la conserve dans le navigateur sous `cityloom-transit:<area key>` et, à la visite suivante, affiche d’abord ce qui est
 conservé. Elle
 conserve avec eux la `FACTS_VERSION` de sa version, et ne déclare détenir leur empreinte (`have`) que si c’est la

@@ -505,8 +505,8 @@
       "en": "An area's streets and junctions are given the bus routes, frequencies, travel times and stops that use them",
       "fr-CA": "Les rues et les jonctions d’une zone reçoivent les lignes d’autobus, les fréquences, les temps de parcours et les arrêts qui les concernent",
       "pages": ["map.html", "street.html", "intersection.html"],
-      "owner": "crates/cityloom_transit/src/transit",
-      "code": ["crates/cityloom_transit/src/transit/*.rs", "crates/cityloom_transit/src/transit/model/*.rs"],
+      "owner": "crates/transit/cityloom_transit/src/transit",
+      "code": ["crates/transit/cityloom_transit/src/transit/*.rs", "crates/transit/cityloom_transit/src/transit/model/*.rs"],
       "specs": ["map", "street", "junction"]
     },
     {
@@ -828,9 +828,9 @@
       "en": "The transit page shows the city map with the buses goal and the transit check",
       "fr-CA": "La page du transport collectif présente la carte de la ville avec l’objectif des autobus et la vérification du transport collectif",
       "pages": ["transit.html"],
-      "owner": "crates/cityloom_transit/src/transit",
+      "owner": "crates/transit/cityloom_transit/src/transit",
       "code": [
-        "crates/cityloom_transit/src/transit/mod.rs",
+        "crates/transit/cityloom_transit/src/transit/mod.rs",
         "crates/editor/cityloom_editor/src/across/category_pages.rs",
         "web/transit.html"
       ],

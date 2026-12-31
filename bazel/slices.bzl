@@ -84,6 +84,7 @@ GROUPED_CRATES = {
     "cityloom_street": "streets",
     "cityloom_street_model": "streets",
     "cityloom_cycling": "cycling",
+    "cityloom_transit": "transit",
     "cityloom_city": "city",
     "cityloom_city_model": "city",
     "cityloom_timeline": "projects",

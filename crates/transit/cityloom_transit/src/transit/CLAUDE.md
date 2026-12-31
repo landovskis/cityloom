@@ -1,4 +1,4 @@
-# Transit slice (`cityloom_transit/src/transit/`)
+# Transit slice (`transit/cityloom_transit/src/transit/`)
 
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 

@@ -110,7 +110,7 @@ facts unpacked for one answer. It builds two answers at a time; a request that w
 The map, street and junction pages ask once their roads are ready (`editor/cityloom_editor/src/lib.rs`, `transit_facts`).
 For an area with no date they ask for every tile within 500 m of the area's box, the tiles' own margin: a road belongs to the tile holding its
 midpoint, which for a road entering the area may be past a tile seam. The transit slice
-(`cityloom_transit/src/transit/`) cuts the answer to the area plus 100 m, keeps it in the browser under
+(`transit/cityloom_transit/src/transit/`) cuts the answer to the area plus 100 m, keeps it in the browser under
 `cityloom-transit:<area key>` and shows the kept facts first on the next visit. It keeps the `FACTS_VERSION` of its
 build with them, and offers their stamp as held only when that is its own: a tab still on an older build drops the
 fields it does not know.

@@ -77,7 +77,7 @@ pub fn line(street: &MapStreet, period: usize) -> Option<Line>;
 ### Task 3: The port and its adapter
 
 **Files:**
-- Modify: `crates/cityloom_map/src/map/vm/mod.rs` (`TransitNotice` → `MapTransit`), `map/mod.rs` (`transit_taker`), `crates/cityloom_transit/src/transit/vm.rs`, `crates/cityloom_editor/src/lib.rs` (`TransitOnMap`, `transit_notice`)
+- Modify: `crates/cityloom_map/src/map/vm/mod.rs` (`TransitNotice` → `MapTransit`), `map/mod.rs` (`transit_taker`), `crates/transit/cityloom_transit/src/transit/vm.rs`, `crates/cityloom_editor/src/lib.rs` (`TransitOnMap`, `transit_notice`)
 
 **Interfaces — Consumes:** `place_ids`, `MapStreet`. **Produces:**
 ```rust

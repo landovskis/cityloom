@@ -62,8 +62,8 @@ Les fichiers du premier niveau :
 Les caisses sont dans `crates/`. Certaines sont regroupées dans des dossiers : celles de la ville dans `crates/city/`, celles du module d’extension du vélo et des données cyclables dans
 `crates/cycling/`, celles de l’éditeur dans `crates/editor/`, celles des projets et du calendrier dans `crates/projects/`, celles du rapport dans `crates/reporting/`
 (le générateur de PDF, `cityloom_report_pdf`, dans `crates/reporting/formats/pdf/`), celles des normes de conception dans
-`crates/standards/`, celles des rues dans `crates/streets/`, celles de la synchronisation dans `crates/util/storage/` et celles des
-données de transport en commun dans `crates/transit/`. Celles qui s’exécutent dans le navigateur sont
+`crates/standards/`, celles des rues dans `crates/streets/`, celles de la synchronisation dans `crates/util/storage/` et celles du
+module d’extension du transport en commun et de ses données dans `crates/transit/`. Celles qui s’exécutent dans le navigateur sont
 construites en WebAssembly.
 
 | Caisse                          | S’exécute dans                             | Contenu                                                                                                                                                                                                                                                                                                   |
