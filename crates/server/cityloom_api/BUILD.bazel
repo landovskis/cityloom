@@ -85,7 +85,7 @@ filegroup(
     srcs = ["tests/data/places/places.json"],
     visibility = [
         "//crates/editor/cityloom_editor:__pkg__",
-        "//crates/cityloom_place:__pkg__",
+        "//crates/projects/cityloom_place:__pkg__",
     ],
 )
 
