@@ -20,6 +20,7 @@ _MODEL_SRC = [
     "src/sync/hub.rs",
     "src/sync/local.rs",
     "src/sync/model.rs",
+    "src/sync/repository.rs",
     "src/sync/source.rs",
 ]
 

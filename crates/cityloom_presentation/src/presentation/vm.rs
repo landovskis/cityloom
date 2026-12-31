@@ -16,7 +16,7 @@ use crate::presentation::photos::photo_id;
 use crate::presentation::store::{PresentationStore, RECORD};
 use crate::presentation::text::{gone_name, language_code, unread_name};
 use crate::sync::hub;
-use crate::sync::model::{Change, Id, Kind, Loaded, Origin, SyncDoc, load, mark, removal_waits};
+use crate::sync::model::{Change, Id, Kind, Loaded, Origin, SyncDoc, load, removal_waits};
 use cityloom_util_ports_model::ports::{Photo, PhotoError, Ports};
 use cityloom_util_ports_model::project_id::photo_key;
 use cityloom_util_ports_model::project_id::{FIRST, wire_key};
@@ -522,13 +522,12 @@ impl PanelVm {
         doc.removal_waits(&id) || doc.entry(&id).is_some_and(|e| e.rev > 0 && !e.deleted)
     }
 
-    /// Takes the photos `ids`, which the person removed, out of the panel, and marks them deleted for the sync. Where
+    /// Takes the photos `ids`, which the person removed, out of the panel. The presentation write queued the removals. Where
     /// the removal has a server to reach, the bytes stay until it has (`sync::model::removal_waits`, and the sync removes
     /// them); else they go now. One the store could not remove is swept later.
     fn drop_photos(&self, ids: &[String]) {
         for id in ids {
             self.photos.borrow_mut().remove(id);
-            mark(&*self.ports.storage, Kind::Photo, id, true);
             if !removal_waits(&*self.ports.storage, Kind::Photo, id) {
                 self.ports.photos.remove(&self.photo_key(id), Box::new(|_| {}));
             }
@@ -655,7 +654,6 @@ impl PanelVm {
         self.photos.borrow_mut().insert(id.clone(), Some(photo));
         match self.try_step(step, |p, i| p.add_photo(i, &id)) {
             Ok(i) => {
-                mark(&*self.ports.storage, Kind::Photo, &id, false);
                 self.say_of_step("presentation-photo-added", i);
             }
             Err(refused) => {
@@ -786,7 +784,7 @@ impl PanelVm {
     /// `change_step` for a caller that says the refusal itself: `None` for a step no longer there, which is not said.
     fn try_step(&self, id: &str, edit: impl FnOnce(&mut Presentation, usize) -> Result<(), Refused>) -> Result<usize, Option<Refused>> {
         let (mut at, mut gone) = (None, false);
-        let changed = self.store.change_in(self.i18n.locale_now(), |p| {
+        let changed = self.store.change_step(self.i18n.locale_now(), |p| {
             let Some(i) = row_ids(&p.steps).iter().position(|row| row == id) else {
                 gone = true;
                 return Err(Refused::Unknown);

@@ -12,7 +12,8 @@ use std::rc::Rc;
 use crate::standards::model::{Active, Refusal, Standards, clean_name};
 pub use crate::standards::shipped::for_province;
 use crate::standards::shipped::shipped;
-use crate::sync::model::{Kind, STANDARDS_RECORD, mark};
+use crate::sync::model::{Id, Kind, STANDARDS_RECORD};
+use crate::sync::repository::{self, Edit};
 use cityloom_util_ports_model::ports::Storage;
 use cityloom_util_ports_model::scoped::ScopedStorage;
 use cityloom_util_text_model::said::Arg;
@@ -226,9 +227,14 @@ pub fn refresh(root: &Rc<dyn Storage>, owned: &dyn Fn(&str) -> bool, source: &st
 /// Keeps `kept` as the project's profile and marks the record for the sync, when it changed. Refused where the
 /// document is a newer build's (`Newer`) or the browser refuses the write (`Storage`).
 pub fn keep(storage: &dyn Storage, kept: &Kept) -> Result<(), Refusal> {
+    repository::save(storage, || write_profile(storage, kept).map(|edit| (edit, ())))
+}
+
+/// Write the profile as part of a larger import. The caller queues the returned edit with the other records.
+pub fn write_profile(storage: &dyn Storage, kept: &Kept) -> Result<Edit, Refusal> {
     let damaged = match load(storage) {
         Loaded::Future => return Err(Refusal::Newer),
-        Loaded::Current(now) if &now == kept => return Ok(()),
+        Loaded::Current(now) if &now == kept => return Ok(Edit::Unchanged),
         Loaded::Damaged(raw) => Some(raw),
         Loaded::Empty | Loaded::Current(_) => None,
     };
@@ -241,8 +247,7 @@ pub fn keep(storage: &dyn Storage, kept: &Kept) -> Result<(), Refusal> {
     if !storage.remember(KEY, &document(kept).to_string()) {
         return Err(Refusal::Storage);
     }
-    mark(storage, Kind::Standards, STANDARDS_RECORD, false);
-    Ok(())
+    Ok(Edit::Put(Id::new(Kind::Standards, STANDARDS_RECORD)))
 }
 
 impl Kept {

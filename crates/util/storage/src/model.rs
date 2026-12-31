@@ -5,5 +5,6 @@ pub mod sync {
     pub mod hub;
     pub mod local;
     pub mod model;
+    pub mod repository;
     pub mod source;
 }

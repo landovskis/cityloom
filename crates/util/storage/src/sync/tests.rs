@@ -76,6 +76,38 @@ fn the_numbers_and_units_of_the_french_messages_do_not_break_across_lines() {
 }
 
 #[test]
+fn a_mixed_edit_queues_the_valid_changes_together_and_reports_only_the_refused_key() {
+    use crate::sync::repository::{self, Edit};
+    use cityloom_util_ports_model::ports::Storage;
+    let storage = MemoryStorage::default();
+    let scoped = cityloom_util_ports_model::scoped::ScopedStorage::new(Rc::new(storage), "p1");
+    let events = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let heard = events.clone();
+    crate::sync::hub::on_marked(scoped.identity(), move |ids, mark| {
+        heard.borrow_mut().push((ids.to_vec(), matches!(mark, crate::sync::hub::Mark::Queued)));
+    });
+    repository::queue(&scoped, [Edit::Unchanged]);
+    assert!(events.borrow().is_empty());
+    repository::queue(
+        &scoped,
+        [Edit::Put(Id::new(Kind::Street, "new")), Edit::Remove(Id::new(Kind::Street, "old")), Edit::Put(Id::new(Kind::Rule, "bad key"))],
+    );
+    let new = Id::new(Kind::Street, "p1:new");
+    let old = Id::new(Kind::Street, "p1:old");
+    let doc = model::open(&scoped).unwrap();
+    assert_eq!(doc.records.len(), 2);
+    assert!(!doc.entry(&new).unwrap().deleted);
+    assert!(doc.entry(&old).unwrap().deleted);
+    assert_eq!(
+        *events.borrow(),
+        [
+            (vec![model::MarkId::Wire(new), model::MarkId::Wire(old)], true),
+            (vec![model::MarkId::Invalid { project: Some("p1".into()), id: Id::new(Kind::Rule, "bad key") }], false),
+        ]
+    );
+}
+
+#[test]
 fn a_mark_through_a_project_scoped_storage_carries_the_project_in_its_key() {
     let inner = Rc::new(MemoryStorage::default());
     let scoped = cityloom_util_ports_model::scoped::ScopedStorage::new(inner.clone(), "p1");
@@ -99,6 +131,7 @@ fn a_mark_whose_wire_key_would_name_another_project_is_not_kept() {
     assert!(model::open(&first).unwrap().records.is_empty());
     let other = cityloom_util_ports_model::scoped::ScopedStorage::new(inner.clone(), "p1");
     assert!(model::mark(&other, Kind::Street, "p-abc:w1", false), "p1:p-abc:w1 comes back as p1's");
+    assert!(!model::mark(&other, Kind::Rule, "", false), "a project prefix cannot make an empty local key valid");
 }
 
 #[test]

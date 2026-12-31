@@ -9,9 +9,9 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::sync::model::{self, Change, Decision, Entry, Id, Kind, Origin, Report, SyncDoc};
+use crate::sync::model::{self, Change, Decision, Entry, Id, Kind, MarkId, Origin, Report, SyncDoc};
 use crate::sync::source::Sources;
-use crate::sync::{hub, local, text};
+use crate::sync::{hub, local, repository, text};
 use cityloom_util_ports_model::ports::{Me, Ports, WorkAsk, WorkError, WorkPushed, WorkPut, WorkRecord, WorkStatus};
 use cityloom_util_ports_model::project_id::wire_key;
 use cityloom_util_text_model::i18n::{Args, I18n};
@@ -62,6 +62,8 @@ pub struct SyncVm {
     told_paused: Cell<bool>,
     told_large: Cell<bool>,
     told_photo: Cell<bool>,
+    /// A later save of the same record can queue it. A successful push of other records cannot confirm it.
+    unqueued: RefCell<BTreeSet<MarkId>>,
     photos: local::Photos,
     /// Set once the photo store failed to take a pulled photo on this page: the account and the server copy it happened
     /// with, and where this page's later runs pull from. The saved revision stays below the photo, so the next page asks
@@ -116,6 +118,7 @@ impl SyncVm {
             told_paused: Cell::new(false),
             told_large: Cell::new(false),
             told_photo: Cell::new(false),
+            unqueued: RefCell::default(),
             retry_at_next_page: RefCell::default(),
             asked: RefCell::default(),
             capped: Cell::new(false),
@@ -124,9 +127,19 @@ impl SyncVm {
             queued: RefCell::new(Vec::new()),
         });
         let weak = Rc::downgrade(&vm);
-        hub::on_marked(key, move || {
+        hub::on_marked(key, move |ids, outcome| {
             if let Some(vm) = weak.upgrade() {
-                vm.touch();
+                match outcome {
+                    hub::Mark::Queued => {
+                        let mut unqueued = vm.unqueued.borrow_mut();
+                        for id in ids {
+                            unqueued.remove(id);
+                        }
+                        drop(unqueued);
+                        vm.touch();
+                    }
+                    hub::Mark::Refused | hub::Mark::RefusedInEditor => vm.mark_failed(ids, outcome),
+                }
             }
         });
         let installed: Rc<dyn hub::Syncs> = vm.clone();
@@ -142,6 +155,26 @@ impl SyncVm {
     /// The state, drawn again when it changes.
     pub fn status(&self) -> Status {
         self.status.get()
+    }
+
+    fn mark_failed(self: &Rc<Self>, ids: &[MarkId], outcome: hub::Mark) {
+        self.unqueued.borrow_mut().extend(ids.iter().cloned());
+        if self.user.borrow().is_some() {
+            self.status.set(Status::NotSynced);
+        }
+        if matches!(outcome, hub::Mark::RefusedInEditor) {
+            return;
+        }
+        // Let the editor finish its save announcement first. The browser's live region keeps the last message.
+        let weak = Rc::downgrade(self);
+        self.ports.scheduler.after(
+            0,
+            Box::new(move || {
+                if let Some(vm) = weak.upgrade() {
+                    vm.say("sync-not-queued");
+                }
+            }),
+        );
     }
 
     /// What the menu says of it, in the page's language; None when nothing is synced.
@@ -228,11 +261,8 @@ impl SyncVm {
             return;
         }
         self.cancel_timer();
-        let storage = self.ports.storage.clone();
-        let Some(mut doc) = model::open(&*storage) else { return };
-        hold_legacy(&mut doc, &self.sources, &storage);
-        let usable = |kind: Kind| local::usable(&self.sources, &storage, kind);
-        let batch = model::next_batch(&doc, &|id| local::read(&self.sources, &storage, id), &usable, true);
+        let Some(doc) = model::open(&*self.ports.storage) else { return };
+        let batch = repository::next_batch(&self.sources, &self.ports.storage, doc, None);
         if !batch.is_empty() {
             self.ports.work.push(batch, true, Box::new(|_| {}));
         }
@@ -296,8 +326,8 @@ impl SyncVm {
         // would otherwise restamp the store under the new account's cookie.
         let switching = doc.user.as_deref() != Some(user.as_str());
         if !switching {
-            self.prepare(&mut doc, &user);
-            model::save(&*storage, &doc);
+            let claimed = self.prepare(&mut doc, &user);
+            self.save_prepared(&doc, &claimed);
         }
         // A document an older build wrote may have stepped over records of a kind that build did not know: everything
         // is pulled once, as after a purged tombstone (pending work stays: a full pull drops only synced ghosts).
@@ -338,14 +368,33 @@ impl SyncVm {
 
     /// Readies the document for `user`: another account starts over, the `r<n>` rules get their ids, and the records of
     /// the stores that were never marked are claimed.
-    fn prepare(&self, doc: &mut SyncDoc, user: &str) {
+    fn prepare(&self, doc: &mut SyncDoc, user: &str) -> Vec<MarkId> {
         let storage = &self.ports.storage;
         if doc.user.as_deref() != Some(user) {
             doc.switch_user(user);
         }
         self.rename_rules(doc);
         let all_usable = Kind::ALL.iter().all(|kind| local::usable(&self.sources, storage, *kind));
-        model::claim_unmarked(doc, &local::ids(&self.sources, storage), &cityloom_util_text_model::time::stamp(storage.now_ms()), all_usable);
+        let local = local::ids(&self.sources, storage);
+        let unqueued = self.unqueued.borrow();
+        let recovered = if unqueued.is_empty() {
+            Vec::new()
+        } else {
+            local.iter().filter(|id| doc.entry(id).is_none()).map(|id| MarkId::Wire(id.clone())).filter(|mark| unqueued.contains(mark)).collect()
+        };
+        model::claim_unmarked(doc, &local, &cityloom_util_text_model::time::stamp(storage.now_ms()), all_usable);
+        recovered
+    }
+
+    /// Only the new marks from this scan can clear a failed mark. An older push can still be in flight
+    /// when another edit of that record fails to queue.
+    fn save_prepared(&self, doc: &SyncDoc, recovered: &[MarkId]) {
+        if model::save(&*self.ports.storage, doc) {
+            let mut unqueued = self.unqueued.borrow_mut();
+            for mark in recovered {
+                unqueued.remove(mark);
+            }
+        }
     }
 
     /// Gives the `r<n>` rules random ids (once: later there are none). A rule that had been sent under its old id is
@@ -353,8 +402,12 @@ impl SyncVm {
     fn rename_rules(&self, doc: &mut SyncDoc) {
         // The root storage: every project's rules are renamed, each in its own document.
         let storage = self.ports.storage.clone();
-        for (project, old, _) in self.sources.projects.rename_rules(&storage) {
+        for (project, old, new) in self.sources.projects.rename_rules(&storage) {
             let id = Id::new(Kind::Rule, &wire_key(&project, &old));
+            let mut unqueued = self.unqueued.borrow_mut();
+            if unqueued.remove(&MarkId::Wire(id.clone())) {
+                unqueued.insert(MarkId::Wire(Id::new(Kind::Rule, &wire_key(&project, &new))));
+            }
             let seen = doc.entry(&id).map_or(0, |e| e.rev);
             if seen > 0 {
                 doc.records.insert(
@@ -467,25 +520,12 @@ impl SyncVm {
         // (a message in the live region would be replaced by the run's next one).
         // Work still to send comes first: it is what the person can act on.
         let waiting = model::open(&**storage).is_some_and(|doc| doc.has_pending(&|_| true));
-        if !ok || waiting {
+        if !ok || waiting || !self.unqueued.borrow().is_empty() {
             Status::NotSynced
         } else if newer {
             Status::Newer
         } else {
             Status::Synced
-        }
-    }
-}
-
-/// Leaves out of a copy of the document about to be sent every pending record the document from before projects still
-/// holds and `first` does not (`local::legacy_hold`, read once, and only while a move is unfinished): read from
-/// `first` it has no body and would go up as a removal. Its entry stays pending in the stored document, so it goes once
-/// the move has taken it.
-fn hold_legacy(sendable: &mut SyncDoc, sources: &Sources, storage: &Rc<dyn cityloom_util_ports_model::ports::Storage>) {
-    let Some(hold) = local::legacy_hold(sources, storage) else { return };
-    for (name, entry) in sendable.records.iter_mut().filter(|(_, e)| e.pending) {
-        if Id::from_name(name).is_some_and(|id| hold.holds(&id)) {
-            entry.pending = false;
         }
     }
 }
@@ -671,25 +711,17 @@ impl Run {
         if !remote.deleted && remote.body.as_ref().is_some_and(|body| local::stale(&self.vm.sources, id.kind, body)) {
             return self.apply_stale(doc, id, remote);
         }
-        let here = local::read(&self.vm.sources, storage, &id);
-        match model::decide(doc.entry(&id), remote, here.as_ref()) {
+        let Some(decision) = repository::merge(&self.vm.sources, storage, doc, &id, remote) else {
+            return Applied::Failed;
+        };
+        match decision {
             Decision::Skip => {
                 self.skip(remote.rev);
                 Applied::Left
             }
-            Decision::KeepLocal => {
-                model::kept_local(doc, &id, remote.rev);
-                Applied::Done
-            }
+            Decision::KeepLocal => Applied::Done,
             Decision::Apply { changed, replaced } => {
                 if changed {
-                    let kept = match &remote.body {
-                        Some(body) if !remote.deleted => local::write(&self.vm.sources, storage, &id, body),
-                        _ => local::remove(&self.vm.sources, storage, &id),
-                    };
-                    if !kept {
-                        return Applied::Failed;
-                    }
                     if id.kind == Kind::Project && remote.deleted {
                         self.vm.photos.forget_project(&id.key);
                     }
@@ -698,7 +730,6 @@ impl Run {
                     }
                     self.changes.borrow_mut().push(Change { id: id.clone(), origin: if replaced { Origin::Replaced } else { Origin::Remote } });
                 }
-                model::adopted(doc, &id, remote);
                 Applied::Done
             }
         }
@@ -918,9 +949,7 @@ impl Run {
             self.paused.set(true);
             return self.finish(false);
         };
-        if self.switching.replace(false) {
-            self.vm.prepare(&mut doc, &self.user);
-        }
+        let recovered = if self.switching.replace(false) { self.vm.prepare(&mut doc, &self.user) } else { Vec::new() };
         let mut pulled = self.pulled.take();
         // Photos last: what is asked of a photo's removal is what the presentation says once the whole pull is applied,
         // and one edited after the removal has a later revision than its tombstone.
@@ -943,7 +972,7 @@ impl Run {
             self.take_answers(&mut doc);
             self.advance(&mut doc);
             self.holding.set(false);
-            model::save(&*storage, &doc);
+            self.vm.save_prepared(&doc, &recovered);
             hub::publish(&self.changes.borrow());
             return self.finish(false);
         }
@@ -959,7 +988,7 @@ impl Run {
         self.take_answers(&mut doc);
         self.advance(&mut doc);
         self.holding.set(false);
-        model::save(&*storage, &doc);
+        self.vm.save_prepared(&doc, &recovered);
         hub::publish(&self.changes.borrow());
         self.push();
     }
@@ -996,7 +1025,6 @@ impl Run {
             self.paused.set(true);
             return self.finish(false);
         };
-        let usable = |kind: Kind| local::usable(&self.vm.sources, &storage, kind);
         // The places the server superseded with a record that could not be applied are left out of this run.
         let mut sendable = doc;
         for name in self.held.borrow().iter() {
@@ -1004,9 +1032,7 @@ impl Run {
                 e.pending = false;
             }
         }
-        hold_legacy(&mut sendable, &self.vm.sources, &storage);
-        let body_of = |id: &Id| if id.kind == Kind::Photo { self.vm.photos.read(&id.key) } else { local::read(&self.vm.sources, &storage, id) };
-        let mut batch = model::next_batch(&sendable, &body_of, &usable, false);
+        let mut batch = repository::next_batch(&self.vm.sources, &storage, sendable, Some(&self.vm.photos));
         if self.single.get() {
             batch.truncate(1);
         }

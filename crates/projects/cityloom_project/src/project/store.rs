@@ -13,7 +13,8 @@ use crate::project::model::{Project, Refused, TravellingDocument, clean_name};
 use crate::project::{copies, getting};
 use crate::restriction::store::RestrictionStore;
 use crate::standards::per_project;
-use crate::sync::model::{AREA_RECORD, Id, Kind, Loaded, STANDARDS_RECORD, load, mark, mark_all};
+use crate::sync::model::{AREA_RECORD, Id, Kind, Loaded, STANDARDS_RECORD, load};
+use crate::sync::repository::{self, Edit};
 use crate::timeline::store::MilestoneStore;
 use cityloom_util_place_model::area::{Area, default_area, default_metro};
 use cityloom_util_ports_model::keys::TRANSIT_KEY;
@@ -259,51 +260,48 @@ impl ProjectStore {
         if Area::from_query(area).is_none() {
             return Err(Refused::Unusable);
         }
-        let created = self.write(|projects| {
-            let project = Project { id: self.fresh_id(projects), name, area: area.to_string(), created_at: stamp(self.storage.now_ms()), placeholder: false };
-            projects.push(project.clone());
-            Ok(project)
-        })?;
-        mark(&*self.storage, Kind::Project, &created.id, false);
-        Ok(created)
+        repository::save(&*self.storage, || {
+            self.write(|projects| {
+                let project =
+                    Project { id: self.fresh_id(projects), name, area: area.to_string(), created_at: stamp(self.storage.now_ms()), placeholder: false };
+                projects.push(project.clone());
+                Ok((Edit::Put(Id::new(Kind::Project, &project.id)), project))
+            })
+        })
     }
 
     /// Has project `id` read its streets from the data of the date `data` from now on, and marks it for the sync: the
     /// person's choice once the date it was made from is gone. `Unusable` where `data` is no date, or the project's
     /// place has none to change: its area stays.
     pub fn use_data(&self, id: &str, data: &str) -> Result<(), Refused> {
-        let changed = self.write(|projects| {
-            let project = projects.iter_mut().find(|p| p.id == id).ok_or(Refused::Unknown)?;
-            let area = Area::from_query(&project.area).filter(|area| area.data.is_some()).ok_or(Refused::Unusable)?;
-            let area = area.dated(data);
-            if area.data.is_none() {
-                return Err(Refused::Unusable);
-            }
-            let query = area.to_query();
-            let changed = project.area != query;
-            project.area = query;
-            Ok(changed)
-        })?;
-        if changed {
-            mark(&*self.storage, Kind::Project, id, false);
-        }
-        Ok(())
+        repository::save(&*self.storage, || {
+            self.write(|projects| {
+                let project = projects.iter_mut().find(|p| p.id == id).ok_or(Refused::Unknown)?;
+                let area = Area::from_query(&project.area).filter(|area| area.data.is_some()).ok_or(Refused::Unusable)?;
+                let area = area.dated(data);
+                if area.data.is_none() {
+                    return Err(Refused::Unusable);
+                }
+                let query = area.to_query();
+                let changed = project.area != query;
+                project.area = query;
+                Ok((Edit::put_if(changed, Kind::Project, id), ()))
+            })
+        })
     }
 
     pub fn rename(&self, id: &str, name: &str) -> Result<(), Refused> {
         let name = clean_name(name)?;
-        let changed = self.write(|projects| {
-            let project = projects.iter_mut().find(|p| p.id == id).ok_or(Refused::Unknown)?;
-            // Renaming a placeholder makes it the person's project: from now on it is sent.
-            let changed = project.name != name || project.placeholder;
-            project.name = name;
-            project.placeholder = false;
-            Ok(changed)
-        })?;
-        if changed {
-            mark(&*self.storage, Kind::Project, id, false);
-        }
-        Ok(())
+        repository::save(&*self.storage, || {
+            self.write(|projects| {
+                let project = projects.iter_mut().find(|p| p.id == id).ok_or(Refused::Unknown)?;
+                // Renaming a placeholder makes it the person's project: from now on it is sent.
+                let changed = project.name != name || project.placeholder;
+                project.name = name;
+                project.placeholder = false;
+                Ok((Edit::put_if(changed, Kind::Project, id), ()))
+            })
+        })
     }
 
     /// Removes the project and its scoped keys, and marks deleted the project record and every record of the project
@@ -332,7 +330,7 @@ impl ProjectStore {
             self.free_streets(&area);
         }
         gone.insert((Kind::Project, id.to_string()));
-        mark_all(&*self.storage, &gone.into_iter().collect::<Vec<_>>(), true);
+        repository::queue(&*self.storage, gone.into_iter().map(|(kind, key)| Edit::Remove(Id { kind, key })));
         true
     }
 

@@ -363,6 +363,9 @@ fn rules_and_the_area_go_by_project_too() {
     let mut listed = ids(&record_sources(), &s);
     listed.sort();
     assert_eq!(listed, [rule.clone(), area.clone(), Id::new(Kind::Project, "p1")]);
+    assert!(remove(&record_sources(), &s, &rule));
+    assert_eq!(read(&record_sources(), &s, &rule), None);
+    assert_eq!(memory.recall("cityloom-sync"), None, "incoming rule writes and removals do not queue local edits");
 }
 
 #[test]

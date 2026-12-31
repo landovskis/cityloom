@@ -1728,6 +1728,28 @@ impl PhotoStore for LateRemovals {
     }
 }
 
+#[test]
+fn a_failed_sync_mark_is_reported_after_photo_cleanup_finishes() {
+    let (text, _) = exported(&pictured(&["p-new"], &["p-new"]));
+    let b = pictured(&["p-old"], &[]);
+    let store = Rc::new(LateRemovals::default());
+    store.put("first:p-old", picture("p-old", 10), Box::new(|_| {}));
+    let mut ports = b.ports.clone();
+    ports.photos = store.clone();
+    let vm = ArchiveVm::new(ports, cityloom_util_text_model::word_testing::i18n_for(Locale::En), "9.9.9", crate::project::model::FakeDocument::handed());
+    b.storage.refuse(crate::sync::model::SYNC_KEY);
+    vm.import_text(&text);
+    vm.choose(Choice::UseArchive);
+    assert_eq!(vm.result_text(), None);
+    for answer in store.waiting.take() {
+        answer();
+    }
+    let result = vm.result_text().unwrap();
+    assert!(result.starts_with("Import finished."));
+    assert!(result.ends_with("Saved in this browser, but the change could not be queued for sync."));
+    assert_eq!(b.announcer.take().last(), Some(&result));
+}
+
 /// The import is not over while the photos it replaced are still being removed.
 #[test]
 fn an_export_asked_while_an_import_removes_the_replaced_photos_is_told_it_is_busy() {

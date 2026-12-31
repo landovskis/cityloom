@@ -81,6 +81,67 @@ fn record_of(d: &Device, id: &Id) -> Option<Value> {
 }
 
 #[test]
+fn a_failed_sync_mark_keeps_the_street_and_reports_the_local_save_only_on_its_device() {
+    let server = ServerSim::new();
+    let here = device(&server, T0);
+    let other = device(&server, T0);
+    let key = edit_street(&here, 1, 100);
+    here.vm.known(&ada());
+    let sent = server.row("street", &key).unwrap().body;
+    assert_eq!(here.vm.status(), Status::Synced);
+    here.storage.refuse(model::SYNC_KEY);
+    let before = width(&here, 1);
+    edit_street(&here, 1, 100);
+    assert_eq!(width(&here, 1), before - 100);
+    here.scheduler.advance(10_000);
+    other.scheduler.advance(10_000);
+    assert_eq!(here.announcer.take(), ["Saved in this browser, but the change could not be queued for sync."]);
+    assert!(other.announcer.take().is_empty());
+    assert_eq!(here.vm.status(), Status::NotSynced);
+    here.storage.refuse_nothing();
+    edit_street(&here, 2, 100);
+    here.vm.sync();
+    assert_eq!(server.row("street", &key).unwrap().body, sent);
+    assert_eq!(here.vm.status(), Status::NotSynced, "a different street does not cover the missed mark");
+    edit_street(&here, 1, 100);
+    here.vm.sync();
+    assert_ne!(server.row("street", &key).unwrap().body, sent);
+    assert_eq!(here.vm.status(), Status::Synced, "a later save of the same record queued it");
+}
+
+#[test]
+fn a_rejected_first_project_key_does_not_alias_another_projects_mark() {
+    use crate::sync::repository::{self, Edit};
+    let server = ServerSim::new();
+    let d = device(&server, T0);
+    d.vm.known(&ada());
+    repository::queue(&*first(&d.ports.storage), [Edit::Put(Id::new(Kind::Street, "p1:w1"))]);
+    repository::queue(&*in_project(&d, "p1"), [Edit::Put(Id::new(Kind::Street, "w1"))]);
+    d.vm.refresh();
+    assert_eq!(d.vm.status(), Status::NotSynced);
+}
+
+#[test]
+fn a_refresh_recovers_a_new_street_and_a_renamed_rule_after_failed_marks() {
+    let server = ServerSim::new();
+    let here = device(&server, T0);
+    here.vm.known(&ada());
+    here.storage.refuse(model::SYNC_KEY);
+    let key = edit_street(&here, 1, 100);
+    let rules = RestrictionStore::new(first(&here.ports.storage));
+    let rule = rules.add("Zone", Rule::CarFree, vec![[-73.6, 45.52], [-73.59, 45.52], [-73.59, 45.53]]).unwrap();
+    assert_eq!(rule.id, "r1");
+    here.storage.with_randomness(true);
+    here.storage.refuse_nothing();
+    here.vm.refresh();
+    assert_eq!(server.row("street", &key).unwrap().body, record_of(&here, &street_id(&key)));
+    let renamed = &rules.all()[0].id;
+    assert_ne!(renamed, &rule.id);
+    assert_eq!(server.row("rule", renamed).unwrap().body, rules.raw(renamed));
+    assert_eq!(here.vm.status(), Status::Synced);
+}
+
+#[test]
 fn enabling_merges_this_browsers_work_with_the_servers_and_counts_each_way() {
     hub::reset();
     let server = ServerSim::new();
@@ -434,6 +495,31 @@ fn two_waiting_places() -> (Rc<FakeWorkSync>, Rc<RecordingAnnouncer>, Rc<MemoryS
     vm.known(&ada());
     assert!(work.answer(WorkReply::Page(Ok(page(0)))));
     (work, announcer, storage, scheduler, vm, ports)
+}
+
+#[test]
+fn an_older_push_cannot_clear_a_failed_edit_made_while_it_was_in_flight() {
+    let (work, _, storage, _, vm, ports) = two_waiting_places();
+    let calls = work.calls();
+    let [WorkCall::Push { batch: sent, .. }] = calls.as_slice() else { panic!("expected a push") };
+    let store = CityStore::sample(first(&ports.storage));
+    let mut street = store.open().street_editor(1, 0).unwrap().snapshot();
+    let key = store.open().street_record(1).unwrap().0;
+    let first_body = sent.iter().find(|put| put.key == key).unwrap().body.clone();
+    storage.tick(1_000);
+    storage.refuse(model::SYNC_KEY);
+    street.segments[0].width_mm -= 100;
+    street.segments[1].width_mm += 100;
+    assert!(store.write_street(1, street));
+    storage.refuse_nothing();
+    let results = sent
+        .iter()
+        .enumerate()
+        .map(|(i, put)| WorkResult { kind: put.kind.clone(), key: put.key.clone(), status: WorkStatus::Accepted, rev: i as i64 + 1, record: None })
+        .collect();
+    assert!(work.answer(WorkReply::Pushed(Ok(WorkPushed { rev: 2, results }))));
+    assert_ne!(local::read(&crate::record_sources(), &ports.storage, &street_id(&key)), first_body);
+    assert_eq!(vm.status(), Status::NotSynced);
 }
 
 #[test]
