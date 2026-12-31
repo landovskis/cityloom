@@ -13,7 +13,7 @@ use leptos::prelude::*;
 use crate::map::vm::{overlay, style};
 use crate::restriction::draw::{Draw, Outcome, Step};
 use crate::restriction::model::{LonLat, Restriction, Rule, valid};
-use crate::restriction::store::RestrictionStore;
+use crate::restriction::store::{RestrictionStore, Saved};
 use cityloom_util_ports_model::ports::Ports;
 use cityloom_util_text_model::i18n::{Args, I18n};
 use cityloom_util_text_model::said::{self, Said};
@@ -90,6 +90,14 @@ impl AreasVm {
 
     fn tell(&self, key: &str, args: Args) {
         self.speak(self.i18n.tr_now(key, &args));
+    }
+
+    fn tell_saved<T>(&self, saved: &Saved<T>, success: impl FnOnce()) {
+        if saved.mark_failed {
+            self.tell("restriction-sync-not-queued", Args::new());
+        } else {
+            success();
+        }
     }
 
     fn speak(&self, text: String) {
@@ -281,7 +289,7 @@ impl AreasVm {
             return true;
         };
         let ring = self.draw.get_untracked().corners().to_vec();
-        let kept = self.store.update(&old.id, |r| r.ring = ring.clone());
+        let saved = self.store.edits().update(&old.id, |r| r.ring = ring.clone());
         self.reload();
         let Some(r) = self.find_now(&old.id) else {
             self.redrawing.set(None);
@@ -290,14 +298,14 @@ impl AreasVm {
             self.tell("restriction-closed", Args::new());
             return true;
         };
-        if !kept {
+        let Some(saved) = saved else {
             self.draw.set(Draw::Drawing(ring));
             return false;
-        }
+        };
         self.draw.set(Draw::Idle);
         self.redrawing.set(None);
         self.selected.set(Some(old.id));
-        self.tell_about("restriction-redrawn", &r);
+        self.tell_saved(&saved, || self.tell_about("restriction-redrawn", &r));
         true
     }
 
@@ -394,7 +402,7 @@ impl AreasVm {
             return false;
         }
         let Draw::Naming(ring) = self.draw.get_untracked() else { return false };
-        let Some(r) = self.store.add(&self.name.get_untracked(), self.rule.get_untracked(), ring) else {
+        let Some(saved) = self.store.edits().add(&self.name.get_untracked(), self.rule.get_untracked(), ring) else {
             // Another tab may have written a document this build cannot: the lead then says so.
             self.reload();
             self.tell("restriction-not-kept", Args::new());
@@ -402,8 +410,8 @@ impl AreasVm {
         };
         self.draw.set(Draw::Idle);
         self.reload();
-        self.selected.set(Some(r.id.clone()));
-        self.tell_about("restriction-saved", &r);
+        self.selected.set(Some(saved.value.id.clone()));
+        self.tell_saved(&saved, || self.tell_about("restriction-saved", &saved.value));
         true
     }
 
@@ -429,14 +437,14 @@ impl AreasVm {
         if self.refuse_read_only() {
             return false;
         }
-        let kept = self.store.update(id, change);
+        let saved = self.store.edits().update(id, change);
         self.reload();
-        match self.find_now(id).filter(|_| kept) {
-            Some(r) => {
-                said(&r);
+        match (saved, self.find_now(id)) {
+            (Some(saved), Some(r)) => {
+                self.tell_saved(&saved, || said(&r));
                 true
             }
-            None => {
+            _ => {
                 self.tell("restriction-not-kept", Args::new());
                 false
             }
@@ -459,14 +467,14 @@ impl AreasVm {
             return false;
         }
         let Some(r) = self.find_now(id) else { return false };
-        if !self.store.remove(id) {
+        let Some(saved) = self.store.edits().remove(id) else {
             self.reload();
             self.tell("restriction-not-kept", Args::new());
             return false;
-        }
+        };
         self.deleted.update(|d| d.push(r.clone()));
         self.reload();
-        self.tell_about("restriction-deleted", &r);
+        self.tell_saved(&saved, || self.tell_about("restriction-deleted", &r));
         true
     }
 
@@ -480,7 +488,7 @@ impl AreasVm {
             return false;
         }
         let Some(r) = self.deleted.with_untracked(|d| d.last().cloned()) else { return false };
-        let Some(back) = self.store.restore(&r) else {
+        let Some(saved) = self.store.edits().restore(&r) else {
             self.tell("restriction-not-kept", Args::new());
             return false;
         };
@@ -488,8 +496,8 @@ impl AreasVm {
             d.pop();
         });
         self.reload();
-        self.selected.set(Some(back.id.clone()));
-        self.tell_about("restriction-restored", &back);
+        self.selected.set(Some(saved.value.id.clone()));
+        self.tell_saved(&saved, || self.tell_about("restriction-restored", &saved.value));
         true
     }
 
@@ -540,9 +548,12 @@ impl AreasVm {
         if let Err(why) = valid(&ring) {
             return self.speak(self.say_now(&why));
         }
-        let kept = self.store.update(area, |r| r.ring = ring);
+        let saved = self.store.edits().update(area, |r| r.ring = ring);
         self.reload();
-        self.tell(if kept { "restriction-corner-moved" } else { "restriction-not-kept" }, Args::new());
+        match saved {
+            Some(saved) => self.tell_saved(&saved, || self.tell("restriction-corner-moved", Args::new())),
+            None => self.tell("restriction-not-kept", Args::new()),
+        }
     }
 
     /// What a key pressed on the map does to the outline being drawn, or to the selection; says whether it was one
@@ -608,6 +619,18 @@ mod tests {
             assert!(vm.add_at(p));
         }
         assert!(vm.press_vertex(0));
+    }
+
+    #[test]
+    fn a_refused_sync_mark_reports_a_local_save_and_keeps_the_area_selected() {
+        let (vm, _, said, storage) = rig();
+        draw_square(&vm);
+        said.take();
+        storage.refuse("cityloom-sync");
+        assert!(vm.save());
+        assert_eq!(vm.selected_id_now().as_deref(), Some("r1"));
+        assert_eq!(vm.list_now().len(), 1);
+        assert_eq!(said.take(), ["Saved in this browser, but the change could not be queued for sync."]);
     }
 
     #[test]

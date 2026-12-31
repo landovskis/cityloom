@@ -4,7 +4,7 @@
 
 use cityloom_util_text_model::i18n::Resources;
 
-pub use cityloom_storage_model::sync::{hub, local, model, source};
+pub use cityloom_storage_model::sync::{hub, local, model, repository, source};
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 #[cfg(test)]

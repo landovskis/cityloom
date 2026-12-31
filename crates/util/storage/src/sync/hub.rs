@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
-use crate::sync::model::{Change, Report};
+use crate::sync::model::{Change, MarkId, Report};
 
 /// What the hub asks of the page's sync view-model (`sync::vm::SyncVm`), which is above it.
 pub trait Syncs {
@@ -16,12 +16,21 @@ pub trait Syncs {
 
 type Flush = Rc<dyn Fn()>;
 type Applied = Rc<dyn Fn(&[Change])>;
+type Marked = Rc<dyn Fn(&[MarkId], Mark)>;
+
+#[derive(Clone, Copy)]
+pub enum Mark {
+    Queued,
+    Refused,
+    /// The caller receives the failed mark in its save result and reports it directly.
+    RefusedInEditor,
+}
 
 #[derive(Default)]
 struct Hub {
     listeners: Vec<(Flush, Applied)>,
     /// Who hears of a mark, by the storage the mark was made in.
-    marked: Vec<(usize, Rc<dyn Fn()>)>,
+    marked: Vec<(usize, Marked)>,
     /// The page's sync view-model.
     sync: Option<Weak<dyn Syncs>>,
 }
@@ -76,15 +85,15 @@ pub fn publish(changes: &[Change]) {
 /// The sync view-model's ear for marks made in the storage `Storage::identity` names (every `BrowserStorage` is the
 /// page's one; each fake is a device of its own, so two browsers on one thread, as in the tests, do not hear each
 /// other's marks).
-pub fn on_marked(key: usize, f: impl Fn() + 'static) {
+pub fn on_marked(key: usize, f: impl Fn(&[MarkId], Mark) + 'static) {
     HUB.with(|h| h.borrow_mut().marked.push((key, Rc::new(f))));
 }
 
-/// A store marked a record in the storage `Storage::identity` names.
-pub fn marked(key: usize) {
-    let all: Vec<Rc<dyn Fn()>> = HUB.with(|h| h.borrow().marked.iter().filter(|(k, _)| *k == key).map(|(_, f)| f.clone()).collect());
+/// A local save queued its changes, or the browser could not keep every mark.
+pub fn marked(key: usize, ids: &[MarkId], outcome: Mark) {
+    let all: Vec<_> = HUB.with(|h| h.borrow().marked.iter().filter(|(k, _)| *k == key).map(|(_, f)| f.clone()).collect());
     for f in all {
-        f();
+        f(ids, outcome);
     }
 }
 
@@ -147,13 +156,14 @@ mod tests {
         assert_eq!(*told.borrow(), [1, 1]);
         publish(&[]);
         assert_eq!(told.borrow().len(), 2, "nothing changed: nobody is told");
-        marked(1); // nobody listens yet
+        let ids = [MarkId::Wire(Id::new(Kind::Street, "k"))];
+        marked(1, &ids, Mark::Queued); // nobody listens yet
         let marks = Rc::new(Cell::new(0));
         let m = marks.clone();
-        on_marked(1, move || m.set(m.get() + 1));
-        marked(1);
-        marked(1);
-        marked(2); // a mark in another storage
+        on_marked(1, move |_, _| m.set(m.get() + 1));
+        marked(1, &ids, Mark::Queued);
+        marked(1, &ids, Mark::Queued);
+        marked(2, &ids, Mark::Queued); // a mark in another storage
         assert_eq!(marks.get(), 2);
     }
 
@@ -164,7 +174,7 @@ mod tests {
         let (mine, theirs) = (MemoryStorage::default(), MemoryStorage::default());
         let heard = Rc::new(Cell::new(0));
         let h = heard.clone();
-        on_marked(mine.identity(), move || h.set(h.get() + 1));
+        on_marked(mine.identity(), move |_, _| h.set(h.get() + 1));
         crate::sync::model::mark(&theirs, Kind::Street, "k", false);
         assert_eq!(heard.get(), 0, "another device's mark");
         crate::sync::model::mark(&mine, Kind::Street, "k", false);

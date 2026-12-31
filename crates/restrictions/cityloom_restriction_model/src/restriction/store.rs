@@ -7,7 +7,9 @@ use std::rc::Rc;
 use serde_json::Value;
 
 use crate::restriction::model::{LonLat, Restriction, Rule, number_of};
-use crate::sync::model::{Kind, mark};
+use crate::sync::model::{Id, Kind};
+pub use crate::sync::repository::Saved;
+use crate::sync::repository::{Edit, save_edit};
 use cityloom_util_ports_model::ports::Storage;
 
 /// The shape of the document. Raised when the shape changes.
@@ -185,8 +187,7 @@ impl RestrictionStore {
         matches!(self.document(), Document::Future)
     }
 
-    /// Applies `change` to the document as it is kept now, and keeps the result. None when the document is a newer
-    /// build's, the change is not taken, or storage refuses. A damaged document is copied aside first.
+    /// Apply a change to the latest document. A damaged document is copied aside first.
     fn write<R>(&self, change: impl FnOnce(&mut Restrictions) -> Option<R>) -> Option<R> {
         let mut doc = match self.document() {
             Document::Future => return None,
@@ -204,11 +205,6 @@ impl RestrictionStore {
         self.storage.remember(RESTRICTIONS_KEY, &doc.to_json()).then_some(done)
     }
 
-    /// The rule waits to be sent (or, with `deleted`, its removal does).
-    fn mark(&self, id: &str, deleted: bool) {
-        mark(&*self.storage, Kind::Rule, id, deleted);
-    }
-
     /// The id a new rule takes: random where the storage has randomness, else the next number.
     fn fresh_id(&self, doc: &Restrictions) -> String {
         match self.storage.random_hex() {
@@ -217,63 +213,29 @@ impl RestrictionStore {
         }
     }
 
+    /// Local edits with separate results for the browser write and the sync mark.
+    pub fn edits(&self) -> RuleRepository<'_> {
+        RuleRepository { store: self }
+    }
+
     /// Keeps a new restriction under a new id, and gives it back with that id.
     pub fn add(&self, name: &str, rule: Rule, ring: Vec<LonLat>) -> Option<Restriction> {
-        if !finite(&ring) {
-            return None;
-        }
-        let added = self.write(|doc| {
-            let r = Restriction { id: self.fresh_id(doc), name: name.to_string(), rule, ring };
-            if doc.holds(&r.id) {
-                return None;
-            }
-            doc.insert(r.clone());
-            Some(r)
-        })?;
-        self.mark(&added.id, false);
-        Some(added)
+        self.edits().add(name, rule, ring).map(|saved| saved.value)
     }
 
     /// Changes the restriction `id` as it is kept now. False when it is no longer kept, or was not kept again.
     pub fn update(&self, id: &str, change: impl FnOnce(&mut Restriction)) -> bool {
-        let mut changed = false;
-        let done = self
-            .write(|doc| {
-                let r = doc.restrictions.get_mut(id)?;
-                let before = r.clone();
-                change(r);
-                changed = *r != before;
-                finite(&r.ring).then_some(())
-            })
-            .is_some();
-        if done && changed {
-            self.mark(id, false);
-        }
-        done
+        self.edits().update(id, change).is_some()
     }
 
     pub fn remove(&self, id: &str) -> bool {
-        let done = self.write(|doc| doc.restrictions.remove(id).map(|_| ())).is_some();
-        if done {
-            self.mark(id, true);
-        }
-        done
+        self.edits().remove(id).is_some()
     }
 
     /// Keeps a deleted restriction again: under its own id if that is free, else under a new one. Gives it back with
     /// the id it has now.
     pub fn restore(&self, r: &Restriction) -> Option<Restriction> {
-        if !finite(&r.ring) {
-            return None;
-        }
-        let back = self.write(|doc| {
-            let id = if doc.holds(&r.id) { self.fresh_id(doc) } else { r.id.clone() };
-            let back = Restriction { id, ..r.clone() };
-            doc.insert(back.clone());
-            Some(back)
-        })?;
-        self.mark(&back.id, false);
-        Some(back)
+        self.edits().restore(r).map(|saved| saved.value)
     }
 
     /// Whether the document can be read and changed: none kept, or one of this version.
@@ -358,6 +320,65 @@ impl RestrictionStore {
             (!renamed.is_empty()).then_some(renamed)
         })
         .unwrap_or_default()
+    }
+}
+
+/// Applies typed changes to the latest rules, preserving fields and records this build cannot interpret.
+pub struct RuleRepository<'a> {
+    store: &'a RestrictionStore,
+}
+
+impl RuleRepository<'_> {
+    fn write<T>(&self, change: impl FnOnce(&mut Restrictions) -> Option<(Edit, T)>) -> Option<Saved<T>> {
+        save_edit(&*self.store.storage, || self.store.write(change))
+    }
+
+    fn insert(&self, make_rule: impl FnOnce(&Restrictions) -> Restriction) -> Option<Saved<Restriction>> {
+        self.write(|doc| {
+            let rule = make_rule(doc);
+            if doc.holds(&rule.id) {
+                return None;
+            }
+            doc.insert(rule.clone());
+            Some((Edit::Put(Id::new(Kind::Rule, &rule.id)), rule))
+        })
+    }
+
+    pub fn add(&self, name: &str, rule: Rule, ring: Vec<LonLat>) -> Option<Saved<Restriction>> {
+        if !finite(&ring) {
+            return None;
+        }
+        self.insert(|doc| Restriction { id: self.store.fresh_id(doc), name: name.to_string(), rule, ring })
+    }
+
+    pub fn update(&self, id: &str, change: impl FnOnce(&mut Restriction)) -> Option<Saved<()>> {
+        self.write(|doc| {
+            let rule = doc.restrictions.get_mut(id)?;
+            let before = rule.clone();
+            change(rule);
+            if !finite(&rule.ring) {
+                return None;
+            }
+            let edit = if *rule == before { Edit::Unchanged } else { Edit::Put(Id::new(Kind::Rule, id)) };
+            Some((edit, ()))
+        })
+    }
+
+    pub fn remove(&self, id: &str) -> Option<Saved<()>> {
+        self.write(|doc| {
+            doc.restrictions.remove(id)?;
+            Some((Edit::Remove(Id::new(Kind::Rule, id)), ()))
+        })
+    }
+
+    pub fn restore(&self, rule: &Restriction) -> Option<Saved<Restriction>> {
+        if !finite(&rule.ring) {
+            return None;
+        }
+        self.insert(|doc| {
+            let id = if doc.holds(&rule.id) { self.store.fresh_id(doc) } else { rule.id.clone() };
+            Restriction { id, ..rule.clone() }
+        })
     }
 }
 
@@ -651,6 +672,28 @@ mod tests {
 
     fn marked(storage: &MemoryStorage, name: &str) -> Option<Entry> {
         sync::open(storage).unwrap().records.get(name).cloned()
+    }
+
+    #[test]
+    fn a_refused_mark_is_distinct_from_a_refused_edit_or_an_unchanged_rule() {
+        let (store, storage) = store();
+        let edits = store.edits();
+        let rule = edits.add("A", Rule::CarFree, RING.to_vec()).unwrap().value;
+        let before = storage.recall(sync::SYNC_KEY);
+        storage.refuse(sync::SYNC_KEY);
+        assert!(!edits.update(&rule.id, |_| {}).unwrap().mark_failed);
+        assert!(edits.update(&rule.id, |r| r.name = "B".into()).unwrap().mark_failed);
+        assert_eq!(store.all()[0].name, "B");
+        assert!(edits.remove(&rule.id).unwrap().mark_failed);
+        assert!(store.all().is_empty());
+        assert!(edits.restore(&rule).unwrap().mark_failed);
+        assert_eq!(store.all(), [rule]);
+        assert_eq!(storage.recall(sync::SYNC_KEY), before);
+
+        storage.refuse_nothing();
+        storage.refuse(RESTRICTIONS_KEY);
+        assert!(edits.remove("r1").is_none());
+        assert_eq!(storage.recall(sync::SYNC_KEY), before);
     }
 
     #[test]

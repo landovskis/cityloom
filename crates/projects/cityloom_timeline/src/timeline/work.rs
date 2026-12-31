@@ -9,11 +9,11 @@ use serde_json::Value;
 
 use crate::city::edits::{self, Document as EditsDocument, EDITS_KEY, JUNCTIONS, STREETS};
 use crate::restriction::store::{self as rules, RESTRICTIONS_KEY, RestrictionStore};
-use crate::sync::model::{Id, Kind, mark_all, open, save};
+use crate::sync::model::{Id, Kind};
+use crate::sync::repository::{self, Edit};
 use crate::timeline::model::{Draft, Milestone, Refused, Snapshot, Summary};
 use crate::timeline::store::MilestoneStore;
 use cityloom_util_ports_model::ports::Storage;
-use cityloom_util_ports_model::project_id::{FIRST, wire_key};
 
 /// The records of a snapshot, by kind (`Street`, `Junction`, `Rule`) and the key the project's documents hold them under.
 pub type Records = BTreeMap<(Kind, String), Value>;
@@ -189,7 +189,7 @@ pub fn restore(storage: &Rc<dyn Storage>, id: &str, backup_name: &str, app_versi
     if differences.is_empty() {
         return Ok(Restored { changed: 0, backup: None });
     }
-    let backup = milestones.create(Draft {
+    let backup = milestones.write_milestone(Draft {
         name: backup_name.to_string(),
         auto: true,
         app_version: app_version.to_string(),
@@ -200,30 +200,18 @@ pub fn restore(storage: &Rc<dyn Storage>, id: &str, backup_name: &str, app_versi
     let (kept_edits, kept_rules) = (storage.recall(EDITS_KEY), storage.recall(RESTRICTIONS_KEY));
     let then = records_of(&target);
     if let Err(e) = put_back(storage, &then, &differences) {
-        // Neither document is left half way: both are put as they were (one there was none of is blanked: an empty
-        // value reads as absent), and the backup made first is dropped, with the mark that told the sync of it.
+        // Restore both documents and drop the backup before any of these changes are queued.
         storage.remember(EDITS_KEY, kept_edits.as_deref().unwrap_or(""));
         storage.remember(RESTRICTIONS_KEY, kept_rules.as_deref().unwrap_or(""));
         milestones.remove_raw(&backup.id);
-        forget_mark(storage, &backup.id);
         return Err(e);
     }
-    let removed: Vec<(Kind, String)> = differences.iter().filter(|d| d.how == How::Added).map(|d| (d.kind, d.key.clone())).collect();
-    let back: Vec<(Kind, String)> = differences.iter().filter(|d| d.how != How::Added).map(|d| (d.kind, d.key.clone())).collect();
-    mark_all(&**storage, &removed, true);
-    mark_all(&**storage, &back, false);
+    let changes = differences.iter().map(|d| {
+        let id = Id::new(d.kind, &d.key);
+        if d.how == How::Added { Edit::Remove(id) } else { Edit::Put(id) }
+    });
+    repository::queue(&**storage, std::iter::once(Edit::Put(Id::new(Kind::Milestone, &backup.id))).chain(changes));
     Ok(Restored { changed: differences.len(), backup: Some(backup) })
-}
-
-/// Takes milestone `id`'s entry out of the sync document: it was marked when made and never existed anywhere else, so
-/// a removal sent for it would name a record the server never had.
-fn forget_mark(storage: &Rc<dyn Storage>, id: &str) {
-    if let Some(mut doc) = open(&**storage) {
-        // The entry is named by the wire key, as `mark` composes it: `<project>:<id>` outside the first project.
-        let project = storage.project();
-        doc.forget(&Id::new(Kind::Milestone, &wire_key(project.as_deref().unwrap_or(FIRST), id)));
-        save(&**storage, &doc);
-    }
 }
 
 fn put_back(storage: &Rc<dyn Storage>, then: &Records, differences: &[Difference]) -> Result<(), Refused> {
@@ -266,7 +254,7 @@ fn put_back(storage: &Rc<dyn Storage>, then: &Records, differences: &[Difference
 mod tests {
     use super::*;
     use crate::city::edits::{IMPORT_STAMP_VERSION, STALE_BEFORE_IMPORT};
-    use crate::sync::model::Id;
+    use crate::sync::model::open;
     use cityloom_util_ports_model::ports::{MemoryStorage, test_ports};
     use serde_json::json;
 

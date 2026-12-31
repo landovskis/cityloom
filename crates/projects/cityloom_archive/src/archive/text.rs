@@ -22,6 +22,8 @@ pub enum Outcome {
     },
     /// Nothing differed, but photos this device lacked were added.
     PhotosAdded(usize),
+    /// The local import succeeded but some changes could not be queued.
+    Unqueued(Box<Outcome>),
     /// Asked while the export or import before still waits for the photo store.
     Busy,
     NothingNew,
@@ -78,6 +80,7 @@ fn parts(outcome: &Outcome) -> Option<(&'static str, Args)> {
             Args::new().num("added", a.added as i64).num("replaced", a.replaced as i64).num("kept", a.kept as i64).num("same", a.same as i64),
         ),
         Outcome::PhotosAdded(n) => ("archive-photos-added", Args::new().num("count", *n as i64)),
+        Outcome::Unqueued(_) => return None,
         Outcome::Busy => ("archive-busy", Args::new()),
         Outcome::NothingNew => ("archive-nothing-new", Args::new()),
         Outcome::StaleOnly => ("archive-stale-only", Args::new()),
@@ -98,10 +101,17 @@ fn photos(outcome: &Outcome) -> Option<(&'static str, Args)> {
 
 /// An outcome's sentences, each put into words by `tr`.
 fn sentences(outcome: &Outcome, tr: impl Fn(&str, &Args) -> String) -> Option<String> {
+    let (outcome, unqueued) = match outcome {
+        Outcome::Unqueued(import) => (&**import, true),
+        other => (other, false),
+    };
     let (key, args) = parts(outcome)?;
     let mut text = tr(key, &args);
     if let Some((key, args)) = photos(outcome) {
         text = format!("{text} {}", tr(key, &args));
+    }
+    if unqueued {
+        text = format!("{text} {}", tr("sync-not-queued", &Args::new()));
     }
     Some(text)
 }

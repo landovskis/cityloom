@@ -18,7 +18,8 @@ use serde_json::{Value, json};
 use crate::project::model::{Document, TravellingDocument};
 use crate::project::model::{Project, Refused};
 use crate::project::store::ProjectStore;
-use crate::sync::model::Kind;
+use crate::sync::model::{Id, Kind};
+use crate::sync::repository::{self, Edit};
 use cityloom_util_ports_model::ports::{Photo, PhotoStore, Storage, put_photos, remove_photo_keys};
 use cityloom_util_ports_model::project_id::{photo_key, split_photo_key, valid};
 use cityloom_util_ports_model::scoped::{SCOPED_KEYS, ScopedStorage};
@@ -255,7 +256,7 @@ pub fn fork(storage: &Rc<dyn Storage>, photos: &Rc<dyn PhotoStore>, document: &D
                     // The presentation changed, and its photos are new records.
                     let mut records = crate::project::store::records(&storage, &new, &*kind);
                     records.retain(|(kind, _)| matches!(kind, Kind::Presentation | Kind::Photo));
-                    crate::sync::model::mark_all(&forked, &records, false);
+                    repository::queue(&forked, records.into_iter().map(|(kind, key)| Edit::Put(Id { kind, key })));
                     done(Ok(Forked { project, photos_lost: lost, meanwhile: None }));
                 }),
             );
@@ -305,7 +306,7 @@ fn fork_design(storage: &Rc<dyn Storage>, document: &dyn TravellingDocument, id:
         return Err(Unforked::NotKept);
     }
     let records = crate::project::store::records(storage, &project.id, document);
-    crate::sync::model::mark_all(&forked, &records, false);
+    repository::queue(&forked, records.into_iter().map(|(kind, key)| Edit::Put(Id { kind, key })));
     Ok((project, pictured))
 }
 

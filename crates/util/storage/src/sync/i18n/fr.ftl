@@ -1,6 +1,7 @@
 # Ce que dit la synchronisation (sync/text.rs, sync/vm.rs; les éditeurs disent sync-updated et sync-replaced par clé).
 sync-status-synced = Synchronisé
 sync-status-pending = Pas encore synchronisé
+sync-not-queued = La modification a été enregistrée dans ce navigateur, mais elle n’a pas pu être mise en attente de synchronisation.
 sync-status-paused = La synchronisation est suspendue
 sync-status-newer = Une partie du travail sur le serveur est illisible pour cette version de CityLoom
 sync-updated = Mis à jour depuis un autre appareil.

@@ -12,7 +12,8 @@ use crate::city::model::{City, Layout};
 use crate::city::scenario::Scenarios;
 use crate::junction::model::State;
 use crate::street::model::Street;
-use crate::sync::model::Kind;
+use crate::sync::model::{AREA_RECORD, Id, Kind};
+use crate::sync::repository::{self, Edit};
 use cityloom_util_design_model::claims::Choice;
 use cityloom_util_design_model::scenario_terms::{Refusal, ScenarioFailure};
 use cityloom_util_place_model::area::{Area, default_area};
@@ -97,11 +98,11 @@ impl CityStore {
 
     /// Makes `area` the one every page opens. Says whether that was kept.
     pub fn choose(storage: &dyn Storage, area: &Area) -> bool {
-        let kept = storage.remember(AREA_KEY, &area.to_query());
-        if kept {
-            crate::sync::model::mark(storage, Kind::Area, crate::sync::model::AREA_RECORD, false);
+        if !storage.remember(AREA_KEY, &area.to_query()) {
+            return false;
         }
-        kept
+        repository::queue(storage, [Edit::Put(Id::new(Kind::Area, AREA_RECORD))]);
+        true
     }
 
     pub fn area(&self) -> &Area {
@@ -235,23 +236,7 @@ impl CityStore {
             .street_record(edge)
             .filter(|(k, _)| *k == key)
             .and_then(|(_, r)| serde_json::to_value(StreetRecord { import: record.import, ..r }).ok());
-        let (mut changed, mut replaced) = (false, None);
-        let kept = self.upsert(|draft| {
-            let before = draft.get_raw(STREETS, &key).cloned().or_else(|| unedited.clone());
-            if let Some(old) = &took {
-                if draft.get_raw(STREETS, old).is_some() {
-                    replaced = Some(old.clone());
-                }
-                draft.remove_street(old);
-            }
-            let kept = draft.put_street(&key, &record);
-            changed = draft.get_raw(STREETS, &key) != before.as_ref();
-            kept
-        });
-        if kept {
-            self.mark_written(Kind::Street, &key, changed, replaced.as_deref());
-        }
-        kept
+        self.upsert(Id { kind: Kind::Street, key }, STREETS, took, unedited, |draft, key| draft.put_street(key, &record))
     }
 
     /// The same for the junction at `node`.
@@ -277,23 +262,7 @@ impl CityStore {
             .junction_record(node)
             .filter(|(k, _)| *k == key)
             .and_then(|(_, r)| serde_json::to_value(JunctionRecord { import: record.import, ..r }).ok());
-        let (mut changed, mut replaced) = (false, None);
-        let kept = self.upsert(|draft| {
-            let before = draft.get_raw(JUNCTIONS, &key).cloned().or_else(|| unedited.clone());
-            if let Some(old) = &took {
-                if draft.get_raw(JUNCTIONS, old).is_some() {
-                    replaced = Some(old.clone());
-                }
-                draft.remove_junction(old);
-            }
-            let kept = draft.put_junction(&key, &record);
-            changed = draft.get_raw(JUNCTIONS, &key) != before.as_ref();
-            kept
-        });
-        if kept {
-            self.mark_written(Kind::Junction, &key, changed, replaced.as_deref());
-        }
-        kept
+        self.upsert(Id { kind: Kind::Junction, key }, JUNCTIONS, took, unedited, |draft, key| draft.put_junction(key, &record))
     }
 
     /// Changes the scenarios of street `edge` (`change` is given them and the baseline, as its record keeps both) and
@@ -383,23 +352,9 @@ impl CityStore {
         City::load_on(self.layout(), &Edits::new())
     }
 
-    /// What both writes tell the sync once the document is kept. The record is marked only when what is stored
-    /// changed: the keeper also writes when the person only selects a piece, and a selection is not an edit (marked, it
-    /// would let a device that merely looked at a place beat, by its time, a real edit made on another). The record
-    /// the place took over under another key is marked as a removal, which other devices must hear of.
-    fn mark_written(&self, kind: Kind, key: &str, changed: bool, replaced: Option<&str>) {
-        if changed {
-            crate::sync::model::mark(&*self.storage, kind, key, false);
-        }
-        if let Some(old) = replaced {
-            crate::sync::model::mark(&*self.storage, kind, old, true);
-        }
-    }
-
-    /// Changes the document as it is kept now and keeps it, every record `change` leaves alone exactly as it was
-    /// kept (one this build cannot read too). A damaged document is copied aside first, unless a copy is already
-    /// kept (the first damage is the one worth keeping); one from a newer version is not written over.
-    fn upsert(&self, change: impl FnOnce(&mut Draft) -> bool) -> bool {
+    /// Preserve other records, including unreadable ones. A selection can write the unedited design, but must
+    /// not advance its sync timestamp. A replaced key goes out as a removal with the new record.
+    fn upsert(&self, id: Id, section: &str, took: Option<String>, unedited: Option<serde_json::Value>, put: impl FnOnce(&mut Draft, &str) -> bool) -> bool {
         let mut draft = match edits::draft(self.storage.recall(EDITS_KEY).as_deref()) {
             Ok(draft) => draft,
             Err(Document::Future) => return false,
@@ -411,7 +366,18 @@ impl CityStore {
             }
             Err(_) => Draft::new(),
         };
-        change(&mut draft) && self.storage.remember(EDITS_KEY, &draft.to_json())
+        let before = draft.get_raw(section, &id.key).cloned().or(unedited);
+        let replaced = took.filter(|old| draft.get_raw(section, old).is_some());
+        if let Some(old) = &replaced {
+            draft.remove_raw(section, old);
+        }
+        if !put(&mut draft, &id.key) || !self.storage.remember(EDITS_KEY, &draft.to_json()) {
+            return false;
+        }
+        let removal = replaced.map(|key| Edit::Remove(Id { kind: id.kind, key }));
+        let changed = draft.get_raw(section, &id.key) != before.as_ref();
+        repository::queue(&*self.storage, changed.then_some(Edit::Put(id)).into_iter().chain(removal));
+        true
     }
 
     /// Removes every stale street and junction record (`edits::is_stale`: made against a network from before the
@@ -425,7 +391,7 @@ impl CityStore {
             for key in draft.raw_keys(section) {
                 if draft.get_raw(section, &key).is_some_and(edits::is_stale) {
                     draft.remove_raw(section, &key);
-                    stale.push((kind, key));
+                    stale.push(Edit::Remove(Id { kind, key }));
                 }
             }
         }
@@ -433,8 +399,9 @@ impl CityStore {
         if stale.is_empty() || !self.storage.remember(EDITS_KEY, &draft.to_json()) {
             return 0;
         }
-        crate::sync::model::mark_all(&*self.storage, &stale, true);
-        stale.len()
+        let count = stale.len();
+        repository::queue(&*self.storage, stale);
+        count
     }
 
     /// The index of the region the person chose, which the pages share; the

@@ -63,6 +63,7 @@ restriction-kmh = { $kmh } km/h
 ## Keeping and changing an area (`rule` is a restriction-rule-* message)
 restriction-saved = “{ $area }” saved.
 restriction-not-kept = The area rules could not be saved in this browser.
+restriction-sync-not-queued = Saved in this browser, but the change could not be queued for sync.
 restriction-selected = “{ $area }” selected: { $rule }.
 # An area with no name of its own: `area` is its rule's name, said once.
 restriction-selected-unnamed = “{ $area }” selected.

@@ -56,6 +56,7 @@ restriction-kmh = { $kmh }{" "}km/h
 ## Garder et modifier une zone
 restriction-saved = Zone enregistrée : « { $area } ».
 restriction-not-kept = Les règles de zone n’ont pas pu être enregistrées dans ce navigateur.
+restriction-sync-not-queued = La modification a été enregistrée dans ce navigateur, mais elle n’a pas pu être mise en attente de synchronisation.
 restriction-selected = Zone sélectionnée : « { $area } » ({ $rule }).
 restriction-selected-unnamed = Zone sélectionnée : « { $area } ».
 restriction-renamed = Zone renommée « { $area } ».
