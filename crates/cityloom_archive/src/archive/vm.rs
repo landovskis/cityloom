@@ -10,7 +10,8 @@ use leptos::prelude::*;
 use crate::archive::model::{self, Archive, Choice, Status};
 use crate::archive::text::{Differences, Outcome, differences_detail, differences_summary, outcome_text, outcome_text_now};
 use crate::project::model::Document;
-use crate::sync::model::{Kind, mark_all, removal_waits};
+use crate::sync::model::{Id, Kind, removal_waits};
+use crate::sync::repository::{self, Edit};
 use cityloom_util_ports_model::ports::{Photo, Ports, put_photos, remove_photo_keys};
 use cityloom_util_ports_model::project_id::{FIRST, photo_key, split_photo_key};
 use cityloom_util_text_model::i18n::I18n;
@@ -307,17 +308,17 @@ impl ArchiveVm {
     /// Photos the presentation it replaced named and the new one does not are deleted, for the sync and then here.
     fn write(self: &Rc<Self>, archive: &Archive, choice: Choice, put: Vec<String>, photos_lost: usize) {
         let before = self.named_here();
-        let done = match model::apply(archive, &self.ports.storage, choice, &*self.document) {
+        let (done, mut changes) = match model::write_documents(archive, &self.ports.storage, choice, &*self.document) {
             Ok(done) => done,
             Err(e) => {
                 return self.remove_then_finish(put, Outcome::Failed(e));
             }
         };
         let after = self.named_here();
-        let records = |ids: &mut dyn Iterator<Item = &str>| ids.map(|id| (Kind::Photo, id.to_string())).collect::<Vec<_>>();
-        mark_all(&*self.ports.storage, &records(&mut put.iter().map(|key| split_photo_key(key).1)), false);
+        changes.extend(put.iter().map(|key| Edit::Put(Id::new(Kind::Photo, split_photo_key(key).1))));
         let replaced: Vec<&str> = before.iter().filter(|id| !after.contains(id)).map(String::as_str).collect();
-        mark_all(&*self.ports.storage, &records(&mut replaced.iter().copied()), true);
+        changes.extend(replaced.iter().map(|id| Edit::Remove(Id::new(Kind::Photo, id))));
+        repository::queue(&*self.ports.storage, changes);
         let unchanged = done.added + done.replaced == 0 && done.kept == 0 && !done.profile_replaced && !done.profile_kept;
         let outcome = match (unchanged, put.len(), photos_lost) {
             (true, 0, 0) if archive.stale() > 0 && archive.is_empty() => Outcome::StaleOnly,

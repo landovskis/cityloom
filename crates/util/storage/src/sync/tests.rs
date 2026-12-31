@@ -76,6 +76,32 @@ fn the_numbers_and_units_of_the_french_messages_do_not_break_across_lines() {
 }
 
 #[test]
+fn a_mixed_edit_queues_the_valid_changes_together_and_reports_only_the_refused_key() {
+    use crate::sync::repository::{self, Edit};
+    use cityloom_util_ports_model::ports::Storage;
+    let storage = MemoryStorage::default();
+    let scoped = cityloom_util_ports_model::scoped::ScopedStorage::new(Rc::new(storage), "p1");
+    let events = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let heard = events.clone();
+    crate::sync::hub::on_marked(scoped.identity(), move |ids, mark| {
+        heard.borrow_mut().push((ids.to_vec(), matches!(mark, crate::sync::hub::Mark::Queued)));
+    });
+    repository::queue(&scoped, [Edit::Unchanged]);
+    assert!(events.borrow().is_empty());
+    repository::queue(
+        &scoped,
+        [Edit::Put(Id::new(Kind::Street, "new")), Edit::Remove(Id::new(Kind::Street, "old")), Edit::Put(Id::new(Kind::Rule, "bad key"))],
+    );
+    let new = Id::new(Kind::Street, "p1:new");
+    let old = Id::new(Kind::Street, "p1:old");
+    let doc = model::open(&scoped).unwrap();
+    assert_eq!(doc.records.len(), 2);
+    assert!(!doc.entry(&new).unwrap().deleted);
+    assert!(doc.entry(&old).unwrap().deleted);
+    assert_eq!(*events.borrow(), [(vec![new, old], true), (vec![Id::new(Kind::Rule, "p1:bad key")], false)]);
+}
+
+#[test]
 fn a_mark_through_a_project_scoped_storage_carries_the_project_in_its_key() {
     let inner = Rc::new(MemoryStorage::default());
     let scoped = cityloom_util_ports_model::scoped::ScopedStorage::new(inner.clone(), "p1");

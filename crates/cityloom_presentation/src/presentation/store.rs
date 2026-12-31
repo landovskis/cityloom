@@ -6,8 +6,9 @@ use std::rc::Rc;
 
 use serde_json::{Map, Value};
 
-use crate::presentation::model::{Presentation, Refused};
-use crate::sync::model::{Kind, mark};
+use crate::presentation::model::{Presentation, Refused, named_photos};
+use crate::sync::model::{Id, Kind};
+use crate::sync::repository::{self, Edit};
 use cityloom_util_ports_model::ports::Storage;
 use cityloom_util_text_model::i18n::Locale;
 
@@ -128,6 +129,15 @@ impl PresentationStore {
     /// presentation another device made and this one has not pulled yet. One emptied of its content is marked, so that
     /// the removal is sent.
     pub fn change_in(&self, language: Locale, edit: impl FnOnce(&mut Presentation) -> Result<(), Refused>) -> Result<(), Refused> {
+        self.write_in(language, edit, false)
+    }
+
+    /// The panel owns the photo bytes. Only its step edits change the photo records alongside the presentation.
+    pub(super) fn change_step(&self, language: Locale, edit: impl FnOnce(&mut Presentation) -> Result<(), Refused>) -> Result<(), Refused> {
+        self.write_in(language, edit, true)
+    }
+
+    fn write_in(&self, language: Locale, edit: impl FnOnce(&mut Presentation) -> Result<(), Refused>, track_photos: bool) -> Result<(), Refused> {
         if self.storage.read_only() {
             return Err(Refused::ReadOnly);
         }
@@ -158,9 +168,17 @@ impl PresentationStore {
         if !self.storage.remember(PRESENTATION_KEY, &after.to_string()) {
             return Err(Refused::Unusable);
         }
-        if had_content || !doc.is_blank() {
-            mark(&*self.storage, Kind::Presentation, RECORD, false);
+        let presentation = Edit::put_if(had_content || !doc.is_blank(), Kind::Presentation, RECORD);
+        if !track_photos {
+            repository::queue(&*self.storage, [presentation]);
+            return Ok(());
         }
+        // A photo can belong to several steps. Only the first reference and the last removal change its record.
+        let old_photos = named_photos(&before);
+        let new_photos = named_photos(&after);
+        let added = new_photos.iter().filter(|id| !old_photos.contains(id)).map(|id| Edit::Put(Id::new(Kind::Photo, id)));
+        let removed = old_photos.iter().filter(|id| !new_photos.contains(id)).map(|id| Edit::Remove(Id::new(Kind::Photo, id)));
+        repository::queue(&*self.storage, std::iter::once(presentation).chain(added).chain(removed));
         Ok(())
     }
 

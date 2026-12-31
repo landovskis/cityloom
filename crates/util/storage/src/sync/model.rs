@@ -1,7 +1,6 @@
 //! Cloud edits, the rules with no I/O: the document `cityloom-sync` that says which records wait to be sent and
 //! the last revision the account's server copy was read up to, marking a record, deciding what a pulled record does,
-//! and cutting a batch. The stores mark through `mark` (they hold only a `Storage`), so this file depends on nothing
-//! but `shared`.
+//! and cutting a batch. The repository passes local changes here after the store has written them.
 
 use cityloom_util_text_model::time::stamp;
 use std::collections::BTreeMap;
@@ -286,33 +285,52 @@ pub fn valid_key(key: &str) -> bool {
 /// Through a project's storage the key is the project's own and the record travels under its wire key; a wire key the
 /// server would refuse is not marked (the edit stays on this device).
 pub fn mark(storage: &dyn Storage, kind: Kind, key: &str, deleted: bool) -> bool {
-    mark_all(storage, &[(kind, key.to_string())], deleted)
+    mark_changes(storage, [(Id::new(kind, key), deleted)]).is_empty()
 }
 
-/// `mark` for several records with one read and one write of the document. Says whether the marks were kept (false
-/// where none could be: every key refused, or the document a newer build's).
+/// `mark` for several records with one read and one write of the document. True if any could be queued.
 pub fn mark_all(storage: &dyn Storage, records: &[(Kind, String)], deleted: bool) -> bool {
+    mark_changes(storage, records.iter().map(|(kind, key)| (Id::new(*kind, key), deleted))).len() < records.len()
+}
+
+/// Put the changes from one local write in the same sync document. Return the records that could not be queued.
+pub(crate) fn mark_changes(storage: &dyn Storage, changes: impl IntoIterator<Item = (Id, bool)>) -> Vec<Id> {
     let project = storage.project();
-    let ids: Vec<Id> = records
-        .iter()
-        .filter(|(_, key)| valid_key(key))
-        // A key whose wire key would name another project is not this project's to send.
-        .filter(|(_, key)| project.as_deref().is_none_or(|p| round_trips(p, key)))
-        .map(|(kind, key)| Id::new(*kind, &project.as_deref().map_or_else(|| key.clone(), |p| wire_key(p, key))))
-        .filter(|id| valid_key(&id.key))
-        .collect();
-    if ids.is_empty() {
-        return false;
+    let mut failed = Vec::new();
+    let mut valid = Vec::new();
+    for (mut id, deleted) in changes {
+        if let Some(project) = &project {
+            if !round_trips(project, &id.key) {
+                failed.push(id);
+                continue;
+            }
+            id.key = wire_key(project, &id.key);
+        }
+        if valid_key(&id.key) {
+            valid.push((id, deleted));
+        } else {
+            failed.push(id);
+        }
     }
-    let Some(mut doc) = open(storage) else { return false };
+    if valid.is_empty() {
+        return failed;
+    }
+    let Some(mut doc) = open(storage) else {
+        failed.extend(valid.into_iter().map(|(id, _)| id));
+        return failed;
+    };
     let edited_at = stamp(storage.now_ms());
-    for id in ids {
-        let rev = doc.entry(&id).map_or(0, |e| e.rev);
-        doc.records.insert(id.name(), Entry { edited_at: edited_at.clone(), pending: true, deleted, rev, blocked: false });
+    for (id, deleted) in &valid {
+        let rev = doc.entry(id).map_or(0, |e| e.rev);
+        doc.records.insert(id.name(), Entry { edited_at: edited_at.clone(), pending: true, deleted: *deleted, rev, blocked: false });
     }
-    let kept = save(storage, &doc);
-    crate::sync::hub::marked(storage.identity());
-    kept
+    let ids: Vec<_> = valid.into_iter().map(|(id, _)| id).collect();
+    if save(storage, &doc) {
+        crate::sync::hub::marked(storage.identity(), &ids, crate::sync::hub::Mark::Queued);
+    } else {
+        failed.extend(ids);
+    }
+    failed
 }
 
 /// `SyncDoc::removal_waits` for the record `key` of `storage`'s project; false where the sync document cannot be read.
@@ -332,7 +350,9 @@ pub fn claim_at(storage: &dyn Storage, kind: Kind, key: &str, at: &str) -> bool 
     }
     doc.records.insert(id.name(), Entry { edited_at: at.to_string(), pending: true, deleted: false, rev: 0, blocked: false });
     let kept = save(storage, &doc);
-    crate::sync::hub::marked(storage.identity());
+    if kept {
+        crate::sync::hub::marked(storage.identity(), &[id], crate::sync::hub::Mark::Queued);
+    }
     kept
 }
 

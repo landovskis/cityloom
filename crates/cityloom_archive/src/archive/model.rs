@@ -55,7 +55,8 @@ use crate::city::store::{CHECKSUM_KEY, CityStore};
 use crate::project::model::TravellingDocument;
 use crate::restriction::store::{self as rules, RESTRICTIONS_KEY, RestrictionStore, Restrictions};
 use crate::standards::per_project::{self, Kept, Read};
-use crate::sync::model::{Kind, mark, valid_key};
+use crate::sync::model::{Id, Kind, valid_key};
+use crate::sync::repository::{self, Edit};
 use cityloom_streetsmodel::IMPORTER_VERSION;
 use cityloom_util_ports_model::ports::{Photo, Storage};
 use cityloom_util_ports_model::project_id::{FIRST, round_trips};
@@ -609,6 +610,18 @@ fn entries_to_write<'a>(entries: &'a [Entry], choice: Choice, done: &mut Applied
 /// Imports `archive` as `choice` says. The plan is made again from the storage as it is now; every document is
 /// checked before the first write, and if a write fails the ones made are put back.
 pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice, document: &dyn TravellingDocument) -> Result<Applied, ArchiveError> {
+    let (done, changes) = write_documents(archive, storage, choice, document)?;
+    repository::queue(&**storage, changes);
+    Ok(done)
+}
+
+/// The browser import adds its photo changes before queuing the whole set.
+pub(super) fn write_documents(
+    archive: &Archive,
+    storage: &Rc<dyn Storage>,
+    choice: Choice,
+    document: &dyn TravellingDocument,
+) -> Result<(Applied, Vec<Edit>), ArchiveError> {
     let plan = plan_import(archive, storage, document)?;
     let mut done = Applied { same: plan.count(Status::Same), ..Applied::default() };
     let writes = entries_to_write(&plan.entries, choice, &mut done);
@@ -668,10 +681,10 @@ pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice, docum
         put_edits_back();
         return Err(ArchiveError::StorageRefused);
     }
-    // The profile last, once the rest is written (it marks itself): a refusal puts the rest back, so a failed import
-    // leaves no profile written and nothing of it marked for the sync.
+    // The profile goes last. A refusal puts the other documents back before any edits are queued.
+    let mut changes: Vec<_> = writes.iter().map(|e| Edit::Put(Id::new(e.kind, &e.key))).collect();
     if let Some(theirs) = profile {
-        if per_project::keep(&**storage, theirs).is_err() {
+        let Ok(edit) = per_project::write_profile(&**storage, theirs) else {
             put_rules_back();
             put_edits_back();
             if let Some(before) = &before_presentation {
@@ -679,11 +692,9 @@ pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice, docum
                 storage.remember(document.key(), before.as_deref().unwrap_or(""));
             }
             return Err(ArchiveError::StorageRefused);
-        }
+        };
+        changes.push(edit);
         done.profile_replaced = true;
     }
-    for e in &writes {
-        mark(&**storage, e.kind, &e.key, false);
-    }
-    Ok(done)
+    Ok((done, changes))
 }

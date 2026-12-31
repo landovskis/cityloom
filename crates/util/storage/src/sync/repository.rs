@@ -2,15 +2,29 @@
 
 use cityloom_util_ports_model::ports::{Storage, WorkPut, WorkRecord};
 
-use crate::sync::local;
 use crate::sync::model::{self, Decision, Id, Kind, SyncDoc};
 use crate::sync::source::{Shared, Sources};
+use crate::sync::{hub, local};
 
 /// A change to one record in a project document. The key is local to the project.
 pub enum Edit {
     Put(Id),
     Remove(Id),
     Unchanged,
+}
+
+impl Edit {
+    pub fn put_if(changed: bool, kind: Kind, key: &str) -> Self {
+        if changed { Self::Put(Id::new(kind, key)) } else { Self::Unchanged }
+    }
+
+    fn change(self) -> Option<(Id, bool)> {
+        match self {
+            Self::Put(id) => Some((id, false)),
+            Self::Remove(id) => Some((id, true)),
+            Self::Unchanged => None,
+        }
+    }
 }
 
 /// A successful local save. A refused sync mark leaves the edit in the browser.
@@ -22,12 +36,30 @@ pub struct Saved<T> {
 /// Only a successful document write can queue an edit. An unchanged record keeps its original timestamp.
 pub fn save_edit<T>(storage: &dyn Storage, write: impl FnOnce() -> Option<(Edit, T)>) -> Option<Saved<T>> {
     let (edit, value) = write()?;
-    let marked = match edit {
-        Edit::Put(id) => model::mark(storage, id.kind, &id.key, false),
-        Edit::Remove(id) => model::mark(storage, id.kind, &id.key, true),
-        Edit::Unchanged => true,
-    };
-    Some(Saved { value, mark_failed: !marked })
+    let mark_failed = !queue_changes(storage, [edit], hub::Mark::RefusedInEditor);
+    Some(Saved { value, mark_failed })
+}
+
+/// Queue the records of a completed write, including asynchronous and multi-document writes.
+/// The page's sync reports a refused mark separately from a refused local write.
+pub fn queue(storage: &dyn Storage, edits: impl IntoIterator<Item = Edit>) {
+    queue_changes(storage, edits, hub::Mark::Refused);
+}
+
+fn queue_changes(storage: &dyn Storage, edits: impl IntoIterator<Item = Edit>, refusal: hub::Mark) -> bool {
+    let failed = model::mark_changes(storage, edits.into_iter().filter_map(Edit::change));
+    if failed.is_empty() {
+        return true;
+    }
+    hub::marked(storage.identity(), &failed, refusal);
+    false
+}
+
+/// Keep the store's own error and return value. Only a successful write can produce an edit.
+pub fn save<T, E>(storage: &dyn Storage, write: impl FnOnce() -> Result<(Edit, T), E>) -> Result<T, E> {
+    let (edit, value) = write()?;
+    queue(storage, [edit]);
+    Ok(value)
 }
 
 /// Read the pending records from the local sources for a push. A page closing has no photo store to wait for.

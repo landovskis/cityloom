@@ -8,7 +8,8 @@ use std::rc::Rc;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use crate::sync::model::{Id, Kind, Loaded, load, mark};
+use crate::sync::model::{Id, Kind, Loaded, load};
+use crate::sync::repository::{self, Edit};
 use crate::timeline::model::{Draft, MAX_BYTES, MAX_TOTAL_BYTES, Milestone, Refused, Snapshot, clean_name};
 use cityloom_util_ports_model::ports::Storage;
 use cityloom_util_ports_model::project_id::{FIRST, split_key};
@@ -164,8 +165,16 @@ impl MilestoneStore {
     /// Keeps a new milestone, made now, and marks it for the sync. Refused for a bad name, or a snapshot that passes
     /// one record's size.
     pub fn create(&self, draft: Draft) -> Result<Milestone, Refused> {
+        repository::save(&*self.storage, || {
+            let created = self.write_milestone(draft)?;
+            Ok((Edit::Put(Id::new(Kind::Milestone, &created.id)), created))
+        })
+    }
+
+    /// A restore queues its backup together with the changed places, once all writes have succeeded.
+    pub(super) fn write_milestone(&self, draft: Draft) -> Result<Milestone, Refused> {
         let name = clean_name(&draft.name)?;
-        let created = self.write(|doc| {
+        self.write(|doc| {
             let m = Milestone {
                 id: self.fresh_id(doc),
                 name,
@@ -188,31 +197,30 @@ impl MilestoneStore {
             }
             doc.records.insert(m.id.clone(), record);
             Ok(m)
-        })?;
-        mark(&*self.storage, Kind::Milestone, &created.id, false);
-        Ok(created)
+        })
     }
 
     /// Renames milestone `id`; nothing else of it changes.
     pub fn rename(&self, id: &str, name: &str) -> Result<(), Refused> {
         let name = clean_name(name)?;
-        let changed = self.write(|doc| {
-            let Some(Value::Object(fields)) = doc.records.get_mut(id) else { return Err(Refused::Unknown) };
-            let changed = fields.get("name") != Some(&json!(name));
-            fields.insert("name".into(), json!(name));
-            Ok(changed)
-        })?;
-        if changed {
-            mark(&*self.storage, Kind::Milestone, id, false);
-        }
-        Ok(())
+        repository::save(&*self.storage, || {
+            self.write(|doc| {
+                let Some(Value::Object(fields)) = doc.records.get_mut(id) else { return Err(Refused::Unknown) };
+                let changed = fields.get("name") != Some(&json!(name));
+                fields.insert("name".into(), json!(name));
+                Ok((Edit::put_if(changed, Kind::Milestone, id), ()))
+            })
+        })
     }
 
     /// Removes milestone `id` and marks its removal for the sync.
     pub fn delete(&self, id: &str) -> Result<(), Refused> {
-        self.write(|doc| doc.records.remove(id).map(|_| ()).ok_or(Refused::Unknown))?;
-        mark(&*self.storage, Kind::Milestone, id, true);
-        Ok(())
+        repository::save(&*self.storage, || {
+            self.write(|doc| {
+                doc.records.remove(id).ok_or(Refused::Unknown)?;
+                Ok((Edit::Remove(Id::new(Kind::Milestone, id)), ()))
+            })
+        })
     }
 
     /// Every id kept, the records this build cannot read too. For the sync, which carries records as they are.

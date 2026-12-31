@@ -293,6 +293,32 @@ fn a_change_is_kept_and_marked() {
 }
 
 #[test]
+fn a_presentation_and_its_photo_references_are_queued_together() {
+    let (store, storage) = store();
+    let marks = Rc::new(std::cell::Cell::new(0));
+    let count = marks.clone();
+    crate::sync::hub::on_marked(storage.identity(), move |_, _| count.set(count.get() + 1));
+    store
+        .change_step(Locale::En, |p| {
+            p.add_step("n1")?;
+            p.add_step("n2")?;
+            p.add_photo(0, "p1")?;
+            p.add_photo(1, "p1")
+        })
+        .unwrap();
+    let photo = Id::new(Kind::Photo, "p1");
+    let doc = open(&*storage).unwrap();
+    assert_eq!(marks.get(), 1);
+    assert!(doc.entry(&photo).unwrap().pending);
+    assert!(doc.entry(&Id::new(Kind::Presentation, RECORD)).unwrap().pending);
+    store.change_step(Locale::En, |p| p.remove_step(0)).unwrap();
+    assert!(!open(&*storage).unwrap().entry(&photo).unwrap().deleted);
+    store.change_step(Locale::En, |p| p.remove_step(0)).unwrap();
+    assert!(open(&*storage).unwrap().entry(&photo).unwrap().deleted);
+    assert_eq!(marks.get(), 3);
+}
+
+#[test]
 fn a_refused_edit_keeps_and_marks_nothing() {
     let (s, storage) = store();
     assert_eq!(s.change_in(Locale::En, |p| p.set_title(&"x".repeat(81))), Err(Refused::TooLong));

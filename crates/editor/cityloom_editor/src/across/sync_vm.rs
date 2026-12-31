@@ -81,6 +81,31 @@ fn record_of(d: &Device, id: &Id) -> Option<Value> {
 }
 
 #[test]
+fn a_failed_sync_mark_keeps_the_street_and_reports_the_local_save_only_on_its_device() {
+    let server = ServerSim::new();
+    let here = device(&server, T0);
+    let other = device(&server, T0);
+    here.vm.known(&ada());
+    assert_eq!(here.vm.status(), Status::Synced);
+    here.storage.refuse(model::SYNC_KEY);
+    let before = width(&here, 1);
+    edit_street(&here, 1, 100);
+    assert_eq!(width(&here, 1), before - 100);
+    here.scheduler.advance(10_000);
+    other.scheduler.advance(10_000);
+    assert_eq!(here.announcer.take(), ["Saved in this browser, but the change could not be queued for sync."]);
+    assert!(other.announcer.take().is_empty());
+    assert_eq!(here.vm.status(), Status::NotSynced);
+    here.storage.refuse_nothing();
+    edit_street(&here, 2, 100);
+    here.vm.sync();
+    assert_eq!(here.vm.status(), Status::NotSynced, "a different street does not cover the missed mark");
+    edit_street(&here, 1, 100);
+    here.vm.sync();
+    assert_eq!(here.vm.status(), Status::Synced, "a later save of the same record queued it");
+}
+
+#[test]
 fn enabling_merges_this_browsers_work_with_the_servers_and_counts_each_way() {
     hub::reset();
     let server = ServerSim::new();

@@ -62,6 +62,8 @@ pub struct SyncVm {
     told_paused: Cell<bool>,
     told_large: Cell<bool>,
     told_photo: Cell<bool>,
+    /// A later save of the same record can queue it. A successful push of other records cannot confirm it.
+    unqueued: RefCell<BTreeSet<Id>>,
     photos: local::Photos,
     /// Set once the photo store failed to take a pulled photo on this page: the account and the server copy it happened
     /// with, and where this page's later runs pull from. The saved revision stays below the photo, so the next page asks
@@ -116,6 +118,7 @@ impl SyncVm {
             told_paused: Cell::new(false),
             told_large: Cell::new(false),
             told_photo: Cell::new(false),
+            unqueued: RefCell::default(),
             retry_at_next_page: RefCell::default(),
             asked: RefCell::default(),
             capped: Cell::new(false),
@@ -124,9 +127,19 @@ impl SyncVm {
             queued: RefCell::new(Vec::new()),
         });
         let weak = Rc::downgrade(&vm);
-        hub::on_marked(key, move || {
+        hub::on_marked(key, move |ids, outcome| {
             if let Some(vm) = weak.upgrade() {
-                vm.touch();
+                match outcome {
+                    hub::Mark::Queued => {
+                        let mut unqueued = vm.unqueued.borrow_mut();
+                        for id in ids {
+                            unqueued.remove(id);
+                        }
+                        drop(unqueued);
+                        vm.touch();
+                    }
+                    hub::Mark::Refused | hub::Mark::RefusedInEditor => vm.mark_failed(ids, outcome),
+                }
             }
         });
         let installed: Rc<dyn hub::Syncs> = vm.clone();
@@ -142,6 +155,26 @@ impl SyncVm {
     /// The state, drawn again when it changes.
     pub fn status(&self) -> Status {
         self.status.get()
+    }
+
+    fn mark_failed(self: &Rc<Self>, ids: &[Id], outcome: hub::Mark) {
+        self.unqueued.borrow_mut().extend(ids.iter().cloned());
+        if self.user.borrow().is_some() {
+            self.status.set(Status::NotSynced);
+        }
+        if matches!(outcome, hub::Mark::RefusedInEditor) {
+            return;
+        }
+        // Let the editor finish its save announcement first. The browser's live region keeps the last message.
+        let weak = Rc::downgrade(self);
+        self.ports.scheduler.after(
+            0,
+            Box::new(move || {
+                if let Some(vm) = weak.upgrade() {
+                    vm.say("sync-not-queued");
+                }
+            }),
+        );
     }
 
     /// What the menu says of it, in the page's language; None when nothing is synced.
@@ -464,7 +497,7 @@ impl SyncVm {
         // (a message in the live region would be replaced by the run's next one).
         // Work still to send comes first: it is what the person can act on.
         let waiting = model::open(&**storage).is_some_and(|doc| doc.has_pending(&|_| true));
-        if !ok || waiting {
+        if !ok || waiting || !self.unqueued.borrow().is_empty() {
             Status::NotSynced
         } else if newer {
             Status::Newer
