@@ -122,6 +122,7 @@ const MIGRATED: &[&str] = &[
     "street/model/pick.rs",
     "street/vm/text.rs",
     "sync/local.rs",
+    "sync/repository.rs",
     "city/records.rs",
     "restriction/records.rs",
     "timeline/records.rs",

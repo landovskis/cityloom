@@ -11,7 +11,7 @@ use leptos::prelude::*;
 
 use crate::sync::model::{self, Change, Decision, Entry, Id, Kind, Origin, Report, SyncDoc};
 use crate::sync::source::Sources;
-use crate::sync::{hub, local, text};
+use crate::sync::{hub, local, repository, text};
 use cityloom_util_ports_model::ports::{Me, Ports, WorkAsk, WorkError, WorkPushed, WorkPut, WorkRecord, WorkStatus};
 use cityloom_util_ports_model::project_id::wire_key;
 use cityloom_util_text_model::i18n::{Args, I18n};
@@ -228,11 +228,8 @@ impl SyncVm {
             return;
         }
         self.cancel_timer();
-        let storage = self.ports.storage.clone();
-        let Some(mut doc) = model::open(&*storage) else { return };
-        hold_legacy(&mut doc, &self.sources, &storage);
-        let usable = |kind: Kind| local::usable(&self.sources, &storage, kind);
-        let batch = model::next_batch(&doc, &|id| local::read(&self.sources, &storage, id), &usable, true);
+        let Some(doc) = model::open(&*self.ports.storage) else { return };
+        let batch = repository::next_batch(&self.sources, &self.ports.storage, doc, None);
         if !batch.is_empty() {
             self.ports.work.push(batch, true, Box::new(|_| {}));
         }
@@ -477,19 +474,6 @@ impl SyncVm {
     }
 }
 
-/// Leaves out of a copy of the document about to be sent every pending record the document from before projects still
-/// holds and `first` does not (`local::legacy_hold`, read once, and only while a move is unfinished): read from
-/// `first` it has no body and would go up as a removal. Its entry stays pending in the stored document, so it goes once
-/// the move has taken it.
-fn hold_legacy(sendable: &mut SyncDoc, sources: &Sources, storage: &Rc<dyn cityloom_util_ports_model::ports::Storage>) {
-    let Some(hold) = local::legacy_hold(sources, storage) else { return };
-    for (name, entry) in sendable.records.iter_mut().filter(|(_, e)| e.pending) {
-        if Id::from_name(name).is_some_and(|id| hold.holds(&id)) {
-            entry.pending = false;
-        }
-    }
-}
-
 /// What became of a record from the server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Applied {
@@ -671,25 +655,17 @@ impl Run {
         if !remote.deleted && remote.body.as_ref().is_some_and(|body| local::stale(&self.vm.sources, id.kind, body)) {
             return self.apply_stale(doc, id, remote);
         }
-        let here = local::read(&self.vm.sources, storage, &id);
-        match model::decide(doc.entry(&id), remote, here.as_ref()) {
+        let Some(decision) = repository::merge(&self.vm.sources, storage, doc, &id, remote) else {
+            return Applied::Failed;
+        };
+        match decision {
             Decision::Skip => {
                 self.skip(remote.rev);
                 Applied::Left
             }
-            Decision::KeepLocal => {
-                model::kept_local(doc, &id, remote.rev);
-                Applied::Done
-            }
+            Decision::KeepLocal => Applied::Done,
             Decision::Apply { changed, replaced } => {
                 if changed {
-                    let kept = match &remote.body {
-                        Some(body) if !remote.deleted => local::write(&self.vm.sources, storage, &id, body),
-                        _ => local::remove(&self.vm.sources, storage, &id),
-                    };
-                    if !kept {
-                        return Applied::Failed;
-                    }
                     if id.kind == Kind::Project && remote.deleted {
                         self.vm.photos.forget_project(&id.key);
                     }
@@ -698,7 +674,6 @@ impl Run {
                     }
                     self.changes.borrow_mut().push(Change { id: id.clone(), origin: if replaced { Origin::Replaced } else { Origin::Remote } });
                 }
-                model::adopted(doc, &id, remote);
                 Applied::Done
             }
         }
@@ -996,7 +971,6 @@ impl Run {
             self.paused.set(true);
             return self.finish(false);
         };
-        let usable = |kind: Kind| local::usable(&self.vm.sources, &storage, kind);
         // The places the server superseded with a record that could not be applied are left out of this run.
         let mut sendable = doc;
         for name in self.held.borrow().iter() {
@@ -1004,9 +978,7 @@ impl Run {
                 e.pending = false;
             }
         }
-        hold_legacy(&mut sendable, &self.vm.sources, &storage);
-        let body_of = |id: &Id| if id.kind == Kind::Photo { self.vm.photos.read(&id.key) } else { local::read(&self.vm.sources, &storage, id) };
-        let mut batch = model::next_batch(&sendable, &body_of, &usable, false);
+        let mut batch = repository::next_batch(&self.vm.sources, &storage, sendable, Some(&self.vm.photos));
         if self.single.get() {
             batch.truncate(1);
         }
