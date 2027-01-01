@@ -135,6 +135,10 @@ modifications, règles et présentation, photos comprises. Un projet créé, ren
 prochaine synchronisation. Quand vous choisissez le stockage sur le serveur, le message qui suit la fusion compte les
 lieux (rues, jonctions, règles de zone), et non les projets eux-mêmes.
 
+Si une rue ou une jonction est modifiée sur deux appareils, ou dans deux onglets, avant que l’un ait la modification de
+l’autre, la modification la plus récente est retenue et l’autre version est conservée dans les **Scénarios** sous le nom
+« Version remplacée ». Un message le dit. Comparez les deux, puis supprimez celle dont vous n’avez pas besoin.
+
 Le travail qu’une version antérieure de CityLoom a stocké sur le serveur appartient au premier projet.
 
 ## L’archive de conception

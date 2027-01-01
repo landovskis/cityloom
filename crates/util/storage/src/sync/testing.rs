@@ -34,6 +34,8 @@ pub struct ServerSim {
     pub down: Cell<bool>,
     /// Pushes fail as `down` does; pulls still answer.
     pub fail_pushes: Cell<bool>,
+    /// Pushes are kept, but the answer never arrives.
+    pub lose_answers: Cell<bool>,
     /// The copy of the account's work: another one after `cycle`.
     pub epoch: RefCell<String>,
     /// The server's clock, as a stamp; None means no time is ahead of it.
@@ -52,6 +54,7 @@ impl ServerSim {
             storing: Cell::new(true),
             down: Cell::new(false),
             fail_pushes: Cell::new(false),
+            lose_answers: Cell::new(false),
             epoch: RefCell::new("e1".into()),
             now: RefCell::new(None),
             calls: RefCell::new(Vec::new()),
@@ -151,7 +154,9 @@ impl ServerSim {
                 Some(now) if put.edited_at > *now => now.clone(),
                 _ => put.edited_at.clone(),
             };
-            let accept = existing.as_ref().is_none_or(|row| row.rev == put.base_rev || at > row.edited_at);
+            let accept = existing
+                .as_ref()
+                .is_none_or(|row| row.rev == put.base_rev || (at > row.edited_at && (put.deleted || !matches!(put.kind.as_str(), "street" | "junction"))));
             if accept {
                 self.rev.set(self.rev.get() + 1);
                 let row = Row { rev: self.rev.get(), edited_at: at, deleted: put.deleted, body: put.body.clone(), corrupt: false };
@@ -180,7 +185,8 @@ impl WorkSync for ServerSim {
     }
     fn push(&self, batch: Vec<WorkPut>, keepalive: bool, done: WorkAnswer<WorkPushed>) {
         self.calls.borrow_mut().push(format!("push {} keepalive={keepalive}", batch.len()));
-        done(self.pushed(batch));
+        let answer = self.pushed(batch);
+        done(if self.lose_answers.get() { Err(WorkError::Unavailable) } else { answer });
     }
     fn clear(&self, done: WorkAnswer<()>) {
         self.calls.borrow_mut().push("clear".into());

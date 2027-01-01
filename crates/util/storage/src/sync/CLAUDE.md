@@ -51,14 +51,14 @@ A stale street or junction record (`city::edits::is_stale`) is not listed or rea
   - `user` differing from the page's account: stop and ask `/api/me` again (`SyncVm::on_account_changed`). The document switches account only after the first page proves the session's, so two tabs on two accounts do not flip it.
   - `error: "corrupt"` with no body: leave the record alone.
 - `410 resync` (`start` older than a purged tombstone, or `since` above the account's rev): pull everything, drop what the server no longer lists. `410 reset` (other epoch): storage was turned off and on meanwhile.
-- `PUT {records: [{kind, key, base_rev, edited_at, deleted, body}]}` (max 100, body max 1 MiB) -> `{rev, results: [{kind, key, status, rev, record?}]}`; `status` `accepted` | `superseded` (server's newer record comes back).
+- `PUT {records: [{kind, key, base_rev, edited_at, deleted, body}]}` (max 100, body max 1 MiB) -> `{rev, results: [{kind, key, status, rev, record?}]}`; `status` `accepted` | `superseded` (the server's record comes back: a later one, or a street's or junction's this device had not seen).
 - `413 {"error": "too-large", "limit": "record"|"records"|"bytes"|"batch"}`: batch refused whole (account cap 5,000 records, 16 MiB sealed). `400` bad JSON/key/time. `409 storage-off` any call while storage is not on the server. `401 signed-out`.
 - `DELETE`: removes the server copy, new epoch (other devices reset, keep their places). The app never calls it.
 
 ## `cityloom-sync` document (version 1)
 
 - A photo's entry is named `picture/<key>`, not by its wire kind `photo` (`Id::name`): the build before photos (Part A) shares the document through local storage, has no photo store, and would send a `photo/` entry as a removal from any tab left open over the deploy. It cannot read `picture/`, so it skips these entries and keeps them when it saves. Do not rename it back.
-- Per `<kind>/<key>`: `edited_at`, `pending`, `deleted`, `rev` (last seen), `blocked`. Plus `user`, revision pulled up to, `epoch`.
+- Per `<kind>/<key>`: `edited_at`, `pending`, `deleted`, `rev` (last seen), `blocked`. Plus `user`, revision pulled up to, `epoch`, `bases` and `sent` (Merging a street or a junction; a build before them drops them, and an unknown base only makes a merge keep more).
 - Another account starts at rev 0, keeps pending, drops what was synced to the other.
 - Unreadable: copied once to `cityloom-sync-damaged`, replaced by an empty one with `unmarked_at` = epoch (`stamp(0)`), so the stores' records count as edited then and the server's copy wins (they go up only where the server has none; `claim_unmarked` clears it).
 - Newer version: neither read nor written.
@@ -69,7 +69,16 @@ A stale street or junction record (`city::edits::is_stale`) is not listed or rea
 - The stores use `sync::repository` after saving local changes. A selection that leaves the design unchanged keeps the original timestamp. Moving a place to another key queues the old key for removal with the replacement.
 - A refused mark leaves the local edit in place. The editor or the sync view-model reports it. The page tracks the affected records until a later save queues them or the browser saves a mark for a newly discovered record. A reply to an earlier push cannot clear a later failure.
 - The sync's own writes (`RestrictionStore::{put_raw, remove_raw, rename_numbered}`, `edits::Draft::{put_raw, remove_raw}`, `ProjectStore::{put_raw, ensure, remove_raw}`) never mark.
-- Latest `edited_at` wins per place; a pulled record replaces the local one unless the local waits with a later time.
+- Latest `edited_at` wins per place; a pulled record replaces the local one unless the local waits with a later time. A street or junction that waits is merged instead (below).
+
+## Merging a street or a junction
+
+- `repository::merge` asks the record's source first (`RecordSource::merge`, only the streets' and junctions', `city::records` over `city/merge.rs`); None (another kind, a removal on either side, a junction whose arms' streets differ) falls back to `model::decide`.
+- Three-way, per part (each design, its claims, a scenario's name): the base is `SyncDoc.bases`, marks (`RecordSource::parts`) of the server's record this device last had, set on every pull applied and push accepted, or, for a place's first record here, of the place as imported (`Edit::First`, from `CityStore::upsert`). Kept through a mark; `restart` (so `disable` and a reset) and `switch_user` drop a server's and keep the imported ones (`forget_server_bases`): a new copy may be filled by a device holding an older version. A push may be taken and its answer never come (a page closed, a dropped connection), so what is sent is noted first (`repository::sending`, `SyncDoc.sent`, at most `MAX_SENT` versions, until the next answer or pull): a server's record that is one of those, its time too, is this device's own, and is the base; over any other, only the parts that the last record and every version sent agree on are known, so the rest is kept twice, never lost (`SyncDoc::base_with`; the price is an extra copy, or a deleted scenario back, after a push that was refused or cut off). Changed on one side: that side's. On both, or base unknown: the later `edited_at` stands and the other is a scenario with its claims ("Replaced version", past the limit of 8); where only the claims clash, the design is still the side's that changed it. A changed scenario outlives its deletion. Two scenarios made under one number are both kept, ours renumbered; the pages find the shown one again by name (`scenario_actions::follow`).
+- A result equal to the server's record is adopted; any other waits, on top of the server's revision, and goes up.
+- **The server gives back a live street or junction put on another revision than its row's, however late** (`Kind::merges`, `plan_batch`; `ServerSim` and `tests/data/accept_rules.json` hold the same), so a push with no pull before it (`pagehide`) overwrites nothing. A record the server cannot open is replaced by a later edit, as before.
+- `Origin::OursKept(names)` / `OtherKept(names)`: whose versions the scenarios `names` are, one for each design that clashed; the pages say it even where the design shown is the same. An edit the page writes over the merge stands, so it is never said to have lost (`News::Kept`, with the version that write replaced, `ScenarioState::take_kept`).
+- Known limits: a tab whose waiting edit lost in a sync another tab ran says only that the place was updated (the version is among the scenarios); a scenario deleted on one device, its number taken by a new one of the same design, and edited on the other is taken for one scenario.
 
 ## When it runs
 
@@ -86,7 +95,7 @@ Page open with storage on the server; 250 ms after a write (not within 2 s of th
 ## Rules, editors, account
 
 - Area rules get ids `r-<32 hex>` where storage has randomness (`Storage::random_hex`; test fake has none unless asked, so tests' `r1` stay); existing `r<n>` are renamed once at first sync.
-- Editors reload a place a sync changed (`StreetVm::watch_sync`, `JunctionVm::watch_sync`) and say "Updated from another device." or "Your change to this place was replaced by a later one."
+- Editors reload a place a sync changed (`StreetVm::watch_sync`, `JunctionVm::watch_sync`) and say "Updated from another device.", "Your change to this place was replaced by a later one." or where the version that lost is kept.
 - Opt in (`hub::enable`): merges, says places sent/received (`Report`: streets, junctions, rules, the area; a `project` record, a `milestone`, a presentation, a photo and a project's `standards` profile are no place, `Kind::is_place`). Opt out: confirmed; the server deletes its copy in the transaction that records the choice (`set_storage`); the page forgets the server's numbers, the browser's work stays. Storage off -> on gives a new `work_epoch`; choosing it when already on changes nothing. Deleting the account removes the rows.
 
 ## Known limits

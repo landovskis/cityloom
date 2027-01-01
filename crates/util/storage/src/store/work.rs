@@ -50,6 +50,12 @@ impl Kind {
         }
     }
 
+    /// Whether a device can make two versions of such a record one (`merge` of the app's `RecordSource`). A put of one
+    /// made without having seen the version kept is given that version back, however late it is, so that neither is lost.
+    pub fn merges(self) -> bool {
+        matches!(self, Kind::Street | Kind::Junction)
+    }
+
     pub fn parse(s: &str) -> Option<Kind> {
         Some(match s {
             "street" => Kind::Street,
@@ -221,7 +227,7 @@ pub fn plan_batch(rev: i64, totals: Totals, current: &BTreeMap<Id, Meta>, batch:
     for put in batch {
         let at = put.edited_at.min(now);
         let row = current.get(&put.id);
-        if let Some(m) = row.filter(|m| m.rev != put.base_rev && at <= m.edited_at) {
+        if let Some(m) = row.filter(|m| m.rev != put.base_rev && (at <= m.edited_at || (put.id.kind.merges() && !put.deleted))) {
             items.push(Item { verdict: Verdict::Superseded, rev: m.rev, at: m.edited_at });
             continue;
         }
@@ -374,6 +380,10 @@ mod tests {
         Put { id: id(key), base_rev, edited_at: edited, deleted: false, body: Some(b"{}".to_vec()) }
     }
 
+    fn of_kind(kind: &str, put: Put) -> Put {
+        Put { id: Id { kind: Kind::parse(kind).unwrap(), ..put.id }, ..put }
+    }
+
     fn meta(rev: i64, edited: OffsetDateTime) -> Meta {
         Meta { rev, edited_at: edited, deleted: false, size: 2 + SEAL_OVERHEAD }
     }
@@ -404,6 +414,7 @@ mod tests {
     }
     #[derive(serde::Deserialize)]
     struct TablePut {
+        kind: String,
         base_rev: i64,
         edited_at: i64,
     }
@@ -423,8 +434,10 @@ mod tests {
         let cases: Vec<TableCase> = serde_json::from_str(include_str!("../../tests/data/accept_rules.json")).unwrap();
         assert!(cases.len() >= 7, "the table is not empty");
         for c in cases {
-            let rows: Vec<(&str, Meta)> = c.row.iter().map(|r| ("a", meta(r.rev, at(r.edited_at)))).collect();
-            let p = plan_at(&rows, &[put("a", c.put.base_rev, at(c.put.edited_at))], at(c.now)).unwrap();
+            let put = of_kind(&c.put.kind, put("a", c.put.base_rev, at(c.put.edited_at)));
+            let current: BTreeMap<Id, Meta> = c.row.iter().map(|r| (put.id.clone(), meta(r.rev, at(r.edited_at)))).collect();
+            let totals = Totals { rows: current.len(), bytes: current.values().map(|m| m.size).sum() };
+            let p = plan_batch(c.row.as_ref().map_or(0, |r| r.rev), totals, &current, &[put], at(c.now)).unwrap();
             let verdict = match p.items[0].verdict {
                 Verdict::Accepted => "accepted",
                 Verdict::Superseded => "superseded",

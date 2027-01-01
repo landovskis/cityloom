@@ -585,8 +585,9 @@ erDiagram
   d’`ArmStreet` : sa clé quand elle en a une, ses chemins et la direction dans laquelle elle quitte la jonction, pour
   que la branche retrouve sa rue quand la clé de la rue change.
 - `Scenario` : un `id` unique parmi les scénarios de son lieu (un de plus que le plus grand), un nom et le `design` :
-  une `Street` dans l’enregistrement d’une rue, un `State` dans celui d’une jonction. Un lieu conserve au plus
-  `MAX_SCENARIOS` (8) scénarios; les noms sont épurés de leurs espaces de début et de fin, ont au plus
+  une `Street` dans l’enregistrement d’une rue, un `State` dans celui d’une jonction. Une personne crée au
+  plus `MAX_SCENARIOS` (8) scénarios pour un lieu; une version qu’une autre modification a remplacée est conservée en plus
+  (`Scenarios::keep_replaced`). Les noms sont épurés de leurs espaces de début et de fin, ont au plus
   `MAX_NAME_CHARS` (60) caractères et sont uniques sans égard à la casse. `scenarios` est absent quand il n’y en a pas.
 - `Choice` (`crates/util/cityloom_util_design_model/src/claims.rs`) : les chiffres clés que la personne qui défend le projet a choisis pour un
   aménagement, dans leur ordre, chacun la clé d’un chiffre (son genre et, pour une jonction, la branche dont il parle) et

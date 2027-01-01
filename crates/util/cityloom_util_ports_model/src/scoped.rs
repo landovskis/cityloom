@@ -30,6 +30,11 @@ pub const SCOPED_KEYS: [&str; 12] = [
     "cityloom-project-standards-damaged",
 ];
 
+/// The key `key` is kept under in the browser for `project`: its own where it holds a project's data, else as it is.
+pub fn kept_under(key: &str, project: &str) -> String {
+    if SCOPED_KEYS.contains(&key) { format!("{key}@{project}") } else { key.to_string() }
+}
+
 /// The person's keys, beyond a project's own (`SCOPED_KEYS`), that a page showing its project read-only does not keep:
 /// the sync document and its damaged copy (`sync::model::SYNC_KEY`, `DAMAGED_KEY`: a mark there would send the
 /// design), and the list of projects and its damaged copy (`project::store::PROJECTS_KEY`, `DAMAGED_KEY`: the
@@ -87,7 +92,7 @@ impl ScopedStorage {
     }
 
     fn name(&self, key: &str) -> String {
-        if SCOPED_KEYS.contains(&key) { format!("{key}@{}", self.project) } else { key.to_string() }
+        kept_under(key, &self.project)
     }
 }
 

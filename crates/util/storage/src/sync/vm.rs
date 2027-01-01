@@ -9,12 +9,15 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::sync::model::{self, Change, Decision, Entry, Id, Kind, MarkId, Origin, Report, SyncDoc};
+use crate::sync::model::{self, Change, Entry, Id, Kind, MarkId, Origin, Report, SyncDoc};
+use crate::sync::repository::Outcome;
 use crate::sync::source::Sources;
 use crate::sync::{hub, local, repository, text};
 use cityloom_util_ports_model::ports::{Me, Ports, WorkAsk, WorkError, WorkPushed, WorkPut, WorkRecord, WorkStatus};
 use cityloom_util_ports_model::project_id::wire_key;
 use cityloom_util_text_model::i18n::{Args, I18n};
+use cityloom_util_text_model::said::{Said, say_now};
+use cityloom_util_text_model::units::Units;
 
 /// After the last write, before a run.
 const DEBOUNCE_MS: u32 = 250;
@@ -264,6 +267,7 @@ impl SyncVm {
         let Some(doc) = model::open(&*self.ports.storage) else { return };
         let batch = repository::next_batch(&self.sources, &self.ports.storage, doc, None);
         if !batch.is_empty() {
+            repository::sending(&self.sources, &*self.ports.storage, &batch);
             self.ports.work.push(batch, true, Box::new(|_| {}));
         }
     }
@@ -676,6 +680,7 @@ impl Run {
         let entry =
             Entry { edited_at: cityloom_util_text_model::time::stamp(storage.now_ms()), pending: true, deleted: !stamped, rev: remote.rev, blocked: false };
         doc.records.insert(id.name(), entry);
+        doc.set_base(&id, None);
         Applied::Done
     }
 
@@ -711,25 +716,26 @@ impl Run {
         if !remote.deleted && remote.body.as_ref().is_some_and(|body| local::stale(&self.vm.sources, id.kind, body)) {
             return self.apply_stale(doc, id, remote);
         }
-        let Some(decision) = repository::merge(&self.vm.sources, storage, doc, &id, remote) else {
+        let i18n = &self.vm.i18n;
+        // what a merge names is a scenario's name, which holds no length: any units do
+        let say = |said: &Said| say_now(i18n, Units::Metres, said);
+        let Some(outcome) = repository::merge(&self.vm.sources, storage, doc, &id, remote, &say) else {
             return Applied::Failed;
         };
-        match decision {
-            Decision::Skip => {
+        match outcome {
+            Outcome::Skipped => {
                 self.skip(remote.rev);
                 Applied::Left
             }
-            Decision::KeepLocal => Applied::Done,
-            Decision::Apply { changed, replaced } => {
-                if changed {
-                    if id.kind == Kind::Project && remote.deleted {
-                        self.vm.photos.forget_project(&id.key);
-                    }
-                    if id.kind.is_place() {
-                        self.received.set(self.received.get() + 1);
-                    }
-                    self.changes.borrow_mut().push(Change { id: id.clone(), origin: if replaced { Origin::Replaced } else { Origin::Remote } });
+            Outcome::Unchanged => Applied::Done,
+            Outcome::Changed(origin) => {
+                if id.kind == Kind::Project && remote.deleted {
+                    self.vm.photos.forget_project(&id.key);
                 }
+                if id.kind.is_place() {
+                    self.received.set(self.received.get() + 1);
+                }
+                self.changes.borrow_mut().push(Change { id: id.clone(), origin });
                 Applied::Done
             }
         }
@@ -1043,6 +1049,7 @@ impl Run {
             // The account is full: what waits stays marked on this device.
             return self.finish(false);
         }
+        repository::sending(&self.vm.sources, &*storage, &batch);
         let sent = batch.clone();
         let run = self.clone();
         self.vm.ports.work.push(
@@ -1099,7 +1106,7 @@ impl Run {
             let Some(kind) = Kind::parse(&put.kind) else { continue };
             match result.status {
                 WorkStatus::Accepted => {
-                    model::accepted(&mut doc, put, result.rev);
+                    repository::accepted(&self.vm.sources, &mut doc, put, result.rev);
                     // The server has a photo's removal: only now do its bytes go from this device.
                     let id = Id { kind, key: put.key.clone() };
                     if kind == Kind::Photo && put.deleted && doc.entry(&id).is_some_and(|e| e.deleted && !e.pending) {
@@ -1113,6 +1120,13 @@ impl Run {
                 }
                 WorkStatus::Superseded => {
                     let Some(remote) = result.record else { continue };
+                    let id = Id { kind, key: put.key.clone() };
+                    // The server could not open the record it has, so there is nothing to merge with: a later edit
+                    // here goes up again on top of it, and takes its place.
+                    if remote.error.is_some() && doc.entry(&id).is_some_and(|e| e.pending && e.edited_at > remote.edited_at) {
+                        model::kept_local(&mut doc, &id, remote.rev);
+                        continue;
+                    }
                     match self.apply(&mut doc, &remote) {
                         Applied::Done => {}
                         // The server's later record cannot be had here, or a photo's not yet: the record stays marked,

@@ -1126,6 +1126,35 @@ impl City {
         Some(state)
     }
 
+    /// Whether `a` and `b` are one design of street `edge`: laid out alike on either side of the road, whatever they were
+    /// read from and whatever the next piece added would be numbered.
+    pub fn same_street_design(&self, edge: u32, a: &Street, b: &Street) -> bool {
+        let Some(today) = self.today_streets.get(&edge) else { return a == b };
+        let bare = |s: &Street| Street { next_uid: 0, ..recorded_street(today, read_street(today, s).for_side(today.side).settled()).without_sources() };
+        bare(a) == bare(b)
+    }
+
+    /// Whether `street` is street `edge` as it was imported.
+    pub fn is_street_today(&self, edge: u32, street: &Street) -> bool {
+        self.today_streets.get(&edge).is_some_and(|today| self.same_street_design(edge, street, today))
+    }
+
+    /// Whether `a` and `b` are one design of the junction at `node`, whatever numbers its streets have.
+    pub fn same_junction_design(&self, node: u32, a: &State, b: &State) -> bool {
+        let Some(n) = self.node_index(node) else { return a == b };
+        let bare = |s: &State| {
+            let mut s = self.read_state(n, s.clone());
+            s.arms.iter_mut().for_each(|a| a.edge = 0);
+            s
+        };
+        same_junction(&bare(a), &bare(b))
+    }
+
+    /// Whether `state` is the junction at `node` as it was first laid out.
+    pub fn is_junction_today(&self, node: u32, state: &State) -> bool {
+        self.today_junction(node).is_some_and(|today| self.same_junction_design(node, state, today))
+    }
+
     /// The key of the record street `edge` took its edit from when the city was loaded, if it took one. When the
     /// street is written under a key of its own that differs (the record was found by its ids), that record is
     /// the one it replaces.

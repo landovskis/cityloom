@@ -314,6 +314,7 @@ const MIGRATED: &[&str] = &[
     "city/ids.rs",
     "city/import.rs",
     "city/keys.rs",
+    "city/merge.rs",
     "city/model.rs",
     "city/model/neighbours.rs",
     "city/model/network_read.rs",

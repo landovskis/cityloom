@@ -27,6 +27,8 @@ pub struct ScenarioState {
     refusal: ArcRwSignal<Option<Said>>,
     /// A delete of the scenario shown waits for the person to confirm it.
     asking_delete: ArcRwSignal<bool>,
+    /// The scenario the last write kept another version as, until `take_kept` reads it.
+    kept: ArcRwSignal<Option<String>>,
 }
 
 impl Default for ScenarioState {
@@ -36,6 +38,7 @@ impl Default for ScenarioState {
             items: ArcRwSignal::new(Vec::new()),
             refusal: ArcRwSignal::new(None),
             asking_delete: ArcRwSignal::new(false),
+            kept: ArcRwSignal::new(None),
         }
     }
 }
@@ -58,6 +61,20 @@ impl ScenarioState {
     /// The name of scenario `id`, for a command.
     pub fn name_now(&self, id: u32) -> Option<String> {
         self.items.with_untracked(|items| items.iter().find(|i| i.id == id).map(|i| i.name.clone()))
+    }
+
+    /// The scenario called `name`, for a command.
+    pub fn id_now(&self, name: &str) -> Option<u32> {
+        self.items.with_untracked(|items| items.iter().find(|i| i.name == name).map(|i| i.id))
+    }
+
+    fn note_kept(&self, name: &str) {
+        self.kept.set(Some(name.to_string()));
+    }
+
+    /// The scenario a write kept another version of the design as, since this was last asked.
+    pub fn take_kept(&self) -> Option<String> {
+        self.kept.try_update_untracked(Option::take).flatten()
     }
 
     pub fn refusal(&self) -> Option<Said> {
@@ -136,7 +153,7 @@ pub trait ScenarioHost {
     fn delete_scenario(&self) -> bool;
 }
 
-use cityloom_util_design_model::scenario_terms::{Action, News, Refusal, ScenarioFailure, ScenarioStore};
+use cityloom_util_design_model::scenario_terms::{Action, Kept, News, Refusal, ScenarioFailure, ScenarioStore};
 
 /// A page that edits a place's scenarios (the street's and the junction's view-models): what the scenario actions
 /// (`scenario_actions`) need of it.
@@ -158,7 +175,7 @@ pub trait ScenarioPage: ScenarioHost {
 /// The scenario actions of a page, whichever kind of place it edits. Each keeps what the page shows before it reads
 /// it or acts (`kept_first`), so no edit is lost, and tells the person what it did or why it did nothing.
 pub mod scenario_actions {
-    use super::{Action, News, Refusal, ScenarioFailure, ScenarioPage};
+    use super::{Action, Kept, News, Refusal, ScenarioFailure, ScenarioPage};
     use cityloom_util_text_model::said::Said;
 
     /// The scenario shown is gone (deleted elsewhere, found by a write or a sync): the baseline is shown, with a
@@ -175,15 +192,43 @@ pub mod scenario_actions {
     /// the keeper says once). A scenario gone since it was shown is no storage failure: the page shows the baseline and
     /// says why (`gone`), and the keeper's one warning is kept for a real failure. `changed`: the design written
     /// differs from the one last opened or kept, so a change to it is lost (a write also follows a mere choice of a
-    /// piece, which loses nothing).
-    pub fn kept(page: &impl ScenarioPage, outcome: Result<(), ScenarioFailure>, changed: bool) -> bool {
+    /// piece, which loses nothing). A design changed elsewhere since the page opened it is shown, or kept as a scenario
+    /// where the page changed it too, and the person is told (`Kept`).
+    pub fn kept(page: &impl ScenarioPage, outcome: Result<Kept, ScenarioFailure>, changed: bool) -> bool {
         match outcome {
-            Ok(()) => true,
+            Ok(Kept::Written) => true,
+            Ok(Kept::Theirs) => {
+                // changed elsewhere and not here: the page catches up, what is chosen staying chosen
+                refresh(page);
+                page.show_design(page.scenario_state().active_now(), true);
+                page.tell(&News::Updated.said());
+                true
+            }
+            Ok(Kept::Both(name)) => {
+                refresh(page);
+                page.scenario_state().note_kept(&name);
+                page.tell(&News::OtherKept(vec![name]).said());
+                true
+            }
             Err(ScenarioFailure::NotKept) => false,
             Err(ScenarioFailure::Refused(_)) => {
                 gone(page, changed);
                 true
             }
+        }
+    }
+
+    /// Lists the place's scenarios after a change made elsewhere. The scenario shown may have another number since (two
+    /// devices each made one under the same number): it is found again by its name, and stays the one shown.
+    pub fn follow(page: &impl ScenarioPage) {
+        let state = page.scenario_state();
+        let shown = state.active_now().and_then(|id| Some((id, state.name_now(id)?)));
+        refresh(page);
+        if let Some((id, name)) = shown
+            && state.name_now(id).as_ref() != Some(&name)
+            && let Some(now) = state.id_now(&name)
+        {
+            state.show(Some(now));
         }
     }
 

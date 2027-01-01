@@ -24,19 +24,19 @@ fn the_server_stand_in_decides_as_the_shared_truth_table_says() {
     assert!(cases.len() >= 7, "the table is not empty");
     let secs = |v: &Value| cityloom_util_text_model::time::stamp(T0 + v.as_i64().unwrap() as u64 * 1000);
     for case in cases {
-        let name = case["name"].as_str().unwrap();
+        let (name, kind) = (case["name"].as_str().unwrap(), case["put"]["kind"].as_str().unwrap());
         let server = ServerSim::new();
         if let Some(row) = case["row"].as_object() {
             let rev = row["rev"].as_i64().unwrap();
             server.rev.set(rev);
             server.rows.borrow_mut().insert(
-                ("street".into(), "a".into()),
+                (kind.into(), "a".into()),
                 Row { rev, edited_at: secs(&row["edited_at"]), deleted: false, body: Some(json!({"was": true})), corrupt: false },
             );
         }
         *server.now.borrow_mut() = Some(secs(&case["now"]));
         let put = WorkPut {
-            kind: "street".into(),
+            kind: kind.into(),
             key: "a".into(),
             base_rev: case["put"]["base_rev"].as_i64().unwrap(),
             edited_at: secs(&case["put"]["edited_at"]),
@@ -46,7 +46,7 @@ fn the_server_stand_in_decides_as_the_shared_truth_table_says() {
         let got = server.pushed(vec![put]).unwrap();
         let verdict = if got.results[0].status == WorkStatus::Accepted { "accepted" } else { "superseded" };
         assert_eq!((verdict, got.results[0].rev), (case["verdict"].as_str().unwrap(), case["rev"].as_i64().unwrap()), "{name}");
-        assert_eq!(server.row("street", "a").unwrap().edited_at, secs(&case["at"]), "{name}");
+        assert_eq!(server.row(kind, "a").unwrap().edited_at, secs(&case["at"]), "{name}");
     }
 }
 

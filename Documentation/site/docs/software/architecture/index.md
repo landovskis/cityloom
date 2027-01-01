@@ -407,7 +407,10 @@ themselves, their street and junction edits, area rules, presentation and its ph
 them. The browser's storage stays the working copy, so the editors work offline and catch up when the network returns.
 Each place is a record with a revision the account's counter gives it; a device asks for what is above the last
 revision it saw, and sends what it changed. When two devices changed the same place, the later edit wins on both, and
-the device whose change lost says so. The record bodies are sealed like everything else the server stores, bound to
+the device whose change lost says so. A street or a junction loses nothing by it: the server gives a change made without
+having seen its own back, and the device merges the two (`city/merge.rs`). What only one of them changed is taken from
+it, and where both changed one design the version that lost is kept as a scenario of the place. Two tabs of one browser
+do the same: a page saves against the design it opened (`CityStore::write_street_over`), and shows what another tab saves. The record bodies are sealed like everything else the server stores, bound to
 their kind, key and account; the place keys (OpenStreetMap ids), the rule, project and photo ids and the edit times are not sealed,
 because the server matches and sorts on them. Turning storage off deletes the server copy and keeps the browser's;
 deleting the account deletes the server copy too. Preferences (theme, language, panels) stay on each device.

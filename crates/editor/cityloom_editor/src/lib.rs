@@ -166,6 +166,8 @@ fn open_street_with_store(ports: cityloom_util_ports_model::ports::Ports, edge: 
         std::rc::Rc::new(transit),
     );
     vm.watch_sync();
+    let changed = vm.clone();
+    watch_other_tabs(&ports, move || changed.changed_elsewhere());
     let sheet = street::Sheet::new(vm, ends, shell::tray::chosen_tab(), shell);
     // One view-model of the facts for the claims and the page's section, so the server is asked once.
     let (listed, road, frame) = (sheet.transit_taker(), road_of_street(&store, edge), store.area().bounds().frame());
@@ -251,6 +253,36 @@ pub fn open_junction_in(ports: cityloom_util_ports_model::ports::Ports, node: u3
     open_junction_with_store(ports, node).map(|(editor, _)| editor)
 }
 
+/// What a page does when another tab writes a key of the browser's storage (None: all of it was cleared): once its writes
+/// to the designs of the page's project pause, `changed`. A tab writes many at once (a corridor on the map), and each
+/// `changed` reads the city.
+fn other_tab_wrote(ports: &cityloom_util_ports_model::ports::Ports, changed: impl Fn() + 'static) -> impl Fn(Option<&str>) + 'static {
+    let key = city::edits::EDITS_KEY;
+    let key = ports.storage.project().map_or_else(|| key.to_string(), |project| cityloom_util_ports_model::scoped::kept_under(key, &project));
+    let settled = cityloom_util_ports_model::keeper::Keeper::new(
+        ports.scheduler.clone(),
+        move || {
+            changed();
+            true
+        },
+        || {},
+    );
+    move |wrote| {
+        if wrote.is_none_or(|wrote| wrote == key) {
+            settled.touch();
+        }
+    }
+}
+
+/// Has `changed` called when another tab writes the designs of the page's project (`other_tab_wrote`).
+fn watch_other_tabs(ports: &cityloom_util_ports_model::ports::Ports, changed: impl Fn() + 'static) {
+    let heard = other_tab_wrote(ports, changed);
+    #[cfg(target_arch = "wasm32")]
+    leptos::prelude::window_event_listener(leptos::ev::storage, move |e: leptos::web_sys::StorageEvent| heard(e.key().as_deref()));
+    #[cfg(not(target_arch = "wasm32"))]
+    drop(heard);
+}
+
 /// `open_junction_in`, giving also the store the editor's junction reads and writes (tests read its area).
 fn open_junction_with_store(ports: cityloom_util_ports_model::ports::Ports, node: u32) -> Option<(junction::Editor, city::store::CityStore)> {
     let root = ports.clone();
@@ -266,6 +298,8 @@ fn open_junction_with_store(ports: cityloom_util_ports_model::ports::Ports, node
     let claimed = transit.taker();
     let vm = junction::JunctionVm::with_transit(ports.clone(), i18n.clone(), junction, Some(std::rc::Rc::new(binding)), std::rc::Rc::new(transit));
     vm.watch_sync();
+    let changed = vm.clone();
+    watch_other_tabs(&ports, move || changed.changed_elsewhere());
     let editor = junction::Editor::new(vm, shell::tray::chosen_tab(), shell);
     // One view-model of the facts for the claims and the page's list, so the server is asked once.
     let (listed, places) = (editor.transit_taker(), places_of_junction(&store, node));

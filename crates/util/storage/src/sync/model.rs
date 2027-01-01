@@ -135,6 +135,20 @@ pub struct Entry {
     pub blocked: bool,
 }
 
+/// A version of a record sent to the server: its time, which with its parts tells it from any other.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sent {
+    pub edited_at: String,
+    pub parts: Parts,
+}
+
+/// The most versions of one record kept as sent and not answered for (`SyncDoc::sent`): one for each page closed, or
+/// answer lost, with no sync since.
+const MAX_SENT: usize = 8;
+
+/// A mark of each part of a record, by the part's name (`source::RecordSource::parts`).
+pub type Parts = BTreeMap<String, String>;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SyncDoc {
     pub version: u32,
@@ -147,6 +161,16 @@ pub struct SyncDoc {
     pub rev: i64,
     /// By `Id::name`.
     pub records: BTreeMap<String, Entry>,
+    /// By `Id::name`, the parts of the server's record this device last had (at its entry's `rev`), or of the place as
+    /// imported where its first record was made here and none was had, for the kinds that are merged: what tells which
+    /// device changed what. None for a record that is not known so, which a merge takes as changed on both. A build from
+    /// before this drops them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub bases: BTreeMap<String, Parts>,
+    /// By `Id::name`, the parts of the versions sent since that the server has not answered for, the latest last: it may
+    /// have taken any of them (the connection dropped, or the page closed), and then has this device's own work.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sent: BTreeMap<String, Vec<Sent>>,
     /// Set where this document replaced a damaged one: the records of the stores that have no entry were synced before
     /// and their times are lost, so they count as edited then (`stamp(0)`) and not now. The server's copy wins over
     /// them, and they go up only where the server has nothing. Cleared once every store has been usable and claimed.
@@ -166,7 +190,17 @@ impl Default for SyncDoc {
 
 impl SyncDoc {
     pub fn new() -> SyncDoc {
-        SyncDoc { version: VERSION, user: None, epoch: None, rev: 0, records: BTreeMap::new(), unmarked_at: None, kinds: KINDS }
+        SyncDoc {
+            version: VERSION,
+            user: None,
+            epoch: None,
+            rev: 0,
+            records: BTreeMap::new(),
+            bases: BTreeMap::new(),
+            sent: BTreeMap::new(),
+            unmarked_at: None,
+            kinds: KINDS,
+        }
     }
 
     /// The document that replaces a damaged one: empty, and its unmarked records count as edited long ago.
@@ -186,6 +220,7 @@ impl SyncDoc {
         self.epoch = None;
         self.rev = 0;
         self.records.retain(|_, e| e.pending);
+        self.forget_server_bases();
         for e in self.records.values_mut() {
             e.rev = 0;
             e.blocked = false;
@@ -194,8 +229,10 @@ impl SyncDoc {
 
     /// The server's copy is a new one (storage was turned off and on again while this device was away): none of its
     /// revisions are this device's. Every record the device holds waits to be sent again with its own time, to compete
-    /// with whatever the new copy holds as a record made before storage was turned on does, and nothing is dropped.
+    /// with whatever the new copy holds as a record made before storage was turned on does, and nothing is dropped: what
+    /// the last copy had says nothing of what the new one was made from.
     pub fn restart(&mut self) {
+        self.forget_server_bases();
         self.epoch = None;
         self.rev = 0;
         for e in self.records.values_mut() {
@@ -205,8 +242,57 @@ impl SyncDoc {
         }
     }
 
+    /// Drops the parts of the records a server had: another account's, or a new copy's, are not made from them. Those of
+    /// a place no server had yet, as it was imported, stay. To be called while the entries still hold their revisions.
+    fn forget_server_bases(&mut self) {
+        self.sent.clear();
+        let records = &self.records;
+        self.bases.retain(|name, _| records.get(name).is_some_and(|e| e.rev == 0));
+    }
+
     pub fn forget(&mut self, id: &Id) {
         self.records.remove(&id.name());
+        self.bases.remove(&id.name());
+        self.sent.remove(&id.name());
+    }
+
+    /// Notes the parts of the server's record this device now has, or that they are not known.
+    pub fn set_base(&mut self, id: &Id, parts: Option<Parts>) {
+        self.sent.remove(&id.name());
+        match parts {
+            Some(parts) => self.bases.insert(id.name(), parts),
+            None => self.bases.remove(&id.name()),
+        };
+    }
+
+    /// Notes that `version` is being sent. True where that was not known.
+    pub fn note_sent(&mut self, id: &Id, version: Sent) -> bool {
+        let sent = self.sent.entry(id.name()).or_default();
+        if sent.last() == Some(&version) {
+            return false;
+        }
+        sent.push(version);
+        if sent.len() > MAX_SENT {
+            // forgotten, but the server may have taken it: what it had changed is no longer known
+            let oldest = sent.remove(0);
+            if let Some(base) = self.bases.get_mut(&id.name()) {
+                base.retain(|part, mark| oldest.parts.get(part) == Some(mark));
+            }
+        }
+        true
+    }
+
+    /// What this device's copy and the server's record, `theirs`, were both made from. A record that is a version this
+    /// device sent (`sent`) is that itself. Any other may have been made over one of those or over the record this
+    /// device last had, so only the parts all of them agree on are known: the rest is kept twice rather than lost.
+    pub fn base_with(&self, id: &Id, theirs: &Sent) -> Option<Parts> {
+        let sent = self.sent.get(&id.name()).map(Vec::as_slice).unwrap_or_default();
+        if sent.contains(theirs) {
+            return Some(theirs.parts.clone());
+        }
+        let mut base = self.bases.get(&id.name())?.clone();
+        base.retain(|part, mark| sent.iter().all(|version| version.parts.get(part) == Some(mark)));
+        (!base.is_empty()).then_some(base)
     }
 
     /// Whether the removal of `id` still has to reach a server: what a removal leaves behind (a photo's bytes) is kept
@@ -285,12 +371,12 @@ pub fn valid_key(key: &str) -> bool {
 /// Through a project's storage the key is the project's own and the record travels under its wire key; a wire key the
 /// server would refuse is not marked (the edit stays on this device).
 pub fn mark(storage: &dyn Storage, kind: Kind, key: &str, deleted: bool) -> bool {
-    mark_changes(storage, [(Id::new(kind, key), deleted)]).is_empty()
+    mark_changes(storage, [Marked { id: Id::new(kind, key), deleted, from: None }]).is_empty()
 }
 
 /// `mark` for several records with one read and one write of the document. True if any could be queued.
 pub fn mark_all(storage: &dyn Storage, records: &[(Kind, String)], deleted: bool) -> bool {
-    mark_changes(storage, records.iter().map(|(kind, key)| (Id::new(*kind, key), deleted))).len() < records.len()
+    mark_changes(storage, records.iter().map(|(kind, key)| Marked { id: Id::new(*kind, key), deleted, from: None })).len() < records.len()
 }
 
 /// A refused local key can look like another project's wire key. Keep the two identities separate.
@@ -300,12 +386,20 @@ pub enum MarkId {
     Invalid { project: Option<String>, id: Id },
 }
 
+/// One record a store wrote or removed.
+pub(crate) struct Marked {
+    pub id: Id,
+    pub deleted: bool,
+    /// The parts of what the record was made from, where it is the place's first here.
+    pub from: Option<Parts>,
+}
+
 /// Put the changes from one local write in the same sync document. Return the records that could not be queued.
-pub(crate) fn mark_changes(storage: &dyn Storage, changes: impl IntoIterator<Item = (Id, bool)>) -> Vec<MarkId> {
+pub(crate) fn mark_changes(storage: &dyn Storage, changes: impl IntoIterator<Item = Marked>) -> Vec<MarkId> {
     let project = storage.project();
     let mut failed = Vec::new();
     let mut valid = Vec::new();
-    for (mut id, deleted) in changes {
+    for Marked { mut id, deleted, from } in changes {
         if !valid_key(&id.key) || project.as_deref().is_some_and(|project| !round_trips(project, &id.key)) {
             failed.push(MarkId::Invalid { project: project.clone(), id });
             continue;
@@ -314,7 +408,7 @@ pub(crate) fn mark_changes(storage: &dyn Storage, changes: impl IntoIterator<Ite
             id.key = wire_key(project, &id.key);
         }
         if valid_key(&id.key) {
-            valid.push((id, deleted));
+            valid.push((id, deleted, from));
         } else {
             failed.push(MarkId::Wire(id));
         }
@@ -323,15 +417,18 @@ pub(crate) fn mark_changes(storage: &dyn Storage, changes: impl IntoIterator<Ite
         return failed;
     }
     let Some(mut doc) = open(storage) else {
-        failed.extend(valid.into_iter().map(|(id, _)| MarkId::Wire(id)));
+        failed.extend(valid.into_iter().map(|(id, ..)| MarkId::Wire(id)));
         return failed;
     };
     let edited_at = stamp(storage.now_ms());
-    for (id, deleted) in &valid {
+    for (id, deleted, from) in &valid {
         let rev = doc.entry(id).map_or(0, |e| e.rev);
         doc.records.insert(id.name(), Entry { edited_at: edited_at.clone(), pending: true, deleted: *deleted, rev, blocked: false });
+        if let Some(from) = from {
+            doc.bases.entry(id.name()).or_insert_with(|| from.clone());
+        }
     }
-    let ids: Vec<_> = valid.into_iter().map(|(id, _)| MarkId::Wire(id)).collect();
+    let ids: Vec<_> = valid.into_iter().map(|(id, ..)| MarkId::Wire(id)).collect();
     if save(storage, &doc) {
         crate::sync::hub::marked(storage.identity(), &ids, crate::sync::hub::Mark::Queued);
     } else {
@@ -415,6 +512,16 @@ pub fn kept_local(doc: &mut SyncDoc, id: &Id, rev: i64) {
     }
 }
 
+/// This device's copy, made one with the server's record of revision `rev`, edited `at`, waits to replace it there.
+pub fn merged(doc: &mut SyncDoc, id: &Id, rev: i64, at: &str) {
+    if let Some(e) = doc.records.get_mut(&id.name()) {
+        e.rev = rev;
+        if e.edited_at.as_str() < at {
+            e.edited_at = at.to_string();
+        }
+    }
+}
+
 /// The server took `put` as its record `rev`: the place stops waiting, unless it was edited again since `put` was cut.
 pub fn accepted(doc: &mut SyncDoc, put: &WorkPut, rev: i64) {
     let Some(id) = Kind::parse(&put.kind).map(|kind| Id::new(kind, &put.key)) else { return };
@@ -494,11 +601,15 @@ pub struct Report {
 }
 
 /// Where a record changed on this device, for whoever shows the person: the server's record replaced the copy
-/// (`Remote`), or the person's own waiting change lost to a later one (`Replaced`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// (`Remote`), or the person's own waiting change lost to a later one (`Replaced`). Where both had changed one design and
+/// the record keeps the two (`source::RecordSource::merge`), whose versions the scenarios named are, one for each such
+/// design: the person's own (`OursKept`) or the server's (`OtherKept`).
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Origin {
     Remote,
     Replaced,
+    OursKept(Vec<String>),
+    OtherKept(Vec<String>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -514,6 +625,21 @@ mod tests {
     use super::*;
     use cityloom_util_ports_model::ports::{MemoryStorage, test_ports};
     use serde_json::json;
+
+    #[test]
+    fn another_account_never_starts_from_what_the_last_ones_server_had() {
+        let parts = |mark: &str| Parts::from([("design".to_string(), mark.to_string())]);
+        let (synced, first) = (Id::new(Kind::Street, "w1"), Id::new(Kind::Street, "w2"));
+        let mut doc = SyncDoc::new();
+        for (id, rev, of) in [(&synced, 4, "ada's"), (&first, 0, "imported")] {
+            doc.records.insert(id.name(), Entry { edited_at: stamp(1), pending: true, deleted: false, rev, blocked: false });
+            doc.bases.insert(id.name(), parts(of));
+        }
+        // the server's copy was a new one, and the pull that follows never came
+        doc.restart();
+        doc.switch_user("bob");
+        assert_eq!(doc.bases, BTreeMap::from([(first.name(), parts("imported"))]));
+    }
 
     #[test]
     fn the_design_keys_a_page_only_to_read_refuses_name_the_sync_document() {
@@ -860,5 +986,25 @@ mod tests {
         }
         assert!(valid_key("w1~n2~x~e") && valid_key("r-0123456789abcdef0123456789abcdef") && valid_key("current"));
         assert_eq!(s.recall(SYNC_KEY), None);
+    }
+
+    #[test]
+    fn only_what_every_version_sent_left_alone_is_known_of_a_record_changed_elsewhere() {
+        let parts = |design: &str| Parts::from([("design".to_string(), design.to_string()), ("claims".to_string(), "c".to_string())]);
+        let version = |design: &str, at: usize| Sent { edited_at: at.to_string(), parts: parts(design) };
+        let id = Id::new(Kind::Street, "w1");
+        let mut doc = SyncDoc::new();
+        doc.set_base(&id, Some(parts("old")));
+        assert_eq!(doc.base_with(&id, &version("other", 9)), Some(parts("old")), "nothing sent");
+        assert!(doc.note_sent(&id, version("mine", 1)));
+        assert!(!doc.note_sent(&id, version("mine", 1)));
+        assert_eq!(doc.base_with(&id, &version("mine", 1)), Some(parts("mine")), "the version sent");
+        let known = Some(Parts::from([("claims".to_string(), "c".to_string())]));
+        assert_eq!(doc.base_with(&id, &version("mine", 9)), known, "as sent, but saved elsewhere since");
+        for at in 2..=MAX_SENT + 1 {
+            assert!(doc.note_sent(&id, version("old", at)));
+        }
+        assert_eq!(doc.sent[&id.name()].len(), MAX_SENT);
+        assert_eq!(doc.base_with(&id, &version("old", 99)), known, "a version no longer listed still counts");
     }
 }

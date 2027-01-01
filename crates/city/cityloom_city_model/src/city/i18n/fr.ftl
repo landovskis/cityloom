@@ -61,6 +61,26 @@ scenario-full = Un lieu garde au plus { $max } scénarios. Supprimez-en un pour 
 scenario-missing = Ce scénario n’existe plus.
 scenario-gone = Ce scénario n’existe plus : il a été supprimé ailleurs. La référence est maintenant affichée.
 scenario-gone-edit = Ce scénario n’existe plus : il a été supprimé ailleurs, et votre dernière modification n’a donc pas été conservée. La référence est maintenant affichée.
+scenario-updated = Mis à jour avec une modification faite ailleurs.
+scenario-other-kept = Ce lieu a aussi été modifié ailleurs. L’autre version est conservée dans les scénarios sous le nom « { $name } ».
+scenario-ours-kept = Une modification plus récente faite ailleurs a remplacé la vôtre. Votre version est conservée dans les scénarios sous le nom « { $name } ».
+scenario-others-kept = Ce lieu a aussi été modifié ailleurs. Les autres versions sont conservées dans les scénarios : { $names }.
+scenario-ours-kept-several = Des modifications plus récentes faites ailleurs ont remplacé les vôtres. Vos versions sont conservées dans les scénarios : { $names }.
+scenario-replaced-kept =
+    { $n ->
+        [one] Ce lieu a aussi été modifié ailleurs. La version remplacée est conservée dans les scénarios : { $names }.
+       *[other] Ce lieu a aussi été modifié ailleurs. Les versions remplacées sont conservées dans les scénarios : { $names }.
+    }
+scenario-replaced-name =
+    { $n ->
+        [1] Version remplacée
+       *[other] Version remplacée { $n }
+    }
+scenario-replaced-name-of =
+    { $n ->
+        [1] { $name } (remplacé)
+       *[other] { $name } (remplacé { $n })
+    }
 claim-text = { $text }
 claim-list-more = { $first }; { $rest }
 claim-route-agency = { $reference } ({ $agency })

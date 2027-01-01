@@ -22,7 +22,7 @@ use crate::junction::vm::home::JunctionHome;
 use crate::sync::model::{Change, Kind, Origin};
 use cityloom_util_design::scenarios::{ScenarioHost, ScenarioPage, ScenarioState, scenario_actions};
 use cityloom_util_design_model::place_facts::{NoTransit, PlaceTransit};
-use cityloom_util_design_model::scenario_terms::ScenarioStore;
+use cityloom_util_design_model::scenario_terms::{News, ScenarioStore};
 use cityloom_util_ports_model::keeper::Keeper;
 use cityloom_util_ports_model::ports::Ports;
 use cityloom_util_text_model::i18n::{Args, I18n};
@@ -600,15 +600,55 @@ impl JunctionVm {
     /// differs (the selection stays if it is still there).
     fn on_synced(&self, changes: &[Change]) {
         let Some(home) = &self.home else { return };
-        if home.node().is_none() {
-            return;
-        }
         if !changes.iter().any(|c| matches!(c.id.kind, Kind::Junction | Kind::Street)) {
             return;
         }
+        let own = home.record();
+        let of_its_own = changes.iter().rfind(|c| Some(&c.id) == own.as_ref()).map(|c| &c.origin);
+        self.show_kept(Some(of_its_own.unwrap_or(&Origin::Remote)));
+    }
+
+    /// Another tab of this browser wrote designs of the project (heard by `lib.rs`): as a sync's change.
+    pub fn changed_elsewhere(&self) {
+        self.show_kept(None);
+    }
+
+    /// What is said of a change made elsewhere: by a sync, or another tab (None).
+    fn elsewhere_said(&self, news: Option<&Origin>) -> String {
+        let told = |news: News| text::scenario_text(&news.said(), &self.i18n, self.units_now());
+        match news {
+            None => told(News::Updated),
+            Some(Origin::Remote) => self.i18n.tr_now("sync-updated", &Args::new()),
+            Some(Origin::Replaced) => self.i18n.tr_now("sync-replaced", &Args::new()),
+            Some(Origin::OursKept(name)) => told(News::OursKept(name.clone())),
+            Some(Origin::OtherKept(name)) => told(News::OtherKept(name.clone())),
+        }
+    }
+
+    /// As `StreetVm::show_kept`.
+    fn show_kept(&self, news: Option<&Origin>) {
+        if self.home.as_ref().is_none_or(|home| home.node().is_none()) {
+            return;
+        }
+        // before the flush, which writes to the scenario shown
+        scenario_actions::follow(self);
+        self.scenarios.take_kept();
+        let waits = !crate::junction::model::same_design(&self.kept_design.borrow(), &self.core.read(|j| j.snapshot()));
         // As the street's: a later edit still waiting in the keeper is written first and wins.
         self.flush();
-        scenario_actions::refresh(self);
+        // An edit written over what the news is of stands, whichever version did before it.
+        let over = match news {
+            Some(Origin::OursKept(names) | Origin::OtherKept(names)) if waits => {
+                let mut names = names.clone();
+                names.extend(self.scenarios.take_kept().filter(|name| !names.contains(name)));
+                Some(names)
+            }
+            _ => None,
+        };
+        let said = || match &over {
+            Some(names) => text::scenario_text(&News::Kept(names.clone()).said(), &self.i18n, self.units_now()),
+            None => self.elsewhere_said(news),
+        };
         // the choice of claims travels with the record, and may have changed alone
         self.reload_claims(self.scenarios.active_now());
         // The scenario shown, as the city now keeps it; the baseline where it is gone (deleted elsewhere).
@@ -622,19 +662,20 @@ impl JunctionVm {
         };
         if self.core.read(|j| j.drawn_as(&fresh)) {
             // The state as drawn, the arms' street sections too (a snapshot leaves them out: they are the streets').
+            if matches!(news, Some(Origin::OursKept(_) | Origin::OtherKept(_))) {
+                self.ports.announcer.say(&said());
+            }
             return;
         }
         fresh.select(self.core.read(|j| j.selected));
         // The plan shown stays shown where the junction still has it.
         fresh.view_plan(self.core.read(|j| j.viewing()));
-        let own = home.record();
-        let replaced = changes.iter().any(|c| Some(&c.id) == own.as_ref() && c.origin == Origin::Replaced);
         let before = self.before();
         *self.kept_design.borrow_mut() = fresh.snapshot();
         self.core.edit(|j| *j = fresh);
-        // The sync's sentence, then what it did to the calls, as an edit's announcement says it: crossings it took off
+        // The change's sentence, then what it did to the calls, as an edit's announcement says it: crossings it took off
         // call (the junction is not a signal), a finding that arose, crossings kept on call as the signal is suspended.
-        let synced = self.i18n.tr_now(if replaced { "sync-replaced" } else { "sync-updated" }, &Args::new());
+        let synced = said();
         // Until its first edit the record still holds the calls, so each sync opens the junction without them again:
         // said only when this one took more off than were off before it.
         let dropped = self.view_now().calls_dropped;
@@ -665,10 +706,16 @@ impl JunctionVm {
     /// Writes the junction as it now is back to its place in the city.
     fn keep_now(&self) -> bool {
         let Some(home) = &self.home else { return true };
+        if self.scenarios.active_now().is_some() {
+            // another tab may have given the scenario shown another number, and its own to another
+            scenario_actions::follow(self);
+        }
         let state = self.core.read(|j| j.snapshot());
         // the same design, whatever step it is labelled as
         let changed = !crate::junction::model::same_design(&self.kept_design.borrow(), &state);
-        let kept = home.keep_junction_in(state.clone(), self.scenarios.active_now());
+        let say = |said: &Said| text::scenario_text(said, &self.i18n, self.units_now());
+        let base = self.kept_design.borrow().clone();
+        let kept = home.keep_junction_over(&base, state.clone(), self.scenarios.active_now(), &say);
         if kept.is_ok() {
             *self.kept_design.borrow_mut() = state;
         }
@@ -991,9 +1038,15 @@ mod tests {
             self.kept.borrow_mut().push(state);
             true
         }
-        fn keep_junction_in(&self, state: State, _: Option<u32>) -> Result<(), cityloom_util_design_model::scenario_terms::ScenarioFailure> {
+        fn keep_junction_over(
+            &self,
+            _: &State,
+            state: State,
+            _: Option<u32>,
+            _: cityloom_util_design_model::scenario_terms::Say,
+        ) -> Result<cityloom_util_design_model::scenario_terms::Kept, cityloom_util_design_model::scenario_terms::ScenarioFailure> {
             self.kept.borrow_mut().push(state);
-            Ok(())
+            Ok(cityloom_util_design_model::scenario_terms::Kept::Written)
         }
         fn claims(&self, _: Option<u32>) -> Option<cityloom_util_design_model::claims::Choice> {
             None

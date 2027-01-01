@@ -40,7 +40,7 @@ use crate::sync::model::{Change, Origin};
 use cityloom_streetsmodel::SourceWay;
 use cityloom_util_design::scenarios::{ScenarioHost, ScenarioPage, ScenarioState, scenario_actions};
 use cityloom_util_design_model::place_facts::{NoTransit, PlaceTransit};
-use cityloom_util_design_model::scenario_terms::ScenarioStore;
+use cityloom_util_design_model::scenario_terms::{News, ScenarioStore};
 use cityloom_util_ports_model::keeper::Keeper;
 use cityloom_util_ports_model::ports::Ports;
 use cityloom_util_text_model::catalogue::Side;
@@ -1519,18 +1519,56 @@ impl StreetVm {
     /// differs from it).
     fn on_synced(&self, changes: &[Change]) {
         let Some(home) = &self.home else { return };
-        if home.edge().is_none() {
-            return;
-        }
         // Only news of this very street is about it.
         let Some(own) = home.record() else { return };
-        if !changes.iter().any(|c| c.id == own) {
+        if let Some(change) = changes.iter().rfind(|c| c.id == own) {
+            self.show_kept(Some(&change.origin));
+        }
+    }
+
+    /// Another tab of this browser wrote designs of the project (heard by `lib.rs`): as a sync's change.
+    pub fn changed_elsewhere(&self) {
+        self.show_kept(None);
+    }
+
+    /// What is said of a change made elsewhere: by a sync, or another tab (None).
+    fn elsewhere_said(&self, news: Option<&Origin>) -> String {
+        let told = |news: News| text::scenario_text(&news.said(), &self.i18n, self.units_now());
+        match news {
+            None => told(News::Updated),
+            Some(Origin::Remote) => self.i18n.tr_now("sync-updated", &Args::new()),
+            Some(Origin::Replaced) => self.i18n.tr_now("sync-replaced", &Args::new()),
+            Some(Origin::OursKept(name)) => told(News::OursKept(name.clone())),
+            Some(Origin::OtherKept(name)) => told(News::OtherKept(name.clone())),
+        }
+    }
+
+    /// Shows the street as the city now keeps it, where it differs, and says what changed it (`news`, as
+    /// `elsewhere_said`). Where a version was kept as a scenario that is said even if the design shown is the same.
+    fn show_kept(&self, news: Option<&Origin>) {
+        if self.home.as_ref().is_none_or(|home| home.edge().is_none()) {
             return;
         }
+        // before the flush, which writes to the scenario shown
+        scenario_actions::follow(self);
+        self.scenarios.take_kept();
+        let waits = self.core.read(|e| e.snapshot()) != *self.kept_design.borrow();
         // What the person made in the last moments is later than anything pulled: it is written (and marked, to be
         // sent on the next run) before the editor is compared with the city.
         self.flush();
-        scenario_actions::refresh(self);
+        // An edit written over what the news is of stands, whichever version did before it.
+        let over = match news {
+            Some(Origin::OursKept(names) | Origin::OtherKept(names)) if waits => {
+                let mut names = names.clone();
+                names.extend(self.scenarios.take_kept().filter(|name| !names.contains(name)));
+                Some(names)
+            }
+            _ => None,
+        };
+        let said = || match &over {
+            Some(names) => text::scenario_text(&News::Kept(names.clone()).said(), &self.i18n, self.units_now()),
+            None => self.elsewhere_said(news),
+        };
         // the choice of claims travels with the record, and may have changed alone
         self.reload_claims(self.scenarios.active_now());
         // The scenario shown, as the city now keeps it; the baseline where it is gone (deleted elsewhere).
@@ -1543,13 +1581,14 @@ impl StreetVm {
             return;
         };
         if fresh.snapshot() == self.core.read(|e| e.snapshot()) {
+            if matches!(news, Some(Origin::OursKept(_) | Origin::OtherKept(_))) {
+                self.ports.announcer.say(&said());
+            }
             return;
         }
-        let replaced = changes.iter().any(|c| c.id == own && c.origin == Origin::Replaced);
         let pick = self.core.read(|e| e.pick());
         self.replace_street(fresh, true);
-        let said = self.i18n.tr_now(if replaced { "sync-replaced" } else { "sync-updated" }, &Args::new());
-        self.ports.announcer.say(&self.with_pick_note(said, pick));
+        self.ports.announcer.say(&self.with_pick_note(said(), pick));
     }
 
     /// The page's place where it keeps scenarios.
@@ -1590,9 +1629,15 @@ impl StreetVm {
     /// Writes the street as it now is back to its place in the city.
     fn keep_now(&self) -> bool {
         let Some(home) = &self.home else { return true };
+        if self.scenarios.active_now().is_some() {
+            // another tab may have given the scenario shown another number, and its own to another
+            scenario_actions::follow(self);
+        }
         let street = self.core.read(|e| e.snapshot());
         let changed = *self.kept_design.borrow() != street;
-        let kept = home.keep_street_in(street.clone(), self.scenarios.active_now());
+        let say = |said: &Said| text::scenario_text(said, &self.i18n, self.units_now());
+        let base = self.kept_design.borrow().clone();
+        let kept = home.keep_street_over(&base, street.clone(), self.scenarios.active_now(), &say);
         if kept.is_ok() {
             *self.kept_design.borrow_mut() = street;
         }
@@ -2382,7 +2427,7 @@ mod tests {
 mod home_tests {
     use super::*;
     use crate::street::vm::areas::NoAreas;
-    use cityloom_util_design_model::scenario_terms::{Action, ScenarioFailure};
+    use cityloom_util_design_model::scenario_terms::{Action, Kept, Say, ScenarioFailure};
     use cityloom_util_ports_model::ports::{Storage, test_ports};
     use cityloom_util_ports_model::scoped::ScopedStorage;
     use cityloom_util_text_model::i18n::Locale;
@@ -2416,9 +2461,9 @@ mod home_tests {
             self.kept.borrow_mut().push(street);
             true
         }
-        fn keep_street_in(&self, street: Street, _: Option<u32>) -> Result<(), ScenarioFailure> {
+        fn keep_street_over(&self, _: &Street, street: Street, _: Option<u32>, _: Say) -> Result<Kept, ScenarioFailure> {
             self.kept.borrow_mut().push(street);
-            Ok(())
+            Ok(Kept::Written)
         }
         fn claims(&self, _: Option<u32>) -> Option<cityloom_util_design_model::claims::Choice> {
             None

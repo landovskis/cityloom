@@ -5,7 +5,7 @@ use crate::street::model::{Editor, Street};
 use crate::sync::model::Id;
 use cityloom_streetsmodel::SourceWay;
 use cityloom_util_design_model::claims::Choice;
-use cityloom_util_design_model::scenario_terms::{ScenarioFailure, ScenarioStore};
+use cityloom_util_design_model::scenario_terms::{Kept, Say, ScenarioFailure, ScenarioStore};
 use cityloom_util_place_model::ends::EndView;
 
 /// The place of a city a street page edits.
@@ -18,8 +18,10 @@ pub trait StreetHome: ScenarioStore {
     fn street_editor_today(&self) -> Option<Editor>;
     /// Keeps the street as the baseline. Says whether it was kept.
     fn keep_street(&self, street: Street) -> bool;
-    /// Keeps the street as scenario `scenario`'s design (`None`: the baseline). Why it was not kept.
-    fn keep_street_in(&self, street: Street, scenario: Option<u32>) -> Result<(), ScenarioFailure>;
+    /// Keeps the street as scenario `scenario`'s design (`None`: the baseline), which the page opened, or last kept, as
+    /// `base`: a change made elsewhere since is not lost (`Kept`). `say` words the name of a scenario it is kept as. Why
+    /// it was not kept.
+    fn keep_street_over(&self, base: &Street, street: Street, scenario: Option<u32>, say: Say) -> Result<Kept, ScenarioFailure>;
     /// The claims chosen for the baseline or a scenario, as kept now; none where none were chosen.
     fn claims(&self, scenario: Option<u32>) -> Option<Choice>;
     /// Keeps the claims chosen for the baseline or a scenario. Says whether they were kept.
