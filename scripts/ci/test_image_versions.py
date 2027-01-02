@@ -56,12 +56,14 @@ class Versions(unittest.TestCase):
                 self.read(module)
 
     def test_the_program_and_the_crate_of_wasm_bindgen_are_one_release(self) -> None:
+        lock = LOCK.replace("0.2.9", "0.2.10")
         with self.assertRaisesRegex(SystemExit, "0.2.9.*0.2.10"):
-            self.read(MODULE, LOCK.replace("0.2.9", "0.2.10"))
+            self.read(MODULE, lock)
 
     def test_no_playwright_in_the_lock_stops(self) -> None:
+        pnpm = PNPM.replace("'@playwright/test':", "other:")
         with self.assertRaisesRegex(SystemExit, "@playwright/test.*pnpm-lock.yaml"):
-            self.read(MODULE, pnpm=PNPM.replace("'@playwright/test':", "other:"))
+            self.read(MODULE, pnpm=pnpm)
 
     def test_this_repository_s_files_are_read(self) -> None:
         self.assertEqual(set(image_versions.image_versions(Path(__file__).resolve().parents[2])), {"rust", "wasm-bindgen", "playwright"})

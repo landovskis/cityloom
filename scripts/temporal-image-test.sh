@@ -65,26 +65,29 @@ case $answer in
 esac
 
 start_server() {
-  POSTGRES_PWD=$2 docker run -d --name "$1" --network "$net" -e POSTGRES_SEEDS="$pg" -e DB_PORT=5432 \
+  server_name=$1
+  POSTGRES_PWD=$2 docker run -d --name "$server_name" --network "$net" -e POSTGRES_SEEDS="$pg" -e DB_PORT=5432 \
     -e POSTGRES_USER=temporal -e POSTGRES_PWD "$image" >/dev/null
 }
 
 # Waits up to 120 s for the frontend at $1 to answer SERVING.
 serving() {
+  address=$1
   end=$(($(date +%s) + 120))
   while [ "$(date +%s)" -lt "$end" ]; do
     [ "$(docker inspect -f '{{.State.Running}}' "$srv")" = true ] || fail "the server exited"
-    if docker run --rm --network "$net" "$tools" temporal operator cluster health --address "$1" 2>/dev/null |
+    if docker run --rm --network "$net" "$tools" temporal operator cluster health --address "$address" 2>/dev/null |
       grep -qw SERVING; then
       return 0
     fi
     sleep 2
   done
-  fail "no SERVING from $1 within 120 s"
+  fail "no SERVING from $address within 120 s"
 }
 
 query() {
-  docker exec "$pg" psql -v ON_ERROR_STOP=1 -U postgres -d "$1" -Atc "$2"
+  db_name=$1 statement=$2
+  docker exec "$pg" psql -v ON_ERROR_STOP=1 -U postgres -d "$db_name" -Atc "$statement"
 }
 
 # Each database's schema version, and how many updates made it: a second setup would change one of them.
@@ -93,6 +96,7 @@ schemas() {
     state=$(query "$database" "select (select curr_version from schema_version), (select count(*) from schema_update_history)")
     case $state in
     '' | '0.0|'* | '|'*) fail "$database has no migrated schema_version: $state" ;;
+    *) ;;
     esac
     echo "$database $state"
   done
@@ -153,7 +157,8 @@ resumed=$(schemas)
 
 # The role reaches its own database over the network with its password, and is refused the site's for want of CONNECT.
 as_temporal() {
-  PGPASSWORD=$TEMPORAL_PASSWORD docker exec -e PGPASSWORD "$pg" psql -h "$pg" -U temporal -d "$1" -Atc 'select 1' 2>&1
+  db_name=$1
+  PGPASSWORD=$TEMPORAL_PASSWORD docker exec -e PGPASSWORD "$pg" psql -h "$pg" -U temporal -d "$db_name" -Atc 'select 1' 2>&1
 }
 as_temporal temporal >/dev/null || fail "the temporal role cannot reach its own database"
 if answer=$(as_temporal railway); then
@@ -179,6 +184,7 @@ case $refused in
 esac
 case $refused in
 *'"frontend"'* | *'Frontend is now healthy'*) fail "with a wrong password the server started: $refused" ;;
+*) ;;
 esac
 
 # Neither password is in what the servers or Postgres logged.
@@ -186,6 +192,7 @@ for container in "$srv" "$bad" "$pg"; do
   logged=$(docker logs "$container" 2>&1)
   case $logged in
   *"$TEMPORAL_PASSWORD"* | *"$POSTGRES_PASSWORD"*) fail "a password is in the log of $container" ;;
+  *) ;;
   esac
 done
 

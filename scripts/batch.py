@@ -5,6 +5,8 @@
     batch.py level --repo <repo> --base <rev> --head <sha> --body-file <file>   the pull request's release level
     batch.py bump  --repo <worktree> --base <rev> --level <level> [--level <level> ...]   the version written
 
+The body file must be in the worktree or the system temporary directory.
+
 A conflict is real unless it is the product's version line alone, the `VERSION = "x.y.z"` of version.bzl. Every
 conflict `git merge-tree` reports counts, one it only has a message for too; a kind of message the script does not know
 is refused. `merge` takes the head's full commit id alone (a name may have moved since the approval) and merges it into
@@ -329,9 +331,15 @@ def bump(repo: Path, base: str, levels: list[str]) -> str:
     """Writes into version.bzl's version line the version `levels` make of the one at `base`, and returns it."""
     _clean(repo)
     version = next_version(_version_at(repo, _commit(repo, base)), levels)
-    path = Path(repo) / ci_changes.VERSION_FILE
-    found = _product_version(path.read_bytes().decode("utf-8"), ci_changes.VERSION_FILE)
-    path.write_bytes(_with_version(found, version).encode("utf-8"))
+    root = Path(_line(repo, "rev-parse", "--show-toplevel")).resolve()
+    if root != repo.resolve():
+        raise Refused("--repo must name the worktree root")
+    path = root / ci_changes.VERSION_FILE
+    with open(path, "r+b", opener=lambda name, flags: os.open(name, flags | os.O_NOFOLLOW)) as stream:
+        found = _product_version(stream.read().decode("utf-8"), ci_changes.VERSION_FILE)
+        stream.seek(0)
+        stream.write(_with_version(found, version).encode("utf-8"))
+        stream.truncate()
     return version
 
 
@@ -364,7 +372,10 @@ def main(argv: list[str] | None = None) -> int:
             return 1 if paths else 0
         if args.command == "level":
             # Bytes: reading as text would make a lone carriage return end a line.
-            body = Path(args.body_file).read_bytes().decode("utf-8")
+            path = Path(args.body_file).resolve(strict=True)
+            if not path.is_file() or not (path.is_relative_to(repo.resolve()) or path.is_relative_to(Path(tempfile.gettempdir()).resolve())):
+                raise Refused("the body must be a file in the repository or temporary directory")
+            body = path.read_bytes().decode("utf-8")
             print(level(repo, args.base, args.head, body))
         else:
             print(bump(repo, args.base, args.level))

@@ -110,7 +110,7 @@ impl<'a> PluginRegistry<'a> {
 
     /// Each plugin's messages.
     pub fn words(&self) -> impl Iterator<Item = Words> + '_ {
-        self.iter().map(|plugin| plugin.words())
+        self.iter().map(Plugin::words)
     }
 }
 

@@ -56,6 +56,19 @@ class Repo(unittest.TestCase):
 
 
 class Bump(Repo):
+    def test_bump_refuses_a_version_file_linked_outside_the_repo(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            outside = Path(folder) / "outside"
+            outside.write_text(bzl("1.2.3"))
+            version = self.repo / "version.bzl"
+            version.unlink()
+            version.symlink_to(outside)
+            self.git("add", "version.bzl")
+            self.git("commit", "-qm", "link")
+            code, _ = self.run_batch("bump", "--base", self.start, "--level", "patch")
+            self.assertEqual(code, 2)
+            self.assertEqual(outside.read_text(), bzl("1.2.3"))
+
     def test_a_minor_bump_writes_version_bzl_alone(self) -> None:
         code, out = self.run_batch("bump", "--base", self.start, "--level", "minor", "--level", "patch")
         self.assertEqual((code, out), (0, "1.3.0"))

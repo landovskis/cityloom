@@ -1,0 +1,10 @@
+{
+  "name": "cityloom-domutils",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "domhandler": "^6.0.1",
+    "domutils-current": "npm:domutils@^4.2.0"
+  }
+}

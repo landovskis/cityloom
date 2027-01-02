@@ -12,6 +12,7 @@ Standard library only.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 
@@ -43,7 +44,9 @@ def test_args(args: list[str]) -> list[str]:
 
 
 def commands(args: list[str], tiers: dict, tier: str | None = None) -> list[list[str]]:
-    if tier:
+    if tier is not None:
+        if tier not in TIERS:
+            sys.exit("e2e: unknown test tier")
         return [[*TEST, f"//tests/e2e:{tier}", *test_args(args)]]
     options = [arg for arg in args if not spec_of(arg)]
     specs: dict[str, list[str]] = {}
@@ -58,10 +61,11 @@ def commands(args: list[str], tiers: dict, tier: str | None = None) -> list[list
 
 
 def debug(spec: str, tiers: dict) -> list[str]:
+    spec = as_argument(spec)
     name = spec_of(spec)
-    if not name:
+    if not name or not re.fullmatch(r"(?:tests/)?\w[\w.-]*\.spec\.ts(?::[0-9]+){0,2}", spec):
         sys.exit("e2e: name the spec to debug, as tests/<name>.spec.ts")
-    return ["bazel", "run", "--config=erase", f"//tests/e2e:{tier_of(name, tiers)}", "--", as_argument(spec), "--headed"]
+    return ["bazel", "run", "--config=erase", f"//tests/e2e:{tier_of(name, tiers)}", "--", spec, "--headed"]
 
 
 def main(argv: list[str]) -> int:

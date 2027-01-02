@@ -331,7 +331,7 @@ async fn the_logs_say_method_path_status_provider_and_outcome_and_nothing_secret
     b.get("/auth/fake/callback?code=CODE-SECRET-999&state=STATE-SECRET-999").await;
     let session = b.cookie(SESSION).cloned().unwrap_or_default();
     let logs = sink.text();
-    assert!(logs.contains("/auth/fake/callback") && logs.contains("fake") && logs.contains("new"), "{logs}");
+    assert!(logs.contains("/auth/fake/callback") && logs.contains("fake") && logs.contains("new"), "missing callback, provider or outcome");
     for secret in [
         "sub-very-secret-123",
         "Zelda Hidden",
@@ -346,7 +346,7 @@ async fn the_logs_say_method_path_status_provider_and_outcome_and_nothing_secret
         "cityloom-flow",
         session.as_str(),
     ] {
-        assert!(secret.is_empty() || !logs.contains(secret), "the log holds {secret:?}:\n{logs}");
+        assert!(secret.is_empty() || !logs.contains(secret), "authentication log contains sensitive data");
     }
 }
 

@@ -43,6 +43,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+BUILD_FILE = "BUILD.bazel"
 VERSION_FILE = "version.bzl"  # where the product's version is
 TIERS = ("ui", "integration", "e2e")  # the tiers of tests/e2e/tiers.json, and the CI job of each
 CLAUDE_FILES = ".claude/**"
@@ -269,7 +270,7 @@ def rust_reads(rules: dict, f: str) -> bool:
 def crate_folder(path: str) -> str | None:
     """The crate a file is in, as its folder under crates/; None for a file of no crate."""
     for folder in Path(path).parents:
-        if folder.parts[:1] == ("crates",) and (ROOT / folder / "BUILD.bazel").is_file():
+        if folder.parts[:1] == ("crates",) and (ROOT / folder / BUILD_FILE).is_file():
             return folder.relative_to("crates").as_posix()
     return None
 
@@ -286,18 +287,18 @@ def changed_crates(rules: dict, files: list[str]) -> list[str] | None:
     if "editor/plugins/map" in folders or any(f.endswith("_map") and "/" in f for f in folders):
         folders.add("map/cityloom_map_model")
     split = {f.removesuffix("_model") for f in folders if f.endswith("_model")}
-    return sorted(folders | {f for f in split if (ROOT / "crates" / f / "BUILD.bazel").is_file()})
+    return sorted(folders | {f for f in split if (ROOT / "crates" / f / BUILD_FILE).is_file()})
 
 
 def with_web(crates: list[str]) -> list[str]:
     """Those with a `web` target, which the wasm32 type-check builds."""
-    builds = {c: (ROOT / "crates" / c / "BUILD.bazel").read_text(encoding="utf-8") for c in crates}
+    builds = {c: (ROOT / "crates" / c / BUILD_FILE).read_text(encoding="utf-8") for c in crates}
     return [c for c, build in builds.items() if "cityloom_library(" in build and "web = False" not in build]
 
 
 def with_database_tests(crates: list[str]) -> list[str]:
     """Those with a test that takes the Postgres, which is tagged for it (.bazelrc)."""
-    return [c for c in crates if "resources:postgres:1" in (ROOT / "crates" / c / "BUILD.bazel").read_text(encoding="utf-8")]
+    return [c for c in crates if "resources:postgres:1" in (ROOT / "crates" / c / BUILD_FILE).read_text(encoding="utf-8")]
 
 
 def crate_outputs(rules: dict, s: "Selection", files: list[str] | None, event: str) -> dict[str, str]:

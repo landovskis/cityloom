@@ -18,7 +18,7 @@ usage() {
 }
 
 command="${1:-}"
-[ $# -eq 0 ] || shift
+[[ $# -eq 0 ]] || shift
 
 options=()
 folders=()
@@ -30,12 +30,12 @@ for argument; do
       name="${name#crates/}"
       found=
       for folder in "crates/$name" crates/*/"$name"; do
-        if [ -f "$folder/BUILD.bazel" ]; then
+        if [[ -f "$folder/BUILD.bazel" ]]; then
           found="$folder"
           break
         fi
       done
-      [ -n "$found" ] || { echo "$0: no crate folder '$argument' under crates/" >&2; exit 2; }
+      [[ -n "$found" ]] || { echo "$0: no crate folder '$argument' under crates/" >&2; exit 2; }
       folders+=("$found")
       ;;
   esac
@@ -45,7 +45,7 @@ targets=()
 case "$command" in
   tests)
     for folder in ${folders[@]+"${folders[@]}"}; do targets+=("//$folder/..."); done
-    [ ${#targets[@]} -gt 0 ] || targets=(//crates/...)
+    [[ ${#targets[@]} -gt 0 ]] || targets=(//crates/...)
     # The crate rules' own tests (bazel/slices_test.bzl), which take a moment.
     targets+=(//bazel:all)
     # `erase`: see .bazelrc.
@@ -54,12 +54,12 @@ case "$command" in
   wasm)
     for folder in ${folders[@]+"${folders[@]}"}; do targets+=("//$folder:web"); done
     # The editor and the report's PDF, with every crate under them, and the two models that neither uses yet.
-    [ ${#targets[@]} -gt 0 ] || targets=(//crates/editor/cityloom_editor:web //crates/reporting/formats/pdf:web
+    [[ ${#targets[@]} -gt 0 ]] || targets=(//crates/editor/cityloom_editor:web //crates/reporting/formats/pdf:web
       //crates/cycling/cityloom_cyclemodel:web //crates/transit/cityloom_transitmodel:web)
     bazel build --platforms=//bazel/triples:wasm ${options[@]+"${options[@]}"} "${targets[@]}"
     ;;
   browser)
-    [ ${#folders[@]} -eq 0 ] || usage
+    [[ ${#folders[@]} -eq 0 ]] || usage
     bazel build --config=erase --//bazel:site_quick ${options[@]+"${options[@]}"} \
       //tests/e2e:ui //tests/e2e:integration
     ;;

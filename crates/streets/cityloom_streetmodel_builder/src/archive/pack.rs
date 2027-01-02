@@ -89,6 +89,7 @@ fn header(path: &str, size: u64) -> io::Result<tar::Header> {
     h.set_mtime(0);
     h.set_uid(0);
     h.set_gid(0);
+    // Public map tiles and their index are readable by the serving process. Only the owner may write them.
     h.set_mode(0o644);
     h.set_entry_type(tar::EntryType::Regular);
     h.set_cksum();

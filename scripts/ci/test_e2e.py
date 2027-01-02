@@ -52,6 +52,14 @@ class Commands(unittest.TestCase):
         with self.assertRaises(SystemExit):
             commands("tests/nothing.spec.ts")
 
+    def test_only_a_known_tier_can_select_a_bazel_target(self):
+        with self.assertRaises(SystemExit):
+            commands(tier="other")
+
+    def test_debug_rejects_an_option_disguised_as_a_spec(self):
+        with self.assertRaises(SystemExit):
+            e2e.debug("--config=tests/street.spec.ts", TIERS)
+
     def test_debug_opens_a_window_on_the_specs_tier(self):
         self.assertEqual(
             e2e.debug("tests/street.spec.ts", TIERS),

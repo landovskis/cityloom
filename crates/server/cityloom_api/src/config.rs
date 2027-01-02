@@ -400,7 +400,7 @@ mod tests {
                 ("APPLE_PRIVATE_KEY", "pem"),
             ],
         );
-        let AccountSide::On(a) = &c.account else { panic!("{:?}", c.account) };
+        let AccountSide::On(a) = &c.account else { panic!("expected accounts to be enabled") };
         let slugs: Vec<_> = a.providers.iter().map(|p| p.slug).collect();
         assert_eq!(slugs, ["google", "apple"]);
         assert_eq!(a.data_key_current, 2);
@@ -456,7 +456,7 @@ mod tests {
             ("AUTH_RATE_PERIOD_SECS", "4294967296"),
         ] {
             let c = with(&account_vars(), &[], &[(variable, value)]);
-            assert!(matches!(off(&c), OffReason::Invalid { variable: v, .. } if *v == variable), "{variable}={value}: {:?}", c.account);
+            assert!(matches!(off(&c), OffReason::Invalid { variable: v, .. } if *v == variable), "expected {variable} to be rejected");
         }
         // The site still starts: the router builds with the accounts off.
         let c = with(&account_vars(), &[], &[("AUTH_RATE_BURST", "0")]);

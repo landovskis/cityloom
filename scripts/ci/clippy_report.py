@@ -3,6 +3,7 @@
 
     scripts/ci/clippy_report.py <build-events.json> > clippy.json
 
+Pass a JSON file in the workspace or the system temporary directory.
 The build events are what `bazel build --build_event_json_file` writes. They name the diagnostics of the targets of
 that build, so that a file left in bazel-bin by an earlier one is not read.
 """
@@ -11,6 +12,7 @@ from __future__ import annotations
 
 import json
 import sys
+import tempfile
 from collections.abc import Iterable
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -55,8 +57,15 @@ def main(arguments: list[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 2
     lines: list[str] = []
-    for file in diagnostic_files(Path(arguments[0]).read_text().splitlines()):
-        lines += Path(file).read_text().splitlines()
+    events = Path(arguments[0]).resolve(strict=True)
+    if events.suffix != ".json" or not (events.is_relative_to(Path.cwd()) or events.is_relative_to(Path(tempfile.gettempdir()).resolve())):
+        raise ValueError("expected a build events JSON file in the workspace or temporary directory")
+    output = Path("bazel-out").resolve()
+    for file in diagnostic_files(events.read_text().splitlines()):
+        path = Path(file).resolve(strict=True)
+        if not path.name.endswith(".clippy.diagnostics") or not (path.is_relative_to(output) or path.parent == events.parent):
+            raise ValueError("unexpected Clippy diagnostics path")
+        lines += path.read_text().splitlines()
     for line in convert(lines, MANIFEST):
         print(line)
     return 0

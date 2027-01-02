@@ -119,7 +119,7 @@ impl Merge<'_> {
 /// sides. `ours_later`: which one stands then. `say` words the name of a replaced version.
 pub fn merge<T: Design>(base: Option<&Parts>, ours: &Designs<T>, theirs: &Designs<T>, ours_later: bool, say: Say) -> (Designs<T>, Vec<String>) {
     let merge = Merge { base, ours_later };
-    let mut lost: Vec<(Option<String>, (T, Option<Choice>))> = Vec::new();
+    let mut lost = Vec::new();
     let ((baseline, claims), replaced) = merge.design(None, (&ours.baseline, &ours.claims), (&theirs.baseline, &theirs.claims));
     lost.extend(replaced.map(|r| (None, r)));
 

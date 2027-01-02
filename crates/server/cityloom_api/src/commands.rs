@@ -20,7 +20,7 @@ fn rewrapped(n: u64) -> String {
 
 pub async fn run(name: &str, config: &AccountConfig, old_lookup_key: Option<zeroize::Zeroizing<[u8; 32]>>) -> Result<String, String> {
     if !matches!(name, "rewrap" | "rehash") {
-        return Err(format!("unknown command {name}: use rewrap or rehash"));
+        return Err("unknown command: use rewrap or rehash".into());
     }
     let old = old_key_for(name, old_lookup_key)?;
     let pool = db::connect(&config.database_url).await.map_err(|_| "the database could not be reached or migrated".to_string())?;
@@ -52,7 +52,7 @@ mod tests {
         };
         match crate::config::Config::from_lookup(&get).unwrap().account {
             crate::config::AccountSide::On(a) => *a,
-            other => panic!("{other:?}"),
+            crate::config::AccountSide::Off(_) => panic!("expected accounts to be enabled"),
         }
     }
 
@@ -77,7 +77,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_unknown_command_is_refused_and_rehash_needs_the_old_key() {
-        assert_eq!(run("shrug", &config(), None).await.unwrap_err(), "unknown command shrug: use rewrap or rehash");
+        assert_eq!(run("accidental-secret", &config(), None).await.unwrap_err(), "unknown command: use rewrap or rehash");
         assert_eq!(run("rehash", &config(), None).await.unwrap_err(), "OLD_LOOKUP_KEY is not set");
     }
 }

@@ -1,0 +1,8 @@
+{
+  "name": "cityloom-html-minifier",
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": {
+    "html-minifier": "^5.8.9"
+  }
+}
