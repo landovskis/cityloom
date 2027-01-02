@@ -139,6 +139,11 @@ Si une rue ou une jonction est modifiée sur deux appareils, ou dans deux onglet
 l’autre, la modification la plus récente est retenue et l’autre version est conservée dans les **Scénarios** sous le nom
 « Version remplacée ». Un message le dit. Comparez les deux, puis supprimez celle dont vous n’avez pas besoin.
 
+Une présentation modifiée sur deux appareils réunit les deux versions : les étapes, les textes et les photos ajoutés sur
+chacun sont conservés. Si les deux appareils ont réécrit le même texte, ou déplacé les étapes, la modification la plus
+récente est retenue, et un message le dit sur la carte si la page est ouverte. L’autre modification n’est pas conservée. Si un
+appareil a vidé toute la présentation, la plus récente des deux versions est retenue.
+
 Le travail qu’une version antérieure de CityLoom a stocké sur le serveur appartient au premier projet.
 
 ## L’archive de conception

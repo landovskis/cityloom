@@ -193,6 +193,14 @@ impl PresentationStore {
         }
     }
 
+    /// `record` as this build writes a document, with every field; none where it is not one this build can keep.
+    pub(super) fn whole(record: &Value) -> Option<Value> {
+        match parse(Some(&record.to_string())) {
+            Document::Current(doc) => Some(doc.to_value()),
+            _ => None,
+        }
+    }
+
     /// Whether `record` is a presentation document this build can keep: an object of this version that it can read.
     pub fn can_keep(record: &Value) -> bool {
         matches!(parse(Some(&record.to_string())), Document::Current(_))

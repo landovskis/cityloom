@@ -1,11 +1,13 @@
 use std::rc::Rc;
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::model::*;
 use super::photos::photo_id;
+use super::records::PresentationRecords;
 use super::store::{DAMAGED_KEY, PRESENTATION_KEY, PresentationStore, RECORD};
 use crate::sync::model::{Id, Kind, open};
+use crate::sync::source::{MergedRecord, RecordSource, Versions};
 use cityloom_util_ports_model::photo_plan::{ATTEMPTS, MAX_PHOTO_BYTES, encode_plan, fits, scaled};
 use cityloom_util_ports_model::ports::{MemoryStorage, Photo, PhotoError, Storage, test_ports, test_ports_full};
 use cityloom_util_ports_model::scoped::ScopedStorage;
@@ -417,6 +419,67 @@ fn a_damaged_document_that_cannot_be_copied_aside_is_not_written_over() {
     storage.refuse(DAMAGED_KEY);
     assert_eq!(s.change_in(Locale::En, |p| p.set_title("A")), Err(Refused::Unusable));
     assert_eq!((storage.recall(PRESENTATION_KEY).as_deref(), pending(&storage)), (Some("not json"), None));
+}
+
+// ---- two versions made one, as the sync does ----
+
+/// Ours, the later, and theirs, both made from `base`.
+fn merged(base: &Value, ours: &Value, theirs: &Value) -> Option<MergedRecord> {
+    let base = PresentationRecords.parts(base);
+    PresentationRecords.merge(&Versions { base: base.as_ref(), ours, theirs, ours_later: true }, &|_| String::new())
+}
+
+fn record(title: &str, steps: &[Value]) -> Value {
+    json!({ "version": 1, "title": title, "steps": steps })
+}
+
+#[test]
+fn what_a_newer_build_added_outlives_a_merge() {
+    let base = record("T", &[json!({ "place": "a" })]);
+    let mut ours = record("T", &[json!({ "place": "a", "tempo": 4 })]);
+    ours["pace"] = json!("slow");
+    let body = merged(&base, &ours, &record("Theirs", &[json!({ "place": "a" })])).unwrap().body;
+    assert_eq!((&body["title"], &body["pace"], &body["steps"][0]["tempo"]), (&json!("Theirs"), &json!("slow"), &json!(4)));
+    assert!(PresentationStore::can_keep(&body));
+}
+
+#[test]
+fn a_merge_that_comes_to_one_side_gives_its_record_word_for_word() {
+    // neither has every field this build writes
+    let (base, changed) = (record("T", &[]), record("Changed", &[]));
+    assert_eq!(merged(&base, &changed, &base).unwrap().body, changed);
+    assert_eq!(merged(&base, &base, &changed).unwrap().body, changed);
+}
+
+#[test]
+fn a_version_this_build_cannot_read_is_not_merged() {
+    let good = record("T", &[]);
+    for bad in [json!({ "version": 2, "title": "T" }), json!({ "version": 1, "steps": 3 })] {
+        assert!(PresentationRecords.parts(&bad).is_none());
+        assert!(merged(&good, &good, &bad).is_none() && merged(&good, &bad, &good).is_none(), "{bad}");
+    }
+}
+
+#[test]
+fn a_merge_past_the_limits_drops_nothing_and_can_be_cut_back() {
+    let side = |name: &str| {
+        let photos: Vec<String> = (0..MAX_PHOTOS_PER_STEP).map(|i| format!("{name}{i}")).collect();
+        let added = (0..MAX_STEPS - 1).map(|i| json!({ "place": format!("{name}{i}") }));
+        record("T", &std::iter::once(json!({ "place": "a", "photos": photos })).chain(added).collect::<Vec<_>>())
+    };
+    let body = merged(&record("T", &[json!({ "place": "a" })]), &side("x"), &side("y")).unwrap().body;
+    let storage: Rc<dyn Storage> = Rc::new(MemoryStorage::default());
+    let store = PresentationStore::new(Rc::new(ScopedStorage::new(storage, "first")));
+    assert!(store.put_raw(body));
+    let kept = store.load();
+    assert_eq!((kept.steps.len(), kept.steps[0].photos.len()), (2 * MAX_STEPS - 1, 2 * MAX_PHOTOS_PER_STEP));
+    let change = |edit: &dyn Fn(&mut Presentation) -> Result<(), Refused>| store.change_in(Locale::En, edit);
+    assert_eq!(change(&|p| p.add_step("more")), Err(Refused::TooMany));
+    assert_eq!(change(&|p| p.add_photo(0, "more")), Err(Refused::TooMany));
+    for _ in 0..MAX_STEPS {
+        change(&|p| p.remove_step(1)).unwrap();
+    }
+    assert_eq!(change(&|p| p.add_step("more")), Ok(()));
 }
 
 // ---- the panel's view-model ---------------------------------------------------------------

@@ -2,6 +2,7 @@
 
 pub mod document;
 pub mod format;
+mod merge;
 pub mod model;
 #[cfg(any(test, feature = "testing"))]
 pub mod photos;

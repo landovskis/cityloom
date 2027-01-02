@@ -603,13 +603,15 @@ pub struct Report {
 /// Where a record changed on this device, for whoever shows the person: the server's record replaced the copy
 /// (`Remote`), or the person's own waiting change lost to a later one (`Replaced`). Where both had changed one design and
 /// the record keeps the two (`source::RecordSource::merge`), whose versions the scenarios named are, one for each such
-/// design: the person's own (`OursKept`) or the server's (`OtherKept`).
+/// design: the person's own (`OursKept`) or the server's (`OtherKept`). Where both had changed one thing of which a record
+/// holds only one, and the person's was the later, the server's gave way (`OtherReplaced`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Origin {
     Remote,
     Replaced,
     OursKept(Vec<String>),
     OtherKept(Vec<String>),
+    OtherReplaced,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

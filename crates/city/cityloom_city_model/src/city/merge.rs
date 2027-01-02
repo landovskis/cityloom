@@ -6,6 +6,7 @@ use serde::Serialize;
 
 use crate::city::scenario::{Scenario, Scenarios};
 use crate::sync::model::Parts;
+use crate::sync::source::mark_of;
 use cityloom_util_design_model::claims::Choice;
 use cityloom_util_design_model::scenario_terms::Say;
 
@@ -25,14 +26,6 @@ pub struct Designs<T> {
     pub scenarios: Scenarios<T>,
 }
 
-/// A short mark of a value as it is written: two values with one mark are taken for the same (FNV-1a, 64 bits, which is
-/// written here because the marks are kept, and the standard library's hash may change).
-fn mark(value: &impl Serialize) -> String {
-    let text = serde_json::to_string(value).unwrap_or_default();
-    let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
-    format!("{hash:016x}")
-}
-
 /// The name of a part of scenario `id`, or of the baseline.
 fn part(id: Option<u32>, what: &str) -> String {
     id.map_or_else(|| what.to_string(), |id| format!("{id}.{what}"))
@@ -40,11 +33,11 @@ fn part(id: Option<u32>, what: &str) -> String {
 
 /// A mark of each part of `designs` that can change apart from the others.
 pub fn parts<T: Design>(designs: &Designs<T>) -> Parts {
-    let mut parts = Parts::from([(part(None, "design"), mark(&designs.baseline.bare())), (part(None, "claims"), mark(&designs.claims))]);
+    let mut parts = Parts::from([(part(None, "design"), mark_of(&designs.baseline.bare())), (part(None, "claims"), mark_of(&designs.claims))]);
     for s in designs.scenarios.iter() {
-        parts.insert(part(Some(s.id), "name"), mark(&s.name));
-        parts.insert(part(Some(s.id), "design"), mark(&s.design.bare()));
-        parts.insert(part(Some(s.id), "claims"), mark(&s.claims));
+        parts.insert(part(Some(s.id), "name"), mark_of(&s.name));
+        parts.insert(part(Some(s.id), "design"), mark_of(&s.design.bare()));
+        parts.insert(part(Some(s.id), "claims"), mark_of(&s.claims));
     }
     parts
 }
@@ -69,8 +62,8 @@ impl Merge<'_> {
             return Pick::Theirs;
         }
         match self.base.and_then(|base| base.get(key)) {
-            Some(was) if *was == mark(theirs) => Pick::Ours,
-            Some(was) if *was == mark(ours) => Pick::Theirs,
+            Some(was) if *was == mark_of(theirs) => Pick::Ours,
+            Some(was) if *was == mark_of(ours) => Pick::Theirs,
             _ => Pick::Clash,
         }
     }
@@ -104,7 +97,7 @@ impl Merge<'_> {
     /// it was not changed here since (a change is kept over a deletion).
     fn deleted<T: Design>(&self, s: &Scenario<T>) -> bool {
         let was = |what: &str| self.base.and_then(|base| base.get(&part(Some(s.id), what)));
-        was("name") == Some(&mark(&s.name)) && was("design") == Some(&mark(&s.design.bare())) && was("claims") == Some(&mark(&s.claims))
+        was("name") == Some(&mark_of(&s.name)) && was("design") == Some(&mark_of(&s.design.bare())) && was("claims") == Some(&mark_of(&s.claims))
     }
 
     /// Whether two scenarios of one number are one scenario: the version both started from had it, or they have one name.
@@ -286,11 +279,5 @@ mod tests {
     fn one_version_replaced_in_two_designs_is_named_once() {
         let (_, copies) = merge(None, &place(5, &[("A", 5)]), &place(6, &[("A", 7)]), false, &say);
         assert_eq!(copies, ["old"]);
-    }
-
-    /// The marks are kept: a change to how one is made would have every design read as changed.
-    #[test]
-    fn a_mark_is_the_one_kept_marks_were_made_with() {
-        assert_eq!(mark(&"a"), format!("{:016x}", b"\"a\"".iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(1_099_511_628_211))));
     }
 }

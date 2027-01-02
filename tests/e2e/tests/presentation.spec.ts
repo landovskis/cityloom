@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, live, mapReady, mapStill, storedPhotos, test } from "./fixtures";
+import { expect, live, mapReady, pick, storedPhotos, test } from "./fixtures";
 
 // The presentation of a project (CLM-125), made from the map: places added from their level, worded, reordered and
 // removed in the Presentation panel, kept over a reload and only shown where the design is open read-only. What only
@@ -30,53 +30,6 @@ async function openMap(page: Page, query = "") {
   await page.goto(`/map.html${query}`);
   await mapReady(page);
   await expect(page.locator("#map-go-presentation")).toBeVisible();
-}
-
-/** Where a place of the `kind` is under the pointer, in page pixels, with nothing else there and no panel over it. */
-const spot = (page: Page, kind: "junction" | "street") =>
-  page.evaluate((kind) => {
-    const map = (window as any).cityloomMap;
-    const r = map.getCanvas().getBoundingClientRect();
-    const layer = kind === "junction" ? "places-junction" : "places-street";
-    for (const f of map.queryRenderedFeatures({ layers: [layer] })) {
-      const g = f.geometry;
-      // a street: the middles of its segments, as its ends lie on a junction's ground
-      const at: number[][] =
-        g.type === "Point"
-          ? [g.coordinates]
-          : g.type === "LineString"
-            ? g.coordinates.slice(1).map((c: number[], i: number) => {
-                const d = g.coordinates[i];
-                return [(c[0] + d[0]) / 2, (c[1] + d[1]) / 2];
-              })
-            : [];
-      for (const c of at) {
-        const p = map.project(c);
-        const x = r.left + p.x;
-        const y = r.top + p.y;
-        if (p.x < 8 || p.y < 8 || p.x > r.width - 8 || p.y > r.height - 8) continue;
-        if (document.elementFromPoint(x, y) !== map.getCanvas()) continue;
-        const box = [
-          [p.x - 8, p.y - 8],
-          [p.x + 8, p.y + 8],
-        ];
-        const layers =
-          kind === "junction" ? ["places-junction"] : ["places-junction-hit", "places-ground", "places-street"];
-        const there = new Set(map.queryRenderedFeatures(box, { layers }).map((h: any) => h.properties.hot));
-        if (there.size === 1 && there.has(f.properties.hot)) return { x, y };
-      }
-    }
-    throw new Error(`no ${kind} on the map the pointer can reach`);
-  }, kind);
-
-/** Presses a place of the `kind` on the map. Says the name its level gives it. */
-async function pick(page: Page, kind: "junction" | "street") {
-  await mapStill(page);
-  const at = await spot(page, kind);
-  await page.mouse.click(at.x, at.y);
-  await expect(page.locator("#map-place")).toBeVisible();
-  await expect(page.locator("#map-open-place")).toBeVisible();
-  return (await page.locator("#map-place .insp-name").innerText()).trim();
 }
 
 /** Presses Tab until `target` has the keyboard. */

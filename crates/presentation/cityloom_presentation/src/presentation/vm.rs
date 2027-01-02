@@ -179,13 +179,17 @@ impl PanelVm {
         vm
     }
 
-    /// Shows what a sync changed, and says so where it replaced a change of this device's to the presentation.
+    /// Shows what a sync changed, and says so where a change to the presentation, this device's or the other's, was replaced.
     fn synced(&self, changes: &[Change]) {
         self.refresh();
         let key = self.ports.storage.project().map_or_else(|| RECORD.to_string(), |project| wire_key(&project, RECORD));
         let own = Id::new(Kind::Presentation, &key);
-        if changes.iter().any(|c| c.id == own && c.origin == Origin::Replaced) {
-            self.say("presentation-replaced", &Args::new());
+        for change in changes.iter().filter(|c| c.id == own) {
+            match change.origin {
+                Origin::Replaced => self.say("presentation-replaced", &Args::new()),
+                Origin::OtherReplaced => self.say("presentation-other-replaced", &Args::new()),
+                _ => {}
+            }
         }
     }
 

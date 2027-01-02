@@ -50,6 +50,7 @@ presentation-newer = Cette présentation vient d’une version plus récente de 
 presentation-damaged = La présentation conservée ici est illisible; une nouvelle commencera à votre prochaine modification.
 presentation-damaged-read-only = La présentation conservée ici est illisible.
 presentation-replaced = Votre modification de la présentation a été remplacée par une plus récente.
+presentation-other-replaced = La présentation a aussi été modifiée ailleurs. Là où les deux modifications touchaient la même chose, la vôtre, plus récente, a été conservée.
 # Pourquoi un changement a été refusé.
 presentation-refused-too-long = Ce texte est trop long.
 presentation-refused-too-many = La présentation ne peut rien contenir de plus.
