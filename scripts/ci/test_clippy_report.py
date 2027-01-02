@@ -101,6 +101,17 @@ class Main(unittest.TestCase):
             with self.assertRaises(ValueError):
                 clippy_report.main(args)
 
+    def test_a_diagnostics_suffix_does_not_authorize_an_unrelated_directory(self):
+        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as other:
+            diagnostics = Path(other) / "lib.clippy.diagnostics"
+            diagnostics.touch()
+            events = Path(folder) / "events.json"
+            file = {"name": diagnostics.name, "uri": diagnostics.as_uri()}
+            events.write_text(json.dumps({"namedSetOfFiles": {"files": [file]}}))
+            args = [str(events)]
+            with self.assertRaises(ValueError):
+                clippy_report.main(args)
+
     def test_without_the_events_it_says_how_to_run_it(self):
         with contextlib.redirect_stderr(io.StringIO()) as error:
             self.assertEqual(clippy_report.main([]), 2)

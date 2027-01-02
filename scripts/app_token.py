@@ -13,6 +13,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -61,6 +62,8 @@ def app_jwt(app_id: int, key_path: str, now: Optional[int] = None) -> str:
     """A GitHub App JWT: RS256, backdated 60 seconds for clock drift, valid ten minutes less the backdating."""
     now = int(time.time()) if now is None else now
     signing_input = f"{_json_part({'alg': 'RS256', 'typ': 'JWT'})}.{_json_part({'iat': now - 60, 'exp': now + 540, 'iss': app_id})}"
+    if not shutil.which("openssl"):
+        raise ConfigError(["OpenSSL is required to sign the App token"])
     failure = "cannot sign with the App's private key"
     try:
         with open(key_path, "rb", opener=lambda path, flags: os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as key:
