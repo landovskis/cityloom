@@ -53,7 +53,7 @@ impl Kind {
     /// Whether a device can make two versions of such a record one (`merge` of the app's `RecordSource`). A put of one
     /// made without having seen the version kept is given that version back, however late it is, so that neither is lost.
     pub fn merges(self) -> bool {
-        matches!(self, Kind::Street | Kind::Junction)
+        matches!(self, Kind::Street | Kind::Junction | Kind::Presentation)
     }
 
     pub fn parse(s: &str) -> Option<Kind> {

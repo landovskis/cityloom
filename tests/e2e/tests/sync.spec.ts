@@ -10,7 +10,9 @@ import {
   createProject,
   expect,
   live,
+  mapReady,
   openStreet,
+  pick,
   placesOnMap,
   serveWorld,
   storedPhotos,
@@ -573,6 +575,53 @@ test("a photo added on one device is shown on another, and removing it removes i
   // the bytes too: on this device once the server had the removal, on the other once it pulled it
   await expect.poll(() => storedPhotos(page)).toEqual([]);
   await expect.poll(() => storedPhotos(phone.page)).toEqual([]);
+  await phone.context.close();
+});
+
+/** The line of each step of the presentation this browser keeps. */
+const presentationSteps = (page: Page): Promise<string[]> =>
+  page.evaluate(() =>
+    JSON.parse(localStorage.getItem("cityloom-presentation@first") ?? '{"steps":[]}').steps.map(
+      (s: { line?: string }) => s.line ?? "",
+    ),
+  );
+
+test("steps and words put in a presentation on two devices apart are on both", async ({
+  page,
+  context,
+  browser,
+  baseURL,
+}) => {
+  test.slow(); // two browser contexts, the map opened twice
+  const sub = await storingAccount(page, context, baseURL!);
+  await page.goto("/map.html");
+  await mapReady(page);
+  await pick(page, "street");
+  await page.locator("#map-add-to-presentation").click();
+  await expect.poll(async () => await serverKinds(context)).toEqual(["presentation", "project"]);
+  const phone = await secondDevice(browser, baseURL!, sub);
+  await openPresentation(phone.page);
+  await expect(phone.page.locator("#sync-status")).toHaveText("Synced");
+
+  await phone.context.setOffline(true);
+  const line = (p: Page) => p.locator('#presentation-slot input[id^="presentation-step-line-"]').first();
+  await line(phone.page).fill("From the phone");
+  await line(phone.page).blur();
+  await expect(phone.page.locator("#sync-status")).toHaveText("Not synced yet");
+
+  const before = (await serverWork(context)).body.rev;
+  const added = await pick(page, "junction");
+  await page.locator("#map-add-to-presentation").click();
+  await expect.poll(async () => (await serverWork(context)).body.rev).toBeGreaterThan(before);
+
+  await phone.context.setOffline(false);
+  await phone.page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(phone.page.locator("#sync-status")).toHaveText("Synced");
+  await shown(page);
+  await expect.poll(() => presentationSteps(page)).toEqual(["From the phone", ""]);
+  expect(await presentationSteps(phone.page)).toEqual(["From the phone", ""]);
+  await expect(line(phone.page)).toHaveValue("From the phone");
+  await expect(phone.page.locator("#presentation-slot .presentation-place").nth(1)).toContainText(added);
   await phone.context.close();
 });
 

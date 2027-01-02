@@ -516,6 +516,12 @@ fn a_change_of_this_device_s_that_a_later_one_replaced_is_said() {
         assert!(announcer.take().is_empty(), "nothing of this one's was lost");
         crate::sync::hub::publish(&[change(Kind::Presentation, key, Origin::Replaced)]);
         assert_eq!(announcer.take(), ["Your change to the presentation was replaced by a later one."], "{project:?}");
+        crate::sync::hub::publish(&[change(Kind::Presentation, key, Origin::OtherReplaced)]);
+        assert_eq!(
+            announcer.take(),
+            ["The presentation was also changed elsewhere. Where both changed the same thing, your change, the later one, was kept."],
+            "{project:?}"
+        );
     }
 }
 

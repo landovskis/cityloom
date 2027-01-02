@@ -1536,7 +1536,7 @@ impl StreetVm {
         let told = |news: News| text::scenario_text(&news.said(), &self.i18n, self.units_now());
         match news {
             None => told(News::Updated),
-            Some(Origin::Remote) => self.i18n.tr_now("sync-updated", &Args::new()),
+            Some(Origin::Remote | Origin::OtherReplaced) => self.i18n.tr_now("sync-updated", &Args::new()),
             Some(Origin::Replaced) => self.i18n.tr_now("sync-replaced", &Args::new()),
             Some(Origin::OursKept(name)) => told(News::OursKept(name.clone())),
             Some(Origin::OtherKept(name)) => told(News::OtherKept(name.clone())),

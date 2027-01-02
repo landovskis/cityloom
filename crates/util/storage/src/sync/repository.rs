@@ -152,6 +152,7 @@ pub fn merge(sources: &Sources, storage: &Shared, doc: &mut SyncDoc, id: &Id, re
         return Some(match (merged.copies.is_empty(), changed) {
             (false, _) if ours_later => Outcome::Changed(Origin::OtherKept(merged.copies)),
             (false, _) => Outcome::Changed(Origin::OursKept(merged.copies)),
+            (true, _) if merged.lost => Outcome::Changed(if ours_later { Origin::OtherReplaced } else { Origin::Replaced }),
             (true, true) => Outcome::Changed(Origin::Remote),
             (true, false) => Outcome::Unchanged,
         });

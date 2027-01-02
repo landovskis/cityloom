@@ -5,10 +5,13 @@ use std::collections::BTreeSet;
 
 use serde_json::Value;
 
+use crate::presentation::merge;
 use crate::presentation::model::read_photo;
 use crate::presentation::store::{PresentationStore, RECORD};
-use crate::sync::source::{PhotoRecords, RecordSource, Shared};
+use crate::sync::model::Parts;
+use crate::sync::source::{MergedRecord, PhotoRecords, RecordSource, Shared, Versions};
 use cityloom_util_ports_model::ports::Photo;
+use cityloom_util_text_model::said::Said;
 
 pub struct PresentationRecords;
 
@@ -39,6 +42,22 @@ impl RecordSource for PresentationRecords {
 
     fn stale_keys(&self, _scoped: &Shared) -> BTreeSet<String> {
         BTreeSet::new()
+    }
+
+    fn parts(&self, body: &Value) -> Option<Parts> {
+        merge::parts(&PresentationStore::whole(body)?)
+    }
+
+    fn merge(&self, v: &Versions, _say: &dyn Fn(&Said) -> String) -> Option<MergedRecord> {
+        let (ours, theirs) = (PresentationStore::whole(v.ours)?, PresentationStore::whole(v.theirs)?);
+        let merged = merge::merge(v.base, &ours, &theirs, v.ours_later)?;
+        // one that comes to what a side had is that side's record, word for word
+        let body = match merged.document {
+            made if made == theirs => v.theirs.clone(),
+            made if made == ours => v.ours.clone(),
+            made => made,
+        };
+        Some(MergedRecord { body, copies: Vec::new(), lost: merged.lost })
     }
 }
 

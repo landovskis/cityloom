@@ -5,6 +5,7 @@
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
+use serde::Serialize;
 use serde_json::Value;
 
 use crate::sync::model::{Id, Kind, Parts};
@@ -29,6 +30,16 @@ pub struct MergedRecord {
     pub body: Value,
     /// For each design both changed, the name the version that lost is kept under in `body`.
     pub copies: Vec<String>,
+    /// Whether a change of the version that is not the later gave way with nothing kept of it.
+    pub lost: bool,
+}
+
+/// A short mark of a part as it is written (`RecordSource::parts`): two parts with one mark are taken for the same
+/// (FNV-1a, 64 bits, which is written here because the marks are kept, and the standard library's hash may change).
+pub fn mark_of(part: &impl Serialize) -> String {
+    let text = serde_json::to_string(part).unwrap_or_default();
+    let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    format!("{hash:016x}")
 }
 
 /// The records of one kind, as one project keeps them: `scoped` is that project's storage, `key` the record's key in it
@@ -132,5 +143,19 @@ impl Sources {
             Kind::Standards => Some(&*self.standards),
             Kind::Project | Kind::Photo => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The marks are kept: a change to how one is made would have every part read as changed.
+    #[test]
+    fn a_mark_is_the_one_kept_marks_were_made_with() {
+        assert_eq!(
+            mark_of(&"a"),
+            format!("{:016x}", b"\"a\"".iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(1_099_511_628_211)))
+        );
     }
 }

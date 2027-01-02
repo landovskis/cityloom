@@ -68,7 +68,7 @@ fn merge_streets(v: &Versions, say: Say) -> Option<MergedRecord> {
     let made = StreetRecord { street: d.baseline, claims: d.claims, scenarios: d.scenarios, import, ..later.clone() };
     // which version the place's own facts come from is no change of a design
     let made = [&theirs, &ours].into_iter().find(|r| street_designs(r) == street_designs(&made)).cloned().unwrap_or(made);
-    Some(MergedRecord { body: body_of(&made, (&ours, v.ours), (&theirs, v.theirs))?, copies })
+    Some(MergedRecord { body: body_of(&made, (&ours, v.ours), (&theirs, v.theirs))?, copies, lost: false })
 }
 
 /// None where the two number the junction's streets otherwise (made from different roads): no design of one stands in the
@@ -83,7 +83,7 @@ fn merge_junctions(v: &Versions, say: Say) -> Option<MergedRecord> {
     // never an older stamp than either had, as `CityStore::put_junction`
     let made = JunctionRecord { state: d.baseline, claims: d.claims, scenarios: d.scenarios, import: ours.import.max(theirs.import), ..later.clone() };
     let made = if junction_designs(&made) == junction_designs(&theirs) { theirs.clone() } else { made };
-    Some(MergedRecord { body: body_of(&made, (&ours, v.ours), (&theirs, v.theirs))?, copies })
+    Some(MergedRecord { body: body_of(&made, (&ours, v.ours), (&theirs, v.theirs))?, copies, lost: false })
 }
 
 /// The parts of a record of `section` that can change apart from the others.

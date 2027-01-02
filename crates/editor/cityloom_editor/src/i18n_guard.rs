@@ -62,6 +62,7 @@ const MIGRATED: &[&str] = &[
     "presentation_screen/figure_svg.rs",
     "presentation_screen/keys.rs",
     "presentation/model.rs",
+    "presentation/merge.rs",
     "presentation_screen/offline_view.rs",
     "presentation_screen/offline_vm.rs",
     "presentation/photos.rs",

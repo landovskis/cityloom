@@ -50,6 +50,7 @@ presentation-newer = This presentation was made by a newer version of CityLoom, 
 presentation-damaged = The presentation kept here could not be read; a new one starts with your next change.
 presentation-damaged-read-only = The presentation kept here could not be read.
 presentation-replaced = Your change to the presentation was replaced by a later one.
+presentation-other-replaced = The presentation was also changed elsewhere. Where both changed the same thing, your change, the later one, was kept.
 # Why a change was refused.
 presentation-refused-too-long = That text is too long.
 presentation-refused-too-many = The presentation can hold no more.

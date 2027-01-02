@@ -130,6 +130,11 @@ If a street or a junction is changed on two devices, or in two tabs, before eith
 change stands and the other version is kept under **Scenarios** as "Replaced version". A message says so. Compare the
 two, then delete the one you do not need.
 
+A presentation changed on two devices is put together from both: the steps, words and photos added on each are kept.
+Where both rewrote the same text, or both moved the steps, the later change stands, and a message on the map says so if
+the page is open. The earlier change is not kept. If one device emptied the whole presentation, the later of the two
+versions stands.
+
 Work an older CityLoom stored on the server belongs to the first project.
 
 ## The design archive

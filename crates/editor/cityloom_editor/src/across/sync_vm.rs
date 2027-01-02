@@ -2761,7 +2761,7 @@ fn a_removal_of_a_photo_not_yet_sent_goes_up_after_all_where_the_presentation_th
     phone.vm.known(&ada());
     assert!(server.row("photo", "p-1").is_none());
     let mut stands = server.row("presentation", "current").and_then(|r| r.body).unwrap();
-    stands["title"] = json!("Rachel");
+    stands["steps"][0]["line"] = json!("Rachel");
     phone.storage.set_now(T0 + 1_000);
     remove_shot_step(&phone.ports.storage);
     server.seed("presentation", "current", stands, &cityloom_util_text_model::time::stamp(T0 + 2_000));
@@ -2920,9 +2920,29 @@ fn two_with_a_shot(project: &str) -> (Rc<ServerSim>, (Device, Rc<MemoryPhotos>),
     (server, laptop, phone)
 }
 
-fn add_step(d: &Device, at: u64) {
+/// Changes the step that holds the photo, so that it outlives its removal on the other device.
+fn change_shot_step(d: &Device, at: u64) {
     d.storage.set_now(at);
-    PresentationStore::new(first(&d.ports.storage)).change_in(Locale::En, |p| p.add_step("n2")).unwrap();
+    PresentationStore::new(first(&d.ports.storage)).change_in(Locale::En, |p| p.set_step_line(0, "Changed")).unwrap();
+}
+
+/// A step removed on one device, where the other changed something else: the photo goes from both with its step.
+#[test]
+fn a_photo_goes_with_its_removed_step_when_the_other_device_changed_another() {
+    let (server, (laptop, mine), (phone, theirs)) = two_with_a_shot("first");
+    phone.storage.set_now(T0 + 3_000);
+    remove_shot_step(&phone.ports.storage);
+    laptop.storage.set_now(T0 + 4_000);
+    PresentationStore::new(first(&laptop.ports.storage)).change_in(Locale::En, |p| p.add_step("n2")).unwrap();
+    phone.vm.refresh();
+    laptop.vm.refresh();
+    phone.vm.refresh();
+    assert!(server.row("photo", "p-1").is_some_and(|r| r.deleted));
+    for (d, photos) in [(&laptop, &mine), (&phone, &theirs)] {
+        assert_eq!(steps(d), as_steps(&[("n2", "")]));
+        assert_eq!(held(&**photos, "first:p-1"), None);
+        assert_eq!(d.vm.status(), Status::Synced);
+    }
 }
 
 /// The removal is synced before the other device's later presentation, which still names the photo: the tombstone does
@@ -2934,7 +2954,7 @@ fn a_tombstone_does_not_take_a_photo_the_kept_presentation_still_names() {
         let (server, (laptop, mine), (phone, theirs)) = two_with_a_shot("first");
         phone.storage.set_now(T0 + 3_000);
         remove_shot_step(&phone.ports.storage);
-        add_step(&laptop, T0 + 4_000);
+        change_shot_step(&laptop, T0 + 4_000);
         phone.vm.refresh();
         assert_eq!((server.tombstones(), held(&*theirs, "first:p-1")), (1, None));
         if full {
@@ -2975,7 +2995,7 @@ fn a_tombstone_for_a_photo_this_device_does_not_hold_is_taken() {
     mine.remove("first:p-1", Box::new(|_| {}));
     phone.storage.set_now(T0 + 3_000);
     remove_shot_step(&phone.ports.storage);
-    add_step(&laptop, T0 + 4_000);
+    change_shot_step(&laptop, T0 + 4_000);
     phone.vm.refresh();
     laptop.vm.refresh();
     assert_eq!(server.tombstones(), 1);
@@ -2988,7 +3008,7 @@ fn a_tombstone_for_a_photo_this_device_does_not_hold_is_taken() {
 fn a_removal_taken_back_without_the_bytes_pulls_the_photo_again() {
     let (server, _laptop, (phone, theirs)) = two_with_a_shot("first");
     let mut stands = server.row("presentation", "current").and_then(|r| r.body).unwrap();
-    stands["title"] = json!("Rachel");
+    stands["steps"][0]["line"] = json!("Rachel");
     phone.storage.set_now(T0 + 3_000);
     remove_shot_step(&phone.ports.storage);
     theirs.remove("first:p-1", Box::new(|_| {}));
@@ -3011,7 +3031,7 @@ fn a_removal_awaiting_the_store(bytes: bool) -> (Rc<ServerSim>, Device, Rc<LateS
     late.answer();
     assert_eq!(held(&*late.kept, "first:p-1"), Some(shot("p-1")));
     let mut stands = server.row("presentation", "current").and_then(|r| r.body).unwrap();
-    stands["title"] = json!("Plateau");
+    stands["steps"][0]["line"] = json!("Plateau");
     phone.storage.set_now(T0 + 3_000);
     remove_shot_step(&phone.ports.storage);
     if !bytes {
@@ -3138,7 +3158,7 @@ fn a_photo_never_sent_and_gone_is_forgotten_without_pulling_everything() {
     theirs.set_unavailable(true);
     phone.vm.known(&ada());
     let mut stands = server.row("presentation", "current").and_then(|r| r.body).unwrap();
-    stands["title"] = json!("Rachel");
+    stands["steps"][0]["line"] = json!("Rachel");
     phone.storage.set_now(T0 + 1_000);
     remove_shot_step(&phone.ports.storage);
     theirs.set_unavailable(false);
@@ -3183,6 +3203,132 @@ fn a_removal_of_a_photo_the_presentation_here_names_is_never_sent() {
         next_page(&phone, &late);
         assert!(server.row("photo", "p-1").is_some_and(|r| r.deleted), "bytes {bytes}");
         assert_eq!(held(&*late.kept, "first:p-1"), None, "bytes {bytes}");
+    }
+}
+
+fn presentation(d: &Device) -> PresentationStore {
+    PresentationStore::new(first(&d.ports.storage))
+}
+
+/// The places of a device's presentation, each with its line, in order.
+fn steps(d: &Device) -> Vec<(String, String)> {
+    presentation(d).load().steps.into_iter().map(|s| (s.place, s.line)).collect()
+}
+
+fn as_steps(steps: &[(&str, &str)]) -> Vec<(String, String)> {
+    steps.iter().map(|(place, line)| (place.to_string(), line.to_string())).collect()
+}
+
+/// Two devices of one account that hold the same presentation, synced: a title and a step for each of `places`.
+fn two_presenters(server: &Rc<ServerSim>, places: &[&str]) -> (Device, Device) {
+    hub::reset();
+    let laptop = device(server, T0 + 100_000);
+    presentation(&laptop)
+        .change_in(Locale::En, |p| {
+            p.set_title("Saint-Denis")?;
+            places.iter().try_for_each(|place| p.add_step(place))
+        })
+        .unwrap();
+    laptop.vm.known(&ada());
+    let phone = device(server, T0 + 110_000);
+    phone.vm.known(&ada());
+    assert_eq!(steps(&phone), steps(&laptop));
+    (laptop, phone)
+}
+
+#[test]
+fn steps_added_on_two_devices_apart_are_both_kept_whichever_syncs_first() {
+    for laptop_first in [true, false] {
+        let server = ServerSim::new();
+        let (laptop, phone) = two_presenters(&server, &["w1"]);
+        laptop.storage.set_now(T0 + 120_000);
+        presentation(&laptop).change_in(Locale::En, |p| p.add_step("w2")).unwrap();
+        phone.storage.set_now(T0 + 130_000);
+        presentation(&phone).change_in(Locale::En, |p| p.add_step("w3")).unwrap();
+        let (a, b) = if laptop_first { (&laptop, &phone) } else { (&phone, &laptop) };
+        a.vm.sync();
+        b.vm.sync();
+        a.vm.sync();
+        assert_eq!(steps(&laptop), steps(&phone));
+        let mut places: Vec<String> = steps(&laptop).into_iter().map(|(place, _)| place).collect();
+        assert_eq!(places.remove(0), "w1");
+        places.sort();
+        assert_eq!(places, ["w2", "w3"], "laptop first: {laptop_first}");
+        assert_eq!((laptop.vm.status(), phone.vm.status()), (Status::Synced, Status::Synced));
+    }
+}
+
+#[test]
+fn a_step_sent_as_the_page_closes_over_a_presentation_it_never_saw_loses_nothing() {
+    let server = ServerSim::new();
+    let (laptop, phone) = two_presenters(&server, &["w1"]);
+    phone.storage.set_now(T0 + 120_000);
+    presentation(&phone).change_in(Locale::En, |p| p.add_step("w2")).unwrap();
+    phone.vm.sync();
+    laptop.storage.set_now(T0 + 130_000);
+    presentation(&laptop).change_in(Locale::En, |p| p.set_step_line(0, "Wider")).unwrap();
+    // no pull before it
+    laptop.vm.leave();
+    laptop.vm.sync();
+    phone.vm.sync();
+    for d in [&laptop, &phone] {
+        assert_eq!(steps(d), as_steps(&[("w1", "Wider"), ("w2", "")]));
+    }
+}
+
+#[test]
+fn a_step_removed_on_one_device_stays_removed_when_another_changed_the_rest() {
+    let server = ServerSim::new();
+    let (laptop, phone) = two_presenters(&server, &["w1", "w2"]);
+    laptop.storage.set_now(T0 + 120_000);
+    presentation(&laptop).change_in(Locale::En, |p| p.remove_step(0)).unwrap();
+    laptop.vm.sync();
+    phone.storage.set_now(T0 + 130_000);
+    presentation(&phone).change_in(Locale::En, |p| p.set_step_line(1, "Kept")).unwrap();
+    phone.vm.sync();
+    laptop.vm.sync();
+    for d in [&laptop, &phone] {
+        assert_eq!(steps(d), as_steps(&[("w2", "Kept")]));
+    }
+}
+
+#[test]
+fn a_line_both_devices_rewrote_is_the_later_one_and_each_way_round_it_is_said() {
+    for (laptop_at, stands, origin) in [(120_000, "On the phone", "OtherReplaced"), (140_000, "On the laptop", "Replaced")] {
+        let server = ServerSim::new();
+        let (laptop, phone) = two_presenters(&server, &["w1"]);
+        laptop.storage.set_now(T0 + laptop_at);
+        presentation(&laptop).change_in(Locale::En, |p| p.set_step_line(0, "On the laptop")).unwrap();
+        laptop.vm.sync();
+        phone.storage.set_now(T0 + 130_000);
+        presentation(&phone).change_in(Locale::En, |p| p.set_step_line(0, "On the phone")).unwrap();
+        let told = Rc::new(RefCell::new(Vec::new()));
+        let t = told.clone();
+        hub::register(|| {}, move |changes: &[Change]| t.borrow_mut().extend(changes.iter().map(|c| format!("{:?}", c.origin))));
+        phone.vm.sync();
+        assert_eq!(*told.borrow(), [origin]);
+        laptop.vm.sync();
+        for d in [&laptop, &phone] {
+            assert_eq!(steps(d), as_steps(&[("w1", stands)]));
+        }
+    }
+}
+
+#[test]
+fn a_presentation_each_device_emptied_in_part_goes_as_a_removal() {
+    let server = ServerSim::new();
+    let (laptop, phone) = two_presenters(&server, &["w1"]);
+    laptop.storage.set_now(T0 + 120_000);
+    presentation(&laptop).change_in(Locale::En, |p| p.remove_step(0)).unwrap();
+    laptop.vm.sync();
+    phone.storage.set_now(T0 + 130_000);
+    presentation(&phone).change_in(Locale::En, |p| p.set_title("")).unwrap();
+    phone.vm.sync();
+    laptop.vm.sync();
+    assert_eq!((server.live().len(), server.tombstones()), (0, 1));
+    for d in [&laptop, &phone] {
+        assert!(presentation(d).raw().is_none());
+        assert_eq!(d.vm.status(), Status::Synced);
     }
 }
 

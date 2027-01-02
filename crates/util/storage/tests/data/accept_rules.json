@@ -9,5 +9,7 @@
   { "name": "a street with a stale base is given back to be merged, however late", "row": { "rev": 7, "edited_at": 50 }, "put": { "kind": "street", "base_rev": 3, "edited_at": 51 }, "now": 100, "verdict": "superseded", "rev": 7, "at": 50 },
   { "name": "a street whose base is the row's revision", "row": { "rev": 7, "edited_at": 50 }, "put": { "kind": "street", "base_rev": 7, "edited_at": 10 }, "now": 100, "verdict": "accepted", "rev": 8, "at": 10 },
   { "name": "a junction with a stale base is given back to be merged, however late", "row": { "rev": 7, "edited_at": 50 }, "put": { "kind": "junction", "base_rev": 3, "edited_at": 51 }, "now": 100, "verdict": "superseded", "rev": 7, "at": 50 },
-  { "name": "a junction whose base is the row's revision", "row": { "rev": 7, "edited_at": 50 }, "put": { "kind": "junction", "base_rev": 7, "edited_at": 10 }, "now": 100, "verdict": "accepted", "rev": 8, "at": 10 }
+  { "name": "a junction whose base is the row's revision", "row": { "rev": 7, "edited_at": 50 }, "put": { "kind": "junction", "base_rev": 7, "edited_at": 10 }, "now": 100, "verdict": "accepted", "rev": 8, "at": 10 },
+  { "name": "a presentation with a stale base is given back to be merged, however late", "row": { "rev": 7, "edited_at": 50 }, "put": { "kind": "presentation", "base_rev": 3, "edited_at": 51 }, "now": 100, "verdict": "superseded", "rev": 7, "at": 50 },
+  { "name": "a presentation whose base is the row's revision", "row": { "rev": 7, "edited_at": 50 }, "put": { "kind": "presentation", "base_rev": 7, "edited_at": 10 }, "now": 100, "verdict": "accepted", "rev": 8, "at": 10 }
 ]
