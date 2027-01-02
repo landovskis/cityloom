@@ -17,7 +17,12 @@ RECIPE = re.compile(r"(?:`|^|[A-Z0-9_]+=\S+ )\s*just ([a-z][a-z0-9-]*)", re.MULT
 
 def test_the_app_is_built_with_cityloom_recipes_and_its_server_started() -> None:
     text = CAPTURE.read_text(encoding="utf-8")
-    for needed in ("\njust build ", "\njust server ", "target/e2e/cityloom_api "):
+    for needed in (
+        "./scripts/build.sh --quick",
+        "//crates/server/cityloom_api:cityloom_api",
+        "bazel-bin/crates/server/cityloom_api/cityloom_api ",
+        "//tests/e2e:playwright -- screenshot",
+    ):
         assert needed in text, needed
     for gone in ("cargo", "CARGO", "cityloom_server"):
         assert gone not in text, gone
