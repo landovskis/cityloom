@@ -1,0 +1,14 @@
+test_download_arguments_are_bound_to_their_flags (test_city_data.CityData.test_download_arguments_are_bound_to_their_flags) ... ok
+test_invalid_names_never_reach_gh_or_github_output (test_city_data.CityData.test_invalid_names_never_reach_gh_or_github_output) ... ok
+test_a_diagnostics_suffix_does_not_authorize_an_unrelated_directory (test_clippy_report.Main.test_a_diagnostics_suffix_does_not_authorize_an_unrelated_directory) ... ok
+test_events_cannot_redirect_diagnostics_to_an_unrelated_file (test_clippy_report.Main.test_events_cannot_redirect_diagnostics_to_an_unrelated_file) ... ok
+test_debug_rejects_an_option_disguised_as_a_spec (test_e2e.Commands.test_debug_rejects_an_option_disguised_as_a_spec) ... ok
+test_only_a_known_tier_can_select_a_bazel_target (test_e2e.Commands.test_only_a_known_tier_can_select_a_bazel_target) ... ok
+Ran 54 tests in 1.425s
+OK
+test_a_missing_key_and_a_bad_key_have_the_same_error (test_app_token.Token.test_a_missing_key_and_a_bad_key_have_the_same_error) ... ok
+test_missing_openssl_is_reported_separately (test_app_token.Token.test_missing_openssl_is_reported_separately) ... ok
+test_bump_refuses_a_version_file_linked_outside_the_repo (test_batch.Bump.test_bump_refuses_a_version_file_linked_outside_the_repo) ... ok
+Ran 26 tests in 8.777s
+OK
+ShellCheck passed for all four changed scripts

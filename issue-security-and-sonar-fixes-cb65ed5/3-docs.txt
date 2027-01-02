@@ -1,0 +1,5 @@
+[SUCCESS] Generated static files in "build".
+[SUCCESS] Generated static files in "build/fr-CA".
+> node tools/check-selectors.js
+found 0 vulnerabilities
+a[href] matched only the linked anchor

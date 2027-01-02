@@ -1,0 +1,15 @@
+cb65ed53db9c6027ec4b2a4f1c25f73f0889f9e1
+test commands::tests::an_unknown_command_is_refused_and_rehash_needs_the_old_key ... ok
+test flow::tests::a_flow_older_than_ten_minutes_is_expired_even_if_the_cookie_is_still_there ... ok
+test flow::tests::a_flow_round_trips_through_its_cookie_and_the_value_hides_its_contents ... ok
+test flow::tests::a_missing_tampered_or_foreign_cookie_is_refused ... ok
+test flow::tests::state_must_match_exactly ... ok
+test flow::tests::the_cookie_is_host_prefixed_http_only_secure_same_site_none_for_ten_minutes ... ok
+test flow::tests::the_return_path_is_a_relative_path_on_this_site_or_the_home_page ... ok
+test the_logs_say_method_path_status_provider_and_outcome_and_nothing_secret ... ok
+test crypto::tests::a_sealed_value_is_refused_under_another_row_column_or_data_key ... ok
+test crypto::tests::a_sealed_value_opens_to_what_was_sealed ... ok
+test crypto::tests::a_sealed_value_with_any_byte_changed_is_refused ... ok
+Executed 1 out of 57 tests: 57 tests pass.
+INFO: Build completed successfully, 589 total actions
+INFO: Build completed successfully, 2924 total actions
