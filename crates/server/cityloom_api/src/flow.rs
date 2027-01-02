@@ -45,7 +45,7 @@ pub fn removal() -> Cookie<'static> {
 pub fn read(raw_value: Option<&str>, key: &Key, now_unix: i64) -> Result<FlowState, FlowError> {
     let raw = raw_value.ok_or(FlowError::Missing)?;
     let mut jar = CookieJar::new();
-    jar.add_original(Cookie::new(COOKIE, raw.to_string()));
+    jar.add_original(attributes(raw.to_string(), MAX_AGE_SECS));
     let opened = jar.private(key).get(COOKIE).ok_or(FlowError::Invalid)?;
     let flow: FlowState = serde_json::from_str(opened.value()).map_err(|_| FlowError::Invalid)?;
     if flow.started_at - now_unix > FUTURE_LEEWAY_SECS {
@@ -87,10 +87,6 @@ pub fn safe_return(raw: Option<&str>) -> String {
 mod tests {
     use super::*;
 
-    fn key(n: u8) -> cookie::Key {
-        cookie::Key::from(&[n; 64])
-    }
-
     fn flow(at: i64) -> FlowState {
         FlowState {
             provider: "google".into(),
@@ -105,8 +101,9 @@ mod tests {
 
     #[test]
     fn a_flow_round_trips_through_its_cookie_and_the_value_hides_its_contents() {
-        let c = cookie(&flow(1000), &key(1));
-        assert_eq!(read(Some(c.value()), &key(1), 1000).unwrap(), flow(1000));
+        let key = Key::generate();
+        let c = cookie(&flow(1000), &key);
+        assert_eq!(read(Some(c.value()), &key, 1000).unwrap(), flow(1000));
         for secret in ["verifier-secret-xyz", "state-abc", "nonce-abc", "google"] {
             assert!(!c.value().contains(secret));
         }
@@ -114,7 +111,8 @@ mod tests {
 
     #[test]
     fn the_cookie_is_host_prefixed_http_only_secure_same_site_none_for_ten_minutes() {
-        let s = cookie(&flow(0), &key(1)).to_string();
+        let key = Key::generate();
+        let s = cookie(&flow(0), &key).to_string();
         assert!(s.starts_with("__Host-cityloom-flow="), "{s}");
         for part in ["HttpOnly", "Secure", "SameSite=None", "Path=/", "Max-Age=600"] {
             assert!(s.contains(part), "{s} lacks {part}");
@@ -126,21 +124,23 @@ mod tests {
 
     #[test]
     fn a_missing_tampered_or_foreign_cookie_is_refused() {
-        assert_eq!(read(None, &key(1), 0).unwrap_err(), FlowError::Missing);
-        let c = cookie(&flow(0), &key(1));
-        assert_eq!(read(Some(c.value()), &key(2), 0).unwrap_err(), FlowError::Invalid, "another cookie key");
+        let key = Key::generate();
+        assert_eq!(read(None, &key, 0).unwrap_err(), FlowError::Missing);
+        let c = cookie(&flow(0), &key);
+        assert_eq!(read(Some(c.value()), &Key::generate(), 0).unwrap_err(), FlowError::Invalid, "another cookie key");
         let mut bad = c.value().to_string();
         bad.replace_range(5..6, if &bad[5..6] == "A" { "B" } else { "A" });
-        assert_eq!(read(Some(&bad), &key(1), 0).unwrap_err(), FlowError::Invalid);
-        assert_eq!(read(Some("plain-json"), &key(1), 0).unwrap_err(), FlowError::Invalid);
+        assert_eq!(read(Some(&bad), &key, 0).unwrap_err(), FlowError::Invalid);
+        assert_eq!(read(Some("plain-json"), &key, 0).unwrap_err(), FlowError::Invalid);
     }
 
     #[test]
     fn a_flow_older_than_ten_minutes_is_expired_even_if_the_cookie_is_still_there() {
-        let c = cookie(&flow(1000), &key(1));
-        assert!(read(Some(c.value()), &key(1), 1600).is_ok(), "exactly ten minutes is still good");
-        assert_eq!(read(Some(c.value()), &key(1), 1601).unwrap_err(), FlowError::Expired);
-        assert_eq!(read(Some(c.value()), &key(1), 1000 - 61).unwrap_err(), FlowError::Invalid, "dated in the future");
+        let key = Key::generate();
+        let c = cookie(&flow(1000), &key);
+        assert!(read(Some(c.value()), &key, 1600).is_ok(), "exactly ten minutes is still good");
+        assert_eq!(read(Some(c.value()), &key, 1601).unwrap_err(), FlowError::Expired);
+        assert_eq!(read(Some(c.value()), &key, 1000 - 61).unwrap_err(), FlowError::Invalid, "dated in the future");
     }
 
     #[test]

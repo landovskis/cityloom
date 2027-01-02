@@ -11,7 +11,7 @@ use crate::city::projection::Projection;
 use crate::city::store::CityStore;
 use crate::map::vm::{Design, overlay};
 use crate::presentation::format::Format;
-use crate::presentation::model::*;
+use crate::presentation::model::{Place, Presentation, Refused, Shown};
 use crate::presentation::step::{At, Figure, Figures, StepKind};
 use crate::presentation::store::{PRESENTATION_KEY, PresentationStore};
 use crate::presentation::view::PresentationView;

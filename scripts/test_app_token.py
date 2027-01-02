@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import app_token
 
@@ -33,6 +34,24 @@ class Token(unittest.TestCase):
 
         self.assertEqual(app_token.installation_token(app_token.load_app(self.root), post), "t")
         self.assertEqual(asked, ["https://api.github.com/app/installations/2/access_tokens"])
+
+    def test_missing_openssl_is_reported_separately(self) -> None:
+        key = str(self.key)
+        with patch.dict("os.environ", {"PATH": ""}):
+            with self.assertRaisesRegex(app_token.ConfigError, "OpenSSL"):
+                app_token.app_jwt(1, key)
+
+    def test_a_missing_key_and_a_bad_key_have_the_same_error(self) -> None:
+        errors = []
+        for name in ["missing.pem", "bad.pem"]:
+            path = self.root / name
+            if name == "bad.pem":
+                path.write_text("invalid")
+            key = str(path)
+            with self.assertRaises(app_token.ConfigError) as error:
+                app_token.app_jwt(1, key)
+            errors.append(str(error.exception))
+        self.assertEqual(errors[0], errors[1])
 
     def test_every_problem_with_the_app_s_settings_is_listed(self) -> None:
         self.app({"id": True, "privateKeyPath": "key.pem"})

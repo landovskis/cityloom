@@ -251,7 +251,7 @@ fn account_with(
         http: http.unwrap_or_else(|| Arc::new(InProcess::with_state(fake.clone()))),
         clock,
         providers,
-        cookie_key: cookie::Key::from(&[7u8; 64]),
+        cookie_key: cookie::Key::generate(),
         base_url: "http://127.0.0.1:8137".parse().unwrap(),
         rate,
         work_rate,

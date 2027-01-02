@@ -39,9 +39,10 @@ bazel build --config=release-server "$api_target" "$worker_target"
 # are copied at once, and their modes set: Bazel's outputs cannot be written to.
 execroot=$(bazel info execution_root)
 copy_binary() { # TARGET DEST
-  binary_path=$(bazel cquery --config=release-server --output=files "$1")
-  cp "$execroot/$binary_path" "$2"
-  chmod 755 "$2"
+  target=$1 destination=$2
+  binary_path=$(bazel cquery --config=release-server --output=files "$target")
+  cp "$execroot/$binary_path" "$destination"
+  chmod 755 "$destination"
 }
 copy_binary "$api_target" "$api/cityloom_api"
 copy_binary "$worker_target" "$worker/cityloom_worker"

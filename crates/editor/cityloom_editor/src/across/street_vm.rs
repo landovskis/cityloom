@@ -270,8 +270,7 @@ fn an_edited_street_kept_before_sources_still_says_so() {
 }
 
 fn binding_edge(binding: &CityBinding) -> u32 {
-    let edge = binding.edge().unwrap();
-    edge
+    binding.edge().unwrap()
 }
 
 #[test]

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -47,11 +48,15 @@ def gh(*args: str) -> str:
 def restore(repo: str, name: str, folder: Path) -> bool:
     existed = folder.exists()
     try:
+        if not re.fullmatch(r"[\w-]+/[\w-][\w.-]*", repo):
+            raise ValueError("invalid repository")
         run = newest(json.loads(gh("api", ARTIFACTS.format(repo=repo, name=name)))["artifacts"])
         if run is None:
             print(f"city_data.py: no run of main kept {name}: it is made now", file=sys.stderr)
             return False
-        gh("run", "download", str(run), "--repo", repo, "--name", name, "--dir", str(folder))
+        if type(run) is not int or run <= 0:
+            raise ValueError("invalid workflow run")
+        gh("run", "download", str(run), f"--repo={repo}", f"--name={name}", f"--dir={folder}")
         return True
     except (subprocess.CalledProcessError, OSError, ValueError, KeyError, TypeError) as err:
         detail = err.stderr.strip() if isinstance(err, subprocess.CalledProcessError) else str(err)
@@ -67,6 +72,9 @@ def main() -> int:
         print("usage: city_data.py NAME FOLDER", file=sys.stderr)
         return 2
     name, folder = sys.argv[1], Path(sys.argv[2])
+    if not re.fullmatch(r"[a-zA-Z0-9][\w.-]*", name):
+        print("city_data.py: invalid artifact name", file=sys.stderr)
+        return 2
     found = restore(os.environ.get("GITHUB_REPOSITORY", ""), name, folder)
     print(f"name={name}")
     print(f"found={'true' if found else 'false'}")

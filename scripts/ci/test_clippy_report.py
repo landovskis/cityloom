@@ -75,8 +75,9 @@ class DiagnosticFiles(unittest.TestCase):
         self.assertEqual(clippy_report.diagnostic_files(events), ["/out/a.clippy.diagnostics", "/out/b.clippy.diagnostics"])
 
     def test_a_build_that_made_none_is_an_error(self):
+        events = [json.dumps({"progress": {}})]
         with self.assertRaises(ValueError):
-            clippy_report.diagnostic_files([json.dumps({"progress": {}})])
+            clippy_report.diagnostic_files(events)
 
 
 class Main(unittest.TestCase):
@@ -90,6 +91,26 @@ class Main(unittest.TestCase):
             with contextlib.redirect_stdout(out):
                 self.assertEqual(clippy_report.main([str(events)]), 0)
         self.assertEqual(json.loads(out.getvalue())["manifest_path"], ".")
+
+    def test_events_cannot_redirect_diagnostics_to_an_unrelated_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            events = Path(folder) / "events.json"
+            file = {"name": "lib.clippy.diagnostics", "uri": events.as_uri()}
+            events.write_text(json.dumps({"namedSetOfFiles": {"files": [file]}}))
+            args = [str(events)]
+            with self.assertRaises(ValueError):
+                clippy_report.main(args)
+
+    def test_a_diagnostics_suffix_does_not_authorize_an_unrelated_directory(self):
+        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as other:
+            diagnostics = Path(other) / "lib.clippy.diagnostics"
+            diagnostics.touch()
+            events = Path(folder) / "events.json"
+            file = {"name": diagnostics.name, "uri": diagnostics.as_uri()}
+            events.write_text(json.dumps({"namedSetOfFiles": {"files": [file]}}))
+            args = [str(events)]
+            with self.assertRaises(ValueError):
+                clippy_report.main(args)
 
     def test_without_the_events_it_says_how_to_run_it(self):
         with contextlib.redirect_stderr(io.StringIO()) as error:

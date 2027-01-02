@@ -24,8 +24,9 @@ find "$stage/api/web" \( -name '*.br' -o -name '*.gz' \) -exec touch {} +
 # fails when the build or the deploy on Railway fails, and a retry then uploads and builds the same files again: at
 # worst a second deployment of them, which replaces the first.
 upload() {
-  ./scripts/retry.sh 4 30 railway up "$1" --path-as-root --ci \
-    --project ae2bfc37-376c-4ff2-b11d-afa8f0c89b78 --environment production --service "$2"
+  directory=$1 service=$2
+  ./scripts/retry.sh 4 30 railway up "$directory" --path-as-root --ci \
+    --project ae2bfc37-376c-4ff2-b11d-afa8f0c89b78 --environment production --service "$service"
 }
 # The API first: it is what people use. Either one migrates the database.
 upload "$stage/api" cityloom

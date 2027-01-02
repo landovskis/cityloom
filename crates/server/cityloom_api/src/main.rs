@@ -21,7 +21,7 @@ async fn main() {
         return;
     };
     // `cityloom_api rewrap` or `cityloom_api rehash`: they need the account side, and so its variables.
-    let account = match &config.account {
+    let account = match config.account {
         AccountSide::On(account) => account,
         AccountSide::Off(reason) => fail(2, reason),
     };
@@ -34,7 +34,7 @@ async fn main() {
             Some(Zeroizing::new(key))
         }
     };
-    match cityloom_api::commands::run(&command, account, old_lookup_key).await {
+    match cityloom_api::commands::run(&command, &account, old_lookup_key).await {
         Ok(done) => println!("{done}"),
         Err(e) => fail(1, e),
     }

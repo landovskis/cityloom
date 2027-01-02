@@ -6,6 +6,7 @@
     "docusaurus": "docusaurus",
     "start": "docusaurus start",
     "build": "docusaurus build",
+    "postbuild": "node tools/check-selectors.js",
     "swizzle": "docusaurus swizzle",
     "clear": "docusaurus clear",
     "serve": "docusaurus serve",
@@ -20,6 +21,8 @@
     "@docusaurus/theme-mermaid": "3.10.2",
     "@mdx-js/react": "^3.1.1",
     "clsx": "^2.1.1",
+    "domutils": "file:tools/domutils",
+    "html-minifier-terser": "file:tools/html-minifier",
     "prism-react-renderer": "^2.4.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
@@ -44,13 +47,16 @@
     ]
   },
   "engines": {
-    "node": ">=20.0"
+    "node": ">=22.13"
   },
   "overrides": {
     "tinypool": "^2.1.2",
     "serialize-javascript": "^7.1.3",
     "uuid": "^11.1.1",
     "websocket-driver": "^0.8.3",
-    "parse5": "^8.1.1"
+    "parse5": "^8.1.1",
+    "domutils": "$domutils",
+    "css-what": "^8.1.0",
+    "html-minifier-terser": "$html-minifier-terser"
   }
 }

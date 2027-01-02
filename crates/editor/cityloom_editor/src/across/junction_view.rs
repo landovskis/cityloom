@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::junction::model::*;
+use crate::junction::model::Junction;
 use crate::junction::view::page;
 use crate::junction::vm::JunctionVm;
 use cityloom_util_text_model::units::Units;

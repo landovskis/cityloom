@@ -108,7 +108,7 @@ fn is_our_disk(error: &io::Error) -> bool {
 }
 
 fn read_failure(file: &str, error: &io::Error) -> GtfsError {
-    if let Some(&OverLimit(limit)) = error.get_ref().and_then(|inner| inner.downcast_ref()) {
+    if let Some(&OverLimit(limit)) = error.get_ref().and_then(<dyn std::error::Error + Send + Sync>::downcast_ref) {
         return too_large(file, limit);
     }
     if is_our_disk(error) {

@@ -12,6 +12,9 @@ from __future__ import annotations
 
 import base64
 import json
+import os
+import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -59,11 +62,23 @@ def app_jwt(app_id: int, key_path: str, now: Optional[int] = None) -> str:
     """A GitHub App JWT: RS256, backdated 60 seconds for clock drift, valid ten minutes less the backdating."""
     now = int(time.time()) if now is None else now
     signing_input = f"{_json_part({'alg': 'RS256', 'typ': 'JWT'})}.{_json_part({'iat': now - 60, 'exp': now + 540, 'iss': app_id})}"
-    signed = subprocess.run(
-        ["openssl", "dgst", "-sha256", "-sign", key_path], input=signing_input.encode("ascii"), capture_output=True
-    )
+    if not shutil.which("openssl"):
+        raise ConfigError(["OpenSSL is required to sign the App token"])
+    failure = "cannot sign with the App's private key"
+    try:
+        with open(key_path, "rb", opener=lambda path, flags: os.open(path, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as key:
+            if not stat.S_ISREG(os.fstat(key.fileno()).st_mode):
+                raise ConfigError([failure])
+            # Pass the open file, never a configured argument or key bytes on the command line.
+            fd = key.fileno()
+            signed = subprocess.run(
+                ["openssl", "dgst", "-sha256", "-sign", f"/dev/fd/{fd}", "-passin", "pass:"],
+                input=signing_input.encode("ascii"), capture_output=True, pass_fds=(fd,)
+            )
+    except (OSError, ValueError):
+        raise ConfigError([failure]) from None
     if signed.returncode != 0:
-        raise ConfigError([f"cannot sign with the App's private key {key_path}: {signed.stderr.decode().strip()}"])
+        raise ConfigError([failure])
     return f"{signing_input}.{_b64url(signed.stdout)}"
 
 
@@ -80,10 +95,7 @@ def _post(url: str, headers: dict) -> Tuple[int, str]:
 
 
 def installation_token(app: dict, post: Post = _post, now: Optional[int] = None) -> str:
-    key_path = app["privateKeyPath"]
-    if not Path(key_path).is_file():
-        raise ConfigError([f"cannot read the App's private key at {key_path}"])
-    jwt = app_jwt(app["id"], key_path, now)
+    jwt = app_jwt(app["id"], app["privateKeyPath"], now)
     status, body = post(
         f"https://api.github.com/app/installations/{app['installationId']}/access_tokens",
         {

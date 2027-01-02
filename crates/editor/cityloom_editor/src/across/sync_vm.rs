@@ -1833,6 +1833,10 @@ fn an_unreadable_document_pauses_its_kind() {
             }
         }
     }
+}
+
+#[test]
+fn an_unreadable_project_list_blocks_writes_but_allows_street_removal() {
     for bad in ["{broken", r#"{"version":99,"projects":[]}"#] {
         let (s, memory) = browser();
         assert!(local::write(&crate::record_sources(), &s, &id_of(Kind::Street, "first"), &body_of(Kind::Street)));

@@ -9,7 +9,7 @@ use crate::city::edits::{self, Draft, EDITS_KEY, STREETS};
 use crate::project::store::{PLACEHOLDER_NAME, ProjectStore};
 use crate::record_sources;
 use crate::street::model::StreetExt;
-use crate::sync::local::*;
+use crate::sync::local::{ids, legacy_hold, projects, read, remove, usable, write};
 use crate::sync::model::AREA_RECORD;
 use crate::sync::model::{Id, Kind};
 use cityloom_util_ports_model::ports::Storage;

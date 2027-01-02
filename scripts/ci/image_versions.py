@@ -24,7 +24,7 @@ WEB_LOCK = Path("third_party/crates_web.lock")
 LOCK = Path("pnpm-lock.yaml")
 # The `tests/e2e` project's entry for Playwright, under `importers:`: the lines of a project are indented further than it.
 LOCKED_PLAYWRIGHT = re.compile(
-    r"^  tests/e2e:\n(?:(?:    .*)?\n)*?      '@playwright/test':\n        specifier: .*\n        version: ([^\s(]+)", re.MULTILINE
+    r"^ {2}tests/e2e:\n(?:(?: {4}.*)?\n)*? {6}'@playwright/test':\n {8}specifier: .*\n {8}version: ([^\s(]+)", re.MULTILINE
 )
 LOCKED_WASM_BINDGEN = re.compile(r'^name = "wasm-bindgen"\nversion = "(.*)"$', re.MULTILINE)
 
