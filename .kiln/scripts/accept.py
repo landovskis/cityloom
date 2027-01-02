@@ -39,10 +39,10 @@ ALLOWED = (
     ("web/**", ("html", "css", "js", "svg", "png", "ttf", "pbf", "txt")),
     ("tests/e2e/tests/**", ("ts",)),
     ("tests/e2e/fixtures/**", ("osm", "pbf")),
-    ("website/docs/**", ("md",)),
-    ("website/i18n/**", ("md", "json")),
-    ("website/sidebars.ts", ("ts",)),
-    ("docs/**", ("md",)),
+    ("Documentation/site/docs/**", ("md",)),
+    ("Documentation/site/i18n/**", ("md", "json")),
+    ("Documentation/site/sidebars.ts", ("ts",)),
+    ("Documentation/**", ("md",)),
 )
 
 _AGENTS = "instructions or configuration of an agent"
@@ -55,8 +55,7 @@ PROTECTED = (
     (".kiln/**", "what Kiln runs on its host"),
     (".github/**", "the repository's automation and CI"),
     ("scripts/**", "the scripts that check and ship the product"),
-    ("crates/*/src/**/*_guard.rs", "a guard"),
-    ("crates/*/*/src/**/*_guard.rs", "a guard"),
+    ("crates/**/src/**/*_guard.rs", "a guard"),
     (f"{_EDITOR}/src/guard_sources.rs", "a guard"),
     ("crates/util/cityloom_util_draw_model/src/contrast.rs", "a guard"),
     ("**/BUILD.bazel", "what Bazel builds and tests"),
@@ -64,7 +63,7 @@ PROTECTED = (
     ("PRODUCT.md", "the standard a feature is judged by"),
     ("**/CLAUDE.md", "the rules the code is written by"),
     ("DESIGN.md", "the rules of the design"),
-    ("docs/glossary-fr-ca.md", "the terms of the French wording"),
+    ("Documentation/glossary-fr-ca.md", "the terms of the French wording"),
     ("justfile", "what the checks run"),
     ("sonar-project.properties", "what the analysis checks"),
     ("tests/e2e/playwright.config.ts", "what the browser tests run"),
@@ -135,9 +134,8 @@ RISKY = (
     ("crates/editor/cityloom_shell/src/shell/share_view.rs", _ACCOUNTS),
     ("crates/projects/cityloom_project/src/project/copies.rs", _ACCOUNTS),
     ("crates/projects/cityloom_project/src/project/context.rs", _ACCOUNTS),
-    ("crates/presentation/cityloom_presentation/src/presentation/offline.rs", _STORED),
-    ("crates/*/src/*/records.rs", _ACCOUNTS),
-    ("crates/*/*/src/*/records.rs", _ACCOUNTS),
+    ("crates/presentation/cityloom_presentation_screen/src/presentation_screen/offline.rs", _STORED),
+    ("crates/**/src/*/records.rs", _ACCOUNTS),
     # The street model builder and the crates it is built from: their code runs in the deploy job.
     ("crates/streets/cityloom_streetmodel_builder/**", _DEPLOYMENT),
     ("crates/streets/cityloom_streetsmodel/**", _DEPLOYMENT),
@@ -147,6 +145,8 @@ RISKY = (
     ("web/pkg/**", "what the build makes"),
     ("**/package.json", _DEPENDENCIES),
     ("**/package-lock.json", _DEPENDENCIES),
+    ("pnpm-lock.yaml", _DEPENDENCIES),
+    ("pnpm-workspace.yaml", _DEPENDENCIES),
     ("**/package.yaml", _DEPENDENCIES),
     ("**/rustfmt.toml", _DEPENDENCIES),
     ("**/.rustfmt.toml", _DEPENDENCIES),
@@ -299,9 +299,7 @@ def _problem(path: str, mode: Tuple[str, str], read: Reader, version_only: Versi
     return _place_problem(path)
 
 
-def scope_problems(
-    changed: List[str], read: Reader, version_only: VersionOnly, modes: Mapping[str, Tuple[str, str]]
-) -> List[str]:
+def scope_problems(changed: List[str], read: Reader, version_only: VersionOnly, modes: Mapping[str, Tuple[str, str]]) -> List[str]:
     """Why the product owner may not accept a change to the files `changed`, one problem per refused path. `read(path)`
     is the file's text at the base and at the head, None where it is absent; `modes[path]` is git's mode of it at each."""
     problems = []

@@ -71,6 +71,8 @@ def _scope(path: str, before: Optional[str] = "a\n", after: Optional[str] = "b\n
 @pytest.mark.parametrize(
     ("path", "reason"),
     [
+        ("pnpm-lock.yaml", "dependencies"),
+        ("pnpm-workspace.yaml", "dependencies"),
         ("crates/cityloom_account/src/lib.rs", "accounts"),
         ("crates/projects/cityloom_share/src/lib.rs", "accounts"),
         ("crates/util/storage/src/lib.rs", "accounts"),
@@ -118,7 +120,7 @@ def _scope(path: str, before: Optional[str] = "a\n", after: Optional[str] = "b\n
         ("crates/editor/cityloom_shell/src/shell/share_view.rs", "accounts"),
         ("crates/projects/cityloom_project/src/project/copies.rs", "accounts"),
         ("crates/projects/cityloom_project/src/project/context.rs", "accounts"),
-        ("crates/presentation/cityloom_presentation/src/presentation/offline.rs", "stored data"),
+        ("crates/presentation/cityloom_presentation_screen/src/presentation_screen/offline.rs", "stored data"),
         ("crates/city/cityloom_city_model/src/city/records.rs", "accounts"),
         ("crates/presentation/cityloom_presentation/src/presentation/records.rs", "accounts"),
         ("crates/projects/cityloom_project/src/project/records.rs", "accounts"),
