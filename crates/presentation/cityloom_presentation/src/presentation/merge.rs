@@ -40,6 +40,10 @@ fn plain(name: &str) -> bool {
     !matches!(name, "version" | "steps" | "place" | "photos")
 }
 
+fn document_part(name: &str) -> String {
+    format!("doc/{name}")
+}
+
 fn step_part(place: &str, name: &str) -> String {
     format!("step/{place}/{name}")
 }
@@ -56,7 +60,7 @@ fn step_parts(place: &str, step: &Fields) -> Parts {
 /// A mark of each part of `document` that can change apart from the others.
 pub fn parts(document: &Value) -> Option<Parts> {
     let steps = steps(document)?;
-    let mut parts: Parts = document.as_object()?.iter().filter(|(name, _)| plain(name)).map(|(name, value)| (format!("doc/{name}"), mark_of(value))).collect();
+    let mut parts: Parts = document.as_object()?.iter().filter(|(name, _)| plain(name)).map(|(name, value)| (document_part(name), mark_of(value))).collect();
     parts.insert(ORDER.into(), json!(steps.iter().map(|(place, _)| place).collect::<Vec<_>>()).to_string());
     steps.iter().for_each(|(place, step)| parts.extend(step_parts(place, step)));
     Some(parts)
@@ -129,8 +133,8 @@ impl Merge<'_> {
         // whether a side has the steps that all three hold in the order they were
         let moved = |places: &[&str]| {
             was.as_ref().is_none_or(|was| {
-                let all = |p: &str| ours.contains(&p) && theirs.contains(&p) && was.iter().any(|w| w == p);
-                !places.iter().copied().filter(|p| all(p)).eq(was.iter().map(String::as_str).filter(|p| all(p)))
+                let held_by_all = |p: &str| ours.contains(&p) && theirs.contains(&p) && was.iter().any(|w| w == p);
+                !places.iter().copied().filter(|p| held_by_all(p)).eq(was.iter().map(String::as_str).filter(|p| held_by_all(p)))
             })
         };
         let ours_leads = common(&ours) != common(&theirs) && moved(&ours) && (!moved(&theirs) || self.later(true, false));
@@ -146,6 +150,21 @@ impl Merge<'_> {
         }
         order
     }
+
+    /// The steps of both, each made one with the other side's of its place, but for those a side removed.
+    fn steps(&mut self, ours: &[(&str, &Fields)], theirs: &[(&str, &Fields)]) -> Vec<Value> {
+        let (our_step, their_step): (BTreeMap<&str, &Fields>, BTreeMap<&str, &Fields>) = (ours.iter().copied().collect(), theirs.iter().copied().collect());
+        let mut kept: BTreeMap<&str, Value> = BTreeMap::new();
+        for place in our_step.keys().chain(their_step.keys()).copied().collect::<BTreeSet<_>>() {
+            match (our_step.get(place), their_step.get(place)) {
+                (Some(o), Some(t)) => drop(kept.insert(place, self.step(place, o, t))),
+                (Some(step), None) | (None, Some(step)) if !self.removed(place, step) => drop(kept.insert(place, Value::Object((*step).clone()))),
+                _ => {}
+            }
+        }
+        let order = self.order(ours.iter().map(|(place, _)| *place).collect(), theirs.iter().map(|(place, _)| *place).collect(), &kept);
+        order.into_iter().filter_map(|place| kept.remove(place)).collect()
+    }
 }
 
 /// `ours` and `theirs`, documents as this build writes them, made one. `base`: the parts of the version both started
@@ -154,22 +173,8 @@ impl Merge<'_> {
 pub fn merge(base: Option<&Parts>, ours: &Value, theirs: &Value, ours_later: bool) -> Option<Merged> {
     let unknown = Parts::new();
     let mut merge = Merge { base: base.unwrap_or(&unknown), ours_later, lost: false };
-    let (our_steps, their_steps) = (steps(ours)?, steps(theirs)?);
-    let (our_step, their_step): (BTreeMap<&str, &Fields>, BTreeMap<&str, &Fields>) =
-        (our_steps.iter().copied().collect(), their_steps.iter().copied().collect());
-    let mut kept: BTreeMap<&str, Value> = BTreeMap::new();
-    for place in our_step.keys().chain(their_step.keys()).copied().collect::<BTreeSet<_>>() {
-        match (our_step.get(place), their_step.get(place)) {
-            (Some(o), Some(t)) => drop(kept.insert(place, merge.step(place, o, t))),
-            (Some(step), None) | (None, Some(step)) if !merge.removed(place, step) => drop(kept.insert(place, Value::Object((*step).clone()))),
-            _ => {}
-        }
-    }
-    let places = |steps: &[(&'_ str, &Fields)]| steps.iter().map(|(place, _)| place.to_string()).collect::<Vec<_>>();
-    let (our_places, their_places) = (places(&our_steps), places(&their_steps));
-    let order = merge.order(our_places.iter().map(String::as_str).collect(), their_places.iter().map(String::as_str).collect(), &kept);
-    let steps: Vec<Value> = order.into_iter().filter_map(|place| kept.get(place).cloned()).collect();
-    let mut document = merge.fields(&|name| format!("doc/{name}"), ours.as_object()?, theirs.as_object()?);
+    let steps = merge.steps(&steps(ours)?, &steps(theirs)?);
+    let mut document = merge.fields(&document_part, ours.as_object()?, theirs.as_object()?);
     document.insert("version".into(), theirs["version"].clone());
     document.insert("steps".into(), steps.into());
     Some(Merged { document: Value::Object(document), lost: merge.lost })
@@ -281,6 +286,26 @@ mod tests {
         let (base, ours, theirs) = (at(&["a", "b", "c"]), at(&["c", "a", "b"]), at(&["b", "a", "c"]));
         assert_eq!(merged(Some(&base), &ours, &theirs), (ours.clone(), true));
         assert_eq!(merged(Some(&base), &ours, &ours), (ours.clone(), false), "one move made on both sides");
+    }
+
+    #[test]
+    fn steps_moved_on_one_side_keep_their_order_when_the_other_removed_one() {
+        let (base, moved, removed) = (at(&["a", "b", "c"]), at(&["c", "b", "a"]), at(&["a", "c"]));
+        assert_eq!(merged(Some(&base), &moved, &removed), (at(&["c", "a"]), false));
+        assert_eq!(merged(Some(&base), &removed, &moved), (at(&["c", "a"]), false));
+        assert_eq!(merged(Some(&base), &removed, &removed), (removed.clone(), false), "removed on both sides");
+    }
+
+    #[test]
+    fn one_place_added_on_both_sides_is_one_step_with_the_later_words_and_it_is_told() {
+        let added = |line: &str| talk("T", &[step("a", "", &[]), step("new", line, &[])]);
+        assert_eq!(merged(Some(&at(&["a"])), &added("Ours"), &added("Theirs")), (added("Ours"), true));
+    }
+
+    #[test]
+    fn where_the_start_is_not_known_what_gives_way_is_told() {
+        assert_eq!(merged(None, &talk("Ours", &[]), &talk("Theirs", &[])), (talk("Ours", &[]), true));
+        assert_eq!(merged(None, &at(&["a", "b"]), &at(&["b", "a"])), (at(&["a", "b"]), true));
     }
 
     #[test]

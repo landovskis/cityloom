@@ -2945,6 +2945,25 @@ fn a_photo_goes_with_its_removed_step_when_the_other_device_changed_another() {
     }
 }
 
+#[test]
+fn photos_put_in_one_step_on_two_devices_apart_are_shown_on_both() {
+    let (_server, (laptop, mine), (phone, theirs)) = two_with_a_shot("first");
+    for (d, photos, id, at) in [(&laptop, &mine, "p-2", T0 + 3_000), (&phone, &theirs, "p-3", T0 + 4_000)] {
+        d.storage.set_now(at);
+        add_shot(&d.ports.storage, &**photos, "first", id);
+    }
+    laptop.vm.refresh();
+    phone.vm.refresh();
+    laptop.vm.refresh();
+    for (d, photos) in [(&laptop, &mine), (&phone, &theirs)] {
+        assert_eq!(presentation(d).load().steps[0].photos, ["p-1", "p-2", "p-3"]);
+        for id in ["p-1", "p-2", "p-3"] {
+            assert_eq!(held(&**photos, &format!("first:{id}")), Some(shot(id)));
+        }
+        assert_eq!(d.vm.status(), Status::Synced);
+    }
+}
+
 /// The removal is synced before the other device's later presentation, which still names the photo: the tombstone does
 /// not take the bytes the kept presentation needs, and the photo goes back up over it.
 #[test]
