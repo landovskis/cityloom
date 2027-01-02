@@ -705,10 +705,10 @@ SPEC = "tests/e2e/tests/a.spec.ts"
 WORKS = "a.spec.ts::works::ui"
 
 
-def pw(*tests: tuple[str, str] | tuple[str, str, str], errors: list[dict] | None = None) -> dict:
+def pw(*tests: tuple[str, str] | tuple[str, str, str], errors: list[dict] | None = None, project: str = "ui") -> dict:
     """A Playwright JSON report of a.spec.ts, each test a title, its status and what it was expected to be."""
     specs = [
-        {"title": t[0], "file": "a.spec.ts", "tests": [{"projectName": "ui", "status": t[1], "expectedStatus": (*t, "passed")[2]}]}
+        {"title": t[0], "file": "a.spec.ts", "tests": [{"projectName": project, "status": t[1], "expectedStatus": (*t, "passed")[2]}]}
         for t in tests
     ]
     return {"suites": [{"title": "a.spec.ts", "specs": specs}] if specs else [], "errors": errors or []}
@@ -736,13 +736,27 @@ def test_archive_also_keeps_both_reports_and_the_later_failure(repo: Repo, bazel
         {
             "tests/e2e/tiers.json": '{"ui":["a"],"integration":[],"e2e":[],"archive_also":["a"]}',
             "playwright.json": json.dumps({"run": PASSED}),
-            "archive.json": json.dumps(pw(("archive", "unexpected"))),
+            "archive.json": json.dumps(pw(("works", "unexpected"), project="e2e")),
         },
     )
     status, report = gate.Gate(repo.root, runner=bazel)._playwright_run(["tests/a.spec.ts"], listing=False)
     assert [cmd[-1] for cmd in bazel.of("test")] == ["//tests/e2e:ui", "//tests/e2e:e2e"]
     assert status == 3
-    assert list(gate.playwright_results(report).values()) == ["expected", "unexpected"]
+    assert gate.playwright_results(report) == {"a.spec.ts::works::ui": "expected", "a.spec.ts::works::e2e": "unexpected"}
+
+
+def test_preliminary_listing_syntax_error_is_a_load_failure(repo: Repo, bazel: FakeBazel) -> None:
+    commit_tests(repo, OLD)
+    bazel.fails["//tests/e2e:ui"] = (3, "SyntaxError: a.spec.ts: unexpected token\nFAILED: Build did NOT complete successfully")
+    report = gate.Gate(repo.root, runner=bazel)._playwright_report([], listing=True)
+    assert gate.playwright_load_errors(report) == {"the specs": "SyntaxError: a.spec.ts: unexpected token"}
+
+
+def test_missing_browser_report_retains_the_build_error(repo: Repo, bazel: FakeBazel) -> None:
+    commit_tests(repo, OLD)
+    bazel.fails["//tests/e2e:ui"] = (1, "ERROR: missing dependency\nFAILED: Build did NOT complete successfully")
+    with pytest.raises(gate.Refused, match="ERROR: missing dependency"):
+        gate.Gate(repo.root, runner=bazel)._playwright_report([], listing=True)
 
 
 def test_green_prints_the_new_browser_test_that_passed(repo: Repo, bazel: FakeBazel) -> None:

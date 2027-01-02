@@ -843,7 +843,21 @@ class Gate:
                     f"//tests/e2e:{tier}",
                 )
                 if not out.is_file():
-                    raise Refused(f"Playwright wrote no report for {tier}: {_last_error(log)}")
+                    # bazel-run.mjs lists the tier before starting the JSON reporter. A malformed
+                    # spec can fail that listing (Bazel test failure, exit 3) without writing JSON.
+                    diagnostic = next(
+                        (
+                            line.strip()
+                            for line in log.splitlines()
+                            if line.lstrip().startswith(("SyntaxError:", "Playwright does not find these specs of the "))
+                        ),
+                        None,
+                    )
+                    if code == 3 and diagnostic:
+                        report["errors"].append({"message": diagnostic})
+                        status = status or code
+                        continue
+                    raise Refused(f"Playwright wrote no report for {tier}: {_bazel_error(log)}")
                 result = json.loads(out.read_text(encoding="utf-8"))
                 for key in report:
                     report[key].extend(result.get(key, []))
